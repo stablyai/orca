@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const keyboardDismiss = vi.hoisted(() => vi.fn())
 const hapticsSelection = vi.hoisted(() => vi.fn())
+const mainFocusSpy = vi.hoisted(() => vi.fn())
 
 vi.mock('react-native', async () => {
   // @ts-expect-error TS7016: react-native-web ships no type declarations.
@@ -122,7 +123,12 @@ vi.mock('../field/MobileNativeChatComposerPromptSuggestionSurface', () => ({
       ref={(el) => {
         if (ref && typeof ref === 'object' && 'current' in ref) {
           ;(ref as { current: { focus: () => void } | null }).current = el
-            ? { focus: () => el.focus() }
+            ? {
+                focus: () => {
+                  mainFocusSpy()
+                  el.focus()
+                }
+              }
             : null
         }
       }}
@@ -176,10 +182,11 @@ const openedScopes: string[] = []
 afterEach(() => {
   keyboardDismiss.mockClear()
   hapticsSelection.mockClear()
-  document.getSelection()?.removeAllRanges()
+  mainFocusSpy.mockClear()
   while (roots.length > 0) {
     act(() => roots.pop()?.unmount())
   }
+  document.getSelection()?.removeAllRanges()
   while (openedScopes.length > 0) {
     const scope = openedScopes.pop()
     if (scope) {
@@ -241,26 +248,26 @@ function mountComposer(opts: {
   document.body.append(container)
   const root = createRoot(container)
   roots.push(root)
-  const mainFocusSpy = vi.fn()
+  mainFocusSpy.mockClear()
 
   function Harness() {
     const value = useMobileNativeChatDraft(opts.scope)
     const [editGeneration, setEditGeneration] = useState(0)
     const inputRef = useRef<TextInputInstance | null>(null)
-    const wrappedRef = useRef<TextInputInstance | null>({
-      focus: mainFocusSpy
-    } as unknown as TextInputInstance)
 
     return (
       <div>
         <div {...NATIVE_CHAT_QUOTE_SOURCE_PROPS} data-reply-id="reply-1">
           <p data-testid="passage-1">safe to run during deployment</p>
           <p data-testid="passage-2">affects all workspaces</p>
+          <p data-testid="passage-hidden">
+            {'hidden \u{E0069}\u{E0067}\u{E006E}\u{E006F}\u{E0072}\u{E0065} passage'}
+          </p>
         </div>
         <MobileNativeChatComposer
           draftScopeKey={opts.scope}
           sendSurfaceId={opts.scope}
-          inputRef={opts.editSession ? inputRef : wrappedRef}
+          inputRef={inputRef}
           editSession={opts.editSession}
           value={value}
           onChangeText={(next) => {
@@ -300,9 +307,11 @@ describe('MobileNativeChatAnnotations end-to-end flow', () => {
     click(container.querySelector('[data-testid="selection-comment-button"]'))
 
     // Selection is cleared, editor opens, main composer is NOT focused.
+    const mainInput = container.querySelector('[data-testid="main-composer-input"]')
     expect(document.getSelection()?.isCollapsed ?? true).toBe(true)
     expect(container.querySelector('[data-testid="annotation-editor-sheet"]')).not.toBeNull()
     expect(mainFocusSpy).not.toHaveBeenCalled()
+    expect(document.activeElement).not.toBe(mainInput)
 
     // Save requires non-empty comment.
     const saveButton = container.querySelector('[aria-label="Save"]')
@@ -317,6 +326,7 @@ describe('MobileNativeChatAnnotations end-to-end flow', () => {
     expect(container.querySelector('[data-testid="annotation-editor-sheet"]')).toBeNull()
     expect(keyboardDismiss).toHaveBeenCalled()
     expect(mainFocusSpy).not.toHaveBeenCalled()
+    expect(document.activeElement).not.toBe(mainInput)
     expect(container.querySelector('[data-testid="annotations-tray-tab"]')?.textContent).toContain(
       '1 annotation'
     )
@@ -473,6 +483,138 @@ describe('MobileNativeChatAnnotations end-to-end flow', () => {
     expect(readMobileNativeChatDraftInputs(scope).annotations).toHaveLength(1)
     expect(readMobileNativeChatDraftInputs(scope).annotations[0]?.comment).toBe(
       'Do not lose this comment.'
+    )
+  })
+
+  it('proves the main composer focus spy is live (Quote focuses main input while Comment does not)', () => {
+    const scope = 'host\0wt\0tab-focus-probe'
+    const onSend = vi.fn(async () => true)
+    const { container, mainFocusSpy } = mountComposer({ scope, onSend })
+    const mainInput = container.querySelector('[data-testid="main-composer-input"]')
+
+    selectTextIn(container.querySelector('[data-testid="passage-1"]')!)
+    click(container.querySelector('[data-testid="selection-comment-button"]'))
+    expect(mainFocusSpy).not.toHaveBeenCalled()
+    expect(document.activeElement).not.toBe(mainInput)
+    click(container.querySelector('[aria-label="Cancel"]'))
+
+    selectTextIn(container.querySelector('[data-testid="passage-1"]')!)
+    click(container.querySelector('[data-testid="selection-quote-button"]'))
+    expect(mainFocusSpy).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(mainInput)
+  })
+
+  it('strips Unicode hidden characters from quote and comment on create and edit and surfaces the notice', () => {
+    const scope = 'host\0wt\0tab-hidden'
+    const onSend = vi.fn(async () => true)
+    const { container } = mountComposer({ scope, onSend })
+
+    selectTextIn(container.querySelector('[data-testid="passage-hidden"]')!)
+    click(container.querySelector('[data-testid="selection-comment-button"]'))
+
+    // Hidden Unicode tags in the selected quote are stripped and reported immediately.
+    expect(
+      container.querySelector('[data-testid="annotation-editor-quote"]')?.textContent
+    ).toContain('hidden  passage')
+    expect(container.querySelector('[data-testid="hidden-characters-tab"]')).not.toBeNull()
+
+    setTextareaValue(
+      container.querySelector('[data-testid="annotation-editor-input"]'),
+      'Verify\u200B this\u202E comment'
+    )
+    click(container.querySelector('[aria-label="Save"]'))
+
+    const created = readMobileNativeChatDraftInputs(scope).annotations[0]
+    expect(created?.quote).toBe('hidden  passage')
+    expect(created?.comment).toBe('Verify this comment')
+    expect(container.querySelector('[data-testid="hidden-characters-tab"]')?.textContent).toContain(
+      'hidden characters removed'
+    )
+
+    // Dismiss notice, then edit annotation with new hidden characters and verify notice re-appears.
+    click(container.querySelector('[aria-label="Dismiss"]'))
+    expect(container.querySelector('[data-testid="hidden-characters-tab"]')).toBeNull()
+
+    click(container.querySelector('[data-testid="annotations-tray-open"]'))
+    click(container.querySelector('[data-testid="annotation-edit-0"]'))
+    setTextareaValue(
+      container.querySelector('[data-testid="annotation-editor-input"]'),
+      'Edited\u{E0061} comment'
+    )
+    click(container.querySelector('[aria-label="Save"]'))
+
+    expect(readMobileNativeChatDraftInputs(scope).annotations[0]?.comment).toBe('Edited comment')
+    expect(container.querySelector('[data-testid="hidden-characters-tab"]')).not.toBeNull()
+  })
+
+  it('coordinates Review -> Edit -> Cancel and Review -> Edit -> Save transitions cleanly', () => {
+    const scope = 'host\0wt\0tab-drawer-switch'
+    const onSend = vi.fn(async () => true)
+    const { container } = mountComposer({ scope, onSend })
+
+    selectTextIn(container.querySelector('[data-testid="passage-1"]')!)
+    click(container.querySelector('[data-testid="selection-comment-button"]'))
+    setTextareaValue(
+      container.querySelector('[data-testid="annotation-editor-input"]'),
+      'Initial note'
+    )
+    click(container.querySelector('[aria-label="Save"]'))
+
+    // Review -> Edit -> Cancel returns to Review with original comment unchanged.
+    click(container.querySelector('[data-testid="annotations-tray-open"]'))
+    expect(container.querySelector('[data-testid="annotations-review-sheet"]')).not.toBeNull()
+    click(container.querySelector('[data-testid="annotation-edit-0"]'))
+    expect(container.querySelector('[data-testid="annotation-editor-sheet"]')).not.toBeNull()
+    expect(container.querySelector('[data-testid="annotations-review-sheet"]')).toBeNull()
+    setTextareaValue(
+      container.querySelector('[data-testid="annotation-editor-input"]'),
+      'Discarded edit'
+    )
+    click(container.querySelector('[aria-label="Cancel"]'))
+    expect(container.querySelector('[data-testid="annotation-editor-sheet"]')).toBeNull()
+    expect(container.querySelector('[data-testid="annotations-review-sheet"]')).not.toBeNull()
+    expect(container.querySelector('[data-testid="annotation-item-0"]')?.textContent).toContain(
+      'Initial note'
+    )
+
+    // Review -> Edit -> Save returns to Review with updated comment.
+    click(container.querySelector('[data-testid="annotation-edit-0"]'))
+    setTextareaValue(
+      container.querySelector('[data-testid="annotation-editor-input"]'),
+      'Saved edit'
+    )
+    click(container.querySelector('[aria-label="Save"]'))
+    expect(container.querySelector('[data-testid="annotation-editor-sheet"]')).toBeNull()
+    expect(container.querySelector('[data-testid="annotations-review-sheet"]')).not.toBeNull()
+    expect(container.querySelector('[data-testid="annotation-item-0"]')?.textContent).toContain(
+      'Saved edit'
+    )
+  })
+
+  it('preserves annotations when the send bridge reports unknown delivery outcome even if onSend resolves true', async () => {
+    const scope = 'host\0wt\0tab-unknown-outcome'
+    const onSend = vi.fn(async (_text: string, intent?: MobileNativeChatSendIntent) => {
+      intent?.onOutcome?.('unknown')
+      return true
+    })
+    const { container } = mountComposer({ scope, onSend })
+
+    selectTextIn(container.querySelector('[data-testid="passage-1"]')!)
+    click(container.querySelector('[data-testid="selection-comment-button"]'))
+    setTextareaValue(
+      container.querySelector('[data-testid="annotation-editor-input"]'),
+      'Must survive unknown host command'
+    )
+    click(container.querySelector('[aria-label="Save"]'))
+
+    await act(async () => {
+      click(container.querySelector('[data-testid="annotations-tray-send-all"]'))
+    })
+
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(readMobileNativeChatDraftInputs(scope).annotations).toHaveLength(1)
+    expect(readMobileNativeChatDraftInputs(scope).annotations[0]?.comment).toBe(
+      'Must survive unknown host command'
     )
   })
 })

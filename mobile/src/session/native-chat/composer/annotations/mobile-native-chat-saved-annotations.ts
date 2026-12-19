@@ -1,0 +1,166 @@
+import {
+  consumeSubmittedMobileAnnotations,
+  parseMobileNativeChatDraftAnnotations,
+  type MobileNativeChatDraftAnnotation
+} from './mobile-native-chat-annotations'
+
+// Versioned envelope stored in its own workspace slot, isolated from the main chat draft row.
+export const MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION = 1 as const
+
+export type MobileNativeChatSavedInFlightAnnotation = {
+  readonly id: string
+  readonly composerText: string
+  readonly annotations: readonly MobileNativeChatDraftAnnotation[]
+}
+
+export type MobileNativeChatSavedTabAnnotations = {
+  readonly annotations: readonly MobileNativeChatDraftAnnotation[]
+  readonly inFlight?: readonly MobileNativeChatSavedInFlightAnnotation[]
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseSavedInFlightAnnotations(value: unknown): MobileNativeChatSavedInFlightAnnotation[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const seen = new Set<string>()
+  const parsed: MobileNativeChatSavedInFlightAnnotation[] = []
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.id !== 'string' || !item.id.trim()) {
+      continue
+    }
+    const id = item.id.trim()
+    if (seen.has(id)) {
+      continue
+    }
+    const annotations = parseMobileNativeChatDraftAnnotations(item.annotations)
+    if (annotations.length === 0) {
+      continue
+    }
+    seen.add(id)
+    parsed.push({
+      id,
+      composerText: typeof item.composerText === 'string' ? item.composerText : '',
+      annotations
+    })
+  }
+  return parsed
+}
+
+export function isUnsupportedSavedAnnotationsVersion(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.v === 'number' &&
+    Number.isFinite(value.v) &&
+    value.v > MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION
+  )
+}
+
+export function isSavedTabAnnotationsKept(entry: MobileNativeChatSavedTabAnnotations): boolean {
+  return entry.annotations.length > 0 || (entry.inFlight?.length ?? 0) > 0
+}
+
+export function parseSavedAnnotations(
+  value: unknown
+): Map<string, MobileNativeChatSavedTabAnnotations> {
+  const saved = new Map<string, MobileNativeChatSavedTabAnnotations>()
+  if (
+    !isRecord(value) ||
+    value.v !== MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION ||
+    !isRecord(value.tabs)
+  ) {
+    return saved
+  }
+  for (const [tabId, entry] of Object.entries(value.tabs)) {
+    if (!isRecord(entry)) {
+      continue
+    }
+    const annotations = parseMobileNativeChatDraftAnnotations(entry.annotations)
+    const inFlight = parseSavedInFlightAnnotations(entry.inFlight)
+    const parsed: MobileNativeChatSavedTabAnnotations = {
+      annotations,
+      ...(inFlight.length > 0 ? { inFlight } : {})
+    }
+    if (isSavedTabAnnotationsKept(parsed)) {
+      saved.set(tabId, parsed)
+    }
+  }
+  return saved
+}
+
+export function buildMobileNativeChatSavedTabAnnotations(input: {
+  annotations: readonly MobileNativeChatDraftAnnotation[]
+  inFlight: readonly MobileNativeChatSavedInFlightAnnotation[]
+}): MobileNativeChatSavedTabAnnotations | null {
+  // Annotations riding an in-flight send are saved with that send, not twice.
+  const sending = input.inFlight.flatMap((send) => send.annotations)
+  const annotations =
+    sending.length > 0
+      ? consumeSubmittedMobileAnnotations(input.annotations, sending)
+      : input.annotations
+  const entry: MobileNativeChatSavedTabAnnotations = {
+    annotations,
+    ...(input.inFlight.length > 0 ? { inFlight: input.inFlight } : {})
+  }
+  return isSavedTabAnnotationsKept(entry) ? entry : null
+}
+
+export function savedAnnotationsValue(
+  tabs: ReadonlyMap<string, MobileNativeChatSavedTabAnnotations>
+): unknown {
+  return tabs.size === 0
+    ? null
+    : { v: MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION, tabs: Object.fromEntries(tabs) }
+}
+
+/** Keeps as many tabs/annotations as fit within the slot's independent storage budget. */
+export function fitSavedAnnotations<Encoded>(
+  value: unknown,
+  encode: (value: unknown) => Encoded,
+  fits: (encoded: Encoded) => boolean
+): Encoded {
+  const tabs = parseSavedAnnotations(value)
+  const whole = encode(savedAnnotationsValue(tabs))
+  if (tabs.size === 0 || fits(whole)) {
+    return whole
+  }
+  const kept = new Map<string, MobileNativeChatSavedTabAnnotations>()
+  for (const [tabId, entry] of tabs) {
+    kept.set(tabId, entry)
+    if (fits(encode(savedAnnotationsValue(kept)))) {
+      continue
+    }
+    kept.delete(tabId)
+    // Try fitting a prefix of this tab's annotations so one large tab still saves what fits.
+    if (entry.annotations.length > 0) {
+      const fittedNotes: MobileNativeChatDraftAnnotation[] = []
+      for (const note of entry.annotations) {
+        fittedNotes.push(note)
+        const candidate: MobileNativeChatSavedTabAnnotations = {
+          annotations: fittedNotes,
+          ...(entry.inFlight?.length ? { inFlight: entry.inFlight } : {})
+        }
+        kept.set(tabId, candidate)
+        if (!fits(encode(savedAnnotationsValue(kept)))) {
+          fittedNotes.pop()
+          if (fittedNotes.length > 0 || entry.inFlight?.length) {
+            kept.set(tabId, {
+              annotations: [...fittedNotes],
+              ...(entry.inFlight?.length ? { inFlight: entry.inFlight } : {})
+            })
+            if (!fits(encode(savedAnnotationsValue(kept)))) {
+              kept.delete(tabId)
+            }
+          } else {
+            kept.delete(tabId)
+          }
+          break
+        }
+      }
+    }
+  }
+  return encode(savedAnnotationsValue(kept))
+}

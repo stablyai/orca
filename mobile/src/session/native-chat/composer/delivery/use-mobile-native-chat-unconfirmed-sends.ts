@@ -114,7 +114,7 @@ export function useMobileNativeChatUnconfirmedSends(args: {
           entry
         ]).has(entry)
       ) {
-        settleMobileNativeChatInFlightSend(entry.inFlightId)
+        settleMobileNativeChatInFlightSend(entry.inFlightId, 'sent')
         return
       }
       unconfirmedRef.current = [...unconfirmedRef.current, entry]
@@ -199,7 +199,7 @@ export function useMobileNativeChatUnconfirmedSends(args: {
     for (const entry of unconfirmedRef.current) {
       if (landedSet.has(entry)) {
         deadlines.cancel(entry)
-        settleMobileNativeChatInFlightSend(entry.inFlightId)
+        settleMobileNativeChatInFlightSend(entry.inFlightId, 'sent')
       }
     }
     unconfirmedRef.current = unconfirmedRef.current.filter((entry) => !landedSet.has(entry))

@@ -87,6 +87,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               onSendError(
                 translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
               )
+              intent?.onOutcome?.('rejected')
               return 'rejected'
             }
             // A queued message never sat in the composer, so its send leaves the composer alone.
@@ -130,6 +131,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
                 onSendError(unconfirmedSendRestoredMessage())
                 settleMobileNativeChatInFlightSend(inFlightId)
               })
+              intent?.onOutcome?.(outcome)
               return outcome
             }
             if (outcome === 'unknown') {
@@ -143,12 +145,14 @@ export function useMobileStructuredNativeChatSendBridge(args: {
                 })
                 restoreMobileNativeChatIntentAnnotations(origin.draftDestination, intent)
               }
+              intent?.onOutcome?.(outcome)
               return outcome
             }
             settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
             if (outcome === 'rejected') {
               handBack()
             }
+            intent?.onOutcome?.(outcome)
             return outcome
           }
       ),

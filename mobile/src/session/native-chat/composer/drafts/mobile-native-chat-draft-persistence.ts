@@ -22,6 +22,12 @@ import {
   type DurableDraftRow,
   type DurableDraftRowBackend
 } from '../../../../drafts/durable-draft-rows'
+import {
+  closeSavedMobileNativeChatAnnotations,
+  flushMobileNativeChatAnnotationsSave,
+  loadMobileNativeChatAnnotations,
+  retainSavedMobileNativeChatAnnotations
+} from '../annotations/mobile-native-chat-annotations-persistence'
 
 // Why this slot: every shell since 0.0.59 lets session pages keep it, and #37900 retired the terminal drafts it held.
 // It is the store for shells without the device store, and older documents may still write it.
@@ -176,7 +182,7 @@ export async function loadMobileNativeChatDrafts(
   worktreeId: string
 ): Promise<boolean> {
   const { row } = workspaceFor(hostId, worktreeId)
-  await row.load()
+  await Promise.all([row.load(), loadMobileNativeChatAnnotations(hostId, worktreeId)])
   return row.state() === 'loaded'
 }
 
@@ -194,7 +200,7 @@ export async function flushMobileNativeChatDraftSave(scope: string): Promise<voi
     return
   }
   tab.workspace.row.save('immediate')
-  await tab.workspace.row.load()
+  await Promise.all([tab.workspace.row.load(), flushMobileNativeChatAnnotationsSave(scope)])
 }
 
 // Both retirements also hold for a load still in flight, so a retired tab's saved draft never returns.
@@ -208,6 +214,7 @@ export function retainSavedMobileNativeChatDrafts(
     workspace.retainedTabs = new Set(tabIds)
   }
   workspace.row.save('immediate')
+  retainSavedMobileNativeChatAnnotations(hostId, worktreeId, tabIds)
 }
 
 export function closeSavedMobileNativeChatDraft(scope: string): void {
@@ -218,4 +225,5 @@ export function closeSavedMobileNativeChatDraft(scope: string): void {
     }
     tab.workspace.row.save('immediate')
   }
+  closeSavedMobileNativeChatAnnotations(scope)
 }

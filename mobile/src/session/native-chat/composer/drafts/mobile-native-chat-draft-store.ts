@@ -14,6 +14,7 @@ import {
   type MobileNativeChatDraftDestination
 } from './mobile-native-chat-draft-inputs'
 import * as draftAnnotations from '../annotations/mobile-native-chat-draft-annotations'
+import { returnTargetSelectionInFlightSend } from '../annotations/mobile-native-chat-annotations-source'
 import type { MobileNativeChatLaunchDraftSeed } from './use-mobile-native-chat-launch-draft-seed'
 import {
   readMobileNativeChatInFlightSend,
@@ -29,7 +30,6 @@ import {
   dropMobileNativeChatOfflineSends,
   mobileNativeChatOfflineSendScopes,
   restoreMobileNativeChatOfflineSends,
-  returnMobileNativeChatInFlightToOfflineQueue,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
 import {
@@ -187,6 +187,7 @@ function retireTabText(scope: string): boolean {
   mobileNativeChatLaunchDraftSeeds.delete(scope)
   retireMobileNativeChatInFlightSends(scope)
   dropMobileNativeChatOfflineSends(scope)
+  draftAnnotations.retireMobileNativeChatAnnotationTracking(scope)
   return changed
 }
 
@@ -198,7 +199,7 @@ export function returnMobileNativeChatInFlightSend(id: string): void {
   }
   const destination = mobileNativeChatDraftDestination(entry.scope)
   const { send } = entry
-  if (returnMobileNativeChatInFlightToOfflineQueue(entry.scope, destination.active, send)) {
+  if (returnTargetSelectionInFlightSend(entry.scope, destination, send)) {
     return settleMobileNativeChatInFlightSend(id)
   }
   setMobileNativeChatDraftText(destination, (current) =>
@@ -270,7 +271,6 @@ setMobileNativeChatDraftSource({
         skillOrigin: drafts.get(scope)?.skillOrigin,
         images: inputs.images,
         files: savedMobileNativeChatFiles(inputs.files),
-        annotations: inputs.annotations,
         inFlight,
         queued: savedMobileNativeChatOfflineSends(scope, inFlight),
         targetSelection: inputs.targetSelection
@@ -287,25 +287,26 @@ setMobileNativeChatDraftSource({
     const current = drafts.get(scope)
     const inputs = readMobileNativeChatDraftInputs(scope)
     if (saved.targetSelection && !inputs.targetSelection && !inputs.targetSelectionTouched) {
-      updateMobileNativeChatDraftInputs(scope, (held) => ({
-        ...held,
-        targetSelection: saved.targetSelection
-      }))
+      updateMobileNativeChatDraftInputs(
+        scope,
+        (held) => ({ ...held, targetSelection: saved.targetSelection }),
+        'none'
+      )
     }
     const seed = mobileNativeChatLaunchDraftSeeds.get(scope)?.text
-    if (
-      (current && current.text !== seed) ||
-      inputs.images.length + inputs.files.length + inputs.annotations.length > 0
-    ) {
+    if ((current && current.text !== seed) || inputs.images.length + inputs.files.length > 0) {
       return
     }
-    updateMobileNativeChatDraftInputs(scope, (held) => ({
-      ...held,
-      skills: saved.skills,
-      images: restoredImages(saved.images),
-      files: restoredFiles(saved.files),
-      annotations: saved.annotations ?? []
-    }))
+    updateMobileNativeChatDraftInputs(
+      scope,
+      (held) => ({
+        ...held,
+        skills: saved.skills,
+        images: restoredImages(saved.images),
+        files: restoredFiles(saved.files)
+      }),
+      'none'
+    )
     if (saved.text !== '') {
       const editGeneration = (current?.editGeneration ?? 0) + 1
       drafts.set(scope, { text: saved.text, editGeneration, skillOrigin: saved.skillOrigin })

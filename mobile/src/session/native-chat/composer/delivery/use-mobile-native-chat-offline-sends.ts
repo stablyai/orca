@@ -156,15 +156,19 @@ export function useMobileNativeChatOfflineQueue(args: {
       if (!own) {
         const submittedText = intent?.annotations ? intent.annotations.composerText : text
         const submittedNotes = intent?.annotations?.items ?? []
-        updateMobileNativeChatDraftInputs(scope, (current) => ({
-          ...current,
-          images: [],
-          files: [],
-          annotations:
-            submittedNotes.length > 0
-              ? consumeSubmittedMobileAnnotations(current.annotations, submittedNotes)
-              : current.annotations
-        }))
+        updateMobileNativeChatDraftInputs(
+          scope,
+          (current) => ({
+            ...current,
+            images: [],
+            files: [],
+            annotations:
+              submittedNotes.length > 0
+                ? consumeSubmittedMobileAnnotations(current.annotations, submittedNotes)
+                : current.annotations
+          }),
+          submittedNotes.length > 0 ? 'both' : 'draft'
+        )
         setMobileNativeChatDraftText(scope, (current) => (current === submittedText ? '' : current))
       }
       // A queued message is a sent one to the user, so the terminal's History offers it too.

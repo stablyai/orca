@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createBridgeInitFrame } from '../bridge/protocol/bridge-init-frame'
 import {
+  CHAT_ANNOTATIONS_STORAGE_PREFIX,
   closedBotGroupThreadsStorageKey,
   isHostWorkspaceStorageKey,
   isPageStorageKey,
@@ -9,7 +10,8 @@ import {
   pageRouteWorkspace,
   pageStorageEntriesForInit,
   pageStorageKeysForRoute,
-  PAGE_STORAGE_MAX_VALUE_CHARS
+  PAGE_STORAGE_MAX_VALUE_CHARS,
+  workspaceScopedKey
 } from './page-storage-keys'
 
 const HOST_ROUTE = '/h/host-1'
@@ -112,6 +114,20 @@ describe('closed bot group thread preferences', () => {
   it('withholds the key from older web pages', () => {
     expect(pageReadsStorageKey(key, null)).toBe(false)
     expect(pageReadsStorageKey(key, ['orca:closedBotGroupThreads:'])).toBe(true)
+  })
+})
+
+describe('chat annotations storage slot', () => {
+  const key = workspaceScopedKey(CHAT_ANNOTATIONS_STORAGE_PREFIX, 'host-1', 'wt-1')
+
+  it('scopes the isolated annotations slot per host/workspace and negotiates it for newer pages only', () => {
+    expect(isPageStorageKey(key)).toBe(true)
+    expect(pageStorageKeysForRoute('host-1', SESSION_ROUTE)).toContain(key)
+    expect(isPageStorageKeyForRoute(key, 'host-1', SESSION_ROUTE)).toBe(true)
+    expect(isPageStorageKeyForRoute(key, 'host-2', SESSION_ROUTE)).toBe(false)
+    expect(isPageStorageKeyForRoute(key, 'host-1', '/h/host-1/session/wt-2')).toBe(false)
+    expect(pageReadsStorageKey(key, null)).toBe(false)
+    expect(pageReadsStorageKey(key, [CHAT_ANNOTATIONS_STORAGE_PREFIX])).toBe(true)
   })
 })
 

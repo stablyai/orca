@@ -2,6 +2,7 @@ import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../sr
 import { isNativeChatPickedSkillDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import { formatNativeChatQuote } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+import { stripHiddenPromptCharacters } from '../../../../../../src/shared/text/prompt-hidden-characters'
 
 export type MobileNativeChatDraftAnnotation = {
   readonly id: string
@@ -17,12 +18,20 @@ export type MobileNativeChatAnnotationSelection = {
   readonly replyId?: string
 }
 
+function sanitizeAnnotationText(raw: string): string {
+  return stripHiddenPromptCharacters(raw).text.trim()
+}
+
 /** Formats saved passage annotations to match desktop PR #33241 byte-for-byte. */
 export function formatNativeChatAnnotations(
   notes: readonly Pick<MobileNativeChatDraftAnnotation, 'quote' | 'comment'>[]
 ): string {
   return notes
-    .map((note) => `${formatNativeChatQuote(note.quote)}${note.comment.trim()}`)
+    .flatMap((note) => {
+      const quote = sanitizeAnnotationText(note.quote)
+      const comment = sanitizeAnnotationText(note.comment)
+      return quote && comment ? [`${formatNativeChatQuote(quote)}${comment}`] : []
+    })
     .join('\n\n')
 }
 
@@ -44,8 +53,8 @@ export function createMobileNativeChatAnnotation(input: {
   replyId?: string | null
   now?: number
 }): MobileNativeChatDraftAnnotation | null {
-  const quote = input.quote.trim()
-  const comment = input.comment.trim()
+  const quote = sanitizeAnnotationText(input.quote)
+  const comment = sanitizeAnnotationText(input.comment)
   if (!quote || !comment) {
     return null
   }
@@ -67,7 +76,7 @@ export function updateMobileNativeChatAnnotation(
   comment: string,
   now = Date.now()
 ): readonly MobileNativeChatDraftAnnotation[] {
-  const trimmed = comment.trim()
+  const trimmed = sanitizeAnnotationText(comment)
   if (!trimmed) {
     return notes
   }
@@ -115,10 +124,11 @@ export function consumeSubmittedMobileAnnotations(
   return current.filter((note) => !versions.get(note.id)?.has(note.updatedAt))
 }
 
-/** Restores submitted notes in insertion order while deduplicating by id and preferring newer local edits. */
+/** Restores submitted notes in insertion order while deduplicating by id, skipping tombstoned ids, and preferring newer local edits. */
 export function restoreMobileAnnotations(
   current: readonly MobileNativeChatDraftAnnotation[],
-  submitted: readonly MobileNativeChatDraftAnnotation[]
+  submitted: readonly MobileNativeChatDraftAnnotation[],
+  deletedIds?: ReadonlySet<string>
 ): MobileNativeChatDraftAnnotation[] {
   if (submitted.length === 0) {
     return [...current]
@@ -127,7 +137,7 @@ export function restoreMobileAnnotations(
   const seen = new Set<string>()
   const restored: MobileNativeChatDraftAnnotation[] = []
   for (const note of submitted) {
-    if (seen.has(note.id)) {
+    if (seen.has(note.id) || deletedIds?.has(note.id)) {
       continue
     }
     seen.add(note.id)
@@ -150,8 +160,8 @@ export function parseMobileNativeChatDraftAnnotation(
   value: Record<string, unknown>
 ): MobileNativeChatDraftAnnotation | null {
   const id = typeof value.id === 'string' ? value.id.trim() : ''
-  const quote = typeof value.quote === 'string' ? value.quote.trim() : ''
-  const comment = typeof value.comment === 'string' ? value.comment.trim() : ''
+  const quote = typeof value.quote === 'string' ? sanitizeAnnotationText(value.quote) : ''
+  const comment = typeof value.comment === 'string' ? sanitizeAnnotationText(value.comment) : ''
   if (
     !id ||
     !quote ||

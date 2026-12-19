@@ -26,10 +26,14 @@ export type MobileNativeChatAnnotationEditorTarget =
 
 export function MobileNativeChatAnnotationEditorSheet({
   target,
+  zIndex,
+  stripEdit,
   onSave,
   onClose
 }: {
   target: MobileNativeChatAnnotationEditorTarget | null
+  zIndex?: number
+  stripEdit?: (before: string, after: string) => string
   onSave: (comment: string) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -43,13 +47,20 @@ export function MobileNativeChatAnnotationEditorSheet({
   return (
     <BottomDrawer
       visible={target !== null}
+      zIndex={zIndex}
       onClose={() => {
         Keyboard.dismiss()
         onClose()
       }}
     >
       {target ? (
-        <AnnotationEditorBody key={editorKey} target={target} onSave={onSave} onClose={onClose} />
+        <AnnotationEditorBody
+          key={editorKey}
+          target={target}
+          stripEdit={stripEdit}
+          onSave={onSave}
+          onClose={onClose}
+        />
       ) : null}
     </BottomDrawer>
   )
@@ -57,10 +68,12 @@ export function MobileNativeChatAnnotationEditorSheet({
 
 function AnnotationEditorBody({
   target,
+  stripEdit,
   onSave,
   onClose
 }: {
   target: MobileNativeChatAnnotationEditorTarget
+  stripEdit?: (before: string, after: string) => string
   onSave: (comment: string) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -139,7 +152,7 @@ function AnnotationEditorBody({
         <TextInput
           testID="annotation-editor-input"
           value={comment}
-          onChangeText={setComment}
+          onChangeText={(next) => setComment(stripEdit ? stripEdit(comment, next) : next)}
           placeholder={t('chat.annotations.editor.placeholder', 'Add your comment…')}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accentBlue}

@@ -1,11 +1,7 @@
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { isStructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import {
-  consumeSubmittedMobileAnnotations,
-  parseMobileNativeChatDraftAnnotations,
-  type MobileNativeChatDraftAnnotation
-} from '../annotations/mobile-native-chat-annotations'
+import type { MobileNativeChatDraftAnnotation } from '../annotations/mobile-native-chat-annotations'
 
 // The saved shape of a workspace's chat drafts, `{chatDrafts: {[tabId]: draft}}`, in either store.
 
@@ -63,7 +59,6 @@ export type MobileNativeChatSavedDraft = {
   skillOrigin?: string
   images: readonly MobileNativeChatSavedImage[]
   files: readonly MobileNativeChatSavedFile[]
-  annotations?: readonly MobileNativeChatDraftAnnotation[]
   inFlight: readonly MobileNativeChatInFlightSend[]
   queued?: readonly MobileNativeChatSavedQueuedSend[]
   targetSelection?: MobileNativeChatSavedTargetSelection
@@ -108,13 +103,10 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
     return null
   }
   const targetSelection = parseTarget(send.targetSelection)
-  const annotations = parseMobileNativeChatDraftAnnotations(send.annotations)
   return {
     id: send.id,
     kind: send.kind,
     text: send.text,
-    ...(typeof send.composerText === 'string' ? { composerText: send.composerText } : {}),
-    ...(annotations.length > 0 ? { annotations } : {}),
     skills: parseList(send.skills, parseSkill),
     images: parseList(send.images, parseImage),
     files: parseList(send.files, parseFile),
@@ -181,14 +173,12 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
       continue
     }
     const targetSelection = parseSavedTarget(draft.targetSelection)
-    const annotations = parseMobileNativeChatDraftAnnotations(draft.annotations)
     const parsed: MobileNativeChatSavedDraft = {
       text: draft.text,
       skills: parseList(draft.skills, parseSkill),
       skillOrigin: typeof draft.skillOrigin === 'string' ? draft.skillOrigin : undefined,
       images: parseList(draft.images, parseImage),
       files: parseList(draft.files, parseFile),
-      ...(annotations.length > 0 ? { annotations } : {}),
       inFlight: parseList(draft.inFlight, parseInFlight),
       queued: parseList(draft.queued, parseQueued),
       ...(targetSelection ? { targetSelection } : {})
@@ -205,7 +195,6 @@ export function isSavedDraftKept(draft: MobileNativeChatSavedDraft): boolean {
     draft.text !== '' ||
     draft.images.length > 0 ||
     draft.files.length > 0 ||
-    (draft.annotations?.length ?? 0) > 0 ||
     draft.inFlight.length > 0 ||
     (draft.queued?.length ?? 0) > 0 ||
     draft.targetSelection !== undefined
@@ -218,28 +207,24 @@ export function buildMobileNativeChatSavedDraft(input: {
   skillOrigin?: string
   images: readonly { readonly path: string }[]
   files: readonly MobileNativeChatSavedFile[]
-  annotations: readonly MobileNativeChatDraftAnnotation[]
   inFlight: readonly MobileNativeChatInFlightSend[]
   queued: readonly MobileNativeChatSavedQueuedSend[]
   targetSelection?: MobileNativeChatSavedTargetSelection
 }): MobileNativeChatSavedDraft | null {
-  // Chips and annotations riding a send are saved with it, not twice.
+  // Chips riding a send are saved with it, not twice; annotations persist in their own slot.
   const sending = new Set(
     input.inFlight.flatMap((send) => [...send.images, ...send.files]).map((chip) => chip.path)
   )
-  const sendingAnnotations = input.inFlight.flatMap((send) => send.annotations ?? [])
-  const annotations =
-    sendingAnnotations.length > 0
-      ? consumeSubmittedMobileAnnotations(input.annotations, sendingAnnotations)
-      : input.annotations
+  const inFlight = input.inFlight.map(
+    ({ annotations: _annotations, composerText: _composerText, ...send }) => send
+  )
   const draft: MobileNativeChatSavedDraft = {
     text: input.text,
     skills: input.text === '' ? [] : input.skills,
     skillOrigin: input.text === '' ? undefined : input.skillOrigin,
     images: input.images.flatMap(({ path }) => (!path || sending.has(path) ? [] : [{ path }])),
     files: input.files.filter((file) => !sending.has(file.path)),
-    ...(annotations.length > 0 ? { annotations } : {}),
-    inFlight: input.inFlight,
+    inFlight,
     queued: input.queued,
     ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
   }

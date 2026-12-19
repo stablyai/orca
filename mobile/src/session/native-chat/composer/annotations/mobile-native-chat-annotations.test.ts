@@ -12,11 +12,20 @@ import {
   type MobileNativeChatDraftAnnotation
 } from './mobile-native-chat-annotations'
 import {
+  buildMobileNativeChatSavedDraft,
   isSavedDraftKept,
   parseSavedDrafts,
   savedDraftsValue,
   type MobileNativeChatSavedDraft
 } from '../drafts/mobile-native-chat-saved-drafts'
+import {
+  buildMobileNativeChatSavedTabAnnotations,
+  fitSavedAnnotations,
+  isUnsupportedSavedAnnotationsVersion,
+  MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION,
+  parseSavedAnnotations,
+  savedAnnotationsValue
+} from './mobile-native-chat-saved-annotations'
 
 function note(
   id: string,
@@ -140,6 +149,48 @@ describe('annotation mutations, atomic consumption, and rollback', () => {
     expect(restoreMobileAnnotations([a3], [a1v1, a2])).toEqual([a1v1, a2, a3])
     expect(restoreMobileAnnotations([a1v2, a3], [a1v1, a2])).toEqual([a1v2, a2, a3])
     expect(restoreMobileAnnotations([a1v1, a2], [a1v1, a2])).toEqual([a1v1, a2])
+    expect(restoreMobileAnnotations([a2], [a1v1, a2], new Set(['a1']))).toEqual([a2])
+    expect(restoreMobileAnnotations([], [a1v1, a2], new Set(['a1', 'a2']))).toEqual([])
+  })
+
+  it('strips Unicode hidden prompt characters across creation, update, parse, and composition boundaries', () => {
+    const hiddenTag = '\u{E0069}\u{E0067}\u{E006E}\u{E006F}\u{E0072}\u{E0065}'
+    const created = createMobileNativeChatAnnotation({
+      quote: `safe${hiddenTag} passage`,
+      comment: `check\u200B this\u202E note`,
+      now: 1_000
+    })
+    expect(created).not.toBeNull()
+    expect(created?.quote).toBe('safe passage')
+    expect(created?.comment).toBe('check this note')
+
+    const updated = updateMobileNativeChatAnnotation(
+      [created!],
+      created!.id,
+      `clean\u200B${hiddenTag} edit`,
+      2_000
+    )
+    expect(updated[0]?.comment).toBe('clean edit')
+
+    // Reject entries that become empty once hidden characters are stripped.
+    expect(createMobileNativeChatAnnotation({ quote: hiddenTag, comment: 'ok' })).toBeNull()
+    expect(createMobileNativeChatAnnotation({ quote: 'ok', comment: '\u200B\u202E' })).toBeNull()
+
+    const parsed = parseMobileNativeChatDraftAnnotations([
+      {
+        id: 'h1',
+        quote: `quoted${hiddenTag}`,
+        comment: `comment\u200B`,
+        createdAt: 1,
+        updatedAt: 2
+      },
+      { id: 'h2', quote: hiddenTag, comment: 'empty quote', createdAt: 1, updatedAt: 2 }
+    ])
+    expect(parsed).toEqual([note('h1', 'quoted', 'comment', 1, 2)])
+
+    expect(
+      formatNativeChatAnnotations([{ quote: `raw${hiddenTag} text`, comment: `note\u200B` }])
+    ).toBe('> raw text\n\nnote')
   })
 })
 
@@ -165,14 +216,13 @@ describe('saved draft parsing, persistence retention, and command exemption', ()
     expect(parsed).toEqual([note('ok-1', 'keep this', 'good note', 10, 20, 'msg-9')])
   })
 
-  it('retains a saved draft that has only annotations and round-trips in-flight metadata', () => {
+  it('keeps main saved drafts free of annotations and round-trips annotations in their versioned slot', () => {
     const savedNote = note('n1', 'passage', 'fix edge case', 10, 10)
-    const draft: MobileNativeChatSavedDraft = {
+    const mainDraft = buildMobileNativeChatSavedDraft({
       text: '',
       skills: [],
       images: [],
       files: [],
-      annotations: [savedNote],
       inFlight: [
         {
           id: 'send-1',
@@ -187,16 +237,67 @@ describe('saved draft parsing, persistence retention, and command exemption', ()
           normalizedText: '> passage\n\nfix edge case',
           baselineTailMessageId: null
         }
-      ]
+      ],
+      queued: []
+    })
+    expect(mainDraft).not.toBeNull()
+    const encodedMain = savedDraftsValue(new Map([['tab-1', mainDraft!]])) as {
+      chatDrafts: Record<string, Record<string, unknown>>
     }
+    expect('annotations' in encodedMain.chatDrafts['tab-1']!).toBe(false)
+    const persistedInFlight = (
+      encodedMain.chatDrafts['tab-1']!.inFlight as Record<string, unknown>[]
+    )[0]!
+    expect('annotations' in persistedInFlight).toBe(false)
+    expect('composerText' in persistedInFlight).toBe(false)
 
-    expect(isSavedDraftKept({ ...draft, inFlight: [] })).toBe(true)
+    const emptyMain: MobileNativeChatSavedDraft = {
+      text: '',
+      skills: [],
+      images: [],
+      files: [],
+      inFlight: []
+    }
+    expect(isSavedDraftKept(emptyMain)).toBe(false)
+    expect(parseSavedDrafts(encodedMain).get('tab-1')?.inFlight[0]?.id).toBe('send-1')
 
-    const encoded = savedDraftsValue(new Map([['tab-1', draft]]))
-    const restored = parseSavedDrafts(encoded)
-    expect(restored.get('tab-1')?.annotations).toEqual([savedNote])
-    expect(restored.get('tab-1')?.inFlight[0]?.composerText).toBe('')
-    expect(restored.get('tab-1')?.inFlight[0]?.annotations).toEqual([savedNote])
+    const tabAnnotations = buildMobileNativeChatSavedTabAnnotations({
+      annotations: [savedNote, note('n2', 'other', 'second', 20, 20)],
+      inFlight: [{ id: 'send-1', composerText: '', annotations: [savedNote] }]
+    })
+    expect(tabAnnotations).toEqual({
+      annotations: [note('n2', 'other', 'second', 20, 20)],
+      inFlight: [{ id: 'send-1', composerText: '', annotations: [savedNote] }]
+    })
+    const encodedAnnotations = savedAnnotationsValue(new Map([['tab-1', tabAnnotations!]]))
+    expect(encodedAnnotations).toMatchObject({ v: MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION })
+    const restored = parseSavedAnnotations(encodedAnnotations)
+    expect(restored.get('tab-1')).toEqual(tabAnnotations)
+
+    expect(isUnsupportedSavedAnnotationsVersion({ v: 2, tabs: {} })).toBe(true)
+    expect(isUnsupportedSavedAnnotationsVersion({ v: 1, tabs: {} })).toBe(false)
+
+    const big = new Map([
+      [
+        'tab-a',
+        {
+          annotations: [
+            note('a1', 'q1', 'x'.repeat(200), 1, 1),
+            note('a2', 'q2', 'y'.repeat(200), 2, 2)
+          ]
+        }
+      ],
+      ['tab-b', { annotations: [note('b1', 'q3', 'small', 3, 3)] }]
+    ])
+    const fittedJson = fitSavedAnnotations(
+      savedAnnotationsValue(big),
+      (v) => (v === null ? null : JSON.stringify(v)),
+      (raw) => (raw?.length ?? 0) <= 450
+    )
+    expect(fittedJson).not.toBeNull()
+    expect(fittedJson!.length).toBeLessThanOrEqual(450)
+    const fitted = parseSavedAnnotations(JSON.parse(fittedJson!))
+    expect(fitted.get('tab-a')?.annotations).toHaveLength(1)
   })
 
   it('exempts explicit slash commands but not picked skills or normal prose', () => {

@@ -92,8 +92,13 @@ export function MobileNativeChatAnnotationsSheet({
                         index: index + 1
                       }
                     )}
+                    disabled={sending}
                     onPress={() => onEdit(note)}
-                    style={({ pressed }) => [styles.iconButton, pressed && pressedStyle]}
+                    style={({ pressed }) => [
+                      styles.iconButton,
+                      sending && styles.iconButtonDisabled,
+                      pressed && pressedStyle
+                    ]}
                   >
                     <Pencil size={15} color={colors.textSecondary} strokeWidth={2} />
                   </Pressable>
@@ -105,11 +110,16 @@ export function MobileNativeChatAnnotationsSheet({
                       'Delete annotation {{index}}',
                       { index: index + 1 }
                     )}
+                    disabled={sending}
                     onPress={() => {
                       triggerSelection()
                       onDelete(note.id)
                     }}
-                    style={({ pressed }) => [styles.iconButton, pressed && pressedStyle]}
+                    style={({ pressed }) => [
+                      styles.iconButton,
+                      sending && styles.iconButtonDisabled,
+                      pressed && pressedStyle
+                    ]}
                   >
                     <Trash2 size={15} color={colors.statusRed} strokeWidth={2} />
                   </Pressable>
@@ -164,6 +174,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center'
+  },
+  iconButtonDisabled: {
+    opacity: 0.4
   },
   quoteBlock: {
     flexDirection: 'row',

@@ -1,10 +1,14 @@
 import { useRef, useState } from 'react'
+import { BottomDrawerModalHost } from '../../../../components/bottom-drawer/bottom-drawer-modal-host'
 import {
   mobileNativeChatDraftDestination,
   useMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { readMobileNativeChatSkillOrigin } from '../drafts/mobile-native-chat-draft-store'
-import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
+import type {
+  MobileNativeChatSendIntent,
+  MobileNativeChatSendOutcome
+} from '../delivery/mobile-native-chat-send'
 import {
   composeAnnotatedMessageText,
   isMobileAnnotationExemptCommandDraft,
@@ -45,6 +49,7 @@ export function useMobileNativeChatAnnotations(args: {
   consumeLocalCommand: () => boolean
   deliver: (run: () => Promise<boolean>, onAccepted: () => void) => Promise<void>
   sendThroughGoal: (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
+  stripHiddenEdit?: (before: string, after: string) => string
   onAccepted: (keepFocus: boolean) => void
 }) {
   const {
@@ -59,6 +64,7 @@ export function useMobileNativeChatAnnotations(args: {
     consumeLocalCommand,
     deliver,
     sendThroughGoal,
+    stripHiddenEdit,
     onAccepted
   } = args
   const scope = editing ? null : (draftScopeKey ?? null)
@@ -77,13 +83,17 @@ export function useMobileNativeChatAnnotations(args: {
     if (!scope) {
       return
     }
+    const quote = stripHiddenEdit ? stripHiddenEdit('', selection.quote) : selection.quote
+    if (!quote.trim()) {
+      return
+    }
     nonceRef.current += 1
     setReviewScope(null)
     setEditorState({
       scope,
       target: {
         mode: 'create',
-        quote: selection.quote,
+        quote,
         ...(selection.replyId ? { replyId: selection.replyId } : {}),
         nonce: nonceRef.current
       },
@@ -107,13 +117,24 @@ export function useMobileNativeChatAnnotations(args: {
       return
     }
     if (editorState.target.mode === 'create') {
+      const cleanQuote = stripHiddenEdit
+        ? stripHiddenEdit('', editorState.target.quote)
+        : editorState.target.quote
+      const cleanComment = stripHiddenEdit ? stripHiddenEdit('', comment) : comment
       addMobileNativeChatDraftAnnotation(scope, {
-        quote: editorState.target.quote,
-        comment,
+        quote: cleanQuote,
+        comment: cleanComment,
         replyId: editorState.target.replyId
       })
     } else {
-      updateMobileNativeChatDraftAnnotationItem(scope, editorState.target.annotation.id, comment)
+      const cleanComment = stripHiddenEdit
+        ? stripHiddenEdit(editorState.target.annotation.comment, comment)
+        : comment
+      updateMobileNativeChatDraftAnnotationItem(
+        scope,
+        editorState.target.annotation.id,
+        cleanComment
+      )
     }
   }
 
@@ -164,11 +185,25 @@ export function useMobileNativeChatAnnotations(args: {
     const prepared = prepareSend(intent, annotationsOnly)
     await deliver(
       async () => {
-        const accepted = await sendThroughGoal(prepared.text, prepared.intent)
-        if (accepted) {
+        let reportedOutcome: MobileNativeChatSendOutcome | null = null
+        const nextIntent = prepared.intent
+          ? {
+              ...prepared.intent,
+              onOutcome: (outcome: MobileNativeChatSendOutcome) => {
+                reportedOutcome = outcome
+                prepared.intent?.onOutcome?.(outcome)
+              }
+            }
+          : undefined
+        const accepted = await sendThroughGoal(prepared.text, nextIntent)
+        const shouldConsume =
+          reportedOutcome !== null
+            ? reportedOutcome === 'accepted' || reportedOutcome === 'queued'
+            : accepted
+        if (shouldConsume) {
           prepared.consumeIfAccepted()
         }
-        return accepted
+        return shouldConsume
       },
       () => onAccepted(keepFocus)
     )
@@ -184,12 +219,7 @@ export function useMobileNativeChatAnnotations(args: {
   }
 
   const sheets = editing ? null : (
-    <>
-      <MobileNativeChatAnnotationEditorSheet
-        target={editorTarget}
-        onSave={saveEditor}
-        onClose={closeEditor}
-      />
+    <BottomDrawerModalHost>
       <MobileNativeChatAnnotationsSheet
         visible={reviewOpen}
         annotations={items}
@@ -206,7 +236,14 @@ export function useMobileNativeChatAnnotations(args: {
         onSendAll={handleSendAll}
         onClose={() => setReviewScope(null)}
       />
-    </>
+      <MobileNativeChatAnnotationEditorSheet
+        target={editorTarget}
+        zIndex={1}
+        stripEdit={stripHiddenEdit}
+        onSave={saveEditor}
+        onClose={closeEditor}
+      />
+    </BottomDrawerModalHost>
   )
 
   return {
