@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { RpcDispatcher } from '../../../dispatcher'
@@ -13,12 +16,37 @@ import {
 } from '../../../../orchestration/db/remote-owned/remote-placements'
 import { routeRemoteOwnedCall } from '../../../../orchestration/federation/remote-owned/remote-owned-route'
 import { observeTerminalWorkerExit } from '../../../../orchestration/workers/lifecycle/worker-exit-observation'
+import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
+import type { PairedRuntimeConnection } from '../../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { COORDINATOR_PANE_KEY, createOrchestrationRpcHarness } from '../rpc-test-harness'
 
 const WORKER_PANE = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const OTHER_PANE = 'tab_other:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const WORKER_INCARNATION = 'pty-worker:11111111-1111-4111-8111-111111111111'
+const COORD_EVIDENCE = {
+  terminalHandle: 'term_coord',
+  paneKey: COORDINATOR_PANE_KEY,
+  launchToken: 'fixture-coord-token'
+}
+const OTHER_EVIDENCE = {
+  terminalHandle: 'term_other',
+  paneKey: OTHER_PANE,
+  launchToken: 'fixture-other-token'
+}
+
+function compatibilityAuthority(
+  terminalHandle: string,
+  paneKey: string
+): OrchestrationCompatibilityCallerAuthority {
+  return {
+    hostScope: { kind: 'local', hostId: 'local' },
+    paneKey,
+    terminalHandle,
+    processIncarnation: 'pty-fixture:00000000-0000-4000-8000-000000000000',
+    launchTokenHash: 'fixture-token-hash'
+  }
+}
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_server',
   name: 'server',
@@ -36,7 +64,7 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
     harness.cleanup()
   })
 
-  function setupWorker() {
+  function setupWorker(hostScope?: string) {
     const state = harness.setup()
     vi.spyOn(state.runtime, 'getTerminalPaneKey').mockImplementation((handle) => {
       if (handle === 'term_coord') {
@@ -50,6 +78,17 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
       }
       return null
     })
+    vi.spyOn(state.runtime, 'verifyOrchestrationCompatibilityCaller').mockImplementation(
+      (evidence) => {
+        if (evidence?.terminalHandle === 'term_coord') {
+          return compatibilityAuthority('term_coord', COORDINATOR_PANE_KEY)
+        }
+        if (evidence?.terminalHandle === 'term_other') {
+          return compatibilityAuthority('term_other', OTHER_PANE)
+        }
+        return null
+      }
+    )
     vi.spyOn(state.runtime, 'notifyMessageArrived').mockImplementation(() => {})
     vi.spyOn(state.runtime, 'getExactWorkerProviderSession').mockReturnValue(null)
     const dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: ORCHESTRATION_METHODS })
@@ -68,7 +107,8 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
       worktreeId: 'repo::worktree',
       setupState: 'not_applicable',
       effects: [],
-      terminalOwnership: 'external'
+      terminalOwnership: 'external',
+      hostScope
     })
     state.db.markWorkerDispatchReady(dispatch.id)
     const call = (
@@ -121,15 +161,60 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
     expect(db.getWorkerDispatch(dispatch.id)?.state).toBe('ready')
   })
 
-  it('refuses a non-supervising coordinator with consumer_fenced', async () => {
-    const { db, dispatch, call } = setupWorker()
+  it('refuses a declared-only coordinator handle with no verified identity', async () => {
+    const { db, task, dispatch, call } = setupWorker()
     await expect(
       call('orchestration.workerSettle', {
         dispatch: dispatch.id,
         outcome: 'succeeded',
         result: 'review passed',
-        from: 'term_other'
+        from: 'term_coord'
       })
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'consumer_fenced',
+        message: expect.stringContaining('declared handle alone cannot prove it')
+      }
+    })
+    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
+    expect(db.getWorkerDispatch(dispatch.id)?.state).toBe('ready')
+  })
+
+  it('refuses settlement when compatibility evidence does not verify', async () => {
+    const { db, runtime, task, dispatch, call } = setupWorker()
+    vi.spyOn(runtime, 'verifyOrchestrationCompatibilityCaller').mockReturnValue(null)
+    await expect(
+      call(
+        'orchestration.workerSettle',
+        {
+          dispatch: dispatch.id,
+          outcome: 'succeeded',
+          result: 'review passed',
+          from: 'term_coord'
+        },
+        COORD_EVIDENCE
+      )
+    ).resolves.toMatchObject({ ok: false, error: { code: 'consumer_fenced' } })
+    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
+    expect(db.getWorkerDispatch(dispatch.id)?.state).toBe('ready')
+  })
+
+  it('refuses a non-supervising coordinator with consumer_fenced', async () => {
+    const { db, dispatch, call } = setupWorker()
+    await expect(
+      call(
+        'orchestration.workerSettle',
+        {
+          dispatch: dispatch.id,
+          outcome: 'succeeded',
+          result: 'review passed',
+          from: 'term_other'
+        },
+        OTHER_EVIDENCE
+      )
     ).resolves.toMatchObject({ ok: false, error: { code: 'consumer_fenced' } })
     expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
   })
@@ -150,16 +235,18 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
       result: 'review passed',
       from: 'term_coord'
     }
-    await expect(call('orchestration.workerSettle', params)).resolves.toMatchObject({
-      ok: true,
-      result: {
-        dispatchId: dispatch.id,
-        taskId: task.id,
-        outcome: 'succeeded',
-        state: 'succeeded',
-        alreadySettled: false
+    await expect(call('orchestration.workerSettle', params, COORD_EVIDENCE)).resolves.toMatchObject(
+      {
+        ok: true,
+        result: {
+          dispatchId: dispatch.id,
+          taskId: task.id,
+          outcome: 'succeeded',
+          state: 'succeeded',
+          alreadySettled: false
+        }
       }
-    })
+    )
     expect(db.getDispatchContextById(dispatch.id)?.status).toBe('completed')
     expect(db.getTask(task.id)).toMatchObject({ status: 'completed', result: 'review passed' })
     expect(db.getWorkerDispatch(dispatch.id)).toMatchObject({
@@ -173,16 +260,22 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
     expect(db.getWorkerTerminalResourceByOwner(dispatch.id)?.resume_session).toContain(
       'worker-session-1'
     )
-    await expect(call('orchestration.workerSettle', params)).resolves.toMatchObject({
-      ok: true,
-      result: { alreadySettled: true }
-    })
+    await expect(call('orchestration.workerSettle', params, COORD_EVIDENCE)).resolves.toMatchObject(
+      {
+        ok: true,
+        result: { alreadySettled: true }
+      }
+    )
     await expect(
-      call('orchestration.workerSettle', {
-        ...params,
-        outcome: 'failed',
-        result: 'changed mind'
-      })
+      call(
+        'orchestration.workerSettle',
+        {
+          ...params,
+          outcome: 'failed',
+          result: 'changed mind'
+        },
+        COORD_EVIDENCE
+      )
     ).resolves.toMatchObject({ ok: false, error: { code: 'dispatch_inactive' } })
 
     observeTerminalWorkerExit(
@@ -212,6 +305,84 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
     })
   })
 
+  it('reads the saved transcript reference back after the settled external terminal closes', async () => {
+    const { db, runtime, dispatch, call } = setupWorker(
+      JSON.stringify({ kind: 'local', hostId: 'local' })
+    )
+    const dir = mkdtempSync(join(tmpdir(), 'orca-worker-settle-'))
+    const transcriptPath = join(dir, 'worker-session-1.jsonl')
+    writeFileSync(
+      transcriptPath,
+      `${JSON.stringify({
+        type: 'assistant',
+        uuid: 'settled-1',
+        timestamp: '2026-11-24T00:00:00.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'settled worker output' }]
+        }
+      })}\n`
+    )
+    try {
+      vi.mocked(runtime.getExactWorkerProviderSession).mockReturnValue({
+        paneKey: WORKER_PANE,
+        processIncarnation: WORKER_INCARNATION,
+        connectionId: null,
+        agent: 'claude',
+        providerSession: { key: 'session_id', id: 'worker-session-1', transcriptPath },
+        observedAt: 1_700_000_000_000
+      })
+      await expect(
+        call(
+          'orchestration.workerSettle',
+          {
+            dispatch: dispatch.id,
+            outcome: 'succeeded',
+            result: 'review passed',
+            from: 'term_coord'
+          },
+          COORD_EVIDENCE
+        )
+      ).resolves.toMatchObject({ ok: true })
+
+      observeTerminalWorkerExit(
+        db,
+        'runtime-1',
+        {
+          handle: 'term_worker',
+          paneKey: WORKER_PANE,
+          processIncarnation: WORKER_INCARNATION,
+          error: 'Terminal closed by operator request',
+          options: { workerProcessExited: true, terminationReason: 'operator_close' },
+          processExited: true,
+          processDeathCertified: true,
+          gone: { reason: 'lost', cause: 'it was closed in Orca', lastOutput: undefined }
+        },
+        { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+      )
+
+      expect(db.getWorkerTerminalResourceByOwner(dispatch.id)).toMatchObject({
+        ownership_state: 'released',
+        release_state: 'released'
+      })
+      const archive = db.getWorkerTerminalArchive(dispatch.id)
+      expect(archive?.kind).toBe('transcript_pin')
+      expect(JSON.parse(archive!.content)).toMatchObject({
+        agent: 'claude',
+        sessionId: 'worker-session-1',
+        transcriptPath
+      })
+      const read = await call('orchestration.workerRead', { dispatch: dispatch.id })
+      expect(read).toMatchObject({
+        ok: true,
+        result: { dispatchId: dispatch.id, source: 'transcript', archived: true }
+      })
+      expect(JSON.stringify(read)).toContain('settled worker output')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('continues queued follow-up mail after settling instead of leaving it for recovery', async () => {
     const { db, runtime, dispatch, call, activeRunId } = setupWorker()
     vi.spyOn(runtime, 'showManagedTerminalWorkspace').mockRejectedValue(
@@ -226,12 +397,16 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
       runId: activeRunId!
     })
     await expect(
-      call('orchestration.workerSettle', {
-        dispatch: dispatch.id,
-        outcome: 'succeeded',
-        result: 'review passed',
-        from: 'term_coord'
-      })
+      call(
+        'orchestration.workerSettle',
+        {
+          dispatch: dispatch.id,
+          outcome: 'succeeded',
+          result: 'review passed',
+          from: 'term_coord'
+        },
+        COORD_EVIDENCE
+      )
     ).resolves.toMatchObject({ ok: true })
     await vi.waitFor(() => {
       const escalation = db
@@ -264,12 +439,16 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
       terminalHandle: 'term_remote'
     })
     await expect(
-      call('orchestration.workerSettle', {
-        dispatch: started.dispatch.id,
-        outcome: 'succeeded',
-        result: 'remote review passed',
-        from: 'term_coord'
-      })
+      call(
+        'orchestration.workerSettle',
+        {
+          dispatch: started.dispatch.id,
+          outcome: 'succeeded',
+          result: 'remote review passed',
+          from: 'term_coord'
+        },
+        COORD_EVIDENCE
+      )
     ).resolves.toMatchObject({ ok: false, error: { code: 'unsupported_remote_dispatch' } })
     expect(db.getDispatchContextById(started.dispatch.id)?.status).toBe('dispatched')
     expect(db.getTask(federatedTask.id)?.status).toBe('dispatched')
@@ -310,7 +489,7 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
     if (!method || isStreamingMethod(method)) {
       throw new Error('orchestration.workerSettle is registered')
     }
-    const route = (from: string) => {
+    const route = (from: string, evidence?: typeof COORD_EVIDENCE | typeof OTHER_EVIDENCE) => {
       const params = {
         dispatch: remoteDispatchId,
         outcome: 'succeeded',
@@ -322,12 +501,15 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
         method,
         { id: 'remote_call', authToken: 'local', method: method.name, params },
         method.params ? method.params.parse(params) : params,
-        ctx
+        { ...ctx, orchestrationCompatibilityEvidence: evidence }
       )
     }
-    await expect(route('term_other')).rejects.toMatchObject({ code: 'consumer_fenced' })
+    await expect(route('term_other', OTHER_EVIDENCE)).rejects.toMatchObject({
+      code: 'consumer_fenced'
+    })
+    await expect(route('term_coord')).rejects.toMatchObject({ code: 'consumer_fenced' })
     expect(callServer).not.toHaveBeenCalled()
-    await expect(route('term_coord')).resolves.toMatchObject({
+    await expect(route('term_coord', COORD_EVIDENCE)).resolves.toMatchObject({
       handled: true,
       result: { dispatchId: remoteDispatchId, outcome: 'succeeded' }
     })
@@ -385,14 +567,15 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
     })
     // The transport runs the send-time guard exactly as the socket path does: commit, then send.
     let delivered = false
-    const connection = {
+    const connection: PairedRuntimeConnection = {
+      endpoint: 'fixture-endpoint',
       hostPublicKeyB64: hostKey,
       credential: { kind: 'token', deviceToken }
     }
     const callServer = vi
       .spyOn(runtime, 'callOrchestrationWorkerServer')
       .mockImplementation(async (_env, _method, _params, _timeout, _envelope, send) => {
-        const commit = await send?.prepareGuard?.(connection as never)
+        const commit = await send?.prepareGuard?.(connection)
         if (commit?.() === false) {
           throw new Error('send-time guard refused the frame')
         }
@@ -423,7 +606,7 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
         method,
         { id: 'remote_guard_call', authToken: 'local', method: method.name, params },
         method.params ? method.params.parse(params) : params,
-        ctx
+        { ...ctx, orchestrationCompatibilityEvidence: COORD_EVIDENCE }
       )
     }
 
@@ -474,13 +657,14 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
     })
     vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue(guardedServer)
     let delivered = false
-    const connection = {
+    const connection: PairedRuntimeConnection = {
+      endpoint: 'fixture-endpoint',
       hostPublicKeyB64: hostKey,
       credential: { kind: 'token', deviceToken }
     }
     vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockImplementation(
       async (_env, _method, _params, _timeout, _envelope, send) => {
-        const commit = await send?.prepareGuard?.(connection as never)
+        const commit = await send?.prepareGuard?.(connection)
         if (commit?.() === false) {
           throw new Error('send-time guard refused the frame')
         }
@@ -512,7 +696,7 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
         method,
         { id: 'remote_guard_ok_call', authToken: 'local', method: method.name, params },
         method.params ? method.params.parse(params) : params,
-        ctx
+        { ...ctx, orchestrationCompatibilityEvidence: COORD_EVIDENCE }
       )
     ).resolves.toMatchObject({
       handled: true,

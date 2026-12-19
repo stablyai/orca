@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { WorkerSettleParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-settle-params'
 import type { OrchestrationCoordinatorKey } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { getRemoteDispatch } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
@@ -27,10 +28,10 @@ type SettleContext = Pick<
   | 'runtime'
   | 'orchestrationCaller'
   | 'orchestrationCompatibilityEvidence'
-  | 'legacyCoordinatorRunId'
+  | 'orchestrationCompatibilityCallerAuthority'
 >
 
-/** The attested caller, not a declared terminal, is bound as the Run's supervising coordinator. */
+/** The verified caller, not a declared terminal, is bound as the Run's supervising coordinator. */
 export function authorizeWorkerSettleRun(
   ctx: SettleContext,
   runId: string,
@@ -50,14 +51,26 @@ export function authorizeWorkerSettleRun(
       { effectsApplied: false }
     )
   }
-  const paneKey = session ? undefined : runtime.getTerminalPaneKey(callerHandle)
+  // A declared handle alone proves nothing: anyone admitted here can name the coordinator's terminal
+  // and resolve its pane. Settlement needs a resolved session/peer or launch-token attestation.
+  let paneKey: string | undefined
+  if (!session) {
+    const attested = verifiedTerminalAuthority(ctx, callerHandle)
+    if (!attested) {
+      throw new OrchestrationError(
+        'consumer_fenced',
+        `Only the coordinator supervising Run ${runId} can settle its Dispatch, and this call carries no verified coordinator identity: a declared handle alone cannot prove it. Run worker-settle inside the supervising coordinator's terminal or agent session. No effects were applied.`,
+        { effectsApplied: false }
+      )
+    }
+    paneKey = attested.paneKey
+  }
   resolveRunScope(runtime, {
     runId,
     callerTerminalHandle: callerHandle,
-    callerPaneKey: paneKey ?? undefined,
+    callerPaneKey: paneKey,
     callerSession: session,
     requireCurrentConsumer: true,
-    legacyCoordinatorRunId: ctx.legacyCoordinatorRunId,
     callerEvidence: evidence
   })
   const caller = orchestrationCallerIdentity(runtime, {
@@ -70,6 +83,22 @@ export function authorizeWorkerSettleRun(
     paneKey: caller.paneKey,
     orcaSessionId: caller.orcaSessionId
   }
+}
+
+/** The launch-token authority proving this handle, already resolved by the router or verified now. */
+function verifiedTerminalAuthority(
+  ctx: SettleContext,
+  callerHandle: string
+): OrchestrationCompatibilityCallerAuthority | null {
+  const preVerified = ctx.orchestrationCompatibilityCallerAuthority
+  if (preVerified?.terminalHandle === callerHandle) {
+    return preVerified
+  }
+  const attested = ctx.runtime.verifyOrchestrationCompatibilityCaller(
+    ctx.orchestrationCompatibilityEvidence,
+    { currentRuntimeLaunchSufficient: true }
+  )
+  return attested?.terminalHandle === callerHandle ? attested : null
 }
 
 /** Authorizes local settlement and remote-owned home forwarding against the Dispatch's Run. */

@@ -139,7 +139,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'outcome', 'result', 'from', 'retry-request'],
     identityFlagRoles: { from: 'caller' },
     notes: [
-      'Only the coordinator bound to the Dispatch Run can settle it; the worker itself must report with worker_done. Refused with consumer_fenced for another caller.',
+      'Only the coordinator bound to the Dispatch Run can settle it, from a verified identity (its terminal launch evidence or agent session); a declared --from handle alone is refused with consumer_fenced. The worker itself must report with worker_done.',
       'Records the outcome and result on the Dispatch, Task and worker, closing the way worker_done does; repeating the same outcome is idempotent.',
       'A terminal already settled this way is released when it later closes; a terminal that closes without a verdict still fails the worker as before.',
       'Legacy paired-server attachments are refused with unsupported_remote_dispatch rather than settling only their home projection; settle on the server that runs the worker.'
