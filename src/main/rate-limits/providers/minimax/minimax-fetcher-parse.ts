@@ -10,6 +10,7 @@ import {
   parseMiniMaxUsageItem,
   selectMiniMaxSnapshot,
   type MiniMaxModelList,
+  type MiniMaxUsageItem,
   type MiniMaxUsageSnapshot
 } from './minimax-fetcher-data'
 
@@ -18,16 +19,7 @@ export type MiniMaxUsageResponse = {
     status_code?: unknown
     status_msg?: unknown
   }
-  model_remains?: {
-    model_name?: unknown
-    current_interval_remaining_percent?: unknown
-    start_time?: unknown
-    end_time?: unknown
-    remains_time?: unknown
-    current_weekly_remaining_percent?: unknown
-    weekly_remains_time?: unknown
-    weekly_boost_permille?: unknown
-  }[]
+  model_remains?: MiniMaxUsageItem[]
 }
 
 // Expired MiniMax credentials return HTTP 200 with payload status_code 1004.
