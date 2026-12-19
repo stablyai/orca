@@ -145,107 +145,33 @@ export async function detachExternalLink(
     return wrapPathError(fail, `Failed to detach symlink ${p}`, e)
   }
 }
-export async function detachRootDirLinkIfPresent(
-  ctx: Pick<TreeOpContext, 'dir' | 'relRoot' | 'extCtx'>,
-  fail: boolean
-) {
-  const rootDst = bridge.joinRel(ctx.dir, ctx.relRoot)
-  await paths.assertContainedNonSymlinkPath(ctx.dir, dirname(rootDst))
-  const entry = await lstatIfPresent(rootDst).catch((e: unknown) =>
-    wrapPathError(fail, `Failed to inspect bridge root ${rootDst}`, e)
-  )
-  if (!entry?.isSymbolicLink()) {
-    return !entry || entry.isDirectory()
-  }
-  if (await detachExternalLink(rootDst, ctx.extCtx, ctx.relRoot, fail)) {
-    return true
-  }
-  if (fail) {
-    throw pathErr(`Unexpected symlink at bridge root: ${rootDst}`)
-  }
-  return false
-}
 
-export async function detachObsoleteAncestors(
-  ctx: Pick<TreeOpContext, 'dir' | 'relRoot' | 'manifest' | 'extCtx' | 'budget'>,
-  relPath: string,
-  onOwnedFile?: (ancRel: string) => Promise<void>
-) {
-  const parts = relPath.split('/')
-  for (let i = ctx.relRoot.split('/').length + 1; i < parts.length; i += 1) {
-    const ancRel = parts.slice(0, i).join('/')
-    const ancPath = bridge.joinRel(ctx.dir, ancRel)
-    const entry = await lstatIfPresent(ancPath)
-    if (!entry) {
-      break
-    }
-    if (entry.isSymbolicLink()) {
-      if (await detachExternalLink(ancPath, ctx.extCtx, ancRel, Boolean(onOwnedFile))) {
-        setManifestEntry(ctx.manifest, ancRel, undefined, ctx.budget)
-      }
-      break
-    }
-    if (onOwnedFile && entry.isFile() && isOwnedHash(ctx.manifest[ancRel])) {
-      await onOwnedFile(ancRel)
-      break
-    }
-  }
-}
+const isRmdirStop = (c: unknown) => c === 'ENOTEMPTY' || c === 'EEXIST' || c === 'ENOTDIR'
 
 /** Removes now-empty managed ancestor directories below `relRoot`, preserving private children. */
 export async function pruneEmptyManagedDirs(dir: string, relRoot: string | undefined, rel: string) {
   const parts = relRoot && isCanonicalSubtreeRelPath(rel, relRoot) ? rel.split('/') : []
   for (let i = parts.length - 1; i > (relRoot ? relRoot.split('/').length : 0); i -= 1) {
     const anc = bridge.joinRel(dir, parts.slice(0, i).join('/'))
-    const info = await lstatIfPresent(anc).catch(() => undefined)
-    if (!info?.isDirectory() || info.isSymbolicLink()) {
+    const info = await lstatIfPresent(anc)
+    if (!info) {
+      continue
+    }
+    if (!info.isDirectory() || info.isSymbolicLink()) {
       break
     }
     try {
       await fs.rmdir(anc)
-    } catch {
-      break
+    } catch (e) {
+      const code = errCode(e)
+      if (code === 'ENOENT') {
+        continue
+      }
+      if (isRmdirStop(code)) {
+        break
+      }
+      throw e
     }
-  }
-}
-
-const isUnseenLink = (ctx: TreeOpContext, rel: string, target: string, ex?: BigIntStats) => {
-  const id = fileIdentity(ex)
-  return Boolean(ex?.isSymbolicLink()) && !(id && ctx.seenIds?.has(id))
-    ? isExternalLinkTarget(target, ctx.extCtx, rel)
-    : Promise.resolve(false)
-}
-const dropLink = async (ctx: TreeOpContext, target: string, rel: string) => {
-  await removeDirectoryLink(target)
-  await pruneEmptyManagedDirs(ctx.dir, ctx.relRoot, rel)
-  setManifestEntry(ctx.manifest, rel, undefined, ctx.budget)
-}
-export async function detachManagedLink(ctx: TreeOpContext, rel: string) {
-  if (!isCanonicalSubtreeRelPath(rel, ctx.relRoot)) {
-    return
-  }
-  const { target, existing } = await inspectTarget(ctx.dir, rel, ctx.relRoot)
-  if (await isUnseenLink(ctx, rel, target, existing)) {
-    await dropLink(ctx, target, rel)
-  } else if (ctx.manifest[rel] === MANIFEST_LINK_VALUE) {
-    setManifestEntry(ctx.manifest, rel, undefined, ctx.budget)
-  }
-}
-export async function revalidateUnseenPosixLink(
-  ctx: TreeOpContext & { extCtx: ExternalBridgeContext },
-  rel: string
-) {
-  const { target, existing } = await inspectTarget(ctx.dir, rel, ctx.relRoot)
-  if (!(await isUnseenLink(ctx, rel, target, existing))) {
-    setManifestEntry(ctx.manifest, rel, undefined, ctx.budget)
-    return
-  }
-  const check = await bridge.validateExternalTarget(ctx.extCtx.geminiRoot, target, 'file')
-  if (check.status === 'rejected' || check.status === 'absent') {
-    if (check.status === 'rejected') {
-      ctx.warnings?.push(check.reason)
-    }
-    await dropLink(ctx, target, rel)
   }
 }
 

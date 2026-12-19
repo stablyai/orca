@@ -1,59 +1,124 @@
-import { createHash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
-import * as fs from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { lstatIfPresent } from '../../filesystem/merged-directory-link'
-import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../antigravity-cli-settings'
+import { lstatIfPresent, removeDirectoryLink } from '../../filesystem/merged-directory-link'
 import * as bridge from './antigravity-profile-bridge'
+import {
+  assertManifestCap,
+  removeOwnedCopyIfUnmodified,
+  writeManagedCopy,
+  type CopyOptions
+} from './antigravity-profile-copy'
 import * as mf from './antigravity-profile-manifest'
 import * as paths from './antigravity-profile-paths'
 import type { ScannedMirrorDir } from './antigravity-profile-scan'
 
+export * from './antigravity-profile-copy'
 export * from './antigravity-profile-manifest'
 export * from './antigravity-profile-scan'
-export type CopyOptions = {
-  relRoot?: string
-  extCtx?: mf.ExternalBridgeContext
-  manifestLowerMap?: Map<string, string[]>
-  seenIdentities?: ReadonlySet<string>
-  budget?: mf.ManifestSizeBudget
-}
-const pathErr = (m: string) => new paths.AntigravityProfilePathError(m)
-const sha256Hex = (b: Buffer) => createHash('sha256').update(b).digest('hex')
-const readReg = (p: string) =>
-  paths.readRegularNoFollowBounded(p, ANTIGRAVITY_SETTINGS_MAX_BYTES).catch(() => null)
-const isRO = (m: number) => (m & 0o222) === 0
-const isROStat = (info: Pick<BigIntStats, 'mode'>) => isRO(Number(info.mode))
-const matchesMode = (info: Pick<BigIntStats, 'mode'>, m: number) =>
-  process.platform === 'win32' ? isROStat(info) === isRO(m) : Number(info.mode & 0o777n) === m
-const sameId = async (dir: string, rel: string, id: string) =>
-  mf.fileIdentity(await lstatIfPresent(bridge.joinRel(dir, rel))) === id
+
 const recordId = async (dir: string, rel: string, seenIds: Set<string>) => {
   const id = mf.fileIdentity(await lstatIfPresent(bridge.joinRel(dir, rel)).catch(() => undefined))
   if (id) {
     seenIds.add(id)
   }
 }
-function assertCap(m: mf.BridgeManifest, u: mf.ManifestUpdates, b?: mf.ManifestSizeBudget) {
-  if (!mf.canSerializeManifestWithinCap(m, u, b)) {
-    throw new mf.BridgeManifestError('Bridge manifest size limit exceeded')
+
+export async function detachRootDirLinkIfPresent(
+  ctx: Pick<mf.TreeOpContext, 'dir' | 'relRoot' | 'extCtx'>,
+  fail: boolean
+) {
+  const rootDst = bridge.joinRel(ctx.dir, ctx.relRoot)
+  await paths.assertContainedNonSymlinkPath(ctx.dir, dirname(rootDst))
+  const entry = await lstatIfPresent(rootDst).catch((e: unknown) =>
+    mf.wrapPathError(fail, `Failed to inspect bridge root ${rootDst}`, e)
+  )
+  if (!entry?.isSymbolicLink()) {
+    return !entry || entry.isDirectory()
   }
+  if (await mf.detachExternalLink(rootDst, ctx.extCtx, ctx.relRoot, fail)) {
+    return true
+  }
+  if (fail) {
+    throw new paths.AntigravityProfilePathError(`Unexpected symlink at bridge root: ${rootDst}`)
+  }
+  return false
 }
-async function withWritable(p: string, ex: BigIntStats | undefined, fn: () => Promise<void>) {
-  const ro = Boolean(ex && ex.nlink <= 1n && isROStat(ex))
-  if (ro) {
-    await fs.chmod(p, 0o600)
-  }
-  try {
-    await fn()
-  } catch (e) {
-    if (ro) {
-      const m = process.platform === 'win32' ? 0o444 : Number(ex?.mode ?? 0n) & 0o777 || 0o444
-      await fs.chmod(p, m).catch(() => undefined)
+
+export async function detachObsoleteAncestors(
+  ctx: Pick<mf.TreeOpContext, 'dir' | 'relRoot' | 'manifest' | 'extCtx' | 'budget'>,
+  relPath: string,
+  onOwnedFile?: (ancRel: string) => Promise<void>
+) {
+  const parts = relPath.split('/')
+  for (let i = ctx.relRoot.split('/').length + 1; i < parts.length; i += 1) {
+    const ancRel = parts.slice(0, i).join('/')
+    const ancPath = bridge.joinRel(ctx.dir, ancRel)
+    const entry = await lstatIfPresent(ancPath)
+    if (!entry) {
+      break
     }
-    throw e
+    if (entry.isSymbolicLink()) {
+      if (await mf.detachExternalLink(ancPath, ctx.extCtx, ancRel, Boolean(onOwnedFile))) {
+        mf.setManifestEntry(ctx.manifest, ancRel, undefined, ctx.budget)
+      }
+      break
+    }
+    if (onOwnedFile && entry.isFile() && mf.isOwnedHash(ctx.manifest[ancRel])) {
+      await onOwnedFile(ancRel)
+      break
+    }
   }
 }
+
+const isUnseenLink = (ctx: mf.TreeOpContext, rel: string, target: string, ex?: BigIntStats) => {
+  const id = mf.fileIdentity(ex)
+  return Boolean(ex?.isSymbolicLink()) && !(id && ctx.seenIds?.has(id))
+    ? mf.isExternalLinkTarget(target, ctx.extCtx, rel)
+    : Promise.resolve(false)
+}
+const dropLink = async (ctx: mf.TreeOpContext, target: string, rel: string) => {
+  await removeDirectoryLink(target)
+  await mf.pruneEmptyManagedDirs(ctx.dir, ctx.relRoot, rel)
+  mf.setManifestEntry(ctx.manifest, rel, undefined, ctx.budget)
+}
+const dropAbsentLink = async (ctx: mf.TreeOpContext, rel: string, ex?: BigIntStats) => {
+  if (ctx.manifest[rel] !== mf.MANIFEST_LINK_VALUE) {
+    return
+  }
+  if (!ex) {
+    await mf.pruneEmptyManagedDirs(ctx.dir, ctx.relRoot, rel)
+  }
+  mf.setManifestEntry(ctx.manifest, rel, undefined, ctx.budget)
+}
+
+export async function detachManagedLink(ctx: mf.TreeOpContext, rel: string) {
+  if (!mf.isCanonicalSubtreeRelPath(rel, ctx.relRoot)) {
+    return
+  }
+  const { target, existing } = await mf.inspectTarget(ctx.dir, rel, ctx.relRoot)
+  await ((await isUnseenLink(ctx, rel, target, existing))
+    ? dropLink(ctx, target, rel)
+    : dropAbsentLink(ctx, rel, existing))
+}
+
+export async function revalidateUnseenPosixLink(
+  ctx: mf.TreeOpContext & { extCtx: mf.ExternalBridgeContext },
+  rel: string
+) {
+  const { target, existing } = await mf.inspectTarget(ctx.dir, rel, ctx.relRoot)
+  if (!(await isUnseenLink(ctx, rel, target, existing))) {
+    await dropAbsentLink(ctx, rel, existing)
+    return
+  }
+  const check = await bridge.validateExternalTarget(ctx.extCtx.geminiRoot, target, 'file')
+  if (check.status === 'rejected' || check.status === 'absent') {
+    if (check.status === 'rejected') {
+      ctx.warnings?.push(check.reason)
+    }
+    await dropLink(ctx, target, rel)
+  }
+}
+
 async function pruneDir(ctx: mf.TreeOpContext, rel: string, rm: (k: string) => Promise<void>) {
   const info = await lstatIfPresent(bridge.joinRel(ctx.dir, rel)).catch(() => undefined)
   if (info?.isDirectory() && !info.isSymbolicLink()) {
@@ -64,110 +129,7 @@ async function pruneDir(ctx: mf.TreeOpContext, rel: string, rm: (k: string) => P
     }
   }
 }
-/** Detaches a copy-destination symlink targeting `~/.gemini`; fails closed on unexpected links or detach errors. */
-export async function sanitizeCopyDestination(
-  dir: string,
-  rel: string,
-  manifest: mf.BridgeManifest,
-  opts?: CopyOptions
-) {
-  const res = await mf
-    .inspectTarget(dir, rel, opts?.relRoot)
-    .catch((e: unknown) => mf.wrapPathError(true, `Failed to inspect copy destination ${rel}`, e))
-  if (!res.existing?.isSymbolicLink()) {
-    return { ...res, detached: false }
-  }
-  if (await mf.detachExternalLink(res.target, opts?.extCtx, rel, true)) {
-    if (manifest[rel] === mf.MANIFEST_LINK_VALUE) {
-      mf.setManifestEntry(manifest, rel, undefined, opts?.budget)
-    }
-    return { target: res.target, existing: undefined, isRegular: false, detached: true }
-  }
-  throw pathErr(`Unexpected symlink at copy destination: ${res.target}`)
-}
 
-/** Writes a managed copy inside `profileDir`, preserving private edits, shared inodes, and manifest cap. */
-export async function writeManagedCopy(
-  dir: string,
-  rel: string,
-  bytes: Buffer,
-  mode: number,
-  manifest: mf.BridgeManifest,
-  opts?: CopyOptions
-) {
-  if (!mf.isValidRel(rel, opts?.relRoot)) {
-    return
-  }
-  const { target, existing, isRegular } = await sanitizeCopyDestination(dir, rel, manifest, opts)
-  let [ownerKey, cur]: [string, Buffer | null] = [rel, null]
-  if (existing) {
-    if (!isRegular) {
-      throw pathErr(`Non-regular copy destination: ${target}`)
-    }
-    const id = mf.fileIdentity(existing)
-    if (!mf.isOwnedHash(manifest[rel]) && id) {
-      for (const a of opts?.manifestLowerMap?.get(rel.toLowerCase()) ?? []) {
-        if (a !== rel && mf.isOwnedHash(manifest[a]) && (await sameId(dir, a, id))) {
-          ownerKey = a
-          break
-        }
-      }
-    }
-    cur = mf.isOwnedHash(manifest[ownerKey]) ? await readReg(target) : null
-    if (!cur || sha256Hex(cur) !== manifest[ownerKey]) {
-      return
-    }
-  }
-  const [nextHash, budget] = [sha256Hex(bytes), opts?.budget]
-  const upd = ownerKey !== rel ? { [ownerKey]: undefined, [rel]: nextHash } : { [rel]: nextHash }
-  assertCap(manifest, upd, budget)
-  if (existing && cur?.equals(bytes) && (matchesMode(existing, mode) || existing.nlink <= 1n)) {
-    if (!matchesMode(existing, mode)) {
-      await fs.chmod(target, mode)
-    }
-  } else {
-    await withWritable(target, existing, async () => {
-      await paths.mkdirPrivate(dirname(target))
-      const wMode = isRO(mode) && process.platform === 'win32' ? 0o600 : mode
-      await paths.writeDurableFile(target, bytes, wMode)
-      if (isRO(mode)) {
-        await fs.chmod(target, mode)
-      }
-    })
-  }
-  for (const [k, v] of Object.entries(upd)) {
-    mf.setManifestEntry(manifest, k, v, budget)
-  }
-}
-/** Removes a managed copy ONLY if Orca owns its key, bytes match, and it is not a live case alias. */
-export async function removeOwnedCopyIfUnmodified(
-  dir: string,
-  rel: string,
-  manifest: mf.BridgeManifest,
-  opts?: CopyOptions
-) {
-  if (!mf.isValidRel(rel, opts?.relRoot)) {
-    return
-  }
-  const s = await sanitizeCopyDestination(dir, rel, manifest, opts)
-  if (s.detached) {
-    await mf.pruneEmptyManagedDirs(dir, opts?.relRoot, rel)
-  }
-  const [expected, id] = [manifest[rel], mf.fileIdentity(s.existing)]
-  if (
-    expected === mf.MANIFEST_LINK_VALUE ||
-    (mf.isOwnedHash(expected) && (!s.existing || Boolean(id && opts?.seenIdentities?.has(id))))
-  ) {
-    mf.setManifestEntry(manifest, rel, undefined, opts?.budget)
-    return
-  }
-  const cur = mf.isOwnedHash(expected) && s.isRegular ? await readReg(s.target) : null
-  if (cur && sha256Hex(cur) === expected) {
-    await withWritable(s.target, s.existing, () => fs.rm(s.target, { force: true }))
-    mf.setManifestEntry(manifest, rel, undefined, opts?.budget)
-    await mf.pruneEmptyManagedDirs(dir, opts?.relRoot, rel)
-  }
-}
 /** Applies a scanned Windows mirror with per-entry error isolation and case-alias protection. */
 export async function applyScannedMirrorDir(
   dir: string,
@@ -181,7 +143,7 @@ export async function applyScannedMirrorDir(
   const [lowerMap, budget] = [new Map<string, string[]>(), mf.createManifestSizeBudget(manifest)]
   const ctx: mf.TreeOpContext = { dir, relRoot, manifest, extCtx, seenIds, warnings, budget }
   const inTree = (r: string) => mf.isCanonicalSubtreeRelPath(r, relRoot)
-  if (scanned.status === 'error' || !(await mf.detachRootDirLinkIfPresent(ctx, true))) {
+  if (scanned.status === 'error' || !(await detachRootDirLinkIfPresent(ctx, true))) {
     return
   }
   for (const k of Object.keys(manifest)) {
@@ -203,17 +165,17 @@ export async function applyScannedMirrorDir(
   const baseOpts = { relRoot, extCtx, budget }
   const rmOwned = (rel: string, seenIdentities?: ReadonlySet<string>) =>
     removeOwnedCopyIfUnmodified(dir, rel, manifest, { ...baseOpts, seenIdentities })
-  const writeOpts: CopyOptions = { ...baseOpts, manifestLowerMap: lowerMap }
+  const writeOpts: CopyOptions = { ...baseOpts, manifestLowerMap: lowerMap, seenKeys: seen }
   for (const { relPath: rel, bytes } of scanned.files) {
     if (inTree(rel)) {
       seen.add(rel)
       if (bytes) {
         await run(async () => {
-          await mf.detachObsoleteAncestors(ctx, rel, rmOwned)
+          await detachObsoleteAncestors(ctx, rel, rmOwned)
           await pruneDir(ctx, rel, (k) => rmOwned(k, seenIds))
           await writeManagedCopy(dir, rel, bytes, 0o600, manifest, writeOpts)
+          await recordId(dir, rel, seenIds)
         })
-        await recordId(dir, rel, seenIds)
       }
     }
   }
@@ -228,6 +190,7 @@ export async function applyScannedMirrorDir(
     throw fatalPath
   }
 }
+
 /** Applies a filtered POSIX per-file symlink tree with O(M * depth) rejection cleanup and live revalidation. */
 export async function applyScannedPosixLinkDir(
   dir: string,
@@ -243,10 +206,10 @@ export async function applyScannedPosixLinkDir(
   const inTree = (r: string) => mf.isCanonicalSubtreeRelPath(r, relRoot)
   const run = (fn: () => Promise<void>) =>
     fn().catch((e: unknown) => void warnings.push(bridge.errorMessage(e)))
-  const detach = (rel: string) => mf.detachManagedLink(ctx, rel)
+  const detach = (rel: string) => detachManagedLink(ctx, rel)
   const linkVal = mf.MANIFEST_LINK_VALUE
   if (scanned.status !== 'error') {
-    if (!(await mf.detachRootDirLinkIfPresent(ctx, false))) {
+    if (!(await detachRootDirLinkIfPresent(ctx, false))) {
       warnings.push(`Refusing non-directory bridge root: ${bridge.joinRel(dir, relRoot)}`)
       return
     }
@@ -256,9 +219,9 @@ export async function applyScannedPosixLinkDir(
         seen.add(rel)
         await run(async () => {
           if (manifest[rel] !== linkVal) {
-            assertCap(manifest, { [rel]: linkVal }, budget)
+            assertManifestCap(manifest, { [rel]: linkVal }, budget)
           }
-          await mf.detachObsoleteAncestors(ctx, rel)
+          await detachObsoleteAncestors(ctx, rel)
           await pruneDir(ctx, rel, detach)
           const res = await bridge.ensurePosixFileLink({
             profileDir: dir,
@@ -276,8 +239,10 @@ export async function applyScannedPosixLinkDir(
             const next = res.status === 'linked' ? linkVal : undefined
             mf.setManifestEntry(manifest, rel, next, budget)
           }
+          if (res.status === 'linked' || res.status === 'preserved') {
+            await recordId(dir, rel, seenIds)
+          }
         })
-        await recordId(dir, rel, seenIds)
       }
     }
     for (const rel of scanned.rejected) {
@@ -291,7 +256,7 @@ export async function applyScannedPosixLinkDir(
         mf.hasRejectedAncestorOrSelf(rel, scanned.rejected) ||
         (!seen.has(rel) && scanned.status !== 'error' && pruneAll && !scanned.skipped.has(rel))
       if (drop || !seen.has(rel)) {
-        await run(() => (drop ? detach(rel) : mf.revalidateUnseenPosixLink(ctx, rel)))
+        await run(() => (drop ? detach(rel) : revalidateUnseenPosixLink(ctx, rel)))
       }
     }
   }

@@ -20,6 +20,7 @@ import {
   writeManagedCopy,
   type BridgeManifest,
   type ExternalBridgeContext,
+  type ScannedMirrorDir,
   type ScannedMirrorEntry
 } from './antigravity-profile-mirror'
 import * as paths from './antigravity-profile-paths'
@@ -31,6 +32,18 @@ const makeTemp = async () => {
   return dir
 }
 const expectAbsent = (p: string) => expect(fs.lstat(p)).rejects.toMatchObject({ code: 'ENOENT' })
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
+const readUtf8 = (p: string) => fs.readFile(p, 'utf8')
+const isSym = async (p: string) => (await fs.lstat(p)).isSymbolicLink()
+const isDir = async (p: string) => (await fs.lstat(p)).isDirectory()
+const emptyScan = (status: 'absent' | 'ok' = 'absent', complete = true): ScannedMirrorDir => ({
+  status,
+  files: [],
+  skipped: new Set(),
+  rejected: new Set(),
+  complete,
+  warnings: []
+})
 const makeBudget = () => ({
   files: 0,
   bytes: 0,
@@ -39,6 +52,13 @@ const makeBudget = () => ({
   exhausted: false
 })
 const makeErrno = (code: string, message = code) => Object.assign(new Error(message), { code })
+const scanSkills = (ext: ExternalBridgeContext, mode: 'copy' | 'link') =>
+  scanMirrorDirBounded(
+    { geminiRoot: ext.geminiRoot, budget: makeBudget(), platform: ext.platform },
+    'skills',
+    join(ext.userGemini, 'skills'),
+    mode
+  )
 
 async function isCaseInsensitiveDir(dir: string): Promise<boolean> {
   const probe = join(dir, 'case-probe')
@@ -125,12 +145,7 @@ describe('antigravity-profile-manifest and mirror', () => {
         )
       )
       const extCtx = await resolveExt()
-      const scan1 = await scanMirrorDirBounded(
-        { geminiRoot: extCtx.geminiRoot, budget: makeBudget(), platform: 'linux' },
-        'skills',
-        join(userGemini, 'skills'),
-        'link'
-      )
+      const scan1 = await scanSkills(extCtx, 'link')
       expect(scan1.files).toHaveLength(500)
       const mf1: BridgeManifest = {}
       const w1: string[] = []
@@ -228,44 +243,33 @@ describe('antigravity-profile-manifest and mirror', () => {
     await fs.writeFile(join(userGemini, 'skills', 'other.md'), 'keep')
     const extCtx = await resolveExt()
     const manifest: BridgeManifest = {}
-    const scan1 = await scanMirrorDirBounded(
-      { geminiRoot: extCtx.geminiRoot, budget: makeBudget(), platform: 'win32' },
-      'skills',
-      join(userGemini, 'skills'),
-      'copy'
-    )
+    const scan1 = await scanSkills(extCtx, 'copy')
     await applyScannedMirrorDir(profileDir, 'skills', scan1, manifest, extCtx)
-    expect(await fs.readFile(join(profileDir, 'skills', 'demo.md'), 'utf8')).toBe('v1')
+    expect(await readUtf8(join(profileDir, 'skills', 'demo.md'))).toBe('v1')
     const v1Hash = manifest['skills/demo.md']
     expect(v1Hash).toBeDefined()
 
     // Update external demo.md -> v2; fail writeDurableFile once with ENOSPC while reads & deletes work
     await fs.writeFile(join(userGemini, 'skills', 'demo.md'), 'v2')
-    const scan2 = await scanMirrorDirBounded(
-      { geminiRoot: extCtx.geminiRoot, budget: makeBudget(), platform: 'win32' },
-      'skills',
-      join(userGemini, 'skills'),
-      'copy'
-    )
+    const scan2 = await scanSkills(extCtx, 'copy')
     expect(scan2.complete).toBe(true)
     const origWrite = paths.writeDurableFile
-    vi.spyOn(paths, 'writeDurableFile').mockImplementation(async (target, data, mode) => {
-      if (target.endsWith('demo.md')) {
-        throw makeErrno('ENOSPC', 'No space left on device')
-      }
-      return origWrite(target, data, mode)
-    })
+    vi.spyOn(paths, 'writeDurableFile').mockImplementation((target, data, mode) =>
+      target.endsWith('demo.md')
+        ? Promise.reject(makeErrno('ENOSPC', 'No space left on device'))
+        : origWrite(target, data, mode)
+    )
     const warnings: string[] = []
     await applyScannedMirrorDir(profileDir, 'skills', scan2, manifest, extCtx, warnings)
     expect(warnings.some((w) => w.includes('No space left'))).toBe(true)
-    expect(await fs.readFile(join(profileDir, 'skills', 'demo.md'), 'utf8')).toBe('v1')
+    expect(await readUtf8(join(profileDir, 'skills', 'demo.md'))).toBe('v1')
     expect(manifest['skills/demo.md']).toBe(v1Hash)
-    expect(await fs.readFile(join(profileDir, 'skills', 'other.md'), 'utf8')).toBe('keep')
+    expect(await readUtf8(join(profileDir, 'skills', 'other.md'))).toBe('keep')
 
     // Subsequent retry without ENOSPC converges cleanly
     vi.restoreAllMocks()
     await applyScannedMirrorDir(profileDir, 'skills', scan2, manifest, extCtx)
-    expect(await fs.readFile(join(profileDir, 'skills', 'demo.md'), 'utf8')).toBe('v2')
+    expect(await readUtf8(join(profileDir, 'skills', 'demo.md'))).toBe('v2')
     expect(manifest['skills/demo.md']).not.toBe(v1Hash)
   })
 
@@ -322,7 +326,7 @@ describe('antigravity-profile-manifest and mirror', () => {
       writeManagedCopy(profileDir, hooksRel, Buffer.from('{"v":2}'), 0o444, manifest, { extCtx })
     ).rejects.toThrow(/ENOSPC/)
     expect((await fs.lstat(hooksPath)).mode & 0o222).toBe(0)
-    expect(await fs.readFile(hooksPath, 'utf8')).toBe('{"v":1}')
+    expect(await readUtf8(hooksPath)).toBe('{"v":1}')
 
     // Failed removal on read-only single-link file restores read-only mode and retains key
     vi.spyOn(fs, 'rm').mockRejectedValueOnce(makeErrno('EBUSY'))
@@ -373,7 +377,7 @@ describe('antigravity-profile-manifest and mirror', () => {
         await expect(
           removeOwnedCopyIfUnmodified(profileDir, 'config/hooks.json', manifest, { extCtx })
         ).rejects.toThrow(paths.AntigravityProfilePathError)
-        expect((await fs.lstat(hooksLink)).isSymbolicLink()).toBe(true)
+        expect(await isSym(hooksLink)).toBe(true)
         expect(manifest['config/hooks.json']).toBe('symlink')
       } finally {
         await fs.chmod(cfgDir, 0o700)
@@ -386,41 +390,14 @@ describe('antigravity-profile-manifest and mirror', () => {
       const posixMf: BridgeManifest = { 'skills/s1/a.md': 'symlink' }
       vi.spyOn(fs, 'readlink').mockRejectedValueOnce(makeErrno('EIO', 'transient readlink'))
       const warnings: string[] = []
-      await applyScannedPosixLinkDir(
-        profileDir,
-        'skills',
-        {
-          status: 'absent',
-          files: [],
-          skipped: new Set(),
-          rejected: new Set(),
-          complete: true,
-          warnings: []
-        },
-        posixMf,
-        extCtx,
-        warnings
-      )
+      await applyScannedPosixLinkDir(profileDir, 'skills', emptyScan(), posixMf, extCtx, warnings)
       expect(warnings.some((w) => w.includes('transient readlink'))).toBe(true)
       expect(posixMf['skills/s1/a.md']).toBe('symlink')
-      expect((await fs.lstat(skillLink)).isSymbolicLink()).toBe(true)
+      expect(await isSym(skillLink)).toBe(true)
 
       // Retry without EIO detaches cleanly and prunes empty managed dirs
       vi.restoreAllMocks()
-      await applyScannedPosixLinkDir(
-        profileDir,
-        'skills',
-        {
-          status: 'absent',
-          files: [],
-          skipped: new Set(),
-          rejected: new Set(),
-          complete: true,
-          warnings: []
-        },
-        posixMf,
-        extCtx
-      )
+      await applyScannedPosixLinkDir(profileDir, 'skills', emptyScan(), posixMf, extCtx)
       await expectAbsent(skillLink)
       await expectAbsent(join(profileDir, 'skills', 's1'))
       expect(posixMf['skills/s1/a.md']).toBeUndefined()
@@ -435,14 +412,13 @@ describe('antigravity-profile-manifest and mirror', () => {
     await fs.writeFile(join(userGemini, 'skills', 'guarded', 'one.md'), 'child-2')
     const extCtx = await resolveExt()
     const winMf: BridgeManifest = {}
-
-    const scan1 = await scanMirrorDirBounded(
-      { geminiRoot: extCtx.geminiRoot, budget: makeBudget(), platform: 'win32' },
+    await applyScannedMirrorDir(
+      profileDir,
       'skills',
-      join(userGemini, 'skills'),
-      'copy'
+      await scanSkills(extCtx, 'copy'),
+      winMf,
+      extCtx
     )
-    await applyScannedMirrorDir(profileDir, 'skills', scan1, winMf, extCtx)
     expect(await fs.readFile(join(profileDir, 'skills', 'demo', 'one.md'), 'utf8')).toBe('child-1')
     await fs.writeFile(join(profileDir, 'skills', 'guarded', 'private.md'), 'keep-me')
 
@@ -452,22 +428,15 @@ describe('antigravity-profile-manifest and mirror', () => {
     await fs.writeFile(join(userGemini, 'skills', 'demo'), 'now-a-file')
     await fs.writeFile(join(userGemini, 'skills', 'guarded'), 'blocked-by-private')
 
-    const scan2 = await scanMirrorDirBounded(
-      { geminiRoot: extCtx.geminiRoot, budget: makeBudget(), platform: 'win32' },
-      'skills',
-      join(userGemini, 'skills'),
-      'copy'
-    )
+    const scan2 = await scanSkills(extCtx, 'copy')
     await expect(applyScannedMirrorDir(profileDir, 'skills', scan2, winMf, extCtx)).rejects.toThrow(
       paths.AntigravityProfilePathError
     )
     // Purely managed dir converged cleanly on first pass; private child dir stayed intact!
-    expect(await fs.readFile(join(profileDir, 'skills', 'demo'), 'utf8')).toBe('now-a-file')
+    expect(await readUtf8(join(profileDir, 'skills', 'demo'))).toBe('now-a-file')
     expect(winMf['skills/demo/one.md']).toBeUndefined()
     expect(winMf['skills/demo']).toBeDefined()
-    expect(await fs.readFile(join(profileDir, 'skills', 'guarded', 'private.md'), 'utf8')).toBe(
-      'keep-me'
-    )
+    expect(await readUtf8(join(profileDir, 'skills', 'guarded', 'private.md'))).toBe('keep-me')
     await expectAbsent(join(profileDir, 'skills', 'guarded', 'one.md'))
 
     if (process.platform !== 'win32') {
@@ -477,26 +446,26 @@ describe('antigravity-profile-manifest and mirror', () => {
       await fs.rm(join(userGemini, 'skills', 'demo'))
       await fs.mkdir(join(userGemini, 'skills', 'demo'), { recursive: true })
       await fs.writeFile(join(userGemini, 'skills', 'demo', 'one.md'), 'posix-child')
-      const pScan1 = await scanMirrorDirBounded(
-        { geminiRoot: posixExt.geminiRoot, budget: makeBudget(), platform: 'linux' },
+      await applyScannedPosixLinkDir(
+        pDir,
         'skills',
-        join(userGemini, 'skills'),
-        'link'
+        await scanSkills(posixExt, 'link'),
+        posixMf,
+        posixExt
       )
-      await applyScannedPosixLinkDir(pDir, 'skills', pScan1, posixMf, posixExt)
-      expect((await fs.lstat(join(pDir, 'skills', 'demo', 'one.md'))).isSymbolicLink()).toBe(true)
+      expect(await isSym(join(pDir, 'skills', 'demo', 'one.md'))).toBe(true)
 
       await fs.rm(join(userGemini, 'skills', 'demo'), { recursive: true, force: true })
       await fs.writeFile(join(userGemini, 'skills', 'demo'), 'posix-now-file')
-      const pScan2 = await scanMirrorDirBounded(
-        { geminiRoot: posixExt.geminiRoot, budget: makeBudget(), platform: 'linux' },
+      await applyScannedPosixLinkDir(
+        pDir,
         'skills',
-        join(userGemini, 'skills'),
-        'link'
+        await scanSkills(posixExt, 'link'),
+        posixMf,
+        posixExt
       )
-      await applyScannedPosixLinkDir(pDir, 'skills', pScan2, posixMf, posixExt)
-      expect((await fs.lstat(join(pDir, 'skills', 'demo'))).isSymbolicLink()).toBe(true)
-      expect(await fs.readFile(join(pDir, 'skills', 'demo'), 'utf8')).toBe('posix-now-file')
+      expect(await isSym(join(pDir, 'skills', 'demo'))).toBe(true)
+      expect(await readUtf8(join(pDir, 'skills', 'demo'))).toBe('posix-now-file')
       expect(posixMf['skills/demo/one.md']).toBeUndefined()
       expect(posixMf['skills/demo']).toBe('symlink')
     }
@@ -513,14 +482,13 @@ describe('antigravity-profile-manifest and mirror', () => {
     }
     const extCtx = await resolveExt()
     const winMf: BridgeManifest = {}
-    const scanWin = () =>
-      scanMirrorDirBounded(
-        { geminiRoot: extCtx.geminiRoot, budget: makeBudget(), platform: 'win32' },
-        'skills',
-        join(userGemini, 'skills'),
-        'copy'
-      )
-    await applyScannedMirrorDir(profileDir, 'skills', await scanWin(), winMf, extCtx)
+    await applyScannedMirrorDir(
+      profileDir,
+      'skills',
+      await scanSkills(extCtx, 'copy'),
+      winMf,
+      extCtx
+    )
 
     if (caseInsensitive) {
       await fs.rename(join(userGemini, 'skills', 'Demo.md'), join(userGemini, 'skills', 'demo.md'))
@@ -531,35 +499,28 @@ describe('antigravity-profile-manifest and mirror', () => {
       await fs.writeFile(join(userGemini, 'skills', 'demo.md'), 'v2')
       await fs.rm(join(userGemini, 'skills', 'Upper.md'))
     }
-    await applyScannedMirrorDir(profileDir, 'skills', await scanWin(), winMf, extCtx)
-    expect(await fs.readFile(join(profileDir, 'skills', 'demo.md'), 'utf8')).toBe('v2')
+    await applyScannedMirrorDir(
+      profileDir,
+      'skills',
+      await scanSkills(extCtx, 'copy'),
+      winMf,
+      extCtx
+    )
+    expect(await readUtf8(join(profileDir, 'skills', 'demo.md'))).toBe('v2')
     expect(winMf['skills/Demo.md']).toBeUndefined()
     expect(winMf['skills/demo.md']).toBeDefined()
     if (!caseInsensitive) {
       await expectAbsent(join(profileDir, 'skills', 'Upper.md'))
-      expect(await fs.readFile(join(profileDir, 'skills', 'upper.md'), 'utf8')).toBe(
-        'lower-distinct'
-      )
+      expect(await readUtf8(join(profileDir, 'skills', 'upper.md'))).toBe('lower-distinct')
     }
 
     // Traversal keys in manifest never escape relRoot
     const outsideSecret = join(profileDir, 'secret.txt')
     await fs.writeFile(outsideSecret, 'untouched')
-    const secretHash = createHash('sha256').update('untouched').digest('hex')
-    await applyScannedMirrorDir(
-      profileDir,
-      'skills',
-      {
-        status: 'absent',
-        files: [],
-        skipped: new Set(),
-        rejected: new Set(),
-        complete: true,
-        warnings: []
-      },
-      { 'skills/../secret.txt': secretHash }
-    )
-    expect(await fs.readFile(outsideSecret, 'utf8')).toBe('untouched')
+    await applyScannedMirrorDir(profileDir, 'skills', emptyScan(), {
+      'skills/../secret.txt': sha256('untouched')
+    })
+    expect(await readUtf8(outsideSecret)).toBe('untouched')
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -611,9 +572,7 @@ describe('antigravity-profile-manifest and mirror', () => {
           await resolveExt()
         )
         await expectAbsent(join(profileDir, 'skills', 'bad', 'a.md'))
-        expect((await fs.lstat(join(profileDir, 'skills', 'bad2', 'a.md'))).isSymbolicLink()).toBe(
-          true
-        )
+        expect(await isSym(join(profileDir, 'skills', 'bad2', 'a.md'))).toBe(true)
         expect(manifest['skills/bad/a.md']).toBeUndefined()
         expect(manifest['skills/bad2/a.md']).toBe('symlink')
         return rejected.hasCalls
@@ -636,13 +595,13 @@ describe('antigravity-profile-manifest and mirror', () => {
       await fs.writeFile(join(userGemini, 'skills', 'demo', 'evil.md'), 'v1')
       const extCtx = await resolveExt()
       const mf: BridgeManifest = {}
-      const s1 = await scanMirrorDirBounded(
-        { geminiRoot: extCtx.geminiRoot, budget: makeBudget(), platform: 'linux' },
+      await applyScannedPosixLinkDir(
+        profileDir,
         'skills',
-        join(userGemini, 'skills'),
-        'link'
+        await scanSkills(extCtx, 'link'),
+        mf,
+        extCtx
       )
-      await applyScannedPosixLinkDir(profileDir, 'skills', s1, mf, extCtx)
       await fs.rm(join(userGemini, 'skills', 'demo', 'evil.md'))
       await fs.symlink(
         join(extApp, 'antigravity-oauth-token'),
@@ -652,23 +611,186 @@ describe('antigravity-profile-manifest and mirror', () => {
       await applyScannedPosixLinkDir(
         profileDir,
         'skills',
-        {
-          status: 'ok',
-          files: [],
-          skipped: new Set(),
-          rejected: new Set(),
-          complete: false,
-          warnings: []
-        },
+        emptyScan('ok', false),
         mf,
         await resolveExt(),
         warnings
       )
       await expectAbsent(join(profileDir, 'skills', 'demo', 'evil.md'))
-      expect((await fs.lstat(join(profileDir, 'skills', 'demo', 'keep.md'))).isSymbolicLink()).toBe(
-        true
-      )
+      expect(await isSym(join(profileDir, 'skills', 'demo', 'keep.md'))).toBe(true)
       expect(warnings.length).toBeGreaterThan(0)
     }
   )
+
+  it('preserves matched case-alias ownership when durable write fails with ENOSPC and converges on retry', async () => {
+    const { root, profileDir, userGemini, resolveExt } = await makeFixtures('win32')
+    const caseInsensitive = await isCaseInsensitiveDir(root)
+    await fs.mkdir(join(userGemini, 'skills'), { recursive: true })
+    await fs.writeFile(join(userGemini, 'skills', 'Demo.md'), 'v1')
+    const extCtx = await resolveExt()
+    const winMf: BridgeManifest = {}
+    await applyScannedMirrorDir(
+      profileDir,
+      'skills',
+      await scanSkills(extCtx, 'copy'),
+      winMf,
+      extCtx
+    )
+    const v1Hash = winMf['skills/Demo.md']
+    expect(v1Hash).toBeDefined()
+
+    if (caseInsensitive) {
+      await fs.rename(join(userGemini, 'skills', 'Demo.md'), join(userGemini, 'skills', 'demo.md'))
+    } else {
+      await fs.link(join(profileDir, 'skills', 'Demo.md'), join(profileDir, 'skills', 'demo.md'))
+      await fs.rm(join(userGemini, 'skills', 'Demo.md'))
+    }
+    await fs.writeFile(join(userGemini, 'skills', 'demo.md'), 'v2')
+    const scan2 = await scanSkills(extCtx, 'copy')
+    expect(scan2.complete).toBe(true)
+
+    const origWrite = paths.writeDurableFile
+    vi.spyOn(paths, 'writeDurableFile').mockImplementation((target, data, mode) =>
+      target.endsWith('demo.md')
+        ? Promise.reject(makeErrno('ENOSPC', 'No space left on device'))
+        : origWrite(target, data, mode)
+    )
+    const warnings: string[] = []
+    await applyScannedMirrorDir(profileDir, 'skills', scan2, winMf, extCtx, warnings)
+    expect(warnings.some((w) => w.includes('No space left'))).toBe(true)
+    expect(await readUtf8(join(profileDir, 'skills', 'demo.md'))).toBe('v1')
+    expect(winMf['skills/Demo.md']).toBe(v1Hash)
+    expect(winMf['skills/demo.md']).toBeUndefined()
+
+    vi.restoreAllMocks()
+    await applyScannedMirrorDir(profileDir, 'skills', scan2, winMf, extCtx)
+    expect(await readUtf8(join(profileDir, 'skills', 'demo.md'))).toBe('v2')
+    expect(winMf['skills/Demo.md']).toBeUndefined()
+    expect(winMf['skills/demo.md']).toBe(sha256('v2'))
+  })
+
+  it('cleans empty managed dirs after missing children or transient rmdir errors while preserving private/unrelated dirs', async () => {
+    const { profileDir, userGemini, resolveExt } = await makeFixtures('win32')
+    const [pSkills, gSkills] = [join(profileDir, 'skills'), join(userGemini, 'skills')]
+    for (const d of ['demo', 'retry', 'guarded']) {
+      await fs.mkdir(join(gSkills, d), { recursive: true })
+      await fs.writeFile(join(gSkills, d, 'one.md'), `child-${d}`)
+    }
+    const extCtx = await resolveExt()
+    const winMf: BridgeManifest = {}
+    const syncWin = (w?: string[]) =>
+      scanSkills(extCtx, 'copy').then((s) =>
+        applyScannedMirrorDir(profileDir, 'skills', s, winMf, extCtx, w)
+      )
+    await syncWin()
+
+    await fs.rm(join(pSkills, 'demo', 'one.md'))
+    await fs.rm(join(pSkills, 'guarded', 'one.md'))
+    await fs.writeFile(join(pSkills, 'guarded', 'private.md'), 'keep')
+    await fs.mkdir(join(pSkills, 'unrelated'), { recursive: true })
+    for (const d of ['demo', 'retry']) {
+      await fs.rm(join(gSkills, d), { recursive: true, force: true })
+      await fs.writeFile(join(gSkills, d), `file-${d}`)
+    }
+
+    const origRmdir = fs.rmdir
+    vi.spyOn(fs, 'rmdir').mockImplementation((p, ...rest) =>
+      String(p).endsWith('retry')
+        ? Promise.reject(makeErrno('EBUSY', 'dir busy'))
+        : origRmdir(p, ...rest)
+    )
+    const warnings: string[] = []
+    await syncWin(warnings)
+    expect(await readUtf8(join(pSkills, 'demo'))).toBe('file-demo')
+    expect(winMf['skills/demo/one.md']).toBeUndefined()
+    expect(winMf['skills/demo']).toBeDefined()
+    expect(warnings.some((w) => w.includes('dir busy'))).toBe(true)
+    expect(winMf['skills/retry/one.md']).toBeDefined()
+
+    vi.restoreAllMocks()
+    await fs.rm(join(gSkills, 'guarded'), { recursive: true, force: true })
+    await fs.writeFile(join(gSkills, 'guarded'), 'blocked-private')
+    await fs.writeFile(join(gSkills, 'unrelated'), 'blocked-unrelated')
+    await expect(syncWin()).rejects.toThrow(paths.AntigravityProfilePathError)
+    expect(await readUtf8(join(pSkills, 'retry'))).toBe('file-retry')
+    expect(winMf['skills/retry/one.md']).toBeUndefined()
+    expect(winMf['skills/retry']).toBeDefined()
+    expect(await readUtf8(join(pSkills, 'guarded', 'private.md'))).toBe('keep')
+    expect(await isDir(join(pSkills, 'unrelated'))).toBe(true)
+
+    if (process.platform !== 'win32') {
+      const { profileDir: pDir, userGemini: pGem, resolveExt: pRes } = await makeFixtures('linux')
+      const [pp, pg] = [join(pDir, 'skills'), join(pGem, 'skills')]
+      for (const d of ['demo', 'retry']) {
+        await fs.mkdir(join(pg, d), { recursive: true })
+        await fs.writeFile(join(pg, d, 'one.md'), `p-${d}`)
+      }
+      const pExt = await pRes()
+      const pMf: BridgeManifest = {}
+      const syncPosix = (w?: string[]) =>
+        scanSkills(pExt, 'link').then((s) =>
+          applyScannedPosixLinkDir(pDir, 'skills', s, pMf, pExt, w)
+        )
+      await syncPosix()
+      await fs.rm(join(pp, 'demo', 'one.md'))
+      await fs.mkdir(join(pp, 'unrelated'), { recursive: true })
+      for (const d of ['demo', 'retry']) {
+        await fs.rm(join(pg, d), { recursive: true, force: true })
+        await fs.writeFile(join(pg, d), `posix-${d}`)
+      }
+      await fs.writeFile(join(pg, 'unrelated'), 'posix-unrelated')
+      vi.spyOn(fs, 'rmdir').mockImplementation((p, ...rest) =>
+        String(p).endsWith('retry')
+          ? Promise.reject(makeErrno('EACCES', 'dir locked'))
+          : origRmdir(p, ...rest)
+      )
+      const pWarn: string[] = []
+      await syncPosix(pWarn)
+      expect(await isSym(join(pp, 'demo'))).toBe(true)
+      expect(pMf['skills/demo/one.md']).toBeUndefined()
+      expect(pMf['skills/demo']).toBe('symlink')
+      expect(pWarn.some((w) => w.includes('dir locked'))).toBe(true)
+      expect(pMf['skills/retry/one.md']).toBe('symlink')
+      expect(await isDir(join(pp, 'unrelated'))).toBe(true)
+
+      vi.restoreAllMocks()
+      await syncPosix()
+      expect(await isSym(join(pp, 'retry'))).toBe(true)
+      expect(pMf['skills/retry/one.md']).toBeUndefined()
+      expect(pMf['skills/retry']).toBe('symlink')
+      expect(await isDir(join(pp, 'unrelated'))).toBe(true)
+    }
+  })
+
+  it('tracks published bytes when post-write chmod(0o444) fails so retry applies read-only and later updates', async () => {
+    const { profileDir, resolveExt } = await makeFixtures('win32')
+    const extCtx = await resolveExt()
+    const manifest: BridgeManifest = {}
+    const [hooksRel, hooksPath] = ['config/hooks.json', join(profileDir, 'config', 'hooks.json')]
+    const put = (rel: string, body: string) =>
+      writeManagedCopy(profileDir, rel, Buffer.from(body), 0o444, manifest, { extCtx })
+
+    await put(hooksRel, '{"v":1}')
+    expect((await fs.lstat(hooksPath)).mode & 0o222).toBe(0)
+
+    const [origWrite, origChmod] = [paths.writeDurableFile, fs.chmod]
+    vi.spyOn(paths, 'writeDurableFile').mockImplementation((t, d) => origWrite(t, d, 0o600))
+    vi.spyOn(fs, 'chmod').mockImplementation((p, m) =>
+      m === 0o444 ? Promise.reject(makeErrno('EACCES', 'chmod denied')) : origChmod(p, m)
+    )
+    await expect(put(hooksRel, '{"v":2}')).rejects.toThrow(/chmod denied/)
+    expect(await readUtf8(hooksPath)).toBe('{"v":2}')
+    expect(manifest[hooksRel]).toBe(sha256('{"v":2}'))
+
+    await expect(put('config/fresh.json', '{"n":1}')).rejects.toThrow(/chmod denied/)
+    expect(manifest['config/fresh.json']).toBe(sha256('{"n":1}'))
+
+    vi.restoreAllMocks()
+    await put(hooksRel, '{"v":2}')
+    expect((await fs.lstat(hooksPath)).mode & 0o222).toBe(0)
+    await put(hooksRel, '{"v":3}')
+    expect(await readUtf8(hooksPath)).toBe('{"v":3}')
+    expect((await fs.lstat(hooksPath)).mode & 0o222).toBe(0)
+    expect(manifest[hooksRel]).toBe(sha256('{"v":3}'))
+  })
 })
