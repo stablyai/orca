@@ -1,13 +1,16 @@
-import { Suspense, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import type TerminalInlineImagePreviewDialog from './TerminalInlineImagePreviewDialog'
 import type { TerminalMenuInlineImage } from './use-terminal-context-menu-trigger'
 
-const TerminalInlineImagePreviewDialog = lazyWithRetry(
-  () => import('./TerminalInlineImagePreviewDialog')
-)
+type Preview = {
+  image: TerminalMenuInlineImage
+  Dialog?: typeof TerminalInlineImagePreviewDialog
+}
 
 export function useTerminalInlineImageMenu(
   inlineImage: TerminalMenuInlineImage | null | undefined
@@ -18,18 +21,63 @@ export function useTerminalInlineImageMenu(
   openAfterMenuClose: (allowOpen: boolean) => boolean
 } {
   const t = useTranslate()
-  const [previewImage, setPreviewImage] = useState<TerminalMenuInlineImage | null>(null)
+  const [preview, setPreview] = useState<Preview | null>(null)
   const pendingPreview = useRef<TerminalMenuInlineImage | null>(null)
+  const requestedPreview = useRef<Preview | null>(null)
+  useLayoutEffect(() => {
+    if (!preview || preview.Dialog) {
+      return
+    }
+    const { image } = preview
+    let active = true
+    const isRequested = (): boolean => active && requestedPreview.current === preview
+    // An optional preview must never ask the workbench to reload or restart.
+    void import('./TerminalInlineImagePreviewDialog')
+      .then(
+        ({ default: Dialog }) => {
+          if (isRequested()) {
+            const next = image.isCurrent() ? { image, Dialog } : null
+            setPreview((current) => (current === preview ? next : current))
+          }
+        },
+        () => {
+          if (!isRequested()) {
+            return
+          }
+          setPreview((current) => (current === preview ? null : current))
+          if (image.isCurrent()) {
+            toast.error(
+              translate(
+                'components.terminalPane.inlineImagePreview.unavailable',
+                'Image preview unavailable'
+              )
+            )
+            image.restoreFocus()
+          }
+        }
+      )
+      .catch(() => {
+        if (isRequested()) {
+          setPreview((current) => (current === preview ? null : current))
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [preview])
+  const Dialog = preview?.Dialog
   return {
     hasPendingPreview: () => pendingPreview.current !== null,
     openAfterMenuClose: (allowOpen) => {
       const preview = pendingPreview.current
       pendingPreview.current = null
-      if (!allowOpen || !preview) {
+      if (!allowOpen || !preview?.isCurrent()) {
         return false
       }
       // A warm lazy chunk must not focus its dialog until the menu has released focus.
-      setPreviewImage(preview)
+      const request = { image: preview }
+      requestedPreview.current = request
+      setPreview(request)
       return true
     },
     menuItem: inlineImage ? (
@@ -45,14 +93,13 @@ export function useTerminalInlineImageMenu(
         )}
       </DropdownMenuItem>
     ) : null,
-    dialog: previewImage ? (
-      <Suspense fallback={null}>
-        <TerminalInlineImagePreviewDialog
-          canvas={previewImage.canvas}
-          onRestoreFocus={previewImage.restoreFocus}
-          onClose={() => setPreviewImage(null)}
+    dialog:
+      preview && Dialog ? (
+        <Dialog
+          canvas={preview.image.canvas}
+          onRestoreFocus={preview.image.restoreFocus}
+          onClose={() => setPreview((current) => (current === preview ? null : current))}
         />
-      </Suspense>
-    ) : null
+      ) : null
   }
 }

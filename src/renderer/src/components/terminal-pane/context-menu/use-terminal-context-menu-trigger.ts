@@ -23,6 +23,7 @@ type UseTerminalContextMenuTriggerDeps = {
 
 export type TerminalMenuInlineImage = {
   canvas: HTMLCanvasElement
+  isCurrent: () => boolean
   restoreFocus: () => void
 }
 
@@ -119,34 +120,33 @@ export function useTerminalContextMenuTrigger({
       terminal && position
         ? getTerminalInlineImageAtCell(terminal, position.x - 1, position.y - 1)
         : null
-    setInlineImage(
-      canvas && terminal && container && paneId !== undefined
-        ? {
-            canvas,
-            restoreFocus: () => {
-              // A menu can outlive its pane, and another pane can reuse its numeric id.
-              if (
-                managerRef.current === manager &&
-                useAppStore.getState().activeModal === 'none' &&
-                container.isConnected &&
-                terminal.element?.checkVisibility({ checkVisibilityCSS: true }) &&
-                !container.closest('[inert]') &&
-                !paneIsCoveredByNativeChat({ container }) &&
-                manager
-                  .getPanes()
-                  .some(
-                    (pane) =>
-                      pane.id === paneId &&
-                      pane.terminal === terminal &&
-                      pane.container === container
-                  )
-              ) {
-                focusPaneIfFocusUnclaimed({ container, terminal })
-              }
-            }
+    if (canvas && terminal && container && paneId !== undefined) {
+      // A menu can outlive its pane, and another pane can reuse its numeric id.
+      const isCurrent = (): boolean =>
+        managerRef.current === manager &&
+        useAppStore.getState().activeModal === 'none' &&
+        container.isConnected &&
+        terminal.element?.checkVisibility({ checkVisibilityCSS: true }) === true &&
+        !container.closest('[inert]') &&
+        !paneIsCoveredByNativeChat({ container }) &&
+        manager
+          .getPanes()
+          .some(
+            (pane) =>
+              pane.id === paneId && pane.terminal === terminal && pane.container === container
+          )
+      setInlineImage({
+        canvas,
+        isCurrent,
+        restoreFocus: () => {
+          if (isCurrent()) {
+            focusPaneIfFocusUnclaimed({ container, terminal })
           }
-        : null
-    )
+        }
+      })
+    } else {
+      setInlineImage(null)
+    }
     menuOpenedAtRef.current = Date.now()
     const bounds = boundsElement.getBoundingClientRect()
     setPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
