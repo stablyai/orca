@@ -4,6 +4,9 @@ Bundled plugin for the factory UI. It contributes the Kanban panel (`src/panel.t
 panel (`src/inbox-panel.tsx`) and the Workers panel (`src/workers-panel.tsx`), all declarative components.
 The Inbox groups messages into threads by ticket ID, or by agent pair when there is none
 (`src/thread-grouping.ts`); ack state is the message's `read_at`, and viewing never sets it.
+Unread mail addressed to the human (the needs-a-human names, else `human`) gets a **Mark read** button that
+acks it through the factory MCP server. The panel header, its sidebar tab and a status bar item count that
+mail within the latest 100 messages, checked every minute. In sample data the ack stays in memory.
 The Workers panel lists herdr agents named `<role>[-<ticket>[-<suffix>]]`; `herdr` must be on `PATH`.
 Its top card is for the agent named `architect` (or `architect-*`): unread messages to `architect` are the
 queue depth, the newest `read_at` is the last wake, and the button focuses that pane in herdr.
@@ -66,6 +69,15 @@ spec summary (`body.spec` as text or `{summary}`, else `body.summary` or `body.d
 with its `status`, `state` or `merged` field, the assigned agent, and the ticket's latest 200 rows
 from the `events` table in chronological order. PR status is what the database records; GitHub is not
 queried.
+
+The Inbox opens with the **Needs Omar** queue, each entry tagged with its reason, in this order:
+
+- **Escalation**: unread urgent mail addressed to the human (within the latest 100 messages).
+- **Spec approval**: a ticket that needs a human and is in the spec column, or has a gate naming `spec`.
+- **Blocked**: any other ticket that needs a human and is not done, and every factory worker herdr
+  reports as blocked.
+
+The "Needs Omar only" switch hides the rest of the Inbox.
 
 The panel searches ID, title, workflow and owner, and filters by workflow, owner and status. Active
 excludes the done column. A ticket needs a human when `body.humanGates` is not empty or

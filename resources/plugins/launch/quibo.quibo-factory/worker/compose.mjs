@@ -7,6 +7,7 @@ import {
   resolveHubPath
 } from './quibo-core.mjs'
 import { sendBlocked } from './sample-mode.mjs'
+import { ackSample } from './unread.mjs'
 
 const MESSAGE_MAX_LENGTH = 8000
 
@@ -81,6 +82,20 @@ export function registerCompose(orca, session) {
       await withMessages(orca, session, (client) =>
         client.sendMessage({ to, text, ...(ticket ? { ticket } : {}) })
       )
+      return { error: null }
+    } catch (error) {
+      return { error: failure(error) }
+    }
+  })
+
+  orca.panels.handle('ack', async (input) => {
+    try {
+      const id = String(required(String(input?.id ?? ''), 'Message id'))
+      if (Number(id) < 0) {
+        ackSample(Number(id))
+      } else {
+        await withMessages(orca, session, (client) => client.ack(id))
+      }
       return { error: null }
     } catch (error) {
       return { error: failure(error) }

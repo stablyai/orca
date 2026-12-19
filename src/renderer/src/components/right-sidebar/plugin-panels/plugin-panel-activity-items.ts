@@ -4,6 +4,7 @@ import {
   resolvePluginPanelPathIcon,
   type ResolvedPluginPanelPathIcon
 } from '../../../../../shared/plugins/contributions/plugin-panel-path-icon'
+import type { PluginStatusBarOverrides } from '../../../../../shared/plugins/contributions/plugin-status-bar-state'
 import type { ActivePluginPanel } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import type { ActivityBarItem } from '../activity-bar/activity-bar-buttons'
 import {
@@ -197,12 +198,30 @@ export function withDistinctPluginPanelNames(
   })
 }
 
+const NO_OVERRIDES: PluginStatusBarOverrides = {}
+
+// A panel's tab carries the number its plugin shows in the status bar item of the same id.
+function panelCount(
+  panel: ActivePluginPanel,
+  statusBar: PluginStatusBarOverrides,
+  t: Translate
+): Pick<ActivityBarItem, 'count' | 'countLabel'> {
+  const item = statusBar[panel.pluginKey]?.[panel.id]
+  const count = item?.visible !== false && /^\d+$/.test(item?.text ?? '') ? Number(item?.text) : 0
+  return count > 0
+    ? { count, countLabel: t('rightSidebar.pluginPanelUnread', '{{count}} unread', { count }) }
+    : {}
+}
+
 export function getPluginPanelActivityItems(
   panels: ActivePluginPanel[],
   panelErrors: Readonly<Record<string, true>> = {},
-  builtInNames: ReadonlySet<string> = NO_NAMES
+  builtInNames: ReadonlySet<string> = NO_NAMES,
+  statusBar: PluginStatusBarOverrides = NO_OVERRIDES,
+  t: Translate = translate
 ): ActivityBarItem[] {
   return panels.map((panel) => ({
+    ...panelCount(panel, statusBar, t),
     id: panel.tabKey,
     pluginKey: panel.pluginKey,
     icon: resolvePluginPanelIcon(panel.icon, panel.iconPath),

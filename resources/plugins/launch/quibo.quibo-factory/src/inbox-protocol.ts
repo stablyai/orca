@@ -7,6 +7,8 @@ export type InboxMessage = {
   text: string
   urgent: boolean
   unread: boolean
+  /** Addressed to the human, so theirs to ack. */
+  mine: boolean
   at: number
 }
 
@@ -17,6 +19,7 @@ declare module 'orca' {
   interface PluginRequests {
     messages: { input: null; output: Inbox }
     send: { input: { to: string; text: string; ticket: string }; output: { error: string | null } }
+    ack: { input: { id: number }; output: { error: string | null } }
     reply: { input: { id: number; text: string }; output: { error: string | null } }
   }
 }

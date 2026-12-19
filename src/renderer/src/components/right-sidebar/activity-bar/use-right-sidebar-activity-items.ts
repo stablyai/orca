@@ -26,6 +26,7 @@ import {
   type PluginPanelsFetchStatus
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { usePluginStatusBarOverrides } from '@/store/plugins/status-bar/plugin-status-bar-items'
 import {
   selectRightSidebarOwnerWorktreeId,
   selectWorktreeCreationSurfaceShown
@@ -137,6 +138,7 @@ export function useRightSidebarActivityItems({
     () => (pluginSystemEnabled ? pluginPanels : []),
     [pluginPanels, pluginSystemEnabled]
   )
+  const pluginStatusBar = usePluginStatusBarOverrides()
   const installedPlugins = usePluginPanelsStore((s) => s.plugins)
   const pluginFetchStatus = usePluginPanelsStore((s) => s.fetchStatus)
   const pluginPanelErrors = usePluginPanelsStore((s) => s.panelErrors)
@@ -170,7 +172,9 @@ export function useRightSidebarActivityItems({
       ...getPluginPanelActivityItems(
         visiblePluginPanels,
         pluginPanelErrors,
-        builtInTabNames(builtInItems, t)
+        builtInTabNames(builtInItems, t),
+        pluginStatusBar,
+        t
       ).map((item) => ({
         ...item,
         labeledTab: isBot
@@ -181,6 +185,7 @@ export function useRightSidebarActivityItems({
     checksShortcut,
     explorerShortcut,
     pluginPanelErrors,
+    pluginStatusBar,
     visiblePluginPanels,
     portsShortcut,
     sourceControlShortcut,
