@@ -21,7 +21,8 @@ import type {
 } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { PairingOfferUnavailableReason } from '../../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
 import {
-  isBrowserLinkAllowedForEndpoint,
+  isBrowserLinkAllowedForUrl,
+  isRuntimePairingHttpsOnlyEnabled,
   type BrowserLinkUnavailableReason
 } from '../../../../shared/remote-runtime/pairing/browser-link-https-policy'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -173,7 +174,7 @@ export type MobilePairingConnectionContext = Readonly<{
 
 export function createWebClientUrl(endpoint: string, pairingUrl: string): string {
   const url = new URL(endpoint)
-  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
+  url.protocol = url.protocol === 'wss:' || url.protocol === 'https:' ? 'https:' : 'http:'
   url.pathname = webClientPathForEndpoint(url.pathname)
   url.search = ''
   // Credential-bearing pairing fragments stay out of proxy logs and Referer headers.
@@ -186,7 +187,9 @@ export function isPersistedRuntimePairingHttpsOnly(
   runtime: Pick<OrcaRuntimeService, 'requireStore'>
 ): boolean {
   try {
-    return runtime.requireStore().getSettings().runtimePairingHttpsOnly === true
+    return isRuntimePairingHttpsOnlyEnabled(
+      runtime.requireStore().getSettings().runtimePairingHttpsOnly
+    )
   } catch {
     return false
   }
@@ -202,10 +205,11 @@ export function resolveRuntimeBrowserLink(args: {
   if (!args.webClientRoot || args.scope !== 'runtime') {
     return { webClientUrl: null }
   }
-  if (!isBrowserLinkAllowedForEndpoint(args.endpoint, args.httpsOnly)) {
+  const webClientUrl = createWebClientUrl(args.endpoint, args.pairingUrl)
+  if (!isBrowserLinkAllowedForUrl(webClientUrl, args.httpsOnly)) {
     return { webClientUrl: null, browserLinkUnavailableReason: 'https_only_required' }
   }
-  return { webClientUrl: createWebClientUrl(args.endpoint, args.pairingUrl) }
+  return { webClientUrl }
 }
 
 export type CreatedPairingOffer = {

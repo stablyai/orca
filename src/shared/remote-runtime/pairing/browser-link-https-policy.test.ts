@@ -1,30 +1,99 @@
 import { describe, expect, it } from 'vitest'
-import { isBrowserLinkAllowedForEndpoint } from './browser-link-https-policy'
+import {
+  classifyBrowserLinkUrl,
+  isBrowserLinkAllowedForUrl,
+  isRuntimePairingHttpsOnlyEnabled
+} from './browser-link-https-policy'
 
-describe('isBrowserLinkAllowedForEndpoint', () => {
-  it('allows every endpoint when HTTPS-only is off', () => {
-    expect(isBrowserLinkAllowedForEndpoint('ws://192.168.1.20:6768', false)).toBe(true)
-    expect(isBrowserLinkAllowedForEndpoint('ws://100.64.0.5:6768', false)).toBe(true)
-    expect(isBrowserLinkAllowedForEndpoint('not a url', false)).toBe(true)
+describe('classifyBrowserLinkUrl', () => {
+  it('preserves the http and https schemes', () => {
+    expect(classifyBrowserLinkUrl('http://192.168.1.20:6768/web-index.html')).toEqual({
+      scheme: 'http',
+      hostname: '192.168.1.20'
+    })
+    expect(classifyBrowserLinkUrl('https://orca.example.com/web-index.html')).toEqual({
+      scheme: 'https',
+      hostname: 'orca.example.com'
+    })
   })
 
-  it('allows loopback endpoints over plain HTTP when HTTPS-only is on', () => {
-    expect(isBrowserLinkAllowedForEndpoint('ws://127.0.0.1:6768', true)).toBe(true)
-    expect(isBrowserLinkAllowedForEndpoint('ws://127.5.0.1:6768', true)).toBe(true)
-    expect(isBrowserLinkAllowedForEndpoint('ws://[::1]:6768', true)).toBe(true)
-    expect(isBrowserLinkAllowedForEndpoint('ws://localhost:6768', true)).toBe(true)
+  it('rejects ws, wss, unknown schemes, and garbage as browser links', () => {
+    expect(classifyBrowserLinkUrl('ws://127.0.0.1:6768')).toBeNull()
+    expect(classifyBrowserLinkUrl('wss://orca.example.com')).toBeNull()
+    expect(classifyBrowserLinkUrl('ftp://127.0.0.1')).toBeNull()
+    expect(classifyBrowserLinkUrl('custom://host')).toBeNull()
+    expect(classifyBrowserLinkUrl('not a url')).toBeNull()
+  })
+})
+
+describe('isBrowserLinkAllowedForUrl', () => {
+  it('allows http and https links for any host when HTTPS-only is off', () => {
+    expect(isBrowserLinkAllowedForUrl('http://192.168.1.20:6768/web-index.html', false)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('http://orca.example.com/web-index.html', false)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('https://orca.example.com/web-index.html', false)).toBe(true)
   })
 
-  it('allows secure endpoints outside loopback when HTTPS-only is on', () => {
-    expect(isBrowserLinkAllowedForEndpoint('wss://orca.example.com', true)).toBe(true)
-    expect(isBrowserLinkAllowedForEndpoint('wss://192.168.1.20:6768', true)).toBe(true)
+  it('rejects non-browser-link schemes even when HTTPS-only is off', () => {
+    expect(isBrowserLinkAllowedForUrl('ws://127.0.0.1:6768', false)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('wss://orca.example.com', false)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('not a url', false)).toBe(false)
   })
 
-  it('blocks plain HTTP outside loopback when HTTPS-only is on', () => {
-    expect(isBrowserLinkAllowedForEndpoint('ws://192.168.1.20:6768', true)).toBe(false)
-    expect(isBrowserLinkAllowedForEndpoint('ws://100.64.0.5:6768', true)).toBe(false)
-    expect(isBrowserLinkAllowedForEndpoint('ws://orca.example.com:6768', true)).toBe(false)
-    expect(isBrowserLinkAllowedForEndpoint('ws://myhost:6768', true)).toBe(false)
-    expect(isBrowserLinkAllowedForEndpoint('not a url', true)).toBe(false)
+  it('allows literal loopback http links when HTTPS-only is on', () => {
+    expect(isBrowserLinkAllowedForUrl('http://127.0.0.1:6768/web-index.html', true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('http://127.5.0.1/web-index.html', true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('http://[::1]:6768/web-index.html', true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('http://[0:0:0:0:0:0:0:1]/web-index.html', true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('http://[::ffff:127.0.0.1]/web-index.html', true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('http://2130706433/web-index.html', true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('http://localhost:6768/web-index.html', true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('http://foo.localhost/web-index.html', true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('http://foo.localhost./web-index.html', true)).toBe(true)
+  })
+
+  it('allows https links for any host when HTTPS-only is on', () => {
+    expect(isBrowserLinkAllowedForUrl('https://orca.example.com/web-index.html', true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('https://192.168.1.20:6768/web-index.html', true)).toBe(true)
+  })
+
+  it('rejects DNS aliases that may resolve to loopback when HTTPS-only is on', () => {
+    expect(isBrowserLinkAllowedForUrl('http://lvh.me/web-index.html', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://localtest.me/web-index.html', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://127.0.0.1.nip.io/web-index.html', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://localhost.localdomain/web-index.html', true)).toBe(
+      false
+    )
+    expect(isBrowserLinkAllowedForUrl('http://ip6-localhost/web-index.html', true)).toBe(false)
+  })
+
+  it('rejects non-loopback http, unknown schemes, and garbage when HTTPS-only is on', () => {
+    expect(isBrowserLinkAllowedForUrl('http://192.168.1.20:6768/web-index.html', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://100.64.0.5/web-index.html', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://orca.example.com/web-index.html', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://myhost/web-index.html', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://[::ffff:192.168.1.20]/web-index.html', true)).toBe(
+      false
+    )
+    expect(isBrowserLinkAllowedForUrl('ws://127.0.0.1:6768', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('wss://orca.example.com', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('ftp://127.0.0.1', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('not a url', true)).toBe(false)
+  })
+})
+
+describe('isRuntimePairingHttpsOnlyEnabled', () => {
+  it('honors valid booleans and the absent default', () => {
+    expect(isRuntimePairingHttpsOnlyEnabled(true)).toBe(true)
+    expect(isRuntimePairingHttpsOnlyEnabled(false)).toBe(false)
+    expect(isRuntimePairingHttpsOnlyEnabled(undefined)).toBe(false)
+  })
+
+  it('fails closed for malformed persisted values', () => {
+    expect(isRuntimePairingHttpsOnlyEnabled('yes')).toBe(true)
+    expect(isRuntimePairingHttpsOnlyEnabled('false')).toBe(true)
+    expect(isRuntimePairingHttpsOnlyEnabled(1)).toBe(true)
+    expect(isRuntimePairingHttpsOnlyEnabled(0)).toBe(true)
+    expect(isRuntimePairingHttpsOnlyEnabled(null)).toBe(true)
+    expect(isRuntimePairingHttpsOnlyEnabled({})).toBe(true)
   })
 })

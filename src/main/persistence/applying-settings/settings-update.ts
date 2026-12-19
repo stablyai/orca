@@ -46,6 +46,7 @@ import {
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
+import { isRuntimePairingHttpsOnlyEnabled } from '../../../shared/remote-runtime/pairing/browser-link-https-policy'
 
 export type SettingsMutationOperations = {
   state: PersistedState
@@ -93,6 +94,13 @@ export function updateSettings(
   }
   if ('artifactSharingEnabled' in updates) {
     sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
+  }
+  // Preserve the effective value on malformed writes so a bad update cannot disable HTTPS-only.
+  if ('runtimePairingHttpsOnly' in updates) {
+    sanitizedUpdates.runtimePairingHttpsOnly =
+      typeof updates.runtimePairingHttpsOnly === 'boolean'
+        ? updates.runtimePairingHttpsOnly
+        : isRuntimePairingHttpsOnlyEnabled(operations.state.settings.runtimePairingHttpsOnly)
   }
   if ('agentSkillSharingEnabled' in updates) {
     sanitizedUpdates.agentSkillSharingEnabled = updates.agentSkillSharingEnabled === true

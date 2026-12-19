@@ -4,6 +4,7 @@ import {
   clearGeneratedRuntimePairingLink,
   followedRuntimePairingInterface,
   resolveAnotherDeviceAddress,
+  resolveVisibleBrowserLink,
   runtimePairingLinkCache
 } from './runtime-pairing-link-state'
 
@@ -23,6 +24,72 @@ describe('resolveAnotherDeviceAddress', () => {
     expect(resolveAnotherDeviceAddress([ETHERNET, THUNDERBOLT], duringDropout, THUNDERBOLT)).toBe(
       '10.99.88.1'
     )
+  })
+
+  it('withholds a cached plain-HTTP LAN link as soon as HTTPS-only turns on', () => {
+    const cached = 'http://192.168.4.191:6768/web-index.html#pairing=synthetic'
+    expect(
+      resolveVisibleBrowserLink({
+        webClientUrl: cached,
+        browserLinkUnavailableReason: null,
+        httpsOnly: true
+      })
+    ).toEqual({ webClientUrl: null, browserLinkUnavailableReason: 'https_only_required' })
+    expect(
+      resolveVisibleBrowserLink({
+        webClientUrl: cached,
+        browserLinkUnavailableReason: null,
+        httpsOnly: false
+      })
+    ).toEqual({ webClientUrl: cached, browserLinkUnavailableReason: null })
+  })
+
+  it('withholds an in-flight HTTP result that resolves after the toggle flips on', () => {
+    const lateArriving = 'http://100.64.0.5:6768/web-index.html#pairing=synthetic'
+    // Minted while the toggle was off, rendered after it flipped on.
+    expect(
+      resolveVisibleBrowserLink({
+        webClientUrl: lateArriving,
+        browserLinkUnavailableReason: null,
+        httpsOnly: true
+      })
+    ).toEqual({ webClientUrl: null, browserLinkUnavailableReason: 'https_only_required' })
+  })
+
+  it('keeps HTTPS and literal-loopback HTTP links visible when HTTPS-only is on', () => {
+    const secure = 'https://orca.example.com/web-index.html#pairing=synthetic'
+    const loopback = 'http://127.0.0.1:6768/web-index.html#pairing=synthetic'
+    expect(
+      resolveVisibleBrowserLink({
+        webClientUrl: secure,
+        browserLinkUnavailableReason: null,
+        httpsOnly: true
+      })
+    ).toEqual({ webClientUrl: secure, browserLinkUnavailableReason: null })
+    expect(
+      resolveVisibleBrowserLink({
+        webClientUrl: loopback,
+        browserLinkUnavailableReason: null,
+        httpsOnly: true
+      })
+    ).toEqual({ webClientUrl: loopback, browserLinkUnavailableReason: null })
+  })
+
+  it('preserves a mint-withheld reason and never invents a link', () => {
+    expect(
+      resolveVisibleBrowserLink({
+        webClientUrl: null,
+        browserLinkUnavailableReason: 'https_only_required',
+        httpsOnly: false
+      })
+    ).toEqual({ webClientUrl: null, browserLinkUnavailableReason: 'https_only_required' })
+    expect(
+      resolveVisibleBrowserLink({
+        webClientUrl: null,
+        browserLinkUnavailableReason: null,
+        httpsOnly: true
+      })
+    ).toEqual({ webClientUrl: null, browserLinkUnavailableReason: null })
   })
 
   it('uses the top-ranked address when nothing was chosen or listed', () => {

@@ -1,5 +1,8 @@
 import type { RuntimePairingReach } from '../../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
-import type { BrowserLinkUnavailableReason } from '../../../../../../shared/remote-runtime/pairing/browser-link-https-policy'
+import {
+  isBrowserLinkAllowedForUrl,
+  type BrowserLinkUnavailableReason
+} from '../../../../../../shared/remote-runtime/pairing/browser-link-https-policy'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 export const RUNTIME_PAIRING_LOOPBACK_ADDRESS = '127.0.0.1'
@@ -88,6 +91,29 @@ export function clearGeneratedRuntimePairingLink(): void {
   runtimePairingLinkCache.grantStatus = 'unknown'
   runtimePairingLinkCache.generatedAddress = null
   runtimePairingLinkCache.expiresAt = null
+}
+
+// Cached or late-arriving links minted before the toggle flipped must not stay copyable.
+export function resolveVisibleBrowserLink(args: {
+  webClientUrl: string | null
+  browserLinkUnavailableReason: BrowserLinkUnavailableReason | null
+  httpsOnly: boolean
+}): {
+  webClientUrl: string | null
+  browserLinkUnavailableReason: BrowserLinkUnavailableReason | null
+} {
+  if (!args.webClientUrl || !args.httpsOnly) {
+    return {
+      webClientUrl: args.webClientUrl,
+      browserLinkUnavailableReason: args.browserLinkUnavailableReason
+    }
+  }
+  return isBrowserLinkAllowedForUrl(args.webClientUrl, true)
+    ? {
+        webClientUrl: args.webClientUrl,
+        browserLinkUnavailableReason: args.browserLinkUnavailableReason
+      }
+    : { webClientUrl: null, browserLinkUnavailableReason: 'https_only_required' }
 }
 
 export function cacheGeneratedRuntimePairingLink(args: {

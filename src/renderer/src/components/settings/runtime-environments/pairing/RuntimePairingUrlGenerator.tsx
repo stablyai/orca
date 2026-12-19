@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
+import { isRuntimePairingHttpsOnlyEnabled } from '../../../../../../shared/remote-runtime/pairing/browser-link-https-policy'
 import { Label } from '../../../ui/label'
 import { RuntimeAccessGrantList } from './RuntimeAccessGrantList'
 import { translate } from '@/i18n/i18n'
@@ -15,6 +16,7 @@ import {
   followedRuntimePairingInterface,
   readRuntimePairingInterface,
   resolveAnotherDeviceAddress,
+  resolveVisibleBrowserLink,
   runtimePairingLinkCache,
   runtimePairingReachForIntent,
   selectRuntimePairingIntent,
@@ -71,13 +73,17 @@ export function RuntimePairingUrlGenerator({
   const chosenInterface = useAppStoreKey('settings', (settings) =>
     readRuntimePairingInterface(settings?.runtimePairingInterface)
   )
-  const httpsOnly = useAppStoreKey(
-    'settings',
-    (settings) => settings?.runtimePairingHttpsOnly === true
+  const httpsOnly = useAppStoreKey('settings', (settings) =>
+    isRuntimePairingHttpsOnlyEnabled(settings?.runtimePairingHttpsOnly)
   )
   const [browserLinkUnavailableReason, setBrowserLinkUnavailableReason] = useState(
     runtimePairingLinkCache.browserLinkUnavailableReason
   )
+  const visibleBrowserLink = resolveVisibleBrowserLink({
+    webClientUrl,
+    browserLinkUnavailableReason,
+    httpsOnly
+  })
 
   const loadNetworkInterfaces = useCallback(
     async (options: { showToastOnError?: boolean } = {}): Promise<void> => {
@@ -370,8 +376,8 @@ export function RuntimePairingUrlGenerator({
           selectedAddress={selectedAddress}
           refreshingNetworkInterfaces={refreshingNetworkInterfaces}
           isGeneratingPairing={isGeneratingPairing}
-          webClientUrl={webClientUrl}
-          browserLinkUnavailableReason={browserLinkUnavailableReason}
+          webClientUrl={visibleBrowserLink.webClientUrl}
+          browserLinkUnavailableReason={visibleBrowserLink.browserLinkUnavailableReason}
           httpsOnly={httpsOnly}
           onHttpsOnlyChange={(next) => void updateSettings({ runtimePairingHttpsOnly: next })}
           runtimePairingUrl={runtimePairingUrl}

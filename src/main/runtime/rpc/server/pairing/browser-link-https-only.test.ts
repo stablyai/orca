@@ -107,6 +107,43 @@ describe('HTTPS-only browser links', () => {
     expect(loosened.browserLinkUnavailableReason).toBe('https_only_required')
   })
 
+  it('preserves the effective value when a malformed update tries to overwrite it', () => {
+    store.updateSettings({ runtimePairingHttpsOnly: true })
+    store.updateSettings({ runtimePairingHttpsOnly: 'yes' as unknown as boolean })
+    expect(store.getSettings().runtimePairingHttpsOnly).toBe(true)
+
+    const offer = mintRuntime('192.168.1.20')
+    if (!offer.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(offer.webClientUrl).toBeNull()
+    expect(offer.browserLinkUnavailableReason).toBe('https_only_required')
+  })
+
+  it('keeps the valid default off after a malformed update on a fresh store', () => {
+    store.updateSettings({ runtimePairingHttpsOnly: 'yes' as unknown as boolean })
+    expect(store.getSettings().runtimePairingHttpsOnly).toBe(false)
+
+    const offer = mintRuntime('192.168.1.20')
+    if (!offer.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(offer.webClientUrl).toMatch(/^http:\/\/192\.168\.1\.20:\d+\/web-index\.html#pairing=/)
+  })
+
+  it('fails closed at mint when the persisted value is malformed', () => {
+    const settings = store.getSettings() as { runtimePairingHttpsOnly: unknown }
+    settings.runtimePairingHttpsOnly = 'yes'
+    expect(store.getSettings().runtimePairingHttpsOnly).toBe('yes')
+
+    const offer = mintRuntime('192.168.1.20')
+    if (!offer.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(offer.webClientUrl).toBeNull()
+    expect(offer.browserLinkUnavailableReason).toBe('https_only_required')
+  })
+
   it('leaves mobile pairing untouched by the browser-link policy', () => {
     store.updateSettings({ runtimePairingHttpsOnly: true })
     const offer = server.createPairingOffer({

@@ -2,7 +2,10 @@ import { Check, Copy } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BrowserLinkUnavailableReason } from '../../../../../../shared/remote-runtime/pairing/browser-link-https-policy'
+import {
+  classifyBrowserLinkUrl,
+  type BrowserLinkUnavailableReason
+} from '../../../../../../shared/remote-runtime/pairing/browser-link-https-policy'
 
 export function GeneratedUrlRow({
   label,
@@ -60,8 +63,9 @@ export function BrowserLinkRow({
   onCopy: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const scheme = webClientUrl ? classifyBrowserLinkUrl(webClientUrl)?.scheme : null
   const label = webClientUrl
-    ? webClientUrl.startsWith('https://')
+    ? scheme === 'https'
       ? t(
           'auto.components.settings.RuntimePairingUrlGenerator.browserLinkHttpsLabel',
           'Browser link (HTTPS)'
