@@ -48,6 +48,10 @@ import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-ove
 
 const NO_SUBSCRIBE = () => () => {}
 const QUOTE_SOURCE_PROPS = { dataSet: NATIVE_CHAT_QUOTE_SOURCE_DATASET }
+// A mouse press would clear the selection, and with it the button, before the click lands.
+const KEEP_SELECTION_PROPS = {
+  onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault()
+}
 
 type Props = {
   message: NativeChatMessage
@@ -293,6 +297,7 @@ function SelectTextScreen({
                   close()
                 }}
                 hitSlop={8}
+                {...KEEP_SELECTION_PROPS}
                 accessibilityRole="button"
                 accessibilityLabel={quoteLabel}
                 accessibilityHint={t(
