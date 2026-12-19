@@ -29,7 +29,7 @@ export function buildDevMenuBarApp(parentAppPath, parentBundleId) {
 
 export function buildMenuBarApp({
   appPath,
-  bundleId = 'com.stablyai.orca.menu-bar',
+  bundleId = 'dev.quibo.app.menu-bar',
   singleArch = false
 } = {}) {
   if (process.platform !== 'darwin') {

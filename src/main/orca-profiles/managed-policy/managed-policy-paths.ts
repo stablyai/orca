@@ -7,7 +7,7 @@ import {
   type WindowsNativeRegistryValue
 } from '../../windows/windows-native-registry'
 
-export const MACOS_MANAGED_PREFERENCES_BUNDLE_ID = 'com.stablyai.orca'
+export const MACOS_MANAGED_PREFERENCES_BUNDLE_ID = 'dev.quibo.app'
 export const MACOS_MANAGED_PREFERENCES_DIR = '/Library/Managed Preferences'
 export const WINDOWS_MANAGED_POLICY_REG_KEY = 'HKLM\\SOFTWARE\\Policies\\StablyAI\\Orca'
 export const LINUX_MANAGED_POLICY_PATH = '/etc/orca/managed-policy.json'
