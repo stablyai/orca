@@ -1,6 +1,7 @@
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   getPtyEffectiveShell,
+  recordPtyEffectiveShell,
   isNativeWindowsLocalPtySpawn,
   markNativeWindowsConptyPty
 } from '../../../runtime/terminal/output/terminal-model-query-authority'
@@ -101,6 +102,7 @@ export async function completePaneAdoption(
     ensureWslHookRelayForReattach(result, args.connectionId)
     if (result.wslDistro && !args.connectionId) {
       wslBridgePtyPresence.noteLive(result.id, result.wslDistro)
+      recordPtyEffectiveShell(result.id, 'wsl.exe')
     }
     runtime?.preparePtyExecutionContext?.(result.id, result.wslDistro ?? null, {
       preserveExisting: result.wslDistro === undefined

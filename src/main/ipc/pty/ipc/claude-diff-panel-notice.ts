@@ -1,6 +1,8 @@
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getPtyIpc } from '../pty-host-bindings'
+import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { getPtyEffectiveShell } from '../../../runtime/terminal/output/terminal-model-query-authority'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { claudeDiffPanelMayAutoOpen } from '../../../claude/configuration/claude-diff-panel-auto-open'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
@@ -28,6 +30,8 @@ export function installPtyClaudeDiffPanelNoticeIpcHandler(deps: Deps): void {
       if (
         typeof id !== 'string' ||
         !isHostTarget(args?.target) ||
+        // A WSL shell opened on a Windows path arrives as a host target.
+        (process.platform === 'win32' && isWslShellName(getPtyEffectiveShell(id))) ||
         isRemoteRuntimePtyId(id) ||
         parseAppSshPtyId(id) ||
         (ptyOwnership.get(id) ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID
