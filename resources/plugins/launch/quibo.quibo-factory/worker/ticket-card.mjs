@@ -38,7 +38,22 @@ function usageLabel(body) {
     .join(' · ')
 }
 
-export function toTicketCard(row) {
+function waitsFor(body, waiters) {
+  const waits = Array.isArray(body.waitsOn) ? body.waitsOn : []
+  return waits.some((wait) => waiters.has(text(isRecord(wait) ? wait.who : wait).toLowerCase()))
+}
+
+/** Reads the status filter settings; the ID pattern is literal apart from `*`. */
+export function createStatusRules({ waiters, canaryPattern }) {
+  const names = waiters.split(',').map((name) => name.trim().toLowerCase())
+  const escaped = canaryPattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')
+  return {
+    waiters: new Set(names.filter(Boolean)),
+    canary: canaryPattern ? new RegExp(`^${escaped}$`, 'i') : null
+  }
+}
+
+export function toTicketCard(row, rules) {
   const body = isRecord(row.body) ? row.body : {}
   const prs = (Array.isArray(body.prs) ? body.prs : []).map(pullRequest).filter(Boolean)
   return {
@@ -49,6 +64,10 @@ export function toTicketCard(row) {
     worker: text(body.worker) || text(body.assignee) || text(body.owner),
     pr: prs[0] ?? null,
     morePrs: Math.max(0, prs.length - 1),
-    usage: usageLabel(body)
+    usage: usageLabel(body),
+    needsHuman:
+      (Array.isArray(body.humanGates) && body.humanGates.length > 0) ||
+      waitsFor(body, rules.waiters),
+    canary: rules.canary?.test(row.id) ?? false
   }
 }

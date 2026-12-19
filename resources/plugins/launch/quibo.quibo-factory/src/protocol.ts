@@ -10,12 +10,16 @@ export type TicketCard = {
   pr: { label: string; href: string | null } | null
   morePrs: number
   usage: string
+  needsHuman: boolean
+  canary: boolean
 }
 
 export type Board = {
   columns: Record<ColumnId, TicketCard[]> | null
   unmapped: TicketCard[]
   error: string | null
+  /** Absent on an error board; `canary` is null when no ID pattern is set. */
+  statusLabels?: { needsHuman: string; canary: string | null }
 }
 
 declare module 'orca' {

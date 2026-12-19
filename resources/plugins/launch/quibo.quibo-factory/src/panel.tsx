@@ -5,21 +5,29 @@ import {
   Button,
   Grid,
   Heading,
+  Input,
   Link,
   plugin,
   read,
   Row,
+  Select,
   set,
   Stack,
   Text
 } from 'orca'
 import { COLUMNS } from './columns'
+import { createMatcher, NO_FILTERS, options, STATUSES, type Filters } from './filters'
 import type { Board, TicketCard } from './protocol'
 
 // Keeps the rendered tree small; a column says how many it left out.
 const VISIBLE_CARDS = 25
 
 const board = atom<Board | null>(null)
+const filters = atom<Filters>(NO_FILTERS)
+
+function narrow(change: Partial<Filters>): void {
+  set(filters, { ...read(filters), ...change })
+}
 
 async function load(): Promise<void> {
   try {
@@ -90,6 +98,86 @@ function Column({ title, cards, showPhase }: ColumnProps) {
   )
 }
 
+type ColumnsProps = {
+  columns: NonNullable<Board['columns']>
+  unmapped: TicketCard[]
+  labels: Board['statusLabels']
+}
+
+function FilterBar({ cards, labels }: { cards: TicketCard[]; labels: Board['statusLabels'] }) {
+  const current = read(filters)
+  const statuses = [
+    { value: 'all', label: 'All' },
+    { value: 'active', label: 'Active' },
+    { value: 'needs-human', label: labels?.needsHuman ?? 'Needs human' },
+    ...(labels?.canary ? [{ value: 'canary', label: labels.canary }] : [])
+  ]
+  return (
+    <Row wrap gap="xs">
+      <Input
+        label="Search tickets"
+        labelHidden
+        type="search"
+        placeholder="Search tickets"
+        value={current.search}
+        onChange={(search) => narrow({ search })}
+      />
+      <Select
+        label="Workflow"
+        labelHidden
+        value={current.workflow}
+        options={options(
+          'All workflows',
+          cards.map((card) => card.workflow)
+        )}
+        onChange={(workflow) => narrow({ workflow })}
+      />
+      <Select
+        label="Owner"
+        labelHidden
+        value={current.owner}
+        options={options(
+          'All owners',
+          cards.map((card) => card.worker)
+        )}
+        onChange={(owner) => narrow({ owner })}
+      />
+      <Select
+        label="Status"
+        labelHidden
+        value={current.status}
+        options={statuses}
+        onChange={(status) => narrow({ status: STATUSES.find((s) => s === status) ?? 'all' })}
+      />
+    </Row>
+  )
+}
+
+function Columns({ columns, unmapped, labels }: ColumnsProps) {
+  const cards = [...COLUMNS.flatMap((column) => columns[column.id]), ...unmapped]
+  const current = read(filters)
+  const matches = createMatcher(current, new Set(columns.done))
+  const shown = cards.filter(matches).length
+  const other = unmapped.filter(matches)
+  return (
+    <Stack gap="md">
+      <FilterBar cards={cards} labels={labels} />
+      {shown < cards.length ? (
+        <Row gap="sm">
+          <Text size="xs" muted>{`${shown} of ${cards.length} tickets`}</Text>
+          <Button variant="ghost" onPress={() => set(filters, NO_FILTERS)}>
+            Clear filters
+          </Button>
+        </Row>
+      ) : null}
+      {COLUMNS.map((column) => (
+        <Column key={column.id} title={column.title} cards={columns[column.id].filter(matches)} />
+      ))}
+      {other.length ? <Column title="Other phases" cards={other} showPhase /> : null}
+    </Stack>
+  )
+}
+
 export default function Panel() {
   const current = read(board)
   return (
@@ -100,12 +188,13 @@ export default function Panel() {
       </Row>
       {current === null ? <Text muted>Loading tickets</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
-      {current?.columns
-        ? COLUMNS.map((column) => (
-            <Column key={column.id} title={column.title} cards={current.columns![column.id]} />
-          ))
-        : null}
-      {current?.unmapped.length ? <Column title="Other phases" cards={current.unmapped} showPhase /> : null}
+      {current?.columns ? (
+        <Columns
+          columns={current.columns}
+          unmapped={current.unmapped}
+          labels={current.statusLabels}
+        />
+      ) : null}
     </Stack>
   )
 }
