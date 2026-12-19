@@ -632,16 +632,6 @@ jobs:
           name: orcad-mobile-web-bundle
           path: out/mobile-web
       - run: pnpm build:orcad
-      # Fresh security builds use a private gyp directory while tests read the staged server.
-      - name: Build the Windows security addons for the desktop template
-        id: windows-security
-        background: true
-        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
-        shell: bash
-        run: |
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=x64
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
-          node -e "require('./.build/windows-security/x64/windows-security.node').currentUserSid()"
       - run: pnpm test:node-server --artifact
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: inputs.build_template && inputs.standalone_bun
