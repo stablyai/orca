@@ -46,7 +46,9 @@ export function nativeChatRowCopyText(message: NativeChatMessage): string {
       block.type === 'text' && block.automationResult !== undefined
   )?.automationResult
   if (automationResult) {
-    return withoutNativeChatVisualDirectiveLines(automationResult.result)
+    const result = withoutNativeChatVisualDirectiveLines(automationResult.result)
+    // Whitespace-only, like empty: no words for Reply or Copy to quote.
+    return result.trim() ? result : ''
   }
   const usageLimit = nativeChatUsageLimitNoticeBlock(message)
   if (usageLimit) {
