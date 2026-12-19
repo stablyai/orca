@@ -19,6 +19,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { BrowserChromeOverflowMenuProps } from './browser-chrome-toolbar'
 import type { BrowserPageSiteDisplaySource } from './browser-page-site-display-source'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
+import {
+  browserFileImportSuccessMessage,
+  browserImportSuccessMessage
+} from './browser-import-success-messages'
 import { useBrowserPageCookieImport } from '../profile-routing/use-browser-page-cookie-import'
 import { useBrowserCookieRefresh } from '../profile-routing/use-browser-cookie-refresh'
 import { switchServerBrowserPageProfile } from '../profile-routing/server-browser-page-profile-switch'
@@ -302,26 +306,10 @@ export function BrowserToolbarMenu({
     )
     if (result.ok) {
       const browser = detectedBrowsers.find((b) => b.family === browserFamily)
+      const count = result.summary.importedCookies
       emitBrowserCookieImportToast(
         result.summary,
-        browserProfile
-          ? t(
-              'auto.components.browser.pane.BrowserToolbarMenu.c5f0e4d3b2a1',
-              'Imported {{value0}} cookies from {{value1}} ({{value2}}).',
-              {
-                value0: result.summary.importedCookies,
-                value1: browser?.label ?? browserFamily,
-                value2: browserProfile
-              }
-            )
-          : t(
-              'auto.components.browser.pane.BrowserToolbarMenu.d6a1f5e4c3b2',
-              'Imported {{value0}} cookies from {{value1}}.',
-              {
-                value0: result.summary.importedCookies,
-                value1: browser?.label ?? browserFamily
-              }
-            ),
+        browserImportSuccessMessage(count, browser?.label ?? browserFamily, browserProfile, t),
         result
       )
     } else {
@@ -334,11 +322,7 @@ export function BrowserToolbarMenu({
     if (result.ok) {
       emitBrowserCookieImportToast(
         result.summary,
-        t(
-          'auto.components.browser.pane.BrowserToolbarMenu.53bbe3dab4',
-          'Imported {{value0}} cookies from file.',
-          { value0: result.summary.importedCookies }
-        ),
+        browserFileImportSuccessMessage(result.summary.importedCookies, t),
         result
       )
     } else if (result.reason !== 'canceled') {

@@ -991,7 +991,10 @@
         "cap": "You can choose up to {{max}} sites.",
         "cookieCount_one": "{{count}} cookie",
         "cookieCount_other": "{{count}} cookies"
-      }
+      },
+      "browserProfileImportedOne": "Imported 1 cookie from {{browser}} ({{profile}}).",
+      "browserImportedOne": "Imported 1 cookie from {{browser}}.",
+      "fileImportedOne": "Imported 1 cookie from file."
     },
     "docPreview": {
       "permissionRequired": "This file needs permission before the preview can read it."
