@@ -308,5 +308,13 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     signIn: 'browser',
     category: 'sales',
     composio: ['intercom']
+  },
+  {
+    id: 'thingweave',
+    name: 'ThingWeave',
+    line: 'Plan hardware projects, specs and BOMs',
+    url: 'https://thingweave.com/mcp',
+    signIn: 'browser',
+    category: 'docs'
   }
 ]
