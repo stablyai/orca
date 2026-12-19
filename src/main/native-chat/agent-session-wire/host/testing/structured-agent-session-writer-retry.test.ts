@@ -515,6 +515,39 @@ it.each([
   }
 )
 
+it('keeps the original account and retry revision after a later failed provider start', async () => {
+  const { current, id, card, switchAccount, restore } = await returned()
+  const op = hostTestOperationId()
+  const first = await retryRequest(current, id, op)
+  current.failNextStart(new Error('Provider could not restart'))
+  expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, first)).toMatchObject({ ok: true })
+  await eventually(async () =>
+    expect(await card()).toMatchObject({
+      state: 'returned',
+      consumedAs: op,
+      returnedRejection: { kind: 'restartFailed' }
+    })
+  )
+  expect((await current.submission(op))?.handedOverAt).toBeUndefined()
+
+  switchAccount()
+  const wrong = hostTestOperationId()
+  expect(await current.sendNow(id, wrong)).toMatchObject({ ok: false })
+  expect(await current.submission(wrong)).toBeUndefined()
+  const changed = await retryRequest(current, id)
+  expect(changed.expectedRetryRevision).not.toBe(first.expectedRetryRevision)
+  expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, changed)).toMatchObject({
+    ok: false
+  })
+  expect(await current.submission(changed.envelope.clientOperationId)).toBeUndefined()
+
+  restore()
+  const next = hostTestOperationId()
+  expect(await current.sendNow(id, next)).toMatchObject({ ok: true })
+  await eventually(async () => expect((await current.submission(next))?.handedOverAt).toBeDefined())
+  expect((await current.submission(op))?.handedOverAt).toBeUndefined()
+})
+
 async function closeWithWaiter(withdraw: boolean) {
   const fixture = await returned()
   const { current } = fixture

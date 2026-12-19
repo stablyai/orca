@@ -9,9 +9,8 @@ import type {
   AttachmentScope
 } from '../../agent-session-attachments/agent-session-attachment-evidence'
 import {
+  isWriterRetryHold,
   journalDomainAdmittedPersonal,
-  WRITER_ATTACHMENT_HOLD,
-  WRITER_ACCOUNT_HOLD,
   type QueuedMessageRow
 } from './queued-message-table'
 
@@ -20,8 +19,7 @@ export function isWriterConflictCard(card: QueuedMessageRow): boolean {
   return (
     card.state === 'returned' &&
     (readAgentSessionFailureFact(card.returnedRejection)?.kind === 'conversationOpenElsewhere' ||
-      card.holdReason === WRITER_ATTACHMENT_HOLD ||
-      card.holdReason === WRITER_ACCOUNT_HOLD) &&
+      isWriterRetryHold(card.holdReason)) &&
     journalDomainAdmittedPersonal(card) &&
     card.body.role === 'user' &&
     !card.body.origin &&

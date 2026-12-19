@@ -57,7 +57,14 @@ export function NativeChatQueuedMessageList({
   const listRef = useRef<HTMLUListElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null)
   const { cards, pause, sendAll } = controller
-  const notices = botWriterRetryNotices(botRetry, cards, controller.isWorking, t)
+  const notices = botWriterRetryNotices(
+    botRetry,
+    cards,
+    controller.isWorking,
+    t,
+    agentName,
+    statedFailures
+  )
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.

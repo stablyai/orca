@@ -33,16 +33,20 @@ export function botWriterRetryNotices(
   bot: BotRetryContext | undefined,
   cards: readonly QueuedMessageCard[],
   working: boolean,
-  t: Translate
+  t: Translate,
+  agentName?: string,
+  statedFailures?: readonly AgentSessionFailureFact[]
 ): Map<string, BotRetryNotice> | undefined {
   if (!bot) {
     return
   }
   let notices: Map<string, BotRetryNotice> | undefined
   for (const card of cards) {
+    // A guarded card keeps its revision when a later attempt fails for a different reason.
+    const writerConflict = card.returnedRejection?.kind === 'conversationOpenElsewhere'
     if (
       card.state !== 'returned' ||
-      card.returnedRejection?.kind !== 'conversationOpenElsewhere' ||
+      (!writerConflict && !card.retryRevision) ||
       card.automationRun ||
       card.command ||
       card.from
@@ -90,15 +94,16 @@ export function botWriterRetryNotices(
                 'Handle the earlier queued messages before retrying.'
               )
             : null
-    notices.set(card.messageId, {
-      blocked: reason !== null,
-      caption:
-        reason ??
+    const caption = writerConflict
+      ? (reason ??
         t(
           'components.native-chat.queuedMessages.writerRetry',
           'Another Codex client may still be using this conversation. Retry once it releases the conversation.'
-        )
-    })
+        ))
+      : [queuedMessageCardCaption(card, agentName, statedFailures, t, working), reason]
+          .filter(Boolean)
+          .join(' ')
+    notices.set(card.messageId, { blocked: reason !== null, caption })
   }
   return notices
 }

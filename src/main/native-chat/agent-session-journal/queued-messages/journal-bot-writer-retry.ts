@@ -22,7 +22,7 @@ import {
   readJournalDomainLiveQueueRows,
   readJournalDomainQueuePauses
 } from '../journal-domain-queue-reads'
-import { WRITER_ATTACHMENT_HOLD, WRITER_ACCOUNT_HOLD } from './queued-message-table'
+import { isWriterRetryHold } from './queued-message-table'
 
 function refuseRetry(message: string): never {
   throw new AgentSessionRefusalError(refuseUnclassified('agent_session_operation_invalid', message))
@@ -57,11 +57,7 @@ export function assertBotWriterRetry(
     state: 'waiting',
     holdReason: null
   })
-  if (
-    card.holdReason !== null &&
-    card.holdReason !== WRITER_ATTACHMENT_HOLD &&
-    card.holdReason !== WRITER_ACCOUNT_HOLD
-  ) {
+  if (card.holdReason !== null && !isWriterRetryHold(card.holdReason)) {
     refuseRetry('This message is still on hold.')
   }
   if (holding) {
@@ -124,14 +120,15 @@ export function assertBotWriterRetry(
     const send: AgentJournalSubmission = JSON.parse(String(row.payload_json))
     const facts: JournalDomainSubmissionStoredFacts = JSON.parse(String(row.facts_json))
     const source = facts.admission?.providerHandle
-    const interrupted =
-      interruptedWriterRetry(send) &&
+    const sameTarget = !!writerTarget && facts.admission?.writerTarget === writerTarget
+    const returnedBeforeHandover =
       send.queuedMessageId === card.messageId &&
       !facts.handover &&
-      row.handover_fence === null
+      row.handover_fence === null &&
+      (interruptedWriterRetry(send) ||
+        (sameTarget && send.handoverRecorded === true && send.handedOverAt === undefined))
     // Restart or another turn can advance the lease. Only a matching, host-bound target survives it.
-    const sameTargetOnNewerLease =
-      send.fence < input.fence && !!writerTarget && facts.admission?.writerTarget === writerTarget
+    const sameTargetOnNewerLease = send.fence < input.fence && sameTarget
     if (
       source?.kind !== 'codex' ||
       source.threadId !== handle.nativeId ||
@@ -193,17 +190,16 @@ export function assertBotWriterRetry(
     const writerRefusal =
       readAgentSessionFailureFact(send.rejection)?.kind === 'conversationOpenElsewhere'
     if (
-      (interrupted || writerRefusal || refusedBeforeDispatch) &&
+      (returnedBeforeHandover || writerRefusal || refusedBeforeDispatch) &&
       send.queuedMessageId === card.messageId &&
       send.payloadFingerprint === card.fingerprint
     ) {
       originalRevision += 2
     }
-    if (!foundRefusal && !interrupted && !refusedBeforeDispatch) {
-      if (!writerRefusal) {
-        refuseRetry(uncertain)
-      }
+    if (writerRefusal) {
       foundRefusal = true
+    } else if (!foundRefusal && !returnedBeforeHandover && !refusedBeforeDispatch) {
+      refuseRetry(uncertain)
     }
   }
   if (!foundRefusal) {

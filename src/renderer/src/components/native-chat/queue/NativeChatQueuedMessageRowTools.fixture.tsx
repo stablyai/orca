@@ -122,6 +122,24 @@ export const writerWaiting = defineFixture({
   width: 320,
   render: () => <Queue cards={[conflict]} writer="wait" />
 })
+export const writerAttachmentHold = defineFixture({
+  width: 420,
+  render: () => (
+    <Queue
+      cards={[{ ...conflict, returnedRejection: { kind: 'attachmentInvalid' } }]}
+      writer="wait"
+    />
+  )
+})
+export const writerAccountHold = defineFixture({
+  width: 420,
+  render: () => (
+    <Queue
+      cards={[{ ...conflict, returnedRejection: { kind: 'accountSwitchInProgress' } }]}
+      writer="retry"
+    />
+  )
+})
 export const writerSwitch = defineFixture({
   width: 320,
   render: () => <Queue cards={[conflict]} writer="switch" />
