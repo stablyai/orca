@@ -25,7 +25,10 @@ import type { OrchestrationStructuredMailboxPointerDelivery } from '../structure
 
 type NotificationCoordinatorDependencies<TWaiter extends OrchestrationMessageWaiter> = {
   mailboxOwner: OrchestrationMailboxOwner
-  pointerDelivery: OrchestrationMailboxPointerDelivery<TWaiter>
+  pointerDelivery: Pick<
+    OrchestrationMailboxPointerDelivery<TWaiter>,
+    'deliverForHandle' | 'deliver' | 'retirePty'
+  >
   /** Sibling lane for workers that ARE a structured session; it has no PTY to type into. */
   structuredPointerDelivery?: OrchestrationStructuredMailboxPointerDelivery<TWaiter>
   getDb: () => OrchestrationDb | null
@@ -48,6 +51,12 @@ export class OrchestrationMailboxNotificationCoordinator<
   /** Reset a parked mailbox's passive watermark when older-sequence rows are handed back to it. */
   resetPassiveCursor(handle: string): void {
     this.deps.structuredPointerDelivery?.resetPassiveCursor(handle)
+  }
+
+  /** Reset passive watermark and notify arrival for mail routed from another handle (any page). */
+  notifyRoutedMailbox(mailboxHandle: string, messageType: string): void {
+    this.resetPassiveCursor(mailboxHandle)
+    this.deps.notifyMessageArrived(mailboxHandle, messageType)
   }
 
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
@@ -307,9 +316,8 @@ export class OrchestrationMailboxNotificationCoordinator<
 
   private notifyForwarded(forwarded: readonly RoutedOrchestrationMailbox[]): void {
     for (const routed of forwarded) {
-      this.resetPassiveCursor(routed.mailboxHandle)
       for (const messageType of routed.types) {
-        this.deps.notifyMessageArrived(routed.mailboxHandle, messageType)
+        this.notifyRoutedMailbox(routed.mailboxHandle, messageType)
       }
     }
   }

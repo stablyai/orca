@@ -150,18 +150,28 @@ export class StructuredMailBurstWait {
   }
 }
 
-/** True only when Orca explicitly wrote reserved `passive: true` into the message's JSON payload. */
-export function isPassive({ payload }: Pick<MessageRow, 'payload'>): boolean {
+type PassiveFields = Pick<MessageRow, 'type' | 'priority' | 'from_handle' | 'payload'>
+
+/** True only for Orca-authored normal status mail with pre-upgrade-safe `passive: true` provenance. */
+export function isPassive({ type, priority, from_handle, payload }: PassiveFields): boolean {
+  if (type !== 'status' || priority !== 'normal' || !payload) {
+    return false
+  }
   try {
-    const p: unknown = payload ? JSON.parse(payload) : null
-    return !!p && typeof p === 'object' && !Array.isArray(p) && 'passive' in p && p.passive === true
+    const p: unknown = JSON.parse(payload)
+    const ok = !!p && typeof p === 'object' && !Array.isArray(p) && 'passive' in p
+    if (!ok || p.passive !== true) {
+      return false
+    }
+    const br = 'botRequest' in p ? p.botRequest : null
+    return from_handle === 'orca:items' || (!!br && typeof br === 'object' && !Array.isArray(br))
   } catch {
     return false
   }
 }
 
 /** Whether a non-dispatch batch consists solely of explicitly marked passive mail. */
-export const isPassiveBatch = (mailbox: string, batch: readonly Pick<MessageRow, 'payload'>[]) =>
+export const isPassiveBatch = (mailbox: string, batch: readonly PassiveFields[]) =>
   !mailbox.startsWith('dispatch:') && batch.length > 0 && batch.every(isPassive)
 
 type WaiterLookup = (

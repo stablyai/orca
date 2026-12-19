@@ -5,6 +5,14 @@ import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-s
 import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 import { mailJoinsStructuredTurn } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
 import type { ChatMailAdmitFacts } from '../delivery-hold/mailbox-delivery-hold'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { StructuredMailResend } from '../structured-mail/structured-mail-custody'
+import { isPassiveBatch } from '../structured-mail/structured-mail-coalesce'
+import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
+import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
+import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
+import type { StructuredMailCardAdmission } from './structured-mail-card-admission'
+import { resendStructuredMailCards } from './structured-mail-card-resend'
 
 /** The host that admitted the send answers for it; this lane only acts on that answer. */
 export async function observeMailSend(
@@ -84,3 +92,45 @@ export const passiveTurnGuard = (
     }
   }
 })
+
+/** Release passive-only recovery reservations back to passive selection, then resend remaining cards. */
+export async function resendActiveStructuredMailCards<TWaiter extends OrchestrationMessageWaiter>(
+  admission: StructuredMailCardAdmission<TWaiter>,
+  db: OrchestrationDb,
+  mailbox: string,
+  target: StructuredPointerTarget,
+  resend: readonly StructuredMailResend[],
+  outstanding: Set<string> | undefined,
+  senderSnapshot: SenderSnapshotResolver,
+  waits: { end: (m: string) => void },
+  settled: { invalidate: (m: string) => void }
+) {
+  const sid = target.sessionId
+  let pending: StructuredMailResend[] = []
+  if (admission.deps.host.mailHeld?.(sid, mailbox) !== true) {
+    const byOp = new Map<string, StructuredMailResend[]>()
+    for (const item of resend) {
+      if (item.row.session_id === sid) {
+        const g = byOp.get(item.row.operation_id) ?? []
+        g.push(item)
+        byOp.set(item.row.operation_id, g)
+      }
+    }
+    const passiveOps = new Set<string>()
+    for (const [opId, group] of byOp) {
+      const msgs = group.flatMap(({ row }) => db.getMessageById(row.message_id) ?? [])
+      if (msgs.length === group.length && isPassiveBatch(mailbox, msgs)) {
+        passiveOps.add(opId)
+        group.forEach(({ row }) =>
+          db.releaseStructuredMailSend(row) ? outstanding?.delete(row.message_id) : undefined
+        )
+      }
+    }
+    if (passiveOps.size > 0) {
+      settled.invalidate(mailbox)
+      waits.end(mailbox)
+    }
+    pending = resend.filter((i) => i.row.session_id !== sid || !passiveOps.has(i.row.operation_id))
+  }
+  return resendStructuredMailCards(admission, db, mailbox, target, pending, senderSnapshot)
+}

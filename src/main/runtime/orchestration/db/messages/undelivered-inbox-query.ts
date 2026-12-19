@@ -4,7 +4,7 @@ import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 
 /** Exact SQL mirror of `isPassive` in `structured-mail-coalesce.ts` (NULL-safe and short-circuiting). */
 export const PASSIVE_MAIL_SQL =
-  "(CASE WHEN payload IS NOT NULL AND json_valid(payload) THEN json_type(payload, '$.passive') IS 'true' ELSE 0 END)"
+  "(type = 'status' AND priority = 'normal' AND CASE WHEN payload IS NOT NULL AND json_valid(payload) THEN json_type(payload, '$.passive') IS 'true' AND (json_type(payload, '$.botRequest') IS 'object' OR from_handle = 'orca:items') ELSE 0 END)"
 
 export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
@@ -129,9 +129,7 @@ export function passiveExclusionKey(
       'SELECT (SELECT GROUP_CONCAT(sequence) FROM (SELECT sequence FROM messages WHERE to_handle = ? AND read = 0 AND pointer_enter_pending > 0 ORDER BY sequence)) AS pe, (SELECT GROUP_CONCAT(message_id) FROM (SELECT message_id FROM structured_mail_sends WHERE mailbox_handle = ? ORDER BY message_id)) AS rs'
     )
     .get(mailbox, mailbox)
-  const pe = typeof row?.pe === 'string' ? row.pe : ''
-  const rs = typeof row?.rs === 'string' ? row.rs : ''
-  return `${[...excludeTypes].toSorted().join(',')}\0${[...held].toSorted().join(',')}\0${pe}\0${rs}`
+  return `${[...excludeTypes].toSorted().join(',')}\0${[...held].toSorted().join(',')}\0${typeof row?.pe === 'string' ? row.pe : ''}\0${typeof row?.rs === 'string' ? row.rs : ''}`
 }
 
 /** O(1) latest undelivered unread sequence for a parked mailbox via `idx_messages_undelivered_inbox`. */

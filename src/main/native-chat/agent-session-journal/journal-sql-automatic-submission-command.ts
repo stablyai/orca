@@ -61,7 +61,20 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   if (selected.kind === 'needs-owed-work') {
     return empty({ kind: 'needs-owed-work' })
   }
-  if (selected.card && selected.owed === 'stale') {
+  const activeTurnOnly =
+    selected.card !== null &&
+    !selected.steer &&
+    Boolean(
+      db
+        .prepare(
+          `SELECT 1 FROM journal_queue_cards
+            WHERE session_id=? AND epoch=? AND message_id=?
+              AND json_valid(payload_json)
+              AND json_type(payload_json, '$.activeTurnOnly') = 'true'`
+        )
+        .get(...scope.prefix, selected.card.messageId)
+    )
+  if (selected.card && (selected.owed === 'stale' || activeTurnOnly)) {
     return queueChange(
       { kind: 'queue-withdraw', messageIds: [selected.card.messageId], systemMail: true },
       { kind: 'withdrawn', messageId: selected.card.messageId }

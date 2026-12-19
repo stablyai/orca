@@ -6,11 +6,11 @@ import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-poi
 import type { StructuredPointerDeliveryDependencies } from './structured-mailbox-pointer-host-contract'
 import { completionReportFollowUp } from '../../workers/reports/report-follow-up-action'
 import { deliveryWaits } from '../structured-mail/structured-mail-coalesce'
+import { resendActiveStructuredMailCards } from './structured-mail-card-reads'
 import type { StructuredMailCardAdmission } from './structured-mail-card-admission'
 import { admitStructuredMailBatch } from './structured-mail-card-batch'
 import { StructuredMailWorkingHold } from './structured-mail-working-hold'
 import { retryStructuredEscalation } from './structured-mail-escalation-retry'
-import { resendStructuredMailCards } from './structured-mail-card-resend'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import {
   orchestrationMailNotice,
@@ -261,17 +261,20 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         }
         return
       }
-      // Rows sent as one card are made again as one card. A chat that cannot start, or whose retry
-      // budget is still pending, waits for its next edge.
+      // Rows sent as one card are made again as one card. Passive-only absent/rejected reservations
+      // release back into passive selection instead of resending to an idle chat.
       if (
         this.startRetry.held(mailboxHandle, target.sessionId) ||
-        (await resendStructuredMailCards(
+        (await resendActiveStructuredMailCards(
           this.admission,
           db,
           mailboxHandle,
           target,
-          this.deps.host.mailHeld?.(target.sessionId, mailboxHandle) ? [] : resend,
-          senderSnapshot
+          resend,
+          outstanding,
+          senderSnapshot,
+          this.waits,
+          this.settledState
         )) === 'park'
       ) {
         this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)
@@ -345,17 +348,13 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   }
 
   /** After an await the owner may be gone (`forgetSession` ran): park only for the owner now. */
-  private parkIfStillOwned(
-    mailboxHandle: string,
-    sessionId: string,
-    reservedTypes: ReadonlySet<string> | undefined
-  ): void {
-    if (this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId === sessionId) {
-      this.parking.park(mailboxHandle, sessionId, reservedTypes)
+  private parkIfStillOwned(m: string, sid: string, r: ReadonlySet<string> | undefined): void {
+    if (this.deps.resolveStructuredTarget(m)?.sessionId === sid) {
+      this.parking.park(m, sid, r)
     } else {
-      this.waits.end(mailboxHandle)
-      this.parking.unpark(mailboxHandle)
-      this.deliverForHandle(mailboxHandle)
+      this.waits.end(m)
+      this.parking.unpark(m)
+      this.deliverForHandle(m)
     }
   }
 
