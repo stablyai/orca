@@ -22,6 +22,7 @@ import {
   startDesktopPresenceReporter
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { initializeAgentHookConsentTelemetry } from '../agent-hooks/installation/install-telemetry'
 import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
 import { setBunAotRuntimeHealthSink } from '../runtime/bun-aot-runtime-health'
 import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
@@ -146,6 +147,7 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(store, (start) =>
     runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
   )
+  initializeAgentHookConsentTelemetry(store)
   setBunAotRuntimeHealthSink({
     isEnabled: isTelemetryEnabled,
     track: (payload) => track('bun_aot_runtime_health', payload)

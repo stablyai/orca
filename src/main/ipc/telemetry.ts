@@ -23,6 +23,12 @@ let bannerInitializedStore: Store | null = null
 
 const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'agent_dashboard_enabled',
+  'agent_hook_consent_error',
+  'agent_hook_consent_prompt_action',
+  'agent_hook_consent_prompt_shown',
+  'agent_hook_install_failed',
+  'agent_hook_install_result',
+  'agent_hook_profile_checked',
   'agent_token_usage_daily',
   'native_chat_picker_accepts_daily',
   'browser_extension_installed',

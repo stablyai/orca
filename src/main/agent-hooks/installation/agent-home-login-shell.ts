@@ -101,10 +101,12 @@ export async function adoptLoginShellAgentHomes(
   )
 }
 
+export type LoginShellAgentHomeAdoptResult = 'adopted' | 'home_unknown' | 'timeout' | 'error'
+
 type LoginShellAgentHomeProbe =
   | { status: 'set'; value: string }
   | { status: 'unset' }
-  | { status: 'unknown' }
+  | { status: 'home_unknown' | 'timeout' | 'error' }
 
 async function probeLoginShellAgentHomeForBirthProof(
   envName: AgentHomeEnvName,
@@ -113,7 +115,7 @@ async function probeLoginShellAgentHomeForBirthProof(
   const signal = options.signal
   const timeoutMs = options.timeoutMs ?? AGENT_HOME_PROBE_TIMEOUT_MS
   if (signal?.aborted || timeoutMs <= 0) {
-    return { status: 'unknown' }
+    return { status: 'timeout' }
   }
   try {
     const shell = resolveLoginShell()
@@ -126,47 +128,59 @@ async function probeLoginShellAgentHomeForBirthProof(
       maxOutputBytes: AGENT_HOME_MAX_LENGTH * 2,
       ...(signal ? { signal } : {})
     })
-    if (signal?.aborted || result.timedOut || result.code !== 0) {
-      return { status: 'unknown' }
+    if (signal?.aborted || result.timedOut) {
+      return { status: 'timeout' }
+    }
+    if (result.code !== 0) {
+      return { status: 'home_unknown' }
     }
     const firstLine = result.stdout.split(/\r?\n/, 1)[0] ?? ''
     if (firstLine.length === 0) {
       return { status: 'unset' }
     }
     const normalized = normalizeAgentHome(firstLine)
-    return normalized ? { status: 'set', value: normalized } : { status: 'unknown' }
+    return normalized ? { status: 'set', value: normalized } : { status: 'home_unknown' }
   } catch {
-    return { status: 'unknown' }
+    return { status: signal?.aborted ? 'timeout' : 'error' }
   }
 }
 
 /**
  * Birth-proof variant of `adoptLoginShellAgentHomes`: runs the same probe within the deadline,
- * never mutates `env` after abort, and returns false when any probe outcome is unknown.
+ * never mutates `env` after abort, and preserves timeout, error, and unknown causes.
  */
 export async function adoptLoginShellAgentHomesForBirthProof(
   env: NodeJS.ProcessEnv = process.env,
   options: { signal?: AbortSignal; timeoutMs?: number } = {}
-): Promise<boolean> {
+): Promise<LoginShellAgentHomeAdoptResult> {
   if (process.platform === 'win32') {
-    return true
+    return 'adopted'
   }
   const signal = options.signal
   const names: AgentHomeEnvName[] = ['GROK_HOME', 'KIRO_HOME']
   const results = await Promise.all(
     names
       .filter((name) => !env[name])
-      .map(async (name) => {
+      .map(async (name): Promise<LoginShellAgentHomeAdoptResult> => {
         const probe = await probeLoginShellAgentHomeForBirthProof(name, options)
         if (signal?.aborted) {
-          return false
+          return 'timeout'
         }
-        if (probe.status === 'set' && !env[name]) {
-          env[name] = probe.value
-          return true
+        if (probe.status === 'set') {
+          if (!env[name]) {
+            env[name] = probe.value
+          }
+          return 'adopted'
         }
-        return probe.status === 'unset' || Boolean(env[name])
+        return probe.status === 'unset' || Boolean(env[name]) ? 'adopted' : probe.status
       })
   )
-  return !signal?.aborted && results.every(Boolean)
+  if (signal?.aborted || results.includes('timeout')) {
+    return 'timeout'
+  }
+  return results.includes('error')
+    ? 'error'
+    : results.includes('home_unknown')
+      ? 'home_unknown'
+      : 'adopted'
 }

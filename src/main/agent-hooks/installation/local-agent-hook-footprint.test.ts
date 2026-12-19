@@ -643,7 +643,7 @@ describe('readLocalAgentHookFootprint', () => {
       const pending = readLocalAgentHookFootprint({ homeDir: home, env })
       await hit.promise
       await vi.advanceTimersByTimeAsync(2_000)
-      expect(await pending, `deadline (${op})`).toBe('unknown')
+      expect(await pending, `deadline (${op})`).toBe('timeout')
       const atAbort = [state.lstatCalls, state.realpathCalls, state.openCalls, state.opendirCalls]
       vi.useRealTimers()
       gate.resolve()

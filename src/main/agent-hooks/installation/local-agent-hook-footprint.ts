@@ -14,6 +14,7 @@ import {
 import { scanText, type LocalAgentHookFootprint } from './local-agent-hook-footprint-markers'
 
 export type { LocalAgentHookFootprint }
+export type LocalAgentHookFootprintResult = LocalAgentHookFootprint | 'timeout' | 'error'
 export type LocalAgentHookFootprintOptions = {
   homeDir?: string
   env?: NodeJS.ProcessEnv
@@ -182,23 +183,24 @@ async function scanAccount(
 /** Read-only check for Orca hook traces left inside local agents' own folders. */
 export async function readLocalAgentHookFootprint(
   options: LocalAgentHookFootprintOptions = {}
-): Promise<LocalAgentHookFootprint> {
+): Promise<LocalAgentHookFootprintResult> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_DEADLINE_MS
   if (timeoutMs <= 0) {
-    return 'unknown'
+    return 'timeout'
   }
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<'unknown'>((resolve) => {
+  const deadline = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => {
       controller.abort()
-      resolve('unknown')
+      resolve('timeout')
     }, timeoutMs)
   })
   try {
-    return await Promise.race([scanAccount(options, controller.signal), deadline])
+    const result = await Promise.race([scanAccount(options, controller.signal), deadline])
+    return controller.signal.aborted ? 'timeout' : result
   } catch {
-    return 'unknown'
+    return controller.signal.aborted ? 'timeout' : 'error'
   } finally {
     clearTimeout(timer)
   }
