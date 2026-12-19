@@ -7,6 +7,7 @@ import { getGeneralSupportSearchEntries } from './general-support-search'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { isUpstreamStarPromptEnabled } from '../../../../../shared/upstream-services'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
 const ORCA_GITHUB_URL = 'https://github.com/stablyai/orca'
@@ -76,7 +77,11 @@ export function GeneralSupportStarAction(): React.JSX.Element | null {
     await window.api.starNag.complete()
   }
 
-  if (starState === 'loading' || (starState === 'already-starred' && !searchingForSupport)) {
+  if (
+    !isUpstreamStarPromptEnabled() ||
+    starState === 'loading' ||
+    (starState === 'already-starred' && !searchingForSupport)
+  ) {
     return null
   }
   if (starState === 'starred' || starState === 'already-starred') {

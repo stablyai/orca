@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isUpstreamReportUploadEnabled } from '../../../../shared/upstream-services'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -267,7 +268,11 @@ export function LanguageBrowser({
       }}
       requesting={requestDraft !== null}
       requestDraft={requestDraft ?? undefined}
-      onRequest={isWebClientLocation() ? undefined : (draft = '') => setRequestDraft(draft)}
+      onRequest={
+        isWebClientLocation() || !isUpstreamReportUploadEnabled()
+          ? undefined
+          : (draft = '') => setRequestDraft(draft)
+      }
       onRequestBack={() => setRequestDraft(null)}
       onManagePlugins={
         onboarding || !catalogSupported

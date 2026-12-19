@@ -8205,7 +8205,6 @@
         "SidebarSettingsHelpMenu": {
           "ad3d3ed7f1": "Quibo 다시 시작",
           "29c56f30ee": "업데이트 확인",
-          "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
           "5f83d86d92": "변경 내역",
           "cdc87f897e": "문서",
@@ -8216,8 +8215,7 @@
           "4e8f5710d3": "Quibo를 다시 시작할 수 없습니다.",
           "5161eef55d": "Quibo를 다시 시작하는 중…",
           "f8a2c91d4e": "마일스톤",
-          "b7e4d2a19c": "온보딩",
-          "c4f8e1b72a": "X"
+          "b7e4d2a19c": "온보딩"
         },
         "SidebarToolbar": {
           "87d0064026": "워크스페이스 보드가 하단 바로 옮겨졌습니다",

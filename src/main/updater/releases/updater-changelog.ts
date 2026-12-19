@@ -1,6 +1,7 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import type { ChangelogData } from '../../../shared/updater/update-status-types'
 import { compareVersions } from './updater-fallback'
+import { isUpstreamUpdateFeedEnabled } from '../../../shared/upstream-services'
 
 type ChangelogEntry = {
   version: string
@@ -28,6 +29,9 @@ export async function fetchChangelog(
   incomingVersion: string,
   localVersion: string
 ): Promise<ChangelogData | null> {
+  if (!isUpstreamUpdateFeedEnabled()) {
+    return null
+  }
   const res = await mainSessionFetch('https://orca.dev/whats-new/changelog.json', {
     signal: AbortSignal.timeout(5000)
   })

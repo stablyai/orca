@@ -9062,7 +9062,6 @@
         "SidebarSettingsHelpMenu": {
           "ad3d3ed7f1": "Redémarrer Quibo",
           "29c56f30ee": "Rechercher des mises à jour",
-          "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
           "5f83d86d92": "Journal des modifications",
           "cdc87f897e": "Docs",
@@ -9073,8 +9072,7 @@
           "4e8f5710d3": "Impossible de redémarrer Quibo.",
           "5161eef55d": "Redémarrage d'Quibo…",
           "f8a2c91d4e": "Jalons",
-          "b7e4d2a19c": "Prise en main",
-          "c4f8e1b72a": "X"
+          "b7e4d2a19c": "Prise en main"
         },
         "SidebarToolbar": {
           "87d0064026": "Tableau des espaces de travail déplacé dans la barre inférieure",

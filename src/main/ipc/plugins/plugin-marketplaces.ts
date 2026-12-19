@@ -20,6 +20,7 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import { pluginFileTypeSchema } from '../../../shared/plugins/contributions/plugin-file-type'
 import { findPluginFileTypeSuggestion } from '../../plugins/catalog/plugin-file-type-suggestion'
 import { refreshInstalledPluginCatalog } from '../../plugins/catalog/plugin-marketplace-shared-refresh'
+import { isUpstreamPluginCatalogSeedEnabled } from '../../../shared/upstream-services'
 
 export type PluginMarketplaceHandlerServices = {
   marketplace: PluginMarketplaceService
@@ -91,8 +92,10 @@ export function registerPluginMarketplaceHandlers(
     if (getSettings().pluginSystemEnabled !== true) {
       return
     }
-    void services.marketplace.seedOfficialSource().catch(() => undefined)
-    void services.marketplace.seedCommunitySource().catch(() => undefined)
+    if (isUpstreamPluginCatalogSeedEnabled()) {
+      void services.marketplace.seedOfficialSource().catch(() => undefined)
+      void services.marketplace.seedCommunitySource().catch(() => undefined)
+    }
     // Why: browsing a catalog is what keeps it current when nothing is installed from one.
     const refresh = refreshStaleCatalogs(PLUGIN_AUTO_UPDATE_INTERVAL_MS).catch(() => undefined)
     // Why: theme and language reads must not wait on a refresh of some other stale source.

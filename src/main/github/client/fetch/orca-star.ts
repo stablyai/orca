@@ -2,6 +2,7 @@ import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-
 import { acquire, release } from '../../execution/github-operation-slots'
 import { runAsDefaultWslCliUserAct } from '../../../git/command-runner/hosted-cli/default-wsl-cli-fallback'
 import { noteRateLimitSpend, rateLimitGuard } from '../../api/rate-limit'
+import { isUpstreamStarPromptEnabled } from '../../../../shared/upstream-services'
 export const ORCA_REPO = 'stablyai/orca'
 
 // Bound optional star prompts more tightly than user work; failures can fall back to the browser.
@@ -15,6 +16,9 @@ let starCheckGeneration = 0
 
 /** null means the star state could not be determined. */
 export function checkOrcaStarred(): Promise<boolean | null> {
+  if (!isUpstreamStarPromptEnabled()) {
+    return Promise.resolve(null)
+  }
   if (cachedStarCheck && cachedStarCheck.expiresAt > Date.now()) {
     return Promise.resolve(cachedStarCheck.value)
   }
@@ -68,6 +72,9 @@ async function runOrcaStarredCheck(): Promise<boolean | null> {
 }
 
 export async function starOrca(): Promise<boolean> {
+  if (!isUpstreamStarPromptEnabled()) {
+    return false
+  }
   await acquire()
   try {
     // Starring is always a click, so it may start the stopped distro its gh lives in (E9).

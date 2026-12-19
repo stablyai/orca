@@ -26,6 +26,7 @@ import {
   type LandingShortcutItem
 } from './landing-layout'
 import { appStoreActions } from '@/store/actions'
+import { isUpstreamStarPromptEnabled } from '../../../../../shared/upstream-services'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
 const ORCA_GITHUB_URL = 'https://github.com/stablyai/orca'
@@ -83,7 +84,7 @@ function GitHubStarButton({
     await window.api.starNag.complete()
   }
 
-  if (state === 'hidden' || (state === 'starred' && hasRepos)) {
+  if (!isUpstreamStarPromptEnabled() || state === 'hidden' || (state === 'starred' && hasRepos)) {
     return null
   }
 

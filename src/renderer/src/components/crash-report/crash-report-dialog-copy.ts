@@ -1,3 +1,4 @@
+import { isUpstreamReportUploadEnabled } from '../../../../shared/upstream-services'
 import {
   isReactErrorBoundaryReport,
   type CrashReportRecord
@@ -46,6 +47,12 @@ export function getDialogDescription(
   report: CrashReportRecord | null,
   t: Translate = translate
 ): string {
+  if (!isUpstreamReportUploadEnabled()) {
+    return t(
+      'crashReport.localBuildDescription',
+      'This local build does not send reports. You can copy the details.'
+    )
+  }
   if (report?.reason === 'main-thread-hang') {
     return t(
       'crashReport.freeze.description',

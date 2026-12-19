@@ -19,6 +19,7 @@ import { StarNagAgentValueMoment, type AgentValueMomentPreparation } from './age
 import { deferAfterStarNagWebHandoff } from './web-handoff'
 import { runStarNagDirectStarAttempt } from './direct-star-attempt'
 import { ensureStarNagBaseline, shouldShowStarNagThresholdPrompt } from './threshold-trigger'
+import { isUpstreamStarPromptEnabled } from '../../shared/upstream-services'
 
 const STAR_NAG_COOLDOWN_DAYS = 3
 const STAR_NAG_COOLDOWN_MS = STAR_NAG_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
@@ -156,7 +157,7 @@ export class StarNagService {
 
   private broadcastShow(source: StarNagPromptSource, mode: StarNagPromptMode): boolean {
     const win = mainWindow()
-    if (!win || win.isDestroyed()) {
+    if (!isUpstreamStarPromptEnabled() || !win || win.isDestroyed()) {
       this.promptVisible = false
       this.promptSession = null
       return false
