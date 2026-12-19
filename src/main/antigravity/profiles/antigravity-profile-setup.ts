@@ -87,6 +87,8 @@ export async function scanExternalAntigravityBridgeSources(
     map.set(rel, res)
     if (res.status === 'rejected' || res.status === 'inconsistent') {
       warnings.push(res.reason)
+    } else if (res.status === 'oversize') {
+      warnings.push(`Skipped oversize bridge file: ${rel}`)
     } else if (res.status === 'error' && geminiRoot.status === 'ok') {
       warnings.push(bridge.errorMessage(res.error))
     }
@@ -133,6 +135,7 @@ export async function prepareAntigravityProfile(input: {
   platform?: NodeJS.Platform
   externalBridge?: PreparedExternalBridge
   mirrorLimits?: mirror.MirrorLimits
+  maxRollbackBytes?: number
 }) {
   const { userDataDir, accountId, userHome } = input
   const platform = input.platform ?? process.platform
@@ -206,6 +209,7 @@ export async function prepareAntigravityProfile(input: {
     const { manifest } = loaded
     const [initialManifest, beforeJson] = [{ ...manifest }, JSON.stringify(manifest)]
     const writtenCopies: rollback.WrittenCopyRecord[] = []
+    const rbCap = input.maxRollbackBytes ?? input.mirrorLimits?.maxBytes
     const copyCtx: rollback.CopyPassContext = {
       dir,
       manifest,
@@ -214,10 +218,18 @@ export async function prepareAntigravityProfile(input: {
       copyOpts: { extCtx },
       warnings,
       writtenCopies,
+      rollbackBytes: 0,
+      maxRollbackBytes: rbCap === undefined ? undefined : Math.max(0, rbCap),
       warn,
       recordFatal,
       failPathOrWarn
     }
+    const saveManifest = (primaryError?: unknown) =>
+      rollback.saveManifestOrRollback(dir, manifest, beforeJson, writtenCopies, primaryError, {
+        initialManifest,
+        extCtx,
+        dirRoots: ANTIGRAVITY_BRIDGED_DIRS
+      })
     const syncLink = (
       rel: string,
       isHistory: boolean,
@@ -270,10 +282,10 @@ export async function prepareAntigravityProfile(input: {
         throw fatalError
       }
     } catch (e) {
-      await rollback.saveManifestOrRollback(dir, manifest, beforeJson, writtenCopies, e)
+      await saveManifest(e)
       throw e
     }
-    await rollback.saveManifestOrRollback(dir, manifest, beforeJson, writtenCopies)
+    await saveManifest()
     return { profileDir: dir, appDataDir, warnings, mirrorBudget: scan.mirrorBudget }
   })
 }

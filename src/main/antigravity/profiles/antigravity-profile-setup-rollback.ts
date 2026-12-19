@@ -9,22 +9,29 @@ import { FileTooLargeError } from '../../filesystem/local-file-io/local-regular-
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../antigravity-cli-settings'
 import * as bridge from './antigravity-profile-bridge'
+import {
+  RollbackBudgetError,
+  type PriorOwnedCopy,
+  type WrittenCopyRecord
+} from './antigravity-profile-manifest-rollback'
 import * as mirror from './antigravity-profile-mirror'
 import * as paths from './antigravity-profile-paths'
 import * as guard from './antigravity-profile-setup-guard'
 
-export type PriorOwnedCopy = { bytes: Buffer; mode: number }
-export type WrittenCopyRecord = {
-  rel: string
-  relRoot?: string
-  nextHash: string
-  prior: PriorOwnedCopy | null
-}
+export {
+  RollbackBudgetError,
+  saveManifestOrRollback,
+  type PriorOwnedCopy,
+  type RollbackLinkContext,
+  type WrittenCopyRecord
+} from './antigravity-profile-manifest-rollback'
 export type CopyPassContext = guard.SetupLinkContext & {
   manifest: mirror.BridgeManifest
   initialManifest: Readonly<mirror.BridgeManifest>
   copyOpts: mirror.CopyOptions
   writtenCopies: WrittenCopyRecord[]
+  rollbackBytes?: number
+  maxRollbackBytes?: number
 }
 type PriorSnapshot = PriorOwnedCopy | 'absent' | 'private'
 
@@ -49,19 +56,27 @@ function pushWritten(
     ctx.initialManifest[rel] !== nextHash &&
     snap !== 'private'
   ) {
-    ctx.writtenCopies.push({ rel, relRoot, nextHash, prior: snap === 'absent' ? null : snap })
+    const prior = snap === 'absent' ? null : snap
+    ctx.writtenCopies.push({ rel, relRoot, nextHash, prior })
+    if (prior) {
+      ctx.rollbackBytes = (ctx.rollbackBytes ?? 0) + prior.bytes.length
+    }
   }
 }
 
 async function capturePriorOwnedCopy(
   dir: string,
   rel: string,
-  manifest: mirror.BridgeManifest
+  manifest: mirror.BridgeManifest,
+  remainingBytes: number
 ): Promise<PriorSnapshot> {
   const target = bridge.joinRel(dir, rel)
   const info = await lstatIfPresent(target)
   if (!info || info.isSymbolicLink()) {
     return 'absent'
+  }
+  if (info.isDirectory()) {
+    return Object.keys(manifest).some((k) => k.startsWith(`${rel}/`)) ? 'absent' : 'private'
   }
   if (!info.isFile()) {
     return 'private'
@@ -79,15 +94,29 @@ async function capturePriorOwnedCopy(
       }
     }
   }
-  if (!hash) {
+  if (!hash || info.size > BigInt(ANTIGRAVITY_SETTINGS_MAX_BYTES)) {
     return 'private'
   }
+  if (info.size > BigInt(remainingBytes)) {
+    throw new RollbackBudgetError(`Rollback snapshot byte limit exceeded while capturing ${rel}`)
+  }
   try {
-    const bytes = await paths.readRegularNoFollowBounded(target, ANTIGRAVITY_SETTINGS_MAX_BYTES)
+    const bytes = await paths.readRegularNoFollowBounded(
+      target,
+      Math.min(ANTIGRAVITY_SETTINGS_MAX_BYTES, remainingBytes)
+    )
     return sha256Hex(bytes) === hash ? { bytes, mode: Number(info.mode & 0o777n) } : 'private'
   } catch (e) {
-    if (isDefinitiveAbsence(e) || e instanceof FileTooLargeError) {
-      return isDefinitiveAbsence(e) ? 'absent' : 'private'
+    if (isDefinitiveAbsence(e)) {
+      return 'absent'
+    }
+    if (e instanceof FileTooLargeError) {
+      if (remainingBytes < ANTIGRAVITY_SETTINGS_MAX_BYTES) {
+        throw new RollbackBudgetError(
+          `Rollback snapshot byte limit exceeded while capturing ${rel}`
+        )
+      }
+      return 'private'
     }
     throw e
   }
@@ -110,16 +139,31 @@ export async function applyWindowsMirrorDir(
       .catch(ctx.failPathOrWarn)
   }
   const priors = new Map<string, PriorSnapshot>()
+  const cap = ctx.maxRollbackBytes ?? mirror.DEFAULT_MIRROR_LIMITS.maxBytes
+  const held = ctx.rollbackBytes ?? 0
+  let batchBytes = 0
   try {
     const rootInfo = await lstatIfPresent(bridge.joinRel(ctx.dir, rel))
     if (rootInfo && !rootInfo.isSymbolicLink() && rootInfo.isDirectory()) {
       for (const f of filtered.files) {
-        if (f.bytes && mirror.isCanonicalSubtreeRelPath(f.relPath, rel)) {
-          priors.set(f.relPath, await capturePriorOwnedCopy(ctx.dir, f.relPath, ctx.manifest))
+        if (!f.bytes || !mirror.isCanonicalSubtreeRelPath(f.relPath, rel)) {
+          continue
+        }
+        if (ctx.manifest[f.relPath] === sha256Hex(f.bytes)) {
+          continue
+        }
+        const remaining = Math.max(0, cap - held - batchBytes)
+        const snap = await capturePriorOwnedCopy(ctx.dir, f.relPath, ctx.manifest, remaining)
+        priors.set(f.relPath, snap)
+        if (typeof snap === 'object') {
+          batchBytes += snap.bytes.length
         }
       }
     }
   } catch (e) {
+    if (e instanceof RollbackBudgetError) {
+      throw e
+    }
     recordCopyError(ctx, e)
     return
   }
@@ -158,14 +202,21 @@ export async function applyManagedCopyFile(
     await fn(ctx.dir, rel, ctx.manifest, ctx.copyOpts).catch(ctx.failPathOrWarn)
     return
   }
-  let snap: PriorSnapshot
-  try {
-    snap = await capturePriorOwnedCopy(ctx.dir, rel, ctx.manifest)
-  } catch (e) {
-    recordCopyError(ctx, e)
-    return
-  }
   const nextHash = sha256Hex(read.bytes)
+  let snap: PriorSnapshot = 'private'
+  if (ctx.manifest[rel] !== nextHash) {
+    const cap = ctx.maxRollbackBytes ?? mirror.DEFAULT_MIRROR_LIMITS.maxBytes
+    const remaining = Math.max(0, cap - (ctx.rollbackBytes ?? 0))
+    try {
+      snap = await capturePriorOwnedCopy(ctx.dir, rel, ctx.manifest, remaining)
+    } catch (e) {
+      if (e instanceof RollbackBudgetError) {
+        throw e
+      }
+      recordCopyError(ctx, e)
+      return
+    }
+  }
   try {
     await mirror.writeManagedCopy(ctx.dir, rel, read.bytes, mode, ctx.manifest, ctx.copyOpts)
   } catch (e) {
@@ -244,62 +295,5 @@ export async function applySeedOnceFile(
     }
   } catch (e) {
     recordCopyError(ctx, e)
-  }
-}
-
-async function rollbackWrittenCopies(dir: string, records: readonly WrittenCopyRecord[]) {
-  for (let i = records.length - 1; i >= 0; i -= 1) {
-    const rec = records[i]
-    try {
-      const target = bridge.joinRel(dir, rec.rel)
-      await paths.assertContainedNonSymlinkPath(dir, dirname(target))
-      const info = await lstatIfPresent(target)
-      if (!info || info.isSymbolicLink() || !info.isFile()) {
-        continue
-      }
-      const live = await paths.readRegularNoFollowBounded(target, ANTIGRAVITY_SETTINGS_MAX_BYTES)
-      if (sha256Hex(live) !== rec.nextHash) {
-        continue
-      }
-      if (info.nlink <= 1n && (Number(info.mode) & 0o222) === 0) {
-        await fs.chmod(target, 0o600)
-      }
-      if (rec.prior === null) {
-        await fs.rm(target, { force: true })
-        await mirror.pruneEmptyManagedDirs(dir, rec.relRoot, rec.rel)
-      } else {
-        await paths.writeDurableFile(target, rec.prior.bytes, wModeFor(rec.prior.mode || 0o600))
-        if (isRO(rec.prior.mode)) {
-          await fs.chmod(target, rec.prior.mode)
-        }
-      }
-    } catch {
-      // Best-effort per entry so one rollback error does not skip restoring remaining copies.
-    }
-  }
-}
-
-/** Saves modified manifest entries or conditionally rolls back copies written in this pass; preserves both errors. */
-export async function saveManifestOrRollback(
-  dir: string,
-  manifest: mirror.BridgeManifest,
-  beforeJson: string,
-  writtenCopies: readonly WrittenCopyRecord[],
-  primaryError?: unknown
-) {
-  if (JSON.stringify(manifest) === beforeJson) {
-    return
-  }
-  try {
-    await mirror.saveBridgeManifest(dir, manifest)
-  } catch (saveError) {
-    await rollbackWrittenCopies(dir, writtenCopies).catch(() => undefined)
-    if (primaryError !== undefined) {
-      throw new AggregateError(
-        [primaryError, saveError],
-        `${bridge.errorMessage(primaryError)}; failed to save bridge manifest: ${bridge.errorMessage(saveError)}`
-      )
-    }
-    throw saveError
   }
 }

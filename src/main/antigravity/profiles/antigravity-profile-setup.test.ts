@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../antigravity-cli-settings'
 import { credential } from '../native-account-test-fixtures'
 import * as bridge from './antigravity-profile-bridge'
 import * as mirror from './antigravity-profile-mirror'
@@ -721,4 +722,45 @@ describe('antigravity-profile-setup', () => {
       )
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'rejects escaping history symlinks during ordinary setup while preserving unowned links and private dirs',
+    async () => {
+      const { root, userDataDir, extApp, prep } = await makeEnv()
+      const outside = join(root, 'outside-brain')
+      const profileDir = paths.antigravityProfileDir(userDataDir, 'acct-unsafe-hist')
+      const appDir = paths.antigravityProfileAppDataDir(profileDir)
+      await fs.mkdir(outside, { recursive: true })
+      await fs.mkdir(join(appDir, 'conversations'), { recursive: true })
+      await fs.writeFile(join(appDir, 'conversations', 'private.json'), '{"keep":true}')
+      await fs.writeFile(join(profileDir, bridge.BRIDGE_MANIFEST_FILE), '{}')
+      const brainLink = join(appDir, 'brain')
+      await fs.symlink(outside, brainLink, 'dir')
+      await expectPathErr(prep('acct-unsafe-hist', 'linux'))
+      expect(await isLink(brainLink)).toBe(true)
+      await fs.mkdir(join(extApp, 'brain'), { recursive: true })
+      await expectPathErr(prep('acct-unsafe-hist', 'linux'))
+      expect(await isLink(brainLink)).toBe(true)
+      await fs.rm(brainLink)
+      expect((await prep('acct-unsafe-hist', 'linux')).warnings).toEqual([])
+      expect(await isLink(brainLink)).toBe(true)
+      expect(await readText(join(appDir, 'conversations', 'private.json'))).toBe('{"keep":true}')
+    }
+  )
+
+  it('emits a warning when a fixed bridge file exceeds the size limit', async () => {
+    const { userHome, extGemini, prep } = await makeEnv()
+    await fs.mkdir(join(extGemini, 'config'), { recursive: true })
+    await fs.writeFile(
+      join(extGemini, 'config', 'hooks.json'),
+      Buffer.alloc(ANTIGRAVITY_SETTINGS_MAX_BYTES + 1, 0x20)
+    )
+    const hasWarn = (ws: string[]) =>
+      ws.some((w) => w.includes('config/hooks.json') && /oversize/i.test(w))
+    const scan = await scanExternalAntigravityBridgeSources(userHome, 'linux')
+    expect(hasWarn(scan.warnings)).toBe(true)
+    expect(
+      hasWarn((await prep('acct-oversize-hooks', 'linux', { externalBridge: scan })).warnings)
+    ).toBe(true)
+  })
 })
