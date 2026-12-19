@@ -11,6 +11,13 @@
   "pluginApi": 1,
   "main": "worker/main.mjs",
   "contributes": {
+    "commands": [
+      {
+        "id": "send-diff-comment",
+        "title": "Quibo: Send diff comment to factory agent",
+        "when": "workspace"
+      }
+    ],
     "statusBarItems": [
       { "id": "inbox" },
       { "id": "health", "text": "● Engine", "tooltip": "Engine health: checking" }

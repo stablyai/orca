@@ -1,6 +1,7 @@
 import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
 import { registerCompose } from './compose.mjs'
 import { registerDetail } from './detail.mjs'
+import { registerDiffComment } from './diff-comment.mjs'
 import { registerInbox } from './inbox.mjs'
 import { registerNeedsOmar } from './needs-omar.mjs'
 import { createPgFeed, PgReaderError } from './quibo-core.mjs'
@@ -49,6 +50,9 @@ export default async function activate(orca) {
   }
 
   registerWorkerHandlers(orca, projects.selected)
+  registerDiffComment(orca, projects.session, async () =>
+    readTickets(await setting('envFile'), await sampleMode(orca))
+  )
 
   orca.panels.handle('tickets-revision', async () => ticketFeed.revision())
 
