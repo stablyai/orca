@@ -42,7 +42,7 @@ export type WindowShortcutAction =
   | { type: 'jumpToWorktreeIndex'; index: number }
   | { type: 'jumpToTabIndex'; index: number }
   | { type: 'worktreeHistoryNavigate'; direction: 'back' | 'forward' }
-  | { type: 'dictationKeyDown' }
+  | { type: 'dictationKeyDown'; doubleTapModifier?: PhysicalModifierToken }
 
 export function matchesRecentTabSwitcherChord(
   input: WindowShortcutInput,
@@ -213,7 +213,7 @@ export function resolveWindowShortcutAction(
   }
 
   if (keybindingMatchesAction('voice.dictation', input, platform, keybindings, options)) {
-    return { type: 'dictationKeyDown' }
+    return { type: 'dictationKeyDown', doubleTapModifier: input.doubleTapModifier }
   }
 
   if (keybindingMatchesAction('view.tasks', input, platform, keybindings, options)) {
