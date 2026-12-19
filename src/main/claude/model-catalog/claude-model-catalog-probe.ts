@@ -18,7 +18,7 @@ import { readClaudeControlResponses } from '../sdk-transport/claude-control-resp
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import { AgentModelCatalogListingStoppedError } from '../../native-chat/agent-model-catalog/agent-model-catalog-failures'
-import { claudeLoginRenewalDue } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
+import { claudeHelperLoginProblem } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 import { claudeConfigDirEnvPatch } from '../structured/launch/claude-config-dir-pin'
 import {
   envWithPathRelativeTo,
@@ -54,13 +54,22 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
     runListing?: typeof runAgentModelCatalogListing
   }
 
+function listingFailure(error: unknown): AgentModelCatalogProbeError {
+  if (error instanceof AgentModelCatalogProbeError) {
+    return error
+  }
+  throw error
+}
+
 // Keep the saved list instead: a listing renewing the login can exit before saving it.
-async function skipWhileLoginRenewalDue(
+async function checkListingLogin(
   env: NodeJS.ProcessEnv,
+  cwd: string | undefined,
   signal?: AbortSignal
 ): Promise<void> {
-  if (await claudeLoginRenewalDue(env, undefined, signal)) {
-    throw new AgentModelCatalogListingStoppedError('Claude login renewal is due')
+  const problem = await claudeHelperLoginProblem(env, cwd ?? process.cwd(), signal)
+  if (problem) {
+    throw new AgentModelCatalogListingStoppedError(problem)
   }
 }
 
@@ -92,8 +101,8 @@ export async function runClaudeListing(
         request.signal
       )
     : []
-  await skipWhileLoginRenewalDue(env, request.signal)
-  const run = (args: readonly string[]) => {
+  const run = async (args: readonly string[]) => {
+    await checkListingLogin(env, request.cwd, request.signal)
     request.signal?.throwIfAborted()
     if (request.isCurrent && !request.isCurrent()) {
       throw new Error('Listing context retired')
@@ -116,12 +125,7 @@ export async function runClaudeListing(
     agentId: 'claude',
     run: (strictMcp) =>
       run([...buildClaudeModelListArgs(strictMcp, discoveryArgs), ...discoveryArgs]).catch(
-        (error: unknown) => {
-          if (error instanceof AgentModelCatalogProbeError) {
-            return error
-          }
-          throw error
-        }
+        listingFailure
       ),
     failedExit: (outcome) =>
       outcome instanceof AgentModelCatalogProbeError && outcome.reason === 'exit'
@@ -213,10 +217,10 @@ export function createClaudeModelCatalogProbe(
       ): Promise<AgentModelCatalogSuccess> => {
         assertStructuredAgentResolutionCurrent(runOperation)
         signal?.throwIfAborted()
-        await skipWhileLoginRenewalDue(env, signal)
         const outcome = await runClaudeBackgroundAttempts({
           agentId: 'claude',
-          run: (strictMcp) => {
+          run: async (strictMcp) => {
+            await checkListingLogin(env, listIn, signal)
             assertStructuredAgentResolutionCurrent(runOperation)
             signal?.throwIfAborted()
             const requests = [
@@ -271,12 +275,7 @@ export function createClaudeModelCatalogProbe(
                 },
                 completeOutput: () => requests.every((id) => settled.has(id))
               }
-            ).catch((error: unknown) => {
-              if (error instanceof AgentModelCatalogProbeError) {
-                return error
-              }
-              throw error
-            })
+            ).catch(listingFailure)
           },
           failedExit: (outcome) =>
             outcome instanceof AgentModelCatalogProbeError && outcome.reason === 'exit'

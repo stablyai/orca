@@ -34,7 +34,11 @@ async function spawnedBinary(
   await runGenerationRequest({
     params: { agentId, model: 'sonnet', agentCommandOverride },
     prompt: 'Name this chat.',
-    target: { kind: 'local', cwd: '/repo', env: { PATH: '/empty', HOME: '/home' } },
+    target: {
+      kind: 'local',
+      cwd: '/repo',
+      env: { PATH: '/empty', HOME: '/home', CLAUDE_CODE_OAUTH_TOKEN: 'fixture' }
+    },
     operation: 'conversation-name',
     spawnAgent: (input) => {
       spawned.push(input.binary)
@@ -168,7 +172,11 @@ describe('managed agent copies in text tasks', () => {
     const run = runGenerationRequest({
       params: { agentId: 'claude', model: 'sonnet' },
       prompt: 'Write a commit message.',
-      target: { kind: 'local', cwd: '/repo', env: { PATH: '/empty', HOME: '/home' } },
+      target: {
+        kind: 'local',
+        cwd: '/repo',
+        env: { PATH: '/empty', HOME: '/home', CLAUDE_CODE_OAUTH_TOKEN: 'fixture' }
+      },
       operation: 'commit-message',
       spawnAgent
     })

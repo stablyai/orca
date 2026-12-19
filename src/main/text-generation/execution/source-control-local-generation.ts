@@ -1,3 +1,4 @@
+import { claudeHelperLoginProblem } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 import type { GenerationArgument } from '../../../shared/source-control/ai/generation/generation-argument'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
@@ -7,6 +8,8 @@ import {
   withCodexHomeProcessLock
 } from '../../codex-cli/codex-home-process-lock'
 import {
+  CANCELED_GENERATION_RESULT,
+  runCancelableLocalGeneration,
   clearLocalGenerationCancelToken,
   localGenerationLaneKey,
   setLocalGenerationCancelToken
@@ -59,6 +62,58 @@ export function runLocalPlanForAgent(input: {
       spawnAgent: (launch) => input.spawnAgent({ ...launch, agentId: input.agentId }),
       timeoutMs: timeoutMs ?? input.timeoutMs
     })
+  if (
+    input.agentId === 'claude' &&
+    !wslDistro &&
+    [
+      'conversation-name',
+      'dictation-cleanup',
+      'branch-name',
+      'commit-message',
+      'jira-issue-summary',
+      'pull-request-fields'
+    ].includes(input.operation)
+  ) {
+    const deadlineAt = Date.now() + totalTimeoutMs
+    return runCancelableLocalGeneration<InternalTextGenerationResult>(
+      input.operation,
+      target.cwd,
+      async (isCanceled, signal) => {
+        if (isCanceled() || input.shouldExecute?.() === false) {
+          return CANCELED_GENERATION_RESULT
+        }
+        const problem = await claudeHelperLoginProblem(
+          target.env ?? process.env,
+          target.cwd,
+          signal
+        )
+        if (isCanceled() || input.shouldExecute?.() === false) {
+          return CANCELED_GENERATION_RESULT
+        }
+        const remaining = deadlineAt - Date.now()
+        if (signal.aborted || remaining <= 0) {
+          return {
+            success: false,
+            ...textGenerationFailure('timedOut', {
+              seconds: SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000
+            })
+          }
+        }
+        if (problem) {
+          // Naming already seeded a local title. A skip must not schedule retries.
+          return input.operation === 'conversation-name'
+            ? CANCELED_GENERATION_RESULT
+            : { success: false, error: problem }
+        }
+        const execution = launch(input.plan, remaining)
+        return input.shouldExecute
+          ? execution.result.finally(() => execution.processClosed)
+          : execution.result
+      },
+      target.laneId,
+      totalTimeoutMs
+    )
+  }
   const prepare = (): LocalProcessExecution<InternalTextGenerationResult> => {
     const result = Promise.withResolvers<InternalTextGenerationResult>()
     const canceled = new AbortController()

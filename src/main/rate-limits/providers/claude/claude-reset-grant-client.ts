@@ -19,10 +19,8 @@ import {
   claudeStateFileAsync,
   readClaudeFolderLoginAsync
 } from '../../../claude-accounts/sign-in/claude-account-folder'
-import {
-  readClaudeOAuthCredentials,
-  resolveClaudeOAuthCredentialReadOptions
-} from './claude-oauth-credentials'
+import { readClaudeOAuthCredentials } from './claude-oauth-credentials'
+import { resolveClaudeOAuthCredentialReadOptions } from './claude-usage-credential-options'
 import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
 import { resolveClaudeResetGrantUserAgent, sanitizeClaudeResetReason } from './claude-reset-grants'
 

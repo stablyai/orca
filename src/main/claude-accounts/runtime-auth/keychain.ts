@@ -1,3 +1,4 @@
+import { runProcess } from '@orca/process-host'
 import { createHash } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import { homedir, userInfo } from 'node:os'
@@ -14,16 +15,14 @@ const KEYCHAIN_WRITE_TIMEOUT_MS = 15_000
 const SECURITY_INTERACTIVE_MAX_BYTES = 4096 - 64
 export async function readActiveClaudeKeychainCredentialsStrict(
   configDir?: string,
-  batchAliases = false
+  noninteractive = false
 ): Promise<string | null> {
-  if (!configDir) {
-    return readKeychainPassword(claudeKeychainService(), getKeychainUser())
-  }
-  // Profile aliases must never fall back to System default credentials.
-  const services = (await claudeConfigDirKeychainAliases(configDir)).map(claudeKeychainService)
+  const services = configDir
+    ? (await claudeConfigDirKeychainAliases(configDir)).map(claudeKeychainService)
+    : [claudeKeychainService()]
   const account = getKeychainUser()
-  if (batchAliases && services.length === 2) {
-    return readKeychainAliasInOneProcess(services[0], services[1], account)
+  if (noninteractive) {
+    return readQuietly(services, account)
   }
   for (const service of services) {
     const credentials = await readKeychainPassword(service, account)
@@ -34,43 +33,72 @@ export async function readActiveClaudeKeychainCredentialsStrict(
   return null
 }
 
-async function readKeychainAliasInOneProcess(
-  service: string,
-  alias: string,
-  account: string
-): Promise<string | null> {
-  // Services are constants with hashed suffixes and account is allowlisted for the command input.
-  const lookup = (name: string) => `find-generic-password -s "${name}" -a "${account}" -w\n`
-  const marker = 'orca-keychain-lookup-complete'
-  try {
-    const { stdout } = await execSecurityCommand(['-i'], ({ stdin, stderr }) => {
-      if (!stdin || !stderr) {
-        throw new Error('Could not open macOS Keychain command streams.')
-      }
-      let status = ''
-      const onStatus = (chunk: Buffer) => {
-        status += chunk.toString()
-        if (status.includes(`unknown command "${marker}"\n`)) {
-          stderr.off('data', onStatus)
-          // The marker follows the first result on stderr. Only a miss may try the alias.
-          const missing = status.includes('find-generic-password: returned -25300\n')
-          stdin.end(missing ? lookup(alias) : '\n')
-        }
-      }
-      stdin.on('error', () => stderr.off('data', onStatus))
-      stderr.on('data', onStatus)
-      stdin.write(`${lookup(service)}${marker}\n`)
-    })
-    if (stdout.trim()) {
-      return stdout.trim()
+// Disable interaction in an isolated process before any lookup, including alias retries.
+const QUIET_LOOKUP = `
+ObjC.import('Security')
+function run(args) {
+  if ($.SecKeychainSetUserInteractionAllowed(false) !== 0) throw Error('No UI policy unavailable')
+  const query = $.NSMutableDictionary.alloc.init
+  query.setObjectForKey($.kSecClassGenericPassword, $.kSecClass)
+  query.setObjectForKey($(args[0]), $.kSecAttrAccount)
+  query.setObjectForKey($(true), $.kSecReturnData)
+  query.setObjectForKey($.kSecUseAuthenticationUIFail, $.kSecUseAuthenticationUI)
+  for (let i = 1; i < args.length; i++) {
+    query.setObjectForKey($(args[i]), $.kSecAttrService)
+    const data = Ref()
+    const status = $.SecItemCopyMatching(query, data)
+    if (status === -25300) continue
+    if (status !== 0) throw Error('Keychain unavailable')
+    return $.NSString.alloc.initWithDataEncoding(data[0], $.NSUTF8StringEncoding).js
+  }
+  return 'missing'
+}`
+
+const quietReads = new Map<string, Promise<string | null>>()
+const deniedUntil = new Map<string, number>()
+
+export function invalidateQuietClaudeKeychainReads(): void {
+  quietReads.clear()
+  deniedUntil.clear()
+}
+
+async function readQuietly(services: string[], account: string): Promise<string | null> {
+  const key = [account, ...services].join(':')
+  const pending = quietReads.get(key)
+  if (pending) {
+    return pending
+  }
+  if ((deniedUntil.get(key) ?? 0) > Date.now()) {
+    throw new Error('Keychain access unavailable')
+  }
+  const read = runProcess({
+    program: '/usr/bin/osascript',
+    args: ['-l', 'JavaScript', '-e', QUIET_LOOKUP, '--', account, ...services],
+    timeoutMs: 3000,
+    maxOutputBytes: 64 * 1024
+  }).then(({ code, stdout, timedOut }) => {
+    if (timedOut || code !== 0 || !stdout.trim()) {
+      throw new Error('Keychain access unavailable')
     }
-  } catch (error) {
-    // The exit status belongs to the alias. Earlier diagnostics describe the first lookup.
-    if (error instanceof Error && 'code' in error && error.code === 44) {
-      return null
+    return stdout.trim() === 'missing' ? null : stdout.trim()
+  })
+  quietReads.set(key, read)
+  try {
+    return await read
+  } catch {
+    if (quietReads.get(key) === read) {
+      const oldest = deniedUntil.keys().next().value
+      if (deniedUntil.size >= 16 && oldest !== undefined) {
+        deniedUntil.delete(oldest)
+      }
+      deniedUntil.set(key, Date.now() + 10_000)
+    }
+    throw new Error('Keychain access unavailable')
+  } finally {
+    if (quietReads.get(key) === read) {
+      quietReads.delete(key)
     }
   }
-  throw new Error('Could not read the macOS Keychain item for the Claude login.')
 }
 
 const KEYCHAIN_ACCOUNT_PATTERN = /^[a-zA-Z0-9._-]+$/

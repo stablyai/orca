@@ -1,3 +1,4 @@
+import { claudeHelperLoginProblem } from '../claude-accounts/runtime-auth/claude-login-renewal-due'
 import { join } from 'node:path'
 import type {
   EnvironmentDoctorCheck,
@@ -127,9 +128,24 @@ async function checkAgents(
     probed.map(async (agent): Promise<EnvironmentDoctorCheck> => {
       const name = tuiAgentDisplayName(agent) ?? agent
       const probe = AGENT_SIGN_IN_PROBES[agent]
+      const deadlineAt = Date.now() + PROBE_TIMEOUT_MS
+      if (agent === 'claude') {
+        const problem = await claudeHelperLoginProblem(process.env, worktreePath)
+        if (problem || Date.now() >= deadlineAt) {
+          return check(
+            'agents',
+            'agent.claude',
+            'warn',
+            problem ?? 'Claude sign-in check timed out.',
+            {
+              remediation: 'Open Claude in this environment and sign in if prompted.'
+            }
+          )
+        }
+      }
       const result = await runSafely(deps, probe.command, probe.args, {
         cwd: worktreePath,
-        timeoutMs: PROBE_TIMEOUT_MS
+        timeoutMs: Math.max(1, deadlineAt - Date.now())
       })
       if (result.code === 0) {
         return check('agents', `agent.${agent}`, 'pass', `${name} is installed and signed in.`)
