@@ -7,6 +7,38 @@ import {
 const ERROR_BODY_LIMIT = 64 * 1024
 
 export type LarkRawRecord = Record<string, unknown>
+export type LarkChatActor = { openId: string; name: string; isBot: boolean; appId?: string }
+export type LarkMessageResult = {
+  messageId: string
+  threadId?: string
+  rootId?: string
+  chatId?: string
+}
+export type LarkPageResult<T> = { items: T[]; hasMore: boolean; pageToken?: string }
+
+export function parseLarkMessageResult(data: LarkRawRecord | null): LarkMessageResult {
+  return {
+    messageId: asLarkString(data?.message_id) ?? '',
+    threadId: asLarkString(data?.thread_id),
+    rootId: asLarkString(data?.root_id),
+    chatId: asLarkString(data?.chat_id)
+  }
+}
+
+export function mapLarkPageItems<T>(
+  data: LarkRawRecord | null,
+  mapItem: (rec: LarkRawRecord) => T | null
+): LarkPageResult<T> {
+  const items: T[] = []
+  for (const raw of Array.isArray(data?.items) ? data.items : []) {
+    const rec = asLarkRecord(raw)
+    const mapped = rec ? mapItem(rec) : null
+    if (mapped) {
+      items.push(mapped)
+    }
+  }
+  return { items, hasMore: data?.has_more === true, pageToken: asLarkString(data?.page_token) }
+}
 
 export function asLarkRecord(value: unknown): LarkRawRecord | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -60,4 +92,41 @@ export async function readLarkBinaryResponse(
     }
   }
   return { ok: true, bytes, contentType }
+}
+
+/** Parses `users[]` and `bots[]` from Feishu's `GET /im/v1/chats/:chat_id/members/list` payload. */
+export function parseLarkChatActorsPage(data: LarkRawRecord | null): {
+  items: LarkChatActor[]
+  hasMore: boolean
+  pageToken?: string
+  truncated?: boolean
+} {
+  const byId = new Map<string, LarkChatActor>()
+  for (const raw of Array.isArray(data?.users) ? data.users : []) {
+    const rec = asLarkRecord(raw)
+    const openId = asLarkString(rec?.member_id)
+    if (openId) {
+      byId.set(openId, { openId, name: asLarkString(rec?.name) ?? '', isBot: false })
+    }
+  }
+  for (const raw of Array.isArray(data?.bots) ? data.bots : []) {
+    const rec = asLarkRecord(raw)
+    const openId = asLarkString(rec?.member_id)
+    if (openId) {
+      const appId = asLarkString(rec?.app_id)
+      byId.set(openId, {
+        openId,
+        name: asLarkString(rec?.name) ?? '',
+        isBot: true,
+        ...(appId ? { appId } : {})
+      })
+    }
+  }
+  const truncated = Array.isArray(data?.truncations) && data.truncations.length > 0
+  return {
+    items: [...byId.values()],
+    hasMore: data?.has_more === true,
+    pageToken: asLarkString(data?.page_token),
+    ...(truncated ? { truncated: true } : {})
+  }
 }

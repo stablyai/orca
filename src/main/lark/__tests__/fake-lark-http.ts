@@ -53,17 +53,13 @@ export function handleFakeLarkHttp(
     })
     const override = state.endpointOverrides.shift()
     if (override) {
-      if ('httpStatus' in override) {
-        sendJson(res, override.httpStatus, override.body ?? { error: 'injected' })
-      } else {
-        sendJson(res, 200, { code: override.code, msg: override.msg ?? '' })
-      }
-      return
+      return 'httpStatus' in override
+        ? sendJson(res, override.httpStatus, override.body ?? { error: 'injected' })
+        : sendJson(res, 200, { code: override.code, msg: override.msg ?? '' })
     }
     const app = state.apps.get(appId)
     if (!app || app.appSecret !== str(data.AppSecret)) {
-      sendJson(res, 200, { code: 10014, msg: 'invalid credentials' })
-      return
+      return sendJson(res, 200, { code: 10014, msg: 'invalid credentials' })
     }
     return sendJson(res, 200, {
       code: 0,

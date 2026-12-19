@@ -11,6 +11,7 @@ import {
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
 import { buildNoteCard, buildSettledStatusCard, type LarkCard2 } from './lark-cards'
+import { tryDeliverLarkGroupMentions, type LarkGroupMentionResolver } from './lark-mention-delivery'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
@@ -71,6 +72,9 @@ export async function deliverLarkTurnReply(params: {
   replyInThreadDisabled: Set<string>
   claimed?: ClaimedLarkStatusCard
   persistPatch?: boolean
+  externalId?: string
+  resolveGroupMentions?: LarkGroupMentionResolver
+  fallbackMentionOnPreSendError?: boolean
 }): Promise<void> {
   const { client, stateStore, appId, target, fill, markdown, replyInThreadDisabled, claimed } =
     params
@@ -111,6 +115,22 @@ export async function deliverLarkTurnReply(params: {
     })
     return
   }
+  if (
+    !legacyInPlace &&
+    (await tryDeliverLarkGroupMentions({
+      client,
+      target,
+      markdown,
+      replyInThreadDisabled,
+      resolveGroupMentions: params.resolveGroupMentions,
+      uuid: answerDeliveryId,
+      stateStore,
+      externalId: params.externalId,
+      fallbackOnPreSendError: params.fallbackMentionOnPreSendError
+    }))
+  ) {
+    return
+  }
   const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
   const sentId = await deliverLarkAnswer(client, target, markdown, footerText, {
     ...replyOpts,
@@ -132,6 +152,7 @@ export async function deliverDirectLarkTurnEnd(params: {
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
   drainOutbox?: () => Promise<void>
+  resolveGroupMentions?: LarkGroupMentionResolver
 }): Promise<void> {
   const { client, stateStore, appId, event, ended, nowMs, replyInThreadDisabled } = params
   const target =
@@ -180,7 +201,10 @@ export async function deliverDirectLarkTurnEnd(params: {
       markdown: direct.markdown,
       replyInThreadDisabled,
       claimed,
-      persistPatch: false
+      persistPatch: false,
+      externalId: event.conversation.externalId,
+      resolveGroupMentions: params.resolveGroupMentions,
+      fallbackMentionOnPreSendError: true
     })
     if (!ended) {
       params.onSendOutcome?.(appId, 'sent')

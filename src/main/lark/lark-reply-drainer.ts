@@ -8,6 +8,10 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
+import {
+  createLarkGroupMentionResolver,
+  type LarkGroupMentionResolverHandle
+} from './lark-mention-delivery'
 import { larkReplyAccount } from './lark-message-text'
 import { runLarkOutboxSend, type LarkSendOutcome } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
@@ -27,8 +31,10 @@ export type LarkReplyDrainerDeps = {
   getClient: (appId: string) => LarkRestClient | null
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
+  getBotOpenIdForApp?: (appId: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   replyInThreadDisabled: Set<string>
+  now?: () => number
   /** Claims the newest status card of the turn so the final reply can update it in place. */
   claimStatusCard?: (
     client: LarkRestClient,
@@ -57,6 +63,7 @@ export type LarkReplyDrainerDeps = {
 export class LarkReplyDrainer {
   private readonly deps: LarkReplyDrainerDeps
   private readonly retryBaseMs: number
+  private readonly mentions: LarkGroupMentionResolverHandle
   private readonly running = new Map<string, Promise<void>>()
   private readonly again = new Set<string>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -66,14 +73,17 @@ export class LarkReplyDrainer {
   constructor(deps: LarkReplyDrainerDeps) {
     this.deps = deps
     this.retryBaseMs = deps.retryBaseMs ?? OUTBOX_RETRY_BASE_MS
+    this.mentions = createLarkGroupMentionResolver(deps)
   }
 
   stop(): void {
+    this.mentions.clear()
     this.retryTimers.forEach((timer) => clearTimeout(timer))
     ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) => m.clear())
   }
 
   clearApp(appId: string): void {
+    this.mentions.clearApp(appId)
     clearTimeout(this.retryTimers.get(appId))
     ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) =>
       m.delete(appId)
@@ -200,9 +210,9 @@ export class LarkReplyDrainer {
     row: FilledRow,
     deliveryIds: readonly string[]
   ): Promise<boolean> {
+    const { stateStore, getBotNameForApp, replyInThreadDisabled } = this.deps
     const { answerDeliveryId } = row.fill
     const { externalId } = row.conversation
-    const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
     const target =
       markdown !== null
@@ -223,8 +233,10 @@ export class LarkReplyDrainer {
         target,
         fill: row.fill,
         markdown,
-        replyInThreadDisabled: this.deps.replyInThreadDisabled,
-        claimed
+        replyInThreadDisabled,
+        claimed,
+        externalId,
+        resolveGroupMentions: this.mentions.resolve
       })
       return true
     } finally {
@@ -275,7 +287,8 @@ export class LarkReplyDrainer {
       nowMs,
       onSendOutcome: this.deps.onSendOutcome,
       clearAckReactions: this.deps.clearAckReactions,
-      drainOutbox: journal ? () => this.drain(appId) : undefined
+      drainOutbox: journal ? () => this.drain(appId) : undefined,
+      resolveGroupMentions: this.mentions.resolve
     })
   }
 
