@@ -243,7 +243,11 @@ function precomputeLinks(text: string, codeSpans: ReadonlyMap<number, number>, h
     } else if (ch === '(') {
       if (text[index - 1] === ']' && text[index + 1] === '<') {
         let j = index + 2
-        while (j < text.length && text[j] !== '>' && text[j] !== '<' && text[j] !== ')') {
+        while (j < text.length && text[j] !== '>' && text[j] !== '<') {
+          if (text[j] === '\\' && j + 1 < text.length) {
+            j += 2
+            continue
+          }
           j += 1
         }
         const close = text[j] === '>' ? scanRunEnd(text, j + 1, ' ') : -1
