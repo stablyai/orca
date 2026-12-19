@@ -117,7 +117,11 @@ const projectListResult = lazyZodSchema(() =>
           path: z.string().max(ID_MAX),
           /** Hidden from Orca's sidebar on this host (`project.setHidden`); its workspaces still
            *  run. Absent before host API 1.9. */
-          hidden: z.boolean().optional()
+          hidden: z.boolean().optional(),
+          /** Sidebar group id, or null when the project is ungrouped. */
+          projectGroupId: z.string().nullable().optional(),
+          /** User-authored order within its group or the ungrouped bucket. */
+          projectGroupOrder: z.number().finite().optional()
         })
       )
       .max(PLUGIN_PROJECT_LIST_LIMIT),
@@ -270,7 +274,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'project.list': spec({
     summary:
-      'Lists your projects (repositories and folders) on every host; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`.',
+      'Lists your projects (repositories and folders) on every host; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`. Newer hosts also return `projectGroupId` and `projectGroupOrder` for sidebar organization.',
     since: 7,
     scope: 'any-workspace',
     capability: 'workspace:read',
