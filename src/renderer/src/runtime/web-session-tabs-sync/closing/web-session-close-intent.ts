@@ -138,16 +138,35 @@ export function resetWebSessionCloseIntentForTests(): void {
   pendingCloseByOwnerAndWorktree.clear()
 }
 
-/** A successful reveal supersedes the close intent whose suppression would refuse the republished chat. */
+function clearWebSessionCloseIntentRecordedNoLaterThan(
+  owner: WebSessionIntentOwner,
+  worktreeId: string,
+  hostTabId: string,
+  cutoff: number
+): void {
+  const partitionKey = closeIntentPartitionKey(owner, worktreeId)
+  const byTab = pendingCloseByOwnerAndWorktree.get(partitionKey)
+  const intent = byTab?.get(hostTabId)
+  if (!byTab || !intent || intent.recordedAt > cutoff) {
+    return
+  }
+  byTab.delete(hostTabId)
+  if (byTab.size === 0) {
+    pendingCloseByOwnerAndWorktree.delete(partitionKey)
+  }
+}
+
+/** A successful reveal supersedes only close intents recorded before it began. */
 export function clearStructuredSessionCloseIntents(
   environmentId: string,
-  revealed: { worktreeId: string; sessionId: string }
+  revealed: { worktreeId: string; sessionId: string },
+  cutoff: number
 ): void {
   const owner = captureWebSessionIntentOwner(environmentId)
   for (const hostTabId of [
     structuredAgentSessionHostTabId(revealed.sessionId),
     structuredAgentSessionTabId(revealed.sessionId)
   ]) {
-    clearWebSessionCloseIntent(owner, revealed.worktreeId, hostTabId)
+    clearWebSessionCloseIntentRecordedNoLaterThan(owner, revealed.worktreeId, hostTabId, cutoff)
   }
 }

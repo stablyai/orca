@@ -15,7 +15,10 @@ import {
   resetWebSessionTabsSyncTestState
 } from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import { captureWebSessionIntentOwner } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
-import { recordWebSessionCloseIntent } from '@/runtime/web-session-tabs-sync/closing/web-session-close-intent'
+import {
+  isWebSessionCloseIntentPending,
+  recordWebSessionCloseIntent
+} from '@/runtime/web-session-tabs-sync/closing/web-session-close-intent'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as RuntimeCapabilityProof from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -676,4 +679,42 @@ it('accepts a republished paired chat after reveal despite stale close intents',
 
   expect(result).toMatchObject({ kind: 'opened', target: { sessionId: CHAT } })
   expect(useAppStore.getState().getActiveTab(WT)?.entityId).toBe(CHAT)
+})
+
+it('keeps a close intent recorded after a pending reveal started', async () => {
+  const intentOwner = captureWebSessionIntentOwner(ENV)
+  const staleAt = Date.now() - 1_000
+  recordWebSessionCloseIntent(intentOwner, WT, `agent-session:${CHAT}`, staleAt)
+  recordWebSessionCloseIntent(intentOwner, WT, `structured-agent-session-${CHAT}`, staleAt)
+  const revealStarted = Promise.withResolvers<void>()
+  const reveal = Promise.withResolvers<unknown>()
+  let revealFinished = false
+  rpc.mockImplementation(async (method) => {
+    if (method === 'orchestration.partyLocation') {
+      return located(CHAT)
+    }
+    if (method === 'agentSession.reveal') {
+      revealStarted.resolve()
+      return reveal.promise
+    }
+    return revealFinished ? listedChat(CHAT) : makeSnapshot([])
+  })
+  const opening = openDesktopStructuredSession(
+    { kind: 'history', structuredSession: { sessionId: CHAT, workspaceId: WT } },
+    { target: PAIRED }
+  )
+  await revealStarted.promise
+  const newerAt = Date.now() + 1_000
+  recordWebSessionCloseIntent(intentOwner, WT, `agent-session:${CHAT}`, newerAt)
+  revealFinished = true
+  reveal.resolve({ ok: true, sessionId: CHAT, workspaceId: WT, agent: 'codex' })
+  const result = await opening
+
+  expect(isWebSessionCloseIntentPending(intentOwner, WT, `agent-session:${CHAT}`, newerAt)).toBe(
+    true
+  )
+  expect(
+    isWebSessionCloseIntentPending(intentOwner, WT, `structured-agent-session-${CHAT}`, newerAt)
+  ).toBe(false)
+  expect(result).toMatchObject({ kind: 'failed' })
 })

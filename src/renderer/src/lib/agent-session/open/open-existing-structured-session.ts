@@ -293,10 +293,11 @@ async function executeDesktopStructuredSession(
       if (captureBotGroupMemberTarget(target, owner, onGroupMember)) {
         return { reason: 'unknown', beforeEffects: true }
       }
+      const revealStartedAt = Date.now()
       const outcome = await deps.reveal({ ...target, target: owner })
       const revealed = revealedChat(outcome)
       if (owner.kind === 'environment' && revealed) {
-        clearStructuredSessionCloseIntents(owner.environmentId, revealed)
+        clearStructuredSessionCloseIntents(owner.environmentId, revealed, revealStartedAt)
         // A list already in flight before the reveal may predate the new tab.
         minimumReceivedFrame = nextReceivedSessionTabsFrame()
       }
