@@ -9,6 +9,7 @@ import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentToolHookTerminalResolver } from '../../agent-hooks/tool-events/agent-tool-call-reader'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
+import { projectPluginAutomationRunFinishedPayload } from '../../plugins/events/plugin-automation-run-event'
 import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
 import { setPluginFrameGuestLogSink } from '../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics'
 import {
@@ -117,5 +118,19 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     })
   )
   registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
+  registerRollback(
+    runtime.onAutomationRunFinished((finished) => {
+      if (!pluginService.wantsEvent('automation.run.finished')) {
+        return
+      }
+      const payload = projectPluginAutomationRunFinishedPayload(finished, {
+        store,
+        agentStatuses: () => agentHookServer.getStatusSnapshot()
+      })
+      if (payload) {
+        pluginService.emitEvent('automation.run.finished', payload)
+      }
+    })
+  )
   bindDesktopPluginNotices(pluginService, store)
 }

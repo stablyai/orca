@@ -9,6 +9,8 @@ import {
 import type { PluginCapabilityKind } from '../capabilities/plugin-capabilities'
 import { PLUGIN_EDITOR_TYPOGRAPHY_SINCE } from '../workers/plugin-host-api-editor-typography'
 
+export const PLUGIN_AUTOMATION_RUN_FINISHED_SINCE = '1.4.315'
+
 /** Domain events a plugin can subscribe to in v0. Closed set: server-side
  *  filtering means plugins only ever receive what they subscribed to. */
 export const PLUGIN_EVENT_NAMES = [
@@ -16,7 +18,8 @@ export const PLUGIN_EVENT_NAMES = [
   'workspace.removed',
   'agent.status.changed',
   'workspace.changed',
-  'editor.typography.changed'
+  'editor.typography.changed',
+  'automation.run.finished'
 ] as const
 export const PLUGIN_EVENT_SUBSCRIPTION_LIMIT = PLUGIN_EVENT_NAMES.length
 
@@ -28,7 +31,8 @@ export const PLUGIN_EVENT_SINCE: Record<PluginEventName, string> = {
   'workspace.removed': PLUGIN_MANIFEST_V2_SINCE,
   'agent.status.changed': PLUGIN_SCHEMA_SINCE_V1,
   'workspace.changed': PLUGIN_PANEL_BRIDGE_SINCE,
-  'editor.typography.changed': PLUGIN_EDITOR_TYPOGRAPHY_SINCE
+  'editor.typography.changed': PLUGIN_EDITOR_TYPOGRAPHY_SINCE,
+  'automation.run.finished': PLUGIN_AUTOMATION_RUN_FINISHED_SINCE
 }
 
 /** Format 1 event names, rewritten on parse and still dispatched to handlers registered under them. */
@@ -44,7 +48,8 @@ export const PLUGIN_EVENT_CAPABILITY: Record<PluginEventName, PluginCapabilityKi
   'workspace.removed': 'workspace:read',
   'agent.status.changed': 'agent:read',
   'workspace.changed': 'workspace:read',
-  'editor.typography.changed': null
+  'editor.typography.changed': null,
+  'automation.run.finished': 'automation:read'
 }
 
 /** Whether a plugin with these grants (null: not approved) may hear `event`. */
@@ -67,7 +72,7 @@ export const pluginEventContributionSchema = z
   .meta({
     id: 'EventContribution',
     description:
-      "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability."
+      "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events, `automation:read` for automation events. Editor events need no capability."
   })
 
 export type PluginEventContribution = z.infer<typeof pluginEventContributionSchema>

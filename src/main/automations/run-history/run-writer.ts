@@ -3,7 +3,8 @@ import {
   automationRunResultIgnored,
   clearAutomationRunUnflushed,
   isAutomationRunUnflushed,
-  markAutomationRunUnflushed
+  markAutomationRunUnflushed,
+  takeAutomationRunFinished
 } from '../../persistence/scheduling-automations/automation-run-ignored-results'
 import type { PublishAutomationsChanged } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type {
@@ -16,6 +17,14 @@ type DurableWrite<T extends (...args: never[]) => unknown> = (
 ) => Promise<ReturnType<T>>
 
 export type OnRunAccepted = (run: AutomationRun) => void
+
+export type AutomationRunFinishedNotice = {
+  run: AutomationRun
+  finishedAt: number
+  scheduledFor: number
+}
+
+export type OnAutomationRunFinished = (event: AutomationRunFinishedNotice) => void
 
 export type AutomationRunWriter = {
   createRun: DurableWrite<Store['createAutomationRun']>
@@ -41,7 +50,8 @@ export function createAutomationRunWriter(
     | 'automationChangeSelector'
     | 'flushPendingOrThrowAsync'
   >,
-  publish: PublishAutomationsChanged | null
+  publish: PublishAutomationsChanged | null,
+  onRunFinished: OnAutomationRunFinished | null = null
 ): AutomationRunWriter {
   // Scope to the run’s host; missing records fall back to an authority-wide event.
   const announce = (automationId: string, reason: 'run' | 'usage'): void => {
@@ -50,6 +60,17 @@ export function createAutomationRunWriter(
     }
     const selector = store.automationChangeSelector(automationId)
     publish({ reason, ...(selector ? { selector } : {}) })
+  }
+  const notifyFinished = (run: AutomationRun): void => {
+    const finished = takeAutomationRunFinished(run)
+    if (!finished || !onRunFinished) {
+      return
+    }
+    try {
+      onRunFinished({ run, ...finished })
+    } catch (error) {
+      console.warn('[automations] failed to notify about finished run:', error)
+    }
   }
   const folded = async (
     automationId: string,
@@ -62,6 +83,7 @@ export function createAutomationRunWriter(
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     if (clearAutomationRunUnflushed(run)) {
       announce(automationId, 'run')
+      notifyFinished(run)
     }
     return run
   }
@@ -85,6 +107,7 @@ export function createAutomationRunWriter(
     const committed = clearAutomationRunUnflushed(run)
     if (committed) {
       announce(run.automationId, result.usage ? 'usage' : 'run')
+      notifyFinished(run)
     }
     return { run, committed }
   }

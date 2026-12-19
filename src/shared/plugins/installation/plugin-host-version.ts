@@ -18,6 +18,7 @@ import {
   PLUGIN_STATUS_BAR_SINCE
 } from '../contributions/plugin-status-bar-item-contribution'
 import { PLUGIN_COMMAND_REPLACES_SINCE } from '../contributions/plugin-command-contribution'
+import { PLUGIN_AUTOMATION_RUN_FINISHED_SINCE } from '../contributions/plugin-event-contribution'
 import { PLUGIN_APPEARANCE_SINCE } from '../workers/plugin-host-api-appearance'
 import { PLUGIN_FONTS_SINCE } from '../contributions/plugin-font-contribution'
 import { PLUGIN_MCP_SERVERS_SINCE } from '../contributions/plugin-mcp-server-contribution'
@@ -52,7 +53,8 @@ export const PLUGIN_SCHEMA_NEWEST_SINCE = [
   PLUGIN_HOST_API_1_8_SINCE,
   PLUGIN_HOST_API_1_9_SINCE,
   PLUGIN_HOST_API_1_10_SINCE,
-  PLUGIN_MCP_SERVERS_SINCE
+  PLUGIN_MCP_SERVERS_SINCE,
+  PLUGIN_AUTOMATION_RUN_FINISHED_SINCE
 ].reduce((newest, version) => (satisfiesOrcaEngineRange(version, `>=${newest}`) ? version : newest))
 
 /**

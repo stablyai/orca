@@ -11,10 +11,10 @@ import {
   type AutomationRunTrigger,
   type ReadonlyAutomationRun
 } from '../../../shared/automations/history/automation-run'
-import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
+import * as runSignals from './automation-run-ignored-results'
 import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
-import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import { invalidateLocalWorktreeMetadataPruneInputsForOwners as invalidatePrune } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { runHasEvent, type AutomationRunEvent } from '../../../shared/automation-event-triggers'
@@ -265,7 +265,7 @@ export function updateAutomationRun(
     isFinalAutomationRunStatus(guarded.previous.status) &&
     isDeepStrictEqual(guarded.previous, updated)
   ) {
-    return markAutomationRunResultIgnored(guarded.previous)
+    return runSignals.markAutomationRunResultIgnored(guarded.previous)
   }
   const prev = operations.state.automationRuns
   const { nextRuns, delta } = runTracker.replaceAutomationRunById(prev, result.runId, updated)
@@ -273,10 +273,8 @@ export function updateAutomationRun(
   operations.recordAutomationRunsDelta?.(delta, prev, nextRuns)
   if (!isFinalAutomationRunStatus(current.status) && isFinalAutomationRunStatus(updated.status)) {
     // Final runs stop pinning their own workspace's metadata (#17775).
-    invalidateLocalWorktreeMetadataPruneInputsForOwners(
-      [current.workspaceId],
-      'automation-run-finished'
-    )
+    invalidatePrune([current.workspaceId], 'automation-run-finished')
+    runSignals.markAutomationRunFinished(updated, now)
   }
   const touchedAutomations = touchAutomation(operations.state, updated.automationId, now)
   operations.flush({ touchedAutomations })

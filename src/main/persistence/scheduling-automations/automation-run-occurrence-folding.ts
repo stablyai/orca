@@ -8,7 +8,10 @@ import {
   withFoldedEvent,
   type AutomationRunEvent
 } from '../../../shared/automation-event-triggers'
-import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
+import {
+  markAutomationRunFinished,
+  markAutomationRunResultIgnored
+} from './automation-run-ignored-results'
 import type { AutomationRunOperations } from './automation-run-operations'
 
 export function touchAutomation(state: PersistedState, automationId: string, now: number): boolean {
@@ -69,7 +72,11 @@ export function foldOccurrence(
     previousRuns,
     nextRuns
   )
-  const touchedAutomations = touchAutomation(operations.state, run.automationId, Date.now())
+  const now = Date.now()
+  if (isFinalAutomationRunStatus(updated.status)) {
+    markAutomationRunFinished(updated, now, occurredAt)
+  }
+  const touchedAutomations = touchAutomation(operations.state, run.automationId, now)
   operations.flush({ touchedAutomations })
   return updated
 }

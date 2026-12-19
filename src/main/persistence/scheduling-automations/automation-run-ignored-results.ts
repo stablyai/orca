@@ -6,6 +6,11 @@ const ignoredRunResults = new WeakSet<AutomationRun>()
 /** Run objects mutated in memory whose durable profile flush has not yet succeeded. */
 const unflushedRunResults = new WeakSet<AutomationRun>()
 
+export type AutomationRunFinishedMeta = { finishedAt: number; scheduledFor: number }
+
+/** Final run transitions awaiting durable flush before notifying listeners. */
+const finishedRunResults = new WeakMap<AutomationRun, AutomationRunFinishedMeta>()
+
 export function markAutomationRunResultIgnored(run: AutomationRun): AutomationRun {
   ignoredRunResults.add(run)
   return run
@@ -26,4 +31,18 @@ export function isAutomationRunUnflushed(run: AutomationRun): boolean {
 
 export function clearAutomationRunUnflushed(run: AutomationRun): boolean {
   return unflushedRunResults.delete(run)
+}
+
+export function markAutomationRunFinished(
+  run: AutomationRun,
+  finishedAt: number,
+  scheduledFor = run.scheduledFor
+): void {
+  finishedRunResults.set(run, { finishedAt, scheduledFor })
+}
+
+export function takeAutomationRunFinished(run: AutomationRun): AutomationRunFinishedMeta | null {
+  const finished = finishedRunResults.get(run) ?? null
+  finishedRunResults.delete(run)
+  return finished
 }

@@ -42,6 +42,11 @@ function eventTitle(event: PluginEventName, t: Translate = translate): string {
         'auto.components.settings.PluginContributionActionEvents.editorTypographyChanged',
         'When the editor font or zoom changes'
       )
+    case 'automation.run.finished':
+      return t(
+        'auto.components.settings.PluginContributionActionEvents.automationRunFinished',
+        'When an automation run finishes'
+      )
   }
 }
 

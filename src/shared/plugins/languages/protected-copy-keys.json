@@ -303,6 +303,7 @@
     "auto.components.settings.PluginConsentProvenance.source",
     "auto.components.settings.PluginConsentProvenance.sourceLabel",
     "auto.components.settings.PluginContributionActionEvents.agentStatusChanged",
+    "auto.components.settings.PluginContributionActionEvents.automationRunFinished",
     "auto.components.settings.PluginContributionActionEvents.detail",
     "auto.components.settings.PluginContributionActionEvents.editorTypographyChanged",
     "auto.components.settings.PluginContributionActionEvents.workspaceChanged",
