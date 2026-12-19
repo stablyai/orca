@@ -15,6 +15,8 @@ export type AutomaticPaneMoveDeps = {
   continuesAfterUsageLimit?: () => boolean
   phaseOf: (paneKey: string) => AgentPhase
   restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
+  /** True while the pane's composer holds text the user has not sent. */
+  hasUnsentDraft?: (pane: AutomaticSwitchTerminalPane) => boolean
   restartAgentPaneInPlace: (
     ...args: Required<Parameters<OrcaRuntimeWithRestartAgentPaneInPlace['restartAgentPaneInPlace']>>
   ) => ReturnType<OrcaRuntimeWithRestartAgentPaneInPlace['restartAgentPaneInPlace']>
@@ -97,6 +99,9 @@ export class AutomaticPaneMover {
       if (refusal !== null) {
         return { moved: false, reason: refusal }
       }
+      if (this.deps.hasUnsentDraft?.(pane)) {
+        return { moved: false, reason: 'unsent_draft' }
+      }
       if (pane.session && (await this.holders.isShared(provider, terminal, pane, target))) {
         return { moved: false, reason: 'shared_session' }
       }
@@ -109,7 +114,8 @@ export class AutomaticPaneMover {
         sameAccount() &&
         options?.isCurrent?.() !== false &&
         (deadline === undefined || now() < deadline) &&
-        isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
+        isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) &&
+        !this.deps.hasUnsentDraft?.(pane)
       const followupPrompt =
         options?.continueAfterMove !== false && this.deps.continuesAfterUsageLimit?.() === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
