@@ -13,7 +13,10 @@ import {
 } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { getReadonlyWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import { isGitHubPRSuppressed } from '../../../shared/worktree/hosted-review/github-pr-suppression'
-import type { WorkspaceAttachment, Worktree } from '../../../shared/worktree/types'
+import type { WorkspaceAttachment } from '../../../shared/worktree/types'
+import type { WorktreeReviewView } from './workspace-cleanup-review-view'
+import type { WorkspaceCleanupHostedReviewEvidence } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import { matchesWorkspaceCleanupHostedReview } from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
 import { HOST_PR_BACKFILL_TTL_MS } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { cachedGitHubPRUrl } from '../../github/pull-requests/refresh/host-pr-cache-read'
 import {
@@ -23,37 +26,7 @@ import {
 
 export { normalizePathForContainment } from '../../bots/bot-item-file-path-containment'
 
-export type WorktreeReviewView = Pick<
-  Worktree,
-  | 'branch'
-  | 'linkedPR'
-  | 'suppressedGitHubPR'
-  | 'linkedItems'
-  | 'linkedWorkItem'
-  | 'linkedTaskSourceContext'
-  | 'linkedGitLabMR'
-  | 'linkedBitbucketPR'
-  | 'linkedAzureDevOpsPR'
-  | 'linkedGiteaPR'
->
-
-export function toWorktreeReviewView(
-  branch: string,
-  meta: Partial<Omit<WorktreeReviewView, 'branch'>> | undefined
-): WorktreeReviewView {
-  return {
-    branch,
-    linkedPR: meta?.linkedPR ?? null,
-    suppressedGitHubPR: meta?.suppressedGitHubPR,
-    linkedItems: meta?.linkedItems,
-    linkedWorkItem: meta?.linkedWorkItem,
-    linkedTaskSourceContext: meta?.linkedTaskSourceContext,
-    linkedGitLabMR: meta?.linkedGitLabMR,
-    linkedBitbucketPR: meta?.linkedBitbucketPR,
-    linkedAzureDevOpsPR: meta?.linkedAzureDevOpsPR,
-    linkedGiteaPR: meta?.linkedGiteaPR
-  }
-}
+export { toWorktreeReviewView, type WorktreeReviewView } from './workspace-cleanup-review-view'
 
 type GitHubPrIdentity = { host: string; owner: string; repo: string; number: number }
 
@@ -174,6 +147,7 @@ export function hasOpenOrUnverifiedReviewHold(args: {
   prCache: PRCacheView<PRInfo>
   now?: number
   readPrVerifiedAt?: ReadPrVerifiedAt
+  hostedReview?: WorkspaceCleanupHostedReviewEvidence
 }): boolean {
   const { worktree, repo, prCache } = args
   const cachedEntry = readCachedReviewPREntry(worktree, repo, prCache)
@@ -214,6 +188,12 @@ export function hasOpenOrUnverifiedReviewHold(args: {
     (item) => item.type === 'pr' || item.type === 'mr'
   )
   for (const attachment of reviewAttachments) {
+    if (
+      args.hostedReview?.state === 'merged' &&
+      matchesWorkspaceCleanupHostedReview(attachment, repo, args.hostedReview)
+    ) {
+      continue
+    }
     if (attachment.provider !== 'github') {
       return true
     }
@@ -283,12 +263,16 @@ function addPrUrlAndCanonicalRef(refs: Set<string>, rawUrl: string): void {
 export function collectWorktreePrItemRefs(
   worktree: WorktreeReviewView,
   repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
-  prCache: PRCacheView<PRInfo>
+  prCache: PRCacheView<PRInfo>,
+  hostedReview?: Pick<WorkspaceCleanupHostedReviewEvidence, 'url'>
 ): string[] {
   const refs = new Set<string>()
   const pr = readWorkspaceReviewPR(worktree, repo, prCache)
   if (pr?.url) {
     addPrUrlAndCanonicalRef(refs, pr.url)
+  }
+  if (hostedReview?.url) {
+    addPrUrlAndCanonicalRef(refs, hostedReview.url)
   }
   for (const attachment of getReadonlyWorkspaceAttachments(worktree)) {
     if (attachment.type !== 'pr' && attachment.type !== 'mr') {

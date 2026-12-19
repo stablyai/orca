@@ -245,7 +245,7 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
     expect(await git(['branch', '--list', 'feature'], repoPath)).toBe('')
   })
 
-  it('preserves a squash-merged branch when a new local commit landed after the verified PR head', async () => {
+  it('preserves the checkout and branch when a new local commit landed after the verified PR head', async () => {
     const { defaultBranch } = await setupBareOrigin('origin-squash-moved.git')
     await git(['config', 'branch.feature.base', `refs/remotes/origin/${defaultBranch}`], repoPath)
 
@@ -259,15 +259,15 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
     await git(['commit', '-qm', 'post-merge commit'], worktreePath)
     const newHead = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
 
-    const result = await removeWorktree(repoPath, worktreePath, false, {
-      verifiedMergedBranch: { branchName: 'feature', headOid: prHead }
-    })
+    await expect(
+      removeWorktree(repoPath, worktreePath, false, {
+        verifiedMergedBranch: { branchName: 'feature', headOid: prHead }
+      })
+    ).rejects.toThrow(
+      'Checkout HEAD changed after merged-review verification; the workspace was kept.'
+    )
 
-    expect(result).toEqual({
-      branchDeleted: false,
-      branchDeleteOutcome: 'preserved',
-      preservedBranch: { branchName: 'feature', head: newHead }
-    })
+    expect((await git(['rev-parse', 'HEAD'], worktreePath)).trim()).toBe(newHead)
     expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(newHead)
   })
 

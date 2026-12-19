@@ -1,4 +1,4 @@
-// Pass-level bot hold snapshot for manual Review workspaces scans (local and remote hosts).
+import { toManualCleanupSummary } from './workspace-cleanup-scan-bot-summary'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -9,10 +9,7 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { WorkspaceCleanupCandidate } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import {
-  folderWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CrossStoreWorkspaceLineage } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
@@ -45,12 +42,17 @@ import {
   type WorkspaceCleanupPRBackfillRuntime
 } from './workspace-cleanup-pr-backfill'
 import { throwIfWorkspaceCleanupScanAborted } from './workspace-cleanup-scan-primitives'
+import {
+  readWorkspaceCleanupHostedReview,
+  type WorkspaceCleanupHostedReviewRuntime
+} from './workspace-cleanup-hosted-review'
 
-export type WorkspaceCleanupBotHoldsRuntime = WorkspaceCleanupPRBackfillRuntime & {
-  botItems?: OrcaRuntimeService['botItems']
-  readStoreInstallationId?: OrcaRuntimeService['readStoreInstallationId']
-  getExistingOrchestrationDb?: OrcaRuntimeService['getExistingOrchestrationDb']
-}
+export type WorkspaceCleanupBotHoldsRuntime = WorkspaceCleanupPRBackfillRuntime &
+  WorkspaceCleanupHostedReviewRuntime & {
+    botItems?: OrcaRuntimeService['botItems']
+    readStoreInstallationId?: OrcaRuntimeService['readStoreInstallationId']
+    getExistingOrchestrationDb?: OrcaRuntimeService['getExistingOrchestrationDb']
+  }
 
 export type ManualScanBotHoldsSnapshot = {
   automationIndex: BotAutomationIndex
@@ -81,36 +83,6 @@ export function readManualScanBotHomeKeys(
     keys.add(folderWorkspaceKey(id))
   }
   return keys
-}
-
-function toSummaryStub(
-  repo: Repo,
-  src: Pick<
-    WorkspaceCleanupCandidate,
-    'worktreeId' | 'path' | 'displayName' | 'branch' | 'lastActivityAt'
-  > & { isMainWorktree: boolean; isPinned: boolean; isArchived: boolean; createdAt?: number },
-  crossStoreLineage: Readonly<Record<string, CrossStoreWorkspaceLineage>>
-): RuntimeWorktreePsSummary {
-  const isFolder = isFolderRepo(repo)
-  const branch =
-    isFolder || !src.branch || src.branch === 'HEAD'
-      ? ''
-      : src.branch.startsWith('refs/heads/')
-        ? src.branch
-        : `refs/heads/${src.branch}`
-  const crossStoreParent = crossStoreLineage[worktreeWorkspaceKey(src.worktreeId)]
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual scans supply the exact worktree fields consumed by bot-hold evaluators.
-  return {
-    ...src,
-    workspaceKind: isFolder ? 'folder-workspace' : 'git',
-    repoId: repo.id,
-    hostId: LOCAL_EXECUTION_HOST_ID,
-    branch,
-    isActive: false,
-    ...(crossStoreParent ? { crossStoreParent } : {}),
-    unverifiableTerminalCount: 0,
-    agents: []
-  } as unknown as RuntimeWorktreePsSummary
 }
 
 export async function readManualScanOwnInstallationId(
@@ -170,7 +142,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   throwIfWorkspaceCleanupScanAborted(signal)
 
   const summaries = localEntries.map(({ repo, worktree }) =>
-    toSummaryStub(
+    toManualCleanupSummary(
       repo,
       { ...worktree, worktreeId: worktree.id, displayName: worktree.displayName ?? '' },
       crossStoreLineage
@@ -209,7 +181,11 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     branch: string,
     prNumber: number
   ) => readWorkspaceCleanupPRVerifiedAt({ store, runtime, repo: targetRepo, branch, prNumber })
-  const resolveDeltaPrHolds = async (repo: Repo, summary: RuntimeWorktreePsSummary) => {
+  const resolveDeltaPrHolds = async (
+    repo: Repo,
+    summary: RuntimeWorktreePsSummary,
+    candidate: WorkspaceCleanupCandidate
+  ) => {
     if (sharedHolds.status !== 'ok') {
       return sharedHolds
     }
@@ -219,7 +195,12 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     const livePrs = collectWorktreePrItemRefs(
       toWorktreeReviewView(summary.branch, meta),
       repo,
-      prCache
+      prCache,
+      readWorkspaceCleanupHostedReview(
+        { ...meta, hostId: summary.hostId },
+        repo,
+        candidate.git.merge?.hostedReview
+      )
     )
     const pending = new Set<Promise<void>>()
     const missing = new Map<string, string>()
@@ -275,7 +256,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
       ) {
         return candidate
       }
-      const summary = toSummaryStub(
+      const summary = toManualCleanupSummary(
         repo,
         {
           ...candidate,
@@ -286,7 +267,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
         crossStoreLineage
       )
       // Revalidate bot-item PR holds only if live Git revealed a PR ref absent from the up-front discovery snapshot.
-      const effectiveHolds = await resolveDeltaPrHolds(repo, summary)
+      const effectiveHolds = await resolveDeltaPrHolds(repo, summary, candidate)
       const { blockers } = evaluateBotWorkspaceEvidence({
         summary,
         repo,

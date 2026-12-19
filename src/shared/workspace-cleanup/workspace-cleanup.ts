@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { HostedReviewProvider } from '../source-control/hosted-review/hosted-review-contracts'
+import type { WorkspaceCleanupHostedReviewEvidence } from './workspace-cleanup-candidate-fields'
 import { getWorkspaceCleanupCandidateHostId } from './workspace-cleanup-host-identity'
 import type { WorktreeAtRiskLocalFiles } from '../worktree/removal/at-risk-local-files'
 import type { AutomationWorkspaceProvenance } from '../worktree/types'
@@ -7,6 +8,8 @@ import {
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '../automations/history/automation-run'
+
+export type { WorkspaceCleanupHostedReviewEvidence } from './workspace-cleanup-candidate-fields'
 
 export const WORKSPACE_CLEANUP_CLASSIFIER_VERSION = 2
 export const WORKSPACE_CLEANUP_ARCHIVED_IDLE_MS = 7 * 24 * 60 * 60 * 1000
@@ -23,6 +26,8 @@ export type WorkspaceCleanupReason =
 
 /** What HEAD holds beyond the workspace's base ref (worktree base, else project base, else repo default). */
 export type WorkspaceCleanupMergeEvidence = {
+  /** Review identity used by bot-item holds, independently of whether the review proves a merge. */
+  hostedReview?: WorkspaceCleanupHostedReviewEvidence
   /** Merged review for the branch; `containsHead` when HEAD is its head or the provider confirmed it. */
   mergedReview?: {
     number: number

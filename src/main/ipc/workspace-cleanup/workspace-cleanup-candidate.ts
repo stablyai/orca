@@ -34,6 +34,8 @@ import type { WorkspaceCleanupReleasedWorker } from './workspace-cleanup-orchest
 import type { WorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import type { WorkspaceCleanupRepoEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
 import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import type { WorkspaceCleanupHostedReviewReader } from './workspace-cleanup-hosted-review'
+import { isPositiveHostedReviewNumber } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
@@ -50,6 +52,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   /** Background runner only: reuses a kept row's unchanged evidence. */
   gitEvidenceReuse?: WorkspaceCleanupRepoEvidenceReuse
   localGitOptions?: LocalProjectWorktreeGitOptions
+  readHostedReview?: WorkspaceCleanupHostedReviewReader
 }): Promise<WorkspaceCleanupCandidate> {
   const {
     repo,
@@ -79,7 +82,6 @@ export async function buildWorkspaceCleanupCandidate(args: {
   if (!repoIsFolder && !worktree.isMainWorktree && hasOpenCachedGitHubPR(worktree, repo, prCache)) {
     blockers.push('open-pr')
   }
-
   const localContext = buildWorkspaceCleanupLocalContext(worktree)
   const shouldReadGit = shouldReadWorkspaceCleanupGitEvidence({
     repoIsFolder,
@@ -102,8 +104,30 @@ export async function buildWorkspaceCleanupCandidate(args: {
         signal,
         coordinatorBranch,
         reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined,
-        args.localGitOptions
+        args.localGitOptions,
+        args.readHostedReview
       )
+  const headLandedInGit =
+    gitEvidence.merge?.headInDefaultBranch === true ||
+    gitEvidence.merge?.headInCoordinatorBranch === true
+  const hostedReview = gitEvidence.merge?.hostedReview
+  const mergedReview = gitEvidence.merge?.mergedReview
+  const hostedReviewContainsHead =
+    mergedReview?.provider === hostedReview?.provider &&
+    mergedReview?.number === hostedReview?.number &&
+    mergedReview?.containsHead === true
+  if (
+    !repoIsFolder &&
+    !worktree.isMainWorktree &&
+    isPositiveHostedReviewNumber(worktree.linkedGiteaPR) &&
+    (!hostedReview ||
+      hostedReview.identityUnverified ||
+      hostedReview.state === 'open' ||
+      hostedReview.state === 'draft' ||
+      (!headLandedInGit && !hostedReviewContainsHead))
+  ) {
+    blockers.push('open-pr')
+  }
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
   appendWorkspaceCleanupItems(

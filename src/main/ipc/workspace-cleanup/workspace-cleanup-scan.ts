@@ -1,16 +1,10 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type {
-  WorkspaceCleanupAutomationRunLookup,
   WorkspaceCleanupCandidate,
   WorkspaceCleanupScanArgs,
   WorkspaceCleanupScanResult
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import {
-  discoverWorkspaceCleanupRepo,
-  type DiscoveredLocalCleanupRepo
-} from './workspace-cleanup-worktree-listing'
+import { discoverWorkspaceCleanupRepo } from './workspace-cleanup-worktree-listing'
 import {
   resolvePersistedWorkspaceCleanupActivityWorktree,
   resolveWorkspaceCleanupActivityWithTimeout,
@@ -32,23 +26,20 @@ import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-eviden
 import {
   createWorkspaceCleanupProgressEmitter,
   type WorkspaceCleanupScanOptions,
-  type WorkspaceCleanupScanRepoProgress
+  type WorkspaceCleanupLocalRepoScanArgs
 } from './workspace-cleanup-progress-emitter'
 import {
   getTargetWorktreeIdsByRepo,
   hasTargetedWorkspaceCleanupScan
 } from './workspace-cleanup-scan-targets'
 import { runtimeVisibleRepos } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
-import {
-  createWorkspaceCleanupReleasedWorkerLookup,
-  type WorkspaceCleanupReleasedWorkerLookup
-} from './workspace-cleanup-orchestration-workers'
+import { createWorkspaceCleanupReleasedWorkerLookup } from './workspace-cleanup-orchestration-workers'
 import type { ManualScanBotHoldsSnapshot } from './workspace-cleanup-scan-bot-holds'
 import {
   createManualScanBotHoldsPass,
-  memoizeOrchestrationDbGetter,
-  type ManualScanBotHoldsPass
+  memoizeOrchestrationDbGetter
 } from './workspace-cleanup-scan-bot-holds-pass'
+import { createWorkspaceCleanupHostedReviewReader } from './workspace-cleanup-hosted-review'
 
 const WORKTREE_SCAN_CONCURRENCY = 3
 // Overlap repo scans to avoid summing SSH listing round-trip latency.
@@ -82,6 +73,13 @@ export async function scanWorkspaceCleanup(
     targetWorktreeIdsByRepo.size > 0
       ? [...targetWorktreeIdsByRepo.values()].flatMap((ids) => [...ids])
       : undefined
+  const readHostedReview =
+    options.readHostedReview ??
+    createWorkspaceCleanupHostedReviewReader({
+      store,
+      runtime: options.botHoldsRuntime,
+      signal: options.signal
+    })
   const getOrchestrationDb = memoizeOrchestrationDbGetter(options.getOrchestrationDb)
   const findReleasedWorker = scopedTargetWorktreeIds
     ? createWorkspaceCleanupReleasedWorkerLookup(
@@ -140,6 +138,7 @@ export async function scanWorkspaceCleanup(
           discovered,
           scannedAt,
           prCache,
+          readHostedReview,
           findAutomationRun,
           findReleasedWorker,
           getOrchestrationDb,
@@ -165,21 +164,7 @@ export async function scanWorkspaceCleanup(
 }
 
 async function scanLocalRepoWorkspaces(
-  args: {
-    store: RuntimeStore
-    discovered: DiscoveredLocalCleanupRepo
-    scannedAt: number
-    prCache: PRCacheView<PRInfo>
-    findAutomationRun: WorkspaceCleanupAutomationRunLookup
-    findReleasedWorker?: WorkspaceCleanupReleasedWorkerLookup
-    getOrchestrationDb?: WorkspaceCleanupScanOptions['getOrchestrationDb']
-    gitEvidenceReuse?: WorkspaceCleanupScanOptions['gitEvidenceReuse']
-    botHoldsPass: ManualScanBotHoldsPass | null
-    refreshTargetActivity: boolean
-    includeAllWorkspaces: boolean
-    skipGitWorktreeIds: Set<string>
-    signal?: AbortSignal
-  } & WorkspaceCleanupScanRepoProgress
+  args: WorkspaceCleanupLocalRepoScanArgs
 ): Promise<WorkspaceCleanupScanResult> {
   const {
     store,
@@ -269,6 +254,7 @@ async function scanLocalRepoWorkspaces(
         scannedAt,
         route,
         prCache,
+        readHostedReview: args.readHostedReview,
         // Defer Git for active rows during fleet scans; forced removal preflight and prunable rows read fresh evidence.
         skipGit:
           skipGitWorktreeIds.has(worktreeWithActivity.id) ||

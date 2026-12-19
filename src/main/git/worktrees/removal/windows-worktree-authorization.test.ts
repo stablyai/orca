@@ -51,7 +51,10 @@ vi.mock('../../../workspaces/removal/worktree-removal-safety', async (original) 
   ...(await original<Record<string, unknown>>()),
   canSafelyRemoveOrphanedWorktreeDirectory: proveOrphan
 }))
-vi.mock('./worktree-removal-preflight', () => ({ assertWorktreeCleanForRemoval: clean }))
+vi.mock('./worktree-removal-preflight', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  assertWorktreeCleanForRemoval: clean
+}))
 
 import {
   authorizeUnregisteredWindowsRemoval,

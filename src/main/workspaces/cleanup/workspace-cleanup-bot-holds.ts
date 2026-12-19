@@ -31,6 +31,7 @@ import {
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
+import { readWorkspaceCleanupHostedReview } from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
 
 export {
   buildBotAutomationIndex,
@@ -227,7 +228,12 @@ export function evaluateBotWorkspaceEvidence(args: {
   }
 
   const worktreeView = toWorktreeReviewView(summary.branch, meta)
-  const prItemRefs = collectWorktreePrItemRefs(worktreeView, repo, prCache)
+  const hostedReview = readWorkspaceCleanupHostedReview(
+    { ...meta, hostId: summary.hostId },
+    repo,
+    input.git.merge?.hostedReview
+  )
+  const prItemRefs = collectWorktreePrItemRefs(worktreeView, repo, prCache, hostedReview)
   if (botItemsHolds.status === 'ok') {
     const heldByDispatch = orch?.dispatchIds.some((id) => botItemsHolds.dispatches.has(id)) ?? false
     const heldByPr = prItemRefs.some((ref) => botItemsHolds.prsLower.has(ref.toLowerCase()))
@@ -254,7 +260,8 @@ export function evaluateBotWorkspaceEvidence(args: {
       repo,
       prCache,
       now: args.now,
-      readPrVerifiedAt: args.readPrVerifiedAt
+      readPrVerifiedAt: args.readPrVerifiedAt,
+      hostedReview: isWorkspaceCleanupHeadLanded(input.git.merge) ? hostedReview : undefined
     })
   ) {
     blockers.push('open-pr')
