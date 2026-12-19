@@ -2510,6 +2510,9 @@
       "placeholder": "npx --no-install prettier --stdin-filepath \"${file}\"",
       "710343e374": "Formatter command"
     },
+    "repositoryWorktrees": {
+      "externalVisibilitySaveFailed": "Could not save external worktree visibility."
+    },
     "sharedLinks": {
       "bots": "Bots",
       "skills": "Skills",
