@@ -1,5 +1,8 @@
 import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
-import type { SessionSearchFileIdentity } from '../storage/session-search-file-cursor'
+import {
+  snapshotFields,
+  type SessionSearchFileIdentity
+} from '../storage/session-search-file-cursor'
 import type { SessionSearchSnapshotRow } from './session-search-worker-protocol'
 
 export abstract class SessionSearchCursorSnapshot {
@@ -32,7 +35,12 @@ export abstract class SessionSearchCursorSnapshot {
   indexedFile(path: string, identity: SessionSearchFileIdentity) {
     const row = this.row(path, identity)
     return row
-      ? { byteOffset: row.byteOffset, sizeBytes: row.sizeBytes, mtimeMs: row.mtimeMs }
+      ? {
+          byteOffset: row.byteOffset,
+          sizeBytes: row.sizeBytes,
+          mtimeMs: row.mtimeMs,
+          ...(row.sizeBytes === null ? snapshotFields(row) : {})
+        }
       : null
   }
   coversTranscript(candidate: SessionFileCandidate): boolean {

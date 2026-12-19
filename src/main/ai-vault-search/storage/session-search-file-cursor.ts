@@ -12,6 +12,33 @@ export type SessionSearchIndexedFile = {
   byteOffset: number | null
   mtimeMs: number
   sizeBytes: number | null
+  snapshotHash?: string
+  heldOutAt?: number
+}
+
+export const SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT = 3
+
+type FailureRecord = { state: string; failCount: number; failedMtimeMs: number | null }
+
+export function heldOutAt(row: FailureRecord): number | null {
+  return row.state === 'failed' && row.failCount >= SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT
+    ? row.failedMtimeMs
+    : null
+}
+
+export function snapshotFields(
+  row: FailureRecord & {
+    sessionRowId?: number | null
+    prefixHash: string | null
+  }
+) {
+  const failed = heldOutAt(row)
+  if (failed !== null) {
+    return { heldOutAt: failed }
+  }
+  return row.state === 'current' && typeof row.sessionRowId === 'number' && row.prefixHash
+    ? { snapshotHash: row.prefixHash }
+    : {}
 }
 
 /** Partial writes require whole reads even when mtime and size still match. */

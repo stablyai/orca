@@ -78,17 +78,19 @@ export async function readOrcaJournalTranscript(args: {
       channel.push(message)
       await waitForAiVaultScan(channel.drain(), args.signal)
     }
+    // The parse cache is keyed by the full journal revision, not the settled search cursor.
+    const historySession = captured.historySession ?? captured.session
     const consumerSession = args.sessionForConsumers
-      ? await waitForAiVaultScan(args.sessionForConsumers(captured.session), args.signal)
-      : captured.session
+      ? await waitForAiVaultScan(args.sessionForConsumers(historySession), args.signal)
+      : historySession
     throwIfAiVaultScanCancelled(args.signal)
     channel.finishRead({
-      session: consumerSession,
+      session: captured.historySession && consumerSession ? captured.session : consumerSession,
       byteOffset: captured.committedSequence,
       incomplete: false,
       prefixHash: captured.prefixHash
     })
-    return captured.session
+    return historySession
   } catch (error) {
     const cancelled =
       args.signal?.aborted === true || (error instanceof Error && error.name === 'AbortError')
