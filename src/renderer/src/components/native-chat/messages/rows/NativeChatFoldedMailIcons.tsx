@@ -163,11 +163,12 @@ export function FoldedMailSenderGlyph({
 export function senderBotAvatar(
   sender: AgentMessageSender | undefined,
   bot: ReturnType<typeof useAgentMessageSenderBot>,
-  className: string
+  className: string,
+  enlargeable = false
 ) {
   return senderBotMark(
     sender,
-    bot ? <BotAvatar bot={bot} className={className} /> : null,
+    bot ? <BotAvatar bot={bot} className={className} enlargeable={enlargeable} /> : null,
     (identity) => <CarriedBotAvatar {...identity} className={className} />
   )
 }

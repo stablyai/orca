@@ -401,7 +401,7 @@ function AgentMessageAvatar({
   target?: RuntimeClientTarget
 }): React.JSX.Element {
   const bot = useAgentMessageSenderBot(sender, worktreeId, target, dispatchId)
-  const mark = senderBotAvatar(sender, bot, BOT_TILE)
+  const mark = senderBotAvatar(sender, bot, BOT_TILE, true)
   if (mark) {
     return mark
   }

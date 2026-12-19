@@ -1,7 +1,10 @@
+import { useEffect, useRef, useState } from 'react'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BotAvatarTileFrame } from './BotAvatarTileFrame'
 import type { Bot } from '../../../../shared/bot-types'
-import { useBotAvatarLook } from './bot-avatar-image'
+import { readBotUploadSrc, useBotAvatarLook } from './bot-avatar-image'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { parseBotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
@@ -22,15 +25,17 @@ function BotMascotAvatar({
   id,
   size,
   className,
-  style
+  style,
+  enlargeable = false
 }: {
   bot: BotAvatarBot
   id: BotMascotId
   size?: BotPictureSize
   className?: string
   style?: React.CSSProperties
+  enlargeable?: boolean
 }): React.JSX.Element {
-  return (
+  const tile = (
     <DressedBotMascotTile
       id={id}
       color={bot.avatarColor}
@@ -41,21 +46,43 @@ function BotMascotAvatar({
       style={style}
     />
   )
+  if (!enlargeable) {
+    return tile
+  }
+  return (
+    <BotAvatarEnlargeable
+      bot={bot}
+      tile={tile}
+      overlay={
+        <div className="flex justify-center">
+          <DressedBotMascotTile
+            id={id}
+            color={bot.avatarColor}
+            outfit={wornBotOutfit(bot.avatarOutfit)}
+            size="large"
+            className="size-[min(60vh,26rem)] rounded-xl"
+          />
+        </div>
+      }
+    />
+  )
 }
 
 function BotCustomAvatar({
   bot,
   size,
   className,
-  style
+  style,
+  enlargeable = false
 }: {
   bot: BotAvatarBot
   size?: BotPictureSize
   className?: string
   style?: React.CSSProperties
+  enlargeable?: boolean
 }): React.JSX.Element {
   const look = useBotAvatarLook(bot, size)
-  return (
+  const tile = (
     <BotAvatarTile
       src={look.src}
       outfit={look.outfit}
@@ -65,6 +92,122 @@ function BotCustomAvatar({
       generating={useBotPictureGenerating(bot)}
     />
   )
+  if (!enlargeable) {
+    return tile
+  }
+  return (
+    <BotAvatarEnlargeable
+      bot={bot}
+      tile={tile}
+      overlay={<BotPictureOverlay bot={bot} shownSrc={look.held ? null : look.src} />}
+    />
+  )
+}
+
+/** The enlarged picture: a bot row's or chat mark's click opens it. Esc, the backdrop and the close
+ *  button all close it (the shared dialog), and closing returns focus to this avatar's button. */
+function BotAvatarEnlargeable({
+  bot,
+  tile,
+  overlay
+}: {
+  bot: BotAvatarBot
+  tile: React.ReactNode
+  overlay: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={t('bots.avatar.enlarge', "{{name}}'s avatar, click to enlarge", {
+          name: bot.name
+        })}
+        className="shrink-0 cursor-zoom-in rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={(event) => {
+          event.stopPropagation()
+          setOpen(true)
+        }}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        {tile}
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          aria-describedby={undefined}
+          className="w-auto max-w-[min(90vw,34rem)]"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            triggerRef.current?.focus({ preventScroll: true })
+          }}
+        >
+          <DialogTitle className="pr-8">{bot.name}</DialogTitle>
+          {overlay}
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+/** The overlay's picture, read fresh on open so it is the original upload, never the tile scaled up;
+ *  with no picture (or one that fails to load) it falls back to the large initial and says so. */
+function BotPictureOverlay({
+  bot,
+  shownSrc
+}: {
+  bot: BotAvatarBot
+  shownSrc: string | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  const parsed = parseBotAvatar(bot.avatar)
+  const version = parsed?.kind === 'upload' ? parsed.version : null
+  const { hostId, id } = bot
+  const [freshSrc, setFreshSrc] = useState<string | null>(null)
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  useEffect(() => {
+    if (!version) {
+      return
+    }
+    let live = true
+    void readBotUploadSrc({ hostId, id }, version).then((src) => {
+      if (live && src) {
+        setFreshSrc(src)
+      }
+    })
+    return () => {
+      live = false
+    }
+  }, [hostId, id, version])
+  const src = freshSrc ?? shownSrc
+  const showSrc = src && src !== failedSrc ? src : null
+  if (showSrc) {
+    return (
+      <div className="flex justify-center">
+        <img
+          src={showSrc}
+          alt={bot.name}
+          draggable={false}
+          onError={() => setFailedSrc(showSrc)}
+          className="max-h-[65vh] w-auto max-w-full object-contain"
+        />
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <BotAvatarTile
+        src={null}
+        fallback={botFallback(bot)}
+        className="size-40 rounded-xl text-6xl"
+      />
+      <p className="text-sm text-muted-foreground">
+        {t('bots.avatar.noPicture', 'No picture available')}
+      </p>
+    </div>
+  )
 }
 
 /** The bot's picture, else its emoji, else its initial; veiled with a spinner while a new one is being
@@ -73,21 +216,39 @@ export function BotAvatar({
   bot,
   size,
   className,
-  style
+  style,
+  enlargeable = false
 }: {
   bot: BotAvatarBot
   /** 'large' for a picture over about 48 px, so an outfit draws its large art. */
   size?: BotPictureSize
   className?: string
   style?: React.CSSProperties
+  /** Display surfaces only (a chat mark, a sidebar row): a click enlarges the picture. */
+  enlargeable?: boolean
 }): React.JSX.Element {
   const parsed = parseBotAvatar(bot.avatar)
   if (parsed?.kind === 'mascot') {
     return (
-      <BotMascotAvatar bot={bot} id={parsed.id} size={size} className={className} style={style} />
+      <BotMascotAvatar
+        bot={bot}
+        id={parsed.id}
+        size={size}
+        className={className}
+        style={style}
+        enlargeable={enlargeable}
+      />
     )
   }
-  return <BotCustomAvatar bot={bot} size={size} className={className} style={style} />
+  return (
+    <BotCustomAvatar
+      bot={bot}
+      size={size}
+      className={className}
+      style={style}
+      enlargeable={enlargeable}
+    />
+  )
 }
 
 /** A bot on another computer, by the avatar its mail carried: its mascot or emoji, else its initial
