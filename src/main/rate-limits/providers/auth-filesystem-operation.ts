@@ -145,7 +145,6 @@ export function createAuthFilesystemOperation<T>(
   lane: keyof typeof wslAuthLanes = 'default'
 ): SharedAuthFilesystemOperation<T> {
   const admission = new AbortController()
-  const waiters = new Set<symbol>()
   let started = false
   let settled = false
   const result = scheduleAuthFilesystemOperation(
@@ -161,7 +160,7 @@ export function createAuthFilesystemOperation<T>(
     settled = true
   })
   const cancelQueuedRead = (signal?: AbortSignal): void => {
-    if (!started && !settled && waiters.size === 0) {
+    if (!started && !settled && settlementWaiters.waiterCount === 0) {
       admission.abort(getAbortReason(signal))
     }
   }
@@ -172,24 +171,14 @@ export function createAuthFilesystemOperation<T>(
       return admission.signal.aborted
     },
     wait(signal, timeoutMs) {
-      if (signal?.aborted) {
-        cancelQueuedRead(signal)
-        return Promise.reject(getAbortReason(signal))
-      }
-
-      const waiter = Symbol('auth-filesystem-waiter')
-      waiters.add(waiter)
-      return settlementWaiters
-        .wait({
-          signal,
-          timeoutMs,
-          abortInMicrotask: true,
-          createAbortError: () => getAbortReason(signal)
-        })
-        .finally(() => {
-          waiters.delete(waiter)
-          cancelQueuedRead(signal)
-        })
+      return settlementWaiters.wait({
+        signal,
+        timeoutMs,
+        abortInMicrotask: true,
+        createAbortError: () => getAbortReason(signal),
+        // Cancel before the admission microtask can issue I/O for an abandoned read.
+        onAbandon: () => cancelQueuedRead(signal)
+      })
     }
   }
 }
