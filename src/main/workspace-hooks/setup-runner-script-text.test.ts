@@ -1,6 +1,10 @@
 import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
 import { assert, describe, expect, it } from 'vitest'
 import { inspectCopilotSetupStepsConfig } from '../../shared/workspace-setup/setup-script-import-copilot-setup-steps'
+import { inspectDevcontainerConfig } from '../../shared/workspace-setup/setup-script-import-devcontainer'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =
@@ -454,5 +458,33 @@ jobs:
 
     expect(status).toBe(1)
     expect(stdout).toBe('sh-step-continued\n')
+  })
+
+  it('runs each imported Dev Container command from the workspace folder', async () => {
+    const candidate = await inspectDevcontainerConfig(async (path) =>
+      path === '.devcontainer/devcontainer.json'
+        ? JSON.stringify({
+            postCreateCommand: { server: 'cd server && pwd', web: 'cd web && pwd' }
+          })
+        : null
+    )
+    assert(candidate)
+    const cwd = mkdtempSync(join(tmpdir(), 'orca-devcontainer-import-'))
+    try {
+      mkdirSync(join(cwd, 'server'))
+      mkdirSync(join(cwd, 'web'))
+      const runner = buildPosixRunnerScript(candidate.setup)
+      const { status, stdout } = spawnSync('bash', ['-s'], { cwd, input: runner, encoding: 'utf8' })
+
+      expect(status).toBe(0)
+      expect(
+        stdout
+          .trim()
+          .split('\n')
+          .map((line) => basename(line))
+      ).toEqual(['server', 'web'])
+    } finally {
+      rmSync(cwd, { recursive: true, force: true })
+    }
   })
 })

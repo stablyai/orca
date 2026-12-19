@@ -55,7 +55,10 @@ function buildDevcontainerCandidate(
   for (const field of SETUP_LIFECYCLE_COMMANDS) {
     commands.push(...lifecycleCommandToShell(config[field], field, unsupportedFields))
   }
-  const setup = joinSetupScriptImportCommands(commands)
+  // Each lifecycle command is its own process from the workspace folder; a subshell keeps one command's cd/exit from leaking.
+  const setup = joinSetupScriptImportCommands(
+    commands.length > 1 ? commands.map((command) => `(\n${command}\n)`) : commands
+  )
   if (!setup) {
     return null
   }
