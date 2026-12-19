@@ -1,6 +1,6 @@
 // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
 import { Copy } from 'lucide-react'
-import { toast } from 'sonner'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -20,24 +20,32 @@ export function OrchestrationSkillPromptDialog(props: {
   const t = useTranslate()
   const { command, open, onOpenChange } = props
 
+  const [feedback, setFeedback] = useState<{ message: string; failed: boolean } | null>(null)
+  if (!open && feedback) {
+    setFeedback(null)
+  }
+
   const copyCommand = async (): Promise<void> => {
     try {
       await window.api.ui.writeClipboardText(command)
-      toast.success(
-        t(
+      setFeedback({
+        failed: false,
+        message: t(
           'auto.components.settings.OrchestrationSkillPromptDialog.239bf9132b',
           'Copied install command.'
         )
-      )
+      })
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.OrchestrationSkillPromptDialog.d3dc559225',
-              'Failed to copy install command.'
-            )
-      )
+      setFeedback({
+        failed: true,
+        message:
+          error instanceof Error
+            ? error.message
+            : t(
+                'auto.components.settings.OrchestrationSkillPromptDialog.d3dc559225',
+                'Failed to copy install command.'
+              )
+      })
     }
   }
 
@@ -80,6 +88,18 @@ export function OrchestrationSkillPromptDialog(props: {
               <Copy className="size-3.5" />
             </Button>
           </div>
+          {feedback && (
+            <p
+              role={feedback.failed ? 'alert' : 'status'}
+              className={
+                feedback.failed
+                  ? 'mt-2 text-xs text-destructive wrap-anywhere'
+                  : 'mt-2 text-xs text-muted-foreground'
+              }
+            >
+              {feedback.message}
+            </p>
+          )}
         </div>
 
         <DialogFooter className="gap-2 border-t border-border/60 bg-muted/10 px-6 py-4">

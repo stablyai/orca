@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../../ui/dialog'
-import { useAppStore } from '../../../../store/index'
+import { appStoreActions } from '@/store/actions'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -22,10 +22,17 @@ export function BrowserNewProfileDialog({
   const profileNameLabel = t('auto.components.settings.BrowserPane.7d4c0a2aa4', 'Profile name')
   const mountedRef = useMountedRef()
   const [newProfileName, setNewProfileName] = useState('')
-  const nameError = useFieldError(attempted && !newProfileName.trim())
+  const [createFailed, setCreateFailed] = useState(false)
+  const nameError = useFieldError(
+    attempted && createFailed
+      ? t('auto.components.settings.BrowserPane.612f7f6861', 'Failed to create profile.')
+      : attempted && !newProfileName.trim(),
+    'mt-1.5 text-xs text-destructive'
+  )
   const [isCreatingProfile, setIsCreatingProfile] = useState(false)
 
   const handleClose = (): void => {
+    setCreateFailed(false)
     onOpenChange(false)
     setNewProfileName('')
   }
@@ -53,11 +60,10 @@ export function BrowserNewProfileDialog({
             if (!trimmed || isCreatingProfile) {
               return
             }
+            setCreateFailed(false)
             setIsCreatingProfile(true)
             try {
-              const profile = await useAppStore
-                .getState()
-                .createBrowserSessionProfile('isolated', trimmed)
+              const profile = await appStoreActions.createBrowserSessionProfile('isolated', trimmed)
               if (!mountedRef.current) {
                 return
               }
@@ -71,9 +77,7 @@ export function BrowserNewProfileDialog({
                   )
                 )
               } else {
-                toast.error(
-                  t('auto.components.settings.BrowserPane.612f7f6861', 'Failed to create profile.')
-                )
+                setCreateFailed(true)
               }
             } finally {
               if (mountedRef.current) {
@@ -86,14 +90,17 @@ export function BrowserNewProfileDialog({
             aria-label={profileNameLabel}
             {...nameError.props}
             value={newProfileName}
-            onChange={(e) => setNewProfileName(e.target.value)}
+            disabled={isCreatingProfile}
+            onChange={(e) => {
+              setCreateFailed(false)
+              setNewProfileName(e.target.value)
+            }}
             placeholder={profileNameLabel}
             autoFocus
             maxLength={50}
-            className="mb-3"
           />
           {nameError.hint}
-          <DialogFooter>
+          <DialogFooter className="mt-3">
             <Button type="button" variant="outline" size="sm" onClick={handleClose}>
               {t('auto.components.settings.BrowserPane.81ff774667', 'Cancel')}
             </Button>

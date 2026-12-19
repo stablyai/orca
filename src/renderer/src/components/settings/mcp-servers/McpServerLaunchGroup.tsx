@@ -3,7 +3,6 @@
 // explicitly or submitted with Enter, and never get clobbered by background refreshes while dirty.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -57,6 +56,7 @@ export function McpServerLaunchGroup({
   const [revision, setRevision] = useState(0)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const dirtyRef = useRef(false)
   const lastRevisionLoadedRef = useRef(-1)
@@ -234,6 +234,7 @@ export function McpServerLaunchGroup({
   )
 
   const discard = (): void => {
+    setSaveError(null)
     const restored = draftFromServer(details.server)
     setDraft(restored)
     setArgsLine(
@@ -249,11 +250,7 @@ export function McpServerLaunchGroup({
     if (readOnly || !dirty || !canSave) {
       return
     }
-    const invalid = botToolDraftError(nextDraft, platform, t, details)
-    if (invalid) {
-      toast.error(invalid)
-      return
-    }
+    setSaveError(null)
     setSaving(true)
     void updateMcpServer(target, id, details.version, botToolDraftInput(nextDraft))
       .then((updated) => {
@@ -272,7 +269,7 @@ export function McpServerLaunchGroup({
         if (stale) {
           setRevision((value) => value + 1)
         }
-        toast.error(
+        setSaveError(
           stale
             ? t(
                 'settings.mcpServers.stale',
@@ -287,6 +284,7 @@ export function McpServerLaunchGroup({
   return (
     <SettingsGroup title={groupTitle}>
       <form
+        onChange={() => setSaveError(null)}
         onSubmit={(event) => {
           event.preventDefault()
           save()
@@ -392,6 +390,11 @@ export function McpServerLaunchGroup({
               {validationError}
             </p>
           ) : null}
+          {saveError && (
+            <p role="alert" className="text-xs text-destructive wrap-anywhere">
+              {saveError}
+            </p>
+          )}
           {dirty && !readOnly ? (
             <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
               <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={discard}>

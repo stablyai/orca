@@ -1,7 +1,6 @@
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { useEffect, useState } from 'react'
 import { Loader2, Lock } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '../../ui/button'
 import {
   Dialog,
@@ -34,7 +33,12 @@ export function OpenAiCompatibleProviderDialog({
   const [model, setModel] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [saved, setSaved] = useState<OpenAiCompatibleSpeechProviderSummary | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+
+  if (!open && saveError) {
+    setSaveError(null)
+  }
 
   useEffect(() => {
     if (!open) {
@@ -71,13 +75,14 @@ export function OpenAiCompatibleProviderDialog({
     if (!canSave) {
       return
     }
+    setSaveError(null)
     setPending(true)
     try {
       await window.api.speech.saveOpenAiCompatibleProvider({ baseUrl, model, apiKey })
       onSaved()
       onOpenChange(false)
     } catch (err) {
-      toast.error(
+      setSaveError(
         readIpcErrorMessage(err) ??
           t(
             'components.settings.voice.openAiCompatible.updateFailed',
@@ -102,7 +107,11 @@ export function OpenAiCompatibleProviderDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        <form className="space-y-3" onSubmit={(event) => void save(event)}>
+        <form
+          onChange={() => setSaveError(null)}
+          className="space-y-3"
+          onSubmit={(event) => void save(event)}
+        >
           <div className="space-y-2">
             <Label htmlFor="openai-compatible-base-url">
               {t('components.settings.voice.openAiCompatible.baseUrl', 'Base URL')}
@@ -166,6 +175,11 @@ export function OpenAiCompatibleProviderDialog({
               'Local runtime keys are stored in ~/.orca using Electron encrypted storage when available.'
             )}
           </p>
+          {saveError && (
+            <p role="alert" className="text-xs text-destructive wrap-anywhere">
+              {saveError}
+            </p>
+          )}
           <DialogFooter>
             <Button type="submit" disabled={pending}>
               {pending ? <Loader2 className="size-4 animate-spin" /> : null}
