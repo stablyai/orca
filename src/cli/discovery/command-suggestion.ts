@@ -33,7 +33,7 @@ function intendsDestruction(inputToken: string, verbs: Set<string> | undefined):
   for (const verb of verbs ?? []) {
     if (
       Math.abs(inputToken.length - verb.length) <= DESTRUCTIVE_INTENT_THRESHOLD &&
-      levenshtein(inputToken, verb) <= DESTRUCTIVE_INTENT_THRESHOLD
+      levenshtein(inputToken, verb, DESTRUCTIVE_INTENT_THRESHOLD) <= DESTRUCTIVE_INTENT_THRESHOLD
     ) {
       return true
     }
@@ -83,7 +83,7 @@ export function suggestCommands(specs: CommandSpec[], commandPath: string[]): st
       }
       seen.add(joined)
       if (Math.abs(input.length - joined.length) <= SUGGESTION_THRESHOLD) {
-        scored.push({ label: joined, distance: levenshtein(input, joined) })
+        scored.push({ label: joined, distance: levenshtein(input, joined, SUGGESTION_THRESHOLD) })
       }
     }
   }
@@ -132,7 +132,10 @@ function suggestFlags(flag: string, validFlags: string[]): string[] {
   const scored: { label: string; distance: number }[] = []
   for (const candidate of validFlags) {
     if (Math.abs(flag.length - candidate.length) <= SUGGESTION_THRESHOLD) {
-      scored.push({ label: candidate, distance: levenshtein(flag, candidate) })
+      scored.push({
+        label: candidate,
+        distance: levenshtein(flag, candidate, SUGGESTION_THRESHOLD)
+      })
     }
   }
   const ranked = rankByDistance(scored)
