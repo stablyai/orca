@@ -13,12 +13,14 @@ import {
   sharedBotHostsAnswered
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { mergeFetchedFolderWorkspaceCatalog } from '@/store/folder-workspaces/folder-workspace-catalog'
+import { mergeDetectedWorktreesForHost } from '@/store/slices/worktrees/listing/detected-worktree-host-merge'
 import { countUnreadFolderRows } from '@/attention/unread/unread-badge-count'
 import { resetStructuredAgentSessionTurnCompletionFeedsForTests } from '@/runtime/native-chat/status/structured-agent-session-turn-completion-feed'
 import { acknowledgeStructuredAgentSessionAttention } from '@/runtime/native-chat/attention/structured-agent-session-attention-acknowledgment'
 import { StructuredAgentSessionAttentionBridge } from './StructuredAgentSessionAttentionBridge'
 import { isNotificationSourceEnabled } from '../../../../../../shared/notifications/notification-source-gate'
 import type { Bot } from '../../../../../../shared/bot-types'
+import type { DetectedWorktree } from '../../../../../../shared/worktree/types'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type {
   NotificationDispatchRequest,
@@ -340,7 +342,9 @@ describe('teammate shared-agent desktop attention', () => {
     ).toBe(1)
     expect(mocks.rpcCalls).toEqual([])
 
-    // Local unread survives a host folderWorkspace.list refresh (which sends isUnread: false).
+    // Local unread and newer local lastActivityAt survive a host folderWorkspace.list refresh.
+    const stampedActivity = useAppStore.getState().folderWorkspaces[0].lastActivityAt
+    expect(stampedActivity).toBeGreaterThan(100)
     const refreshed = mergeFetchedFolderWorkspaceCatalog(
       {
         hostId: SHARE_HOST,
@@ -350,7 +354,8 @@ describe('teammate shared-agent desktop attention', () => {
             name: SHARED_BOT.name,
             projectGroupId: 'group-bots',
             executionHostId: SHARE_HOST,
-            isUnread: false
+            isUnread: false,
+            lastActivityAt: 100
           })
         ]
       },
@@ -358,6 +363,48 @@ describe('teammate shared-agent desktop attention', () => {
       useAppStore.getState().projectGroups
     )
     expect(refreshed.folderWorkspaces[0].isUnread).toBe(true)
+    expect(refreshed.folderWorkspaces[0].lastActivityAt).toBe(stampedActivity)
+
+    // Hidden detected shared worktrees also keep local unread and newer lastActivityAt on refresh.
+    const hiddenWtBase: Omit<DetectedWorktree, 'isUnread' | 'lastActivityAt'> = {
+      id: 'repo-alpha::/work/hidden',
+      repoId: 'repo-alpha',
+      path: '/work/hidden',
+      head: 'abc123',
+      branch: 'refs/heads/feat',
+      isBare: false,
+      isMainWorktree: false,
+      displayName: 'hidden',
+      comment: '',
+      linkedIssue: null,
+      linkedLinearIssue: null,
+      linkedPR: null,
+      isArchived: false,
+      isPinned: false,
+      sortOrder: 0,
+      hostId: SHARE_HOST,
+      ownership: 'orca-managed',
+      selectedCheckout: false,
+      visible: false
+    }
+    const mergedDetected = mergeDetectedWorktreesForHost(
+      {
+        repoId: 'repo-alpha',
+        authoritative: true,
+        source: 'git',
+        worktrees: [{ ...hiddenWtBase, isUnread: true, lastActivityAt: stampedActivity }]
+      },
+      {
+        repoId: 'repo-alpha',
+        authoritative: true,
+        source: 'git',
+        worktrees: [{ ...hiddenWtBase, isUnread: false, lastActivityAt: 100 }]
+      },
+      SHARE_HOST,
+      {}
+    )
+    expect(mergedDetected.worktrees[0].isUnread).toBe(true)
+    expect(mergedDetected.worktrees[0].lastActivityAt).toBe(stampedActivity)
 
     // 2. Tabless side chat needs input -> banner + sound + unread through the same path.
     await act(async () => {

@@ -76,18 +76,28 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
         id: subscriptionId,
         // A client that cannot read an agent's rows is not told that agent's edges either.
         emit: (event) => {
-          const sessionId =
-            event.type === 'completion'
-              ? event.completion.sessionId
-              : event.type === 'prompt'
-                ? event.prompt.sessionId
-                : undefined
-          if (
-            sessionId === undefined ||
-            (clientReadsStructuredSessionAgent(ctx, host.sessionAgent(sessionId) ?? '') &&
-              ownsSession(sessionId))
-          ) {
-            emit(event)
+          const deliver = (): void => {
+            if (stream.isClosed()) {
+              return
+            }
+            const sessionId =
+              event.type === 'completion'
+                ? event.completion.sessionId
+                : event.type === 'prompt'
+                  ? event.prompt.sessionId
+                  : undefined
+            if (
+              sessionId === undefined ||
+              (clientReadsStructuredSessionAgent(ctx, host.sessionAgent(sessionId) ?? '') &&
+                ownsSession(sessionId))
+            ) {
+              emit(event)
+            }
+          }
+          if (teammate) {
+            teammate.after(deliver)
+          } else {
+            deliver()
           }
         },
         includePrompts: params.includePrompts === true

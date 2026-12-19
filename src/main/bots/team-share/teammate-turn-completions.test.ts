@@ -5,7 +5,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -150,7 +150,11 @@ let dir = ''
 let db: OrchestrationDb
 let previousHost: StructuredAgentSessionHost | null = null
 
-function recordWorkerDispatch(sessionId: string, starter: string | undefined) {
+function recordWorkerDispatch(
+  sessionId: string,
+  starter: string | undefined,
+  worktreeId = BOT_ALPHA_WORKER_WT
+) {
   const handle = mintStructuredWorkerHandle()
   const paneKey = mintStructuredWorkerPaneKey(sessionId)
   const task = db.createTask({ runId: 'run_legacy_local', spec: 'task' })
@@ -164,7 +168,7 @@ function recordWorkerDispatch(sessionId: string, starter: string | undefined) {
   db.createWorkerTerminalResourceStatement({
     dispatchId: dispatch.id,
     terminalHandle: handle,
-    worktreeId: BOT_ALPHA_WORKER_WT,
+    worktreeId,
     paneKey,
     processIncarnation: structuredWorkerProcessIncarnation(sessionId),
     hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
@@ -258,24 +262,32 @@ function setupHost() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only deps.store, sessionAgent, and subscribeTurnCompletions are read by the stream handler.
   setStructuredAgentSessionHost(fakeHost as unknown as StructuredAgentSessionHost)
 
+  const clientEventListeners = new Set<(event: { type: string; repoId?: string }) => void>()
+  let readAlphaWorkspaces = async () => ({
+    homeKey: BOT_ALPHA_HOME,
+    keys: new Set([BOT_ALPHA_HOME, worktreeWorkspaceKey(BOT_ALPHA_WORKER_WT)]),
+    repoIds: new Set(['repo-alpha']),
+    groupIds: new Set(['group-bots'])
+  })
+
   const runtime = {
     bots: { list: () => [BOT_ALPHA, BOT_BETA] },
     getExistingOrchestrationDb: () => db,
     readAgentWorkspaceSet: async (botId: string) =>
       botId === BOT_ALPHA.id
-        ? {
-            homeKey: BOT_ALPHA_HOME,
-            keys: new Set([BOT_ALPHA_HOME, worktreeWorkspaceKey(BOT_ALPHA_WORKER_WT)]),
-            repoIds: new Set(['repo-alpha']),
-            groupIds: new Set(['group-bots'])
-          }
+        ? readAlphaWorkspaces()
         : {
             homeKey: BOT_BETA_HOME,
             keys: new Set([BOT_BETA_HOME]),
             repoIds: new Set<string>(),
             groupIds: new Set(['group-bots'])
           },
-    onClientEvent: () => () => {},
+    onClientEvent: (listener: (event: { type: string; repoId?: string }) => void) => {
+      clientEventListeners.add(listener)
+      return () => {
+        clientEventListeners.delete(listener)
+      }
+    },
     registerSubscriptionCleanup: () => {},
     cleanupSubscription: () => {}
   }
@@ -339,7 +351,26 @@ function setupHost() {
     }
   }
 
-  return { runtime, streamMethod, subscribe, broadcastAll }
+  return {
+    runtime,
+    streamMethod,
+    subscribe,
+    broadcastAll,
+    workspaceBySession,
+    emitEvent: (event: StreamEvent) => {
+      for (const emit of subscribers) {
+        emit(event)
+      }
+    },
+    emitClientEvent: (event: { type: string; repoId?: string }) => {
+      for (const listener of clientEventListeners) {
+        listener(event)
+      }
+    },
+    setReadAlphaWorkspaces: (next: typeof readAlphaWorkspaces) => {
+      readAlphaWorkspaces = next
+    }
+  }
 }
 
 describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
@@ -462,6 +493,67 @@ describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
     // Views of another person's workspace stay completely quiet.
     expect(ownerViewingAlice).toEqual([])
     expect(aliceViewingOwner).toEqual([])
+  })
+
+  it('waits for a pending workspace reread before judging a new worker prompt and still blocks other teammates', async () => {
+    const { subscribe, workspaceBySession, emitEvent, emitClientEvent, setReadAlphaWorkspaces } =
+      setupHost()
+    const newWorkerWt = 'repo-alpha::/work/alpha-worker-2'
+    const aliceNewWorker = 'sess-alice-worker-new'
+    const bobNewWorker = 'sess-bob-worker-new'
+    workspaceBySession.set(aliceNewWorker, newWorkerWt)
+    workspaceBySession.set(bobNewWorker, newWorkerWt)
+    recordWorkerDispatch(aliceNewWorker, `account:${ALICE_ID}`, newWorkerWt)
+    recordWorkerDispatch(bobNewWorker, `account:${BOB_ID}`, newWorkerWt)
+
+    const aliceWorkspace = await subscribe({
+      kind: 'bot-share',
+      botId: BOT_ALPHA.id,
+      accountId: ALICE_ID,
+      workspaceTier: true
+    })
+
+    // Hold the tracker reread open while the brand-new worker emits its first prompt.
+    let finishReread!: () => void
+    const rereadGate = new Promise<void>((resolve) => {
+      finishReread = resolve
+    })
+    setReadAlphaWorkspaces(async () => {
+      await rereadGate
+      return {
+        homeKey: BOT_ALPHA_HOME,
+        keys: new Set([
+          BOT_ALPHA_HOME,
+          worktreeWorkspaceKey(BOT_ALPHA_WORKER_WT),
+          worktreeWorkspaceKey(newWorkerWt)
+        ]),
+        repoIds: new Set(['repo-alpha']),
+        groupIds: new Set(['group-bots'])
+      }
+    })
+    emitClientEvent({ type: 'worktreesChanged', repoId: 'repo-alpha' })
+
+    const scope: AgentSessionExecutionLocation = {
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      wslDistro: null,
+      workspaceId: newWorkerWt,
+      workspaceKind: 'git-worktree'
+    }
+    // Emit Bob's prompt before Alice's: FIFO order proves Bob's was judged and blocked once Alice's arrives.
+    emitEvent({
+      type: 'prompt',
+      prompt: { sessionId: bobNewWorker, scope, promptId: 'p-bob-new', raisedAt: NOW }
+    })
+    emitEvent({
+      type: 'prompt',
+      prompt: { sessionId: aliceNewWorker, scope, promptId: 'p-alice-new', raisedAt: NOW }
+    })
+
+    // Nothing emitted before the reread settles; unknown never leaks.
+    expect(aliceWorkspace).toEqual([])
+
+    finishReread()
+    await vi.waitFor(() => expect(aliceWorkspace).toEqual([`prompt:${aliceNewWorker}`]))
   })
 
   it('strips the owner’s host isUnread flags from folderWorkspace.list and worktree.list for teammates', async () => {

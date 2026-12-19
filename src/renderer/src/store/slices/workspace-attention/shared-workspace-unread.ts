@@ -1,8 +1,10 @@
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
-/** Preserves this desktop's local unread flags and drops host flags on shared-bot catalog refreshes. */
-export function preserveLocalSharedUnread<T extends { id: string; isUnread?: boolean }>(
+/** Preserves this desktop's local unread flags and newer activity stamps on shared-bot catalog refreshes. */
+export function preserveLocalSharedUnread<
+  T extends { id: string; isUnread?: boolean; lastActivityAt?: number }
+>(
   hostId: string | undefined,
   fetched: T[],
   previous: readonly T[] | undefined,
@@ -12,12 +14,26 @@ export function preserveLocalSharedUnread<T extends { id: string; isUnread?: boo
   if (!parsed || !isSharedBotHost(parsed)) {
     return fetched
   }
-  const localUnread = new Set(
-    (previous ?? []).filter((row) => row.isUnread && matchesHost(row)).map((row) => row.id)
-  )
+  const localById = new Map<string, T>()
+  for (const row of previous ?? []) {
+    if (matchesHost(row)) {
+      localById.set(row.id, row)
+    }
+  }
   return fetched.map((row) => {
-    const isUnread = localUnread.has(row.id)
-    return row.isUnread === isUnread ? row : { ...row, isUnread }
+    const prior = localById.get(row.id)
+    const isUnread = Boolean(prior?.isUnread)
+    const keepActivity =
+      prior?.lastActivityAt !== undefined &&
+      (row.lastActivityAt === undefined || prior.lastActivityAt > row.lastActivityAt)
+    if (row.isUnread === isUnread && !keepActivity) {
+      return row
+    }
+    return {
+      ...row,
+      isUnread,
+      ...(keepActivity ? { lastActivityAt: prior.lastActivityAt } : {})
+    }
   })
 }
 
