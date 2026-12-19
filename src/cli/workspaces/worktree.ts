@@ -62,6 +62,7 @@ import {
   readWorktreeCreateRetryRequestFlag
 } from './worktree-create-idempotency'
 import { assertGitLabLinkFlagProjectsMatch } from './worktree-gitlab-link-context'
+import { linkWorktreeHistoryHandler } from './worktree-history-link-handler'
 import {
   assertReferenceWritesSupported,
   getCreateReferenceInputs,
@@ -261,6 +262,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     }
     printResult(result, json, formatWorktreeShow)
   },
+  'worktree link-history': linkWorktreeHistoryHandler,
   'worktree rm': async ({ flags, client, cwd, json }) => {
     await refuseCurrentForRemoval(flags, cwd, client)
     const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)

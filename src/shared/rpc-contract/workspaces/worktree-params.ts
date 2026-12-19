@@ -118,6 +118,10 @@ export const WorktreeSet = lazyZodSchema(() =>
   })
 )
 
+export const WorktreeLinkHistory = lazyZodSchema(() =>
+  WorktreeSelector.extend({ formerPath: z.string().min(1) })
+)
+
 export const WorktreeRemove = lazyZodSchema(() =>
   WorktreeSelector.extend({
     // Omission retains legacy/UI metadata policy; explicit CLI intent overrides it.

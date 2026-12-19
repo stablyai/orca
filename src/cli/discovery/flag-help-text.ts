@@ -103,6 +103,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'to-y': '--to-y <y>             Destination window-local y coordinate',
   worktree:
     '--worktree <selector>  Worktree selector such as identity:<identity>, id:<repo-id>::<path>, folder:<id> (where the command takes folder workspaces), name:<displayName>, branch:<branch>, issue:<number>, path:<path>, or active/current',
+  'former-path': '--former-path <path>   Absolute path of the missing checkout before the move',
   workspace: '--workspace <selector> Existing worktree selector for automation runs',
   'workspace-status':
     '--workspace-status <id> Board status id (defaults: todo, in-progress, in-review, completed)',

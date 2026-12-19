@@ -139,6 +139,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  worktree current          Show the Orca-managed worktree for the current directory',
   '  worktree create           Create a new Orca-managed worktree',
   '  worktree set              Update Orca metadata for a worktree',
+  '  worktree link-history     Link agent history from a moved worktree’s former folder',
   '  worktree rm               Remove a worktree from Orca and git',
   '  worktree ps               Show a compact orchestration summary across worktrees',
   '  ports                     List the listening ports Orca detected for a workspace',
