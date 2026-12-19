@@ -5776,7 +5776,7 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 }
 
 .orca-diff-comment-inline > .orca-diff-comment-card {
-  max-width: 420px;
+  max-width: min(420px, calc(var(--orca-diff-comment-visible-width, 428px) - 8px));
 }
 
 /* Embedded diff cards use shadow-xs; repeat in .dark to outrank the base popover shadow at equal specificity. */
@@ -5785,7 +5785,7 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   left: auto;
   right: auto;
   width: 100%;
-  max-width: 420px;
+  max-width: min(420px, calc(var(--orca-diff-comment-visible-width, 428px) - 8px));
   z-index: 1;
   @apply shadow-xs;
 }
