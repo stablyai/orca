@@ -7,6 +7,11 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
+import { createAcpModelCatalogProbe } from '../acp/discovery/acp-model-catalog-probe'
+import {
+  acpListingNeedsChatFolder,
+  acpListsCommandsAtRest
+} from '../acp/discovery/acp-model-discovery-policy'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
 import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agent-definitions'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
@@ -133,6 +138,69 @@ describe('DSH tool-free session store (#67933)', () => {
     expect(chat.args).toEqual(['--profile', 'acp'])
     expect(chat.toolFree).toBeUndefined()
     expect(resolveProviderChildEnv(chat, inheritedEnv).DSH_HOME).toBe(dshHome)
+  })
+})
+
+describe('DSH ACP model discovery (#72817)', () => {
+  it('spawns workspace model listings in the chat workspace without enabling at-rest slash command discovery', async () => {
+    const root = tempDir('dsh-acp-discovery-')
+    const home = join(root, 'home')
+    const workspace = join(root, 'workspace')
+    const dataDirectory = join(root, 'data')
+    mkdirSync(home, { recursive: true })
+    mkdirSync(workspace, { recursive: true })
+
+    expect(acpListingNeedsChatFolder(DSH_LAUNCH_SPEC.modelDiscovery)).toBe(true)
+    expect(acpListsCommandsAtRest(DSH_LAUNCH_SPEC.modelDiscovery)).toBe(false)
+
+    const observed: { launchCwd: string | undefined; sessionCwd: string }[] = []
+    const probe = createAcpModelCatalogProbe(DSH_LAUNCH_SPEC, {
+      dataDirectory,
+      homePath: home,
+      resolveEnvironment: async () => ({ PATH: '/usr/bin:/bin', HOME: home }),
+      resolveCommand: () => '/usr/local/bin/dsh',
+      probeVersion: async () => ({ version: '0.3.0-rc.4' }),
+      connectSession: (launch) => ({
+        initialize: async () => ({ protocolVersion: 1, agentCapabilities: {} }),
+        start: async ({ cwd }) => {
+          observed.push({ launchCwd: launch.cwd, sessionCwd: cwd })
+          return {
+            kind: 'new' as const,
+            sessionId: 'dsh-list-1',
+            response: {
+              sessionId: 'dsh-list-1',
+              configOptions: [
+                {
+                  id: 'model',
+                  name: 'Model',
+                  category: 'model' as const,
+                  type: 'select' as const,
+                  currentValue: '["deepseek-official","deepseek-v4-flash"]',
+                  options: [
+                    {
+                      value: '["deepseek-official","deepseek-v4-flash"]',
+                      name: 'DeepSeek V4 Flash'
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        setConfigOption: async () => ({ configOptions: [] }),
+        deleteSession: async () => ({}),
+        close: async () => true,
+        onExit: (handler) => handler()
+      })
+    })
+
+    const accountHome = { variable: 'DSH_HOME', path: join(root, '.dsh') } as const
+    await probe(accountHome, { workspacePath: workspace })
+    await probe(accountHome, { workspacePath: '' })
+
+    expect(observed[0]).toEqual({ launchCwd: workspace, sessionCwd: workspace })
+    expect(observed[1]?.launchCwd).toBe(home)
+    expect(observed[1]?.sessionCwd).not.toBe(workspace)
   })
 })
 
