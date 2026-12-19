@@ -5,14 +5,36 @@ import type { TaskPageComposerActionsModel } from '../use-task-page-composer-act
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+type TaskPageGitLabTodoListModel = Pick<
+  TaskPageComposerActionsModel,
+  | 'eligibleRepos'
+  | 'ineligibleFolderGroups'
+  | 'gitlabEmptyState'
+  | 'gitlabTodos'
+  | 'gitlabTodosLoading'
+  | 'gitlabTodosError'
+> & {
+  primaryRepo?: TaskPageComposerActionsModel['primaryRepo'] | null
+}
+
 export function TaskPageGitLabTodoList({
   model
 }: {
-  model: TaskPageComposerActionsModel
+  model: TaskPageGitLabTodoListModel
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { primaryRepo, gitlabTodos, gitlabTodosLoading, gitlabTodosError } = model
+  const {
+    primaryRepo,
+    eligibleRepos,
+    ineligibleFolderGroups,
+    gitlabEmptyState,
+    gitlabTodos,
+    gitlabTodosLoading,
+    gitlabTodosError
+  } = model
+  const showFolderOnlyEmptyState =
+    !primaryRepo && eligibleRepos.length === 0 && ineligibleFolderGroups.length > 0
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
       <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scroll-pt-8 scrollbar-sleek">
@@ -58,14 +80,24 @@ export function TaskPageGitLabTodoList({
           </div>
         ) : null}
         {!gitlabTodosLoading && !gitlabTodosError && gitlabTodos.length === 0 ? (
-          <div className="px-4 py-12 text-center text-sm text-muted-foreground">
-            {primaryRepo
-              ? t('auto.components.TaskPage.d591aac6ae', 'No pending todos. You’re all caught up!')
-              : t(
-                  'auto.components.TaskPage.03da966159',
-                  'Select a project so we can authenticate to GitLab.'
-                )}
-          </div>
+          showFolderOnlyEmptyState ? (
+            <div className="px-4 py-12 text-center">
+              <p className="text-base font-medium text-foreground">{gitlabEmptyState.title}</p>
+              <p className="mt-2 text-sm text-muted-foreground">{gitlabEmptyState.description}</p>
+            </div>
+          ) : (
+            <div className="px-4 py-12 text-center text-sm text-muted-foreground">
+              {primaryRepo
+                ? t(
+                    'auto.components.TaskPage.d591aac6ae',
+                    'No pending todos. You’re all caught up!'
+                  )
+                : t(
+                    'auto.components.TaskPage.03da966159',
+                    'Select a project so we can authenticate to GitLab.'
+                  )}
+            </div>
+          )
         ) : null}
         <div className="divide-y divide-border/50">
           {gitlabTodos.map((todo) => (
