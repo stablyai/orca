@@ -11,11 +11,11 @@ import {
   mkdirSync,
   readdirSync,
   renameSync,
-  statSync,
-  writeFileSync
+  statSync
 } from 'node:fs'
 import { getOpenCodeFamilyPluginSource } from '../opencode/status-hooks/plugin-source/status-plugin-module-source'
 import { sourceOverlayDirName } from '../opencode/status-hooks/overlay-dir-names'
+import { writeOverlayOpenCodePluginAtomically } from '../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
   clearOpenCodeOverlayManifestEntries,
   readOpenCodeOverlayManifest,
@@ -108,7 +108,8 @@ export class MimoCodeHookService {
       if (!ensureRealDirectory(pluginsDir)) {
         return fallback
       }
-      writeFileSync(
+      // Atomic like the OpenCode status plugin: a torn write would leave MiMo a plugin it cannot load.
+      writeOverlayOpenCodePluginAtomically(
         join(pluginsDir, ORCA_MIMOCODE_PLUGIN_FILE),
         getOpenCodeFamilyPluginSource('/hook/mimo-code', { emitSessionStart: false })
       )
