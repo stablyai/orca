@@ -17,6 +17,7 @@ import {
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { requireStructuredHost, type runtimeBotChats } from './bot-chat-session'
 import type { Bot } from '../../shared/bot-types'
+import { chatTookRunResult } from './bot-automation-sessions'
 import type { BotRunResult } from './bot-run-results'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
@@ -64,6 +65,14 @@ export const BOT_RUN_RESULT_COPY = {
 }
 
 export type BotRunNoteDependencies = {
+  sendToChat(
+    bot: Bot,
+    home: BotHomeOf,
+    text: string,
+    from: AgentMessageSource,
+    messageId: string,
+    beforeDelivery?: () => boolean
+  ): Promise<unknown>
   /** An Orca note in that person's Home Chat: the agent reads it only with their next message. */
   noteToChat(bot: Bot, home: BotHomeOf, note: AutomationResultNote): Promise<unknown>
   /** Whose Home an automation's results use. */
@@ -120,6 +129,16 @@ function botRunResultNote(
     result,
     at: Date.now()
   })
+}
+
+export function runtimeSendToChat(
+  chats: ReturnType<typeof runtimeBotChats>
+): BotRunNoteDependencies['sendToChat'] {
+  return (bot, home, text, from, messageId, beforeDelivery) =>
+    chatTookRunResult(
+      chats.sendToChat(bot.id, home, text, from, { messageId, beforeDelivery }),
+      messageId
+    )
 }
 
 export function runtimeNoteToChat(

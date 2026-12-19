@@ -70,9 +70,11 @@ export async function watchAndDeliverBotRun({
         ...(threadPost ? { threadPost } : {})
       },
       sessionId: send.sessionId,
+      beforeDelivery: () => !signal?.aborted && (isOpen?.() ?? true),
       ended
     })
-    completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined
+    completionSucceeded =
+      'outcome' in ended && isOpen?.() !== false ? delivered.status === 'completed' : undefined
     return delivered
   } finally {
     signal?.removeEventListener('abort', onAbort)

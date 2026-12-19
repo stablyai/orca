@@ -1,5 +1,4 @@
 // A bot automation run's result: when its turn ends, its last message goes to the bot's Chat, a channel, a Linear issue, or nowhere.
-import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import type {
   Automation,
   AutomationBotTarget
@@ -17,6 +16,7 @@ import type { ConnectorResult } from '../connector-cloud/connector-cloud-request
 import type { ConnectorBotPostBody } from '../connector-cloud/connector-replies'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import { missedItsThread, type AutomationLaunch } from '../automations/launch/automation-launch'
+import { AutomationLaunchWithdrawnError } from '../automations/launch/automation-launch-gate'
 import { automationRunOperationId } from '../automations/launch/automation-run-operation'
 import type { BotRunResults } from '../automations/bot-automation-launch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -27,7 +27,6 @@ import {
   runtimeBotOwnerNotice,
   type BotOwnerNoticeDeps
 } from './bot-could-not-finish'
-import { chatTookRunResult } from './bot-automation-sessions'
 import { botSessionAgent } from './bot-preamble'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -37,7 +36,6 @@ import { structuredAgentSessionRefusalLine } from '../../shared/agent-session/re
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import * as resultNote from './bot-run-result-note'
 import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
-import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { automationHome } from './bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
@@ -56,13 +54,6 @@ export type BotRunCompletion = Awaited<NonNullable<AutomationLaunch['completion'
 
 export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
   resultNote.BotRunNoteDependencies & {
-    sendToChat(
-      bot: Bot,
-      home: BotHomeOf,
-      text: string,
-      from: AgentMessageSource,
-      messageId: string
-    ): Promise<unknown>
     /** Null when Orca Cloud is not connected. */
     postAsBot(
       bot: Bot,
@@ -100,15 +91,21 @@ export type BotRunResult = {
   }
   /** The conversation the run went to. */
   sessionId: string
+  beforeDelivery?: () => boolean
   ended: BotTurnEnd
 }
+
+const withdrawn = (): BotRunCompletion => ({
+  status: 'dispatch_failed',
+  error: new AutomationLaunchWithdrawnError().message
+})
 
 /** Delivers a finished run's result and says how the run ended. */
 export async function deliverBotRunResult(
   deps: BotRunDeliveryDependencies,
   result: BotRunResult
 ): Promise<BotRunCompletion> {
-  const { automation, bot, target, ended } = result
+  const { automation, bot, target, ended, beforeDelivery } = result
   // result_unavailable: never another turn's answer in its place.
   if ('unavailable' in ended && ended.unavailable === 'shared') {
     // Its prompt was handled in that turn; only its own result post is skipped.
@@ -191,11 +188,15 @@ export async function deliverBotRunResult(
   if (resultsTo === 'thread') {
     if (target.threadPost) {
       const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
+      const turnFor = await deps.turnForOf(result.sessionId)
+      if (beforeDelivery?.() === false) {
+        return withdrawn()
+      }
       const posted = await deps.replyInThread(
         target.threadPost,
         `run-result:${result.run.id}`,
         text,
-        await deps.turnForOf(result.sessionId)
+        turnFor
       )
       if (!posted?.ok) {
         return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
@@ -215,10 +216,14 @@ export async function deliverBotRunResult(
         deps.homeOf(bot, automation.bot),
         COPY.chatResult(automation.name, message),
         resultNote.runSender(result.sessionId, automation.name),
-        automationRunOperationId(result.run, 'run-result')
+        automationRunOperationId(result.run, 'run-result'),
+        beforeDelivery
       )
       return completed
     } catch (error) {
+      if (beforeDelivery?.() === false) {
+        return withdrawn()
+      }
       console.warn('[bots] could not send a run result to the Chat', error)
       return failNotDelivered(COPY.chatFailed)
     }
@@ -254,6 +259,9 @@ export async function deliverBotRunResult(
     return failNotDelivered(error)
   }
   const turnFor = 'channel' in resultsTo ? await deps.turnForOf(result.sessionId) : undefined
+  if (beforeDelivery?.() === false) {
+    return withdrawn()
+  }
   const posted = await deps.postAsBot(
     bot,
     resultsTo.ref
@@ -289,8 +297,7 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
     deliver: (result) =>
       deliverBotRunResult(
         {
-          sendToChat: (bot, home, text, from, messageId) =>
-            chatTookRunResult(chats.sendToChat(bot.id, home, text, from, { messageId }), messageId),
+          sendToChat: resultNote.runtimeSendToChat(chats),
           noteToChat: resultNote.runtimeNoteToChat(runtime, chats),
           homeOf: (bot, target) => automationHome(runtime, bot, target),
           postAsBot: (bot, body) => runtime.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,

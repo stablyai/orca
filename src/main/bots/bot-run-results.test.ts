@@ -10,6 +10,7 @@ import {
   type BotAutomationSessions
 } from '../automations/bot-automation-launch'
 import { createAutomationLaunchGate } from '../automations/launch/automation-launch-gate'
+import { assertBotRunWanted } from './bot-run-message-body'
 import type { Automation } from '../../shared/automations/automation-definition'
 import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { automationRunOperationId } from '../automations/launch/automation-run-operation'
@@ -114,6 +115,51 @@ describe('a run answered together with another message', () => {
     )
     expect(runs.map((r) => r.status)).toEqual(['completed', 'dispatch_failed'])
     expect(saved).toBe(true)
+  })
+})
+
+describe('cancelling a run during result delivery', () => {
+  it('withdraws a Slack post while resolving whom the turn acts for', async () => {
+    const gate = createAutomationLaunchGate(() => true)
+    const identity = Promise.withResolvers<'owner'>()
+    const posts: string[] = []
+    const { deps, notices } = harness({
+      turnForOf: () => identity.promise,
+      postAsBot: async (_bot, body) => {
+        posts.push(body.text)
+        return { ok: true, value: {} }
+      }
+    })
+    const delivery = deliverBotRunResult(deps, { ...makeResult(), beforeDelivery: gate.open })
+    gate.withdraw()
+    identity.resolve('owner')
+    const result = await delivery
+    expect(posts).toEqual([])
+    expect(result.status).toBe('dispatch_failed')
+    expect(notices).toEqual([])
+  })
+
+  it('withdraws a queued Home Chat result without reporting a delivery failure', async () => {
+    const gate = createAutomationLaunchGate(() => true)
+    const lock = Promise.withResolvers<void>()
+    const messages: string[] = []
+    const { deps, notices, notes } = harness({
+      sendToChat: async (_bot, _home, text, _from, _id, beforeDelivery) => {
+        await lock.promise
+        assertBotRunWanted({ beforeDelivery })
+        messages.push(text)
+      }
+    })
+    const delivery = deliverBotRunResult(deps, {
+      ...makeResult({ target: { resultsTo: 'chat', letBotReact: true } }),
+      beforeDelivery: gate.open
+    })
+    gate.withdraw()
+    lock.resolve()
+    const result = await delivery
+    expect(messages).toEqual([])
+    expect(result.status).toBe('dispatch_failed')
+    expect({ notices, notes }).toEqual({ notices: [], notes: [] })
   })
 })
 
