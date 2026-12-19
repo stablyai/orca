@@ -1,4 +1,4 @@
-import { Activity, Blocks, GitCommitHorizontal, Plug, Server } from 'lucide-react'
+import { Activity, Blocks, Coffee, GitCommitHorizontal, Plug, Server } from 'lucide-react'
 import React from 'react'
 import {
   DropdownMenu,
@@ -248,6 +248,16 @@ export function StatusBarVisibilityMenu({
           <GitCommitHorizontal className="size-3.5" />
           {t('editor.gitBlame.statusBarItem', 'Git Blame')}
         </DropdownMenuCheckboxItem>
+        {/* Why: the Keep awake segment only renders on desktop, so the paired web menu leaves it out. */}
+        {!isPairedWebClientWindow() ? (
+          <DropdownMenuCheckboxItem
+            checked={statusBarItems.includes('keep-awake')}
+            onCheckedChange={() => toggleStatusBarItem('keep-awake')}
+          >
+            <Coffee className="size-3.5" />
+            {t('auto.components.status.bar.StatusBar.keepAwakeMenu', 'Keep Awake')}
+          </DropdownMenuCheckboxItem>
+        ) : null}
         {showPlugins ? (
           <>
             <DropdownMenuSeparator />

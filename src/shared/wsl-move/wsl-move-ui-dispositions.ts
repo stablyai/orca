@@ -224,6 +224,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_inlineAgentsDefaultedForAllUsers',
   '_inlineAgentsDefaultedForExperiment',
   '_jiraIssueWorktreeCardPropertyDefaulted',
+  '_keepAwakeStatusBarDefaultAdded',
   '_kimiStatusBarDefaultAdded',
   '_minimaxStatusBarDefaultAdded',
   '_museStatusBarDefaultAdded',
