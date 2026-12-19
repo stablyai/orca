@@ -21,6 +21,7 @@ export function createEngine(
   config: EngineConfig,
   clock: Clock = { now: () => new Date() }
 ): Engine {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every other member is assigned below, before anyone can read it
   const context = { config, clock } as EngineContext
   context.db = createDatabase(context)
   context.events = createEventStore(context)
