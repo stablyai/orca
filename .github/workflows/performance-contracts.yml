@@ -37,8 +37,9 @@ jobs:
           - { os: macos-latest, shard: 1, shards: 3 }
           - { os: macos-latest, shard: 2, shards: 3 }
           - { os: macos-latest, shard: 3, shards: 3 }
-          - { os: windows-latest, shard: 1, shards: 2 }
-          - { os: windows-latest, shard: 2, shards: 2 }
+          - { os: windows-latest, shard: 1, shards: 3 }
+          - { os: windows-latest, shard: 2, shards: 3 }
+          - { os: windows-latest, shard: 3, shards: 3 }
     # Operation-count and retention contracts, not wall-clock budgets: use the hosted images the cache warmers seed.
     runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-latest":"macos-15","windows-latest":"windows-2022"}')[matrix.os] || matrix.os }}
     timeout-minutes: 20
