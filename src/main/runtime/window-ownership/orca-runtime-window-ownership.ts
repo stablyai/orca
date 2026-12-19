@@ -182,12 +182,11 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
    * refreshes WorkspaceRowsProducer) so PTY binding and ownerWindowKey reflect its project window right away.
    */
   override async noteWorkspaceCreated(worktree: Worktree): Promise<void> {
-    if (!this.windowOwnership.hasSecondaryClaims()) {
-      return
-    }
     const hostId = normalizeExecutionHostId(worktree.hostId) ?? LOCAL_EXECUTION_HOST_ID
     const normalized = worktree.hostId === hostId ? worktree : { ...worktree, hostId }
-    this.pendingCreatedWorktrees.set(workspaceIdentityOf(hostId, normalized.id), normalized)
+    if (this.windowOwnership.hasSecondaryClaims()) {
+      this.pendingCreatedWorktrees.set(workspaceIdentityOf(hostId, normalized.id), normalized)
+    }
     await this.windowOwnership.reconcileCreatedWorktree(
       hostId,
       normalized.id,

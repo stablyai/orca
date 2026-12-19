@@ -51,6 +51,9 @@ export async function runItemGoneMutation(params: {
   if (workspaceIdentity !== undefined && goneApplies) {
     state.confirmedGoneWorkspaces.add(workspaceIdentity)
   }
+  if (!goneApplies) {
+    return
+  }
   await executeClaimMutationReconcile({
     state,
     ports,

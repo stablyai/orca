@@ -576,6 +576,62 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     expect(h.service.ownerOf(ID_1)).toBe(projectWin)
   })
 
+  it('keeps an explicit workspace claim when recreation cancels a queued gone event', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const wsRes = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(wsRes.ok).toBe(true)
+    const wsWin = wsRes.ok ? wsRes.windowKey : ''
+    const initialClaims =
+      h.service.claimsSnapshot().claims.find((entry) => entry.windowKey === wsWin)?.claims ?? []
+    expect(initialClaims).toContainEqual(
+      expect.objectContaining({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    )
+
+    h.service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    await h.service.reconcileCreatedWorktree(HOST, WS_1, row(WS_1).instanceId)
+    await h.service.waitForOwnershipSettled()
+
+    const claims =
+      h.service.claimsSnapshot().claims.find((entry) => entry.windowKey === wsWin)?.claims ?? []
+    expect(claims).toContainEqual(
+      expect.objectContaining({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    )
+  })
+
+  it('runtime-level: noteWorkspaceCreated forwards recreation even without secondary claims', async () => {
+    const repo = {
+      id: REPO_A,
+      path: '/repos/repo-a',
+      displayName: 'repo-a',
+      badgeColor: '#3b82f6',
+      addedAt: 1
+    }
+    const store = {
+      getRepos: () => [repo],
+      getRepo: (id: string) => (id === REPO_A ? repo : undefined),
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getAllWorktreeLineage: () => ({}),
+      getSettings: () => ({}),
+      onStateWritten: () => () => {}
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake Store for runtime-level ownership call test.
+    const runtime = new OrcaRuntimeService(store as never)
+    vi.spyOn(runtime.windowOwnership, 'hasSecondaryClaims').mockReturnValue(false)
+    const reconcile = vi
+      .spyOn(runtime.windowOwnership, 'reconcileCreatedWorktree')
+      .mockResolvedValue(undefined)
+    const restored = row(WS_1)
+
+    await runtime.noteWorkspaceCreated(restored)
+
+    expect(reconcile).toHaveBeenCalledWith(HOST, WS_1, restored.instanceId)
+  })
+
   it('keeps a restored workspace through a later transient omission after archiving marked it gone', async () => {
     const h = makeHarness([row(WS_1), row(WS_2)])
     const projectRes = await h.service.claim(
