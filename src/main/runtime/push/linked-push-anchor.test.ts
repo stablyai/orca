@@ -47,7 +47,8 @@ function createService(registry: DeviceRegistry) {
       onNotificationDispatched: vi.fn(() => () => {}),
       onClientEvent: vi.fn(() => () => {}),
       listSessions: vi.fn(() => []),
-      getNotificationUnreadCount: vi.fn(() => 0)
+      getNotificationUnreadCount: vi.fn(() => 0),
+      requireStore: () => ({ getSettings: () => ({}) })
     } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only keypair, registry and outbox accessors.
     runtimeRpc: {

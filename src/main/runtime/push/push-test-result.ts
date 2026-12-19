@@ -39,12 +39,13 @@ export async function sendMobilePushTestNotification(args: {
   client: Pick<PushGatewayClient, 'send' | 'currentClockSkewMs'>
   registration: MobilePushRegistration | undefined
   isMobile: boolean
-  active: boolean
+  /** Read live, so Off chosen during the gateway session wait still stops the send. */
+  active: () => boolean
 }): Promise<MobilePushTestResult> {
   if (!args.isMobile || !args.registration || args.registration.expiresAt <= Date.now()) {
-    return unregisteredTestResult(args.active ? await args.client.currentClockSkewMs() : null)
+    return unregisteredTestResult(args.active() ? await args.client.currentClockSkewMs() : null)
   }
-  if (!args.active) {
+  if (!args.active()) {
     return { accepted: false, reason: 'unavailable' }
   }
   const result = await args.client.send({
@@ -59,7 +60,8 @@ export async function sendMobilePushTestNotification(args: {
       notificationSeq: 0,
       expiresAt: Date.now() + 300_000,
       sound: args.registration.filter.sound !== false
-    }
+    },
+    stillAllowed: args.active
   })
   return pushTestResult(result, args.registration.registrationId)
 }
