@@ -87,6 +87,7 @@ describe.skipIf(process.platform === 'win32')('Claude credential save during can
     expect(await readFile(join(dir, 'saved'), 'utf8')).toBe('rotated')
   })
 
+  // Allow two child launches and the full one-second lock deadline, but catch a stuck waiter early.
   it('protects a fresh abandoned lock only up to the deadline and skips a stale one', async () => {
     const lock = join(dir, '.claude', '.oauth_refresh.lock')
     for (const stale of [false, true]) {
@@ -111,6 +112,7 @@ describe.skipIf(process.platform === 'win32')('Claude credential save during can
     }
   }, 4000)
 
+  // Include native compilation and process startup before the gated cancellation.
   it('cancels a gated native launch before publication can release it', async () => {
     const binary = join(dir, 'provider-exec')
     execFileSync('cc', [
@@ -381,16 +383,20 @@ describe.skipIf(process.platform === 'win32')('Claude credential save during can
       const lock = join(dir, config, '.oauth_refresh.lock')
       await mkdir(lock, { recursive: true })
       const script = wslClaudeRefreshCommand([['CLAUDE_CONFIG_DIR', config]])
+      await fs.writeFile(join(dir, 'sleep'), '#!/bin/sh\necho waiting\nrmdir "$LOCK"\n', {
+        mode: 0o755
+      })
       const running = spawn('/bin/sh', ['-c', script], {
         cwd: dir,
-        env: { HOME: join(dir, 'wrong') }
+        env: { HOME: join(dir, 'wrong'), PATH: `${dir}:/usr/bin:/bin`, LOCK: lock }
       })
       child = running
-      const exited = once(running, 'exit')
-      await new Promise((resolve) => setTimeout(resolve, 200))
-      expect(running.exitCode).toBeNull()
-      await rm(lock, { recursive: true })
-      expect(await exited).toEqual([0, null])
+      let output = ''
+      running.stdout.on('data', (chunk) => {
+        output += chunk
+      })
+      expect(await once(running, 'close')).toEqual([0, null])
+      expect(output).toBe('waiting\n')
     }
   )
 })
