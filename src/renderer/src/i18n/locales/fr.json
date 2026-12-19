@@ -22883,8 +22883,7 @@
         "loading": "Chargement de l’image…",
         "loadFailed": "Impossible de charger {{name}}",
         "closedImageChanged": "Aperçu fermé, car une image a changé. Ouvrez une miniature pour capturer l’ensemble actuel.",
-        "closedChatChanged": "Aperçu fermé, car le chat a changé. Ouvrez une miniature pour capturer l’ensemble actuel.",
-        "annotateUnavailable": "Cette image n’est plus à l’écran. Fermez l’aperçu et rouvrez-le pour l’annoter."
+        "closedChatChanged": "Aperçu fermé, car le chat a changé. Ouvrez une miniature pour capturer l’ensemble actuel."
       },
       "install": {
         "checking": "Vérification que {{agent}} est prêt sur cet hôte…",
@@ -23140,7 +23139,6 @@
       },
       "composer": {
         "planMode": "Planifier",
-        "imageUnavailable": "Aperçu indisponible",
         "agents": "Agents",
         "recent": "Récents",
         "send": "Envoyer",

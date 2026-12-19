@@ -23599,7 +23599,6 @@
           "medium": "Med",
           "xhigh": "XHigh"
         },
-        "imageUnavailable": "Preview unavailable",
         "agents": "Agents",
         "recent": "Recent",
         "bots": "Bots",
@@ -24350,8 +24349,7 @@
         "loading": "Loading image…",
         "loadFailed": "Couldn't load {{name}}",
         "closedImageChanged": "Preview closed because an image changed. Open a thumbnail to capture the current set.",
-        "closedChatChanged": "Preview closed because the chat changed. Open a thumbnail to capture the current set.",
-        "annotateUnavailable": "This image is no longer on screen. Close the preview and open it again to annotate."
+        "closedChatChanged": "Preview closed because the chat changed. Open a thumbnail to capture the current set."
       },
       "goalControl": {
         "settingsRejected": "Codex could not apply the selected model and effort. This goal change was not sent. Check the selection and try again.",

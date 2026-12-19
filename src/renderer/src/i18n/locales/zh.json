@@ -22159,7 +22159,6 @@
         "pasteNotSavedLabel": "粘贴未保存",
         "pasteNotSaved": "此粘贴内容未保存。请重新粘贴或将其移除",
         "pastedTextTooLarge": "此次粘贴会使消息超过单条消息 256 KB 的上限。请缩短后再粘贴",
-        "imageUnavailable": "预览不可用",
         "agents": "智能体",
         "recent": "最近",
         "bots": "Bots",
@@ -22610,8 +22609,7 @@
         "loading": "正在加载图片…",
         "loadFailed": "无法加载 {{name}}",
         "closedImageChanged": "由于图片已更改，预览已关闭。请打开缩略图以获取当前图片集",
-        "closedChatChanged": "由于聊天已切换，预览已关闭。请打开缩略图以获取当前图片集",
-        "annotateUnavailable": "这张图片已不在屏幕上。请关闭预览后重新打开再添加标注。"
+        "closedChatChanged": "由于聊天已切换，预览已关闭。请打开缩略图以获取当前图片集"
       },
       "launchPromptNotDelivered": "未送达 — 请检查终端",
       "taskList": {

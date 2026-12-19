@@ -18,6 +18,8 @@ type ExpandableMarkdownImageProps = {
   triggerAttributes?: Record<`data-${string}`, string | undefined>
   triggerRef?: React.Ref<HTMLButtonElement>
   triggerStyle?: React.CSSProperties
+  /** Shown in place of the pan/zoom dialog; it follows `open` itself. */
+  viewer?: React.ReactNode
   dialogProps?: Omit<
     React.ComponentProps<typeof PanZoomImageDialog>,
     'open' | 'onOpenChange' | 'src' | 'title' | 'showTitle'
@@ -40,6 +42,7 @@ export function ExpandableMarkdownImage({
   triggerAttributes,
   triggerRef,
   triggerStyle,
+  viewer,
   dialogProps
 }: ExpandableMarkdownImageProps): React.JSX.Element {
   const t = useTranslate()
@@ -89,14 +92,16 @@ export function ExpandableMarkdownImage({
           <span className="text-sm text-muted-foreground">{label}</span>
         )}
       </button>
-      <PanZoomImageDialog
-        {...dialogProps}
-        open={open}
-        onOpenChange={setOpen}
-        src={src}
-        title={label}
-        showTitle
-      />
+      {viewer ?? (
+        <PanZoomImageDialog
+          {...dialogProps}
+          open={open}
+          onOpenChange={setOpen}
+          src={src}
+          title={label}
+          showTitle
+        />
+      )}
     </>
   )
 }

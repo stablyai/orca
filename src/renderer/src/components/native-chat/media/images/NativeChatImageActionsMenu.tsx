@@ -1,6 +1,5 @@
 import { FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,7 +11,7 @@ import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 
-/** An image preview's File or Link actions; they are built only while the menu is open. */
+/** An image viewer's File or Link actions, in its dock; they are built only while the menu is open. */
 export function NativeChatImageActionsMenu({
   href,
   fileLinkContext,
@@ -39,18 +38,21 @@ export function NativeChatImageActionsMenu({
     : t('components.native-chat.imagePreview.linkActions', 'Link actions')
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange} modal={false}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={label}>
-              <FileText />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">{label}</TooltipContent>
-      </Tooltip>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="media-dock-ghost"
+          size="icon-toolbar"
+          aria-label={label}
+          title={label}
+        >
+          <FileText className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
+        // The viewer's arrows step and C annotates; inside the menu those keys are the menu's.
+        onKeyDown={(event) => event.stopPropagation()}
         onCloseAutoFocus={(event) => {
           if (!restoresFocus()) {
             event.preventDefault()

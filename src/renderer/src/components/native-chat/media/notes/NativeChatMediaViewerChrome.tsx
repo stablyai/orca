@@ -102,7 +102,7 @@ export function NativeChatMediaViewerTopBar({
   )
 }
 
-/** Floating dock anchored below the image (clamped to the stage bottom): step, zoom, Annotate/Done, Notes, Copy, and Download. */
+/** Floating dock anchored below the image (clamped to the stage bottom): step, zoom, Annotate/Done, Notes, Copy, Download, and file actions. */
 export function NativeChatMediaViewerDock({
   title,
   src,
@@ -121,6 +121,7 @@ export function NativeChatMediaViewerDock({
   onAnnotate,
   onShowNotes,
   onOpenInEditor,
+  fileMenu,
   zoomLockedReason = null,
   transport = null,
   notice
@@ -146,6 +147,7 @@ export function NativeChatMediaViewerDock({
   onShowNotes: () => void
   /** A video opened from a link: its editor tab, in place of Copy and Download. */
   onOpenInEditor?: () => void
+  fileMenu?: React.ReactNode
   /** Why zoom is off right now (a video being annotated); null when it isn't. */
   zoomLockedReason?: string | null
   /** A video's playback bar, shown above the dock. */
@@ -350,6 +352,7 @@ export function NativeChatMediaViewerDock({
           onOpenInEditor={onOpenInEditor}
           noteCount={noteCount}
         />
+        {fileMenu}
       </div>
     </div>
   )

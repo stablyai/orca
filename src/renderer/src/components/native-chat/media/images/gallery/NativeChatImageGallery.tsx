@@ -96,11 +96,11 @@ export function NativeChatImageGallery({
   const fence = owner ? galleryFence(owner) : null
   const [records] = useState(() => new WeakMap<Element, NativeChatGalleryRecord>())
   const [session, setSession] = useState<GallerySession | null>(null)
-  const latest = useRef({ fence, owner })
+  const latest = useRef({ fence, owner, session })
   const notice = useRef<string | number | undefined>(undefined)
 
   useLayoutEffect(() => {
-    latest.current = { fence, owner }
+    latest.current = { fence, owner, session }
   })
 
   const controller = useMemo<NativeChatGalleryController>(
@@ -211,6 +211,7 @@ export function NativeChatImageGallery({
           count={live.filter(Boolean).length}
           announcement={session.announcement}
           fileLinkContext={nativeChatImageFileLinkContext(owner)}
+          root={session.root}
           onStep={(direction) => {
             const to = direction === 'previous' ? previous : next
             if (to >= 0) {
@@ -247,9 +248,11 @@ export function NativeChatImageGallery({
           canStep={{ previous: previous >= 0, next: next >= 0 }}
           onClose={close}
           onCloseAutoFocus={(event) => {
-            if (!event.defaultPrevented) {
+            // The viewer unmounts as it closes, so read how it closed from the latest session.
+            const closed = latest.current.session
+            if (!event.defaultPrevented && closed) {
               event.preventDefault()
-              restoreFocus(session)
+              restoreFocus(closed)
             }
             setSession(null)
           }}

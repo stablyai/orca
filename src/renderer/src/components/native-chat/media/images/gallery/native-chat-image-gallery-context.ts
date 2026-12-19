@@ -1,6 +1,7 @@
 import { createContext, useContext, useLayoutEffect } from 'react'
 import type { LocalFileAccess } from '../../../../../../../shared/file-access/local-file-access'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import type { NativeChatNotesSource } from '../../notes/native-chat-media-notes'
 import type {
   NativeChatBlock,
   NativeChatMessage
@@ -61,6 +62,13 @@ export type NativeChatGalleryImage = {
   label?: string
 }
 
+export type NativeChatGalleryNotes = {
+  /** Null for an image notes can't be drawn on. */
+  source: (block: NativeChatGalleryBlock) => NativeChatNotesSource | null
+  /** Marks already drawn into the message's sent copies; new ones follow. */
+  offset: number
+}
+
 export type NativeChatGalleryRecord =
   | {
       kind: 'image'
@@ -74,9 +82,8 @@ export type NativeChatGalleryRecord =
       messageId: string
       blocks: readonly NativeChatGalleryBlock[]
       images: readonly NativeChatGalleryImage[]
-      /** Opens this block in the message's own viewer with notes, ready to annotate; false when its
-       *  row is no longer mounted to take it. */
-      annotate?: (block: NativeChatGalleryBlock) => boolean
+      /** What notes on these images are drawn on; absent when they take none. */
+      notes?: NativeChatGalleryNotes
     }
 
 export type NativeChatGalleryController = {

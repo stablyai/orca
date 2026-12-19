@@ -41,6 +41,8 @@ import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-cli
 import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image-link-context'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
+import { NativeChatMediaViewer } from '../notes/NativeChatMediaViewer'
+import { ImageLabelChip } from './transcript-image-source'
 
 export { NativeChatMarkdownImageLinkContext }
 const IMAGE_ACCESS = chatImageAccess()
@@ -240,14 +242,6 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
     })
     void action.run()
   }
-  const fallback = (
-    <span
-      role="status"
-      className="rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground"
-    >
-      {t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')}
-    </span>
-  )
   const copySrc =
     external || attachment || (localImageStatus === 'ready' && decodedSrc === displaySrc)
       ? displaySrc
@@ -326,28 +320,45 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
           }
         }
       }}
-      dialogProps={{
-        fallback,
-        canCopy: Boolean(copySrc),
-        onCloseAutoFocus: (event) => {
-          if (handingOff.current) {
-            event.preventDefault()
+      viewer={
+        <NativeChatMediaViewer
+          open={open && visible}
+          onOpenChange={(nextOpen) => {
+            setOpen(nextOpen)
+            if (!nextOpen) {
+              setMenuOpen(false)
+            }
+          }}
+          src={displaySrc ?? null}
+          validatedSrc={displaySrc}
+          validatedPreviewSrc={displaySrc}
+          title={title}
+          source={{}}
+          opener={triggerRef}
+          annotatable={false}
+          fallback={<ImageLabelChip label={title} />}
+          copySrc={copyableNativeChatImageSrc(copySrc)}
+          onInteractOutside={keepPreviewOpenForChatMenu}
+          onCloseAutoFocus={(event) => {
+            if (handingOff.current) {
+              event.preventDefault()
+            }
+          }}
+          fileMenu={
+            canOfferActions ? (
+              <NativeChatImageActionsMenu
+                href={imageHref}
+                fileLinkContext={fileLinkContext}
+                isFile={Boolean(target)}
+                open={menuOpen}
+                onOpenChange={setMenuOpen}
+                onRun={runAction}
+                restoresFocus={() => !handingOff.current && open}
+              />
+            ) : null
           }
-        },
-        onInteractOutside: keepPreviewOpenForChatMenu,
-        ...copyAttributes,
-        toolbarActions: canOfferActions ? (
-          <NativeChatImageActionsMenu
-            href={imageHref}
-            fileLinkContext={fileLinkContext}
-            isFile={Boolean(target)}
-            open={menuOpen}
-            onOpenChange={setMenuOpen}
-            onRun={runAction}
-            restoresFocus={() => !handingOff.current && open}
-          />
-        ) : null
-      }}
+        />
+      }
     />
   )
 }

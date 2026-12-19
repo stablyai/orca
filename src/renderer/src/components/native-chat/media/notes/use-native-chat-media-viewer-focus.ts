@@ -136,7 +136,9 @@ function closeBody(session: NativeChatMediaViewerFocusSession, event: Event): vo
  *  another image) returns it to what opened the viewer. */
 export function useNativeChatMediaViewerFocus(
   session: RefObject<NativeChatMediaViewerFocusSession>,
-  focusMedia: () => void
+  focusMedia: () => void,
+  /** Runs first on close; preventing it keeps focus where the caller put it. */
+  beforeClose?: (event: Event) => void
 ): {
   onOpenAutoFocus: (event: Event) => void
   onCloseAutoFocus: (event: Event) => void
@@ -147,6 +149,9 @@ export function useNativeChatMediaViewerFocus(
       openBody(session.current, event)
       focusMedia()
     },
-    onCloseAutoFocus: (event) => closeBody(session.current, event)
+    onCloseAutoFocus: (event) => {
+      beforeClose?.(event)
+      closeBody(session.current, event)
+    }
   }
 }

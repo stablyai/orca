@@ -21,6 +21,8 @@ export type NativeChatMediaViewerProps = {
   initialNotes?: readonly NativeChatMediaNote[]
   offset?: number
   fallback?: React.ReactNode
+  /** Shown while a web image downloads. */
+  loadingFallback?: React.ReactNode
   annotatable?: boolean
   annotateHidden?: boolean
   startAnnotating?: boolean
@@ -33,6 +35,12 @@ export type NativeChatMediaViewerProps = {
   kind?: 'image' | 'video'
   /** A video opened from a link: its editor tab, reached through Close so no note is dropped. */
   onOpenInEditor?: () => void
+  /** An image's File or Link actions menu, shown at the end of the dock. */
+  fileMenu?: React.ReactNode
+  /** Runs before the viewer returns focus; preventing it keeps focus where the caller put it. */
+  onCloseAutoFocus?: (event: Event) => void
+  /** Screen-reader-only text kept with the dialog, such as a live step announcement. */
+  children?: React.ReactNode
 }
 
 export type ViewerActions = {
