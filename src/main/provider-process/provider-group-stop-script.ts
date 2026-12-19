@@ -9,12 +9,12 @@ export function providerGroupStopScript(reapTimeoutMs: number): string {
   return `
 let refreshBudget = ${CLAUDE_REFRESH_WAIT_MS}
 // The detached child leads a new session. Record the start of each process in its group.
-const groupMembers = () => {
+const groupMembers = (timeout = 250) => {
   const members = new Map()
   try {
     const select = process.platform === 'linux' ? ['-s', String(child.pid)] : ['-ax']
     const rows = require('node:child_process').execFileSync('/bin/ps', [...select, '-o', 'pgid=,pid=,lstart='], {
-      encoding: 'utf8', timeout: 250, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'ignore'],
+      encoding: 'utf8', timeout, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'ignore'],
       env: { LC_ALL: 'C', TZ: 'UTC0' }
     })
     for (const row of rows.trim().split('\\n')) {
@@ -39,9 +39,9 @@ const ownsSurvivingHelper = (exitedAt) => {
 let refreshPending, cancelRefresh, refreshMembers
 const waitForRefresh = () => {
   if (refreshPending) return refreshPending
-  if (providerExited || refreshBudget <= 0) return
+  if (providerExited || refreshBudget < 1) return
   const beforeSnapshot = performance.now()
-  refreshMembers = groupMembers()
+  refreshMembers = groupMembers(Math.min(250, Math.floor(refreshBudget)))
   refreshBudget -= performance.now() - beforeSnapshot
   if (refreshBudget <= 0) return
   const start = performance.now()
