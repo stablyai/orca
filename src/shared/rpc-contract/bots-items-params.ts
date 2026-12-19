@@ -177,6 +177,8 @@ export const BotItemsOwnerList = lazyZodSchema(() =>
     summary: OptionalBoolean,
     /** With `closedCursor`: only that Closed page, not the open items again. */
     closedOnly: OptionalBoolean,
+    /** Only Needs you items, without counts, closed items, or linked-work joins. */
+    needsYouOnly: OptionalBoolean,
     /** How many Closed items this read returns (default one page): a list's loaded depth in one read. */
     closedLimit: z.number().int().min(1).max(BOT_ITEM_LIMITS.listPage).optional(),
     /** Only these items (those still in scope), with the counts: what a notice named as changed. */
@@ -210,8 +212,10 @@ export const BotItemsOwnerComment = lazyZodSchema(() =>
         .optional(),
       /** The sender's id for this comment: a repeat returns the comment already made. */
       requestId: z.string().min(1).max(128).optional(),
-      /** The question this comment answers (a quick reply): refused with `item_changed` if the agent has
-       *  since asked another. Only to a host advertising BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY. */
+      /** The question this comment answers (a quick reply): refused with `item_changed` if a question
+       *  that replaced it has since been asked. A prose Needs you question the item still points at
+       *  stays answerable until a newer structured ask replaces it. Only to a host advertising
+       *  BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY. */
       questionId: z.string().min(1).max(128).optional(),
       /** A comment of its own: it answers no question the agent waits on. Only to a host advertising
        *  BOTS_ITEM_COMMENT_PLAIN_RUNTIME_CAPABILITY. */
@@ -305,3 +309,4 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
 
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
 export type BotItemsListParams = z.infer<typeof BotItemsList>
+export type BotItemsOwnerListParams = z.infer<typeof BotItemsOwnerList>

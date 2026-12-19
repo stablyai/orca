@@ -177,6 +177,44 @@ it('refuses a reply naming a replaced set even when the persisted question lags 
   }
 })
 
+it('answers a prose Needs you question named explicitly while an older structured ask still waits', () => {
+  const { store, uid, ask, comment, lastComment } = item()
+  const asked = ask([HOSTS, GO])
+  store.set(uid, { status: 'needs_you', comment: 'Which host, in prose?' }, AGENT, NOW)
+  const prose = store.get(uid)!.questionEvent!
+  expect(prose).not.toBe(asked)
+  // Pairing still keeps the older structured ask open; the prose question is the stored one.
+  expect(store.viewRows([uid], true).waitingAsks[uid]).toBe(botItemEventId(asked))
+  comment('prod-1', prose)
+  expect(lastComment().data.answers).toBe(botItemEventId(prose))
+  expect(store.get(uid)?.status).toBe('working')
+})
+
+it('refuses a reply naming a prose question a newer structured ask replaced, even when the stored question lags', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bot-items-'))
+  try {
+    const path = join(dir, 'items.sqlite')
+    const { store, uid, ask, comment, lastComment } = item(path)
+    const first = ask([HOSTS, GO])
+    store.set(uid, { status: 'needs_you', comment: 'Which host, in prose?' }, AGENT, NOW)
+    const prose = store.get(uid)!.questionEvent!
+    const latest = ask([MERGE])
+    expect(store.viewRows([uid], true).waitingAsks[uid]).toBe(botItemEventId(latest))
+    const file = new DatabaseSync(path)
+    files.push(file)
+    // The stored question still names the replaced prose question, as a lagging write would leave it.
+    file.prepare('UPDATE items SET question_event = ? WHERE uid = ?').run(prose, uid)
+    expect(() => comment('prod-1', prose)).toThrow(/new question/)
+    expect(() => comment('Yes', first)).toThrow(/new question/)
+    comment('Yes')
+    expect(lastComment().data.answers).toBe(botItemEventId(latest))
+  } finally {
+    files.splice(0).forEach((file) => file.close())
+    stores.splice(0).forEach((store) => store.dispose())
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 it('keeps a reply naming a replaced set off the later set, even with that set on an earlier page', () => {
   const { store, uid, ask } = item()
   const first = ask([HOSTS, GO])

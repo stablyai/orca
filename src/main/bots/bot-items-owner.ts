@@ -26,6 +26,8 @@ import {
 import { ownerStatusShouldWake, type BotItemOwnerStatusInput } from './bot-item-passive-wake'
 export type { BotItemOwnerStatusInput }
 import { eventRecordOf } from './bot-items-rows'
+import type { BotItemSlackAnswerGuard } from './bot-item-answer-format'
+import { assertBotItemOwnerQuestionTarget } from './bot-item-slack-answer-sql'
 import { liveWaitingAsk, skippedQuestionsOf } from './bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'
@@ -41,6 +43,8 @@ export type BotItemOwnerSnoozeInput = {
   until: number | null
 }
 
+export type { BotItemSlackAnswerGuard }
+
 export class BotItemsOwner extends BotItemsWrites {
   /** `images` were admitted and claimed on the host first; attachments alone make a comment.
    *  `requestId`: the sender's id for this comment; sent again (a retry after a lost answer), it
@@ -52,13 +56,15 @@ export class BotItemsOwner extends BotItemsWrites {
     images: readonly BotItemCommentImage[] = [],
     now = Date.now(),
     requestId?: string,
-    /** The question event a quick reply answers: refused once the agent is asking another. */
+    /** The question event a quick reply answers: refused once a question that replaced it is asked. */
     questionEventId?: number,
     /** A comment of its own: it answers no question, so a Needs you item keeps waiting on an open ask. */
     plain = false,
     skills: readonly BotItemCommentSkill[] = [],
     /** The answered ask's lines, by index, this answer skips: they close unanswered. */
-    skipped: readonly number[] = []
+    skipped: readonly number[] = [],
+    /** Strict Slack card answer guard enforced atomically inside this transaction. */
+    slackAnswer?: BotItemSlackAnswerGuard
   ): BotItemWriteOutcome {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
@@ -79,30 +85,30 @@ export class BotItemsOwner extends BotItemsWrites {
       const waitingAsk = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
       // The ask that waits, when the persisted question and the kept ask disagree (see liveWaitingAsk).
       const liveAskId = liveWaitingAsk(question, waitingAsk)
+      assertBotItemOwnerQuestionTarget(
+        this.db,
+        item,
+        question,
+        waitingAsk,
+        (id) => this.botQuestion(id),
+        questionEventId,
+        slackAnswer
+      )
       const asking = question !== null || waitingAsk !== null
-      if (questionEventId !== undefined) {
-        if (!isOpenBotItemStatus(item.status)) {
-          throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
-        }
-        if (!asking) {
-          throw new BotItemError(
-            'item_changed',
-            `Item ${item.number} is no longer waiting on that question.`
-          )
-        }
-        if (liveAskId !== null ? questionEventId !== liveAskId : question?.id !== questionEventId) {
-          throw new BotItemError(
-            'item_changed',
-            `Item ${item.number} has a new question. Read it, then reply.`
-          )
-        }
-      }
       // While the bot asks, a comment not sent as plain is the answer: it names the question (a quick
       // reply's own, else the ask waiting), and the move it makes says so. A plain one answers nothing,
       // and leaves the item waiting while an ask is open.
-      const answeringId =
-        asking && !plain ? (questionEventId ?? liveAskId ?? question?.id ?? null) : null
-      const answering = answeringId === null ? null : this.botQuestion(answeringId)
+      const answeringId = slackAnswer
+        ? slackAnswer.askEventId
+        : asking && !plain
+          ? (questionEventId ?? liveAskId ?? question?.id ?? null)
+          : null
+      const answering =
+        answeringId === null
+          ? null
+          : answeringId === question?.id
+            ? question
+            : this.botQuestion(answeringId)
       const answers = answering ? botItemEventId(answering.id) : undefined
       // A question a conversation's turn asked is answered there too (bots-items-mail.ts reads it).
       const askedIn = answering?.data.askedInConversation
@@ -330,12 +336,8 @@ export class BotItemsOwner extends BotItemsWrites {
   }
 
   markMailSent(eventIds: readonly number[]): void {
-    this.transaction(() => {
-      this.db
-        .prepare(
-          "UPDATE item_events SET mail = 'sent' WHERE mail = 'owed' AND id IN (SELECT value FROM json_each(?))"
-        )
-        .run(JSON.stringify(eventIds))
-    })
+    const sql =
+      "UPDATE item_events SET mail = 'sent' WHERE mail = 'owed' AND id IN (SELECT value FROM json_each(?))"
+    this.transaction(() => this.db.prepare(sql).run(JSON.stringify(eventIds)))
   }
 }
