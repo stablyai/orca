@@ -1,4 +1,5 @@
 import { claudeRelayOpenWork } from '../../relay/claude-relay-markers'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import type { AgentChildWorkStopAcknowledgement } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
 import {
   isClaudeElicitationReply,
@@ -76,7 +77,7 @@ export async function cancelClaudeTurn(
   isCurrent: ClaudeTurnCancellationGuard = () => true,
   onDispatchSettledLate?: ClaudeLateDispatchSettlement,
   stoppedAt?: number
-): Promise<{ cancelled: boolean }> {
+): Promise<AgentSessionCancelOutcome> {
   // Interrupt is session-scoped; recheck ownership immediately before sending.
   const remaining = () =>
     stoppedAt === undefined
@@ -115,9 +116,10 @@ export async function cancelClaudeTurn(
     }
     return { cancelled: true }
   } catch (error) {
-    // Only an explicit refusal proves the interrupt had no effect.
+    // Only an explicit refusal proves the interrupt had no effect; it lets Stop end the process.
     if (error instanceof ClaudeControlRequestError) {
-      return { cancelled: false }
+      const detail = providerDiagnosticOf(error)
+      return { cancelled: false, refusal: detail ? { detail } : {} }
     }
     throw error
   }
@@ -199,8 +201,20 @@ export async function answerClaudePrompt(
 
 /** Which background-task stops a live chat supports. */
 export function claudeBackgroundTaskStops(sessions: ReadonlyMap<string, ClaudeSession>) {
-  return (sessionId: string) =>
-    sessions.has(sessionId) ? { supportsTaskStop: true, supportsStopAll: true } : undefined
+  return (sessionId: string) => {
+    const session = sessions.get(sessionId)
+    return session
+      ? {
+          supportsTaskStop: true,
+          supportsStopAll: true,
+          // Why: without atomic queued cancellation a failed withdrawal could still run after Stop,
+          // and a kept agent launched without per-task stops ends its tasks on interrupt anyway.
+          turnStopSparesTasks:
+            supportsClaudeQueuedInterruptCancellation(session) &&
+            keptClaudeAgentRelay(session.connection)?.sparesTasks !== false
+        }
+      : undefined
+  }
 }
 
 /** The adapter's `relayOpenWork`: a chat's open work for the daemon's detached idle stop. */
