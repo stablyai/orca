@@ -1,3 +1,7 @@
+import type {
+  StructuredAgentSessionSendInput,
+  StructuredAgentSessionSendRequest
+} from '../session/structured/delivery/structured-agent-session-send-slot'
 import { restorePersistedStructuredLaunchState } from '@/lib/agent-session/launch/structured-agent-session-launch-reload'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { getStructuredAgentSessionLaunchSelection } from '../../../lib/agent-session/launch/structured-agent-session-launch-options'
@@ -124,14 +128,20 @@ export function useNativeChatProvisionalLaunch(
     (
       text: string,
       requiresSession: boolean,
+      attachments: StructuredAgentSessionSendInput['attachments'],
+      request: StructuredAgentSessionSendRequest | undefined,
       send: () => boolean | 'queued'
     ): boolean | 'queued' => {
       if (starting) {
-        // Attachments and skills are prepared against the live chat, so only plain text waits for it.
         return (
-          !requiresSession &&
           !!worktreeId &&
-          sendMessageToStartingStructuredAgentSession(worktreeId, sessionId, text) !== null
+          sendMessageToStartingStructuredAgentSession(
+            worktreeId,
+            sessionId,
+            text,
+            attachments,
+            request
+          ) !== null
         )
       }
       if (lifecycle !== 'failed' || !worktreeId) {
