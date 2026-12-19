@@ -1,0 +1,139 @@
+// `@` in a Needs you Other… field, as in the item's comment box: the comment pickers over a
+// plain textarea, scoped to the item's bot room, so a pick writes the same structured token
+// (`[Bot: <name>](bot:<id>)`) into the draft and the answer goes as the words typed.
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { ComposerAutocomplete } from '../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import type { NativeChatMentionFiles } from '../../native-chat/composer/pickers/use-native-chat-mention-files'
+import { NativeChatComposerRoomProvider } from '../../native-chat/NativeChatComposerRoomProvider'
+import { useBotItemCommentPickers } from './bot-item-comment-pickers'
+
+const NO_NOTICES: readonly never[] = []
+const NO_NOTICE = (): void => {}
+
+export type BotItemOtherMentions = {
+  autocomplete: ComposerAutocomplete
+  listed: NativeChatMentionFiles
+  activeIndex: number
+  listboxId: string
+  chooseMention: (value: string) => void
+  hoverMention: (index: number) => void
+  /** True when the `@` list took the key (navigate, pick, dismiss), so the field must not submit. */
+  keyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => boolean
+  recordCaret: (input: HTMLTextAreaElement, text?: string) => void
+  composition: (composing: boolean) => void
+}
+
+/** What an Other… field `@` reads: the picker's menu props and keys, over its own textarea. */
+export function BotItemOtherMentions({
+  bot,
+  scopeKey,
+  other,
+  setOther,
+  children
+}: {
+  bot: Bot
+  scopeKey: string
+  other: string
+  setOther: (words: string) => void
+  children: (
+    mentions: BotItemOtherMentions,
+    fieldRef: RefObject<HTMLTextAreaElement | null>
+  ) => ReactNode
+}): React.JSX.Element {
+  const fieldRef = useRef<HTMLTextAreaElement | null>(null)
+  const composingRef = useRef(false)
+  const [caret, setCaret] = useState(other.length)
+  const [activeSuggestion, setActiveSuggestion] = useState(0)
+  const isComposing = useCallback(() => composingRef.current, [])
+  const { picker, mentions } = useBotItemCommentPickers({
+    bot,
+    scopeKey,
+    worktreeId: undefined,
+    draft: other,
+    caret,
+    notices: NO_NOTICES,
+    setNotice: NO_NOTICE,
+    isComposing,
+    input: fieldRef,
+    setDraft: setOther,
+    setCaret,
+    setActiveSuggestion
+  })
+
+  const keyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (composingRef.current || isImeOwnedKeyboardEvent(event)) {
+      return false
+    }
+    if (mentions.handleKey(event, activeSuggestion)) {
+      return true
+    }
+    const autocomplete = mentions.autocomplete
+    if (autocomplete.mode !== 'mention') {
+      return false
+    }
+    const files = mentions.listed.files
+    const plainArrow =
+      (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.shiftKey
+    if (plainArrow) {
+      if (files.length === 0) {
+        return false
+      }
+      event.preventDefault()
+      const delta = event.key === 'ArrowDown' ? 1 : -1
+      picker.navigateSuggestion((index) => (index + delta + files.length) % files.length)
+      return true
+    }
+    if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !event.altKey) {
+      if (files.length === 0) {
+        // Files still on their way: Enter is a pick that came early, not a send.
+        if (!mentions.listed.loading) {
+          return false
+        }
+        event.preventDefault()
+        return true
+      }
+      event.preventDefault()
+      const index = mentions.activeIndex ?? activeSuggestion
+      mentions.chooseMention(files[Math.min(index, files.length - 1)]!)
+      return true
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      picker.dismiss(autocomplete.triggerKey)
+      return true
+    }
+    return false
+  }
+
+  const otherMentions: BotItemOtherMentions = {
+    // Only `@` here: a `/` skill pick would answer as bare words, with no skill payload to carry it.
+    autocomplete:
+      mentions.autocomplete.mode === 'mention' ? mentions.autocomplete : { mode: 'none' },
+    listed: mentions.listed,
+    activeIndex: mentions.activeIndex ?? activeSuggestion,
+    listboxId: picker.listboxId,
+    chooseMention: mentions.chooseMention,
+    hoverMention: picker.navigateSuggestion,
+    keyDown,
+    recordCaret: (input, text) => {
+      const at = input.selectionStart ?? (text ?? input.value).length
+      setCaret(at)
+      picker.handleDraftOrCaretChange(text ?? input.value, at)
+    },
+    composition: (composing) => {
+      composingRef.current = composing
+    }
+  }
+
+  return (
+    <NativeChatComposerRoomProvider mentions={mentions}>
+      {children(otherMentions, fieldRef)}
+    </NativeChatComposerRoomProvider>
+  )
+}
