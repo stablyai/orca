@@ -5,7 +5,8 @@ import { useAppStore } from '@/store'
 import { makeStructuredChatTab, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import {
   appendToNativeChatComposerDraft,
-  readNativeChatComposerDraft
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
 } from '../../../drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '../../../drafts/native-chat-draft-reset'
 import { hydrateNativeChatComposerDrafts } from '../../../drafts/native-chat-composer-draft-load'
@@ -14,6 +15,7 @@ import {
   setNativeChatComposerDraftStorageForTests
 } from '../../../drafts/native-chat-composer-draft-storage'
 import { readPointMenu, setPointMenu } from '../../../selection-quotes/add-to-chat-point-menu'
+import type { NativeChatMediaNote } from '../native-chat-media-notes'
 import { useNativeChatNotesEditor } from '../use-native-chat-notes-editor'
 import { useNativeChatNotesDelivery } from '../use-native-chat-notes-delivery'
 
@@ -37,17 +39,20 @@ afterEach(() => {
   setPointMenu(null)
 })
 
-function annotate() {
+function annotate(initial: readonly NativeChatMediaNote[] = [], text = 'Slow down') {
+  let retained = initial
   const videoTab = {
     worktreeId: 'file-owner',
     tabId: file.id,
     filePath: '/demo.mp4',
     player: document.createElement('video'),
-    onDraft: () => {},
+    onDraft: (notes: readonly NativeChatMediaNote[]) => {
+      retained = notes
+    },
     onSave: () => {}
   }
   const viewer = renderHook(() => {
-    const editor = useNativeChatNotesEditor({ notes: [] })
+    const editor = useNativeChatNotesEditor({ notes: initial })
     const delivery = useNativeChatNotesDelivery({
       videoTab,
       editor,
@@ -60,34 +65,47 @@ function annotate() {
     })
     return { editor, delivery }
   })
-  act(() => {
-    viewer.result.current.editor.place({ kind: 'pin', x: 0.5, y: 0.25 }, 2)
-  })
-  act(() => viewer.result.current.editor.setDraftText('Slow down'))
-  return viewer
-}
-
-it('preserves existing input and appends an unfinished note once across repeated saves', () => {
-  for (let i = 0; i < 2; i++) {
-    const viewer = annotate()
-    act(() => viewer.result.current.delivery.saveAndReturn())
-    viewer.unmount()
-    if (i === 0) {
-      appendToNativeChatComposerDraft(scope, { text: 'Keep this too' })
+  if (text) {
+    act(() => {
+      viewer.result.current.editor.place({ kind: 'pin', x: 0.5, y: 0.25 }, 2)
+    })
+    act(() => viewer.result.current.editor.setDraftText(text))
+  }
+  return {
+    save: () => {
+      act(() => viewer.result.current.delivery.saveAndReturn())
+      viewer.unmount()
+      return retained
+    },
+    dismiss: () => {
+      viewer.unmount()
+      return retained
     }
   }
+}
+
+it('preserves typed input and adds only new notes across repeated saves', () => {
+  const notes = annotate().save()
+  const first = 'Please review\n\nNotes on /demo.mp4:\nAt 0:02:\n1. [pin at (50%, 25%)] Slow down'
+  expect(readNativeChatComposerDraft(scope).text).toBe(first)
+  const edited = `${first}\nKeep this too`
+  updateNativeChatComposerDraft(scope, { text: edited, document: undefined }, 'immediate')
+  annotate(notes, '').save()
+  expect(readNativeChatComposerDraft(scope).text).toBe(edited)
+  annotate(notes, 'Fade').save()
   expect(readNativeChatComposerDraft(scope).text).toBe(
-    'Please review\n\nNotes on /demo.mp4:\nAt 0:02:\n1. [pin at (50%, 25%)] Slow down\n\nKeep this too'
+    `${edited}\n\nNotes on /demo.mp4:\nAt 0:02:\n2. [pin at (50%, 25%)] Fade`
   )
 })
 
-it('keeps pending text out of both drafts when the original chat is replaced', () => {
+it.each([true, false])('keeps pending text out of a replacement chat (remount %s)', (remount) => {
   const viewer = annotate()
+  const retained = remount ? viewer.dismiss() : null
   const replacement = makeStructuredChatTab({ worktreeId, id: 'new', entityId: 'replacement' })
   useAppStore.setState({ unifiedTabsByWorktree: { [worktreeId]: [file, replacement] } })
-  act(() => viewer.result.current.delivery.saveAndReturn())
+  const current = retained ? annotate(retained, '') : viewer
+  current.save()
   expect(readNativeChatComposerDraft(scope).text).toBe('Please review')
   expect(readNativeChatComposerDraft('agent-session:replacement').text).toBe('')
   expect(readPointMenu()?.quote).toContain('Slow down')
-  viewer.unmount()
 })

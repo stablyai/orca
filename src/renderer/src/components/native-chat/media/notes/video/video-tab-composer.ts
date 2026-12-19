@@ -24,63 +24,99 @@ import { openAddToChatMenuAt } from '../../../selection-quotes/add-to-chat-point
 type VideoTab = NonNullable<NativeChatMediaViewerProps['videoTab']>
 
 /** A file tab has no enclosing chat. Never guess between multiple composers. */
-function singleComposer(worktreeId: string, tabId?: string): string | null {
+function videoTabDestination({ worktreeId: ownerId, tabId }: VideoTab) {
   const state = useAppStore.getState()
+  const worktreeId = (tabId && editorTabWorkspace(state.unifiedTabsByWorktree, tabId)) || ownerId
   const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   const owner = tabs.find((tab) => tab.id === tabId && tab.contentType === 'editor')
+  const host = owner?.executionHostId
+  const unresolved = { worktreeId, host, scope: null }
   if (!owner) {
-    return null
+    return unresolved
   }
   let scope: string | null = null
   for (const tab of tabs) {
+    if (tab.executionHostId !== owner.executionHostId) {
+      continue
+    }
     let candidate: string
     if (isStructuredTab(tab)) {
       candidate = structuredAgentSessionDraftScopeKey(tab.entityId)
     } else if (tab.contentType === 'terminal' && tab.viewMode === 'chat') {
       const leaf = state.terminalLayoutsByTabId[tab.entityId]?.chatLeafId
       if (!leaf || !isTerminalLeafId(leaf)) {
-        return null
+        return unresolved
       }
       candidate = makePaneKey(tab.entityId, leaf)
     } else {
       continue
     }
-    if (tab.executionHostId !== owner.executionHostId || (scope && scope !== candidate)) {
-      return null
+    if (scope && scope !== candidate) {
+      return unresolved
     }
     scope = candidate
   }
-  return scope
+  return { worktreeId, host, scope }
 }
 
-function videoTabDestination({ worktreeId, tabId }: VideoTab) {
-  const placement = tabId && editorTabWorkspace(useAppStore.getState().unifiedTabsByWorktree, tabId)
-  const workspace = placement || worktreeId
-  return { worktreeId: workspace, scope: singleComposer(workspace, tabId) }
-}
+// Retained notes survive viewer remounts. Their destination and saved text should too.
+const destinations = new WeakMap<NativeChatMediaNote, ReturnType<typeof videoTabDestination>>()
+const savedBlocks = new WeakMap<
+  NativeChatMediaNote['mark'],
+  { path: string; text: string; id: string; noteText: string }
+>()
 
 function saveVideoTabToComposer(
   videoTab: VideoTab,
   original: ReturnType<typeof videoTabDestination>,
-  quote: string,
+  notes: readonly NativeChatMediaNote[],
   opener: Element | null
-): boolean {
-  const { worktreeId, scope } = videoTabDestination(videoTab)
+): 'saved' | 'unsaved' | 'picker' {
+  const quote = videoNotesText(videoTab.filePath, notes)
+  const { worktreeId, host, scope } = videoTabDestination(videoTab)
   const { text, removed } = stripHiddenPromptCharacters(quote)
   const draft = scope ? readNativeChatComposerDraft(scope).text : ''
   if (
     scope &&
     scope === original.scope &&
+    host === original.host &&
     worktreeId === original.worktreeId &&
     load.hydrated &&
     !load.gaveUp &&
     !removed &&
     !isSlashCommandDraft(draft)
   ) {
-    if (!`\n\n${draft}\n\n`.includes(`\n\n${text}\n\n`)) {
-      appendToNativeChatComposerDraft(scope, { text })
+    const held = new Map<string, boolean>()
+    const pending = notes.filter((note) => {
+      const block = savedBlocks.get(note.mark)
+      if (
+        !block ||
+        block.path !== videoTab.filePath ||
+        block.id !== note.id ||
+        block.noteText !== note.text
+      ) {
+        return true
+      }
+      if (!held.has(block.text)) {
+        held.set(block.text, draft.includes(block.text))
+      }
+      return !held.get(block.text)
+    })
+    if (pending.length === 0) {
+      return 'saved'
     }
-    return true
+    const addition =
+      pending.length === notes.length
+        ? text
+        : stripHiddenPromptCharacters(videoNotesText(videoTab.filePath, pending)).text
+    if (!appendToNativeChatComposerDraft(scope, { text: addition })) {
+      return 'unsaved'
+    }
+    const block = { path: videoTab.filePath, text: addition }
+    for (const note of pending) {
+      savedBlocks.set(note.mark, { ...block, id: note.id, noteText: note.text })
+    }
+    return 'saved'
   }
   const anchor = opener?.getBoundingClientRect()
   openAddToChatMenuAt(
@@ -93,7 +129,7 @@ function saveVideoTabToComposer(
     },
     opener
   )
-  return false
+  return 'picker'
 }
 
 export function useVideoTabSave(
@@ -102,15 +138,32 @@ export function useVideoTabSave(
   opener: RefObject<Element | null>,
   t: Translate
 ): (() => void) | null {
-  const [destination] = useState(() => (videoTab ? videoTabDestination(videoTab) : null))
+  const [destination] = useState(() => {
+    if (!videoTab) {
+      return null
+    }
+    return (notes[0] && destinations.get(notes[0])) ?? videoTabDestination(videoTab)
+  })
   // A refresh or rename can remount the tab without going through Close.
-  useLayoutEffect(() => videoTab?.onDraft(notes), [videoTab, notes])
+  useLayoutEffect(() => {
+    if (destination && notes[0]) {
+      destinations.set(notes[0], destination)
+    }
+    videoTab?.onDraft(notes)
+  }, [videoTab, notes, destination])
   if (!videoTab || !destination || notes.length === 0) {
     return null
   }
   return () => {
-    const quote = videoNotesText(videoTab.filePath, notes)
-    if (saveVideoTabToComposer(videoTab, destination, quote, opener.current)) {
+    const result = saveVideoTabToComposer(videoTab, destination, notes, opener.current)
+    if (result === 'unsaved') {
+      toast.warning(
+        t(
+          'components.native-chat.composer.draftNotSaved',
+          "This draft couldn't be saved yet. Orca keeps trying."
+        )
+      )
+    } else if (result === 'saved') {
       toast.success(t('components.native-chat.notes.savedToDraft', 'Video notes saved to draft'))
     }
   }

@@ -13,5 +13,7 @@ function withPosition(note: NativeChatMediaNote): NativeChatMediaNote {
 }
 
 export function videoNotesText(filePath: string, notes: readonly NativeChatMediaNote[]): string {
-  return notes.length ? nativeChatNotesText(filePath, notes.map(withPosition), null) : ''
+  // A later save may add another mark within the same second.
+  const digits = notes.some((note) => !Number.isInteger(note.time)) ? 3 : 0
+  return notes.length ? nativeChatNotesText(filePath, notes.map(withPosition), null, digits) : ''
 }
