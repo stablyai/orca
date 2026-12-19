@@ -1,5 +1,19 @@
 #!/usr/bin/env node
-import { NotImplementedError } from '../contracts'
+import { createEngineClient } from '../client'
+import { readConnection } from './connection'
+import { serveMcp } from './index'
 
-console.error(new NotImplementedError('mcp entry point').message)
-process.exitCode = 1
+async function main(): Promise<void> {
+  const client = createEngineClient({ ...(await readConnection(process.env)), version: '0.0.0' })
+  try {
+    await client.connect()
+    await serveMcp(client)
+  } finally {
+    client.close()
+  }
+}
+
+void main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error)
+  process.exitCode = 1
+})

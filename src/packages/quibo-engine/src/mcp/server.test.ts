@@ -1,0 +1,82 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { z } from 'zod'
+import type { Actor } from '../contracts'
+import { createTemporaryDatabase } from '../db/__fixtures__/temporary-database'
+import { createEngine } from '../engine'
+import { createMcpServer, type McpEngine } from './server'
+
+let database: Awaited<ReturnType<typeof createTemporaryDatabase>>
+let engine: ReturnType<typeof createEngine>
+
+beforeAll(async () => {
+  database = await createTemporaryDatabase()
+  engine = createEngine({
+    dsn: database.dsn,
+    host: '127.0.0.1',
+    port: 0,
+    runner: 'fake',
+    options: {}
+  })
+  await engine.db.migrate()
+})
+
+afterAll(async () => {
+  await engine?.db.close()
+  await database?.drop()
+})
+
+it('offers no way to approve and returns no secrets', async () => {
+  const system: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'owner' }
+  const owner = await engine.members.add(system, 'Owner', 'owner')
+  const person: Actor = { kind: 'person', memberId: owner.id, machineId: null, role: 'owner' }
+  const project = await engine.members.addProject(person, {
+    name: 'demo',
+    repo: 'https://bot:hunter2hunter2@example.com/demo.git',
+    folder: null
+  })
+  const agent: Actor = { ...person, kind: 'machine' }
+  const client: McpEngine = {
+    tickets: {
+      list: (filter) => engine.tickets.list(agent, filter),
+      get: (id) => engine.tickets.get(agent, id),
+      create: (ticket) => engine.tickets.create(agent, ticket),
+      comments: (id) => engine.tickets.comments(agent, id),
+      history: (id) => engine.tickets.history(agent, id)
+    },
+    members: { projects: () => engine.members.projects(agent) },
+    workflows: { list: () => engine.workflows.list(agent) },
+    dispatcher: { launch: (id) => engine.dispatcher.launch(agent, id) }
+  }
+
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  await createMcpServer(client, { audit: () => {} }).connect(serverSide)
+  const mcp = new Client({ name: 'test', version: '1' })
+  await mcp.connect(clientSide)
+  const call = async (name: string, args: Record<string, unknown>): Promise<string> =>
+    JSON.stringify((await mcp.callTool({ name, arguments: args })).content)
+
+  expect((await mcp.listTools()).tools.map((tool) => tool.name).sort()).toEqual([
+    'projects_list',
+    'ticket_create',
+    'ticket_launch',
+    'ticket_show',
+    'tickets_list',
+    'workflows_list'
+  ])
+
+  const token = `qbm_${'a'.repeat(43)}`
+  const created = await mcp.callTool({
+    name: 'ticket_create',
+    arguments: { projectId: project.id, title: 'Rotate', body: `use ${token}` }
+  })
+  const [{ text }] = z.array(z.object({ text: z.string() })).parse(created.content)
+  const ticketId = z.object({ id: z.string() }).parse(JSON.parse(text)).id
+  await engine.tickets.comment(agent, ticketId, 'password=hunter2hunter2')
+
+  const output = (await call('ticket_show', { ticketId })) + (await call('projects_list', {}))
+  expect(output).toContain('[redacted]')
+  expect(output).not.toContain(token)
+  expect(output).not.toContain('hunter2')
+})
