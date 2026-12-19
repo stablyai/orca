@@ -1,5 +1,6 @@
 import { PgReaderError } from './quibo-core.mjs'
-import { openReader } from './reader.mjs'
+import { MissingDsnError, openReader } from './reader.mjs'
+import { noteInbox, sampleMode } from './sample-mode.mjs'
 
 const MESSAGE_LIMIT = 100
 // A panel refuses text over 16 KiB.
@@ -10,9 +11,11 @@ export function registerInbox(orca) {
   // SQL only: MCP check_inbox would mark messages as read.
   orca.panels.handle('messages', async () => {
     const envFile = String((await orca.settings.get('envFile')) ?? '').trim()
+    const sample = await sampleMode(orca)
+    noteInbox(sample)
     try {
       // One reader per load, so a changed setting applies at once.
-      const reader = await openReader(envFile)
+      const reader = await openReader(envFile, sample)
       try {
         const rows = await reader.messages({ limit: MESSAGE_LIMIT })
         const messages = rows.map((row) => ({
@@ -25,14 +28,14 @@ export function registerInbox(orca) {
           unread: !row.read_at,
           at: Date.parse(row.created_at) || 0
         }))
-        return { messages, error: null }
+        return { messages, error: null, sample }
       } finally {
         await reader.close()
       }
     } catch (error) {
       // Other errors may quote the connection string.
       const message =
-        error instanceof PgReaderError
+        error instanceof PgReaderError || error instanceof MissingDsnError
           ? error.message
           : 'Cannot connect to the database. Check the Database env file setting.'
       return { messages: [], error: message }

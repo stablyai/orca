@@ -678,6 +678,7 @@
     "src/cli/skills/bundled-skill-guides.ts",
     "resources/plugins/declarative/*.mjs",
     "resources/plugins/launch/*/worker/quibo-core.mjs",
+    "resources/plugins/launch/*/worker/quibo-herdr.mjs",
     "**/node_modules",
     "**/dist",
     "**/out",

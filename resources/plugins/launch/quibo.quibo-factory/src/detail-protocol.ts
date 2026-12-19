@@ -1,0 +1,39 @@
+// The ticket drawer's panel and worker contract.
+
+export type TicketPr = { label: string; href: string | null; status: string }
+
+export type TicketEvent = {
+  id: number
+  /** Milliseconds since the epoch; 0 when the row carries no readable time. */
+  at: number
+  kind: string
+  cmd: string
+  by: string
+  text: string
+}
+
+export type TicketDetail = {
+  id: string
+  title: string
+  phase: string
+  workflow: string
+  worker: string
+  spec: string
+  prs: TicketPr[]
+  events: TicketEvent[]
+  /** True when older events were left out. */
+  truncated: boolean
+}
+
+export type TicketDetailResult = {
+  ticket: TicketDetail | null
+  error: string | null
+  sample?: boolean
+}
+
+declare module 'orca' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
+  interface PluginRequests {
+    ticket: { input: { id: string }; output: TicketDetailResult }
+  }
+}

@@ -15,6 +15,7 @@ import {
   Stack,
   Text
 } from 'orca'
+import { ReplyBar } from './inbox-compose'
 import type { InboxMessage } from './inbox-protocol'
 import { senderRole, type Thread } from './thread-grouping'
 
@@ -53,7 +54,12 @@ function summary({ messages }: Thread): string {
 }
 
 /** `shown` is the filtered list; an open thread is looked up in `all`. */
-export function Threads({ all, shown }: { all: Thread[]; shown: Thread[] }) {
+export function Threads(props: {
+  all: Thread[]
+  shown: Thread[]
+  onSent: () => Promise<void>
+}) {
+  const { all, shown, onSent } = props
   const key = read(openKey)
   const open = all.find((thread) => thread.key === key)
   if (open) {
@@ -66,6 +72,7 @@ export function Threads({ all, shown }: { all: Thread[]; shown: Thread[] }) {
         {open.messages.map((message) => (
           <Message key={message.id} message={message} />
         ))}
+        <ReplyBar threadKey={open.key} messages={open.messages} onSent={onSent} />
       </Stack>
     )
   }

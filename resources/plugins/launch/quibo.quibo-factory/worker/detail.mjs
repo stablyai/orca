@@ -1,0 +1,96 @@
+import { PgReaderError } from './quibo-core.mjs'
+import { MissingDsnError, openReader } from './reader.mjs'
+import { sampleMode } from './sample-mode.mjs'
+import { isRecord, pullRequest, text } from './ticket-card.mjs'
+
+// Matches the board's window, so every card it shows can be opened.
+const TICKET_LIMIT = 500
+const EVENT_LIMIT = 200
+// Keeps a full timeline under the panel's tree size limit.
+const EVENT_TEXT_LIMIT = 500
+const SPEC_LIMIT = 8000
+const PR_LIMIT = 20
+const LABEL_LIMIT = 200
+
+const uniqueByLink = (prs) => [...new Map(prs.map((pr) => [pr.href ?? pr.label, pr])).values()]
+const clip = (value, limit) => (value.length > limit ? `${value.slice(0, limit)}…` : value)
+
+function specSummary(body) {
+  const spec = isRecord(body.spec) ? body.spec.summary : body.spec
+  return text(spec) || text(body.summary) || text(body.description)
+}
+
+function toPr(entry) {
+  const pr = pullRequest(entry)
+  if (!pr) {
+    return null
+  }
+  const state = isRecord(entry) ? text(entry.status) || text(entry.state) : ''
+  const merged = isRecord(entry) && entry.merged === true
+  return { ...pr, status: clip(state || (merged ? 'merged' : ''), LABEL_LIMIT) }
+}
+
+function eventText(body) {
+  if (!isRecord(body)) {
+    return text(body)
+  }
+  return text(body.text) || text(body.message) || text(body.summary) || text(body.note)
+}
+
+function toEvent(row) {
+  return {
+    id: row.id,
+    at: Date.parse(row.ts ?? '') || Date.parse(row.inserted_at) || 0,
+    kind: clip(text(row.kind), LABEL_LIMIT),
+    cmd: clip(text(row.cmd), LABEL_LIMIT),
+    by: clip(text(row.by), LABEL_LIMIT),
+    text: clip(eventText(row.body), EVENT_TEXT_LIMIT)
+  }
+}
+
+function toDetail(row, rows) {
+  const body = isRecord(row.body) ? row.body : {}
+  const prs = Array.isArray(body.prs) ? body.prs : []
+  return {
+    id: row.id,
+    title: row.title ?? '',
+    phase: row.phase ?? '',
+    workflow: text(row.flow),
+    worker: text(body.worker) || text(body.assignee) || text(body.owner),
+    spec: clip(specSummary(body), SPEC_LIMIT),
+    prs: uniqueByLink(prs.map(toPr).filter(Boolean)).slice(0, PR_LIMIT),
+    events: rows
+      .slice(0, EVENT_LIMIT)
+      .map(toEvent)
+      .sort((a, b) => a.at - b.at || a.id - b.id),
+    truncated: rows.length > EVENT_LIMIT
+  }
+}
+
+/** @param {import('orca/worker').OrcaWorker} orca */
+export function registerDetail(orca) {
+  orca.panels.handle('ticket', async (input) => {
+    const id = text(input?.id)
+    const envFile = String((await orca.settings.get('envFile')) ?? '').trim()
+    const sample = await sampleMode(orca)
+    try {
+      const reader = await openReader(envFile, sample)
+      try {
+        const row = (await reader.tickets(TICKET_LIMIT)).find((ticket) => ticket.id === id)
+        if (!row) {
+          return { ticket: null, error: 'Ticket not found' }
+        }
+        // Newest first, one extra to tell whether older ones exist.
+        const events = await reader.events({ ticketId: row.id, limit: EVENT_LIMIT + 1 })
+        return { ticket: toDetail(row, events), error: null, sample }
+      } finally {
+        await reader.close()
+      }
+    } catch (error) {
+      // Other errors may quote the connection string.
+      const safe = error instanceof PgReaderError || error instanceof MissingDsnError
+      const message = safe ? error.message : 'Cannot connect to the factory database'
+      return { ticket: null, error: message }
+    }
+  })
+}

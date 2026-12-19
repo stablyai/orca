@@ -19,13 +19,34 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       },
-      { "id": "inbox", "title": "Inbox", "icon": "bell", "entry": "src/inbox-panel.tsx", "ui": "components" }
+      { "id": "inbox", "title": "Inbox", "icon": "bell", "entry": "src/inbox-panel.tsx", "ui": "components" },
+      {
+        "id": "workers",
+        "title": "Workers",
+        "icon": "bot",
+        "entry": "src/workers-panel.tsx",
+        "ui": "components"
+      }
     ],
     "settings": [
       {
+        "key": "sampleData",
+        "title": "Sample data",
+        "description": "Shows invented tickets and messages in Kanban and Inbox instead of the factory database. Messages are not sent.",
+        "type": "boolean",
+        "default": false
+      },
+      {
         "key": "envFile",
         "title": "Database env file",
-        "description": "Path to a file with DATABASE_URL or LH_FACTORY_DB. Empty uses the macOS Keychain entry quibo-factory-dsn.",
+        "description": "Path to a file with DATABASE_URL or LH_FACTORY_DB.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "hubFolder",
+        "title": "MCP hub folder",
+        "description": "Folder whose workspace.json mcp entry starts or points to the factory MCP server, used to send messages. Empty disables sending.",
         "type": "string",
         "default": ""
       },
@@ -62,6 +83,13 @@
         "key": "canaryLabel",
         "title": "Canary filter label",
         "description": "Empty means Canary.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "herdrSession",
+        "title": "herdr session",
+        "description": "Session whose agents the Workers panel lists. Empty uses the default session.",
         "type": "string",
         "default": ""
       }

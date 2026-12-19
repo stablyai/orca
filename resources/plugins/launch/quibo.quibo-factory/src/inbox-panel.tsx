@@ -11,8 +11,10 @@ import {
   Switch,
   Text
 } from 'orca'
+import { Compose } from './inbox-compose'
 import type { Inbox } from './inbox-protocol'
 import { Threads } from './inbox-threads'
+import { SampleNotice } from './sample-notice'
 import { groupThreads } from './thread-grouping'
 
 const ALL = 'all'
@@ -55,8 +57,10 @@ export default function InboxPanel() {
         <Heading>Inbox</Heading>
         <Button onPress={() => void load()}>Refresh</Button>
       </Row>
+      <Compose onSent={load} />
       {current === null ? <Text muted>Loading messages</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
+      <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
       {all.length > 0 ? (
         <Row justify="between">
           <Select
@@ -75,7 +79,7 @@ export default function InboxPanel() {
       {all.length >= 100 ? (
         <Text muted>Showing the latest 100 messages; older replies are not listed.</Text>
       ) : null}
-      {current && !current.error ? <Threads all={threads} shown={shown} /> : null}
+      {current && !current.error ? <Threads all={threads} shown={shown} onSent={load} /> : null}
     </Stack>
   )
 }
