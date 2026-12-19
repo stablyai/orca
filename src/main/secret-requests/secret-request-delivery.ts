@@ -117,13 +117,19 @@ export function createSecretRequestDelivery(
     // A name per attempt: an earlier attempt's pending removal can't delete a retry's file.
     const file = join(dir, `${card.id}-${randomBytes(8).toString('hex')}`)
     // The file first: a host that can't make it private refuses before anything is kept.
-    await stageCredentialFile(file, value, {
-      createDirectory: true,
-      requirePrivateWindowsFile: true
-    })
+    // Protected before staging: the file is visible to another request's sweep before staging returns.
+    liveStagedFiles.add(file)
+    try {
+      await stageCredentialFile(file, value, {
+        createDirectory: true,
+        requirePrivateWindowsFile: true
+      })
+    } catch (error) {
+      liveStagedFiles.delete(file)
+      throw error
+    }
     // Timed from staging: however long keeping takes doesn't extend the file's life.
     let removed = false
-    liveStagedFiles.add(file)
     const forget = setTimeout(() => {
       removed = true
       liveStagedFiles.delete(file)
