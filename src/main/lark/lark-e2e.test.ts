@@ -854,7 +854,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
           (op) =>
             op.kind === 'send' &&
             op.msgType === 'text' &&
-            op.content?.includes('Approve Bash: please approve or deny in Orca.')
+            op.content?.includes('Approve Bash: please approve or deny in Quibo.')
         )
       ).toBe(true)
     )

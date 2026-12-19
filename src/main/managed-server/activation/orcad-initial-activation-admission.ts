@@ -109,7 +109,7 @@ export function parseInitialOrcadActivationAdmission(
       ...(live[3] ? { liveStartedAt: live[3] } : {}),
       reason:
         `An unmanaged runtime owner is still live according to ${live[1]} (pid ${live[2]}). ` +
-        'Stop that Orca runtime before converting this data root to Orca’s server on the host.'
+        'Stop that Quibo runtime before converting this data root to Quibo’s server on the host.'
     }
   }
   const record = /^UNVERIFIABLE ([^ ]+)$/u.exec(result)?.[1] ?? 'owner record'

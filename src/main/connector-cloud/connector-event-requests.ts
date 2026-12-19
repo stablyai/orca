@@ -80,7 +80,7 @@ export class ConnectorEventRequests {
     const refusal = JSON.stringify([error, reason, message])
     if (refusal !== this.lastRefusal) {
       this.lastRefusal = refusal
-      console.warn('[connector] Orca Cloud refused an events batch as invalid', {
+      console.warn('[connector] Quibo Cloud refused an events batch as invalid', {
         error,
         reason,
         message,

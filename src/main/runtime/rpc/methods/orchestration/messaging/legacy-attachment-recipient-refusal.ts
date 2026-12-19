@@ -32,11 +32,11 @@ export function legacyAttachmentRefusal(
   return attachment.state === 'ready'
     ? {
         code: 'capability_unsupported',
-        message: `${terminalHandle} is working a Task for another Orca; mail can't reach it there. Message that Task's coordinator.`
+        message: `${terminalHandle} is working a Task for another Quibo; mail can't reach it there. Message that Task's coordinator.`
       }
     : {
         code: 'dispatch_inactive',
-        message: `${terminalHandle} is starting or finishing a Task for another Orca; mail can't reach it there. Message that Task's coordinator.`
+        message: `${terminalHandle} is starting or finishing a Task for another Quibo; mail can't reach it there. Message that Task's coordinator.`
       }
 }
 

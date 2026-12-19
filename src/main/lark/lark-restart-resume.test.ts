@@ -459,7 +459,7 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
   })
 
   it.each([
-    ['stopped', 'cancellation' as const, 'Stopped on Orca.', false],
+    ['stopped', 'cancellation' as const, 'Stopped on Quibo.', false],
     [
       'failed',
       'failure' as const,

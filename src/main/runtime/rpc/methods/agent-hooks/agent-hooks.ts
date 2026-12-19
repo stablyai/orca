@@ -18,7 +18,7 @@ export const AGENT_HOOK_METHODS = [
     params: PrepareCodexForWslPaneParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
-        throw new Error('Codex hook preparation is only available to the local Orca CLI.')
+        throw new Error('Codex hook preparation is only available to the local Quibo CLI.')
       }
       return await prepareManagedWslCodexHomeBeforeShellLaunch({
         env: {

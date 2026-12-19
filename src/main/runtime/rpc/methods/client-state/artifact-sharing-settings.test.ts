@@ -159,7 +159,7 @@ it('refuses publishing changes from a browser and persists paired desktop consen
         ok: false,
         error: {
           code: 'invalid_argument',
-          message: 'Change this setting from the Orca desktop app.'
+          message: 'Change this setting from the Quibo desktop app.'
         }
       })
       await expect(cli.request('settings.update', patch, 5_000)).resolves.toMatchObject({

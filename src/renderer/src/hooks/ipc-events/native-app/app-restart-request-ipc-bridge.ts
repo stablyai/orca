@@ -3,7 +3,7 @@ export function registerAppRestartRequestIpcBridge(unsubs: (() => void)[]): void
   unsubs.push(
     window.api.app.onRestartRequested(() => {
       window.api.app.restart().catch((error: unknown) => {
-        console.error('[app] Restart requested by another Orca window failed:', error)
+        console.error('[app] Restart requested by another Quibo window failed:', error)
       })
     })
   )

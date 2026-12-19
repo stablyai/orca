@@ -245,7 +245,7 @@ describe('a bot offering to create on a paired server', () => {
     ['ambiguous', { ambiguous: true }, alias, /ambiguous/i],
     ['unavailable', { unavailable: true }, alias, /unavailable/i],
     ['older', { old: true }, alias, /support.*bot creation/i],
-    ['missing the name check', { legacyNameCheck: true }, alias, /update Orca/i],
+    ['missing the name check', { legacyNameCheck: true }, alias, /update Quibo/i],
     ['replaced', { replace: true }, alias, /pairing.*changed/i],
     ['disabled', { off: true }, alias, /bots.*turned off/i],
     ['without the agent', { unavailableAgent: true }, alias, /cannot run/i],

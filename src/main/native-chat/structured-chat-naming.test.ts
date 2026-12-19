@@ -224,7 +224,7 @@ describe('automatic naming of a hand-off chat', () => {
     // Chaining hand-offs: the source chat's stored title is the seed, not a real name. A next-message
     // hand-off opens differently, so inheriting that title would leak the earlier boilerplate.
     const seed = conversationNameSeed(
-      'Continue work from the prior Orca session using the context below.'
+      'Continue work from the prior Quibo session using the context below.'
     )!
     const prompt = handOff({ sourceTitle: seed }, true)
     expect((await autoName(prompt)).name).toBe(conversationNameSeed(prompt.slice(0, 4000)))

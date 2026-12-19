@@ -30,7 +30,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { translate } from '@/i18n/i18n'
 
 const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
-const SERVER_CHANGED = 'The paired Orca server changed while the request was in progress.'
+const SERVER_CHANGED = 'The paired Quibo server changed while the request was in progress.'
 const activeWebUploads = new Map<string, AbortController>()
 const webProgressListeners = new Set<(event: AgentSessionAttachmentUploadProgressEvent) => void>()
 

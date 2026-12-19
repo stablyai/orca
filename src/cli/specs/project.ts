@@ -4,7 +4,7 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['project', 'list'],
-    summary: 'List durable projects known to Orca',
+    summary: 'List durable projects known to Quibo',
     usage: 'orca project list [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     examples: ['orca project list', 'orca project list --json']
@@ -15,9 +15,9 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca project setups [--project <id>] [--host <host>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'project', 'host'],
     notes: [
-      "Lists only the Orca that answers: a project set up only on a paired server is not listed until you ask that server. --environment <environment-id> returns everything that server lists, with its own machine's rows as hostId local; --host runtime:<environment-id> returns only those rows and leaves out the server's SSH targets. --environment local pins the read to this machine whatever ORCA_ENVIRONMENT or a pairing code selects.",
+      "Lists only the Quibo that answers: a project set up only on a paired server is not listed until you ask that server. --environment <environment-id> returns everything that server lists, with its own machine's rows as hostId local; --host runtime:<environment-id> returns only those rows and leaves out the server's SSH targets. --environment local pins the read to this machine whatever ORCA_ENVIRONMENT or a pairing code selects.",
       'A setup means a project is available on a host at a concrete filesystem path.',
-      '--host runtime:<environment-id> runs the command on that paired Orca server instead of filtering this runtime; unknown environment ids are rejected rather than answered with an empty list.',
+      '--host runtime:<environment-id> runs the command on that paired Quibo server instead of filtering this runtime; unknown environment ids are rejected rather than answered with an empty list.',
       'Run `orca environment list` to see the environment ids that runtime:<environment-id> accepts. It matches ids only, never environment names.',
       "A routed --host runtime:<id> also lists that server's own local-stamped setups, because both spellings name the machine the command reached."
     ],
@@ -91,7 +91,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Creates setup metadata without registering a repo compatibility record.',
       '--host takes local, ssh:<target-id>, runtime:<environment-id>, or the bare host name `orca host list` prints for any of them.',
-      'Use setup-existing-folder when Orca should import and manage an actual checkout path now.'
+      'Use setup-existing-folder when Quibo should import and manage an actual checkout path now.'
     ],
     examples: [
       'orca project setup-create --project github:stablyai/orca --host runtime:03ef704c-b180-4b10-998d-e28fbd5de9a3 --state setting-up --method provisioned --json'

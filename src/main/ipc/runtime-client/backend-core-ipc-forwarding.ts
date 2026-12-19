@@ -45,7 +45,7 @@ export type BackendCoreIpcForwarder = {
   listRepos(event: IpcMainInvokeEvent): Promise<unknown>
 }
 
-const PORT_DISCONNECTED_MESSAGE = 'Orca disconnected. Try again after it reconnects.'
+const PORT_DISCONNECTED_MESSAGE = 'Quibo disconnected. Try again after it reconnects.'
 
 const FULL_WINDOW_AGENT_STATUS_CHANNELS = new Set([
   'agentStatus:migrationUnsupported',

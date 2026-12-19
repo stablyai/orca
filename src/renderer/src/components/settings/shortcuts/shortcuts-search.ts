@@ -11,7 +11,7 @@ export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
     title: translate('auto.components.settings.shortcuts.search.d6b5c7dd6d', 'Terminal shortcuts'),
     description: translate(
       'auto.components.settings.shortcuts.search.ebd7d81e1d',
-      'Choose who handles a shortcut when both Orca and the terminal use it.'
+      'Choose who handles a shortcut when both Quibo and the terminal use it.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.shortcuts.search.ca6a0c2df7', 'shortcut'),

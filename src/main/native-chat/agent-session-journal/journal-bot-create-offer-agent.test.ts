@@ -34,7 +34,7 @@ describe('a card that names its agent', () => {
     // A released build reads `botCreateOffer` only; it would drop the agent and make a Codex bot.
     expect('botCreateOffer' in body).toBe(false)
     expect(body.text).toBe(
-      'Builder suggests a new bot, Design critic: Reviews designs. It would run on Claude. Create it from New bot in Orca.'
+      'Builder suggests a new bot, Design critic: Reviews designs. It would run on Claude. Create it from New bot in Quibo.'
     )
     const read = botCreateOfferOf(stored(body))
     expect(read?.proposal.agent).toBe('claude')
@@ -117,7 +117,7 @@ describe('a card that names no agent', () => {
     const body = botCreateOfferBody(offer(), 'Builder')
     expect(Object.keys(body)).toContain('botCreateOffer')
     expect(body.text).toBe(
-      'Builder suggests a new bot, Design critic: Reviews designs. Create it from New bot in Orca.'
+      'Builder suggests a new bot, Design critic: Reviews designs. Create it from New bot in Quibo.'
     )
     const read = botCreateOfferOf(stored(body))
     expect(botCreateOfferAgent(read!.proposal, proposer, { kind: 'checking' }, label, say)).toEqual(

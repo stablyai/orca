@@ -69,12 +69,12 @@ export function getCleanupRequest(
 export function formatSharedControlCloseMessage(code: number, reason: Buffer): string {
   const reasonText = reason.toString().trim()
   if (code !== 1005 && code !== 1006 && reasonText) {
-    return `Remote Orca runtime closed the connection (${code}: ${reasonText}).`
+    return `Remote Quibo runtime closed the connection (${code}: ${reasonText}).`
   }
   if (code !== 1005 && code !== 1006) {
-    return `Remote Orca runtime closed the connection (${code}).`
+    return `Remote Quibo runtime closed the connection (${code}).`
   }
-  return 'Remote Orca runtime closed the connection.'
+  return 'Remote Quibo runtime closed the connection.'
 }
 
 export function sendSharedControlEncrypted(args: {

@@ -76,7 +76,7 @@ export async function restartManagedOrcadEnvironment(
           outcome: 'not-restarted',
           reason: translate(
             'settings.recoverServer.errors.noActivatedServer',
-            'This host has no activated Orca server.'
+            'This host has no activated Quibo server.'
           )
         }
       }
@@ -121,7 +121,7 @@ export async function restartManagedOrcadEnvironment(
               ? wake.reason
               : translate(
                   'settings.recoverServer.errors.stoppedButDidNotStart',
-                  'This host’s Orca server stopped but did not start again ({{outcome}}); reconnect to start it.',
+                  'This host’s Quibo server stopped but did not start again ({{outcome}}); reconnect to start it.',
                   { outcome: wake.outcome }
                 )
         }
@@ -145,7 +145,7 @@ export async function restartManagedOrcadEnvironment(
           outcome: 'not-restarted',
           reason: translate(
             'settings.recoverServer.errors.restartedEndedSshSession',
-            'This host’s Orca server restarted, but its terminals still belong to an SSH session that has ended: its terminal daemon was still running, or this connection opens a new SSH session for each command. Turn on SSH connection reuse for this host if it is off, then restart again.'
+            'This host’s Quibo server restarted, but its terminals still belong to an SSH session that has ended: its terminal daemon was still running, or this connection opens a new SSH session for each command. Turn on SSH connection reuse for this host if it is off, then restart again.'
           )
         }
       }

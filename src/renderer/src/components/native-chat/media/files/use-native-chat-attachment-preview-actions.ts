@@ -74,7 +74,7 @@ function buildPreviewMenuActions({
     if (shouldOpenTerminalFileWithSystemDefault(fileContext)) {
       const orcaLabel = t(
         'components.native-chat.textAttachmentPreview.openInOrcaBrowser',
-        'Open in Orca browser'
+        'Open in Quibo browser'
       )
       const systemLabel = t(
         'components.native-chat.textAttachmentPreview.openInSystemBrowser',

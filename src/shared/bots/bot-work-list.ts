@@ -66,7 +66,7 @@ export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): str
   const titled = item.source.title ? ` "${item.source.title}"` : ''
   const from =
     item.source.source === 'app'
-      ? `from Orca${titled}`
+      ? `from Quibo${titled}`
       : `from ${CONNECTOR_SOURCE_NAMES[item.source.source]}${titled}`
   return [
     `${item.id} ${who}`,

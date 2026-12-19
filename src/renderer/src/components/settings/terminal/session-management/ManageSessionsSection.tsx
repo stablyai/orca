@@ -248,7 +248,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             {t(
               'settings.terminal.manageSessions.degraded',
-              'New local shells will end when you quit Orca. Restart the daemon to restore persistent terminals.'
+              'New local shells will end when you quit Quibo. Restart the daemon to restore persistent terminals.'
             )}
           </div>
         ) : null}

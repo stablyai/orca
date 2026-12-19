@@ -470,7 +470,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     )
   }
   const rangerHears = () => owner.db.getUnreadMessages(RANGER_ASKS).map((mail) => mail.body)
-  it("lists the shared agent's host under Messages from other computers, named as Dana's Orca names it, off", async () => {
+  it("lists the shared agent's host under Messages from other computers, named as Dana's Quibo names it, off", async () => {
     await vi.waitFor(async () =>
       expect(await serverRows()).toEqual([
         {
@@ -594,7 +594,7 @@ describe("a teammate's bots and the agent shared with them", () => {
 
     await expect(docsAsksRanger()).rejects.toMatchObject({
       code: 'server_mail_unsupported',
-      message: expect.stringContaining('older Orca')
+      message: expect.stringContaining('older Quibo')
     })
     expect(owner.db.getUnreadMessages(DANA_HOME_OF_RANGER)).toEqual([])
     expect(withChat).not.toHaveBeenCalled()

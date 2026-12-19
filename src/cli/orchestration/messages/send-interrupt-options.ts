@@ -17,7 +17,7 @@ function assertImmediateDeliveryCapability(capabilities: readonly unknown[]): vo
   if (!capabilities.includes(ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'unsupported_capability',
-      "This Orca doesn't support orchestration send --delivery immediate yet."
+      "This Quibo doesn't support orchestration send --delivery immediate yet."
     )
   }
 }

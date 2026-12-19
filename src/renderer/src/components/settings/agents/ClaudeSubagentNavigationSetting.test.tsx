@@ -156,7 +156,7 @@ describe('viewClaudeAgentFromRow policy toast', () => {
     await viewClaudeAgentFromRow(row)
 
     expect(infoSpy).toHaveBeenCalledWith(
-      'Your organization’s Claude policy blocks plugins, so Orca can’t open subagents from the sidebar.'
+      'Your organization’s Claude policy blocks plugins, so Quibo can’t open subagents from the sidebar.'
     )
   })
 })

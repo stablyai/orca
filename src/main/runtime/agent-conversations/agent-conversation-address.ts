@@ -72,7 +72,7 @@ export async function resolveAgentConversation(
     if (known === undefined) {
       throw new AgentConversationRefusal(
         CODES.unavailable,
-        `Orca can't look up terminal agent IDs right now, so it can't tell whether agent ${id} runs here. Try again in a moment.`
+        `Quibo can't look up terminal agent IDs right now, so it can't tell whether agent ${id} runs here. Try again in a moment.`
       )
     }
   }
@@ -81,7 +81,7 @@ export async function resolveAgentConversation(
   if (linked === undefined) {
     throw new AgentConversationRefusal(
       CODES.unavailable,
-      `Orca can't look up agent IDs right now, so it can't tell whether ${text} names an agent here. Try again in a moment.`
+      `Quibo can't look up agent IDs right now, so it can't tell whether ${text} names an agent here. Try again in a moment.`
     )
   }
   if (isReverseLookupUnavailable(linked)) {
@@ -89,7 +89,7 @@ export async function resolveAgentConversation(
     // says nothing about whether the agent exists or where.
     throw new AgentConversationRefusal(
       CODES.unavailable,
-      `Orca can't tell what ${text} names: no agent here has that ID, and this identity file can't look up provider conversation ids in the current version. Copy the agent's ID with Copy Orca Session ID, or find it with \`orca agent list\`.`
+      `Quibo can't tell what ${text} names: no agent here has that ID, and this identity file can't look up provider conversation ids in the current version. Copy the agent's ID with Copy Quibo Session ID, or find it with \`orca agent list\`.`
     )
   }
   if (Array.isArray(linked) && linked.length > 0) {
@@ -98,11 +98,11 @@ export async function resolveAgentConversation(
   throw id
     ? new AgentConversationRefusal(
         CODES.unknown,
-        `No agent ${text} on this Orca. If it runs on another host, run this there or add \`--environment <host>\`.`
+        `No agent ${text} on this Quibo. If it runs on another host, run this there or add \`--environment <host>\`.`
       )
     : new AgentConversationRefusal(
         CODES.invalidId,
-        `${text || 'That'} is not an Orca session ID. Find agents' IDs with \`orca agent list\`, or copy one with Copy Orca Session ID.`
+        `${text || 'That'} is not a Quibo session ID. Find agents' IDs with \`orca agent list\`, or copy one with Copy Quibo Session ID.`
       )
 }
 
@@ -135,6 +135,6 @@ function providerIdRefusal(
   )
   return new AgentConversationRefusal(
     CODES.providerId,
-    `${given} is the agent's own conversation id, not its Orca session ID. Address it as ${addresses.join(' or ')}.`
+    `${given} is the agent's own conversation id, not its Quibo session ID. Address it as ${addresses.join(' or ')}.`
   )
 }

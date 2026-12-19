@@ -76,7 +76,7 @@ export const WORKSPACE_CARD_DISPLAY_CHOICES = [
   { id: 'pr', label: 'PR/MR link' },
   { id: 'comment', label: 'Notes' },
   { id: 'automation', label: 'Automation' },
-  { id: 'cli', label: 'Orca CLI' },
+  { id: 'cli', label: 'Quibo CLI' },
   { id: 'ports', label: 'Ports' },
   { id: 'inline-agents', label: 'Agent statuses' },
   { id: 'host', label: 'Host' },

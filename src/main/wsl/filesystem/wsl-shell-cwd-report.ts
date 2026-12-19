@@ -7,7 +7,7 @@ import { POSIX_WSL_SHELL_EXIT_FUNCTION } from '../../../shared/shell/wsl/wsl-she
  * ash (fancy prompt, on in Alpine's and Debian's builds) get it inside \\[ \\] so the invisible bytes
  * do not count toward the prompt's width; dash has no line editor to miscount, and would print \\[.
  */
-export const SH_WSL_ENV_FILE = `# Orca WSL bridge sh ENV: restore the user's ENV, then report the folder (OSC 7) at each prompt.
+export const SH_WSL_ENV_FILE = `# Quibo WSL bridge sh ENV: restore the user's ENV, then report the folder (OSC 7) at each prompt.
 if [ -n "\${ORCA_WSL_USER_ENV:-}" ]; then
   ENV=$ORCA_WSL_USER_ENV
   unset ORCA_WSL_USER_ENV

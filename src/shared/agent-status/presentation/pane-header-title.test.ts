@@ -4,7 +4,7 @@ import { resolvePaneHeaderTitle, type PaneHeaderTitleSources } from './pane-head
 
 function makeDispatchPrompt(taskId: string, body: string): string {
   return [
-    'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.',
+    'You are working inside Quibo, a multi-agent IDE. You are a dispatched worker.',
     `Your task ID is: ${taskId}`,
     '---',
     '=== TASK ===',

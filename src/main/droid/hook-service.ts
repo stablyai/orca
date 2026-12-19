@@ -168,7 +168,7 @@ function writeDroidConfigFiles(files: DroidConfigFiles, command: string | null):
 function describeUneditableHooksFile(hooksFile: DroidHooksFile, missing: string[]): string | null {
   return !hooksFile.editable &&
     missing.some((eventName) => Object.hasOwn(hooksFile.events, eventName))
-    ? `${hooksFile.path} has comments; Orca cannot edit it`
+    ? `${hooksFile.path} has comments; Quibo cannot edit it`
     : null
 }
 
@@ -281,7 +281,7 @@ export class DroidHookService {
             if (attempt === 2) {
               return droidHookError(
                 hooksFile.path,
-                `${hooksFile.path} kept changing while Orca updated it`
+                `${hooksFile.path} kept changing while Quibo updated it`
               )
             }
             continue
@@ -300,7 +300,7 @@ export class DroidHookService {
             if (attempt === 2) {
               return droidHookError(
                 remoteSettingsPath,
-                `${remoteSettingsPath} kept changing while Orca updated it`
+                `${remoteSettingsPath} kept changing while Quibo updated it`
               )
             }
             continue

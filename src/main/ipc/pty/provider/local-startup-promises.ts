@@ -17,7 +17,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 
 export class LocalPtyHostShuttingDownError extends Error {
   constructor() {
-    super('Terminal startup canceled: Orca is shutting down')
+    super('Terminal startup canceled: Quibo is shutting down')
     this.name = 'LocalPtyHostShuttingDownError'
   }
 }

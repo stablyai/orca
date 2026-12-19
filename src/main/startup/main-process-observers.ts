@@ -73,7 +73,7 @@ export function initializeMainProcessObservers(store: Store): void {
       return () => {}
     }
     return process.platform === 'win32'
-      ? holdWindowsAwakeWithFallback('An Orca bot is working')
+      ? holdWindowsAwakeWithFallback('A Quibo bot is working')
       : holdPowerSaveBlocker('prevent-app-suspension')
   })
   state.stopDesktopPresenceReporter = startDesktopPresenceReporter({

@@ -144,7 +144,7 @@ describe('relayed desktop/web client grants', () => {
         deviceId: desktop.laptop.deviceId,
         delegatedScope: 'runtime'
       })
-    ).toThrow('needs an Orca update')
+    ).toThrow('needs a Quibo update')
     // Phones are unaffected.
     expect(relayedGrantOf(grants, { deviceId: desktop.phone.deviceId }).grant.token).toBe(
       `token-${desktop.phone.deviceId}`

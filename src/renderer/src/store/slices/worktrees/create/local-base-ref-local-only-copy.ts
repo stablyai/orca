@@ -76,7 +76,7 @@ export function failureReason(
     case 'unverifiable':
       return translate(
         'auto.store.slices.worktrees.localBaseRefSyncUnverifiable',
-        'Orca couldn’t confirm {{value0}} is free.',
+        'Quibo couldn’t confirm {{value0}} is free.',
         { value0: branch }
       )
     case 'not_eligible':
@@ -93,7 +93,7 @@ export function failureReason(
     case 'busy':
       return translate(
         'auto.store.slices.worktrees.localBaseRefSyncBusy',
-        'Orca is still finishing other syncs. Try again.'
+        'Quibo is still finishing other syncs. Try again.'
       )
     case 'error':
       return translate('auto.store.slices.worktrees.localBaseRefNotUpdatedError', 'Git error.')

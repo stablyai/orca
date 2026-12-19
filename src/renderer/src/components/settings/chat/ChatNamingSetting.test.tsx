@@ -102,7 +102,7 @@ describe('ChatNamingSetting host scope', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText('Update Orca on Berlin SSH to change this setting there.')
+        screen.getByText('Update Quibo on Berlin SSH to change this setting there.')
       ).toBeDefined()
     })
     const toggle = screen.getByRole('switch', { name: 'Name chats automatically' })

@@ -57,11 +57,11 @@ function dispatchIdentityLines(params: PreambleParams): string {
     params.coordinatedFrom
       ? `You are coordinated from ${params.coordinatedFrom}. Your coordinator's address here is: ${params.coordinatorHandle}`
       : isSessionHandle(params.coordinatorHandle)
-        ? `Your coordinator's Orca session ID is: ${params.coordinatorHandle}`
+        ? `Your coordinator's Quibo session ID is: ${params.coordinatorHandle}`
         : 'Your coordinator receives mail you send with no recipient.',
     `Your task ID is: ${params.taskId}`,
     ...(isSessionHandle(params.workerHandle)
-      ? [`Your Orca session ID is: ${params.workerHandle}`]
+      ? [`Your Quibo session ID is: ${params.workerHandle}`]
       : []),
     ...(configured
       ? [`Configured ${configured}. If asked, quote these settings without guessing.`]
@@ -86,7 +86,7 @@ function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefi
     return ''
   }
   return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`)
-with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
+with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Quibo runtime access.
 
 `
 }
@@ -112,7 +112,7 @@ function checkLines({
   }
   const comment = unreadMail
     ? 'Messages for this task are waiting; read them'
-    : 'When Orca says you have messages, read them'
+    : 'When Quibo says you have messages, read them'
   return `  # ${comment}:
   ${cli} orchestration check --terminal ${workerHandle}
 
@@ -132,7 +132,7 @@ export function buildDispatchPreamble(params: PreambleParams): string {
   })
 
   // Use one-line recipes across POSIX/PowerShell/cmd; fence comments and use plain reasons to avoid misleading Chat rendering (STA-8200).
-  const header = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
+  const header = `You are working inside Quibo, a multi-agent IDE. You are a dispatched worker.
 ${dispatchIdentityLines(params)}
 
 The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands
@@ -147,7 +147,7 @@ Terminals you open with \`${cli} terminal create\` or \`split\` close with this 
 
 ${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
 ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # ${AGENT_MAIL_QUOTING_RULE}
-  # Ask the coordinator, then end your turn; Orca wakes you with the answer.
+  # Ask the coordinator, then end your turn; Quibo wakes you with the answer.
   # Never use a local question prompt such as AskUserQuestion; the
   # coordinator cannot see or answer it.
   ${cli} orchestration ask --from ${params.workerHandle} --question '<your question>'
@@ -224,7 +224,7 @@ do NOT run a sleep/poll loop, and do NOT keep calling
 \`${cli} orchestration check\`.
 
 Exit the shell after completion. Bare-shell workers have no idle agent prompt
-for Orca to reuse.`
+for Quibo to reuse.`
   }
 
   return `=== AFTER YOU SEND worker_done ===

@@ -251,7 +251,10 @@ function BotGitHubSetupFlow({
               </p>
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Lock className="size-3.5 shrink-0" />
-                {t('bots.github.connect.readsOnly', 'Orca only reads your GitHub username and id.')}
+                {t(
+                  'bots.github.connect.readsOnly',
+                  'Quibo only reads your GitHub username and id.'
+                )}
               </p>
             </div>
             {step.error ? (

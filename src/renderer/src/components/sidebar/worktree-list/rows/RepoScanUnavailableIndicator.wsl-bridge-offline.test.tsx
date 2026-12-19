@@ -122,7 +122,7 @@ describe('a leftover bridge project', () => {
   it('offers Remove, which opens the usual remove confirmation', async () => {
     const { openModal } = renderRepo({ offline: true, wsl1: false })
     await openMenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Orca…' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Quibo…' }))
     expect(openModal).toHaveBeenCalledWith(
       'confirm-remove-folder',
       expect.objectContaining({ repoId: 'repo-1' })
@@ -138,7 +138,7 @@ describe('a leftover bridge project', () => {
     expect(screen.getByText(/Convert it with wsl --set-version Ubuntu 2/)).toBeTruthy()
     expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()
     expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
-    expect(screen.getByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Remove from Quibo…' })).toBeTruthy()
   })
 
   it('on WSL 1, confirms the copy only after the write resolves', async () => {
@@ -176,7 +176,7 @@ describe('a leftover bridge project', () => {
   it('with moves paused, says so and offers only Remove', async () => {
     renderRepo({ offline: true, acceptsNewWork: false, wsl1: false })
     await openMenu()
-    expect(await screen.findByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
+    expect(await screen.findByRole('menuitem', { name: 'Remove from Quibo…' })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
     expect(screen.getByText(/moves to WSL hosts are paused for now/)).toBeTruthy()
     expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()

@@ -46,7 +46,7 @@ export function usageCredentialAccessNotice(
   if (access === 'outdated') {
     return t(
       'auto.components.settings.usageCredentialHost.outdated',
-      'Update Orca on {{host}} to save this key there.',
+      'Update Quibo on {{host}} to save this key there.',
       { host: host.label }
     )
   }
@@ -70,7 +70,7 @@ function unnamedHostAccessNotice(access: UsageCredentialAccess, t: Translate): s
   if (access === 'outdated') {
     return t(
       'auto.components.settings.usageCredentialHost.outdatedNoName',
-      'Update Orca on the remote server to save this key there.'
+      'Update Quibo on the remote server to save this key there.'
     )
   }
   if (access === 'unreachable') {
@@ -96,22 +96,22 @@ export function usageCredentialUnreadableNotice(
     return unreadable === 'sealed-elsewhere'
       ? t(
           'auto.components.settings.usageCredentialHost.sealedElsewhereForgettableNoName',
-          'Saved by another Orca app on the remote server, which this one cannot read. Change it in that app, or forget it here.'
+          'Saved by another Quibo app on the remote server, which this one cannot read. Change it in that app, or forget it here.'
         )
       : t(
           'auto.components.settings.usageCredentialHost.unreadableKeyNoName',
-          'Orca on the remote server cannot read the saved key. Replace it or forget it.'
+          'Quibo on the remote server cannot read the saved key. Replace it or forget it.'
         )
   }
   return unreadable === 'sealed-elsewhere'
     ? t(
         'auto.components.settings.usageCredentialHost.sealedElsewhereForgettable',
-        'Saved by another Orca app on {{host}}, which this one cannot read. Change it in that app, or forget it here.',
+        'Saved by another Quibo app on {{host}}, which this one cannot read. Change it in that app, or forget it here.',
         { host: host.label }
       )
     : t(
         'auto.components.settings.usageCredentialHost.unreadableKey',
-        'Orca on {{host}} cannot read the saved key. Replace it or forget it.',
+        'Quibo on {{host}} cannot read the saved key. Replace it or forget it.',
         { host: host.label }
       )
 }

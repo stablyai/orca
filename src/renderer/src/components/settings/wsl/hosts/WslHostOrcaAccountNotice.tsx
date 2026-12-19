@@ -116,7 +116,7 @@ export function WslHostOrcaAccountNoticeView(
     (p.updateRequired
       ? t(
           'components.settings.wslHosts.account.updateFirst',
-          'Update Orca to sign in for direct phone access.'
+          'Update Quibo to sign in for direct phone access.'
         )
       : t(
           'components.settings.wslHosts.account.signedOutDetail',
@@ -132,7 +132,7 @@ export function WslHostOrcaAccountNoticeView(
       : p.updateRequired
         ? t(
             'components.settings.wslHosts.account.mobileSingleUpdateFirst',
-            'needs an Orca update for direct phone access.'
+            'needs a Quibo update for direct phone access.'
           )
         : expired
           ? t(
@@ -146,7 +146,7 @@ export function WslHostOrcaAccountNoticeView(
   const mobileGroupStatus =
     cantSaveCopy ??
     (p.updateRequired
-      ? t('components.settings.wslHosts.account.mobileUpdateFirstShort', 'Update Orca first')
+      ? t('components.settings.wslHosts.account.mobileUpdateFirstShort', 'Update Quibo first')
       : expired
         ? t('components.settings.wslHosts.account.mobileExpiredShort', 'Sign-in expired')
         : t('components.settings.wslHosts.account.mobileSignedOutShort', 'Signed out'))
@@ -174,7 +174,7 @@ export function WslHostOrcaAccountNoticeView(
                   ? t('components.settings.wslHosts.account.expiredHeading', 'Sign-in expired')
                   : t(
                       'components.settings.wslHosts.account.signedOutHeading',
-                      'Signed out of Orca'
+                      'Signed out of Quibo'
                     )}
               </p>
               <p className="text-muted-foreground">{rowDetail}</p>

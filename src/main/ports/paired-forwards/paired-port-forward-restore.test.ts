@@ -146,7 +146,7 @@ describe('paired port forward restore', () => {
     )
     await expect(
       ensurePairedPortForward({ environmentId: 'env-1', remotePort: port, verify: true })
-    ).rejects.toThrow(/Could not connect to the remote Orca runtime|ECONNREFUSED|unavailable/i)
+    ).rejects.toThrow(/Could not connect to the remote Quibo runtime|ECONNREFUSED|unavailable/i)
     expect(listPairedPortForwards('env-1')).toEqual([])
     expect(saved.get('env-1')).toEqual({
       hostKeyFingerprint: runtimeHostKeyFingerprint(hostKey),

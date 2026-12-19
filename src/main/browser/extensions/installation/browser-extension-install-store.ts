@@ -12,7 +12,7 @@ const INSTALLED_FILE_NAME = 'installed.json'
 const REMOVALS_FILE_NAME = 'uninstalled.json'
 const DEGRADED_READ_RETRY_MS = 1_000
 const UNREADABLE_LIST_ERROR =
-  'The installed browser extension list could not be read; refusing to overwrite it. Restart Orca and try again.'
+  'The installed browser extension list could not be read; refusing to overwrite it. Restart Quibo and try again.'
 
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'

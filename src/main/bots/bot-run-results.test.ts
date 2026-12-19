@@ -185,7 +185,7 @@ describe('deliverBotRunResult status table', () => {
       status: 'dispatch_failed',
       alert: true,
       homeNote: 'couldNotFinish',
-      errorMatch: /Orca Cloud isn't connected/
+      errorMatch: /Quibo Cloud isn't connected/
     },
     {
       name: 'signedOut on channel',
@@ -295,7 +295,7 @@ describe('deliverBotRunResult status table', () => {
       homeNote: null
     },
     {
-      name: 'owner delivery succeeds even when Orca Cloud is signed out',
+      name: 'owner delivery succeeds even when Quibo Cloud is signed out',
       result: makeResult({
         automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'owner' } },
         target: { runsIn: 'new', resultsTo: 'owner', letBotReact: false }

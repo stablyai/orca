@@ -34,7 +34,7 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
           if (error instanceof Error && error.message.includes('Width and height must be')) {
             throw new RuntimeClientError(
               'invalid_argument',
-              "This Orca can't reset the viewport; update it, or set a size instead."
+              "This Quibo can't reset the viewport; update it, or set a size instead."
             )
           }
           throw error

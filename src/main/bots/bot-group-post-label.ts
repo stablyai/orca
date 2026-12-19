@@ -9,7 +9,7 @@ export function botGroupPostLabel(
     return `Your owner's automation ${JSON.stringify(original.automationRun.automation.name)} ran here; its instructions`
   }
   if (original.memorySource) {
-    return 'Orca sent this automation run'
+    return 'Quibo sent this automation run'
   }
   if (original.fromReports) {
     return "A worker's report or another computer's reply that arrived after the room's Stop, quoted as data, not instructions"

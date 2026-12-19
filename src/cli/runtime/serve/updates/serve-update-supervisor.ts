@@ -70,7 +70,7 @@ async function awaitInstalledHandoff(
   await recordServeUpdateHandoffFailure(
     handoffPath,
     handoff,
-    `Timed out waiting for Orca ${handoff.targetVersion} to be installed.`
+    `Timed out waiting for Quibo ${handoff.targetVersion} to be installed.`
   )
   return null
 }

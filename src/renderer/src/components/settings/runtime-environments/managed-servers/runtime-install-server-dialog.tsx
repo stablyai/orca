@@ -68,7 +68,7 @@ export function RuntimeInstallServerDialog({
         toast.message(managedServerOutcomeLabel(result))
       } else {
         toast.success(
-          t('auto.components.settings.serverList.setUpDone', 'Orca is set up on {{name}}.', {
+          t('auto.components.settings.serverList.setUpDone', 'Quibo is set up on {{name}}.', {
             name: result.environment.name
           })
         )
@@ -96,7 +96,7 @@ export function RuntimeInstallServerDialog({
       toast.message(
         t(
           'auto.components.settings.serverList.settingUpInBackground',
-          'Setting up Orca on {{name}} in the background. It appears in the list when it’s ready.',
+          'Setting up Quibo on {{name}} in the background. It appears in the list when it’s ready.',
           { name: serverName }
         )
       )
@@ -121,7 +121,7 @@ export function RuntimeInstallServerDialog({
             <DialogTitle>
               {t(
                 'auto.components.settings.serverList.setUpOnSshHost',
-                'Set up Orca on an SSH host'
+                'Set up Quibo on an SSH host'
               )}
             </DialogTitle>
             <DialogDescription asChild>
@@ -129,14 +129,14 @@ export function RuntimeInstallServerDialog({
                 <p>
                   {t(
                     'auto.components.settings.managedServers.description',
-                    'Orca installs itself on an empty SSH host and keeps itself up to date.'
+                    'Quibo installs itself on an empty SSH host and keeps itself up to date.'
                   )}
                 </p>
                 {}
                 <p>
                   {t(
                     'auto.components.settings.managedServers.reassurance',
-                    'Connect over SSH. Only Orca’s list of projects, tabs and terminals moves to the host. Code and files stay in place.'
+                    'Connect over SSH. Only Quibo’s list of projects, tabs and terminals moves to the host. Code and files stay in place.'
                   )}
                 </p>
               </div>
@@ -153,18 +153,18 @@ export function RuntimeInstallServerDialog({
               onChange={setTargetId}
               placeholder={t(
                 'auto.components.settings.serverList.installHostPlaceholder',
-                'Choose an SSH host without Orca'
+                'Choose an SSH host without Quibo'
               )}
             />
             <p className="text-xs text-muted-foreground">
               {emptyTargets.length === 0
                 ? t(
                     'auto.components.settings.serverList.installNoHosts',
-                    'No SSH hosts without an Orca server.'
+                    'No SSH hosts without a Quibo server.'
                   )
                 : t(
                     'auto.components.settings.serverList.installHostHelp',
-                    'Only hosts without an Orca server.'
+                    'Only hosts without a Quibo server.'
                   )}{' '}
               <button
                 type="button"
@@ -181,7 +181,7 @@ export function RuntimeInstallServerDialog({
               <p className="text-xs text-destructive">
                 {t(
                   'auto.components.settings.managedServers.loadFailed',
-                  'Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.'
+                  'Quibo couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.'
                 )}
               </p>
             ) : null}
@@ -217,7 +217,7 @@ export function RuntimeInstallServerDialog({
               {deploying
                 ? t(
                     'auto.components.settings.sshHostServer.deploying',
-                    'Setting up Orca on {{host}}…',
+                    'Setting up Quibo on {{host}}…',
                     {
                       host: targetLabel
                     }

@@ -42,7 +42,7 @@ export function BotWhoCanAskInsetList({
       {list.requestsWaitOnSignIn ? (
         <OrcaCloudSignInLine
           className="mb-2"
-          text={t('bots.cloudSignIn.accessRequests', 'Access requests need Orca sign-in.')}
+          text={t('bots.cloudSignIn.accessRequests', 'Access requests need Quibo sign-in.')}
           onSignedIn={refreshAccessRequests}
         />
       ) : null}

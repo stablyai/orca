@@ -136,7 +136,7 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--terminal-state <state> Terminal accounting filter: active, reclaimable, retained, release_pending, release_unknown, or released'
   }
   if (command.startsWith('orchestration ') && flag === 'full') {
-    return '--full                 Print the full record Orca returned instead of the concise view'
+    return '--full                 Print the full record Quibo returned instead of the concise view'
   }
   if (command.startsWith('orchestration ') && flag === 'from') {
     return '--from <handle>        Caller handle (optional; defaults to the current chat session or ORCA_TERMINAL_HANDLE)'

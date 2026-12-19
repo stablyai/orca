@@ -203,7 +203,7 @@ function warnUnpaintableTokens(themeId: string, tokens: Readonly<Record<string, 
   const shown = names.slice(0, MAX_WARNED_TOKENS).join(', ')
   const more = names.length > MAX_WARNED_TOKENS ? ` +${names.length - MAX_WARNED_TOKENS}` : ''
   console.warn(
-    `[plugin-theme] ${names.length} token(s) keep Orca's colors because their values change with the color scheme or are not plain colors: ${shown}${more}`
+    `[plugin-theme] ${names.length} token(s) keep Quibo's colors because their values change with the color scheme or are not plain colors: ${shown}${more}`
   )
 }
 

@@ -166,6 +166,6 @@ function replyTooLarge<TResult>(response: RuntimeRpcFailure): RuntimeRpcResponse
 function invalidStagedReply(): RemoteRuntimeClientError {
   return new RemoteRuntimeClientError(
     'invalid_runtime_response',
-    'Remote Orca runtime returned an invalid staged reply.'
+    'Remote Quibo runtime returned an invalid staged reply.'
   )
 }

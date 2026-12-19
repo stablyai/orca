@@ -12,13 +12,13 @@ import { TERMINAL_SET_PANE_TITLE_COMMAND_SPEC } from './terminal-set-pane-title'
 export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['open'],
-    summary: 'Launch Orca, or open a project, workspace, or bot in a new window',
+    summary: 'Launch Quibo, or open a project, workspace, or bot in a new window',
     usage: 'orca open [--new-window [<project|workspace> | --bot <bot>]] [--host <host>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'new-window', 'target', 'project', 'worktree', 'bot', 'host'],
     positionalArgs: ['target'],
     notes: [
-      'Without --new-window, starts Orca without taking the foreground and does nothing when an Orca window is already open. Agents should run it only when the user asks or `orca status --json` reports Orca is not running or still cannot connect after about 30 seconds of retries, never to retry a failed command.',
-      'With --new-window <project|workspace> or --new-window --bot <bot>, opens that project, workspace, or bot in its own desktop window (starting Orca first if needed). Pass --project, --worktree, or --bot to disambiguate, and --host when the same target exists on multiple hosts.'
+      'Without --new-window, starts Quibo without taking the foreground and does nothing when a Quibo window is already open. Agents should run it only when the user asks or `orca status --json` reports Quibo is not running or still cannot connect after about 30 seconds of retries, never to retry a failed command.',
+      'With --new-window <project|workspace> or --new-window --bot <bot>, opens that project, workspace, or bot in its own desktop window (starting Quibo first if needed). Pass --project, --worktree, or --bot to disambiguate, and --host when the same target exists on multiple hosts.'
     ],
     examples: [
       'orca open',
@@ -35,26 +35,26 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca status [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
-      "caller.orcaSessionId is this agent's Orca session ID, as Orca resolved it, when the agent runs as an Orca session; otherwise caller is omitted."
+      "caller.orcaSessionId is this agent's Quibo session ID, as Quibo resolved it, when the agent runs as a Quibo session; otherwise caller is omitted."
     ],
     examples: ['orca status', 'orca status --json']
   },
   {
     path: ['claude-teams'],
     argumentMode: 'passthrough',
-    summary: 'Start Claude Code Agent Teams in the current Orca terminal',
+    summary: 'Start Claude Code Agent Teams in the current Quibo terminal',
     usage: 'orca claude-teams [claude args...]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       'Passes all following arguments through to Claude Code after enabling Agent Teams native panes.',
-      'Must be run from inside an Orca terminal. Starts Claude Code Agent Teams in the current pane and opens teammates as native Orca splits.'
+      'Must be run from inside a Quibo terminal. Starts Claude Code Agent Teams in the current pane and opens teammates as native Quibo splits.'
     ],
     examples: ['orca claude-teams', 'orca claude-teams --resume <session-id>']
   },
   ...REPO_COMMAND_SPECS,
   {
     path: ['worktree', 'list'],
-    summary: 'List Orca-managed worktrees',
+    summary: 'List Quibo-managed worktrees',
     usage: 'orca worktree list [--repo <selector>] [--limit <n>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'repo', 'limit'],
     notes: [...WORKTREE_LISTING_SCOPE_NOTES]
@@ -71,18 +71,18 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca worktree activate --worktree <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
-      'With --environment naming a recipe VM that is asleep, Orca on this computer wakes the VM first and waits for it.',
-      'Folder workspaces cannot be activated from the CLI yet; open them from the Orca sidebar.'
+      'With --environment naming a recipe VM that is asleep, Quibo on this computer wakes the VM first and waits for it.',
+      'Folder workspaces cannot be activated from the CLI yet; open them from the Quibo sidebar.'
     ],
     examples: ['orca worktree activate --worktree branch:fix-login --environment sandbox']
   },
   {
     path: ['worktree', 'current'],
-    summary: 'Show the Orca-managed worktree for the current directory',
+    summary: 'Show the Quibo-managed worktree for the current directory',
     usage: 'orca worktree current [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
-      'Resolves the current shell directory to a path: selector so agents can target the enclosing Orca worktree without spelling out $PWD.'
+      'Resolves the current shell directory to a path: selector so agents can target the enclosing Quibo worktree without spelling out $PWD.'
     ],
     examples: ['orca worktree current', 'orca worktree current --json']
   },
@@ -95,7 +95,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       ['worktree', 'delete']
     ],
     destructive: true,
-    summary: 'Remove a Git worktree or a folder workspace entry from Orca',
+    summary: 'Remove a Git worktree or a folder workspace entry from Quibo',
     usage:
       'orca worktree rm --worktree <selector> [--force] [--delete-branch] [--run-hooks] [--allow-failed-archive-hook] [--json]',
     allowedFlags: [
@@ -107,14 +107,14 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'allow-failed-archive-hook'
     ],
     notes: [
-      'Needs an explicit workspace: --worktree current and active are refused, and the error names the selector they resolve to right now, as `git worktree remove` needs a path. For a non-root folder workspace, removes its Orca entry and stops its sessions without deleting the folder or touching Git. The folder project root cannot be removed with this command. For a group folder workspace (folder:<id>, or a path:/name: selector that matches one), Orca forgets it and the folder stays on disk; --delete-branch is refused; --run-hooks runs its group Archive script on supported hosts.',
+      'Needs an explicit workspace: --worktree current and active are refused, and the error names the selector they resolve to right now, as `git worktree remove` needs a path. For a non-root folder workspace, removes its Quibo entry and stops its sessions without deleting the folder or touching Git. The folder project root cannot be removed with this command. For a group folder workspace (folder:<id>, or a path:/name: selector that matches one), Quibo forgets it and the folder stays on disk; --delete-branch is refused; --run-hooks runs its group Archive script on supported hosts.',
       'Use --worktree "id:<full-instance-id>" with the full id from orca worktree list --json to select one folder workspace; several entries can share the same path.',
-      "For a Git worktree, once any archive hook and the Git checks pass, removal stops its terminals and agent sessions even without --force; without --force it then refuses if Orca cannot prove they exited, possibly after some have already stopped. A folder workspace's sessions are stopped best-effort with no exit check.",
-      'Works from a terminal or agent session inside the workspace it removes: after every check passes, Orca answers with removing: true and stopsCaller: true, then stops that workspace, the caller included, and removes it. A failure after that answer keeps the workspace and reaches only the Orca log. An Orca too old to answer first refuses instead.',
+      "For a Git worktree, once any archive hook and the Git checks pass, removal stops its terminals and agent sessions even without --force; without --force it then refuses if Quibo cannot prove they exited, possibly after some have already stopped. A folder workspace's sessions are stopped best-effort with no exit check.",
+      'Works from a terminal or agent session inside the workspace it removes: after every check passes, Quibo answers with removing: true and stopsCaller: true, then stops that workspace, the caller included, and removes it. A failure after that answer keeps the workspace and reaches only the Quibo log. A Quibo too old to answer first refuses instead.',
       'Repo-defined orca.yaml archive hooks are skipped unless --run-hooks is passed.',
       'With --run-hooks, a failed archive hook blocks the removal: nothing is stopped, deleted or deregistered, and the command exits non-zero with error code worktree_archive_hook_failed. --force does not waive this.',
       'Pass --allow-failed-archive-hook to delete anyway after the hook has run and failed; the waived failure is reported back on result.archiveHookOverride. It requires --run-hooks and is rejected without it, because with no hook running there is no failure to waive.',
-      'On newer hosts with branch-choice support, Git worktree removal keeps the local branch, including with --force. Pass --delete-branch to attempt safe branch deletion, including branches that predated the worktree. Orca proves a branch is merged into its base ref (recorded base, origin/HEAD, or HEAD) before deleting it; branches that are only pushed to their own upstream or whose changes cannot be proved merged are retained. In --json output, newer hosts report result.branchDeleted and result.branchDeleteOutcome (deleted, skipped, preserved, checked-out, not-found, or detached). Older hosts keep their existing branch policy, print a warning, and omit branchDeleted; a removal result without branchDeleted does not confirm branch deletion.'
+      'On newer hosts with branch-choice support, Git worktree removal keeps the local branch, including with --force. Pass --delete-branch to attempt safe branch deletion, including branches that predated the worktree. Quibo proves a branch is merged into its base ref (recorded base, origin/HEAD, or HEAD) before deleting it; branches that are only pushed to their own upstream or whose changes cannot be proved merged are retained. In --json output, newer hosts report result.branchDeleted and result.branchDeleteOutcome (deleted, skipped, preserved, checked-out, not-found, or detached). Older hosts keep their existing branch policy, print a warning, and omit branchDeleted; a removal result without branchDeleted does not confirm branch deletion.'
     ]
   },
   {
@@ -130,7 +130,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['terminal', 'list'],
-    summary: 'List live Orca-managed terminals',
+    summary: 'List live Quibo-managed terminals',
     usage:
       'orca terminal list [--worktree <selector>] [--limit <n>] [--include-visual-layouts] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'limit', 'include-visual-layouts'],
@@ -190,7 +190,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'This creates a terminal and runs --command in it. To start an agent, use `orca agent launch` (or `orca worktree create --agent` for a new checkout), which follows your Chat | CLI choice.',
       'Run from an orchestration worker, the terminal closes when that worker closes; pass --keep-open to keep it.',
       '--shell picks the shell the terminal IS on a Windows host (cmd.exe, powershell.exe, pwsh.exe, wsl.exe, bash.exe, git-bash); --command is typed into whatever shell the host started, so `--command cmd.exe` leaves a cmd running INSIDE the default shell and exiting it drops back to that shell.',
-      'A host that cannot apply --shell refuses the create rather than quietly spawning its default shell: macOS and Linux execution hosts spawn the login shell, terminals routed over SSH resolve their shell on the SSH host, a --shell that contradicts the project execution runtime (WSL vs Windows host) is refused, and an Orca host older than --shell is refused by the CLI.'
+      'A host that cannot apply --shell refuses the create rather than quietly spawning its default shell: macOS and Linux execution hosts spawn the login shell, terminals routed over SSH resolve their shell on the SSH host, a --shell that contradicts the project execution runtime (WSL vs Windows host) is refused, and a Quibo host older than --shell is refused by the CLI.'
     ],
     examples: [
       'orca terminal create --json',
@@ -204,12 +204,12 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'switch'],
     // Preserve the legacy focus verb.
     aliases: [['terminal', 'focus']],
-    summary: 'Ask Orca to show a terminal tab',
+    summary: 'Ask Quibo to show a terminal tab',
     usage: 'orca terminal switch [--terminal <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
     notes: [
-      'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
-      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming."
+      'It asks a Quibo window to show the terminal; agents should run it only when the user asked to switch.',
+      "With --environment, Quibo asks that server's window first, then this machine's desktop app if the server succeeds without confirming."
     ],
     examples: ['orca terminal switch --terminal term_abc123']
   },

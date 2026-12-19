@@ -8,7 +8,7 @@ import { verifyWslOrcadIdentity, type WslOrcadPairingRecovery } from './wsl-orca
 export class WslOrcadIdentityUnverifiedError extends Error {
   constructor(distro: string, detail: string) {
     super(
-      `Orca couldn't confirm the server in ${distro} is this host's (${detail}). Nothing was ` +
+      `Quibo couldn't confirm the server in ${distro} is this host's (${detail}). Nothing was ` +
         'changed. Try again in a moment.'
     )
     this.name = 'WslOrcadIdentityUnverifiedError'

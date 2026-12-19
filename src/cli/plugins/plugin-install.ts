@@ -79,7 +79,7 @@ export function classifyPluginInstallSource(ctx: HandlerContext, value: string):
     if (ref || catalog) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `--${ref ? 'ref' : 'catalog'} does not apply to the plugin folder ${path}; Orca installs the folder as it is.`
+        `--${ref ? 'ref' : 'catalog'} does not apply to the plugin folder ${path}; Quibo installs the folder as it is.`
       )
     }
     return { kind: 'local-path', path }

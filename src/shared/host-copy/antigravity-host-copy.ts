@@ -6,6 +6,6 @@ export const ANTIGRAVITY_HOST_COPY = {
     'Could not reach Google to identify the Antigravity account; nothing was saved.',
   antigravityKeychainUnanswered: "The keychain didn't answer. Unlock it and try again.",
   antigravityKeychainDenied:
-    "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
+    "Quibo was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
   antigravityMultipleSignInRequests: 'Antigravity started more than one Google sign-in request.'
 } as const

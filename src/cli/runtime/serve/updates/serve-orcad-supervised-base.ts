@@ -59,7 +59,7 @@ export function readBootBase(
     code: 'orcad_boot_base_unreadable',
     slot: null,
     retry: true,
-    diagnostic: `The installed Orca package could not be read, so nothing was started: ${errorMessage(error)}`
+    diagnostic: `The installed Quibo package could not be read, so nothing was started: ${errorMessage(error)}`
   }))
 }
 
@@ -71,7 +71,7 @@ async function readPackageBase(
   const pkg: unknown = JSON.parse(await readFile(join(appRoot, 'out', 'package.json'), 'utf8'))
   const appVersion = pkg && typeof pkg === 'object' && 'version' in pkg ? pkg.version : null
   if (typeof appVersion !== 'string' || !isValidAppVersion(appVersion)) {
-    throw new Error(`the installed Orca package names no valid version (${String(appVersion)}).`)
+    throw new Error(`the installed Quibo package names no valid version (${String(appVersion)}).`)
   }
   const manifest = await readFile(
     join(dirname(appRoot), 'orcad-template', ORCAD_TEMPLATE_MANIFEST_FILENAME),

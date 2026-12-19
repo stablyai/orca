@@ -180,7 +180,7 @@ export async function writeSlottedAntigravityCredential(input: {
   }
   const source = await input.activeSlot()
   if (source === 'unreadable') {
-    throw new Error('Orca cannot tell which Antigravity login agy uses; refresh before retrying.')
+    throw new Error('Quibo cannot tell which Antigravity login agy uses; refresh before retrying.')
   }
   if (source === target) {
     await input.writeSameSlot(target, contents, expected, input.beforeWrite)

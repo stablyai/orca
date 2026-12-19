@@ -27,7 +27,7 @@ export function TaskFolderStatusError({
   )
   const updateMessage = t(
     'sourceControl.multiRepo.updateHost',
-    "Update Orca on {{host}} (and on the computer it's reached through) to see all of this Task Folder's repositories here",
+    "Update Quibo on {{host}} (and on the computer it's reached through) to see all of this Task Folder's repositories here",
     { host: hostLabel ?? t('gitGraph.thisHost', 'this host') }
   )
   // A stopped distro's read error is not the workspace's; show the notice single-repo shows.

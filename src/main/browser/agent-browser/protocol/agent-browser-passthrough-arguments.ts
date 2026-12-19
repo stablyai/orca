@@ -121,7 +121,7 @@ const GLOBAL_OPTIONS = new Set([
 
 const TAB_HINT = 'Use the typed tab commands (tab list, tab create, tab switch, tab close).'
 const VIEWPORT_HINT = 'Use the typed viewport or set device command.'
-const NOT_THE_PAGE = 'It acts outside the selected Orca page.'
+const NOT_THE_PAGE = 'It acts outside the selected Quibo page.'
 const COOKIE_CLEAR_HINT =
   "It clears every site's cookies and signs the user out everywhere. Use `orca cookie delete --name <name> --domain <domain>`."
 
@@ -163,7 +163,7 @@ export function assertAgentBrowserPassthroughStaysOnPage(
   for (const arg of args) {
     const option = arg.split('=')[0]
     if (GLOBAL_OPTIONS.has(option)) {
-      refuse(`agent-browser's global option ${option}`, 'Orca sets global options itself.')
+      refuse(`agent-browser's global option ${option}`, 'Quibo sets global options itself.')
     }
   }
   if (args.length === 0) {

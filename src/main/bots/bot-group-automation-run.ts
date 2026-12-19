@@ -86,7 +86,7 @@ export async function sendBotGroupAutomationRun(
   const fingerprint = turn ? await deliverTurn(groups, message, turn, run) : undefined
   if (!turn || fingerprint === undefined) {
     if (isHostShuttingDown() || groups.db.isClosed) {
-      throw new Error('Orca stopped before this run could launch.')
+      throw new Error('Quibo stopped before this run could launch.')
     }
     throw new Error(turnError(groups, message) ?? botLeftGroupRoom(bot.name))
   }

@@ -160,7 +160,7 @@ describe('Task Folder Source Control on the workspace host', () => {
     expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(1)
   })
 
-  it("asks for an Orca update when the host doesn't know the Task Folder RPCs", async () => {
+  it("asks for a Quibo update when the host doesn't know the Task Folder RPCs", async () => {
     mocks.callRuntimeRpc.mockRejectedValue(
       Object.assign(new Error('Unknown method: git.taskFolderStatus'), { code: 'method_not_found' })
     )
@@ -168,7 +168,7 @@ describe('Task Folder Source Control on the workspace host', () => {
     renderPanel()
 
     await screen.findByText(
-      "Update Orca on Ubuntu-22.04 (and on the computer it's reached through) to see all of this Task Folder's repositories here"
+      "Update Quibo on Ubuntu-22.04 (and on the computer it's reached through) to see all of this Task Folder's repositories here"
     )
     expect(screen.queryByText('Unknown method: git.taskFolderStatus')).toBeNull()
   })

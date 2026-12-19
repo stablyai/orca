@@ -151,7 +151,7 @@ export async function postSlackMirrorMessage(
     text,
     ...(staged.fileIds.length > 0 ? { files: staged.fileIds } : {}),
     author: {
-      orcaName: sliceAtCodeUnitLimit(message.orcaName, 80) || 'Orca',
+      orcaName: sliceAtCodeUnitLimit(message.orcaName, 80) || 'Quibo',
       ...slackMirrorTypist(message.body)
     }
   }

@@ -15,8 +15,8 @@ it('rounds the refused size up and the limit down at the boundary', () => {
     assertRemoteWriteFitsOneRequest(
       textOfJsonBytes(REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES + 1)
     )
-  ).toThrow('File is too large to save to a remote Orca server (721 KB; the limit is 720 KB).')
+  ).toThrow('File is too large to save to a remote Quibo server (721 KB; the limit is 720 KB).')
   expect(() => assertRemoteWriteFitsOneRequest(textOfJsonBytes(1.5 * 1024 * 1024 + 1))).toThrow(
-    'File is too large to save to a remote Orca server (1.6 MB; the limit is 720 KB).'
+    'File is too large to save to a remote Quibo server (1.6 MB; the limit is 720 KB).'
   )
 })

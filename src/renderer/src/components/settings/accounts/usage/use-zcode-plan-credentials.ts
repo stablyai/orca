@@ -92,7 +92,7 @@ export function useZcodePlanCredentials(
         showUpdateFailed(
           t(
             'auto.components.settings.ZcodePlanAccountsSection.hostOnly',
-            'Change the plan site and API key in the desktop app on the computer running Orca.'
+            'Change the plan site and API key in the desktop app on the computer running Quibo.'
           )
         )
         return

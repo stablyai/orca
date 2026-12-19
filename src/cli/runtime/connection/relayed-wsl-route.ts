@@ -18,10 +18,10 @@ export function assertMachineRelays(
   if (!status.result.capabilities?.includes(RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'remote_runtime_unavailable',
-      `${machineName} needs an Orca update to open its WSL hosts from here. Nothing was sent.`,
+      `${machineName} needs a Quibo update to open its WSL hosts from here. Nothing was sent.`,
       {
         reason: MACHINE_DOES_NOT_RELAY,
-        nextSteps: [`Update Orca on ${machineName}, then try again.`]
+        nextSteps: [`Update Quibo on ${machineName}, then try again.`]
       }
     )
   }
@@ -57,6 +57,6 @@ export function relayedRefusalForCli<TResult>(
     // The WSL host answered itself; its words are already about itself.
     return response
   }
-  const message = `${machine.name} can’t reach this WSL host right now. If it’s stopped, start it in Orca on ${machine.name}, then try again.`
+  const message = `${machine.name} can’t reach this WSL host right now. If it’s stopped, start it in Quibo on ${machine.name}, then try again.`
   return { ...response, error: { ...response.error, message } }
 }

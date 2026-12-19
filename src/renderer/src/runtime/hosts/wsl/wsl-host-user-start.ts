@@ -18,7 +18,7 @@ export function stoppedWslHostMessage(environmentId: string | null | undefined):
 export function wslHostStartFailedMessage(environmentId: string): string {
   return translate(
     'components.native-chat.hostOutage.startFailed',
-    'Couldn’t start {{distro}}. Check it in Settings → Remote Orca Servers.',
+    'Couldn’t start {{distro}}. Check it in Settings → Remote Quibo Servers.',
     { distro: useAppStore.getState().wslHostStatuses[environmentId]?.distro ?? environmentId }
   )
 }

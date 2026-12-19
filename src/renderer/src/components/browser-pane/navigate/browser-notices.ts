@@ -53,7 +53,7 @@ function humanizePermission(permission: string, t: Translate = translate): strin
     case 'keyboardLock':
       return t('browser.notices.permission.keyboardLock', 'permission to capture keyboard input')
     case 'openExternal':
-      return t('browser.notices.permission.openExternal', 'permission to open a link outside Orca')
+      return t('browser.notices.permission.openExternal', 'permission to open a link outside Quibo')
     case 'fileSystem':
       return t('browser.notices.permission.fileSystem', 'access to your files or folders')
     case 'hid':
@@ -86,13 +86,13 @@ export function formatPermissionNotice(
   if (event.origin === 'unknown') {
     return t(
       'browser.notices.permission.deniedFromThisPage',
-      'This page asked for {{permission}}, and Orca denied it.',
+      'This page asked for {{permission}}, and Quibo denied it.',
       { permission }
     )
   }
   return t(
     'browser.notices.permission.deniedFromOrigin',
-    '{{origin}} asked for {{permission}}, and Orca denied it.',
+    '{{origin}} asked for {{permission}}, and Quibo denied it.',
     { origin: event.origin, permission }
   )
 }
@@ -120,12 +120,12 @@ export function formatPopupNotice(
   if (event.origin === 'unknown') {
     return t(
       'browser.notices.popup.blockedFromSite',
-      'A site tried to open a popup Orca does not support here.'
+      'A site tried to open a popup Quibo does not support here.'
     )
   }
   return t(
     'browser.notices.popup.blockedFromOrigin',
-    '{{origin}} tried to open a popup Orca does not support here.',
+    '{{origin}} tried to open a popup Quibo does not support here.',
     { origin: event.origin }
   )
 }
@@ -200,13 +200,13 @@ export function formatLoadFailureDescription(
     if (reason === 'authority-invalid') {
       return t(
         'browser.loadFailure.certificateAuthorityInvalid',
-        "Orca doesn't trust the authority that issued the certificate for {{value0}}.",
+        "Quibo doesn't trust the authority that issued the certificate for {{value0}}.",
         { value0: host }
       )
     }
     return t(
       'browser.loadFailure.certificateVerificationFailed',
-      "Orca couldn't verify the certificate for {{value0}}.",
+      "Quibo couldn't verify the certificate for {{value0}}.",
       { value0: host }
     )
   }

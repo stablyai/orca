@@ -94,7 +94,7 @@ describe('archive hook warning state machine', () => {
       "Archive script didn't run: it failed to start or finish before deletion.",
       'Archive script failed (exit 7) before deletion.',
       "Archive script didn't run: the worktree checkout was already missing.",
-      "Archive script didn't run: Orca couldn't verify orca.yaml trust before deletion.",
+      "Archive script didn't run: Quibo couldn't verify orca.yaml trust before deletion.",
       "Archive script didn't run: hook approval wasn't finished before deletion.",
       "Archive script didn't run: it wasn't attempted during deletion.",
       "Archive script didn't run: the workspace host needs an update to run archive scripts."

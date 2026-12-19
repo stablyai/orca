@@ -21,7 +21,7 @@ export function planPastStoppedIncumbent(input: {
       action: 'defer',
       code: 'orcad_update_terminal_census_unavailable',
       reason:
-        `${because} Orca could not check whether a terminal daemon is still running, so this ` +
+        `${because} Quibo could not check whether a terminal daemon is still running, so this ` +
         'update cannot tell whether work is running on the host. Retry.'
     }
   }

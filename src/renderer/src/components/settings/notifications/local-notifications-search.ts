@@ -32,7 +32,7 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
     ),
     description: translate(
       'auto.components.settings.notifications.search.7247b97a31',
-      'Avoid notifying when Orca is focused on the active worktree.'
+      'Avoid notifying when Quibo is focused on the active worktree.'
     ),
     keywords: [
       ...translateSearchKeyword(

@@ -92,7 +92,7 @@ export function FeedbackUpdatePromptDialog({
           <DialogTitle>
             {t(
               'auto.components.sidebar.SidebarFeedbackDialog.updateFirstTitle',
-              'Update Orca first?'
+              'Update Quibo first?'
             )}
           </DialogTitle>
           <DialogDescription>

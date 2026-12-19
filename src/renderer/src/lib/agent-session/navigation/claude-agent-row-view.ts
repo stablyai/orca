@@ -158,7 +158,7 @@ export async function viewClaudeAgentFromRow(agent: DashboardAgentRow): Promise<
         result.reason === 'policy-blocked'
           ? translate(
               'auto.lib.claudeAgentRowView.subagentNavigationPolicyBlocked',
-              'Your organization’s Claude policy blocks plugins, so Orca can’t open subagents from the sidebar.'
+              'Your organization’s Claude policy blocks plugins, so Quibo can’t open subagents from the sidebar.'
             )
           : parentDestination
             ? translate(
@@ -167,7 +167,7 @@ export async function viewClaudeAgentFromRow(agent: DashboardAgentRow): Promise<
               )
             : translate(
                 'auto.lib.claudeAgentRowView.subagentNavigationSetup',
-                'Enable Claude CLI subagent shortcuts in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.'
+                'Enable Claude CLI subagent shortcuts in Settings → Agents, then launch Claude 2.1.300+ in Quibo. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.'
               )
       )
     } else {

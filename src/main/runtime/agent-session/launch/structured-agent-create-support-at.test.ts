@@ -46,8 +46,8 @@ const supportFor = (agent: 'hermes' | 'claude', requireChatToolIdentity: boolean
   return { support, accountHome }
 }
 
-describe('a chat that must run Orca commands as itself', () => {
-  it("starts a Hermes chat with Orca's hooks on in its profile and per-session env", async () => {
+describe('a chat that must run Quibo commands as itself', () => {
+  it("starts a Hermes chat with Quibo's hooks on in its profile and per-session env", async () => {
     await expect(supportFor('hermes', true).support).resolves.toEqual({ supported: true })
   })
 
@@ -60,22 +60,22 @@ describe('a chat that must run Orca commands as itself', () => {
     })
   })
 
-  it("refuses a Hermes chat whose profile doesn't load Orca's plugin", async () => {
+  it("refuses a Hermes chat whose profile doesn't load Quibo's plugin", async () => {
     await writeFile(join(home, 'config.yaml'), 'plugins:\n  enabled: []\n')
     await expect(supportFor('hermes', true).support).resolves.toEqual({
       supported: false,
       chatToolIdentityGap:
-        "Orca's agent status hooks for Hermes are off in the Hermes profile its chats run in"
+        "Quibo's agent status hooks for Hermes are off in the Hermes profile its chats run in"
     })
   })
 
-  it('refuses a Hermes chat whose gateway runs an older Orca plugin it did not reload', async () => {
+  it('refuses a Hermes chat whose gateway runs an older Quibo plugin it did not reload', async () => {
     // This test process stands in for a live gateway with no current plugin mark. Without a
     // plugin.yaml Orca doesn't own the plugin, so it never reloads it.
     await writeFile(join(home, 'gateway.pid'), JSON.stringify({ pid: process.pid }))
     await expect(supportFor('hermes', true).support).resolves.toEqual({
       supported: false,
-      chatToolIdentityGap: "Hermes' gateway runs an older Orca plugin and did not reload it"
+      chatToolIdentityGap: "Hermes' gateway runs an older Quibo plugin and did not reload it"
     })
   })
 

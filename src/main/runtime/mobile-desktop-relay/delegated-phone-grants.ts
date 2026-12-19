@@ -82,7 +82,7 @@ export async function syncDelegatedPhoneGrants(
   if (!result.success) {
     throw new RemoteRuntimeClientError(
       'invalid_runtime_response',
-      'Remote Orca runtime returned an invalid delegated device sync.'
+      'Remote Quibo runtime returned an invalid delegated device sync.'
     )
   }
   return {
@@ -109,8 +109,8 @@ export function relayedGrantOf(
   if (grants.kind === 'update-needed' || (runtimeClient && !grants.runtimeDevices)) {
     throw unavailable(
       runtimeClient
-        ? 'The WSL host needs an Orca update to open its workspaces from another computer.'
-        : 'The server needs an Orca update to open its workspaces from a phone.'
+        ? 'The WSL host needs a Quibo update to open its workspaces from another computer.'
+        : 'The server needs a Quibo update to open its workspaces from a phone.'
     )
   }
   const key = relayedPhoneKey(phone)

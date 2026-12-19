@@ -196,7 +196,7 @@ export function SshTargetDestructiveActions({
         }
         description={t(
           'auto.components.settings.SshTargetDestructiveActions.bulkDescription',
-          'Hide these hosts from pickers across Orca. Sync won’t restore them. Your ~/.ssh/config stays unchanged.'
+          'Hide these hosts from pickers across Quibo. Sync won’t restore them. Your ~/.ssh/config stays unchanged.'
         )}
         targetLabels={pendingBulk?.targets.map((target) => target.label)}
         notice={

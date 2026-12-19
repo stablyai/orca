@@ -39,7 +39,7 @@ export function moveActiveTabToNewWindow(): void {
           result.code === 'host_outdated'
             ? translate(
                 'tabWindow.hostOutdated',
-                'Update Orca on this workspace’s server to move its tabs between windows.'
+                'Update Quibo on this workspace’s server to move its tabs between windows.'
               )
             : translate('tabWindow.failed', 'Could not move to that window.')
         )

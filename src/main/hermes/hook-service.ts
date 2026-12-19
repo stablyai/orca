@@ -128,7 +128,7 @@ function reloadStaleGateway(home: string): void {
   void ensureHermesGatewayPluginCurrent(home).then(
     (state) => {
       if (state === 'stale') {
-        console.warn(`[hermes] the gateway for ${home} still runs an older Orca plugin`)
+        console.warn(`[hermes] the gateway for ${home} still runs an older Quibo plugin`)
       }
     },
     (error: unknown) => console.warn(`[hermes] could not check the gateway for ${home}:`, error)

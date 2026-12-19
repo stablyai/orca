@@ -29,7 +29,7 @@ function ciEvents(ciFinished: boolean): readonly string[] {
 
 /** Named here too, since a caller's prompt may not say which pull request it is. */
 const deadlineLine = (pr: string) =>
-  `If Orca says the deadline came first, no event came in time: read ${pr} fresh with gh (state, mergeable, checks) before acting.`
+  `If Quibo says the deadline came first, no event came in time: read ${pr} fresh with gh (state, mergeable, checks) before acting.`
 
 export function parseWatchedPr(raw: string): string {
   const pr = parseGitHubPrRefOrLink(raw)

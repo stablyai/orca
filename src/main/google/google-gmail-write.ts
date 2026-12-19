@@ -113,7 +113,7 @@ export async function saveGmailDraft(
   const bytes = attachments.reduce((sum, file) => sum + file.data.length, 0)
   if (bytes > TOOL_DOWNLOAD_MAX_BYTES) {
     throw new GoogleToolError(
-      `Attachments come to ${formatMegabytes(bytes)}; a draft from Orca takes up to ${formatMegabytes(TOOL_DOWNLOAD_MAX_BYTES)}. Share a Drive link instead.`
+      `Attachments come to ${formatMegabytes(bytes)}; a draft from Quibo takes up to ${formatMegabytes(TOOL_DOWNLOAD_MAX_BYTES)}. Share a Drive link instead.`
     )
   }
   const mime = { ...composed.mime, attachments }
@@ -246,7 +246,7 @@ export async function modifyGmail(
   const targets = args.refs.map(parseGmailRef)
   const names = [...args.add, ...args.remove]
   if (names.some((name) => ['trash', 'spam'].includes(labelKey(name)))) {
-    throw new GoogleToolError("Orca doesn't move mail to Trash or Spam; archive it instead.")
+    throw new GoogleToolError("Quibo doesn't move mail to Trash or Spam; archive it instead.")
   }
   const adding = new Set(args.add.map(labelKey))
   const both = args.remove.find((name) => adding.has(labelKey(name)))

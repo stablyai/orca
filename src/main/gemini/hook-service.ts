@@ -257,7 +257,7 @@ export class GeminiHookService {
         if (attempt === 2) {
           return remoteError(
             remoteConfigPath,
-            `${remoteConfigPath} kept changing while Orca updated it`
+            `${remoteConfigPath} kept changing while Quibo updated it`
           )
         }
       }

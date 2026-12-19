@@ -65,7 +65,7 @@ export function DiscordAccountSettings(p: {
       title: t('bots.discord.account.disconnectTitle', 'Disconnect {{server}}?', { server }),
       description: t(
         'bots.discord.account.disconnectNote',
-        'Disconnects {{server}} from your Orca account. Make sure no other computer on your account still uses it. Orca stays in Discord if another Orca account still uses it.',
+        'Disconnects {{server}} from your Quibo account. Make sure no other computer on your account still uses it. Quibo stays in Discord if another Quibo account still uses it.',
         { server }
       ),
       confirmLabel: t('bots.discord.account.disconnect', 'Disconnect'),
@@ -101,12 +101,12 @@ export function DiscordAccountSettings(p: {
           hostName
             ? t(
                 'bots.discord.account.descriptionOnHost',
-                'Your personal default when you mention @Orca without naming one on {{host}}.',
+                'Your personal default when you mention @Quibo without naming one on {{host}}.',
                 { host: hostName }
               )
             : t(
                 'bots.discord.account.description',
-                'Your personal default when you mention @Orca without naming one, per server and for direct messages.'
+                'Your personal default when you mention @Quibo without naming one, per server and for direct messages.'
               )
         }
       />
@@ -184,7 +184,7 @@ export function DiscordAccountSettings(p: {
           {isPairedWebClientWindow()
             ? t(
                 'bots.discord.account.linkFromApp',
-                'Link Discord from Orca on a computer paired to {{host}}.',
+                'Link Discord from Quibo on a computer paired to {{host}}.',
                 { host: hostName ?? '' }
               )
             : t(

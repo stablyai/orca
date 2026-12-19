@@ -12,9 +12,9 @@ import type { RelayedPhoneReplies } from './relayed-phone-replies'
 export const RELAY_ANTIGRAVITY_PREFLIGHT_TIMEOUT_MS = 12_000
 
 export const PREFLIGHT_CANCELED_MSG = 'The relayed request was cancelled.'
-export const PREFLIGHT_TIMEOUT_MSG = 'Timed out confirming the executing Orca server.'
+export const PREFLIGHT_TIMEOUT_MSG = 'Timed out confirming the executing Quibo server.'
 export const PREFLIGHT_CONFIRM_FAILED_MSG =
-  'Unable to confirm the executing Orca server. Try again.'
+  'Unable to confirm the executing Quibo server. Try again.'
 
 export type HostAntigravitySupport = {
   supported: boolean

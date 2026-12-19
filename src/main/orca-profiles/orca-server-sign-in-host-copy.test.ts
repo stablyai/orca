@@ -51,7 +51,7 @@ async function failedFlowFor(result: Record<string, unknown>) {
   return flow
 }
 
-describe('Orca account sign-in refusals on the wire', () => {
+describe('Quibo account sign-in refusals on the wire', () => {
   it('sends an organization-policy refusal with its code and params beside the same English', async () => {
     const error = hostCopyEnglish('orcaAccountOrgPolicyInvalid', { error: POLICY_ERROR })
     const flow = await failedFlowFor({
@@ -84,7 +84,7 @@ describe('Orca account sign-in refusals on the wire', () => {
   it('keeps an uncoded exchange failure as English only', async () => {
     const flow = await failedFlowFor({ status: 'failed', error: 'orca_cloud_request_failed_400' })
     expect(flow.error).toBe(
-      "Orca Cloud didn't accept that code. It may have expired or already been used. Start again."
+      "Quibo Cloud didn't accept that code. It may have expired or already been used. Start again."
     )
     expect(flow.errorCode).toBeUndefined()
   })

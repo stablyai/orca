@@ -25,7 +25,7 @@ const getHostNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEnt
     ),
     description: translate(
       'auto.components.settings.notifications.search.0534c76311',
-      'Master switch for Orca desktop notifications.'
+      'Master switch for Quibo desktop notifications.'
     ),
     keywords: [
       ...translateSearchKeyword(

@@ -65,7 +65,7 @@ const MAX_CATCH_UP_BYTES = 16 * 1024 * 1024
 const MAX_CATCH_UP_FAILURES = 3
 const MAX_TRACKED_FAILED_LINKS = 1_024
 const CATCH_UP_SKIPPED_WARNING_TEXT =
-  'Earlier messages could not be included right now. Restart Orca to retry loading them.'
+  'Earlier messages could not be included right now. Restart Quibo to retry loading them.'
 
 export function createReplacementCatchUpFailureTracker(): BoundedMap<string, number> {
   return new BoundedMap<string, number>({ maxEntries: MAX_TRACKED_FAILED_LINKS })

@@ -51,7 +51,7 @@ export async function wslHostChatRecovery(
   }
   const move = `choose “Move to ${distro} host…” on the project in the sidebar, then launch the chat there.`
   const setup = [
-    ...(facts.settingOn ? [] : ['turn on Settings → Remote Orca servers → WSL distros as hosts']),
+    ...(facts.settingOn ? [] : ['turn on Settings → Remote Quibo servers → WSL distros as hosts']),
     ...(facts.hostAdded
       ? []
       : [`add ${distro} as a host (Add a project → Add remote host → Add WSL distro)`])
@@ -59,7 +59,7 @@ export async function wslHostChatRecovery(
   return {
     wslDistro: distro,
     nextSteps: [
-      `Chat works when the project runs on the ${distro} WSL host. In Orca, ${[...setup, move].join(', then ')}`,
+      `Chat works when the project runs on the ${distro} WSL host. In Quibo, ${[...setup, move].join(', then ')}`,
       'Or run the same command with --surface terminal to start the agent in a terminal.'
     ]
   }

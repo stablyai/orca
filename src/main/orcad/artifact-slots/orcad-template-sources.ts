@@ -33,7 +33,7 @@ export function resolveTemplateArtifactSources(
   if (!targetManifest) {
     if (isStandaloneBunTemplateManifest(manifest) && target === 'linux-x64-glibc217') {
       throw new OrcadHostUnsupportedError(
-        'This host has Linux glibc below 2.28, which the standalone Orca server does not support (minimum glibc 2.28 required).'
+        'This host has Linux glibc below 2.28, which the standalone Quibo server does not support (minimum glibc 2.28 required).'
       )
     }
     throw new OrcadHostUnsupportedError(`Packaged orcad template does not support ${target}`)
@@ -93,7 +93,7 @@ export function resolveExpectedTemplateSha256(
   if (!targetManifest) {
     if (isStandaloneBunTemplateManifest(manifest) && target === 'linux-x64-glibc217') {
       throw new OrcadHostUnsupportedError(
-        'This host has Linux glibc below 2.28, which the standalone Orca server does not support (minimum glibc 2.28 required).'
+        'This host has Linux glibc below 2.28, which the standalone Quibo server does not support (minimum glibc 2.28 required).'
       )
     }
     throw new OrcadHostUnsupportedError(`Packaged orcad template does not support ${target}`)

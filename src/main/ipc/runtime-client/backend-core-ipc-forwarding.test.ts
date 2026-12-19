@@ -280,7 +280,7 @@ describe('backend core IPC forwarding and host', () => {
     const callRuntimeControl = vi.fn(
       async (method: string, params: unknown, signal?: AbortSignal) => {
         if (!backendAlive) {
-          throw new Error('Orca disconnected. Try again after it reconnects.')
+          throw new Error('Quibo disconnected. Try again after it reconnects.')
         }
         expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD)
         const parsed = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)

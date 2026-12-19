@@ -166,7 +166,7 @@ function moveAutomationRunsToBlob(payload: OrcadMigrationCatalogPayload): {
   const maxBytes = ORCAD_MIGRATION_BLOB_KIND_CONTRACTS['automation-run-history'].maxBytes
   if (bytes.length > maxBytes) {
     throw new Error(
-      `This SSH host's automation run history is too large to move to its Orca server ` +
+      `This SSH host's automation run history is too large to move to its Quibo server ` +
         `(${formatFileSize(bytes.length, 'up')}, limit ${formatFileSize(maxBytes, 'down')}). ` +
         `Delete automations you no longer need from this host's projects; their run history goes ` +
         `with them. Then reconnect. ` +

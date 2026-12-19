@@ -162,7 +162,7 @@ it('closes Telegram prompt cards when answered elsewhere, superseded, or their t
   h.emit(GROUP, { kind: 'prompt', prompt: approval('p-g', 'masked', 'orca') })
   h.emit(GROUP, { kind: 'prompt', prompt: approval('p-g', 'masked', 'orca') })
   await vi.waitFor(() => expect(h.sent('first summary')).toHaveLength(1))
-  await vi.waitFor(() => expect(h.sent('Needs attention in Orca.')).toHaveLength(1))
+  await vi.waitFor(() => expect(h.sent('Needs attention in Quibo.')).toHaveLength(1))
 
   h.emit(DM, { kind: 'prompt', prompt: approval('p-2', 'second') })
   await vi.waitFor(() =>
@@ -199,7 +199,7 @@ it('closes Telegram prompt cards when answered elsewhere, superseded, or their t
     answeredWith: 'Allow'
   })
   await vi.waitFor(() =>
-    expect(h.edits('third summary')).toEqual(['third\n\nthird summary\n\n✓ Allow in Orca'])
+    expect(h.edits('third summary')).toEqual(['third\n\nthird summary\n\n✓ Allow in Quibo'])
   )
 })
 
@@ -245,7 +245,7 @@ it('closes a Telegram card whose prompt was answered while the card was still po
   release()
 
   await vi.waitFor(() =>
-    expect(h.edits('race summary')).toEqual(['race\n\nrace summary\n\n✓ Allow in Orca'])
+    expect(h.edits('race summary')).toEqual(['race\n\nrace summary\n\n✓ Allow in Quibo'])
   )
 })
 

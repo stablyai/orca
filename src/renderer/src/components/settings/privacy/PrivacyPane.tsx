@@ -109,7 +109,7 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.PrivacyPane.8bfdd23a88',
-              'Send anonymous feature usage and error counts to help improve Orca.'
+              'Send anonymous feature usage and error counts to help improve Quibo.'
             )}{' '}
             <button
               type="button"

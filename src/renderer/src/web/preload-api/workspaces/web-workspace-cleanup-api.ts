@@ -131,7 +131,7 @@ function scanPairedHost(
       new Error(
         translate(
           'components.workspace.cleanup.scan.pairedServerDisconnected',
-          'The paired Orca server is disconnected.'
+          'The paired Quibo server is disconnected.'
         )
       )
     )

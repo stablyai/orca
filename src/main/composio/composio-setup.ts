@@ -164,7 +164,7 @@ export class ComposioSetup {
       botId,
       composioSetupAnswerLine(
         'key',
-        `added; Orca shows the ${next.card?.card ?? 'connect'} ${app.slug} card. ${next.message}`
+        `added; Quibo shows the ${next.card?.card ?? 'connect'} ${app.slug} card. ${next.message}`
       )
     )
   }
@@ -211,7 +211,7 @@ export class ComposioSetup {
     addedFilter?: string
   ): { message: string } {
     const added = addedFilter
-      ? ` Orca added ${addedFilter} to the automation's filter, so it takes only your events, not your owner's other bots'.`
+      ? ` Quibo added ${addedFilter} to the automation's filter, so it takes only your events, not your owner's other bots'.`
       : ''
     const shown = this.writeCard(this.chat.chatOf(botId), {
       botId,

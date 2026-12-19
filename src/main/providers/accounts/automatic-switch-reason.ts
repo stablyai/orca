@@ -220,7 +220,7 @@ export function automaticAccountSwitchReasonText(
     case 'not-signed-in':
       return translate(
         'accounts.automaticSwitchReason.notSignedIn',
-        '{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.',
+        '{{agent}} is out of usage. Your other accounts need signing in again before Quibo can switch.',
         { agent }
       )
     case 'could-not-check':

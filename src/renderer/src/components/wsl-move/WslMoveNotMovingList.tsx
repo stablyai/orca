@@ -63,7 +63,7 @@ export function WslMoveNotMovingList({
                 <p className="text-foreground">
                   {t(
                     'wslMove.repair.confirm',
-                    'Repair points these worktrees at Linux paths now, before the move. Until this project moves to the {{distro}} host, Git for Windows and Orca on this computer can’t use them, and Git for Windows may later prune their records. Nothing is deleted now.',
+                    'Repair points these worktrees at Linux paths now, before the move. Until this project moves to the {{distro}} host, Git for Windows and Quibo on this computer can’t use them, and Git for Windows may later prune their records. Nothing is deleted now.',
                     { distro }
                   )}
                 </p>

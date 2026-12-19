@@ -31,7 +31,7 @@ function webOrigin(value: unknown): string | null {
 }
 
 function refusal(method: string, why: string): string {
-  return `Orca does not let agents run ${method}${why}: it would sign the user out of every site in this browser profile. ${SCOPED_ALTERNATIVES}`
+  return `Quibo does not let agents run ${method}${why}: it would sign the user out of every site in this browser profile. ${SCOPED_ALTERNATIVES}`
 }
 
 // Cookie clears forward the origin as parsed here, so Chromium scopes by the host checked here.

@@ -12,7 +12,7 @@ const EXIT_CODES_NOTE =
 export const PLUGIN_AUTHORING_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['plugin', 'create'],
-    summary: 'Scaffold a new Orca plugin from a template',
+    summary: 'Scaffold a new Quibo plugin from a template',
     usage: `orca plugin create <dir> --template <${TEMPLATES}> [--publisher <name>] [--id <id>] [--name <display name>] [--json]`,
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'dir', 'template', 'publisher', 'id', 'name'],
     positionalArgs: ['dir'],
@@ -20,11 +20,11 @@ export const PLUGIN_AUTHORING_COMMAND_SPECS: CommandSpec[] = [
       'Writes into a new or empty folder (a .git folder is allowed) and never overwrites; it runs no Git, package install or plugin code.',
       'theme, terminal-theme, icon-theme, syntax and language-pack are content only: loading them never needs approval.',
       'editor and panel run code in a sandboxed frame: loading them prints the access they ask for and needs --approve.',
-      'components is a panel written in TSX with Orca components and no build step; it also writes the editor typings to .orca/types (see `orca plugin types`).',
+      'components is a panel written in TSX with Quibo components and no build step; it also writes the editor typings to .orca/types (see `orca plugin types`).',
       'worker-panel is a components panel plus its own TypeScript worker (`main`): requests, posts and storage typed by one src/protocol.ts, with panel and worker tests for `orca plugin test`. It needs --approve to load.',
       'hook is a worker-only guard on `terminal.send` that refuses dangerous commands and fails closed (`onError: "deny"`), with a test for `orca plugin test`. It needs --approve to load.',
-      'The id defaults to the folder name. Leave out --publisher: Orca names the publisher after the repository owner (or `local` for a folder). Pass it only to support Orca older than 1.4.246, and then it must be that owner.',
-      'Runs on the machine that runs this command; it does not reach the Orca app.',
+      'The id defaults to the folder name. Leave out --publisher: Quibo names the publisher after the repository owner (or `local` for a folder). Pass it only to support Quibo older than 1.4.246, and then it must be that owner.',
+      'Runs on the machine that runs this command; it does not reach the Quibo app.',
       EXIT_CODES_NOTE
     ],
     examples: [
@@ -37,14 +37,14 @@ export const PLUGIN_AUTHORING_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['plugin', 'types'],
-    summary: 'Write the TypeScript typings for Orca plugins into a plugin folder',
+    summary: 'Write the TypeScript typings for Quibo plugins into a plugin folder',
     usage: 'orca plugin types <dir> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'dir'],
     positionalArgs: ['dir'],
     notes: [
-      'Writes .orca/types/orca/index.d.ts and .orca/types/tsconfig.json; extend it from the plugin tsconfig (`"extends": "./.orca/types/tsconfig.json"`). `.orca/` ignores itself in Git, and Orca skips it when loading a development folder.',
-      'The typings match the Orca this CLI belongs to. `orca plugin dev load` rewrites them for folders that use TypeScript or components panels.',
-      'Runs on the machine that runs this command; it does not reach the Orca app.',
+      'Writes .orca/types/orca/index.d.ts and .orca/types/tsconfig.json; extend it from the plugin tsconfig (`"extends": "./.orca/types/tsconfig.json"`). `.orca/` ignores itself in Git, and Quibo skips it when loading a development folder.',
+      'The typings match the Quibo this CLI belongs to. `orca plugin dev load` rewrites them for folders that use TypeScript or components panels.',
+      'Runs on the machine that runs this command; it does not reach the Quibo app.',
       EXIT_CODES_NOTE
     ],
     examples: ['orca plugin types .']
@@ -56,10 +56,10 @@ export const PLUGIN_AUTHORING_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'dir'],
     positionalArgs: ['dir'],
     notes: [
-      "Not sandboxed: this runs the plugin's code and tests on this machine with your user's full access, outside Orca's plugin sandbox. Run it only on code you trust.",
+      "Not sandboxed: this runs the plugin's code and tests on this machine with your user's full access, outside Quibo's plugin sandbox. Run it only on code you trust.",
       'Runs every *.test.ts(x) (also .mts, .js, .jsx, .mjs) under the folder, skipping node_modules, .orca, dist and dot-folders. The folder defaults to the current one.',
-      "Uses Node's built-in test runner (node:test), or the plugin's own vitest when it has one in node_modules. No config: `orca` and `orca/testing` resolve to the files this Orca ships, and sources are transpiled and imported exactly as Orca loads them.",
-      'Runs on the `node` on PATH when it is 20.6 or newer, else on the Node built into Orca, so no Node install is needed. It does not reach the Orca app.',
+      "Uses Node's built-in test runner (node:test), or the plugin's own vitest when it has one in node_modules. No config: `orca` and `orca/testing` resolve to the files this Quibo ships, and sources are transpiled and imported exactly as Quibo loads them.",
+      'Runs on the `node` on PATH when it is 20.6 or newer, else on the Node built into Quibo, so no Node install is needed. It does not reach the Quibo app.',
       "Exit code: the runner's (0 when every test passes). With --json the runner output goes to stderr and one result object to stdout."
     ],
     examples: ['orca plugin test .', 'orca plugin test ./todo-panel --json']
@@ -72,16 +72,16 @@ export const PLUGIN_AUTHORING_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'dir'],
     positionalArgs: ['dir'],
     notes: [
-      "Not sandboxed: this runs the plugin's code on this machine with your user's full access, outside Orca's plugin sandbox. Check only code you trust.",
-      'Validates like `orca plugin validate`, then mounts each `ui: "components"` panel in Node against a stand-in host with the capabilities the manifest declares, and reports runtime errors (with file:line), layouts Orca would refuse, and props it would drop.',
-      'Runs on the `node` on PATH when it is 20.6 or newer, else on the Node built into Orca. It does not reach the Orca app.',
+      "Not sandboxed: this runs the plugin's code on this machine with your user's full access, outside Quibo's plugin sandbox. Check only code you trust.",
+      'Validates like `orca plugin validate`, then mounts each `ui: "components"` panel in Node against a stand-in host with the capabilities the manifest declares, and reports runtime errors (with file:line), layouts Quibo would refuse, and props it would drop.',
+      'Runs on the `node` on PATH when it is 20.6 or newer, else on the Node built into Quibo. It does not reach the Quibo app.',
       'Exit codes: 0 ok, 1 a panel failed to render or an editor failed its static check (plugin_check_failed), 2 the plugin is invalid (plugin_invalid).'
     ],
     examples: ['orca plugin check .', 'orca plugin check ./todo-panel --json']
   },
   {
     path: ['plugin', 'validate'],
-    summary: 'Check a plugin folder, manifest or catalog the way Orca will load it',
+    summary: 'Check a plugin folder, manifest or catalog the way Quibo will load it',
     usage: 'orca plugin validate <dir|orca-plugin.json|orca-catalog.json> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'path'],
     positionalArgs: ['path'],
@@ -122,12 +122,12 @@ export const PLUGIN_AUTHORING_COMMAND_SPECS: CommandSpec[] = [
 ]
 
 const APPROVE_NOTE =
-  'Content-only plugins (themes, icons, syntaxes, translations) need no approval. Anything that runs code or acts in Orca fails with approval_required, which lists exactly what it would be granted, why, and the command to re-run with --approve <fingerprint>. The fingerprint is bound to that plugin, version, files and access; anything different needs a new one.'
+  'Content-only plugins (themes, icons, syntaxes, translations) need no approval. Anything that runs code or acts in Quibo fails with approval_required, which lists exactly what it would be granted, why, and the command to re-run with --approve <fingerprint>. The fingerprint is bound to that plugin, version, files and access; anything different needs a new one.'
 
 export const PLUGIN_RUNTIME_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['plugin', 'list'],
-    summary: 'List plugins on the Orca host with their status and access level',
+    summary: 'List plugins on the Quibo host with their status and access level',
     usage: 'orca plugin list [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
@@ -170,7 +170,7 @@ export const PLUGIN_RUNTIME_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['plugin', 'system', 'on'],
-    summary: 'Turn plugins on for the Orca host',
+    summary: 'Turn plugins on for the Quibo host',
     usage: 'orca plugin system on [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
@@ -181,7 +181,7 @@ export const PLUGIN_RUNTIME_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['plugin', 'system', 'off'],
-    summary: 'Turn plugins off for the Orca host',
+    summary: 'Turn plugins off for the Quibo host',
     usage: 'orca plugin system off [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
@@ -214,12 +214,12 @@ export const PLUGIN_RUNTIME_COMMAND_SPECS: CommandSpec[] = [
       'The inner loop: loads the folder like `orca plugin dev load` (refreshing its .orca/types), then prints each log line its panels, editors and worker write, every reload a save causes, and status changes such as errored or invalid with the error.',
       'A first load that needs approval, run in a terminal without --json, shows the grants and asks `Approve and load? [y/N]`; yes loads it with that fingerprint and keeps watching. Anything else, --json or no terminal (agents, pipes) fails like `orca plugin dev load` (exit 3, with the re-run command).',
       'When an edit asks for new access it prints the `orca plugin dev reload <dir> --approve <fingerprint>` command to run from another shell; this one keeps watching.',
-      'Ctrl-C unloads the folder (unless it was loaded before this command) and exits 0; a second Ctrl-C exits at once. If the connection to Orca drops it says so and exits 1.',
-      "--check runs `orca plugin check` after the load and after each reload and prints the result inline (one `check` event with --json; it fails while Orca does not run the plugin, such as pending approval, even if the panels render). Like `orca plugin check` it runs the plugin's code on this machine, unsandboxed, so use it on code you trust; it needs a local folder.",
-      '--shot <out-dir> opens one panel in the right sidebar once (the first, or --shot-panel <id>; an unknown id fails at start), then after the load and each reload that leaves the plugin running saves a PNG of it, like `orca plugin shot`, to <out-dir>/<plugin-key>-<panel>.png (overwritten; a `shot` event). It never switches the sidebar again: while you show another tab or close the sidebar it skips, with one `shot_skipped` event per time away, and resumes when the panel is back. With --check, the check runs first. Needs the Orca desktop app.',
+      'Ctrl-C unloads the folder (unless it was loaded before this command) and exits 0; a second Ctrl-C exits at once. If the connection to Quibo drops it says so and exits 1.',
+      "--check runs `orca plugin check` after the load and after each reload and prints the result inline (one `check` event with --json; it fails while Quibo does not run the plugin, such as pending approval, even if the panels render). Like `orca plugin check` it runs the plugin's code on this machine, unsandboxed, so use it on code you trust; it needs a local folder.",
+      '--shot <out-dir> opens one panel in the right sidebar once (the first, or --shot-panel <id>; an unknown id fails at start), then after the load and each reload that leaves the plugin running saves a PNG of it, like `orca plugin shot`, to <out-dir>/<plugin-key>-<panel>.png (overwritten; a `shot` event). It never switches the sidebar again: while you show another tab or close the sidebar it skips, with one `shot_skipped` event per time away, and resumes when the panel is back. With --check, the check runs first. Needs the Quibo desktop app.',
       '--json prints one JSON object per line: `loaded`, `log`, `reloaded`, `status`, `approval`, `check`, `shot`, `shot_skipped`, `warning`, `disconnected`, `unloaded` (field `type`). A failed first load prints the usual error envelope instead, on one line.',
       APPROVE_NOTE,
-      'With --environment the folder is a path on that Orca server; pass it absolute.',
+      'With --environment the folder is a path on that Quibo server; pass it absolute.',
       EXIT_CODES_NOTE
     ],
     examples: [
@@ -231,17 +231,17 @@ export const PLUGIN_RUNTIME_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['plugin', 'dev', 'load'],
-    summary: 'Load a plugin folder into Orca as a development plugin',
+    summary: 'Load a plugin folder into Quibo as a development plugin',
     usage: 'orca plugin dev load <dir> [--approve <fingerprint>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'dir', 'approve'],
     positionalArgs: ['dir'],
     notes: [
-      'Adds the folder to Settings → Plugins → Development folders on the Orca host; it overrides an installed plugin with the same key.',
-      'Orca reloads the plugin when its files change. For an approved panel, editor or worker, later code edits run without asking again; new access does not.',
+      'Adds the folder to Settings → Plugins → Development folders on the Quibo host; it overrides an installed plugin with the same key.',
+      'Quibo reloads the plugin when its files change. For an approved panel, editor or worker, later code edits run without asking again; new access does not.',
       '.ts, .tsx, .mts and .jsx files load without a build step. When the folder uses them (or components panels) and is on this machine, this also refreshes its .orca/types typings, like `orca plugin types`.',
       APPROVE_NOTE,
       'Without approval the folder stays loaded but nothing in it runs.',
-      'With --environment the folder is a path on that Orca server; pass it absolute.',
+      'With --environment the folder is a path on that Quibo server; pass it absolute.',
       EXIT_CODES_NOTE
     ],
     examples: ['orca plugin dev load ./dusk-theme', 'orca plugin dev load ./notes-editor --json']
@@ -253,7 +253,7 @@ export const PLUGIN_RUNTIME_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'dir', 'approve'],
     positionalArgs: ['dir'],
     notes: [
-      'Orca already reloads on file changes; use this when a change was missed (network or WSL folders) or after changing commands or shortcuts, which need a new approval.',
+      'Quibo already reloads on file changes; use this when a change was missed (network or WSL folders) or after changing commands or shortcuts, which need a new approval.',
       EXIT_CODES_NOTE
     ],
     examples: ['orca plugin dev reload', 'orca plugin dev reload ./notes-editor --json']
@@ -291,7 +291,7 @@ export const PLUGIN_RUNTIME_COMMAND_SPECS: CommandSpec[] = [
   PLUGIN_DEV_REQUEST_COMMAND_SPEC,
   {
     path: ['plugin', 'dev', 'unload'],
-    summary: 'Remove a development folder from Orca',
+    summary: 'Remove a development folder from Quibo',
     usage: 'orca plugin dev unload <dir|plugin-key> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'target'],
     positionalArgs: ['target'],

@@ -67,7 +67,7 @@ export function structuredChatUnavailableText(reason?: string): string {
         : reason === 'workspace-access'
           ? translate(
               'components.native-chat.explicitChatWorkspaceAccess',
-              "Orca doesn't have permission to open this workspace folder. Check the folder's permissions and try again."
+              "Quibo doesn't have permission to open this workspace folder. Check the folder's permissions and try again."
             )
           : translate(
               'components.native-chat.explicitChatUnavailable',

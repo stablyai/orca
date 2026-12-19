@@ -24,7 +24,7 @@ function broadcastPopoutOpenChanged(open: boolean): void {
 }
 
 const dashboardTitle = (): string =>
-  translateMain('native.dialog.dashboardTitle', 'Orca Agent Dashboard')
+  translateMain('native.dialog.dashboardTitle', 'Quibo Agent Dashboard')
 
 /** Reuse a native-framed companion window with the main preload and its own popout.html renderer. */
 export function createOrFocusDashboardPopout(

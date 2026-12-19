@@ -39,7 +39,7 @@ function clip(text: string): string {
   return `${Buffer.from(text)
     .subarray(0, 4050)
     .toString()
-    .replace(/\uFFFD$/u, '')}… Open Orca for the rest.`
+    .replace(/\uFFFD$/u, '')}… Open Quibo for the rest.`
 }
 
 function choice(prompt: ConnectorPrompt) {

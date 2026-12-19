@@ -235,7 +235,7 @@ export async function withTerminalMcpServers(
   ])
   if (skipped.length > 0) {
     console.warn(
-      `[mcp-servers] ${adapter.agent}'s own settings already have ${skipped.join(', ')}; this terminal uses those instead of Orca's`
+      `[mcp-servers] ${adapter.agent}'s own settings already have ${skipped.join(', ')}; this terminal uses those instead of Quibo's`
     )
   }
   if (tools.servers.length === 0) {
@@ -278,7 +278,7 @@ export async function withTerminalMcpServers(
   )
   if (!delivery.delivered) {
     console.warn(
-      `[mcp-servers] ${adapter.agent}'s terminal starts without Orca's servers: ${delivery.reason}`
+      `[mcp-servers] ${adapter.agent}'s terminal starts without Quibo's servers: ${delivery.reason}`
     )
     return { command: input.command, pane: pane(null) }
   }

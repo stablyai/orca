@@ -104,7 +104,7 @@ export async function connectReplacedWslDistro(
   const saved = await findWslHostDeployment(userDataPath, environmentId)
   if (!key || saved?.pairingPublicKeyB64 !== key) {
     throw new Error(
-      `Orca connected to ${record.distro} but couldn't save its pairing, so nothing was changed. ` +
+      `Quibo connected to ${record.distro} but couldn't save its pairing, so nothing was changed. ` +
         'Try again.'
     )
   }

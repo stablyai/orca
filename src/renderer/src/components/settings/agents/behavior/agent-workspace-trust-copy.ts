@@ -13,7 +13,7 @@ export function getAgentWorkspaceTrustTitle(t: Translate = translate): string {
 export function getAgentWorkspaceTrustDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.agent-workspace-trust-copy.description',
-    'Agents launched by Orca skip the trust prompt and load project hooks and settings immediately. Turn off here or per repository to allow prompts. Unattended runs may pause until you answer. Existing trust stays in place.'
+    'Agents launched by Quibo skip the trust prompt and load project hooks and settings immediately. Turn off here or per repository to allow prompts. Unattended runs may pause until you answer. Existing trust stays in place.'
   )
 }
 

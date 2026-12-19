@@ -162,7 +162,7 @@ export const BOT_COMPOSIO_METHODS = [
     params: ComposioSetKey,
     handler: async ({ key, botId, app }, context) => {
       // The key goes from the owner's dialog to this host; a bot never handles it.
-      ownerOnly(context, 'Your owner adds the Composio key in Orca.')
+      ownerOnly(context, 'Your owner adds the Composio key in Quibo.')
       const bots = composio(context, botId)
       await requireSetupCaller(context, 'composio', botId)
       // In the events lane, so no events setup or upkeep is part way through on the old key.
@@ -187,7 +187,7 @@ export const BOT_COMPOSIO_METHODS = [
     ...notShared('workspace'),
     params: ComposioRemoveKey,
     handler: async (params, context) => {
-      ownerOnly(context, 'Your owner removes the Composio key in Orca.')
+      ownerOnly(context, 'Your owner removes the Composio key in Quibo.')
       const bots = composio(context)
       const { events } = instanceOf(context.runtime)
       await events.exclusive(async () => {
@@ -282,7 +282,7 @@ export const BOT_COMPOSIO_METHODS = [
     ...sharedByBot('workspace'),
     params: ComposioStartSetup,
     handler: async ({ botId, from, app }, context) => {
-      ownerOnly(context, 'Your owner starts Composio setup from Orca.')
+      ownerOnly(context, 'Your owner starts Composio setup from Quibo.')
       composio(context, botId)
       await startComposioSetupHome(context, botId)
       await instanceOf(context.runtime).setup.start(botId, from, app)
@@ -309,7 +309,7 @@ export const BOT_COMPOSIO_METHODS = [
     ...sharedByBot('workspace'),
     params: ComposioKeyDeclined,
     handler: async ({ botId }, context) => {
-      ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
+      ownerOnly(context, 'Only your owner answers setup cards, in Quibo.')
       composio(context, botId)
       await requireSetupCaller(context, 'composio', botId)
       await instanceOf(context.runtime).setup.keyDeclined(botId)

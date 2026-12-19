@@ -68,7 +68,7 @@ afterEach(() => {
 })
 
 describe('Antigravity startup hook refresh', () => {
-  it('refreshes an existing script without writing config that has no Orca commands', async () => {
+  it('refreshes an existing script without writing config that has no Quibo commands', async () => {
     seed('{ "orca-status": { "Stop": [{"command":"echo user"}] }, "other": 1 }\n')
     const scriptPath = join(
       home.dir,
@@ -146,7 +146,7 @@ describe('Antigravity startup hook refresh', () => {
     })
 
     await expect(new AntigravityHookService().refreshManagedScripts()).rejects.toThrow(
-      'changed while Orca was updating it'
+      'changed while Quibo was updating it'
     )
 
     expect(readFileSync(configPath(), 'utf8')).toBe('{ "user saved": "newer configuration" }\n')

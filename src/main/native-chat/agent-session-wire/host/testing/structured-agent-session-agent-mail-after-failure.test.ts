@@ -224,7 +224,7 @@ it.each(['resume', 'relay'])(
     expect((await rig.submission(withdrawn))?.rejection).toMatchObject({ neverReachedAgent: true })
     const first = hostTestOperationId()
     const pending = relay(first, run)
-    expect(await received(first)).toMatch(/Orca sent this automation run[\s\S]*check/)
+    expect(await received(first)).toMatch(/Quibo sent this automation run[\s\S]*check/)
     expect(await rig.queuePause()).toEqual({ reason: 'stopped' })
     await rig.settleAccepted(first, 'daily')
     await pending
@@ -264,7 +264,7 @@ it.each(['resume', 'relay'])(
     const second = await rig.handoffId(next)
     const update = await received(second)
     expect(update).toContain(
-      release === 'relay' ? 'Orca sent this automation run' : 'Orca sent this background update'
+      release === 'relay' ? 'Quibo sent this automation run' : 'Quibo sent this background update'
     )
     expect(update).not.toContain('reports are ready')
     expect(update).not.toContain('withdrawn before handover')
@@ -332,7 +332,7 @@ it.each(['stop', 'restart'])(
     expect(await rig.handoff(id)).toBeUndefined()
     expect(await rig.resume()).toMatchObject({ ok: true })
     await eventually(async () => expect((await rig.handoff(id))?.handedOverAt).toBeDefined())
-    expect(await received(await rig.handoffId(id))).toContain('Orca sent this automation run')
+    expect(await received(await rig.handoffId(id))).toContain('Quibo sent this automation run')
   }
 )
 
@@ -378,7 +378,7 @@ it('attributes bot openings and preserves human openings and pre-registration ca
       expect(submission?.handedOverAt).toBeUndefined()
     } else {
       expect(await received(clientMessageId)).toContain(
-        bot ? 'Orca started this background run' : 'hello'
+        bot ? 'Quibo started this background run' : 'hello'
       )
     }
   }

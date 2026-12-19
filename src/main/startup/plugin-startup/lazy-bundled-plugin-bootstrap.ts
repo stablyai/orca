@@ -62,8 +62,8 @@ export function createLazyBundledPluginBootstrapRequester(
         await helpers.clearPluginFrameStorage(pluginKey)
       },
       refreshPlugins: () => core.pluginService?.refresh() ?? Promise.resolve(),
-      approveContentPlugins: (pluginKeys) =>
-        approveBundledPluginsFromStore(store, pluginService, pluginKeys)
+      approveShippedPlugins: (contentHashes) =>
+        approveBundledPluginsFromStore(store, pluginService, contentHashes)
     }))
 
   return (): void => {

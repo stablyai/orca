@@ -147,7 +147,7 @@ describe('runAgentCliUpdate', () => {
           'wait'
         ].join('\n')
       )
-      expect(result.ok ? '' : result.output).toContain("asked a question Orca can't answer")
+      expect(result.ok ? '' : result.output).toContain("asked a question Quibo can't answer")
       expect(alive(updater)).toBe(false)
       expect(alive(child)).toBe(false)
     },

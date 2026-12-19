@@ -87,7 +87,7 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommentCommands {
       ({ target }, cause) =>
         linearError(
           'linear_write_unconfirmed',
-          'Linear may have applied the issue save, but Orca could not confirm it.',
+          'Linear may have applied the issue save, but Quibo could not confirm it.',
           {
             nextSteps: [
               `Run \`orca linear issue ${target.issue.identifier} --workspace ${target.workspaceId} --json\` before retrying.`
@@ -150,7 +150,7 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommentCommands {
       ({ target }, cause) =>
         linearError(
           'linear_write_unconfirmed',
-          'Linear may have applied the task update, but Orca could not confirm it.',
+          'Linear may have applied the task update, but Quibo could not confirm it.',
           {
             nextSteps: [
               `Run \`orca linear issue ${target.issue.identifier} --workspace ${target.workspaceId} --json\` and check the updated field before retrying.`

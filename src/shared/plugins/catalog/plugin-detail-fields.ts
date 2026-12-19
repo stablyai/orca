@@ -57,7 +57,7 @@ export const pluginCatalogReleaseDetailFields = {
     .catch(undefined)
     .meta(
       pluginFieldDoc(
-        "Source repository page, https only. Orca links it, and its README at the release `commit` and `source.path`, when it is a github.com or gitlab.com repository of the plugin's publisher, so it must contain that commit.",
+        "Source repository page, https only. Quibo links it, and its README at the release `commit` and `source.path`, when it is a github.com or gitlab.com repository of the plugin's publisher, so it must contain that commit.",
         NEXT,
         ['https://github.com/acme/orca-gleam-syntax']
       )
@@ -68,7 +68,7 @@ export const pluginCatalogReleaseDetailFields = {
     .catch(undefined)
     .meta(
       pluginFieldDoc(
-        "Set when the release's `repository` is gone and `source` serves an archived copy, so Orca links `source` instead.",
+        "Set when the release's `repository` is gone and `source` serves an archived copy, so Quibo links `source` instead.",
         PLUGIN_DERIVED_PUBLISHER_SINCE,
         [true]
       )

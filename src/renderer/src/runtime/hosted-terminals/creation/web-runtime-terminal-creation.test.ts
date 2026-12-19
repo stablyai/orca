@@ -69,10 +69,10 @@ describe('New Terminal on a paired machine’s relayed WSL host', () => {
     const outcome = await newTerminal()
     expect(outcome).toMatchObject({
       status: 'failed',
-      message: expect.stringMatching(/Start it in Orca on hostbox/)
+      message: expect.stringMatching(/Start it in Quibo on hostbox/)
     })
     expect(notify).toHaveBeenCalledWith(
-      expect.stringMatching(/Start it in Orca on hostbox/),
+      expect.stringMatching(/Start it in Quibo on hostbox/),
       expect.anything()
     )
     expect(create).not.toHaveBeenCalled()
@@ -83,7 +83,7 @@ describe('New Terminal on a paired machine’s relayed WSL host', () => {
     listHost()
     const outcome = await newTerminal()
     expect(outcome).toMatchObject({
-      message: expect.stringMatching(/Orca on hostbox isn’t connected/)
+      message: expect.stringMatching(/Quibo on hostbox isn’t connected/)
     })
     expect(notify).toHaveBeenCalledOnce()
     expect(create).not.toHaveBeenCalled()

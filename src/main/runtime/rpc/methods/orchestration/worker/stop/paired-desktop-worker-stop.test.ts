@@ -152,7 +152,7 @@ it("keeps an older C's helpers-still-running words apart from the stop's proof",
     result: {
       state: 'stopped',
       helperWarning:
-        'C runs an older Orca that leaves helpers this worker started there running; update it to stop them with the worker.'
+        'C runs an older Quibo that leaves helpers this worker started there running; update it to stop them with the worker.'
     }
   })
   expect(reply).not.toHaveProperty('result.warning')

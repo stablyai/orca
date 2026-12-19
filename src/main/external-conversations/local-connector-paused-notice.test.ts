@@ -20,7 +20,7 @@ const MEMBER = 600001
 const STRANGER = 700001
 const GROUP = -100500
 const APP = 'cli_a1b2c3d4e5f60001'
-const OWNER_LINE = 'Scout is paused. Turn it back on in Orca.'
+const OWNER_LINE = 'Scout is paused. Turn it back on in Quibo.'
 const MEMBER_LINE = 'Scout is paused. Ask the bot’s owner to turn it back on.'
 
 it('Telegram: a paused bot tells only askers, hourly per person per chat, for messages it would take', async () => {

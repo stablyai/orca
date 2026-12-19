@@ -59,7 +59,7 @@ type AnchorSearch = {
 export function sshFileChannelUnavailableMessage(): string {
   return translate(
     'auto.components.editor.MarkdownPreview.sshChannelUnavailable',
-    'This device cannot open files on that SSH host without a connected Orca server.'
+    'This device cannot open files on that SSH host without a connected Quibo server.'
   )
 }
 

@@ -112,7 +112,7 @@ export async function resolveOpenNewWindowClaim(params: {
     if (hostTarget?.kind === 'ssh') {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Bots run on this machine or a paired Orca server, not SSH targets.'
+        'Bots run on this machine or a paired Quibo server, not SSH targets.'
       )
     }
     if (client.isRemote && !hostTarget) {

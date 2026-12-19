@@ -49,7 +49,7 @@ export function ManagedSignInGateStatusError({
               <p className="text-sm leading-5 text-muted-foreground">
                 {t(
                   'auto.components.ManagedSignInGate.statusErrorDescription',
-                  'Orca could not check your organization sign-in status. Try again to continue.'
+                  'Quibo could not check your organization sign-in status. Try again to continue.'
                 )}
               </p>
             </div>

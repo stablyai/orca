@@ -65,7 +65,7 @@ export function VoiceVocabularySetting({
       toast.error(
         t(
           'components.settings.voice.vocabulary.repoSaveFailed',
-          "Couldn't save the repo's terms. The host running this repo may need an Orca update."
+          "Couldn't save the repo's terms. The host running this repo may need a Quibo update."
         )
       )
     }

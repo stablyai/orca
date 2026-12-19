@@ -114,19 +114,19 @@ function stoppedServerLine(deferred: WslHostDeferredUpdate, t: Translate): strin
   if (deferred.forceable) {
     return t(
       'auto.components.settings.wslHosts.stoppedServer',
-      'Orca’s server on this host stopped and couldn’t restart. Update to repair it; open terminals keep running.'
+      'Quibo’s server on this host stopped and couldn’t restart. Update to repair it; open terminals keep running.'
     )
   }
   // The live daemon is one the update cannot attach, so updating would cut its terminals off.
   if (deferred.code === ORCAD_UPDATE_STRANDS_LIVE_TERMINALS_CODE) {
     return t(
       'auto.components.settings.wslHosts.stoppedServerTerminalsRunning',
-      'Orca’s server on this host stopped and can’t be updated while its terminals run. Close them, then update.'
+      'Quibo’s server on this host stopped and can’t be updated while its terminals run. Close them, then update.'
     )
   }
   return t(
     'auto.components.settings.wslHosts.stoppedServerRetry',
-    'Orca’s server on this host stopped and couldn’t restart. Try the update again.'
+    'Quibo’s server on this host stopped and couldn’t restart. Try the update again.'
   )
 }
 
@@ -138,7 +138,7 @@ export function wslHostUpdateAnywayMessage(
   return deferred.incumbentStopped
     ? t(
         'auto.components.settings.wslHosts.stoppedServerConfirm',
-        'Orca’s server on this host isn’t running, so nothing runs inside it. Updating starts the new server, and terminals in the kept terminal daemon keep running.'
+        'Quibo’s server on this host isn’t running, so nothing runs inside it. Updating starts the new server, and terminals in the kept terminal daemon keep running.'
       )
     : uncountedForceUpdateMessage(t)
 }

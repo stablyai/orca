@@ -26,7 +26,7 @@ export function rollbackRecountRefusal(
       outcome: 'refused',
       code: 'orcad_rollback_census_unavailable',
       reason:
-        'Orca could not fence new launches and verify that the server has no running chats. Retry when the host answers.'
+        'Quibo could not fence new launches and verify that the server has no running chats. Retry when the host answers.'
     }
   }
   const live = census.liveSessions

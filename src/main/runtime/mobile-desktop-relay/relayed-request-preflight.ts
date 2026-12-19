@@ -109,7 +109,7 @@ export async function runRelayedRequestPreflight(args: {
             (error instanceof Error && error.message === GITHUB_EXACT_OPERATION_UNSUPPORTED)
             ? 'remote_runtime_unavailable'
             : 'runtime_source_mismatch',
-          error instanceof Error ? error.message : 'Unable to confirm the executing Orca server.'
+          error instanceof Error ? error.message : 'Unable to confirm the executing Quibo server.'
         )
       )
       if (reply) {

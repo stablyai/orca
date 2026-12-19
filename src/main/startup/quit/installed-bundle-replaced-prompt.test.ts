@@ -27,7 +27,7 @@ it('prompts once when the bundle on disk changed and restarts on the first butto
   await vi.waitFor(() => expect(restart).toHaveBeenCalledTimes(1))
 
   expect(showMessageBox).toHaveBeenCalledTimes(1)
-  expect(showMessageBox.mock.calls[0]?.[0].buttons).toEqual(['Restart Orca', 'Later'])
+  expect(showMessageBox.mock.calls[0]?.[0].buttons).toEqual(['Restart Quibo', 'Later'])
   expect(recordBreadcrumb).toHaveBeenCalledExactlyOnceWith({
     changed: true,
     runningVersion: '1.4.255',

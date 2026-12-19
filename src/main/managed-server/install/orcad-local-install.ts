@@ -90,7 +90,7 @@ export async function referenceLocalNodeRuntime(options: {
     }
   )
   if (sourceReference.trim() !== sha256) {
-    throw new Error('The local Orca bundle runtime reference does not match its Node digest.')
+    throw new Error('The local Quibo bundle runtime reference does not match its Node digest.')
   }
   const reference = quotePosixShell(join(slot, marker))
   const temporary = quotePosixShell(join(slot, `${marker}.${token}`))
@@ -115,7 +115,7 @@ export async function referenceLocalNodeRuntime(options: {
           `if [ "$stored" != ${digest} ]; then`,
           'case "$stored" in ""|*[!0-9a-f]*) stored=unreadable-or-invalid;; esac;',
           '[ "${#stored}" -eq 64 ] || stored=unreadable-or-invalid;',
-          `printf 'Complete Orca slot %s pins Node digest %s rather than candidate %s.\\n' ${quotePosixShell(slot)} "$stored" ${digest} >&2; exit 1;`,
+          `printf 'Complete Quibo slot %s pins Node digest %s rather than candidate %s.\\n' ${quotePosixShell(slot)} "$stored" ${digest} >&2; exit 1;`,
           `fi; else rm -f -- ${complete} || exit 1; fi;`,
           `umask 077; printf '%s\\n' ${digest} > ${temporary} && mv -fT -- ${temporary} ${reference}`
         ].join(' '),

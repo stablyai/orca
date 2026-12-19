@@ -538,7 +538,7 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
   }
 })
 
-it('writes one in-place Orca reason notice per skip reason, revises in place when state changes or a switch succeeds, and writes no note for agents without a switch adapter', async () => {
+it('writes one in-place Quibo reason notice per skip reason, revises in place when state changes or a switch succeeds, and writes no note for agents without a switch adapter', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-auto-switch-reasons-'))
   let settings = getDefaultSettings(root)
   const makeAccount = (id: string) => ({
@@ -690,7 +690,7 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
         () => {
           settings = { ...settings, pausedAccounts: {} }
         },
-        'Claude is out of usage. Your other accounts need signing in again before Orca can switch.'
+        'Claude is out of usage. Your other accounts need signing in again before Quibo can switch.'
       ],
       [
         async () => {

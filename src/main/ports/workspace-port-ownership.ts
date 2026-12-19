@@ -155,7 +155,7 @@ export async function killWorkspacePort(
     return { ok: false, reason: 'Invalid process or port.' }
   }
   if (pid === process.pid) {
-    return { ok: false, reason: 'Orca cannot stop its own process.' }
+    return { ok: false, reason: 'Quibo cannot stop its own process.' }
   }
 
   const deadline = monotonicNow() + STOP_OWNERSHIP_BUDGET_MS

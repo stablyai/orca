@@ -34,7 +34,7 @@ export function TerminalPaneResumeInChatButton({
   const tooltip = updateRequired
     ? t(
         'components.native-chat.resumeInNewChat.hostUpdateRequired',
-        'Update Orca on this host to continue in Chat UI.'
+        'Update Quibo on this host to continue in Chat UI.'
       )
     : label
 

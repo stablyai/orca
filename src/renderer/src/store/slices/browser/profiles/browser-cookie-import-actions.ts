@@ -41,7 +41,7 @@ async function importOnServer(
         ok: false,
         reason: translate(
           'browser.cookieImport.errors.serverCantImportSites',
-          'Update Orca on this server to import chosen sites.'
+          'Update Quibo on this server to import chosen sites.'
         )
       }
     }

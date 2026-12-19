@@ -101,7 +101,7 @@ function markTooltip(state: RuntimeHostMarkState, hostLabel: string | null, t: T
               hostName
             }
           )
-        : t('auto.components.sidebar.WorktreeCard.runtimeHostProject', 'Project on Orca server')
+        : t('auto.components.sidebar.WorktreeCard.runtimeHostProject', 'Project on Quibo server')
   }
 }
 

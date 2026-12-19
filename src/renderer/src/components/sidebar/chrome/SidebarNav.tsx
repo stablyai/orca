@@ -20,12 +20,13 @@ import { selectAppRailVisible } from '../../app-rail/app-rail-layout'
 import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
 import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
 import { appStoreActions } from '@/store/actions'
+import { MOBILE_ENTRY_POINTS_ENABLED } from '../../../../../shared/mobile-entry-points'
 
 export function shouldShowMobileButton(
   settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
 ): boolean {
   // Default-off: existing profiles without a choice were migrated to an explicit true on load.
-  return settings?.showMobileButton === true
+  return MOBILE_ENTRY_POINTS_ENABLED && settings?.showMobileButton === true
 }
 
 export function shouldShowAutomationsButton(
@@ -300,7 +301,7 @@ const SidebarNav = React.memo(function SidebarNav({
                       strokeWidth={mobileActive ? 2.25 : 1.75}
                     />
                     <span className="min-w-0 flex-1 truncate">
-                      {t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')}
+                      {t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Quibo Mobile')}
                     </span>
                     {mobileOnboardingBadge.visible ? (
                       <span className="shrink-0 rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground">

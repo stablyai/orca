@@ -80,7 +80,7 @@ export function workspaceCleanupApplyResultCopy(
   }
   const continues = t(
     'workspaceCleanup.setup.continues',
-    'Orca will keep deleting workspaces that match your cleanup rules.'
+    'Quibo will keep deleting workspaces that match your cleanup rules.'
   )
   if (deleted > 0 || kept > 0) {
     return {

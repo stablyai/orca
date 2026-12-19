@@ -9,7 +9,7 @@ export function failProjectGroupCreate(): never {
       description: translate(
         'auto.components.sidebar.WorktreeList.groupCreateFailedDesc',
         // Why: a null result also covers RPC timeouts, so the group may exist on the host.
-        "Orca could not confirm the new group with the project's host. Recheck the groups after reconnecting before you try again."
+        "Quibo could not confirm the new group with the project's host. Recheck the groups after reconnecting before you try again."
       )
     }
   )

@@ -24,9 +24,9 @@ import { restartContinuationEnvelope } from '../agent-session-wire/recovery/stru
 
 it('keeps restart attribution through replay without changing agent bytes or hiding a human copy', () => {
   const prompt =
-    "Orca restarted, so your previous reply was cut off partway through. Before continuing, check whether your most recent action completed — don't repeat it if it did. Then carry on."
+    "Quibo restarted, so your previous reply was cut off partway through. Before continuing, check whether your most recent action completed — don't repeat it if it did. Then carry on."
   const success =
-    'Orca asked this agent to continue after a restart. Your own prompt was not re-sent.'
+    'Quibo asked this agent to continue after a restart. Your own prompt was not re-sent.'
   const { body, envelope } = restartContinuationEnvelope('s', 1, {}, 'resume')
   const untagged: AgentJournalMessageItem = {
     kind: 'message',

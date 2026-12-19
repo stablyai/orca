@@ -53,7 +53,7 @@ function generationOwner(context: Pick<RpcContext, 'pairedDeviceId' | 'caller'>)
 }
 
 const JIRA_ACCESS_CHANGE_REFUSAL =
-  "An agent's CLI cannot change this server's Jira access over a pairing. Change Jira access in Orca Settings > Integrations."
+  "An agent's CLI cannot change this server's Jira access over a pairing. Change Jira access in Quibo Settings > Integrations."
 
 export const JIRA_METHODS = [
   ...JIRA_ATTACHMENT_IMAGE_METHODS,

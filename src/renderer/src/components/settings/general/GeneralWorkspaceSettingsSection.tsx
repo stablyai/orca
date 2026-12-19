@@ -105,7 +105,7 @@ export function GeneralWorkspaceSettingsSection({
             )}
             description={t(
               'auto.components.settings.GeneralWorkspaceSettingsSection.externalWorktreesDescription',
-              'Choose which worktrees created outside Orca appear on this host.'
+              'Choose which worktrees created outside Quibo appear on this host.'
             )}
             className="py-3"
             keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.worktrees)}

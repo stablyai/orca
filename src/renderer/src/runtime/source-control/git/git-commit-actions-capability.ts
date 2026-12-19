@@ -29,7 +29,7 @@ export function useGitCommitActionsSupport(target: RuntimeClientTarget | null, h
     supported: state === 'supported',
     reason:
       state === 'unsupported'
-        ? t('gitGraph.updateActionsHost', 'Update Orca on {{host}} to act on commits', {
+        ? t('gitGraph.updateActionsHost', 'Update Quibo on {{host}} to act on commits', {
             host:
               environmentName ??
               (hostName === 'local' ? undefined : hostName) ??

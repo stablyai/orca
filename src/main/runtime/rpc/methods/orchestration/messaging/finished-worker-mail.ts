@@ -104,7 +104,7 @@ function refuseStaleWorkerDone(
   }
   throw new OrchestrationError(
     'dispatch_inactive',
-    `Dispatch ${finished.id} (task ${finished.task_id}) is already ${finished.status}. Your open Dispatch is ${open.id} (task ${open.task_id}). Nothing was sent. If this report is for task ${open.task_id}, resend with your Orca CLI's ${workerDoneResendCommand(sender.address, open)}. If it is about task ${finished.task_id}, send it with \`--type status\` instead.`,
+    `Dispatch ${finished.id} (task ${finished.task_id}) is already ${finished.status}. Your open Dispatch is ${open.id} (task ${open.task_id}). Nothing was sent. If this report is for task ${open.task_id}, resend with your Quibo CLI's ${workerDoneResendCommand(sender.address, open)}. If it is about task ${finished.task_id}, send it with \`--type status\` instead.`,
     { effectsApplied: false, taskId: open.task_id, dispatchId: open.id }
   )
 }

@@ -126,8 +126,8 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError(
         'incompatible_runtime',
         visibility === undefined
-          ? 'This Orca host does not support per-repo browser profiles. Update Orca on that host.'
-          : 'This Orca host does not support per-repo browser profiles, so only the worktree visibility was saved. Update Orca on that host.'
+          ? 'This Quibo host does not support per-repo browser profiles. Update Quibo on that host.'
+          : 'This Quibo host does not support per-repo browser profiles, so only the worktree visibility was saved. Update Quibo on that host.'
       )
     }
     printResult(result, json, formatRepoShow)

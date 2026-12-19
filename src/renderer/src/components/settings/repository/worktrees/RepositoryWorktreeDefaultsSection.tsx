@@ -66,7 +66,7 @@ export function RepositoryWorktreeDefaultsSection({
         title={t('auto.components.settings.RepositoryPane.externalWorktrees', 'External worktrees')}
         description={t(
           'auto.components.settings.RepositoryPane.externalWorktreesDescription',
-          'Override whether worktrees created outside Orca appear for this project.'
+          'Override whether worktrees created outside Quibo appear for this project.'
         )}
         keywords={externalWorktreesSearch.keywords}
         className="space-y-2 py-3"

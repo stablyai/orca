@@ -68,7 +68,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     share: SHARE_BY_BOT,
     params: ComposioEventsSetUp,
     handler: async ({ botId, hookId, trigger, config, replace, byHand }, context) => {
-      ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
+      ownerOnly(context, 'Only your owner answers setup cards, in Quibo.')
       composio(context, botId)
       await requireSetupCaller(context, 'composio', botId)
       const { bots, events, setup } = instanceOf(context.runtime)
@@ -93,7 +93,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     share: SHARE_BY_BOT,
     params: ComposioEventsByHand,
     handler: async ({ botId, hookId }, context) => {
-      ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
+      ownerOnly(context, 'Only your owner answers setup cards, in Quibo.')
       composio(context, botId)
       await requireSetupCaller(context, 'composio', botId)
       const { events, setup } = instanceOf(context.runtime)

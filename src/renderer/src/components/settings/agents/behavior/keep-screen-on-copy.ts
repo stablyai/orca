@@ -15,11 +15,11 @@ export function getKeepScreenOnDescription(
   return needsScreenOn
     ? t(
         'settings.keepScreenOn.descriptionRequired',
-        'This computer can go to sleep when its screen turns off, so Orca keeps the screen on whenever it keeps the computer awake.'
+        'This computer can go to sleep when its screen turns off, so Quibo keeps the screen on whenever it keeps the computer awake.'
       )
     : t(
         'settings.keepScreenOn.description',
-        'The screen stays on while Orca keeps this computer awake. When this is off, the screen can turn off and lock.'
+        'The screen stays on while Quibo keeps this computer awake. When this is off, the screen can turn off and lock.'
       )
 }
 

@@ -36,7 +36,7 @@ export function assertSendRecipient(
   if (routing.dispatchId && !routing.dispatch) {
     throw new OrchestrationError(
       'dispatch_not_found',
-      `Dispatch ${routing.dispatchId} was not found on this Orca. Check the --dispatch-id in your worker assignment. If it matches, ask the coordinator to check the Dispatch on the Run's host. No effects were applied.`,
+      `Dispatch ${routing.dispatchId} was not found on this Quibo. Check the --dispatch-id in your worker assignment. If it matches, ask the coordinator to check the Dispatch on the Run's host. No effects were applied.`,
       { effectsApplied: false }
     )
   }

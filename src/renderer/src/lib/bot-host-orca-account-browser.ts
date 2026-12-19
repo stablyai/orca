@@ -94,7 +94,7 @@ export function botHostUpdateRequiredError(hostId: ExecutionHostId): string {
   const host = selectExecutionHostDisplayLabel(useAppStore.getState(), hostId)
   return translate(
     'bots.host.signIn.updateFirst',
-    'Update Orca on {{host}}, then sign it in from here.',
+    'Update Quibo on {{host}}, then sign it in from here.',
     { host }
   )
 }

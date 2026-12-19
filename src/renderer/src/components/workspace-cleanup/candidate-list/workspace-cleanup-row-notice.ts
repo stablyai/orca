@@ -26,7 +26,7 @@ function getCannotDeleteText(
   if (candidate.blockers.includes('folder-repo')) {
     return t(
       'components.workspace.cleanup.row.notGit',
-      'Not a git workspace. Remove the project from Orca instead.'
+      'Not a git workspace. Remove the project from Quibo instead.'
     )
   }
   if (candidate.blockers.includes('ssh-disconnected')) {
@@ -39,7 +39,7 @@ function getCannotDeleteText(
     }
     return t(
       'components.workspace.cleanup.row.unreachable',
-      "Can't reach {{host}}. Reconnect to delete, or remove it from Orca.",
+      "Can't reach {{host}}. Reconnect to delete, or remove it from Quibo.",
       { host: getWorkspaceCleanupCandidateHostLabel(candidate, t) }
     )
   }

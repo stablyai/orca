@@ -40,7 +40,7 @@ beforeEach(() => {
   openFilePath.mockClear()
   statRemoteRuntimeFile.mockReset()
   toastError.mockReset()
-  setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Orca')
+  setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Quibo')
   registerWindowsPathAccessEnvironments(() => [WSL_HOST])
   Object.defineProperty(window, 'api', {
     value: { ...originalApi, shell: { ...originalApi?.shell, openFilePath } },
@@ -72,7 +72,7 @@ it('refuses before the share is touched when the stopped host cannot answer (E9)
   fireEvent.click(screen.getByRole('button', { name: 'Open with default app' }))
   await waitFor(() =>
     expect(toastError).toHaveBeenCalledWith("Failed to open 'report.pdf'.", {
-      description: "Orca couldn't check whether Ubuntu is running",
+      description: "Quibo couldn't check whether Ubuntu is running",
       action: undefined
     })
   )

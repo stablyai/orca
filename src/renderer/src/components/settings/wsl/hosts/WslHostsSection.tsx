@@ -111,7 +111,7 @@ export function WslHostsSection({
                 ? getWslHostsPausedLabel(t)
                 : t(
                     'auto.components.settings.wslHosts.description',
-                    'Each distro runs its own Orca server. Click Start, open a terminal or connect here to start a stopped distro.'
+                    'Each distro runs its own Quibo server. Click Start, open a terminal or connect here to start a stopped distro.'
                   ))}
           </p>
         </div>

@@ -171,7 +171,7 @@ function formatBrokenProfiles(
     .join('; ')
   const versionPin = broken.find((entry) => entry.engineVersion)?.engineVersion ?? '<dsh version>'
   const install = DSH_HOOK_PACKAGES.map((pkg) => `${pkg}@${versionPin}`).join(' ')
-  const base = `These DSH profiles cannot load Orca's hooks, so their sessions send no events to Orca: ${list}. Run \`pnpm add ${install}\` in each profile directory (npm latest is an older, incompatible line).`
+  const base = `These DSH profiles cannot load Quibo's hooks, so their sessions send no events to Quibo: ${list}. Run \`pnpm add ${install}\` in each profile directory (npm latest is an older, incompatible line).`
   return truncationNote ? `${base} ${truncationNote}` : base
 }
 

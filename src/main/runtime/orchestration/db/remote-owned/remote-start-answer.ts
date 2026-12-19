@@ -40,7 +40,7 @@ export function settleRemoteStartAnswer(
   if (otherRun || (params.answeredTaskId && params.answeredTaskId !== params.taskId)) {
     throw new OrchestrationError(
       'invalid_argument',
-      `The server answered for ${otherRun ? `Run ${params.peerRunId}` : `Task ${params.answeredTaskId}`}, not the one this Orca placed there, so its answer confirms nothing here.`
+      `The server answered for ${otherRun ? `Run ${params.peerRunId}` : `Task ${params.answeredTaskId}`}, not the one this Quibo placed there, so its answer confirms nothing here.`
     )
   }
   if (params.failure === undefined) {

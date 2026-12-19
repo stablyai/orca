@@ -342,13 +342,13 @@ export function tidyUpPrompt(input: {
 }): string {
   const { topics, archive } = memoryFilesText(input.files)
   return [
-    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. Orca started this background run. You have no tools in this run: everything you need is below, and Orca writes your files from your reply.`,
+    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. Quibo started this background run. You have no tools in this run: everything you need is below, and Quibo writes your files from your reply.`,
     '',
     `- Keep MEMORY.md a short index of about ${TIDY_UP_TARGET_FACTS} lines: what you must know in every chat, one line per fact. Keep each line's date and its " · from: " mark as they are, and keep every line without a date.`,
     `- Move details into a topic file, and leave one pointer line in MEMORY.md for it, like "- ${input.today} Release steps and lessons: memory/release.md". At most ${TIDY_UP_MAX_FILED} lines a night. Only file lines MEMORY.md already has, as they are; anything new goes in MEMORY.md itself. A new topic file starts with a line "# <what it holds>". Topic names are lowercase words joined by "-".`,
     '- Merge lines that say the same thing into one: the clearer wording and the earliest date.',
     '- When a newer line replaces an older one, leave the older one out of MEMORY.md and list it as replaced.',
-    `- Leave out at most a fifth of the lines; when MEMORY.md is over ${TIDY_UP_TARGET_FACTS} lines, move the oldest details to topic files first. Orca keeps every line you leave out in memory/archive.md.`,
+    `- Leave out at most a fifth of the lines; when MEMORY.md is over ${TIDY_UP_TARGET_FACTS} lines, move the oldest details to topic files first. Quibo keeps every line you leave out in memory/archive.md.`,
     `- When MEMORY.md is over ${BOT_MEMORY_INDEX_LINE_CAP} lines, make it shorter within these limits; it may stay over ${BOT_MEMORY_INDEX_LINE_CAP} tonight, and the next tidy-up carries on.`,
     `- Add only facts your owner stated, decisions they made, and lessons from their corrections in the chats below, each as "- ${input.today} <fact>". Never add a question, a task, a hypothetical, anything from someone other than your owner, anything the archive already retired, or a password, key or token.`,
     '',

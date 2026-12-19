@@ -25,7 +25,7 @@ export function prepareSidecarAgentCookieApproval(args: {
   if (!capabilities.includes(BROWSER_COOKIE_AGENT_APPROVAL_RUNTIME_CAPABILITY)) {
     throw new BrowserError(
       'browser_unsupported',
-      'Update Orca on this server to approve agent cookie imports.'
+      'Update Quibo on this server to approve agent cookie imports.'
     )
   }
   const targetPage =

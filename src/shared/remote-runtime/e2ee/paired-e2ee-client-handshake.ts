@@ -27,7 +27,7 @@ export type PairedE2EEDeviceKeyCredential = {
 )
 
 export const PAIRED_E2EE_HOST_KEY_MISMATCH_MESSAGE =
-  'Remote Orca runtime identity does not match the pinned host key. If the server was reinitialized or replaced, generate a new pairing code on the server and re-pair this client.'
+  'Remote Quibo runtime identity does not match the pinned host key. If the server was reinitialized or replaced, generate a new pairing code on the server and re-pair this client.'
 
 export type PairedE2EEReadyVerdict =
   | 'accepted'

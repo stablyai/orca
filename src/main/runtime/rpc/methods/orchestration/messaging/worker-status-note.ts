@@ -145,7 +145,7 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
     },
     messages: [],
     recipients: 0,
-    next: `Orca recorded a passive progress note on task ${dispatch.task_id} without sending mail or waking your coordinator. Use \`orca orchestration task-update --note '<status>'\` for passive updates (in cmd.exe, \`--note "In progress"\`), or send \`--type question\`, \`--type escalation\`, or \`--type worker_done\` when your coordinator must act.`
+    next: `Quibo recorded a passive progress note on task ${dispatch.task_id} without sending mail or waking your coordinator. Use \`orca orchestration task-update --note '<status>'\` for passive updates (in cmd.exe, \`--note "In progress"\`), or send \`--type question\`, \`--type escalation\`, or \`--type worker_done\` when your coordinator must act.`
   })
   recordMutationReceipt?.(receipt)
   return receipt

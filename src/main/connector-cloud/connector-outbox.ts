@@ -221,7 +221,7 @@ export class ConnectorOutboxSender<T> {
   private dropped(item: T | null): void {
     if (item !== null && !this.warned) {
       this.warned = true
-      console.warn('[connector] Orca Cloud refused an item that cannot be sent; dropped it')
+      console.warn('[connector] Quibo Cloud refused an item that cannot be sent; dropped it')
     }
   }
 

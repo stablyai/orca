@@ -75,7 +75,7 @@ export async function refuseAgentServerRoute(
   if (command === 'check') {
     throw new RuntimeClientError(
       'mailbox_is_local',
-      `Your mailbox is on this Orca; replies from ${name} arrive here. Drop ${route}.`
+      `Your mailbox is on this Quibo; replies from ${name} arrive here. Drop ${route}.`
     )
   }
   const verb = command === 'send' ? 'message an agent' : 'start a worker'
@@ -102,7 +102,7 @@ export async function requirePeerMailCarrier(ctx: HandlerContext): Promise<void>
   if (!result.capabilities?.includes(ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'server_mail_unsupported',
-      'The Orca running here is too old to carry mail to another server. Update or restart Orca here, then send again. Nothing was sent.'
+      'The Quibo running here is too old to carry mail to another server. Update or restart Quibo here, then send again. Nothing was sent.'
     )
   }
   // An Orca without it would drop the unknown field and deliver the mail here instead.
@@ -112,7 +112,7 @@ export async function requirePeerMailCarrier(ctx: HandlerContext): Promise<void>
   ) {
     throw new RuntimeClientError(
       'client_mail_unsupported',
-      "The Orca running here can't message agents on a paired computer yet. Nothing was sent."
+      "The Quibo running here can't message agents on a paired computer yet. Nothing was sent."
     )
   }
 }

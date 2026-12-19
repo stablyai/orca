@@ -74,7 +74,7 @@ export function SshHostRestartServerDialog({
       <DialogContent showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>
-            {t('auto.components.settings.restartServer.title', 'Restart Orca’s server')}
+            {t('auto.components.settings.restartServer.title', 'Restart Quibo’s server')}
           </DialogTitle>
           <DialogDescription>
             {t(
@@ -104,22 +104,22 @@ function refusalText(result: Exclude<OrcadManagedRestartResult, { outcome: 'rest
   if (result.liveSessions === null) {
     return translate(
       'auto.components.settings.restartServer.terminalsUnknown',
-      'Orca couldn’t confirm whether terminals are running on this host, so it didn’t restart Orca’s server.'
+      'Quibo couldn’t confirm whether terminals are running on this host, so it didn’t restart Quibo’s server.'
     )
   }
   if (result.liveRelays) {
     return translate(
       'auto.components.settings.restartServer.keptChatsRunning',
-      'This host still has kept chats. Close them and any running terminals, then restart Orca’s server.'
+      'This host still has kept chats. Close them and any running terminals, then restart Quibo’s server.'
     )
   }
   return translate(
     'auto.components.settings.restartServer.terminalsRunning',
-    '{{count}} terminals are still running on this host. Close them, then restart Orca’s server.',
+    '{{count}} terminals are still running on this host. Close them, then restart Quibo’s server.',
     {
       count: result.liveSessions,
       defaultValue_one:
-        '{{count}} terminal is still running on this host. Close it, then restart Orca’s server.'
+        '{{count}} terminal is still running on this host. Close it, then restart Quibo’s server.'
     }
   )
 }

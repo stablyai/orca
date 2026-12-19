@@ -37,5 +37,5 @@ export function providerExitStatusText(
   // The owner can't say why it ended; a whole-scope SIGKILL (systemd-oomd) is the usual cause.
   const linux =
     platform === 'linux' ? '; on Linux, systemd-oomd does this under memory pressure' : ''
-  return `(no exit status: the Orca process that reports it ended without doing so, as when both are killed from outside Orca${linux})`
+  return `(no exit status: the Quibo process that reports it ended without doing so, as when both are killed from outside Quibo${linux})`
 }

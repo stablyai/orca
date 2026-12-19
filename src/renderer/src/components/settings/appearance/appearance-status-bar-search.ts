@@ -203,7 +203,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.sshToggleDescription',
-        'Connection status for SSH and remote Orca hosts.'
+        'Connection status for SSH and remote Quibo hosts.'
       )
     },
     {

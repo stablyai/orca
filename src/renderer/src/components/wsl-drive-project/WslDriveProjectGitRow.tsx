@@ -70,7 +70,7 @@ export function WslDriveProjectGitRow({
         label={t('wslDriveProject.label', 'Git')}
         description={t(
           'wslDriveProject.converted',
-          'Orca runs Git on Windows for this project. Terminals and agents still run in {{distro}}.',
+          'Quibo runs Git on Windows for this project. Terminals and agents still run in {{distro}}.',
           { distro: resolution.runtime.distro }
         )}
         control={null}
@@ -87,7 +87,7 @@ export function WslDriveProjectGitRow({
       setStep({ kind: 'review', preview: await window.api.wslDriveProject.preview(projectId) })
     } catch {
       setStep({ kind: 'idle' })
-      toast.error(t('wslDriveProject.checkFailed', 'Orca could not check this project.'))
+      toast.error(t('wslDriveProject.checkFailed', 'Quibo could not check this project.'))
     }
   }
   const convert = async (preview: WslDriveProjectPreview): Promise<void> => {
@@ -105,7 +105,7 @@ export function WslDriveProjectGitRow({
       setStep({ kind: 'idle' })
     } catch {
       setStep({ kind: 'review', preview })
-      toast.error(t('wslDriveProject.convertFailed', 'Orca could not switch Git.'))
+      toast.error(t('wslDriveProject.convertFailed', 'Quibo could not switch Git.'))
     }
   }
   // Git for Windows rewrites the WSL-made links, then the project is checked again.
@@ -132,7 +132,7 @@ export function WslDriveProjectGitRow({
           legacy
             ? t(
                 'wslDriveProject.legacyDescription',
-                'Orca runs Git for this project on Windows, except workspace commands, which run in {{distro}}. Pick one Git for all of it; terminals and agents stay in {{distro}}.',
+                'Quibo runs Git for this project on Windows, except workspace commands, which run in {{distro}}. Pick one Git for all of it; terminals and agents stay in {{distro}}.',
                 { distro: resolution.runtime.distro }
               )
             : t(
@@ -170,7 +170,7 @@ export function WslDriveProjectGitRow({
           <p className="text-xs text-muted-foreground">
             {t(
               'wslDriveProject.review',
-              'Nothing in Orca changes for this project: its tabs, terminals, chats and workspaces stay as they are. Running terminals keep going.'
+              'Nothing in Quibo changes for this project: its tabs, terminals, chats and workspaces stay as they are. Running terminals keep going.'
             )}
           </p>
           {offersLineEndings ? (

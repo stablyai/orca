@@ -277,14 +277,14 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
         msgId: 'om_dm_stop',
         outcome: 'cancelled' as const,
         expectedFold: 'Stopped after 10s',
-        expectedText: 'Stopped on Orca.',
+        expectedText: 'Stopped on Quibo.',
         postsNew: false
       },
       {
         msgId: 'om_dm_err',
         outcome: 'failed' as const,
         expectedFold: 'Failed after 10s',
-        expectedText: 'The agent on Orca stopped before it answered. Send again to retry.',
+        expectedText: 'The agent on Quibo stopped before it answered. Send again to retry.',
         postsNew: true
       },
       {

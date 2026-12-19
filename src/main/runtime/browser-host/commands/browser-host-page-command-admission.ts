@@ -75,7 +75,7 @@ export function assertBrowserHostPageCommandAdmission(
   ) {
     throw new BrowserError(
       BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
-      'The client hosting this page cannot check --expect-url. Update Orca on that client or drop the flag.'
+      'The client hosting this page cannot check --expect-url. Update Quibo on that client or drop the flag.'
     )
   }
   if (
@@ -86,7 +86,7 @@ export function assertBrowserHostPageCommandAdmission(
   ) {
     throw new BrowserError(
       'browser_command_unavailable',
-      'The client hosting this page is too old for atomic `orca mouse click`. Update Orca on that client.'
+      'The client hosting this page is too old for atomic `orca mouse click`. Update Quibo on that client.'
     )
   }
   if (
@@ -98,7 +98,7 @@ export function assertBrowserHostPageCommandAdmission(
   ) {
     throw new BrowserError(
       'browser_command_unavailable',
-      'The client hosting this page is too old for positioned mouse down/up. Update Orca on that client or run `orca mouse move` first.'
+      'The client hosting this page is too old for positioned mouse down/up. Update Quibo on that client or run `orca mouse move` first.'
     )
   }
   if (

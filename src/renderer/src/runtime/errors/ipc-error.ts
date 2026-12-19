@@ -70,10 +70,10 @@ export function unwrapIpcErrorMessage(
         'projectSetup.sourceLinkUnconfirmed',
         'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.'
       )
-    case 'Update Orca on this host to link folder projects.':
+    case 'Update Quibo on this host to link folder projects.':
       return t(
         'projectSetup.folderLinkUpdateRequired',
-        'Update Orca on this host to link folder projects.'
+        'Update Quibo on this host to link folder projects.'
       )
     default: {
       // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
@@ -81,7 +81,7 @@ export function unwrapIpcErrorMessage(
       if (offlineDistro) {
         return t(
           'wslMove.offline.refusal',
-          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
+          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Quibo.',
           { distro: offlineDistro }
         )
       }

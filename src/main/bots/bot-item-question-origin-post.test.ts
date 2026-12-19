@@ -60,7 +60,7 @@ describe('botItemQuestionOrigin gating', () => {
 
   it('dynamically updates preamble Slack-card guidance and delivers updates to running bot chats', async () => {
     const SLACK_CARD_RULE =
-      "For an item a human started in your own Slack thread or DM, Orca posts a question card there itself (don't repeat it); other items stay in Orca even if linked to Slack."
+      "For an item a human started in your own Slack thread or DM, Quibo posts a question card there itself (don't repeat it); other items stay in Quibo even if linked to Slack."
     let enabled = false
     installBotItemSlackQuestionCardsReader(() => enabled)
 
@@ -120,7 +120,7 @@ describe('botItemQuestionOrigin gating', () => {
     // Flip ON: next turn receives `[Orca rules update]` with the Slack-card rule.
     enabled = true
     const onTurn = await turnContext.plan('sess-1', msg, keyOff)
-    expect(onTurn?.text).toContain('[Orca rules update:')
+    expect(onTurn?.text).toContain('[Quibo rules update:')
     expect(onTurn?.text).toContain(SLACK_CARD_RULE)
     expect(onTurn?.instructionsKey).toBeTruthy()
     expect(onTurn?.instructionsKey).not.toBe(keyOff)
@@ -129,7 +129,7 @@ describe('botItemQuestionOrigin gating', () => {
     // Flip back OFF: next turn receives `[Orca rules update]` omitting the Slack-card rule.
     enabled = false
     const backOffTurn = await turnContext.plan('sess-1', msg, onTurn?.instructionsKey)
-    expect(backOffTurn?.text).toContain('[Orca rules update:')
+    expect(backOffTurn?.text).toContain('[Quibo rules update:')
     expect(backOffTurn?.text).not.toContain(SLACK_CARD_RULE)
     expect(backOffTurn?.instructionsKey).toBe(keyOff)
   })

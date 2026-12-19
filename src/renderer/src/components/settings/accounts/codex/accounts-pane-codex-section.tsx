@@ -130,7 +130,7 @@ function CodexAccounts({
               {codexConfigSyncWarning === 'managed-home-unavailable'
                 ? t(
                     'auto.components.settings.AccountsPane.codexConfigSyncManagedHomeUnavailable',
-                    'Orca could not read this account’s Codex files just now, so settings may not be syncing. This usually clears on its own — antivirus or a backup tool briefly locks them.'
+                    'Quibo could not read this account’s Codex files just now, so settings may not be syncing. This usually clears on its own — antivirus or a backup tool briefly locks them.'
                   )
                 : codexConfigSyncWarning === 'missing-source'
                   ? t(

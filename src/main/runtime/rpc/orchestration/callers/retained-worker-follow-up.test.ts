@@ -412,7 +412,7 @@ describe('follow-up custody for retained worker chats', () => {
       change: 'closed',
       error: (dispatchId: string) => ({
         code: 'runtime_error',
-        message: expect.stringContaining(`Dispatch ${dispatchId} has no worker Orca started`)
+        message: expect.stringContaining(`Dispatch ${dispatchId} has no worker Quibo started`)
       }),
       apply: () => visible.delete(NATIVE_SESSION)
     }

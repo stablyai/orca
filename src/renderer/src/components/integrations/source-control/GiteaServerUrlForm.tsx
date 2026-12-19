@@ -192,7 +192,7 @@ export function GiteaServerUrlForm({
             i18n={i18n}
             defaults={t(
               'settings.integrations.gitea.remoteHostUnsupported',
-              'Update Orca on this host or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> to configure the Gitea server URL.',
+              'Update Quibo on this host or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> to configure the Gitea server URL.',
               GITEA_BASE_URL_ENV
             )}
             values={GITEA_BASE_URL_ENV}

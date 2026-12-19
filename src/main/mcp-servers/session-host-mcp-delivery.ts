@@ -72,7 +72,7 @@ export async function deliverHostMcpServers(
   const shadowed = skipped.filter((name) => ownSet.has(name))
   if (shadowed.length > 0) {
     console.warn(
-      `[mcp-servers] ${agent}'s own settings already have ${shadowed.join(', ')}; this session uses those instead of Orca's`
+      `[mcp-servers] ${agent}'s own settings already have ${shadowed.join(', ')}; this session uses those instead of Quibo's`
     )
   }
   delivered.set(sessionId, new Set([...kept.hostNames, ...bridged]))

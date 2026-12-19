@@ -41,7 +41,7 @@ export function nodeRuntimeStoreDir(
   expectedExecutableSha256?: string
 ): string {
   if (expectedExecutableSha256 !== undefined && !/^[a-f0-9]{64}$/.test(expectedExecutableSha256)) {
-    throw new Error('Invalid SHA-256 for the Orca Node runtime.')
+    throw new Error('Invalid SHA-256 for the Quibo Node runtime.')
   }
   const sha256 = expectedExecutableSha256 ?? pinnedNodeRuntimeAsset(target).executableSha256
   return joinRemotePath(

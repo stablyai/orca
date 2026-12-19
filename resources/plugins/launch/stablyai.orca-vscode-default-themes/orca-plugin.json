@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "orca-vscode-default-themes",
   "publisher": "stablyai",
-  "name": "VS Code Default Themes for Orca",
+  "name": "VS Code Default Themes for Quibo",
   "version": "1.0.0",
   "execution": "data",
   "description": "Unofficial ports of VS Code's default color themes: Dark Modern, Light Modern, Dark+ and Light+.",

@@ -146,7 +146,7 @@ export async function prepareOffscreenProfile<T>(
           throw new BrowserError(
             'browser_session_cookie_restore_unread',
             process.platform === 'linux'
-              ? 'Cannot read saved cookies. Set up and unlock GNOME Keyring or KWallet on the host, restart Orca with the matching --password-store setting, then try again.'
+              ? 'Cannot read saved cookies. Set up and unlock GNOME Keyring or KWallet on the host, restart Quibo with the matching --password-store setting, then try again.'
               : 'Cannot read saved cookies. Unlock the host’s login keychain, restart orca serve from a signed-in desktop session, then try again.'
           )
         }

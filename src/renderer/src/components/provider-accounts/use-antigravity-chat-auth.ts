@@ -120,7 +120,7 @@ export function useAntigravityChatAuth(
             failed: last?.key !== (environmentId ?? '') || !last.config,
             error: translate(
               'accounts.antigravity.settingsLoadFailed',
-              "Orca couldn't load your Antigravity sign-in settings. Try again."
+              "Quibo couldn't load your Antigravity sign-in settings. Try again."
             )
           }))
         }
@@ -170,7 +170,7 @@ export function useAntigravityChatAuth(
           throw new Error(
             translate(
               'accounts.antigravity.settingsSaveFailed',
-              "Orca couldn't save your Antigravity sign-in settings. Try again."
+              "Quibo couldn't save your Antigravity sign-in settings. Try again."
             )
           )
         })

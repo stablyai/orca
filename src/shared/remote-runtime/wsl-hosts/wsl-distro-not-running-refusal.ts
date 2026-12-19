@@ -9,7 +9,7 @@ export function wslDistroStoppedMessage(distro: string, retryStartsIt = true): s
 }
 
 export function wslDistroUnverifiableMessage(distro: string): string {
-  return `WSL didn't answer whether '${distro}' is running, so Orca left it alone. Retry in a moment.`
+  return `WSL didn't answer whether '${distro}' is running, so Quibo left it alone. Retry in a moment.`
 }
 
 /** The stable code an offline-bridge refusal carries in its text (only text crosses IPC and RPC). */
@@ -20,7 +20,7 @@ export const WSL_BRIDGE_OFFLINE_CODE = 'WSL_BRIDGE_OFFLINE'
  * lifts it, so nothing offers to start the distro or waits for it to run.
  */
 export function wslBridgeOfflineMessage(distro: string): string {
-  return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}': projects in this WSL distro opened from Windows are offline. Move them to the ${distro} host, or remove them from Orca.`
+  return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}': projects in this WSL distro opened from Windows are offline. Move them to the ${distro} host, or remove them from Quibo.`
 }
 
 const BRIDGE_OFFLINE_REFUSAL = new RegExp(`${WSL_BRIDGE_OFFLINE_CODE} '([^']+)'`)

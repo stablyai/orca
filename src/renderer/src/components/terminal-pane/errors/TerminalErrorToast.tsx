@@ -229,7 +229,7 @@ export function TerminalErrorToast({
               : isPaneOwnerUnaskedDaemonError(error)
                 ? t(
                     'auto.components.terminal.pane.TerminalErrorToast.retryStillHeld',
-                    'Still held. Quit and reopen Orca.'
+                    'Still held. Quit and reopen Quibo.'
                   )
                 : t(
                     'auto.components.terminal.pane.TerminalErrorToast.retryUnavailable',

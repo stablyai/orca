@@ -47,7 +47,7 @@ function formatAuthStatusError(err: unknown): string {
 
 // Auth actions never reject; a chunk that fails to load settles to their failure result with feedback.
 function authActionLoadFailure(error: unknown): null {
-  console.error('Failed to load Orca profile auth actions:', error)
+  console.error('Failed to load Quibo profile auth actions:', error)
   toast.error(
     translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
     {
@@ -97,7 +97,7 @@ const createAuthStatusReader: StateCreator<
       })
       .catch((err: unknown) => {
         if (pending === request) {
-          console.error('Failed to fetch Orca profile auth status:', err)
+          console.error('Failed to fetch Quibo profile auth status:', err)
           set({ orcaProfileAuthStatusError: formatAuthStatusError(err) })
         }
         return null
@@ -142,7 +142,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
         orcaProfilesMultiProfileUi: state.multiProfileUi
       })
     } catch (err) {
-      console.error('Failed to fetch Orca profiles:', err)
+      console.error('Failed to fetch Quibo profiles:', err)
     } finally {
       set({ orcaProfilesLoading: false })
     }
@@ -160,7 +160,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       void get().fetchOrcaProfileAuthStatus()
       return state.profile
     } catch (err) {
-      console.error('Failed to create Orca profile:', err)
+      console.error('Failed to create Quibo profile:', err)
       toast.error(
         translate('auto.store.slices.orca.profiles.612f7f6861', 'Failed to create profile'),
         {
@@ -206,7 +206,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       }
       return result
     } catch (err) {
-      console.error('Failed to switch Orca profile:', err)
+      console.error('Failed to switch Quibo profile:', err)
       set({ orcaProfileSwitching: false })
       toast.error(
         translate('auto.store.slices.orca.profiles.7d4bc516ee', 'Failed to switch profile'),
@@ -234,7 +234,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       }
       return result
     } catch (err) {
-      console.error('Failed to transfer Orca profile project:', err)
+      console.error('Failed to transfer Quibo profile project:', err)
       toast.error(
         translate('auto.store.slices.orca.profiles.f03ae7f27b', 'Failed to transfer project'),
         {

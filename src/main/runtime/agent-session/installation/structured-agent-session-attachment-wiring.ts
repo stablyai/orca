@@ -71,7 +71,7 @@ export function installAgentSessionAttachments(deps: {
         if (!custodyWarned) {
           custodyWarned = true
           console.warn(
-            "[agent-session-attachments] keeping every upload: an older Orca's chats can't be checked for them"
+            "[agent-session-attachments] keeping every upload: an older Quibo's chats can't be checked for them"
           )
         }
       }

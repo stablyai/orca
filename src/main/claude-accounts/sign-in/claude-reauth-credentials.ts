@@ -21,7 +21,7 @@ import {
 
 const CREDENTIALS_FILE = '.credentials.json'
 const MISSING_CREDENTIALS_ERROR =
-  'Claude login completed, but Orca could not find the new credentials.'
+  'Claude login completed, but Quibo could not find the new credentials.'
 
 export const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)

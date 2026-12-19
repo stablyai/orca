@@ -90,7 +90,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('tells the user to reopen Orca before quitting a switch whose relaunch fails', async () => {
+it('tells the user to reopen Quibo before quitting a switch whose relaunch fails', async () => {
   fromWebContents.mockReturnValue(visibleWindow)
   let dismiss!: () => void
   showMessageBox.mockReturnValue(new Promise<void>((resolve) => (dismiss = resolve)))
@@ -104,7 +104,7 @@ it('tells the user to reopen Orca before quitting a switch whose relaunch fails'
   expect(event.sender.send).toHaveBeenCalledExactlyOnceWith('app:restart-committed')
   expect(showMessageBox).toHaveBeenCalledExactlyOnceWith(
     visibleWindow,
-    expect.objectContaining({ message: 'Profile switched', detail: 'Reopen Orca to finish.' })
+    expect.objectContaining({ message: 'Profile switched', detail: 'Reopen Quibo to finish.' })
   )
   await vi.advanceTimersByTimeAsync(1000)
   expect(quitProcess).not.toHaveBeenCalled()
@@ -128,7 +128,7 @@ it('quits without a notice when no visible window can show it', async () => {
   expect(quitProcess).toHaveBeenCalledOnce()
 })
 
-it('tells the user to reopen Orca after an active project move whose relaunch fails', async () => {
+it('tells the user to reopen Quibo after an active project move whose relaunch fails', async () => {
   fromWebContents.mockReturnValue(visibleWindow)
   showMessageBox.mockResolvedValue({ response: 0 })
   transferOrcaProfileProject.mockReturnValueOnce({ status: 'transferred', mode: 'move' })

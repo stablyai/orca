@@ -13,7 +13,7 @@ const VIEW_TOKEN = new RegExp(`^[${TOKEN_ALPHABET}]{20,200}$`)
 const GMAIL_LINK = 'https://mail.google.com/'
 
 const UNREADABLE_LINK =
-  "Orca can't read the id in that Gmail link. Find the mail with `orca gmail search` by its subject, or with rfc822msgid:<Message-ID>, and use the ref it prints."
+  "Quibo can't read the id in that Gmail link. Find the mail with `orca gmail search` by its subject, or with rfc822msgid:<Message-ID>, and use the ref it prints."
 
 /** A Gmail view token's API id, or null when it isn't one Orca can map to an API id. */
 export function decodeGmailViewToken(token: string): GmailRef | null {
@@ -108,7 +108,7 @@ export async function gmailLinksAccount(
   }
   throw new GoogleToolError(
     emails.length === 0
-      ? 'No Google account is connected on this computer. Ask your owner to connect one in Orca.'
+      ? 'No Google account is connected on this computer. Ask your owner to connect one in Quibo.'
       : `That Gmail link's /u/N/ is the browser's account slot, not an account. Pass --account with one of: ${emails.join(', ')}.`
   )
 }

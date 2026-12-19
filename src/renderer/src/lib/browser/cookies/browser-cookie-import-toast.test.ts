@@ -77,7 +77,7 @@ describe('browserCookieImportSummaryNotes counts', () => {
       '1 cookie could not be decrypted and was skipped. Close the source browser completely and try the import again.'
     )
     expect(notes.partitionNote).toBe(
-      '1 cookie was not imported because its site-partition could not be read. Sign in to that site again in Orca.'
+      '1 cookie was not imported because its site-partition could not be read. Sign in to that site again in Quibo.'
     )
   })
 })

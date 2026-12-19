@@ -147,7 +147,7 @@ async function finalizeStagedPayload(options: PublishOptions, payload: string): 
     })
     if (result.trim() !== `${EXEC_STDIN_WRITE_DONE}\nOK`) {
       throw new Error(
-        `The installed Orca bundle at ${payload} is missing required artifacts or its version write was not confirmed.`
+        `The installed Quibo bundle at ${payload} is missing required artifacts or its version write was not confirmed.`
       )
     }
     return

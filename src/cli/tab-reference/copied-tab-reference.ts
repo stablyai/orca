@@ -145,7 +145,7 @@ export async function resolveTerminalReference(
     throw new RuntimeClientError(
       'terminal_not_ready',
       `Tab ${tabId} has no running terminal yet.`,
-      { nextSteps: ['Open the tab in Orca, then retry.'] }
+      { nextSteps: ['Open the tab in Quibo, then retry.'] }
     )
   }
   // A split tab holds several terminals; picking one would act on a pane the user did not mean.

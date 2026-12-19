@@ -9,7 +9,7 @@ export const BOT_COMPOSIO_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot composio setup [--app <slug>] [--name <app name>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'app', 'name'],
     notes: [
-      "Run it from the bot's chat. Orca draws the card from its own state; you can't post cards yourself.",
+      "Run it from the bot's chat. Quibo draws the card from its own state; you can't post cards yourself.",
       'The owner\'s clicks reach you as "Card composio-setup/<card> answered: …". Run it again with --app after the key is added if you had no app then.'
     ]
   },

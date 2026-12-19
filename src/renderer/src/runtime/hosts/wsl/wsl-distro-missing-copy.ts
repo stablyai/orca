@@ -38,7 +38,7 @@ function missingDistroMessage(
     lines.push(
       t(
         'auto.components.terminal.pane.TerminalErrorToast.wslBridgeDistroMissing',
-        "This project's files are in that distro. If you removed it, reinstall or import it, or remove the project from Orca."
+        "This project's files are in that distro. If you removed it, reinstall or import it, or remove the project from Quibo."
       )
     )
   }

@@ -42,10 +42,10 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
     if (offer.qr) {
       lines.push(offer.qr.trimEnd(), '')
     }
-    lines.push('Scan with Orca Mobile (Pair), or paste this link:', offer.pairingUrl)
+    lines.push('Scan with Quibo Mobile (Pair), or paste this link:', offer.pairingUrl)
   } else {
     lines.push(
-      'Paste this link in Orca: Settings → Remote Orca Servers → Add Server.',
+      'Paste this link in Quibo: Settings → Remote Quibo Servers → Add Server.',
       offer.pairingUrl
     )
     if (offer.webClientUrl) {
@@ -55,7 +55,7 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
   if (offer.endpoint) {
     lines.push('', `The client will connect to ${offer.endpoint}.`)
   }
-  lines.push('Treat the link like a password: it grants access to this Orca.')
+  lines.push('Treat the link like a password: it grants access to this Quibo.')
   return lines.join('\n')
 }
 
@@ -65,7 +65,7 @@ function formatPairingDevices({ devices }: PairingListDevicesResult): string {
   }
   return devices
     .map(({ deviceId, name, scope, pairedAt, lastSeenAt }) => {
-      const kind = scope === 'mobile' ? 'Mobile' : 'Remote Orca'
+      const kind = scope === 'mobile' ? 'Mobile' : 'Remote Quibo'
       const label = escapeTerminalControlCharacters(name, true)
       const id = escapeTerminalControlCharacters(deviceId, true)
       const created = new Date(pairedAt).toJSON() ?? 'Unknown'
@@ -79,7 +79,7 @@ function requirePairingOwner(client: RuntimeClient): void {
   if (client.isRemote) {
     throw new RuntimeClientError(
       'forbidden',
-      'Run this command in a shell on the server as the user running Orca. An SSH shell works. Use --environment local on the server to override a paired selection.'
+      'Run this command in a shell on the server as the user running Quibo. An SSH shell works. Use --environment local on the server to override a paired selection.'
     )
   }
 }
@@ -117,7 +117,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     if (client.isRemote) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Run `orca pair mobile [target-host]` against your local Orca desktop (without --environment or --host) so the QR opens on screen.'
+        'Run `orca pair mobile [target-host]` against your local Quibo desktop (without --environment or --host) so the QR opens on screen.'
       )
     }
     const targetHost = getOptionalStringFlag(flags, 'target-host')?.trim() || undefined
@@ -127,8 +127,8 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     )
     printResult(response, json, ({ opened, host: openedHost }) =>
       opened
-        ? `Opened Settings → Mobile in Orca desktop for ${escapeTerminalControlCharacters(openedHost, true)}. Scan the QR code shown on screen.`
-        : 'Orca desktop window is not open. Open Orca desktop and go to Settings → Mobile.'
+        ? `Opened Settings → Mobile in Quibo desktop for ${escapeTerminalControlCharacters(openedHost, true)}. Scan the QR code shown on screen.`
+        : 'Quibo desktop window is not open. Open Quibo desktop and go to Settings → Mobile.'
     )
     if (!response.result.opened) {
       process.exitCode = 1

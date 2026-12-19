@@ -20,7 +20,7 @@ export class BitbucketCredentialsHostOutdatedError extends Error {
     super(
       translate(
         'auto.runtime.bitbucket.credentialsNeedNewerServer',
-        'Update the remote Orca server to save Bitbucket credentials there.'
+        'Update the remote Quibo server to save Bitbucket credentials there.'
       )
     )
     this.name = 'BitbucketCredentialsHostOutdatedError'

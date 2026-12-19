@@ -24,7 +24,7 @@ export const TOOL_RELAY_FRONT_FD_BUDGET =
 const ANSWER_LINGER_MS = 5_000
 
 const RESTARTING_MESSAGE =
-  'Orca is restarting, so this tool is briefly unavailable. Your session is still running. Wait a few seconds and try the tool again.'
+  'Quibo is restarting, so this tool is briefly unavailable. Your session is still running. Wait a few seconds and try the tool again.'
 
 /**
  * The 503 every answer from the front carries. Plain text: the daemon never reads the request, so

@@ -9,8 +9,8 @@ import {
 } from './plugin-template-files'
 import { PLUGIN_TYPES_DIR } from './plugin-type-files'
 
-const WORKER_TS = `// A guard: Orca asks this worker before it types text into a terminal (terminal.send).
-// Orca transpiles this file when it loads: no build step.
+const WORKER_TS = `// A guard: Quibo asks this worker before it types text into a terminal (terminal.send).
+// Quibo transpiles this file when it loads: no build step.
 import type { OrcaWorkerApi } from 'orca/worker'
 
 const BLOCKED = [/\\brm\\s+-rf\\s+\\/(?:\\s|$)/, /\\bmkfs\\b/]
@@ -28,7 +28,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 }
 `
 
-const WORKER_TEST_TS = `// Runs the hook as Orca would, with this worker as the only plugin in the chain.
+const WORKER_TEST_TS = `// Runs the hook as Quibo would, with this worker as the only plugin in the chain.
 import { assert, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
 
@@ -67,7 +67,7 @@ export function hook(input: PluginTemplateInput): PluginTemplate {
       'tsconfig.json': json({ extends: `./${PLUGIN_TYPES_DIR}/tsconfig.json`, include: ['src'] }),
       'README.md': readme(
         input,
-        `A guard (\`src/worker.ts\`) on the \`terminal.send\` hook: before Orca, the CLI or a plugin types text into a terminal, the worker can refuse it with \`{ deny }\` or pass it on. \`"onError": "deny"\` in \`orca-plugin.json\` makes a crash or timeout refuse the send too. \`orca plugin test .\` runs \`src/worker.test.ts\` with \`orca/testing\`; with the folder loaded, \`orca plugin dev hook . terminal.send --data '{"terminalId":"t1","text":"rm -rf /","enter":true,"inputKind":"driving"}'\` prints what the chain decides.`
+        `A guard (\`src/worker.ts\`) on the \`terminal.send\` hook: before Quibo, the CLI or a plugin types text into a terminal, the worker can refuse it with \`{ deny }\` or pass it on. \`"onError": "deny"\` in \`orca-plugin.json\` makes a crash or timeout refuse the send too. \`orca plugin test .\` runs \`src/worker.test.ts\` with \`orca/testing\`; with the folder loaded, \`orca plugin dev hook . terminal.send --data '{"terminalId":"t1","text":"rm -rf /","enter":true,"inputKind":"driving"}'\` prints what the chain decides.`
       ),
       ...COMMON_FILES
     }

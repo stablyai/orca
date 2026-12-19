@@ -31,7 +31,7 @@ function refusal(source: 'project-override' | 'global-default'): string {
 const NOT_INSTALLED =
   'Ubuntu is not installed in WSL. Choose an installed distro or switch this project to Windows.'
 const FOLLOWS_DEFAULT = 'This project follows the default in Settings > Project Runtime.'
-const SHARE_STEPS = 'reinstall or import it, or remove the project from Orca'
+const SHARE_STEPS = 'reinstall or import it, or remove the project from Quibo'
 
 it('gives a project override the setting copy, without share steps or an issue link', () => {
   const text = renderToast(refusal('project-override'))

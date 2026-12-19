@@ -201,7 +201,7 @@ export async function readCodexUsageDuringStateDbBackfill(
   }
   return codexUnavailable(
     hasCodexStateDbBackfillRecoveryGivenUp(home)
-      ? `Codex could not rebuild its session index in ${home}; restart Orca to retry (a codex wrapper that sets CODEX_HOME can cause this)`
+      ? `Codex could not rebuild its session index in ${home}; restart Quibo to retry (a codex wrapper that sets CODEX_HOME can cause this)`
       : 'Codex is rebuilding its session index; usage will refresh when recovery finishes',
     'error'
   )

@@ -44,7 +44,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       '<json> is an array of 2 to 64 touch points, or {"points":[...]}; one point alone is rejected.',
       'Each point is {"type":"begin"|"move"|"end","x":<0..1>,"y":<0..1>}, top-left origin.',
-      'Send begin, then any move points, then end. Orca paces the points; there is no delay field.',
+      'Send begin, then any move points, then end. Quibo paces the points; there is no delay field.',
       'iOS only: an optional integer "edge" marks a system edge gesture (0 none, 1 left, 2 top, 3 bottom, 4 right).'
     ],
     examples: [

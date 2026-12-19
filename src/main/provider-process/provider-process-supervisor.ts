@@ -39,7 +39,7 @@ process.on(${JSON.stringify(PROVIDER_SUPERVISOR_REAP_NOW_SIGNAL)}, () => {
   sigtermGraceCut = true
   stopProviderGroup('SIGTERM')
 })
-// Orca can die before this runs; spawning then would start a provider nothing watches.
+// Quibo can die before this runs; spawning then would start a provider nothing watches.
 if (ownerGone()) process.exit(1)
 const childEnv = { ...process.env, ...spec.nodeEnv }
 delete childEnv.ORCA_PROVIDER_SUPERVISOR_SPEC
@@ -51,7 +51,7 @@ const exitWithSpawnFailure = (error, thrown) => {
   try { require('node:fs').writeSync(2, ${JSON.stringify(PROVIDER_SPAWN_FAILURE_MARKER)} + JSON.stringify(report) + '\\n') } catch {}
   process.exit(127)
 }
-// Orca opens extra fds only for the supervisor; /dev/null shields those slots from the provider child.
+// Quibo opens extra fds only for the supervisor; /dev/null shields those slots from the provider child.
 const reports = typeof process.send === 'function'
 const ownerFd = Number.isInteger(spec.ownerDeathFd) && spec.ownerDeathFd >= 3 ? spec.ownerDeathFd : null
 const shield = reports || ownerFd !== null ? require('node:fs').openSync('/dev/null', 'r') : null

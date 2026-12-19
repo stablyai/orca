@@ -37,21 +37,21 @@ export function getTerminalOrcaFileOpenHint(showActions = true): string {
     return showActions
       ? translate(
           'auto.components.terminal.pane.linkOpenHints.orcaFileMacActions',
-          'Click for actions or ⌘+click to open in Orca'
+          'Click for actions or ⌘+click to open in Quibo'
         )
       : translate(
           'auto.components.terminal.pane.linkOpenHints.orcaFileMac',
-          '⌘+click to open in Orca'
+          '⌘+click to open in Quibo'
         )
   }
   return showActions
     ? translate(
         'auto.components.terminal.pane.linkOpenHints.orcaFileOtherActions',
-        'Click for actions or Ctrl+click to open in Orca'
+        'Click for actions or Ctrl+click to open in Quibo'
       )
     : translate(
         'auto.components.terminal.pane.linkOpenHints.orcaFileOther',
-        'Ctrl+click to open in Orca'
+        'Ctrl+click to open in Quibo'
       )
 }
 
@@ -104,21 +104,21 @@ export function getTerminalUrlOpenHint(options: TerminalUrlOpenHintOptions = {})
       return showActions
         ? translate(
             'auto.components.terminal.pane.linkOpenHints.urlInvertOrcaMacActions',
-            'Click for actions, ⌘+click to open, or ⇧⌘+click to open in Orca'
+            'Click for actions, ⌘+click to open, or ⇧⌘+click to open in Quibo'
           )
         : translate(
             'auto.components.terminal.pane.linkOpenHints.urlInvertOrcaMac',
-            '⌘+click to open, or ⇧⌘+click to open in Orca'
+            '⌘+click to open, or ⇧⌘+click to open in Quibo'
           )
     }
     return showActions
       ? translate(
           'auto.components.terminal.pane.linkOpenHints.urlInvertOrcaOtherActions',
-          'Click for actions, Ctrl+click to open, or Shift+Ctrl+click to open in Orca'
+          'Click for actions, Ctrl+click to open, or Shift+Ctrl+click to open in Quibo'
         )
       : translate(
           'auto.components.terminal.pane.linkOpenHints.urlInvertOrcaOther',
-          'Ctrl+click to open, or Shift+Ctrl+click to open in Orca'
+          'Ctrl+click to open, or Shift+Ctrl+click to open in Quibo'
         )
   }
   if (isMacPlatform()) {
@@ -160,11 +160,11 @@ export function getTerminalUrlOrcaBrowserHint(): string {
   return isMacPlatform()
     ? translate(
         'auto.components.terminal.pane.linkOpenHints.urlOrcaOnlyMac',
-        '⇧⌘+click to open in Orca'
+        '⇧⌘+click to open in Quibo'
       )
     : translate(
         'auto.components.terminal.pane.linkOpenHints.urlOrcaOnlyOther',
-        'Shift+Ctrl+click to open in Orca'
+        'Shift+Ctrl+click to open in Quibo'
       )
 }
 

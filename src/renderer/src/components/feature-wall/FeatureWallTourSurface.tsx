@@ -73,7 +73,7 @@ export function FeatureWallTourSurface({
     footerTextOverride === undefined
       ? t(
           'auto.components.feature.wall.FeatureWallTourSurface.reopenHint',
-          'Reopen any time from Help > Explore Orca.'
+          'Reopen any time from Help > Explore Quibo.'
         )
       : footerTextOverride
   const settings = useAppStoreKey('settings')

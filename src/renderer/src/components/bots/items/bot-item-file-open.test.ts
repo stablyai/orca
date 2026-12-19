@@ -116,7 +116,7 @@ const openFilePathMock = vi.fn(async () => true)
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Orca' })
+  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Quibo' })
   vi.stubGlobal('window', {
     ...globalThis.window,
     api: { shell: { openFilePath: openFilePathMock } }
@@ -171,10 +171,10 @@ describe('handleBotItemFileLinkClick invariants', () => {
     const [localHtml, remoteHtml, localMd, remoteMd] = requests
 
     expect(localHtml.primary.label).toBe('System Browser')
-    expect(localHtml.alternate?.label).toBe('Orca Browser')
+    expect(localHtml.alternate?.label).toBe('Quibo Browser')
     expect((localHtml.secondaryActions ?? []).map((a) => a.label)).toEqual(['Reveal in Finder'])
 
-    expect(remoteHtml.primary.label).toBe('Orca Browser')
+    expect(remoteHtml.primary.label).toBe('Quibo Browser')
     expect(remoteHtml.primary.external).toBe(false)
     expect(remoteHtml.alternate?.label).toBe('Download & open with default app')
     expect((remoteHtml.secondaryActions ?? []).map((a) => a.label)).toEqual(['Download…'])

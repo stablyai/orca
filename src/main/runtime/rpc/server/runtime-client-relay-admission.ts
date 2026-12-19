@@ -90,7 +90,7 @@ export async function admitRuntimeClientRelay(
   }
   // Defence in depth: the host refuses these from a relayed browser too (its child is browser-marked).
   if (isBrowserOnlyRefusal(input.callerScope, method, request.params)) {
-    return forbidden('Change this setting from the Orca desktop app.')
+    return forbidden('Change this setting from the Quibo desktop app.')
   }
   // Last, after every cheap check: only this computer's own WSL hosts, never another server.
   if (!(await input.isOwnWslHost(target.environmentId).catch(() => false))) {

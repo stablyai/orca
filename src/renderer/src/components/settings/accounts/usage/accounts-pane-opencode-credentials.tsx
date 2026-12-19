@@ -66,7 +66,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
       )}
       description={t(
         'auto.components.settings.AccountsPane.opencodeGo.apiKey.description',
-        'Optional override. Orca checks the key saved by /connect first, then OPENCODE_API_KEY.'
+        'Optional override. Quibo checks the key saved by /connect first, then OPENCODE_API_KEY.'
       )}
       keywords={getAccountsOpencodeSearchEntries()[2]?.keywords}
       className="space-y-2 py-3"

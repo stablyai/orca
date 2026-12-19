@@ -33,7 +33,7 @@ export function hostAccountLaunchEnvFor(
 export const ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE = 'accounts_managed_by_desktop'
 
 const HOST_ACCOUNTS_MANAGED_BY_DESKTOP_PREFIX =
-  'Accounts for this WSL host are managed in the Orca desktop app'
+  'Accounts for this WSL host are managed in the Quibo desktop app'
 
 export function hostAccountsManagedByDesktopMessage(wslDistro: string): string {
   return `${HOST_ACCOUNTS_MANAGED_BY_DESKTOP_PREFIX}: Settings → AI Provider Accounts, with the ${wslDistro} (WSL) host selected.`

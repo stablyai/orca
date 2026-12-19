@@ -655,7 +655,7 @@ describe('TelegramBridge', () => {
     await vi.waitFor(() => {
       expect(
         fake.recordedCalls.some(
-          (c) => c.method === 'sendMessage' && c.body.text === 'Needs attention in Orca.'
+          (c) => c.method === 'sendMessage' && c.body.text === 'Needs attention in Quibo.'
         )
       ).toBe(true)
     })

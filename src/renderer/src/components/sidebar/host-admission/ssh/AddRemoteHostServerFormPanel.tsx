@@ -47,7 +47,7 @@ export function AddRemoteHostServerFormPanel({
         <DialogDescription>
           {t(
             'auto.components.sidebar.AddRemoteHostDialog.serverDescription',
-            'Pair with Orca on another computer on the same network.'
+            'Pair with Quibo on another computer on the same network.'
           )}
         </DialogDescription>
       </DialogHeader>

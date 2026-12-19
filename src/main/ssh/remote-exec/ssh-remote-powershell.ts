@@ -22,7 +22,7 @@ export function powerShellCommand(
   if (inline.length > WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS) {
     // Deliver longer scripts with runWindowsScriptFile; a decompress-and-run bootstrap gets the Orca install quarantined (#23999).
     throw new Error(
-      `Remote Windows command needs ${inline.length} characters; Orca budgets ${WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS} for a line sshd hands to cmd.exe, which itself refuses more than ${CMD_EXE_COMMAND_LINE_MAX_CHARS}.`
+      `Remote Windows command needs ${inline.length} characters; Quibo budgets ${WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS} for a line sshd hands to cmd.exe, which itself refuses more than ${CMD_EXE_COMMAND_LINE_MAX_CHARS}.`
     )
   }
   return inline

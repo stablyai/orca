@@ -24,7 +24,7 @@ const isMissingCode = (error: unknown): boolean => {
 function assertInsideRealRoot(realRoot: string, realTarget: string, label: string): void {
   const rel = relative(realRoot, realTarget)
   if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
-    throw new Error(`Directory escapes Orca home: ${label}`)
+    throw new Error(`Directory escapes Quibo home: ${label}`)
   }
 }
 
@@ -151,7 +151,7 @@ async function openPinnedSubdirectory(
     currentPath = resolvedStep
   }
   if ((await realFolderUnderRoot(realHome, realHome, segments)) !== 'real') {
-    throw new Error(`Directory escapes Orca home: ${join(realHome, ...segments)}`)
+    throw new Error(`Directory escapes Quibo home: ${join(realHome, ...segments)}`)
   }
   const pinnedStats = await lstat(currentPath)
   return {

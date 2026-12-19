@@ -219,7 +219,7 @@ function unavailableAddressText(reason: AddressUnavailableReason): string {
     case 'unverifiable-row':
       return "unavailable (this row's host or identity can't be verified)"
     case 'duplicate-folder-id':
-      return 'unavailable (several folder workspaces share this id; remove one in the Orca app and add its folder again)'
+      return 'unavailable (several folder workspaces share this id; remove one in the Quibo app and add its folder again)'
   }
 }
 

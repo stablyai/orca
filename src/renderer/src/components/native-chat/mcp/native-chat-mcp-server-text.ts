@@ -19,7 +19,7 @@ export const isTrayAtRest = (state: AgentSessionMcpPanelState): boolean =>
 export function mcpSourceLabel(source: string, t: Translate): string {
   switch (source) {
     case 'orca':
-      return 'Orca'
+      return 'Quibo'
     case 'claudeai':
       return 'claude.ai'
     case 'project':

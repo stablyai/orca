@@ -52,7 +52,7 @@ export function BotCloudSignInNotice({
       <OrcaCloudSignInLine
         link
         className="px-2 py-1.5"
-        text={t('bots.cloudSignIn.botOff', 'Signed out of Orca · Slack, events, sharing off')}
+        text={t('bots.cloudSignIn.botOff', 'Signed out of Quibo · Slack, events, sharing off')}
         onSignedIn={resume}
       />
     )
@@ -63,7 +63,7 @@ export function BotCloudSignInNotice({
         className="px-2 py-1.5"
         text={t(
           'bots.connectors.signInChanged',
-          'This computer’s Orca sign-in changed. Sign in again to reconnect.'
+          'This computer’s Quibo sign-in changed. Sign in again to reconnect.'
         )}
         onSignedIn={resume}
       />

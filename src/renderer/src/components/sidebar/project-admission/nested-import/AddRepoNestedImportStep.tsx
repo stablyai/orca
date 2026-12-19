@@ -126,7 +126,7 @@ export function AddRepoNestedImportStep({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.sidebar.AddRepoNestedImportStep.multiRepoPromptDescription',
-              'Recommended when these repositories belong together. Orca creates one project with coordinated multi-repo worktrees and unified Source Control.'
+              'Recommended when these repositories belong together. Quibo creates one project with coordinated multi-repo worktrees and unified Source Control.'
             )}
           </p>
         </div>

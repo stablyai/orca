@@ -131,7 +131,7 @@ export function showWindowsCodexRestartRefusal(ptyId: string): true {
 export function windowsCodexRestartRefusalText(t = translate): string {
   return t(
     'terminal.codexRestart.sharedWindowsHistory',
-    'Orca can’t safely restart Codex with shared history on Windows. Try Restart again, or open a new Codex pane on the selected account.'
+    'Quibo can’t safely restart Codex with shared history on Windows. Try Restart again, or open a new Codex pane on the selected account.'
   )
 }
 

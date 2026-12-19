@@ -60,7 +60,7 @@ afterEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset())
 })
 
-describe('the "Open Orca" fallback of Sign in with Slack', () => {
+describe('the "Open Quibo" fallback of Sign in with Slack', () => {
   it('says Slack linked and opens the linked accounts', async () => {
     mocks.redeem.mockResolvedValue({ ok: true, value: {} })
     await openConnectorLink('slack')
@@ -73,7 +73,7 @@ describe('the "Open Orca" fallback of Sign in with Slack', () => {
     mocks.redeem.mockResolvedValue({ ok: false, error: 'wrong_account' })
     await openConnectorLink('slack')
     expect(mocks.error).toHaveBeenCalledWith(
-      'This sign-in was started from another Orca account. Sign in with Slack again from this one.'
+      'This sign-in was started from another Quibo account. Sign in with Slack again from this one.'
     )
   })
 

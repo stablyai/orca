@@ -144,7 +144,7 @@ export function evaluateOrcaTree(
   ): OrcaWireNode {
     if (!/^[A-Z]/.test(type)) {
       throw new TypeError(
-        `<${sliceAtCodeUnitLimit(type, 64)}> is not an Orca component; panels never render DOM`
+        `<${sliceAtCodeUnitLimit(type, 64)}> is not a Quibo component; panels never render DOM`
       )
     }
     const path = `${parentPath}/${key}`

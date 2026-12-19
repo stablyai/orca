@@ -102,7 +102,7 @@ export function connectorAskerHeader(source: ConnectorSource, asker: ConnectorAs
   const role = asker.app ? APP_ROLE : person
   // Another Orca bot wrote it for them: its words, which may carry what that bot read.
   const via = asker.via
-    ? ` · written for them by their Orca bot ${personText(source, asker.via)}, so the words are that bot's`
+    ? ` · written for them by their Quibo bot ${personText(source, asker.via)}, so the words are that bot's`
     : ''
   return `[Orca: ${CONNECTOR_SOURCE_NAMES[source]} · ${placeText(source, asker.place)} · from ${personText(source, asker)}${role}${via}]`
 }
@@ -217,7 +217,7 @@ export function connectorThreadNote(source: ConnectorSource, asker: ConnectorAsk
     return `For the rest of the thread, add --limit ${THREAD_READ_LIMIT} to the read named above. ${bound}`
   }
   return asker.context.some(isThreadPost)
-    ? `They wrote this in a thread. What's above is what Orca read of it, and it can leave posts out. If you need more of it, use ${read}. ${bound}`
+    ? `They wrote this in a thread. What's above is what Quibo read of it, and it can leave posts out. If you need more of it, use ${read}. ${bound}`
     : `They wrote this in a thread, and nothing of the thread before it reached you. Read it before you act, with ${read}. ${bound}`
 }
 

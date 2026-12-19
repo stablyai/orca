@@ -100,7 +100,7 @@ export function RuntimeHostAccessForm({
         <p id="runtime-server-access-link-help" className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.RuntimeHostAccessForm.accessLinkHelp',
-            'Orca shows the destination before connecting. Credentials stay hidden.'
+            'Quibo shows the destination before connecting. Credentials stay hidden.'
           )}
         </p>
         {inputError ? (
@@ -209,7 +209,7 @@ export function RuntimeHostAccessForm({
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.RuntimeHostAccessForm.headlessHelpPrefix',
-          'Running Orca without a window? On that computer, run'
+          'Running Quibo without a window? On that computer, run'
         )}{' '}
         <code className="whitespace-nowrap rounded bg-muted px-1 py-0.5 font-mono text-2xs text-foreground">
           {HEADLESS_SERVE_COMMAND}

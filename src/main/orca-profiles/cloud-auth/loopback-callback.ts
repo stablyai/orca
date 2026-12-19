@@ -253,7 +253,7 @@ export function serveLoopbackCallback<T>(
             410,
             translate(
               'auth.callback.alreadyReturned',
-              'This sign-in already came back. Return to Orca.'
+              'This sign-in already came back. Return to Quibo.'
             )
           )
           return

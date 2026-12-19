@@ -40,6 +40,6 @@ export async function leaveThread({
   printResult(left, json, (value) =>
     value.already
       ? "You'd already left this thread."
-      : "Left this thread. Orca will post the confirmation; don't repeat it."
+      : "Left this thread. Quibo will post the confirmation; don't repeat it."
   )
 }

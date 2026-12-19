@@ -73,11 +73,11 @@ export function emitBrowserCookieRefreshToast({
     keptChangedSites.length > 0
       ? translate(
           'browser.cookieRefresh.toast.keptChanged',
-          'Kept {{count}} sites that changed in Orca: {{sites}}',
+          'Kept {{count}} sites that changed in Quibo: {{sites}}',
           {
             count: keptChangedSites.length,
             sites: formatKeptSiteList(keptChangedSites),
-            defaultValue_one: 'Kept {{count}} site that changed in Orca: {{sites}}'
+            defaultValue_one: 'Kept {{count}} site that changed in Quibo: {{sites}}'
           }
         )
       : null

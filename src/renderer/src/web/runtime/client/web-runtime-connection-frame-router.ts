@@ -80,7 +80,7 @@ export async function routeWebRuntimeConnectionFrame(
     }
     if (readyVerdict === 'host_key_mismatch') {
       console.warn(
-        '[web-runtime] Remote Orca runtime identity does not match the pinned host key; closing socket'
+        '[web-runtime] Remote Quibo runtime identity does not match the pinned host key; closing socket'
       )
       ;(sourceWs ?? context.getSocket())?.close()
       return

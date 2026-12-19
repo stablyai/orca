@@ -113,7 +113,7 @@ it('leaves telling a failed wake to its caller, so the person sees one toast', a
   // The vault caller toasts this message; nothing on the way may toast its own.
   await expect(result.runtimeLaunch).resolves.toEqual({
     status: 'failed',
-    message: 'Couldn’t wake Ubuntu on hostbox. Check it in Orca on hostbox.'
+    message: 'Couldn’t wake Ubuntu on hostbox. Check it in Quibo on hostbox.'
   })
   expect(toastError).not.toHaveBeenCalled()
   expect(create).not.toHaveBeenCalled()

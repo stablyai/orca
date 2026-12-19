@@ -107,7 +107,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
       ? fail(
           method,
           'remote_update_manual_required',
-          'This server is too old to enforce your team’s update policy. Update Orca on the server manually.',
+          'This server is too old to enforce your team’s update policy. Update Quibo on the server manually.',
           hostRuntimeId
         )
       : requestsExactTarget

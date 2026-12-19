@@ -16,7 +16,7 @@ export function isPairedRelayedWslSelector(
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    `Unknown Orca server in --environment ${selector}: the computer this WSL host runs on is no longer paired here.`,
+    `Unknown Quibo server in --environment ${selector}: the computer this WSL host runs on is no longer paired here.`,
     {
       knownEnvironments: environments,
       nextSteps: [
@@ -40,7 +40,7 @@ export function refuseRelayedWslWindowCommand(
     `${command} can’t target a WSL host relayed by another computer: it opens a desktop window, and that host has none. Nothing was sent.`,
     {
       nextSteps: [
-        'Open the workspace in the Orca app on this machine, or run the command on the computer the WSL host runs on.'
+        'Open the workspace in the Quibo app on this machine, or run the command on the computer the WSL host runs on.'
       ]
     }
   )

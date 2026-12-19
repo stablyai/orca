@@ -99,7 +99,7 @@ export class WindowsUserPathRegistryReader {
           state: 'unknown',
           detail: translateMain(
             'settings.general.cli.windowsUserPathRegistry.readKeyFailed',
-            'Orca could not read the Windows user PATH registry key.'
+            'Quibo could not read the Windows user PATH registry key.'
           )
         }
       }
@@ -132,7 +132,7 @@ export class WindowsUserPathRegistryReader {
         state: 'unknown',
         detail: translateMain(
           'settings.general.cli.windowsUserPathRegistry.readValueFailed',
-          'Orca could not read the Windows user PATH registry value.'
+          'Quibo could not read the Windows user PATH registry value.'
         )
       }
     }

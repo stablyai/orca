@@ -65,7 +65,7 @@ export function AutomationsSettingsPane({
               </span>
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="text-sm font-medium">
-                  {t('auto.components.settings.automations.runStepTitle', 'Orca starts each run')}
+                  {t('auto.components.settings.automations.runStepTitle', 'Quibo starts each run')}
                 </p>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   {t(

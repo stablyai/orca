@@ -72,7 +72,7 @@ export function AddRemoteHostSshConfigPicker({
         <DialogDescription>
           {t(
             'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerImportDescription',
-            'Pick a host to fill the form, or add every new host to Orca’s host list.'
+            'Pick a host to fill the form, or add every new host to Quibo’s host list.'
           )}
         </DialogDescription>
       </DialogHeader>
@@ -192,14 +192,14 @@ export function AddRemoteHostSshConfigPicker({
                     <Badge variant="success" className="mt-0.5 shrink-0">
                       {t(
                         'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerInOrca',
-                        'In Orca'
+                        'In Quibo'
                       )}
                     </Badge>
                   ) : host.previouslyRemoved ? (
                     <Badge variant="compactMuted" className="mt-0.5 shrink-0">
                       {t(
                         'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerPreviouslyRemoved',
-                        'Removed from Orca'
+                        'Removed from Quibo'
                       )}
                     </Badge>
                   ) : null}
@@ -247,7 +247,7 @@ export function AddRemoteHostSshConfigPicker({
                   )
                 : t(
                     'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerAddAllEmpty',
-                    'Add all to Orca'
+                    'Add all to Quibo'
                   )}
         </Button>
         <Button

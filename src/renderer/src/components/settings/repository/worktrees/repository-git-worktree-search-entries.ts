@@ -14,14 +14,14 @@ function getRepositoryGitWorktreeSearchParts(repo: Repo, t: Translate = translat
       ),
       description: t(
         'auto.components.settings.repository.search.externalWorktreesDescription',
-        'Override whether worktrees created outside Orca appear for this project.'
+        'Override whether worktrees created outside Quibo appear for this project.'
       ),
       keywords: [
         repo.displayName,
         ...translateSearchKeyword(
           'auto.components.settings.repository.search.external',
           'external',
-          { aliases: ['non-Orca'] }
+          { aliases: ['non-Quibo'] }
         ),
         ...translateSearchKeyword(
           'auto.components.settings.repository.search.visibility',

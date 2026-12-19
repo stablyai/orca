@@ -33,7 +33,7 @@ export async function requireConnectedLinearStatus(
   if (!status.connected) {
     throw new RuntimeClientError(
       'linear_not_connected',
-      'Linear is not connected on this Orca host. Connect it in Settings > Integrations > Linear, then retry.'
+      'Linear is not connected on this Quibo host. Connect it in Settings > Integrations > Linear, then retry.'
     )
   }
   return status

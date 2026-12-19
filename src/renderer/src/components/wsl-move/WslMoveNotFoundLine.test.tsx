@@ -34,10 +34,10 @@ describe('the line naming what a replaced distro’s host could not re-take', ()
       />
     )
     expect(screen.getByText("1 project wasn't found in the new Ubuntu: gone")).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from Orca' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from Quibo' }))
     expect(userAction).not.toHaveBeenCalled()
     expect(screen.getByText(/read-only chats on this computer are hidden/)).toBeTruthy()
-    const confirm = screen.getAllByRole('button', { name: 'Remove from Orca' }).at(-1)!
+    const confirm = screen.getAllByRole('button', { name: 'Remove from Quibo' }).at(-1)!
     await act(async () => fireEvent.click(confirm))
     expect(userAction).toHaveBeenCalledWith({ distro: 'Ubuntu', action: 'remove-not-found' })
     expect(store.fetchWslMovedProjects).toHaveBeenCalled()

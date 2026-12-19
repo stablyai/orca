@@ -40,7 +40,7 @@ describe('withPlaceRefs: project=', () => {
 
     // No older cloud matches a project, so offline lookup refuses instead of saving a raw name.
     await expect(withPlaceRefs(null, 'agent-1', { on: [rule] })).rejects.toThrow(
-      'project= needs this computer\'s Orca Cloud to look up "Web App"'
+      'project= needs this computer\'s Quibo Cloud to look up "Web App"'
     )
   })
 
@@ -88,7 +88,7 @@ describe('withPlaceRefs: resultsTo', () => {
 
   it('keeps legacy fallback on transient lookup errors', async () => {
     const resolve = vi.fn<ConnectorRefResolver>(async () => {
-      throw new Error("Orca Cloud couldn't look up the target")
+      throw new Error("Quibo Cloud couldn't look up the target")
     })
 
     const slack = await withPlaceRefs(resolve, 'agent-1', {

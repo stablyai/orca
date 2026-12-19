@@ -82,7 +82,7 @@ function SuggestionToastConfirmedCard({
             i18n={i18n}
             defaults={t(
               'auto.components.sidebar.local.base.ref.suggestion.toast.confirmedBody',
-              'Orca updates {{branch}} when you create a workspace. <settings>Settings</settings>'
+              'Quibo updates {{branch}} when you create a workspace. <settings>Settings</settings>'
             )}
             values={{ branch: suggestion.localBranch }}
             components={{
@@ -186,11 +186,11 @@ function SuggestionToastPromptCard({
             i18n={i18n}
             defaults={t(
               'auto.components.sidebar.local.base.ref.suggestion.toast.promptBody',
-              'Local {{branch}} is <count>{{count}} commits behind</count>. Orca can sync it so AI diffs stay accurate.',
+              'Local {{branch}} is <count>{{count}} commits behind</count>. Quibo can sync it so AI diffs stay accurate.',
               {
                 count: suggestion.behind,
                 defaultValue_one:
-                  'Local {{branch}} is <count>{{count}} commit behind</count>. Orca can sync it so AI diffs stay accurate.'
+                  'Local {{branch}} is <count>{{count}} commit behind</count>. Quibo can sync it so AI diffs stay accurate.'
               }
             )}
             values={{ branch: suggestion.localBranch }}

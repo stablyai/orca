@@ -180,7 +180,7 @@ function onAcPower(listener: () => void): () => void {
   }
 }
 
-const KEEP_AWAKE_REASON = 'Orca is keeping this computer awake'
+const KEEP_AWAKE_REASON = 'Quibo is keeping this computer awake'
 const RETRY_MS = 30_000
 // Consecutive refusals double the retry delay up to this many base delays.
 const MAX_RETRY_BACKOFF_FACTOR = 16

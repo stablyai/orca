@@ -504,13 +504,13 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     expect(receipt.forQuestion).toEqual({
       question: questionId,
       linked: false,
-      why: `Orca could not link Dispatch ${worker.dispatchId} to question ${questionId}`
+      why: `Quibo could not link Dispatch ${worker.dispatchId} to question ${questionId}`
     })
     expect(receipt.warnings).toEqual([
       {
         code: 'question_link_failed',
         recipient: `dispatch:${worker.dispatchId}`,
-        message: `Message was sent, but Orca could not link Dispatch ${worker.dispatchId} to question ${questionId}.`
+        message: `Message was sent, but Quibo could not link Dispatch ${worker.dispatchId} to question ${questionId}.`
       }
     ])
     expect(h.db.getUnreadMessages(`dispatch:${worker.dispatchId}`).map((m) => m.subject)).toContain(

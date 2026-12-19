@@ -77,7 +77,7 @@ describe('a WSL host row after Move to host on a replaced distro', () => {
       done([{ kind: 'repo', id: 'p2', name: 'p2', path: '/home/qa/p2', folder: 'missing' }])
     )
     expect(screen.getByText("1 project wasn't found in the new Ubuntu: p2")).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Remove from Orca' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remove from Quibo' })).toBeTruthy()
   })
 
   it('shows nothing for a done record once every project was handled', () => {

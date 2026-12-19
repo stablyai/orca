@@ -59,7 +59,7 @@ export function withFreshOmpLaunch(command: string, shell: AgentStartupShell, su
   // The PowerShell guard below runs this inside a block, where the planner's line-start `&` cannot reach.
   const launch = `${withPowerShellCallOperator(command, shell)} --config ${path}${suffix}`
   const error =
-    'Orca: fresh OMP settings are unavailable on this host. Restart the terminal after updating Orca.'
+    'Quibo: fresh OMP settings are unavailable on this host. Restart the terminal after updating Quibo.'
   if (shell === 'powershell') {
     return `if (${path} -and (Test-Path -LiteralPath ${path} -PathType Leaf)) { ${launch} } else { $global:LASTEXITCODE = 1; Write-Error '${error}' }`
   }

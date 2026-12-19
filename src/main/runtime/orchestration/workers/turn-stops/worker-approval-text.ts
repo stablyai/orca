@@ -21,7 +21,7 @@ export function describeOfferedActions(approval: WorkerApprovalPayload): string 
 
 /** A helper's prompt is held from the worker's terminal: Claude shows it there only after Orca lets go. */
 export function describeHelperHold(chatCoordinator: boolean | undefined): string {
-  return `${chatCoordinator ? 'The user has been shown it in your chat. ' : ''}A helper agent inside the worker asked, so the worker's terminal shows it only if nobody answers in Orca within 2 minutes.`
+  return `${chatCoordinator ? 'The user has been shown it in your chat. ' : ''}A helper agent inside the worker asked, so the worker's terminal shows it only if nobody answers in Quibo within 2 minutes.`
 }
 
 /** With the user's setting on: the coordinator may answer too, and the first answer wins. */
@@ -52,7 +52,7 @@ export function describeCoordinatorAnswer(
     ? deny
       ? 'You can approve or deny it, with a reason:'
       : 'You can approve it, with a reason:'
-    : `${personOnly ? "The worker's agent lets only a person approve this one." : 'Orca cannot approve this one.'}${deny ? ' You can deny it, with a reason:' : ''}`
+    : `${personOnly ? "The worker's agent lets only a person approve this one." : 'Quibo cannot approve this one.'}${deny ? ' You can deny it, with a reason:' : ''}`
   return [
     fromHelper
       ? `${describeHelperHold(chatCoordinator)} ${how}`
@@ -63,14 +63,14 @@ export function describeCoordinatorAnswer(
 }
 
 const CLOSED_BY: Record<NonNullable<WorkerApprovalPayload['outcome']>['by'], string> = {
-  person: 'by a person in Orca',
+  person: 'by a person in Quibo',
   coordinator: 'by the coordinator',
   'worker-chat': "in the worker's own chat",
   'worker-terminal': "in the worker's terminal",
   auto: "by the worker's agent on its own (its 2:00 timeout)",
-  'terminal-only': "for Orca; a person must answer it in the worker's terminal",
+  'terminal-only': "for Quibo; a person must answer it in the worker's terminal",
   'worker-ended': 'because its worker ended',
-  unknown: 'without an answer Orca can name'
+  unknown: 'without an answer Quibo can name'
 }
 
 export function describeApprovalNextStep(
@@ -100,10 +100,10 @@ export function describeApprovalNextStep(
       approval.fromHelper
         ? describeHelperHold(chatCoordinator)
         : chatCoordinator
-          ? `The user has been shown ${shown} in your chat in Orca.`
+          ? `The user has been shown ${shown} in your chat in Quibo.`
           : where === 'chat'
-            ? `Your chat has no approval card for it; only the worker's own chat in Orca shows it. Tell the user that worker ${from} is waiting for permission in its chat.`
-            : `No one has been shown this prompt in Orca. Tell the user that worker ${from} is waiting for permission in its terminal.`
+            ? `Your chat has no approval card for it; only the worker's own chat in Quibo shows it. Tell the user that worker ${from} is waiting for permission in its chat.`
+            : `No one has been shown this prompt in Quibo. Tell the user that worker ${from} is waiting for permission in its terminal.`
     } Don't block on it: carry on with other work. You'll get a message when it's answered. Don't message this worker until then.`,
     allowedActions.includes('deny')
       ? `If this is holding up the task, deny it with a reason so the worker continues another way: \`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\`.`

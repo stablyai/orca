@@ -60,7 +60,7 @@ it('tells a failed start through its caller only, in the start’s own words', a
   }
   await expect(result.runtimeLaunch).resolves.toEqual({
     status: 'failed',
-    message: 'Couldn’t start Ubuntu. Check it in Settings → Remote Orca Servers.'
+    message: 'Couldn’t start Ubuntu. Check it in Settings → Remote Quibo Servers.'
   })
   // The start was asked for, quietly: the vault caller's toast is the only one.
   expect(connect).toHaveBeenCalledExactlyOnceWith(null)
