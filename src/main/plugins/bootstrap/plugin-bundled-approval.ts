@@ -22,7 +22,9 @@ const DEFAULT_ENABLED_CODE_PLUGINS: ReadonlyMap<string, readonly PluginCapabilit
       'workspace:read',
       'workspace:write',
       'notifications:show',
-      'factory-workers:chat'
+      'factory-workers:chat',
+      // Opens the viewer tab for a remote run.
+      'terminal:send'
     ]
   ]
 ])
