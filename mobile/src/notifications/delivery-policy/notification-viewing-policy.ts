@@ -56,23 +56,6 @@ export function setHostDocumentSession(hostId: string, session: ViewedWorkspace 
   }
 }
 
-// The session a page location names, or null for any other screen.
-export function sessionOfPageLocation(href: string): ViewedWorkspace | null {
-  const match = /^\/h\/[^/?]+\/session\/([^/?]+)(?:\?(.*))?$/.exec(href)
-  if (match === null) {
-    return null
-  }
-  try {
-    const executionHost = new URLSearchParams(match[2] ?? '').get('executionHost')
-    return {
-      worktreeId: decodeURIComponent(match[1]!),
-      ...(executionHost ? { executionHost } : {})
-    }
-  } catch {
-    return null
-  }
-}
-
 export function shouldSuppressNotificationWhileViewing(
   event: { worktreeId?: string; paneKey?: string; executionHost?: string },
   hostId: string,

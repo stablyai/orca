@@ -44,9 +44,11 @@ import { useMobileNativeChatComposerCollapse } from './field/use-mobile-native-c
 import { useMobileNativeChatSteerChordPreview } from './field/use-mobile-native-chat-steer-chord-preview'
 import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
-import type { MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
+// prettier-ignore
+import { composerPlaceholder, type MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
+import { composerCornerStyles } from './MobileNativeChatWidthToggle'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -54,10 +56,11 @@ const NO_FILE_PATHS: string[] = []
 const NO_ATTACHMENTS: PendingNativeChatImage[] = []
 const NO_FILES: PendingNativeChatFile[] = []
 
-type Props = MobileNativeChatComposerProps
-
 /** What a chat's composer sends through, which the chat view hands down from its route. */
-export type MobileNativeChatSendProps = Pick<Props, 'onSend' | 'sendFollowUp'>
+export type MobileNativeChatSendProps = Pick<
+  MobileNativeChatComposerProps,
+  'onSend' | 'sendFollowUp'
+>
 
 export function MobileNativeChatComposer({
   roomReplies,
@@ -102,10 +105,16 @@ export function MobileNativeChatComposer({
   onNeedSkills,
   stop = null,
   sendFollowUp = null,
-  steerHead
-}: Props): React.JSX.Element {
+  steerHead,
+  ...corner
+}: MobileNativeChatComposerProps): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
+  const styles = composerCornerStyles(useThemedStyles(stylesSheet), corner.fitScreenCorners)
+  const gap = {
+    agent: editSession ? null : (agent ?? null),
+    ring: null,
+    toggle: corner.widthToggle ?? null
+  }
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
   const fieldRef = inputRef ?? fallbackInputRef
@@ -267,8 +276,9 @@ export function MobileNativeChatComposer({
     pickerState[0] == null &&
     !mobileNativeChatContextNearLimit(modes.context.usage)
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
-  const fieldPlaceholder =
-    goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
+  const fieldPlaceholder = collapsed
+    ? (goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything'))
+    : composerPlaceholder(goal.placeholder, placeholder, mentionBots, t)
   const followUp = goal.sendFollowUp(sendFollowUp)
   const headChord = goal.holdsFollowUp ? undefined : steerHead
   const queuesAlt = !editSession && followUp?.offersChoice === true && followUp.action === 'steer'
@@ -331,10 +341,7 @@ export function MobileNativeChatComposer({
                       steerChord.hold.spend()
                     }
                     void handleSend(editSession ? undefined : { alternate: true }, true)
-                    return
-                  }
-                  if (!steerChord.hold.spent()) {
-                    // Nothing of its own to send, so the head card goes; the queue decides whether it may.
+                  } else if (!steerChord.hold.spent()) {
                     headChord?.run(followUp?.offersChoice === true)
                   }
                 }}
@@ -355,7 +362,7 @@ export function MobileNativeChatComposer({
               testID="native-chat-composer-actions"
             >
               <MobileNativeChatDictationLeading
-                {...{ micActive, micStarting, micProcessing, cancelRef }}
+                {...{ micActive, micStarting, micProcessing, cancelRef, gap }}
               >
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={onAttachImage}
