@@ -3,6 +3,9 @@ import {
   keybindingMatchesAction,
   keybindingRunsInTextField
 } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesInput } from '../../../../../shared/keybindings/matching-input'
+import { getEffectiveKeybindingsForAction } from '../../../../../shared/keybindings/effective'
+import { isOpenInKeybindingActionId } from '../../../../../shared/keybindings/open-in-keybindings'
 import type {
   KeybindingActionId,
   KeybindingOverrides
@@ -56,6 +59,25 @@ export function matchesGuestReboundWorktreeChord(
       (actionId) =>
         keybindingMatchesAction(actionId, input, platform, keybindings) &&
         keybindingRunsInTextField(actionId, input, platform)
+    )
+  )
+}
+
+/** Open in chords exist only as user overrides; the renderer launches only apps still configured. */
+export function matchesGuestOpenInChord(
+  input: WindowShortcutInput & TextShortcutInput,
+  platform: NodeJS.Platform,
+  keybindings: KeybindingOverrides | undefined
+): boolean {
+  return (
+    !textInputOwnsComposition(input) &&
+    !shortcutProducesText(input, platform) &&
+    Object.keys(keybindings ?? {}).some(
+      (actionId) =>
+        isOpenInKeybindingActionId(actionId) &&
+        getEffectiveKeybindingsForAction(actionId, platform, keybindings).some((binding) =>
+          keybindingMatchesInput(binding, input, platform)
+        )
     )
   )
 }

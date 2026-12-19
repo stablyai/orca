@@ -45,6 +45,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isAgentTerminalPreviewTarget } from '../../components/dashboard/terminal-preview/agent-terminal-preview-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { runOpenInKeybinding } from '@/components/sidebar/workspace-actions/open/open-active-worktree-in-application'
 
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */
 export function useGlobalKeybindings(args: {
@@ -264,6 +265,11 @@ export function useGlobalKeybindings(args: {
         return
       }
 
+      // Open in chords are user-assigned and unbound by default, so built-ins keep their keys.
+      if (!targetYields() && runOpenInKeybinding(input, keybindings, matchOptions)) {
+        return
+      }
+
       // Run this unbound alias after built-ins; claim it only when unsent review notes exist.
       if (rightSidebarRevealable && matchAppShortcut('sourceControl.sendReviewNotes')) {
         if (actions.openDiffNotesSendMenuForActiveWorktree()) {
@@ -303,7 +309,8 @@ export function useGlobalKeybindings(args: {
         shiftKey: e.shiftKey,
         target: e.target,
         defaultPrevented: e.defaultPrevented,
-        preventDefault: () => e.preventDefault()
+        preventDefault: () => e.preventDefault(),
+        stopPropagation: () => e.stopPropagation()
       })
     }
 
