@@ -149,3 +149,29 @@ it('allows the full page bound for an unbounded deep jump', async () => {
   expect(result).toBe('budget-exhausted')
   expect(loads).toBe(NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES)
 })
+
+it('does not charge a superseded page against the deep-jump bound', async () => {
+  let loads = 0
+  const jump = renderHook(() =>
+    useNativeChatHistoryJump({
+      step: () => 'page',
+      sessionKey: 'deep-superseded',
+      isVisible: true,
+      loadEarlier: async () => {
+        loads += 1
+        return loads === 1 ? 'superseded' : 'applied'
+      }
+    })
+  )
+  let result: HistoryJumpResult | null = null
+  act(() =>
+    jump.result.current.start({ kind: 'item', id: 'deep' }, (settled) => (result = settled))
+  )
+  for (let tick = 0; tick < NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES + 30 && result === null; tick++) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+  }
+  expect(result).toBe('budget-exhausted')
+  expect(loads).toBe(NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES + 1)
+})

@@ -934,7 +934,19 @@
       "serverBusyRetryingInAttempts": "服务器繁忙 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
       "serverBusyRetryingIn": "服务器繁忙 · {{duration}}后重试",
       "serverBusyRetryingAttempts": "服务器繁忙 · 正在重试 ({{attempt}}/{{maxAttempts}})",
-      "serverBusyRetrying": "服务器繁忙 · 正在重试"
+      "serverBusyRetrying": "服务器繁忙 · 正在重试",
+      "connectionProblemRetryingInAttempts": "连接问题 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetryingIn": "连接问题 · {{duration}}后重试",
+      "connectionProblemRetryingAttempts": "连接问题 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetrying": "连接问题 · 正在重试",
+      "temporaryErrorRetryingInAttempts": "临时错误 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetryingIn": "临时错误 · {{duration}}后重试",
+      "temporaryErrorRetryingAttempts": "临时错误 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetrying": "临时错误 · 正在重试",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "临时错误 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingIn": "临时错误 · {{duration}}后重试 (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "临时错误 · 正在重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetrying": "临时错误 · 正在重试 (HTTP {{httpStatus}})"
     },
     "usageLimit": {
       "reached": "{{agent}} 已达到使用上限",
@@ -3143,7 +3155,16 @@
     },
     "more": {
       "tasksNeedsComputer": "连接电脑后即可查看该电脑上的任务",
-      "settings": "设置"
+      "settings": "设置",
+      "artifacts": "产物",
+      "artifactsOn": "选择打开产物的主机",
+      "alwaysFirst": "始终在最前",
+      "artifactsNeedsComputer": "连接支持产物的电脑后即可查看",
+      "hostsChanged": "已连接的电脑发生了变化。请重试。",
+      "inMore": "在“更多”中",
+      "reorderExplainer": "拖动以调整顺序。前 3 项会显示在标签栏中。",
+      "saveFailed": "无法保存标签页顺序，已恢复之前的顺序。",
+      "resetOrder": "重置"
     }
   },
   "hooks": {
@@ -3625,8 +3646,8 @@
       "mergedHint": "此PR已合并",
       "mergedLabel": "已合并",
       "methodMerge": "创建合并提交",
-      "methodRebase": "变基并合并",
-      "methodSquash": "压缩并合并",
+      "methodRebase": "Rebase 合并",
+      "methodSquash": "Squash 合并",
       "queueStackMessage": "GitHub 会将此拉取请求及其下面的每个拉取请求添加到合并队列中",
       "queueThrough_one": "将 #{{number}} 及下方 PR 入队 · 共 {{count}} 个",
       "queueThrough_other": "将 #{{number}} 及下方 PR 入队 · 共 {{count}} 个",
@@ -5780,7 +5801,8 @@
       "versusBase": "对比 {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... 移动端预览已截断差异 ..."
+      "truncatedPreview": "... 移动端预览已截断差异 ...",
+      "noFinalNewline": "文件末尾没有换行符"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "加载任务日志失败",
@@ -5868,11 +5890,11 @@
     },
     "hostedMerge": {
       "confirmGitHubMerge": "合并 PR #{{number}}？",
-      "confirmGitHubSquash": "压缩提交并合并 PR #{{number}}？",
-      "confirmGitHubRebase": "变基并合并 PR #{{number}}？",
+      "confirmGitHubSquash": "Squash 合并 PR #{{number}}？",
+      "confirmGitHubRebase": "Rebase 合并 PR #{{number}}？",
       "confirmGitLabMerge": "要将合并请求 #{{number}} 合并吗？",
-      "confirmGitLabSquash": "要将合并请求 #{{number}} 的提交压缩后合并吗？",
-      "confirmGitLabRebase": "要将合并请求 #{{number}} 变基后合并吗？"
+      "confirmGitLabSquash": "要对合并请求 #{{number}} 执行 Squash 合并吗？",
+      "confirmGitLabRebase": "要对合并请求 #{{number}} 执行 Rebase 合并吗？"
     },
     "itemActions": {
       "changeStatus": "更改状态",
@@ -7205,6 +7227,9 @@
           "antigravityNoQuotaReportedExit": "Antigravity 用量不可用。Antigravity CLI 未报告配额（退出码 {{code}}）。",
           "antigravitySignedOut": "Antigravity 用量不可用。请使用 `agy` 登录以报告此账号的配额。",
           "antigravityRefreshCancelled": "已取消 Antigravity 用量刷新。",
+          "antigravityCliTooOld": "获取 Antigravity 用量需要 agy {{minVersion}} 或更高版本（当前为 {{detectedVersion}}）。请更新 agy CLI，以在状态栏中显示配额。",
+          "antigravityCliVersionUnreadable": "无法获取 Antigravity 用量，因为无法读取 agy CLI 版本。请将 agy 更新到 {{minVersion}} 或更高版本。",
+          "antigravityUnifiedSessionCliTooOld": "当前统一会话需要 agy {{minVersion}} 或更高版本才能获取 Antigravity 用量（当前为 {{detectedVersion}}）。请运行 `agy update` 以显示准确配额。",
           "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账号已变更"
         }
       },
@@ -10182,6 +10207,28 @@
     "commandNotStarted": "命令尚未开始。",
     "piDialogTooLarge": "Pi 请求的对话框过大或超出了同时打开的对话框数量限制，因此 Orca 已将其取消。"
   },
+  "workspaceRepos": {
+    "defaults": "项目默认值",
+    "load": "无法加载仓库。创建时将使用项目默认值。",
+    "retry": "重试",
+    "title": "仓库",
+    "baseLabel": "基础分支",
+    "base": "{{repo}} 的基础分支",
+    "default": "默认分支"
+  },
+  "taskReview": {
+    "repos": "仓库",
+    "conflict": "冲突",
+    "new": "未跟踪",
+    "both": "部分已暂存",
+    "staged": "已暂存",
+    "modified": "未暂存",
+    "noDiff": "没有可用的文本预览",
+    "retry": "重试",
+    "summary": "{{repos}} 个仓库 · {{files}} 项更改",
+    "unavailable": "没有可用的检出目录",
+    "clean": "无更改"
+  },
   "activity": {
     "access": {
       "title": "{{person}} 想向 {{bot}} 提问"
@@ -10203,6 +10250,40 @@
     "filter": {
       "unread": "未读"
     }
+  },
+  "artifacts": {
+    "checkFailed": "无法检查产物分享状态。请重试以检查此电脑。",
+    "openError": "无法打开链接",
+    "back": "返回产物",
+    "phone": "使用手机布局",
+    "desktop": "使用桌面布局",
+    "browser": "在浏览器中打开",
+    "previewError": "预览不可用",
+    "previewHint": "请检查网络连接，或在浏览器中打开链接。",
+    "retry": "重试",
+    "previewLoading": "正在打开产物…",
+    "results": "搜索结果",
+    "today": "今天",
+    "week": "过去 7 天",
+    "older": "更早",
+    "close": "关闭产物",
+    "refresh": "刷新产物",
+    "search": "搜索产物",
+    "loading": "正在加载产物…",
+    "signIn": "请在电脑上登录",
+    "error": "无法加载产物",
+    "disabled": "此电脑已关闭产物分享。",
+    "unconfigured": "此电脑尚未配置产物功能。",
+    "signInHint": "请在 {{host}} 上登录 Orca，然后重试。",
+    "noResults": "已加载的产物中没有匹配项",
+    "clear": "清除搜索",
+    "empty": "暂无产物",
+    "emptyHint": "你从 Orca 发布的 HTML 和 Markdown 文件会显示在这里。",
+    "retryMore": "重试加载更多",
+    "more": "加载更多产物",
+    "expired": "链接已过期",
+    "offline": "电脑已断开连接",
+    "reconnect": "重新连接电脑后即可查看该电脑上的产物。"
   },
   "homeSessions": {
     "search": "搜索会话",
@@ -10227,5 +10308,17 @@
     "clearFilters": "清除筛选",
     "emptyBody": "创建工作区后会显示在这里。",
     "search": "搜索工作区"
+  },
+  "crashReport": {
+    "sent": "已发送错误报告",
+    "uiErrorTitle": "Orca 遇到了可恢复的界面错误",
+    "closedTitle": "Orca 意外关闭",
+    "uiErrorDescription": "发送一份保护隐私的诊断报告，帮助我们了解出错的界面部分",
+    "closedSummary": "发送保护隐私的报告，帮助我们修复问题",
+    "uiErrorNotesPlaceholder": "可选：出现此界面错误前你在做什么？",
+    "closedNotesQuestion": "你当时在做什么？（可选）",
+    "details": "详情",
+    "sendReport": "发送报告",
+    "dontSend": "不发送"
   }
 }

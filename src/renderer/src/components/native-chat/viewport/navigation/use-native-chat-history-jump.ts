@@ -145,7 +145,6 @@ export function useNativeChatHistoryJump({
         if (budget) {
           budget.pages -= 1
         }
-        pages += 1
         const result = await committedRef.current.loadEarlier()
         if (signal.aborted) {
           return 'aborted'
@@ -167,6 +166,7 @@ export function useNativeChatHistoryJump({
           // A sliding anchor can stall a page while older history still exists.
           return result === 'unchanged' ? 'failed' : result
         }
+        pages += 1
         await nextCommit(signal)
       }
     },

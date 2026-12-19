@@ -225,6 +225,12 @@ describe('telegram-format', () => {
     )
     expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe('log\\a.txt)')
     expect(markdownToTelegramHtml('[log](C:\\logs\\(old\\)\\a.txt)')).toBe('log')
+    expect(markdownToTelegramHtml('[d](<https://a.example/a(b>)')).toBe(
+      '<a href="https://a.example/a(b">d</a>'
+    )
+    expect(markdownToTelegramHtml('[report](</Users/x/My Documents/report.pdf>)')).toBe('report')
+    expect(markdownToTelegramHtml('[x](<https://a.example/a\nb>)')).not.toContain('href=')
+    expect(markdownToTelegramHtml('[x](<https://a.example/`a`>)')).not.toContain('href=')
   })
 
   it('never cuts a surrogate pair or an opening tag when chunking', () => {
