@@ -1,9 +1,20 @@
 export type PanelTone = 'neutral' | 'success' | 'warning' | 'danger' | 'accent'
 
+export type PanelAction = { key: string; label: string; scope: 'row' | 'panel'; danger?: boolean }
+
+export type PanelAuditEntry = {
+  at: number
+  panel: string
+  action: string
+  row: string
+  error: string | null
+}
+
 export type PanelSummary = {
   name: string
   label: string
   pollSeconds: number
+  actions?: PanelAction[]
   error?: string
 }
 
@@ -33,5 +44,10 @@ declare module 'orca' {
   interface PluginRequests {
     panels: { input: null; output: PanelList }
     'panel-content': { input: { name: string }; output: PanelContent }
+    'panel-audit': { input: null; output: PanelAuditEntry[] }
+    'panel-run': {
+      input: { name: string; action: string; row: string }
+      output: { output: string; error: string | null }
+    }
   }
 }

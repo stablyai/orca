@@ -34846,8 +34846,18 @@ import { constants as constants4 } from "node:fs";
 import { access as access2, readdir, realpath, stat as stat2 } from "node:fs/promises";
 import { basename, extname, join, sep } from "node:path";
 
-// src/packages/quibo/src/panels/contract.ts
+// src/packages/quibo/src/panels/actions.ts
 var PANEL_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+var panelActionsSchema = external_exports.array(
+  external_exports.object({
+    key: external_exports.string().regex(PANEL_NAME_PATTERN),
+    label: external_exports.string().min(1).max(200),
+    scope: external_exports.enum(["row", "panel"]).default("row"),
+    danger: external_exports.boolean().optional()
+  })
+).max(12);
+
+// src/packages/quibo/src/panels/contract.ts
 var DEFAULT_PANEL_POLL_SECONDS = 5;
 var DEFAULT_PANEL_REFRESH_SECONDS = 60;
 var MIN_BACKGROUND_SECONDS = 15;
@@ -34876,7 +34886,10 @@ var metaFields = {
   cost: external_exports.union([shortText, external_exports.literal(false), external_exports.null()]).optional(),
   background: external_exports.union([seconds, external_exports.literal(false), external_exports.null(), external_exports.literal("")]).optional()
 };
-var metaSchema = external_exports.looseObject(metaFields);
+var metaSchema = external_exports.looseObject({
+  ...metaFields,
+  actions: panelActionsSchema.optional()
+});
 var overrideSchema = external_exports.strictObject(metaFields);
 function panelArgs(request, sessionDir) {
   const args = [`--${request.verb}`];
@@ -34932,7 +34945,9 @@ function parsePanelMeta(name, stdout) {
   if (!parsed.success) {
     throw new PanelContractError("meta", external_exports.prettifyError(parsed.error));
   }
-  return applyFields(defaultPanelMeta(name), parsed.data);
+  const { actions, ...fields } = parsed.data;
+  const meta3 = applyFields(defaultPanelMeta(name), fields);
+  return actions?.length ? { ...meta3, actions } : meta3;
 }
 function applyPanelOverride(meta3, override) {
   const next = override ? applyFields(meta3, override) : { ...meta3 };
@@ -35268,7 +35283,14 @@ function createPanelRunner(config2, options = {}) {
       await execute(file2, { verb: "fetch" }, sessionDir);
     },
     async run(name, key, row, sessionDir) {
-      return execute(await find(name), { verb: "run", key, row }, sessionDir);
+      const file2 = await find(name);
+      const meta3 = await readMeta(file2, sessionDir);
+      const action = meta3.actions?.find((entry) => entry.key === key);
+      if (!action || action.scope === "row" && !row) {
+        throw new PanelRunError("failed", `${name} has no such action`);
+      }
+      const target = action.scope === "row" ? row : "";
+      return execute(file2, { verb: "run", key, row: target }, sessionDir);
     }
   };
 }
