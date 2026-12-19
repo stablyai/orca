@@ -1,3 +1,7 @@
+import {
+  getGitHubLabelColor,
+  normalizeGitHubLabelColor
+} from '../../../../../shared/github/work-items/label-colors'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -156,6 +160,11 @@ export class GitHubTaskRecordCache extends TaskRecordReads {
             item.labels,
             PROJECT_LABEL_LIMIT
           ) ||
+          row.content.labels.some(({ name, color }) => {
+            const known = normalizeGitHubLabelColor(getGitHubLabelColor(item.labelColors, name))
+            const incoming = normalizeGitHubLabelColor(color)
+            return !!known && !!incoming && known.toLowerCase() !== incoming.toLowerCase()
+          }) ||
           (!!users &&
             projectListConflicts(
               row.content.assignees.map((user) => login(user.login)),
