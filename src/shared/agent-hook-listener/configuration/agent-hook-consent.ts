@@ -77,8 +77,7 @@ export function agentHookSettingsForOtherHost<T extends ConsentSettings>(
   if (!settings || !isAgentHookConsentProfile(settings, active)) {
     return settings
   }
-  const { agentHookAdmission: _admission, ...rest } = settings
-  return { ...rest, agentHookAdmission: undefined }
+  return { ...settings, agentHookAdmission: undefined }
 }
 
 /** A paired client sends only the agents it decided; answers already on the host stay. */
