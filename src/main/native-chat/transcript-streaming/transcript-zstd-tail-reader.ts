@@ -9,7 +9,12 @@ import {
   transcriptFileStat
 } from '../transcript-filesystem/wsl-transcript-fs-access'
 import { transcriptFallbackId } from './transcript-fallback-id'
-import { inTranscriptFileOrder } from './transcript-file-order'
+import {
+  decodeTranscriptRecord,
+  inTranscriptFileOrder,
+  transcriptPageRows,
+  type TranscriptPageRecord
+} from './transcript-file-order'
 import { splitTranscriptStreamLines } from './transcript-stream-lines'
 import {
   MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES,
@@ -23,7 +28,7 @@ const TAIL_CACHE_IDLE_TTL_MS = 3 * 60_000
 const monotonicNow = (): number => performance.now()
 
 type DecodedScan = {
-  entries: { message: NativeChatMessage; offset: number }[]
+  entries: TranscriptPageRecord[]
   fileSize: number
   latest: number
   malformed: number
@@ -89,8 +94,7 @@ function slicePage<L>(
   const end = cut === -1 ? scan.entries.length : cut
   const selected = scan.entries.slice(limit > 0 ? Math.max(0, end - limit) : end, end)
   return {
-    messages: selected.map((e) => e.message),
-    ...(includeOffsets ? { messageOffsets: selected.map((e) => e.offset) } : {}),
+    ...transcriptPageRows(selected, includeOffsets),
     ...(lifecycle ? { lifecycle } : {}),
     consumedTo: scan.fileSize,
     hasMore: limit > 0 && (hasEarlier || end > limit),
@@ -207,11 +211,11 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
         lifecycle = nextLc
         lifecycleLine = [line, id]
       }
-      const message = decode(line, id)
+      const { message, reasoning } = decodeTranscriptRecord(decode, line, id)
       if (message && (caching || limit > 0)) {
         const ordered = inTranscriptFileOrder(message, latest, sourceOrder ? offset : undefined)
         latest = ordered.latest
-        entries.push({ message: ordered.message, offset })
+        entries.push({ message: ordered.message, reasoning, offset })
         if (!caching && entries.length > cap * 2) {
           hasEarlier = true
           entries = entries.slice(-cap)

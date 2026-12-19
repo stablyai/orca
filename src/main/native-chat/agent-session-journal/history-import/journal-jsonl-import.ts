@@ -2,6 +2,7 @@ import type { AgentType } from '../../../../shared/agent-status/contracts/agent-
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { mayBeClaudeConversationRecord } from '../../transcript-decoding/transcript-line-decoders-claude'
+import { decodeTranscriptRecord } from '../../transcript-streaming/transcript-file-order'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import {
@@ -92,7 +93,11 @@ export async function decodeJsonlReplacementItems(input: {
           collector.record(line, fallbackId, currentLineIndex)
           return null
         }
-        const message = TRANSCRIPT_DECODERS[input.transcriptAgent](line, fallbackId)
+        const { message, reasoning } = decodeTranscriptRecord(
+          TRANSCRIPT_DECODERS[input.transcriptAgent],
+          line,
+          fallbackId
+        )
         conversation ||= !!message || mayBeClaudeConversationRecord(line)
         if (message) {
           const identity =
@@ -104,6 +109,15 @@ export async function decodeJsonlReplacementItems(input: {
                   recordId: recordId ?? message.id
                 }
               : tracker.identify(line, currentLineIndex)
+          if (reasoning) {
+            if (identity.provider === 'claude') {
+              retained.push(toItem(reasoning, { ...identity, uuid: `${identity.uuid}:reasoning` }))
+            } else if (identity.provider === 'legacy') {
+              retained.push(
+                toItem(reasoning, { ...identity, recordId: `${identity.recordId}:reasoning` })
+              )
+            }
+          }
           retained.push(toItem(message, identity))
         }
         if (input.transcriptAgent === 'omp') {

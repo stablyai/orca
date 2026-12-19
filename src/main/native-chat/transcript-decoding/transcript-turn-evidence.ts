@@ -9,6 +9,7 @@ import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { decodeClaudeTurnLifecycle, decodeCodexTurnLifecycle } from './transcript-turn-lifecycle'
 import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+import { claudeContentHasReplyText } from './transcript-record-blocks'
 
 export type NativeChatTurnEvidence = {
   state: 'working' | 'completed'
@@ -61,7 +62,9 @@ export function nativeChatTurnEvidenceObserverForAgent(agent: AgentType) {
         ) {
           invalid = true
         } else if (provider === 'claude') {
-          proved = isTextReply(message)
+          proved =
+            isTextReply(message) &&
+            claudeContentHasReplyText(asRecord(effectiveRecord?.message)?.content)
           invalid = !proved
           replyOffset = offset
         }

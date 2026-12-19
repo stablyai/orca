@@ -1,5 +1,6 @@
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
 import { foldToolMessages, type NativeChatToolFoldKind } from '../../tools/native-chat-tool-fold'
+import { nativeChatNarrationKind } from '../row-content/native-chat-narration'
 import {
   orphanRowId,
   type NativeChatOrphanOrigin
@@ -131,6 +132,8 @@ function substituteProse(
     (next.role !== 'assistant' && next.role !== 'reasoning') ||
     old.unpairedToolResults ||
     next.unpairedToolResults ||
+    nativeChatNarrationKind(old.blocks) ||
+    nativeChatNarrationKind(next.blocks) ||
     !old.blocks.every((block) => block.type === 'text' && !block.providerFrame) ||
     !next.blocks.every((block) => block.type === 'text' && !block.providerFrame)
   ) {

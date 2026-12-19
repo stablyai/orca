@@ -10,7 +10,15 @@ import {
   claudeResultStatusRow
 } from '../notices/claude-unchecked-actions-result.test-fixture'
 import { isWordlessProviderFrameBlock } from '../notices/native-chat-provider-frame-summary'
-import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
+import {
+  nativeChatTurnMembership,
+  type NativeChatTurnJournal
+} from '../turns/native-chat-turn-membership'
+import {
+  nativeChatTurnAnswerRows,
+  nativeChatTurnFold,
+  nativeChatTurnFoldRow
+} from './native-chat-turn-fold'
 
 function foldedRows(turn: readonly [NativeChatMessage['role'], NativeChatBlock[]][]): number[] {
   const rows = turn.map(([role, blocks], index) =>
@@ -31,6 +39,113 @@ function foldedRows(turn: readonly [NativeChatMessage['role'], NativeChatBlock[]
 const text = (value: string): NativeChatBlock => ({ type: 'text', text: value })
 const call: NativeChatBlock = { type: 'tool-call', name: 'read', input: {} }
 const result: NativeChatBlock = { type: 'tool-result', output: 'ok' }
+
+it('keeps narration visible without treating it as the turn answer', () => {
+  const narration: NativeChatBlock = {
+    type: 'text',
+    text: 'Run the setup script.',
+    presentation: 'narration'
+  }
+  const messages: NativeChatMessage[] = [
+    {
+      id: 'prompt',
+      role: 'user',
+      blocks: [text('Check the setup.')],
+      timestamp: null,
+      source: 'transcript'
+    },
+    {
+      id: 'progress',
+      role: 'assistant',
+      blocks: [narration, { ...call, callId: 'setup' }],
+      timestamp: null,
+      source: 'transcript'
+    },
+    {
+      id: 'command',
+      role: 'assistant',
+      blocks: [{ ...call, callId: 'verify' }],
+      timestamp: null,
+      source: 'transcript'
+    },
+    {
+      id: 'results',
+      role: 'tool',
+      blocks: [
+        { ...result, callId: 'setup' },
+        { ...result, callId: 'verify' }
+      ],
+      timestamp: null,
+      source: 'transcript'
+    },
+    {
+      id: 'answer',
+      role: 'assistant',
+      blocks: [text('Setup is complete.')],
+      timestamp: null,
+      source: 'transcript'
+    }
+  ]
+  const journal: NativeChatTurnJournal = {
+    submissions: [],
+    items: [
+      {
+        itemId: 'turn',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: { kind: 'turn', turnId: 'provider-turn', state: 'completed', userItemId: 'prompt' }
+      },
+      ...messages.map(({ id, role, blocks }, index) => ({
+        itemId: id,
+        revision: 1,
+        sequence: index + 2,
+        observedAt: index + 2,
+        turnScope: { kind: 'turn' as const, turnItemId: 'turn' },
+        body: { kind: 'message' as const, role, blocks }
+      }))
+    ]
+  }
+  messages.forEach((message, index) => {
+    message.journalPosition = { sequence: index + 2, index: 0 }
+  })
+  const projected = foldToolMessages(messages)
+  const { turnKeys } = nativeChatTurnMembership(projected, journal)
+  const rows = projected.map((message, index) =>
+    nativeChatTurnFoldRow(message, turnKeys[index], undefined, true)
+  )
+  const fold = nativeChatTurnFold({
+    rows,
+    settledTurnKeys: new Set(['prompt']),
+    expandedTurnKeys: new Set()
+  })
+  expect(
+    projected.filter((_, index) => !fold.foldedRows.has(index)).map((row) => row.blocks)
+  ).toEqual([[text('Check the setup.')], [narration], [text('Setup is complete.')]])
+  expect(
+    projected.filter((_, index) => fold.foldedRows.has(index)).map((row) => row.blocks)
+  ).toEqual([
+    [
+      { ...call, callId: 'setup' },
+      { ...call, callId: 'verify' },
+      { ...result, callId: 'setup' },
+      { ...result, callId: 'verify' }
+    ]
+  ])
+  const row = nativeChatTurnFoldRow(
+    {
+      id: 'progress',
+      role: 'assistant',
+      blocks: [narration],
+      timestamp: null,
+      source: 'transcript'
+    },
+    't',
+    undefined,
+    true
+  )
+  expect([...nativeChatTurnAnswerRows([row])]).toEqual([])
+})
 
 const advisor = (note: string): NativeChatBlock => ({
   type: 'text',

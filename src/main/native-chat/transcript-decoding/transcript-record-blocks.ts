@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
+import { claudeNarrationBlock, isClaudeNarration } from '../../claude/transcripts/claude-narration'
 import {
   isClaudeToolUseContent,
   isClaudeToolResultContent,
@@ -85,6 +86,47 @@ export function claudeContentBlocks(content: unknown): NativeChatBlock[] {
     }
   }
   return blocks
+}
+
+export function claudeNarratedContent(
+  content: unknown,
+  splitReasoning: boolean
+): { blocks: NativeChatBlock[]; reasoning: NativeChatBlock[] } | null {
+  if (!Array.isArray(content)) {
+    return null
+  }
+  const narration = content.map((value) => {
+    const part = asRecord(value)
+    return isClaudeNarration(part) ? (blockText(part?.thinking) ?? blockText(part?.text)) : null
+  })
+  if (!narration.some((text) => text?.trim())) {
+    return null
+  }
+  const blocks: NativeChatBlock[] = []
+  const reasoning: NativeChatBlock[] = []
+  for (const [index, value] of content.entries()) {
+    const text = narration[index]
+    const type = asRecord(value)?.type
+    if (text) {
+      blocks.push(claudeNarrationBlock(text))
+    } else {
+      const target =
+        splitReasoning && (type === 'thinking' || type === 'redacted_thinking') ? reasoning : blocks
+      target.push(...claudeContentBlocks([value]))
+    }
+  }
+  return { blocks, reasoning }
+}
+
+/** Thinking and narration also decode to text blocks, but neither is a provider text reply. */
+export function claudeContentHasReplyText(content: unknown): boolean {
+  if (!Array.isArray(content)) {
+    return contentString(content) !== null
+  }
+  return content.some((part) => {
+    const block = asRecord(part)
+    return contentString(block?.type === 'text' ? block.text : part) !== null
+  })
 }
 
 function claudeContentBlock(record: Record<string, unknown>): NativeChatBlock | null {

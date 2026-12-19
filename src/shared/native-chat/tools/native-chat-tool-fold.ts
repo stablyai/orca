@@ -12,6 +12,10 @@ import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { isTaskListProviderFrame } from '../input/task-lists/native-chat-task-list-frames'
 import { isWordlessProviderFrameMessage } from '../transcript/notices/native-chat-provider-frame-summary'
 import {
+  NATIVE_CHAT_NARRATION_TOOLS_SUFFIX,
+  nativeChatNarrationKind
+} from '../transcript/row-content/native-chat-narration'
+import {
   FoldedToolResultSources,
   type NativeChatOrphanOrigin
 } from './native-chat-folded-tool-results'
@@ -169,7 +173,29 @@ export function foldToolMessages(
       clonedAssistantIndex = -1
     }
   }
-  return sources.project(output)
+  return sources.project(output).flatMap((message) => {
+    if (message.role !== 'assistant' || !nativeChatNarrationKind(message.blocks)) {
+      return [message]
+    }
+    const { prose, tools } = splitNativeChatBlocks(message.blocks)
+    if (tools.length === 0) {
+      return [message]
+    }
+    // Pair results before detaching work so narration does not keep whole runs visible.
+    const { foldedJournalPosition, ...narration } = message
+    return [
+      { ...narration, blocks: prose },
+      {
+        id: `${message.id}${NATIVE_CHAT_NARRATION_TOOLS_SUFFIX}`,
+        role: 'assistant',
+        timestamp: message.timestamp,
+        source: message.source,
+        journalPosition: message.journalPosition,
+        foldedJournalPosition,
+        blocks: tools
+      }
+    ]
+  })
 }
 
 export function splitNativeChatBlocks(blocks: readonly NativeChatBlock[]): {
