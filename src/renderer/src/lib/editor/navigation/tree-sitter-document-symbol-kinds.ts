@@ -147,7 +147,11 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/function|macro/.test(parentType)) {
     return 'function'
   }
-  if (parentType === 'delegate_declaration' || /type_|alias/.test(parentType)) {
+  if (
+    parentType === 'delegate_declaration' ||
+    parentType === 'associated_type' ||
+    /type_|alias/.test(parentType)
+  ) {
     return 'type'
   }
   if (/module|namespace|mod_/.test(parentType)) {
