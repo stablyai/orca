@@ -1,0 +1,81 @@
+name: quibo-engine-image
+
+# Builds the engine image and proves it against a temporary database. Nothing is pushed.
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/quibo-engine-image.yml
+      - docker/quibo-engine/**
+      - src/packages/quibo-engine/**
+      - src/packages/process-host/**
+      - src/shared/filesystem/file-lock.ts
+      - config/patches/**
+      - config/pnpmfile.cjs
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+  push:
+    branches:
+      - main
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: quibo_engine_image
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: docker build -f docker/quibo-engine/Dockerfile -t quibo-engine:ci .
+
+      - name: Check the image runs as non-root and holds no config
+        run: |
+          test "$(docker run --rm --entrypoint id quibo-engine:ci -u)" != 0
+          ! docker image inspect quibo-engine:ci --format '{{json .Config.Env}}' | grep -q QUIBO_ENGINE_
+          docker run --rm --entrypoint sh quibo-engine:ci -c 'test -z "$(ls -A /data)"'
+          docker run --rm --entrypoint sh quibo-engine:ci -c \
+            'test -z "$(find /app -name "*.env" -o -name ".env*")"'
+
+      - name: Start against the temporary database and check health
+        env:
+          QUIBO_ENGINE_DSN: postgres://postgres:postgres@127.0.0.1:5432/quibo_engine_image
+        run: |
+          docker run -d --name engine --network host -e QUIBO_ENGINE_DSN quibo-engine:ci
+          for _ in $(seq 30); do
+            docker exec engine node /app/healthcheck.cjs && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - name: Check run agents is off and the engine stops cleanly
+        env:
+          PGPASSWORD: postgres
+        run: |
+          agents="$(psql -h 127.0.0.1 -U postgres -d quibo_engine_image -tAc 'SELECT run_agents FROM machines')"
+          test "$agents" = f
+          docker stop engine
+          test "$(docker inspect engine --format '{{.State.ExitCode}}')" = 0
+
+      - name: Engine logs
+        if: failure()
+        run: docker logs engine

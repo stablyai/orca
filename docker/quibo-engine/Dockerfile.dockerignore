@@ -1,0 +1,15 @@
+# Allowlist: nothing else from the repo, including any local env file, reaches the build context.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!config/pnpmfile.cjs
+!config/patches
+!src/shared/filesystem/file-lock.ts
+!src/packages/process-host
+!src/packages/quibo-engine
+!docker/quibo-engine
+**/node_modules
+**/dist
+**/.env*
+**/*.env
