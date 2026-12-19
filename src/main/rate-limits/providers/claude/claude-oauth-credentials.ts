@@ -62,7 +62,7 @@ function expiryMs(value: unknown): number | undefined {
   if (typeof time !== 'number' || !Number.isFinite(time)) {
     return undefined
   }
-  return time > 0 && time < 1e12 ? time * 1000 : time
+  return time >= 1e9 && time < 1e12 ? time * 1000 : time
 }
 
 export function parseClaudeOAuthCredentialsJson(
