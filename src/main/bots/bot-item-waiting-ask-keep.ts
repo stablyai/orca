@@ -74,6 +74,18 @@ export function hasKeptWaitingAsks(db: SyncDatabase): boolean {
   )
 }
 
+/** The ask that waits when the persisted question and the kept ask disagree: when the question event
+ *  asks (has decisions), the newer of the two; a prose question never displaces the kept ask. */
+export function liveWaitingAsk(
+  question: { id: number; data: Record<string, unknown> } | null,
+  waitingAsk: number | null
+): number | null {
+  if (question === null || botItemQuestionShape(question.data).decisions.length === 0) {
+    return waitingAsk
+  }
+  return Math.max(question.id, waitingAsk ?? question.id)
+}
+
 /** The item's waiting ask from all its events, as clients pair them, while it is open. */
 export function pairWaitingAsk(db: SyncDatabase, uid: string): PairedWaitingAsk {
   const records = itemEventRecords(db, uid)

@@ -128,6 +128,55 @@ it('replaces an earlier set of questions when a later set is asked', () => {
   expect(view().asks.get(botItemEventId(second))?.answers.every(Boolean)).toBe(true)
 })
 
+it('keeps only the latest set after two unanswered sets replace each other (2, then 1, then 2)', () => {
+  const { store, uid, ask, comment, view, lastComment } = item()
+  const first = ask([HOSTS, GO])
+  const second = ask([MERGE])
+  const third = ask(['When should it run?', 'Keep the nightly update on?'])
+  const { asks, replyingTo, waitingComments } = view()
+  expect(store.get(uid)?.questionEvent).toBe(third)
+  expect(store.viewRows([uid], true).waitingAsks[uid]).toBe(botItemEventId(third))
+  expect(asks.get(botItemEventId(first))).toMatchObject({ waiting: false, ended: 'replaced' })
+  expect(asks.get(botItemEventId(second))).toMatchObject({ waiting: false, ended: 'replaced' })
+  const latest = asks.get(botItemEventId(third))
+  expect(latest).toMatchObject({ waiting: true, ended: null })
+  expect(latest?.shape.decisions.map((decision) => decision.question)).toEqual([
+    'When should it run?',
+    'Keep the nightly update on?'
+  ])
+  expect(replyingTo).toMatchObject({ eventId: botItemEventId(third), line: 'When should it run?' })
+  expect(waitingComments).toEqual([botItemEventId(third)])
+  // Replies naming a replaced set are refused; unbound words go to the latest set.
+  expect(() => comment('Yes', first)).toThrow(/new question/)
+  expect(() => comment('Yes', second)).toThrow(/new question/)
+  comment('Yes')
+  expect(lastComment().data.answers).toBe(botItemEventId(third))
+  expect(view().asks.get(botItemEventId(third))?.answers.map(Boolean)).toEqual([true, false])
+})
+
+it('refuses a reply naming a replaced set even when the persisted question lags the latest ask', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bot-items-'))
+  try {
+    const path = join(dir, 'items.sqlite')
+    const { store, uid, ask, comment, lastComment } = item(path)
+    ask([HOSTS, GO])
+    const second = ask([MERGE])
+    const third = ask(['When should it run?', 'Keep the nightly update on?'])
+    expect(store.viewRows([uid], true).waitingAsks[uid]).toBe(botItemEventId(third))
+    const file = new DatabaseSync(path)
+    files.push(file)
+    // The stored question still names the replaced middle set, as a lagging write would leave it.
+    file.prepare('UPDATE items SET question_event = ? WHERE uid = ?').run(second, uid)
+    expect(() => comment('Yes', second)).toThrow(/new question/)
+    comment('Yes')
+    expect(lastComment().data.answers).toBe(botItemEventId(third))
+  } finally {
+    files.splice(0).forEach((file) => file.close())
+    stores.splice(0).forEach((store) => store.dispose())
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 it('keeps a reply naming a replaced set off the later set, even with that set on an earlier page', () => {
   const { store, uid, ask } = item()
   const first = ask([HOSTS, GO])

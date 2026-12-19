@@ -26,7 +26,7 @@ import {
 import { ownerStatusShouldWake, type BotItemOwnerStatusInput } from './bot-item-passive-wake'
 export type { BotItemOwnerStatusInput }
 import { eventRecordOf } from './bot-items-rows'
-import { skippedQuestionsOf } from './bot-item-waiting-ask-keep'
+import { liveWaitingAsk, skippedQuestionsOf } from './bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'
 
@@ -77,6 +77,8 @@ export class BotItemsOwner extends BotItemsWrites {
       // The latest ask waits even when a later Needs you comment asks nothing, or an answer moved the
       // item on with a line still open: replies go to it.
       const waitingAsk = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
+      // The ask that waits, when the persisted question and the kept ask disagree (see liveWaitingAsk).
+      const liveAskId = liveWaitingAsk(question, waitingAsk)
       const asking = question !== null || waitingAsk !== null
       if (questionEventId !== undefined) {
         if (!isOpenBotItemStatus(item.status)) {
@@ -88,7 +90,7 @@ export class BotItemsOwner extends BotItemsWrites {
             `Item ${item.number} is no longer waiting on that question.`
           )
         }
-        if (question?.id !== questionEventId && waitingAsk !== questionEventId) {
+        if (liveAskId !== null ? questionEventId !== liveAskId : question?.id !== questionEventId) {
           throw new BotItemError(
             'item_changed',
             `Item ${item.number} has a new question. Read it, then reply.`
@@ -99,13 +101,8 @@ export class BotItemsOwner extends BotItemsWrites {
       // reply's own, else the ask waiting), and the move it makes says so. A plain one answers nothing,
       // and leaves the item waiting while an ask is open.
       const answeringId =
-        asking && !plain ? (questionEventId ?? waitingAsk ?? question?.id ?? null) : null
-      const answering =
-        answeringId === null
-          ? null
-          : answeringId === question?.id
-            ? question
-            : this.botQuestion(answeringId)
+        asking && !plain ? (questionEventId ?? liveAskId ?? question?.id ?? null) : null
+      const answering = answeringId === null ? null : this.botQuestion(answeringId)
       const answers = answering ? botItemEventId(answering.id) : undefined
       // A question a conversation's turn asked is answered there too (bots-items-mail.ts reads it).
       const askedIn = answering?.data.askedInConversation
