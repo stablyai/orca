@@ -93,7 +93,10 @@ export function WslDriveProjectGitRow({
   const convert = async (preview: WslDriveProjectPreview): Promise<void> => {
     setStep({ kind: 'converting', preview })
     try {
-      const result = await window.api.wslDriveProject.convert({ projectId, alignLineEndings })
+      const result = await window.api.wslDriveProject.convert({
+        projectId,
+        alignLineEndings: false
+      })
       if (!result.ok) {
         setStep({ kind: 'review', preview: { ...preview, blockers: result.blockers } })
         return
@@ -108,6 +111,17 @@ export function WslDriveProjectGitRow({
         leaveLegacy()
       }
       setStep({ kind: 'idle' })
+      if (alignLineEndings) {
+        // Only now, so a failed runtime save never leaves the repo's config changed.
+        await window.api.wslDriveProject.alignLineEndings(projectId).catch(() => {
+          toast.error(
+            t(
+              'wslDriveRuntimeAsk.project.lineEndingsFailed',
+              'Orca could not set core.autocrlf in this repo.'
+            )
+          )
+        })
+      }
     } catch {
       setStep({ kind: 'review', preview })
       toast.error(t('wslDriveProject.convertFailed', 'Orca could not switch Git.'))

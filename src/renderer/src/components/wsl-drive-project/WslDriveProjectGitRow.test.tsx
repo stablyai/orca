@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   updateSettings: vi.fn(async () => {}),
   preview: vi.fn<() => Promise<WslDriveProjectPreview>>(),
   convert: vi.fn(),
+  alignLineEndings: vi.fn(async () => {}),
   settings: { wslDriveLegacyGitRepoIds: ['repo-1'] }
 }))
 
@@ -66,6 +67,7 @@ describe('WslDriveProjectGitRow', () => {
         wslDriveProject: {
           preview: mocks.preview,
           convert: mocks.convert,
+          alignLineEndings: mocks.alignLineEndings,
           repairWorktrees: vi.fn()
         }
       }
@@ -96,6 +98,8 @@ describe('WslDriveProjectGitRow', () => {
       expect(mocks.toastError).toHaveBeenCalledWith('Orca could not switch Git.')
     })
     expect(updateProject).toHaveBeenCalledTimes(1)
+    expect(mocks.convert).toHaveBeenCalledWith({ projectId: 'proj-1', alignLineEndings: false })
+    expect(mocks.alignLineEndings).not.toHaveBeenCalled()
     expect(mocks.updateSettings).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
   })
@@ -123,6 +127,7 @@ describe('WslDriveProjectGitRow', () => {
     await waitFor(() => {
       expect(mocks.updateSettings).toHaveBeenCalledWith({ wslDriveLegacyGitRepoIds: [] })
     })
+    expect(mocks.alignLineEndings).toHaveBeenCalledWith('proj-1')
     expect(mocks.toastError).not.toHaveBeenCalled()
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
