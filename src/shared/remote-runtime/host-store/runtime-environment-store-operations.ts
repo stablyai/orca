@@ -246,6 +246,8 @@ export function markEnvironmentUsed(
     runtimeId?: string | null
     /** Recorded only with `pairingDeviceToken`, and only while that token is still the saved one. */
     pairedDeviceId?: string
+    /** Recorded or cleared (`null`) only with `pairingDeviceToken`, while that token is still saved. */
+    installationId?: string | null
     /** The token the reply was authenticated with; identity from any other pairing is ignored. */
     pairingDeviceToken?: string
     now?: number
@@ -258,18 +260,30 @@ export function markEnvironmentUsed(
   const fromSavedPairing =
     args.pairingDeviceToken === undefined ||
     preferredDeviceToken(environment) === args.pairingDeviceToken
+  const tokenized = fromSavedPairing && args.pairingDeviceToken !== undefined
   const runtimeIdChanged =
     fromSavedPairing && args.runtimeId != null && args.runtimeId !== environment.runtimeId
   const pairedDeviceIdChanged =
-    fromSavedPairing &&
-    args.pairingDeviceToken !== undefined &&
-    args.pairedDeviceId != null &&
-    args.pairedDeviceId !== environment.pairedDeviceId
+    tokenized && args.pairedDeviceId != null && args.pairedDeviceId !== environment.pairedDeviceId
+  const nextInstallationId =
+    !tokenized || args.installationId === undefined
+      ? environment.installationId
+      : args.installationId === null
+        ? undefined
+        : args.installationId.trim() || environment.installationId
+  const installationIdChanged = nextInstallationId !== environment.installationId
+  const clearOnly =
+    args.installationId === null &&
+    args.runtimeId === undefined &&
+    args.pairedDeviceId === undefined
   const lastUsedIsFresh =
     environment.lastUsedAt != null &&
     now >= environment.lastUsedAt &&
     now - environment.lastUsedAt < LAST_USED_PERSIST_INTERVAL_MS
-  if (!runtimeIdChanged && !pairedDeviceIdChanged && lastUsedIsFresh) {
+  if (
+    (clearOnly && !installationIdChanged) ||
+    (!runtimeIdChanged && !pairedDeviceIdChanged && !installationIdChanged && lastUsedIsFresh)
+  ) {
     return
   }
   if (runtimeIdChanged || pairedDeviceIdChanged) {
@@ -283,19 +297,21 @@ export function markEnvironmentUsed(
       )
     }
   }
-  const next = store.environments.map((entry) =>
-    entry.id === environment.id
-      ? {
-          ...entry,
-          runtimeId: (runtimeIdChanged ? args.runtimeId : null) ?? entry.runtimeId,
-          ...(pairedDeviceIdChanged && args.pairedDeviceId
-            ? { pairedDeviceId: args.pairedDeviceId }
-            : {}),
-          lastUsedAt: now,
-          updatedAt: now
-        }
-      : entry
-  )
+  const next = store.environments.map((entry) => {
+    if (entry.id !== environment.id) {
+      return entry
+    }
+    const { installationId: _prevInstallationId, ...base } = entry
+    return {
+      ...base,
+      runtimeId: (runtimeIdChanged ? args.runtimeId : null) ?? entry.runtimeId,
+      ...(pairedDeviceIdChanged && args.pairedDeviceId
+        ? { pairedDeviceId: args.pairedDeviceId }
+        : {}),
+      ...(nextInstallationId !== undefined ? { installationId: nextInstallationId } : {}),
+      ...(clearOnly ? {} : { lastUsedAt: now, updatedAt: now })
+    }
+  })
   writeEnvironmentStore(userDataPath, { version: 1, environments: next })
 }
 

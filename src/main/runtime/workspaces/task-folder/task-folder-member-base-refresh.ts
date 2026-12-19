@@ -41,7 +41,14 @@ export async function refreshInferredTaskFolderBase(repoPath: string): Promise<s
       !remote ||
       remote.remote !== 'origin' ||
       remote.branch === 'HEAD' ||
-      !(await remoteFetches.getOrStartRemoteTrackingBaseRefresh(repoPath, remote, options)).ok
+      !(
+        await remoteFetches.getOrStartRemoteTrackingBaseRefresh(
+          repoPath,
+          remote,
+          options,
+          'hold-only'
+        )
+      ).ok
     ) {
       return undefined
     }

@@ -46,7 +46,42 @@ age as specs change. Full CI runs on the existing runner classes are required to
 measure elapsed-time and occupancy improvements, including discovery overhead.
 No retries, assertions, coverage exclusions, runner classes or shard counts changed.
 
-## Current unit refresh: November 2, 2026
+## Current unit refresh, December 19, 2026, Bun 1.5.0
+
+The importer averaged five complete first attempts on 32 hosted ARM shards with
+four workers, Node 24.24.0 and Bun 1.5.0. The JSON records the runs and source
+commits. All 160 reports matched their assignments and each full discovery
+listed the same 7,236 paths. The previous weights came from Bun 1.4.5.
+
+Replaying three other runs with their own file durations gives the following
+projected loads for the busiest shard in worker-seconds. Shared imports and
+runner speed affect measured wall time.
+
+| Held-out run | Attempt | Bun   | Previous | Refreshed |
+| ------------ | ------- | ----- | -------: | --------: |
+| 50538199454  | 1       | 1.5.0 |      679 |       595 |
+| 50542061793  | 1       | 1.5.0 |      632 |       565 |
+| 50542136658  | 1       | 1.5.0 |      683 |       560 |
+
+## Historical unit refresh, December 19, 2026, Bun 1.4.5
+
+The importer averaged five complete first attempts on 32 hosted ARM shards with
+four workers, Node 24.24.0 and Bun 1.4.5. The JSON lists the run IDs and source
+commits. All 160 reports matched their shard assignments. The baseline now has
+7,209 measured paths. The previous 220 entries covered only 218 of the 7,199
+files in run 50455026057.
+
+Replaying each held-out inventory with its own file durations gives these
+projected loads for the busiest shard in worker-seconds. Parallel workers and
+shared imports mean elapsed time can differ.
+
+| Held-out run | Attempt | Bun   | Previous | Refreshed |
+| ------------ | ------- | ----- | -------: | --------: |
+| 50455026057  | 2       | 1.4.5 |      674 |       594 |
+| 50454178435  | 1       | 1.5.0 |      673 |       601 |
+| 50455877440  | 1       | 1.5.0 |      721 |       585 |
+
+## Historical unit refresh, November 2, 2026
 
 The baseline averages each file over five complete, successful twelve-shard full runs on
 `blacksmith-4vcpu-ubuntu-2404` with four workers, Node 24.22.2 and Bun 1.4.4:

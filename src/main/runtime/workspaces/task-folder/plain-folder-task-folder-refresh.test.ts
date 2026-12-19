@@ -3,11 +3,20 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import {
+  getDefaultPersistedState,
+  getDefaultSettings
+} from '../../../../shared/orca-profiles/constants'
 import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { createFolderWorkspace } from '../../../ipc/worktrees/create/folder-workspace-creation'
 import type { Store } from '../../../persistence/loading-store/store'
+import {
+  closeTestStores,
+  createStore,
+  testState,
+  writeDataFile
+} from '../../../persistence/persistence-test-harness'
 import { maybeMaterializePlainFolderTaskFolder } from './plain-folder-task-folder-plan'
 
 const tempRoots: string[] = []
@@ -162,13 +171,24 @@ async function createTask(
     Store,
     'getRepo' | 'getSettings' | 'getProjects' | 'getProjectHostSetups' | 'setWorktreeMeta'
   >
+  function desktopStore(): Store {
+    testState.dir = path.join(root, 'desktop-store')
+    writeDataFile({
+      ...getDefaultPersistedState(testState.dir),
+      repos: [repo],
+      projects: [project],
+      projectHostSetups: [setup],
+      settings
+    })
+    return createStore()
+  }
   const members =
     entry === 'desktop'
       ? (
           await createFolderWorkspace(
             { repoId: repo.id, name: requestedName, setupDecision: 'skip', memberBaseBranches },
             repo,
-            store as Store
+            desktopStore()
           )
         ).worktree.taskFolderMembers
       : (
@@ -190,6 +210,7 @@ async function createTask(
 }
 
 afterEach(async () => {
+  await closeTestStores()
   for (const root of tempRoots.splice(0)) {
     await fs.rm(root, { force: true, recursive: true })
   }
@@ -268,7 +289,9 @@ describe('plain-folder TaskFolder base refresh', () => {
     expect(Object.fromEntries(heads)).toEqual({ 'checked-out': checkedOut.remote })
     expect(git(checkedOut.folder, 'symbolic-ref', 'HEAD')).toBe(`refs/heads/${checkedOut.branch}`)
     expect(git(checkedOut.folder, 'status', '--porcelain')).toBe('')
-    expect(await fs.readFile(readme)).toEqual(sourceBefore)
+    const sourceAfter = await fs.readFile(readme)
+    expect(sourceAfter.byteLength).toBe(sourceBefore.byteLength)
+    expect(sourceAfter.equals(sourceBefore)).toBe(true)
     expect(ref(checkedOut, checkedOut.branch)).toBe(checkedOut.initial)
   })
 

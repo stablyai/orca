@@ -16,6 +16,7 @@ import {
 } from '../../../../shared/file-access/wsl-paths'
 import { withSpan } from '../../../observability/tracer'
 import { PackRefsLockOwnership } from './pack-refs-lock-ownership'
+import { hasRepoRefMaintenanceHold } from './repo-ref-maintenance-holds'
 import {
   clearRepoPackIndexMaintenanceCache,
   isUnsetGitConfigError,
@@ -244,7 +245,8 @@ export function createLocalRepoRefMaintenanceTarget(
   }
   return {
     key: args.key,
-    isBusy: () => repoBusyProbes.get(args.key)?.() ?? false,
+    isBusy: () =>
+      hasRepoRefMaintenanceHold(args.key) || (repoBusyProbes.get(args.key)?.() ?? false),
     isAgentBusy: () => repoAgentBusyProbe?.(args.repoPath, args.key) ?? false,
     async resolveRefsDirectory(signal: AbortSignal) {
       const resolved = await resolveCommonDir(signal)

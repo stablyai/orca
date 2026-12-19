@@ -8,6 +8,7 @@ import {
   armLocalRepoRefMaintenance,
   setRepoRefMaintenanceBusyProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
+import { holdRepoRefMaintenance } from '../../git/refs/maintenance/repo-ref-maintenance-holds'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { setBoundedMapEntry } from './remote-fetch-cache'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
@@ -151,8 +152,11 @@ export class RuntimeRemoteFetchController {
   async getOrStartRemoteTrackingBaseRefresh(
     repoPath: string,
     base: RemoteTrackingBase,
-    gitOptions: LocalGitExecOptions = {}
+    gitOptions: LocalGitExecOptions = {},
+    maintenance: 'schedule' | 'hold-only' = 'schedule'
   ): Promise<RemoteFetchResult> {
+    const heldRepo =
+      maintenance === 'hold-only' ? await this.getCanonicalRepoKey(repoPath, gitOptions) : null
     const remoteKey = await this.getCanonicalFetchKey(repoPath, base.remote, gitOptions)
     const key = await this.getCanonicalFetchKey(
       repoPath,
@@ -166,6 +170,7 @@ export class RuntimeRemoteFetchController {
     if (existing) {
       return existing
     }
+    const releaseMaintenance = heldRepo === null ? null : holdRepoRefMaintenance(heldRepo)
     const promise = this.enqueueRemoteFetch(remoteKey, async () => {
       if (this.getFreshFetchCompletedAt(key) !== null) {
         return { ok: true, cached: true }
@@ -173,7 +178,11 @@ export class RuntimeRemoteFetchController {
       return this.runExactBaseRefresh(repoPath, base, key, gitOptions)
     }).finally(() => {
       this.fetchInflight.delete(key)
-      this.armRefMaintenance(repoPath, gitOptions)
+      if (releaseMaintenance) {
+        releaseMaintenance()
+      } else {
+        this.armRefMaintenance(repoPath, gitOptions)
+      }
     })
     this.fetchInflight.set(key, promise)
     return promise
