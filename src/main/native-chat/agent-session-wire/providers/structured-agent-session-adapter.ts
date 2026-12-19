@@ -27,8 +27,7 @@ import type {
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
-import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionProviderUpdate } from '../../../../shared/agent-session/agent-session-wire'
+import type * as Wire from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionCloseObserver } from './structured-agent-session-adapter-stop'
@@ -124,7 +123,7 @@ export type StructuredAgentSessionOptionsReportedEvent =
     fence: number
     acquisitionGeneration: string
     /** A newer agent is installed than this child runs; null says that no longer holds. */
-    providerUpdate?: AgentSessionProviderUpdate | null
+    providerUpdate?: Wire.AgentSessionProviderUpdate | null
   }
 
 export type StructuredAgentSessionLifecycleEvent =
@@ -298,7 +297,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The start's owner finished: nothing reads this acquisition's ending any more. */
   retireStartup?(sessionId: string, acquisitionGeneration: string): void
   /** Undefined preserves the client catalog when the provider reports none. */
-  readCommands?(sessionId: string): AgentSessionSlashCommand[] | undefined
+  readCommands?(sessionId: string): Wire.AgentSessionSlashCommand[] | undefined
   refreshCommands?(sessionId: string): Promise<void>
   atRestCommands?: StructuredAgentSessionAtRestCommands
   /** Claim the live callback, build reply, commit journal CAS, then answer; reject unbuildable replies before commit. */
