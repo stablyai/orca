@@ -1,5 +1,6 @@
 // Main-branch Settings › Sharing view when team sharing is off: Share bot… or the live copy link.
-import { Copy, ExternalLink, Link2, Loader2, Share2 } from 'lucide-react'
+import { ExternalLink, Link2, Loader2, Share2 } from 'lucide-react'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -98,14 +99,14 @@ export function BotCopyLinkOnlySharingView({
             {link.url.slice(origin.length)}
           </span>
           <div className="flex basis-full flex-wrap gap-1.5 @max-[320px]/settings-view:flex-col">
-            <Button
+            <CopyTextButton
+              showLabel
               variant="outline"
               size="sm"
-              onClick={() => void copyLinkText(link.url, t('bots.share.linkCopied', 'Link copied'))}
-            >
-              <Copy />
-              {t('bots.share.copyLink', 'Copy link')}
-            </Button>
+              text={link.url}
+              writeText={copyLinkText}
+              label={t('bots.share.copyLink', 'Copy link')}
+            />
             {shareButton(t('bots.share.manageSharing', 'Manage sharing…'))}
           </div>
         </div>

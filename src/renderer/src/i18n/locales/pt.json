@@ -4125,7 +4125,6 @@
         "hide": "Ocultar",
         "details": "Info",
         "copyDetails": "Copiar detalhes",
-        "copied": "Copiado",
         "copyFailed": "Não foi possível copiar os detalhes.",
         "downloadingPercent": "Baixando {{percent}}"
       },
@@ -9066,8 +9065,6 @@
           "ff80904fc4": "Crie uma concessão de acesso revogável para clientes de navegador ou desktop.",
           "f8500e134a": "Compartilhar este servidor Orca",
           "d6c081adf4": "Falha ao copiar a URL.",
-          "df0aa45a86": "URL de pareamento copiada.",
-          "13704d635e": "URL do cliente web copiada.",
           "e8d83f2b0f": "Falha ao revogar o acesso compartilhado.",
           "9f8e037c4a": "Acesso compartilhado revogado.",
           "d797f516b1": "O acesso compartilhado já havia sido revogado.",
@@ -9131,7 +9128,6 @@
           "searchDescription": "Compartilhe suas skills com um link não listado. Qualquer pessoa que o tiver pode instalá-las.",
           "linksReconnect": "Entre novamente para gerenciar links compartilhados.",
           "linksUnavailable": "Os links compartilhados estão indisponíveis agora.",
-          "linkCopied": "Link de compartilhamento copiado",
           "linkRevoked": "Link revogado",
           "revokeFailed": "O Orca não conseguiu revogar este link.",
           "activeLinks": "Links compartilhados ativos",
@@ -10549,9 +10545,7 @@
           "replaceWithOrcaCopy": "Substituir pela versão do Orca",
           "installing": "Instalando...",
           "copyCommandAria": "Copiar comando",
-          "ed197f59a2": "Copiar comando",
           "failedToCopyCommand": "Falha ao copiar o comando.",
-          "copiedCommand": "Comando copiado.",
           "5f818f12ab": "Preparando...",
           "setupFailed": "Falha na configuração",
           "runCommandDescription": "Pressione Enter para executar o comando.",
@@ -10871,8 +10865,7 @@
                   "notInstalled": "Não instalado",
                   "recheck": "Verificar novamente",
                   "copyFailed": "Falha ao copiar o comando.",
-                  "copyCommand": "Copiar comando",
-                  "copiedCommand": "Comando copiado."
+                  "copyCommand": "Copiar comando"
                 }
               },
               "search": {
@@ -11584,14 +11577,12 @@
           "8f0bb9edf3": "Mostrar em Tarefas"
         },
         "BrowserUseExamples": {
-          "1199258ace": "Copiar",
           "1188e56af4": "Copiar prompt de exemplo",
           "b84807f228": "\"",
           "59722f31b4": "\"",
           "c5325e91f6": "Cole qualquer um destes no Claude Code, Codex, ou outro agente em um projeto onde a skill está instalada.",
           "2a180694f7": "Experimente — prompts de exemplo",
-          "5ec620ccc4": "Falha ao copiar.",
-          "a602d43069": "{{value0}} copiado."
+          "5ec620ccc4": "Falha ao copiar."
         },
         "KagiSessionLinkForm": {
           "92f0b4e472": "Limpar",
@@ -11604,14 +11595,12 @@
           "0911d5fa4c": "Digite um link de sessão privada do Kagi de https://kagi.com/search?token=..."
         },
         "MobileEmulatorExamples": {
-          "edf13dd03b": "Copiar",
           "c12b253997": "Copiar prompt de exemplo",
           "d151e25078": "\"",
           "b525ff2b12": "\"",
           "4daa95f25a": "Cole qualquer um destes no Claude Code, Codex, ou outro agente em um projeto onde a skill da CLI do Orca está instalada.",
           "0820b3f84f": "Experimente — prompts de exemplo",
-          "1f608e7d60": "Falha ao copiar o prompt.",
-          "2b077b5544": "Prompt copiado."
+          "1f608e7d60": "Falha ao copiar o prompt."
         },
         "OpenAiTranscriptionKeyDialog": {
           "d246b2bdb3": "As chaves do runtime local são armazenadas em ~/.orca usando armazenamento criptografado do Electron quando disponível.",
@@ -12593,7 +12582,6 @@
           "route": "Rota",
           "protocol": "Protocolo",
           "capabilities": "Recursos",
-          "copied": "Erro copiado",
           "copyFailed": "Não foi possível copiar o erro.",
           "copyError": "Copiar erro",
           "updateMenu": "Atualizar…",
@@ -16435,7 +16423,6 @@
           "developerToolsBody": "O Git precisa das ferramentas de desenvolvimento da Apple. Execute isto no Terminal e volte ao Orca. Ele verificará novamente de forma automática.",
           "affectedOne": "Busca de worktrees pausada para {{value0}}",
           "copyCommand": "Copiar comando",
-          "copied": "Comando copiado",
           "retry": "Tentar novamente agora",
           "restored": "O Git voltou a funcionar. Worktrees atualizadas.",
           "affectedProjects_one": "Verificação de worktrees pausada para {{count}} projeto",
@@ -16852,7 +16839,6 @@
           "missingIpykernelTitle": "Instalar ipykernel?",
           "missingIpykernel": "Executar células com '{{env}}' exige o pacote ipykernel.",
           "copyCommand": "Copiar comando",
-          "commandCopied": "Comando copiado",
           "install": "Instalar",
           "useAnotherPython": "Usar outro Python…",
           "venvDescription": "O Orca criará um .venv em {{folder}} a partir de '{{env}}', instalará o ipykernel nele e executará este notebook lá.",
@@ -17740,7 +17726,6 @@
           "prepareFailed": "Não foi possível preparar esta skill para compartilhamento.",
           "publishCancelled": "Envio cancelado. A cópia preparada ainda está disponível para tentar novamente.",
           "publishFailed": "Não foi possível publicar esta skill. A cópia preparada ainda está disponível para tentar novamente.",
-          "copied": "Link de compartilhamento copiado",
           "preparing": "Preparando pré-visualização…",
           "ready": "Link da skill pronto",
           "title": "Compartilhar skill",
@@ -19435,9 +19420,7 @@
             "1953e90447": "Pressione Enter para instalar a skill de orquestração da CLI do Orca para seus agentes.",
             "84e9576dac": "Configuração da skill",
             "43b60ec5c3": "Terminal de instalação da CLI do Orca e da skill de orquestração",
-            "5c3aee22c0": "Copiar comando",
-            "5eca672aac": "Copiar comando de instalação da skill",
-            "b8ad063571": "Comando de instalação da skill copiado."
+            "5eca672aac": "Copiar comando de instalação da skill"
           },
           "feature": {
             "tip": {
@@ -19883,7 +19866,6 @@
             "9c2da6353b": "Copiar comando de login",
             "b436c586d1": "Copiar comando",
             "8a7f6bf5dc": "Falha ao copiar",
-            "224c9d0ae8": "Copiado para a área de transferência",
             "891a7d4616": "Remover para este shell",
             "fd17b3019f": "Remover (PowerShell, persistente)",
             "ae43542893": "Encontrar onde está definido",
@@ -23898,7 +23880,6 @@
       "OrcaSignInProgress": {
         "waiting": "Aguardando login no seu navegador",
         "copyLink": "Copiar link de login",
-        "copied": "Link de login copiado",
         "copyFailed": "Não foi possível copiar o link.",
         "signingIn": "Entrando…",
         "cancel": "Cancelar"
@@ -29777,7 +29758,6 @@
       "ownerUnknown": "Desconhecido",
       "workspace": "Espaço de trabalho",
       "binding": "Aba",
-      "idCopied": "ID da sessão do Orca copiado",
       "unassigned": "Não atribuído",
       "retry": "Tentar novamente",
       "ownerAbsent": "Ausente",
@@ -33531,7 +33511,6 @@
         "unconfigured": "O Orca em {{host}} foi compilado sem login no Orca Cloud. Instale a versão oficial do Orca lá para entrar.",
         "unread": "Não foi possível ler o login do Orca de {{host}}.",
         "updateFirst": "Atualize o Orca em {{host}} e faça login nele por aqui.",
-        "copied": "Link copiado.",
         "copyLink": "Copiar link",
         "cancel": "Cancelar",
         "again": "Fazer login em {{host}} novamente",
@@ -33779,7 +33758,6 @@
       "youAndOthers_one": "Você e mais {{count}} pessoa",
       "youAndOthers_other": "Você e mais {{count}} pessoas",
       "youAndOthers_many": "Você e mais {{count}} pessoas",
-      "pathCopied": "Caminho copiado",
       "computerOnHostFoot": "Os conectores, as ferramentas e os arquivos dele ficam em {{host}}. As configurações de todos os bots de {{host}} estão em Configurações › Bots.",
       "computerFoot": "Os conectores, as ferramentas e os arquivos dele ficam neste computador.",
       "pairedServer": "Servidor pareado · executa os chats, as ferramentas e as automações deste bot",
@@ -33955,7 +33933,6 @@
       "memory": "Memória",
       "previewFile": "Visualizar {{name}}",
       "memoryLimit": "Até {{count}} arquivos",
-      "linkCopied": "Link copiado",
       "stopped": "Compartilhamento de {{name}} interrompido",
       "webhookNotShared": "Webhook · não compartilhado",
       "commandNotShared": "Comando · não compartilhado",
@@ -34556,7 +34533,6 @@
         "finishSetup": "Concluir configuração"
       },
       "setup": {
-        "copied": "Link copiado.",
         "copyForAdmin": "Copiar link de admin",
         "close": "Fechar",
         "checking": "Verificando Linear…",

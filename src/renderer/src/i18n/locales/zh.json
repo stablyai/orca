@@ -1943,7 +1943,6 @@
         "hide": "隐藏",
         "details": "详情",
         "copyDetails": "复制详情",
-        "copied": "已复制",
         "copyFailed": "无法复制详情。",
         "downloadingPercent": "正在下载 {{percent}}"
       },
@@ -5101,7 +5100,6 @@
             "9c2da6353b": "复制登录命令",
             "b436c586d1": "复制命令",
             "8a7f6bf5dc": "复制失败",
-            "224c9d0ae8": "已复制到剪贴板",
             "891a7d4616": "未为此 shell 设置",
             "fd17b3019f": "取消设置(PowerShell，持久)",
             "ae43542893": "找到设置的地方",
@@ -7462,7 +7460,6 @@
           "publishCancelled": "上传已取消，准备好的副本仍可用于重试",
           "publishFailed": "无法发布此技能，准备好的副本仍可用于重试",
           "nameTaken": "技能名称“{{name}}”已被使用，请重命名你的技能后再共享",
-          "copied": "分享链接已复制",
           "preparing": "正在准备预览…",
           "ready": "技能链接已就绪",
           "title": "分享技能",
@@ -9132,7 +9129,6 @@
           "developerToolsBody": "Git 需要 Apple 开发者工具，请在终端中运行此命令，然后切回 Orca，它会自动重新检查",
           "affectedOne": "已暂停 {{value0}} 的工作树扫描",
           "copyCommand": "复制命令",
-          "copied": "命令已复制",
           "retry": "立即重试",
           "restored": "Git 已恢复正常，工作树已刷新",
           "affectedProjects_other": "{{count}} 个项目的工作树扫描已暂停",
@@ -9538,9 +9534,7 @@
           "hostUnavailable": "Orca 暂时无法在此工作区所在的机器上安装技能",
           "replaceWithOrcaCopy": "替换为 Orca 版本",
           "copyCommandAria": "复制命令",
-          "ed197f59a2": "复制命令",
           "failedToCopyCommand": "复制命令失败",
-          "copiedCommand": "已复制命令",
           "5f818f12ab": "正在准备...",
           "setupFailed": "安装失败",
           "runCommandDescription": "按 Enter 运行命令",
@@ -9708,14 +9702,12 @@
           "ce4d6f80d8": "启用智能体浏览器使用"
         },
         "BrowserUseExamples": {
-          "1199258ace": "复制",
           "1188e56af4": "复制示例提示",
           "b84807f228": "”",
           "59722f31b4": "“",
           "c5325e91f6": "将其中任何内容粘贴到 Claude Code、Codex 或安装该技能的项目中的其他智能体中",
           "2a180694f7": "尝试一下 - 示例提示",
-          "5ec620ccc4": "复制失败",
-          "a602d43069": "复制{{value0}}"
+          "5ec620ccc4": "复制失败"
         },
         "BrowserUsePane": {
           "67d9a53f47": "管理配置文件",
@@ -10209,14 +10201,12 @@
           "10243e70ff": "智能体手机模拟器控制"
         },
         "MobileEmulatorExamples": {
-          "edf13dd03b": "复制",
           "c12b253997": "复制示例提示",
           "d151e25078": "”",
           "b525ff2b12": "“",
           "4daa95f25a": "将其中任何内容粘贴到安装了 Orca CLI 技能的项目中的 Claude Code、Codex 或其他智能体中",
           "0820b3f84f": "尝试一下 - 示例提示",
-          "1f608e7d60": "复制提示失败",
-          "2b077b5544": "已复制提示"
+          "1f608e7d60": "复制提示失败"
         },
         "MobileEmulatorSettingsPane": {
           "19d39113b6": "让编码智能体使用 Orca CLI 命令控制活动手机模拟器",
@@ -10736,8 +10726,6 @@
           "ff80904fc4": "为浏览器或桌面客户端创建可撤销的访问授权",
           "f8500e134a": "分享此 Orca 服务器",
           "d6c081adf4": "复制 URL 失败",
-          "df0aa45a86": "复制的配对 URL",
-          "13704d635e": "复制的 Web 客户端 URL",
           "e8d83f2b0f": "无法撤销共享访问",
           "9f8e037c4a": "共享访问权限已撤销",
           "d797f516b1": "共享访问权限已被撤销",
@@ -13802,8 +13790,7 @@
                   "notInstalled": "未安装",
                   "recheck": "重新检查",
                   "copyFailed": "复制命令失败",
-                  "copyCommand": "复制命令",
-                  "copiedCommand": "命令已复制"
+                  "copyCommand": "复制命令"
                 }
               },
               "search": {
@@ -14525,7 +14512,6 @@
           "searchDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装",
           "linksReconnect": "请重新登录以管理分享链接",
           "linksUnavailable": "分享链接当前不可用",
-          "linkCopied": "分享链接已复制",
           "linkRevoked": "链接已撤销",
           "revokeFailed": "Orca 无法撤销此链接，",
           "activeLinks": "有效的分享链接",
@@ -15077,7 +15063,6 @@
           "route": "路由",
           "protocol": "协议",
           "capabilities": "功能",
-          "copied": "已复制错误",
           "copyFailed": "无法复制错误",
           "copyError": "复制错误",
           "updateMenu": "更新…",
@@ -18459,9 +18444,7 @@
             "1953e90447": "按 Enter 为你的智能体安装 Orca CLI 编排技能",
             "84e9576dac": "技能设置",
             "43b60ec5c3": "Orca CLI 和编排技能安装终端",
-            "5c3aee22c0": "复制命令",
-            "5eca672aac": "复制技能安装命令",
-            "b8ad063571": "复制技能安装命令"
+            "5eca672aac": "复制技能安装命令"
           },
           "feature": {
             "tip": {
@@ -18799,7 +18782,6 @@
           "outputTruncated": "输出已截断：Orca 保留了此单元格输出的开头部分，并丢弃了其余内容。如需保留全部输出，请改为写入文件",
           "localOnly": "笔记本单元格只能针对此电脑上的文件运行",
           "pythonOnly": "Orca 中只能运行 Python 笔记本",
-          "commandCopied": "命令已复制",
           "createVenv": "创建 .venv",
           "createVenvItem": "创建虚拟环境…",
           "createVenvTitle": "创建虚拟环境？",
@@ -21430,7 +21412,6 @@
       "OrcaSignInProgress": {
         "waiting": "正在等待在浏览器中登录",
         "copyLink": "复制登录链接",
-        "copied": "已复制登录链接",
         "copyFailed": "无法复制链接",
         "signingIn": "正在登录…",
         "cancel": "取消"
@@ -29152,7 +29133,6 @@
       "agentOwnership": "智能体所有权证据",
       "observationTime": "观察时间",
       "pid": "PID",
-      "idCopied": "已复制 Orca 会话 ID",
       "copyFailed": "无法复制 Orca 会话 ID",
       "goToTerminal": "转到终端",
       "copyId": "复制 Orca 会话 ID",
@@ -32719,7 +32699,6 @@
       "all": "全部",
       "previewFile": "预览 {{name}}",
       "memoryLimit": "最多 {{count}} 个文件",
-      "linkCopied": "链接已复制",
       "stopped": "已停止分享 {{name}}",
       "webhookNotShared": "Webhook · 未分享",
       "commandNotShared": "命令 · 未分享",
@@ -32926,7 +32905,6 @@
       "createBotToConnect": "请在 {{host}} 上创建 bot 以连接此项。",
       "botWorkspaceUnavailable": "此智能体的工作区目前在这里不可用，因此无法在其中打开该页面",
       "signIn": {
-        "copied": "已复制链接",
         "copyLink": "复制链接",
         "cancel": "取消",
         "again": "重新登录 {{host}}",
@@ -33095,7 +33073,6 @@
       "boundProjectDetail": "可选。留空则将此 bot 保留为独立的文件夹 bot。",
       "standaloneBot": "无（独立）",
       "secretGrantDetail": "允许此 bot 在所有者批准的运行中使用此项目密钥。",
-      "pathCopied": "路径已复制",
       "computerOnHostFoot": "它的连接器、工具和文件位于 {{host}} 上。可在设置 › Bots 中找到 {{host}} 上所有 bots 的设置",
       "computerFoot": "它的连接器、工具和文件位于此电脑上",
       "pairedServer": "已配对的服务器 · 运行此 bot 的聊天、工具和自动化",
@@ -33854,7 +33831,6 @@
         "finishSetup": "完成设置"
       },
       "setup": {
-        "copied": "已复制链接",
         "copyForAdmin": "复制链接发给管理员",
         "close": "关闭",
         "checking": "正在检查 Linear…",
