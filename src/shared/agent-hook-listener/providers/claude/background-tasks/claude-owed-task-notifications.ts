@@ -6,6 +6,8 @@ export type ClaudeLaunchedBackgroundTasks = Map<string, ClaudeLaunchedBackground
 
 type ClaudeLaunchedBackgroundTask = {
   kind: 'agent' | 'shell'
+  /** When the current agent run started, used to reject stale hand-backs from prior runs. */
+  startedAt?: number
   /** A current child ended before its MAIN-agent launch identified the parent. */
   launchUnconfirmed?: true
   /** When the task was seen to end; set while its notification has not reached the main agent. */
@@ -64,7 +66,8 @@ export function recordClaudeBackgroundTaskLaunch(
   tasks: ClaudeLaunchedBackgroundTasks,
   launch: Pick<ClaudeLaunchedBackgroundTask, 'kind' | 'awaitsAgents' | 'listedOnly'> & {
     id: string
-  }
+  },
+  now = Date.now()
 ): void {
   const previous = tasks.get(launch.id)
   if (previous) {
@@ -80,6 +83,7 @@ export function recordClaudeBackgroundTaskLaunch(
   if (makeClaudeTaskRecordRoom(tasks)) {
     tasks.set(launch.id, {
       kind: launch.kind,
+      ...(launch.kind === 'agent' && !launch.listedOnly ? { startedAt: now } : {}),
       ...(launch.awaitsAgents ? { awaitsAgents: true as const } : {}),
       ...(launch.listedOnly ? { listedOnly: true as const } : {})
     })
@@ -135,10 +139,12 @@ export function recordClaudeUnconfirmedAgentNotification(
 /** A recorded sub-agent resumed under the same task id; its next end may notify again. */
 export function markClaudeBackgroundAgentRunning(
   tasks: ClaudeLaunchedBackgroundTasks | undefined,
-  agentId: string
+  agentId: string,
+  now = Date.now()
 ): void {
   const task = tasks?.get(agentId)
   if (task?.kind === 'agent') {
+    task.startedAt = now
     task.notificationOwedAt = undefined
     task.settled = undefined
     task.notificationDelivered = undefined
@@ -271,6 +277,23 @@ function claudeOwedTaskNotificationKinds(tasks: ClaudeLaunchedBackgroundTasks | 
     }
   }
   return owed
+}
+
+/** Whether any confirmed background agent still owes the main agent a completion notification. */
+export function claudeHasOwedAgentTaskNotification(
+  tasks: ClaudeLaunchedBackgroundTasks | undefined
+): boolean {
+  for (const task of tasks?.values() ?? []) {
+    if (
+      task.kind === 'agent' &&
+      task.launchUnconfirmed !== true &&
+      task.settled !== true &&
+      task.notificationOwedAt !== undefined
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 /** A recorded worker wait lives from launch until its notification is delivered, stopped or given up on. */
