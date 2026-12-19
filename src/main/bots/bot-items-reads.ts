@@ -181,7 +181,7 @@ export class BotItemsReads extends BotItemsTables {
     const statusEvents: Record<number, string> | undefined = query.withStatusEvents ? {} : undefined
     const columns = statusEvents
       ? `${this.columns.items}, (SELECT id FROM item_events WHERE item_uid = items.uid AND kind = 'status'
-           ORDER BY created_at DESC, id DESC LIMIT 1) AS status_event_id`
+           ORDER BY id DESC LIMIT 1) AS status_event_id`
       : this.columns.items
     const readItem = (row: Parameters<typeof itemRecordOf>[0]): BotItemRecord => {
       const item = itemRecordOf(row)

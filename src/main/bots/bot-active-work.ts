@@ -16,6 +16,7 @@ import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { fenceQuotedText, quotedFor } from '../../shared/quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { BOT_ORCA_CLI } from './bot-preamble'
+import { prepareIdleMemo } from './bot-idle-item-memo'
 import { cleanBotWorkText } from './bot-work-turn-note'
 
 export const BOT_ACTIVE_WORK = { rows: 12, chars: 1_500, titleChars: 60, prsPerItem: 3 } as const
@@ -25,12 +26,12 @@ export const NOTHING_LIVE_KEY = '[]'
 const LIVE_WORKER = new Set(['working', 'unverifiable'])
 const OPEN_PR = new Set(['open', 'draft'])
 
-/** `idle`: In progress items nothing runs for, each with its owning chat and latest status event; their note is said apart
+/** `idle`: In progress items nothing runs for, each with its owning chat and working period; their note is said apart
  *  from the section (`botIdleItemsNote`), so another item's change never repeats it. */
 export type BotActiveWorkSection = {
   text: string
   key: string
-  idle?: readonly BotItemInChat[]
+  idle?: readonly IdleCandidate[]
   idleLookItems?: readonly BotIdleItem[]
   /** Needs you items, each said apart to the chat that owns it (`botNeedsYouInChatNote`). */
   needsYou?: readonly BotNeedsYouItem[]
@@ -57,11 +58,11 @@ type ItemRead = Pick<
   Partial<Pick<BotItem, 'chat' | 'question' | 'updatedAt'>>
 
 type BotItemInChat = { number: number; key: string; chatId: string }
+export type IdleCandidate = BotItemInChat & { statusEvent?: string }
 
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & { line: string }
 
-const IDLE_MEMO_MAX = 500
 const IDLE_GRACE_MS = 3 * 60_000
 
 /** A note for a turn, and what to record once the turn has it. */
@@ -87,56 +88,28 @@ export function withNoteGiven<A extends unknown[]>(
   }
 }
 
-function parseIdleMemo(raw?: string | null): Map<number, string> {
-  try {
-    const entries: unknown = raw ? JSON.parse(raw) : []
-    const valid = (e: unknown): e is [number, string] =>
-      Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'string'
-    return Array.isArray(entries) ? new Map(entries.filter(valid)) : new Map()
-  } catch {
-    return new Map()
-  }
-}
-
 /** The note on idle items this chat hasn't heard of in their current state; null when none. `memo`
  *  holds, per chat, each idle item's state last said, recorded only once the note is delivered. */
 export function botIdleItemsNote(
   memo: Map<string, Map<number, string>>,
   sessionId: string,
-  idle: readonly BotItemInChat[],
+  idle: readonly IdleCandidate[],
   sessionForChat: (chatId: string) => string | null,
   recordedIdle?: string | null
 ): BotTurnNote | null {
   const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
-  const said = memo.get(sessionId) ?? parseIdleMemo(recordedIdle)
-  const fresh = own.filter((item) => said.get(item.number) !== item.key).map((item) => item.number)
-  if (fresh.length === 0) {
+  const receipt = prepareIdleMemo(memo, sessionId, own, recordedIdle)
+  if (!receipt) {
     return null
   }
+  const { fresh, ...delivery } = receipt
   const itemArg = fresh.length === 1 ? String(fresh[0]) : '<n>'
   const fix = `start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\` so it counts.`
   const text =
     fresh.length === 1
       ? `[Orca: Item ${fresh[0]} is In progress but nothing is running for it: ${fix}]`
       : `[Orca: Items ${fresh.join(', ')} are In progress but nothing is running for them: ${fix}]`
-  const next = new Map([...said, ...own.map((item) => [item.number, item.key] as const)])
-  // Keep the longest suffix that fits the persisted context key.
-  let suffix = ''
-  for (let entries = [...next], i = entries.length - 1; i >= 0; i--) {
-    const candidate = JSON.stringify(entries[i]) + (suffix ? `,${suffix}` : '')
-    if (candidate.length + 2 > 128) {
-      break
-    }
-    suffix = candidate
-  }
-  const given = (): void => {
-    memo.delete(sessionId)
-    memo.set(sessionId, next)
-    if (memo.size > IDLE_MEMO_MAX) {
-      memo.delete(memo.keys().next().value ?? '')
-    }
-  }
-  return { text, ...(suffix ? { idleKey: `[${suffix}]` } : {}), given }
+  return { text, ...delivery }
 }
 
 /** In progress with no live worker and no wait linked: nothing will move it on. */
@@ -279,14 +252,15 @@ export function botActiveWorkSection(
     status: item.status,
     ...(staleAge(item) !== null ? { staleDays: staleAge(item)! } : {})
   })
-  const idle: BotItemInChat[] = items.flatMap((item) =>
+  const idle: IdleCandidate[] = items.flatMap((item) =>
     item.chat &&
     nothingRuns(item) &&
     now - Math.max(item.updatedAt ?? 0, botItemActivityAt(item, now)) >= IDLE_GRACE_MS
       ? [
           {
             number: item.number,
-            key: statusEvents?.[item.number] ?? item.lastEventId,
+            key: item.lastEventId,
+            statusEvent: statusEvents?.[item.number],
             chatId: item.chat.id
           }
         ]
