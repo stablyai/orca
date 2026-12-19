@@ -17,6 +17,7 @@ import { parseGlabJsonList, parseGlabPaginationHeader } from '../requests/glab-a
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { isTaskRepositoryIneligible } from '../../git/remotes/task-repository-eligibility'
+import { gitLabSearchParam } from '../requests/gitlab-search-param'
 import {
   codeHostFailure,
   classifiedFailure
@@ -73,7 +74,8 @@ export async function listIssues(
   assignee?: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  page = 1
+  page = 1,
+  query?: string
 ): Promise<IssueListResult> {
   const currentPage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1
   const perPage = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 20
@@ -103,10 +105,11 @@ export async function listIssues(
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
     const scopeParam = assignee === '@me' ? '&scope=assigned_to_me' : ''
+    const searchParam = gitLabSearchParam(query, '#')
     const { body, headers } = await glabApiWithHeaders(
       [
         ...glabHostnameArgs(projectRef, connectionId),
-        `projects/${encodedProject(projectRef.path)}/issues?page=${currentPage}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${scopeParam}`
+        `projects/${encodedProject(projectRef.path)}/issues?page=${currentPage}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${scopeParam}${searchParam}`
       ],
       glabRepoExecOptions(repoPath, connectionId, localGitOptions)
     )

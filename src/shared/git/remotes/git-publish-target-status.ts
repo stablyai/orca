@@ -9,6 +9,35 @@ export function getPublishTargetDisplayName(target: GitPushTarget): string {
   return `${target.remoteName}/${target.branchName}`
 }
 
+export function needsUpstreamStatusFollowUp(
+  status: GitUpstreamStatus | undefined,
+  pushTarget: GitPushTarget | null | undefined,
+  mode: 'fast' | 'exact' = 'fast'
+): boolean {
+  if (!status) {
+    return true
+  }
+  if (pushTarget) {
+    if (
+      status.upstreamName !== getPublishTargetDisplayName(pushTarget) ||
+      (!status.hasUpstream && !status.hasConfiguredPushTarget) ||
+      (status.hasUpstream &&
+        status.ahead === 0 &&
+        status.behind === 0 &&
+        !status.hasConfiguredPushTarget)
+    ) {
+      return true
+    }
+    if (status.ahead > 0 && status.behind > 0) {
+      return mode === 'exact' || status.behindCommitsArePatchEquivalent === undefined
+    }
+    return false
+  }
+  return (
+    status.ahead > 0 && status.behind > 0 && status.behindCommitsArePatchEquivalent === undefined
+  )
+}
+
 export function getPublishTargetRemoteRef(target: GitPushTarget): string {
   return `refs/remotes/${target.remoteName}/${target.branchName}`
 }
@@ -69,7 +98,11 @@ export async function getPublishTargetStatus(
     behind: counts.behind,
     ...(diverged
       ? {
-          behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent,
+          ...(diverged.behindCommitsArePatchEquivalent !== undefined
+            ? { behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent }
+            : {}),
+          ...(diverged.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+          ...(diverged.headOid ? { headOid: diverged.headOid } : {}),
           ...(diverged.upstreamOid ? { upstreamOid: diverged.upstreamOid } : {})
         }
       : {})

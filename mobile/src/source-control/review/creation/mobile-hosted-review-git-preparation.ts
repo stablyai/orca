@@ -1,4 +1,5 @@
 import { translate } from '../../../i18n/mobile-i18n'
+import { hostCopyCodedText } from '../../../session/native-chat/host-copy-text'
 import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../src/shared/git/commands/git-write-rpc-timeout'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
 import {
@@ -153,9 +154,12 @@ export async function commitMobileHostedReviewStagedChanges(
     ? { ok: true }
     : {
         ok: false,
-        error: hostReplyErrorTextOrFallback(
-          outcome.error,
-          translate('sourceControl.hostedReviewGitPreparation.commitFailed', 'Commit failed')
+        error: hostCopyCodedText(
+          outcome.errorCode,
+          hostReplyErrorTextOrFallback(
+            outcome.error,
+            translate('sourceControl.hostedReviewGitPreparation.commitFailed', 'Commit failed')
+          )
         )
       }
 }

@@ -1,6 +1,7 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useQuickOpenInteraction } from './use-quick-open-interaction'
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import {
@@ -51,7 +52,7 @@ function FooterKey({ children }: { children: React.ReactNode }): React.JSX.Eleme
 }
 
 export default function QuickOpen(): React.JSX.Element | null {
-  const visible = useAppStore((s) => s.activeModal === 'quick-open')
+  const visible = useAppStoreKey('activeModal', (activeModal) => activeModal === 'quick-open')
   const [lingering, setLingering] = useState(visible)
   useEffect(() => {
     if (visible) {
@@ -72,8 +73,8 @@ export default function QuickOpen(): React.JSX.Element | null {
 function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element {
   const t = useTranslate()
   const closeModal = appStoreActions.closeModal
-  const modalData = useAppStore((s) => s.modalData)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const modalData = useAppStoreKey('modalData')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const activeWorktree = useActiveWorktree()
 
   const inputRef = useRef<HTMLInputElement>(null)
@@ -89,7 +90,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   const [openError, setOpenError] = useState<string | null>(null)
   const { opening, invalidate, begin } = useQuickOpenInteraction(activeWorktreeId)
   const [selectedPath, setSelectedPath] = useState('')
-  const worktreePath = activeWorktree?.path ?? null
+  const worktreePath = workspaceFileRoot(activeWorktree)
   const history = useQuickOpenHistory(activeWorktreeId, worktreePath)
   const { files, loading, loadError, truncated, recentError } = useRuntimeFileListForWorktree({
     enabled: visible && !absoluteQuery && !isSymbolMode && !isDeferredSymbolMode,
@@ -255,6 +256,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       <CommandInput
         ref={inputRef}
         placeholder={t('quickOpen.goToFileOrSymbolPlaceholder', 'Go to file (or #symbol)...')}
+        aria-label={t('auto.components.QuickOpen.ec31e058f7', 'Go to file')}
         value={query}
         onValueChange={(value) => {
           invalidate()

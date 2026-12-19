@@ -77,7 +77,15 @@ function ownerLines({ blocks, memorySource, origin }: ReturnType<typeof botGroup
     observedAt: 10,
     turnScope: { kind: 'turn', turnItemId: 'turn-1' }
   }))
-  return ownerChatLines(items, 0)
+  return ownerChatLines({ items: [turnRecord, ...items], submissions: [] }, 0)
+}
+const turnRecord: AgentJournalRenderItem = {
+  itemId: 'turn-1',
+  revision: 1,
+  body: { kind: 'turn', turnId: 'prov-1', state: 'completed', userItemId: 'i-0' },
+  sequence: -1,
+  observedAt: 10,
+  turnScope: { kind: 'thread' }
 }
 const assistant = (text: string): AgentJournalItemBody => ({
   kind: 'message',

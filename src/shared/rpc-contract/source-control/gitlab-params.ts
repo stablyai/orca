@@ -51,7 +51,8 @@ export const IssuesList = lazyZodSchema(() =>
     state: z.unknown().optional(),
     assignee: OptionalString,
     limit: OptionalFiniteNumber,
-    page: OptionalFiniteNumber
+    page: OptionalFiniteNumber,
+    query: OptionalString
   })
 )
 

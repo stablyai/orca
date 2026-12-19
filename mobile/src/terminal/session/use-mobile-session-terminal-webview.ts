@@ -15,6 +15,8 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
   const {
     markdownDocs,
     fileDocs,
+    orphanedMarkdownTabIds,
+    orphanedMarkdownTabIdsRef,
     terminalGestureInputBucketsRef,
     terminalGestureInputQueuesRef,
     terminalGestureInputInFlightRef,
@@ -38,6 +40,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
     handleTerminalTap: focusTerminalTap,
     pendingSelectionRef,
     activeSessionTab,
+    activeSessionTabTypeRef,
     unsubscribeTerminal,
     subscribeToTerminal,
     nativeChatStream,
@@ -176,11 +179,14 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
   }, [activeHandle, terminalSplitActive, setSplitTerminalHandles, terminalResume, terminals])
 
   const focusFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null)
+  const terminalInteractionSeqRef = useRef(0)
+  const getTerminalInteractionGeneration = useCallback(() => terminalInteractionSeqRef.current, [])
   const handleTerminalInteraction = useCallback(
     (handle: string) => {
       if (!visibleTerminalHandlesRef.current.includes(handle)) {
         return
       }
+      terminalInteractionSeqRef.current += 1
       if (focusFrameRef.current !== null) {
         cancelAnimationFrame(focusFrameRef.current)
         focusFrameRef.current = null
@@ -228,14 +234,24 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
   }, [terminalResume, terminalTextScale])
 
   useEffect(() => {
-    if (activeSessionTab?.type !== 'markdown') {
+    if (activeSessionTab?.type !== 'markdown' || activeSessionTabTypeRef.current !== 'markdown') {
+      return
+    }
+    if (orphanedMarkdownTabIdsRef?.current.has(activeSessionTab.id)) {
       return
     }
     const doc = markdownDocs.get(activeSessionTab.id)
     if (!doc) {
       void readMarkdownTab(activeSessionTab)
     }
-  }, [activeSessionTab, markdownDocs, readMarkdownTab])
+  }, [
+    activeSessionTab,
+    activeSessionTabTypeRef,
+    markdownDocs,
+    orphanedMarkdownTabIds,
+    orphanedMarkdownTabIdsRef,
+    readMarkdownTab
+  ])
 
   useEffect(() => {
     if (activeSessionTab?.type !== 'file') {
@@ -257,6 +273,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
     canSplitTerminals,
     terminalSplitActive,
     toggleTerminalSplit,
+    getTerminalInteractionGeneration,
     handleTerminalInteraction,
     handleTerminalTap
   }

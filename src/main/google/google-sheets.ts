@@ -14,9 +14,8 @@ import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-c
 import { requireDriveId } from './google-drive-files'
 import { pickTab } from './google-sheets-tab'
 import {
+  createUpsertRowIndex,
   normalizeUpsertInputKey,
-  requireUniqueUpsertKeys,
-  sameUpsertKey,
   type UpsertKey
 } from './google-sheets-upsert-keys'
 
@@ -265,23 +264,28 @@ export async function upsertSheet(
   currentUrl.searchParams.set('dateTimeRenderOption', 'FORMATTED_STRING')
   const current = await api.get('sheets', currentUrl.toString(), parseGoogleJson(ValuesSchema))
   const origin = splitA1(current.range)
-  const existing = current.values
-  const header = (existing[0] ?? []).map((cell) => asText(cell).trim())
+  const header = (current.values[0] ?? []).map((cell) => asText(cell).trim())
   const keyIndex = keyColumn(header, args.key, origin.column)
   const formulas = args.formulas === true
   // A header row passed along with the data is not a row to add.
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => inputUpsertKey(row[keyIndex]))
-  requireUniqueUpsertKeys(keys, args.key)
-  const stored = existing.map((line, index) =>
-    index === 0 ? null : storedUpsertKey(line[keyIndex])
-  )
+  const existing = createUpsertRowIndex(keys, args.key)
+  let remaining = keys.length
+  for (let i = 1; i < current.values.length && remaining > 0; i++) {
+    const line = current.values[i] ?? []
+    const stored = storedUpsertKey(line[keyIndex])
+    // Preserve the first stored row when the sheet already has duplicate keys.
+    if (existing.get(stored) === -1) {
+      existing.set(stored, i)
+      remaining--
+    }
+  }
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
   const targeted = new Set<number>()
   for (const [rowIndex, row] of rows.entries()) {
-    const key = keys[rowIndex]!
-    const at = stored.findIndex((line) => line !== null && sameUpsertKey(line, key))
+    const at = existing.get(keys[rowIndex]!) ?? -1
     if (at === -1) {
       additions.push(cellsForInput([row], formulas)[0]!)
       continue

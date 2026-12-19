@@ -98,6 +98,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitRetryBudgetMs: 1000,
     // Why: OpenCode decodes CSI-u Ctrl+Enter without local ConPTY kitty negotiation (#25372).
     ctrlEnterEncoding: 'csi-u',
+    // Why: OpenCode binds Home/End to first/last message and Ctrl+A/E to input line start/end.
+    kittyCmdArrowEncoding: 'ctrl-a-e',
     composerReadyCaptures: [
       'opencode-1-18-32-timed-boot-slow',
       'opencode-1-18-32-timed-boot-hidden-pane',
@@ -114,6 +116,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitPasteReadySignal: 'opencode-agent-row',
     draftPasteReadyTimeoutMs: 20_000,
     submitRetryBudgetMs: 1000,
+    kittyCmdArrowEncoding: 'ctrl-a-e',
     composerReadyCaptures: [
       'opencode-2-0-18-timed-boot-hidden-pane',
       'opencode-2-0-21-timed-cold-standalone',

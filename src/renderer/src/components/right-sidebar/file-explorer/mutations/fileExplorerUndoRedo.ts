@@ -15,6 +15,8 @@ const future: RecordedOp[] = []
 let committedOpCount = 0
 // Ops at or below this sequence were dropped or cleared, so a replay must not write them back.
 let historyFloor = 0
+// Marks below this were taken before history was last cleared, when the explorer showed another root.
+let clearedFrom = 0
 let replaying = false
 // The in-flight op's claim on Redo; anything that clears Redo also revokes it.
 let redoClaim: RecordedOp | null = null
@@ -31,7 +33,12 @@ function clearFuture(): void {
   redoClaim = null
 }
 
-export function commitFileExplorerOp(op: ExplorerOp): void {
+/** `startMark` is getFileExplorerHistoryMark() from before the op touched disk. */
+export function commitFileExplorerOp(startMark: number, op: ExplorerOp): void {
+  // Why: an op still running when a worktree switch cleared history must not land in the new worktree's Undo.
+  if (startMark < clearedFrom) {
+    return
+  }
   committedOpCount += 1
   insertPast({ ...op, sequence: committedOpCount })
   clearFuture()
@@ -49,6 +56,9 @@ export function dropFileExplorerHistoryThrough(mark: number): void {
 }
 
 export function clearFileExplorerUndoHistory(): void {
+  // Advance the mark so ops started before the clear are told apart from ops started after it.
+  committedOpCount += 1
+  clearedFrom = committedOpCount
   dropFileExplorerHistoryThrough(committedOpCount)
 }
 

@@ -1,0 +1,200 @@
+// Per-tab diffing for incremental desktop-only overlay patches on pure-client paired servers (M1, S3).
+
+import type { AppState } from '@/store/types'
+import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import {
+  pureClientDraftTabKey,
+  type PureClientDesktopBrowserTabMeta,
+  type PureClientDesktopOverlayPatch
+} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
+import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
+import { areDesktopPages } from './desktop-own-browser-tab'
+
+export type TrackedDraft = { readonly draft: string; readonly entry: PersistedOpenFile }
+export type TrackedPages = {
+  readonly pagesRef: readonly BrowserPage[]
+  readonly handlesRef: AppState['remoteBrowserPageHandlesByPageId']
+  readonly annotationsRef: AppState['browserAnnotationsByPageId']
+}
+
+function sameDraftMeta(a: PersistedOpenFile, b: PersistedOpenFile): boolean {
+  return (
+    a.filePath === b.filePath &&
+    a.relativePath === b.relativePath &&
+    a.worktreeId === b.worktreeId &&
+    a.language === b.language &&
+    a.isPreview === b.isPreview &&
+    a.lastKnownDiskSignature === b.lastKnownDiskSignature
+  )
+}
+
+function sameTabMeta(
+  a: PureClientDesktopBrowserTabMeta | undefined,
+  b: PureClientDesktopBrowserTabMeta
+): boolean {
+  return (
+    a !== undefined &&
+    a.sessionProfileId === b.sessionProfileId &&
+    a.sessionPartition === b.sessionPartition
+  )
+}
+
+export function diffDraftOverlayEntries(
+  state: AppState,
+  environmentId: string,
+  sentDrafts: Map<string, TrackedDraft>,
+  isInitialSync: boolean
+): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove'> {
+  const draftsSet: Record<string, PersistedOpenFile> = {}
+  const draftsRemove: string[] = []
+  const activeDirtyKeys = new Set<string>()
+  const cleanKeysOnInit: string[] = []
+  for (const file of state.openFiles) {
+    if (
+      file.mode !== 'edit' ||
+      file.runtimeEnvironmentId !== environmentId ||
+      file.readOnly === true
+    ) {
+      continue
+    }
+    const tabKey = pureClientDraftTabKey(file.worktreeId, file.filePath)
+    const draft = file.isDirty ? state.editorDrafts[file.id] : undefined
+    if (draft === undefined) {
+      if (isInitialSync) {
+        cleanKeysOnInit.push(tabKey)
+      }
+      continue
+    }
+    activeDirtyKeys.add(tabKey)
+    const prev = sentDrafts.get(tabKey)
+    const entry: PersistedOpenFile = {
+      filePath: file.filePath,
+      relativePath: file.relativePath,
+      worktreeId: file.worktreeId,
+      language: file.language,
+      ...(file.isPreview ? { isPreview: true } : {}),
+      runtimeEnvironmentId: environmentId,
+      dirtyDraftContent: draft,
+      ...(file.lastKnownDiskSignature
+        ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
+        : {})
+    }
+    if (prev && prev.draft === draft && sameDraftMeta(prev.entry, entry)) {
+      continue
+    }
+    sentDrafts.set(tabKey, { draft, entry })
+    draftsSet[tabKey] = entry
+  }
+  for (const tabKey of sentDrafts.keys()) {
+    if (!activeDirtyKeys.has(tabKey)) {
+      sentDrafts.delete(tabKey)
+      draftsRemove.push(tabKey)
+    }
+  }
+  for (const tabKey of cleanKeysOnInit) {
+    if (!activeDirtyKeys.has(tabKey) && !draftsRemove.includes(tabKey)) {
+      draftsRemove.push(tabKey)
+    }
+  }
+  return {
+    ...(Object.keys(draftsSet).length > 0 ? { draftsSet } : {}),
+    ...(draftsRemove.length > 0 ? { draftsRemove } : {})
+  }
+}
+
+export function diffBrowserOverlayEntries(
+  state: AppState,
+  environmentId: string,
+  sentPages: Map<string, TrackedPages>,
+  sentMeta: Map<string, PureClientDesktopBrowserTabMeta>
+): Pick<
+  PureClientDesktopOverlayPatch,
+  'browserPagesSet' | 'browserPagesRemove' | 'browserTabMetaSet' | 'browserTabMetaRemove'
+> {
+  const browserPagesSet: Record<string, readonly BrowserPage[]> = {}
+  const browserPagesRemove: string[] = []
+  const browserTabMetaSet: Record<string, PureClientDesktopBrowserTabMeta> = {}
+  const browserTabMetaRemove: string[] = []
+  const activePageWorktreeById = new Map<string, string>()
+  const rawChanged: Record<string, BrowserPage[]> = {}
+  for (const [wsId, pages] of Object.entries(state.browserPagesByWorkspace)) {
+    if (!pages || pages.length === 0 || !areDesktopPages(state, pages)) {
+      continue
+    }
+    const worktreeId = pages[0]?.worktreeId
+    if (
+      !worktreeId ||
+      mirroredRuntimeEnvironmentIdForWorkspace(state, worktreeId) !== environmentId
+    ) {
+      continue
+    }
+    activePageWorktreeById.set(wsId, worktreeId)
+    const prev = sentPages.get(wsId)
+    if (
+      prev &&
+      prev.pagesRef === pages &&
+      prev.handlesRef === state.remoteBrowserPageHandlesByPageId &&
+      prev.annotationsRef === state.browserAnnotationsByPageId
+    ) {
+      continue
+    }
+    rawChanged[wsId] = pages
+    sentPages.set(wsId, {
+      pagesRef: pages,
+      handlesRef: state.remoteBrowserPageHandlesByPageId,
+      annotationsRef: state.browserAnnotationsByPageId
+    })
+  }
+  if (Object.keys(rawChanged).length > 0) {
+    const persisted = buildPersistedBrowserPagesByWorkspace(
+      rawChanged,
+      state.remoteBrowserPageHandlesByPageId,
+      state.browserAnnotationsByPageId
+    )
+    for (const [wsId, pages] of Object.entries(persisted ?? {})) {
+      if (pages.length > 0) {
+        browserPagesSet[wsId] = pages
+      }
+    }
+  }
+  for (const wsId of sentPages.keys()) {
+    if (!activePageWorktreeById.has(wsId)) {
+      sentPages.delete(wsId)
+      browserPagesRemove.push(wsId)
+    }
+  }
+  const activeMetaIds = new Set<string>()
+  for (const worktreeId of new Set(activePageWorktreeById.values())) {
+    for (const tab of state.browserTabsByWorktree?.[worktreeId] ?? []) {
+      if (!activePageWorktreeById.has(tab.id)) {
+        continue
+      }
+      if (tab.sessionProfileId === undefined && tab.sessionPartition === undefined) {
+        continue
+      }
+      const meta: PureClientDesktopBrowserTabMeta = {
+        ...(tab.sessionProfileId !== undefined ? { sessionProfileId: tab.sessionProfileId } : {}),
+        ...(tab.sessionPartition !== undefined ? { sessionPartition: tab.sessionPartition } : {})
+      }
+      activeMetaIds.add(tab.id)
+      if (!sameTabMeta(sentMeta.get(tab.id), meta)) {
+        sentMeta.set(tab.id, meta)
+        browserTabMetaSet[tab.id] = meta
+      }
+    }
+  }
+  for (const wsId of sentMeta.keys()) {
+    if (!activeMetaIds.has(wsId)) {
+      sentMeta.delete(wsId)
+      browserTabMetaRemove.push(wsId)
+    }
+  }
+  return {
+    ...(Object.keys(browserPagesSet).length > 0 ? { browserPagesSet } : {}),
+    ...(browserPagesRemove.length > 0 ? { browserPagesRemove } : {}),
+    ...(Object.keys(browserTabMetaSet).length > 0 ? { browserTabMetaSet } : {}),
+    ...(browserTabMetaRemove.length > 0 ? { browserTabMetaRemove } : {})
+  }
+}

@@ -201,6 +201,47 @@ describe('readAgentToolCall', () => {
     ).toBeNull()
   })
 
+  it('reads Hermes post_tool_call result as output alongside args and tool_call_id', () => {
+    expect(
+      readAgentToolCall(
+        'hermes',
+        {
+          payload: {
+            session_id: 'hermes-1',
+            task_id: 'task-1',
+            tool_call_id: 'call-hermes-1',
+            tool_name: 'terminal',
+            args: { command: 'git status' },
+            result: 'On branch main'
+          }
+        },
+        owner('post_tool_call')
+      )
+    ).toEqual({
+      phase: 'after',
+      payload: {
+        agent: 'hermes',
+        workspaceId: 'wt-1',
+        tool: 'terminal',
+        callId: 'call-hermes-1',
+        input: { command: 'git status' },
+        output: 'On branch main'
+      }
+    })
+  })
+
+  it('reads the error as output only on PostToolUseFailure', () => {
+    const output = (eventName: string, response: Record<string, unknown>): unknown =>
+      readAgentToolCall(
+        'claude',
+        { payload: { tool_name: 'Bash', error: 'exit 1', ...response } },
+        owner(eventName)
+      )?.payload.output
+
+    expect(output('PostToolUseFailure', {})).toBe('exit 1')
+    expect(output('PostToolUse', { tool_response: null })).toBeNull()
+  })
+
   it('reads Antigravity toolCall fields, callId, and output', () => {
     expect(
       readAgentToolCall(

@@ -12,6 +12,8 @@ export const structuredSessionOpenFeedbackText = {
       'auto.lib.activateAiVaultStructuredSession.hostCannotOpen',
       "This chat can't be reopened until Orca is updated."
     ),
+  permissionDenied: () =>
+    translate('auto.lib.activateAiVaultStructuredSession.permissionDenied', 'Permission denied.'),
   notLocated: (agent?: string) =>
     agent
       ? translate(

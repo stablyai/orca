@@ -8,9 +8,13 @@ const mocks = vi.hoisted(() => ({
     environment: { id: 'wsl-1' },
     before: { id: 'wsl-1' },
     wokenPairingRevision: null
-  }))
+  })),
+  call: vi.fn(async (..._args: unknown[]) => ({ id: 'x', ok: true, result: {} }))
 }))
 
+vi.mock('../requests/runtime-environment-transport-routing', () => ({
+  callRuntimeEnvironment: mocks.call
+}))
 vi.mock('../managed-orcad/runtime-environment-managed-tunnel', () => ({
   prepareManagedRuntimeRequest: mocks.prepare
 }))
@@ -45,5 +49,28 @@ describe('preparing a relayed WSL host for the request that opens its link', () 
     await hosts.resolve('wsl-1', 'repo.list', undefined, false).catch(() => null)
     expect(lastPreparation()).toMatchObject({ wslStart: 'never' })
     expect(lastPreparation()).not.toHaveProperty('background')
+  })
+
+  it('words its refusal for a paired desktop client as another computer, and a phone’s as before', async () => {
+    const hosts = createRuntimeEnvironmentMobileRelayHosts()
+    await hosts.resolve('wsl-1', 'repo.list', undefined, false, 'computer').catch(() => null)
+    expect(lastPreparation()).toMatchObject({ wslStart: 'never', audience: 'computer' })
+    await hosts.resolve('wsl-1', 'repo.list', undefined, false, 'phone').catch(() => null)
+    expect(lastPreparation()).not.toHaveProperty('audience')
+  })
+})
+
+describe('a call the desktop makes on a relayed client’s behalf', () => {
+  const lastCallOptions = (): unknown => mocks.call.mock.calls.at(-1)?.[7]
+
+  it('words a refusal for a paired desktop client as another computer, and a phone’s as before', async () => {
+    const hosts = createRuntimeEnvironmentMobileRelayHosts()
+    await hosts.call({ environmentId: 'wsl-1' }, 'browser.tabCreate', {}, { audience: 'computer' })
+    expect(lastCallOptions()).toMatchObject({
+      preparation: { wslStart: 'never', audience: 'computer' }
+    })
+    await hosts.call({ environmentId: 'wsl-1' }, 'browser.tabCreate', {}, { audience: 'phone' })
+    expect(lastCallOptions()).toMatchObject({ preparation: { wslStart: 'never' } })
+    expect(lastCallOptions()).not.toHaveProperty('preparation.audience')
   })
 })

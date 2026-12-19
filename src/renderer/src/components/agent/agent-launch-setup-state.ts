@@ -82,6 +82,7 @@ export function agentLaunchSetupState(
     draft.surface === 'chat' ? entry.structuredDefaultsPending : entry.defaultsPending
   const seed = getAgentSessionOptionLaunchCatalog(entry.agent)
   const listedDefaultKnown =
+    !(draft.surface === 'chat' && entry.structuredDefaultsUnread) &&
     entry.catalog.origin !== 'unknown' &&
     (entry.catalog.listingNamesConfiguredModel ?? seed?.hostListingNamesConfiguredModel === true)
   const currentModel =

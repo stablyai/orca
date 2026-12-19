@@ -15,6 +15,7 @@ import { wslMoveHostDistro } from '../persistence/moving-wsl-projects/quiescence
 import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { countWslBridgeProjects } from './wsl-usage-bridge-projects'
 import type { WslMoveAutoMoveState } from './wsl-move-auto-move-state'
+import type { WslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
@@ -59,6 +60,7 @@ export type WslUsageSnapshotInput = {
   /** The move orchestrator's records; null or absent while it isn't running. */
   moveRecords?: readonly WslMoveOrchestratorRecord[] | null
   autoMoveState?: WslMoveAutoMoveState
+  bridgeOfflineState?: WslBridgeOfflineState
 }
 
 /** `2.4.13.0` → `2.4`; anything else is dropped rather than sent. */
@@ -158,6 +160,7 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
       ? { wsl_hosts_moved_projects: input.wslHostsMovedProjects }
       : {}),
     ...(input.autoMoveState ? { wsl_move_auto_move: input.autoMoveState } : {}),
+    ...(input.bridgeOfflineState ? { wsl_bridge_offline: input.bridgeOfflineState } : {}),
     ...countWslBridgeProjects(
       projects.flatMap((project) => (project.bridge && project.distro ? [project] : [])),
       new Map(userDistros.flatMap((d) => (d.distro ? [[d.distro.toLowerCase(), d.version]] : []))),

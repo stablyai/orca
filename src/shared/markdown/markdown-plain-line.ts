@@ -1,3 +1,5 @@
+import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
+
 // Code spans stand aside as numbered placeholders, so marks around them still pair. Built at runtime:
 // a literal control or private-use character in source is rewritten raw by the formatter and bundler.
 const OPEN = String.fromCharCode(1)
@@ -11,6 +13,16 @@ const SINGLE_STAR_EMPHASIS = new RegExp(
   String.raw`(^|[^\w*/\\]|${SEPARATOR_BESIDE_NON_GLOB})\*((?:[^\s*][^*]*?)?(?:[^\s*/\\]|${SEPARATOR_BESIDE_NON_GLOB}))\*(?=[^\w*]|$)`,
   'g'
 )
+// A `/**/` glob (`src/**/x`) is text, as markdown-plain-delimiters reads it, even inside bold, and so is one
+// that would open bold in math (`2**10`, `x**2`); a closer after or before a digit still closes (`**1**st`). A
+// mark has no space on its inner side (`a ** b`, `**kwargs and **opts`).
+const GLOB_STARS = String.raw`(?<=[/\\])\*\*(?=[/\\])`
+const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
+const DOUBLE_STAR_EMPHASIS = new RegExp(
+  String.raw`(?!${GLOB_STARS}|${MATH_STARS})\*\*(?=\S)((?:${GLOB_STARS}|(?!\*\*).)+?)(?<=\S)(?!${GLOB_STARS})\*\*`,
+  'g'
+)
+const MAX_DOUBLE_STAR_PASSES = 8
 // A word in any script (設定_名_を確認, файл_конфиг) keeps its `_`.
 const SINGLE_UNDERSCORE_EMPHASIS =
   /(?<![\p{L}\p{M}\p{N}_])_([^\s_](?:[^_]*?[^\s_])?)_(?![\p{L}\p{M}\p{N}_])/gu
@@ -20,21 +32,61 @@ const DOUBLE_UNDERSCORE_EMPHASIS =
 
 const WHITESPACE = /\s/
 
-// A link's destination may hold escapes, a quoted title and one level of balanced parentheses, as wiki
-// links do. An unbalanced one, or one starting inside an earlier scan, ends at its first `)`.
+function indexOrEnd(line: string, ch: string, from: number): number {
+  const index = line.indexOf(ch, from)
+  return index === -1 ? line.length : index
+}
+
+// A label pairs its brackets, so `[Release [draft]](url)` keeps `[draft]`, and a link inside it keeps
+// only its own label. A link's destination may hold escapes, a quoted title and one level of balanced
+// parentheses, as wiki links do. An unbalanced one, or one starting inside an earlier scan, ends at its
+// first `)`. Each `[`, `\[` and `\]` reserves a drop slot in line order and a link fills the slots of its
+// marks, so the drops stay in line order however deep labels nest.
 function plainLinks(line: string): string {
-  let plain = ''
-  let copied = 0
-  let from = 0
+  if (!line.includes('](')) {
+    return line
+  }
+  const dropFrom: number[] = []
+  const dropTo: number[] = []
+  const openSlots: number[] = []
+  const escapeSlots: number[] = []
   let scanned = 0
-  while (true) {
-    const open = line.indexOf('[', from)
-    const labelEnd = open === -1 ? -1 : line.indexOf(']', open + 1)
-    if (labelEnd === -1) {
-      return plain + line.slice(copied)
+  let nextOpen = indexOrEnd(line, '[', 0)
+  let nextClose = indexOrEnd(line, ']', 0)
+  let nextEscape = indexOrEnd(line, '\\', 0)
+  for (let resume = 0; ;) {
+    if (nextOpen < resume) {
+      nextOpen = indexOrEnd(line, '[', resume)
     }
-    from = labelEnd + 1
-    if (line[from] !== '(') {
+    if (nextClose < resume) {
+      nextClose = indexOrEnd(line, ']', resume)
+    }
+    if (nextEscape < resume) {
+      nextEscape = indexOrEnd(line, '\\', resume)
+    }
+    const at = Math.min(nextOpen, nextClose, nextEscape)
+    if (at === line.length) {
+      break
+    }
+    resume = at + 1
+    if (at === nextEscape) {
+      if (line[at + 1] === '[' || line[at + 1] === ']') {
+        escapeSlots.push(dropFrom.length)
+        dropFrom.push(-1)
+        dropTo.push(at + 1)
+      }
+      resume = at + 2
+      continue
+    }
+    if (at === nextOpen) {
+      openSlots.push(dropFrom.length)
+      dropFrom.push(-1)
+      dropTo.push(at + 1)
+      continue
+    }
+    const openSlot = openSlots.pop()
+    const from = at + 1
+    if (openSlot === undefined || line[from] !== '(') {
       continue
     }
     let close = -1
@@ -71,17 +123,48 @@ function plainLinks(line: string): string {
       close = line.indexOf(')', from + 1)
     }
     if (close === -1) {
-      return plain + line.slice(copied)
+      break
     }
-    plain += line.slice(copied, line[open - 1] === '!' ? open - 1 : open)
-    plain += line.slice(open + 1, labelEnd)
-    copied = from = close + 1
+    const open = dropTo[openSlot] - 1
+    dropFrom[openSlot] = line[open - 1] === '!' ? open - 1 : open
+    for (
+      let slot = escapeSlots.at(-1);
+      slot !== undefined && slot > openSlot;
+      slot = escapeSlots.at(-1)
+    ) {
+      dropFrom[slot] = dropTo[slot] - 1
+      escapeSlots.pop()
+    }
+    dropFrom.push(at)
+    dropTo.push(close + 1)
+    resume = close + 1
   }
+  let plain = ''
+  let copied = 0
+  for (let slot = 0; slot < dropFrom.length; slot++) {
+    if (dropFrom[slot] !== -1) {
+      plain += line.slice(copied, dropFrom[slot])
+      copied = dropTo[slot]
+    }
+  }
+  return plain + line.slice(copied)
+}
+
+// Nested bold (`**a **b** c**`) and long star runs unwrap one level per pass.
+function plainDoubleStars(line: string): string {
+  let plain = line
+  for (let pass = 0; pass < MAX_DOUBLE_STAR_PASSES; pass++) {
+    const next = plain.replace(DOUBLE_STAR_EMPHASIS, '$1')
+    if (next === plain) {
+      break
+    }
+    plain = next
+  }
+  return plain
 }
 
 function plainInline(line: string): string {
-  return plainLinks(line)
-    .replace(/\*\*(.+?)\*\*/g, '$1')
+  return plainDoubleStars(plainLinks(line))
     .replace(DOUBLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_STAR_EMPHASIS, '$1$2')
@@ -90,15 +173,22 @@ function plainInline(line: string): string {
 /** One line of Markdown as plain words: no `**`, `#`, list marks, code ticks or link syntax. Code
  *  spans keep their contents as written. */
 export function markdownPlainLine(line: string): string {
-  return plainLine(line, plainInline)
+  return plainLine(line, plainInline, replaceInlineCodeSpans)
 }
 
-function plainLine(line: string, inline: (line: string) => string): string {
+type CodeSpanPass = (line: string, onCodeSpan: (code: string) => string) => string
+
+function plainLine(
+  line: string,
+  inline: (line: string) => string,
+  codeSpans: CodeSpanPass
+): string {
   const spans: string[] = []
   // The delimiters are dropped from the input first, so only real code spans become placeholders.
-  const unmarked = line
-    .replace(DELIMITERS, '')
-    .replace(/`([^`]*)`/g, (_, code: string) => `${OPEN}${spans.push(code) - 1}${CLOSE}`)
+  const unmarked = codeSpans(
+    line.replace(DELIMITERS, ''),
+    (code) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
+  )
     .trim()
     .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
   return inline(unmarked)
@@ -108,18 +198,24 @@ function plainLine(line: string, inline: (line: string) => string): string {
 
 /** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
  *  huge line; `skipLine` passes over lines that hold only structure; `inline` replaces the link, `**`, `__`,
- *  single `*` and `_` pass. */
+ *  single `*` and `_` pass; `codeSpans` replaces the code-span pass. */
 export function firstMarkdownPlainLine(
   text: string,
   {
     lineLimit,
     skipLine,
-    inline = plainInline
-  }: { lineLimit?: number; skipLine?: RegExp; inline?: (line: string) => string } = {}
+    inline = plainInline,
+    codeSpans = replaceInlineCodeSpans
+  }: {
+    lineLimit?: number
+    skipLine?: RegExp
+    inline?: (line: string) => string
+    codeSpans?: CodeSpanPass
+  } = {}
 ): string {
   // plainLine trims a CRLF's '\r'.
   for (const line of text.split('\n')) {
-    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), inline)
+    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), inline, codeSpans)
     if (plain) {
       return plain
     }

@@ -1,3 +1,4 @@
+import { failedBrowserPageAttachments } from './lifecycle/browser-page-deferred-attach'
 import { retireBrowserGuestMetadata } from './metadata/browser-guest-metadata-cache'
 import { clearLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
 import {
@@ -28,7 +29,7 @@ function removePersistentWebview(
     }
     registeredWebContentsIds.delete(browserTabId)
     clearLiveBrowserUrl(browserTabId)
-    if (!replacement) {
+    if (!replacement && typeof window !== 'undefined' && window.api?.browser?.unregisterGuest) {
       return window.api.browser.unregisterGuest({ browserPageId: browserTabId }).catch(() => {})
     }
     return Promise.resolve()
@@ -68,6 +69,7 @@ function removePersistentWebview(
 }
 
 export function closePersistentBrowserPage(browserTabId: string): Promise<void> {
+  failedBrowserPageAttachments.delete(browserTabId)
   return removePersistentWebview(browserTabId, { preserveViewport: false, replacement: false })
 }
 

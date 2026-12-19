@@ -25,6 +25,7 @@ import {
 } from './orchestration/wsl-move-orchestrator-record-compare'
 import { turnOnDroppedWslMoveRetake } from './orchestration/wsl-move-orchestrator-retake'
 import { WslMoveOrchestratorTimers } from './orchestration/wsl-move-orchestrator-timers'
+import { trackWslMoveCommit, trackWslMoveSeen } from './orchestration/wsl-move-orchestrator-notice'
 import {
   applyWslMoveHostAddedByUser,
   applyWslMoveReleasedByUser,
@@ -57,10 +58,7 @@ export class WslMoveOrchestrator {
 
   constructor(private readonly ports: WslMoveOrchestratorPorts) {
     this.sidecar = new WslMoveOrchestratorSidecar(ports)
-    this.timers = new WslMoveOrchestratorTimers(
-      ports,
-      (distro) => void this.trigger(distro, 'timer')
-    )
+    this.timers = new WslMoveOrchestratorTimers(ports, (distro) => this.trigger(distro, 'timer'))
     this.adopt()
     this.holdListedDistros()
     void this.prune().catch((error: unknown) =>
@@ -252,7 +250,10 @@ export class WslMoveOrchestrator {
     const key = wslMoveJournalKey(distro)
     const current = this.recordFor(key, distro)
     // A choice that only records lands mid-step too: every step re-reads, so the user's wins.
-    if (this.busy.has(key) && action === 'retry') {
+    // A notice seen for a distro with no record (pruned since) has nothing to clear.
+    const ignored =
+      action === 'retry' ? this.busy.has(key) : action === 'notice-seen' && !this.records.has(key)
+    if (ignored) {
       return { record: current }
     }
     if (action === 'retry' && current.state.kind === 'distro-replaced') {
@@ -260,7 +261,8 @@ export class WslMoveOrchestrator {
     }
     const act = (record: WslMoveOrchestratorRecord) =>
       applyWslMoveUserAction(record, action, this.ports.now(), this.ports.appVersion, keys)
-    this.commit(key, 'user', act(current), undefined, act)
+    const next = this.commit(key, 'user', act(current), undefined, act)
+    trackWslMoveSeen(this.ports, action, current, next)
     if (action === 'retry') {
       // The reply carries the new state; the move itself reports through status events.
       void this.trigger(distro, 'user')
@@ -307,11 +309,13 @@ export class WslMoveOrchestrator {
   }
 
   private step(key: string, distro: string, trigger: WslMoveOrchestratorTrigger): Promise<void> {
+    // A step that waited for the user to step away checks again on its own timer (see away.ts).
     return runWslMoveOrchestratorStep(
       {
         ports: this.ports,
         record: this.recordFor(key, distro),
         newHost: trigger === 'user' && this.newHostMoves.delete(key),
+        awayRecheck: trigger === 'timer' && this.timers.takeAwayRecheck(key),
         changedUnder: (seen) => this.changedUnder(key, seen),
         current: () => this.records.get(key),
         commit: (next, cause, retakeSettled) =>
@@ -319,7 +323,7 @@ export class WslMoveOrchestrator {
       },
       distro,
       trigger
-    )
+    ).then((end) => this.timers.afterStep(key, this.recordFor(key, distro), end, this.disposed))
   }
 
   /** The user's own move from a project's menu finished: a parked choice no longer hides R38. */
@@ -358,10 +362,7 @@ export class WslMoveOrchestrator {
     // Saved first: a telemetry throw must never leave the sidecar behind memory.
     this.saveAndPublish()
     this.timers.scheduleFor(key, next, this.disposed)
-    // Every new attempt is reported too, so a backoff series shows each failure.
-    if (previous?.state.kind !== next.state.kind || previous.attempts !== next.attempts) {
-      this.ports.track(trigger, next, cause)
-    }
+    trackWslMoveCommit(this.ports, trigger, previous, next, cause)
     return next
   }
 

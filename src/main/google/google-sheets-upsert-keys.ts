@@ -15,7 +15,30 @@ export function sameUpsertKey(a: UpsertKey, b: UpsertKey): boolean {
   )
 }
 
-export function requireUniqueUpsertKeys(keys: readonly UpsertKey[], column: string): void {
+/** Maps keys to the first stored row that holds them; -1 marks an input key still unmatched. */
+export class UpsertRowIndex {
+  private readonly byNumber = new Map<number, number>()
+  private readonly byText = new Map<string, number>()
+
+  get(key: UpsertKey): number | undefined {
+    const byNumber = key.number === undefined ? undefined : this.byNumber.get(key.number)
+    return byNumber ?? this.byText.get(key.text)
+  }
+
+  set(key: UpsertKey, row: number): void {
+    if (key.number !== undefined) {
+      this.byNumber.set(key.number, row)
+    }
+    this.byText.set(key.text, row)
+  }
+}
+
+/**
+ * Reject duplicate input keys, then index them so stored rows can be matched back to them.
+ * Duplicates collide the way stored keys do: equal numbers, or equal text.
+ */
+export function createUpsertRowIndex(keys: readonly UpsertKey[], column: string): UpsertRowIndex {
+  const index = new UpsertRowIndex()
   const numbers = new Set<number>()
   const texts = new Set<string>()
   for (const key of keys) {
@@ -32,5 +55,7 @@ export function requireUniqueUpsertKeys(keys: readonly UpsertKey[], column: stri
       numbers.add(key.number)
     }
     texts.add(key.text)
+    index.set(key, -1)
   }
+  return index
 }

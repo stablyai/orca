@@ -176,26 +176,26 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   // The updated CLI lists the models it was too old for.
   const cliUpdate = useNativeChatCliUpdate(target, agent, demandModelCatalog)
   // Opening the model picker refreshes this agent's CLI update & 5-min model list on demand.
-  const demandCatalogAndCliUpdates = useCallback(() => {
-    demandModelCatalog()
+  const checkCliUpdate = useCallback(() => {
     if (isAgentCliUpdateAgent(agent)) {
       void useAppStore
         .getState()
         .checkAgentCliUpdatesOnOpen(target, { agents: [agent], refreshModelList: true })
     }
-  }, [agent, demandModelCatalog, target])
+  }, [agent, target])
   const surfaceCliUpdate = useMemo(() => sessionOptionsCliUpdateFromView(cliUpdate), [cliUpdate])
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => optionSnapshot,
-      demandModelCatalog: demandCatalogAndCliUpdates,
+      demandModelCatalog,
+      checkCliUpdate,
       ...(surfaceCliUpdate ? { cliUpdate: surfaceCliUpdate } : {}),
       admits: writer.admits,
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [setOption, optionSnapshot, demandCatalogAndCliUpdates, writer, surfaceCliUpdate]
+    [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
   )
 
   const steerInterrupts =
@@ -206,7 +206,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     )
   const fullSessionSupport = { ...sessionSupport, steerInterrupts }
   return {
-    conversationCommands: support?.commands ?? [],
+    conversationCommands: support?.commands,
     compactInstructions: support?.compactInstructions === true,
     /** Absent unless this host and session can change the goal. */
     accountUsage: support?.accountUsage,

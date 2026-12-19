@@ -8,6 +8,7 @@ import type {
 import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { EXTERNAL_AUTOMATION_PROVIDERS } from '../../../../../shared/automations/external/external-automation-scope'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   externalAutomationScopeGateFromError,
   resolveExternalAutomationScopeGate
@@ -86,7 +87,7 @@ export async function listScopedExternalAutomationManagers(
           scope,
           result: {
             manager: null,
-            error: error instanceof Error ? error.message : String(error),
+            error: readIpcErrorDetail(error) ?? String(error),
             updatedAt: 0
           }
         }

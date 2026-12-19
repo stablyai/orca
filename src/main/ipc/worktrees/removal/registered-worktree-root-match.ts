@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { isDescendantOrEqualAsync } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import { getLocalTaskFolderRoots } from '../../filesystem/access/local-task-folder-roots'
+import { hasLocalTaskFolderRoot } from '../../filesystem/access/local-task-folder-roots'
 
 export function resolveRegisteredRootPath(pathValue: string): string {
   if (
@@ -55,5 +55,5 @@ export function isRecordedLocalRoot(
       return true
     }
   }
-  return getLocalTaskFolderRoots(store).includes(targetPath)
+  return hasLocalTaskFolderRoot(store, targetPath)
 }

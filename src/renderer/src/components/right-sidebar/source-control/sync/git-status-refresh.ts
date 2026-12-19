@@ -11,9 +11,11 @@ import type {
   GitStatusResult,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
+import type { GitRuntimeOperationOptions } from '@/store/slices/editor/types/git-runtime-operation'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import { needsUpstreamStatusFollowUp } from '../../../../../../shared/git/remotes/git-publish-target-status'
 import {
   beginAutomaticUpstreamRefresh,
   beginStrictUpstreamRefresh,
@@ -37,11 +39,7 @@ export type GitStatusRefreshDeps = {
     worktreePath: string,
     connectionId?: string,
     pushTarget?: GitPushTarget,
-    options?: {
-      runtimeTarget?: RuntimeClientTarget | null
-      applyUpstreamStatus?: boolean
-      background?: boolean
-    }
+    options?: GitRuntimeOperationOptions
   ) => Promise<GitUpstreamStatus | null>
 }
 
@@ -75,7 +73,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
     worktreePath,
     connectionId,
     pushTarget,
-    { runtimeTarget: target, applyUpstreamStatus: false, background }
+    { runtimeTarget: target, applyUpstreamStatus: false, background, divergedProbeMode: 'fast' }
   )
   if (!upstreamStatus) {
     if (pushTarget) {
@@ -156,6 +154,15 @@ export async function refreshGitStatusForWorktree({
       ownerHostId
     )
     request?.onStatusAccepted?.(status)
+    if (
+      status.upstreamStatus &&
+      !needsUpstreamStatusFollowUp(status.upstreamStatus, pushTarget, 'fast')
+    ) {
+      if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, request?.shouldApply)) {
+        deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
+      }
+      return
+    }
     if (pushTarget) {
       // Use Orca's explicit publish target for PR-created worktrees rather than Git's configured upstream.
       const cachedUpstreamStatus = getCachedAutomaticPushTargetUpstreamStatus({
@@ -194,30 +201,6 @@ export async function refreshGitStatusForWorktree({
           },
           upstreamStatus
         )
-      }
-      return
-    }
-    if (status.upstreamStatus) {
-      if (
-        status.upstreamStatus.ahead > 0 &&
-        status.upstreamStatus.behind > 0 &&
-        status.upstreamStatus.behindCommitsArePatchEquivalent === undefined
-      ) {
-        // Porcelain counts cannot identify stale post-rebase commits; compare first to avoid Sync/Force Push flicker.
-        await fetchAndApplyAutomaticUpstreamStatus({
-          target,
-          worktreeId,
-          worktreePath,
-          connectionId,
-          deps,
-          order: refreshOrder,
-          shouldApply: request?.shouldApply,
-          background: request?.admissionTier === 'background'
-        })
-        return
-      }
-      if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, request?.shouldApply)) {
-        deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
       }
       return
     }
@@ -290,35 +273,16 @@ export async function refreshGitStatusForWorktreeStrict({
     },
     ownerHostId
   )
-  if (pushTarget) {
-    // Use Orca's explicit publish target for PR-created worktrees rather than Git's configured upstream.
-    const upstreamStatus = await getRuntimeGitUpstreamStatus(
-      { target, worktreeId, worktreePath, connectionId },
-      pushTarget
-    )
-    deps.setUpstreamStatus(worktreeId, upstreamStatus)
-    return { status, upstreamStatus }
-  }
-  if (status.upstreamStatus) {
-    if (
-      status.upstreamStatus.ahead > 0 &&
-      status.upstreamStatus.behind > 0 &&
-      status.upstreamStatus.behindCommitsArePatchEquivalent === undefined
-    ) {
-      // Porcelain counts cannot identify stale post-rebase commits; compare first to avoid Sync/Force Push flicker.
-      const upstreamStatus = await getRuntimeGitUpstreamStatus(
-        { target, worktreeId, worktreePath, connectionId },
-        undefined
-      )
-      deps.setUpstreamStatus(worktreeId, upstreamStatus)
-      return { status, upstreamStatus }
-    }
+  if (
+    status.upstreamStatus &&
+    !needsUpstreamStatusFollowUp(status.upstreamStatus, pushTarget, 'exact')
+  ) {
     deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
     return { status, upstreamStatus: status.upstreamStatus }
   }
   const upstreamStatus = await getRuntimeGitUpstreamStatus(
     { target, worktreeId, worktreePath, connectionId },
-    undefined
+    pushTarget
   )
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
   return { status, upstreamStatus }

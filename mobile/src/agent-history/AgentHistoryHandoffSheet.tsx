@@ -109,6 +109,7 @@ export function AgentHistoryHandoffDrawer({
   hostId,
   hostCapabilities,
   worktreeId,
+  allowChatOnly,
   ...sheet
 }: Omit<Props, 'agentOptions' | 'agentStatusRow'> & {
   client: RpcClient | null
@@ -116,6 +117,7 @@ export function AgentHistoryHandoffDrawer({
   hostId: string
   hostCapabilities: readonly string[] | undefined
   worktreeId: string
+  allowChatOnly?: boolean
 }) {
   const t = useMobileTranslation()
   const agents = useMobileNewTabAgentOptions({
@@ -124,6 +126,7 @@ export function AgentHistoryHandoffDrawer({
     hostId,
     hostCapabilities,
     worktreeId,
+    allowChatOnly,
     open: sheet.visible,
     prefetch: false
   })

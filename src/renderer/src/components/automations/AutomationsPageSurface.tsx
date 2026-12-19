@@ -245,6 +245,7 @@ export function AutomationsPageSurface({
     if (pageView === 'run' && selectedAutomationRunPage) {
       return (
         <AutomationRunDetailsPage
+          back={controller.back}
           nav={crumbs(rootCrumb, automationCrumb(false), {
             key: 'run',
             label: formatAutomationRunLabel(selectedAutomationRunPage, t, intlLocale)
@@ -257,6 +258,7 @@ export function AutomationsPageSurface({
           hostLabel={selectedHostLabel}
           workspaceName={runPage.selectedAutomationRunPageWorkspaceName}
           workspaceActionLabel={runPage.selectedAutomationRunPageWorkspaceActionLabel}
+          linkTarget={runPage.selectedAutomationRunPageLinkTarget}
           canRerun={runPage.canRerunSelectedAutomationRunPage}
           isRerunPending={runPage.isSelectedAutomationRunPageRerunPending}
           onRerun={() =>
@@ -306,6 +308,7 @@ export function AutomationsPageSurface({
           : crumbs(rootCrumb, automationCrumb(true))
       return (
         <AutomationsDetailPane
+          back={controller.back}
           nav={nav}
           selected={selected}
           selectedExternal={selectedExternal}

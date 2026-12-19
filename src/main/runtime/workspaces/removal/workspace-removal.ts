@@ -11,6 +11,7 @@ import {
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import {
   getRuntimeWorktreeRemovalOptionsKey,
+  localRemovalBranchPolicy,
   worktreeRemovalTargetHost,
   type RemoveManagedWorktreeOptions,
   type RuntimeWorktreeRemovalTarget
@@ -259,8 +260,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           allowFailedArchiveHook,
           allowUnverifiedPtyStop,
           deleteBranch,
-          verifiedMergedBranch: options.archive ? undefined : options.verifiedMergedBranch,
-          isArchive: Boolean(options.archive),
+          ...localRemovalBranchPolicy(options),
           requestedDeleteBranch: options.deleteBranch,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
           stopPtys: (accepted) => stopPtys(undefined, undefined, accepted),

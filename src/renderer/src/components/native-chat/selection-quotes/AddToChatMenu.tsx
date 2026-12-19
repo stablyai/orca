@@ -4,7 +4,8 @@ import {
   hiddenCharacterRemovalNotice,
   stripHiddenPromptCharacters
 } from '../../../../../shared/text/prompt-hidden-characters'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   DropdownMenu,
@@ -21,7 +22,8 @@ import { setPointMenu, type OpenPointMenu, type AddToChatSource } from './add-to
 /** The notes target list, adding the quote unsent to the chat or new agent the user picks. */
 function AddToChatTargets({ worktreeId, quote, launchSource }: AddToChatSource): React.JSX.Element {
   // A new agent opens where a new tab from this workspace would.
-  const groupId = useAppStore(
+  const groupId = useAppStoreFields(
+    ['activeGroupIdByWorktree', 'groupsByWorktree'],
     (state) =>
       state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id ?? ''
   )
@@ -92,14 +94,15 @@ export function AddToChatPointMenu({ menu }: { menu: OpenPointMenu }): React.JSX
         onEscapeKeyDown={() => {
           menu.cancelled = true
         }}
-        onCloseAutoFocus={(event) => {
-          // The hidden anchor can't take focus back. A pick hands focus to the chosen agent and an
-          // outside click to what was clicked; only Escape returns it to where the selection was.
-          event.preventDefault()
-          if (menu.cancelled && menu.returnFocus?.isConnected) {
-            menu.returnFocus.focus()
-          }
-        }}
+        onCloseAutoFocus={(event) =>
+          restoreFocusOnClose(event, () => {
+            // The hidden anchor can't take focus back. A pick hands focus to the chosen agent and an
+            // outside click to what was clicked; only Escape returns it to where the selection was.
+            if (menu.cancelled && menu.returnFocus?.isConnected) {
+              menu.returnFocus.focus()
+            }
+          })
+        }
       >
         <AddToChatTargets {...menu} />
       </DropdownMenuContent>

@@ -1,4 +1,7 @@
-import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
+import type {
+  AgentSessionAccountKind,
+  AgentSessionUnavailable
+} from '../../../shared/agent-session/failures/agent-session-availability'
 import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
 import { isAgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 
@@ -32,6 +35,7 @@ export type AgentModelCatalogFailure = {
   detail: string
   failedAt: number
   holdMs?: number
+  expired?: true
   unavailable?: AgentSessionUnavailable
 }
 
@@ -90,6 +94,7 @@ export class AgentModelCatalogFailures {
     const failure = this.failures.get(fingerprint)
     if (failure?.unavailable) {
       failure.failedAt = this.now() - (failure.holdMs ?? AGENT_MODEL_CATALOG_FAILURE_TTL_MS)
+      failure.expired = true
     } else {
       this.failures.delete(fingerprint)
     }
@@ -115,6 +120,32 @@ export class AgentModelCatalogFailures {
         this.consecutiveFailures.delete(fingerprint)
       }
     }
+  }
+
+  /** Newest unexpired `notSignedIn` timestamp for `agent` and `account`, or null. */
+  latestNotSignedInAt(
+    agent: string,
+    account: AgentSessionAccountKind,
+    activeOnly = false
+  ): number | null {
+    let latest: number | null = null
+    for (const [fingerprint, failure] of this.failures) {
+      if (
+        failure.expired ||
+        failure.agent !== agent ||
+        failure.unavailable?.reason !== 'notSignedIn' ||
+        failure.unavailable.account !== account
+      ) {
+        continue
+      }
+      if (activeOnly && !this.isActive(fingerprint)) {
+        continue
+      }
+      if (latest === null || failure.failedAt > latest) {
+        latest = failure.failedAt
+      }
+    }
+    return latest
   }
 
   /** Only probes replace chat-unavailability verdicts; successful live listings cannot clear them. */

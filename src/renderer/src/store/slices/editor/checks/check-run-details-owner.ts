@@ -27,7 +27,6 @@ import type {
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
 import { onPairedWebClientHost } from '@/app-shell/platform/paired-web-client-host'
 import { captureWorktreeOperationGenerationSnapshot } from '@/lib/workspace/ownership/worktree-operation-generation'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -128,9 +127,6 @@ function getTabRoute(file: CheckRunDetailsOwnerFile): WorktreeOperationRoute {
 }
 
 function getFramedTabRoute(file: CheckRunDetailsOwnerFile): WorktreeOperationRoute | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   const tabs = layoutFrameWorkspace(file.worktreeId)?.tabs.filter(
     (tab) => tab.kind === 'check-details' && tab.entityId === file.id
   )

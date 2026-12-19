@@ -11,7 +11,8 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
     // reply_to: the message a reply answers, when its sender named one.
     ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
     ['federation_relay_items', ['answer_sender_report']],
-    ['message_dispatch_provenance', ['sender_snapshot']]
+    ['message_dispatch_provenance', ['sender_snapshot']],
+    ['dispatch_contexts', ['creator_answer_delivery_id']]
   ] as const) {
     const existing = new Set(
       db
@@ -71,6 +72,8 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_dispatch_creator_mailbox_work
       ON dispatch_contexts(creator_dispatch_id, status);
     CREATE INDEX IF NOT EXISTS idx_dispatch_active_task ON dispatch_contexts(task_id) WHERE status IN ('pending', 'dispatched');
+    CREATE INDEX IF NOT EXISTS idx_dispatch_active_creator_orca_session
+      ON dispatch_contexts(creator_orca_session_id) WHERE status IN ('pending', 'dispatched');
     CREATE INDEX IF NOT EXISTS idx_runs_current_coordinator_handle ON runs(coordinator_handle);
     CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at, id);
     -- Named by INDEXED BY in the auto-release deadline read, so it must exist however the file was made.

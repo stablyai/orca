@@ -144,6 +144,10 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       effortFlag,
       flagSettingsControl
     })
+    // Each suggestion is a model request only this launch option stops, so no reader leaves it out.
+    if (!callbacks.promptSuggestionsRead?.(sessionId)) {
+      delete sdkOptions.promptSuggestions
+    }
     return {
       ...launch,
       options: sdkOptions,

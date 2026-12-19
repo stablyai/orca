@@ -327,6 +327,7 @@ export type DispatchContextRow = DispatchBriefRowFields & {
   follow_up_mail_at: string | null
   /** 'connector' when started in a turn its creator chat's connector conversation woke. */
   creator_turn_source: 'connector' | null
+  creator_answer_delivery_id: string | null
   /** What its creator started it for, opaque here (bot items: `bot-item:<uid>`), and the question it
    *  answers (`worker-start --for`); retries inherit both. */
   origin_ref: string | null

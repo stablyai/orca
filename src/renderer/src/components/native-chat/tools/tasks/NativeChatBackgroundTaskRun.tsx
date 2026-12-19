@@ -9,17 +9,25 @@ import { nativeChatBackgroundTaskRun } from '../../../../../../shared/native-cha
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
+import { NativeChatToolRunIcon } from '../lines/NativeChatToolIcon'
+import {
+  nativeChatLooksLikeCommand,
+  nativeChatTidyCommand
+} from '../../../../../../shared/native-chat/tools/native-chat-tidy-command'
 import { sayBackgroundTaskTranslated } from './background-task-words-text'
 
 /** Mounted only while open, so collapsed rows never lay out captured output. */
 function CommandOutputPanel({
   command,
   output,
+  outputFile,
   failed
 }: {
   /** Null when the command is already in view (the details dialog). */
   command: string | null
-  output: string
+  output: string | null
+  /** Where the full log lives, kept here rather than on the collapsed row. */
+  outputFile: string | null
   failed: boolean
 }): React.JSX.Element {
   return (
@@ -35,14 +43,21 @@ function CommandOutputPanel({
           {command}
         </div>
       )}
-      <pre
-        className={cn(
-          'whitespace-pre-wrap px-2 py-1.5 font-mono [overflow-wrap:anywhere]',
-          failed ? 'text-destructive' : 'text-chat-foreground-faint'
-        )}
-      >
-        {output}
-      </pre>
+      {output === null ? null : (
+        <pre
+          className={cn(
+            'whitespace-pre-wrap px-2 py-1.5 font-mono [overflow-wrap:anywhere]',
+            failed ? 'text-destructive' : 'text-chat-foreground-faint'
+          )}
+        >
+          {output}
+        </pre>
+      )}
+      {outputFile === null ? null : (
+        <div className="px-2 py-1.5 text-chat-foreground-faint [overflow-wrap:anywhere]">
+          {outputFile}
+        </div>
+      )}
     </div>
   )
 }
@@ -58,33 +73,74 @@ export function NativeChatBackgroundTaskRun({
   const t = useTranslate()
   // The sayer reads translate(); key the row on `t` so its words follow the UI language.
   const row = recomputeOn([t], () =>
-    nativeChatBackgroundTaskRun(block, sayBackgroundTaskTranslated)
+    nativeChatBackgroundTaskRun(block, sayBackgroundTaskTranslated, t)
   )
   const failed = row.dotState === 'failed'
   const disclosure = useNativeChatDisclosure(`background-task:${block.taskId}`, false)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const commandOutput = row.commandOutput
-  const discloses = commandOutput !== null && showsCommand
+  const isCommand = row.kind === 'command'
+  // A command row is one line; its output and log path wait behind the disclosure.
+  const outputFile = isCommand && showsCommand ? row.output : null
+  // A finished command's outcome sentence waits with its log; a failure keeps it as the row's reason.
+  const settledSentence =
+    isCommand && showsCommand && !failed && row.exitCode === null ? row.sentence : null
+  const panelOutput = commandOutput ?? settledSentence
+  const discloses = showsCommand && (panelOutput !== null || outputFile !== null)
   const open = !showsCommand || disclosure.open
-  const failedLastLine = failed && !open ? row.commandOutputLastLine : null
-  // Detail lines sit 4px under the title, 2px apart.
-  const detailGap = (above: boolean) => (above ? 'mt-0.5' : 'mt-1')
+  // The row names what ran; the `cd … &&` and env setup stay in the tooltip and the open panel.
+  const label =
+    isCommand && nativeChatLooksLikeCommand(row.label)
+      ? nativeChatTidyCommand(row.label)
+      : row.label
+  const isWorking = row.dotState === 'working'
   const header = (
     <>
-      {/* The status dot holds the transcript's 14px icon column, so the title meets the text column. */}
+      {/* The status mark holds the transcript's 14px icon column, so the title meets the text column. */}
       <span className="flex w-3.5 shrink-0 justify-center">
-        <AgentStateDot state={row.dotState} size="sm" title={null} />
+        {row.exitCode !== null ? (
+          // Its exit code carries the outcome, so the glyph matches the command rows in a run.
+          <NativeChatToolRunIcon
+            iconName="square-terminal"
+            className="text-chat-foreground-faint"
+          />
+        ) : isWorking ? (
+          <span
+            aria-hidden="true"
+            className="inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center"
+          >
+            <span className="block size-1.5 rounded-full bg-agent-working" />
+          </span>
+        ) : (
+          <AgentStateDot state={row.dotState} size="sm" title={null} />
+        )}
       </span>
-      <span className="min-w-0 truncate text-chat-foreground" title={row.label}>
-        {row.label}
-      </span>
-      <span className="ml-auto shrink-0 font-sans text-xs tabular-nums text-chat-foreground-faint">
-        {row.status}
+      <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+        <span className="min-w-0 truncate text-chat-foreground" title={row.label}>
+          {label}
+        </span>
+        <span className="ml-auto shrink-0 font-sans text-xs tabular-nums text-chat-foreground-faint">
+          {row.exitCode === null ? (
+            row.status
+          ) : (
+            <>
+              <span className={cn(row.exitCode !== 0 && 'text-destructive')}>
+                {t('components.native-chat.tool.exitCode', 'exit {{value0}}', {
+                  value0: row.exitCode
+                })}
+              </span>
+              {/* A narrow pane drops the time; the exit code is the outcome. */}
+              {row.duration === null ? null : (
+                <span className="hidden @sm/task-row:inline">{` · ${row.duration}`}</span>
+              )}
+            </>
+          )}
+        </span>
       </span>
     </>
   )
   return (
-    <div className="min-w-0 font-sans text-sm leading-relaxed text-chat-foreground-faint">
+    <div className="@container/task-row min-w-0 font-sans text-sm leading-relaxed text-chat-foreground-faint">
       {!discloses ? (
         <div className="flex min-h-6 min-w-0 items-center gap-1.5">{header}</div>
       ) : (
@@ -110,42 +166,31 @@ export function NativeChatBackgroundTaskRun({
           />
         </button>
       )}
-      {row.sentence === null ? null : (
+      {/* A sentence that only says how the command exited repeats the exit code beside it. */}
+      {row.sentence === null || row.exitCode !== null || settledSentence !== null ? null : (
         <p
           className={cn('mt-1 pl-5 text-xs [overflow-wrap:anywhere]', failed && 'text-destructive')}
         >
           {row.sentence}
         </p>
       )}
-      {failedLastLine ? (
-        // A collapsed failure keeps one line of why; the dot alone would hide the error.
-        <p
-          className={cn(
-            'truncate pl-5 font-mono text-xs text-destructive',
-            detailGap(row.sentence !== null)
-          )}
-        >
-          {failedLastLine}
-        </p>
-      ) : null}
-      {commandOutput === null ? null : (
+      {panelOutput === null && outputFile === null ? null : (
         <div className="pl-5">
           <NativeChatExpandable open={open}>
             <CommandOutputPanel
               command={showsCommand ? row.label : null}
-              output={commandOutput}
+              output={panelOutput}
+              outputFile={outputFile}
               failed={failed}
             />
           </NativeChatExpandable>
         </div>
       )}
-      {row.output === null ? null : (
+      {row.output === null || outputFile !== null ? null : (
         <p
           className={cn(
             'truncate pl-5 font-mono text-xs text-chat-foreground-faint',
-            detailGap(
-              row.sentence !== null || failedLastLine !== null || (commandOutput !== null && open)
-            )
+            row.sentence !== null || (commandOutput !== null && open) ? 'mt-0.5' : 'mt-1'
           )}
         >
           {row.output}

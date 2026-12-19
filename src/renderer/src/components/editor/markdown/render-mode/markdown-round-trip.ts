@@ -86,6 +86,7 @@ export function getRichMarkdownRoundTripOutput(content: string): string | null {
   }
 }
 
+// Why: callers strip inline code from both sides because code spans are not HTML.
 export function preservesEmbeddedHtml(
   contentWithoutCode: string,
   roundTripOutput: string

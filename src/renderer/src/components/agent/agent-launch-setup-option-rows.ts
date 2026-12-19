@@ -123,7 +123,9 @@ export function agentLaunchSetupOptionRows(
       const liveModel = models.find((model) => model.id === currentModel)
       const current =
         argumentsView.choices.options?.[option.id] ??
-        (currentModel && !defaultsPending && !draft.delegated?.includes(option.id)
+        (currentModel &&
+        !defaultsPending &&
+        (!draft.delegated?.includes(option.id) || option.id === 'serviceTier')
           ? option.kind.type === 'boolean'
             ? String(option.kind.defaultValue)
             : option.id === 'effort'

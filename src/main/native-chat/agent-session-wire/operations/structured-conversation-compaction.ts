@@ -1,4 +1,5 @@
 import type { AgentSessionConversationCommandResult } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
+import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
 import {
   agentSessionFailureFact,
   readAgentSessionFailureFact
@@ -103,7 +104,7 @@ function compactionReply(
   const error = (reason: string | null, fallback: string) =>
     sliceAtCodeUnitLimit(reason ?? fallback, 4096)
   if (!submission || isQueuedAgentJournalSubmission(submission)) {
-    return { command: 'compact', state: 'unknown', error: 'The command has not started yet.' }
+    return { command: 'compact', state: 'unknown', error: HOST_COPY.commandNotStarted }
   }
   if (submission.dispatchState === 'rejected') {
     // Preserve legacy row reasons when no structured failure fact exists.

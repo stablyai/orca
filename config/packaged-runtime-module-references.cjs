@@ -179,6 +179,9 @@ function prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, exemptP
     visited.add(file)
     const importer = relative(nodeModulesDir, file).replace(/\\/g, '/')
     for (const [, keyword, specifier] of readFileSync(file, 'utf8').matchAll(MODULE_SPECIFIER_RE)) {
+      if (/\.d\.[cm]?ts$/.test(specifier)) {
+        continue
+      }
       if (specifier.startsWith('.')) {
         follow(importer, specifier, moduleFileCandidates(resolve(dirname(file), specifier)))
       } else if (PACKAGE_SPECIFIER_RE.test(specifier) && isPackagedExternalSpecifier(specifier)) {

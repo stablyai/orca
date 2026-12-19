@@ -11,8 +11,20 @@ import {
   MobileNativeChatBotWaitsContext
 } from '../../mobile-native-chat-bot-identity'
 import { Pressable, Text, View, StyleSheet } from 'react-native'
-import { Bot, Brain, ChevronRight, ListTodo, Send, Wrench, Zap } from 'lucide-react-native'
-import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
+import {
+  Bot,
+  Brain,
+  ChevronRight,
+  ListTodo,
+  Notebook,
+  Send,
+  Wrench,
+  Zap
+} from 'lucide-react-native'
+import {
+  nativeChatBotUpdateLine,
+  type NativeChatBotUpdateMark
+} from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -24,17 +36,19 @@ import {
   scaledTranscriptGlyphSize,
   TRANSCRIPT_GLYPH_SLOT,
   PREVIEW_MAX_SCALE,
-  TRANSCRIPT_TEXT_INDENT
+  TRANSCRIPT_TEXT_INDENT,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
 
-const icons = {
+const icons: Record<NativeChatBotUpdateMark, typeof Bot> = {
   agent: Bot,
   automation: Zap,
   item: ListTodo,
   request: Send,
   memory: Brain,
+  context: Notebook,
   tool: Wrench
 }
 
@@ -87,7 +101,7 @@ export function MobileBotUpdateGroupRow({
         {label}
       </Text>
       <View style={open ? styles.open : undefined}>
-        <ChevronRight size={13 * fontScale} color={colors.textMuted} />
+        <ChevronRight size={TRANSCRIPT_CHEVRON_SIZE * fontScale} color={colors.textMuted} />
       </View>
       <Text numberOfLines={1} style={[styles.preview, words]}>
         {open || fontScale >= PREVIEW_MAX_SCALE ? null : preview}

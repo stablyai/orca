@@ -3,16 +3,13 @@
 
 import { isQuietBotResult, stripQuietBotMarker } from '../../../bot-quiet-result'
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
-import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
+import { stripAntigravityOrcaContextPrefix } from './antigravity-orca-context-prefix'
 import {
-  antigravityAssistantMessageText,
-  stripAntigravityOrcaContextPrefix
-} from './antigravity-orca-context-prefix'
-
-const REQUEST_OPEN = '<USER_REQUEST>'
-const REQUEST_CLOSE = '</USER_REQUEST>'
-const METADATA_OPEN = '<ADDITIONAL_METADATA>'
-const METADATA_CLOSE = '</ADDITIONAL_METADATA>'
+  METADATA_CLOSE,
+  METADATA_OPEN,
+  REQUEST_CLOSE,
+  REQUEST_OPEN
+} from './antigravity-task-notice-parser'
 const BANNER_HEADER =
   /^\u2500{4} From: .+ \((?:status|dispatch|worker_done|merge_ready|escalation|handoff|decision_gate|question|heartbeat)\) \u2500{4}$/
 const SUBJECT_PREFIX = 'Subject: '
@@ -238,15 +235,10 @@ function summarizeMailRequest(
 }
 
 export function antigravityMailEchoDisplayText(
-  item: AgentJournalRenderItem,
+  text: string,
   cleanTail?: (tail: string) => string | null | undefined
 ): string | null | undefined {
-  if (!item.itemId.startsWith('legacy:antigravity:')) {
-    return undefined
-  }
-  const text = antigravityAssistantMessageText(item)
   if (
-    text === null ||
     !text.includes(REQUEST_OPEN) ||
     !text.includes('Subject:') ||
     !text.includes('\u2500\u2500\u2500\u2500 From:')
@@ -316,7 +308,7 @@ export function antigravityMailEchoDisplayText(
   if (trailing.some((line) => line.trim() && !isQuietBotResult(line))) {
     const rawTail = trimBlankLines(trailing)
     const cleaned = cleanTail?.(rawTail)
-    return cleaned === undefined ? stripQuietBotMarker(rawTail) : cleaned
+    return cleaned === undefined ? stripQuietBotMarker(rawTail) : (cleaned ?? (summary || null))
   }
   return summary || null
 }
