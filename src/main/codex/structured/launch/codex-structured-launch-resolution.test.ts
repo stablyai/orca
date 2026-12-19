@@ -12,11 +12,18 @@ import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 import { codexStructuredLaunchPart } from './codex-structured-launch-resolution'
+import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { isLaunchAccountFenced } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 const state = vi.hoisted(() => {
   const reserved: readonly string[] = []
-  return { homeDir: '', reserved }
+  const moves: unknown[] = []
+  return { homeDir: '', reserved, moves }
 })
+
+vi.mock('../../history/resume/codex-thread-account-move', () => ({
+  moveCodexThreadIntoAccountHome: async (move: unknown) => void state.moves.push(move)
+}))
 
 vi.mock('node:os', async (importOriginal) => {
   const os = await importOriginal<typeof Os>()
@@ -104,6 +111,50 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     )
 
     expect(state.reserved).toEqual(['docs', 'account-srv', 'project-srv'])
+  })
+
+  it('refuses a start fenced to another account before moving its thread history', async () => {
+    const [a, b] = ['/a', '/b'].map((path) => agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path))
+    const handle = codexProviderHandle('thr-1')
+    const link = {
+      linkId: 'l',
+      handle,
+      origin: 'created' as const,
+      mintedAtFence: 1,
+      observedAt: 1
+    }
+    const record = { ...agentSessionRecordFixture(), providerHandleChain: [link], accountHome: a }
+    const basis: StructuredAgentLaunchBasis = {
+      record,
+      start: { startedFor: 'retry', passive: false, current: () => true, accountFence: a },
+      launchDirectory: async () => '/work',
+      baseEnvironment: async () => ({}),
+      launchEnv: () => ({}),
+      environment: async () => ({}),
+      visuals: async () => null,
+      instructions: async () => null,
+      toolServers: async () => SessionMcpTools.none,
+      linkedSkills: async () => NO_LINKED_SKILLS,
+      ownSkills: async () => [],
+      linkedSkillsRefused: () => {},
+      commandSettings: () => ({}),
+      readOnly: null,
+      toolFree: false
+    }
+    const run = codexStructuredLaunchPart({
+      resolveLaunchArgs: () => [],
+      savedSession: { hasProviderTurn: async () => true },
+      resolveCommand: () => ({ command: 'codex', prefixArgs: [] }),
+      prepareLaunchAccountHome: async () => b
+    })(basis, {
+      sessionId: record.sessionId,
+      workspaceId: record.location.workspaceId,
+      hostId: record.location.executionHostId,
+      agent: 'codex',
+      providerHandle: handle
+    })
+    await expect(run).rejects.toSatisfy(isLaunchAccountFenced)
+    expect(state.moves).toEqual([])
   })
 
   it('launches look-around runs ephemerally, supersedes unsaved retries, and still resumes legacy saved runs', async () => {

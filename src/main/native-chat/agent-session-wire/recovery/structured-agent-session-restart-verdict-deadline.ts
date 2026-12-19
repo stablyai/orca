@@ -16,7 +16,9 @@ export type RestartVerdictTracker = {
       verdict: (
         signal?: AbortSignal
       ) => Promise<StructuredAgentSessionContinuationOutcome | undefined>
-      settleUnanswered: () => Promise<StructuredAgentSessionContinuationOutcome>
+      settleUnanswered: (
+        signal?: AbortSignal
+      ) => Promise<StructuredAgentSessionContinuationOutcome | undefined>
     }
   ) => void
   /** Bound post-handover waits to answerWaitMs, aborting stuck waiters and settling unanswered chats. */
@@ -27,11 +29,24 @@ export type RestartVerdictTracker = {
 
 export function createRestartVerdictTracker(
   onOutcome: (outcome: StructuredAgentSessionContinuationOutcome) => void,
-  answerWaitMs: number = RESTART_ANSWER_WAIT_MS
+  answerWaitMs: number = RESTART_ANSWER_WAIT_MS,
+  disposeSignal?: AbortSignal,
+  onDisposed?: (sessionId: string) => void
 ): RestartVerdictTracker {
   const controller = new AbortController()
+  const onDispose = (): void => controller.abort()
+  if (disposeSignal) {
+    if (disposeSignal.aborted) {
+      controller.abort()
+    } else {
+      disposeSignal.addEventListener('abort', onDispose, { once: true })
+    }
+  }
   const settleGate = new PrioritySemaphore(STRUCTURED_AGENT_SESSION_RESUME_CONCURRENCY)
-  const pending = new Map<string, () => Promise<StructuredAgentSessionContinuationOutcome>>()
+  const pending = new Map<
+    string,
+    (signal?: AbortSignal) => Promise<StructuredAgentSessionContinuationOutcome | undefined>
+  >()
   const verdicts: Promise<void>[] = []
 
   return {
@@ -57,7 +72,7 @@ export function createRestartVerdictTracker(
       )
     },
     async settleWithinDeadline() {
-      if (pending.size > 0) {
+      if (pending.size > 0 && !controller.signal.aborted) {
         let timer: ReturnType<typeof setTimeout> | undefined
         try {
           timer = setTimeout(() => {
@@ -75,16 +90,22 @@ export function createRestartVerdictTracker(
       }
       if (pending.size > 0) {
         await forEachWithConcurrency(
-          [...pending.values()],
+          [...pending],
           STRUCTURED_AGENT_SESSION_RESUME_CONCURRENCY,
-          async (settleUnanswered) => {
-            onOutcome(await settleUnanswered())
+          async ([sessionId, settleUnanswered]) => {
+            const outcome = await settleUnanswered(disposeSignal)
+            if (outcome) {
+              onOutcome(outcome)
+            } else {
+              onDisposed?.(sessionId)
+            }
           }
         )
         pending.clear()
       }
     },
     abort() {
+      disposeSignal?.removeEventListener('abort', onDispose)
       controller.abort()
     }
   }

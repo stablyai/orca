@@ -1,6 +1,7 @@
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { waitForConfirmedCodexThreadUnload } from '../../app-server/codex-thread-closings'
 import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
 import { pooledRelayRunOf as codexPooledRunOf } from '../../../provider-relay/provider-relay-pooled-runs'
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
@@ -29,6 +30,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
+  codexLaunchOutsideFence,
   verifyCodexLaunchAccountBinding,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
@@ -187,6 +189,10 @@ export function codexStructuredLaunchPart(
       : recordHome
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
+    // Before any pool or history move: a fenced start touches no other account's home.
+    if (codexLaunchOutsideFence({ codexHome, launchAccount }, basis.start?.accountFence)) {
+      throw launchAccountFencedError()
+    }
     const placed = codexPooledRunOf(record.sessionId)
     const kept =
       placed !== null &&

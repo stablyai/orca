@@ -21,12 +21,19 @@ export const WORKSPACE_ID = 'workspace-restart-deadline'
 export const roots: string[] = []
 export const openJournals: SqlAgentSessionJournal[] = []
 export const openSettlements: StructuredAgentSessionSendSettlement[] = []
+export const openRestarts: { dispose: () => void; drain: () => Promise<void> }[] = []
 
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
+  const restarts = openRestarts.splice(0)
+  for (const restart of restarts) {
+    restart.dispose()
+  }
   for (const settlement of openSettlements.splice(0)) {
     settlement.closeAll()
   }
+  await Promise.allSettled(restarts.map((restart) => restart.drain()))
   await Promise.allSettled(openJournals.splice(0).map((journal) => journal.close()))
   await closeTestAgentSessionRecordStores()
   for (const root of roots.splice(0)) {
@@ -34,7 +41,8 @@ afterEach(async () => {
   }
 })
 
-type SessionBehavior = 'accept' | 'reject' | 'attempt-ended-unanswered' | 'hang' | 'slow-handover'
+type Settled = 'accept' | 'reject' | 'offline'
+type SessionBehavior = Settled | 'attempt-ended-unanswered' | 'hang' | 'slow-handover'
 
 type HarnessSession = {
   sessionId: string

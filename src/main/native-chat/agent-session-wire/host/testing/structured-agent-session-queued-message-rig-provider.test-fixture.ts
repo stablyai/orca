@@ -24,7 +24,7 @@ import {
 
 // With how the rig opens its record store, such as the bots teammates' Homes are titled by.
 export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
-  acquiredAccountHome?: () => AgentSessionAccountHome
+  acquiredAccountHome?: () => AgentSessionAccountHome | undefined
   acquiredProcess?: { pid: number; processStartTimeMs: number | null }
   /** The saved account each child launches on, and what a start would record now. */
   accountKey?: () => string

@@ -31,7 +31,8 @@ export type StructuredAgentSessionRestartResumeSurfaces = {
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   awaitSendHandedOver: (
     sessionId: string,
-    clientMessageId: string
+    clientMessageId: string,
+    signal?: AbortSignal
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   awaitSendDispatched: (
     sessionId: string,
@@ -83,10 +84,11 @@ export function structuredAgentSessionRestartResumeSurfaces(
         ...(signal ? { signal } : {})
       }),
     // Match the startup ceiling so a wedged start cannot permanently hold a batch slot.
-    awaitSendHandedOver: (sessionId, clientMessageId) =>
+    awaitSendHandedOver: (sessionId, clientMessageId, signal) =>
       host.waitForSendSettlement(sessionId, clientMessageId, {
         until: 'handed-over',
-        budgetMs: STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS
+        budgetMs: STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS,
+        ...(signal ? { signal } : {})
       }),
     // Bounded: a provider that never takes the send must not hold the restart action open.
     awaitSendDispatched: (sessionId, clientMessageId, signal, budgetMs) =>

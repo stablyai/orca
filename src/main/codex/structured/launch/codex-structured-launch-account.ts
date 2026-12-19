@@ -1,5 +1,6 @@
 import {
   agentSessionAccountHome,
+  agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome,
   type AgentSessionLaunchedAccountRoute
@@ -94,4 +95,14 @@ export function codexRunAccount(
       : {}),
     ...(route === 'managed' && binding?.accountId ? { accountId: binding.accountId } : {})
   }
+}
+
+/** A fenced start spawns only on its fence's home; a launch naming none runs on the system default. */
+export function codexLaunchOutsideFence(
+  launch: { codexHome: string | null; launchAccount?: CodexLaunchAccountBinding },
+  fence: AgentSessionAccountHome | undefined
+): boolean {
+  const home = launch.launchAccount?.codexHome ?? launch.codexHome ?? getSystemCodexHomePath()
+  const launched = agentSessionAccountHome(CODEX_STRUCTURED_AGENT, home)
+  return fence !== undefined && !agentSessionAccountHomesEqual(launched, fence)
 }

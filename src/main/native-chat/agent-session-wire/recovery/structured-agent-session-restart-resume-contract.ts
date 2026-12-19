@@ -1,3 +1,4 @@
+import type { RestartStartRetry } from './structured-agent-session-restart-start-retry'
 import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { createInterruptedContinuation } from './structured-agent-session-interrupted-continuation'
@@ -24,6 +25,7 @@ export type StructuredAgentSessionRestartCut = {
 }
 
 export type RestartContinuationOptions = {
+  startRetry?: ReadonlyMap<string, RestartStartRetry>
   automatic?: boolean
   /** The chats this action reserved, before any agent starts; called once, empty when it took none. */
   onReserved?: (rows: StructuredAgentSessionResumeCandidate[]) => void
@@ -36,6 +38,7 @@ export type StructuredAgentSessionRestartResume = {
   beginTeardown: (trigger: AgentSessionResumeTrigger) => void
   captureBeforeStop: (sessionId: string) => void
   confirmStopped: (sessionId: string) => void
+  drain?: () => Promise<void>
   recordMarkers: () => Promise<void>
   list: (
     audience?: StructuredAgentSessionRestartAudience

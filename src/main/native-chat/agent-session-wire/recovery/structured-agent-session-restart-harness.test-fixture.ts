@@ -12,6 +12,7 @@ import { createStructuredAgentSessionRestartResume } from './structured-agent-se
 import { structuredAgentSessionRestartResumeSurfaces } from './structured-agent-session-restart-resume-wiring'
 import {
   BASE_TIME,
+  openRestarts,
   openSettlements,
   seedRestartSessions
 } from './structured-agent-session-restart-seed.test-fixture'
@@ -19,6 +20,8 @@ import {
 export async function createRestartHarness(input: Parameters<typeof seedRestartSessions>[0]) {
   const { store, journalDatabase, capsule, sessionsMap, byId, behaviors, delays, now } =
     await seedRestartSessions(input)
+  const otherAccount = new Set<string>()
+  const attempts: string[] = []
   const answeredSettlementWaits = new Map<string, number>()
   const handedOverSessions = new Set<string>()
   const publishedPhases = new Map<string, string[]>()
@@ -80,7 +83,18 @@ export async function createRestartHarness(input: Parameters<typeof seedRestartS
           origin: 'host'
         })
         const behavior = behaviors.get(sessionId)!
-        if (behavior === 'slow-handover') {
+        attempts.push(sessionId)
+        if (behavior === 'offline') {
+          await item.journal.resolveDispatch({
+            clientMessageId,
+            state: 'rejected',
+            recovered: true,
+            ...agentSessionFailureWords(agentSessionFailureFact('startFailed'), {
+              surface: 'rejection'
+            }),
+            fence: item.fence
+          })
+        } else if (behavior === 'slow-handover') {
           setTimeout(() => {
             void item.journal
               .resolveDispatch({
@@ -186,6 +200,10 @@ export async function createRestartHarness(input: Parameters<typeof seedRestartS
       store,
       adapter,
       recoveryCapsule: capsule,
+      launchAccountHome: async (record) =>
+        otherAccount.has(record.sessionId)
+          ? { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/other' }
+          : record.accountHome,
       logger: createStructuredAgentSessionLogger(),
       agents: claudeAndCodexDeclared(),
       journalDatabase
@@ -207,9 +225,14 @@ export async function createRestartHarness(input: Parameters<typeof seedRestartS
       answerWaitMs: input.answerWaitMs
     }
   )
+  openRestarts.push(restartResume)
 
   return {
     restartResume,
+    attempts,
+    store,
+    otherAccount,
+    behaviors,
     byId,
     capsule,
     settlement,

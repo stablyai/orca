@@ -69,7 +69,8 @@ export async function acquireCodexStructuredSession(input: {
   const start = {
     startedFor: acquireInput.startedFor,
     passive: acquireInput.startedFor === undefined && acquireInput.passiveRelayRebind === true,
-    current: () => !attempt.cancelled && !acquireInput.signal?.aborted
+    current: () => !attempt.cancelled && !acquireInput.signal?.aborted,
+    ...(acquireInput.accountFence ? { accountFence: acquireInput.accountFence } : {})
   }
   const acquisition = attempt.window
   let unbindReadingControl: (() => void) | undefined

@@ -275,7 +275,8 @@ describe('restart continuation abort and settlement race invariants', () => {
     const { openChat, now } = await createJournalPool('orca-restart-mid-settle-')
     for (const [sessionId, commitKind] of [
       ['chat-mid-settle-accept', 'accepted'],
-      ['chat-mid-settle-reject', 'rejected']
+      ['chat-mid-settle-reject', 'rejected'],
+      ['chat-mid-settle-quit', 'quit']
     ] as const) {
       const journal = await openChat(sessionId)
       let racedOnce = false
@@ -351,8 +352,15 @@ describe('restart continuation abort and settlement race invariants', () => {
       )
       expect('verdict' in started).toBe(true)
       if ('verdict' in started) {
-        const outcome = await started.settleUnanswered()
-        expect(outcome.outcome).toBe(commitKind === 'accepted' ? 'continued' : 'refused')
+        const quit = new AbortController()
+        const read = journal.reads.submission.bind(journal.reads)
+        vi.spyOn(journal.reads, 'submission').mockImplementation(async (id) => {
+          const submission = await read(id)
+          return (commitKind === 'quit' && quit.abort(), submission)
+        })
+        const outcome = await started.settleUnanswered(quit.signal)
+        const expected = { accepted: 'continued', rejected: 'refused', quit: undefined }
+        expect([outcome?.outcome, racedOnce]).toEqual([expected[commitKind], commitKind !== 'quit'])
         const history = await journal.history({ direction: 'tail', limit: 20 })
         const texts = history.result.ok
           ? history.result.page.items.flatMap((item) =>
