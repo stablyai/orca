@@ -53,6 +53,11 @@ const waitForProviderGroupExit = async (timeoutMs, stopWaiting = () => false) =>
 }
 const reapOwnedProviderGroup = async () => {
   if (!child.pid) return false
+  if (providerExited && cancelRefresh) {
+    // A leaderless group observed after the wait may already belong to another launch.
+    cancelRefresh()
+    return !providerGroupExists()
+  }
   if (!providerExited && spec.claudeRefreshLock) {
     await waitForRefresh()
     if (providerExited) return

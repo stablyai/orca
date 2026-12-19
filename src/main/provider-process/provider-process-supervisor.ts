@@ -124,9 +124,7 @@ const drainProviderOutput = () => {
   return Promise.race([drained, new Promise((resolve) => setTimeout(resolve, ${PROVIDER_OUTPUT_DRAIN_TIMEOUT_MS}))])
 }
 const reapProviderExit = async (code, signal) => {
-  // Take over from a pending lock check while the exit and remaining group are still observable.
   if (settling && !cancelRefresh) return
-  cancelRefresh?.()
   settling = true
   closeOwnerWatch()
   if (ownerShutdownTimer) clearTimeout(ownerShutdownTimer)

@@ -292,6 +292,32 @@ describe.skipIf(process.platform === 'win32')('Claude credential save during can
     await expect(stat(join(dir, 'signalled'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
+  it('refuses to signal a leaderless recycled group on exit during a refresh probe', async () => {
+    const program = supervisedPosixLaunch(
+      {
+        command: process.execPath,
+        args: ['-e', "process.stdin.once('data', () => process.exit(23))"]
+      },
+      { HOME: dir, CLAUDE_CODE_ENTRYPOINT: 'orca' }
+    )
+    const args = [...program.args]
+    args[args.indexOf('-e') + 1] += `
+      require('node:fs/promises').lstat = () => {
+        child.stdin.write('exit')
+        return new Promise(() => {})
+      }
+      process.kill = (pid, signal) => {
+        if (pid === -child.pid && signal === 0) return true
+        if (pid === child.pid && signal === 0) throw Object.assign(new Error(), { code: 'ESRCH' })
+        process.exit(99)
+      }
+      process.emit('SIGTERM')
+    `
+    const running = spawn(program.command, args, { cwd: dir, env: program.env })
+    child = running
+    expect(await once(running, 'exit')).toEqual([1, null])
+  })
+
   it('waits before forwarding owner EOF to a legacy session', async () => {
     const launch = {
       command: process.execPath,
