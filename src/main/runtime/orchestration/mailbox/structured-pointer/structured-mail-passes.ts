@@ -4,6 +4,7 @@ import { noteQuestionEdge } from '../../db/messages/question-edges'
  *  so none is lost. While a pass runs, what it sends isn't in the chat's journal yet. */
 export class StructuredMailPasses {
   private readonly inFlight = new Set<string>()
+  private readonly arrivals = new Set<string>()
   private readonly idle = new Map<string, PromiseWithResolvers<void>>()
   private readonly escalationTails = new Map<string, Promise<unknown>>()
   private readonly rerun = new Map<
@@ -18,6 +19,14 @@ export class StructuredMailPasses {
   has(mailboxHandle: string): boolean {
     return this.inFlight.has(mailboxHandle)
   }
+
+  noteArrival = (mailbox: string): void => {
+    if (this.inFlight.has(mailbox)) {
+      this.arrivals.add(mailbox)
+    }
+  }
+
+  hasArrival = (mailbox: string): boolean => this.arrivals.has(mailbox)
 
   /** Waits until the current pass and any queued reruns for this mailbox finish. */
   whenIdle(mailbox: string): Promise<void> {
@@ -77,10 +86,13 @@ export class StructuredMailPasses {
         this.rerun.delete(mailboxHandle)
         const again = rerun.reserved.size > 0 ? rerun.reserved : undefined
         void this.run(mailboxHandle, again, rerun.pass, rerun.failed).catch(() => undefined)
-      } else if (this.idle.size > 0) {
+      } else {
+        this.arrivals.delete(mailboxHandle)
         const idle = this.idle.get(mailboxHandle)
-        this.idle.delete(mailboxHandle)
-        idle?.resolve()
+        if (idle) {
+          this.idle.delete(mailboxHandle)
+          idle.resolve()
+        }
       }
     }
   }

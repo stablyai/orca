@@ -11,6 +11,7 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import {
   createRuntimeRestoredMailRedrive,
@@ -286,4 +287,44 @@ it('hands the handoff over when the database opens after the chat host, through 
   allowThisChat()
   await chat.deliverOnce()
   await chat.expectHandedOverOnce()
+})
+
+class RestartMailRuntime extends OrcaRuntimeService {
+  get mailbox() {
+    return this.orchestrationMailboxNotifications
+  }
+}
+
+it('keeps a new reply deliverable when startup recovery joins its pass', async () => {
+  rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
+  await rig.store.setSessionTabVisibility(SESSION, true)
+  await rig.host.flushAllStreamedEvents({ trigger: 'quit' })
+  await rig.crashRestartHostFromDisk()
+  setStructuredAgentSessionHost(rig.host)
+  rig.dispatch.mockResolvedValue({
+    state: 'accepted',
+    providerIdentity: { provider: 'codex', threadId: 'fixture-thread', turnId: 'reply', ordinal: 0 }
+  })
+
+  db = new OrchestrationDb(':memory:')
+  const runtime = new RestartMailRuntime(null)
+  runtime.setOrchestrationDb(db)
+  const { mailbox } = runtime
+  const item = {
+    from: 'orca:items',
+    to: MAILBOX,
+    type: 'status',
+    orcaAuthored: 'item-mail'
+  } as const
+  const old = db.insertMessage({ ...item, subject: 'Earlier update' })
+  mailbox.deliverForHandle(MAILBOX)
+  await mailbox.deliverRestoredForHandle(MAILBOX)
+  expect(db.getMessageById(old.id)?.read).toBe(0)
+
+  const reply = db.insertMessage({ ...item, subject: 'Owner answer', body: 'Friday afternoon' })
+  mailbox.notifyMessageArrived(MAILBOX, 'status')
+  // Let the arrival start its pass before recovery joins it.
+  await Promise.resolve()
+  await mailbox.deliverRestoredForHandle(MAILBOX)
+  expect(db.getMessageById(reply.id)?.read).toBe(1)
 })
