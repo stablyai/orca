@@ -158,7 +158,7 @@ describe('AgentHookConsentService state machine', () => {
     testHome = ''
   })
 
-  it('enforces failed-save rollback, path/env drift, presence gating, sibling recompute, races, restart retry, and plugin rules', async () => {
+  it('enforces failed-save rollback, presence gating, sibling recompute, races, restart retry, and plugin rules', async () => {
     // Existing profile and switch-off stay inactive without starting a birth proof.
     const existing = createTestStore()
     const existingSvc = new AgentHookConsentService(existing.store, { active: true })
@@ -186,6 +186,7 @@ describe('AgentHookConsentService state machine', () => {
     if (cursorOffer.status !== 'offer') {
       return
     }
+    expect(cursorOffer.configPath).toContain('.cursor')
     const flushGate = mem.holdNextFlush()
     mem.setFailNextWrite(
       new ProfileStateIndeterminateWriteError(new Error('disk timeout'), new Error('uncertain'))
@@ -205,46 +206,7 @@ describe('AgentHookConsentService state machine', () => {
     expect((await piSvc.read()).status).toBe('active')
     expect(mem.getVerifyCalls()).toBe(1)
 
-    // Item 2: agentDefaultEnv and process-env path drift invalidate an open offer.
-    mem.externalUpdate({
-      agentDefaultEnv: { hermes: { HERMES_HOME: join(testHome, 'hermes-a') } }
-    })
-    const hermesOffer = await piSvc.offer('hermes', CARD_CTX)
-    expect(hermesOffer.status).toBe('offer')
-    if (hermesOffer.status !== 'offer') {
-      return
-    }
-    expect(hermesOffer.configPath).toContain('hermes-a')
-    mem.externalUpdate({
-      agentDefaultEnv: { hermes: { HERMES_HOME: join(testHome, 'hermes-b') } }
-    })
-    const driftedEnv = await piSvc.answer({
-      choice: 'install',
-      agent: 'hermes',
-      revision: hermesOffer.revision,
-      context: CARD_CTX
-    })
-    expect(driftedEnv.status).toBe('stale')
-    if (driftedEnv.status === 'stale') {
-      expect(driftedEnv.snapshot.revision).not.toBe(hermesOffer.revision)
-    }
-    mem.externalUpdate({ agentDefaultEnv: undefined })
-    const hermesOffer2 = await piSvc.offer('hermes', CARD_CTX)
-    expect(hermesOffer2.status).toBe('offer')
-    if (hermesOffer2.status !== 'offer') {
-      return
-    }
-    process.env.HERMES_HOME = join(testHome, 'hermes-c')
-    const driftedProcessEnv = await piSvc.answer({
-      choice: 'install',
-      agent: 'hermes',
-      revision: hermesOffer2.revision,
-      context: CARD_CTX
-    })
-    expect(driftedProcessEnv.status).toBe('stale')
-    expect(piInstalls).toEqual([])
-
-    // Item 5: sibling detection discards stale results and recomputes after command override changes.
+    // Sibling detection discards stale results and recomputes after enablement changes.
     let detectPass = 0
     const detectEntered = Promise.withResolvers<void>()
     const releaseDetect = Promise.withResolvers<void>()
@@ -257,12 +219,12 @@ describe('AgentHookConsentService state machine', () => {
           await releaseDetect.promise
           return { kimi: { state: 'found' } }
         }
-        return { kimi: { state: 'not_found' } }
+        return { kimi: { state: 'missing' } }
       }
     })
     const siblingOfferPromise = siblingSvc.offer('cursor', CARD_CTX)
     await detectEntered.promise
-    mem.externalUpdate({ agentCmdOverrides: { kimi: join(testHome, 'missing-kimi') } })
+    mem.externalUpdate({ disabledTuiAgents: ['devin'] })
     releaseDetect.resolve()
     const siblingOffer = await siblingOfferPromise
     expect(detectPass).toBe(2)

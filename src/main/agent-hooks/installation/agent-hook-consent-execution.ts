@@ -37,9 +37,7 @@ export type ConsentExecutionDeps = {
     agents: readonly AgentHookConsentTarget[],
     settings: GlobalSettings,
     options?: { shouldHydrateShellPath?: boolean }
-  ) => Promise<
-    Partial<Record<AgentHookConsentTarget, { state: 'found' | 'not_found' | 'unknown' }>>
-  >
+  ) => Promise<Partial<Record<AgentHookConsentTarget, { state: 'found' | 'missing' | 'unknown' }>>>
   onInstallRow?: (
     row: AgentHookConsentInstallRow,
     err: unknown,
@@ -53,11 +51,7 @@ export type ConsentExecutionDeps = {
   ) => void
 }
 
-export function readConsentState(
-  s: GlobalSettings,
-  generation: number,
-  dismissed: ReadonlySet<AgentHookConsentTarget>
-) {
+export function readConsentState(s: GlobalSettings, generation: number) {
   const prompt = readAgentHookPrompt(s)
   const consent = parseAgentHookConsent(s.agentHookConsent)
   const hooksEnabled = isAgentStatusHooksEnabled(s)
@@ -69,23 +63,9 @@ export function readConsentState(
     prompt,
     AGENT_HOOK_CONSENT_TARGETS.flatMap((t) => (consent[t] ? [[t, consent[t]]] : []))
   ])
-  const launch = AGENT_HOOK_CONSENT_TARGETS.flatMap((t) => {
-    const cmd = s.agentCmdOverrides?.[t] ?? null
-    const args = s.agentDefaultArgs?.[t] ?? null
-    const env = s.agentDefaultEnv?.[t]
-    const pairs = env ? Object.entries(env).sort(([a], [b]) => a.localeCompare(b)) : null
-    return cmd !== null || args !== null || pairs?.length ? [[t, cmd, args, pairs]] : []
-  })
   return {
     persistedKey,
-    key: JSON.stringify([
-      generation,
-      persistedKey,
-      hooksEnabled,
-      disabledAgents,
-      AGENT_HOOK_CONSENT_TARGETS.filter((t) => dismissed.has(t)),
-      launch
-    ]),
+    key: JSON.stringify([generation, persistedKey, hooksEnabled, disabledAgents]),
     fields: { prompt, consent, hooksEnabled, disabledAgents, hostKind: 'local' as const }
   }
 }

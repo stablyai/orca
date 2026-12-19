@@ -56,10 +56,7 @@ export class AgentHookConsentService {
   private readonly active: boolean
   private readonly queue = new Map<string, Promise<void>>()
   private readonly dismissed = new Set<AgentHookConsentTarget>()
-  private readonly liveOffers = new Map<
-    AgentHookConsentTarget,
-    { rev: string; configPath: string }
-  >()
+  private readonly liveOffers = new Set<AgentHookConsentTarget>()
   private revCache: { key: string; rev: string } | null = null
   private generation = 0
   private uncertain = false
@@ -72,7 +69,7 @@ export class AgentHookConsentService {
   }
 
   private snapshot(s: GlobalSettings) {
-    const state = readConsentState(s, this.generation, this.dismissed)
+    const state = readConsentState(s, this.generation)
     if (!this.revCache || this.revCache.key !== state.key) {
       this.revCache = { key: state.key, rev: randomUUID() }
       this.liveOffers.clear()
@@ -81,17 +78,6 @@ export class AgentHookConsentService {
       snapshot: { ...state.fields, revision: this.revCache.rev },
       persistedKey: state.persistedKey
     }
-  }
-
-  private resolvePath(
-    agent: AgentHookConsentTarget,
-    s: GlobalSettings,
-    ctx?: AgentHookConsentContext
-  ) {
-    return resolveAgentHookConsentDisplayPath(agent, s).catch((error) => {
-      this.opts.onError?.('consent_read', error, ctx, agent)
-      return null
-    })
   }
 
   private async runActive<T>(
@@ -153,11 +139,14 @@ export class AgentHookConsentService {
           if (tries < 2 && siblings.length > 0 && detected?.rev !== snapshot.revision) {
             return { status: 'detect' as const, s, rev: snapshot.revision, siblings }
           }
-          const configPath = await this.resolvePath(agent, s, ctx)
+          const configPath = await resolveAgentHookConsentDisplayPath(agent, s).catch((error) => {
+            this.opts.onError?.('consent_read', error, ctx, agent)
+            return null
+          })
           if (configPath === null) {
             return err('consent_read', 'read_failed')
           }
-          this.liveOffers.set(agent, { rev: snapshot.revision, configPath })
+          this.liveOffers.add(agent)
           const found = detected?.rev === snapshot.revision ? detected.found : []
           return {
             status: 'offer' as const,
@@ -205,18 +194,10 @@ export class AgentHookConsentService {
         if (!planned) {
           return stale(snap)
         }
-        const liveOffer = this.liveOffers.get(req.agent)
-        const matchesOffer = liveOffer?.rev === req.revision
-        if (matchesOffer) {
-          const currentPath = await this.resolvePath(req.agent, cur, req.context)
-          if (currentPath === null) {
-            return err('consent_read', 'read_failed')
-          }
-          if (currentPath !== liveOffer.configPath) {
-            this.generation += 1
-            return stale(this.snapshot(cur).snapshot)
-          }
-        }
+        const observed =
+          req.context.surface !== 'settings' && this.liveOffers.has(req.agent)
+            ? req.agent
+            : undefined
         let next = cur
         if (planned.patch) {
           let accepted = false
@@ -252,7 +233,6 @@ export class AgentHookConsentService {
           this.dismissed.delete(req.agent)
         }
         this.generation += 1
-        const observed = req.context.surface !== 'settings' && matchesOffer ? req.agent : undefined
         const rows = await executeConsentAction(
           () => this.store.getSettings(),
           req,
