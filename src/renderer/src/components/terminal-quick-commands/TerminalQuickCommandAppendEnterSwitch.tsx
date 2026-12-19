@@ -24,11 +24,21 @@ export function TerminalQuickCommandAppendEnterSwitch({
           )}
           onCheckedChange={onToggle}
         />
-        <span className="truncate text-[11px] text-muted-foreground">
-          {t(
-            'auto.components.terminal.quick.commands.TerminalQuickCommandAppendEnterSwitch.767e4be3e3',
-            'Append Enter — run immediately'
-          )}
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs [overflow-wrap:anywhere]">
+          <span className="font-medium">
+            {t(
+              'auto.components.terminal.quick.commands.TerminalQuickCommandAppendEnterSwitch.5fa607d807',
+              'Append Enter'
+            )}
+          </span>
+          <span className="text-muted-foreground">
+            {appendEnter
+              ? t('terminal.quick.runHere', 'Run immediately in the current terminal.')
+              : t(
+                  'terminal.quick.insertHere',
+                  'Insert in the current terminal and wait for Enter.'
+                )}
+          </span>
         </span>
       </label>
     )

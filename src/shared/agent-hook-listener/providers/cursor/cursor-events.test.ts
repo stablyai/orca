@@ -50,3 +50,18 @@ it('keeps the failure verdict when Cursor sends afterAgentResponse after an erro
   expect(lateResponse?.payload.state).toBe('done')
   expect(agentMainAgentVerdict(lateResponse!.payload)).toBe('failure')
 })
+
+it('keeps the cancellation verdict when Cursor sends afterAgentResponse after an aborted stop', () => {
+  const state = createHookListenerState()
+  const stop = cursorHook(state, { hook_event_name: 'stop', status: 'aborted', loop_count: 0 })
+  admitLegacyAgentStatus(state, 'main-status-update', stop!, {
+    kind: 'current-producer',
+    servingReadiness: { servingReady: true }
+  })
+
+  const late = cursorHook(state, { hook_event_name: 'afterAgentResponse', text: 'partial reply' })
+
+  expect(late?.payload.state).toBe('done')
+  expect(late?.payload.interrupted).toBe(true)
+  expect(agentMainAgentVerdict(late!.payload)).toBe('cancellation')
+})

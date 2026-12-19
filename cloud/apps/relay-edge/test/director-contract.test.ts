@@ -9,7 +9,7 @@ import { RelayAssignRateGate } from '../../../../src/main/runtime/mobile-cloud-r
 import { fetchRelayRegionCatalog } from '../../../../src/main/runtime/mobile-cloud-relay/region-selection/relay-region-catalog-fetch'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
-import { DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
+import { ALIAS_HOST, DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -154,6 +154,20 @@ describe('desktop: GET /v1/regions through the shipped catalog fetch', () => {
   it('accepts the catalog, including its probe-origin ownership check', async () => {
     const catalog = await fetchRelayRegionCatalog(DIRECTOR_URL, director().fetch, 1_000)
     expect(catalog.regions.map((r) => r.region)).toEqual(['us-central1', 'asia-east2'])
+  })
+
+  it('accepts the catalog dialled on a director alias: its probe origins are under the alias', async () => {
+    const d = director({ DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST })
+    const catalog = await fetchRelayRegionCatalog(`https://${ALIAS_HOST}`, d.fetch, 1_000)
+    expect(catalog.regions.flatMap((r) => r.probeOrigins)).toEqual([`https://us.probe.${ALIAS_HOST}`, `https://asia.probe.${ALIAS_HOST}`])
+    // The primary's catalog is unchanged, and still accepted on the primary.
+    expect((await fetchRelayRegionCatalog(DIRECTOR_URL, d.fetch, 1_000)).regions.flatMap((r) => r.probeOrigins)).toEqual([`https://us.probe.${new URL(DIRECTOR_URL).hostname}`, `https://asia.probe.${new URL(DIRECTOR_URL).hostname}`])
+  })
+
+  it('assigns through a director alias with the same answer the primary gives', async () => {
+    const d = director({ DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST })
+    expect(await assign(d, { directorUrl: `https://${ALIAS_HOST}` })).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
+    expect(await assign(d)).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
   })
 })
 

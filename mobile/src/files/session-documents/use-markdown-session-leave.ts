@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react'
 import { Keyboard } from 'react-native'
 import type { HostStackHostRoute } from '../../navigation/host-stack-navigation'
 import { returnToHostSessionList } from '../../navigation/session-list-back'
-import { dropDocumentEditDraft, markdownTabDraftKey } from '../../drafts/document-edit-draft-rows'
+import { dropMarkdownTabDraft } from '../../drafts/document-edit-draft-rows'
 import type { WorkspaceDraftScope } from '../../drafts/durable-draft-rows'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 import type { DirtyMarkdownDraft } from './session-document-state'
@@ -23,6 +23,7 @@ export function useMarkdownSessionLeave(args: {
   holdLeaveForDictation: () => boolean
   getDirtyMarkdownDrafts: () => DirtyMarkdownDraft[]
   setLeaveDrafts: (drafts: DirtyMarkdownDraft[]) => void
+  forgetIndexedMarkdownDraft: (tabId: string) => void
 }): {
   leaveSession: () => void
   leaveSessionDroppingDrafts: (drafts: readonly DirtyMarkdownDraft[]) => void
@@ -36,7 +37,8 @@ export function useMarkdownSessionLeave(args: {
     draftScope,
     holdLeaveForDictation,
     getDirtyMarkdownDrafts,
-    setLeaveDrafts
+    setLeaveDrafts,
+    forgetIndexedMarkdownDraft
   } = args
   const leaveDestination = useRef<'step' | 'list'>('step')
   const leaveSession = useCallback(() => {
@@ -58,11 +60,12 @@ export function useMarkdownSessionLeave(args: {
   const leaveSessionDroppingDrafts = useCallback(
     (drafts: readonly DirtyMarkdownDraft[]) => {
       for (const draft of drafts) {
-        dropDocumentEditDraft(markdownTabDraftKey(draftScope, draft.tabId))
+        dropMarkdownTabDraft(draftScope, draft.tabId)
+        forgetIndexedMarkdownDraft(draft.tabId)
       }
       leaveSession()
     },
-    [draftScope, leaveSession]
+    [draftScope, forgetIndexedMarkdownDraft, leaveSession]
   )
 
   const requestLeave = useCallback(

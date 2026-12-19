@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { Keyboard, Platform } from 'react-native'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { translate } from '../../i18n/mobile-i18n'
@@ -7,7 +7,7 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { useSessionLeaveGuard } from '../../session/session-leave-guard'
 import { markdownTabSave } from './mobile-markdown-tab-operations'
-import { dropDocumentEditDraft, markdownTabDraftKey } from '../../drafts/document-edit-draft-rows'
+import { dropMarkdownTabDraft } from '../../drafts/document-edit-draft-rows'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMarkdownSessionLeave } from './use-markdown-session-leave'
 import type { DirtyMarkdownDraft } from './session-document-state'
@@ -33,7 +33,13 @@ export type MobileSessionMarkdownActionsScope = Pick<
   | 'showToast'
   | 'readMarkdownTab'
   | 'dictationLeaveHold'
->
+> &
+  Partial<
+    Pick<
+      MobileSessionDiffCommentsModel,
+      'orphanedMarkdownTabIdsRef' | 'discardOrphanedMarkdownDraft' | 'forgetIndexedMarkdownDraft'
+    >
+  >
 
 function markdownSaveErrorMessage(error: unknown): string {
   if (!(error instanceof Error)) {
@@ -49,30 +55,18 @@ function markdownSaveErrorMessage(error: unknown): string {
 
 export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActionsScope) {
   const t = useMobileTranslation()
-  const {
-    hostId,
-    worktreeId,
-    router,
-    standalone,
-    client,
-    sessionTabs,
-    setMarkdownDocs,
-    markdownDocs,
-    setDiscardMarkdownTarget,
-    discardMarkdownTarget,
-    setLeaveDrafts,
-    markdownSaveSeqRef,
-    markdownSaveInFlightRef,
-    showToast,
-    readMarkdownTab,
-    dictationLeaveHold: { hold: holdLeaveForDictation, holdsLeave: dictationHoldsLeave }
-  } = scope
+  const { client, sessionTabs, setMarkdownDocs, markdownDocs, markdownSaveInFlightRef } = scope
+  const { hold: holdLeaveForDictation, holdsLeave: dictationHoldsLeave } = scope.dictationLeaveHold
   const clipboard = useClipboardWriter()
   const executionHost = useWorkspaceExecutionHost()
   const draftScope = useMemo(
-    () => ({ hostId, executionHost, worktreeId }),
-    [executionHost, hostId, worktreeId]
+    () => ({ hostId: scope.hostId, executionHost, worktreeId: scope.worktreeId }),
+    [executionHost, scope.hostId, scope.worktreeId]
   )
+  const scopeRef = useRef(scope)
+  useLayoutEffect(() => {
+    scopeRef.current = scope
+  })
   // Tabs typed in while their save was on the wire: that save must not claim the newer text.
   const editedDuringSaveRef = useRef(new Set<string>())
   const updateMarkdownLocalContent = useCallback(
@@ -106,12 +100,15 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
         await clipboard.writeText(text)
       } catch {
         triggerError()
-        showToast(translate('session.useMarkdownActions.copyFailed', "Couldn't copy"), 1500)
+        scopeRef.current.showToast(
+          translate('session.useMarkdownActions.copyFailed', "Couldn't copy"),
+          1500
+        )
         return
       }
-      showToast(copied)
+      scopeRef.current.showToast(copied)
     },
-    [clipboard, showToast]
+    [clipboard]
   )
 
   const getDirtyMarkdownDrafts = useCallback(() => {
@@ -135,13 +132,16 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
     requestLeaveSession,
     requestLeaveToSessionList
   } = useMarkdownSessionLeave({
-    hostId,
-    router,
-    standalone,
+    hostId: scope.hostId,
+    router: scope.router,
+    standalone: scope.standalone,
     draftScope,
     holdLeaveForDictation,
     getDirtyMarkdownDrafts,
-    setLeaveDrafts
+    setLeaveDrafts: scope.setLeaveDrafts,
+    forgetIndexedMarkdownDraft: useCallback((tabId: string) => {
+      scopeRef.current.forgetIndexedMarkdownDraft?.(tabId)
+    }, [])
   })
 
   // Native always claims Back to avoid root exit; the web shell already pops, so only dirty drafts and dictation need a claim.
@@ -163,23 +163,32 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
         return
       }
       if (!current.isDirty) {
-        void readMarkdownTab(tab)
+        if (!scopeRef.current.orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
+          void scopeRef.current.readMarkdownTab(tab)
+        }
         return
       }
       Keyboard.dismiss()
-      setDiscardMarkdownTarget(tab)
+      scopeRef.current.setDiscardMarkdownTarget(tab)
     },
-    [markdownDocs, readMarkdownTab]
+    [markdownDocs]
   )
 
   const confirmDiscardMarkdown = useCallback(() => {
-    const target = discardMarkdownTarget
-    setDiscardMarkdownTarget(null)
-    if (target) {
-      dropDocumentEditDraft(markdownTabDraftKey(draftScope, target.id))
-      void readMarkdownTab(target)
+    const s = scopeRef.current
+    const target = s.discardMarkdownTarget
+    s.setDiscardMarkdownTarget(null)
+    if (!target) {
+      return
     }
-  }, [discardMarkdownTarget, draftScope, readMarkdownTab])
+    if (s.orphanedMarkdownTabIdsRef?.current.has(target.id) && s.discardOrphanedMarkdownDraft) {
+      void s.discardOrphanedMarkdownDraft(target.id).then((ok) => ok || triggerError())
+      return
+    }
+    dropMarkdownTabDraft(draftScope, target.id)
+    s.forgetIndexedMarkdownDraft?.(target.id)
+    void s.readMarkdownTab(target)
+  }, [draftScope])
 
   // Resolves true only when this save landed and nothing newer replaced it, so Leave can trust it.
   const saveMarkdownTab = useCallback(
@@ -196,8 +205,8 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
       }
       markdownSaveInFlightRef.current.add(tab.id)
       editedDuringSaveRef.current.delete(tab.id)
-      const saveSeq = (markdownSaveSeqRef.current.get(tab.id) ?? 0) + 1
-      markdownSaveSeqRef.current.set(tab.id, saveSeq)
+      const saveSeq = (scopeRef.current.markdownSaveSeqRef.current.get(tab.id) ?? 0) + 1
+      scopeRef.current.markdownSaveSeqRef.current.set(tab.id, saveSeq)
       setMarkdownDocs((prev) => {
         const existing = prev.get(tab.id)
         if (existing?.status !== 'ready') {
@@ -213,13 +222,13 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
       triggerSelection()
       try {
         const response = await markdownTabSave.request(client, {
-          worktree: `id:${worktreeId}`,
+          worktree: `id:${scopeRef.current.worktreeId}`,
           tabId: tab.id,
           baseVersion: current.baseVersion,
           content: current.localContent
         })
         const result = markdownTabSave.interpret(response)
-        if (markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
+        if (scopeRef.current.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
           return false
         }
         const editedSince = editedDuringSaveRef.current.has(tab.id)
@@ -240,18 +249,19 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
             editable: true
           })
         })
-        markdownSaveSeqRef.current.delete(tab.id)
+        scopeRef.current.markdownSaveSeqRef.current.delete(tab.id)
         if (editedSince) {
           return false
         }
         // The reader may be gone by now (another tab is showing), so the saved edits leave the store here.
-        dropDocumentEditDraft(markdownTabDraftKey(draftScope, tab.id))
-        showToast(translate('session.useMarkdownActions.saved', 'Saved'))
+        dropMarkdownTabDraft(draftScope, tab.id)
+        scopeRef.current.forgetIndexedMarkdownDraft?.(tab.id)
+        scopeRef.current.showToast(translate('session.useMarkdownActions.saved', 'Saved'))
         return true
       } catch (error) {
         triggerError()
         const message = markdownSaveErrorMessage(error)
-        if (markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
+        if (scopeRef.current.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
           return false
         }
         setMarkdownDocs((prev) => {
@@ -271,7 +281,7 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
         markdownSaveInFlightRef.current.delete(tab.id)
       }
     },
-    [client, draftScope, markdownDocs, showToast, worktreeId]
+    [client, draftScope, markdownDocs, markdownSaveInFlightRef, setMarkdownDocs]
   )
 
   return {
