@@ -607,7 +607,10 @@
       "codexModelRerouted": "Codex hat das Modell gewechselt: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google-Konto bestätigen",
       "googleVerificationHelp": "Hilfe zur Google-Bestätigung",
-      "harnessSwitched": "Von {{from}} zu {{to}} gewechselt"
+      "harnessSwitched": "Von {{from}} zu {{to}} gewechselt",
+      "changedFromCli": "Über die Befehlszeile geändert · {{when}}",
+      "changedInChat": "In diesem Chat geändert · {{when}}",
+      "changedAt": "Geändert · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI fehlgeschlagen bei",
@@ -1635,6 +1638,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Wechselt für deine nächste Nachricht zu {{agent}}",
+      "viaCli": "über CLI",
       "queuedMessageSwitchesTo": "Die Nachricht in der Warteschlange wechselt zu {{agent}}",
       "currentAgent": "Aktuell",
       "pillLabelWithModel": "Wechselt bei der nächsten Nachricht zu {{agent}}, {{model}}",
@@ -10312,5 +10316,17 @@
     "clearFilters": "Filter zurücksetzen",
     "emptyBody": "Erstellen Sie einen Arbeitsbereich, dann erscheint er hier.",
     "search": "Arbeitsbereiche suchen"
+  },
+  "crashReport": {
+    "sent": "Absturzbericht gesendet.",
+    "uiErrorTitle": "In Orca ist ein behebbarer Fehler der Benutzeroberfläche aufgetreten",
+    "closedTitle": "Orca wurde unerwartet geschlossen",
+    "uiErrorDescription": "Datenschutzfreundlichen Diagnosebericht senden, um den Fehler im betroffenen Bereich der Benutzeroberfläche besser zu verstehen.",
+    "closedSummary": "Sende einen datenschutzfreundlichen Bericht, damit wir das beheben können.",
+    "uiErrorNotesPlaceholder": "Optional: Welche Aktionen wurden vor diesem Fehler in der Benutzeroberfläche ausgeführt?",
+    "closedNotesQuestion": "Was hast du gerade gemacht? (optional)",
+    "notSent": "Absturzbericht nicht gesendet. Prüfe deine Verbindung und versuche es erneut.",
+    "sendReport": "Bericht senden",
+    "dontSend": "Nicht senden"
   }
 }

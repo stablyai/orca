@@ -1,4 +1,4 @@
-import { highestUsageKey } from '../../rollups/highest-usage-key'
+import { highestUsageKey, highestUsageProjectLabel } from '../../rollups/highest-usage-key'
 import type {
   TokenUsageBreakdownKind,
   TokenUsageBreakdownRow,
@@ -47,7 +47,7 @@ export function buildTokenUsageSummary(
     events += row.eventCount
     const model = row.model ?? 'Unknown model'
     byModel.set(model, (byModel.get(model) ?? 0) + row.totalTokens)
-    byProject.set(row.projectLabel, (byProject.get(row.projectLabel) ?? 0) + row.totalTokens)
+    byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + row.totalTokens)
   }
   return {
     scope,
@@ -56,7 +56,7 @@ export function buildTokenUsageSummary(
     events,
     ...totals,
     topModel: highestUsageKey(byModel),
-    topProject: highestUsageKey(byProject)
+    topProject: highestUsageProjectLabel(byProject, filteredDaily)
   }
 }
 

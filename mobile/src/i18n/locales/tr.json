@@ -607,7 +607,10 @@
       "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google hesabını doğrula",
       "googleVerificationHelp": "Google doğrulama yardımı",
-      "harnessSwitched": "{{from}} ajanından {{to}} ajanına geçildi"
+      "harnessSwitched": "{{from}} → {{to}} geçildi",
+      "changedFromCli": "Komut satırından değiştirildi · {{when}}",
+      "changedInChat": "Bu sohbette değiştirildi · {{when}}",
+      "changedAt": "Değiştirildi · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI başarısız:",
@@ -1634,7 +1637,8 @@
       "allowToolCallTitle": "Bu araç çağrısına izin verilsin mi?"
     },
     "harnessSwitch": {
-      "pendingNextTurn": "Sonraki mesajınızda {{agent}} ajanına geçilecek",
+      "pendingNextTurn": "Sonraki mesajınızda {{agent}} kullanılacak",
+      "viaCli": "CLI ile",
       "queuedMessageSwitchesTo": "Sıradaki mesajla {{agent}} ajanına geçilir",
       "currentAgent": "Mevcut",
       "pillLabelWithModel": "Bir sonraki mesajınızda {{agent}} ajanına geçilir, {{model}}",
@@ -10312,5 +10316,18 @@
     "expired": "Bağlantının süresi doldu",
     "offline": "Bilgisayar bağlantısı kesildi",
     "reconnect": "Bilgisayarınızdaki artifact'leri görmek için yeniden bağlanın."
+  },
+  "crashReport": {
+    "sent": "Çökme raporu gönderildi.",
+    "uiErrorTitle": "Orca'da kurtarılabilir bir arayüz hatası oluştu",
+    "closedTitle": "Orca beklenmedik şekilde kapandı",
+    "uiErrorDescription": "Hata veren arayüz bölümünü anlamamıza yardımcı olmak için gizliliğinizi koruyan bir tanılama raporu gönderin.",
+    "closedSummary": "Bunu düzeltebilmemiz için gizliliği koruyan bir rapor gönderin.",
+    "uiErrorNotesPlaceholder": "İsteğe bağlı: bu arayüz hatasından önce ne yapıyordunuz?",
+    "closedNotesQuestion": "Ne yapıyordunuz? (isteğe bağlı)",
+    "notSent": "Çökme raporu gönderilemedi. Bağlantınızı kontrol edip yeniden deneyin.",
+    "details": "Ayrıntılar",
+    "sendReport": "Raporu gönder",
+    "dontSend": "Gönderme"
   }
 }
