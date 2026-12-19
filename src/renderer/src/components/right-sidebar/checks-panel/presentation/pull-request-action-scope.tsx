@@ -39,7 +39,9 @@ export function PullRequestHeaderWithActions({
   access,
   author,
   authorAvatarUrl,
-  createdAt
+  createdAt,
+  detailsLoading,
+  coldComments
 }: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   actions: HostedReviewActionModel
@@ -53,6 +55,8 @@ export function PullRequestHeaderWithActions({
   author?: string | null
   authorAvatarUrl?: string | null
   createdAt?: string | null
+  detailsLoading?: boolean
+  coldComments?: boolean
 }) {
   const review = model.activeReview!
   const worktree = model.activeWorktree!
@@ -63,7 +67,8 @@ export function PullRequestHeaderWithActions({
     aiBlocker,
     hasPendingChecks,
     hideDeleteWorkspace,
-    access
+    access,
+    commentsPending: model.sourceControlAiActionsVisible && coldComments
   })
   return (
     <PullRequestSidebarHeader
@@ -78,7 +83,8 @@ export function PullRequestHeaderWithActions({
         actionError,
         author,
         authorAvatarUrl,
-        createdAt
+        createdAt,
+        detailsLoading
       }}
     />
   )

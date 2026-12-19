@@ -17,6 +17,7 @@ import {
 
 const sidebarFields = (withWorkflowRun: boolean): string => `{
       number title state url createdAt updatedAt isDraft mergeable reviewDecision mergeStateStatus
+      author { login avatarUrl }
       autoMergeRequest { enabledAt }
       baseRefName headRefName baseRefOid headRefOid isCrossRepository
       headRepositoryOwner { login }
@@ -52,6 +53,7 @@ const pullRequestSchema = lazyZodSchema(() =>
     state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
     url: z.string(),
     createdAt: z.string().optional(),
+    author: z.object({ login: z.string(), avatarUrl: z.string() }).nullable().optional(),
     updatedAt: z.string(),
     isDraft: z.boolean(),
     mergeable: z.enum(['UNKNOWN', 'MERGEABLE', 'CONFLICTING']),

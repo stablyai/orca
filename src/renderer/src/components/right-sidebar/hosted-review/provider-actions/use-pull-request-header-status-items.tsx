@@ -24,6 +24,7 @@ import {
 export type PullRequestHeaderAccess = {
   access: HostedReviewAccess | null
   error: boolean
+  loading?: boolean
   reload: () => void
 }
 
