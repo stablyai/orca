@@ -12,6 +12,9 @@ export function ignoresRemoteSelection(
     commandPath.join(' ') === 'host list' ||
     // Removes ids that `host list` printed from this runtime; an ambient selection must not retarget it.
     commandPath.join(' ') === 'host rm' ||
+    // `host add --host` is an ssh destination, not a selector; both act on this runtime's targets.
+    commandPath.join(' ') === 'host add' ||
+    commandPath.join(' ') === 'host connect' ||
     commandPath[0] === 'serve' ||
     // Only `--new-window` acts on the local desktop window manager; plain `orca open --environment` reports remote status.
     (commandPath[0] === 'open' && flags?.get('new-window') === true) ||
