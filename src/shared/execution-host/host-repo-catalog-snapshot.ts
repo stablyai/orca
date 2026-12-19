@@ -7,9 +7,14 @@ export type HostRepoCatalogSnapshotRepo = Pick<
   'id' | 'path' | 'displayName' | 'badgeColor' | 'addedAt' | 'kind' | 'connectionId'
 >
 
+/** A folder workspace the host listed, by its id and its folder on the host. */
+export type HostFolderWorkspaceCatalogSnapshotEntry = { id: string; folderPath: string }
+
 /** A WSL host's last answered `repo.list`, kept on the desktop so a stopped distro still lists its projects. */
 export type HostRepoCatalogSnapshot = {
   repos: HostRepoCatalogSnapshotRepo[]
+  /** Its last answered `folderWorkspace.list`, once it has answered `repo.list` too. */
+  folderWorkspaces?: HostFolderWorkspaceCatalogSnapshotEntry[]
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -53,4 +58,28 @@ export function hostRepoCatalogSnapshotFromRepoList(
     }
   }
   return { repos }
+}
+
+/** Null when the payload is not a whole `folderWorkspace.list` answer. */
+export function hostFolderWorkspacesFromList(
+  result: unknown
+): HostFolderWorkspaceCatalogSnapshotEntry[] | null {
+  if (!isRecord(result) || !Array.isArray(result.folderWorkspaces)) {
+    return null
+  }
+  return result.folderWorkspaces.flatMap((entry) =>
+    isRecord(entry) &&
+    typeof entry.id === 'string' &&
+    entry.id &&
+    typeof entry.folderPath === 'string'
+      ? [{ id: entry.id, folderPath: entry.folderPath }]
+      : []
+  )
+}
+
+/** A saved snapshot re-validated, its folder workspaces included. */
+export function savedHostRepoCatalogSnapshot(value: unknown): HostRepoCatalogSnapshot | null {
+  const snapshot = hostRepoCatalogSnapshotFromRepoList(value)
+  const folderWorkspaces = hostFolderWorkspacesFromList(value)
+  return snapshot && folderWorkspaces ? { ...snapshot, folderWorkspaces } : snapshot
 }

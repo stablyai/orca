@@ -19,6 +19,13 @@ export const WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT = 50
  */
 export const WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT = 0
 
+/**
+ * Slice 9e: a finished move's retained local rows leave once their host holds the project and the
+ * grace has passed. Staged by the same bucket; dormant at 0 until a release raises it. Its kill
+ * switch is a patch release setting 0: rows already purged stay purged, and nothing else changes.
+ */
+export const WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT = 0
+
 /** Buckets run 0–99; an install without one is only in a rollout that reaches everyone. */
 export function wslMoveAutoMovesBridgeProjects(
   rollout: WslHostsAutoMove,

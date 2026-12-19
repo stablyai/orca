@@ -1,7 +1,9 @@
 // Keep a WSL host's project list from the catalog answers the window already asks for; never ask the host itself.
 
 import {
+  hostFolderWorkspacesFromList,
   hostRepoCatalogSnapshotFromRepoList,
+  savedHostRepoCatalogSnapshot,
   type HostRepoCatalogSnapshot
 } from '../../shared/execution-host/host-repo-catalog-snapshot'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -19,17 +21,31 @@ type SavedEnvironment = { id: string; orcadDeployment?: OrcadDeploymentLink | nu
 
 /** Paired servers and recipe VMs are out of scope: only a WSL host is routinely stopped while saved. */
 export function recordHostRepoCatalogAnswer(
-  store: Pick<HostRepoCatalogSnapshotStore, 'setHostRepoCatalogSnapshot'>,
+  store: HostRepoCatalogSnapshotStore,
   environment: SavedEnvironment,
   method: string,
   response: RuntimeRpcResponse<unknown>
 ): void {
-  if (method !== 'repo.list' || !response.ok || !isWslHostRuntimeEnvironment(environment)) {
+  if (!response.ok || !isWslHostRuntimeEnvironment(environment)) {
     return
   }
-  const snapshot = hostRepoCatalogSnapshotFromRepoList(response.result)
-  if (snapshot) {
-    store.setHostRepoCatalogSnapshot(environment.id, snapshot)
+  const saved = savedHostRepoCatalogSnapshot(store.getHostRepoCatalogSnapshots()[environment.id])
+  if (method === 'repo.list') {
+    const snapshot = hostRepoCatalogSnapshotFromRepoList(response.result)
+    if (snapshot) {
+      const { folderWorkspaces } = saved ?? {}
+      store.setHostRepoCatalogSnapshot(
+        environment.id,
+        folderWorkspaces ? { ...snapshot, folderWorkspaces } : snapshot
+      )
+    }
+    return
+  }
+  // Kept beside the projects only: a folder answer alone must not seed an empty project list.
+  const folderWorkspaces =
+    method === 'folderWorkspace.list' ? hostFolderWorkspacesFromList(response.result) : null
+  if (saved && folderWorkspaces) {
+    store.setHostRepoCatalogSnapshot(environment.id, { ...saved, folderWorkspaces })
   }
 }
 
@@ -43,7 +59,7 @@ export function listHostRepoCatalogSnapshots(
   for (const environment of savedEnvironments) {
     const snapshot = isWslHostRuntimeEnvironment(environment)
       ? // Re-validated: the saved shape is the answer shape, and a damaged profile must not seed bad rows.
-        hostRepoCatalogSnapshotFromRepoList(saved[environment.id])
+        savedHostRepoCatalogSnapshot(saved[environment.id])
       : null
     if (snapshot) {
       result[environment.id] = snapshot
@@ -58,11 +74,10 @@ export function forgetHostRepoCatalogRepo(
   environmentId: string,
   repoId: string
 ): void {
-  const snapshot = hostRepoCatalogSnapshotFromRepoList(
-    store.getHostRepoCatalogSnapshots()[environmentId]
-  )
+  const snapshot = savedHostRepoCatalogSnapshot(store.getHostRepoCatalogSnapshots()[environmentId])
   if (snapshot) {
     store.setHostRepoCatalogSnapshot(environmentId, {
+      ...snapshot,
       repos: snapshot.repos.filter((repo) => repo.id !== repoId)
     })
   }
