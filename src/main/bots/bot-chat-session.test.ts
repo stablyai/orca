@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { makeTestBot } from './bot.test-fixture'
+import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
 import {
   botHome,
   botHomeOfSession,
@@ -112,7 +113,11 @@ describe('a Home Chat for each person', () => {
         }
       })
     }
-    const attach = async (sessionId: string, provider: Bot['agent'] = 'codex') => {
+    const attach = async (
+      sessionId: string,
+      provider: Bot['agent'] = 'codex',
+      options?: Record<string, string>
+    ) => {
       const attached = await current.host.attach(
         QUEUED_RIG_CALLER,
         hostTestAttachParams(null, {
@@ -123,6 +128,7 @@ describe('a Home Chat for each person', () => {
             payloadFingerprint: ''
           },
           providerHandle: { kind: 'codex', threadId: `thread-${sessionId}` },
+          ...(options ? { options } : {}),
           // In the agent's home, as its chats are.
           location: { ...HOST_TEST_LOCATION, workspaceId: 'folder:home', workspaceKind: 'folder' }
         })
@@ -193,12 +199,12 @@ describe('a Home Chat for each person', () => {
         }
       },
       host: async () => host,
-      createChat: async (_bot, sessionId, of) => {
+      createChat: async (selected, sessionId, of) => {
         if (createFails) {
           throw new Error('agent_unavailable')
         }
         created.push({ sessionId, of })
-        await attach(sessionId)
+        await attach(sessionId, 'codex', botLaunchSeedOptions(selected.launch))
       },
       showTab,
       isTabActive: (_bot, sessionId) => activeTab === sessionId,
@@ -549,6 +555,30 @@ describe('a Home Chat for each person', () => {
     }
     isTheirHomeTab(await chats.withChat('bot-1', ALICE, (sessionId) => sessionId))
     isTheirHomeTab(await chats.reset('bot-1', ALICE))
+  })
+
+  it('keeps a pinned model when the retiring Home only saved model options', async () => {
+    const { chats, host, patchLegacyBot } = await setup()
+    const store = host.deps.store
+    patchLegacyBot({ launch: { model: 'gpt-5.4', options: { effort: 'low' } } })
+    await store.replaceSessionOptions({
+      sessionId: HOST_TEST_SESSION,
+      fence: store.getConversation(HOST_TEST_SESSION)!.currentFence,
+      options: { effort: 'high' },
+      now: 1
+    })
+
+    const replacement = await chats.reset('bot-1', 'owner', undefined, async () => true)
+    expect(store.getRecord(replacement)?.options).toEqual({ model: 'gpt-5.4', effort: 'low' })
+
+    await store.replaceSessionOptions({
+      sessionId: replacement,
+      fence: store.getConversation(replacement)!.currentFence,
+      options: { model: 'gpt-5.6', effort: 'high' },
+      now: 2
+    })
+    const next = await chats.reset('bot-1', 'owner', undefined, async () => true)
+    expect(store.getRecord(next)?.options).toEqual({ model: 'gpt-5.6', effort: 'high' })
   })
 
   it('makes the new Home active only where the old Home was the active tab', async () => {

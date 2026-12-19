@@ -6,6 +6,7 @@ import type { AgentJournalMessageItem } from '../../shared/agent-session/journal
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { ProviderSwitchSource } from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
 import { linkBotOwnSkills } from './bot-own-skills'
@@ -77,6 +78,27 @@ export function createBotProviderSwitchSync(
       console.warn("[bots] the bot's own skills could not be linked", updated.id, error)
     })
   }
+}
+
+/** Before a reset installs the new Home pointer, protect its explicitly inherited provider from
+ * the default-follow resolver. Later settings changes clear the same dismissal as usual. */
+export async function dismissResetHomeDefaultSwitch(
+  host: Pick<StructuredAgentSessionHost, 'deps' | 'serialize'>,
+  sessionId: string,
+  seededAgent: AgentSessionRecord['provider']
+): Promise<void> {
+  await host.serialize(sessionId, async () => {
+    const record = host.deps.store.getRecord(sessionId)
+    if (record?.provider === seededAgent) {
+      const now = Date.now()
+      await host.deps.store.updateRecord(sessionId, {
+        kind: 'staged-target-selection',
+        targetSelection: record.stagedTargetSelection ?? null,
+        dismissedAt: now,
+        now
+      })
+    }
+  })
 }
 
 export function botDefaultTarget(
