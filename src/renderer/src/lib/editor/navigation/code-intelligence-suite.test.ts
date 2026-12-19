@@ -510,6 +510,32 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       'f:property'
     ])
   })
+
+  it('lists TypeScript and JavaScript private class members in the document outline', async () => {
+    const ts = [
+      'class Store {',
+      '  #count = 0',
+      '  static #cache = new Map()',
+      '  #reset() {}',
+      '  get #size() { return this.#count }',
+      '}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('typescript', ts)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual([
+      'Store:class',
+      '#count:property',
+      '#cache:property',
+      '#reset:method',
+      '#size:method'
+    ])
+
+    const js = 'class Queue {\n  #items = []\n  #drain() {}\n}\n'
+    expect(
+      (await findAllDefinitionsInText('javascript', js)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Queue:class', '#items:property', '#drain:method'])
+  })
 })
 
 describe('Honest Definition-Signature Hover & Markdown injection safety', () => {
