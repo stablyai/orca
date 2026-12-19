@@ -33,6 +33,7 @@ import {
 } from './structured-session-restore'
 import { pairedBotThreadRecovery, revealedChat } from './paired-bot-thread-recovery'
 import { nextReceivedSessionTabsFrame } from '@/runtime/web-session-tabs-sync/state'
+import { clearStructuredSessionCloseIntents } from '@/runtime/web-session-tabs-sync/closing/web-session-close-intent'
 import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
 import { withChatOpenPickFence } from './chat-open-still-wanted'
@@ -191,10 +192,7 @@ export async function openDesktopStructuredSessionInteraction(
     }
     return initialized
       ? executeDesktopStructuredSession(source, owner, { ...deps, current }, options)
-      : {
-          kind: 'failed' as const,
-          failure: { reason: 'unreachable' as const, beforeEffects: true }
-        }
+      : { kind: 'failed', failure: { reason: 'unreachable' as const, beforeEffects: true } }
   }
   const activation = (key === undefined ? execute() : Promise.resolve().then(execute))
     .then(
@@ -295,8 +293,11 @@ async function executeDesktopStructuredSession(
       if (captureBotGroupMemberTarget(target, owner, onGroupMember)) {
         return { reason: 'unknown', beforeEffects: true }
       }
+      const revealStartedAt = Date.now()
       const outcome = await deps.reveal({ ...target, target: owner })
-      if (owner.kind === 'environment' && revealedChat(outcome)) {
+      const revealed = revealedChat(outcome)
+      if (owner.kind === 'environment' && revealed) {
+        clearStructuredSessionCloseIntents(owner.environmentId, revealed, revealStartedAt)
         // A list already in flight before the reveal may predate the new tab.
         minimumReceivedFrame = nextReceivedSessionTabsFrame()
       }

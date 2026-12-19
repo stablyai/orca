@@ -5,6 +5,9 @@ import {
   type WebSessionIntentOwner
 } from '../identity/web-session-intent-owner'
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from '../actions/web-session-tab-rpc-timeout'
+import { captureWebSessionIntentOwner } from '../identity/web-runtime-session-environment'
+import { structuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/chat-pane-address'
 
 // Outlast close RPC timeout so snapshot queries cannot evict intent before tab_not_found makes it durable (#9194).
 const CLOSE_INTENT_ANSWER_GRACE_MS = 5_000
@@ -133,4 +136,37 @@ export function clearWebSessionCloseIntentsForOwner(owner: WebSessionIntentOwner
 
 export function resetWebSessionCloseIntentForTests(): void {
   pendingCloseByOwnerAndWorktree.clear()
+}
+
+function clearWebSessionCloseIntentRecordedNoLaterThan(
+  owner: WebSessionIntentOwner,
+  worktreeId: string,
+  hostTabId: string,
+  cutoff: number
+): void {
+  const partitionKey = closeIntentPartitionKey(owner, worktreeId)
+  const byTab = pendingCloseByOwnerAndWorktree.get(partitionKey)
+  const intent = byTab?.get(hostTabId)
+  if (!byTab || !intent || intent.recordedAt > cutoff) {
+    return
+  }
+  byTab.delete(hostTabId)
+  if (byTab.size === 0) {
+    pendingCloseByOwnerAndWorktree.delete(partitionKey)
+  }
+}
+
+/** A successful reveal supersedes only close intents recorded before it began. */
+export function clearStructuredSessionCloseIntents(
+  environmentId: string,
+  revealed: { worktreeId: string; sessionId: string },
+  cutoff: number
+): void {
+  const owner = captureWebSessionIntentOwner(environmentId)
+  for (const hostTabId of [
+    structuredAgentSessionHostTabId(revealed.sessionId),
+    structuredAgentSessionTabId(revealed.sessionId)
+  ]) {
+    clearWebSessionCloseIntentRecordedNoLaterThan(owner, revealed.worktreeId, hostTabId, cutoff)
+  }
 }
