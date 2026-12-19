@@ -10,7 +10,7 @@ type BranchHeadOwnershipArgs = ReviewPushRepoArgs & {
   linkedPRNumber?: number | null
 }
 
-function isOpenOrDraft(raw: RawGiteaPullRequest): boolean {
+export function isOpenOrDraft(raw: RawGiteaPullRequest): boolean {
   return ['open', 'draft'].includes(mapGiteaPullRequestState(raw))
 }
 
@@ -31,13 +31,13 @@ export function matchesBranch(raw: RawGiteaPullRequest, branchName: string): boo
 }
 
 /** Gitea names a fork's head without its owner, so a branch name alone can match a stranger's PR. */
-export async function findOwnedBranchPullRequest(
+export async function ownedBranchPullRequests(
   pulls: readonly RawGiteaPullRequest[],
   args: BranchHeadOwnershipArgs
-): Promise<RawGiteaPullRequest | undefined> {
+): Promise<RawGiteaPullRequest[]> {
   const matching = pulls.filter((raw) => matchesBranch(raw, args.branchName))
   if (matching.length === 0) {
-    return undefined
+    return []
   }
   // The linked PR wins, as on GitHub and Bitbucket.
   const linked =
@@ -45,24 +45,23 @@ export async function findOwnedBranchPullRequest(
       ? matching.find((raw) => raw.number === args.linkedPRNumber)
       : undefined
   if (linked) {
-    return linked
+    return [linked]
   }
   if (matching.every((raw) => !isFromFork(raw))) {
-    return matching.find(isOpenOrDraft) ?? matching[0]
+    return matching
   }
   const pushesTo = await readReviewPushRepoNames(args, giteaFullName)
   if (pushesTo !== null) {
-    const owned = matching.filter((raw) => {
+    return matching.filter((raw) => {
       if (!isFromFork(raw)) {
         return true
       }
       const head = normalizedRepoFullName(raw.head?.repo)
       return head !== null && pushesTo.includes(head)
     })
-    return owned.find(isOpenOrDraft) ?? owned[0]
   }
   // An unreadable push source proves nothing; never promote an unverified fork PR over a newer one.
-  return matching.find((raw) => !isFromFork(raw) && isOpenOrDraft(raw)) ?? matching[0]
+  return [matching.find((raw) => !isFromFork(raw) && isOpenOrDraft(raw)) ?? matching[0]]
 }
 
 function giteaFullName(url: string): string | null {

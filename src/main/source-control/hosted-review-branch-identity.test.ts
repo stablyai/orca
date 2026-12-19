@@ -141,6 +141,40 @@ function forgeReview(number: number, branch: string, state = 'open') {
   }
 }
 
+it('recovers a just-merged PR against the submitted HEAD if the checkout moves', async () => {
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: repoPath, encoding: 'utf8' }).trim()
+  const submitted = git('rev-parse', 'HEAD')
+  onTestFinished(() => {
+    git('update-ref', 'HEAD', submitted)
+  })
+  let created = false
+  setMainHttpClient({
+    fetch: async (target, init) => {
+      if (init?.method === 'POST') {
+        created = true
+        git('update-ref', 'HEAD', 'HEAD^')
+        return new Response('{"number":', {
+          status: 201,
+          headers: { 'content-type': 'application/json' }
+        })
+      }
+      if (new URL(target).pathname.endsWith('/commits')) {
+        return Response.json([{ sha: submitted }])
+      }
+      return Response.json(
+        created ? [{ ...forgeReview(701, 'Feature', 'closed'), merged: true }] : []
+      )
+    },
+    proxySession: () => null
+  })
+
+  expect(await submitReview('origin/main')).toMatchObject({
+    code: 'already_exists',
+    existingReview: { number: 701 }
+  })
+})
+
 it.each([
   ['found', { ok: false, reason: 'existing_review' }],
   ['absent', { ok: true, number: 17 }],
@@ -197,6 +231,7 @@ function forgeApiNotFound(): Response {
 it.each([
   ['scan match', { ok: false, reason: 'existing_review' }],
   ['exact match', { ok: false, reason: 'existing_review' }],
+  ['stale exact match', { ok: true, number: 17 }],
   ['exact miss', { ok: true, number: 17 }],
   ['permission-masked 404', { ok: false, reason: 'review_lookup_unavailable' }],
   ['unsupported exact lookup', { ok: false, reason: 'review_lookup_unavailable' }],
@@ -205,12 +240,16 @@ it.each([
   'uses a capped scan when the server ignores head filtering (%s)',
   async (lookup, expected) => {
     let exactLookups = 0
+    const stale = { ...forgeReview(702, 'Feature', 'closed'), merged: true }
     setMainHttpClient({
       fetch: async (target: string | URL, init?: RequestInit) => {
         const url = new URL(target)
         if (init?.method === 'POST') {
           submissions.push(JSON.parse(String(init.body)))
           return Response.json(forgeReview(17, 'Feature'))
+        }
+        if (url.pathname.endsWith('/pulls/702/commits')) {
+          return Response.json([{ sha: 'a'.repeat(40) }])
         }
         if (url.pathname === '/api/v1/repos/fixture/repo/pulls') {
           if (lookup === 'permission-masked 404' && exactLookups > 0) {
@@ -220,12 +259,15 @@ it.each([
           const page = Number(url.searchParams.get('page') ?? '1')
           const limit = Number(url.searchParams.get('limit'))
           return Response.json(
-            Array.from({ length: limit }, (_, index) =>
-              forgeReview(
+            Array.from({ length: limit }, (_, index) => {
+              if (lookup === 'stale exact match' && page === 1 && index === 1) {
+                return stale
+              }
+              return forgeReview(
                 (page - 1) * 50 + index + 1,
                 lookup === 'scan match' && page === 5 ? 'Feature' : 'other'
               )
-            )
+            })
           )
         }
         if (
@@ -241,6 +283,8 @@ it.each([
         switch (lookup) {
           case 'exact match':
             return Response.json(forgeReview(700, 'Feature'))
+          case 'stale exact match':
+            return Response.json(stale)
           case 'exact miss':
           case 'permission-masked 404':
             return forgeApiNotFound()
@@ -269,7 +313,7 @@ it.each([
     expect(await submitReview('refs/heads/origin/topic')).toMatchObject(expected)
     expect(exactLookups).toBe(lookup === 'scan match' ? 0 : 1)
     expect(submissions).toEqual(
-      lookup === 'exact miss'
+      lookup === 'exact miss' || lookup === 'stale exact match'
         ? [expect.objectContaining({ base: 'origin/topic', head: 'Feature' })]
         : []
     )
