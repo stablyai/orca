@@ -1,14 +1,5 @@
 import { memo } from 'react'
-import {
-  Bell,
-  ChevronDown,
-  ChevronRight,
-  Eye,
-  EyeOff,
-  GitBranch,
-  Pin,
-  PinOff
-} from 'lucide-react-native'
+import { Bell, ChevronDown, ChevronRight, GitBranch } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import type { MobileRenderableRepoIcon } from '../../host-screen/host-screen-reply-schema'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -47,6 +38,11 @@ import { worktreeListRowStylesSheet } from './worktree-list-row-styles'
 import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
 import { WorktreeUnsavedName } from './WorktreeUnsavedName'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
+import { worktreeListRowSwipe } from './worktree-list-row-swipe'
+import {
+  useWorktreeRowSession,
+  workspaceCardActivation
+} from '../../components/worktree-session-press'
 
 type Props = {
   item: Worktree
@@ -63,8 +59,10 @@ type Props = {
   status: WorktreeStatus | null
   onPress: (item: Worktree) => void
   onAgentPress?: (item: Worktree, paneKey: string) => void
+  selectableSessions?: boolean
   statusLive?: boolean
   onLongPress?: (item: Worktree) => void
+  onSessionLongPress?: (item: Worktree, paneKey: string) => void
   onToggleLineage?: (item: WorkspaceListItem) => void
   /** A bot row's "2 new": opens the bot's new threads. */
   /** A rename the desktop hasn't taken yet; the row keeps its real name and points to this one. */
@@ -90,8 +88,10 @@ function WorktreeListRowComponent({
   status: rowStatus,
   onPress,
   onAgentPress,
+  selectableSessions = false,
   statusLive,
   onLongPress,
+  onSessionLongPress,
   onToggleLineage,
   unsavedName,
   pairedHostId = null,
@@ -155,6 +155,8 @@ function WorktreeListRowComponent({
         onLongPress(item)
       }
     : undefined
+  const sessionPress = useWorktreeRowSession(item, selectableSessions, onPress, onAgentPress)
+  const handleLongPress = sessionPress.cardLongPress(onLongPress, triggerMediumImpact)
 
   if (view.botChatLine) {
     return (
@@ -200,38 +202,7 @@ function WorktreeListRowComponent({
   return (
     <SwipeRowActions
       enabled={!isReadOnly}
-      leading={
-        onToggleRead
-          ? {
-              label: item.unread
-                ? t('agents.swipe.read', 'Read')
-                : t('agents.swipe.unread', 'Unread'),
-              accessibilityLabel: item.unread
-                ? t('hostScreen.hostScreenOverlays.markRead', 'Mark as read')
-                : t('hostScreen.hostScreenOverlays.markUnread', 'Mark as unread'),
-              icon: item.unread ? Eye : EyeOff,
-              background: colors.accentBlue,
-              foreground: colors.onAccent,
-              onPress: () => onToggleRead(item)
-            }
-          : undefined
-      }
-      trailing={
-        onTogglePin
-          ? {
-              label: pinned
-                ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
-                : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
-              accessibilityLabel: pinned
-                ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
-                : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
-              icon: pinned ? PinOff : Pin,
-              background: colors.textMuted,
-              foreground: colors.onAccent,
-              onPress: () => onTogglePin(item)
-            }
-          : undefined
-      }
+      {...worktreeListRowSwipe({ item, pinned, onToggleRead, onTogglePin, t, colors })}
     >
       {(guardPress, guardDragRelease) => (
         <Pressable
@@ -239,12 +210,16 @@ function WorktreeListRowComponent({
             styles.worktreeRow,
             indent > 0 && { paddingLeft: spacing.lg + indent },
             item.isActive && styles.worktreeRowActive,
+            // The open session keeps this accent and takes the fill; the rest of the card does not.
+            sessionPress.highlightedPane && { backgroundColor: colors.bgBase },
             view.dimmed && styles.worktreeRowDimmed,
-            pressed && (item.isActive ? styles.worktreeRowActivePressed : styles.worktreeRowPressed)
+            pressed && sessionPress.pressedStyle(item.isActive, styles)
           ]}
+          // One press target. An accessible card would hide the session rows from VoiceOver.
+          accessible={false}
           disabled={isReadOnly}
-          onPress={guardPress(() => onPress(item))}
-          onLongPress={openActions}
+          onPress={guardPress(sessionPress.press)}
+          onLongPress={handleLongPress}
           delayLongPress={400}
         >
           <View style={styles.indicatorCol}>
@@ -260,7 +235,10 @@ function WorktreeListRowComponent({
           </View>
 
           <View style={styles.worktreeMain}>
-            <View style={styles.worktreeNameRow}>
+            <View
+              style={styles.worktreeNameRow}
+              {...workspaceCardActivation(isReadOnly, sessionPress.press)}
+            >
               {showHostGlyph && (
                 <View
                   accessibilityLabel={
@@ -371,13 +349,14 @@ function WorktreeListRowComponent({
                 unvisited={item.unread}
                 statusLive={statusLive}
                 isReadOnly={isReadOnly}
-                onAgentPress={
-                  onAgentPress
-                    ? (paneKey) => guardPress(() => onAgentPress(item, paneKey))()
-                    : undefined
-                }
                 onAgentLongPress={openActions}
                 fullList={agentActivityDisplayMode === 'full'}
+                {...sessionPress.agentListProps(
+                  selectableSessions,
+                  onSessionLongPress,
+                  triggerMediumImpact,
+                  guardPress
+                )}
               />
             ) : null}
             {count > 0 && onToggleLineage ? (
@@ -387,6 +366,8 @@ function WorktreeListRowComponent({
                   pressed && styles.lineageTogglePressed
                 ]}
                 hitSlop={LINEAGE_TOGGLE_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: !view.lineageCollapsed }}
                 onPress={(event) => {
                   event.stopPropagation()
                   guardDragRelease(() => onToggleLineage({ row: item, view }))()
