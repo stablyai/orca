@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type {
   BrowserIdentityModeStatus,
   BrowserUserAgentMode
@@ -19,6 +19,14 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
   const [status, setStatus] = useState<BrowserIdentityModeStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const mountedRef = useRef(true)
+  const requestIdRef = useRef(0)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const title = t('settings.browser.userAgent.title', 'Browser identity')
   // This desktop's identity drives its local, SSH and This device pages whichever host is focused.
   const hostsPages = !isWebClientLocation()
@@ -59,11 +67,15 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
   }, [hostsPages])
 
   const setMode = (mode: BrowserUserAgentMode): void => {
+    const requestId = ++requestIdRef.current
     setSaving(true)
     setError(null)
     void window.api.browser
       .identitySet(mode)
       .then((result) => {
+        if (!mountedRef.current || requestId !== requestIdRef.current) {
+          return
+        }
         if (!result) {
           setError(t('settings.browser.userAgent.unavailable', 'Browser identity is unavailable.'))
         } else if (!result.ok) {
@@ -72,8 +84,16 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
           setStatus({ identity: result.identity })
         }
       })
-      .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
-      .finally(() => setSaving(false))
+      .catch((reason) => {
+        if (mountedRef.current && requestId === requestIdRef.current) {
+          setError(reason instanceof Error ? reason.message : String(reason))
+        }
+      })
+      .finally(() => {
+        if (mountedRef.current && requestId === requestIdRef.current) {
+          setSaving(false)
+        }
+      })
   }
 
   let control: React.JSX.Element
