@@ -54,6 +54,10 @@ The Kanban reloads every 10 seconds, and within a second when the database sends
 (the worker holds one `LISTEN` session, `src/bridge/pg-feed.ts` in `@quibo/core`). Quibo creates no
 triggers, so without a sender on the engine's side only the 10-second poll applies.
 
+The Agents panel (`src/agents-panel.tsx`, `worker/agents.mjs`) reads the selected project's agent, skill and MCP
+files (hub config key `agents` overrides the Claude Code paths) and shows them read-only, without secret values.
+It reads the folder on this computer only.
+
 **Sample data** (setting `sampleData`, or **Show sample data** on a panel that cannot load) makes Kanban, the
 ticket view and Inbox show invented rows (`src/bridge/fixtures.ts` in `@quibo/core`) without opening any database, and marks
 them as sample data. Send and reply are refused before the MCP hub is read. The Workers panel is unaffected.
