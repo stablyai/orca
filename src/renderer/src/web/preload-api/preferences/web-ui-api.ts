@@ -21,20 +21,14 @@ import {
   writeWebSecretClipboardText,
   writeWebClipboardText
 } from '../clipboard/web-clipboard-api'
-import {
-  mergeContextualTourSeenIds,
-  mergeFeatureInteractionState,
-  mergeHostWebUIState,
-  mergeOsc52ClipboardNoticePending,
-  mergeWebUIState,
-  readLocalWebUIState
-} from './web-ui-state'
+import { mergePersistedHostWebUIState, mergeWebUIState, readLocalWebUIState } from './web-ui-state'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
 import {
   acknowledgePendingShowBothQuotas,
   applyPendingShowBothQuotas,
+  getPendingShowBothQuotasWriteGeneration,
   queuePendingShowBothQuotas,
   replayPendingShowBothQuotas
 } from './web-pending-show-both-quotas'
@@ -58,14 +52,14 @@ export function createWebUiApi(): WebUiApi {
     const environmentId = requireActiveEnvironmentOrNull()?.id
     const hostUpdates = omitPairingLocalUiFields(updates)
     explorerRoots.prepare(environmentId, hostUpdates)
-    queuePendingShowBothQuotas(updates)
-    return { environmentId, hostUpdates }
+    const pendingShowBothQuotasWriteId = queuePendingShowBothQuotas(updates)
+    return { environmentId, hostUpdates, pendingShowBothQuotasWriteId }
   }
   const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
-    const { environmentId, hostUpdates } = prepareHostUpdates(updates)
+    const { environmentId, hostUpdates, pendingShowBothQuotasWriteId } = prepareHostUpdates(updates)
     await callRuntimeResult('ui.set', hostUpdates, 15_000)
     explorerRoots.acknowledge(environmentId, hostUpdates)
-    acknowledgePendingShowBothQuotas(updates)
+    acknowledgePendingShowBothQuotas(updates, pendingShowBothQuotasWriteId)
     if (
       updates.explorerDisplayRootByWorktree !== undefined &&
       hostUpdates.explorerDisplayRootByWorktree === undefined
@@ -81,19 +75,7 @@ export function createWebUiApi(): WebUiApi {
   }
   const persistHostState = (hostUI: PairedUiState) => {
     const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
-    const local = readLocalWebUIState()
-    const next = {
-      ...mergeHostWebUIState(local, incoming),
-      osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
-      featureInteractions: mergeFeatureInteractionState(
-        local.featureInteractions,
-        incoming.featureInteractions
-      ),
-      contextualToursSeenIds: mergeContextualTourSeenIds(
-        local.contextualToursSeenIds,
-        incoming.contextualToursSeenIds
-      )
-    }
+    const next = mergePersistedHostWebUIState(readLocalWebUIState(), incoming)
     applyPendingShowBothQuotas(next, incoming)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
@@ -105,6 +87,7 @@ export function createWebUiApi(): WebUiApi {
     get: async () => {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
+        const writeGeneration = getPendingShowBothQuotasWriteGeneration()
         const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
         if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
           return readLocalWebUIState()
@@ -114,6 +97,13 @@ export function createWebUiApi(): WebUiApi {
           return readLocalWebUIState()
         }
         await replayPendingShowBothQuotas(result.ui)
+        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
+          return readLocalWebUIState()
+        }
+        // Why: a toggle queued during hydration is newer than this host snapshot; local state already holds it.
+        if (writeGeneration !== getPendingShowBothQuotasWriteGeneration()) {
+          return readLocalWebUIState()
+        }
         return persistHostState(result.ui)
       } catch {
         return readLocalWebUIState()
@@ -123,11 +113,12 @@ export function createWebUiApi(): WebUiApi {
     set: async (updates) => {
       persistLocalUpdates(updates)
       // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
-      const { environmentId, hostUpdates } = prepareHostUpdates(updates)
+      const { environmentId, hostUpdates, pendingShowBothQuotasWriteId } =
+        prepareHostUpdates(updates)
       try {
         await callRuntimeResult('ui.set', hostUpdates, 15_000)
         explorerRoots.acknowledge(environmentId, hostUpdates)
-        acknowledgePendingShowBothQuotas(updates)
+        acknowledgePendingShowBothQuotas(updates, pendingShowBothQuotasWriteId)
       } catch {
         // Why: unpaired/offline web clients still need local UI persistence.
       }
