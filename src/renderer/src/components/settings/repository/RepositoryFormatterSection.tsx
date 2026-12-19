@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   DEFAULT_FORMATTER_INCLUDE,
@@ -49,6 +49,7 @@ export function RepositoryFormatterSection({
     repo.editorFormatter?.include.join('\n') ?? DEFAULT_FORMATTER_INCLUDE
   )
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const [error, setError] = useState('')
   if (source !== sourceKey) {
     setSource(sourceKey)
@@ -61,6 +62,10 @@ export function RepositoryFormatterSection({
     include !== (repo.editorFormatter?.include.join('\n') ?? DEFAULT_FORMATTER_INCLUDE)
 
   const save = async (): Promise<void> => {
+    if (savingRef.current) {
+      return
+    }
+    savingRef.current = true
     setSaving(true)
     setError('')
     try {
@@ -78,6 +83,7 @@ export function RepositoryFormatterSection({
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }
