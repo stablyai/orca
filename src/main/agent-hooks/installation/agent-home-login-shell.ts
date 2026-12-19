@@ -4,8 +4,14 @@ import { runProcess } from '@orca/process-host'
 
 const AGENT_HOME_MAX_LENGTH = 4096
 const AGENT_HOME_PROBE_TIMEOUT_MS = 8_000
+const PROBE_START = '__ORCA_AGENT_HOME_START__'
+const PROBE_END = '__ORCA_AGENT_HOME_END__'
 
 type AgentHomeEnvName = 'GROK_HOME' | 'KIRO_HOME'
+type LoginShellAgentHomeProbe =
+  | { status: 'set'; value: string }
+  | { status: 'unset' }
+  | { status: 'unknown' }
 
 function defaultAgentHome(home: string, dirName: string): string {
   return `${home.replace(/\/+$/, '') || home}/${dirName}`
@@ -32,39 +38,68 @@ function normalizeAgentHome(candidate: string): string | null {
   return candidate.replace(/\/+$/, '') || '/'
 }
 
-function resolveLoginShell(): string {
-  const candidate = process.env.SHELL || userInfo().shell || '/bin/sh'
+function resolveLoginShell(env: NodeJS.ProcessEnv = process.env): string {
+  const candidate = env.SHELL || userInfo().shell || '/bin/sh'
   if (!candidate.startsWith('/') || candidate.includes('\\') || hasControlCharacter(candidate)) {
     return '/bin/sh'
   }
   return candidate
 }
 
+async function probeLoginShellAgentHome(
+  envName: AgentHomeEnvName,
+  options?: { signal?: AbortSignal; timeoutMs?: number; shell?: string }
+): Promise<LoginShellAgentHomeProbe> {
+  const signal = options?.signal
+  const timeoutMs = options?.timeoutMs ?? AGENT_HOME_PROBE_TIMEOUT_MS
+  if (signal?.aborted || timeoutMs <= 0) {
+    return { status: 'unknown' }
+  }
+  try {
+    const shell = options?.shell ?? resolveLoginShell()
+    const shellName = basename(shell)
+    const mode = shellName === 'sh' || shellName === 'dash' ? '-c' : '-lc'
+    const command =
+      `printf '%s\\n' '${PROBE_START}'; ` +
+      `printenv ${envName} | head -c ${AGENT_HOME_MAX_LENGTH + 1}; ` +
+      `printf '\\n%s\\n' '${PROBE_END}'`
+    // Read profile overrides used by agent login-shell PTYs.
+    const result = await runProcess({
+      program: shell,
+      args: [mode, command],
+      timeoutMs,
+      maxOutputBytes: AGENT_HOME_MAX_LENGTH * 2,
+      ...(signal ? { signal } : {})
+    })
+    if (signal?.aborted || result.timedOut || result.code !== 0) {
+      return { status: 'unknown' }
+    }
+    const startToken = `${PROBE_START}\n`
+    const endToken = `\n${PROBE_END}`
+    const startIndex = result.stdout.lastIndexOf(startToken)
+    const endIndex =
+      startIndex === -1 ? -1 : result.stdout.indexOf(endToken, startIndex + startToken.length)
+    if (startIndex === -1 || endIndex === -1) {
+      return { status: 'unknown' }
+    }
+    const raw = result.stdout.slice(startIndex + startToken.length, endIndex).replace(/\r?\n$/, '')
+    if (raw.length === 0) {
+      return { status: 'unset' }
+    }
+    const normalized = normalizeAgentHome(raw)
+    return normalized ? { status: 'set', value: normalized } : { status: 'unknown' }
+  } catch {
+    return { status: 'unknown' }
+  }
+}
+
 async function readLoginShellAgentHome(
   envName: AgentHomeEnvName,
   signal?: AbortSignal
 ): Promise<string | null> {
-  try {
-    const shell = resolveLoginShell()
-    const shellName = basename(shell)
-    const mode = shellName === 'sh' || shellName === 'dash' ? '-c' : '-lc'
-    // Read profile overrides used by agent login-shell PTYs.
-    const result = await runProcess({
-      program: shell,
-      args: [mode, `printenv ${envName} | head -c ${AGENT_HOME_MAX_LENGTH + 1}`],
-      timeoutMs: AGENT_HOME_PROBE_TIMEOUT_MS,
-      maxOutputBytes: AGENT_HOME_MAX_LENGTH * 2,
-      ...(signal ? { signal } : {})
-    })
-    signal?.throwIfAborted()
-    if (result.timedOut || result.code !== 0) {
-      return null
-    }
-    return normalizeAgentHome(result.stdout.split(/\r?\n/, 1)[0] ?? '')
-  } catch {
-    signal?.throwIfAborted()
-    return null
-  }
+  const probe = await probeLoginShellAgentHome(envName, { signal })
+  signal?.throwIfAborted()
+  return probe.status === 'set' ? probe.value : null
 }
 
 export async function resolveLoginShellGrokHome(
@@ -81,22 +116,34 @@ export async function resolveLoginShellKiroHome(
   return (await readLoginShellAgentHome('KIRO_HOME', signal)) ?? defaultAgentHome(home, '.kiro')
 }
 
-/** SSH hosts may lack profile-only agent homes; adopt them before installers choose paths. */
+/**
+ * SSH hosts may lack profile-only agent homes; adopt them before installers choose paths.
+ * Returns false if any probe failed, timed out, was aborted, or returned an unusable value.
+ */
 export async function adoptLoginShellAgentHomes(
-  env: NodeJS.ProcessEnv = process.env
-): Promise<void> {
+  env: NodeJS.ProcessEnv = process.env,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
+): Promise<boolean> {
   if (process.platform === 'win32') {
-    return
+    return true
   }
+  const signal = options?.signal
+  const shell = resolveLoginShell(env)
   const names: AgentHomeEnvName[] = ['GROK_HOME', 'KIRO_HOME']
-  await Promise.all(
+  const results = await Promise.all(
     names
       .filter((name) => !env[name])
       .map(async (name) => {
-        const value = await readLoginShellAgentHome(name)
-        if (value && !env[name]) {
-          env[name] = value
+        const probe = await probeLoginShellAgentHome(name, { ...options, shell })
+        if (signal?.aborted) {
+          return false
         }
+        if (probe.status === 'set' && !env[name]) {
+          env[name] = probe.value
+          return true
+        }
+        return probe.status === 'unset' || Boolean(env[name])
       })
   )
+  return !signal?.aborted && results.every(Boolean)
 }

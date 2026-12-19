@@ -1,4 +1,4 @@
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof-pending'
+import { joinPendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import {
   claudeAccountUsagePreparation,
   claudeHostLaunchEnv,
@@ -270,7 +270,7 @@ export class ClaudeProfileRouter {
   private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
     await this.removalLock.wait(profile.accountId)?.catch(() => {})
     // Wait for both login-shell env and any new-profile check before reading hook settings.
-    await Promise.all([this.envReady, pendingAgentHookBirthProof()])
+    await joinPendingAgentHookBirthProof(this.envReady)
     const hooks = isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
     const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
     try {

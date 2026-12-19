@@ -20,6 +20,7 @@ import {
   stampWslOrchestrationCompatibilityHost
 } from '../../../pty/shell-startup/wsl-orca-env'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { buildPtyHostEnv } from '../host-env/assembly'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
@@ -56,6 +57,12 @@ export function configureLocalPtyProvider(args: {
     baseEnv,
     ctx
   ) => {
+    if (ctx?.isWsl !== true) {
+      const birthProof = pendingAgentHookBirthProof()
+      if (birthProof) {
+        await birthProof
+      }
+    }
     if (!ctx?.antigravityAccountPrepared) {
       await prepareAntigravityAccountForTerminalLaunch({
         launchAgent: ctx?.launchAgent,
@@ -116,7 +123,7 @@ export function configureLocalPtyProvider(args: {
         : Promise.resolve(false)
     ])
     await readPersistedWindowsPathSegmentsAsync()
-    const env = buildPtyHostEnv(id, baseEnv, {
+    const built = buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath: getAppEnvironment().getPath('userData'),
@@ -142,6 +149,7 @@ export function configureLocalPtyProvider(args: {
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
     })
+    const env = built instanceof Promise ? await built : built
     // Supply terminal identity at process start so agents can address orchestration without another RPC.
     const requestedHandle = baseEnv.ORCA_TERMINAL_HANDLE
     const preAllocatedHandle =

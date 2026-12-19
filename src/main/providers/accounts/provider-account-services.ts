@@ -3,9 +3,9 @@ import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import {
   ensureAgentHookBirthProof,
+  pendingAgentHookBirthProof,
   runAfterAgentHookBirthProof
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
-import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof-pending'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'

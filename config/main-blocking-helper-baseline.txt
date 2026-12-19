@@ -582,7 +582,7 @@
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
 2 src/main/ipc/pty/delivery/producer-sync.ts
 2 src/main/ipc/pty/delivery/wire-session.ts
-8 src/main/ipc/pty/host-env/assembly.ts
+7 src/main/ipc/pty/host-env/assembly.ts
 6 src/main/ipc/pty/host-env/codex-home.ts
 2 src/main/ipc/pty/host-env/opencode-config.ts
 3 src/main/ipc/pty/host-env/pi-agent.ts

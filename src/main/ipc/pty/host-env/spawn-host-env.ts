@@ -23,6 +23,7 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { runSyncOrAfterAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { buildPtyHostEnv } from './assembly'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -120,13 +121,15 @@ type PtySpawnHostEnvArgs = {
  */
 export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const target = args.codexSelectionTarget
+  const isLocal =
+    target.runtime !== 'wsl' && !shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   return runAsWslLaunchUserAct(
     {
       isWsl: target.runtime === 'wsl',
       passiveRestore: args.wslPassiveRestore === true,
       distro: args.expectedWslDistro || target.wslDistro?.trim() || null
     },
-    () => resolvePtySpawnHostEnvForAct(args)
+    () => runSyncOrAfterAgentHookBirthProof(isLocal, () => resolvePtySpawnHostEnvForAct(args))
   )
 }
 
@@ -149,41 +152,35 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     : deps.noCodexResumeLaunch(args.preAdopted ? undefined : args.command)
   // Time provenance/hook repair, auth selection and env assembly separately to attribute their different costs.
   args.mark?.('codex_resume')
-  const codexResumeHome = codexResumeLaunch.codexResumeHome
-  const launchCommand = codexResumeLaunch.command
+  const { codexResumeHome, command: launchCommand } = codexResumeLaunch
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
   const launchesCodex = args.launchAgent === 'codex'
-  const selectLaunchCodexHome = async (): Promise<string | null> =>
-    (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
-  let selectedCodexHomePath = !args.preAdopted
-    ? getCompatibleSelectedCodexHomePath(
-        target,
-        codexResumeHome
-          ? await deps.reconcileSharedRuntimeResumeHome(codexResumeHome, async () =>
-              getCompatibleSelectedCodexHomePath(target, await selectLaunchCodexHome())
-            )
-          : await selectLaunchCodexHome()
-      )
-    : null
+  const selectCompatibleCodexHome = async (
+    unavailableManagedHomePath?: string
+  ): Promise<string | null> =>
+    getCompatibleSelectedCodexHomePath(
+      target,
+      (await deps.getSelectedCodexHomePath?.(target, baseEnv, {
+        launchesCodex,
+        ...(unavailableManagedHomePath ? { unavailableManagedHomePath } : {})
+      })) ?? null
+    )
+  let selectedCodexHomePath = args.preAdopted
+    ? null
+    : codexResumeHome
+      ? getCompatibleSelectedCodexHomePath(
+          target,
+          await deps.reconcileSharedRuntimeResumeHome(codexResumeHome, selectCompatibleCodexHome)
+        )
+      : await selectCompatibleCodexHome()
   if (!args.preAdopted && launchesCodex && !args.callerNamedSession) {
     const resolution = resolveCodexHomeAfterManagedAuthReadiness({
       selectedCodexHomePath,
       getSettings: () => deps.getSettings?.(),
       requiredCodexHomePath: codexResumeHome?.codexHomePath,
       target,
-      resolveCurrent: async () =>
-        getCompatibleSelectedCodexHomePath(
-          target,
-          (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
-        ),
-      resolveAfterUnavailable: async (unavailableManagedHomePath) =>
-        getCompatibleSelectedCodexHomePath(
-          target,
-          (await deps.getSelectedCodexHomePath?.(target, baseEnv, {
-            unavailableManagedHomePath,
-            launchesCodex
-          })) ?? null
-        )
+      resolveCurrent: selectCompatibleCodexHome,
+      resolveAfterUnavailable: selectCompatibleCodexHome
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
   }
@@ -279,7 +276,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         : Promise.resolve(false)
     ])
     await readPersistedWindowsPathSegmentsAsync()
-    buildPtyHostEnv(sessionId, env, {
+    const built = buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath: getAppEnvironment().getPath('userData'),
@@ -302,6 +299,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       deferGitConfigGuardToDaemon:
         args.provider.supportsGitCredentialGuardHost?.(sessionId) === true
     })
+    if (built instanceof Promise) {
+      await built
+    }
     stampWslOrchestrationCompatibilityHost(
       env,
       deps.runtime?.getOrchestrationCompatibilityHostId?.(),

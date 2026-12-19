@@ -56,16 +56,28 @@ export const ORCA_FOLDER_PARENTS = ['.config', '.local/share', 'Library/Applicat
 export function knownOrcaAccountRoots(
   home: string,
   env: NodeJS.ProcessEnv,
-  extraParents: readonly string[] = []
+  extraParents: readonly string[] = [],
+  platform: NodeJS.Platform = process.platform
 ): string[] {
+  const windowsRoamingParents =
+    platform === 'win32'
+      ? [home, env.USERPROFILE?.trim()]
+          .filter((dir): dir is string => Boolean(dir))
+          .map((dir) => join(dir, 'AppData', 'Roaming'))
+      : []
   const parents = [
     ...ORCA_FOLDER_PARENTS.map((parent) => join(home, parent)),
+    ...windowsRoamingParents,
     ...[env.XDG_CONFIG_HOME, env.XDG_DATA_HOME, env.APPDATA, ...extraParents]
       .map((dir) => dir?.trim())
       .filter((dir): dir is string => Boolean(dir))
   ]
+  const inheritedRoots = [env.ORCA_USER_DATA_PATH, env.ORCA_USER_DATA]
+    .map((dir) => dir?.trim())
+    .filter((dir): dir is string => Boolean(dir))
   return [
     ...new Set([
+      ...inheritedRoots,
       join(home, '.orca'),
       join(home, '.orca-remote'),
       ...parents.flatMap((parent) => ORCA_FOLDER_NAMES.map((name) => join(parent, name)))

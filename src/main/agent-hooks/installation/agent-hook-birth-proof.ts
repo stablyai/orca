@@ -7,27 +7,71 @@ import type {
   LocalAgentHookFootprint,
   LocalAgentHookFootprintOptions
 } from './local-agent-hook-footprint'
-import { trackAgentHookBirthProof } from './agent-hook-birth-proof-pending'
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
 
 const FOOTPRINT_WAIT_MS = 2_000
+
+let pendingProof: Promise<void> | null = null
+
+/** Set only while a profile created by this launch is still being checked; a hook writer waits for it. */
+export function pendingAgentHookBirthProof(): Promise<void> | null {
+  return pendingProof
+}
+
+/** Resolves `ready` directly when no check is pending, or waits for both. */
+export function joinPendingAgentHookBirthProof(ready: Promise<unknown>): Promise<unknown> {
+  return pendingProof ? Promise.all([ready, pendingProof]) : ready
+}
+
+/** Runs `run` synchronously when no check is pending (or on another host), or after the check settles. */
+export function runSyncOrAfterAgentHookBirthProof<T>(
+  isLocal: boolean,
+  run: () => Promise<T>
+): Promise<T>
+export function runSyncOrAfterAgentHookBirthProof<T>(isLocal: boolean, run: () => T): T | Promise<T>
+export function runSyncOrAfterAgentHookBirthProof<T>(
+  isLocal: boolean,
+  run: () => T | Promise<T>
+): T | Promise<T> {
+  const proof = isLocal ? pendingProof : null
+  return proof ? proof.then(run) : run()
+}
+
+function trackAgentHookBirthProof(proof: Promise<void>): Promise<void> {
+  // Never rejects: hook setup waits on this, and a failed record must leave it on the default route.
+  const tracked = proof
+    .catch((error: unknown) => console.warn('[agent-hooks] new-profile check failed:', error))
+    .then(() => {
+      if (pendingProof === tracked) {
+        pendingProof = null
+      }
+    })
+  pendingProof = tracked
+  return tracked
+}
 
 export type BirthProofStore = {
   profileBornThisLoad: boolean
   updateSettings: (updates: { agentHookAdmission: AgentHookAdmission }) => unknown
 }
 
+export type BirthProofAdoptOptions = {
+  signal: AbortSignal
+  timeoutMs: number
+}
+
 export type BirthProofOptions = {
   active?: boolean
+  isServeMode?: boolean
   rootTrace?: OrcaRootTrace
   waitMs?: number
-  adoptLoginShellHomes?: () => Promise<void>
+  adoptLoginShellHomes?: (options: BirthProofAdoptOptions) => Promise<boolean>
   readFootprint?: (options: LocalAgentHookFootprintOptions) => Promise<LocalAgentHookFootprint>
 }
 
-async function adoptLoginShellHomesDefault(): Promise<void> {
+async function adoptLoginShellHomesDefault(options: BirthProofAdoptOptions): Promise<boolean> {
   const { adoptLoginShellAgentHomes } = await import('./agent-home-login-shell')
-  await adoptLoginShellAgentHomes()
+  return adoptLoginShellAgentHomes(process.env, options)
 }
 
 async function readLocalFootprintDefault(
@@ -38,31 +82,39 @@ async function readLocalFootprintDefault(
 }
 
 function withinWait(
-  read: Promise<LocalAgentHookFootprint>,
+  run: (signal: AbortSignal) => Promise<LocalAgentHookFootprint>,
   waitMs: number
 ): Promise<LocalAgentHookFootprint> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve('unknown'), waitMs)
-    void read
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      controller.abort()
+      resolve('unknown')
+    }, waitMs)
+    void run(controller.signal)
       .catch((): LocalAgentHookFootprint => 'unknown')
       .then((footprint) => {
         clearTimeout(timer)
-        resolve(footprint)
+        resolve(controller.signal.aborted ? 'unknown' : footprint)
       })
   })
 }
 
 async function readFootprintAfterLoginShellHomes(
   waitMs: number,
-  adoptHomes: (() => Promise<void>) | undefined,
+  signal: AbortSignal,
+  adoptHomes: ((options: BirthProofAdoptOptions) => Promise<boolean>) | undefined,
   readFootprint: (options: LocalAgentHookFootprintOptions) => Promise<LocalAgentHookFootprint>
 ): Promise<LocalAgentHookFootprint> {
   const startedAt = Date.now()
   if (adoptHomes) {
-    await adoptHomes()
+    const adopted = await adoptHomes({ signal, timeoutMs: waitMs })
+    if (!adopted || signal.aborted) {
+      return 'unknown'
+    }
   }
   const remainingMs = waitMs - (Date.now() - startedAt)
-  if (remainingMs <= 0) {
+  if (remainingMs <= 0 || signal.aborted) {
     return 'unknown'
   }
   return readFootprint({ timeoutMs: remainingMs })
@@ -79,6 +131,7 @@ export function startAgentHookBirthProof(
 ): Promise<void> | null {
   if (
     !(options.active ?? AGENT_HOOK_CONSENT_ACTIVE) ||
+    (options.isServeMode ?? process.argv.includes('--serve')) ||
     !store.profileBornThisLoad ||
     (options.rootTrace ?? orcaRootTraceAtEntry()) !== 'absent'
   ) {
@@ -89,9 +142,11 @@ export function startAgentHookBirthProof(
     options.adoptLoginShellHomes ??
     (options.readFootprint ? undefined : adoptLoginShellHomesDefault)
   const readFootprint = options.readFootprint ?? readLocalFootprintDefault
-  const read = readFootprintAfterLoginShellHomes(waitMs, adoptHomes, readFootprint)
   return trackAgentHookBirthProof(
-    withinWait(read, waitMs).then((footprint) => {
+    withinWait(
+      (signal) => readFootprintAfterLoginShellHomes(waitMs, signal, adoptHomes, readFootprint),
+      waitMs
+    ).then((footprint) => {
       // Reached only for a profile created by this launch with no Orca folder around it.
       console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
       if (footprint === 'absent') {
