@@ -133,8 +133,11 @@ export async function resolvePluginSettings(
   }
   const worker = await withTimeout(service.eventDelivery.ensureWorker(plugin), FORM_TIMEOUT, null)
   const request = worker?.requestSettings?.bind(worker)
-  if (!request || currentWorker(service, pluginKey) !== plugin) {
-    rememberRuntimeSettingDefaults(plugin, declared)
+  const stillCurrent = currentWorker(service, pluginKey) === plugin
+  if (!request || !stillCurrent) {
+    if (stillCurrent) {
+      rememberRuntimeSettingDefaults(plugin, declared)
+    }
     return fallback
   }
   const grants = service.getGrantedCapabilities(pluginKey)
@@ -147,7 +150,6 @@ export async function resolvePluginSettings(
     await withTimeout(request({ kind: 'form', context }, FORM_TIMEOUT), FORM_TIMEOUT, null)
   )
   if (currentWorker(service, pluginKey) !== plugin) {
-    rememberRuntimeSettingDefaults(plugin, declared)
     return fallback
   }
   const fields = [...declared]
@@ -242,6 +244,5 @@ export async function resolvePluginSettings(
     rememberRuntimeSettingDefaults(plugin, resolved)
     return { fields: resolved, actions }
   }
-  rememberRuntimeSettingDefaults(plugin, declared)
   return fallback
 }

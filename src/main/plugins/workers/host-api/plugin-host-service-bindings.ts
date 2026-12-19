@@ -62,6 +62,8 @@ export function bindPluginHostServices(input: {
   declaredSettings?: readonly PluginSettingContribution[]
   /** Validated defaults for runtime fields a worker form added (never secrets). */
   providedSettingDefaults?: Readonly<Record<string, PluginJsonValue>>
+  /** Keys of runtime fields a worker form declared `secret: true`. */
+  providedSecretKeys?: readonly string[]
   statusBar?: PluginStatusBarState | null
   appearance?: PluginAppearanceService | null
   editorTypography?: PluginEditorTypographySource | null
@@ -143,6 +145,9 @@ export function bindPluginHostServices(input: {
           if (setting.secret) {
             delete values[setting.key]
           }
+        }
+        for (const key of input.providedSecretKeys ?? []) {
+          delete values[key]
         }
         return values
       },

@@ -25,7 +25,10 @@ import type {
 } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginHostRendererActions } from '../view/plugin-host-renderer-actions'
 import type { PluginServiceOptions } from '../plugin-service-options'
-import { readRuntimeSettingDefaults } from '../storage/plugin-runtime-setting-defaults'
+import {
+  readRuntimeSettingDefaults,
+  readRuntimeSettingSecretKeys
+} from '../storage/plugin-runtime-setting-defaults'
 
 type PluginHostCallRuntime = {
   executePluginHostCallRequest: typeof executePluginHostCallRequest
@@ -134,6 +137,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
             renderer: getPluginHostRendererActions(),
             declaredSettings: plugin?.manifest.contributes.settings,
             providedSettingDefaults: plugin ? readRuntimeSettingDefaults(plugin) : undefined,
+            providedSecretKeys: plugin ? readRuntimeSettingSecretKeys(plugin) : undefined,
             statusBar: input.sinks.statusBar,
             appearance: input.sinks.appearance,
             editorTypography: input.sinks.editorTypography,

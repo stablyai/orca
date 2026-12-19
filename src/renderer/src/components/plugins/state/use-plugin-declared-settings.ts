@@ -6,6 +6,8 @@ import type { PluginJsonValue } from '../../../../../shared/plugins/workers/plug
 
 type SettingAction = { id: string; status: 'running' | 'success' | 'error' | 'timeout' }
 
+const pluginQueues = new Map<string, Promise<void>>()
+
 export type PluginDeclaredSettingsState = {
   snapshot: PluginDeclaredSettingsSnapshot | null
   errors: Readonly<Record<string, string>>
@@ -22,7 +24,6 @@ export function usePluginDeclaredSettings(pluginKey: string): PluginDeclaredSett
   const [action, setAction] = useState<SettingAction | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const session = useRef({ generation: 0, closed: false })
-  const queue = useRef<Promise<void>>(Promise.resolve())
 
   const load = useCallback(async (): Promise<void> => {
     const request = ++session.current.generation
@@ -56,8 +57,16 @@ export function usePluginDeclaredSettings(pluginKey: string): PluginDeclaredSett
     if (!session.current.closed) {
       setRefreshing(true)
     }
-    const result = queue.current.then(() => run()).catch(() => fallback)
-    queue.current = result.then(() => {
+    const previous = pluginQueues.get(pluginKey) ?? Promise.resolve()
+    const result = previous.then(() => run()).catch(() => fallback)
+    const settled = result.then(() => undefined)
+    pluginQueues.set(pluginKey, settled)
+    void settled.then(() => {
+      if (pluginQueues.get(pluginKey) === settled) {
+        pluginQueues.delete(pluginKey)
+      }
+    })
+    void result.then(() => {
       if (!session.current.closed && session.current.generation === request) {
         void load()
       }

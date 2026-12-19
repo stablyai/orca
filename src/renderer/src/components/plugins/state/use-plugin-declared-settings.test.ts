@@ -132,4 +132,53 @@ describe('usePluginDeclaredSettings', () => {
     })
     expect(view.result.current.action).toBeNull()
   })
+
+  it('preserves write order across a plugin form remount', async () => {
+    let releaseAction: (status: 'success') => void = () => undefined
+    const runSettingAction = vi.fn(
+      () =>
+        new Promise<'success'>((resolve) => {
+          releaseAction = resolve
+        })
+    )
+    const writes: string[] = []
+    const setSetting = vi.fn(async ({ value }: { value?: unknown }) => {
+      writes.push(String(value))
+      return { ok: true as const }
+    })
+    vi.stubGlobal('api', {
+      plugins: {
+        getSettings: vi.fn(async () => snapshot()),
+        setSetting,
+        runSettingAction
+      }
+    })
+
+    const first = renderHook(() => usePluginDeclaredSettings(pluginKey))
+    await act(async () => {})
+    act(() => {
+      first.result.current.runAction('go')
+    })
+    await act(async () => {})
+    act(() => {
+      void first.result.current.write(setting('same'), 'old')
+    })
+    first.unmount()
+
+    const second = renderHook(() => usePluginDeclaredSettings(pluginKey))
+    await act(async () => {})
+    act(() => {
+      void second.result.current.write(setting('same'), 'new')
+    })
+    await act(async () => {})
+    expect(writes).toEqual([])
+
+    await act(async () => {
+      releaseAction('success')
+      for (let index = 0; index < 12; index++) {
+        await Promise.resolve()
+      }
+    })
+    expect(writes).toEqual(['old', 'new'])
+  })
 })
