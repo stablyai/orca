@@ -148,6 +148,7 @@ export function buildCapabilitySettingsSections(
 
 export function buildSetupSettingsSections(
   {
+    isMac,
     isLocalWindowsHost,
     isWebClient,
     defaultWorktreeHostAvailable = false,
@@ -208,6 +209,7 @@ export function buildSetupSettingsSections(
       searchEntries: getGeneralPaneSearchEntries({
         includeProjectRuntime: isLocalWindowsHost,
         includeDefaultWorktreeHost: defaultWorktreeHostAvailable,
+        showSystemTray: showDesktopOnlySettings && !isMac,
         includeAutomaticUpdates: showDesktopOnlySettings,
         includeUpdateDelay: showUpdateDelay,
         includeRemoteServerUpdates: showRemoteServerUpdates

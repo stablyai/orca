@@ -12,6 +12,7 @@ import {
   isZcodeCliSetupVisible
 } from '../agents/launch/zcode-cli-setup-search'
 import { getFloatingWorkspaceSearchEntries } from '../floating-workspaces/floating-workspace-search'
+import { getAppearancePaneSearchEntries } from '../appearance/appearance-search'
 import { getInputPaneSearchEntries } from '../input/input-search'
 import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
 import { buildSettingsNavigationMetadata } from '../navigation/useSettingsNavigationMetadata'
@@ -399,5 +400,88 @@ describe('Remaining settings search keywords and gates across locales', () => {
       }).find((section) => section.id === 'notifications')?.searchEntries ?? []
 
     expect(matchesSettingsSearch('hidden workspaces', localNotificationsEntries)).toBe(true)
+  })
+
+  it('indexes Minimize to tray on close under General for desktop Windows/Linux and omits it from Appearance', async () => {
+    await setRendererUiLanguage('en')
+    const getSectionEntries = (
+      sectionId: string,
+      overrides: Partial<Parameters<typeof buildSettingsNavigationMetadata>[0]> = {}
+    ) =>
+      buildSettingsNavigationMetadata({
+        isMac: false,
+        isWindows: true,
+        isWebClient: false,
+        repos: [],
+        ...overrides
+      }).find((section) => section.id === sectionId)?.searchEntries ?? []
+
+    // Desktop Windows: in General, not in Appearance.
+    const winGeneral = getSectionEntries('general', {
+      isMac: false,
+      isWindows: true,
+      isWebClient: false
+    })
+    const winAppearance = getSectionEntries('appearance', {
+      isMac: false,
+      isWindows: true,
+      isWebClient: false
+    })
+    expect(matchesSettingsSearch('Minimize to tray on close', winGeneral)).toBe(true)
+    expect(matchesSettingsSearch('tray', winGeneral)).toBe(true)
+    expect(matchesSettingsSearch('Minimize to tray on close', winAppearance)).toBe(false)
+    expect(matchesSettingsSearch('tray', winAppearance)).toBe(false)
+
+    // Desktop Linux: in General, not in Appearance.
+    const linuxGeneral = getSectionEntries('general', {
+      isMac: false,
+      isWindows: false,
+      isWebClient: false
+    })
+    const linuxAppearance = getSectionEntries('appearance', {
+      isMac: false,
+      isWindows: false,
+      isWebClient: false
+    })
+    expect(matchesSettingsSearch('Minimize to tray on close', linuxGeneral)).toBe(true)
+    expect(matchesSettingsSearch('tray', linuxGeneral)).toBe(true)
+    expect(matchesSettingsSearch('Minimize to tray on close', linuxAppearance)).toBe(false)
+    expect(matchesSettingsSearch('tray', linuxAppearance)).toBe(false)
+
+    // Desktop macOS: omitted from both General and Appearance.
+    const macGeneral = getSectionEntries('general', {
+      isMac: true,
+      isWindows: false,
+      isWebClient: false
+    })
+    const macAppearance = getSectionEntries('appearance', {
+      isMac: true,
+      isWindows: false,
+      isWebClient: false
+    })
+    expect(matchesSettingsSearch('Minimize to tray on close', macGeneral)).toBe(false)
+    expect(matchesSettingsSearch('Minimize to tray on close', macAppearance)).toBe(false)
+
+    // Web client: omitted from both General and Appearance.
+    const webGeneral = getSectionEntries('general', {
+      isMac: false,
+      isWindows: true,
+      isWebClient: true
+    })
+    const webAppearance = getSectionEntries('appearance', {
+      isMac: false,
+      isWindows: true,
+      isWebClient: true
+    })
+    expect(matchesSettingsSearch('Minimize to tray on close', webGeneral)).toBe(false)
+    expect(matchesSettingsSearch('Minimize to tray on close', webAppearance)).toBe(false)
+
+    // Direct pane search entry helpers.
+    const generalEntries = getGeneralPaneSearchEntries({ showSystemTray: true })
+    expect(matchesSettingsSearch('tray', generalEntries)).toBe(true)
+    expect(matchesSettingsSearch('Minimize to tray on close', generalEntries)).toBe(true)
+    expect(
+      matchesSettingsSearch('Minimize to tray on close', getAppearancePaneSearchEntries())
+    ).toBe(false)
   })
 })

@@ -20,7 +20,7 @@ import {
   getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
-import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
+import { getMenuBarIconEntries } from './appearance-system-presence-search'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
@@ -42,7 +42,6 @@ type AppearanceInterfaceSectionProps = {
   applyTheme: (theme: 'system' | 'dark' | 'light') => void
   fontSuggestions: string[]
   isDesktopMac: boolean
-  supportsSystemTray: boolean
   onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
 }
@@ -53,7 +52,6 @@ export function AppearanceInterfaceSection({
   applyTheme,
   fontSuggestions,
   isDesktopMac,
-  supportsSystemTray,
   onRequestFontSuggestions,
   forceVisiblePrimary = false
 }: AppearanceInterfaceSectionProps): React.JSX.Element {
@@ -98,7 +96,6 @@ export function AppearanceInterfaceSection({
   const zoomInKeyCombos = useShortcutKeyComboDetails('zoom.in')
   const zoomOutKeyCombos = useShortcutKeyComboDetails('zoom.out')
   const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
-  const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
   const themeEntry = getThemeEntries()[0]
   const themeSlotEntries = getThemeSlotSearchEntries()
   const pluginIconThemeEntry = getPluginIconThemeSearchEntry()
@@ -110,7 +107,6 @@ export function AppearanceInterfaceSection({
   const advancedEntries = [
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
-    ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
   ]
   const showAdvanced = !isSearching || matchesSettingsSearch(searchQuery, advancedEntries)
@@ -309,33 +305,6 @@ export function AppearanceInterfaceSection({
             enabled={settings.reduceVisualEffects === true}
             updateSettings={updateSettings}
           />
-
-          {supportsSystemTray ? (
-            <SearchableSetting
-              title={t(
-                'auto.components.settings.AppearancePane.95a5581f66',
-                'Minimize to tray on close'
-              )}
-              description={systemTrayEntry?.description}
-              keywords={systemTrayEntry?.keywords}
-            >
-              <SettingsSwitchRow
-                label={t(
-                  'auto.components.settings.AppearancePane.95a5581f66',
-                  'Minimize to tray on close'
-                )}
-                // Explain the non-obvious platform restriction and keep-running consequence.
-                description={t(
-                  'auto.components.settings.AppearancePane.b707773a0d',
-                  'Close the window to keep Orca running in the tray. On Linux without a detected tray, Orca minimizes.'
-                )}
-                checked={settings.minimizeToTrayOnClose === true}
-                onChange={() =>
-                  updateSettings({ minimizeToTrayOnClose: !settings.minimizeToTrayOnClose })
-                }
-              />
-            </SearchableSetting>
-          ) : null}
 
           {isDesktopMac ? (
             <SearchableSetting

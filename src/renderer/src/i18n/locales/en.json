@@ -2007,6 +2007,9 @@
       "workspaces": {
         "title": "Workspaces"
       },
+      "window": {
+        "title": "Window"
+      },
       "worktrees": {
         "addFolder": "Add folder…",
         "customRules": "Custom rules",
