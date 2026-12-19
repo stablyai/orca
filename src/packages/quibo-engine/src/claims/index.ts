@@ -1,5 +1,175 @@
-import { notImplemented, type EngineContext, type ClaimService } from '../contracts'
+import { randomUUID } from 'node:crypto'
+import {
+  CLAIM_LEASE_MS,
+  EngineError,
+  type Actor,
+  type Claim,
+  type ClaimRef,
+  type ClaimService,
+  type EngineContext,
+  type Id,
+  type Queryable
+} from '../contracts'
 
-export function createClaimService(_context: EngineContext): ClaimService {
-  return notImplemented<ClaimService>('claims')
+type ClaimRow = {
+  ticket_id: string
+  machine_id: string
+  lease_id: string
+  claim_number: number
+  expires_at: Date
+}
+
+const COLUMNS = 'ticket_id, machine_id, lease_id, claim_number, expires_at'
+
+function toClaim(row: ClaimRow): Claim {
+  return {
+    ticketId: row.ticket_id,
+    machineId: row.machine_id,
+    leaseId: row.lease_id,
+    claimNumber: row.claim_number,
+    expiresAt: row.expires_at.toISOString()
+  }
+}
+
+/** Machines and their agents act only for their own machine; people and the engine for any. */
+function mayActFor(actor: Actor, machineId: Id): boolean {
+  const anyMachine = actor.kind === 'person' || actor.kind === 'engine'
+  return actor.role !== 'viewer' && (anyMachine || actor.machineId === machineId)
+}
+
+export function createClaimService(context: EngineContext): ClaimService {
+  const now = (): Date => context.clock.now()
+  const leaseEnd = (from: Date): Date => new Date(from.getTime() + CLAIM_LEASE_MS)
+
+  /** The row behind `ref` if the actor may use it, expired or not. */
+  const find = async (db: Queryable, actor: Actor, ref: ClaimRef): Promise<ClaimRow | null> => {
+    const [row] = await db.query<ClaimRow>(
+      `SELECT ${COLUMNS} FROM claims
+       WHERE ticket_id = $1 AND lease_id = $2 AND claim_number = $3 FOR UPDATE`,
+      [ref.ticketId, ref.leaseId, ref.claimNumber]
+    )
+    return row && mayActFor(actor, row.machine_id) ? row : null
+  }
+  const isLive = (row: ClaimRow): boolean => row.expires_at > now()
+  const lost = (ref: ClaimRef): EngineError =>
+    new EngineError('claim-lost', `Claim ${ref.claimNumber} on ${ref.ticketId} is no longer held`)
+
+  return {
+    claim: (actor, ticketId, machineId) => {
+      if (!mayActFor(actor, machineId)) {
+        throw new EngineError('forbidden', 'This actor cannot claim for that machine')
+      }
+      return context.db.transaction(async (tx) => {
+        // The ticket row serialises claimers, including while no claim row exists.
+        const [ticket] = await tx.query<{ status: string }>(
+          'SELECT status FROM tickets WHERE id = $1 FOR UPDATE',
+          [ticketId]
+        )
+        if (!ticket) {
+          throw new EngineError('not-found', `No ticket ${ticketId}`)
+        }
+        if (['stopping', 'done', 'cancelled'].includes(ticket.status)) {
+          throw new EngineError('invalid', `A ${ticket.status} ticket cannot be claimed`)
+        }
+        const [machine] = await tx.query<{ run_agents: boolean }>(
+          'SELECT run_agents FROM machines WHERE id = $1',
+          [machineId]
+        )
+        if (!machine) {
+          throw new EngineError('not-found', `No machine ${machineId}`)
+        }
+        if (!machine.run_agents) {
+          throw new EngineError('forbidden', '"Run agents" is off on that machine')
+        }
+        // Locking the claim row makes an in-flight heartbeat visible before judging expiry.
+        const [current] = await tx.query<ClaimRow>(
+          `SELECT ${COLUMNS} FROM claims WHERE ticket_id = $1 FOR UPDATE`,
+          [ticketId]
+        )
+        // Refused for the holder too: a second start must not fence its own running agent.
+        if (current && isLive(current)) {
+          return null
+        }
+        const [{ claim_number }] = await tx.query<{ claim_number: number }>(
+          'UPDATE tickets SET claim_number = claim_number + 1 WHERE id = $1 RETURNING claim_number',
+          [ticketId]
+        )
+        const [row] = await tx.query<ClaimRow>(
+          `INSERT INTO claims (${COLUMNS}) VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (ticket_id) DO UPDATE SET machine_id = excluded.machine_id,
+             lease_id = excluded.lease_id, claim_number = excluded.claim_number,
+             expires_at = excluded.expires_at
+           RETURNING ${COLUMNS}`,
+          [ticketId, machineId, randomUUID(), claim_number, leaseEnd(now())]
+        )
+        await context.events.append(tx, {
+          ticketId,
+          author: actor,
+          type: 'claim.claimed',
+          data: { machineId, claimNumber: claim_number }
+        })
+        return toClaim(row)
+      })
+    },
+
+    heartbeat: (actor, ref) =>
+      context.db.transaction(async (tx) => {
+        const held = await find(tx, actor, ref)
+        if (!held || !isLive(held)) {
+          throw lost(ref)
+        }
+        const [row] = await tx.query<ClaimRow>(
+          `UPDATE claims SET expires_at = $2 WHERE ticket_id = $1 RETURNING ${COLUMNS}`,
+          [ref.ticketId, leaseEnd(now())]
+        )
+        return toClaim(row)
+      }),
+
+    release: (actor, ref) =>
+      context.db.transaction(async (tx) => {
+        const held = await find(tx, actor, ref)
+        // Recovery, as the engine, clears expired claims.
+        if (!held || !(isLive(held) || actor.kind === 'engine')) {
+          throw lost(ref)
+        }
+        await tx.query('DELETE FROM claims WHERE ticket_id = $1', [ref.ticketId])
+        await context.events.append(tx, {
+          ticketId: ref.ticketId,
+          author: actor,
+          type: 'claim.released',
+          data: { machineId: held.machine_id, claimNumber: held.claim_number }
+        })
+      }),
+
+    holds: async (actor, ref) => {
+      const row = await find(context.db, actor, ref)
+      return row !== null && isLive(row)
+    },
+
+    get: async (_actor, ticketId) => {
+      const [row] = await context.db.query<ClaimRow>(
+        `SELECT ${COLUMNS} FROM claims WHERE ticket_id = $1 AND expires_at > $2`,
+        [ticketId, now()]
+      )
+      return row ? toClaim(row) : null
+    },
+
+    list: async (_actor, machineId) => {
+      const rows = await context.db.query<ClaimRow>(
+        `SELECT ${COLUMNS} FROM claims
+         WHERE expires_at > $1 AND ($2::text IS NULL OR machine_id = $2)
+         ORDER BY ticket_id`,
+        [now(), machineId ?? null]
+      )
+      return rows.map(toClaim)
+    },
+
+    expired: async () => {
+      const rows = await context.db.query<ClaimRow>(
+        `SELECT ${COLUMNS} FROM claims WHERE expires_at <= $1 ORDER BY expires_at`,
+        [now()]
+      )
+      return rows.map(toClaim)
+    }
+  }
 }
