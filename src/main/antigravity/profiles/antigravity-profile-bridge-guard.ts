@@ -11,14 +11,17 @@ import * as paths from './antigravity-profile-paths'
 const APP = paths.ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
 const STAGE_DIR = '.orca-credential-switch'
 const MAX_CREDENTIAL_ENTRIES = 256
+const MCP_OAUTH_TOKENS_FILE = 'mcp_oauth_tokens.json'
 const KNOWN_CREDENTIAL_FILES = [
   ...slots.ANTIGRAVITY_LOGIN_FILES,
-  `${slots.ANTIGRAVITY_LEGACY_TOKEN_FILE}.v2`
+  `${slots.ANTIGRAVITY_LEGACY_TOKEN_FILE}.v2`,
+  MCP_OAUTH_TOKENS_FILE
 ]
 export const BRIDGE_MANIFEST_FILE = '.orca-bridge-manifest.json'
 const EXCLUDED = new Set([
   ...slots.ANTIGRAVITY_LOGIN_FILES,
   slots.ANTIGRAVITY_DESKTOP_UNIFIED_SESSION_FILE,
+  MCP_OAUTH_TOKENS_FILE,
   STAGE_DIR,
   'cache',
   '.cli-server.json',
@@ -29,7 +32,9 @@ const EXCLUDED_SUFFIX =
   /(?:\.lock(?:\.[^./\\]+)?|\.lck|\.sqlite[^/\\]*|\.db(?:-(?:wal|shm|journal))?)$/i
 const INVALID_REL_SEG_RE = /^(?:\.\.?$|[a-zA-Z]:)/
 const isCredentialSegment = (lower: string): boolean =>
-  lower.includes('antigravity-oauth-token') || lower.includes('antigravity-unified-session')
+  lower.includes('antigravity-oauth-token') ||
+  lower.includes('antigravity-unified-session') ||
+  lower.includes(MCP_OAUTH_TOKENS_FILE)
 
 /** Hard exclusion guard: credentials, recovery stages, cache, server state, locks, and SQLite stay isolated. */
 export const isExcludedAntigravityProfileName = (name: string): boolean => {

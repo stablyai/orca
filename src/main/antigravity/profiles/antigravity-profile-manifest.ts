@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
-import { lstatIfPresent, removeDirectoryLink } from '../../filesystem/merged-directory-link'
+import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import * as bridge from './antigravity-profile-bridge'
 import * as paths from './antigravity-profile-paths'
 
@@ -127,6 +127,24 @@ export const wrapPathError = (failClosed: boolean, msg: string, e: unknown): nev
   }
   throw pathErr(`${msg}: ${bridge.errorMessage(e)}`, e)
 }
+async function unlinkLinkOrJunction(p: string) {
+  try {
+    await fs.unlink(p)
+  } catch (unlinkErr) {
+    if (errCode(unlinkErr) === 'ENOENT') {
+      return
+    }
+    try {
+      await fs.rmdir(p)
+    } catch {
+      if (!(await lstatIfPresent(p))) {
+        return
+      }
+      throw unlinkErr
+    }
+  }
+}
+
 export async function detachExternalLink(
   p: string,
   ext: ExternalBridgeContext | undefined,
@@ -137,9 +155,7 @@ export async function detachExternalLink(
     if (!(await isExternalLinkTarget(p, ext, rel))) {
       return false
     }
-    await removeDirectoryLink(p).catch((e: unknown) =>
-      isDefinitiveAbsence(e) ? undefined : Promise.reject(e)
-    )
+    await unlinkLinkOrJunction(p)
     return true
   } catch (e) {
     return wrapPathError(fail, `Failed to detach symlink ${p}`, e)
