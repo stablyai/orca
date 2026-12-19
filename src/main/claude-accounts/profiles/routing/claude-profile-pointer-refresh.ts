@@ -1,7 +1,9 @@
-import { open, readdir, readFile, stat } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { renameSync, writeSync } from 'node:fs'
+import { open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { retryWindowsRenameWithBackoff } from '../../../../shared/file-write/windows-retry-file-operations'
 import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
 import type { ClaudeProjectPinRouter } from './claude-profile-project-pin'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -106,6 +108,8 @@ export async function refreshPinnedClaudePointers(
     }
     const pointer = join(profilesDir, name)
     await serializePointer(pointer, async () => {
+      // Taken before the read, so a publication after it is never overwritten by what this read.
+      let epoch = pointerEpochs.get(pointer)
       try {
         const current = await readFile(pointer, 'utf8')
         // Coverage by System default is unknown until the login shell resolves.
@@ -118,14 +122,10 @@ export async function refreshPinnedClaudePointers(
             reconcileRetired &&
             (await retiredByUnfinishedRemoval(router, accountId, reconcileRetired))
           )
-        let epoch = pointerEpochs.get(pointer)
         let found = current
         let home = await refreshedHome(router, accountId)
         while (!retired && found !== home) {
-          if (pointerEpochs.get(pointer) === epoch) {
-            // Synchronous, like a launch's publication, so none can land between this check and the
-            // write: a newer publication is never overwritten by this older route, even briefly.
-            writeFileAtomically(pointer, home, { mode: 0o600 })
+          if (await publishUnlessNewer(pointer, home, epoch)) {
             break
           }
           // A launch published meanwhile; recheck from what it wrote.
@@ -136,7 +136,7 @@ export async function refreshPinnedClaudePointers(
       } catch (error) {
         complete = false
         console.warn('[claude-profile] Could not refresh a pinned account pointer:', error)
-        await refuseUnrefreshedPointer(pointer)
+        await refuseUnrefreshedPointer(pointer, epoch)
       }
     })
   }
@@ -212,6 +212,32 @@ async function retiredByUnfinishedRemoval(
   )
 }
 
+/** The epoch check and the rename run in one synchronous step, like a launch's publication, so a
+ *  newer one is never overwritten by this older route, even briefly; Windows retry waits are async. */
+async function publishUnlessNewer(
+  pointer: string,
+  home: string,
+  epoch: number | undefined
+): Promise<boolean> {
+  const temporary = `${pointer}.${process.pid}.${randomUUID()}.tmp`
+  let published = false
+  try {
+    await writeFile(temporary, home, { encoding: 'utf8', mode: 0o600 })
+    published = await retryWindowsRenameWithBackoff(() => {
+      if (pointerEpochs.get(pointer) !== epoch) {
+        return false
+      }
+      renameSync(temporary, pointer)
+      return true
+    })
+    return published
+  } finally {
+    if (!published) {
+      await rm(temporary, { force: true }).catch(() => undefined)
+    }
+  }
+}
+
 export function refreshInBackground(refresh: Promise<void> | null): void {
   refresh?.catch((error: unknown) => {
     console.warn('[claude-profile] Could not refresh the pinned account pointers:', error)
@@ -219,14 +245,15 @@ export function refreshInBackground(refresh: Promise<void> | null): void {
 }
 
 /** A stale empty pointer would run whatever System default became, so open panes refuse until the
- *  next refresh. A stale home still names the pinned account, so only an empty one is replaced, in
+ *  next refresh, unless a launch published since. A stale home still names the pinned account, so only an empty one is replaced, in
  *  place (the atomic rename is what may have failed) and without truncating. */
-async function refuseUnrefreshedPointer(pointer: string): Promise<void> {
+async function refuseUnrefreshedPointer(pointer: string, epoch: number | undefined): Promise<void> {
   try {
     const handle = await open(pointer, 'r+')
     try {
-      if ((await handle.stat()).size === 0) {
-        await handle.write(UNREFRESHED_POINTER, 0)
+      // Checked and written in one step: an empty route a launch published since is legitimate.
+      if ((await handle.stat()).size === 0 && pointerEpochs.get(pointer) === epoch) {
+        writeSync(handle.fd, UNREFRESHED_POINTER, 0)
       }
     } finally {
       await handle.close()

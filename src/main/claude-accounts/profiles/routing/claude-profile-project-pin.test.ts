@@ -6,6 +6,7 @@ import { installWorkspaceAccountPinStore } from '../../../providers/accounts/wor
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { pinnedClaudePointer } from './claude-profile-project-pin'
 import {
+  pointerEpochs,
   reconcileRetiredPointersAgain,
   refreshPinnedClaudePointers
 } from './claude-profile-pointer-refresh'
@@ -165,3 +166,26 @@ it.skipIf(process.platform === 'win32')(
     expect(readFileSync(join(profiles, 'pinned-account-acct-a'), 'utf8')).toBe('unavailable')
   }
 )
+
+it('leaves an empty route a launch published during a failed refresh in place', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-pin-'))
+  roots.push(root)
+  const profiles = join(root, 'claude-profiles')
+  mkdirSync(profiles)
+  const pointer = join(profiles, 'pinned-account-acct-a')
+  writeFileSync(pointer, '')
+  await refreshPinnedClaudePointers({
+    pointerPath: join(profiles, 'pointer'),
+    accountHome: (id) => join(profiles, id),
+    coveredBySystemDefault: () => {
+      // A launch publishes its checked empty route, then this refresh fails.
+      pointerEpochs.set(pointer, (pointerEpochs.get(pointer) ?? 0) + 1)
+      throw new Error('System default login unreadable')
+    },
+    savedAccount: () => account,
+    routedHome: () => null,
+    removalLock: { wait: () => undefined },
+    shellEnvResolved: true
+  })
+  expect(readFileSync(pointer, 'utf8')).toBe('')
+})
