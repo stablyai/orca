@@ -364,7 +364,7 @@ describe('structured mail wake-by-default passive lane', () => {
     expect(woke()).toEqual([true, true, true])
   })
 
-  it('real host parks behind failedTurn/prompt, joins steerable turn, skips queue-only, and aborts on beforeRun and post-admitted turn-end races', async () => {
+  it('real host parks behind failedTurn/prompt, joins steerable turn, skips queue-only, and aborts on beforeRun, post-admitted, and post-claim turn-end races', async () => {
     vi.useRealTimers()
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(HOST_TEST_NOW)
@@ -465,7 +465,8 @@ describe('structured mail wake-by-default passive lane', () => {
       expect(raced3).toEqual([2, [], [0, null, 0]])
       await openTurn('owner-turn-2', 4, 'owner-msg-2')
       await expectJoined(3, [third], 'mail-msg-2')
-      // Post-admitted / pre-handover race: turn ends after card admission, before queue claim.
+      expect(rig.dispatch.mock.calls[3]![0].liveTurnId).toBe('p:t:owner-turn-2')
+      // Post-admitted / pre-claim race: turn ends after card admission, before queue claim.
       hooks.admitted = () => endTurn('owner-turn-2', 'success', 5)
       const fourth = await sendP('s4')
       await eventually(async () => {
@@ -475,6 +476,26 @@ describe('structured mail wake-by-default passive lane', () => {
       const wakeAfter = add('wake', 'question').id
       delivery.deliverForHandle(MAILBOX)
       await expectJoined(4, [fourth, wakeAfter], 'mail-msg-3')
+      // Post-claim / pre-handover race: turn ends in onMessageAdmitted on joinsRunningTurn.
+      await openTurn('owner-turn-3', 6, 'owner-msg-3')
+      const origAdmit = rig.host.deps.onMessageAdmitted
+      let racedClaim = false
+      rig.host.deps.onMessageAdmitted = (msg) => {
+        origAdmit?.(msg)
+        if (msg.joinsRunningTurn && !racedClaim) {
+          racedClaim = true
+          void endTurn('owner-turn-3', 'success', 7)
+        }
+      }
+      const fifth = await sendP('s5')
+      await eventually(async () => {
+        expect([racedClaim, await rig.drafts(), parked(fifth)]).toEqual([true, [], [0, null, 0]])
+      })
+      expect(rig.dispatch).toHaveBeenCalledTimes(6)
+      expect((await rig.host.currentWork(SESSION))?.activeTurnId()).toBeNull()
+      const wake2 = add('wake2', 'question').id
+      delivery.deliverForHandle(MAILBOX)
+      await expectJoined(6, [fifth, wake2], 'mail-msg-4')
     } finally {
       acp?.dispose()
       setStructuredAgentSessionHost(null)

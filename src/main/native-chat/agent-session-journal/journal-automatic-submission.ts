@@ -70,6 +70,8 @@ export type JournalAutomaticSubmissionResult =
       body: AgentJournalMessageItem
       /** Handed into the running turn rather than opening one. */
       steer: boolean
+      /** Passive-only steer bound to this running turn; rejected before handover if it ends. */
+      liveTurnId?: string
       /** The agent picked for this card; the host switches to it before handing the send over. */
       targetSelection?: StructuredAgentSessionTargetSelection
     }

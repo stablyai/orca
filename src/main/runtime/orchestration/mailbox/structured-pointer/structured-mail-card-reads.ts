@@ -3,7 +3,6 @@
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
-import { mailJoinsStructuredTurn } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
 import type { ChatMailAdmitFacts } from '../delivery-hold/mailbox-delivery-hold'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { StructuredMailResend } from '../structured-mail/structured-mail-custody'
@@ -51,6 +50,18 @@ export const admitAllowsTurn = (a: ChatMailAdmitFacts | null, turnRunning: boole
   a.refusal === null &&
   !a.behindPrompt &&
   !a.failedTurn
+
+function mailJoinsStructuredTurn(
+  deps: StructuredAgentSessionHost['deps'],
+  sessionId: string
+): boolean {
+  const record = deps.store.getRecord(sessionId)
+  return (
+    !record ||
+    (deps.adapter.steeringMode?.(sessionId) ??
+      deps.agents.capabilities(record.provider)?.steering) !== 'queue'
+  )
+}
 
 /** Whether a queued card can join a running steerable turn on `sessionId` right now. */
 export async function canJoinStructuredTurn(

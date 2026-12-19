@@ -39,18 +39,6 @@ export function assertNewChatAddress(to: string, type: string | undefined): void
   }
 }
 
-/** Local `orchestration.send` RPC bot routing: only a non-finished explicit `--type status` parks. */
-export async function routeLocalSendBotMail<P extends Parameters<typeof routeBotMail>[1]['params']>(
-  context: Parameters<typeof sendToBot>[0],
-  input: Omit<Parameters<typeof routeBotMail>[1], 'explicitStatus' | 'params'> & { params: P },
-  explicitStatus: boolean
-): Promise<{ to: string; params: P } | { receipt: unknown }> {
-  const r = await routeBotMail(context, { ...input, explicitStatus })
-  return 'receipt' in r
-    ? r
-    : { to: r.to, params: r.body === undefined ? input.params : { ...input.params, body: r.body } }
-}
-
 /** `--chat` and bot addresses, ahead of ordinary routing: the address mail goes on to, or the
  *  receipt when a bot took it. */
 export async function routeBotMail(
