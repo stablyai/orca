@@ -26,11 +26,6 @@ function ticketLine(ticket: SlackTicketSummary): string {
   return `*${escapeSlackText(ticket.id)}* ${escapeSlackText(ticket.title ?? 'Untitled')} (${escapeSlackText(details)})`
 }
 
-export function textMessage(plain: string): SlackMessage {
-  const text = escapeSlackText(plain)
-  return { text, blocks: [section(text)] }
-}
-
 export function statusCard(tickets: SlackTicketSummary[]): SlackMessage {
   const text = tickets.length === 0 ? 'No matching tickets' : tickets.map(ticketLine).join('\n')
   return { text, blocks: [section(text)] }

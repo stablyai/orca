@@ -1,5 +1,5 @@
-import type { FactoryMessage, MessagesClient } from '../../bridge/mcp-client'
-import { statusCard, textMessage, type SlackMessage, type SlackTicketSummary } from './cards'
+import type { MessagesClient } from '../../bridge/mcp-client'
+import { statusCard, type SlackMessage, type SlackTicketSummary } from './cards'
 import type { SlackInbound } from './events'
 
 export type SlackThreadTarget = { to: string; ticket?: string }
@@ -63,9 +63,4 @@ export function createSlackInboxBridge(deps: SlackBridgeDeps) {
       return null
     }
   }
-}
-
-/** An Inbox message as a post for its Slack thread. */
-export function threadMessage(message: FactoryMessage): SlackMessage {
-  return textMessage(`${message.sender}: ${message.text}`)
 }
