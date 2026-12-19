@@ -118,6 +118,7 @@ export async function executePtySpawn(
     if (args.agentSessionEnsure && !ctx.preAdoptedStablePane) {
       // Claims can outlive this controller; import authoritative owner listings before deciding absence.
       await reconcileAgentSessionOwnerListings()
+      const requestedAtMs = args.agentSessionRequestedAtMs
       const recoveredOwner = agentSessionOwners.find(args.agentSessionEnsure.claim)
       if (recoveredOwner && ctx.pendingRegistrationPtyId !== recoveredOwner.ptyId) {
         if (ctx.pendingRegistrationPtyId) {
@@ -167,7 +168,8 @@ export async function executePtySpawn(
                 : {})
             }
           },
-          isLive: isRegisteredAgentSessionOwnerLive,
+          isLive: (owner) =>
+            isRegisteredAgentSessionOwnerLive(owner, recoveredOwner, requestedAtMs),
           onJoin: () => {
             awaitingAnotherStart = true
           }
