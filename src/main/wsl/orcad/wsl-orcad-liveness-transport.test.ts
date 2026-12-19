@@ -52,6 +52,7 @@ import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
 import { openWslOrcadWatch, unverifiableWslOrcadWatch } from './wsl-orcad-watch'
 import { createWslDistroHolder } from '../discovery/wsl-distro-holder'
+import { isWslDistroWitnessedRunning } from '../execution/wsl-running-witness'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 
@@ -387,9 +388,14 @@ describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => 
     }
   })
 
-  it("keeps a no-boot connect's loop past its deploy, as its listener dials' witness", async () => {
+  it("keeps a loop as the dials' witness while any background fence is held, then ends it", async () => {
     const tempDir = await mkdtemp(join(tmpdir(), 'orca-wsl-witness-'))
-    const { target, spawned, createTransport } = wslStandIn(distro, 'no-note', { tempDir })
+    const { target, spawned, loops, createTransport } = wslStandIn(distro, 'no-note', {
+      tempDir
+    })
+    // The launch's outer fence outlives the connect's own, which its deploy runs under.
+    const outer = openWslConnectStopFence(distro)
+    holdBackgroundStopFence(distro, outer)
     const transport = createTransport({ target })
     const spawns = wslConnectDeploySpawns(
       distro,
@@ -401,14 +407,20 @@ describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => 
       const deploy = spawns.options.createTransport!(target)
       expect((await execCommand(deploy, 'echo deploy')).trim()).toBe('deploy')
       deploy.dispose?.()
+      spawns.dispose()
       // A list read now would refuse: the dial passes only on the deploy's loop, still alive.
       wsl.listed = []
       const dial = await gateTransportOnBackgroundStops(transport, distro).exec('echo dial')
       dial.resume()
       await once(dial, 'close')
       expect(spawned).toEqual(['loop', 'sh -c echo dial'])
+      outer.dispose()
+      // Ended with the last fence: its wsl.exe is asked to exit, and witnesses nothing meanwhile.
+      expect(loops[0].stdin?.writableEnded).toBe(true)
+      expect(isWslDistroWitnessedRunning(distro)).toBe(false)
     } finally {
       spawns.dispose()
+      outer.dispose()
       await rm(tempDir, { recursive: true, force: true })
     }
   })

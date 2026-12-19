@@ -18,6 +18,7 @@ import { wrapWslCommandProcess } from '../execution/wsl-command-channel'
 import { WSL_COMMAND_LOOP_ARGV0, WSL_COMMAND_LOOP_SCRIPT } from '../execution/wsl-command-loop'
 import {
   isWslRunningWitnessWanted,
+  onWslRunningWitnessDemandEnded,
   registerWslRunningWitness
 } from '../execution/wsl-running-witness'
 import {
@@ -233,8 +234,15 @@ export function createWslOrcadHostTransport(
       // The base transport owns the loops; a fenced one shares them.
       dispose: () => {
         if (!fence) {
-          unregisterWitness?.()
-          loops?.dispose()
+          // A held background fence keeps one loop as its dials' witness until the last fence ends.
+          if (loops?.dispose()) {
+            onWslRunningWitnessDemandEnded(target.distro, () => {
+              loops.releaseWarm()
+              unregisterWitness?.()
+            })
+          } else {
+            unregisterWitness?.()
+          }
         }
       },
       withCommandFence: (next) => build(next),

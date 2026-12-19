@@ -44,3 +44,22 @@ export function setWslRunningWitnessDemand(wanted: (distro: string) => boolean):
 export function isWslRunningWitnessWanted(distro: string): boolean {
   return witnessWanted(distro)
 }
+
+const demandEndListeners = new Map<string, Set<() => void>>()
+
+/** Runs `listener` once no background work on `distro` wants a witness any more. */
+export function onWslRunningWitnessDemandEnded(distro: string, listener: () => void): void {
+  const key = wslDistroHolderKey(distro)
+  const set = demandEndListeners.get(key) ?? new Set<() => void>()
+  demandEndListeners.set(key, set)
+  set.add(listener)
+}
+
+export function endWslRunningWitnessDemand(distro: string): void {
+  const key = wslDistroHolderKey(distro)
+  const set = demandEndListeners.get(key)
+  demandEndListeners.delete(key)
+  for (const listener of set ?? []) {
+    listener()
+  }
+}

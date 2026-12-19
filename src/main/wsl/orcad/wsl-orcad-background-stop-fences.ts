@@ -19,6 +19,7 @@ import {
 } from './wsl-orcad-connection-errors'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
 import {
+  endWslRunningWitnessDemand,
   isWslDistroWitnessedRunning,
   setWslRunningWitnessDemand
 } from '../execution/wsl-running-witness'
@@ -79,6 +80,7 @@ export function holdBackgroundStopFence(distro: string, fence: HeldBackgroundSto
     held.delete(fence)
     if (held.size === 0 && heldBackgroundFences.get(key) === held) {
       heldBackgroundFences.delete(key)
+      endWslRunningWitnessDemand(distro)
     }
   })
 }

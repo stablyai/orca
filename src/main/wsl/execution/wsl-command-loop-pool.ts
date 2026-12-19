@@ -13,7 +13,12 @@ export type WslCommandLoopPool = {
   run(command: string, signal?: AbortSignal): Promise<RemoteCommandChannel | null>
   /** Whether a loop witnesses the distro runs (see wsl-running-witness). */
   hasWitnessLoop(): boolean
-  dispose(): void
+  /**
+   * Ends the loops; while keepWarm holds, one idle loop lingers as a witness (no commands) until
+   * releaseWarm or an idle check with keepWarm off. Returns whether one lingers.
+   */
+  dispose(): boolean
+  releaseWarm(): void
 }
 
 export type WslCommandLoopPoolOptions = {
@@ -148,7 +153,7 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
   const armIdleRetire = (loop: WslCommandLoop): void => {
     const timer = setTimeout(() => {
       const lastLive = ![...loops].some((other) => other !== loop && other.alive)
-      if (!disposed && lastLive && loop.alive && options.keepWarm?.()) {
+      if (lastLive && loop.alive && options.keepWarm?.()) {
         armIdleRetire(loop)
         return
       }
@@ -249,6 +254,17 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
     hasWitnessLoop: () => [...loops].some((loop) => loop.witnessesRunning),
     dispose() {
       disposed = true
+      const warm = options.keepWarm?.()
+        ? [...loops].find((loop) => loop.witnessesRunning && !loop.busy && !reserved.has(loop))
+        : undefined
+      for (const loop of loops) {
+        if (!loop.busy && loop !== warm) {
+          retire(loop)
+        }
+      }
+      return warm !== undefined
+    },
+    releaseWarm() {
       for (const loop of loops) {
         if (!loop.busy) {
           retire(loop)

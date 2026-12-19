@@ -176,7 +176,7 @@ export function fenceHolderOnStop(
  */
 export function wslConnectDeploySpawns(
   distro: string,
-  transport: OrcadHostTransport & { dispose?(): void },
+  transport: OrcadHostTransport,
   { holder }: { holder?: WslDistroHolder },
   {
     requireRunning,
@@ -204,18 +204,10 @@ export function wslConnectDeploySpawns(
   }
   const fence = openWslConnectStopFence(distro)
   holdBackgroundStopFence(distro, fence)
-  // The deploy's dispose would end the loops its listener's dials then need as their running
-  // witness (wsl-running-witness): they outlive it, until the connect and its fence end.
-  const deployTransport: OrcadHostTransport = Object.create(
-    fenceTransportOnStop(transport, fence),
-    {
-      dispose: { value: () => {} }
-    }
-  )
   return {
     options: {
       holder: holder ? fenceHolderOnStop(holder, fence) : holder,
-      createTransport: () => deployTransport,
+      createTransport: () => fenceTransportOnStop(transport, fence),
       requireRunning: async () => {
         await fence.proveRunning()
         return requireRunning(distro)
@@ -223,9 +215,6 @@ export function wslConnectDeploySpawns(
       ...installed
     },
     fence,
-    dispose: () => {
-      transport.dispose?.()
-      fence.dispose()
-    }
+    dispose: fence.dispose
   }
 }
