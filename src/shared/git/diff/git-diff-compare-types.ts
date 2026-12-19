@@ -76,3 +76,13 @@ export type GitDiffBinaryResult = {
 )
 
 export type GitDiffResult = GitDiffTextResult | GitDiffBinaryResult
+
+/** One file of a commit, read against its first parent (or the empty tree). */
+export type GitCommitDiffArgs = {
+  commitOid: string
+  parentOid?: string | null
+  filePath: string
+  oldPath?: string
+  /** A nested repo inside the worktree that owns the commit; file paths are relative to it. */
+  repoSubpath?: string
+}

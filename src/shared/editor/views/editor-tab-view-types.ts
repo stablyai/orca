@@ -39,6 +39,8 @@ export type CommitCompareSnapshot = Pick<
   compareVersion: string
   subject?: string
   message?: string
+  /** The nested repo inside the worktree that owns the commit; entry paths are relative to it. */
+  repoSubpath?: string
 }
 
 export type CombinedDiffAlternate = {

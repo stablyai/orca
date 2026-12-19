@@ -146,7 +146,7 @@ export const GIT_METHODS = [
     share: 'not-shared',
     params: GitCommitCompare,
     handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitCommitCompare(params.worktree, params.commitId)
+      runtime.getRuntimeGitCommitCompare(params.worktree, params.commitId, params.repoSubpath)
   }),
   defineMethod({
     name: 'git.fetch',

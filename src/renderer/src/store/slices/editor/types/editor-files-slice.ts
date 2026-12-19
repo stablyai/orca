@@ -269,6 +269,6 @@ export type EditorFilesSlice = {
     entries: GitBranchChangeEntry[],
     subject?: string,
     message?: string,
-    options?: EditorOpenTargetOptions
+    options?: EditorOpenTargetOptions & { repoSubpath?: string }
   ) => void
 }

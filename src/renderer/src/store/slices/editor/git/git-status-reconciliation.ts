@@ -4,6 +4,7 @@ import type {
   GitStatusEntry,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
+import { nestedRepoKey } from '../../../../../../shared/git/nested-repo/nested-repo-paths'
 import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
 import type { BranchCompareLike, CommitCompareLike, OpenFile } from '../types/open-file'
 import type {
@@ -36,14 +37,18 @@ export function toBranchCompareSnapshot(compare: BranchCompareLike): BranchCompa
 export function toCommitCompareSnapshot(
   compare: CommitCompareLike,
   subject?: string,
-  message?: string
+  message?: string,
+  repoSubpath = compare.repoSubpath
 ): CommitCompareSnapshot {
+  const version = `${compare.parentOid ?? 'empty-tree'}:${compare.commitOid}`
   return {
     commitOid: compare.commitOid,
     parentOid: compare.parentOid,
     compareRef: compare.compareRef,
     baseRef: compare.baseRef,
-    compareVersion: `${compare.parentOid ?? 'empty-tree'}:${compare.commitOid}`,
+    // A nested clone can hold the same oids as the outer repo; its tabs stay distinct.
+    compareVersion: nestedRepoKey(repoSubpath, version),
+    ...(repoSubpath ? { repoSubpath } : {}),
     subject:
       subject ??
       ('subject' in compare && typeof compare.subject === 'string' ? compare.subject : undefined),
