@@ -79,6 +79,7 @@ export function useBotSidebarEntryWorkspaces(
   home: FolderWorkspace,
   ignoreSleepingWorkers = false
 ): {
+  childWorktrees: Worktree[]
   ordered: Worktree[]
   workspaces: Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
@@ -134,5 +135,5 @@ export function useBotSidebarEntryWorkspaces(
     const sleeping = new Set(sleepingIds.split('\n'))
     return ordered.filter((worktree) => !sleeping.has(worktree.id))
   }, [ordered, sleepingIds])
-  return { ordered, workspaces, lineageChildrenByParentIdentity, activeLine }
+  return { childWorktrees, ordered, workspaces, lineageChildrenByParentIdentity, activeLine }
 }

@@ -34,7 +34,7 @@ import {
 } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { BotAvatar } from './BotAvatar'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
-import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
+import { botRowLineAge, BotRowLineView, type BotRowLineOptions } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems, BotRowWindowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from './BotHoverNeedsYou'
@@ -63,6 +63,7 @@ type BotRowProps = {
   onOpen: () => void
   /** The fold toggle for a bot with workspaces. */
   fold?: BotRowFold | null
+  sharedWorkers?: BotRowLineOptions['sharedWorkers']
   /** Set when another window owns this bot's home; renders as a quiet marker row with zero host reads. */
   windowMarkerKey?: string | null
   /** The Bots section's reorder: this row is where a drag starts. */
@@ -78,6 +79,7 @@ export function BotRow({
   isActive,
   onOpen,
   fold = null,
+  sharedWorkers,
   windowMarkerKey = null,
   dragHandle = false,
   beginRename = false,
@@ -87,7 +89,7 @@ export function BotRow({
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker })
+  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, sharedWorkers })
   const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)

@@ -23,18 +23,19 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from './BotAvatar'
 import { BotHoverNeedsYou } from './BotHoverNeedsYou'
-import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
+import {
+  BotHoverLatestLine,
+  botHostDownText,
+  useBotRowLine,
+  type BotRowLineOptions
+} from './BotRowActivityLine'
 import { useBotSoulDescription } from './bot-soul-description'
 import { useBotHostLabel } from './use-bot-host-label'
 import { BotHoverShareLine, useBotShareLine } from './sharing/BotShareMark'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 /** Shared row facts. The collapsed preview reads them only while the card is open. */
-export function useBotRowDetails(
-  bot: Bot,
-  home: FolderWorkspace,
-  options?: { readonly skipHostReads?: boolean }
-) {
+export function useBotRowDetails(bot: Bot, home: FolderWorkspace, options?: BotRowLineOptions) {
   const skipHostReads = options?.skipHostReads === true
   const workspaceId = folderWorkspaceKey(home.id)
   const hostLabel = useBotHostLabel(bot.hostId)
@@ -43,7 +44,7 @@ export function useBotRowDetails(
   const description = useBotSoulDescription(
     skipHostReads ? null : { bot, folderPath: home.folderPath }
   )
-  const { line, limit, now, status } = useBotRowLine(bot, home, undefined, { skipHostReads })
+  const { line, limit, now, status } = useBotRowLine(bot, home, undefined, options)
   return { workspaceId, status, hostLabel, down, offline, description, line, limit, now }
 }
 

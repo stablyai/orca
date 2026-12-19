@@ -91,10 +91,14 @@ export function BotSidebarEntry({
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
-  const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
+  const { childWorktrees, ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
-  // The fold lists every worker; its counts are the viewer's own work alone.
-  const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
+  // Share only unfiltered roots, in the row's original order. Marker rows use lineage alone.
+  const shareWorkers = !windowMarkerKey && workspaces === ordered
+  const statusWorkspaces = useBotStatusWorkers(
+    windowMarkerKey ? null : bot,
+    shareWorkers ? childWorktrees : workspaces
+  )
   const workspaceIds = useMemo(
     () => statusWorkspaces.map((worktree) => worktree.id),
     [statusWorkspaces]
@@ -109,6 +113,7 @@ export function BotSidebarEntry({
     })
   }, [entryKey, workspaces.length, offline, windowMarkerKey])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
+  const counts = useMemo(() => countLiveBotWorkspaces(statuses.values()), [statuses])
   const lineLive = useBotLineLive(statuses)
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
@@ -138,6 +143,7 @@ export function BotSidebarEntry({
         home={home}
         isActive={isActive}
         onOpen={onOpen}
+        sharedWorkers={shareWorkers ? { ids: workspaceIds, counts } : undefined}
         windowMarkerKey={windowMarkerKey}
         dragHandle={drag !== undefined && !offline}
         beginRename={beginRename}
@@ -150,7 +156,7 @@ export function BotSidebarEntry({
             : {
                 folded,
                 total: workspaces.length,
-                counts: countLiveBotWorkspaces(statuses.values()),
+                counts,
                 onToggle: () => toggleCollapsedGroup(groupKey)
               }
         }

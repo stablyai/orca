@@ -28,7 +28,10 @@ import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerT
 import { selectBotRowLine, type BotRowLine, type BotRowPlace } from './bot-row-activity-line'
 import { foldBotStatus, type BotRowStatus } from '../../../../shared/bots/bot-row-status'
 import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-row-line'
-import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
+import {
+  countLiveBotWorkspaces,
+  type BotWorkspaceLiveCounts
+} from '../../../../shared/bots/bot-sidebar-workspaces'
 import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
 import {
@@ -47,13 +50,18 @@ import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 const NO_LINKS: NonNullable<FolderWorkspace['externalConversations']> = []
 const NO_ENTRIES: AgentStatusEntry[] = []
 
+export type BotRowLineOptions = {
+  readonly skipHostReads?: boolean
+  readonly sharedWorkers?: { ids: readonly string[]; counts: BotWorkspaceLiveCounts }
+}
+
 /** What the bot row's second line says, if anything. `needsYou`, where the caller reads the bot's
  *  Needs you count, is the count the line falls back to. */
 export function useBotRowLine(
   bot: Bot,
   home: FolderWorkspace,
   needsYou?: number,
-  options?: { readonly skipHostReads?: boolean }
+  options?: BotRowLineOptions
 ): {
   line: BotRowLine | null
   limit: BotRowLimit | null
@@ -128,18 +136,23 @@ export function useBotRowLine(
   const startingSessionIds = useStructuredAgentSessionsStarting(sessionIds, botTarget(bot))
   const waits = useBotWaits(bot)
   const pairedServerAsk = useBotPairedServerAsk(bot)
-  const statusWorkers = useBotStatusWorkerWorkspaces(skipHostReads ? null : bot, home)
+  const shared = options?.sharedWorkers
+  const statusWorkers = useBotStatusWorkerWorkspaces(skipHostReads ? null : bot, home, !shared)
   const workerIds = useMemo(
     () => (bot.paused ? [] : statusWorkers.map((worktree) => worktree.id)),
     [bot.paused, statusWorkers]
   )
   const workerStatuses = useLiveWorkspaceStatuses(workerIds)
   const stopWorkspaces = useMemo(
-    () => (bot.paused ? [] : [folderWorkspaceKey(home.id), ...workerIds]),
-    [bot.paused, home.id, workerIds]
+    () => (bot.paused ? [] : [folderWorkspaceKey(home.id), ...(shared?.ids ?? workerIds)]),
+    [bot.paused, home.id, shared?.ids, workerIds]
   )
   const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
-  const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses.values()), [workerStatuses])
+  const sharedCounts = bot.paused ? undefined : shared?.counts
+  const workers = useMemo(
+    () => sharedCounts ?? countLiveBotWorkspaces(workerStatuses.values()),
+    [sharedCounts, workerStatuses]
+  )
   const now = useNow(60_000)
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
