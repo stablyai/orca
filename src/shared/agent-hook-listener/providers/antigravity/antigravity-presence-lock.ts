@@ -1,9 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  isSameAgentProcess,
-  readHookAgentProcess
-} from '../../../agent-status/process/agent-process-presence'
+import { isSameAgentProcess } from '../../../agent-status/process/agent-process-presence'
+import { readHostHookAgentProcess } from '../../../agent-status/process/linux-pid-namespace'
 import type { AntigravityChildWork } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
 import { isDefinitiveAbsence } from '../../../errors/definitive-filesystem-absence'
@@ -107,7 +105,7 @@ export async function probeAntigravitySideConversation(options: {
   if (lastStatus?.agentPresence?.ended) {
     return false
   }
-  const incomingProcess = readHookAgentProcess('antigravity', options.agentProcess)
+  const incomingProcess = readHostHookAgentProcess('antigravity', options.agentProcess)
   const knownProcess = lastStatus?.agentPresence?.process
   if (knownProcess && incomingProcess && !isSameAgentProcess(knownProcess, incomingProcess)) {
     return false

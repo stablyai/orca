@@ -5,10 +5,10 @@ import type { AgentHookSource } from '../transport/agent-hook-relay'
 import {
   hasOtherAgentProcessOwner,
   isSameAgentProcess,
-  readHookAgentProcess,
   type AgentProcessIdentity,
   type AgentProcessPresence
 } from '../../agent-status/process/agent-process-presence'
+import { readHostHookAgentProcess } from '../../agent-status/process/linux-pid-namespace'
 import { sameAgentStatusTerminalOwner } from '../../agent-status/identity/agent-status-terminal-owner'
 import {
   hookProcessKey,
@@ -151,7 +151,10 @@ function readHookPaneOwner(
     envelope,
     previous,
     owner: recordedOwner(previous),
-    sender: { agent: source, process: readHookAgentProcess(source, envelope.record.agentProcess) }
+    sender: {
+      agent: source,
+      process: readHostHookAgentProcess(source, envelope.record.agentProcess)
+    }
   }
 }
 

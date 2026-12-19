@@ -10,6 +10,10 @@ import { buildPosixClaudeDecisionModeLines } from '../../../claude/hooks/claude-
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { readAgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../../shared/agent-status/process/agent-process-presence-probe'
+import {
+  readHostHookAgentProcess,
+  readHostLinuxPidNamespace
+} from '../../../../shared/agent-status/process/linux-pid-namespace'
 
 describe('Claude hook process capture cache', () => {
   it.skipIf(process.platform !== 'darwin')(
@@ -178,6 +182,118 @@ describe('Claude hook process capture cache', () => {
         await direct(prompt)
         expect(await readFile(cacheFile, 'utf8')).toBe('header\n')
         expect((await direct(toolEvent)).stdout).toBe('{}\n')
+      } finally {
+        await rm(home, { recursive: true, force: true })
+      }
+    }
+  )
+})
+
+describe('Linux hook process capture PID namespace', () => {
+  it.skipIf(process.platform !== 'linux')(
+    'captures the host PID namespace so same-namespace hooks probe as live',
+    async () => {
+      const home = await mkdtemp(join(tmpdir(), 'orca-linux-ns-'))
+      try {
+        const scriptPath = join(home, 'hook.sh')
+        await writeFile(
+          scriptPath,
+          ['#!/bin/sh', ...buildHookProcessCapture(), 'printf "%s" "$orca_agent_process"'].join(
+            '\n'
+          ),
+          { mode: 0o700 }
+        )
+        const result = await runProcess({
+          program: '/bin/sh',
+          args: ['-c', `${HOOK_PARENT_CAPTURE}/bin/sh ${quotePosixShell(scriptPath)}`],
+          env: {
+            HOME: home,
+            PATH: '/usr/bin:/bin',
+            ORCA_PANE_KEY: 'linux-ns-test-pane'
+          },
+          timeoutMs: 5000
+        })
+        const hostNs = readHostLinuxPidNamespace()
+        expect(hostNs).toMatch(/^pid:\[\d+\]$/)
+        const identity = readAgentProcessIdentity(result.stdout)
+        expect(identity).toMatchObject({
+          pid: process.pid,
+          platform: 'linux',
+          pidNamespace: hostNs
+        })
+        expect(readHostHookAgentProcess('claude', result.stdout)).toEqual(identity)
+        expect(await probeAgentProcessPresence(identity)).toBe('live')
+      } finally {
+        await rm(home, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'marks a hook captured inside bwrap --unshare-pid as foreign so host probing does not treat it as exited',
+    async (ctx) => {
+      const bwrapCheck = await runProcess({
+        program: 'bwrap',
+        args: [
+          '--ro-bind',
+          '/',
+          '/',
+          '--dev',
+          '/dev',
+          '--proc',
+          '/proc',
+          '--unshare-pid',
+          '/bin/true'
+        ],
+        timeoutMs: 5000
+      }).catch(() => null)
+      if (!bwrapCheck || bwrapCheck.code !== 0) {
+        ctx.skip()
+      }
+
+      const home = await mkdtemp(join(tmpdir(), 'orca-bwrap-ns-'))
+      try {
+        const scriptPath = join(home, 'hook.sh')
+        await writeFile(
+          scriptPath,
+          ['#!/bin/sh', ...buildHookProcessCapture(), 'printf "%s" "$orca_agent_process"'].join(
+            '\n'
+          ),
+          { mode: 0o700 }
+        )
+        // Inside bwrap --unshare-pid, bwrap init is PID 1, the outer /bin/sh (simulating Claude) is PID 2,
+        // and the inner hook command captures PPID=2 alongside the isolated PID namespace.
+        const result = await runProcess({
+          program: 'bwrap',
+          args: [
+            '--ro-bind',
+            '/',
+            '/',
+            '--dev',
+            '/dev',
+            '--proc',
+            '/proc',
+            '--unshare-pid',
+            '/bin/sh',
+            '-c',
+            `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}/bin/sh ${quotePosixShell(scriptPath)}`)}`
+          ],
+          env: {
+            HOME: home,
+            PATH: '/usr/bin:/bin',
+            ORCA_PANE_KEY: 'bwrap-ns-test-pane'
+          },
+          timeoutMs: 5000
+        })
+        const hostNs = readHostLinuxPidNamespace()
+        const identity = readAgentProcessIdentity(result.stdout)
+        expect(identity).toBeDefined()
+        expect(identity?.pid).toBe(2)
+        expect(identity?.platform).toBe('linux')
+        expect(identity?.pidNamespace).toMatch(/^pid:\[\d+\]$/)
+        expect(identity?.pidNamespace).not.toBe(hostNs)
+        expect(readHostHookAgentProcess('claude', result.stdout)).toBeUndefined()
+        expect(await probeAgentProcessPresence(identity)).toBe('unverifiable')
       } finally {
         await rm(home, { recursive: true, force: true })
       }

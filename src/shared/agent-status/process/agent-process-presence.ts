@@ -6,6 +6,8 @@ export type AgentProcessIdentity = {
   pid: number
   platform: 'darwin' | 'linux' | 'win32'
   startTime: string
+  /** Linux PID namespace (`pid:[inode]`) where `pid` was captured, when known. */
+  pidNamespace?: string
 }
 
 /** The agent that owns a pane, from its first hook until it ends; the process when a hook proved it. */
@@ -58,7 +60,17 @@ export function readAgentProcessIdentity(value: unknown): AgentProcessIdentity |
   ) {
     return undefined
   }
-  return { pid, platform, startTime }
+  const pidNamespace = 'pidNamespace' in value ? value.pidNamespace : undefined
+  if (
+    pidNamespace !== undefined &&
+    (platform !== 'linux' ||
+      typeof pidNamespace !== 'string' ||
+      pidNamespace.length > 64 ||
+      !/^pid:\[\d+\]$/.test(pidNamespace))
+  ) {
+    return undefined
+  }
+  return pidNamespace ? { pid, platform, startTime, pidNamespace } : { pid, platform, startTime }
 }
 
 // Only installed Claude and Antigravity commands capture the agent process before the managed shell.
@@ -125,7 +137,12 @@ export function readAgentPaneRootBinding(value: unknown): string | undefined {
 }
 
 export function isSameAgentProcess(a: AgentProcessIdentity, b: AgentProcessIdentity): boolean {
-  return a.pid === b.pid && a.platform === b.platform && a.startTime === b.startTime
+  return (
+    a.pid === b.pid &&
+    a.platform === b.platform &&
+    a.startTime === b.startTime &&
+    a.pidNamespace === b.pidNamespace
+  )
 }
 
 /** A hook without a process identity can only be told apart from the owner by its provider. */
