@@ -5,6 +5,12 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 
 export type AcpSteeringOutcome = 'injected' | 'promptRequired' | 'failed'
 
+export type AcpPromptSteering = {
+  /** Starts queue-only until initialize confirms support, for CLIs whose older versions lack steering. */
+  live?: true
+  supported(initialized: InitializeResponse): boolean
+}
+
 export type AcpSessionSteering = {
   /** Starts queue-only until initialize confirms support, for CLIs whose older versions lack steering. */
   live?: true

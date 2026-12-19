@@ -38,7 +38,6 @@ import { withAcpSessionOpen } from '../../launch/acp-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
-import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
 import * as cursorSync from '../../options/acp-resume-cursor-sync'
 import {
@@ -46,11 +45,7 @@ import {
   deferAcpPermissionMode
 } from '../../options/acp-deferred-permission-mode'
 import { createAcpReadingControl } from '../acp-session-lane-slot'
-import {
-  acpKeepsSessionAfterLoss,
-  assertAcpStartingSession,
-  type AcpStructuredChild
-} from '../children/acp-structured-child'
+import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
 
 type AcpHandshakeInput = {
   acquire: StructuredAgentSessionAcquireInput
@@ -277,23 +272,25 @@ export async function initializeAcpStructuredSession(
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
-  const steering = spec.dialect.sessionSteering
-  const steeringSupported = steering?.supported(initialized) === true
+  const { turns, liveSteering } = acpTurnsDialectDeps(
+    launch,
+    child,
+    started.sessionId,
+    now,
+    initialized
+  )
   child.turns = new AcpStructuredTurns({
-    steering: steeringSupported ? { sessionId: started.sessionId, protocol: steering } : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
-    ...acpTurnsDialectDeps(launch, child, started.sessionId, now),
+    ...turns,
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,
-    keepSessionAfterLoss: (error) => acpKeepsSessionAfterLoss(child, error),
     cancelGraceMs: deps.stopGraceMs,
-    onCancelTimeout: input.onCancelTimeout,
-    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
+    onCancelTimeout: input.onCancelTimeout
   })
   if (deferredPermission !== undefined) {
     deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
@@ -305,10 +302,7 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
-    ...((spec.dialect.steerCommand && options.hasSteerCommand) ||
-    (steering?.live && steeringSupported)
-      ? { steering: 'inject' as const }
-      : {}),
+    ...(liveSteering ? { steering: liveSteering } : {}),
     catalogListing: options.startListing(),
     ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})
   }

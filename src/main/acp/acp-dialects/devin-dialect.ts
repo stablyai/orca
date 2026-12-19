@@ -10,6 +10,9 @@ import { AcpRpcError, acpErrorDataWords } from '../transport/acp-errors'
 import { devinRateLimitFailure } from './devin-rate-limit'
 
 const CLOUD_SETUP_META_PREFIX = 'cognition.ai/cloudSetup'
+const midTurnPromptsSchema = lazyZodSchema(() =>
+  z.looseObject({ 'cognition.ai/midTurnPrompts': z.literal(true) })
+)
 const askUserQuestionSchema = lazyZodSchema(() =>
   z.looseObject({
     _meta: z.looseObject({ 'cognition.ai/allowOther': z.literal(true) })
@@ -31,6 +34,14 @@ function askUserQuestionPresentation(params: unknown): AcpRequestPresentation {
 
 // Its mode commands would switch modes behind the permission picker; sign-in belongs to Orca's setup.
 export const DEVIN_ACP_DIALECT: AcpDialect = {
+  // Devin CLI advertises `cognition.ai/midTurnPrompts` when mid-turn `session/prompt` steers the active turn.
+  promptSteers: true,
+  promptSteering: {
+    live: true,
+    supported: ({ agentCapabilities }) =>
+      midTurnPromptsSchema.safeParse(agentCapabilities?._meta).success
+  },
+  steerReadEndsPrompt: true,
   // Devin reports thought_level only for the running model; probe the others when picked.
   probesModelEfforts: 'on-demand',
   // Devin's ask_user_question rides standard ACP elicitation; without the form cap it asks in text.
