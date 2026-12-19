@@ -11,6 +11,7 @@ import {
 import { installTerminalImeCompositionTracker } from './ime/terminal-ime-composition-tracker'
 import { installTerminalImeComposerPlaceholderMask } from './ime/terminal-ime-composer-placeholder-mask'
 import { createTerminalKittyOrphanKeyupGuard } from './keyboard/terminal-kitty-orphan-keyup-guard'
+import { createTerminalWindowsAltGrDeadKeyGuard } from './keyboard/terminal-windows-altgr-dead-key'
 import {
   encodeKittyUnidentifiedSpaceRelease,
   resolveKittyUnidentifiedSpacePress
@@ -19,6 +20,7 @@ import { installTerminalImeNativeTextForwarder } from './ime/terminal-ime-native
 import { installTerminalIosHangulPreedit } from './ime/terminal-ios-hangul-preedit'
 import { createTerminalIosHangulPreeditRenderer } from './ime/terminal-ios-hangul-preedit-overlay'
 import { isCurrentPlatformIosWeb } from '@/app-shell/platform/ios-web-platform'
+import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { resolveTerminalJisYenInput } from './keyboard/terminal-jis-yen-input'
 import {
   isNonLatinControlChordKeyup,
@@ -104,9 +106,15 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
   imeNativeTextForwarderDisposablesRef.current.set(pane.id, imeNativeTextForwarder)
 
   const kittyOrphanKeyupGuard = createTerminalKittyOrphanKeyupGuard()
+  const windowsAltGrDeadKeyGuard = createTerminalWindowsAltGrDeadKeyGuard(isWindowsUserAgent())
 
   const resolveXtermKeyEvent = (event: KeyboardEvent): boolean => {
     const now = Date.now()
+    // Observe before any early return so the guard sees every chord and keypress.
+    const followsWindowsAltGrDeadKey = windowsAltGrDeadKeyGuard.shouldBypassXterm(
+      event,
+      getKittyKeyboardFlags()
+    )
     const pendingCandidateReleaseGuardActive = shouldApplyTerminalImePendingCandidateKeyRelease(
       event,
       pendingTerminalImeCandidateKeyReleases,
@@ -202,6 +210,10 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       }
     }
     if (imeNativeTextForwarder.claimKeyEvent(event)) {
+      return false
+    }
+    if (followsWindowsAltGrDeadKey) {
+      // Chromium's keypress path delivers the composed text (`~/`, `ã`) to xterm.
       return false
     }
     const kittyKeyboardFlags = getKittyKeyboardFlags()
