@@ -8,6 +8,7 @@ import { getActivityCenterSearchEntry } from '../../activity/settings/activity-c
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
 import { getOpenShellSearchEntry } from '../virtual-machines/openshell/openshell-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { openShellAvailable } from '@/runtime/ephemeral-vm/openshell-availability'
 
 /** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
  *  never reaches. */
@@ -254,7 +255,8 @@ const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
     Object.entries(getExperimentalSearchEntry()).filter(
       ([key]) =>
         (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
-        (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable())
+        (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable()) &&
+        (key !== 'openShell' || openShellAvailable())
     )
 )
 
