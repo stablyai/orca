@@ -164,26 +164,37 @@ export const LinearIssueAttachLink = lazyZodSchema(() =>
 )
 
 export const LinearIssueCreate = lazyZodSchema(() =>
-  z.object({
-    title: requiredString('Missing issue title'),
-    body: OptionalString,
-    teamInput: OptionalString,
-    teamKey: OptionalString,
-    state: OptionalString,
-    assignee: OptionalString,
-    priority: z.number().int().min(0).max(4).optional(),
-    estimate: z.number().int().min(0).optional(),
-    dueDate: OptionalLinearDueDate,
-    labels: z.array(z.string()).optional(),
-    projectInput: OptionalString,
-    parentInput: OptionalString,
-    parentCurrent: z.boolean().optional(),
-    workspaceId: OptionalString.refine((value) => value !== 'all', {
-      message: '--workspace all is not valid for Linear writes'
-    }),
-    writeId: OptionalString,
-    context: LinearCurrentContext
-  })
+  z
+    .object({
+      title: requiredString('Missing issue title'),
+      body: OptionalString,
+      teamInput: OptionalString,
+      teamKey: OptionalString,
+      state: OptionalString,
+      assignee: OptionalString,
+      priority: z.number().int().min(0).max(4).optional(),
+      estimate: z.number().int().min(0).optional(),
+      dueDate: OptionalLinearDueDate,
+      labels: z.array(z.string()).optional(),
+      projectInput: OptionalString,
+      parentInput: OptionalString,
+      parentCurrent: z.boolean().optional(),
+      templateId: OptionalString,
+      useDefaultTemplate: z.boolean().optional(),
+      workspaceId: OptionalString.refine((value) => value !== 'all', {
+        message: '--workspace all is not valid for Linear writes'
+      }),
+      writeId: OptionalString,
+      context: LinearCurrentContext
+    })
+    .superRefine((value, ctx) => {
+      if (value.templateId && value.useDefaultTemplate === true) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Use either --template or the default template, not both'
+        })
+      }
+    })
 )
 
 export const LinearSaveIssue = lazyZodSchema(() =>

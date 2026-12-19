@@ -101,7 +101,9 @@ export const LINEAR_METHODS = [
           stateId: params.stateId,
           priority: params.priority,
           assigneeId: params.assigneeId,
-          labelIds: params.labelIds
+          labelIds: params.labelIds,
+          templateId: params.templateId,
+          useDefaultTemplate: params.useDefaultTemplate
         }
       )
   }),

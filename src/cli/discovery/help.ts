@@ -204,6 +204,12 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'linear create' && flag === 'parent-current') {
     return '--parent-current      Use the current linked issue as parent'
   }
+  if (command === 'linear create' && flag === 'template') {
+    return '--template <id>       Linear issue template ID to apply instead of the team default'
+  }
+  if (command === 'linear create' && flag === 'no-default-template') {
+    return '--no-default-template Skip the team default issue template'
+  }
   if (command === 'worktree create' && flag === 'parent-worktree') {
     return '--parent-worktree <selector> Parent selector such as identity:<identity>, active/current, id:<repo-id>::<path>, branch:<branch>, issue:<number>, path:<path>, folder:<id>, or worktree:<worktreeId>'
   }

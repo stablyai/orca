@@ -23,6 +23,8 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
       projectInput?: string
       parentInput?: string
       parentCurrent?: boolean
+      templateId?: string
+      useDefaultTemplate?: boolean
       workspaceId?: string
       writeId?: string
       context?: LinearCurrentIssueContextHints
@@ -92,6 +94,8 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
             {
               id: writeId,
               parentId,
+              templateId: params.templateId,
+              useDefaultTemplate: params.useDefaultTemplate,
               ...createFields,
               ...options
             }

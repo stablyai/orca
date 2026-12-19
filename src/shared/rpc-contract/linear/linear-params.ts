@@ -43,18 +43,29 @@ export const SearchIssues = lazyZodSchema(() =>
 )
 
 export const CreateIssue = lazyZodSchema(() =>
-  z.object({
-    teamId: requiredString('Team ID is required'),
-    title: requiredString('Title is required'),
-    description: OptionalString,
-    workspaceId: OptionalString,
-    parentIssueId: OptionalString,
-    projectId: z.union([z.string(), z.null()]).optional(),
-    stateId: OptionalString,
-    priority: LinearPriority,
-    assigneeId: z.union([z.string(), z.null()]).optional(),
-    labelIds: LinearLabelIds
-  })
+  z
+    .object({
+      teamId: requiredString('Team ID is required'),
+      title: requiredString('Title is required'),
+      description: OptionalString,
+      workspaceId: OptionalString,
+      parentIssueId: OptionalString,
+      projectId: z.union([z.string(), z.null()]).optional(),
+      stateId: OptionalString,
+      priority: LinearPriority,
+      assigneeId: z.union([z.string(), z.null()]).optional(),
+      labelIds: LinearLabelIds,
+      templateId: OptionalString,
+      useDefaultTemplate: z.boolean().optional()
+    })
+    .superRefine((value, ctx) => {
+      if (value.templateId && value.useDefaultTemplate === true) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Use either templateId or useDefaultTemplate, not both'
+        })
+      }
+    })
 )
 
 export const IssueId = lazyZodSchema(() =>

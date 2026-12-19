@@ -17,6 +17,23 @@ import {
   type LinearIssueWriteRecord
 } from './linear-issue-write-support'
 
+export type LinearIssueTemplateOptions = {
+  useDefaultTemplate?: boolean
+  templateId?: string
+}
+
+// Linear treats useDefaultTemplate and templateId as mutually exclusive; manual fields still override template defaults.
+function linearIssueTemplateFields(options?: LinearIssueTemplateOptions): Record<string, unknown> {
+  const templateId = options?.templateId?.trim()
+  if (templateId) {
+    return { templateId }
+  }
+  if (options?.useDefaultTemplate === false) {
+    return {}
+  }
+  return { useDefaultTemplate: true }
+}
+
 export async function createIssue(
   teamId: string,
   title: string,
@@ -32,7 +49,7 @@ export async function createIssue(
     dueDate?: string | null
     assigneeId?: string | null
     labelIds?: string[]
-  }
+  } & LinearIssueTemplateOptions
 ): Promise<
   | { ok: true; id: string; identifier: string; title: string; url: string }
   | { ok: false; error: string }
@@ -56,7 +73,8 @@ export async function createIssue(
       ...(options?.estimate !== undefined ? { estimate: options.estimate } : {}),
       ...(options?.dueDate !== undefined ? { dueDate: options.dueDate } : {}),
       ...(options?.assigneeId ? { assigneeId: options.assigneeId } : {}),
-      ...(options?.labelIds ? { labelIds: options.labelIds } : {})
+      ...(options?.labelIds ? { labelIds: options.labelIds } : {}),
+      ...linearIssueTemplateFields(options)
     })
     if (!result.success) {
       return taskProviderFailure('linear.createFailed', 'Linear create failed')
@@ -104,7 +122,7 @@ export async function createIssueForAgent(
     labelIds?: string[]
     signal?: AbortSignal
     beforeInvoke?: () => void
-  }
+  } & LinearIssueTemplateOptions
 ): Promise<LinearIssueWriteRecord> {
   const entry = (await getClients(workspaceId))[0]
   if (!entry) {
@@ -127,7 +145,8 @@ export async function createIssueForAgent(
         ...(options.priority !== undefined ? { priority: options.priority } : {}),
         ...(options.estimate !== undefined ? { estimate: options.estimate } : {}),
         ...(options.dueDate !== undefined ? { dueDate: options.dueDate } : {}),
-        ...(options.labelIds !== undefined ? { labelIds: options.labelIds } : {})
+        ...(options.labelIds !== undefined ? { labelIds: options.labelIds } : {}),
+        ...linearIssueTemplateFields(options)
       })
       if (!result.success) {
         throw new LinearWriteFailure('failed', 'Linear create failed')

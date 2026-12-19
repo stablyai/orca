@@ -241,6 +241,14 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
         'Use either --parent or --parent-current, not both'
       )
     }
+    const templateId = getOptionalStringFlag(flags, 'template')
+    const noDefaultTemplate = flags.get('no-default-template') === true
+    if (templateId && noDefaultTemplate) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use either --template or --no-default-template, not both'
+      )
+    }
     const body = await readLinearBody(flags, cwd, { required: false })
     const request: LinearCreateRequest = {
       title: getRequiredStringFlag(flags, 'title'),
@@ -257,6 +265,8 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
       labels: getPresentNonBlankRepeatedStringFlag(flags, 'label'),
       parentInput,
       parentCurrent,
+      templateId,
+      useDefaultTemplate: noDefaultTemplate ? false : undefined,
       workspaceId,
       writeId: getOptionalWriteId(flags),
       context: buildLinearCurrentContext(cwd, client.isRemote)

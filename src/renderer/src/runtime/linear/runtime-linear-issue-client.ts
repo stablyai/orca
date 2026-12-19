@@ -22,6 +22,8 @@ export async function linearCreateIssue(
     priority?: number
     assigneeId?: string | null
     labelIds?: string[]
+    templateId?: string
+    useDefaultTemplate?: boolean
   }
 ): Promise<LinearCreateIssueResult> {
   const target = getLinearRuntimeTarget(settings)
@@ -41,6 +43,8 @@ export async function linearCreateSubIssue(
     description?: string
     workspaceId?: string
     projectId?: string | null
+    templateId?: string
+    useDefaultTemplate?: boolean
   }
 ): Promise<LinearCreateIssueResult> {
   return linearCreateIssue(settings, args)

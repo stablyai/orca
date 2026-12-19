@@ -260,7 +260,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     path: ['linear', 'create'],
     summary: 'Create a Linear issue',
     usage:
-      'orca linear create --title <title> [--body <text> | --body-file <path|->] [--team <key|id>] [--project <projectId-or-exact-name>] [--state <stateId|exact-name>] [--assignee me|<userId>] [--priority none|low|medium|high|urgent] [--estimate <number>] [--due-date <yyyy-mm-dd>] [--label <labelId-or-exact-name>]... [--parent <id> | --parent-current] [--write-id <uuid>] [--workspace <id>] [--json]',
+      'orca linear create --title <title> [--body <text> | --body-file <path|->] [--team <key|id>] [--project <projectId-or-exact-name>] [--state <stateId|exact-name>] [--assignee me|<userId>] [--priority none|low|medium|high|urgent] [--estimate <number>] [--due-date <yyyy-mm-dd>] [--label <labelId-or-exact-name>]... [--template <templateId> | --no-default-template] [--parent <id> | --parent-current] [--write-id <uuid>] [--workspace <id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'title',
@@ -276,6 +276,8 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
       'label',
       'parent',
       'parent-current',
+      'template',
+      'no-default-template',
       'write-id',
       'workspace'
     ],
@@ -284,6 +286,9 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
       'orca linear create --title "Investigate flaky login" --team ENG --project "Launch"',
       'orca linear create --title "Follow-up bug" --parent-current --body-file - --json'
     ],
-    notes: ['Use --body-file - to read multiline issue bodies from stdin.']
+    notes: [
+      'Use --body-file - to read multiline issue bodies from stdin.',
+      'The team default template is applied automatically; supplied fields override its defaults. Use --template for a specific template or --no-default-template to skip it.'
+    ]
   }
 ]

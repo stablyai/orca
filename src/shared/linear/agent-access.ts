@@ -195,6 +195,8 @@ export type LinearCreateRequest = {
   projectInput?: string
   parentInput?: string
   parentCurrent?: boolean
+  templateId?: string
+  useDefaultTemplate?: boolean
   workspaceId?: string
   writeId?: string
   context?: LinearCurrentIssueContextHints
