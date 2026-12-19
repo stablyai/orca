@@ -3,6 +3,7 @@ import path from 'node:path'
 import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
 import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
+import { cleanupTestRepository } from '../global-teardown'
 import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
 import { dismissSetupScriptPrompts } from '../workspaces/sidebar/sidebar-setup-prompt'
 import { findPageByWindowKey } from '../golden-journeys/multi-window/multi-window-golden-assertions'
@@ -72,6 +73,36 @@ async function dragStackedHandle(
   await page.mouse.up()
 }
 
+/** The rendered panel height and its share of the shell, read from the DOM (what the user sees). */
+async function readRenderedSplit(page: Page): Promise<{ height: number; ratio: number }> {
+  return page.evaluate(() => {
+    const panel = document.querySelector<HTMLElement>('[data-right-sidebar-open]')!
+    const shell = document.querySelector<HTMLElement>('[data-shell-card]')!
+    const height = panel.getBoundingClientRect().height
+    return { height, ratio: height / shell.clientHeight }
+  })
+}
+
+/** Drag the stacked edge toward `prefer` (1 = down); flip when the panel is already at that limit, so the drag always moves it. */
+async function dragStackedWithRoom(
+  page: Page,
+  magnitude: number,
+  prefer: 1 | -1
+): Promise<{ before: number; after: number }> {
+  const handle = page.locator('[data-right-sidebar-open] [role="separator"]').first()
+  const [now, min, max] = await Promise.all(
+    ['aria-valuenow', 'aria-valuemin', 'aria-valuemax'].map(async (name) =>
+      Number(await handle.getAttribute(name))
+    )
+  )
+  const direction =
+    now + prefer * magnitude > max || now + prefer * magnitude < min ? -prefer : prefer
+  const before = (await readRenderedSplit(page)).height
+  await dragStackedHandle(page, direction * magnitude)
+  await expect.poll(async () => (await readRenderedSplit(page)).height).not.toBe(before)
+  return { before, after: (await readRenderedSplit(page)).height }
+}
+
 test('stacked right panel: a drag cancelled by a placement change leaves no stuck drag or loading screen', async ({
   orcaPage
 }) => {
@@ -99,7 +130,7 @@ test('stacked right panel: a drag cancelled by a placement change leaves no stuc
   await expect(orcaPage.locator('[data-right-sidebar-open] [role="separator"]')).toBeVisible()
   await shot(orcaPage, 'flow1-3-after-cancel-right')
   await orcaPage.evaluate(() => window.__store!.getState().setRightSidebarPlacement('top'))
-  await dragStackedHandle(orcaPage, 40)
+  await dragStackedWithRoom(orcaPage, 40, 1)
   const resized = await readPanelState(orcaPage)
   expect(resized.share).not.toBe(before.share)
   await shot(orcaPage, 'flow1-4-drag-works-again')
@@ -191,7 +222,7 @@ test('stacked right panel: each window keeps its own split and gets it back afte
     await shot(popPage, 'flow3-1-pop-start')
 
     // Resize only the pop-out window with a real drag.
-    await dragStackedHandle(popPage, 70)
+    await dragStackedWithRoom(popPage, 70, 1)
     const popResized = await readPanelState(popPage)
     expect(popResized.share).not.toBe(popStart.share)
     await expect
@@ -203,12 +234,15 @@ test('stacked right panel: each window keeps its own split and gets it back afte
     await shot(popPage, 'flow3-2-pop-after-resize')
 
     // Then resize main differently; the pop-out keeps its own value.
-    await dragStackedHandle(mainPage, -40)
+    await dragStackedWithRoom(mainPage, 40, -1)
     const mainResized = await readPanelState(mainPage)
     expect(mainResized.share).not.toBe(mainStart.share)
     expect(mainResized.share).not.toBe(popResized.share)
     expect((await readPanelState(popPage)).share).toBe(popResized.share)
     console.log('flow3 shares', JSON.stringify({ mainStart, popStart, mainResized, popResized }))
+
+    const mainSplit = await readRenderedSplit(mainPage)
+    const popSplit = await readRenderedSplit(popPage)
 
     // Let the renderer's debounced UI writes reach main before quitting.
     await mainPage.waitForTimeout(3_000)
@@ -242,9 +276,23 @@ test('stacked right panel: each window keeps its own split and gets it back afte
         timeout: 15_000
       })
       .toBe(popResized.share)
+    // The drawn split, not only the saved value, comes back: still stacked, with the same share of the shell.
+    for (const [page, split] of [
+      [restoredMain, mainSplit],
+      [restoredPop, popSplit]
+    ] as const) {
+      await expect(page.locator('[data-shell-card][data-right-sidebar-stacked]')).toHaveCount(1)
+      await expect
+        .poll(async () => Math.abs((await readRenderedSplit(page)).ratio - split.ratio), {
+          timeout: 15_000
+        })
+        .toBeLessThan(0.01)
+    }
     await shot(restoredMain, 'flow3-3-main-restored')
     await shot(restoredPop, 'flow3-3-pop-restored')
   } finally {
     await session.dispose(app)
+    // publishPath: false keeps this repo out of the global cleanup, so remove it and its worktree here.
+    cleanupTestRepository(repoPath)
   }
 })
