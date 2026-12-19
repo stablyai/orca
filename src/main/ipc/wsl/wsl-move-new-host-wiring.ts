@@ -99,11 +99,6 @@ type NewHostStore = Pick<
   | 'setHostRepoCatalogSnapshot'
 >
 
-type AutomationsHere = Pick<
-  WslMoveHostAutomationPorts,
-  'listHere' | 'setHere' | 'advanceHere' | 'flushHere'
->
-
 /**
  * A re-take is starting: the automations its dropped moves turned off here turn back on, so the
  * move carries them to the host enabled. Never earlier, so a re-take that never starts runs none.
@@ -120,8 +115,8 @@ export async function turnOnWslMoveRetakeAutomations(
   })
 }
 
-/** The automation writes undo used. */
-export function wslMoveAutomationsHere(store: NewHostStore): AutomationsHere {
+/** This profile's automation writes, as a re-take turns its dropped moves' copies back on. */
+export function wslMoveAutomationsHere(store: NewHostStore): WslMoveHostAutomationPorts {
   return {
     listHere: () => store.listAutomations(),
     setHere: (updates) => {
