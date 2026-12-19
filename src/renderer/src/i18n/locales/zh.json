@@ -4388,11 +4388,11 @@
         "closeTitle": "关闭 PR #{{number}}？",
         "mergeLabel": "创建合并提交",
         "mergeTitle": "创建合并提交以合并 PR #{{number}}？",
-        "rebaseLabel": "变基并合并",
-        "rebaseTitle": "变基并合并 PR #{{number}}？",
+        "rebaseLabel": "Rebase 合并",
+        "rebaseTitle": "Rebase 合并 PR #{{number}}？",
         "reopenTitle": "重新打开 PR #{{number}}？",
-        "squashLabel": "压缩并合并",
-        "squashTitle": "压缩并合并 PR #{{number}}？"
+        "squashLabel": "Squash 合并",
+        "squashTitle": "Squash 合并 PR #{{number}}？"
       },
       "PullRequestPage": {
         "2560588245": "请求评审人失败",
@@ -18158,7 +18158,7 @@
             "8ed213397c": "执行中",
             "d340c052fb": "核实",
             "9a097cae12": "1 待定",
-            "2f37142229": "压缩并合并",
+            "2f37142229": "Squash 合并",
             "0aab7ab84a": "添加本地诊断错误跟踪",
             "dfe313e0c9": "打开",
             "6e3f5223c5": "资源管理器",
@@ -25063,7 +25063,7 @@
           "archive": "归档",
           "delete": "删除",
           "merged": "删除已合并的工作区",
-          "mergedDescription": "所有更改均已包含在合并的拉取请求中，或已通过压缩合并或变基纳入基准分支。",
+          "mergedDescription": "所有更改均已包含在已合并的拉取请求中，或已通过 Squash 或 Rebase 纳入基准分支。",
           "unchanged": "删除无改动的工作区",
           "unchangedDescription": "没有未提交的更改，也没有领先于基准分支的提交。包括未通过 PR 进行快进合并的情况。",
           "inactiveCleanUp": "清理不活跃的工作区",
