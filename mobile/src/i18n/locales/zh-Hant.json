@@ -3625,8 +3625,8 @@
       "mergedHint": "此 PR 已合併",
       "mergedLabel": "已合併",
       "methodMerge": "建立合併提交",
-      "methodRebase": "變基並合併",
-      "methodSquash": "壓縮並合併",
+      "methodRebase": "Rebase 合併",
+      "methodSquash": "Squash 合併",
       "queueStackMessage": "GitHub 會將此 PR 及其下方的每個 PR 新增至合併佇列。",
       "queueThrough_one": "排入佇列到 #{{number}} 為止 · {{count}} 個 PR",
       "queueThrough_other": "排入佇列到 #{{number}} 為止 · {{count}} 個 PR",
@@ -5798,11 +5798,11 @@
   "tasks": {
     "hostedMerge": {
       "confirmGitHubMerge": "要合併 PR #{{number}} 嗎？",
-      "confirmGitHubSquash": "要將 PR #{{number}} 的提交壓縮後合併嗎？",
-      "confirmGitHubRebase": "要將 PR #{{number}} 變基後合併嗎？",
+      "confirmGitHubSquash": "要 Squash 合併 PR #{{number}} 嗎？",
+      "confirmGitHubRebase": "要 Rebase 合併 PR #{{number}} 嗎？",
       "confirmGitLabMerge": "要合併合併請求 #{{number}} 嗎？",
-      "confirmGitLabSquash": "要將合併請求 #{{number}} 的提交壓縮後合併嗎？",
-      "confirmGitLabRebase": "要將合併請求 #{{number}} 變基後合併嗎？"
+      "confirmGitLabSquash": "要對合併請求 #{{number}} 執行 Squash 合併嗎？",
+      "confirmGitLabRebase": "要對合併請求 #{{number}} 執行 Rebase 合併嗎？"
     },
     "pagination": {
       "pageUnreachable": "第 {{page}} 頁超出 GitHub 搜尋可傳回的範圍。",
