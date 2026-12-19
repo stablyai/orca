@@ -6,6 +6,7 @@ import type {
 import type { WorkspaceCreationsSnapshot } from '../../../../shared/sidebar-list/feed-facts/workspace-creations'
 import {
   WORKSPACE_DELETED_ERROR,
+  WORKSPACE_LIFECYCLE_PAUSED_ERROR,
   attemptLifecycleCommand,
   boundToSubmitter,
   type LifecycleAttempt,
@@ -16,6 +17,19 @@ import {
   WorkspaceLifecycleCreations,
   type WorkspaceCreationHandle
 } from './workspace-lifecycle-creations'
+import {
+  applyLifecycleHeadResult,
+  blocksForcedHostGoneSleep,
+  canBypassLifecyclePause,
+  cancelQueuedEntries,
+  enqueueLifecycleEntry,
+  forcedSleepFencedByPause
+} from './workspace-lifecycle-queue-cancel'
+import {
+  awaitLifecycleOwner,
+  forgetIdleLifecycleQueue,
+  type LifecyclePause
+} from './workspace-lifecycle-queue-pause'
 
 type Entry = {
   kind: WorkspaceLifecycleKind
@@ -28,11 +42,9 @@ type Entry = {
   settle: (attempt: LifecycleAttempt) => void
 }
 
-type Pause = { kind: WorkspaceLifecycleKind; observe: (() => Promise<void>) | null }
-
 type WorkspaceQueue = {
   entries: Entry[]
-  paused: Pause | null
+  paused: LifecyclePause | null
   /** A finished create or delete, held until a fresh listing shows its membership. */
   settling: number
   draining: boolean
@@ -42,7 +54,6 @@ type WorkspaceQueue = {
 
 type Signal = { promise: Promise<void>; notify: () => void }
 
-const OBSERVE_RETRY_MS = 5_000
 // Long enough for a lookup on a reachable host, so its command keeps its place in the order.
 const LOOKUP_ORDER_WAIT_MS = 500
 
@@ -171,7 +182,20 @@ export class WorkspaceLifecycleQueue {
       }
     }
     if (command.kind === 'delete') {
-      this.cancelQueued(queue)
+      queue.entries = cancelQueuedEntries(
+        queue.entries,
+        (e) => e.state === 'queued',
+        WORKSPACE_DELETED_ERROR
+      )
+    } else if (command.kind === 'sleep' && command.force === true) {
+      if (forcedSleepFencedByPause(queue.paused?.kind, command)) {
+        return Promise.reject(new Error(WORKSPACE_LIFECYCLE_PAUSED_ERROR))
+      }
+      queue.entries = cancelQueuedEntries(
+        queue.entries,
+        blocksForcedHostGoneSleep,
+        'superseded_by_host_gone_sleep'
+      )
     }
     let settle!: (attempt: LifecycleAttempt) => void
     const reply = new Promise<unknown>((resolve, reject) => {
@@ -187,11 +211,9 @@ export class WorkspaceLifecycleQueue {
       reply,
       settle
     }
-    // Late lookup results retain arrival order among queued entries.
-    const after = queue.entries.findIndex((queued) => queued.state === 'queued' && queued.seq > seq)
-    queue.entries.splice(after === -1 ? queue.entries.length : after, 0, entry)
+    enqueueLifecycleEntry(queue.entries, entry, command.kind === 'sleep' && command.force === true)
     this.revision.bump()
-    if (command.delete?.force) {
+    if (command.delete?.force || command.force) {
       queue.wake?.()
     }
     void this.drain(key)
@@ -238,14 +260,6 @@ export class WorkspaceLifecycleQueue {
     }
   }
 
-  private cancelQueued(queue: WorkspaceQueue): void {
-    const cancelled = queue.entries.filter((entry) => entry.state === 'queued')
-    queue.entries = queue.entries.filter((entry) => entry.state !== 'queued')
-    for (const entry of cancelled) {
-      entry.settle({ outcome: 'settled', error: new Error(WORKSPACE_DELETED_ERROR), threw: true })
-    }
-  }
-
   private async drain(key: string): Promise<void> {
     const queue = this.queues.get(key)
     if (!queue || queue.draining) {
@@ -263,7 +277,18 @@ export class WorkspaceLifecycleQueue {
           await Promise.race([this.resolved.promise, this.retryDelay(waitMs)])
           continue
         }
-        if (queue.paused && !head.command.delete?.force) {
+        if (queue.paused && !canBypassLifecyclePause(queue.paused.kind, head.command)) {
+          if (head.kind === 'sleep' && forcedSleepFencedByPause(queue.paused.kind, head.command)) {
+            // Late forced Sleeps must refuse so batch peers are not stalled on this fence.
+            queue.entries.splice(queue.entries.indexOf(head), 1)
+            head.settle({
+              outcome: 'settled',
+              error: new Error(WORKSPACE_LIFECYCLE_PAUSED_ERROR),
+              threw: true
+            })
+            this.revision.bump()
+            continue
+          }
           await this.awaitOwner(queue, queue.paused)
           continue
         }
@@ -285,61 +310,27 @@ export class WorkspaceLifecycleQueue {
     this.revision.bump()
     const result = await attemptLifecycleCommand(command)
     queue.entries.splice(queue.entries.indexOf(head), 1)
-    if (result.outcome === 'unverifiable') {
-      queue.paused = { kind: head.kind, observe: command.observe ?? null }
-    } else if (head.kind === 'delete' && !result.threw) {
-      // Deleted: nothing is left to observe.
-      queue.paused = null
+    applyLifecycleHeadResult(queue, head.kind, command, result, () => {
       queue.settling += 1
       this.membership(() => {
         queue.settling -= 1
         this.revision.bump()
         this.forgetIfIdle(key, queue)
       })
-    }
+    })
     head.settle(result)
     this.revision.bump()
   }
 
-  /** Wait for owner observation before lifting the pause; forced delete returns early, silent owners retry later. */
-  private async awaitOwner(queue: WorkspaceQueue, paused: Pause): Promise<void> {
-    if (!paused.observe) {
-      queue.paused = null
-      this.revision.bump()
-      return
-    }
-    const woken = new Promise<'woken'>((resolve) => (queue.wake = () => resolve('woken')))
-    try {
-      const answered = await Promise.race([
-        paused.observe().then(
-          () => true,
-          () => false
-        ),
-        woken
-      ])
-      if (answered === true) {
-        await new Promise<void>((done) => this.membership(done))
-        if (queue.paused === paused) {
-          queue.paused = null
-          this.revision.bump()
-        }
-      } else if (answered === false) {
-        await Promise.race([this.retryDelay(OBSERVE_RETRY_MS), woken])
-      }
-    } finally {
-      queue.wake = null
-    }
+  private awaitOwner(queue: WorkspaceQueue, paused: LifecyclePause): Promise<void> {
+    return awaitLifecycleOwner(queue, paused, {
+      bump: () => this.revision.bump(),
+      membership: this.membership,
+      retryDelay: this.retryDelay
+    })
   }
 
   private forgetIfIdle(key: string, queue: WorkspaceQueue): void {
-    if (
-      queue.entries.length === 0 &&
-      !queue.paused &&
-      queue.settling === 0 &&
-      !queue.draining &&
-      this.queues.get(key) === queue
-    ) {
-      this.queues.delete(key)
-    }
+    forgetIdleLifecycleQueue(this.queues, key, queue)
   }
 }

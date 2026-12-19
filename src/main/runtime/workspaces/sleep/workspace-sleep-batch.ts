@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
+import { WORKSPACE_LIFECYCLE_PAUSED_ERROR } from '../lifecycle/workspace-lifecycle-command'
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
 
 /** Queue each workspace separately; cancelled/refused/paused targets must release the batch VM wait.
@@ -19,21 +20,25 @@ export async function sleepWorkspaces(
   const targets = [
     ...new Map(request.targets.map((target) => [target.worktreeId, target])).values()
   ]
-  const releases: (() => void)[] = []
-  const settled = targets.map(() => new Promise<void>((resolve) => releases.push(resolve)))
-  const batchChatsSettled = Promise.all(settled)
+  const releases: ((canSuspend: boolean) => void)[] = []
+  const settled = targets.map(() => new Promise<boolean>((resolve) => releases.push(resolve)))
+  const batchCanSuspend = Promise.all(settled).then((results) => results.every(Boolean))
   const load: { failure?: { error: unknown } } = {}
   const outcomes = await Promise.all(
     targets.map(async (target, index) => {
-      const chatsSettled = releases[index]
+      const release = releases[index]
+      const chatsSettled = () => release(true)
       // From the request, not the run: an open while this sleep waits its turn still keeps the VM up.
       const reopened = deps.watchReopen(target.worktreeId)
-      if (queue.paused(target)) {
+      // Forced hostGone retries still run past a sleep pause; keep the chat barrier until then.
+      if (queue.paused(target) && request.hostGone !== true) {
         chatsSettled()
       }
       try {
-        const { unverifiable: _unverifiable, ...outcome } = await queue.submit(target, {
+        return await queue.submit(target, {
           kind: 'sleep',
+          // hostGone retries must not wait on fresh liveness that already failed.
+          ...(request.hostGone === true ? { force: true } : {}),
           run: async () => {
             // Loaded on its turn, off startup; the queue already holds this sleep's place.
             const { sleepWorkspace } = await import('./workspace-sleep-execution').catch(
@@ -48,21 +53,26 @@ export async function sleepWorkspaces(
               request.markChatsAsleep === true,
               {
                 chatsSettled,
-                batchChatsSettled
+                batchCanSuspend
               },
               reopened,
               request.projectMovePauseId,
-              admit
+              admit,
+              request.hostGone === true
             )
           },
-          outcome: (attempt) => (attempt.unverifiable ? 'unverifiable' : 'settled')
+          outcome: (attempt) =>
+            attempt.unverifiable && (request.hostGone !== true || attempt.failure !== undefined)
+              ? 'unverifiable'
+              : 'settled'
         })
-        return outcome
       } catch (error) {
-        chatsSettled()
+        const failure = errorMessage(error)
+        // A close/delete fence leaves this target's terminals unverified on a potentially shared VM.
+        release(failure !== WORKSPACE_LIFECYCLE_PAUSED_ERROR)
         return {
           worktreeId: target.worktreeId,
-          failure: errorMessage(error),
+          failure,
           chatFailed: false,
           receipts: []
         }

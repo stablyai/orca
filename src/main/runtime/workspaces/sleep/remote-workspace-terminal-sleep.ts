@@ -25,6 +25,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+const ANSWERED_TERMINAL_FAILURES = new Set([
+  'terminal_worktree_sleep_still_live',
+  'terminal_worktree_sleep_invalid_response',
+  'terminal_worktree_sleep_legacy_still_live',
+  'terminal_list_invalid_response'
+])
+
+export function remoteTerminalLostContact(error: unknown): boolean {
+  if (!isRecord(error)) {
+    return true
+  }
+  if (typeof error.message === 'string' && ANSWERED_TERMINAL_FAILURES.has(error.message)) {
+    return false
+  }
+  return (
+    error.code === 'runtime_timeout' ||
+    (isRecord(error.data) && error.data.lostContact === true) ||
+    typeof error.code !== 'string'
+  )
+}
+
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
 }
@@ -97,6 +118,8 @@ async function waitForLegacySleepConvergence(
   deadline: number
 ): Promise<void> {
   let lastFailure: unknown = null
+  let answeredFailure: unknown
+  let observedLive = false
   for (let attempt = 0; attempt < LEGACY_SLEEP_VERIFY_ATTEMPTS; attempt += 1) {
     if (attempt > 0) {
       const delayMs = Math.min(LEGACY_SLEEP_VERIFY_INTERVAL_MS, deadline - Date.now())
@@ -123,17 +146,29 @@ async function waitForLegacySleepConvergence(
         return
       }
       if (hasLiveTerminal === true) {
+        observedLive = true
         // Legacy listing can discover a PTY the graph-based stop missed; stop again after discovery.
         await call('terminal.stop', { worktree: worktreeSelector }, legacySleepRpcTimeout(deadline))
         lastFailure = null
       } else {
-        lastFailure = new Error('terminal_list_invalid_response')
+        answeredFailure = new Error('terminal_list_invalid_response')
       }
     } catch (error) {
       lastFailure = error
+      if (!remoteTerminalLostContact(error)) {
+        answeredFailure = error
+      }
     }
   }
-  const error = new Error('terminal_worktree_sleep_legacy_unverified')
+  if (!observedLive && answeredFailure !== undefined) {
+    throw answeredFailure
+  }
+  // Live evidence stays fail-closed; unanswered listing failures remain unverifiable.
+  const error = new Error(
+    observedLive
+      ? 'terminal_worktree_sleep_legacy_still_live'
+      : 'terminal_worktree_sleep_legacy_unverified'
+  )
   throw lastFailure ? Object.assign(error, { cause: lastFailure }) : error
 }
 

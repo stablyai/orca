@@ -15,6 +15,7 @@ import type {
   WorkspaceSleepTarget
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import {
+  remoteTerminalLostContact,
   requestRemoteWorktreeSleep,
   type RemoteWorkspaceCall
 } from './remote-workspace-terminal-sleep'
@@ -35,8 +36,11 @@ export type WorkspaceSleepDeps = {
   /** Settles once a wake of the workspace's VM that is under way has finished (whatever its
    *  outcome): a sleep stops what the woken server runs. */
   vmWakeSettled: (worktreeId: string) => Promise<void>
-  /** Suspends the VM once its turn comes, unless `wanted` no longer holds by then. */
-  suspendVm: ((worktreeId: string, wanted: () => boolean) => Promise<void>) | null
+  /**
+   * Suspends the VM once its turn comes, unless `wanted` no longer holds by then.
+   * Resolves true only when the recipe actually suspended; false when skipped or no-op.
+   */
+  suspendVm: ((worktreeId: string, wanted: () => boolean) => Promise<boolean>) | null
   /** The wake records main keeps for this host's workspace, read after its terminals stopped. */
   ownRecords: (worktreeId: string) => SleepingAgentSessionRecord[]
   /** Starts watching for the workspace being reopened; the returned check says whether it was. */
@@ -58,12 +62,6 @@ export type WorkspaceSleepQueue = {
 
 const CHAT_STOP_TIMEOUT_MS = 120_000
 
-// A paired server that answered: a refusal carries its code, the rest name what it observed.
-const ANSWERED_ENVIRONMENT_FAILURES = new Set([
-  'terminal_worktree_sleep_still_live',
-  'terminal_worktree_sleep_invalid_response'
-])
-
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -80,10 +78,9 @@ function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
 
 /** Only lost contact is unconfirmed; an answer, even a refusal, is a plain failure. */
 function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean {
-  if (host.kind === 'self') {
-    return messageOf(error) === 'terminal_liveness_unavailable'
-  }
-  return !hasCode(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(messageOf(error))
+  return host.kind === 'self'
+    ? messageOf(error) === 'terminal_liveness_unavailable'
+    : remoteTerminalLostContact(error)
 }
 
 /** The terminal PTY ids the window binds, proven stopped; throws when the host cannot prove it. */
@@ -185,10 +182,12 @@ export async function sleepWorkspace(
   deps: WorkspaceSleepDeps,
   target: WorkspaceSleepTarget,
   markAsleep: boolean,
-  batch: { chatsSettled: () => void; batchChatsSettled: Promise<unknown> },
+  batch: { chatsSettled: () => void; batchCanSuspend: Promise<boolean> },
   reopened: () => boolean,
   projectMovePauseId?: string,
-  admit?: WorkspaceChatStopAdmission
+  admit?: WorkspaceChatStopAdmission,
+  /** Opt-in: lost-contact terminal stops still suspend the recipe VM (#71641). */
+  hostGone = false
 ): Promise<WorkspaceSleepAttempt> {
   const { worktreeId } = target
   const move = projectMovePauseId ? { projectMovePauseId } : {}
@@ -220,30 +219,41 @@ export async function sleepWorkspace(
   } finally {
     batch.chatsSettled()
   }
+  // Lost contact alone keeps the workspace open unless the caller said the host is gone.
+  const proceedDespiteUnverifiable = hostGone && unverifiable && failure !== undefined
+  let hostGoneSuspended = false
   // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
-  if (!failure && !refused && deps.suspendVm) {
-    await batch.batchChatsSettled
+  if (
+    (!failure || proceedDespiteUnverifiable) &&
+    !refused &&
+    deps.suspendVm &&
+    (await batch.batchCanSuspend)
+  ) {
     try {
       // Reopened mid-sleep, even while the suspend waits its turn: it is the user's again, so
       // its VM keeps running.
-      await deps.suspendVm(worktreeId, () => !reopened())
+      const suspended = await deps.suspendVm(worktreeId, () => !reopened())
+      hostGoneSuspended = proceedDespiteUnverifiable && suspended
     } catch (error) {
       console.error('[workspace-sleep] host suspension failed', { worktreeId, error })
       vmSuspendFailure = messageOf(error)
     }
   }
+  // hostGone only settles after a real suspend; verified stops still sleep without a VM.
+  const hostGoneSettled = proceedDespiteUnverifiable && hostGoneSuspended && !vmSuspendFailure
+  const keptOpen = failure !== undefined && !hostGoneSettled
   const records = target.terminalHost.kind === 'self' ? deps.ownRecords(worktreeId) : null
   deps.notify({
     worktreeId,
     phase: 'ended',
-    slept: !failure && !refused,
+    slept: !keptOpen && !refused,
     stoppedPtyIds,
     records,
     ...move
   })
   return {
     worktreeId,
-    ...(failure ? { failure } : {}),
+    ...(keptOpen && failure ? { failure } : {}),
     ...(vmSuspendFailure ? { vmSuspendFailure } : {}),
     chatFailed: chats.failed,
     receipts: chats.receipts,

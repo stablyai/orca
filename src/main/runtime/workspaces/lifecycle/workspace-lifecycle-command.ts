@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import type { WorkspaceLifecycleKind } from '../../../../shared/sidebar-list/feed-facts/workspace-lifecycle-hints'
 
 export const WORKSPACE_DELETED_ERROR = 'workspace_deleted'
+export const WORKSPACE_LIFECYCLE_PAUSED_ERROR = 'workspace_lifecycle_paused'
 
 /** `unverifiable`: the execution host never confirmed the outcome, so the queue pauses. */
 export type LifecycleOutcome = 'settled' | 'unverifiable'
@@ -21,6 +22,11 @@ export type LifecycleCommand<T> = {
   /** Whether a thrown error means contact was lost mid-run rather than a definite failure. */
   lostContact?: (error: unknown) => boolean
   observe?: () => Promise<void>
+  /**
+   * Bypass a paused queue (Force Delete, or a hostGone Sleep retry that cannot wait on
+   * fresh terminal liveness).
+   */
+  force?: boolean
   delete?: LifecycleDeleteOptions
 }
 

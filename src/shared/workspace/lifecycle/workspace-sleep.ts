@@ -28,6 +28,12 @@ export type WorkspaceSleepRequest = {
   projectMovePauseId?: string
   /** Only the user's Sleep hides its chats; a project move pauses through the same sleep. */
   markChatsAsleep?: boolean
+  /**
+   * When the terminal host never confirmed shutdown (lost contact), still suspend the recipe VM
+   * and settle the workspace asleep. Refusals that prove terminals are still live stay fail-closed.
+   * A hostGone retry also bypasses a lifecycle queue pause waiting on fresh terminal liveness.
+   */
+  hostGone?: boolean
 }
 
 export type WorkspaceChatStopReceipt = {
@@ -44,6 +50,18 @@ export type WorkspaceSleepOutcome = {
   /** A host could not confirm a chat stopped; stopped terminals stay stopped. */
   chatFailed: boolean
   receipts: WorkspaceChatStopReceipt[]
+  /**
+   * The terminal host or a chat host never answered. Callers may retry with `hostGone` so a
+   * vanished recipe VM can still suspend (#71641).
+   */
+  unverifiable?: boolean
+}
+
+export class WorkspaceSleepFailure extends Error {
+  constructor(readonly data: WorkspaceSleepOutcome & { failure: string }) {
+    super(data.failure)
+    this.name = 'WorkspaceSleepFailure'
+  }
 }
 
 /** Window notifications for main-owned sleep, regardless of requester. */

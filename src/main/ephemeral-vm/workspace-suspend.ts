@@ -11,13 +11,14 @@ import {
 
 export async function suspendEphemeralVmWorkspace(
   store: Store,
-  workspaceId: string
-): Promise<void> {
+  workspaceId: string,
+  expectedVmId?: string
+): Promise<boolean> {
   const userDataPath = app.getPath('userData')
   const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
   const runtime = readRuntime()
-  if (!runtime) {
-    return
+  if (!runtime || (expectedVmId !== undefined && runtime.id !== expectedVmId)) {
+    return false
   }
   const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
   const latest = readRuntime()
@@ -27,7 +28,7 @@ export async function suspendEphemeralVmWorkspace(
     latest.status === 'cleaned' ||
     latest.cleanupStatus === 'succeeded'
   ) {
-    return
+    return false
   }
   const result = await suspendEphemeralVmRuntime({
     userDataPath,
@@ -46,4 +47,5 @@ export async function suspendEphemeralVmWorkspace(
     // Keep a successfully suspended VM resume-eligible even if local SSH teardown fails.
     await disconnectRuntimeOwnedSshTarget(runtime.sshTargetId).catch(() => undefined)
   }
+  return !result.skipped
 }

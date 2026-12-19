@@ -16,6 +16,7 @@ import type {
 import { readRetiredNameRegistryForRepo } from '../../../../../shared/worktree/naming/retired-name-cache'
 import { EMPTY_RETIRED_NAME_REGISTRY } from '../../../../../shared/worktree/naming/retired-name-registry'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
+import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
   getRemoteRuntimeStatus,
   callRuntimeResult,
@@ -35,6 +36,7 @@ import { emitWebWorkspaceSleep } from './web-workspace-sleep-notices'
 import { translate } from '@/i18n/i18n'
 import { webWorktreeAutoNameCalls } from './web-worktree-auto-name-calls'
 import type { WorkspaceSleepOutcome } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import { webWorktreeSleepOutcome } from './web-worktree-sleep-outcome'
 
 // Past the host's two-minute chat stop, so a slow stop answers rather than timing out.
 const WEB_WORKSPACE_SLEEP_TIMEOUT_MS = 150_000
@@ -165,7 +167,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         ...(wakeWslDistro ? { wakeWslDistro } : {})
       }),
     // Each workspace sleeps on the paired host, which runs its terminals, chats and VM.
-    sleep: async ({ targets, markChatsAsleep }) =>
+    sleep: async ({ targets, markChatsAsleep, hostGone }) =>
       Promise.all(
         targets.map(async ({ worktreeId }) => {
           emitWebWorkspaceSleep({ worktreeId, phase: 'started' })
@@ -182,21 +184,22 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
               'worktree.sleep',
               {
                 worktree: toRuntimeWorktreeSelector(worktreeId),
-                markChatsAsleep: markChatsAsleep === true
+                markChatsAsleep: markChatsAsleep === true,
+                ...(hostGone === true ? { hostGone: true } : {})
               },
               // Why: the host stops the workspace's chats too, which can take up to two minutes.
               WEB_WORKSPACE_SLEEP_TIMEOUT_MS
             )
-            ended(true)
-            return {
-              worktreeId,
-              chatFailed: reply?.chatFailed === true,
-              receipts: Array.isArray(reply?.receipts) ? reply.receipts : []
-            }
+            const outcome = webWorktreeSleepOutcome(worktreeId, reply)
+            ended(outcome.failure === undefined)
+            return outcome
           } catch (error) {
             ended(false)
-            const failure = error instanceof Error ? error.message : String(error)
-            return { worktreeId, failure, chatFailed: false, receipts: [] }
+            const data = error instanceof RuntimeRpcCallError ? error.response.error.data : null
+            return webWorktreeSleepOutcome(worktreeId, {
+              ...(data && typeof data === 'object' ? data : {}),
+              failure: error instanceof Error ? error.message : String(error)
+            })
           }
         })
       ),
