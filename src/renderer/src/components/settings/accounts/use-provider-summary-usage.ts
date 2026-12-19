@@ -73,10 +73,14 @@ export function useProviderSummaryUsage(
   const targetedReading =
     targetedKey && targetedEntry?.usage.kind === 'read' ? targetedEntry.usage.reading : null
   const agyTarget = isRemoteAccountScope ? remoteRateLimits?.antigravityTarget : localAgyTarget
-  const matchesAgyRuntime = isSameRateLimitTarget(
-    agyTarget ?? { runtime: 'host', wslDistro: null },
-    { runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro ?? null }
-  )
+  // Raw target equality misses default-vs-named WSL spellings of the same lane; the live
+  // predicate already resolves default provenance, so a live distro lane always matches.
+  const matchesAgyRuntime =
+    isSameRateLimitTarget(agyTarget ?? { runtime: 'host', wslDistro: null }, {
+      runtime: accountRuntime.runtime,
+      wslDistro: accountRuntime.wslDistro ?? null
+    }) ||
+    (isWslSection && isLiveDistro)
   return {
     credentials: {
       geminiUsage: accountRuntime.runtime === 'host' ? geminiUsage : null,

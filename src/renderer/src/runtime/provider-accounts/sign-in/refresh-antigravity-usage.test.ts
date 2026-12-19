@@ -26,17 +26,20 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: mocks.callRuntimeRpc,
   callRuntimeRpcResponse: vi.fn()
 }))
-vi.mock('./agy-account-list-store', () => ({
-  readAgyListState: mocks.readListState
-}))
+vi.mock('./agy-account-list-store', async (original) => {
+  const actual = await original<typeof AgyAccountListStore>()
+  return { ...actual, readAgyListState: mocks.readListState }
+})
 vi.mock('../observations/wsl-antigravity-owner-usage-store', () => ({
   requestWslAntigravityOwnerUsage: mocks.requestWsl,
   invalidateWslAntigravityOwnerUsage: mocks.invalidateWsl,
   updateWslAntigravityAccountDisplayName: vi.fn()
 }))
 
+import type * as AgyAccountListStore from './agy-account-list-store'
 import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
 import { refreshAntigravityUsage } from './refresh-antigravity-usage'
+import { refreshAgyAccountList } from './agy-account-list-store'
 
 const LOCAL = { kind: 'local' } as const
 const REMOTE = { kind: 'environment', environmentId: 'env-1' } as const
@@ -139,6 +142,37 @@ describe('callAntigravityAccounts WSL cache invalidation', () => {
   it('does not invalidate any WSL cache for a local host List', async () => {
     mocks.callRuntimeRpc.mockResolvedValue(listed)
     await callAntigravityAccounts(LOCAL, HOST, 'List')
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+  })
+})
+
+describe('refreshAgyAccountList coalesced invalidation', () => {
+  const listed = {
+    accounts: [],
+    activeAccountId: null,
+    selectedAccountId: null,
+    currentAccount: null,
+    resolvedWslDistro: 'Ubuntu'
+  } as unknown as AntigravityAccountState
+
+  it('invalidates once when a section caller joins a flagless in-flight List', async () => {
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(first.promise)
+    const joined = refreshAgyAccountList(LOCAL, WSL, {})
+    const section = refreshAgyAccountList(LOCAL, WSL, { fresh: true, invalidateWslCache: true })
+    first.resolve(listed)
+    await Promise.all([joined, section])
+    expect(mocks.invalidateWsl).toHaveBeenCalledTimes(1)
+    expect(mocks.invalidateWsl).toHaveBeenCalledWith('Ubuntu')
+  })
+
+  it('does not invalidate when coalesced joiners never request it', async () => {
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(first.promise)
+    const joined = refreshAgyAccountList(LOCAL, WSL, {})
+    const again = refreshAgyAccountList(LOCAL, WSL, { fresh: true })
+    first.resolve(listed)
+    await Promise.all([joined, again])
     expect(mocks.invalidateWsl).not.toHaveBeenCalled()
   })
 })

@@ -20,7 +20,6 @@ const mocks = vi.hoisted(() => ({
   },
   listState: null as { resolvedWslDistro?: string } | null,
   wslEntry: null as unknown,
-  isLiveDistro: vi.fn().mockReturnValue(false),
   requestWsl: vi.fn().mockResolvedValue(undefined)
 }))
 
@@ -37,24 +36,24 @@ vi.mock('@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-st
   wslAntigravityOwnerKey: (distro: string) => distro.trim().toLowerCase(),
   requestWslAntigravityOwnerUsage: mocks.requestWsl
 }))
-vi.mock('@/components/status-bar/usage/use-wsl-antigravity-owner-usage', () => ({
-  isAntigravityDistroTarget: mocks.isLiveDistro
-}))
-
 import { useProviderSummaryUsage } from './use-provider-summary-usage'
 
 const HOST: LocalAccountRuntime = { runtime: 'host', label: 'host' }
 const WSL: LocalAccountRuntime = { runtime: 'wsl', wslDistro: 'Ubuntu', label: 'WSL Ubuntu' }
 const WSL_DEFAULT: LocalAccountRuntime = { runtime: 'wsl', wslDistro: null, label: 'WSL default' }
 
-function reading(usedPercent: number): ProviderRateLimits {
+function reading(
+  usedPercent: number,
+  usageMetadata?: ProviderRateLimits['usageMetadata']
+): ProviderRateLimits {
   return {
     provider: 'antigravity',
     session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
     weekly: null,
     updatedAt: 1,
     error: null,
-    status: 'ok'
+    status: 'ok',
+    usageMetadata
   }
 }
 
@@ -65,7 +64,6 @@ beforeEach(() => {
   mocks.rateLimits.antigravityAccounts = [{ accountId: 'global' }]
   mocks.listState = null
   mocks.wslEntry = null
-  mocks.isLiveDistro.mockReturnValue(false)
 })
 
 describe('useProviderSummaryUsage antigravity lane', () => {
@@ -86,8 +84,23 @@ describe('useProviderSummaryUsage antigravity lane', () => {
   })
 
   it('reads the global lane when the WSL distro is the live lane', () => {
-    mocks.isLiveDistro.mockReturnValue(true)
     mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    const { result } = renderHook(() => useProviderSummaryUsage(WSL, false, null))
+    expect(result.current.antigravity.limits?.session?.usedPercent).toBe(11)
+    expect(mocks.requestWsl).not.toHaveBeenCalled()
+  })
+
+  it('matches a null-default section against the concrete live default lane', () => {
+    mocks.listState = { resolvedWslDistro: 'Ubuntu' }
+    mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    const { result } = renderHook(() => useProviderSummaryUsage(WSL_DEFAULT, false, null))
+    expect(result.current.antigravity.limits?.session?.usedPercent).toBe(11)
+    expect(mocks.requestWsl).not.toHaveBeenCalled()
+  })
+
+  it('matches a named section against a live default lane by provenance', () => {
+    mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: null }
+    mocks.rateLimits.antigravity = reading(11, { authProvenance: 'wsl:Ubuntu:account:acc-1' })
     const { result } = renderHook(() => useProviderSummaryUsage(WSL, false, null))
     expect(result.current.antigravity.limits?.session?.usedPercent).toBe(11)
     expect(mocks.requestWsl).not.toHaveBeenCalled()

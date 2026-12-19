@@ -7,6 +7,7 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAgyLoginChange } from '@/components/settings/accounts/providers/use-agy-login-change'
 import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
+import { invalidateWslAntigravityOwnerUsage } from '../observations/wsl-antigravity-owner-usage-store'
 import { reconcileRenames, withDisplayName, type CommittedRename } from './agy-account-list-renames'
 import { translate } from '@/i18n/i18n'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
@@ -34,6 +35,8 @@ type Entry = {
   coalescingTick: boolean
   rereadQueued: boolean
   rereadQuiet: boolean
+  /** OR-accumulated from callers joining the in-flight or queued read. */
+  invalidateWslOnList: boolean
   committedRenames: Map<string, CommittedRename>
 }
 
@@ -58,6 +61,7 @@ function getOrCreateEntry(key: string): Entry {
       coalescingTick: false,
       rereadQueued: false,
       rereadQuiet: true,
+      invalidateWslOnList: false,
       committedRenames: new Map()
     }
     entries.set(key, entry)
@@ -87,12 +91,17 @@ export function refreshAgyAccountList(
   const entry = getOrCreateEntry(key)
   const quiet = options?.quiet === true
   if (entry.inFlight) {
+    if (options?.invalidateWslCache) {
+      entry.invalidateWslOnList = true
+    }
     if (options?.fresh && !entry.coalescingTick) {
       entry.rereadQueued = true
       entry.rereadQuiet = entry.rereadQuiet && quiet
     }
     return entry.inFlight
   }
+  entry.invalidateWslOnList = options?.invalidateWslCache === true
+  const startedWithInvalidate = entry.invalidateWslOnList
   // Order shared reads by start so a late Settings reply cannot replace a newer menu login.
   const order = ++entry.startedOrder
   const sequence = entry.writeSequence
@@ -134,11 +143,28 @@ export function refreshAgyAccountList(
       entry.inFlight = null
       const rerun = entry.rereadQueued && entry.fullListeners > 0
       const nextQuiet = entry.rereadQuiet
+      const invalidateWsl = entry.invalidateWslOnList
       entry.rereadQueued = false
       entry.rereadQuiet = true
+      entry.invalidateWslOnList = false
       if (rerun) {
-        void refreshAgyAccountList(owner, target, { quiet: nextQuiet })
+        void refreshAgyAccountList(owner, target, {
+          quiet: nextQuiet,
+          invalidateWslCache: invalidateWsl
+        })
       } else {
+        // A joined section caller asked for invalidation after this read started without
+        // the flag (the client only invalidates reads started with it); honor it once here.
+        if (
+          invalidateWsl &&
+          !startedWithInvalidate &&
+          owner.kind === 'local' &&
+          target.runtime === 'wsl'
+        ) {
+          invalidateWslAntigravityOwnerUsage(
+            target.wslDistro ?? entry.snapshot.state?.resolvedWslDistro ?? null
+          )
+        }
         pruneIfUnused(key, entry)
       }
     })
@@ -163,6 +189,7 @@ export function applyAgyAccountList(
   entry.inFlight = null
   entry.rereadQueued = false
   entry.rereadQuiet = true
+  entry.invalidateWslOnList = false
   commit(entry, { state: reconciled, error: null })
   if (overlapped && entry.fullListeners > 0) {
     void refreshAgyAccountList(owner, target, { quiet: true })
