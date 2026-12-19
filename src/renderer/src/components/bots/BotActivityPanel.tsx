@@ -52,6 +52,7 @@ import { useBotPeoplePick } from './BotPersonPickItems'
 import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
+import { useBotDescription } from './bot-chat-persona'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
@@ -82,7 +83,7 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   if (!bot) {
     return <ChatWorkersActivity />
   }
-  return <BotActivityForBot key={bot.id} bot={bot} />
+  return <BotActivityForBot key={botRefKey(bot)} bot={bot} />
 }
 
 /** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */
@@ -173,6 +174,7 @@ function BotActivityTab({
       }
     : null
   const picture = useBotPictureSetting(bot, (updates) => updateBotReporting(bot, updates))
+  const description = useBotDescription(bot)
   // "Today at…" and "next" roll over with the clock; a minute is fine-grained enough.
   const clock = useNow(60_000)
   // Read above the list/item switch: an open item walks this list, and Back finds its row in it. One
@@ -282,6 +284,7 @@ function BotActivityTab({
           picture={picture}
           offline={offline}
           readOnly={readOnly}
+          description={description}
           filter={
             list.read && (list.read.items.length > 0 || personPick) ? (
               <BotItemsFilterButton
