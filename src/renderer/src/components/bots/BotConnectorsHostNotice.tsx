@@ -2,7 +2,8 @@
 // and how to fix that from here. A bot on this computer keeps its own sign-in notice.
 import React from 'react'
 import { Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { readHostBots, useBotHostConnectorStatus } from '@/lib/bot-catalog'
@@ -152,18 +153,12 @@ function SignInWaiting({
         </span>
       </p>
       <div className="flex items-center gap-1">
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={() =>
-            void window.api.ui
-              .writeClipboardText(view.prompt.verificationUrl)
-              .then(() => toast.success(t('bots.host.signIn.copied', 'Link copied.')))
-              .catch(() => undefined)
-          }
-        >
-          {t('bots.host.signIn.copyLink', 'Copy link')}
-        </Button>
+        <CopyTextButton
+          text={view.prompt.verificationUrl}
+          showLabel
+          writeText={copyLinkText}
+          label={t('bots.host.signIn.copyLink', 'Copy link')}
+        />
         <Button variant="ghost" size="xs" onClick={() => cancelBotHostSignIn(hostId)}>
           {t('bots.host.signIn.cancel', 'Cancel')}
         </Button>

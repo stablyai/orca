@@ -9,6 +9,7 @@ export type TerminalFileLinkTapConformanceCase = {
   lineText: string
   tapText: string
   expected: TerminalFileLinkTapExpectation | null
+  windowsHost?: boolean
 }
 
 export function columnForTerminalFileLinkTap(testCase: TerminalFileLinkTapConformanceCase): number {
@@ -119,6 +120,65 @@ export const TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES: TerminalFileLinkTapConfor
     lineText: 'see /tmp/a.txt and /tmp/b.txt done',
     tapText: 'b.txt',
     expected: { pathText: '/tmp/b.txt', line: null, column: null }
+  },
+  {
+    name: 'Go module cache path whose capitals are escaped as !',
+    lineText: '\t/root/go/pkg/mod/github.com/!burnt!sushi/toml@v1.3.2/decode.go:210 +0x276',
+    tapText: 'sushi',
+    expected: {
+      pathText: '/root/go/pkg/mod/github.com/!burnt!sushi/toml@v1.3.2/decode.go',
+      line: 210,
+      column: null
+    }
+  },
+  {
+    name: 'webpack loader chain split at !',
+    lineText: './node_modules/css-loader/dist/cjs.js!./src/a.css',
+    tapText: 'a.css',
+    expected: { pathText: './src/a.css', line: null, column: null }
+  },
+  {
+    name: 'webpack loader chain split at ! before a lowercase path',
+    lineText: './node_modules/css-loader/dist/cjs.js!src/a.css',
+    tapText: 'a.css',
+    expected: { pathText: 'src/a.css', line: null, column: null }
+  },
+  {
+    name: 'Windows-host UNC path split at ! before a lowercase path',
+    lineText: String.raw`\\wsl$\Ubuntu\home\u\app\dist\cjs.js!src\a.css`,
+    tapText: 'cjs',
+    expected: {
+      pathText: String.raw`\\wsl$\Ubuntu\home\u\app\dist\cjs.js`,
+      line: null,
+      column: null
+    },
+    windowsHost: true
+  },
+  {
+    name: 'Windows-host /E:/ path split at ! before a lowercase path',
+    lineText: '/E:/proj/cjs.js!src/a.css',
+    tapText: 'cjs',
+    expected: { pathText: '/E:/proj/cjs.js', line: null, column: null },
+    windowsHost: true
+  },
+  {
+    name: 'Windows-host loader chain split at ! before a lowercase drive',
+    lineText: String.raw`C:\app\node_modules\css-loader\dist\cjs.js!c:\app\src\a.css`,
+    tapText: 'a.css',
+    expected: { pathText: String.raw`c:\app\src\a.css`, line: null, column: null },
+    windowsHost: true
+  },
+  {
+    name: 'RSpec rerun example id',
+    lineText: 'rspec ./spec/calc_spec.rb[1:3] # calc doubles 1',
+    tapText: 'calc_spec',
+    expected: { pathText: './spec/calc_spec.rb', line: null, column: null }
+  },
+  {
+    name: 'RSpec bisect example ids',
+    lineText: '  rspec ./spec/order_spec.rb[1:1,1:4] --order rand --seed 1',
+    tapText: 'order_spec',
+    expected: { pathText: './spec/order_spec.rb', line: null, column: null }
   },
   {
     name: 'surrounding punctuation',

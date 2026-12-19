@@ -79,6 +79,9 @@ function clientFor(worktrees: ListedWorktree[]): {
         }
       }
     }
+    if (method === 'git.status') {
+      return { result: { entries: [], conflictOperation: 'unknown' } }
+    }
     throw new Error(`unexpected ${method}`)
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: file open only reads client.call and client.isRemote.
@@ -199,6 +202,72 @@ describe('file open absolute worktree selection follow-ups', () => {
           worktree: 'folder:group',
           relativePath: 'sub/a.ts',
           navigation: 'caller',
+          allowTaskFolderMembers: true
+        }
+      ]
+    ])
+  })
+
+  it('forwards the staged rename source from the matched worktree', async () => {
+    const worktrees = [
+      { id: 'repoA::/repos/current', path: '/repos/current' },
+      { id: 'repoA::/repos/feature', path: '/repos/feature' }
+    ]
+    const call = vi.fn(async (method: string, params: Record<string, unknown>) => {
+      if (method === 'worktree.show') {
+        const selector = String(params.worktree)
+        const id = selector.startsWith('id:') ? selector.slice('id:'.length) : selector
+        const found = worktrees.find((worktree) => worktree.id === id)
+        if (!found) {
+          throw new Error(`missing worktree ${selector}`)
+        }
+        return { result: { worktree: found } }
+      }
+      if (method === 'worktree.list') {
+        return { result: { worktrees, totalCount: worktrees.length, truncated: false } }
+      }
+      if (method === 'git.status') {
+        expect(params.worktree).toBe('id:repoA::/repos/feature')
+        return {
+          result: {
+            entries: [{ path: 'new.ts', area: 'staged', status: 'renamed', oldPath: 'old.ts' }],
+            conflictOperation: 'unknown'
+          }
+        }
+      }
+      if (method === 'files.openDiff') {
+        return {
+          result: {
+            opened: true,
+            relativePath: params.relativePath,
+            kind: 'text',
+            worktree: params.worktree
+          }
+        }
+      }
+      throw new Error(`unexpected ${method}`)
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: file diff only reads client.call and client.isRemote.
+    const client = { call, isRemote: false } as unknown as RuntimeClient
+    const paths = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
+    const argv = ['file', 'diff', '/repos/feature/new.ts', '--staged', '--json']
+    const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
+    await FILE_HANDLERS['file diff']({
+      flags: parsed.flags,
+      client,
+      cwd: '/repos/current',
+      json: true,
+      rawArgs: argv
+    })
+    expect(call.mock.calls.filter((entry) => entry[0] === 'files.openDiff')).toEqual([
+      [
+        'files.openDiff',
+        {
+          worktree: 'id:repoA::/repos/feature',
+          relativePath: 'new.ts',
+          staged: true,
+          navigation: 'caller',
+          oldPath: 'old.ts',
           allowTaskFolderMembers: true
         }
       ]

@@ -18,8 +18,9 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
-import type { AcpModelCommand } from './acp-model-command-dialect'
+import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
+import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
@@ -97,6 +98,8 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
     knownOnly?: true
     /** Pinned from a receipt whose agent reports no per-task completion; settled on reactive wake. */
     wakePinned?: true
+    /** OS process id for a wake-pinned command so turn end can settle exited local processes. */
+    pid?: number
   }
 
 export type AcpIdleWorkChange = {
@@ -229,7 +232,7 @@ export type AcpListedChatModel = {
 }
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
-export type AcpDialect = {
+export type AcpDialect = AcpHiddenCommands & {
   /** Session steering can join a prompt without cancelling it. */
   sessionSteering?: AcpSessionSteering
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
@@ -255,15 +258,7 @@ export type AcpDialect = {
   }
   /** Subagents are child sessions that `session/close` interrupts; a user's Stop also ends them. */
   childSessionStop?: { supported(initialized: InitializeResponse): boolean }
-  backgroundTaskStop?: {
-    /** Probe without a target to establish support without killing a task. */
-    probe: { method: string; params: unknown }
-    /** Only explicit route rejection hides Stop. */
-    lacksRoute(error: AcpAgentError): boolean
-    request(sessionId: string, taskId: string): { method: string; params: unknown }
-    /** A missing task may still report its own ending later. */
-    response(value: unknown, taskId: string): 'killed' | 'gone' | 'refused'
-  }
+  backgroundTaskStop?: AcpBackgroundTaskStop
   injectedPromptIdentity?: true
   /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
@@ -305,8 +300,9 @@ export type AcpDialect = {
     tool: AgentJournalToolCallItem,
     at?: number
   ): AcpBackgroundTaskUpdate[]
-  /** A completed receipt that still runs in the background: its background id, or false. */
-  toolReceiptRunning?(update: ToolCallUpdate): string | false
+  /** A completed receipt that still runs in the background: its background id (and optional pid), or false. */
+  toolReceiptRunning?(update: ToolCallUpdate): { taskId: string; pid?: number } | false
+  agentTaskKill?: AcpAgentTaskKill
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
@@ -411,8 +407,6 @@ export type AcpDialect = {
   ): AcpListedChatModel | null
   /** CLI efforts some of the chat server's models spell differently, as those models' ids. */
   chatEffortIds?: ReadonlyMap<string, string>
-  /** The agent's own model command resolves selections its model option cannot name. */
-  modelCommand?: AcpModelCommand
   /** The agent reads a mentioned file only from a resource link, not from `@path` text. */
   linksFileMentions?: true
   /** The agent runs slash commands named mid-prompt; this escapes them in context Orca prepends to

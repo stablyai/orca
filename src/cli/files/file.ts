@@ -140,6 +140,23 @@ async function openFileDiff(
   }
 }
 
+// Without the rename source a headless staged diff renders as an addition; the lookup is best-effort.
+async function readStagedRenameSource(
+  ctx: HandlerContext,
+  worktree: string,
+  relativePath: string
+): Promise<string | undefined> {
+  try {
+    const { status } = await readFileChanges(ctx.client, worktree)
+    const targetPath = relativePath.replace(/\\/g, '/')
+    return stagedRenameSource(
+      status.result.entries.find((entry) => entry.area === 'staged' && entry.path === targetPath)
+    )
+  } catch {
+    return undefined
+  }
+}
+
 // A declined single-file open must exit unsuccessfully even when the RPC succeeded.
 function requireOpened(result: RuntimeFileOpenResult, target: string): void {
   if (!result.opened) {
@@ -177,11 +194,15 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
     const path = getRequiredStringFlag(ctx.flags, 'path')
     const staged = ctx.flags.get('staged') === true
     const target = await resolveFileOpenOrDiffTarget(ctx, path)
+    const oldPath = staged
+      ? await readStagedRenameSource(ctx, target.worktree, target.relativePath)
+      : undefined
     const result = await callFileOpen(ctx, 'files.openDiff', {
       worktree: target.worktree,
       relativePath: target.relativePath,
       staged,
-      navigation: getFileOpenNavigation(ctx.flags)
+      navigation: getFileOpenNavigation(ctx.flags),
+      oldPath
     })
     requireOpened(result.result, `diff for ${target.relativePath}`)
     printResult(result, ctx.json, formatFileDiff)
