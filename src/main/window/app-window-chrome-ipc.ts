@@ -1,8 +1,16 @@
-import { ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import {
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  webContents,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent
+} from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
 import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
 import type { TitleBarOverlayColors } from './presentation/window-title-bar-overlay'
+import type { AppMenuItem } from '../../preload/api/window-ui/ui-window-api'
 
 let installed = false
 let openSettingsHandler: (() => void) | null = null
@@ -18,6 +26,25 @@ function fullSenderWindow(event: IpcMainEvent | IpcMainInvokeEvent): AppWindowEn
     return null
   }
   return entry
+}
+
+function snapshotMenu(menu: Electron.Menu): AppMenuItem[] {
+  return (
+    menu.items
+      .filter((item) => item.visible)
+      // Role items (undo, copy…) only expose their shortcut through this untyped Electron method.
+      .map((item: Electron.MenuItem & { getDefaultRoleAccelerator?: () => string | undefined }) => {
+        const accelerator = item.accelerator ?? item.getDefaultRoleAccelerator?.()
+        return {
+          type: item.type,
+          label: item.label,
+          enabled: item.enabled,
+          checked: item.checked,
+          accelerator: accelerator?.replace(/\b(CommandOrControl|CmdOrCtrl|Control)\b/g, 'Ctrl'),
+          submenu: item.submenu && snapshotMenu(item.submenu)
+        }
+      })
+  )
 }
 
 /** Register main's custom close-request flow (tray guard + unsaved-work confirmation) for its WebContents. */
@@ -86,11 +113,47 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     entry.window.close()
   })
 
-  ipcMain.on('menu:popup', (event) => {
+  ipcMain.removeHandler?.('menu:get-app-menu')
+  ipcMain.handle('menu:get-app-menu', (event) => {
+    const menu = fullSenderWindow(event) ? Menu.getApplicationMenu() : null
+    return menu ? snapshotMenu(menu) : []
+  })
+
+  // Runs the item as a native click would (roles included). Each step must still carry its expected label,
+  // so a rebuilt menu either still has the same item at that position or the stale selection is dropped.
+  ipcMain.on('menu:activate-app-menu-item', (event, path: unknown) => {
     const entry = fullSenderWindow(event)
-    if (entry) {
-      Menu.getApplicationMenu()?.popup({ window: entry.window })
+    // macOS keeps the native menu bar; handlers act on the focused window, so only it may activate.
+    if (
+      !entry ||
+      process.platform === 'darwin' ||
+      !Array.isArray(path) ||
+      BrowserWindow.getFocusedWindow() !== entry.window
+    ) {
+      return
     }
+    let items = Menu.getApplicationMenu()?.items ?? []
+    let item: Electron.MenuItem | undefined
+    for (const step of path) {
+      // Indexes count visible items, like the snapshot; labels alone are ambiguous (same-titled windows).
+      item =
+        Array.isArray(step) && Number.isInteger(step[0])
+          ? items.filter((candidate) => candidate.visible)[step[0]]
+          : undefined
+      if (!item || item.label !== step[1]) {
+        return
+      }
+      items = item.submenu?.items ?? []
+    }
+    if (!item || item.submenu || !item.enabled) {
+      return
+    }
+    // Edit roles target the focused WebContents; keep Paste off embedded guest pages.
+    if (webContents.getFocusedWebContents() !== entry.window.webContents) {
+      entry.window.webContents.focus()
+    }
+    // No renderer-chosen modifiers: they select exceptional variants (prerelease update checks).
+    item.click({ triggeredByAccelerator: false }, entry.window, entry.window.webContents)
   })
 
   ipcMain.on('ui:open-settings', (event) => {
