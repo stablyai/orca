@@ -1,6 +1,8 @@
 import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
+// Why: a polling precheck records a skipped row every tick; a separate cap keeps those from evicting real runs.
+export const MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION = 10
 
 function isNewerOrEqualRun(a: AutomationRun, b: AutomationRun): boolean {
   return a.createdAt !== b.createdAt ? a.createdAt > b.createdAt : a.scheduledFor >= b.scheduledFor
@@ -13,6 +15,7 @@ export function pruneAutomationRuns(
 ): AutomationRun[] {
   const kept = new Set<string>()
   const limit = Math.max(0, maxPerAutomation)
+  const skippedLimit = Math.min(limit, MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION)
   for (const automationRuns of Map.groupBy(runs, (run) => run.automationId).values()) {
     // Exempt active runs and only the newest run per retained terminalPtyId so reused PTYs stay bounded.
     const newestByPty = new Map<string, AutomationRun>()
@@ -37,18 +40,25 @@ export function pruneAutomationRuns(
     for (const id of protectedIds) {
       kept.add(id)
     }
-    const remaining = Math.max(0, limit - protectedIds.size)
-    if (remaining === 0) {
-      continue
+    const keepNewest = (group: AutomationRun[], max: number): void => {
+      // Order by append createdAt then scheduledFor for stable same-millisecond eviction.
+      if (group.length > max) {
+        group.sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
+      }
+      for (const run of group.slice(0, Math.max(0, max))) {
+        kept.add(run.id)
+      }
     }
     const evictable = automationRuns.filter((run) => !protectedIds.has(run.id))
-    // Order by append createdAt then scheduledFor for stable same-millisecond eviction.
-    if (evictable.length > remaining) {
-      evictable.sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
-    }
-    for (const run of evictable.slice(0, remaining)) {
-      kept.add(run.id)
-    }
+    keepNewest(
+      evictable.filter((run) => run.status !== 'skipped_precheck'),
+      limit - protectedIds.size
+    )
+    // Why: a polling precheck's skipped rows get their own cap so they never evict real runs.
+    keepNewest(
+      evictable.filter((run) => run.status === 'skipped_precheck'),
+      skippedLimit
+    )
   }
 
   // Survivors keep their original append order — callers index by position.
