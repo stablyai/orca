@@ -12,7 +12,7 @@
 1 src/main/acp/shared-server/acp-shared-server-process.ts # one-shot: spawns one shared ACP server per account/launch key via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/acp/text-task/acp-text-task.ts
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
-2 src/main/agent-hooks/installation/agent-hook-consent-service.ts # runs only on a user offer/answer (switch on); reuses the existing CLI presence detector the install path already uses
+1 src/main/agent-hooks/installation/agent-hook-consent-execution.ts # runs only on a user offer (switch on); reuses the existing CLI presence detector the install path already uses
 1 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
 2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
 3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)

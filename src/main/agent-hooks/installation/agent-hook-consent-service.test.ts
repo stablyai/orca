@@ -5,11 +5,14 @@ import { join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AGENT_HOOK_BIRTH_ADMISSION,
-  isAgentHookInstallAllowed,
-  type AgentHookConsentTarget
+  isAgentHookInstallAllowed
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookConsentContext } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent-contract'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import {
+  AGENT_HOOK_TARGETS,
+  type AgentHookInstallStatus,
+  type AgentHookTarget
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 
@@ -18,13 +21,18 @@ let testHome = ''
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeOs>()
-  return {
-    ...actual,
-    homedir: () => testHome || actual.homedir()
-  }
+  return { ...actual, homedir: () => testHome || actual.homedir() }
 })
 
+import {
+  maskPendingConsentSettings,
+  runSettingsFlush,
+  type PendingConsentMask,
+  type SwitchWrites
+} from '../../persistence/loading-store/profile-preferences/settings-flush-rollback'
 import { ProfileStateIndeterminateWriteError } from '../../persistence/profile-state/database/profile-state-write-transaction'
+import { profileStateWriterFailureOutcome } from '../../persistence/profile-state/writer/profile-state-writer-errors'
+import { pendingAgentHookBirthProof } from './agent-hook-birth-proof'
 import { AgentHookConsentService, type AgentHookConsentStore } from './agent-hook-consent-service'
 
 const ENV_KEYS = [
@@ -34,37 +42,84 @@ const ENV_KEYS = [
   'CLAUDE_CONFIG_DIR',
   'PI_CODING_AGENT_DIR',
   'ORCA_PI_SOURCE_AGENT_DIR',
-  'OPENCODE_CONFIG_DIR'
+  'OPENCODE_CONFIG_DIR',
+  'HERMES_HOME'
 ] as const
 
 const CARD_CTX: AgentHookConsentContext = { surface: 'desktop_card', launchSource: 'desktop' }
 const SETTINGS_CTX: AgentHookConsentContext = { surface: 'settings', launchSource: 'desktop' }
 
-function createMemoryStore(initial: Partial<GlobalSettings> = {}) {
-  let settings: GlobalSettings = { ...getDefaultSettings(testHome), ...initial }
+function createTestStore(initial: Partial<GlobalSettings> = {}) {
   let failNextWrite: Error | null = null
+  let heldFlush: {
+    entered: PromiseWithResolvers<void>
+    release: PromiseWithResolvers<void>
+  } | null = null
   let verifyCalls = 0
   const persistedPatches: Partial<GlobalSettings>[] = []
-
-  const store: AgentHookConsentStore = {
-    profileBornThisLoad: false,
-    getSettings: () => settings,
-    updateSettings: (updates) => {
-      settings = { ...settings, ...updates }
-      return settings
+  const ctx: {
+    runtime: {
+      state: { settings: GlobalSettings }
+      runDurableMutation: Parameters<
+        typeof runSettingsFlush
+      >[0]['ctx']['runtime']['runDurableMutation']
+    }
+    switchWrites: SwitchWrites
+    pendingConsent?: PendingConsentMask
+  } = {
+    runtime: {
+      state: { settings: { ...getDefaultSettings(testHome), ...initial } },
+      runDurableMutation: async (mutate) => {
+        const mutation = mutate()
+        if (mutation.persist === false) {
+          return mutation.value
+        }
+        if (heldFlush) {
+          const gate = heldFlush
+          heldFlush = null
+          gate.entered.resolve()
+          await gate.release.promise
+        }
+        if (failNextWrite) {
+          const error = failNextWrite
+          failNextWrite = null
+          if (
+            mutation.rollback &&
+            (mutation.rollbackOnIndeterminate ||
+              profileStateWriterFailureOutcome(error) !== 'indeterminate')
+          ) {
+            mutation.rollback()
+          }
+          throw error
+        }
+        return mutation.value
+      }
     },
-    updateSettingsAndFlush: async (updates, options) => {
-      if (options?.shouldUpdate && !options.shouldUpdate(settings)) {
-        return settings
+    switchWrites: {}
+  }
+
+  const getSettings = () =>
+    maskPendingConsentSettings(ctx.runtime.state.settings, ctx.pendingConsent)
+  const store: AgentHookConsentStore = {
+    getSettings,
+    updateSettingsAndFlush: async (updates, options = {}) => {
+      let applied = false
+      const result = await runSettingsFlush({
+        ctx,
+        updates,
+        options,
+        apply: () => {
+          applied = true
+          ctx.runtime.state.settings = { ...ctx.runtime.state.settings, ...updates }
+          return ctx.runtime.state.settings
+        },
+        notify: () => {},
+        getSettings
+      })
+      if (applied) {
+        persistedPatches.push(updates)
       }
-      if (failNextWrite) {
-        const error = failNextWrite
-        failNextWrite = null
-        throw error
-      }
-      persistedPatches.push(updates)
-      settings = { ...settings, ...updates }
-      return settings
+      return result
     },
     verifyPersistedRevision: async () => {
       verifyCalls += 1
@@ -74,17 +129,26 @@ function createMemoryStore(initial: Partial<GlobalSettings> = {}) {
   return {
     store,
     persistedPatches,
+    rawSettings: () => ctx.runtime.state.settings,
+    holdNextFlush: () => {
+      const gate = {
+        entered: Promise.withResolvers<void>(),
+        release: Promise.withResolvers<void>()
+      }
+      heldFlush = gate
+      return gate
+    },
     setFailNextWrite: (error: Error | null) => {
       failNextWrite = error
     },
     getVerifyCalls: () => verifyCalls,
     externalUpdate: (updates: Partial<GlobalSettings>) => {
-      settings = { ...settings, ...updates }
+      ctx.runtime.state.settings = { ...ctx.runtime.state.settings, ...updates }
     }
   }
 }
 
-describe('AgentHookConsentService state machine and plugin isolation', () => {
+describe('AgentHookConsentService state machine', () => {
   const savedEnv = new Map<string, string | undefined>()
 
   beforeEach(() => {
@@ -93,21 +157,20 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
     for (const key of ENV_KEYS) {
       savedEnv.set(key, process.env[key])
     }
-    process.env.HOME = testHome
-    process.env.XDG_CONFIG_HOME = join(testHome, '.config')
-    process.env.CODEX_HOME = join(testHome, '.codex')
-    process.env.CLAUDE_CONFIG_DIR = join(testHome, '.claude')
-    delete process.env.PI_CODING_AGENT_DIR
-    delete process.env.ORCA_PI_SOURCE_AGENT_DIR
-    delete process.env.OPENCODE_CONFIG_DIR
-
-    expect(process.env.HOME).toBe(testHome)
-    expect(process.env.XDG_CONFIG_HOME).toBe(join(testHome, '.config'))
-    expect(process.env.CODEX_HOME).toBe(join(testHome, '.codex'))
-    expect(process.env.CLAUDE_CONFIG_DIR).toBe(join(testHome, '.claude'))
-    expect(process.env.PI_CODING_AGENT_DIR).toBeUndefined()
-    expect(process.env.ORCA_PI_SOURCE_AGENT_DIR).toBeUndefined()
-    expect(process.env.OPENCODE_CONFIG_DIR).toBeUndefined()
+    const pinned: Record<(typeof ENV_KEYS)[number], string> = {
+      HOME: testHome,
+      XDG_CONFIG_HOME: join(testHome, '.config'),
+      CODEX_HOME: join(testHome, '.codex'),
+      CLAUDE_CONFIG_DIR: join(testHome, '.claude'),
+      PI_CODING_AGENT_DIR: join(testHome, '.pi', 'agent'),
+      ORCA_PI_SOURCE_AGENT_DIR: join(testHome, '.pi', 'source-agent'),
+      OPENCODE_CONFIG_DIR: join(testHome, '.config', 'opencode'),
+      HERMES_HOME: join(testHome, '.hermes')
+    }
+    for (const key of ENV_KEYS) {
+      process.env[key] = pinned[key]
+      expect(process.env[key]).toBe(pinned[key])
+    }
   })
 
   afterEach(() => {
@@ -128,27 +191,187 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
     testHome = ''
   })
 
-  it('serializes racing answers, preserves run-only dismiss, supports never/manual grant/remove, restart restore, and save-failure rollback', async () => {
-    const existingMem = createMemoryStore()
-    const existingSvc = new AgentHookConsentService(existingMem.store, { active: true })
+  it('enforces durable visibility, path/env drift, presence gating, sibling recompute, races, restart retry, and plugin rules', async () => {
+    // Existing profile and switch-off stay inactive without starting a birth proof.
+    const existing = createTestStore()
+    const existingSvc = new AgentHookConsentService(existing.store, { active: true })
     expect(await existingSvc.read()).toEqual({ status: 'inactive' })
     expect(await existingSvc.offer('cursor', CARD_CTX)).toEqual({ status: 'inactive' })
+    expect(pendingAgentHookBirthProof()).toBeNull()
 
-    const mem = createMemoryStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
-    const offSvc = new AgentHookConsentService(mem.store, { active: false })
-    expect(await offSvc.read()).toEqual({ status: 'inactive' })
+    const mem = createTestStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
+    expect(await new AgentHookConsentService(mem.store, { active: false }).read()).toEqual({
+      status: 'inactive'
+    })
 
-    const installedManaged: AgentHookConsentTarget[] = []
-    const removedManaged: AgentHookConsentTarget[] = []
+    // Item 1: tentative settings mutated before flush commit are hidden from external writers, and rollback leaves nothing installed.
+    const piInstalls: AgentHookTarget[] = []
+    const piSvc = new AgentHookConsentService(mem.store, {
+      active: true,
+      detectPresence: async () => ({}),
+      installManaged: async (_s, opts) => {
+        piInstalls.push(...(opts?.agents ?? []))
+        return []
+      }
+    })
+    const piOffer = await piSvc.offer('pi', CARD_CTX)
+    expect(piOffer.status).toBe('offer')
+    if (piOffer.status !== 'offer') {
+      return
+    }
+    const flushGate = mem.holdNextFlush()
+    mem.setFailNextWrite(
+      new ProfileStateIndeterminateWriteError(new Error('disk timeout'), new Error('uncertain'))
+    )
+    const pendingGrant = piSvc.answer({
+      choice: 'install',
+      agent: 'pi',
+      revision: piOffer.revision,
+      context: CARD_CTX
+    })
+    await flushGate.entered.promise
+    expect(isAgentHookInstallAllowed(mem.rawSettings(), 'pi', true)).toBe(true)
+    expect(isAgentHookInstallAllowed(mem.store.getSettings(), 'pi', true)).toBe(false)
+    flushGate.release.resolve()
+    expect((await pendingGrant).status).toBe('error')
+    expect(isAgentHookInstallAllowed(mem.store.getSettings(), 'pi', true)).toBe(false)
+    expect(piInstalls).toEqual([])
+    expect((await piSvc.read()).status).toBe('active')
+    expect(mem.getVerifyCalls()).toBe(1)
+
+    // Item 2: agentDefaultEnv and process-env path drift invalidate an open offer.
+    mem.externalUpdate({
+      agentDefaultEnv: { hermes: { HERMES_HOME: join(testHome, 'hermes-a') } }
+    })
+    const hermesOffer = await piSvc.offer('hermes', CARD_CTX)
+    expect(hermesOffer.status).toBe('offer')
+    if (hermesOffer.status !== 'offer') {
+      return
+    }
+    expect(hermesOffer.configPath).toContain('hermes-a')
+    mem.externalUpdate({
+      agentDefaultEnv: { hermes: { HERMES_HOME: join(testHome, 'hermes-b') } }
+    })
+    const driftedEnv = await piSvc.answer({
+      choice: 'install',
+      agent: 'hermes',
+      revision: hermesOffer.revision,
+      context: CARD_CTX
+    })
+    expect(driftedEnv.status).toBe('stale')
+    if (driftedEnv.status === 'stale') {
+      expect(driftedEnv.snapshot.revision).not.toBe(hermesOffer.revision)
+    }
+    mem.externalUpdate({ agentDefaultEnv: undefined })
+    const hermesOffer2 = await piSvc.offer('hermes', CARD_CTX)
+    expect(hermesOffer2.status).toBe('offer')
+    if (hermesOffer2.status !== 'offer') {
+      return
+    }
+    process.env.HERMES_HOME = join(testHome, 'hermes-c')
+    const driftedProcessEnv = await piSvc.answer({
+      choice: 'install',
+      agent: 'hermes',
+      revision: hermesOffer2.revision,
+      context: CARD_CTX
+    })
+    expect(driftedProcessEnv.status).toBe('stale')
+    expect(piInstalls).toEqual([])
+
+    // Item 5: sibling detection discards stale results and recomputes after command override changes.
+    let detectPass = 0
+    const detectEntered = Promise.withResolvers<void>()
+    const releaseDetect = Promise.withResolvers<void>()
+    const siblingSvc = new AgentHookConsentService(mem.store, {
+      active: true,
+      detectPresence: async () => {
+        detectPass += 1
+        if (detectPass === 1) {
+          detectEntered.resolve()
+          await releaseDetect.promise
+          return { kimi: { state: 'found' } }
+        }
+        return { kimi: { state: 'not_found' } }
+      }
+    })
+    const siblingOfferPromise = siblingSvc.offer('cursor', CARD_CTX)
+    await detectEntered.promise
+    mem.externalUpdate({ agentCmdOverrides: { kimi: join(testHome, 'missing-kimi') } })
+    releaseDetect.resolve()
+    const siblingOffer = await siblingOfferPromise
+    expect(detectPass).toBe(2)
+    expect(siblingOffer.status).toBe('offer')
+    if (siblingOffer.status === 'offer') {
+      expect(siblingOffer.agents).toEqual(['cursor'])
+    }
+
+    // Item 3: only the agent named by a live launch offer gets knownPresentAgents; unrelated card or Settings does not.
+    const seenKnown: (readonly AgentHookTarget[] | undefined)[] = []
+    const gatingMem = createTestStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
+    const gatingSvc = new AgentHookConsentService(gatingMem.store, {
+      active: true,
+      detectPresence: async () => ({}),
+      installManaged: async (_s, opts) => {
+        seenKnown.push(opts?.knownPresentAgents)
+        return (opts?.agents ?? []).map((agent): AgentHookInstallStatus => ({
+          agent,
+          state: 'installed',
+          configPath: join(testHome, `.${agent}`, 'hooks.json'),
+          managedHooksPresent: true,
+          detail: null
+        }))
+      }
+    })
+    const cursorLive = await gatingSvc.offer('cursor', CARD_CTX)
+    expect(cursorLive.status).toBe('offer')
+    if (cursorLive.status !== 'offer') {
+      return
+    }
+    const unrelatedCard = await gatingSvc.answer({
+      choice: 'install',
+      agent: 'kimi',
+      revision: cursorLive.revision,
+      context: CARD_CTX
+    })
+    expect(unrelatedCard.status).toBe('answered')
+    const settingsInstall = await gatingSvc.answer({
+      choice: 'install',
+      agent: 'codex',
+      revision: unrelatedCard.status === 'answered' ? unrelatedCard.snapshot.revision : '',
+      context: SETTINGS_CTX
+    })
+    expect(settingsInstall.status).toBe('answered')
+    const cursorLive2 = await gatingSvc.offer('cursor', CARD_CTX)
+    expect(cursorLive2.status).toBe('offer')
+    if (cursorLive2.status !== 'offer') {
+      return
+    }
+    const matchedCard = await gatingSvc.answer({
+      choice: 'install',
+      agent: 'cursor',
+      revision: cursorLive2.revision,
+      context: CARD_CTX
+    })
+    expect(matchedCard.status).toBe('answered')
+    expect(seenKnown).toEqual([undefined, undefined, ['cursor']])
+
+    // Run-only dismiss, serialized racing install_all vs card vs same-revision Settings remove, and Item 4 restart retry.
+    const raceMem = createTestStore({
+      agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+      agentHookConsent: { kimi: 'granted' },
+      disabledTuiAgents: ['devin']
+    })
+    const installedManaged: AgentHookTarget[] = []
+    const removedManaged: AgentHookTarget[] = []
+    let failNextRemove = false
     const installerEntered = Promise.withResolvers<void>()
     const releaseInstaller = Promise.withResolvers<void>()
     let holdFirstInstall = true
-
-    const createService = () =>
-      new AgentHookConsentService(mem.store, {
+    const makeRaceSvc = () =>
+      new AgentHookConsentService(raceMem.store, {
         active: true,
         detectPresence: async () => ({}),
-        installManaged: async (_settings, opts) => {
+        installManaged: async (_s, opts) => {
           const agents = opts?.agents ?? []
           installedManaged.push(...agents)
           if (holdFirstInstall) {
@@ -167,58 +390,59 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
         removeManaged: async (opts) => {
           const agents = opts?.agents ?? []
           removedManaged.push(...agents)
+          const failed = failNextRemove
+          failNextRemove = false
           return agents.map((agent): AgentHookInstallStatus => ({
             agent,
-            state: 'not_installed',
+            state: failed ? 'error' : 'not_installed',
             configPath: join(testHome, `.${agent}`, 'hooks.json'),
-            managedHooksPresent: false,
-            detail: null
+            managedHooksPresent: failed,
+            detail: failed ? 'EACCES' : null
           }))
         }
       })
 
-    const svc = createService()
-
-    // Dismiss is run-only: suppresses cursor for this run without writing, while restart asks again.
-    const cursorOffer = await svc.offer('cursor', CARD_CTX)
-    expect(cursorOffer.status).toBe('offer')
-    if (cursorOffer.status !== 'offer') {
+    const dismissSvc = makeRaceSvc()
+    const dismissOffer = await dismissSvc.offer('cursor', CARD_CTX)
+    expect(dismissOffer.status).toBe('offer')
+    if (dismissOffer.status !== 'offer') {
       return
     }
-    const dismissRes = await svc.answer({
-      choice: 'dismiss',
-      agent: 'cursor',
-      revision: cursorOffer.revision,
-      context: CARD_CTX
-    })
-    expect(dismissRes.status).toBe('answered')
-    expect(mem.persistedPatches).toHaveLength(0)
-    expect((await svc.offer('cursor', CARD_CTX)).status).toBe('closed')
-    expect((await createService().offer('cursor', CARD_CTX)).status).toBe('offer')
+    expect(
+      (
+        await dismissSvc.answer({
+          choice: 'dismiss',
+          agent: 'cursor',
+          revision: dismissOffer.revision,
+          context: CARD_CTX
+        })
+      ).status
+    ).toBe('answered')
+    expect(raceMem.persistedPatches).toHaveLength(0)
+    expect((await dismissSvc.offer('cursor', CARD_CTX)).status).toBe('closed')
 
-    // Race install_all against a second card answer and a Settings answer on the same revision.
-    const freshSvc = createService()
-    const offer = await freshSvc.offer('cursor', CARD_CTX)
-    expect(offer.status).toBe('offer')
-    if (offer.status !== 'offer') {
+    const raceSvc = makeRaceSvc()
+    const raceOffer = await raceSvc.offer('cursor', CARD_CTX)
+    expect(raceOffer.status).toBe('offer')
+    if (raceOffer.status !== 'offer') {
       return
     }
-    const r1 = freshSvc.answer({
+    const r1 = raceSvc.answer({
       choice: 'install_all',
       agent: 'cursor',
-      revision: offer.revision,
+      revision: raceOffer.revision,
       context: CARD_CTX
     })
-    const r2 = freshSvc.answer({
+    const r2 = raceSvc.answer({
       choice: 'install',
+      agent: 'codex',
+      revision: raceOffer.revision,
+      context: CARD_CTX
+    })
+    const r3 = raceSvc.answer({
+      choice: 'settings_remove',
       agent: 'kimi',
-      revision: offer.revision,
-      context: CARD_CTX
-    })
-    const r3 = freshSvc.answer({
-      choice: 'install',
-      agent: 'cursor',
-      revision: offer.revision,
+      revision: raceOffer.revision,
       context: SETTINGS_CTX
     })
     await installerEntered.promise
@@ -227,181 +451,141 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
     expect(a1.status).toBe('answered')
     expect(a2.status).toBe('stale')
     expect(a3.status).toBe('stale')
-    expect(mem.persistedPatches).toEqual([{ agentHookPrompt: 'all' }])
-    expect(new Set(installedManaged).size).toBe(installedManaged.length)
+    if (a2.status === 'stale' && a3.status === 'stale') {
+      expect(a2.snapshot.prompt).toBe('all')
+      expect(a2.snapshot.revision).not.toBe(raceOffer.revision)
+      expect(a3.snapshot.prompt).toBe('all')
+      expect(a3.snapshot.revision).not.toBe(raceOffer.revision)
+    }
+    expect(raceMem.persistedPatches).toEqual([{ agentHookPrompt: 'all' }])
+    const expectedAll = AGENT_HOOK_TARGETS.filter((t) => t !== 'kimi' && t !== 'devin')
+    expect(installedManaged).toEqual(expectedAll)
+    expect(new Set(installedManaged).size).toBe(expectedAll.length)
 
-    // External settings mutation rotates the derived revision automatically.
-    const beforeExternal = await freshSvc.read()
-    expect(beforeExternal.status).toBe('active')
-    if (beforeExternal.status !== 'active') {
+    // Item 4: failed Settings remove survives restart so an explicit retry with a fresh revision succeeds.
+    const beforeRemove = await raceSvc.read()
+    expect(beforeRemove.status).toBe('active')
+    if (beforeRemove.status !== 'active') {
       return
     }
-    mem.externalUpdate({ disabledTuiAgents: ['devin'] })
-    const afterExternal = await freshSvc.read()
-    expect(afterExternal.status).toBe('active')
-    if (afterExternal.status !== 'active') {
-      return
-    }
-    expect(afterExternal.snapshot.revision).not.toBe(beforeExternal.snapshot.revision)
-
-    // Settings remove after grant removes only that agent and survives restart.
-    const removeRes = await freshSvc.answer({
+    failNextRemove = true
+    const failedRemove = await raceSvc.answer({
       choice: 'settings_remove',
       agent: 'cursor',
-      revision: afterExternal.snapshot.revision,
+      revision: beforeRemove.snapshot.revision,
       context: SETTINGS_CTX
     })
-    expect(removeRes.status).toBe('answered')
-    expect(removedManaged).toEqual(['cursor'])
+    expect(failedRemove.status).toBe('answered')
+    expect(isAgentHookInstallAllowed(raceMem.store.getSettings(), 'cursor', true)).toBe(false)
+    expect(isAgentHookInstallAllowed(raceMem.store.getSettings(), 'codex', true)).toBe(true)
 
-    const restarted = createService()
-    const restoredRead = await restarted.read()
-    expect(restoredRead.status).toBe('active')
-    if (restoredRead.status !== 'active') {
+    const restartedSvc = makeRaceSvc()
+    const afterRestart = await restartedSvc.read()
+    expect(afterRestart.status).toBe('active')
+    if (afterRestart.status !== 'active') {
       return
     }
-    expect(restoredRead.snapshot.prompt).toBe('all')
-    expect(restoredRead.snapshot.consent).toEqual({ cursor: 'declined' })
-    expect(isAgentHookInstallAllowed(mem.store.getSettings(), 'cursor', true)).toBe(false)
-    expect(isAgentHookInstallAllowed(mem.store.getSettings(), 'kimi', true)).toBe(true)
+    const patchCountBeforeRetry = raceMem.persistedPatches.length
+    const retriedRemove = await restartedSvc.answer({
+      choice: 'settings_remove',
+      agent: 'cursor',
+      revision: afterRestart.snapshot.revision,
+      context: SETTINGS_CTX
+    })
+    expect(retriedRemove.status).toBe('answered')
+    expect(removedManaged).toEqual(['cursor', 'cursor'])
+    expect(raceMem.persistedPatches).toHaveLength(patchCountBeforeRetry)
 
-    // Save failure starts no install and requires verified recovery on indeterminate writes.
-    const neverMem = createMemoryStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
-    const neverInstalls: AgentHookConsentTarget[] = []
+    // Never preserves grants, never removes on refusal, and permits manual Settings grant.
+    const neverMem = createTestStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
+    const neverInstalls: AgentHookTarget[] = []
+    const neverRemoves: AgentHookTarget[] = []
     const neverSvc = new AgentHookConsentService(neverMem.store, {
       active: true,
       detectPresence: async () => ({}),
       installManaged: async (_s, opts) => {
-        const agents = opts?.agents ?? []
-        neverInstalls.push(...agents)
-        return agents.map((agent) => ({
-          agent,
-          state: 'installed',
-          configPath: '',
-          managedHooksPresent: true,
-          detail: null
-        }))
+        neverInstalls.push(...(opts?.agents ?? []))
+        return []
+      },
+      removeManaged: async (opts) => {
+        neverRemoves.push(...(opts?.agents ?? []))
+        return []
       }
     })
-    const o2 = await neverSvc.offer('kimi', CARD_CTX)
-    expect(o2.status).toBe('offer')
-    if (o2.status !== 'offer') {
+    const neverRead = await neverSvc.read()
+    expect(neverRead.status).toBe('active')
+    if (neverRead.status !== 'active') {
       return
     }
-    neverMem.setFailNextWrite(
-      new ProfileStateIndeterminateWriteError(
-        new Error('disk timeout'),
-        new Error('rollback failed')
-      )
-    )
-    const failedWrite = await neverSvc.answer({
-      choice: 'install',
-      agent: 'kimi',
-      revision: o2.revision,
-      context: CARD_CTX
-    })
-    expect(failedWrite.status).toBe('error')
-    expect(neverInstalls).toEqual([])
-    const recoveredRead = await neverSvc.read()
-    expect(recoveredRead.status).toBe('active')
-    expect(neverMem.getVerifyCalls()).toBe(1)
-    if (recoveredRead.status !== 'active') {
-      return
-    }
-
-    // Never then manual Settings grant leaves global never intact and installs only that agent.
-    const neverRes = await neverSvc.answer({
+    const neverAns = await neverSvc.answer({
       choice: 'dont_ask_again',
       agent: 'kimi',
-      revision: recoveredRead.snapshot.revision,
+      revision: neverRead.snapshot.revision,
       context: CARD_CTX
     })
-    expect(neverRes.status).toBe('answered')
-    expect(neverInstalls).toEqual([])
-    expect((await neverSvc.offer('cursor', CARD_CTX)).status).toBe('closed')
-    if (neverRes.status !== 'answered') {
+    expect(neverAns.status).toBe('answered')
+    if (neverAns.status !== 'answered') {
       return
     }
+    expect((await neverSvc.offer('cursor', CARD_CTX)).status).toBe('closed')
+    expect(
+      (
+        await neverSvc.answer({
+          choice: 'settings_remove',
+          agent: 'cursor',
+          revision: neverAns.snapshot.revision,
+          context: SETTINGS_CTX
+        })
+      ).status
+    ).toBe('stale')
+    expect(neverRemoves).toEqual([])
     const manualGrant = await neverSvc.answer({
       choice: 'install',
       agent: 'kimi',
-      revision: neverRes.snapshot.revision,
+      revision: neverAns.snapshot.revision,
       context: SETTINGS_CTX
     })
     expect(manualGrant.status).toBe('answered')
     expect(neverInstalls).toEqual(['kimi'])
     expect(neverMem.store.getSettings().agentHookPrompt).toBe('never')
     expect(neverMem.store.getSettings().agentHookConsent).toEqual({ kimi: 'granted' })
-  })
 
-  it('records granted plugin decisions without answer-time writes and rejects plugin Settings removal', async () => {
-    const mem = createMemoryStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
-    const observedRows: unknown[] = []
-    const svc = new AgentHookConsentService(mem.store, {
+    // Plugin agents record decision only without writing files and reject Settings removal as invalid.
+    const ocOffer = await neverSvc.offer('opencode', CARD_CTX)
+    expect(ocOffer.status).toBe('closed')
+    const pluginMem = createTestStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
+    const pluginSvc = new AgentHookConsentService(pluginMem.store, {
       active: true,
-      detectPresence: async () => ({}),
-      onInstallRow: (row) => {
-        observedRows.push(row)
-      }
+      detectPresence: async () => ({})
     })
-
-    const oc1Offer = await svc.offer('opencode', CARD_CTX)
-    expect(oc1Offer.status).toBe('offer')
-    if (oc1Offer.status !== 'offer') {
+    const opencodeOffer = await pluginSvc.offer('opencode', CARD_CTX)
+    expect(opencodeOffer.status).toBe('offer')
+    if (opencodeOffer.status !== 'offer') {
       return
     }
-    expect(oc1Offer.configPath).toBe('')
-    const oc1Grant = await svc.answer({
+    expect(opencodeOffer.configPath).toBe('')
+    const opencodeGrant = await pluginSvc.answer({
       choice: 'install',
       agent: 'opencode',
-      revision: oc1Offer.revision,
+      revision: opencodeOffer.revision,
       context: CARD_CTX
     })
-    expect(oc1Grant.status).toBe('answered')
-    if (oc1Grant.status !== 'answered') {
+    expect(opencodeGrant.status).toBe('answered')
+    if (opencodeGrant.status !== 'answered') {
       return
     }
-    expect(oc1Grant.rows).toEqual([])
-
-    const oc2Offer = await svc.offer('opencode2', CARD_CTX)
-    expect(oc2Offer.status).toBe('offer')
-    if (oc2Offer.status !== 'offer') {
-      return
-    }
-    expect(oc2Offer.configPath).toBe('')
-    const oc2Grant = await svc.answer({
-      choice: 'install',
-      agent: 'opencode2',
-      revision: oc2Offer.revision,
-      context: CARD_CTX
-    })
-    expect(oc2Grant.status).toBe('answered')
-    if (oc2Grant.status !== 'answered') {
-      return
-    }
-    expect(oc2Grant.rows).toEqual([])
-
-    const oc1Plugin = join(testHome, '.config', 'opencode', 'plugins', 'orca-opencode-status.js')
-    const oc2Plugin = join(testHome, '.config', 'opencode', 'plugins', 'orca-opencode2-status.js')
-    expect(existsSync(oc1Plugin)).toBe(false)
-    expect(existsSync(oc2Plugin)).toBe(false)
-    expect(observedRows).toEqual([])
-
-    const removeOc1 = await svc.answer({
-      choice: 'settings_remove',
-      agent: 'opencode',
-      revision: oc2Grant.snapshot.revision,
-      context: SETTINGS_CTX
-    })
-    expect(removeOc1).toEqual({
-      status: 'error',
-      error: { stage: 'consent_write', code: 'invalid_request' }
-    })
-    expect(existsSync(oc1Plugin)).toBe(false)
-    expect(existsSync(oc2Plugin)).toBe(false)
-    expect(mem.store.getSettings().agentHookConsent).toEqual({
-      opencode: 'granted',
-      opencode2: 'granted'
-    })
+    expect(opencodeGrant.rows).toEqual([])
+    expect(
+      existsSync(join(testHome, '.config', 'opencode', 'plugins', 'orca-opencode-status.js'))
+    ).toBe(false)
+    expect(
+      await pluginSvc.answer({
+        choice: 'settings_remove',
+        agent: 'opencode',
+        revision: opencodeGrant.snapshot.revision,
+        context: SETTINGS_CTX
+      })
+    ).toEqual({ status: 'error', error: { stage: 'consent_write', code: 'invalid_request' } })
+    expect(pluginMem.store.getSettings().agentHookConsent).toEqual({ opencode: 'granted' })
   })
 })
