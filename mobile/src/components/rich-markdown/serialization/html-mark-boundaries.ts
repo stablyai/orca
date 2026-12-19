@@ -2,6 +2,7 @@ import { isPunctAt, isWordAt } from './markdown-emphasis-boundaries'
 import { edgeRun, encodeEdge, nonEmpty, oddBsAt, resolveUnder } from './html-emphasis-delimiter'
 import { readsAsLinkLabel } from './html-inline-elements'
 import { bareUrlLinkEnd } from './markdown-inline-scanners'
+import { endsWithUrl } from './markdown-code-span-boundaries'
 
 // Local numeric constants allow esbuild to constant-fold offsets in the mobile web eager bundle.
 const PART_PLAIN = 0
@@ -15,14 +16,6 @@ const M_OPEN = 0
 const M_CLOSE = 1
 const M_FIRST = 3
 const M_LAST = 4
-
-function endsWithUrl(s: string): boolean {
-  let i = s.length
-  while (i > 0 && !/\s/.test(s[i - 1]!)) {
-    i--
-  }
-  return s.includes('http://', i) || s.includes('https://', i)
-}
 
 function explicitLinkLabel(link: string): string {
   return oddBsAt(link, link.length) ? `${link.slice(0, -1)}&#92;` : link
@@ -82,7 +75,7 @@ export function finalizeMarks(
         (partKinds[beforeClose] === PART_CODE && partKinds[afterOpen] === PART_PLAIN) ||
         (partKinds[beforeClose] === PART_PLAIN &&
           partKinds[afterOpen] === PART_CODE &&
-          !endsWithUrl(left))
+          !endsWithUrl(parts, partKinds, active, active.length - 2))
       const collide =
         (left.endsWith('`') && right.startsWith('`') && !oneCodePlain) ||
         (beforeClose !== -1 &&

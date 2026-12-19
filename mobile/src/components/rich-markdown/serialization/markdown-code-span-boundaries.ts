@@ -10,6 +10,23 @@ const PART_PLAIN = 0
 const PART_OTHER = 1
 const PART_CODE = 5
 
+export function endsWithUrl(parts: string[], kinds: number[], active: number[], from: number) {
+  const chunks: string[] = []
+  for (let k = from; k >= 0 && kinds[active[k]!] === PART_PLAIN; k--) {
+    const s = parts[active[k]!]!
+    let i = s.length
+    while (i > 0 && !/\s/.test(s[i - 1]!)) {
+      i--
+    }
+    chunks.push(s.slice(i))
+    if (i > 0) {
+      break
+    }
+  }
+  const tail = chunks.length === 1 ? chunks[0]! : chunks.toReversed().join('')
+  return tail.includes('http://') || tail.includes('https://')
+}
+
 export function recordBacktickRuns(text: string, out: Set<number>, isCode = false): void {
   let longest = 0
   for (const [run] of text.matchAll(/`+/g)) {
