@@ -84,7 +84,8 @@ function getNearestScopePath(
 
 function buildSparseFolderScopes(args: {
   parentPath: string
-  repoPaths: readonly string[]
+  repoPaths?: readonly string[]
+  groupSingleRepoFolders?: boolean
 }): FolderScope[] {
   // Expose meaningful folder launch scopes without making every single-child segment a sidebar group.
   const folderStats = new Map<string, { directRepoCount: number; totalRepoCount: number }>()
@@ -94,7 +95,7 @@ function buildSparseFolderScopes(args: {
     folderStats.set(relativePath, stats)
   }
 
-  for (const repoPath of args.repoPaths) {
+  for (const repoPath of args.repoPaths ?? []) {
     const folderRelativePath = getFolderRelativePathForRepo(args.parentPath, repoPath)
     if (folderRelativePath === null) {
       continue
@@ -111,9 +112,11 @@ function buildSparseFolderScopes(args: {
       if (!relativePath) {
         return false
       }
+      // groupSingleRepoFolders (opt-in) keeps a repo's parent folder even when it holds one repo.
       return (
         stats.directRepoCount >= 2 ||
-        (stats.directRepoCount > 0 && stats.totalRepoCount > stats.directRepoCount)
+        (stats.directRepoCount > 0 &&
+          (args.groupSingleRepoFolders === true || stats.totalRepoCount > stats.directRepoCount))
       )
     })
     .map(([relativePath]) => relativePath)
@@ -140,6 +143,7 @@ export function createNestedProjectGroupResolver(args: {
   mode: ProjectGroupImportMode
   connectionId?: string | null
   repoPaths?: readonly string[]
+  groupSingleRepoFolders?: boolean
   existingGroups?: readonly ProjectGroup[]
   existingRepos?: readonly Pick<Repo, 'projectGroupId'>[]
   createGroup: (input: CreateGroupInput) => ProjectGroup
@@ -149,9 +153,7 @@ export function createNestedProjectGroupResolver(args: {
   const createdGroups: ProjectGroup[] = []
   // Folder scopes are reachable only in group mode; use the same flag to skip their construction.
   const createsGroups = args.mode === 'group'
-  const folderScopes = createsGroups
-    ? buildSparseFolderScopes({ parentPath: args.parentPath, repoPaths: args.repoPaths ?? [] })
-    : []
+  const folderScopes = createsGroups ? buildSparseFolderScopes(args) : []
   const folderScopesByRelativePath = new Map(
     folderScopes.map((scope) => [scope.relativePath, scope])
   )

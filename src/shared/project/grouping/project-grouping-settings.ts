@@ -18,6 +18,8 @@ export type ProjectGroupingClientSettings = {
   projectGroupingMode?: ProjectGroupingMode
   /** Keyed by getProjectCheckoutKey. */
   projectGroupingOverrides?: Record<string, ProjectGroupingMode>
+  /** Folder imports into sidebar groups keep a repo's parent folder as a group even when it holds one repo; absent means off. */
+  groupSingleRepoFolders?: boolean
 }
 
 let lastGroupingSettings: ProjectGroupingSettings | undefined
