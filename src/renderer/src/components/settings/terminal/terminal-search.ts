@@ -28,6 +28,7 @@ import {
   getTerminalWindowsShellSearchEntry,
   getTerminalWindowsAdministratorSearchEntry
 } from './platform/terminal-windows-search'
+import { getKeepTerminalsAliveSearchEntry } from './session-management/keep-terminals-alive-search'
 import { getManageSessionsSearchEntries } from './session-management/manage-sessions-search'
 import { getTerminalWindowSearchEntries } from './appearance/terminal-window-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
@@ -173,6 +174,7 @@ export function getTerminalPaneSearchEntries(
         ]
       : []),
     ...getTerminalRightClickToPasteSearchEntry(),
+    getKeepTerminalsAliveSearchEntry(),
     ...getManageSessionsSearchEntries(),
     ...getTerminalAdvancedSearchEntries(),
     ...(platform.isMac

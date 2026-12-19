@@ -26558,6 +26558,12 @@
       },
       "plugins": {
         "localOnlyNotice": "Plugins installed on this computer. {{host}} keeps its own plugins."
+      },
+      "KeepTerminalsAlive": {
+        "title": "Keep terminals alive on quit",
+        "description": "Running terminals and agents continue after you quit and reattach on next launch. Turn off to stop local terminals on quit.",
+        "keywordQuit": "quit",
+        "keywordDaemon": "daemon"
       }
     },
     "agentChildRow": {

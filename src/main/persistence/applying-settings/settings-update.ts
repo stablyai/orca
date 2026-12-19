@@ -88,6 +88,9 @@ export function updateSettings(
   if ('minimizeToTrayOnClose' in updates) {
     sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true
   }
+  if ('keepTerminalsAliveOnQuit' in updates) {
+    sanitizedUpdates.keepTerminalsAliveOnQuit = updates.keepTerminalsAliveOnQuit !== false
+  }
   if ('showMenuBarIcon' in updates) {
     sanitizedUpdates.showMenuBarIcon = updates.showMenuBarIcon === true
   }
