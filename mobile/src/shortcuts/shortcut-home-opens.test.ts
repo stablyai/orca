@@ -1,5 +1,12 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+
+vi.mock('react-native', () => ({ AppState: { currentState: 'active' }, Platform: { OS: 'ios' } }))
+
 import type { ShortcutSend } from './pending-shortcut-sends'
+import {
+  setHostDocumentSession,
+  workspaceOnScreen
+} from '../notifications/delivery-policy/notification-viewing-policy'
 import { createShortcutHomeOpens } from './shortcut-home-opens'
 
 function send(id: string, createdAt: number): ShortcutSend {
@@ -20,13 +27,16 @@ function send(id: string, createdAt: number): ShortcutSend {
   }
 }
 
+const ADA_HOME = { hostId: 'mac', worktreeId: 'folder:folder-ada' }
+const BEA_HOME = { hostId: 'mac', worktreeId: 'folder:folder-bea' }
+
 /** Records each Home opened, with the computer's answer to it left to the test. */
 function phone() {
   const opens: { id: string; current: () => boolean; answer: (chat: boolean) => void }[] = []
-  const screen = { on: true }
+  const screen: { workspace: ReturnType<typeof workspaceOnScreen> } = { workspace: ADA_HOME }
   const homes = createShortcutHomeOpens({
     open: ({ id }, current, answer) => void opens.push({ id, current, answer }),
-    onScreen: () => screen.on
+    onScreen: () => screen.workspace
   })
   return { homes, opens, screen }
 }
@@ -40,11 +50,11 @@ it('should open Home once more when the message is delivered after Home showed n
   homes.open(FIRST)
   opens[0].answer(false)
   expect(opens).toHaveLength(1)
-  homes.delivered(FIRST_TRIED)
+  homes.finished(FIRST_TRIED, 'delivered')
   expect(opens.map(({ id }) => id)).toEqual(['first', 'first'])
   expect(opens[1].current()).toBe(true)
   opens[1].answer(false)
-  homes.delivered(FIRST_TRIED)
+  homes.finished(FIRST_TRIED, 'delivered')
   homes.open(FIRST_TRIED)
   expect(opens).toHaveLength(2)
 })
@@ -52,7 +62,7 @@ it('should open Home once more when the message is delivered after Home showed n
 it('should open Home once more when it shows no chat after the message was delivered', () => {
   const { homes, opens } = phone()
   homes.open(FIRST)
-  homes.delivered(FIRST)
+  homes.finished(FIRST, 'delivered')
   expect(opens).toHaveLength(1)
   opens[0].answer(false)
   opens[1].answer(false)
@@ -63,21 +73,70 @@ it('should leave the screen alone when Home showed the chat, or the user or a ne
   const shown = phone()
   shown.homes.open(FIRST)
   shown.opens[0].answer(true)
-  shown.homes.delivered(FIRST)
+  shown.homes.finished(FIRST, 'delivered')
   expect(shown.opens).toHaveLength(1)
 
   const left = phone()
   left.homes.open(FIRST)
   left.opens[0].answer(false)
-  left.screen.on = false
-  left.homes.delivered(FIRST)
+  left.screen.workspace = null
+  left.homes.finished(FIRST, 'delivered')
   expect(left.opens).toHaveLength(1)
 
   const newer = phone()
   newer.homes.open(FIRST)
   newer.opens[0].answer(false)
   newer.homes.open(send('second', 2))
-  newer.homes.delivered(FIRST)
+  newer.homes.finished(FIRST, 'delivered')
   expect(newer.opens.map(({ id }) => id)).toEqual(['first', 'second'])
   expect(newer.opens[0].current()).toBe(false)
+})
+
+it('should leave another chat on the same computer alone when the message is delivered', () => {
+  const { homes, opens, screen } = phone()
+  homes.open(FIRST)
+  opens[0].answer(false)
+  screen.workspace = BEA_HOME
+  homes.finished(FIRST, 'delivered')
+  expect(opens).toHaveLength(1)
+})
+
+it('should not bring the user back when they left while the second open was answered', () => {
+  const { homes, opens, screen } = phone()
+  screen.workspace = null
+  homes.open(FIRST)
+  expect(opens[0].current()).toBe(true)
+  screen.workspace = ADA_HOME
+  opens[0].answer(false)
+  homes.finished(FIRST, 'delivered')
+  expect(opens[1].current()).toBe(true)
+  screen.workspace = BEA_HOME
+  expect(opens[1].current()).toBe(false)
+  screen.workspace = null
+  expect(opens[1].current()).toBe(false)
+})
+
+it('should open Home once more when the bot’s chat says why it turned the message down', () => {
+  const { homes, opens } = phone()
+  homes.open(FIRST)
+  opens[0].answer(false)
+  homes.finished(FIRST, 'rejected')
+  expect(opens).toHaveLength(2)
+})
+
+it('should read the workspace a computer’s page shows when the route names only the computer', () => {
+  const host = { hostId: 'mac' }
+  const opening = '/h/mac/session/folder%3Afolder-ada?name=Ada&executionHost=runtime%3Aserver'
+  expect(workspaceOnScreen('/h/mac', host)).toBeNull()
+  expect(workspaceOnScreen('/h/mac', { ...host, open: opening })).toEqual({
+    ...ADA_HOME,
+    executionHost: 'runtime:server'
+  })
+  setHostDocumentSession('mac', { worktreeId: 'folder:folder-bea' })
+  expect(workspaceOnScreen('/h/mac', host)).toEqual(BEA_HOME)
+  expect(workspaceOnScreen('/settings', host)).toBeNull()
+  expect(workspaceOnScreen('/h/mac/session/x', { ...host, worktreeId: 'x' })).toEqual({
+    hostId: 'mac',
+    worktreeId: 'x'
+  })
 })

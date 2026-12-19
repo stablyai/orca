@@ -1,31 +1,48 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { botHomeWorktreeId } from '../bots/host-bots-read'
+import { hostParamMatches } from '../navigation/host-stack-route-match'
+import type { workspaceOnScreen } from '../notifications/delivery-policy/notification-viewing-policy'
+import type { ShortcutSendOutcome } from './attempt-shortcut-send'
 import type { ShortcutSend } from './pending-shortcut-sends'
 
 type ShortcutHomeApp = {
   /** `current` false by the time the computer answers drops the open; `opened` says if it has a chat. */
   open: (send: ShortcutSend, current: () => boolean, opened: (chat: boolean) => void) => void
-  /** Whether the bot's computer is still the one on screen. */
-  onScreen: (send: ShortcutSend) => boolean
+  onScreen: () => ReturnType<typeof workspaceOnScreen>
 }
+
+// Each leaves the user with the bot's chat to read: the message, or why it isn't there.
+const LOOK_IN_CHAT: ReadonlySet<ShortcutSendOutcome['kind']> = new Set([
+  'delivered',
+  'rejected',
+  'maybe-sent'
+])
 
 /**
  * Opens each send's Home once a launch, so a retry never takes the user off another screen, and once
- * more when the message is delivered if that Home had no chat to show it in.
+ * more when the send is done with if that Home had no chat and is still on screen.
  */
 export function createShortcutHomeOpens(app: ShortcutHomeApp) {
-  const opens = new Map<string, 'opening' | 'delivered' | 'no-chat' | 'done'>()
+  const opens = new Map<string, 'opening' | 'finished' | 'no-chat' | 'done'>()
   let newest: ShortcutSend | null = null
 
-  const show = (send: ShortcutSend) =>
+  const isNewest = (send: ShortcutSend) => newest?.id === send.id
+  const stillOnHome = (send: ShortcutSend) => {
+    const shown = app.onScreen()
+    return (
+      isNewest(send) &&
+      shown !== null &&
+      hostParamMatches(shown.hostId, send.bot.pairedHostId) &&
+      hostParamMatches(shown.worktreeId, botHomeWorktreeId(send.bot)) &&
+      (shown.executionHost ?? LOCAL_EXECUTION_HOST_ID) === send.bot.executionHostId
+    )
+  }
+  // Asked again as the computer answers: the user may have left while it did.
+  const showAgain = (send: ShortcutSend) =>
     app.open(
       send,
-      () => newest?.id === send.id,
-      (chat) => {
-        const before = opens.get(send.id)
-        opens.set(send.id, chat || before !== 'opening' ? 'done' : 'no-chat')
-        if (!chat && before === 'delivered') {
-          show(send)
-        }
-      }
+      () => stillOnHome(send),
+      () => {}
     )
 
   return {
@@ -39,13 +56,26 @@ export function createShortcutHomeOpens(app: ShortcutHomeApp) {
         return
       }
       newest = send
-      show(send)
+      app.open(
+        send,
+        () => isNewest(send),
+        (chat) => {
+          const finished = opens.get(send.id) === 'finished'
+          opens.set(send.id, chat || finished ? 'done' : 'no-chat')
+          if (!chat && finished) {
+            showAgain(send)
+          }
+        }
+      )
     },
-    delivered(send: ShortcutSend): void {
+    finished(send: ShortcutSend, outcome: ShortcutSendOutcome['kind']): void {
+      if (!LOOK_IN_CHAT.has(outcome)) {
+        return
+      }
       const before = opens.get(send.id)
-      opens.set(send.id, before === 'opening' ? 'delivered' : 'done')
-      if (before === 'no-chat' && newest?.id === send.id && app.onScreen(send)) {
-        show(send)
+      opens.set(send.id, before === 'opening' ? 'finished' : 'done')
+      if (before === 'no-chat' && stillOnHome(send)) {
+        showAgain(send)
       }
     }
   }

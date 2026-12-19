@@ -1,10 +1,11 @@
-import { useGlobalSearchParams } from 'expo-router'
-import { useEffect, useRef } from 'react'
+import { useGlobalSearchParams, usePathname } from 'expo-router'
+import { useCallback, useEffect, useRef } from 'react'
 import { Alert, AppState } from 'react-native'
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
 import { botPlaceClient, useOpenBotHome } from '../bots/use-open-bot-home'
 import { translate } from '../i18n/mobile-i18n'
-import { hostParamMatches } from '../navigation/host-stack-route-match'
+import { readWorkspaceRouteExecutionHost } from '../navigation/route-param-reader'
+import { workspaceOnScreen } from '../notifications/delivery-policy/notification-viewing-policy'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import { botPlaceOf, type ShortcutSendOutcome } from './attempt-shortcut-send'
 import { refreshShortcutSends, type ShortcutSend } from './pending-shortcut-sends'
@@ -106,12 +107,28 @@ function tellWaiting(send: ShortcutSend, connected: boolean, reason: string | un
 export function ShortcutSendRouter() {
   const openBotHome = useOpenBotHome()
   const clients = useRpcClientContext()
-  const { hostId: hostOnScreen } = useGlobalSearchParams()
+  const pathname = usePathname()
+  const { hostId, worktreeId, executionHost, open } = useGlobalSearchParams<{
+    hostId?: string
+    worktreeId?: string
+    executionHost?: string
+    open?: string
+  }>()
+  const onScreen = useCallback(
+    () =>
+      workspaceOnScreen(pathname, {
+        hostId,
+        worktreeId,
+        executionHost: readWorkspaceRouteExecutionHost(executionHost),
+        open
+      }),
+    [pathname, hostId, worktreeId, executionHost, open]
+  )
   // The newest of each, so the sends under way don't restart when one changes.
-  const app = useRef({ openBotHome, clients, hostOnScreen })
+  const app = useRef({ openBotHome, clients, onScreen })
   useEffect(() => {
-    app.current = { openBotHome, clients, hostOnScreen }
-  }, [openBotHome, clients, hostOnScreen])
+    app.current = { openBotHome, clients, onScreen }
+  }, [openBotHome, clients, onScreen])
 
   useEffect(() => {
     if (!OrcaShortcuts) {
@@ -128,7 +145,7 @@ export function ShortcutSendRouter() {
           app.current.openBotHome(place, { id, name, folderWorkspaceId }, { current, opened })
         }
       },
-      onScreen: (send) => hostParamMatches(app.current.hostOnScreen, send.bot.pairedHostId)
+      onScreen: () => app.current.onScreen()
     })
     const isConnected = (hostId: string) =>
       app.current.clients.getKnownState(hostId) === 'connected'
@@ -152,9 +169,7 @@ export function ShortcutSendRouter() {
         }
       },
       finished: (send, outcome) => {
-        if (outcome.kind === 'delivered') {
-          homes.delivered(send)
-        }
+        homes.finished(send, outcome.kind)
         tellFinished(send, outcome)
       }
     })

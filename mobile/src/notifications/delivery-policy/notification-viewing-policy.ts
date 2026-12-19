@@ -52,6 +52,21 @@ export function sessionOfPageLocation(href: string): ViewedWorkspace | null {
   }
 }
 
+/** The workspace on screen, or null for any other screen. */
+export function workspaceOnScreen(
+  pathname: string,
+  params: Parameters<typeof notificationViewingOfRoute>[1] & { open?: string }
+): ({ hostId: string } & ViewedWorkspace) | null {
+  const route = notificationViewingOfRoute(pathname, params)
+  if (route === null || !('hostDocument' in route)) {
+    return route
+  }
+  // One its page hasn't taken yet is where that screen is going.
+  const opening = params.open ? sessionOfPageLocation(params.open) : null
+  const shown = opening ?? hostDocumentSessions.get(route.hostId)
+  return shown ? { hostId: route.hostId, ...shown } : null
+}
+
 export function shouldSuppressNotificationWhileViewing(
   event: { worktreeId?: string; executionHost?: string },
   hostId: string,
