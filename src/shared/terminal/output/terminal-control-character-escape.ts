@@ -1,5 +1,6 @@
 export function escapeTerminalControlCharacters(value: string, escapeLineBreaks = false): string {
-  return [...value]
+  const text = escapeLineBreaks ? value : value.replaceAll('\r\n', '\n')
+  return [...text]
     .map((character) => {
       const code = character.charCodeAt(0)
       if (
