@@ -480,7 +480,9 @@
     "import": {
       "unavailableInWeb": "L’importation des données de navigation est indisponible dans le client web.",
       "menuItem": "Importer les données de navigation…",
-      "fileImported": "Cookies importés depuis le fichier : {{count}}.",
+      "fileImported_one": "{{count}} cookie importé depuis le fichier.",
+      "fileImported_many": "{{count}} cookies importés depuis le fichier.",
+      "fileImported_other": "{{count}} cookies importés depuis le fichier.",
       "category": {
         "passwords": "Mots de passe enregistrés",
         "cookies": "Cookies",
@@ -20886,9 +20888,12 @@
             "3ccd29d771": "Profil {{value0}} activé",
             "569bce8eb1": "Créer",
             "bf648471c5": "Création…",
-            "53bbe3dab4": "{{value0}} cookies importés depuis un fichier.",
-            "c5f0e4d3b2a1": "{{value0}} cookies importés depuis {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2": "{{value0}} cookies importés depuis {{value1}}."
+            "c5f0e4d3b2a1_one": "{{value0}} cookie importé depuis {{value1}} ({{value2}}).",
+            "c5f0e4d3b2a1_many": "{{value0}} cookies importés depuis {{value1}} ({{value2}}).",
+            "c5f0e4d3b2a1_other": "{{value0}} cookies importés depuis {{value1}} ({{value2}}).",
+            "d6a1f5e4c3b2_one": "{{value0}} cookie importé depuis {{value1}}.",
+            "d6a1f5e4c3b2_many": "{{value0}} cookies importés depuis {{value1}}.",
+            "d6a1f5e4c3b2_other": "{{value0}} cookies importés depuis {{value1}}."
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "Joindre à l'IA",

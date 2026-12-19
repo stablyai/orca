@@ -846,7 +846,8 @@
     "import": {
       "unavailableInWeb": "Im Webclient können keine Browserdaten importiert werden.",
       "menuItem": "Browserdaten importieren…",
-      "fileImported": "Aus der Datei importierte Cookies: {{count}}.",
+      "fileImported_one": "{{count}} Cookie aus der Datei importiert.",
+      "fileImported_other": "{{count}} Cookies aus der Datei importiert.",
       "category": {
         "passwords": "Gespeicherte Passwörter",
         "cookies": "Cookies",
@@ -21006,9 +21007,10 @@
             "3ccd29d771": "Zum Profil {{value0}} gewechselt",
             "569bce8eb1": "Erstellen",
             "bf648471c5": "Wird erstellt…",
-            "53bbe3dab4": "{{value0}} Cookies aus Datei importiert.",
-            "c5f0e4d3b2a1": "{{value0}} Cookies aus {{value1}} ({{value2}}) importiert.",
-            "d6a1f5e4c3b2": "{{value0}} Cookies aus {{value1}} importiert.",
+            "c5f0e4d3b2a1_one": "{{value0}} Cookie aus {{value1}} ({{value2}}) importiert.",
+            "c5f0e4d3b2a1_other": "{{value0}} Cookies aus {{value1}} ({{value2}}) importiert.",
+            "d6a1f5e4c3b2_one": "{{value0}} Cookie aus {{value1}} importiert.",
+            "d6a1f5e4c3b2_other": "{{value0}} Cookies aus {{value1}} importiert.",
             "zoom": "Zoom",
             "zoomOut": "Verkleinern",
             "zoomIn": "Vergrößern",

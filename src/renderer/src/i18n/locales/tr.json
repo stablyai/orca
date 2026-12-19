@@ -847,7 +847,8 @@
     "import": {
       "unavailableInWeb": "Web istemcisinde tarayıcı verileri içe aktarılamaz.",
       "menuItem": "Tarayıcı verilerini içe aktar…",
-      "fileImported": "Dosyadan {{count}} çerez içe aktarıldı.",
+      "fileImported_one": "Dosyadan {{count}} çerez içe aktarıldı.",
+      "fileImported_other": "Dosyadan {{count}} çerez içe aktarıldı.",
       "category": {
         "passwords": "Kayıtlı parolalar",
         "cookies": "Çerezler",
@@ -21013,9 +21014,10 @@
             "3ccd29d771": "{{value0}} profiline geçildi",
             "569bce8eb1": "Oluştur",
             "bf648471c5": "Oluşturuluyor…",
-            "53bbe3dab4": "Dosyadan {{value0}} çerez içe aktarıldı.",
-            "c5f0e4d3b2a1": "{{value1}} ({{value2}}) konumundan {{value0}} çerez içe aktarıldı.",
-            "d6a1f5e4c3b2": "{{value1}} konumundan {{value0}} çerez içe aktarıldı.",
+            "c5f0e4d3b2a1_one": "{{value1}} ({{value2}}) konumundan {{value0}} çerez içe aktarıldı.",
+            "c5f0e4d3b2a1_other": "{{value1}} ({{value2}}) konumundan {{value0}} çerez içe aktarıldı.",
+            "d6a1f5e4c3b2_one": "{{value1}} konumundan {{value0}} çerez içe aktarıldı.",
+            "d6a1f5e4c3b2_other": "{{value1}} konumundan {{value0}} çerez içe aktarıldı.",
             "zoom": "Yakınlaştırma",
             "zoomOut": "Uzaklaştır",
             "zoomIn": "Yakınlaştır",

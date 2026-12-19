@@ -19919,9 +19919,8 @@
             "3ccd29d771": "切换到 {{value0}} 配置文件",
             "569bce8eb1": "创建",
             "bf648471c5": "创建中…",
-            "53bbe3dab4": "已从文件导入 {{value0}} 个 Cookie",
-            "c5f0e4d3b2a1": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
-            "d6a1f5e4c3b2": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
+            "c5f0e4d3b2a1_other": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
+            "d6a1f5e4c3b2_other": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
             "zoom": "缩放",
             "zoomOut": "缩小",
             "zoomIn": "放大",
@@ -26413,7 +26412,7 @@
     "import": {
       "unavailableInWeb": "网页客户端无法导入浏览器数据",
       "menuItem": "导入浏览器数据…",
-      "fileImported": "已从文件导入 {{count}} 个 Cookie",
+      "fileImported_other": "已从文件导入 {{count}} 个 Cookie",
       "category": {
         "passwords": "已保存的密码",
         "cookies": "Cookie",
