@@ -3,7 +3,8 @@ import { registerCompose } from './compose.mjs'
 import { registerDetail } from './detail.mjs'
 import { registerInbox } from './inbox.mjs'
 import { PgReaderError } from './quibo-core.mjs'
-import { MissingDsnError, openReader } from './reader.mjs'
+import { createProjects } from './projects.mjs'
+import { bindProjects, MissingDsnError, openReader } from './reader.mjs'
 import { registerSampleMode, sampleMode } from './sample-mode.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 import { registerWorkerHandlers } from './workers.mjs'
@@ -12,8 +13,10 @@ const TICKET_LIMIT = 500
 
 /** @type {import('orca/worker').Activate} */
 export default async function activate(orca) {
+  const projects = createProjects(orca)
+  bindProjects(projects.session)
   registerInbox(orca)
-  registerCompose(orca)
+  registerCompose(orca, projects.session)
   registerDetail(orca)
   registerSampleMode(orca)
 
@@ -31,7 +34,7 @@ export default async function activate(orca) {
     return String((await orca.settings.get(key)) ?? '').trim() || fallback
   }
 
-  registerWorkerHandlers(orca)
+  registerWorkerHandlers(orca, projects.selected)
 
   orca.panels.handle('tickets', async () => {
     const column = createPhaseMapper(await setting('phaseColumns'))

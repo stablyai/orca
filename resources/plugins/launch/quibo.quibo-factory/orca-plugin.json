@@ -26,9 +26,30 @@
         "icon": "bot",
         "entry": "src/workers-panel.tsx",
         "ui": "components"
+      },
+      {
+        "id": "health",
+        "title": "Health",
+        "icon": "activity",
+        "entry": "src/health-panel.tsx",
+        "ui": "components"
+      },
+      {
+        "id": "projects",
+        "title": "Projects",
+        "icon": "folder",
+        "entry": "src/projects-panel.tsx",
+        "ui": "components"
       }
     ],
     "settings": [
+      {
+        "key": "projects",
+        "title": "Projects",
+        "description": "Folders holding a workspace.json, separated by semicolons. The hub named by FACTORY_HUB or ~/.config/factory/hub is listed too.",
+        "type": "string",
+        "default": ""
+      },
       {
         "key": "sampleData",
         "title": "Sample data",
@@ -46,7 +67,7 @@
       {
         "key": "hubFolder",
         "title": "MCP hub folder",
-        "description": "Folder whose workspace.json mcp entry starts or points to the factory MCP server, used to send messages. Empty disables sending.",
+        "description": "Folder whose workspace.json mcp entry starts or points to the factory MCP server, used to send messages when no project is selected (a selected project uses its own). Empty then disables sending.",
         "type": "string",
         "default": ""
       },

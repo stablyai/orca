@@ -2099,23 +2099,23 @@ var require_query = __commonJS({
           this._result.addRow(row);
         }
       }
-      handleCommandComplete(msg, connection) {
+      handleCommandComplete(msg, connection2) {
         this._checkForMultirow();
         this._result.addCommandComplete(msg);
         if (this.rows) {
-          connection.sync();
+          connection2.sync();
         }
       }
       // if a named prepared statement is created with empty query text
       // the backend will send an emptyQuery message but *not* a command complete message
       // since we pipeline sync immediately after execute we don't need to do anything here
       // unless we have rows specified, in which case we did not pipeline the initial sync call
-      handleEmptyQuery(connection) {
+      handleEmptyQuery(connection2) {
         if (this.rows) {
-          connection.sync();
+          connection2.sync();
         }
       }
-      handleError(err, connection) {
+      handleError(err, connection2) {
         if (this._canceledDueToError) {
           err = this._canceledDueToError;
           this._canceledDueToError = false;
@@ -2140,11 +2140,11 @@ var require_query = __commonJS({
         }
         this.emit("end", this._results);
       }
-      submit(connection) {
+      submit(connection2) {
         if (typeof this.text !== "string" && typeof this.name !== "string") {
           return new Error("A query must have either text or a name. Supplying neither is unsupported.");
         }
-        const previous = connection.parsedStatements[this.name] || connection.submittedNamedStatements[this.name];
+        const previous = connection2.parsedStatements[this.name] || connection2.submittedNamedStatements[this.name];
         if (this.text && previous && this.text !== previous) {
           return new Error(`Prepared statements must be unique - '${this.name}' was used for a different statement`);
         }
@@ -2152,48 +2152,48 @@ var require_query = __commonJS({
           return new Error("Query values must be an array");
         }
         if (this.requiresPreparation()) {
-          connection.stream.cork && connection.stream.cork();
+          connection2.stream.cork && connection2.stream.cork();
           try {
-            this.prepare(connection);
+            this.prepare(connection2);
           } finally {
-            connection.stream.uncork && connection.stream.uncork();
+            connection2.stream.uncork && connection2.stream.uncork();
           }
         } else {
-          connection.query(this.text);
+          connection2.query(this.text);
         }
         return null;
       }
-      hasBeenParsed(connection) {
-        return this.name && (connection.parsedStatements[this.name] !== void 0 || connection.submittedNamedStatements[this.name] !== void 0);
+      hasBeenParsed(connection2) {
+        return this.name && (connection2.parsedStatements[this.name] !== void 0 || connection2.submittedNamedStatements[this.name] !== void 0);
       }
-      handlePortalSuspended(connection) {
-        this._getRows(connection, this.rows);
+      handlePortalSuspended(connection2) {
+        this._getRows(connection2, this.rows);
       }
-      _getRows(connection, rows) {
-        connection.execute({
+      _getRows(connection2, rows) {
+        connection2.execute({
           portal: this.portal,
           rows
         });
         if (!rows) {
-          connection.sync();
+          connection2.sync();
         } else {
-          connection.flush();
+          connection2.flush();
         }
       }
       // http://developer.postgresql.org/pgdocs/postgres/protocol-flow.html#PROTOCOL-FLOW-EXT-QUERY
-      prepare(connection) {
-        if (!this.hasBeenParsed(connection)) {
-          connection.parse({
+      prepare(connection2) {
+        if (!this.hasBeenParsed(connection2)) {
+          connection2.parse({
             text: this.text,
             name: this.name,
             types: this.types
           });
           if (this.name) {
-            connection.submittedNamedStatements[this.name] = this.text;
+            connection2.submittedNamedStatements[this.name] = this.text;
           }
         }
         try {
-          connection.bind({
+          connection2.bind({
             portal: this.portal,
             statement: this.name,
             values: this.values,
@@ -2201,21 +2201,21 @@ var require_query = __commonJS({
             valueMapper: utils.prepareValue
           });
         } catch (err) {
-          connection.close({ type: "S", name: this.name });
-          connection.sync();
-          this.handleError(err, connection);
+          connection2.close({ type: "S", name: this.name });
+          connection2.sync();
+          this.handleError(err, connection2);
           return;
         }
-        connection.describe({
+        connection2.describe({
           type: "P",
           name: this.portal || ""
         });
-        this._getRows(connection, this.rows);
+        this._getRows(connection2, this.rows);
       }
-      handleCopyInResponse(connection) {
-        connection.sendCopyFail("No source stream defined");
+      handleCopyInResponse(connection2) {
+        connection2.sendCopyFail("No source stream defined");
       }
-      handleCopyData(msg, connection) {
+      handleCopyData(msg, connection2) {
       }
     };
     module.exports = Query2;
@@ -3099,7 +3099,7 @@ var require_dist = __commonJS({
     function parse3(stream, callback) {
       const parser = new parser_1.Parser();
       stream.on("data", (buffer) => parser.parse(buffer, callback));
-      return new Promise((resolve2) => stream.on("end", () => resolve2()));
+      return new Promise((resolve3) => stream.on("end", () => resolve3()));
     }
   }
 });
@@ -3486,7 +3486,7 @@ var require_split2 = __commonJS({
 var require_helper = __commonJS({
   "../../../Library/pnpm/store/v11/links/@/pgpass/1.0.5/d552832e8b6d34dabeb828f7bc46a42e075991b7f83e5171dd846738a9d3a760/node_modules/pgpass/lib/helper.js"(exports, module) {
     "use strict";
-    var path = __require("path");
+    var path3 = __require("path");
     var Stream = __require("stream").Stream;
     var split = require_split2();
     var util = __require("util");
@@ -3525,7 +3525,7 @@ var require_helper = __commonJS({
     };
     module.exports.getFileName = function(rawEnv) {
       var env = rawEnv || process.env;
-      var file2 = env.PGPASSFILE || (isWin ? path.join(env.APPDATA || "./", "postgresql", "pgpass.conf") : path.join(env.HOME || "./", ".pgpass"));
+      var file2 = env.PGPASSFILE || (isWin ? path3.join(env.APPDATA || "./", "postgresql", "pgpass.conf") : path3.join(env.HOME || "./", ".pgpass"));
       return file2;
     };
     module.exports.usePgPass = function(stats, fname) {
@@ -3657,13 +3657,13 @@ var require_helper = __commonJS({
 var require_lib = __commonJS({
   "../../../Library/pnpm/store/v11/links/@/pgpass/1.0.5/d552832e8b6d34dabeb828f7bc46a42e075991b7f83e5171dd846738a9d3a760/node_modules/pgpass/lib/index.js"(exports, module) {
     "use strict";
-    var path = __require("path");
+    var path3 = __require("path");
     var fs = __require("fs");
     var helper = require_helper();
     module.exports = function(connInfo, cb) {
       var file2 = helper.getFileName();
-      fs.stat(file2, function(err, stat2) {
-        if (err || !helper.usePgPass(stat2, file2)) {
+      fs.stat(file2, function(err, stat3) {
+        if (err || !helper.usePgPass(stat3, file2)) {
           return cb(void 0);
         }
         var st = fs.createReadStream(file2);
@@ -3868,12 +3868,12 @@ var require_client = __commonJS({
           this._connect(callback);
           return;
         }
-        return new this._Promise((resolve2, reject) => {
+        return new this._Promise((resolve3, reject) => {
           this._connect((error62) => {
             if (error62) {
               reject(error62);
             } else {
-              resolve2(this);
+              resolve3(this);
             }
           });
         });
@@ -4255,8 +4255,8 @@ var require_client = __commonJS({
         } else {
           query = new Query2(config2, values, callback);
           if (!query.callback) {
-            result = new this._Promise((resolve2, reject) => {
-              query.callback = (err, res) => err ? reject(err) : resolve2(res);
+            result = new this._Promise((resolve3, reject) => {
+              query.callback = (err, res) => err ? reject(err) : resolve3(res);
             }).catch((err) => {
               Error.captureStackTrace(err);
               throw err;
@@ -4356,8 +4356,8 @@ var require_client = __commonJS({
         if (cb) {
           this.connection.once("end", cb);
         } else {
-          return new this._Promise((resolve2) => {
-            this.connection.once("end", resolve2);
+          return new this._Promise((resolve3) => {
+            this.connection.once("end", resolve3);
           });
         }
       }
@@ -4406,8 +4406,8 @@ var require_pg_pool = __commonJS({
       const cb = function(err, client) {
         err ? rej(err) : res(client);
       };
-      const result = new Promise2(function(resolve2, reject) {
-        res = resolve2;
+      const result = new Promise2(function(resolve3, reject) {
+        res = resolve3;
         rej = reject;
       }).catch((err) => {
         Error.captureStackTrace(err);
@@ -4468,7 +4468,7 @@ var require_pg_pool = __commonJS({
         if (typeof Promise2.try === "function") {
           return Promise2.try(f);
         }
-        return new Promise2((resolve2) => resolve2(f()));
+        return new Promise2((resolve3) => resolve3(f()));
       }
       _isFull() {
         return this._clients.length >= this.options.max;
@@ -4863,8 +4863,8 @@ var require_query2 = __commonJS({
     NativeQuery.prototype._getPromise = function() {
       if (this._promise) return this._promise;
       this._promise = new Promise(
-        function(resolve2, reject) {
-          this._once("end", resolve2);
+        function(resolve3, reject) {
+          this._once("end", resolve3);
           this._once("error", reject);
         }.bind(this)
       );
@@ -5043,12 +5043,12 @@ var require_client2 = __commonJS({
         this._connect(callback);
         return;
       }
-      return new this._Promise((resolve2, reject) => {
+      return new this._Promise((resolve3, reject) => {
         this._connect((error62) => {
           if (error62) {
             reject(error62);
           } else {
-            resolve2(this);
+            resolve3(this);
           }
         });
       });
@@ -5072,8 +5072,8 @@ var require_client2 = __commonJS({
         query = new NativeQuery(config2, values, callback);
         if (!query.callback) {
           let resolveOut, rejectOut;
-          result = new this._Promise((resolve2, reject) => {
-            resolveOut = resolve2;
+          result = new this._Promise((resolve3, reject) => {
+            resolveOut = resolve3;
             rejectOut = reject;
           }).catch((err) => {
             Error.captureStackTrace(err);
@@ -5136,8 +5136,8 @@ var require_client2 = __commonJS({
       }
       let result;
       if (!cb) {
-        result = new this._Promise(function(resolve2, reject) {
-          cb = (err) => err ? reject(err) : resolve2();
+        result = new this._Promise(function(resolve3, reject) {
+          cb = (err) => err ? reject(err) : resolve3();
         });
       }
       const doEnd = function() {
@@ -8303,7 +8303,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve2.call(this, root, ref);
+      let _sch = resolve3.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a3 = root.localRefs) === null || _a3 === void 0 ? void 0 : _a3[ref];
         const { schemaId } = this.opts;
@@ -8330,7 +8330,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve2(root, ref) {
+    function resolve3(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -8581,8 +8581,8 @@ var require_utils3 = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path) {
-      let input2 = path;
+    function removeDotSegments(path3) {
+      let input2 = path3;
       const output2 = [];
       let nextSlash = -1;
       let len = 0;
@@ -8656,11 +8656,11 @@ var require_utils3 = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path) {
-      if (path === "" || path[0] === "/") {
-        return removeDotSegments(path);
+    function removeDotSegmentsRelative(path3) {
+      if (path3 === "" || path3[0] === "/") {
+        return removeDotSegments(path3);
       }
-      const segments = path.split("/");
+      const segments = path3.split("/");
       const last = segments.length - 1;
       const output2 = [];
       let trailingDirectory = false;
@@ -9023,8 +9023,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path && path !== "/" ? path : void 0;
+        const path3 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path3 && path3 !== "/" ? path3 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -9194,7 +9194,7 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve2(baseURI, relativeURI, options) {
+    function resolve3(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const {
         parsed: baseParsed,
@@ -9585,7 +9585,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve2,
+      resolve: resolve3,
       resolveComponent,
       equal,
       serialize,
@@ -12580,7 +12580,7 @@ var require_windows = __commonJS({
     module.exports = isexe;
     isexe.sync = sync;
     var fs = __require("fs");
-    function checkPathExt(path, options) {
+    function checkPathExt(path3, options) {
       var pathext = options.pathExt !== void 0 ? options.pathExt : process.env.PATHEXT;
       if (!pathext) {
         return true;
@@ -12591,25 +12591,25 @@ var require_windows = __commonJS({
       }
       for (var i = 0; i < pathext.length; i++) {
         var p = pathext[i].toLowerCase();
-        if (p && path.substr(-p.length).toLowerCase() === p) {
+        if (p && path3.substr(-p.length).toLowerCase() === p) {
           return true;
         }
       }
       return false;
     }
-    function checkStat(stat2, path, options) {
-      if (!stat2.isSymbolicLink() && !stat2.isFile()) {
+    function checkStat(stat3, path3, options) {
+      if (!stat3.isSymbolicLink() && !stat3.isFile()) {
         return false;
       }
-      return checkPathExt(path, options);
+      return checkPathExt(path3, options);
     }
-    function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat2) {
-        cb(er, er ? false : checkStat(stat2, path, options));
+    function isexe(path3, options, cb) {
+      fs.stat(path3, function(er, stat3) {
+        cb(er, er ? false : checkStat(stat3, path3, options));
       });
     }
-    function sync(path, options) {
-      return checkStat(fs.statSync(path), path, options);
+    function sync(path3, options) {
+      return checkStat(fs.statSync(path3), path3, options);
     }
   }
 });
@@ -12620,21 +12620,21 @@ var require_mode = __commonJS({
     module.exports = isexe;
     isexe.sync = sync;
     var fs = __require("fs");
-    function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat2) {
-        cb(er, er ? false : checkStat(stat2, options));
+    function isexe(path3, options, cb) {
+      fs.stat(path3, function(er, stat3) {
+        cb(er, er ? false : checkStat(stat3, options));
       });
     }
-    function sync(path, options) {
-      return checkStat(fs.statSync(path), options);
+    function sync(path3, options) {
+      return checkStat(fs.statSync(path3), options);
     }
-    function checkStat(stat2, options) {
-      return stat2.isFile() && checkMode(stat2, options);
+    function checkStat(stat3, options) {
+      return stat3.isFile() && checkMode(stat3, options);
     }
-    function checkMode(stat2, options) {
-      var mod = stat2.mode;
-      var uid = stat2.uid;
-      var gid = stat2.gid;
+    function checkMode(stat3, options) {
+      var mod = stat3.mode;
+      var uid = stat3.uid;
+      var gid = stat3.gid;
       var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
       var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
       var u = parseInt("100", 8);
@@ -12659,7 +12659,7 @@ var require_isexe = __commonJS({
     }
     module.exports = isexe;
     isexe.sync = sync;
-    function isexe(path, options, cb) {
+    function isexe(path3, options, cb) {
       if (typeof options === "function") {
         cb = options;
         options = {};
@@ -12668,17 +12668,17 @@ var require_isexe = __commonJS({
         if (typeof Promise !== "function") {
           throw new TypeError("callback not provided");
         }
-        return new Promise(function(resolve2, reject) {
-          isexe(path, options || {}, function(er, is) {
+        return new Promise(function(resolve3, reject) {
+          isexe(path3, options || {}, function(er, is) {
             if (er) {
               reject(er);
             } else {
-              resolve2(is);
+              resolve3(is);
             }
           });
         });
       }
-      core(path, options || {}, function(er, is) {
+      core(path3, options || {}, function(er, is) {
         if (er) {
           if (er.code === "EACCES" || options && options.ignoreErrors) {
             er = null;
@@ -12688,9 +12688,9 @@ var require_isexe = __commonJS({
         cb(er, is);
       });
     }
-    function sync(path, options) {
+    function sync(path3, options) {
       try {
-        return core.sync(path, options || {});
+        return core.sync(path3, options || {});
       } catch (er) {
         if (options && options.ignoreErrors || er.code === "EACCES") {
           return false;
@@ -12706,7 +12706,7 @@ var require_isexe = __commonJS({
 var require_which = __commonJS({
   "../../../Library/pnpm/store/v11/links/@/which/2.0.2/552539f3776c3e1eb0a529e767aae6852f3518bf73e532a9552c4d0550928726/node_modules/which/which.js"(exports, module) {
     var isWindows = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
-    var path = __require("path");
+    var path3 = __require("path");
     var COLON = isWindows ? ";" : ":";
     var isexe = require_isexe();
     var getNotFoundError = (cmd) => Object.assign(new Error(`not found: ${cmd}`), { code: "ENOENT" });
@@ -12739,27 +12739,27 @@ var require_which = __commonJS({
         opt = {};
       const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
       const found = [];
-      const step = (i) => new Promise((resolve2, reject) => {
+      const step = (i) => new Promise((resolve3, reject) => {
         if (i === pathEnv.length)
-          return opt.all && found.length ? resolve2(found) : reject(getNotFoundError(cmd));
+          return opt.all && found.length ? resolve3(found) : reject(getNotFoundError(cmd));
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path.join(pathPart, cmd);
+        const pCmd = path3.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
-        resolve2(subStep(p, i, 0));
+        resolve3(subStep(p, i, 0));
       });
-      const subStep = (p, i, ii) => new Promise((resolve2, reject) => {
+      const subStep = (p, i, ii) => new Promise((resolve3, reject) => {
         if (ii === pathExt.length)
-          return resolve2(step(i + 1));
+          return resolve3(step(i + 1));
         const ext = pathExt[ii];
         isexe(p + ext, { pathExt: pathExtExe }, (er, is) => {
           if (!er && is) {
             if (opt.all)
               found.push(p + ext);
             else
-              return resolve2(p + ext);
+              return resolve3(p + ext);
           }
-          return resolve2(subStep(p, i, ii + 1));
+          return resolve3(subStep(p, i, ii + 1));
         });
       });
       return cb ? step(0).then((res) => cb(null, res), cb) : step(0);
@@ -12771,7 +12771,7 @@ var require_which = __commonJS({
       for (let i = 0; i < pathEnv.length; i++) {
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path.join(pathPart, cmd);
+        const pCmd = path3.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
         for (let j = 0; j < pathExt.length; j++) {
           const cur = p + pathExt[j];
@@ -12819,7 +12819,7 @@ var require_path_key = __commonJS({
 var require_resolveCommand = __commonJS({
   "../../../Library/pnpm/store/v11/links/@/cross-spawn/7.1.2/1b5688d057aec31a06b1a0ea500e9fb4be4a5aba603be837b7986a0b5e8b99e4/node_modules/cross-spawn/lib/util/resolveCommand.js"(exports, module) {
     "use strict";
-    var path = __require("path");
+    var path3 = __require("path");
     var which = require_which();
     var getPathKey = require_path_key();
     function getPathExt(env) {
@@ -12841,7 +12841,7 @@ var require_resolveCommand = __commonJS({
       try {
         resolved = which.sync(parsed.command, {
           path: env[getPathKey({ env })],
-          pathExt: withoutPathExt ? path.delimiter : getPathExt(env)
+          pathExt: withoutPathExt ? path3.delimiter : getPathExt(env)
         });
       } catch (e) {
       } finally {
@@ -12850,7 +12850,7 @@ var require_resolveCommand = __commonJS({
         }
       }
       if (resolved) {
-        resolved = path.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
+        resolved = path3.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
       }
       return resolved;
     }
@@ -12937,8 +12937,8 @@ var require_shebang_command = __commonJS({
       if (!match) {
         return null;
       }
-      const [path, argument] = match[0].replace(/#! ?/, "").split(" ");
-      const binary = path.split("/").pop();
+      const [path3, argument] = match[0].replace(/#! ?/, "").split(" ");
+      const binary = path3.split("/").pop();
       if (binary === "env") {
         return argument;
       }
@@ -12979,7 +12979,7 @@ var require_readShebang = __commonJS({
 var require_parse = __commonJS({
   "../../../Library/pnpm/store/v11/links/@/cross-spawn/7.1.2/1b5688d057aec31a06b1a0ea500e9fb4be4a5aba603be837b7986a0b5e8b99e4/node_modules/cross-spawn/lib/parse.js"(exports, module) {
     "use strict";
-    var path = __require("path");
+    var path3 = __require("path");
     var resolveCommand = require_resolveCommand();
     var escape2 = require_escape();
     var readShebang = require_readShebang();
@@ -13013,9 +13013,9 @@ var require_parse = __commonJS({
       const commandFile = detectShebang(parsed);
       const needsShell = !isExecutableRegExp.test(commandFile);
       if (parsed.options.forceShell || needsShell) {
-        parsed.command = path.normalize(parsed.command);
+        parsed.command = path3.normalize(parsed.command);
         if (isBatchFile(parsed, commandFile)) {
-          parsed.command = escape2.batchCommand(commandFile ? path.normalize(commandFile) : parsed.command);
+          parsed.command = escape2.batchCommand(commandFile ? path3.normalize(commandFile) : parsed.command);
           parsed.args = parsed.args.map((arg) => escape2.batchArgument(arg));
         } else {
           parsed.command = escape2.command(parsed.command);
@@ -14063,10 +14063,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path) {
-  if (!path)
+function getElementAtPath(obj, path3) {
+  if (!path3)
     return obj;
-  return path.reduce((acc, key) => acc?.[key], obj);
+  return path3.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -14406,11 +14406,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path, issues) {
+function prefixIssues(path3, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path);
+    iss.path.unshift(path3);
     return iss;
   });
 }
@@ -14872,16 +14872,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path = []) => {
+  const processError = (error63, path3 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path3, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       } else {
-        const fullpath = [...path, ...issue2.path];
+        const fullpath = [...path3, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -14920,17 +14920,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path = []) => {
+  const processError = (error63, path3 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path3, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       } else {
-        const fullpath = [...path, ...issue2.path];
+        const fullpath = [...path3, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -14969,8 +14969,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path) {
+  const path3 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path3) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -18313,7 +18313,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve2) {
+function isRecursive(inst, stack, resolve3) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -18323,7 +18323,7 @@ function isRecursive(inst, stack, resolve2) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve2);
+      const answer = isRecursive(child, stack, resolve3);
       if (answer > result)
         result = answer;
     }
@@ -18334,7 +18334,7 @@ function isRecursive(inst, stack, resolve2) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve2) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve3) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -18398,7 +18398,7 @@ function isRecursive(inst, stack, resolve2) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve2 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve3 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -32108,13 +32108,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path = ref.slice(1).split("/").filter(Boolean);
-  if (path.length === 0) {
+  const path3 = ref.slice(1).split("/").filter(Boolean);
+  if (path3.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path[0] === defsKey) {
-    const key = path[1] === void 0 ? void 0 : decodeJSONPointerSegment(path[1]);
+  if (path3[0] === defsKey) {
+    const key = path3[1] === void 0 ? void 0 : decodeJSONPointerSegment(path3[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -33112,9 +33112,9 @@ var parseCache = /* @__PURE__ */ new Map();
 var PARSE_CACHE_LIMIT = 256;
 var nodeCache = /* @__PURE__ */ new Map();
 var NODE_CACHE_LIMIT = 256;
-function statFile(path) {
+function statFile(path3) {
   try {
-    const stats = statSync(path);
+    const stats = statSync(path3);
     return stats.isFile() ? stats : null;
   } catch {
     return null;
@@ -33640,8 +33640,8 @@ var NativeExecutableResolver = class {
   entries = /* @__PURE__ */ new Map();
   pending = /* @__PURE__ */ new Map();
   key(program, env) {
-    const path = env.PATH;
-    return this.platform === "darwin" && program.length > 0 && !program.includes("/") && !program.includes("\0") && typeof path === "string" && path.length > 0 && path.split(":").every((entry) => posix.isAbsolute(entry)) ? JSON.stringify([program, path]) : null;
+    const path3 = env.PATH;
+    return this.platform === "darwin" && program.length > 0 && !program.includes("/") && !program.includes("\0") && typeof path3 === "string" && path3.length > 0 && path3.split(":").every((entry) => posix.isAbsolute(entry)) ? JSON.stringify([program, path3]) : null;
   }
   store(key, entry) {
     if (!this.entries.has(key) && this.entries.size >= 512) {
@@ -33652,7 +33652,7 @@ var NativeExecutableResolver = class {
     }
     this.entries.set(key, entry);
   }
-  *lookup(program, path, key) {
+  *lookup(program, path3, key) {
     const native = { program, file: program };
     if (key === null) {
       return native;
@@ -33676,7 +33676,7 @@ var NativeExecutableResolver = class {
       this.entries.delete(key);
       previous = void 0;
     }
-    for (const directory of path.split(":")) {
+    for (const directory of path3.split(":")) {
       const file2 = `${directory}/${program}`;
       const found = yield file2;
       if (found === NATIVE_LOOKUP) {
@@ -33706,7 +33706,7 @@ var NativeExecutableResolver = class {
   }
   resolveAsync(program, env = process.env) {
     const key = this.key(program, env);
-    const path = env.PATH;
+    const path3 = env.PATH;
     if (key !== null) {
       const pending = this.pending.get(key);
       if (pending) {
@@ -33714,7 +33714,7 @@ var NativeExecutableResolver = class {
       }
     }
     const lookup = async () => {
-      const walk = this.lookup(program, path, key);
+      const walk = this.lookup(program, path3, key);
       let step = walk.next();
       while (!step.done) {
         step = walk.next(await probeAsync(step.value));
@@ -33888,8 +33888,8 @@ function startWindowsTreeKill(child, rootPid, killRoot2) {
   let verdict = "live";
   let resolveSettled = () => {
   };
-  const settled = new Promise((resolve2) => {
-    resolveSettled = resolve2;
+  const settled = new Promise((resolve3) => {
+    resolveSettled = resolve3;
   });
   const kill = { verdict: () => verdict, settled };
   treeKills.set(child, kill);
@@ -33980,12 +33980,12 @@ function waitForWindowsTreeKill(kill, waitMs = WINDOWS_TASKKILL_WAIT_MS) {
   if (kill.verdict() !== "live") {
     return Promise.resolve(kill.verdict() === "exited");
   }
-  return new Promise((resolve2) => {
-    const timer = setTimeout(() => resolve2(false), waitMs);
+  return new Promise((resolve3) => {
+    const timer = setTimeout(() => resolve3(false), waitMs);
     timer.unref?.();
     void kill.settled.then((verdict) => {
       clearTimeout(timer);
-      resolve2(verdict === "exited");
+      resolve3(verdict === "exited");
     });
   });
 }
@@ -34070,7 +34070,7 @@ async function waitForPosixProcessGroupQuiescence(processGroupId) {
     if (Date.now() >= deadline) {
       return false;
     }
-    await new Promise((resolve2) => setTimeout(resolve2, PROBE_INTERVAL_MS));
+    await new Promise((resolve3) => setTimeout(resolve3, PROBE_INTERVAL_MS));
   }
 }
 var runningTableRead;
@@ -34126,7 +34126,7 @@ async function readPosixProcessTable() {
       return null;
     }
   }
-  return new Promise((resolve2) => {
+  return new Promise((resolve3) => {
     let probe;
     try {
       probe = nodeSpawn2("ps", GROUP_PS_ARGS, {
@@ -34135,7 +34135,7 @@ async function readPosixProcessTable() {
         shell: false
       });
     } catch {
-      resolve2(null);
+      resolve3(null);
       return;
     }
     let output2 = "";
@@ -34147,7 +34147,7 @@ async function readPosixProcessTable() {
       }
       settled = true;
       clearTimeout(timer);
-      resolve2(table);
+      resolve3(table);
     };
     probe.stdout?.on("data", (chunk) => {
       const text2 = chunk.toString();
@@ -34213,8 +34213,8 @@ function createPosixGroupTermination(child, onTerminated, waitForGroup = false) 
         return attempt;
       }
       stopping = true;
-      attempt = new Promise((resolve2) => {
-        resolveAttempt = resolve2;
+      attempt = new Promise((resolve3) => {
+        resolveAttempt = resolve3;
       });
       if (reported || absent()) {
         report();
@@ -34424,7 +34424,7 @@ function runProcess(spec, outputCapture = "head") {
   }
   const waitForPosixGroup = spec.terminationBarrier === "wait-for-posix-group";
   const maxOutputBytes = spec.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
-  return new Promise((resolve2, reject) => {
+  return new Promise((resolve3, reject) => {
     const terminationReporter = createChildTerminationReporter(spec.onChildTerminated);
     const treeTerminationReporter = createChildTerminationReporter(
       spec.onTreeTerminationVerified,
@@ -34495,7 +34495,7 @@ function runProcess(spec, outputCapture = "head") {
     const signalBarrierTree = (signal) => (typeof spec.terminationBarrier === "object" ? spec.terminationBarrier.signal(child, signal) : signalProcessTree(child, signal)).catch(() => false);
     const forceBarrierTree = () => (typeof spec.terminationBarrier === "object" ? spec.terminationBarrier.force(child) : forceTerminateProcessTree(child)).catch(() => false);
     const resolveFromClose = (code, signal) => settle2(
-      () => resolve2({
+      () => resolve3({
         code,
         signal,
         stdout: spec.captureStdoutAsBytes ? "" : stdout.text(),
@@ -36967,7 +36967,7 @@ var Protocol = class {
           return;
         }
         const pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve2) => setTimeout(resolve2, pollInterval));
+        await new Promise((resolve3) => setTimeout(resolve3, pollInterval));
         options?.signal?.throwIfAborted();
       }
     } catch (error62) {
@@ -36984,7 +36984,7 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       const earlyReject = (error62) => {
         reject(error62);
       };
@@ -37062,7 +37062,7 @@ var Protocol = class {
           if (!parseResult.success) {
             reject(parseResult.error);
           } else {
-            resolve2(parseResult.data);
+            resolve3(parseResult.data);
           }
         } catch (error62) {
           reject(error62);
@@ -37324,12 +37324,12 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      const timeoutId = setTimeout(resolve2, interval);
+      const timeoutId = setTimeout(resolve3, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
@@ -38280,7 +38280,7 @@ var StdioClientTransport = class {
     if (this._process) {
       throw new Error("StdioClientTransport already started! If using Client class, note that connect() calls start() automatically.");
     }
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       this._process = (0, import_cross_spawn.default)(this._serverParams.command, this._serverParams.args ?? [], {
         // merge default env with server env because mcp server needs some env vars
         env: {
@@ -38297,7 +38297,7 @@ var StdioClientTransport = class {
         this.onerror?.(error62);
       });
       this._process.on("spawn", () => {
-        resolve2();
+        resolve3();
       });
       this._process.on("close", (_code) => {
         this._process = void 0;
@@ -38362,22 +38362,22 @@ var StdioClientTransport = class {
     if (this._process) {
       const processToClose = this._process;
       this._process = void 0;
-      const closePromise = new Promise((resolve2) => {
+      const closePromise = new Promise((resolve3) => {
         processToClose.once("close", () => {
-          resolve2();
+          resolve3();
         });
       });
       try {
         processToClose.stdin?.end();
       } catch {
       }
-      await Promise.race([closePromise, new Promise((resolve2) => setTimeout(resolve2, 2e3).unref())]);
+      await Promise.race([closePromise, new Promise((resolve3) => setTimeout(resolve3, 2e3).unref())]);
       if (processToClose.exitCode === null) {
         try {
           processToClose.kill("SIGTERM");
         } catch {
         }
-        await Promise.race([closePromise, new Promise((resolve2) => setTimeout(resolve2, 2e3).unref())]);
+        await Promise.race([closePromise, new Promise((resolve3) => setTimeout(resolve3, 2e3).unref())]);
       }
       if (processToClose.exitCode === null) {
         try {
@@ -38389,15 +38389,15 @@ var StdioClientTransport = class {
     this._readBuffer.clear();
   }
   send(message) {
-    return new Promise((resolve2) => {
+    return new Promise((resolve3) => {
       if (!this._process?.stdin) {
         throw new Error("Not connected");
       }
       const json2 = serializeMessage(message);
       if (this._process.stdin.write(json2)) {
-        resolve2();
+        resolve3();
       } else {
-        this._process.stdin.once("drain", resolve2);
+        this._process.stdin.once("drain", resolve3);
       }
     });
   }
@@ -40149,11 +40149,11 @@ function mergeHubConfig(base, local) {
   }
   return Object.fromEntries(merged);
 }
-function resolveHubPath(root, path) {
-  if (path === "~" || path.startsWith("~/") || path.startsWith("~\\")) {
-    return join(homedir(), path.slice(1));
+function resolveHubPath(root, path3) {
+  if (path3 === "~" || path3.startsWith("~/") || path3.startsWith("~\\")) {
+    return join(homedir(), path3.slice(1));
   }
-  return resolve(root, path);
+  return resolve(root, path3);
 }
 function parseHubConfig(root, base, local = {}) {
   if (!isObject2(base) || !isObject2(local)) {
@@ -40182,12 +40182,12 @@ ${external_exports.prettifyError(parsed.error)}`);
     }))
   };
 }
-function readJson(path) {
-  const source = readFileSync2(path, "utf8");
+function readJson(path3) {
+  const source = readFileSync2(path3, "utf8");
   try {
     return JSON.parse(source);
   } catch {
-    throw new HubConfigError(`${path} is not valid JSON`);
+    throw new HubConfigError(`${path3} is not valid JSON`);
   }
 }
 function loadHubConfig(root) {
@@ -40202,12 +40202,295 @@ function loadHubConfig(root) {
   }
   return parseHubConfig(root, base, local);
 }
+
+// src/packages/quibo/src/hub/discovery.ts
+import { existsSync, readFileSync as readFileSync3 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { dirname, join as join2, resolve as resolve2 } from "node:path";
+function requireHub(root, source) {
+  if (!existsSync(join2(root, HUB_FILE))) {
+    throw new HubConfigError(`${source} points at ${root}, which has no ${HUB_FILE}`);
+  }
+  return root;
+}
+function readPointer(file2) {
+  try {
+    return readFileSync3(file2, "utf8").trim() || void 0;
+  } catch (error62) {
+    if (error62 instanceof Error && "code" in error62 && error62.code === "ENOENT") {
+      return void 0;
+    }
+    throw error62;
+  }
+}
+function findHubRoot(options = {}) {
+  const { env = process.env, cwd = process.cwd(), home = homedir2() } = options;
+  if (env.FACTORY_HUB) {
+    return requireHub(resolve2(cwd, env.FACTORY_HUB), "FACTORY_HUB");
+  }
+  let dir = resolve2(cwd);
+  for (; ; ) {
+    if (existsSync(join2(dir, HUB_FILE))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+  const pointerFile = join2(home, ".config", "factory", "hub");
+  const pointer = readPointer(pointerFile);
+  return pointer && requireHub(resolveHubPath(home, pointer), pointerFile);
+}
+
+// src/packages/quibo/src/bridge/health.ts
+import { stat as stat2 } from "node:fs/promises";
+import path from "node:path";
+var DEFAULT_DEADLINE_MS = 450;
+var SLOW_MS = 250;
+var DEFAULT_FRESH_MS = 15e4;
+var DEFAULT_STALE_MS = 6e5;
+async function mtimeOf(file2) {
+  try {
+    return (await stat2(file2)).mtimeMs;
+  } catch {
+    return void 0;
+  }
+}
+async function probeBeat(root, beat) {
+  const { files, freshMs = DEFAULT_FRESH_MS, staleMs = DEFAULT_STALE_MS } = beat;
+  const times = await Promise.all(files.map((file2) => mtimeOf(path.resolve(root, file2))));
+  const seen = times.filter((time3) => time3 !== void 0);
+  if (seen.length === 0) {
+    return { status: "down", detail: "no heartbeat" };
+  }
+  const age = Date.now() - Math.max(...seen);
+  if (age <= freshMs) {
+    return { status: "ok" };
+  }
+  return {
+    status: age <= staleMs ? "degraded" : "down",
+    detail: `last heartbeat ${Math.round(age / 1e3)}s ago`
+  };
+}
+async function probePostgres(options) {
+  const reader = await createPgReader(options);
+  try {
+    await reader.tickets(1);
+    return { status: "ok" };
+  } finally {
+    void reader.close().catch(() => {
+    });
+  }
+}
+async function probeMcp(endpoint, cwd) {
+  const client = await connectMessagesClient(endpoint, { cwd });
+  void client.close().catch(() => {
+  });
+  return { status: "ok" };
+}
+async function measure(component, timeoutMs, probe) {
+  const started = performance.now();
+  let timer;
+  const deadline = new Promise((resolve3) => {
+    timer = setTimeout(() => resolve3({ status: "down", detail: "timed out" }), timeoutMs);
+  });
+  const guarded = probe().catch((error62) => {
+    const code = error62 instanceof PgReaderError ? error62.code : void 0;
+    return { status: "down", detail: code ? `error ${code}` : "unreachable" };
+  });
+  const verdict = await Promise.race([guarded, deadline]);
+  clearTimeout(timer);
+  const latencyMs = Math.round(performance.now() - started);
+  const status = verdict.status === "ok" && latencyMs > SLOW_MS ? "degraded" : verdict.status;
+  return { ...verdict, component, status, latencyMs };
+}
+async function probeHealth(options) {
+  const { root, mcp, postgres, heartbeats = [], timeoutMs = DEFAULT_DEADLINE_MS } = options;
+  const probes = [];
+  if (postgres) {
+    probes.push(measure("postgres", timeoutMs, () => probePostgres(postgres)));
+  }
+  if (mcp) {
+    probes.push(measure("mcp", timeoutMs, () => probeMcp(mcp, root)));
+  }
+  for (const beat of heartbeats) {
+    probes.push(measure(beat.name, timeoutMs, () => probeBeat(root, beat)));
+  }
+  return Promise.all(probes);
+}
+
+// src/packages/quibo/src/bridge/ticket-cli.ts
+import path2 from "node:path";
+var DEFAULT_TIMEOUT_MS = 2e4;
+var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+var TICKET_ID = /^[A-Z][A-Z0-9]*-\d+$/;
+var strings = external_exports.array(external_exports.string()).default([]);
+var listRowSchema = external_exports.union([
+  external_exports.looseObject({ ticket: external_exports.string(), unreadable: external_exports.literal(true) }),
+  external_exports.looseObject({
+    ticket: external_exports.string(),
+    title: external_exports.string().nullish(),
+    phase: external_exports.string().nullish(),
+    prs: strings,
+    waitsOn: strings,
+    blockedBy: strings,
+    humanGates: strings,
+    problems: strings,
+    stale: external_exports.string().nullish()
+  })
+]);
+var stateSchema = external_exports.looseObject({
+  phase: external_exports.string().nullish(),
+  title: external_exports.string().nullish()
+});
+var statusRowSchema = external_exports.looseObject({
+  id: external_exports.string(),
+  stage: external_exports.string(),
+  waiting_on: external_exports.array(external_exports.looseObject({ who: external_exports.string().nullish(), why: external_exports.string().nullish() })),
+  warnings: external_exports.array(external_exports.unknown())
+});
+var statusSchema = external_exports.looseObject({
+  checked_at: external_exports.string().nullish(),
+  active: external_exports.array(statusRowSchema),
+  parked: external_exports.array(statusRowSchema),
+  warnings: external_exports.number()
+});
+var TicketCliError = class extends Error {
+  constructor(kind, message) {
+    super(message);
+    this.kind = kind;
+    this.name = "TicketCliError";
+  }
+  kind;
+};
+function createTicketCli(options) {
+  const python = options.python ?? (process.platform === "win32" ? "python" : "python3");
+  const script = path2.join(options.engineRoot, "tools", "ticket", "ticket.py");
+  async function run(args, schema) {
+    const result = await runProcess({
+      program: python,
+      args: ["-I", script, ...args],
+      cwd: options.engineRoot,
+      env: options.env,
+      timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      maxOutputBytes: MAX_OUTPUT_BYTES,
+      killOnOutputLimit: true
+    });
+    const command = `ticket.py ${args.join(" ")}`;
+    if (result.timedOut) {
+      throw new TicketCliError("timeout", `${command} timed out`);
+    }
+    if (result.outputTruncated) {
+      throw new TicketCliError("output", `${command} printed more than the output limit`);
+    }
+    if (result.code !== 0) {
+      const kind = result.code === 1 ? "refused" : result.code === 2 ? "usage-or-not-found" : "failed";
+      throw new TicketCliError(kind, result.stderr.trim() || `${command} exited ${result.code}`);
+    }
+    let json2;
+    try {
+      json2 = JSON.parse(result.stdout);
+    } catch {
+      throw new TicketCliError("output", `${command} did not print JSON`);
+    }
+    const parsed = schema.safeParse(json2);
+    if (!parsed.success) {
+      throw new TicketCliError("output", `${command}: ${external_exports.prettifyError(parsed.error)}`);
+    }
+    return parsed.data;
+  }
+  return {
+    list: () => run(["resume", "--json"], external_exports.array(listRowSchema)),
+    show: async (ticketId) => {
+      if (!TICKET_ID.test(ticketId)) {
+        throw new TicketCliError("invalid-argument", `not a ticket id: ${JSON.stringify(ticketId)}`);
+      }
+      return run(["show", ticketId], stateSchema);
+    },
+    status: () => run(["view", "--json"], statusSchema)
+  };
+}
+
+// src/packages/quibo/src/hub/project-switcher.ts
+var ProjectClosedError = class extends Error {
+  name = "ProjectClosedError";
+  constructor(root) {
+    super(`Project ${root} is no longer active`);
+  }
+};
+function connection(root, open2) {
+  let pending;
+  let closed = false;
+  return {
+    async get() {
+      if (closed) {
+        throw new ProjectClosedError(root);
+      }
+      pending ??= open2().catch((error62) => {
+        pending = void 0;
+        throw error62;
+      });
+      const client = await pending;
+      if (closed) {
+        throw new ProjectClosedError(root);
+      }
+      return client;
+    },
+    async close() {
+      closed = true;
+      const client = await pending?.catch(() => void 0);
+      await client?.close();
+    }
+  };
+}
+function openSession(config2, env) {
+  const { root, engine, mcp, heartbeats } = config2;
+  const postgres = config2.postgres && { dsn: config2.postgres.dsn, env };
+  const reader = postgres && connection(root, () => createPgReader(postgres));
+  const messages = mcp && connection(root, () => connectMessagesClient(mcp, { cwd: root }));
+  const session = {
+    config: config2,
+    tickets: engine === void 0 ? void 0 : createTicketCli({ engineRoot: engine, env }),
+    postgres: reader?.get,
+    mcp: messages?.get,
+    health: () => probeHealth({ root, mcp, postgres, heartbeats })
+  };
+  return {
+    session,
+    close: async () => {
+      await Promise.allSettled([reader?.close(), messages?.close()]);
+    }
+  };
+}
+function createProjectSwitcher(options = {}) {
+  let active;
+  return {
+    current: () => active?.session,
+    /** An unreadable hub rejects and leaves the current project active. */
+    async switchTo(root) {
+      const next = openSession(loadHubConfig(root), options.env);
+      const previous = active;
+      active = next;
+      await previous?.close();
+      return next.session;
+    },
+    async close() {
+      const previous = active;
+      active = void 0;
+      await previous?.close();
+    }
+  };
+}
 export {
   HubConfigError,
   McpToolError,
   PgReaderError,
   connectMessagesClient,
   createPgReader,
+  createProjectSwitcher,
+  findHubRoot,
   loadHubConfig,
   resolveHubPath
 };
