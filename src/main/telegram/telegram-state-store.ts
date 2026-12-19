@@ -1,7 +1,8 @@
 // Atomic async JSON state store for local Telegram bots.
 import { readFile, rename } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { connectorStateFolder } from '../bots/profile-state-root'
+import { TelegramPostedMessages } from './telegram-posted-messages'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
@@ -30,13 +31,13 @@ const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200
 const MAX_SEEN_PEOPLE_PER_BOT = 2_000
 const MAX_GROUPS_PER_BOT = 256
-const MAX_POSTED_MESSAGES_PER_BOT = 2_000
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export const defaultTelegramStatePath = (userDataPath?: string): string =>
   join(connectorStateFolder('telegram', userDataPath), 'state.json')
 
 export class TelegramStateStore {
+  readonly posted: TelegramPostedMessages
   private readonly filePath: string
   private readonly persistDebounceMs: number
   private state: PersistedTelegramState = { version: 1, bots: {} }
@@ -50,6 +51,7 @@ export class TelegramStateStore {
     options?: { persistDebounceMs?: number }
   ) {
     this.filePath = filePath
+    this.posted = new TelegramPostedMessages(join(dirname(filePath), 'posted-messages.json'))
     this.persistDebounceMs = options?.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS
   }
 
@@ -259,28 +261,13 @@ export class TelegramStateStore {
     }
   }
 
-  /** Telegram lets a bot delete other people's messages in a DM, so `orca telegram` edits and deletes
-   *  only what it recorded here as its own. */
-  async recordPostedMessage(id: string, chatId: number, messageId: number): Promise<void> {
-    await this.load()
-    const bot = this.ensureBot(id)
-    bot.postedMessages = [...(bot.postedMessages ?? []), `${chatId}:${messageId}`].slice(
-      -MAX_POSTED_MESSAGES_PER_BOT
-    )
-    this.schedulePersist()
-  }
-
-  isPostedMessage = (telegramBotId: string, chatId: number, messageId: number): boolean =>
-    this.state.bots[telegramBotId]?.postedMessages?.includes(`${chatId}:${messageId}`) ?? false
-
-  /** Saved at once: a later link to this bot must not find what the last one was allowed to do. */
   async purgeBot(telegramBotId: string): Promise<void> {
     await this.load()
     if (telegramBotId in this.state.bots) {
       delete this.state.bots[telegramBotId]
       this.schedulePersist()
-      await this.flush()
     }
+    await this.posted.purge(telegramBotId)
   }
 
   flush(): Promise<void> {

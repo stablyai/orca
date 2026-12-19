@@ -44,8 +44,6 @@ export type TelegramBotRuntimeState = {
   knownGroupChatIds: number[]
   sentAnswers: Record<string, TelegramSentAnswerProgress>
   pendingStatusMessages?: TelegramPendingStatusMessage[]
-  /** What `orca telegram` posted, as `<chatId>:<messageId>`, oldest first. */
-  postedMessages?: string[]
 }
 
 export type PersistedTelegramState = {
@@ -94,8 +92,6 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
       continue
     }
     const pendingStatusMessages = parsePendingStatusMessages(entry.pendingStatusMessages)
-    const posted = Array.isArray(entry.postedMessages) ? entry.postedMessages : []
-    const postedMessages = posted.filter((v): v is string => typeof v === 'string')
     bots[id] = {
       updateOffset: typeof entry.updateOffset === 'number' ? entry.updateOffset : 0,
       threads: parseThreads(entry.threads),
@@ -105,8 +101,7 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
         ? entry.knownGroupChatIds.filter((v): v is number => typeof v === 'number')
         : [],
       sentAnswers: parseSentAnswers(entry.sentAnswers),
-      ...(pendingStatusMessages.length > 0 ? { pendingStatusMessages } : {}),
-      ...(postedMessages.length > 0 ? { postedMessages } : {})
+      ...(pendingStatusMessages.length > 0 ? { pendingStatusMessages } : {})
     }
   }
   return { ok: true, state: { version: 1, bots } }

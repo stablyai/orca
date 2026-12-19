@@ -23,6 +23,8 @@ export type TelegramPostedMessage = TelegramRefView & {
   chatId: number
   messageId: number
   threadId?: number
+  /** It was posted, but Orca couldn't save that the bot posted it. */
+  note?: string
 }
 
 export type TelegramPostResult = TelegramPostedMessage & {

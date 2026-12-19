@@ -12,7 +12,8 @@ export const formatTelegramPost = (result: TelegramPostResult): string =>
   [
     `Posted: ${line(result)}`,
     ...(result.more ?? []).map((ref) => `  and: ${ref}`),
-    ...(result.files ?? []).map(({ name, ref }) => `  file: ${ref}  ${name}`)
+    ...(result.files ?? []).map(({ name, ref }) => `  file: ${ref}  ${name}`),
+    ...(result.note ? [result.note] : [])
   ].join('\n')
 
 export function formatTelegramCheck({ bots, target, access }: TelegramCheckResult): string {

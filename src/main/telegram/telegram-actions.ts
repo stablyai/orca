@@ -14,7 +14,7 @@ import {
   type TelegramActionHost,
   type TelegramPlace
 } from './telegram-action-target'
-import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
+import { TelegramApiError } from './telegram-api-types'
 import { TELEGRAM_UPLOAD_TIMEOUT_MS } from './telegram-bot-api'
 import { withHtmlFallback, type TelegramMessageBody } from './telegram-chat-actions-api'
 import {
@@ -25,6 +25,7 @@ import {
   TELEGRAM_MAX_MESSAGE_CHARS
 } from './telegram-format'
 import { sendAsPhotoOrDocument } from './telegram-outbound-files'
+import { recordPost, requireOwnPost } from './telegram-own-posts'
 
 type Words = { html: string; plainFallback: string }
 /** Throws once the owner has taken the chat or the link away; asked before every request that posts or edits. */
@@ -79,31 +80,6 @@ const destination = (place: TelegramPlace) => ({
     : { replyToMessageId: place.messageId, explicitReply: true })
 })
 
-/** The posted message's own address, remembered as the bot's so it may edit or delete it later. */
-async function recordPost(
-  host: TelegramActionHost,
-  place: TelegramPlace,
-  message: TelegramMessage
-): Promise<TelegramPostedMessage> {
-  const { link, chatId } = place
-  const messageId = message.message_id
-  // A reply lands in its message's topic; in a plain group the id names a reply chain, not a topic.
-  const threadId = message.is_topic_message === true ? message.message_thread_id : place.threadId
-  // A link disconnected meanwhile has had its records purged; this must not bring them back.
-  if (host.getClient(link.telegramBotId) === link.client) {
-    await host.stateStore
-      .recordPostedMessage(link.telegramBotId, chatId, messageId)
-      .then(() => host.stateStore.flush())
-      .catch((error: unknown) => console.warn('[telegram] could not record a post', error))
-  }
-  return {
-    ...telegramPlaceView({ ...place, threadId, messageId }),
-    chatId,
-    messageId,
-    ...(threadId === undefined ? {} : { threadId })
-  }
-}
-
 export async function postTelegramText(
   host: TelegramActionHost,
   place: TelegramPlace,
@@ -120,6 +96,7 @@ export async function postTelegramText(
   }
   const sent: TelegramPostedMessage[] = []
   const sentFiles: { name: string; ref: string }[] = []
+  let note: string | undefined
   const failure = (error: unknown, what: string) =>
     telegramActionFailure(error, {
       at: place,
@@ -145,6 +122,7 @@ export async function postTelegramText(
       })
       const post = await recordPost(host, next, message)
       sent.push(post)
+      note ??= post.note
       next = { ...place, threadId: post.threadId, messageId: undefined }
     } catch (error) {
       throw failure(error, 'the post')
@@ -152,8 +130,9 @@ export async function postTelegramText(
   }
   for (const file of files) {
     try {
-      const { ref } = await sendTelegramFile(host, next, file, stillAllowed)
-      sentFiles.push({ name: file.name, ref })
+      const post = await sendTelegramFile(host, next, file, stillAllowed)
+      sentFiles.push({ name: file.name, ref: post.ref })
+      note ??= post.note
     } catch (error) {
       throw failure(error, file.name)
     }
@@ -161,7 +140,8 @@ export async function postTelegramText(
   return {
     ...sent[0]!,
     ...(sent.length > 1 ? { more: sent.slice(1).map(({ ref }) => ref) } : {}),
-    ...(sentFiles.length > 0 ? { files: sentFiles } : {})
+    ...(sentFiles.length > 0 ? { files: sentFiles } : {}),
+    ...(note ? { note } : {})
   }
 }
 
@@ -216,19 +196,6 @@ async function sendTelegramFile(
   return recordPost(host, place, outcome.message)
 }
 
-/** Telegram would let a bot delete what others wrote in a DM, so only its own posts pass. */
-function requireOwnPost(host: TelegramActionHost, target: TelegramPlace, verb: string) {
-  const place = requireTelegramMessage(target)
-  const { link, chatId, messageId } = place
-  if (!host.stateStore.isPostedMessage(link.telegramBotId, chatId, messageId)) {
-    throw new ConnectorActError(
-      'connector_refused',
-      `A bot may ${verb} only what it posted with \`orca telegram post\` or \`attach\`, and that message isn't one of those.`
-    )
-  }
-  return place
-}
-
 const apiFailure = (error: unknown, description: RegExp) =>
   error instanceof TelegramApiError && description.test(error.description)
 
@@ -262,7 +229,7 @@ export async function editTelegramMessage(
   text: string,
   stillAllowed: StillAllowed
 ): Promise<TelegramRefView> {
-  const place = requireOwnPost(host, target, 'edit')
+  const place = await requireOwnPost(host, target, 'edit')
   const words = oneMessage(text, TELEGRAM_MAX_MESSAGE_CHARS, 'An edited message')
   try {
     await replaceWords(place, words, stillAllowed)
@@ -279,7 +246,7 @@ export async function deleteTelegramMessage(
   host: TelegramActionHost,
   target: TelegramPlace
 ): Promise<TelegramRefView> {
-  const place = requireOwnPost(host, target, 'delete')
+  const place = await requireOwnPost(host, target, 'delete')
   return actOnMessage(place, 'the delete', ({ client }, address) => client.deleteMessage(address))
 }
 

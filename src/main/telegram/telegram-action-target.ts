@@ -18,6 +18,7 @@ export type TelegramActionHost = Pick<
 /** One Telegram bot of the calling Orca bot; its token stays inside `client`. */
 export type TelegramActionLink = {
   telegramBotId: string
+  botId: string
   username: string
   owner?: { userId: string; name?: string; username?: string }
   client: TelegramBotApiClient
@@ -65,6 +66,7 @@ export function telegramActionLinks(host: TelegramActionHost, bot: Bot): Telegra
     return [
       {
         telegramBotId,
+        botId: bot.id,
         username: normalizeTelegramUsername(botUsername),
         ...(ownerUserId
           ? { owner: { userId: ownerUserId, name: ownerName, username: ownerUsername } }

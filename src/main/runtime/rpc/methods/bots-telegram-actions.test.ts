@@ -1,6 +1,6 @@
 // `orca telegram` from the request the CLI sends to the calls Telegram gets: the real dispatcher, caller
 // check, host and Bot API client, against the fake Telegram server.
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -444,7 +444,8 @@ describe('orca telegram RPCs', () => {
     })
     expect(calls().map(({ method }) => method)).toEqual(['sendMessage', 'sendMessage'])
     // That message landed after the link's records were purged, so they stay gone.
-    expect(host.stateStore.isPostedMessage(SCOUT, OWNER, 1001)).toBe(false)
+    const poster = { telegramBotId: SCOUT, botId: 'bot-scout', ownerUserId: String(OWNER) }
+    expect(await host.stateStore.posted.has(poster, OWNER, 1001)).toBe(false)
   })
 
   it('sends no second try of a file or an edit once its chat is taken away', async () => {
@@ -541,6 +542,18 @@ describe('orca telegram RPCs', () => {
       },
       { method: 'deleteMessage', chat_id: OWNER, message_id: 1000 }
     ])
+  })
+
+  it('says when a post could not be recorded as its own, without failing it', async () => {
+    const ledger = join(dir, 'posted-messages.json')
+    await mkdir(ledger)
+    const ref = `telegram:${SCOUT}/${OWNER}:1000`
+    expect(await result('bots.telegram.post', { text: 'draft' })).toMatchObject({
+      ref,
+      note: expect.any(String)
+    })
+    await rm(ledger, { recursive: true })
+    expect(await result('bots.telegram.post', { text: 'saved' })).not.toHaveProperty('note')
   })
 
   it('attaches a file with its caption, which an edit then replaces', async () => {
