@@ -1,5 +1,6 @@
 /** D2: each accepted loopback socket owns a pinned-Node wsl.exe stdio bridge. Avoid WSL localhost forwarding, whose startup refusal window and network-mode dependence make it unreliable. */
 import {
+  noteWslOrcadBridgeKilledUnasked,
   observeWslOrcadBridgeChannel,
   type WslOrcadBridgeChannelEvents
 } from './wsl-orcad-bridge-activity'
@@ -63,7 +64,10 @@ export function listenWslOrcadStdioBridge(
         if (!trusted) {
           await assertWslUncPathRunning('', distro, { fresh: true })
         }
-        const channel = await dependencies.openChannel(conn, bridge)
+        const channel = noteWslOrcadBridgeKilledUnasked(
+          await dependencies.openChannel(conn, bridge),
+          distro
+        )
         return events ? observeWslOrcadBridgeChannel(channel, events) : channel
       }
     },

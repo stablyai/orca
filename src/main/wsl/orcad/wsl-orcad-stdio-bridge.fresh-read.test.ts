@@ -101,3 +101,39 @@ it('reads the list when the live bridges died in a stall and their exits are sti
   await expect(dial()).rejects.toMatchObject({ code: 'WSL_DISTRO_STOPPED' })
   expect(mocks.openChannel).toHaveBeenCalledTimes(1)
 })
+
+// A bridge script exits 0 on its own (orcad closed the socket): no read per pane close.
+it.each([
+  ['killed under it (wsl.exe exits 1), reads the list', 1, 'refused'],
+  ['ended by its own script (exit 0), still trusts the other', 0, 'opened']
+] as const)('one of several live bridges %s', async (_case, code, outcome) => {
+  const activity = new WslOrcadBridgeActivity()
+  mocks.list.mockResolvedValue(['Ubuntu'])
+  await listenWslOrcadStdioBridge(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge provider is mocked.
+    {} as never,
+    {
+      environmentId: 'wsl:debian',
+      distro: 'Debian',
+      remotePort: 6768,
+      localPort: 0,
+      label: 'Debian',
+      events: activity.events('wsl:debian')
+    },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only openChannel is reached.
+    { openChannel: mocks.openChannel } as never
+  )
+  mocks.list.mockResolvedValue(['Debian'])
+  const dial = () => mocks.captured.deps!.openChannel({}, {})
+  await dial()
+  await dial()
+  const killed = await mocks.openChannel.mock.results[0].value
+  // The first bridge's exit lands; on a terminate the other's is still on its way.
+  setImmediate(() => killed.emit('exit', code, null))
+  mocks.list.mockResolvedValue([])
+  const dialed = await dial().then(
+    () => 'opened',
+    (error: { code?: string }) => (error.code === 'WSL_DISTRO_STOPPED' ? 'refused' : 'failed')
+  )
+  expect(dialed).toBe(outcome)
+})
