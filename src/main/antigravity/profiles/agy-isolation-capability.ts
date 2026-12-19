@@ -1,5 +1,5 @@
 import { runProcess } from '@orca/process-host'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { lstat, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -11,8 +11,12 @@ import {
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_VERSION_TIMEOUT_MS
 } from '../../rate-limits/providers/antigravity/antigravity-usage-command'
+import { PromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import { isNativeExecutable, resolveAgyBinary } from './agy-isolation-binary'
-import { ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME as APP_DIR } from './antigravity-profile-paths'
+import {
+  ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME as APP_DIR,
+  assertOutsideGemini
+} from './antigravity-profile-paths'
 
 export const AGY_ISOLATION_MINIMUM_VERSION = '1.5.16'
 
@@ -79,7 +83,8 @@ async function probe(
   if (!hasReachedAppVersion(version, AGY_ISOLATION_MINIMUM_VERSION)) {
     return { status: 'unsupported-version', version }
   }
-  const help = await run(['acp', '--gemini-dir', dir, '--app-data-dir', APP_DIR, '--help'])
+  const acp = ['acp', '--gemini-dir', dir, '--app-data-dir', APP_DIR]
+  const help = await run([...acp, '--help'])
   if (typeof help !== 'string') {
     return help
   }
@@ -91,12 +96,60 @@ async function probe(
       return { status: 'probe-failed' }
     }
   }
+  // ACP initializes the requested directory on EOF. An empty conversation listing may write nothing.
+  const startup = await run(acp)
+  if (typeof startup !== 'string') {
+    return startup
+  }
+  const appDir = join(dir, APP_DIR)
+  if (!(await lstat(appDir).catch(() => null))?.isDirectory() || !(await readdir(appDir)).length) {
+    return { status: 'unsupported-flag' }
+  }
   return {
     status: 'supported',
     binaryPath,
     version,
     supportsUnified: hasReachedAppVersion(version, ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION)
   }
+}
+
+async function coldProbe(binaryPath: string, signal: AbortSignal): Promise<AgyIsolationCapability> {
+  if (!(await isNativeExecutable(binaryPath))) {
+    return { status: 'unsupported-wrapper' }
+  }
+  const root = tmpdir()
+  await assertOutsideGemini(root)
+  signal.throwIfAborted()
+  const dir = await mkdtemp(join(root, 'orca-agy-cap-'))
+  try {
+    return await probe(binaryPath, dir, signal)
+  } finally {
+    await rm(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: process.platform === 'win32' ? 6 : 0,
+      retryDelay: 100
+    })
+  }
+}
+
+type PendingProbe = {
+  controller: AbortController
+  waiters: PromiseSettlementWaiters<AgyIsolationCapability>
+  callers: number
+}
+const pending = new Map<string, PendingProbe>()
+
+function acquireProbe(binaryPath: string, generation: string) {
+  let entry = pending.get(generation)
+  if (!entry) {
+    const controller = new AbortController()
+    const waiters = new PromiseSettlementWaiters(coldProbe(binaryPath, controller.signal))
+    entry = { controller, waiters, callers: 0 }
+    pending.set(generation, entry)
+  }
+  entry.callers++
+  return entry
 }
 
 export async function probeAgyIsolationCapability({
@@ -120,32 +173,32 @@ export async function probeAgyIsolationCapability({
     if (cached) {
       return cached
     }
-    if (!(await isNativeExecutable(binaryPath))) {
-      return { status: 'unsupported-wrapper' }
-    }
-    const dir = await mkdtemp(join(tmpdir(), 'orca-agy-cap-'))
-    let result
+    const entry = acquireProbe(binaryPath, generation)
+    const { controller, waiters } = entry
     try {
-      result = await probe(binaryPath, dir, signal)
-    } finally {
-      await rm(dir, {
-        recursive: true,
-        force: true,
-        maxRetries: process.platform === 'win32' ? 6 : 0,
-        retryDelay: 100
-      })
-    }
-    if ((await resolveAgyBinary(command, pathEnv, signal))?.generation !== generation) {
-      return { status: 'binary-changed' }
-    }
-    signal?.throwIfAborted()
-    if (result.status === 'supported') {
-      if (cache.size >= 32) {
-        cache.clear()
+      const result = await waiters.wait({ signal })
+      signal?.throwIfAborted()
+      if ((await resolveAgyBinary(command, pathEnv, signal))?.generation !== generation) {
+        return { status: 'binary-changed' }
       }
-      cache.set(generation, result)
+      signal?.throwIfAborted()
+      if (result.status === 'supported') {
+        if (cache.size >= 32) {
+          cache.clear()
+        }
+        cache.set(generation, result)
+      }
+      return result
+    } finally {
+      entry.callers--
+      if (entry.callers === 0) {
+        pending.delete(generation)
+        if (signal?.aborted) {
+          controller.abort()
+          await waiters.promise
+        }
+      }
     }
-    return result
   } catch {
     return { status: signal?.aborted ? 'aborted' : 'probe-failed' }
   }

@@ -1,8 +1,10 @@
+import type * as FsPromises from 'node:fs/promises'
 import {
   chmod,
   lstat,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   stat,
@@ -11,7 +13,7 @@ import {
 } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   AntigravityProfilePathError,
   antigravityHostPointerPath,
@@ -21,6 +23,14 @@ import {
   readAntigravityHostPointer,
   writeAntigravityHostPointer
 } from './antigravity-profile-paths'
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return {
+    ...fs,
+    readdir: vi.fn(fs.readdir)
+  }
+})
 
 const dirs: string[] = []
 const makeTemp = async () => {
@@ -90,6 +100,17 @@ describe('antigravity-profile-paths', () => {
     }
   })
 
+  it('rejects a casefold alias even when lookup succeeds on Linux', async () => {
+    const root = await makeTemp()
+    const { profileDir } = await ensureAntigravityProfileDir(root, 'acct')
+    await writeAntigravityHostPointer(root, profileDir)
+    vi.mocked<(path: string) => Promise<string[]>>(readdir).mockResolvedValueOnce(['Acct'])
+    expect(await readAntigravityHostPointer(root)).toMatchObject({
+      kind: 'invalid',
+      reason: 'Aliased profile name'
+    })
+  })
+
   it('atomically writes and reads host pointer, distinguishes invalid pointers from System Default, and rejects symlinked roots', async () => {
     const root = await makeTemp()
     const userData = join(root, 'user-data')
@@ -112,12 +133,13 @@ describe('antigravity-profile-paths', () => {
     )
     await writeAntigravityHostPointer(userData, null)
     expect(await readAntigravityHostPointer(userData)).toEqual({ kind: 'system-default' })
-    expect(await readFile(pointerPath, 'utf8')).toBe('')
+    expect(await readFile(pointerPath, 'utf8')).toBe('system-default\n')
     await expect(writeAntigravityHostPointer(userData, join(root, '.gemini'))).rejects.toThrow(
       AntigravityProfilePathError
     )
 
     for (const forged of [
+      '',
       ' ',
       '\n',
       `${profileDir} `,

@@ -17,6 +17,7 @@ export const ANTIGRAVITY_PROFILES_DIR_NAME = 'antigravity-profiles'
 export const ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME = 'antigravity-cli'
 export const ANTIGRAVITY_HOST_POINTER_FILE = 'selected-host'
 const ACCOUNT_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/
+const SYSTEM_DEFAULT = 'system-default\n'
 const MAX_HOST_POINTER_BYTES = 4096
 
 export class AntigravityProfilePathError extends Error {}
@@ -92,21 +93,25 @@ async function canonicalPath(target: string): Promise<string> {
   return process.platform === 'linux' ? path : path.normalize('NFC').toLowerCase()
 }
 
+export async function assertOutsideGemini(root: string, userHome?: string) {
+  const canonical = await canonicalPath(root).catch(() => fail('Unresolvable private root'))
+  for (const home of new Set([homedir(), userHome ?? homedir()])) {
+    const external = await canonicalPath(join(home, '.gemini')).catch(() =>
+      fail('Unresolvable ~/.gemini')
+    )
+    if (within(external, canonical) || within(canonical, external)) {
+      fail('Private directories must not overlap ~/.gemini')
+    }
+  }
+}
+
 async function profileContext(userDataDir: string, userHome?: string) {
   const root = antigravityProfilesRoot(userDataDir)
   const base = await lstatIfPresent(resolve(userDataDir))
   if (base && !base.isDirectory()) {
     fail('Invalid user data directory')
   }
-  const canonical = await canonicalPath(root).catch(() => fail('Unresolvable profiles root'))
-  for (const home of new Set([homedir(), userHome ?? homedir()])) {
-    const external = await canonicalPath(join(home, '.gemini')).catch(() =>
-      fail('Unresolvable ~/.gemini')
-    )
-    if (within(external, canonical) || within(canonical, external)) {
-      fail('Managed profiles must not overlap ~/.gemini')
-    }
-  }
+  await assertOutsideGemini(root, userHome)
   const entry = await lstatIfPresent(root)
   if (entry) {
     assertPrivate(entry, true)
@@ -135,7 +140,7 @@ async function validateProfile(root: string, profileDir: string, create = false)
     fail('Invalid managed profile path')
   }
   await privateDirectory(profileDir, create)
-  if (process.platform !== 'linux' && !(await fs.readdir(root)).includes(accountId)) {
+  if (!(await fs.readdir(root)).includes(accountId)) {
     fail('Aliased profile name')
   }
   await privateDirectory(antigravityProfileAppDataDir(profileDir), create)
@@ -168,7 +173,12 @@ export async function writeAntigravityHostPointer(
     assertPrivate(existing, false)
   }
   await privateDirectory(root, true)
-  await writeFileDurable(durableWriteTempPath(pointer), pointer, profileDir ?? '', 0o600)
+  await writeFileDurable(
+    durableWriteTempPath(pointer),
+    pointer,
+    profileDir ?? SYSTEM_DEFAULT,
+    0o600
+  )
   return pointer
 }
 
@@ -184,8 +194,8 @@ export async function readAntigravityHostPointer(
   try {
     const { root, pointer } = await profileContext(userDataDir, options?.userHome)
     const entry = await lstatIfPresent(pointer)
-    const profileDir = entry ? await readPointer(pointer, entry) : ''
-    if (profileDir === '') {
+    const profileDir = entry ? await readPointer(pointer, entry) : SYSTEM_DEFAULT
+    if (profileDir === SYSTEM_DEFAULT) {
       return { kind: 'system-default' }
     }
     const accountId = await validateProfile(root, profileDir)

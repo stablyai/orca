@@ -1,5 +1,15 @@
 import { runProcess } from '@orca/process-host'
-import { mkdtemp, open, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  symlink,
+  open,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -35,6 +45,7 @@ beforeEach(async () => {
   await writeBinary(command)
 })
 afterEach(async () => {
+  vi.unstubAllEnvs()
   runner.mockReset()
   await rm(dir, { recursive: true, force: true })
 })
@@ -66,6 +77,13 @@ it('accepts stderr ACP help in a disposable private home and invalidates on same
       ['acp', '--gemini-dir', cwd, '--app-data-dir', 'antigravity-cli', '--help'].join('|')
     ) {
       return output('', help)
+    }
+    if (
+      args?.join('|') ===
+      ['acp', '--gemini-dir', cwd, '--app-data-dir', 'antigravity-cli'].join('|')
+    ) {
+      await mkdir(join(cwd, 'antigravity-cli', 'log'), { recursive: true })
+      return output('')
     }
     throw new Error('unexpected arguments')
   })
@@ -130,4 +148,58 @@ it.each(['aborted', 'timeout'])('discards a %s probe and removes its directory',
   expect(await probeAgyIsolationCapability({ command })).toMatchObject({
     status: 'unsupported-version'
   })
+})
+
+it('rejects a native launcher that forwards help and version but drops directory flags', async () => {
+  runner.mockImplementation(async ({ args, cwd }) => {
+    if (args?.includes('--version')) {
+      return output('1.6.1')
+    }
+    if (args?.includes('--help')) {
+      return output('', help)
+    }
+    await mkdir(join(cwd!, '.gemini', 'antigravity-cli', 'log'), { recursive: true })
+    return output('')
+  })
+  expect(await probeAgyIsolationCapability({ command })).toEqual({ status: 'unsupported-flag' })
+})
+
+it('refuses a temporary root linked into the external Gemini directory before launch', async () => {
+  const external = join(dir, '.gemini')
+  const temp = join(dir, 'temp')
+  await mkdir(external)
+  await symlink(external, temp, 'junction')
+  vi.stubEnv('HOME', dir)
+  vi.stubEnv('USERPROFILE', dir)
+  vi.stubEnv('TMPDIR', temp)
+  vi.stubEnv('TEMP', temp)
+  vi.stubEnv('TMP', temp)
+  runner.mockResolvedValue(output('1.5.15'))
+  expect(await probeAgyIsolationCapability({ command })).toEqual({ status: 'probe-failed' })
+  expect(runner).not.toHaveBeenCalled()
+})
+
+it('shares a cold probe and lets one waiter leave without cancelling the other', async () => {
+  const controller = new AbortController()
+  const homes = new Set<string>()
+  runner.mockImplementation(async ({ args, cwd, signal }) => {
+    homes.add(cwd!)
+    if (args?.includes('--version')) {
+      return output('1.6.1')
+    }
+    if (args?.includes('--help')) {
+      return output('', help)
+    }
+    controller.abort()
+    signal?.throwIfAborted()
+    await mkdir(join(cwd!, 'antigravity-cli', 'log'), { recursive: true })
+    return output('')
+  })
+  const results = await Promise.all([
+    probeAgyIsolationCapability({ command, signal: controller.signal }),
+    probeAgyIsolationCapability({ command })
+  ])
+  expect(results).toMatchObject([{ status: 'aborted' }, { status: 'supported' }])
+  expect(homes.size).toBe(1)
+  expect(runner).toHaveBeenCalledTimes(3)
 })
