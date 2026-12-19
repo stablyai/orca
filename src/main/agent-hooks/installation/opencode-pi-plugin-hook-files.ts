@@ -116,7 +116,7 @@ function openCodeCandidates(configDir: string): string[] {
   ])
 }
 
-/** Only files carrying Orca's marker; a user's file with the same name is never listed. */
+/** Files carrying Orca's marker; a user's same-name file is not listed, unreadable candidates carry an error. */
 export async function findPluginHookFiles(
   locations: PluginHookLocations = {}
 ): Promise<PluginHookFiles[]> {
