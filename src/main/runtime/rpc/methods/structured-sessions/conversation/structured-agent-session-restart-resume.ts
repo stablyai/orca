@@ -24,8 +24,10 @@ import {
   dismissRestartOffers,
   listRestartOffers
 } from './terminal-worker-restart-offer-rows'
+import { STRUCTURED_AGENT_SESSION_RESTART_CHAT_AGENT_METHODS } from './structured-agent-session-restart-chat-agent'
 
 export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
+  ...STRUCTURED_AGENT_SESSION_RESTART_CHAT_AGENT_METHODS,
   defineMethod({
     name: 'agentSession.restartResumable',
     permission: 'workspace',

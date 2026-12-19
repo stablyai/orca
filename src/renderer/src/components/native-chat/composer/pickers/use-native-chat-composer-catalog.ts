@@ -8,6 +8,7 @@ import type {
 import { nativeChatSessionSkills } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { structuredSessionSlashCommands } from '../../../../../../shared/agent-session/view/structured-agent-session-slash-menu'
 import { withNativeChatResumeCommand } from '@/components/native-chat/composer/pickers/use-native-chat-resume-command'
+import { withNativeChatRestartRows } from '@/components/native-chat/composer/pickers/use-native-chat-restart-command'
 import { withNativeChatSideChatRows } from '@/components/native-chat/composer/pickers/use-native-chat-side-chat-command'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
 
@@ -21,7 +22,9 @@ export function useNativeChatComposerCatalog(
   agent: AgentType,
   structuredTransport: NativeChatStructuredComposerTransport | undefined,
   menuAgent: AgentType,
-  reported: NativeChatStructuredComposerTransport['sessionCommands']
+  reported: NativeChatStructuredComposerTransport['sessionCommands'],
+  /** False while composing a launch or editing a queued message: nothing is running to restart. */
+  liveChat: boolean
 ): NativeChatComposerCatalog {
   const structured = Boolean(structuredTransport)
   const conversationCommands = structuredTransport?.conversationCommands
@@ -47,10 +50,14 @@ export function useNativeChatComposerCatalog(
       accountUsage,
       fork
     )
-    return sideChat ? withNativeChatSideChatRows(commands, sideChatNotReady) : commands
+    const withSideChat = sideChat
+      ? withNativeChatSideChatRows(commands, sideChatNotReady)
+      : commands
+    return liveChat ? withNativeChatRestartRows(withSideChat) : withSideChat
   }, [
     accountUsage,
     agent,
+    liveChat,
     menuAgent,
     fork,
     sideChat,

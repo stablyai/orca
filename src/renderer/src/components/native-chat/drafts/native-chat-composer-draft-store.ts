@@ -276,16 +276,24 @@ export function appendToNativeChatComposerDraft(
 /** Clear only the sent draft’s unchanged portion so late acceptance cannot erase newer typing or attachments. */
 export function clearNativeChatComposerDraftIfUnchanged(
   scopeKey: string,
-  sent: NativeChatComposerDraft
+  sent: NativeChatComposerDraft,
+  /** A host command that never sends images clears only its text, so they stay armed. */
+  options?: { keepImages?: true }
 ): boolean {
   const current = readNativeChatComposerDraft(scopeKey)
   if (
     current.text !== sent.text ||
-    !sameNativeChatComposerDraftImages(current.images, sent.images)
+    !sameNativeChatComposerDraftImages(current.images, sent.images) ||
+    // Why: keepImages drops the document, so a re-picked skill with the same text must survive.
+    (options?.keepImages && !sameNativeChatComposerDraftDocument(current.document, sent.document))
   ) {
     return false
   }
-  updateNativeChatComposerDraft(scopeKey, { text: '', images: [] }, 'immediate')
+  updateNativeChatComposerDraft(
+    scopeKey,
+    options?.keepImages ? { text: '', document: undefined } : { text: '', images: [] },
+    'immediate'
+  )
   return true
 }
 

@@ -24928,6 +24928,13 @@
       "explicitChatWindows": "This agent's chat isn't available on Windows yet. Open it in a terminal instead.",
       "splitRight": "Split Right",
       "splitDown": "Split Down",
+      "restartCommand": {
+        "description": "Restart the agent and continue this conversation",
+        "restarted": "Restarted. Your next message starts the agent with your current settings and continues this conversation.",
+        "notRunning": "The agent is not running. Your next message starts it with your current settings.",
+        "busy": "Nothing was restarted: this chat still has work open. Try again when it finishes.",
+        "failed": "Could not restart the agent. Try again in a moment."
+      },
       "sideChat": {
         "description": "Ask a side question in a fork beside this chat",
         "argumentHint": "<question>",
