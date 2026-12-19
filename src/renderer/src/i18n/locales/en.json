@@ -17019,8 +17019,8 @@
             "3ce211ece6": "Reopen {{value0}}",
             "6645ac7dd1": "Reopening...",
             "d2ca293f3d": "Working...",
-            "9a41a687b7": "Queue through #{{pr}} · {{count}} PR",
-            "38a1bccb14": "Queue through #{{pr}} · {{count}} PRs",
+            "9a41a687b7": "Queue through #{{pr}} | {{count}} PR",
+            "38a1bccb14": "Queue through #{{pr}} | {{count}} PRs",
             "3de88351c5": "GitHub will add this pull request and every pull request below it to the merge queue.",
             "a32fe6dba6": "GitHub will merge this pull request and every pull request below it in the stack.",
             "markingReady": "Marking ready...",
@@ -17520,8 +17520,8 @@
                 "a6de3e5a20": "Clear queued comments",
                 "f8a2c91d04": "Queue for agent",
                 "b4e8a1c902": "Queued",
-                "e8b4c1a903": "Resolved · {{value0}}",
-                "c3a8e5d710": "Needs review · {{value0}}",
+                "e8b4c1a903": "Resolved | {{value0}}",
+                "c3a8e5d710": "Needs review | {{value0}}",
                 "a7f0c7e8d1": "Queue",
                 "8a621a2c4f": "Grouped",
                 "b13f85d75c": "Timeline",
@@ -18346,8 +18346,8 @@
                   "2bb21fc326": "#{{pr}} still needs review approval.",
                   "c23faf74df": "#{{pr}} must be updated.",
                   "f561e80968": "#{{pr}} is blocked.",
-                  "mergeThroughLabel_one": "Merge through #{{pr}} · {{count}} PR",
-                  "mergeThroughLabel_other": "Merge through #{{pr}} · {{count}} PRs"
+                  "mergeThroughLabel_one": "Merge through #{{pr}} | {{count}} PR",
+                  "mergeThroughLabel_other": "Merge through #{{pr}} | {{count}} PRs"
                 }
               }
             }
@@ -18387,7 +18387,7 @@
             "7737bd66be": "Collapse stack #{{value0}}",
             "0c1645ebd0": "Expand stack #{{value0}}",
             "e3ee2daa32": "Stack #{{value0}}",
-            "cb440931b7": "{{value0}} of {{value1}} · {{value2}}",
+            "cb440931b7": "{{value0}} of {{value1}} | {{value2}}",
             "525259fa17": "Stack details are temporarily unavailable."
           },
           "CreateHostedReviewBasePicker": {
@@ -35830,7 +35830,7 @@
     "leaveComment": "Leave a comment…",
     "attachImage": "Attach image",
     "submitComment": "Submit comment",
-    "resolvedBy": "Resolved · {{author}}",
+    "resolvedBy": "Resolved | {{author}}",
     "botTag": "bot",
     "writeReply": "Write a reply…",
     "loadingDescriptionLabel": "Loading description",
