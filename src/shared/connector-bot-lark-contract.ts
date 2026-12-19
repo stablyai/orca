@@ -53,6 +53,7 @@ export function larkEndpoints(region: LarkRegion): LarkEndpoints {
 }
 
 export const LARK_GROUP_MSG_SCOPE = 'im:message.group_msg' as const
+export const LARK_GROUP_AT_BOT_SCOPE = 'im:message.group_at_msg.include_bot:readonly' as const
 
 export const LARK_BASE_TENANT_SCOPES = [
   'im:message:send_as_bot',
@@ -67,7 +68,11 @@ export const LARK_BASE_TENANT_SCOPES = [
   'im:chat.members:bot_access'
 ] as const
 
-export const LARK_SETUP_TENANT_SCOPES = [...LARK_BASE_TENANT_SCOPES, LARK_GROUP_MSG_SCOPE] as const
+export const LARK_SETUP_TENANT_SCOPES = [
+  ...LARK_BASE_TENANT_SCOPES,
+  LARK_GROUP_MSG_SCOPE,
+  LARK_GROUP_AT_BOT_SCOPE
+] as const
 
 export const LARK_TENANT_EVENTS = [
   'im.message.receive_v1',

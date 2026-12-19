@@ -1,7 +1,11 @@
-import { LARK_CONNECT_ERRORS, type LarkRegion } from '../../shared/connector-bot-lark-contract'
+import {
+  LARK_CONNECT_ERRORS,
+  type LarkGroupMsgStatus,
+  type LarkRegion
+} from '../../shared/connector-bot-lark-contract'
 import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../shared/connectors/local-connector-host-contract'
 import { startSpan } from '../observability/tracer'
-import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'
+import type { LarkBotInfo } from './lark-rest-client'
 import {
   isLarkAuthError,
   isLarkPermissionPendingError,
@@ -9,6 +13,16 @@ import {
   type LarkRawRecord
 } from './lark-http-transport'
 import { checkLarkSendAsBotPermission } from './lark-send-permission'
+
+export type LarkAccessProbeResult = {
+  status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
+  botOpenId?: string
+  botName?: string
+  groupMsgStatus: LarkGroupMsgStatus
+  appEnabled?: boolean
+  canSendReplies?: boolean
+  errorCode?: number | null
+}
 
 const API_CODE_ERRORS: Record<number, string> = {
   21001: LARK_CONNECT_ERRORS.platformPolicy,

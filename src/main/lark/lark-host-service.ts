@@ -74,6 +74,7 @@ export class LarkHostService {
         }
         return this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName
       },
+      getBotOpenIdForApp: (appId) => this.appsCache.get(appId)?.botOpenId,
       resolveActorName: (appId, openId) =>
         resolveLarkActorName(appId, openId, {
           app: this.appsCache.get(appId),
@@ -252,6 +253,7 @@ export class LarkHostService {
     return this.deps.domainOverride
   }
   getRestClient = (appId: string): LarkRestClient | null => this.clients.get(appId) ?? null
+  getBotOpenId = (appId: string): string | undefined => this.appsCache.get(appId)?.botOpenId
 
   async updateAppMetadata(
     appId: string,
@@ -313,8 +315,7 @@ export class LarkHostService {
 
   private pauseAll(): void {
     this.connectRetryTimers.forEach((timer) => clearTimeout(timer))
-    this.connectRetryTimers.clear()
-    this.connectAttempts.clear()
+    ;[this.connectRetryTimers, this.connectAttempts].forEach((m) => m.clear())
     this.wsManager.disconnectAll()
     this.bridge.stopWatching()
     ;[this.appsCache, this.clients, this.placeNames].forEach((m) => m.clear())

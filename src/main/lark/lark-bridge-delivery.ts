@@ -253,27 +253,32 @@ export async function deliverLarkAnswer(
   return cardMessageId
 }
 
-export function notifyLarkDispatchFailed(
+export async function notifyLarkDispatchFailed(
   client: LarkRestClient | null | undefined,
   messageId: string
 ): Promise<void> {
-  return replyLarkNote(client, messageId, "Couldn't start on this. Send it again.")
+  await replyLarkNote(client, messageId, "Couldn't start on this. Send it again.")
 }
 
-/** Best effort: posts a grey Card 2.0 system note; a notice that cannot be posted is dropped. */
+/** Best effort: posts a grey Card 2.0 system note; returns true when posted. */
 export async function replyLarkNote(
   client: LarkRestClient | null | undefined,
   messageId: string,
   text: string
-): Promise<void> {
-  await client
-    ?.replyMessage({
-      messageId,
-      msgType: 'interactive',
-      content: buildNoteCard(text),
-      replyInThread: false
-    })
-    .catch(() => undefined)
+): Promise<boolean> {
+  return (
+    (await client
+      ?.replyMessage({
+        messageId,
+        msgType: 'interactive',
+        content: buildNoteCard(text),
+        replyInThread: false
+      })
+      .then(
+        () => true,
+        () => false
+      )) ?? false
+  )
 }
 
 /** Best effort: a notice that cannot be posted is dropped; true when it was posted. */

@@ -158,6 +158,43 @@ export class LocalConnectorAdmission {
     deletePrefixed(this.teammateLines, prefix)
   }
 
+  bufferTeammateLine(accountId: string, threadId: string, line: LocalConnectorContextLine): void {
+    const ctxKey = `${accountId}:${threadId}`
+    const list = this.teammateLines.get(ctxKey) ?? []
+    list.push(line)
+    if (list.length > MAX_TEAMMATE_CONTEXT_LINES) {
+      list.shift()
+    }
+    this.teammateLines.set(ctxKey, list)
+  }
+
+  takeTeammateContext(
+    accountId: string,
+    threadId: string | undefined
+  ): { teammateContext: LocalConnectorContextLine[]; restoreTeammateContext: () => void } {
+    if (!threadId) {
+      return { teammateContext: [], restoreTeammateContext: () => {} }
+    }
+    const key = `${accountId}:${threadId}`
+    // Ordering invariant: read and delete buffered teammate lines synchronously before any await.
+    const taken = this.teammateLines.get(key) ?? []
+    this.teammateLines.delete(key)
+    let restored = false
+    return {
+      teammateContext: taken,
+      restoreTeammateContext: () => {
+        if (restored || taken.length === 0) {
+          return
+        }
+        restored = true
+        const next = [...taken, ...(this.teammateLines.get(key) ?? [])].slice(
+          -MAX_TEAMMATE_CONTEXT_LINES
+        )
+        this.teammateLines.set(key, next)
+      }
+    }
+  }
+
   evaluate(
     bot: ChatBot,
     ownerId: string | null | undefined,
@@ -189,14 +226,12 @@ export class LocalConnectorAdmission {
         return IGNORED
       }
       if (inBoundThread && !mentioned) {
-        if (msg.bufferTeammate && text) {
-          const ctxKey = `${accountId}:${place.threadId}`
-          const list = this.teammateLines.get(ctxKey) ?? []
-          list.push({ userId: author.id, ...(author.name ? { name: author.name } : {}), text })
-          if (list.length > MAX_TEAMMATE_CONTEXT_LINES) {
-            list.shift()
-          }
-          this.teammateLines.set(ctxKey, list)
+        if (msg.bufferTeammate && text && place.threadId) {
+          this.bufferTeammateLine(accountId, place.threadId, {
+            userId: author.id,
+            ...(author.name ? { name: author.name } : {}),
+            text
+          })
         }
         return IGNORED
       }
@@ -253,28 +288,6 @@ export class LocalConnectorAdmission {
     threadId: string | undefined,
     role: SenderRole
   ): AdmissionDecision {
-    if (!threadId) {
-      return { kind: 'admit', role, teammateContext: [], restoreTeammateContext: () => {} }
-    }
-    const key = `${accountId}:${threadId}`
-    // Ordering invariant: read and delete buffered teammate lines synchronously before any await.
-    const taken = this.teammateLines.get(key) ?? []
-    this.teammateLines.delete(key)
-    let restored = false
-    return {
-      kind: 'admit',
-      role,
-      teammateContext: taken,
-      restoreTeammateContext: () => {
-        if (restored || taken.length === 0) {
-          return
-        }
-        restored = true
-        const next = [...taken, ...(this.teammateLines.get(key) ?? [])].slice(
-          -MAX_TEAMMATE_CONTEXT_LINES
-        )
-        this.teammateLines.set(key, next)
-      }
-    }
+    return { kind: 'admit', role, ...this.takeTeammateContext(accountId, threadId) }
   }
 }

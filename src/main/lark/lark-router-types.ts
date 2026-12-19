@@ -6,6 +6,16 @@ import type { LarkInboundMessageEvent } from './lark-ws-events'
 
 export type LarkBufferedLine = { userId: string; name?: string; text: string }
 
+export type LarkAuthorizedDispatch = {
+  role: 'owner' | 'member'
+  isGroup: boolean
+  mentionedBot: boolean
+  thread: { threadId: string; rootMessageId: string } | null
+  senderName?: string
+  teammateContext: LarkBufferedLine[]
+  restoreTeammateContext: () => void
+}
+
 export type LarkRoutedMessage = {
   app: LarkAppCredential
   bot: Bot
@@ -40,7 +50,11 @@ export type LarkRouterDeps = {
     event: LarkInboundMessageEvent,
     text: string
   ) => Promise<boolean | void>
-  sendNote?: (app: LarkAppCredential, event: LarkInboundMessageEvent, text: string) => Promise<void>
+  sendNote?: (
+    app: LarkAppCredential,
+    event: LarkInboundMessageEvent,
+    text: string
+  ) => Promise<boolean | void>
   onOwnerPaired?: (app: LarkAppCredential, ownerOpenId: string, chatId: string) => Promise<void>
   onPromptAnswer?: (
     prompt: LarkPendingPrompt,
@@ -53,5 +67,6 @@ export type LarkRouterDeps = {
     openMessageId?: string,
     turnId?: number
   ) => Promise<boolean>
+  maxConsecutiveBotHops?: number
   now?: () => number
 }

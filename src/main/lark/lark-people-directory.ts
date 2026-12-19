@@ -18,6 +18,9 @@ type CachedDirectory = {
   complete: boolean
 }
 
+type DirectoryClient = Pick<LarkRestClient, 'listChats' | 'listChatMembers'> &
+  Partial<Pick<LarkRestClient, 'appId' | 'listChatMembersWithBots'>>
+
 type LoadedDirectory = CachedDirectory & {
   hadMemberFailure: boolean
 }
@@ -28,9 +31,7 @@ export function invalidateLarkDirectory(appId: string): void {
   directoryByApp.delete(appId)
 }
 
-async function loadDirectory(
-  client: Pick<LarkRestClient, 'listChats' | 'listChatMembers'>
-): Promise<LoadedDirectory> {
+async function loadDirectory(client: DirectoryClient): Promise<LoadedDirectory> {
   const byMemberId = new Map<string, string>()
   const byChatId = new Map<string, ConnectorLarkGroup>()
   let pageToken: string | undefined
@@ -50,7 +51,10 @@ async function loadDirectory(
   let complete = !hasMore && groups.length <= MAX_MEMBER_CHATS
   let hadMemberFailure = false
   for (const chat of groups.slice(0, MAX_MEMBER_CHATS)) {
-    const members = await client.listChatMembers(chat.chatId, { pageSize: 100 }).catch(() => {
+    const loadMembers = client.listChatMembersWithBots
+      ? client.listChatMembersWithBots(chat.chatId, { pageSize: 100 })
+      : client.listChatMembers(chat.chatId, { pageSize: 100 })
+    const members = await loadMembers.catch(() => {
       complete = false
       hadMemberFailure = true
       return null
@@ -58,18 +62,21 @@ async function loadDirectory(
     if (!members) {
       continue
     }
-    if (members.hasMore) {
+    if (members.hasMore || ('truncated' in members && members.truncated)) {
       complete = false
     }
     for (const member of members.items) {
-      byMemberId.set(member.openId, member.name)
+      if ('appId' in member && member.appId && client.appId && member.appId === client.appId) {
+        continue
+      }
+      byMemberId.set(member.openId, member.name || member.openId)
     }
   }
   return { members: byMemberId, groups, complete, hadMemberFailure }
 }
 
 function cachedDirectory(
-  client: Pick<LarkRestClient, 'listChats' | 'listChatMembers'>,
+  client: DirectoryClient,
   appId: string,
   now: number
 ): Promise<CachedDirectory> {
@@ -99,12 +106,14 @@ function cachedDirectory(
 export async function listLarkCandidatePeople(
   host: {
     stateStore: Pick<LarkHostService['stateStore'], 'listSeenPeople'>
-    getRestClient: (appId: string) => Pick<LarkRestClient, 'listChats' | 'listChatMembers'> | null
+    getRestClient: (appId: string) => DirectoryClient | null
+    getBotOpenId?: (appId: string) => string | undefined
   },
   appId: string,
   query: string,
   now: number = Date.now()
 ): Promise<ConnectorLarkPeopleResult> {
+  const selfOpenId = host.getBotOpenId?.(appId)
   const byId = new Map<string, string>()
   for (const seen of host.stateStore.listSeenPeople(appId)) {
     byId.set(seen.openId, seen.name || seen.openId)
@@ -113,6 +122,9 @@ export async function listLarkCandidatePeople(
   const dir = client ? await cachedDirectory(client, appId, now) : null
   for (const [openId, name] of dir?.members ?? []) {
     byId.set(openId, name)
+  }
+  if (selfOpenId) {
+    byId.delete(selfOpenId)
   }
   const needle = query.trim().toLowerCase()
   const people = [...byId.entries()]
