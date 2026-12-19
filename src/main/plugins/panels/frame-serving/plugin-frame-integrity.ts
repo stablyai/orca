@@ -3,7 +3,11 @@ import { lstat, realpath } from 'node:fs/promises'
 import { join, posix, resolve } from 'node:path'
 import { pathInsidePluginRoot } from '../../../../shared/plugins/artifacts/plugin-root-containment'
 import { pluginPathSegmentError } from '../../../../shared/plugins/installation/plugin-path-safety'
-import { resolvePathFromRealRoot } from '../../artifacts/plugin-contained-artifact'
+import {
+  readBoundedFileBytes,
+  readContainedPluginArtifactBytes,
+  resolvePathFromRealRoot
+} from '../../artifacts/plugin-contained-artifact'
 import { pluginTreeHashMatches } from '../../artifacts/plugin-content-integrity'
 import { hashPluginTree } from '../../artifacts/plugin-content-hash'
 import type { ValidDiscoveredPlugin } from '../../discovery/plugin-discovery'
@@ -103,7 +107,7 @@ async function assertNoSymlinkSegments(
  * Resolves `relativePath` to its verified digest key and contained real path on disk.
  * Why the disk, not case folding: only it knows which spellings open a file on this volume.
  */
-export async function resolveVerifiedPluginArtifact(
+async function resolveVerifiedPluginArtifact(
   rootDir: string,
   digests: ReadonlyMap<string, string>,
   relativePath: string,
@@ -154,15 +158,28 @@ export async function findVerifiedPluginPath(
   }
 }
 
-/** Served bytes must be the bytes the tree hash covered; a missing digest means a new file. */
-export function matchesVerifiedDigest(
+/** Check the bytes being served, since the file can change after the tree was verified. */
+export async function readVerifiedPluginArtifact(
+  rootDir: string,
   digests: PluginFrameFileDigests,
   relativePath: string,
-  bytes: Uint8Array
-): boolean {
+  maxBytes: number
+): Promise<{ bytes: Buffer; verifiedPath: string }> {
   if (digests === null) {
-    return true
+    return {
+      bytes: await readContainedPluginArtifactBytes(rootDir, relativePath, maxBytes),
+      verifiedPath: relativePath
+    }
   }
-  const expected = digests.get(relativePath)
-  return expected !== undefined && createHash('sha256').update(bytes).digest('hex') === expected
+  const { verifiedPath, fileReal } = await resolveVerifiedPluginArtifact(
+    rootDir,
+    digests,
+    relativePath,
+    maxBytes
+  )
+  const bytes = await readBoundedFileBytes(fileReal, maxBytes)
+  if (createHash('sha256').update(bytes).digest('hex') !== digests.get(verifiedPath)) {
+    throw new Error('changed since the plugin tree was verified')
+  }
+  return { bytes, verifiedPath }
 }

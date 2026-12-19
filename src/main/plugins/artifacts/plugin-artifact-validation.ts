@@ -1,6 +1,6 @@
-import { PLUGIN_CHAT_BLOCK_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-chat-block-contribution'
 import { readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { PLUGIN_CHAT_BLOCK_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-chat-block-contribution'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import {
   PLUGIN_SYNTAX_CONFIGURATION_MAX_BYTES,

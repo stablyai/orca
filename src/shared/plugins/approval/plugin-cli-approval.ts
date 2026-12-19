@@ -113,7 +113,7 @@ const EXECUTION_DESCRIPTIONS: Record<PluginExecutionProfile, string> = {
   declarative:
     'Runs Orca actions you could run yourself through the commands, shortcuts or VM recipes it declares.',
   'sandboxed-ui':
-    'Shows its own code in sandboxed panels or editors inside Orca; an editor reads every file it opens.',
+    'Runs plugin code in isolated views inside Orca. An editor reads every file it opens.',
   'trusted-worker':
     'Runs its own code in a separate Node.js process on the Orca host, with your user account’s access to that machine.'
 }
@@ -125,9 +125,13 @@ export function pluginNeedsCliApproval(manifest: PluginManifest): boolean {
 
 export function pluginApprovalGrants(manifest: PluginManifest): PluginApprovalGrants {
   const execution = pluginExecutionProfile(manifest)
+  const languages = manifest.contributes.chatBlocks.map((block) => block.language)
+  const chatAccess = languages.length
+    ? ` Locally previews ${languages.join(', ')} code blocks in new and past assistant replies across projects. Each preview receives only the matching block, its language and the theme.`
+    : ''
   return {
     execution,
-    executionDescription: EXECUTION_DESCRIPTIONS[execution],
+    executionDescription: EXECUTION_DESCRIPTIONS[execution] + chatAccess,
     capabilities: uniqueCapabilities(manifest.capabilities).map((capability) => ({
       kind: capability.kind,
       description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]

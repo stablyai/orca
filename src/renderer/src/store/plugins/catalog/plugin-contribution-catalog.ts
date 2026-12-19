@@ -227,6 +227,28 @@ export function usePluginListDerived<T>(derive: (plugins: readonly PluginHostLis
   return useMemo(() => derive(plugins), [derive, plugins])
 }
 
+type ActiveChatBlock = { key: string; pluginKey: string; pluginName: string }
+
+export function collectActivePluginChatBlocks(
+  plugins: readonly PluginHostListEntry[]
+): ReadonlyMap<string, ActiveChatBlock | null> {
+  const blocks = new Map<string, ActiveChatBlock | null>()
+  for (const plugin of plugins) {
+    if (!isLivePlugin(plugin) || plugin.needsReconsent || !plugin.chatBlocks?.length) {
+      continue
+    }
+    const revision =
+      plugin.source?.contentHash ?? plugin.devChangeCount ?? plugin.consentFingerprint
+    const key = `${plugin.pluginKey}:${plugin.version}:${revision}`
+    const renderer = fromPlugin(plugin, { key }, installedPluginDisplayNames(plugins))
+    for (const { language } of plugin.chatBlocks) {
+      // A conflict stays unresolved even if a third plugin claims the same language.
+      blocks.set(language, blocks.has(language) ? null : renderer)
+    }
+  }
+  return blocks
+}
+
 /** Panels need no worker, so they stay available while it is idle or restarting. */
 export function collectActivePluginPanels(
   plugins: readonly PluginHostListEntry[]

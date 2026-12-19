@@ -176,6 +176,7 @@ export function usePluginPageAction({
           shortcuts={model.shortcuts}
           replacements={model.replacements}
           editorFileTypes={model.editorFileTypes}
+          chatBlocks={plugin.chatBlocks}
           installed={plugin}
           official={plugin.official}
           publisher={plugin.publisher}
@@ -280,6 +281,7 @@ export function usePluginPageAction({
         shortcuts={model.shortcuts}
         replacements={model.replacements}
         editorFileTypes={model.editorFileTypes}
+        chatBlocks={preview?.manifest.contributes.chatBlocks}
         reading={preview === null && !model.stale}
         stale={model.stale}
         failed={model.previewFailed}

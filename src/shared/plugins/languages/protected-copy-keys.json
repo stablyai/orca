@@ -2146,6 +2146,7 @@
     "plugins.catalog.managedByNamedTeams",
     "plugins.catalog.managedByTeam",
     "plugins.catalog.teamPublisher",
+    "plugins.chatBlockAccess",
     "plugins.frameOpenExternal.alwaysAllow",
     "plugins.frameOpenExternal.cancel",
     "plugins.frameOpenExternal.message",

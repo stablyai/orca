@@ -3,7 +3,8 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { pluginRelativePathSchema } from '../manifest/plugin-manifest-fields'
 import { pluginFieldDoc, pluginPathFieldDoc } from '../manifest/plugin-schema-field-docs'
 
-export const PLUGIN_CHAT_BLOCK_SINCE = '1.4.315'
+export const PLUGIN_CHAT_BLOCK_SINCE = '1.4.316'
+export const PLUGIN_CHAT_BLOCK_LIMIT = 16
 export const PLUGIN_CHAT_BLOCK_MAX_BYTES = 2 * 1024 * 1024
 
 export const chatBlockLanguageSchema = lazyZodSchema(() =>

@@ -13,7 +13,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | --- | --- | --- | --- | --- |
 | `$schema` | string | no | 1.4.245 | JSON Schema URL for editor completion. Ignored by Orca. |
 | `manifestVersion` | `2` | yes | 1.4.245 | Manifest format. Use 2 for new plugins. |
-| `execution` | `"data"` \| `"declarative"` \| `"sandboxed-ui"` \| `"trusted-worker"` | yes | 1.4.245 | Most authority the plugin needs, least first: `data` (themes, syntaxes, translations), `declarative` (commands, shortcuts, recipes), `sandboxed-ui` (panels), `trusted-worker` (`main`, events and hooks). Contributions beyond it fail validation. Example: `"data"` |
+| `execution` | `"data"` \| `"declarative"` \| `"sandboxed-ui"` \| `"trusted-worker"` | yes | 1.4.245 | Most authority the plugin needs, least first: `data` (themes, syntaxes, translations), `declarative` (commands, shortcuts, recipes), `sandboxed-ui` (panels, editors and chat previews), `trusted-worker` (`main`, events and hooks). Contributions beyond it fail validation. Example: `"data"` |
 | `id` | string | yes | 1.4.160 | Plugin id, kebab-case. The install identity is `<publisher>.<id>`, where Orca derives the publisher from the repository owner. The reserved names `constructor` and `prototype` are refused. Example: `"gleam-syntax"` |
 | `publisher` | string | no | 1.4.160 | Deprecated: leave it out. Orca derives the publisher from where the plugin comes from, the way a Go module is named by its repository path: the repository owner for the official and community catalogs and for Git URL installs (`acme` for `github.com/acme/gleam-syntax`), and `local` for a folder. A value here is ignored for catalog and Git installs. Leaving it out needs `engines.orca` of at least `>=1.4.246`, because older Orca requires it; if you keep it for older Orca, it must equal the repository owner. Reserved owners (`stablyai`, `official`, `anthropic`, `openai`, `github` and any starting `orca`) and ids starting `orca-` install only from Orca's official catalog. Example: `"acme"` |
 | `name` | string | yes | 1.4.160 | Display name. Example: `"Gleam"` |
@@ -45,7 +45,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `contributes.customEditors` | [CustomEditorContribution](#customeditorcontribution)[] | no | 1.4.245 | Editors that open files of given types in the editor tab. At most 16. |
 | `contributes.newFiles` | [NewFileContribution](#newfilecontribution)[] | no | 1.4.245 | Untitled files the user can create from the + menu and the command palette. At most 16. |
 | `contributes.settings` | [SettingContribution](#settingcontribution)[] | no | 1.4.246 | Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64. |
-| `contributes.chatBlocks` | [ChatBlockContribution](#chatblockcontribution)[] | no | 1.4.315 | Offline previews of completed fenced blocks in native chat assistant replies. Requires sandboxed-ui or above. At most 16. |
+| `contributes.chatBlocks` | [ChatBlockContribution](#chatblockcontribution)[] | no | 1.4.316 | Offline previews of completed fenced blocks in native chat assistant replies. Requires sandboxed-ui or above. At most 16. |
 | `contributes.statusBarItems` | [StatusBarItemContribution](#statusbaritemcontribution)[] | no | 1.4.248 | Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8. |
 | `contributes.mcpServers` | [McpServerContribution](#mcpservercontribution)[] | no | 1.4.276 | MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16. |
 | `contributes.agentHarnesses` | any[] | no | 1.4.245 | Reserved for coding-agent harness definitions; must be empty until their format is defined. |
@@ -226,8 +226,8 @@ An inline preview for one native chat fence language.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `language` | string | yes | 1.4.315 | Unique lower-case fence language in assistant replies. Built-in previews are reserved. Example: `"timeline"` |
-| `entry` | string | yes | 1.4.315 | Local WebAssembly renderer, at most 2 MiB. Runs offline with only the matched block and display theme. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"timeline.wasm"` |
+| `language` | string | yes | 1.4.316 | Unique lower-case fence language in assistant replies. Built-in previews are reserved. Example: `"timeline"` |
+| `entry` | string | yes | 1.4.316 | Local WebAssembly renderer, at most 2 MiB. Runs offline with only the matched block and display theme. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"timeline.wasm"` |
 
 ## StatusBarItemContribution
 

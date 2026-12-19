@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  PLUGIN_CHAT_BLOCK_LIMIT,
   PLUGIN_CHAT_BLOCK_SINCE,
   pluginChatBlockContributionSchema
 } from './plugin-chat-block-contribution'
@@ -240,7 +241,7 @@ export const pluginContributesFields = {
   ),
   chatBlocks: contributionList(
     pluginChatBlockContributionSchema,
-    16,
+    PLUGIN_CHAT_BLOCK_LIMIT,
     'Offline previews of completed fenced blocks in native chat assistant replies. Requires sandboxed-ui or above.',
     PLUGIN_CHAT_BLOCK_SINCE
   ),

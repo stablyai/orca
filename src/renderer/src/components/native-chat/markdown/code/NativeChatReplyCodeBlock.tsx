@@ -1,11 +1,15 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useSyntaxColorScheme } from '@/lib/syntax-highlighting/syntax-color-scheme'
 import {
-  isLivePlugin,
+  collectActivePluginChatBlocks,
   usePluginListDerived
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import type { DocumentCodeBlockRenderer } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
+import {
+  nativeChatFindHits,
+  useNativeChatFindQuery
+} from '../../viewport/find/native-chat-find-query'
 import { NativeChatCodeBlock, extractCodeText } from './NativeChatCodeBlock'
 import { requestChatBlockPreview } from './chat-block-preview-queue'
 import type { ChatBlockPreview } from './plugin-chat-block'
@@ -68,27 +72,16 @@ export function NativeChatReplyCodeBlock(props: Props): React.JSX.Element {
 
 function ClosedBlock(props: Props & { language: string }): React.JSX.Element {
   const language = props.language.toLowerCase()
-  const matches = usePluginListDerived((plugins) =>
-    plugins.filter(
-      (plugin) =>
-        isLivePlugin(plugin) &&
-        !plugin.needsReconsent &&
-        plugin.chatBlocks?.some((block) => block.language === language)
-    )
-  )
-  // A collision must never silently select a plugin by installation order.
-  if (matches.length !== 1) {
-    return <NativeChatCodeBlock {...props} />
-  }
-  const plugin = matches[0]
-  const revision = plugin.source?.contentHash ?? plugin.devChangeCount
-  return (
+  const renderer = usePluginListDerived(collectActivePluginChatBlocks).get(language)
+  return renderer ? (
     <PluginBlock
-      key={`${plugin.pluginKey}:${plugin.version}:${revision}`}
-      pluginKey={plugin.pluginKey}
+      key={renderer.key}
+      pluginKey={renderer.pluginKey}
       block={props}
-      name={plugin.name}
+      name={renderer.pluginName}
     />
+  ) : (
+    <NativeChatCodeBlock {...props} />
   )
 }
 
@@ -102,6 +95,7 @@ function PluginBlock({
   block: Props & { language: string }
 }): React.JSX.Element {
   const dark = useSyntaxColorScheme() === 'dark'
+  const findQuery = useNativeChatFindQuery()
   const source = extractCodeText(block.children)
   const language = block.language.toLowerCase()
   const [result, setResult] = useState<{
@@ -118,9 +112,12 @@ function PluginBlock({
       setResult({ source, language, dark, value })
     )
   }, [pluginKey, source, language, dark])
-  const preview =
-    result?.source === source && result.language === language && result.dark === dark ? (
-      <Preview value={result.value} label={language} />
-    ) : undefined
-  return <NativeChatCodeBlock {...block} preview={preview} previewName={name} />
+  const pluginPreview =
+    result?.source === source &&
+    result.language === language &&
+    result.dark === dark &&
+    !nativeChatFindHits(source, findQuery)
+      ? { name, content: <Preview value={result.value} label={language} /> }
+      : undefined
+  return <NativeChatCodeBlock {...block} pluginPreview={pluginPreview} />
 }

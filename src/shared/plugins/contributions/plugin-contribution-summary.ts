@@ -102,8 +102,8 @@ export function pluginContributionSummary(
       (newFile) => newFile.title,
       (newFile) => newFile.extension
     ),
-    // Each item's text, or its id when it shows only an icon.
     ...named('chatBlocks', c.chatBlocks, (item) => item.language),
+    // Each item's text, or its id when it shows only an icon.
     ...named('statusBarItems', c.statusBarItems, (item) => item.text || item.id),
     ...named('mcpServers', c.mcpServers, (server) => server.name, pluginMcpServerSummaryDetail)
   ].slice(0, PLUGIN_CONTRIBUTION_SUMMARY_LIMIT)

@@ -9,12 +9,16 @@ const manifest = {
   publisher: 'examples',
   name: 'Timeline',
   version: '1.0.0',
-  engines: { orca: '>=1.4.315' },
+  engines: { orca: '>=1.4.316' },
   contributes: { chatBlocks: [entry] }
 }
 
-it('requires approval for executable content before a plugin can claim a chat language', () => {
+it('requires a compatible host and execution profile for chat renderers', () => {
   expect(parsePluginManifest(manifest)).toMatchObject({ ok: true })
+  expect(parsePluginManifest({ ...manifest, engines: { orca: '>=1.4.315' } })).toMatchObject({
+    ok: false,
+    error: expect.stringMatching(/engines.orca.*chatBlocks/)
+  })
   expect(parsePluginManifest({ ...manifest, execution: 'data' })).toMatchObject({
     ok: false,
     error: expect.stringMatching(/sandboxed-ui/)

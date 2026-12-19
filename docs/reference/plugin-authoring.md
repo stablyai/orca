@@ -465,7 +465,8 @@ test('keeps an agent write', async () => {
 Use `contributes.chatBlocks` to show a local preview for a fenced code block in an assistant
 reply. For example, a plugin can turn a `timeline` fence into a colored sequence of events.
 It works across projects and on older replies when opened. Orca owns the preview controls.
-**Code** shows the original block and **Copy** always copies the source.
+**Code** shows the original block and **Copy** always copies the source. When **Find** matches
+the source, Orca shows it until the search clears or stops matching.
 
 ```json
 {
@@ -474,7 +475,7 @@ It works across projects and on older replies when opened. Orca owns the preview
   "name": "Timeline",
   "version": "0.1.0",
   "execution": "sandboxed-ui",
-  "engines": { "orca": ">=1.4.315" },
+  "engines": { "orca": ">=1.4.316" },
   "contributes": {
     "chatBlocks": [{ "language": "timeline", "entry": "timeline.wasm" }]
   }

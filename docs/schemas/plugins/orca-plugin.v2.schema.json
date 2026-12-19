@@ -25,7 +25,7 @@
         "sandboxed-ui",
         "trusted-worker"
       ],
-      "description": "Most authority the plugin needs, least first: `data` (themes, syntaxes, translations), `declarative` (commands, shortcuts, recipes), `sandboxed-ui` (panels), `trusted-worker` (`main`, events and hooks). Contributions beyond it fail validation.",
+      "description": "Most authority the plugin needs, least first: `data` (themes, syntaxes, translations), `declarative` (commands, shortcuts, recipes), `sandboxed-ui` (panels, editors and chat previews), `trusted-worker` (`main`, events and hooks). Contributions beyond it fail validation.",
       "x-orca-since": "1.4.245",
       "examples": [
         "data"
@@ -338,7 +338,7 @@
         "chatBlocks": {
           "default": [],
           "description": "Offline previews of completed fenced blocks in native chat assistant replies. Requires sandboxed-ui or above. At most 16.",
-          "x-orca-since": "1.4.315",
+          "x-orca-since": "1.4.316",
           "maxItems": 16,
           "type": "array",
           "items": {
@@ -1505,7 +1505,7 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]{0,31}$",
           "description": "Unique lower-case fence language in assistant replies. Built-in previews are reserved.",
-          "x-orca-since": "1.4.315",
+          "x-orca-since": "1.4.316",
           "examples": [
             "timeline"
           ]
@@ -1516,7 +1516,7 @@
           "maxLength": 1024,
           "pattern": "^[^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ](?:[\\\\/][^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ])*$",
           "description": "Local WebAssembly renderer, at most 2 MiB. Runs offline with only the matched block and display theme. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused.",
-          "x-orca-since": "1.4.315",
+          "x-orca-since": "1.4.316",
           "examples": [
             "timeline.wasm"
           ]

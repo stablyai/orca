@@ -19,15 +19,10 @@ import type { PluginFrameTheme } from '../../../shared/plugins/frames/plugin-fra
 import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
 import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
-import {
-  readBoundedFileBytes,
-  readContainedPluginArtifactBytes,
-  resolveContainedPluginArtifact
-} from '../artifacts/plugin-contained-artifact'
+import { resolveContainedPluginArtifact } from '../artifacts/plugin-contained-artifact'
 import {
   createPluginFrameIntegrity,
-  matchesVerifiedDigest,
-  resolveVerifiedPluginArtifact,
+  readVerifiedPluginArtifact,
   verifyPluginFrameTree,
   type PluginFrameTreeVerifier
 } from './frame-serving/plugin-frame-integrity'
@@ -193,28 +188,16 @@ export function createPluginFrameRequestHandler(
         isSourceModule && !isDocument
           ? PLUGIN_SOURCE_MODULE_MAX_BYTES
           : PLUGIN_FRAME_CHECKED_MAX_BYTES
-      let bytes: Buffer
-      let sourcePath = relativePath
-      if (digests === null) {
-        bytes = await readContainedPluginArtifactBytes(plugin.rootDir, relativePath, maxBytes)
-      } else {
-        const { verifiedPath, fileReal } = await resolveVerifiedPluginArtifact(
-          plugin.rootDir,
-          digests,
-          relativePath,
-          maxBytes
-        )
-        bytes = await readBoundedFileBytes(fileReal, maxBytes)
-        // Why per file: the tree check ran before this read; these must be the bytes it covered.
-        if (!matchesVerifiedDigest(digests, verifiedPath, bytes)) {
-          throw new Error('changed since the plugin tree was verified')
-        }
-        sourcePath = verifiedPath
-      }
+      const { bytes, verifiedPath } = await readVerifiedPluginArtifact(
+        plugin.rootDir,
+        digests,
+        relativePath,
+        maxBytes
+      )
       if (isSourceModule && !isDocument) {
         const compile = dependencies.compileSourceModule ?? defaultSourceModuleCompiler
         const code = await compile({
-          relativePath: sourcePath,
+          relativePath: verifiedPath,
           bytes,
           exists: pluginFileExistsIn(plugin.rootDir, digests),
           resolveAlias: pluginAliasPathIn(plugin.rootDir, digests)

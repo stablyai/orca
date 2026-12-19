@@ -18,7 +18,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/co
 import { PluginConsentProvenance } from './PluginConsentProvenance'
 import { pluginKeyOwner } from './PluginUpdateIdentity'
 import { pluginPointsFromManifest, pluginTrust } from '../presentation/plugin-access-profile'
-import { pluginTrustWarnings } from '../presentation/plugin-consent-copy'
+import { pluginChatBlockAccess, pluginTrustWarnings } from '../presentation/plugin-consent-copy'
 import { pluginCapabilityDescription } from '../presentation/plugin-capability-presentation'
 import { editorGrowth, type EditorManifest } from './plugin-update-editor-growth'
 
@@ -173,11 +173,18 @@ export function updateChanges(
   // Why: a panel profile has no trust warning of its own, but its growth still asks again.
   const executionLines =
     growth?.execution && execution.length === 0 ? [contributionGrowthLabel('panels', t)] : execution
-  const contributions = (growth?.contributions ?? []).flatMap((point) =>
-    point === 'customEditors'
-      ? editorGrowthLines(installedManifest, preview.manifest, t)
-      : [contributionGrowthLabel(point, t)]
-  )
+  const contributions = (growth?.contributions ?? []).flatMap((point) => {
+    if (point === 'customEditors') {
+      return editorGrowthLines(installedManifest, preview.manifest, t)
+    }
+    if (point === 'chatBlocks') {
+      return [
+        pluginChatBlockAccess(preview.manifest.contributes.chatBlocks, t) ??
+          contributionGrowthLabel(point, t)
+      ]
+    }
+    return [contributionGrowthLabel(point, t)]
+  })
   // Why named: "Commands" alone would hide that one takes over an Orca action.
   const replacements = growth?.contributions.includes('commands')
     ? preview.manifest.contributes.commands.flatMap((command) =>
@@ -211,7 +218,9 @@ export function AllAccess({
   defaultOpen?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const chatAccess = pluginChatBlockAccess(preview.manifest.contributes.chatBlocks, t)
   const lines = [
+    ...(chatAccess ? [chatAccess] : []),
     ...pluginTrustWarnings(
       pluginTrust({ execution, points: pluginPointsFromManifest(preview.manifest) }),
       t

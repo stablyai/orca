@@ -1,19 +1,7 @@
+import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
 import type { ChatBlockPreview } from './plugin-chat-block'
 
-// At most two active readers/workers even when a long conversation is restored at once.
-const pending = new Set<() => void>()
-let active = 0
-
-function pump(): void {
-  for (const start of pending) {
-    if (active >= 2) {
-      break
-    }
-    pending.delete(start)
-    active++
-    start()
-  }
-}
+const slots = new PrioritySemaphore(2)
 
 export function requestChatBlockPreview(
   pluginKey: string,
@@ -22,41 +10,41 @@ export function requestChatBlockPreview(
   dark: boolean,
   onPreview: (value: ChatBlockPreview) => void
 ): () => void {
-  let worker: Worker | undefined
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let done = false
-  const finish = (preview?: ChatBlockPreview): void => {
-    if (done) {
-      return
-    }
-    done = true
-    clearTimeout(timer)
-    worker?.terminate()
-    if (!pending.delete(start)) {
-      active--
-    }
-    pump()
-    if (preview) {
-      onPreview(preview)
+  const controller = new AbortController()
+  const { signal } = controller
+  const run = async (): Promise<void> => {
+    const release = await slots.acquire(0, signal)
+    const timer = setTimeout(() => controller.abort(), 2000)
+    let worker: Worker | undefined
+    try {
+      if (signal.aborted) {
+        return
+      }
+      // IPC reads cannot be cancelled. Keep the slot until the read settles, even after timeout.
+      const module = await window.api?.plugins?.readChatBlock?.({ pluginKey, language })
+      if (!module || signal.aborted) {
+        return
+      }
+      worker = new Worker(new URL('./plugin-chat-block.worker.ts', import.meta.url), {
+        type: 'module'
+      })
+      const { promise, resolve } = Promise.withResolvers<ChatBlockPreview | null>()
+      signal.onabort = () => resolve(null)
+      worker.onmessage = ({ data }) => resolve(data)
+      worker.onerror = () => resolve(null)
+      worker.postMessage({ module, source, language, dark })
+      const preview = await promise
+      if (preview && !signal.aborted) {
+        onPreview(preview)
+      }
+    } finally {
+      clearTimeout(timer)
+      signal.onabort = null
+      worker?.terminate()
+      release()
     }
   }
-  const load = async (): Promise<void> => {
-    const module = await window.api?.plugins?.readChatBlock?.({ pluginKey, language })
-    if (done || !module) {
-      return finish()
-    }
-    worker = new Worker(new URL('./plugin-chat-block.worker.ts', import.meta.url), {
-      type: 'module'
-    })
-    worker.onmessage = ({ data }) => finish(data)
-    worker.onerror = () => finish()
-    worker.postMessage({ module, source, language, dark })
-  }
-  const start = (): void => {
-    timer = setTimeout(() => finish(), 2000)
-    void load().catch(() => finish())
-  }
-  pending.add(start)
-  pump()
-  return () => finish()
+  // The original code stays visible if loading fails or a queued request is cancelled.
+  void run().catch(() => null)
+  return () => controller.abort()
 }
