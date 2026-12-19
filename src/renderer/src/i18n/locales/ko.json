@@ -10361,6 +10361,8 @@
           "workerAutoReleaseDescription": "열어 두기를 선택하지 않으면 워커 완료 2분 후 해당 터미널 또는 채팅을 닫습니다. 작업이 추가되면 타이머가 초기화됩니다.",
           "workerAutoReleaseKeywordClose": "닫기",
           "workerAutoReleaseKeywordRelease": "해제",
+          "workerNativeSubagentsTitle": "에이전트 자체 하위 에이전트 설정 사용",
+          "workerNativeSubagentsDescription": "워커가 각 에이전트의 규칙에 따라 하위 에이전트를 사용합니다. 다른 Orca 워커를 시작하려면 여전히 명시적인 요청이 필요합니다.",
           "coordinatorApprovalsTitle": "코디네이터의 워커 권한 승인 허용",
           "coordinatorApprovalsDescription": "코디네이터는 이유와 함께 요청을 승인할 수 있습니다. 직접 허용하거나 거부할 수도 있습니다. 첫 응답이 적용됩니다.",
           "coordinatorApprovalsDescriptionOnHost": "코디네이터는 이유와 함께 {{host}}의 워커 요청을 승인할 수 있습니다. 직접 허용하거나 거부할 수도 있습니다. 첫 응답이 적용됩니다.",

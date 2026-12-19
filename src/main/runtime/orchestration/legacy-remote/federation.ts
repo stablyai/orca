@@ -228,12 +228,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         }
         prepareFederatedAttachmentAuthority({
           runtime,
-          db,
-          dispatchId: params.dispatchId,
-          worktreeId: worktree.id,
-          terminalHandle,
-          setup,
-          effects,
+          ...setupStage,
           reusesTerminal: Boolean(params.terminal)
         })
         failedStage = 'dispatch_input'
@@ -248,6 +243,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             purpose: 'dispatch-preamble',
             operationId: orchestrationMutation.requestId,
             body: buildDispatchPreamble({
+              nativeSubagentsEnabled: runtime.workerNativeSubagentsEnabled(),
               taskId: params.taskId,
               dispatchId: params.dispatchId,
               taskSpec: params.taskSpec,

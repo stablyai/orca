@@ -11524,6 +11524,8 @@
           "workerAutoReleaseDescription": "Close the worker’s terminal or chat 2 minutes after it finishes unless you choose Keep open. More work resets the timer.",
           "workerAutoReleaseKeywordClose": "close",
           "workerAutoReleaseKeywordRelease": "release",
+          "workerNativeSubagentsTitle": "Use native subagent settings",
+          "workerNativeSubagentsDescription": "Let workers follow their own agent’s rules for using subagents. They still need an explicit request to start other Orca workers.",
           "coordinatorApprovalsTitle": "Let coordinators approve worker permissions",
           "coordinatorApprovalsDescription": "Coordinators can approve a request with a reason. You can still allow or deny it. The first answer counts.",
           "coordinatorApprovalsDescriptionOnHost": "Coordinators can approve requests from workers on {{host}} with a reason. You can still allow or deny them. The first answer counts.",

@@ -117,8 +117,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   BrowserMemorySaverGlobalSettings &
   BrowserUseGlobalSettings &
   PerfNoticeGlobalSettings &
-  NestedWorkerDepthSettings &
-  AgentWorkspaceTrustSettings &
+  NestedWorkerDepthSettings & {
+    /** Leave native subagent use to the worker's agent. Does not authorize nested Orca workers. */
+    orchestrationWorkerNativeSubagentsEnabled?: boolean
+  } & AgentWorkspaceTrustSettings &
   KeybindingGlobalSettings &
   AgentHookConsentGlobalSettings &
   WorkspaceCleanupPolicySettings &

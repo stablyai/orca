@@ -11498,6 +11498,8 @@
           "workerAutoReleaseDescription": "工作者完成 2 分鐘後，關閉它的終端機或聊天，除非你選擇「保持開啟」。若有更多工作，則重新計時。",
           "workerAutoReleaseKeywordClose": "關閉",
           "workerAutoReleaseKeywordRelease": "釋放",
+          "workerNativeSubagentsTitle": "使用原生子代理程式設定",
+          "workerNativeSubagentsDescription": "工作代理程式會依照自身代理程式的規則使用子代理程式。只有在任務明確要求時，才能啟動其他 Orca 工作代理程式。",
           "coordinatorApprovalsTitle": "允許協調者核准工作者權限",
           "coordinatorApprovalsDescription": "協調者可提供理由並核准請求。你仍可允許或拒絕，以第一個答覆為準。",
           "coordinatorApprovalsDescriptionOnHost": "協調者可提供理由並核准 {{host}} 上工作者的請求。你仍可允許或拒絕，以第一個答覆為準。",
