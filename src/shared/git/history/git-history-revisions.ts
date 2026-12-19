@@ -1,5 +1,9 @@
 import type { GitHistoryExecutor, GitHistoryItemRef, GitHistoryRefs } from './git-history-types'
 import { gitHistoryRefFromFullName } from './git-history-log-parser'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../quick-open/quick-open-path-search'
 
 export function isGitHistoryRefName(name: string): boolean {
   return (
@@ -32,12 +36,16 @@ export async function loadGitHistoryRefs(
     ],
     cwd
   )
-  const search = query?.toLowerCase()
+  const search = query ? toComposedSearchQuery(query) : null
   const rows = stdout
     .split('\0\n')
     .filter(Boolean)
     .map((line) => line.split('\0'))
-    .filter((row) => !search || row[5]?.toLowerCase().includes(search))
+    .filter(
+      (row) =>
+        !search ||
+        (row[5] !== undefined && includesComposedSearchText(row[5].toLowerCase(), search))
+    )
   const nested = rows.filter((row) => !row[4] && row[3] === 'tag')
   const peeled = new Map<string, string>()
   if (nested.length) {
