@@ -1799,6 +1799,10 @@
         "nothingToUndo": "Plus rien à annuler : ces lignes ont changé depuis.",
         "empty": "Aucune modification pour l’instant."
       },
+      "nativeMemory": {
+        "title": "Mémoire d’Orca",
+        "description": "Utiliser MEMORY.md dans les discussions et tenir un journal. La désactivation conserve les fichiers et les discussions passées."
+      },
       "tidyUp": {
         "readChats_one": "{{count}} chat lu",
         "readChats_other": "{{count}} chats lus",

@@ -46,7 +46,12 @@ export const edits = (line: string): AgentJournalItemBody => ({
   state: 'completed'
 })
 
-export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: BotChatJournal }) {
+export function bot(
+  memory: string,
+  turnEndWaitMs?: number,
+  nativeMemoryOn?: () => boolean,
+  options?: { chats?: BotChatJournal }
+) {
   const files = new Map([
     [MEMORY, memory],
     [SOUL, 'Be brief.']
@@ -159,7 +164,7 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     undefined,
     undefined,
     undefined,
-    undefined,
+    () => (nativeMemoryOn ? { name: 'Scout', nativeMemory: { on: nativeMemoryOn() } } : null),
     turnEndWaitMs
   )
   const notes: string[] = []

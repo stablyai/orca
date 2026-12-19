@@ -3413,6 +3413,10 @@
       "muteNotifications": "Silenciar notificações",
       "muteNotificationsDescription": "Parar de enviar notificações do sistema. Os indicadores de não lido continuam aparecendo.",
       "avatarSlackNoteColor": "O Slack recebe a imagem, não a cor.",
+      "nativeMemory": {
+        "title": "Memória do Orca",
+        "description": "Usar MEMORY.md nas conversas e manter um diário. Desativar mantém os arquivos e as conversas anteriores."
+      },
       "tidyUp": {
         "readChats_one": "leu {{count}} chat",
         "readChats_other": "leu {{count}} chats",

@@ -6,6 +6,7 @@ import {
   editBotMemoryFact,
   parseBotMemoryFacts
 } from '../../../../shared/bot-memory-lines'
+import { botNativeMemoryOn } from '../../../../shared/bot-types'
 import { quickAddBotMemoryChange } from '../../../../shared/bot-memory-quick-add'
 import {
   BotChat,
@@ -27,6 +28,14 @@ const historyViews = new WeakMap<
   Promise<readonly BotMemoryHistoryRow[]>,
   Promise<BotMemoryHistoryView[]>
 >()
+
+function assertNativeMemoryWritable(bot: { name: string; nativeMemory?: { on: boolean } }): void {
+  if (!botNativeMemoryOn(bot)) {
+    throw Object.assign(new Error(`Native memory is disabled for "${bot.name}".`), {
+      code: 'forbidden'
+    })
+  }
+}
 
 async function historyView(
   runtime: Parameters<typeof readBotChats>[0],
@@ -53,6 +62,7 @@ export const BOT_MEMORY_METHODS = [
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
       const { bot, caller } = namedOrCallerBot(params, context)
+      assertNativeMemoryWritable(bot)
       return {
         forgot: await context.runtime.bots.memory.forget(
           bot.id,
@@ -71,6 +81,7 @@ export const BOT_MEMORY_METHODS = [
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
       const { bot } = namedOrCallerBot(params, context)
+      assertNativeMemoryWritable(bot)
       if (params.fact === undefined && params.text.trim() === '') {
         throw new InvalidArgumentError('Missing text')
       }
@@ -124,6 +135,7 @@ export const BOT_MEMORY_METHODS = [
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
       const { bot } = namedOrCallerBot(params, context)
+      assertNativeMemoryWritable(bot)
       return {
         undone: await context.runtime.bots.memory.undo(bot.id, botHomeFolder(bot), params.id)
       }

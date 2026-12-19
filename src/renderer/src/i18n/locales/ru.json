@@ -2210,6 +2210,10 @@
       "connectorRequests_many": "{{count}} запросов",
       "connectorOnlyYou": "Только вы",
       "memorySource": "Из {{source}}",
+      "nativeMemory": {
+        "title": "Память Orca",
+        "description": "Использовать MEMORY.md в чатах и вести журнал. При отключении файлы и прошлые чаты сохраняются."
+      },
       "tidyUp": {
         "readChats_one": "прочитан {{count}} чат",
         "readChats_other": "прочитано {{count}} чата",

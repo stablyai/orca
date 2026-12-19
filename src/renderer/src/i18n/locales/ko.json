@@ -1155,6 +1155,10 @@
       "connectorRequests_other": "요청 {{count}}개",
       "connectorOnlyYou": "나만",
       "memorySource": "출처: {{source}}",
+      "nativeMemory": {
+        "title": "Orca 메모리",
+        "description": "채팅에서 MEMORY.md를 사용하고 일지를 기록합니다. 꺼도 파일과 이전 채팅은 유지됩니다."
+      },
       "tidyUp": {
         "readChats_other": "채팅 {{count}}개 읽음",
         "took": "{{value}}분 소요",

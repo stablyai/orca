@@ -53,7 +53,7 @@ export function BotTidyUpSection({
   const change = (next: Partial<BotTidyUp>): void => {
     void update({ tidyUp: next })
   }
-  if (!tidyUpSupported(bot.agent)) {
+  if (!tidyUpSupported(bot)) {
     return null
   }
   const everyLabel = (every: TidyUpEvery): string =>

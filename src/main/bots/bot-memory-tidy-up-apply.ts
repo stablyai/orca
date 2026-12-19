@@ -31,6 +31,7 @@ const looksSecret = ({ line, after }: BotMemoryLine): boolean =>
   redactSecretLike(line) !== line || (after !== null && redactSecretLike(after) !== after)
 
 type ApplyDeps = {
+  mayApply?: () => boolean
   memory: Pick<BotMemoryRecord, 'change'>
   fs: Pick<BotHomeFilesystem, 'readText' | 'writeText' | 'replaceText' | 'makeDirectory'>
   /** Told which lines the status move took, once they are in the journal. */
@@ -144,6 +145,10 @@ async function applyTidyUpPlan(
       { kind: 'tidy-up' },
       (file) => (asked = tidyUpChangeFor(plan, file)),
       async (willMake) => {
+        // The policy may have changed while we waited for the memory queue.
+        if (deps.mayApply?.() === false) {
+          throw new TidyUpRefused(TIDY_UP_FAILURES.notApplied)
+        }
         // What the file will really lose, with the anchors History stores from it: a secret-looking
         // one (added since the run read the file) would make the row non-undoable, so refuse.
         if (plan.groups && willMake.removed.some(looksSecret)) {

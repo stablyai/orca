@@ -74,7 +74,7 @@ export class BotTidyUpRunner {
 
   /** None of the bot's conversations is running a turn, and it may tidy at all. */
   private idle(bot: Bot): boolean {
-    return !bot.paused && tidyUpSupported(bot.agent) && !this.busy(bot)
+    return !bot.paused && tidyUpSupported(bot) && !this.busy(bot)
   }
 
   private busy(bot: Bot): boolean {
@@ -180,6 +180,8 @@ export class BotTidyUpRunner {
     let releaseSlot: (() => void) | undefined
     let reads: TidyUpReads | undefined
     let applying: Applying | undefined
+    const mayApply = () =>
+      this.deps.bots().some((entry) => entry.id === bot.id && tidyUpSupported(entry))
     /** Ends a run that began but could not go on, saying why. */
     const stop = (error: string): void => {
       this.change(bot.id, (state) =>
@@ -270,14 +272,15 @@ export class BotTidyUpRunner {
       start = startTidyUpTurn(watch, this.deps, gate, current, sessionId, format.prompt)
       gate.attach(start)
       const reply = await tidyUpReply(watch, this.deps, sessionId, start)
+      if (!mayApply()) {
+        return
+      }
       if ('error' in reply) {
         ended = reply
       } else {
-        const { outcome, pending } = await applyTidyUpReply(this.deps, format.apply, {
-          botId: bot.id,
-          folder,
-          reply: reply.text
-        })
+        const draft = { botId: bot.id, folder, reply: reply.text }
+        const deps = { ...this.deps, mayApply }
+        const { outcome, pending } = await applyTidyUpReply(deps, format.apply, draft)
         applying = pending
         ended = applyOutcome(outcome, readAt)
         if (!('error' in outcome)) {
@@ -301,7 +304,7 @@ export class BotTidyUpRunner {
       releaseSlot?.()
       gate.finish()
       start?.dispose()
-      const deferred = gate.deferred()
+      const deferred = gate.deferred() || (!applied && !mayApply())
       // Slept during a run that then failed, however it failed: missed, its chats kept to retry.
       ended = !deferred && 'error' in ended && watch?.slept() ? TIDY_UP_ASLEEP : ended
       watch?.end()

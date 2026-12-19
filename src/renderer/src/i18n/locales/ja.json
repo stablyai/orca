@@ -1358,6 +1358,10 @@
       "connectorRequests_other": "リクエスト {{count}} 件",
       "connectorOnlyYou": "自分のみ",
       "memorySource": "{{source}} から",
+      "nativeMemory": {
+        "title": "Orca のメモリー",
+        "description": "チャットで MEMORY.md を使用し、日誌を記録します。オフにしてもファイルと過去のチャットは残ります。"
+      },
       "tidyUp": {
         "readChats_other": "{{count}} 件のチャットを読み取り",
         "took": "{{value}} 分かかりました",

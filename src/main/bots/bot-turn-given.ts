@@ -22,6 +22,7 @@ import {
 /** Null: the agent's copy is unknown, so the next turn sends the file. */
 export type BotTurnGiven = BotTurnSkills & {
   folder: string
+  nativeMemoryOn: boolean
   soul: string | null
   memory: string | null
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
@@ -67,6 +68,7 @@ export function launchedBotTurnGiven(launch: {
   botId: string
   folder: string
   files: BotHomeFiles
+  nativeMemoryOn: boolean
   delivered: boolean
   memoryRecord: number
   skillProjects: string | null
@@ -92,6 +94,7 @@ export function launchedBotTurnGiven(launch: {
   return {
     botId: launch.botId,
     folder: launch.folder,
+    nativeMemoryOn: launch.nativeMemoryOn,
     soul,
     memory,
     memoryText: delivered
@@ -158,13 +161,17 @@ export function botTurnHomeUpdate(
   files: BotHomeFiles,
   topics: BotMemoryTopics,
   memoryRecord: number,
-  personTurn: boolean
+  personTurn: boolean,
+  nativeMemory = true
 ) {
   const soul = fingerprint(files.soul)
   const memory = fingerprint(files.memory)
   const memoryNow =
-    memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
-  const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
+    nativeMemory && memory !== entry.memory
+      ? botMemoryUpdateText(entry.memoryText, files.memory)
+      : null
+  const topicsNow =
+    nativeMemory && entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
   const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
   // The row names only a file that differs from what the chat last had, not a resume's resend.
   const hadSoul = entry.soul ?? entry.lastHad.soul
@@ -174,18 +181,23 @@ export function botTurnHomeUpdate(
     ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
   ]
   const contextKeys: AgentSessionBotContextKeys | undefined =
-    soul !== entry.soul || memory !== entry.memory ? { soul, memory } : undefined
+    soul !== entry.soul || (nativeMemory && memory !== entry.memory)
+      ? { soul, ...(nativeMemory ? { memory } : {}) }
+      : undefined
   return {
     updates: [soulNow, memoryNow, topicsNow],
     note: changed.length > 0 ? botContextNoteBody({ botId: entry.botId, changed }) : null,
     contextKeys,
-    given: () => ({
-      soul,
-      memory,
-      memoryText: botMemoryKnown(entry.memoryText, files.memory),
-      memoryRecord,
-      topics
-    })
+    given: () =>
+      !nativeMemory
+        ? { soul }
+        : {
+            soul,
+            memory,
+            memoryText: botMemoryKnown(entry.memoryText, files.memory),
+            memoryRecord,
+            topics
+          }
   }
 }
 

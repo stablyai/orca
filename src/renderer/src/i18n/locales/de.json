@@ -2416,6 +2416,10 @@
       "connectorRequests_other": "{{count}} Anfragen",
       "connectorOnlyYou": "Nur du",
       "memorySource": "Von {{source}}",
+      "nativeMemory": {
+        "title": "Orca-Gedächtnis",
+        "description": "MEMORY.md in Chats verwenden und ein Journal führen. Beim Ausschalten bleiben Dateien und bisherige Chats erhalten."
+      },
       "tidyUp": {
         "readChats_one": "{{count}} Chat gelesen",
         "readChats_other": "{{count}} Chats gelesen",

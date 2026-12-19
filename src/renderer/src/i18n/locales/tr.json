@@ -2307,6 +2307,10 @@
       "keywordSupplyChain": "tedarik zinciri"
     },
     "bots": {
+      "nativeMemory": {
+        "title": "Orca belleği",
+        "description": "Sohbetlerde MEMORY.md dosyasını kullan ve günlük tut. Kapatıldığında dosyalar ve önceki sohbetler korunur."
+      },
       "tidyUp": {
         "readChats_one": "{{count}} sohbet okundu",
         "readChats_other": "{{count}} sohbet okundu",

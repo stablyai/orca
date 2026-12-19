@@ -1273,6 +1273,10 @@
       }
     },
     "bots": {
+      "nativeMemory": {
+        "title": "Orca 记忆",
+        "description": "在聊天中使用 MEMORY.md 并记录日志。关闭后保留已有文件和聊天记录。"
+      },
       "tidyUp": {
         "readChats_other": "读取了 {{count}} 个聊天",
         "took": "用时 {{value}} 分钟",

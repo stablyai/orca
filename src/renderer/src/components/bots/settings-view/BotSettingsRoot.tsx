@@ -18,13 +18,13 @@ import {
   Wrench
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
 import { unlistedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
+import { BotNativeMemoryRow } from './BotNativeMemoryRow'
 import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
 import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
@@ -54,17 +54,17 @@ import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
-import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import {
+  BotSettingsSwitch,
+  SettingsControlsOffContext,
+  SettingsInsetGroup,
+  SettingsInsetRow
+} from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 import { appStoreActions } from '@/store/actions'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
-
-function BotSettingsSwitch(props: React.ComponentProps<typeof Switch>): React.JSX.Element {
-  // Extend the pointer target into the row padding around the compact track.
-  return <Switch {...props} size="compact" className="after:absolute after:-inset-2" />
-}
 
 function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
   const state = useBotConnectorState(bot)
@@ -113,20 +113,23 @@ function ScheduleGroup({
           }
         />
       ) : null}
-      <SettingsInsetRow
-        icon={<Moon />}
-        title={tidyUpTitle}
-        value={tidyUpValue(tidyUp)}
-        page="tidy-up"
-        onOpen={() => open('tidy-up')}
-        end={
-          <BotSettingsSwitch
-            checked={tidyUp.on}
-            aria-label={tidyUpTitle}
-            onCheckedChange={() => void update({ tidyUp: { on: !tidyUp.on } })}
-          />
-        }
-      />
+      <BotNativeMemoryRow bot={bot} update={update} />
+      {tidyUpSupported(bot) ? (
+        <SettingsInsetRow
+          icon={<Moon />}
+          title={tidyUpTitle}
+          value={tidyUpValue(tidyUp)}
+          page="tidy-up"
+          onOpen={() => open('tidy-up')}
+          end={
+            <BotSettingsSwitch
+              checked={tidyUp.on}
+              aria-label={tidyUpTitle}
+              onCheckedChange={() => void update({ tidyUp: { on: !tidyUp.on } })}
+            />
+          }
+        />
+      ) : null}
     </SettingsInsetGroup>
   )
 }
@@ -373,7 +376,7 @@ export function BotSettingsRoot({
       <SettingsInsetGroup>
         <BotProjectBindingGroup bot={bot} update={update} />
       </SettingsInsetGroup>
-      {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
+      <ScheduleGroup bot={bot} update={update} open={open} />
       <SettingsInsetGroup>
         <BotItemsSettingsGroup bot={bot} update={update} />
       </SettingsInsetGroup>

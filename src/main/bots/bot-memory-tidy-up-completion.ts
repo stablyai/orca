@@ -26,7 +26,9 @@ export const TIDY_UP_ASLEEP: TidyUpFailed = {
 const TIDY_UP_APPLY_LIMIT_MS = 60_000
 
 export async function applyTidyUpReply(
-  deps: Pick<BotTidyUpRunnerDeps, 'power' | 'memory' | 'fs' | 'salvage'>,
+  deps: Pick<BotTidyUpRunnerDeps, 'power' | 'memory' | 'fs' | 'salvage'> & {
+    mayApply: () => boolean
+  },
   apply: ReturnType<typeof tidyUpFormat>['apply'],
   run: { botId: string; folder: string; reply: string }
 ): Promise<{ outcome: Awaited<Applying>; pending?: Applying }> {

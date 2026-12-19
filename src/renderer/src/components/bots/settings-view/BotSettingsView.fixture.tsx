@@ -249,6 +249,10 @@ function linkedLinear(): void {
 }
 
 export const root = at('panel', null)
+export const rootNativeMemoryOff = at('panel', null, 380, {
+  ...builder,
+  nativeMemory: { on: false }
+})
 export const rootNarrow = at('panel', null, 260)
 export const rootPage = at('page', null, 900)
 export const agent = at('panel', 'agent')

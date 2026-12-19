@@ -100,7 +100,7 @@ function withSqliteBot(initialMemory: string) {
     })
   )
 
-  const state = bot(initialMemory, undefined, { chats })
+  const state = bot(initialMemory, undefined, undefined, { chats })
   return {
     ...state,
     ensureSession,

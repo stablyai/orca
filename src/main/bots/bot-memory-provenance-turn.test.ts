@@ -12,6 +12,36 @@ const sources = (text: string) =>
   parseBotMemoryFacts(text).map(({ text: fact, source }) => [fact, source])
 
 describe('where memories came from', () => {
+  it('keeps source tags when a running chat first enables native memory', async () => {
+    let on = false
+    const original = '- 2026-12-05 Likes tea · from: Slack, Dana\n'
+    const { conversation, read } = bot(original, undefined, () => on)
+    const chat = conversation('s1')
+    await chat.started()
+    on = true
+    await chat.ended(said('hello'))
+    await chat.startedUncarried()
+    await chat.ended(said('see attached'))
+    expect(read()).toBe(original)
+  })
+
+  it('preserves an outside source when memory is disabled before its turn ends', async () => {
+    let on = true
+    const { conversation, read, write } = bot('', undefined, () => on)
+    const chat = conversation('s1')
+    await chat.started()
+    await chat.ended(said('hello'))
+    await chat.started()
+    write('- Friday freeze\n')
+    on = false
+    await chat.ended(said('remember', asker('Dana')), edits('- Friday freeze'))
+    expect(read()).toBe('- Friday freeze\n')
+    on = true
+    await chat.started()
+    await chat.ended(said('hello again'))
+    expect(sources(read())).toEqual([['Friday freeze', DANA]])
+  })
+
   it("a run's message names its source, and the chat notes that memory changed", async () => {
     const { conversation, notes, read, write } = bot('- 2026-10-01 owner fact\n')
     const chat = conversation('s1')
