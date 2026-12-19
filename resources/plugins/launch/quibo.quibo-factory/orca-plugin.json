@@ -6,11 +6,14 @@
   "version": "0.1.0",
   "description": "Connects Quibo to the software factory: tickets, agent sessions and inbox.",
   "engines": {
-    "orca": ">=1.4.0"
+    "orca": ">=1.4.248"
   },
   "pluginApi": 1,
   "main": "worker/main.mjs",
   "contributes": {
+    "statusBarItems": [
+      { "id": "health", "text": "● Engine", "tooltip": "Engine health: checking" }
+    ],
     "panels": [
       {
         "id": "kanban",
