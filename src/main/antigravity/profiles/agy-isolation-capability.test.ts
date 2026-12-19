@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as binary from './agy-isolation-binary'
 import { probeAgyIsolationCapability } from './agy-isolation-capability'
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
@@ -173,16 +174,27 @@ it.each([false, true])('rejects dropped ACP flags with version logs present: %s'
   expect(await probeAgyIsolationCapability({ command })).toEqual({ status: 'unsupported-flag' })
 })
 
-it('refuses a temporary root linked into the external Gemini directory before launch', async () => {
-  const external = join(dir, '.gemini')
-  const temp = join(dir, 'temp')
-  await mkdir(external)
-  await symlink(external, temp, 'junction')
+function useTempHome(temp: string) {
   vi.stubEnv('HOME', dir)
   vi.stubEnv('USERPROFILE', dir)
   vi.stubEnv('TMPDIR', temp)
   vi.stubEnv('TEMP', temp)
   vi.stubEnv('TMP', temp)
+}
+
+it('allows a private probe beside the external Gemini directory when HOME is the temp root', async () => {
+  await mkdir(join(dir, '.gemini'))
+  useTempHome(dir)
+  emulateRuntime(() => '1.6.1')
+  expect(await probeAgyIsolationCapability({ command })).toMatchObject({ status: 'supported' })
+})
+
+it('refuses a temporary root linked into the external Gemini directory before launch', async () => {
+  const external = join(dir, '.gemini')
+  const temp = join(dir, 'temp')
+  await mkdir(external)
+  await symlink(external, temp, 'junction')
+  useTempHome(temp)
   runner.mockResolvedValue(output('1.5.15'))
   expect(await probeAgyIsolationCapability({ command })).toEqual({ status: 'probe-failed' })
   expect(runner).not.toHaveBeenCalled()
@@ -226,6 +238,36 @@ function emulateRuntime(version: () => string, appDir = 'probe-app-data') {
     return output('')
   })
 }
+
+it.each(['v1.6.1', 'agy V1.6.1'])('normalizes the CLI version %s', async (version) => {
+  emulateRuntime(() => version)
+  expect(await probeAgyIsolationCapability({ command })).toMatchObject({
+    status: 'supported',
+    version: '1.6.1'
+  })
+})
+
+it('shares the probe while the first caller rechecks executable identity', async () => {
+  let version = '1.6.1'
+  emulateRuntime(() => version)
+  const resolve = binary.resolveAgyBinary
+  let concurrent
+  const resolver = vi
+    .spyOn(binary, 'resolveAgyBinary')
+    .mockImplementationOnce(resolve)
+    .mockImplementationOnce(async (...args) => {
+      version = '1.5.15'
+      concurrent = await probeAgyIsolationCapability({ command })
+      return resolve(...args)
+    })
+  try {
+    const first = await probeAgyIsolationCapability({ command })
+    expect(first).toMatchObject({ status: 'supported', version: '1.6.1' })
+    expect(concurrent).toEqual(first)
+  } finally {
+    resolver.mockRestore()
+  }
+})
 
 it('rejects ACP honoring only the Gemini directory', async () => {
   emulateRuntime(() => '1.6.1', 'antigravity-cli')

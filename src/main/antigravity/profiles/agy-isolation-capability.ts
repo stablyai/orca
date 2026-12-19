@@ -73,8 +73,9 @@ async function probe(
   if (typeof versionOutput !== 'string') {
     return versionOutput
   }
-  const version = versionOutput.replace(/^(?:agy +|v)/i, '')
+  const version = versionOutput.replace(/^(?:agy +)?v?/i, '')
   if (
+    !/^\d/.test(version) ||
     version.trim() !== version ||
     !isValidAppVersion(version) ||
     /(?:^|\.)0\d/.test(version.split(/[+-]/)[0]!)
@@ -119,11 +120,10 @@ async function coldProbe(binaryPath: string, signal: AbortSignal): Promise<AgyIs
   if (!(await isNativeExecutable(binaryPath))) {
     return { status: 'unsupported-wrapper' }
   }
-  const root = tmpdir()
-  await assertOutsideGemini(root)
   signal.throwIfAborted()
-  const dir = await mkdtemp(join(root, 'orca-agy-cap-'))
+  const dir = await mkdtemp(join(tmpdir(), 'orca-agy-cap-'))
   try {
+    await assertOutsideGemini(dir)
     return await probe(binaryPath, dir, signal)
   } finally {
     await rm(dir, {
@@ -146,11 +146,7 @@ function acquireProbe(binaryPath: string, generation: string) {
   let entry = pending.get(generation)
   if (!entry) {
     const controller = new AbortController()
-    const waiters = new PromiseSettlementWaiters(coldProbe(binaryPath, controller.signal), () => {
-      if (pending.get(generation) === entry) {
-        pending.delete(generation)
-      }
-    })
+    const waiters = new PromiseSettlementWaiters(coldProbe(binaryPath, controller.signal))
     entry = { controller, waiters, callers: 0 }
     pending.set(generation, entry)
   }
@@ -200,10 +196,12 @@ export async function probeAgyIsolationCapability({
       return result
     } finally {
       entry.callers--
-      if (entry.callers === 0 && signal?.aborted && pending.get(generation) === entry) {
+      if (entry.callers === 0) {
         pending.delete(generation)
-        controller.abort()
-        await waiters.promise
+        if (signal?.aborted) {
+          controller.abort()
+          await waiters.promise
+        }
       }
     }
   } catch {
