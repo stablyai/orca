@@ -1089,7 +1089,9 @@
     "start": {
       "title": "Start",
       "sideChatWith": "Side chat with",
-      "allBots": "All bots"
+      "allBots": "All bots",
+      "search": "Search",
+      "noBots": "No bots"
     },
     "more": {
       "tasksNeedsComputer": "Connect a computer to see its tasks",
