@@ -345,6 +345,37 @@ it('opens a known room while an unrelated group refresh is still pending', async
   }
 })
 
+it('keeps a reselected group when a previous group finishes loading later', async () => {
+  await openBotGroup(room)
+  await main!.settle()
+  const delayed = Promise.withResolvers<void>()
+  useAppStore.setState({ fetchFolderWorkspaces: () => delayed.promise })
+  const older = openBotGroup({ ...room, id: 'other', folderWorkspaceId: 'other-home' })
+  useAppStore.setState({ fetchFolderWorkspaces: async () => {} })
+  await openBotGroup(room)
+  delayed.resolve()
+  await older
+  await main!.settle()
+  expect(useAppStore.getState().activeWorktreeId).toBe('folder:research-home')
+})
+
+it('keeps a newer room pick when the earlier thread tab arrives', async () => {
+  await openBotGroup(room)
+  await main!.settle()
+  layoutApplyTestTransport.answerWith('pending')
+  await openBotGroup(room, 'delayed')
+  await openBotGroup(room, room.id)
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.answerPending()
+  await main!.settle()
+  const state = useAppStore.getState()
+  expect(state.unifiedTabsByWorktree['folder:research-home'].map((tab) => tab.entityId)).toEqual([
+    'research-room',
+    'delayed'
+  ])
+  expect(state.getActiveTab('folder:research-home')?.entityId).toBe('research-room')
+})
+
 it('opens a saved thread by its id, keeps same-titled threads apart, and reuses their tabs', async () => {
   const saved: BotGroup = {
     ...room,
