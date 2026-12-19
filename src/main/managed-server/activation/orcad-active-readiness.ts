@@ -1,3 +1,4 @@
+import { endOrcadLaunchBlockStreaksOn } from './orcad-launch-blocked'
 import { evaluateOrcadActivation, type OrcadActivationExpectation } from './orcad-activation-gate'
 import {
   orcadLivenessProbeCommand,
@@ -93,7 +94,7 @@ export async function probeActiveOrcadReadiness(
     await execOrcadRemote(target, orcadLivenessProbeCommand(target.host, target.remoteInstallDir)),
     expectation
   )
-  return activeOrcadReadinessFromOutput(
+  const readiness = activeOrcadReadinessFromOutput(
     target.host,
     await execOrcadRemote(
       target,
@@ -101,6 +102,9 @@ export async function probeActiveOrcadReadiness(
     ),
     expectation
   )
+  // The active slot is live and ready: an earlier run of launch refusals on this host is over.
+  endOrcadLaunchBlockStreaksOn(target.conn)
+  return readiness
 }
 
 /** Throws unless the liveness probe's answer proves the active slot's process is running. */

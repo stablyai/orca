@@ -123,6 +123,10 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
             ))}
           </div>
         </>
+      ) : details && details.files === undefined ? (
+        <p className="text-sm text-muted-foreground">
+          {t('auto.components.GitHubItemDialog.filesUnavailable', "Couldn't load changed files.")}
+        </p>
       ) : (
         <p className="text-sm text-muted-foreground">
           {t('auto.components.GitLabItemDialog.808b1ca1ba', 'No changed files.')}

@@ -1,14 +1,17 @@
 import { useQueries, useQueryClient, type QueryObserverResult } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
-import type { BotItem } from '../../../src/shared/bots/bot-items'
+import { isBotItemSnoozed, type BotItem } from '../../../src/shared/bots/bot-items'
 import type { HomeBotRow } from '../home/bots/home-bot-rows'
 import { homeBotsQuery } from '../home/bots/home-bots-query'
 import { hostObserverOptions } from '../query/host-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { activityBotItemsQuery, type ActivityBotItemsInput } from './activity-bot-items-query'
+import {
+  botsWithClears,
+  isActivityItemCleared,
+  useActivityItemClears
+} from './activity-item-clears'
 import { activityAskingBots, type ActivityBotRow } from './activity-entries'
-
-const NO_ITEMS: readonly BotItem[] = []
 
 const itemsTarget = (bot: ActivityBotRow) => ({ exec: bot.executionHost })
 const itemsInput = (bot: ActivityBotRow): ActivityBotItemsInput => ({
@@ -59,7 +62,7 @@ export function useActivityBotItems(
     failed
   } = useQueries({ queries, combine: combineItems, subscribed })
   const itemsByBot = useMemo(
-    () => new Map(itemBots.map((bot, at) => [bot.key, results[at] ?? NO_ITEMS])),
+    () => new Map(itemBots.map((bot, at) => [bot.key, results[at]])),
     [itemBots, results]
   )
   const refetch = useCallback(
@@ -76,4 +79,26 @@ export function useActivityBotItems(
     [queryClient, hostFilter]
   )
   return { askingBots, itemsByBot, refetch, pending, failed }
+}
+
+// Counts alone cannot tell whether a cleared question moved. Share the tab's reads for just those bots.
+export function useActivityBotCount(
+  rows: readonly HomeBotRow[],
+  clients: readonly { hostId: string; client: RpcClient }[],
+  subscribed: boolean,
+  now: number
+): number {
+  const clears = useActivityItemClears()
+  const asking = useMemo(() => activityAskingBots(rows), [rows])
+  const marked = useMemo(() => asking.filter(botsWithClears(clears)), [asking, clears])
+  const { itemsByBot } = useActivityBotItems(marked, clients, subscribed, null)
+  return asking.reduce((sum, bot) => {
+    const count = itemsByBot
+      .get(bot.key)
+      ?.filter(
+        (item) => !isBotItemSnoozed(item, now) && !isActivityItemCleared(clears, bot, item)
+      ).length
+    const access = bot.accessRequests?.filter((request) => request.expiresAt > now).length
+    return sum + (count ?? bot.itemsNeedingYou ?? 0) + (access ?? 0)
+  }, 0)
 }
