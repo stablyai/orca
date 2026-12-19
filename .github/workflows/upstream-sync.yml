@@ -1,0 +1,86 @@
+name: upstream-sync
+
+# Opens the PR straight from stablyai/orca:main: GITHUB_TOKEN cannot push commits that change workflow files.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync
+
+jobs:
+  open-sync-pr:
+    if: github.repository == 'omarjesusperezortiz/quibo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Open or refresh the draft sync PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags https://github.com/stablyai/orca.git main
+          upstream=$(git rev-parse FETCH_HEAD)
+          behind=$(git rev-list --count "HEAD..$upstream")
+          if [ "$behind" -eq 0 ]; then
+            echo "Fork main already contains upstream main."
+            exit 0
+          fi
+
+          # merge-tree exits 1 on conflicts and above 1 on real failures.
+          status=0
+          git -c core.quotePath=true merge-tree --write-tree --name-only --no-messages HEAD "$upstream" > merge.txt || status=$?
+          if [ "$status" -gt 1 ]; then
+            exit "$status"
+          fi
+          tail -n +2 merge.txt > conflicts.txt
+          conflicts=$(wc -l < conflicts.txt)
+          workflows=$(git diff --name-only "HEAD...$upstream" -- .github/workflows | wc -l)
+
+          # No commit subjects: their @names and #numbers would notify and cross-link.
+          {
+            echo "Automated weekly sync from \`stablyai/orca\` \`main\` at \`$upstream\`."
+            echo
+            echo "- Upstream commits not in fork \`main\`: $behind"
+            echo "- Conflicting files: $conflicts"
+            echo "- Workflow files changed upstream: $workflows (review before merging; new ones start out enabled)"
+            echo
+            if [ "$conflicts" -gt 0 ]; then
+              echo '## Conflicts'
+              echo '```'
+              head -n 200 conflicts.txt
+              echo '```'
+              if [ "$conflicts" -gt 200 ]; then
+                echo "Plus $((conflicts - 200)) more."
+              fi
+              echo "Resolve on a local branch; the head of this PR is upstream's own branch."
+            else
+              echo 'No merge conflicts.'
+            fi
+            echo
+            echo 'Merge with a merge commit, not squash or rebase. CI does not start on its own for PRs opened by `GITHUB_TOKEN`: close and reopen to run it.'
+          } > body.md
+
+          number=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&head=stablyai:main" --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -F body=@body.md --jq .html_url
+          else
+            gh api "repos/$GITHUB_REPOSITORY/pulls" \
+              -f title='Sync from stablyai/orca main' \
+              -f head=stablyai:main \
+              -f base=main \
+              -F draft=true \
+              -F body=@body.md \
+              --jq .html_url
+          fi
