@@ -8,6 +8,7 @@ import { createWebGitRebaseApi } from './web-git-rebase-api'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
+import { createWebGitRemoteUrlApi } from './web-git-remote-url-api'
 import { mutateGitPath, mutateGitPaths, resolveGitConflict } from './web-git-mutations'
 import { requireGitStageWorktreeScopeReceipt } from '../../../../../shared/git/paths/git-stage-worktree-scope'
 import type { DiscardStagedReceipt } from '../../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -264,21 +265,6 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       }
       return undefined
     },
-    remoteFileUrl: async ({ worktreePath, relativePath, line, endLine }) => {
-      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      return callRuntimeResult('git.remoteFileUrl', {
-        worktree: toRuntimeWorktreeSelector(worktree.id),
-        relativePath,
-        line,
-        endLine
-      })
-    },
-    remoteCommitUrl: async ({ worktreePath, sha }) => {
-      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      return callRuntimeResult('git.remoteCommitUrl', {
-        worktree: toRuntimeWorktreeSelector(worktree.id),
-        sha
-      })
-    }
+    ...createWebGitRemoteUrlApi()
   }
 }
