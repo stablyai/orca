@@ -1718,6 +1718,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          # FPM sets the Debian compression level via XZ_OPT. Larger parallel blocks limit the size increase.
+          XZ_DEFAULTS: --threads=4 --block-size=64MiB
 
       - name: Load packaged node-pty on the Linux floor
         if: matrix.platform == 'linux-x64' || matrix.platform == 'linux-arm64'
