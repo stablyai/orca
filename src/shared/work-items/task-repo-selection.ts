@@ -16,6 +16,7 @@ export type TaskRepo = Pick<Repo, 'id'> &
       | 'upstream'
       | 'repoIcon'
       | 'gitRemoteIdentity'
+      | 'linkedFolderProjectId'
       | 'connectionId'
       | 'executionHostId'
       | 'addedAt'
@@ -34,6 +35,16 @@ export function getTaskEligibleRepos<T extends TaskRepo>(repos: readonly T[]): T
     (repo) =>
       isGitRepoKind(repo) &&
       (hasProjectRemoteIdentity(repo) || isProjectRemoteIdentityPending(repo))
+  )
+}
+
+/** Folder projects without an eligible Git task source on any host, shown disabled in Tasks so they are not silently omitted. */
+export function getTaskIneligibleFolderRepos<T extends TaskRepo>(repos: readonly T[]): T[] {
+  const eligibleProjectKeys = new Set(
+    getTaskEligibleRepos(repos).map((repo) => getTaskRepoProjectKey(repo))
+  )
+  return repos.filter(
+    (repo) => !isGitRepoKind(repo) && !eligibleProjectKeys.has(getTaskRepoProjectKey(repo))
   )
 }
 
