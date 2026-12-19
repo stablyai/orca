@@ -19,7 +19,14 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       },
-      { "id": "inbox", "title": "Inbox", "icon": "bell", "entry": "src/inbox-panel.tsx", "ui": "components" }
+      { "id": "inbox", "title": "Inbox", "icon": "bell", "entry": "src/inbox-panel.tsx", "ui": "components" },
+      {
+        "id": "workers",
+        "title": "Workers",
+        "icon": "bot",
+        "entry": "src/workers-panel.tsx",
+        "ui": "components"
+      }
     ],
     "settings": [
       {
@@ -69,6 +76,13 @@
         "key": "canaryLabel",
         "title": "Canary filter label",
         "description": "Empty means Canary.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "herdrSession",
+        "title": "herdr session",
+        "description": "Session whose agents the Workers panel lists. Empty uses the default session.",
         "type": "string",
         "default": ""
       }
