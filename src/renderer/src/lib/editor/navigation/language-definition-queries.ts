@@ -60,6 +60,13 @@ export const GO_DEFINITIONS = `
   (const_spec name: (identifier) @name)
   (var_spec name: (identifier) @name)
   (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
+  (type_spec type: (struct_type (field_declaration_list
+    (field_declaration !name type: [
+      (type_identifier) @outline_name
+      (qualified_type name: (type_identifier) @outline_name)
+      (generic_type type: (type_identifier) @outline_name)
+      (generic_type type: (qualified_type name: (type_identifier) @outline_name))
+    ]))))
 `
 
 // Macro invocation and macro_rules! bodies are opaque token trees, so their `use crate::y::Z;` imports are read from the macro text.
