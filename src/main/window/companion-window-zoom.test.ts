@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings, getDefaultUIState } from '../../shared/orca-profiles/constants'
+import { zoomLevelToPercent } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { createOrFocusDashboardPopout } from './dashboard-popout-window'
 import { createOrFocusWorkspaceSpaceWindow } from './workspace-space-window'
@@ -93,9 +94,9 @@ describe('companion window zoom chords', () => {
     const window = track(open())
     expect(pressKey(window, '=', 'Equal')).toBe(true)
     expect(pressKey(window, '=', 'Equal')).toBe(true)
-    expect(window.webContents.getZoomLevel()).toBe(1)
+    expect(zoomLevelToPercent(window.webContents.getZoomLevel())).toBe(125)
     expect(pressKey(window, '-', 'Minus')).toBe(true)
-    expect(window.webContents.getZoomLevel()).toBe(0.5)
+    expect(zoomLevelToPercent(window.webContents.getZoomLevel())).toBe(110)
     expect(pressKey(window, '0', 'Digit0')).toBe(true)
     expect(window.webContents.getZoomLevel()).toBe(0)
     expect(pressKey(window, 'k', 'KeyK')).toBe(false)
