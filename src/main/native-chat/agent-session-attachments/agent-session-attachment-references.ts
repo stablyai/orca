@@ -1,4 +1,4 @@
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import {
   AGENT_SESSION_ATTACHMENTS_DIR_NAME,
   sanitizeAgentSessionAttachmentName
@@ -56,8 +56,10 @@ export function isAgentSessionAttachmentUploadId(value: string): boolean {
 /** Accept only committed files directly inside this store's upload directories. */
 export function parseAgentSessionAttachmentStorePath(
   root: string,
-  filePath: string
+  filePath: string,
+  platform: NodeJS.Platform = process.platform
 ): { uploadId: string; name: string } | null {
+  const { isAbsolute, relative, sep } = platform === 'win32' ? win32 : posix
   if (!isAbsolute(filePath)) {
     return null
   }
@@ -137,6 +139,46 @@ function* attachmentReferences(
       }
     }
   }
+}
+
+/** Unlike a display name, an integrity check needs the entire original, unambiguous store path. */
+export function managedMessageAttachments(
+  root: string,
+  body: AgentJournalMessageItem,
+  platform: NodeJS.Platform = process.platform
+) {
+  const paths = platform === 'win32' ? win32 : posix
+  const refs: { uploadId: string; name: string; path: string }[] = []
+  for (const { block, text, rootStart, idEnd, uploadId } of attachmentReferences(
+    root,
+    body,
+    platform
+  )) {
+    const quote = text.charAt(rootStart - 1)
+    const rest = text.slice(idEnd + 1)
+    const quoted = quote === '"' || quote === "'"
+    const end =
+      block.type === 'image-ref' ? rest.length : quoted ? rest.indexOf(quote) : rest.search(/\s/)
+    if (quoted && end < 0) {
+      return null
+    }
+    const name = end < 0 ? rest : rest.slice(0, end)
+    const raw = text.slice(rootStart, idEnd + 1 + name.length)
+    const path = paths.join(root, uploadId, name)
+    if (
+      !name ||
+      name === '.' ||
+      name === '..' ||
+      /[\\/\0]/.test(name) ||
+      (block.type === 'image-ref' && raw !== text) ||
+      (platform === 'win32' ? raw.replaceAll('/', '\\') : raw) !== path ||
+      !parseAgentSessionAttachmentStorePath(root, path, platform)
+    ) {
+      return null
+    }
+    refs.push({ uploadId, name, path })
+  }
+  return refs
 }
 
 /** The uploads a text names by this store's exact root, as a message's claim would read them. */

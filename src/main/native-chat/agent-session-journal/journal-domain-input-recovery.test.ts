@@ -10,6 +10,8 @@ import { structuredAgentSessionCommandTurn } from '../../../shared/agent-session
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
+import { readAttachmentCheck } from './queued-messages/journal-attachment-check'
+import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 import { applyJournalDomainDispatch } from './journal-domain-dispatch'
 import {
   applyJournalDomainInputRecovery,
@@ -114,20 +116,26 @@ function fixture() {
     )
   const command = (operation: JournalDomainCommandTurnOperation) =>
     transaction(() => applyJournalDomainCommandTurn(db, target, operation, now + 30))
-  const seed = (id: string, body = message(id)) =>
-    insertJournalDomainQueueRow(db, target, {
-      messageId: id,
-      body,
-      position: 3,
-      fingerprint: agentSessionSendBodyFingerprint('chat', body),
-      state: 'waiting',
-      holdReason: null,
-      returnedReason: null,
-      returnedRejection: null,
-      consumedAs: null,
-      queuedAt: { epoch: 'epoch', sequence: 1 }
-    })
+  const seed = (id: string, body = message(id), writerTarget?: string) =>
+    insertJournalDomainQueueRow(
+      db,
+      target,
+      {
+        messageId: id,
+        body,
+        position: 3,
+        fingerprint: agentSessionSendBodyFingerprint('chat', body),
+        state: 'waiting',
+        holdReason: null,
+        returnedReason: null,
+        returnedRejection: null,
+        consumedAs: null,
+        queuedAt: { epoch: 'epoch', sequence: 1 }
+      },
+      { writerTarget }
+    )
   return {
+    identity: facts.identity,
     get db() {
       return db
     },
@@ -237,6 +245,120 @@ it('requeues a proven-unrun linked attempt but never requeues an uncertain hando
     dispatchState: 'unknown',
     reason: 'connection ended'
   })
+})
+
+it.each([false, true])(
+  'rejects a legacy conflict without original provenance inside the writer (Bot home: %s)',
+  (botHome) => {
+    const f = fixture()
+    f.seed('legacy')
+    const input = { body: message('legacy') }
+    f.admit('initial', input, { messageId: 'legacy', expect: 'waiting' })
+    f.dispatch({
+      clientMessageId: 'initial',
+      fence: 1,
+      state: 'rejected',
+      ...agentSessionFailureWords({ kind: 'conversationOpenElsewhere' }, { surface: 'rejection' })
+    })
+    const snapshot = readAttachmentCheck(
+      f.db,
+      target,
+      { mode: 'edit', messageId: 'legacy' },
+      null
+    )!.expected
+    expect(() =>
+      f.admit('retry', input, {
+        messageId: 'legacy',
+        expect: 'returned',
+        ...(botHome ? { botRetry: true as const, attachmentCheck: snapshot } : {})
+      })
+    ).toThrow(
+      expect.objectContaining({
+        refusal: expect.objectContaining({ code: 'agent_session_operation_invalid' })
+      })
+    )
+    expect(f.attempt('retry')).toBeNull()
+    expect(f.card('legacy')?.state).toBe('returned')
+  }
+)
+
+it('keeps a writer retry out of automatic delivery across crashes on either side of handover', () => {
+  const f = fixture()
+  f.seed('draft', message('draft'), 'original-destination')
+  const input = { body: message('draft') }
+  f.admit('first', input, { messageId: 'draft', expect: 'waiting' })
+  f.dispatch({
+    clientMessageId: 'first',
+    fence: 1,
+    state: 'rejected',
+    ...agentSessionFailureWords({ kind: 'conversationOpenElsewhere' }, { surface: 'rejection' })
+  })
+  const retry = (id: string) =>
+    f.admit(id, input, {
+      messageId: 'draft',
+      expect: 'returned',
+      botRetry: true,
+      attachmentCheck: readAttachmentCheck(
+        f.db,
+        target,
+        { mode: 'edit', messageId: 'draft' },
+        null
+      )!.expected
+    })
+  expect(() =>
+    f.admit(
+      'unrelated-lease',
+      { ...input, fence: 2 },
+      {
+        messageId: 'draft',
+        expect: 'returned',
+        botRetry: true
+      }
+    )
+  ).toThrow(
+    expect.objectContaining({
+      refusal: expect.objectContaining({ code: 'agent_session_operation_invalid' })
+    })
+  )
+  expect(f.attempt('unrelated-lease')).toBeNull()
+  retry('before')
+  f.restart()
+  f.recover({ kind: 'pending-unknown', fence: 1 })
+  f.recover({ kind: 'hold-unsent', fence: 1, hold: { cause: 'hostRestarted' } }, f.head())
+  expect(f.attempt('before')?.submission.rejection?.kind).toBe('hostRestarted')
+  expect(f.card('draft')).toMatchObject({
+    state: 'returned',
+    messageId: 'draft',
+    returnedRejection: { kind: 'conversationOpenElsewhere' }
+  })
+  expect(
+    nextJournalDomainQueueCard(f.db, target, {
+      reopenFloor: null,
+      now,
+      steer: false,
+      automatic: true
+    })
+  ).toEqual({ kind: 'selected', card: null })
+  f.identity.providerHandle = codexProviderHandle('other')
+  expect(() => retry('wrong-target')).toThrow(
+    expect.objectContaining({
+      refusal: expect.objectContaining({ code: 'agent_session_operation_invalid' })
+    })
+  )
+  expect(f.attempt('wrong-target')).toBeNull()
+  f.identity.providerHandle = codexProviderHandle('thread')
+  retry('after')
+  f.dispatch({
+    clientMessageId: 'after',
+    fence: 1,
+    state: 'pending',
+    turnScope: { kind: 'thread' }
+  })
+  f.restart()
+  f.recover({ kind: 'pending-unknown', fence: 1 })
+  expect(f.attempt('after')?.submission.dispatchState).toBe('unknown')
+  expect(f.card('draft')).toMatchObject({ state: 'dispatched', consumedAs: 'after' })
+  expect(() => retry('duplicate')).toThrow(/no longer returned/)
 })
 
 it('fronts current unlinked sends while preserving an explicit linked card and remains stable on reopen', () => {

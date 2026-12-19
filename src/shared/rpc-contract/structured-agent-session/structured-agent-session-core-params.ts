@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { WRITER_RETRY_REVISION_PATTERN } from '../../agent-session/requests/agent-session-queued-message-wire'
 import { AgentSessionSelectionSchema } from '../../agent-session/options/protocol/agent-session-execution-options'
 import {
   SendBody,
@@ -195,6 +196,13 @@ export const QueuedMessageActionParams = lazyZodSchema(() =>
       messageId: Identifier('Invalid queued message id')
     })
     .strict()
+)
+
+/** Only a host that published a retry revision accepts an echo of it. */
+export const QueuedMessageSendParams = lazyZodSchema(() =>
+  QueuedMessageActionParams.extend({
+    expectedRetryRevision: z.string().regex(WRITER_RETRY_REVISION_PATTERN).optional()
+  }).strict()
 )
 
 /** Resume dispatch after Stop/restart pauses; gated like queued draft actions. */

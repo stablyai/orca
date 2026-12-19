@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
+  type GestureResponderEvent,
   type Insets,
   type StyleProp,
   type TextStyle,
@@ -27,6 +29,8 @@ export function MobilePendingButton({
   pending = false,
   disabled = false,
   onPress,
+  onPressStart,
+  onPressEnd,
   onLongPress,
   style,
   labelStyle,
@@ -47,6 +51,10 @@ export function MobilePendingButton({
   pending?: boolean
   disabled?: boolean
   onPress: () => void
+  /** Bind the action before a pointer release or keyup can see a changed target. */
+  onPressStart?: () => void
+  /** Discard a captured touch even when the gesture ends without a press. */
+  onPressEnd?: () => void
   onLongPress?: () => void
   style: StyleProp<ViewStyle>
   labelStyle?: StyleProp<TextStyle>
@@ -66,6 +74,12 @@ export function MobilePendingButton({
   contentStyle?: StyleProp<ViewStyle>
 }): React.JSX.Element {
   const off = disabled || pending
+  // The screen may already have other touches when this button acquires its first one.
+  const buttonTouches = useRef<Set<GestureResponderEvent['nativeEvent']['identifier']> | null>(null)
+  const endPress = () => {
+    buttonTouches.current = null
+    onPressEnd?.()
+  }
   return (
     <Pressable
       accessibilityRole="button"
@@ -76,6 +90,39 @@ export function MobilePendingButton({
       aria-busy={pending}
       disabled={off}
       onPress={onPress}
+      // Pressability repeats onPressIn on re-entry and may delay onPressOut past the next touch.
+      onTouchStart={
+        Platform.OS !== 'web' && onPressStart
+          ? (event) => {
+              const touches = (buttonTouches.current ??= new Set())
+              if (touches.size === 0) {
+                onPressStart()
+              }
+              touches.add(event.nativeEvent.identifier)
+            }
+          : undefined
+      }
+      onTouchEnd={
+        Platform.OS !== 'web' && (onPressStart || onPressEnd)
+          ? (event) => {
+              const touches = buttonTouches.current
+              if (touches?.delete(event.nativeEvent.identifier) && touches.size === 0) {
+                endPress()
+              }
+            }
+          : undefined
+      }
+      onTouchCancel={onPressStart || onPressEnd ? endPress : undefined}
+      onPointerDown={Platform.OS === 'web' ? onPressStart : undefined}
+      onPointerCancel={Platform.OS === 'web' ? onPressEnd : undefined}
+      onPressIn={
+        onPressStart &&
+        ((event) => {
+          if (event.type === 'keydown') {
+            onPressStart()
+          }
+        })
+      }
       onLongPress={
         onLongPress
           ? () => {

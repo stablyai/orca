@@ -1,4 +1,5 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import type { attachmentHandover } from './structured-agent-session-attachment-retry'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   LaunchToolsRefresh,
@@ -42,7 +43,8 @@ export function createFreshInputAdmission(
   next: AgentJournalSubmission,
   getBinding: () => StructuredAgentSessionProviderChild,
   validate: (signal?: AbortSignal) => Promise<void>,
-  toolsRefresh: () => Promise<LaunchToolsRefresh>
+  toolsRefresh: () => Promise<LaunchToolsRefresh>,
+  guard?: ReturnType<typeof attachmentHandover>
 ): StructuredAgentSessionAdmitHostInput {
   return async (enqueue, signal, prepare, kind = 'fresh') => {
     let admission: StructuredAgentSessionInputAdmission | undefined
@@ -68,8 +70,13 @@ export function createFreshInputAdmission(
       if (retained !== true && (await deps.childOnOtherAccount?.(sessionId))) {
         return { kind: 'acquire' as const, reason: 'account' as const }
       }
+      await guard?.verify(signal)
       await validate(signal)
+      guard?.assertCurrent()
       admission = enqueue(mode ?? 'own', retained === true, body)
+      if (admission.kind === 'sent') {
+        guard?.markEnqueued()
+      }
       return admission
     })
     try {

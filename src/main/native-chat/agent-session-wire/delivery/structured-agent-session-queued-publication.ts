@@ -1,25 +1,22 @@
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
-import {
-  QUEUED_MESSAGE_PAUSED_SEND_FAILED,
-  type AgentSessionQueueBatchBlock,
-  type AgentSessionQueuedMessage,
-  type AgentSessionQueuePause
+import { publishedQueueCardList } from './structured-agent-session-queued-card-list'
+import type {
+  AgentSessionQueueBatchBlock,
+  AgentSessionQueuedMessage,
+  AgentSessionQueuePause
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
-  journalDomainAdmittedPersonal,
-  type QueuedMessageRow
-} from '../../agent-session-journal/queued-messages/queued-message-table'
-import {
-  queueBatchRevision,
-  queuePauseHolding,
   queuePauseLiftOnItsWay,
   visibleResumableQueuePause,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import { structuredQueuePauses } from './structured-agent-session-queued-pause'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
+import { localWriterCards } from './structured-agent-session-writer-ownership'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
@@ -44,17 +41,19 @@ type QueueSendGate = (
   journal: AgentSessionJournal,
   cards: readonly QueuedMessageRow[]
 ) => Promise<
-  | (StructuredQueueGateInput & {
-      state: ReturnType<StructuredAgentSessionObservedWork['queueState']>
-      selected: QueuedMessageRow | null
-    })
+  | (StructuredQueueGateInput &
+      Pick<StructuredAgentSessionHostDeps, 'isBotHome'> & {
+        state: ReturnType<StructuredAgentSessionObservedWork['queueState']>
+        selected: QueuedMessageRow | null
+      })
   | null
 >
 
 export function structuredQueueSendGate(
-  host: StructuredAgentSessionCurrentWorkHost & {
-    store: Pick<AgentSessionRecordStore, 'getRecord'>
-  },
+  host: StructuredAgentSessionCurrentWorkHost &
+    Pick<StructuredAgentSessionHostDeps, 'isBotHome'> & {
+      store: Pick<AgentSessionRecordStore, 'getRecord'>
+    },
   sessionId: string,
   now: () => number,
   resolved?: StructuredAgentSessionObservedWork
@@ -82,6 +81,7 @@ export function structuredQueueSendGate(
     }
     return {
       record: host.store.getRecord(sessionId),
+      isBotHome: host.isBotHome,
       authority: captureHostStructuredAgentSessionWork(host, sessionId, journal),
       work,
       state: work.queueState(),
@@ -90,61 +90,14 @@ export function structuredQueueSendGate(
   }
 }
 
-/** Conversion holds are separate from queue pauses, which may cover only older cards. */
-function computePublishedQueuedMessages(
-  rows: readonly QueuedMessageRow[],
-  pauses: readonly DerivedQueuePause[],
-  publishTargetAgent: boolean
-): AgentSessionQueuedMessage[] {
-  const published: AgentSessionQueuedMessage[] = []
-  for (const row of rows) {
-    if (row.state !== 'waiting' && row.state !== 'returned') {
-      continue
-    }
-    const held = row.state === 'waiting' && row.holdReason !== null
-    const steers =
-      row.state === 'waiting' &&
-      !held &&
-      row.deliveryMode === 'steer' &&
-      row.unattended === false &&
-      row.body.command === undefined
-    const { itemOwner } = row.body
-    const returnedRejection = row.state === 'returned' ? row.returnedRejection : null
-    let body = row.body
-    if (itemOwner !== undefined) {
-      const { itemOwner: _owner, ...wireBody } = body
-      body = wireBody
-    }
-    published.push({
-      messageId: row.messageId,
-      position: row.position,
-      body,
-      state: row.state,
-      queuePaused: queuePauseHolding(pauses, row) !== undefined,
-      ...(!journalDomainAdmittedPersonal(row) ? { unattended: true as const } : {}),
-      ...(itemOwner ? { itemOwner } : {}),
-      ...(held ? { paused: true as const } : {}),
-      // Unknown stored reasons remain plain holds.
-      ...(held && row.holdReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED
-        ? { pausedReason: row.holdReason }
-        : {}),
-      ...(row.state === 'returned' ? { returnedReason: row.returnedReason } : {}),
-      ...(returnedRejection ? { returnedRejection } : {}),
-      ...(steers ? { steers: true as const } : {}),
-      ...(publishTargetAgent && row.targetSelection
-        ? { targetAgent: row.targetSelection.agent }
-        : {})
-    })
-  }
-  return published
-}
-
 type ListMemo = {
   key: string
   floor: string
   serialized: string
   list: AgentSessionQueuedMessage[]
   rows: QueuedMessageRow[]
+  localWriterList?: AgentSessionQueuedMessage[]
+  hasWriterRetry: boolean
   pauses: DerivedQueuePause[]
 }
 /** Stable identity avoids repeated serialization on token frames. */
@@ -167,7 +120,8 @@ const batchMemos = new WeakMap<
 >()
 
 function publishBatchBlock(
-  { list, rows }: ListMemo,
+  list: AgentSessionQueuedMessage[],
+  rows: readonly QueuedMessageRow[],
   paused: boolean,
   record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAtFence'> | null,
   currentBlock: AgentSessionQueueBatchBlock | undefined
@@ -224,16 +178,21 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   }
   const rows = await journal.queuedMessages.list()
   const pauses = await structuredQueuePauses(journal)
-  const list = computePublishedQueuedMessages(rows, pauses, picksApply)
-  if (list.length >= 2) {
-    list[0]!.batchRevision = queueBatchRevision(journal.physicalCursor().epoch, rows, pauses)
-  }
-  const serialized = JSON.stringify(list)
+  const { list, localWriterList, hasWriterRetry } = publishedQueueCardList(
+    journal,
+    rows,
+    pauses,
+    picksApply
+  )
+  const serialized = JSON.stringify(localWriterList ?? list)
+  const reuse = memo?.serialized === serialized
   const next = {
     key,
     floor,
     serialized,
-    list: memo?.serialized === serialized ? memo.list : list,
+    list: reuse ? memo.list : list,
+    localWriterList: reuse ? memo.localWriterList : localWriterList,
+    hasWriterRetry,
     rows,
     pauses
   }
@@ -286,14 +245,16 @@ export async function readQueuePublication(
         : null
     const nextQueuedMessageId = input.selected?.messageId ?? null
     const record = input.record
+    const writerList = localWriterCards(journal, input, record, memo.localWriterList)
     const batchBlock = !record
       ? 'unavailable'
-      : isBotGroupMemberSession(record.sessionId)
+      : writerList || memo.hasWriterRetry || isBotGroupMemberSession(record.sessionId)
         ? 'separate'
         : journal.queuedMessages.editLeases.hasActiveLease()
           ? 'editing'
           : undefined
-    const queuedMessages = publishBatchBlock(memo, resumable !== null, record, batchBlock)
+    const list = writerList ?? memo.list
+    const queuedMessages = publishBatchBlock(list, cardRows, resumable !== null, record, batchBlock)
     const previous = publications.get(journal)
     if (
       previous &&

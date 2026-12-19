@@ -32,6 +32,18 @@ export function journalDomainAdmittedPersonal(
   return card.unattended !== true && card.body.from === undefined
 }
 
+export const WRITER_ATTACHMENT_HOLD = 'writer_attachment_changed'
+export const WRITER_ACCOUNT_HOLD = 'writer_account_changed'
+export const WRITER_RETRY_HOLD = 'writer_retry'
+
+export function isWriterRetryHold(reason: string | null): boolean {
+  return (
+    reason === WRITER_RETRY_HOLD ||
+    reason === WRITER_ATTACHMENT_HOLD ||
+    reason === WRITER_ACCOUNT_HOLD
+  )
+}
+
 export type QueuedMessageRow = {
   messageId: string
   position: number

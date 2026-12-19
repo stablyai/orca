@@ -36,6 +36,7 @@ import {
 import { foldQueuedHandOffInDoubt } from './submissions/journal-submission-fold'
 import {
   journalDomainDispatchInput,
+  retainedDispatchHandover,
   settledJournalDomainSubmission,
   latestJournalDomainFamilyAttempt,
   writeJournalDomainDispatchAttempt
@@ -98,7 +99,7 @@ export function applyJournalDomainDispatch(
     const itemId = agentJournalSubmissionKey(input.clientMessageId)
     const previous = readJournalDomainDispatchItem(db, target, itemId)
     const next = settledJournalDomainSubmission(attempt.submission, input, savedAt)
-    let handover = attempt.handover
+    let handover = retainedDispatchHandover(operation, attempt)
     let handoverPlace = attempt.handoverPlace
     let carries = attempt.carries
     let rejection = attempt.rejection

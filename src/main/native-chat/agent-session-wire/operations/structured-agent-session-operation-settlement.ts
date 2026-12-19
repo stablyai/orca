@@ -126,7 +126,8 @@ export function observedReceipt(
 export async function resolveHandover(
   ctx: AgentSessionHandoverContext,
   clientMessageId: string,
-  outcome: AgentSessionDispatchOutcome | null
+  outcome: AgentSessionDispatchOutcome | null,
+  ownerBlockedBeforeEnqueue = false
 ): Promise<void> {
   if (!outcome || outcome.state === 'admitted') {
     return
@@ -146,6 +147,7 @@ export async function resolveHandover(
               state: 'rejected',
               reason: outcome.reason,
               rejection: outcome.rejection,
+              ...(ownerBlockedBeforeEnqueue ? { ownerBlockedBeforeEnqueue: true as const } : {}),
               ...(outcome.answeredInTurn ? { answeredInTurn: outcome.answeredInTurn } : {}),
               fence: ctx.fence
             }

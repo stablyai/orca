@@ -11,10 +11,12 @@ import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/ag
 import { structuralValuesEqual } from '../../../../../../src/shared/collections/structural-value-equality'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
+  WRITER_RETRY_REVISION_PATTERN,
   type AgentSessionQueuedMessage
 } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   projectQueuedMessageCards,
+  queuedMessageCardOffersSend,
   queuedMessageCardLine,
   queuedMessageCardNeedsAttention,
   queuedMessageReturnedNotice,
@@ -30,6 +32,32 @@ export type MobileQueuedMessageCard = QueuedMessageCard & {
   caption: string | null
 }
 
+export function mobileWriterRetryBlock(
+  card: QueuedMessageCard
+): AgentSessionQueuedMessage['writerRetryBlocked'] | 'invalid' {
+  const { retryRevision, writerRetryBlocked } = card
+  if (writerRetryBlocked === undefined && retryRevision === undefined) {
+    return
+  }
+  if (card.state !== 'returned') {
+    return 'invalid'
+  }
+  if (writerRetryBlocked !== undefined) {
+    return (writerRetryBlocked === 'missingDestination' ||
+      writerRetryBlocked === 'destinationUnavailable') &&
+      retryRevision === undefined
+      ? writerRetryBlocked
+      : 'invalid'
+  }
+  if (typeof retryRevision !== 'string' || !WRITER_RETRY_REVISION_PATTERN.test(retryRevision)) {
+    return 'invalid'
+  }
+}
+
+export function mobileCardOffersSend(card: QueuedMessageCard, agentWorking: boolean): boolean {
+  return !mobileWriterRetryBlock(card) && queuedMessageCardOffersSend(card, agentWorking)
+}
+
 function queuedMessageCardCaption(
   card: QueuedMessageCard,
   agentName: string | undefined,
@@ -38,6 +66,25 @@ function queuedMessageCardCaption(
   hostUpdate: string | undefined,
   agentWorking: boolean
 ): string | null {
+  const block = mobileWriterRetryBlock(card)
+  if (block === 'destinationUnavailable') {
+    return t(
+      'chat.queuedMessages.writerDestinationUnavailable',
+      "Orca can't verify the original Bot. Return to that Bot and review this message before retrying."
+    )
+  }
+  if (block === 'missingDestination') {
+    return t(
+      'chat.queuedMessages.writerMissingDestination',
+      "Orca can't verify the original destination. Check the original Codex conversation before recreating this message."
+    )
+  }
+  if (block) {
+    return t(
+      'chat.queuedMessages.retryUnavailable',
+      'Refresh the conversation and review this message before retrying.'
+    )
+  }
   switch (card.hold) {
     case 'returned': {
       const notice = queuedMessageReturnedNotice(card, agentName, statedFailures)

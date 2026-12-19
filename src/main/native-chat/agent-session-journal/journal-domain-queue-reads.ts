@@ -2,6 +2,7 @@ import type Database from '../../sqlite/sync-database'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
+import { isWriterConflictCard, writerRetryRevision } from './queued-messages/journal-writer-intent'
 import { compareQueuedRows } from './input-order/journal-queued-row-index'
 import { deriveQueuePauses, type DerivedQueuePause } from './queued-messages/queued-message-pause'
 import {
@@ -10,6 +11,7 @@ import {
 } from './queued-messages/queued-message-pause-marks'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import {
+  type JournalDomainQueueRow,
   readJournalDomainQueueRow,
   SELECT_JOURNAL_DOMAIN_QUEUE_ROW
 } from './journal-domain-queue-rows'
@@ -86,18 +88,39 @@ function owedDispatchedCards(
     })
 }
 
-export type JournalQueueReadCard = QueuedMessageRow & { rowRevision?: number }
+export type JournalQueueReadCard = QueuedMessageRow & {
+  rowRevision?: number
+  retryRevision?: string
+  missingWriterTarget?: 'ordinary' | 'unknown'
+  preserveOnSplit?: true
+}
+
+/** Use the same private hint for batch admission and publication without exposing the target. */
+export function journalBatchCard({
+  card,
+  writerTarget
+}: JournalDomainQueueRow): JournalQueueReadCard {
+  return writerTarget ? { ...card, preserveOnSplit: true } : card
+}
 
 /** Membership outlives automatic eligibility until the card's handoff completes. */
 export function readJournalDomainQueueList(
   db: Database.Database,
   target: Target
 ): JournalQueueReadCard[] {
+  let queueRevision: number | undefined
   return [
-    ...readJournalDomainLiveQueueRows(db, target).map(({ card, revision }) => ({
-      ...card,
-      rowRevision: revision
-    })),
+    ...readJournalDomainLiveQueueRows(db, target).map((entry) => {
+      const { card, revision, writerTarget, nonBotAtAdmission } = entry
+      const row = { ...journalBatchCard(entry), rowRevision: revision }
+      if (writerTarget && card.state === 'returned') {
+        queueRevision ??= readJournalDomainQueueHead(db, target).queueRevision
+        row.retryRevision = writerRetryRevision(target, card, revision, queueRevision)
+      } else if (isWriterConflictCard(card)) {
+        row.missingWriterTarget = nonBotAtAdmission === true ? 'ordinary' : 'unknown'
+      }
+      return row
+    }),
     ...owedDispatchedCards(db, target, isQueuedAgentJournalSubmission)
   ].sort(compareQueuedRows)
 }

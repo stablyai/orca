@@ -1,5 +1,6 @@
 import type { JournalPromptDispatch } from './journal-writer-changes'
 import type Database from '../../sqlite/sync-database'
+import type { WriterRetryFacts } from './queued-messages/journal-writer-intent'
 import type {
   AgentJournalCursor,
   AgentSessionJournalIdentity,
@@ -23,14 +24,14 @@ import type { JournalReopenFloor } from './queued-messages/queued-message-pause-
 
 export type JournalDomainSubmissionTarget = { sessionId: string; epoch: string }
 
-export type JournalDomainSubmissionFacts = {
+export type JournalDomainSubmissionFacts = WriterRetryFacts & {
   identity: AgentSessionJournalIdentity
   reopenFloor?: JournalReopenFloor | null
   owed?: QueuedMessageOwed
   mail?: JournalMailCustody
 }
 
-export type JournalDomainSubmissionAdmission = {
+export type JournalDomainSubmissionAdmission = WriterRetryFacts & {
   body: AgentJournalMessageItem | null
   sourcePlacement?: Omit<AgentJournalRenderItem, 'body'>
   providerHandle: AgentSessionJournalProviderHandle | null
@@ -38,12 +39,16 @@ export type JournalDomainSubmissionAdmission = {
   scope: AgentJournalTurnScope | null
   familyId: string | null
   batchMessageIds?: readonly string[]
+  /** Indexed by batchMessageIds. Null preserves the position of an unbound card. */
+  batchWriterTargets?: readonly (string | null)[]
   origin: 'client' | 'host' | null
   sourceKind: string | null
   options: AgentSessionExecutionOptions | null
 }
 
 export type JournalDomainSubmissionHandover = {
+  /** Preparation was recorded, but the host blocked the retry before any provider enqueue. */
+  ownerBlockedBeforeEnqueue?: true
   sequence: number
   at: number
   fence: number

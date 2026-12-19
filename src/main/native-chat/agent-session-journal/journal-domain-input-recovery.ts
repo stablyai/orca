@@ -259,7 +259,7 @@ function holdUnsent(
             : {}),
           ...(submission.targetSelection ? { targetSelection: submission.targetSelection } : {})
         }
-        insertJournalDomainQueueRow(db, target, card)
+        insertJournalDomainQueueRow(db, target, card, attempt.admission)
         const sequence = step.cursor.sequence + 1
         const change = { items: [], submissions: [], cards: [card.messageId] }
         const meta = { fence: operation.fence, observedAt: savedAt }

@@ -26,6 +26,7 @@ import {
   settleRestartSelection
 } from './structured-agent-session-input-readiness'
 import { providerStartupFailureFact } from '../startup/structured-agent-session-failure-text'
+import { attachmentHandover } from './structured-agent-session-attachment-retry'
 import {
   refusedStructuredAgentSessionStart,
   failedStructuredAgentSessionInputContinuation,
@@ -59,24 +60,22 @@ export async function beginStructuredAgentSessionInputHandover(
   const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
+  const guard = attachmentHandover(session.journal, next, deps)
+  const input = { deps, sessionId, session, next }
   const validate = (signal?: AbortSignal) =>
-    assertStructuredAgentSessionInputReady({
-      deps,
-      sessionId,
-      session,
-      binding,
-      next,
-      disposed: isDisposed(),
-      signal
-    })
-  try {
-    await validate()
-  } catch (error) {
+    assertStructuredAgentSessionInputReady({ ...input, binding, disposed: isDisposed(), signal })
+  const reject = async (error: unknown) => {
     if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
       throw error
     }
     await rejectUnreadyInput(session, next.clientMessageId, binding.fence, error.outcome)
     return null
+  }
+  try {
+    await validate()
+    await guard?.verify()
+  } catch (error) {
+    return reject(error)
   }
   const failureTextContext = await deps.failureTextContext(sessionId)
   return beginSubmissionHandover(
@@ -86,7 +85,7 @@ export async function beginStructuredAgentSessionInputHandover(
       fence: awaitedChild.fence,
       adapter: deps.adapter,
       agents: deps.agents,
-      failureTextContext: failureTextContext,
+      failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
       ...(deps.clearProviderHandoff
@@ -94,13 +93,7 @@ export async function beginStructuredAgentSessionInputHandover(
         : {}),
       ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
       ...(deps.captureTurnBaseline
-        ? {
-            captureTurnBaseline: (
-              clientMessageId: string,
-              signal?: AbortSignal,
-              skipSnapshot?: boolean
-            ) => deps.captureTurnBaseline!(sessionId, clientMessageId, signal, skipSnapshot)
-          }
+        ? { captureTurnBaseline: deps.captureTurnBaseline.bind(deps, sessionId) }
         : {}),
       ...(deps.childOnOtherAccount ? { accountRefreshDue: accountDue } : {}),
 
@@ -110,7 +103,8 @@ export async function beginStructuredAgentSessionInputHandover(
         next,
         () => binding,
         validate,
-        toolsRefresh
+        toolsRefresh,
+        guard
       ),
       continueInput: async (signal, rebind, reason = 'auto') => {
         const failed = (
@@ -247,8 +241,10 @@ export async function beginStructuredAgentSessionInputHandover(
               }
               binding = current
               recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
+              await guard?.verify(signal)
               await rebind(current.fence)
               await validate(signal)
+              guard?.assertCurrent()
               return null
             }),
             signal
@@ -308,6 +304,7 @@ export async function beginStructuredAgentSessionInputHandover(
     next,
     // Re-read right before the provider call, which runs outside the serialize.
     isCurrent,
-    isBound
-  )
+    isBound,
+    guard
+  ).catch(reject)
 }

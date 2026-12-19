@@ -34,3 +34,16 @@ export function queuedHandOffInDoubt(submission: AgentJournalSubmission): boolea
     ? queuedHandOffOutcome(submission) === 'inDoubt'
     : journalDispatchRowApplies(submission) && !agentJournalSubmissionProvenUnwritten(submission)
 }
+
+/** A host interruption before handover is not a newer provider answer. */
+export function interruptedWriterRetry(send: AgentJournalSubmission): boolean {
+  return (
+    send.recovered === true &&
+    send.dispatchState === 'rejected' &&
+    send.queuedMessageId !== undefined &&
+    send.handoverRecorded === true &&
+    send.handedOverAt === undefined &&
+    !send.answeredInTurn &&
+    (send.rejection?.kind === 'hostRestarted' || send.rejection?.kind === 'chatClosed')
+  )
+}

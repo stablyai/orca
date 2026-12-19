@@ -13,8 +13,14 @@ import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attach
 import Database from '../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
+import { readAttachmentCheck } from './queued-messages/journal-attachment-check'
 import { applyJournalDomainGenerationSettlement } from './journal-domain-generation-settlement'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
+import { applyJournalDomainControlCommand } from './journal-domain-control-command'
+import { applyJournalDomainContextCommand } from './journal-domain-context-command'
+import { readJournalDomainQueuePauses } from './journal-domain-queue-reads'
+import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
+import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 const NOW = 1_800_000_000_000
 const target = { sessionId: 'chat-1', epoch: 'e' }
@@ -45,6 +51,192 @@ const inWriter = (write: () => void): void => {
     throw error
   }
 }
+
+function returnedWriterCard() {
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'continue' }]
+  }
+  const rejection = agentSessionFailureFact('conversationOpenElsewhere')
+  if (!isSubmissionRejectionFact(rejection)) {
+    throw new Error('expected a submission rejection')
+  }
+  const send = (id: string, threadId = 'original') =>
+    inWriter(() => {
+      applyJournalDomainSubmission(
+        db,
+        dir,
+        target,
+        {
+          kind: 'submission',
+          input: {
+            clientMessageId: id,
+            body,
+            origin: 'client',
+            fence: 1,
+            handoverRecorded: true,
+            payloadFingerprint: agentSessionSendBodyFingerprint(target.sessionId, body)
+          },
+          ...(id === 'direct'
+            ? {}
+            : {
+                consume: {
+                  messageId: 'direct',
+                  expect: 'returned' as const,
+                  attachmentCheck: readAttachmentCheck(
+                    db,
+                    target,
+                    { mode: 'edit', messageId: 'direct' },
+                    null
+                  )!.expected,
+                  botRetry: true as const
+                }
+              })
+        },
+        {
+          ...(id === 'direct' ? { writerTarget: 'original-destination' } : {}),
+          identity: {
+            ...target,
+            workspaceId: 'workspace',
+            hostId: 'local',
+            agent: 'codex',
+            providerHandle: codexProviderHandle(threadId)
+          }
+        },
+        NOW
+      )
+    })
+  const reject = (id: string) =>
+    inWriter(() => {
+      applyJournalDomainGenerationSettlement(
+        db,
+        target,
+        {
+          kind: 'start-failure-settle',
+          input: {
+            startKey: id,
+            clientMessageId: id,
+            fence: 1,
+            ...agentSessionFailureWords(rejection, { surface: 'rejection' })
+          }
+        },
+        NOW
+      )
+    })
+  send('direct')
+  reject('direct')
+  return { send, reject, body }
+}
+
+it('honors Stop even when a clear on another waiting message hides the pause banner', () => {
+  inWriter(() => {
+    applyJournalDomainQueueCommand(
+      db,
+      dir,
+      target,
+      {
+        kind: 'queue-insert',
+        input: {
+          messageId: 'waiting',
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'waiting' }] },
+          unattended: false,
+          deliveryMode: 'queue'
+        }
+      },
+      NOW
+    )
+    applyJournalDomainContextCommand(
+      db,
+      target,
+      {
+        kind: 'context-clear',
+        boundary: { operationId: 'clear-before-retry', afterFence: 1, clearedAt: NOW }
+      },
+      NOW
+    )
+  })
+  const { send } = returnedWriterCard()
+  inWriter(() => {
+    applyJournalDomainControlCommand(
+      db,
+      target,
+      { kind: 'stop', event: { reason: 'user-stop' }, fence: 1 },
+      {},
+      NOW
+    )
+  })
+  expect(readJournalDomainQueuePauses(db, target, null).map((p) => p.reason)).toEqual([
+    'stopped',
+    'cleared'
+  ])
+  expect(() => send('while-stopped')).toThrow(
+    expect.objectContaining({
+      refusal: expect.objectContaining({ message: expect.stringContaining('Resume the queue') })
+    })
+  )
+  expect(journalDomainQueueRow(db, target, 'direct')?.card.state).toBe('returned')
+  inWriter(() => {
+    applyJournalDomainControlCommand(db, target, { kind: 'queue-resume', fence: 1 }, {}, NOW)
+  })
+  send('after-resume')
+  expect(journalDomainQueueRow(db, target, 'direct')?.card.consumedAs).toBe('after-resume')
+})
+
+it('keeps a writer-conflict card on its original Codex thread and blocks a retry after a late echo', () => {
+  const { send, reject, body } = returnedWriterCard()
+  expect(() => send('wrong', 'other')).toThrow(
+    expect.objectContaining({
+      refusal: expect.objectContaining({
+        code: 'agent_session_operation_invalid',
+        message: expect.stringContaining('original Codex thread')
+      })
+    })
+  )
+  inWriter(() => {
+    applyJournalDomainQueueCommand(
+      db,
+      dir,
+      target,
+      {
+        kind: 'queue-insert',
+        input: { messageId: 'waiting', body, unattended: false, deliveryMode: 'queue' }
+      },
+      NOW
+    )
+    applyJournalDomainControlCommand(
+      db,
+      target,
+      { kind: 'queue-reopen-mark', fence: 1, cause: 'close' },
+      {},
+      NOW
+    )
+  })
+  expect(() => send('paused')).toThrow(
+    expect.objectContaining({
+      refusal: expect.objectContaining({ message: expect.stringContaining('Resume the queue') })
+    })
+  )
+  inWriter(() => {
+    applyJournalDomainControlCommand(db, target, { kind: 'queue-resume', fence: 1 }, {}, NOW)
+  })
+  send('retry')
+  expect(() => send('race')).toThrow(/no longer returned/)
+  reject('retry')
+  db.prepare(
+    "UPDATE journal_submission_attempts SET echo_observed=1 WHERE message_id='direct'"
+  ).run()
+  expect(() => send('duplicate')).toThrow(
+    expect.objectContaining({
+      refusal: expect.objectContaining({
+        code: 'agent_session_operation_invalid',
+        message: expect.stringContaining('delivery')
+      })
+    })
+  )
+  expect(journalDomainQueueRow(db, target, 'direct')?.card.state).toBe('returned')
+  expect(db.prepare('SELECT count(*) AS n FROM journal_submission_attempts').get()?.n).toBe(2)
+})
 
 /** A senderless host send whose agent then failed to start. */
 function failedStart(id: string, origin: 'host' | undefined): void {

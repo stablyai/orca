@@ -10,6 +10,7 @@ import { structuredAgentSessionCommandTurnIdentity } from '../../../../shared/ag
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { readStoredRejectionFact } from '../projection/journal-dispatch-reducer'
 import {
+  interruptedWriterRetry,
   queuedHandOffInDoubt,
   queuedHandOffOutcome
 } from '../projection/journal-dispatch-settlement'
@@ -22,6 +23,9 @@ import {
 } from '../submissions/journal-submission-fold'
 import {
   QUEUED_MESSAGE_HELD_DELIVERY_UNCONFIRMED,
+  WRITER_ATTACHMENT_HOLD,
+  WRITER_ACCOUNT_HOLD,
+  WRITER_RETRY_HOLD,
   type QueuedMessageRow
 } from './queued-message-table'
 // Latch handoff outcomes before rewind can retire their rows; requeue only proven-undelivered sends.
@@ -43,15 +47,38 @@ export function createJournalQueueState(
   }
 }
 
-/** Proven non-delivery waits again; uncertainty stays spent; reported command refusals need no returned card. */
+// Keep the original retry checks even when the card now explains a different failure.
+function writerRetryHold(rejected: AgentJournalSubmission): string | null {
+  if (!rejected.rejection) {
+    return WRITER_RETRY_HOLD
+  }
+  switch (rejected.rejection.kind) {
+    case 'conversationOpenElsewhere':
+      return null
+    case 'accountSwitchInProgress':
+      return WRITER_ACCOUNT_HOLD
+    case 'attachmentInvalid':
+      return WRITER_ATTACHMENT_HOLD
+    default:
+      return WRITER_RETRY_HOLD
+  }
+}
+
+/** Proven non-delivery waits again unless the original retry requires an explicit decision. */
 export function rejectedCardTransition(
   card: QueuedMessageRow,
   rejected: AgentJournalSubmission,
   commandTurnReported: boolean
 ): QueuedMessageRow {
   const outcome = queuedHandOffOutcome(rejected)
+  const writerRetry = card.returnedRejection?.kind === 'conversationOpenElsewhere'
   if (outcome === 'waiting') {
-    return { ...card, state: 'waiting', holdReason: null, consumedAs: null }
+    if (!writerRetry) {
+      return { ...card, state: 'waiting', holdReason: null, consumedAs: null }
+    }
+    if (interruptedWriterRetry(rejected)) {
+      return { ...card, state: 'returned', holdReason: null }
+    }
   }
   if (outcome === 'inDoubt') {
     return card
@@ -62,6 +89,7 @@ export function rejectedCardTransition(
   return {
     ...card,
     state: 'returned',
+    holdReason: writerRetry ? writerRetryHold(rejected) : card.holdReason,
     returnedReason: rejected.reason,
     returnedRejection: rejected.rejection ?? null
   }

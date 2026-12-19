@@ -1,4 +1,5 @@
 import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
+import type { AttachmentSnapshot } from './queued-messages/journal-attachment-check'
 import type { JournalOpenRecoveryResult } from './journal-sql-open-command'
 import type { JournalItemEcho } from './projection/journal-item-echo'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
@@ -122,6 +123,8 @@ export type ResolveDispatchInput = {
     /** Generate both legacy reason text and typed rejection with agentSessionFailureWords. */
     | ({
         state: 'rejected'
+        /** Set only by the host's last ownership check, never by a provider refusal. */
+        ownerBlockedBeforeEnqueue?: true
         keptAsQueuedMessageId?: string
         answeredInTurn?: AgentJournalAnsweredTurnIdentity
       } & AgentJournalDispatchRejection)
@@ -215,6 +218,9 @@ export type JournalSubmissionInput = {
 export type JournalSubmissionConsume = {
   messageId: string
   expect: 'waiting' | 'returned'
+  /** Host-side scope only. The writer verifies the conflict and its delivery evidence. */
+  botRetry?: true
+  attachmentCheck?: AttachmentSnapshot
   /** Re-asked in the handover transaction: an agent's message can stop being owed while it waits. */
   owed?: () => QueuedMessageOwed
 }

@@ -29,6 +29,7 @@ import { structuredQueueHold } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import { prepareAttachmentRetry } from './structured-agent-session-attachment-retry'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
 import {
   mutateStructuredAgentSession,
@@ -44,22 +45,12 @@ import type {
   TurnOutcome
 } from '../operations/structured-agent-session-turns'
 
-function invalid(message: string): {
-  ok: false
-  refusal: { code: 'agent_session_operation_invalid'; message: string }
-} {
-  return { ok: false, refusal: { code: 'agent_session_operation_invalid', message } }
+function invalid(message: string) {
+  return { ok: false, refusal: { code: 'agent_session_operation_invalid', message } } as const
 }
 
 function queuedReceipt(card: QueuedMessageRow): AgentSessionQueuedSendReceipt {
   return { messageId: card.messageId, position: card.position, state: card.state }
-}
-
-async function submissionFor(
-  ctx: AgentSessionTurnContext,
-  clientMessageId: string
-): Promise<AgentJournalSubmission | undefined> {
-  return ctx.journal.reads.submission(clientMessageId)
 }
 
 function submissionRowReceipt(
@@ -91,19 +82,21 @@ export function mutateQueued<TValue>(
   )
 }
 
+type QueuedSendFields = { messageId: string; expectedRetryRevision?: string }
+
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope; messageId: string }
+  params: { envelope: AgentSessionMutationEnvelope } & QueuedSendFields
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
-  const { messageId, envelope } = params
-  const operationId = params.envelope.clientOperationId
+  const { messageId, envelope, expectedRetryRevision } = params
+  const operationId = envelope.clientOperationId
   /** Sending a pick now while a turn runs ends that turn once the card is marked to go next. */
   let interruptTurnId: string | null = null
   const plan: MutationPlan<AgentSessionSendResult> = {
     method: 'agentSession.queuedMessageSend',
-    fields: { messageId },
+    fields: { messageId, ...(expectedRetryRevision && { expectedRetryRevision }) },
     conversationWrite: true,
     commandReceipt: {
       result: (row) => journalRowReceiptResult(row, 'submission'),
@@ -124,16 +117,16 @@ export async function sendQueuedStructuredAgentMessage(
       if (hold === 'prompt') {
         return invalid('Answer the pending request before sending this message.')
       }
-      const row = await Promise.resolve(ctx.journal.queuedMessages.get(messageId))
-      if (!row) {
-        return invalid('No queued message by that id.')
+      const { card: row, ...origin } = await ctx.journal.queuedMessages.getForSend(messageId)
+      if (!row || (expectedRetryRevision && row.state !== 'returned')) {
+        return invalid('This queued message is no longer available. Review the latest queue.')
       }
       if (row.state === 'withdrawn') {
         return invalid('This queued message was withdrawn.')
       }
       if (row.state === 'dispatched') {
         const submission =
-          row.consumedAs === null ? undefined : await submissionFor(ctx, row.consumedAs)
+          row.consumedAs === null ? undefined : await ctx.journal.reads.submission(row.consumedAs)
         return submission
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
@@ -145,6 +138,7 @@ export async function sendQueuedStructuredAgentMessage(
       const prepared = await queuedPick.prepareQueuedSendDispatch({
         context,
         caller,
+        origin,
         sessionId: ctx.sessionId,
         record,
         row,
@@ -161,12 +155,18 @@ export async function sendQueuedStructuredAgentMessage(
           value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
         }
       }
-      const submissionId = operationId
+      const { botRetry } = prepared
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
+        const retry = botRetry
+          ? await prepareAttachmentRetry(context, ctx, row, expectedRetryRevision)
+          : undefined
+        if (expectedRetryRevision && !retry) {
+          return invalid('The queued message changed. Refresh the conversation before retrying.')
+        }
         await ctx.journal.appendSubmission(
           {
-            clientMessageId: submissionId,
+            clientMessageId: operationId,
             origin: 'client',
             payloadFingerprint: row.fingerprint,
             body: row.body,
@@ -175,8 +175,9 @@ export async function sendQueuedStructuredAgentMessage(
             fence: ctx.fence,
             handoverRecorded: true
           },
-          { messageId, expect: row.state, ...(owed && { owed }) },
-          ctx.operationReceipt
+          { messageId, expect: row.state, botRetry, attachmentCheck: retry?.expected, owed },
+          ctx.operationReceipt,
+          retry?.assertCurrent
         )
       } catch (error) {
         if (error instanceof QueuedMessageNotConsumableError) {
@@ -208,11 +209,11 @@ export async function sendQueuedStructuredAgentMessage(
         }
         throw error
       }
-      const submission = await ctx.journal.reads.submission(submissionId)
+      const submission = await ctx.journal.reads.submission(operationId)
       if (!submission) {
         throw new Error('agent_session_submission_lost')
       }
-      return { ok: true, value: { clientMessageId: submissionId, submission } }
+      return { ok: true, value: { clientMessageId: operationId, submission } }
     },
     // Replay the receipt’s original handoff, never the card’s newer handoff.
     replay: async (ctx, _outcome, receipt) => {

@@ -10,6 +10,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { queueBatchAttempt } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { batchRequest, openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
+import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
+import { retryRequest } from './structured-agent-session-writer-retry.test-fixture'
 import * as relays from '../../../../provider-relay/app-provider-relays'
 import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
@@ -26,6 +28,7 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -127,6 +130,141 @@ it('admits all 51 published cards once and preserves byte-for-byte text order', 
   await rig!.settleAccepted(clientMessageId, 'batch')
   expect(await sendAll(batch, clientMessageId)).toMatchObject({ ...accepted, replayed: true })
   expect(rig!.dispatch).toHaveBeenCalledTimes(2)
+})
+
+it('keeps a Bot writer refusal out of Send all and rejects an unproven individual handoff', async () => {
+  const finish = await seedQueue(['first', 'second'].map(hostTestMessage), undefined, {
+    hostDeps: { isBotHome: () => true }
+  })
+  await finish()
+  const batch = await snapshot()
+  rig!.dispatch.mockResolvedValueOnce({
+    state: 'rejected',
+    ...agentSessionFailureWords(agentSessionFailureFact('conversationOpenElsewhere'), {
+      surface: 'rejection'
+    })
+  })
+  expect(await sendAll(batch)).toMatchObject({ ok: true })
+  const returned = batch.messageIds.map((messageId) => ({ messageId, state: 'returned' }))
+  await eventually(async () => expect(await rig!.drafts()).toEqual(returned))
+  expect(await sendAll(await snapshot())).toMatchObject({
+    ok: false,
+    refusal: { code: 'agent_session_operation_invalid', message: QUEUE_BATCH_BLOCK_COPY.separate }
+  })
+  expect(await rig!.sendNow(batch.messageIds[0]!)).toMatchObject({
+    ok: false,
+    refusal: { code: 'agent_session_operation_invalid' }
+  })
+  expect(await rig!.drafts()).toEqual(returned)
+})
+
+async function queueBotBatch(agents: readonly ('claude' | 'codex')[]) {
+  const current = (rig = await createQueuedMessageTestRig({
+    restartable: true,
+    location: {
+      executionHostId: 'local',
+      workspaceId: 'folder:bot',
+      workspaceKind: 'folder',
+      wslDistro: null
+    },
+    hostDeps: { isBotHome: () => true, isProviderSwitchReleased: () => true }
+  }))
+  const running = await current.workingSend()
+  const ids: string[] = []
+  for (const agent of agents) {
+    const result = await current.send(`draft ${ids.length}`, 'queue-if-active', {
+      targetSelection: { agent }
+    }).result
+    if (!result.ok || !('queued' in result.value)) {
+      throw new Error('Expected a queued draft')
+    }
+    ids.push(result.value.queued.messageId)
+  }
+  await journal().markQueueReopen(current.store.getConversation(SESSION)!.currentFence, 'close')
+  await current.settleAccepted(running, 'opening')
+  return { current, ids }
+}
+
+async function returnedBotBatch() {
+  const { current, ids } = await queueBotBatch(['codex', 'codex'])
+  await current.host.serialize(SESSION, () =>
+    current.host
+      .collaboratorsForTests()
+      .lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+  )
+  vi.spyOn(current.adapter, 'open').mockRejectedValueOnce(
+    new AgentSessionAcquisitionRefusal('busy', 'conversationOpenElsewhere')
+  )
+  const batchId = hostTestOperationId()
+  expect(await sendAll(await snapshot(), batchId)).toMatchObject({ ok: true })
+  await eventually(async () =>
+    expect(await current.drafts()).toEqual(
+      ids.map((messageId) => ({ messageId, state: 'returned' }))
+    )
+  )
+  const refusedBatch = (await current.submission(batchId))!
+  expect(refusedBatch.handedOverAt).toBeUndefined()
+  return { current, ids, batchId, fence: refusedBatch.fence }
+}
+
+it('retries each returned batch member when accepting the first advances the lease', async () => {
+  const { current, ids, fence } = await returnedBotBatch()
+  for (const id of ids) {
+    const retry = await retryRequest(current, id)
+    const operation = retry.envelope.clientOperationId
+    expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, retry)).toMatchObject({
+      ok: true
+    })
+    await eventually(async () =>
+      expect((await current.submission(operation))?.handedOverAt).toBeDefined()
+    )
+    await current.settleAccepted(operation, id)
+    expect(current.store.getConversation(SESSION)!.currentFence).toBeGreaterThan(fence)
+  }
+  expect(await current.drafts()).toEqual([])
+})
+
+it('never uses another batch member’s destination after a lease change', async () => {
+  const { current, ids, batchId, fence } = await returnedBotBatch()
+  const next = await current.workingSend({ fence })
+  await current.settleAccepted(next, 'next-turn')
+  expect(current.store.getConversation(SESSION)!.currentFence).toBeGreaterThan(fence)
+  const request = await retryRequest(current, ids[0]!)
+  await withTestAgentSessionDatabase(current.root, (db) => {
+    const change = db
+      .prepare(`UPDATE journal_submission_attempts
+      SET facts_json=json_replace(facts_json, '$.admission.batchWriterTargets[0]',
+        json_extract(facts_json, '$.admission.batchWriterTargets[1]'))
+      WHERE message_id=? AND json_extract(facts_json, '$.admission.batchWriterTargets[0]')
+        <> json_extract(facts_json, '$.admission.batchWriterTargets[1]')`)
+      .run(batchId)
+    expect(Number(change.changes)).toBe(1)
+  })
+  expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, request)).toMatchObject({
+    ok: false,
+    refusal: { code: 'agent_session_operation_invalid' }
+  })
+  expect(await current.submission(request.envelope.clientOperationId)).toBeUndefined()
+  expect(await current.drafts()).toEqual(ids.map((messageId) => ({ messageId, state: 'returned' })))
+})
+
+it('keeps the entire batch intact when a later run would merge writer-bound drafts', async () => {
+  const { current, ids } = await queueBotBatch(['claude', 'codex', 'codex'])
+  const before = await publishedCards()
+  expect(before.map((card) => card.messageId)).toEqual(ids)
+  const drafts = () => Promise.all(ids.map((id) => journal().queuedMessages.getForSend(id)))
+  const originals = await drafts()
+  expect(originals.map((row) => row.hasWriterTarget)).toEqual([false, true, true])
+
+  // A client can send the valid batch revision even if a newer UI hides Send all.
+  const op = hostTestOperationId()
+  expect(await sendAll({ revision: before[0]!.batchRevision!, messageIds: ids }, op)).toMatchObject(
+    refused('separate')
+  )
+  expect(before[0]?.batchBlock).toBe('separate')
+  expect(await current.submission(op)).toBeUndefined()
+  expect(await drafts()).toEqual(originals)
+  expect(await publishedCards()).toEqual(before)
 })
 
 it.each(['idle', 'live'])('%s restores rejected cards in order for retry', async (mode) => {

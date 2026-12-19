@@ -9,7 +9,11 @@ import { MobilePendingButton } from '../../../../components/controls/MobilePendi
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
-import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
+import {
+  mobileCardOffersSend,
+  type MobileQueuedMessageCard
+} from './mobile-structured-queued-message-cards'
+import { useMobileQueuedCardMenu, type MobileQueuedCardSend } from './use-mobile-queued-card-send'
 import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
 import {
   createMobileQueuedCardActionStore,
@@ -71,7 +75,7 @@ export type MobileNativeChatQueuedMessagesProps = {
   /** The chat's card actions, owned above the list; a list mounted alone keeps its own. */
   actions?: MobileQueuedCardActions
   cards?: MobileQueuedMessageCard[]
-  onSend?: (messageId: string) => Promise<boolean>
+  onSend?: MobileQueuedCardSend
   sendAll?: QueueBatchControl
   onDelete?: (messageId: string) => Promise<boolean>
   onClearAll?: (messageIds: string[]) => Promise<boolean>
@@ -121,7 +125,7 @@ export function MobileNativeChatQueuedMessages({
   const [ownStore] = useState(createMobileQueuedCardActionStore)
   const ownActions = useMobileQueuedCardActions(ownStore, '')
   const { busyIds, run } = actions ?? ownActions
-  const [menuFor, setMenuFor] = useState<string | null>(null)
+  const { menuCard, setOpened, sendCard } = useMobileQueuedCardMenu(cards, run, onSend)
   // Folded by default above a prompt card, open above the composer; a choice holds until that changes.
   const abovePrompt = useContext(MobileNativeChatQueueAbovePromptContext)
   const [openChoice, setOpenChoice] = useState<{ open: boolean; abovePrompt: boolean } | null>(null)
@@ -138,7 +142,7 @@ export function MobileNativeChatQueuedMessages({
   const measureRow = useQueuedRowShow(showRowId, setShowRowId, liveIds)
   // Open in the ⋯ menu goes to the sender's chat, as the name does in the row.
   const openSender = useContext(MobileAgentMessageOpenContext)
-  const menuFrom = cards?.find((card) => card.messageId === menuFor)?.from
+  const menuFrom = menuCard?.from
   const menuSender = menuFrom ? agentMessagePrimarySender(menuFrom) : undefined
   const menuSenderName = useMobileAgentMessageName(menuSender)
   // A choice made in one placement never comes back in a later one (a new prompt folds again);
@@ -208,11 +212,6 @@ export function MobileNativeChatQueuedMessages({
       void run(QUEUE_KEY, () => onClearAll(clearIds), clearIds, 'deleteAll')
     }
   }
-  // Forget closed menu identity so a Stop-requeued draft with the same id cannot reopen it.
-  const menuCard = cards.find((card) => card.messageId === menuFor)
-  if (menuFor !== null && !menuCard) {
-    setMenuFor(null)
-  }
   const deleteAllAction = pause && (
     <>
       {onClearAll ? (
@@ -274,8 +273,8 @@ export function MobileNativeChatQueuedMessages({
         divided
         expanded={expandedIds.has(card.messageId)}
         onToggleExpanded={() => toggleExpanded(card.messageId)}
-        onSend={() => void run(card.messageId, onSend)}
-        onMore={() => setMenuFor(card.messageId)}
+        onSend={() => sendCard(card)}
+        onMore={() => setOpened(card)}
         onEditorLayout={reveal}
         onRowHeight={(height) => measureRow({ messageIds, showAll }, card.messageId, height, show)}
       />
@@ -345,7 +344,7 @@ export function MobileNativeChatQueuedMessages({
         visible={menuCard !== undefined}
         title={menuCard?.line}
         actions={[
-          ...(menuCard && !menuCard.waitsForAgent && !(agentWorking && menuCard.automationRun)
+          ...(menuCard && mobileCardOffersSend(menuCard, agentWorking)
             ? [
                 {
                   id: 'sendNow',
@@ -362,7 +361,7 @@ export function MobileNativeChatQueuedMessages({
                     : {}),
                   icon: menuInterrupts ? CircleStop : Send,
                   disabled: busyIds.has(menuCard.messageId) || steerHeld,
-                  onPress: () => void run(menuCard.messageId, onSend)
+                  onPress: () => sendCard(menuCard)
                 }
               ]
             : []),
@@ -427,7 +426,7 @@ export function MobileNativeChatQueuedMessages({
               ]
             : [])
         ]}
-        onClose={() => setMenuFor(null)}
+        onClose={() => setOpened(null)}
       />
     </MobileNativeChatQueueFrame>
   )

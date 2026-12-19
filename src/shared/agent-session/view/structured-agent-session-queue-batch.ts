@@ -46,7 +46,18 @@ export function createQueueBatchCardSource() {
   let source: readonly AgentSessionQueuedMessage[] | null = null
   return (cards: readonly AgentSessionQueuedMessage[] | null) => {
     const revision = cards?.[0]?.batchRevision
-    if (revision && source?.[0]?.batchRevision === revision && source.length === cards?.length) {
+    if (
+      revision &&
+      source?.[0]?.batchRevision === revision &&
+      source.length === cards?.length &&
+      // Per-card retry restrictions can change without a batch revision.
+      (source === cards ||
+        cards.every(
+          (card, index) =>
+            card.retryRevision === source?.[index]?.retryRevision &&
+            card.writerRetryBlocked === source?.[index]?.writerRetryBlocked
+        ))
+    ) {
       return source
     }
     source = revision ? cards : null
@@ -183,6 +194,8 @@ type QueueBatchRow = {
   unattended?: boolean
   recovers?: string
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** The card's admission proof cannot be transferred to a new message ID. */
+  preserveOnSplit?: boolean
 }
 
 const ordinaryBatchFields = {
@@ -279,6 +292,15 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
       return { block: 'settings' }
     }
     last.cards.push(card)
+  }
+  // Only later multi-card runs are replaced by a single new queue row.
+  if (
+    runs.some(
+      ({ cards }, index) =>
+        index > 0 && cards.length > 1 && cards.some((card) => card.preserveOnSplit)
+    )
+  ) {
+    return { block: 'separate' }
   }
   return { options: runs[0]?.options ?? null, runs }
 }

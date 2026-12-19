@@ -16,7 +16,15 @@ const CARDS: QueuedMessageCard[] = [
 
 const noop = async (): Promise<void> => {}
 
-function Queue({ cards, fontSize }: { cards: QueuedMessageCard[]; fontSize?: number }) {
+function Queue({
+  cards,
+  fontSize,
+  writer
+}: {
+  cards: QueuedMessageCard[]
+  fontSize?: number
+  writer?: 'retry' | 'wait' | 'switch' | 'unknown' | 'unavailable'
+}) {
   const controller: StructuredAgentSessionQueuedMessagesController = {
     cards,
     queueCapable: true,
@@ -37,7 +45,7 @@ function Queue({ cards, fontSize }: { cards: QueuedMessageCard[]; fontSize?: num
     editor: undefined,
     edit: noop,
     steerHead: undefined,
-    isWorking: true
+    isWorking: !writer || writer === 'wait'
   }
   return (
     <div
@@ -50,17 +58,105 @@ function Queue({ cards, fontSize }: { cards: QueuedMessageCard[]; fontSize?: num
     >
       <div className="flex-1 p-4 text-sm text-muted-foreground">The tests pass on this branch.</div>
       <NativeChatDock>
-        <NativeChatQueuedMessageList controller={controller} chatWorktreeId={null} />
+        <NativeChatQueuedMessageList
+          controller={controller}
+          chatWorktreeId={null}
+          botRetry={
+            writer && writer !== 'unavailable'
+              ? {
+                  agent: writer === 'switch' ? 'claude' : 'codex',
+                  submissions:
+                    writer === 'unknown'
+                      ? [
+                          {
+                            clientMessageId: 'attempt',
+                            queuedMessageId: 'writer',
+                            dispatchState: 'unknown',
+                            fence: 1,
+                            payloadFingerprint: 'fixture',
+                            submittedAt: 1,
+                            resolvedAt: null,
+                            reason: null,
+                            providerItemId: null
+                          }
+                        ]
+                      : []
+                }
+              : undefined
+          }
+        />
         <NativeChatComposer
           terminalTabId="row-tools-fixture-tab"
           paneKey="row-tools-fixture-pane"
           targetPtyId={null}
-          agent="claude"
+          agent={writer ? 'codex' : 'claude'}
         />
       </NativeChatDock>
     </div>
   )
 }
+
+const legacyConflict: QueuedMessageCard = {
+  messageId: 'writer',
+  position: 0,
+  state: 'returned',
+  hold: 'returned',
+  text: 'Continue the release checklist.',
+  returnedRejection: { kind: 'conversationOpenElsewhere' }
+}
+const conflict = { ...legacyConflict, retryRevision: `v1.${'a'.repeat(64)}` }
+
+export const writerMissingDestination = defineFixture({
+  width: 540,
+  render: () => <Queue cards={[legacyConflict]} writer="retry" />
+})
+export const writerDestinationUnavailable = defineFixture({
+  width: 540,
+  render: () => (
+    <Queue
+      cards={[{ ...legacyConflict, writerRetryBlocked: 'destinationUnavailable' }]}
+      writer="unavailable"
+    />
+  )
+})
+export const writerRetry = defineFixture({
+  width: 540,
+  render: () => <Queue cards={[conflict]} writer="retry" />
+})
+export const writerRetryNarrow = defineFixture({
+  width: 320,
+  render: () => <Queue cards={[conflict]} writer="retry" />
+})
+export const writerWaiting = defineFixture({
+  width: 320,
+  render: () => <Queue cards={[conflict]} writer="wait" />
+})
+export const writerAttachmentHold = defineFixture({
+  width: 420,
+  render: () => (
+    <Queue
+      cards={[{ ...conflict, returnedRejection: { kind: 'attachmentInvalid' } }]}
+      writer="wait"
+    />
+  )
+})
+export const writerAccountHold = defineFixture({
+  width: 420,
+  render: () => (
+    <Queue
+      cards={[{ ...conflict, returnedRejection: { kind: 'accountSwitchInProgress' } }]}
+      writer="retry"
+    />
+  )
+})
+export const writerSwitch = defineFixture({
+  width: 320,
+  render: () => <Queue cards={[conflict]} writer="switch" />
+})
+export const writerUncertain = defineFixture({
+  width: 320,
+  render: () => <Queue cards={[conflict]} writer="unknown" />
+})
 
 export const narrowThreeAtRest = defineFixture({
   width: 380,
