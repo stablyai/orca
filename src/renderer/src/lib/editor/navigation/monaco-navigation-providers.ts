@@ -43,7 +43,10 @@ export type RegisterExtraProvidersDeps = {
   ) => void
 }
 
-type CachedDocumentSymbol = Monaco.languages.DocumentSymbol & { outlineOnly: boolean }
+type CachedDocumentSymbol = Monaco.languages.DocumentSymbol & {
+  outlineOnly: boolean
+  children?: CachedDocumentSymbol[]
+}
 
 const docSymbolCache = createTimedLruCache<CachedDocumentSymbol[]>(16, 60_000)
 
@@ -52,7 +55,53 @@ function documentSymbolKey(model: Monaco.editor.ITextModel): string {
 }
 
 export function readCachedSymbols(model: Monaco.editor.ITextModel) {
-  return docSymbolCache.get(documentSymbolKey(model))
+  const symbols = docSymbolCache.get(documentSymbolKey(model))
+  return symbols && flattenDocumentSymbols(symbols)
+}
+
+function flattenDocumentSymbols(symbols: CachedDocumentSymbol[]): CachedDocumentSymbol[] {
+  return symbols.flatMap((symbol) => [
+    symbol,
+    ...(symbol.children ? flattenDocumentSymbols(symbol.children) : [])
+  ])
+}
+
+/** Nests a start-position-ordered symbol list by strict range containment so sticky scroll pins container headers. */
+function nestDocumentSymbols(symbols: CachedDocumentSymbol[]): CachedDocumentSymbol[] {
+  const roots: CachedDocumentSymbol[] = []
+  const stack: CachedDocumentSymbol[] = []
+  for (const symbol of symbols) {
+    while (stack.length > 0 && !rangeContains(stack.at(-1)!.range, symbol.range)) {
+      stack.pop()
+    }
+    const parent = stack.at(-1)
+    if (parent) {
+      ;(parent.children ??= []).push(symbol)
+    } else {
+      roots.push(symbol)
+    }
+    stack.push(symbol)
+  }
+  return roots
+}
+
+function rangeContains(outer: Monaco.IRange, inner: Monaco.IRange): boolean {
+  const startsBefore =
+    outer.startLineNumber < inner.startLineNumber ||
+    (outer.startLineNumber === inner.startLineNumber && outer.startColumn <= inner.startColumn)
+  const endsAfter =
+    outer.endLineNumber > inner.endLineNumber ||
+    (outer.endLineNumber === inner.endLineNumber && outer.endColumn >= inner.endColumn)
+  return startsBefore && endsAfter && !sameRange(outer, inner)
+}
+
+function sameRange(a: Monaco.IRange, b: Monaco.IRange): boolean {
+  return (
+    a.startLineNumber === b.startLineNumber &&
+    a.startColumn === b.startColumn &&
+    a.endLineNumber === b.endLineNumber &&
+    a.endColumn === b.endColumn
+  )
 }
 
 export const STANDALONE_FILE_HOST: DefinitionSearchHost = {
@@ -136,8 +185,9 @@ export function registerExtraNavigationProviders(
           outlineOnly: item.outlineOnly
         }
       })
-      docSymbolCache.set(cacheKey, symbols)
-      return symbols
+      const roots = nestDocumentSymbols(symbols)
+      docSymbolCache.set(cacheKey, roots)
+      return roots
     }
   })
 

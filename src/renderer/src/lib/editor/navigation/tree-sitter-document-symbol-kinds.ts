@@ -65,6 +65,15 @@ const CPP_MEMBER_WRAPPER_TYPES = new Set([
 ])
 const CPP_MEMBER_OWNER_TYPES = new Set(['class_specifier', 'struct_specifier', 'union_specifier'])
 
+/** Container members: class fields and TypeScript interface/type-literal members. */
+export function isContainerMemberDeclarator(decl: Node): boolean {
+  return (
+    isClassFieldDeclarator(decl) ||
+    decl.type === 'method_signature' ||
+    decl.type === 'property_signature'
+  )
+}
+
 export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   const parentType = declNode.type
   if (parentType === 'variable_declarator') {

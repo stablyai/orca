@@ -9,6 +9,8 @@ export const TS_COMMON_DEFINITIONS = `
   (internal_module name: (identifier) @name)
   (method_definition name: (property_identifier) @name)
   (abstract_method_signature name: (property_identifier) @name)
+  (interface_declaration body: (interface_body [(method_signature name: (property_identifier) @name) (property_signature name: (property_identifier) @name)]))
+  (type_alias_declaration value: (object_type [(method_signature name: (property_identifier) @name) (property_signature name: (property_identifier) @name)]))
   (public_field_definition name: (property_identifier) @name)
   (variable_declarator name: (identifier) @name)
   (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
