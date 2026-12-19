@@ -178,3 +178,11 @@ it.each([
 ])('keeps the authored break in %j when saving', (markdown, saved) => {
   expect(currentMarkdown(load(markdown).scope)).toBe(saved)
 })
+
+// CommonMark 0.31 §5.1 laziness: a paragraph line without `>` stays in the quote it continues.
+it.each(['> bar\nbaz', '> > > foo\nbar', '> [!WARNING]\n> Back up your data\nbefore you upgrade.'])(
+  'saves %j so CommonMark reads the same quote',
+  (markdown) => {
+    expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
+  }
+)

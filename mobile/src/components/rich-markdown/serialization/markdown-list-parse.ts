@@ -109,7 +109,7 @@ const HTML_BLOCK_OPEN = new RegExp(
 )
 
 // Whether a line starts a block, so it cannot continue the paragraph above it as a wrapped or lazy line.
-function interruptsParagraph(line: string, next: string): boolean {
+export function interruptsParagraph(line: string, next: string): boolean {
   const text = line.trim()
   return (
     !text ||
