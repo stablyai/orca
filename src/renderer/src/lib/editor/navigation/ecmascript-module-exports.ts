@@ -80,21 +80,55 @@ function followsBareExportKeyword(statement: Node): boolean {
   return parts.length === 1 && parts[0]?.type === 'identifier' && parts[0].text === 'export'
 }
 
-function findDefaultExportSites(tree: Tree): SymbolDefinitionSite[] {
-  for (const child of tree.rootNode.namedChildren) {
-    if (!child || child.type !== 'export_statement') {
-      continue
-    }
-    if (!child.children.some((part) => part?.type === 'default')) {
-      continue
-    }
-    const targetNode =
-      child.childForFieldName('declaration')?.childForFieldName('name') ??
-      child.childForFieldName('value') ??
-      child
-    return [nodeToSite(targetNode)]
+type DefaultExportTarget = { sites: SymbolDefinitionSite[]; identifierName: string | null }
+
+function findDefaultExportTarget(tree: Tree): DefaultExportTarget {
+  const statement = tree.rootNode.namedChildren.find(
+    (child) =>
+      child?.type === 'export_statement' && child.children.some((part) => part?.type === 'default')
+  )
+  if (!statement) {
+    return { sites: [], identifierName: null }
   }
-  return []
+  const declarationName = statement.childForFieldName('declaration')?.childForFieldName('name')
+  const value = statement.childForFieldName('value')
+  return {
+    sites: [nodeToSite(declarationName ?? value ?? statement)],
+    identifierName: !declarationName && value?.type === 'identifier' ? value.text : null
+  }
+}
+
+type LocalImportBinding = { specifier: string; exportedName: string }
+
+function findLocalImportBinding(root: Node, localName: string): LocalImportBinding | null {
+  for (const statement of root.namedChildren) {
+    if (statement?.type !== 'import_statement') {
+      continue
+    }
+    const source = statement.childForFieldName('source')
+    const clause = statement.namedChildren.find((child) => child?.type === 'import_clause')
+    const specifier = source ? moduleExportName(source) : ''
+    if (!specifier || !clause) {
+      continue
+    }
+    const defaultName = clause.namedChildren.find((child) => child?.type === 'identifier')
+    if (defaultName?.text === localName) {
+      return { specifier, exportedName: 'default' }
+    }
+    const named = clause.namedChildren.find((child) => child?.type === 'named_imports')
+    for (const item of named?.namedChildren ?? []) {
+      if (item?.type !== 'import_specifier') {
+        continue
+      }
+      const name = item.childForFieldName('name')
+      const alias = item.childForFieldName('alias')
+      const imported = name ? moduleExportName(name) : ''
+      if (imported && (alias ? moduleExportName(alias) : imported) === localName) {
+        return { specifier, exportedName: imported }
+      }
+    }
+  }
+  return null
 }
 
 /**
@@ -266,7 +300,18 @@ export function readModuleExports(
       const { links, localExport } = readExportStatements(tree.rootNode, symbolName, followStars)
       const localName = localExport ?? symbolName
       if (localName === 'default') {
-        return { links, localExport, sites: findDefaultExportSites(tree), exportedSites: [] }
+        const { identifierName: bindingName, sites } = findDefaultExportTarget(tree)
+        if (bindingName) {
+          const imported = findLocalImportBinding(tree.rootNode, bindingName)
+          if (imported) {
+            return { links: [...links, imported], localExport, sites, exportedSites: [] }
+          }
+          const localSites = readDefinitions(bindingName).sites
+          if (localSites.length > 0) {
+            return { links, localExport, sites: localSites, exportedSites: [] }
+          }
+        }
+        return { links, localExport, sites, exportedSites: [] }
       }
       const definitions =
         ownDefinitions && localName === symbolName ? ownDefinitions : readDefinitions(localName)
