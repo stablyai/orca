@@ -36,6 +36,9 @@ export const DiffCommentSchema = lazyZodSchema(() =>
     createdAt: z.number().finite(),
     updatedAt: z.number().finite().optional(),
     sentAt: z.number().finite().optional(),
+    factory: z
+      .object({ messageId: z.string(), to: z.string(), sentAt: z.number().finite() })
+      .optional(),
     scope: z.enum(['unstaged', 'staged', 'branch']).optional(),
     oldPath: z.string().optional(),
     diffIdentity: z.string().optional(),

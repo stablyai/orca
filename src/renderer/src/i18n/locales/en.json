@@ -20605,6 +20605,11 @@
             "show": "Show queued comments",
             "recipient": "To {{value0}}",
             "remove": "Remove from review"
+          },
+          "DiffCommentAgentStatus": {
+            "openFailed": "Could not open the commit",
+            "resolved": "Resolved",
+            "replied": "Replied"
           }
         }
       },

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 
 export type ReviewBundleComment = {
@@ -9,6 +10,7 @@ export type ReviewBundleComment = {
   endLine: number
   hunk: { firstLine: number; lines: string[] }
   instruction: string
+  owner?: DiffCommentOwner
 }
 
 export type ReviewBundle = { to: string; ticketId: string; comments: ReviewBundleComment[] }

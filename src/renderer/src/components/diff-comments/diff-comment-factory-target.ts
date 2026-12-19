@@ -6,6 +6,8 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { selectMarkdownDocumentWorktreePath } from '../editor/markdown/documents/markdown-document-worktree-path-selector'
 import { useReviewBundleStore } from './review-bundle-store'
+import { saveFactorySentNote } from './factory-sent-note'
+import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 
 const PLUGIN_COMMAND = { pluginKey: 'quibo.quibo-factory', commandId: 'send-diff-comment' }
 const HUNK_CONTEXT_LINES = 2
@@ -60,8 +62,10 @@ export function buildDiffHunk(lines: string[], startLine: number, endLine: numbe
   }
 }
 
-async function dispatchToAgent(to: string, args: Record<string, unknown>): Promise<boolean> {
+/** The sent message id ('' if the host gave none), or null when nothing was sent. */
+async function dispatchToAgent(to: string, args: Record<string, unknown>): Promise<string | null> {
   let failure: string | null = null
+  let messageId = ''
   try {
     const result = await window.api.plugins.invokeCommand({
       ...PLUGIN_COMMAND,
@@ -69,6 +73,9 @@ async function dispatchToAgent(to: string, args: Record<string, unknown>): Promi
     })
     if (typeof result === 'object' && result !== null && 'error' in result) {
       failure = typeof result.error === 'string' ? result.error : null
+    }
+    if (typeof result === 'object' && result !== null && 'messageId' in result) {
+      messageId = typeof result.messageId === 'string' ? result.messageId : ''
     }
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error)
@@ -78,12 +85,12 @@ async function dispatchToAgent(to: string, args: Record<string, unknown>): Promi
       translate('auto.components.diff.comments.factorySendFailed', 'Could not send to the agent'),
       { description: failure }
     )
-    return false
+    return null
   }
   toast.success(
     translate('auto.components.diff.comments.factorySent', 'Sent to {{value0}}', { value0: to })
   )
-  return true
+  return messageId
 }
 
 /** Sends every queued comment as one message; the queue survives a failed send. */
@@ -94,12 +101,15 @@ export async function sendReviewBundle(worktreeId: string): Promise<void> {
     return
   }
   setSending(worktreeId, true)
-  const sent = await dispatchToAgent(bundle.to, {
+  const messageId = await dispatchToAgent(bundle.to, {
     op: 'send-bundle',
     ticketId: bundle.ticketId,
     comments: bundle.comments
   })
-  if (sent) {
+  if (messageId !== null) {
+    for (const comment of bundle.comments) {
+      await saveFactorySentNote(worktreeId, comment.owner, comment, { messageId, to: bundle.to })
+    }
     remove(
       worktreeId,
       bundle.comments.map((comment) => comment.id)
@@ -119,7 +129,8 @@ export function factoryCreateComment(
   editor: monacoEditor.ICodeEditor,
   worktreeId: string | undefined,
   filePath: string | undefined,
-  target: FactoryDraftTarget | undefined
+  target: FactoryDraftTarget | undefined,
+  owner?: DiffCommentOwner | null
 ) {
   if (!target || !worktreeId || !filePath) {
     return undefined
@@ -135,9 +146,21 @@ export function factoryCreateComment(
       instruction: args.body
     }
     if (target.queue) {
-      useReviewBundleStore.getState().add(worktreeId, target, comment)
+      useReviewBundleStore
+        .getState()
+        .add(worktreeId, target, { ...comment, owner: owner ?? undefined })
       return Promise.resolve(true)
     }
-    return dispatchToAgent(target.name, { op: 'send', ticketId: target.ticketId, ...comment })
+    return dispatchToAgent(target.name, {
+      op: 'send',
+      ticketId: target.ticketId,
+      ...comment
+    }).then(async (messageId) => {
+      if (messageId === null) {
+        return false
+      }
+      await saveFactorySentNote(worktreeId, owner, comment, { messageId, to: target.name })
+      return true
+    })
   }
 }

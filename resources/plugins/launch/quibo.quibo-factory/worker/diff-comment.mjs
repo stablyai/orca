@@ -1,5 +1,6 @@
 import { findArchitect } from './architect.mjs'
 import { failure, MESSAGE_MAX_LENGTH, required, SendRefused, withMessages } from './compose.mjs'
+import { openReader } from './reader.mjs'
 import { isFixtureMode } from './quibo-core.mjs'
 import { createFixtureHost, createHerdrAdapter, parseWorkerName } from './quibo-herdr.mjs'
 import { sendBlocked } from './sample-mode.mjs'
@@ -120,6 +121,39 @@ async function listAgents(orca) {
   }
 }
 
+export function repliesTo(rows, ids) {
+  const wanted = new Set(ids.map(String))
+  return rows
+    .filter((row) => row.reply_to != null && wanted.has(String(row.reply_to)))
+    .map((row) => ({
+      replyTo: String(row.reply_to),
+      id: String(row.id),
+      sender: String(row.sender ?? ''),
+      text: String(row.text ?? ''),
+      at: Date.parse(row.created_at) || 0
+    }))
+    .sort((a, b) => a.at - b.at)
+}
+
+/** Reads SQL directly: the MCP inbox would mark the replies as read. */
+async function readReplies(orca, ids) {
+  if (!Array.isArray(ids) || ids.length === 0 || (await sendBlocked(orca))) {
+    return []
+  }
+  try {
+    const envFile = String((await orca.settings.get('envFile')) ?? '').trim()
+    const reader = await openReader(envFile, false)
+    try {
+      return repliesTo(await reader.messages({ limit: 200 }), ids)
+    } finally {
+      await reader.close()
+    }
+  } catch {
+    // Errors can carry the DSN, and a card without a reply is the safe fallback.
+    return []
+  }
+}
+
 /** @param {import('orca/worker').OrcaWorker} orca */
 export function registerDiffComment(orca, session, readTickets) {
   orca.commands.register('send-diff-comment', async (args) => {
@@ -137,6 +171,9 @@ export function registerDiffComment(orca, session, readTickets) {
         return none
       }
     }
+    if (args?.op === 'replies') {
+      return { replies: await readReplies(orca, args.ids) }
+    }
     if (args?.op !== 'send' && args?.op !== 'send-bundle') {
       // Run from the command palette: there is no comment to send.
       return { error: 'Add a note on a diff line and choose a factory agent.' }
@@ -144,10 +181,11 @@ export function registerDiffComment(orca, session, readTickets) {
     try {
       const to = required(args.to, 'Recipient').trim()
       const text = args.op === 'send' ? diffCommentMessage(args) : diffBundleMessage(args)
-      await withMessages(orca, session, (client) =>
-        client.sendMessage({ to, text, ticket: args.ticketId.trim() })
-      )
-      return { error: null }
+      let sent
+      await withMessages(orca, session, async (client) => {
+        sent = await client.sendMessage({ to, text, ticket: args.ticketId.trim() })
+      })
+      return { error: null, messageId: sent?.id === undefined ? null : String(sent.id) }
     } catch (error) {
       return { error: failure(error) }
     }

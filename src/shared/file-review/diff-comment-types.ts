@@ -36,6 +36,8 @@ export type DiffComment = {
   updatedAt?: number
   /** Set after the note has been handed to an agent. Edits clear it. */
   sentAt?: number
+  /** Set when the note went to a factory agent; links the card to its reply. */
+  factory?: { messageId: string; to: string; sentAt: number }
   scope?: DiffReviewScope
   oldPath?: string
   diffIdentity?: string
