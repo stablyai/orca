@@ -31,7 +31,11 @@ import {
 import { lazyHostBotLineage } from './host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
 import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
-import { dedupeDrawnBotEntries } from './host-bot-multi-host'
+import {
+  alignHostBotSortActivity,
+  dedupeDrawnBotEntries,
+  resolveEffectiveHostBotView
+} from './host-bot-multi-host'
 
 export type { HostBotListing } from './host-bot-listing'
 export type { HostBotSectionInputs } from './host-bot-entries'
@@ -168,8 +172,12 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       text: t('bots.list.discoveryFailed', 'Couldn’t check servers. Pull to retry.')
     })
   }
-  if (drawn.length > 1) {
-    drawn.splice(0, drawn.length, ...dedupeDrawnBotEntries(drawn))
+  if (drawn.length > 0) {
+    drawn.splice(
+      0,
+      drawn.length,
+      ...alignHostBotSortActivity(dedupeDrawnBotEntries(drawn), Date.now(), t)
+    )
   }
   const suppressEmptyActions = total === 0 && loading
   const newBotHostId = suppressEmptyActions ? null : defaultNewBotHostId(listings)
@@ -182,7 +190,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   const view = searching && inputs.showPaused ? { ...saved, hidePausedBots: false } : saved
   const arranged = arrangeBotSidebarEntries(
     drawn.map((entry) => ({ ...entry.entry, drawn: entry })),
-    view,
+    resolveEffectiveHostBotView(view, listings),
     ({ drawn: entry }) => entry.activity
   ).map(({ drawn: entry }) => entry)
   // Matching paused bots the options hide are counted, as the desktop's search does.

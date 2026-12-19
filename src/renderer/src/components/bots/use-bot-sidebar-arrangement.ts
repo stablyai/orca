@@ -54,6 +54,11 @@ import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entrie
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  createBotAgentActivitySelector,
+  NO_BOT_AGENT_ACTIVITY,
+  resolveEffectiveBotSortBy
+} from './bot-sidebar-arrangement-helpers'
 
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
@@ -157,6 +162,7 @@ export function useBotSidebarArrangement(
 ): Entry[] {
   const ignoreFilters = options?.ignoreFilters === true
   const view = useAppStoreKey('botSidebarView')
+  const effectiveSortBy = resolveEffectiveBotSortBy(view.sortBy, entries)
   // Read so a share coming or going re-arranges the list.
   const anyShared = useSharedBotHosts().length > 0
   const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
@@ -166,14 +172,20 @@ export function useBotSidebarArrangement(
   const effectiveView = ignoreFilters
     ? {
         ...view,
+        sortBy: effectiveSortBy,
         hideSleepingBots: false,
         hideSharedBots: false,
         hidePoppedOutBots: false
       }
-    : view
+    : { ...view, sortBy: effectiveSortBy }
   const effectiveVisibleHostIds = ignoreFilters ? null : visibleHostIds
   // Why gated: empty lists and Manual/Name order read no activity, so stamps must not rerank them.
-  const readsActivity = entries.length > 0 && view.sortBy !== 'manual' && view.sortBy !== 'name'
+  const readsActivity =
+    entries.length > 0 && effectiveSortBy !== 'manual' && effectiveSortBy !== 'name'
+  const [selectAgentActivity] = useState(createBotAgentActivitySelector)
+  const agentActivityByHome = useAppStore((s) =>
+    readsActivity ? selectAgentActivity(s) : NO_BOT_AGENT_ACTIVITY
+  )
   const readsWorktreeActivity =
     readsActivity && homeWorkers.some((entry) => entry.workers.length > 0)
   const worktreeActivityStamps = useAppStoreKey(
@@ -217,6 +229,13 @@ export function useBotSidebarArrangement(
     ({ index, ...entry }) => {
       const { own, workers, workerStatuses } = homeWorkers[index]!
       const room = roomStatuses.get(entry.id)
+      const entryHostId = entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
+      const liveAgentAt = Math.max(
+        agentActivityByHome.get(`${entryHostId}\0${folderWorkspaceKey(entry.home.id)}`) ?? 0,
+        ...workers.map(
+          (worker) => agentActivityByHome.get(`${worker.hostId ?? entryHostId}\0${worker.id}`) ?? 0
+        )
+      )
       return {
         asleep: asleepIds.has(entry.id),
         signal:
@@ -226,31 +245,35 @@ export function useBotSidebarArrangement(
                 botPreviewFacts({
                   own,
                   workspaces: room ? [...workerStatuses, room] : workerStatuses,
-                  homeUnread: entry.home.isUnread,
+                  homeUnread: false,
                   paused: false
                 })
               ),
-        activityAt: Math.max(
-          selectWorkspaceLastActivityAt(
-            folderActivityStamps,
-            entry.home,
-            getFolderWorkspaceHostIdentity(entry.home)
-          ),
-          entry.kind === 'bot' && typeof entry.bot.chatStartedAt === 'number'
-            ? entry.bot.chatStartedAt
-            : 0,
-          entry.kind === 'group' ? (entry.group.latest?.at ?? 0) : 0,
-          ...workers.map((worker) =>
-            selectWorkspaceLastActivityAt(
-              selectActivityStampsFor(activityStamps, worker.id),
-              worker
-            )
-          )
-        )
+        // Prefer live agent/chat timestamps so daemon-restart folder timestamps never scramble order.
+        activityAt:
+          liveAgentAt > 0
+            ? liveAgentAt
+            : Math.max(
+                selectWorkspaceLastActivityAt(
+                  folderActivityStamps,
+                  entry.home,
+                  getFolderWorkspaceHostIdentity(entry.home)
+                ),
+                entry.kind === 'bot' && typeof entry.bot.chatStartedAt === 'number'
+                  ? entry.bot.chatStartedAt
+                  : 0,
+                entry.kind === 'group' ? (entry.group.latest?.at ?? 0) : 0,
+                ...workers.map((worker) =>
+                  selectWorkspaceLastActivityAt(
+                    selectActivityStampsFor(activityStamps, worker.id),
+                    worker
+                  )
+                )
+              )
       }
     }
   ).map(({ id }) => id)
-  const shownIds = useOrderHeldWhileEngaged(ranked, view.sortBy, 'bots')
+  const shownIds = useOrderHeldWhileEngaged(ranked, effectiveSortBy, 'bots')
   return useMemo(() => {
     const byId = new Map(entries.map((entry) => [entry.id, entry]))
     return shownIds.flatMap((id) => byId.get(id) ?? [])

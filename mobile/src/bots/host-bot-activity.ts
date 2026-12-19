@@ -14,6 +14,13 @@ export function hostBotActivity(
 ): { signal: BotPreviewSignal; asleep: boolean } {
   const signal = offline
     ? null
+    : botPreviewSignal(
+        line.itemsNeedingYou > 0
+          ? { ...preview, attention: true, unread: false }
+          : { ...preview, unread: false }
+      )
+  const rawSignal = offline
+    ? null
     : botPreviewSignal(line.itemsNeedingYou > 0 ? { ...preview, attention: true } : preview)
-  return { signal, asleep: signal === null && !rows.some(({ row }) => row.isActive) }
+  return { signal, asleep: rawSignal === null && !rows.some(({ row }) => row.isActive) }
 }

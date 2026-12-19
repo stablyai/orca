@@ -86,7 +86,7 @@ export function homeBotDot(
 
 function homeBotRowSignalPriority(row: HomeBotRow): number {
   if (row.offline) {
-    return 3
+    return 2
   }
   if (
     row.needsYou > 0 ||
@@ -95,13 +95,10 @@ function homeBotRowSignalPriority(row: HomeBotRow): number {
   ) {
     return 0
   }
-  if (row.unread) {
+  if (row.dot === 'working' || (row.kind === 'bot' && row.line?.kind === 'workingElsewhere')) {
     return 1
   }
-  if (row.dot === 'working' || (row.kind === 'bot' && row.line?.kind === 'workingElsewhere')) {
-    return 2
-  }
-  return 3
+  return 2
 }
 
 /** Needs you, unread, working, then most recent; name and key keep equal rows in place across hosts. */
@@ -156,8 +153,11 @@ export function homeBotActivityAt(
   createdAt: unknown,
   agentTimes: readonly number[]
 ): number {
+  // Prefer the exact displayed row timestamp so visible ages stay monotonic across machines.
+  if (lineAt !== null && lineAt > 0) {
+    return lineAt
+  }
   return Math.max(
-    lineAt ?? 0,
     lastChatActivityAt ?? 0,
     typeof createdAt === 'number' ? createdAt : 0,
     ...agentTimes

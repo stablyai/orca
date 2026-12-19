@@ -308,6 +308,96 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
     expect(result.rows.map((row) => row.title)).toEqual(['Orca Coordinator', 'Mac Idle Bot'])
     expect(result.rows[0]?.preview).toContain('2 working')
   })
+
+  it('prevents stale unread flags and daemon-restart folder timestamps from scrambling chronological or working order', () => {
+    const haHostId = toRuntimeExecutionHostId('orca-ha')
+    const now = 1_797_653_500_000
+    const hour = 3_600_000
+    const min = 60_000
+
+    // DAW Coordinator on orca-ha: daemon-restart wtLastAct = 11m ago, but real chat agent = 7d ago!
+    const dawBot = makeBot('daw', 'DAW Coordinator', 100)
+    // Central Command on mac-studio: real chat agent = 34m ago, wtLastAct = 3h ago!
+    const centralBot = makeBot('central', 'Central Command', 100)
+    // Local Hermes on mac-studio: working right now (3m ago), read (unread=false)
+    const workingBot = makeBot('working', 'Local Hermes', 100)
+    // Hermes on orca-ha: idle, stale unread=true, real chat = 7h ago, wtLastAct = 10m ago!
+    const staleUnreadBot = makeBot('stale-unread', 'Hermes', 100)
+
+    const macListing: HostBotListing = {
+      kind: 'listed',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      hostLabel: "Chris's Mac Studio",
+      bots: [centralBot, workingBot],
+      hideBotCreated: false,
+      view: { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' },
+      workspaceLineage: {},
+      worktreeLineage: {},
+      needsYou: {}
+    }
+    const haListing: HostBotListing = {
+      kind: 'listed',
+      hostId: haHostId,
+      hostLabel: 'orca-ha',
+      bots: [dawBot, staleUnreadBot],
+      hideBotCreated: false,
+      view: { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' },
+      workspaceLineage: {},
+      worktreeLineage: {},
+      needsYou: {}
+    }
+
+    const rows: Worktree[] = [
+      {
+        ...makeHomeRow('central', 'Central Command', LOCAL_EXECUTION_HOST_ID, now - 3 * hour),
+        agents: [{ paneKey: 'p-c', agent: 'claude', stateStartedAt: now - 34 * min } as never]
+      },
+      {
+        ...makeHomeRow('working', 'Local Hermes', LOCAL_EXECUTION_HOST_ID, now - 3 * min),
+        sidebarStatus: 'working',
+        unread: false,
+        agents: [
+          {
+            paneKey: 'p-w',
+            agent: 'hermes',
+            state: 'working',
+            stateStartedAt: now - 3 * min
+          } as never
+        ]
+      },
+      {
+        ...makeHomeRow('daw', 'DAW Coordinator', haHostId, now - 11 * min),
+        agents: [{ paneKey: 'p-d', agent: 'claude', stateStartedAt: now - 7 * 24 * hour } as never]
+      },
+      {
+        ...makeHomeRow('stale-unread', 'Hermes', haHostId, now - 10 * min),
+        unread: true,
+        agents: [{ paneKey: 'p-s', agent: 'hermes', stateStartedAt: now - 7 * hour } as never]
+      }
+    ]
+
+    const sections = buildHostBotSections({
+      rows,
+      listings: [haListing, macListing],
+      collapsedGroups: new Set(),
+      repoHostIdByRepoId: new Map(),
+      search: '',
+      showPaused: false,
+      drawRow: drawBotRow(null),
+      chatTrees: new Map(),
+      chatFolds: new Set(),
+      chatSteps: new Set(),
+      t
+    })
+
+    // Working first, then strictly monotonic by real chat time (34m -> 7h -> 7d), NOT daemon-restart 10m/11m!
+    expect(sections.sections[0]?.data.map((item) => item.row.displayName)).toEqual([
+      'Local Hermes',
+      'Central Command',
+      'Hermes',
+      'DAW Coordinator'
+    ])
+  })
 })
 
 describe('Mobile Host Screen multi-machine bots aggregation & sorting', () => {
@@ -369,5 +459,13 @@ describe('Mobile Host Screen multi-machine bots aggregation & sorting', () => {
     expect(haFirst.sections[0]?.data.map((item) => item.row.displayName)).toEqual(expected)
     // Foreign paired host bots carry their host badge.
     expect(macFirst.sections[0]?.data[0]?.view.botFacts?.host?.label).toBe('orca-ha')
+
+    // Even when saved local sortBy is 'manual' with no explicit sidebarOrder, multi-host falls back to smart.
+    const manualMacListing: HostBotListing = {
+      ...macListing,
+      view: { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'manual' }
+    }
+    const manualMulti = buildWithOrder([manualMacListing, foreignHaListing])
+    expect(manualMulti.sections[0]?.data.map((item) => item.row.displayName)).toEqual(expected)
   })
 })

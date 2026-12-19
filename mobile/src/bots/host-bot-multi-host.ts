@@ -1,12 +1,16 @@
+import type { BotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
+import type { Translate } from '../i18n/mobile-i18n'
+import { agentRowTimeAt } from '../worktree/agent-lineage/agent-row-display'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import type { DrawnBotEntry } from './host-bot-entries-shared'
 import type { HostBotListing, ListedHostBots } from './host-bot-listing'
 import { parseForeignPairedBotHostId } from './foreign-paired-bot-host-id'
+import { mobileBotRowLine } from './mobile-bot-row-line'
 
 export type BotFolderHomeEntry = {
   id: string
@@ -124,6 +128,35 @@ export function dedupeDrawnBotEntries(drawn: readonly DrawnBotEntry[]): DrawnBot
 }
 
 /**
+ * Aligns each bot entry's `activityAt` with its displayed chat/agent timestamp (`mobileBotRowLine`
+ * `line.at`, else real agent timestamps) so daemon-restart folder timestamps never scramble order.
+ */
+export function alignHostBotSortActivity(
+  drawn: readonly DrawnBotEntry[],
+  now: number,
+  t: Translate
+): DrawnBotEntry[] {
+  return drawn.map((item) => {
+    if (item.entry.kind !== 'bot') {
+      return item
+    }
+    const first = item.items[0]
+    const botFacts = first?.view.botFacts
+    const agents = first?.row.agents ?? []
+    if (!botFacts || agents.length === 0) {
+      return item
+    }
+    const line = mobileBotRowLine(botFacts, agents, now, t)
+    const lineAt = line?.kind === 'activity' && line.at !== null && line.at > 0 ? line.at : null
+    const agentMax = Math.max(0, ...agents.map(agentRowTimeAt))
+    const resolvedAt = lineAt ?? (agentMax > 0 ? agentMax : item.activity.activityAt)
+    return resolvedAt === item.activity.activityAt
+      ? item
+      : { ...item, activity: { ...item.activity, activityAt: resolvedAt } }
+  })
+}
+
+/**
  * Merges the viewed host's listings (local + relayed) with listings from other directly paired
  * hosts, dropping any foreign listing whose installationId is already represented by a live local
  * or relayed listing (or whose bots are all already present).
@@ -169,4 +202,30 @@ export function mergeMultiHostBotListings(
     )
   }
   return extra.length === 0 ? [...primaryListings] : [...primaryListings, ...extra]
+}
+
+/** When bots span multiple machines and none have a saved manual drag order, default manual to smart. */
+export function resolveEffectiveHostBotView(
+  view: BotSidebarView,
+  listings: readonly HostBotListing[]
+): BotSidebarView {
+  if (view.sortBy !== 'manual') {
+    return view
+  }
+  const hostsWithBots = new Set<ExecutionHostId>()
+  for (const listing of listings) {
+    if (listing.kind !== 'listed') {
+      continue
+    }
+    if (listing.bots.length > 0 || (listing.groups?.length ?? 0) > 0) {
+      hostsWithBots.add(listing.hostId)
+    }
+    const hasOrder = (item: object) =>
+      'sidebarOrder' in item &&
+      typeof (item as { sidebarOrder?: unknown }).sidebarOrder === 'number'
+    if (listing.bots.some(hasOrder) || (listing.groups ?? []).some(hasOrder)) {
+      return view
+    }
+  }
+  return hostsWithBots.size > 1 ? { ...view, sortBy: 'smart' } : view
 }
