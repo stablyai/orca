@@ -55,7 +55,7 @@ export function isSelectionChangeFromCopyClamp(doc: Document, event?: Event): bo
 
 export { selectedTextEdges, selectionContentBelongsToRoot }
 
-/** Only agent-reply prose marked with this attribute may be quoted, in desktop and phone chat. */
+/** Marks the rendered prose that can be quoted in desktop and phone chat. */
 export const NATIVE_CHAT_QUOTE_SOURCE_PROPS = { 'data-native-chat-quote-source': '' } as const
 /** The same attribute as react-native-web's `dataSet`, for the phone's chat page. */
 export const NATIVE_CHAT_QUOTE_SOURCE_DATASET = { nativeChatQuoteSource: '' } as const

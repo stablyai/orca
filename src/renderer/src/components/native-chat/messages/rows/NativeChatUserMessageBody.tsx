@@ -3,12 +3,14 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
+import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
 
 export function NativeChatUserMessageBody({
   messageId,
   markdown,
   drawnMarkdown,
+  quotable = false,
   structuredAttachments = false,
   runtimeContext,
   stagedScope,
@@ -18,6 +20,7 @@ export function NativeChatUserMessageBody({
   markdown: string
   /** A Slack message's drawn form; copy and folding keep `markdown`. */
   drawnMarkdown?: string
+  quotable?: boolean
   structuredAttachments?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
@@ -40,6 +43,7 @@ export function NativeChatUserMessageBody({
           <NativeChatMarkdown
             rowKey={messageId}
             data-native-chat-find-entry={messageId}
+            {...(quotable ? NATIVE_CHAT_QUOTE_SOURCE_PROPS : {})}
             content={text}
             variant="document"
             slackMentions={drawnMarkdown !== undefined}
