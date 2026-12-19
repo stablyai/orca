@@ -25,6 +25,7 @@ import {
 } from '../reconciliation/structured-agent-session-option-state'
 import { withUnlistedEffort } from '../model-catalog/structured-agent-session-unlisted-effort'
 import { unlistedModelLabel } from '../model-catalog/model-id-label'
+import { resolveQoderCnModelId } from '../model-catalog/qoder-cn-model-alias'
 import { listedModelDescribing } from '../model-catalog/structured-agent-session-listed-model'
 import { structuredAgentSessionPermissionDescriptor } from '../permissions/structured-agent-session-permission-option'
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
@@ -48,8 +49,16 @@ export function structuredAgentSessionShownModel(
   models: readonly CatalogModel[],
   record: StructuredAgentSessionOptionRecord
 ): { shown: NativeChatShownModel; controlsModelId: string | null; isCliDefault: boolean } {
-  const own = structuredAgentSessionModelId(record, 'own')
-  const supplied = structuredAgentSessionModelId(record, 'any')
+  const own = resolveQoderCnModelId(
+    record.agent,
+    models,
+    structuredAgentSessionModelId(record, 'own')
+  )
+  const supplied = resolveQoderCnModelId(
+    record.agent,
+    models,
+    structuredAgentSessionModelId(record, 'any')
+  )
   const defaultId =
     own || !catalog.defaultModelIsCliDefault
       ? null

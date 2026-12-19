@@ -1,4 +1,6 @@
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { matchQoderCnDisplayNameModels } from '../../../shared/agent-session/options/model-catalog/qoder-cn-model-alias'
 import { structuredModelEfforts } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type {
   AgentModelCatalogListing,
@@ -11,18 +13,33 @@ export function mergedAgentModelCatalogModels(
   discovered: AgentModelCatalogListing | null,
   live: AgentModelCatalogListing | null,
   configured: AgentModelCatalogConfiguredDefault | null,
-  modelSpecificEfforts = false
+  agent?: string
 ): AgentSessionModelOption[] {
+  const modelSpecificEfforts = agent !== undefined && usesModelSpecificAcpEfforts(agent)
   const liveIsNewer = live !== null && (discovered === null || live.at >= discovered.at)
   const newer = liveIsNewer ? live : discovered
   const older = liveIsNewer ? discovered : live
+  const aliases =
+    agent === 'qoder-cn' && discovered && live
+      ? matchQoderCnDisplayNameModels(discovered.models, live.models)
+      : null
   return (newer?.models ?? []).map((model) => {
-    const listed = discovered?.models.find((entry) => entry.id === model.id)
-    const reported = live?.models.find((entry) => entry.id === model.id)
-    const olderModel = older?.models.find((entry) => entry.id === model.id)
+    const listed =
+      discovered?.models.find((entry) => entry.id === model.id) ??
+      (liveIsNewer ? aliases?.discoveredByLiveId.get(model.id) : undefined)
+    const reported =
+      live?.models.find((entry) => entry.id === model.id) ??
+      (!liveIsNewer ? aliases?.liveByDiscoveredId.get(model.id) : undefined)
+    const olderModel = liveIsNewer ? listed : reported
+    // Why: keep the live ACP key and label when a newer `qoder-cn` probe only supplied a display name.
+    const identity = !liveIsNewer && reported && reported.id !== model.id ? reported : model
     const olderEfforts = olderModel?.efforts ?? []
+    const matchesConfigured =
+      configured !== null &&
+      (configured.modelId === identity.id ||
+        (listed !== undefined && configured.modelId === listed.id))
     const runsConfigured =
-      configured?.modelId === model.id || configured?.sameModelIds?.includes(model.id) === true
+      matchesConfigured || configured?.sameModelIds?.includes(identity.id) === true
     const configuredEffort = runsConfigured ? configured?.effort : undefined
     const offersConfigured = (menu: AgentSessionModelOption['efforts']): boolean =>
       menu.some((choice) => choice.value === configuredEffort)
@@ -59,7 +76,7 @@ export function mergedAgentModelCatalogModels(
       effortsKnown: _known,
       chatEfforts: _newerChatEfforts,
       ...rest
-    } = model
+    } = identity
     return {
       ...rest,
       ...(chatEfforts && efforts === keptEfforts ? { chatEfforts } : {}),
@@ -67,17 +84,17 @@ export function mergedAgentModelCatalogModels(
       ...(effortsKnown === false ? { effortsKnown } : {}),
       // Without discovery/configuration, live flags are the only available default evidence.
       isDefault: configured
-        ? model.id === configured.modelId
+        ? matchesConfigured
         : discovered
           ? listed?.isDefault === true
-          : model.isDefault,
+          : identity.isDefault,
       efforts,
       ...(defaultEffort ? { defaultEffort } : {}),
       // A live menu reports Fast only for its current model; keep what the listing knew.
-      ...(model.supportsFastMode === undefined && olderModel?.supportsFastMode !== undefined
+      ...(identity.supportsFastMode === undefined && olderModel?.supportsFastMode !== undefined
         ? { supportsFastMode: olderModel.supportsFastMode }
         : {}),
-      ...(model.defaultFastMode === undefined && olderModel?.defaultFastMode !== undefined
+      ...(identity.defaultFastMode === undefined && olderModel?.defaultFastMode !== undefined
         ? { defaultFastMode: olderModel.defaultFastMode }
         : {}),
       ...(observation !== undefined

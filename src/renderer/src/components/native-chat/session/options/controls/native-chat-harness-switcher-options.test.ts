@@ -6,6 +6,12 @@ import {
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerModels } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import {
+  resolveEffectiveNativeChatModelId,
+  withTrackedNativeChatModel
+} from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
+import { structuredAgentSessionShownModel } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
+import type { AgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 
 const liveModel: SessionOptionDescriptor = {
   id: 'model',
@@ -202,6 +208,163 @@ describe('buildHarnessSwitcherChatEntries', () => {
     expect(models.map((item) => item.id)).toEqual(['openai/gpt-6.2-astra', 'openai/gpt-6.3-astra'])
     expect(models[0]?.efforts).toEqual([{ value: 'high', label: 'high' }])
     expect(models[1]?.label).toBe('GPT-6.3 Astra')
+  })
+
+  it('replaces bare qoder-cn probe rows with matching live ACP choices instead of duplicating them', () => {
+    const qoderEntry: AgentPickerEntry = {
+      agent: 'qoder-cn',
+      label: 'Qoder CN',
+      rows: [],
+      surfaces: ['chat'],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: {
+        origin: 'probe',
+        fetchedAt: 100,
+        models: [
+          { id: 'Auto', label: 'Auto', isDefault: true, efforts: [], effortsKnown: false },
+          {
+            id: 'DeepSeek-Flash',
+            label: 'DeepSeek-Flash',
+            isDefault: false,
+            efforts: [],
+            effortsKnown: false
+          },
+          {
+            id: 'ProbeOnly',
+            label: 'ProbeOnly',
+            isDefault: false,
+            efforts: [],
+            effortsKnown: false
+          }
+        ]
+      },
+      catalogRead: 'settled'
+    }
+    const liveQoderModel: SessionOptionDescriptor = {
+      id: 'model',
+      category: 'model',
+      label: 'Model',
+      transport: 'agent-session',
+      settable: true,
+      valueSource: 'reported',
+      kind: {
+        type: 'select',
+        currentValue: 'dfmodel',
+        choices: [
+          { value: 'auto', label: 'Auto (default)' },
+          { value: 'dfmodel', label: 'DeepSeek-Flash' },
+          { value: 'liveonly', label: 'Live-Only' }
+        ]
+      }
+    }
+
+    const [active] = buildHarnessSwitcherChatEntries(
+      [qoderEntry],
+      'qoder-cn',
+      'qoder-cn',
+      'high',
+      liveQoderModel,
+      [liveEffort]
+    )
+    const models = active ? agentPickerModels(active, 'chat') : []
+    expect(models.map((item) => item.id)).toEqual(['auto', 'dfmodel', 'ProbeOnly', 'liveonly'])
+    expect(models[0]?.isDefault).toBe(true)
+    expect(models[1]?.efforts.map((choice) => choice.value)).toEqual(['medium', 'high'])
+    expect(models[2]?.label).toBe('ProbeOnly')
+    expect(models[3]?.label).toBe('Live-Only')
+
+    const nonQoder = { ...qoderEntry, agent: 'pi' as const }
+    const [piActive] = buildHarnessSwitcherChatEntries(
+      [nonQoder],
+      'pi',
+      'pi',
+      undefined,
+      liveQoderModel
+    )
+    expect(agentPickerModels(piActive!, 'chat').map((item) => item.id)).toEqual([
+      'Auto',
+      'DeepSeek-Flash',
+      'ProbeOnly',
+      'auto',
+      'dfmodel',
+      'liveonly'
+    ])
+  })
+
+  it('reconciles a saved qoder-cn display name without duplicating or losing selection', () => {
+    const mergedModels = [
+      { id: 'auto', label: 'Auto (default)', options: [] },
+      { id: 'dfmodel', label: 'DeepSeek-Flash', options: [] }
+    ]
+    const catalog: AgentSessionOptionCatalog = {
+      modelApply: {},
+      defaultModelIsCliDefault: true,
+      models: mergedModels
+    }
+    const saved = { value: 'Auto', source: 'applied' as const }
+    const reconciled = withTrackedNativeChatModel(catalog, mergedModels, {
+      agent: 'qoder-cn',
+      model: saved
+    })
+    expect(reconciled.map((m) => m.id)).toEqual(['auto', 'dfmodel'])
+
+    const shown = structuredAgentSessionShownModel(catalog, reconciled, {
+      agent: 'qoder-cn',
+      values: { model: saved }
+    })
+    expect(shown.shown.currentId).toBe('auto')
+    expect(shown.controlsModelId).toBe('auto')
+    expect(
+      resolveEffectiveNativeChatModelId(catalog, reconciled, {
+        agent: 'qoder-cn',
+        model: saved,
+        valuesByModel: {},
+        valuesWithoutModel: {}
+      })
+    ).toBe('auto')
+
+    // Even if a caller passes a legacy bare display-name duplicate alongside the ACP key, skip it.
+    const mergedEntry: AgentPickerEntry = {
+      agent: 'qoder-cn',
+      label: 'Qoder',
+      rows: [],
+      surfaces: ['chat'],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: {
+        origin: 'live-session',
+        fetchedAt: 10,
+        models: [
+          { id: 'auto', label: 'Auto (default)', isDefault: true, efforts: [] },
+          { id: 'dfmodel', label: 'DeepSeek-Flash', isDefault: false, efforts: [] }
+        ]
+      },
+      catalogRead: 'settled'
+    }
+    const [active] = buildHarnessSwitcherChatEntries(
+      [mergedEntry],
+      'qoder-cn',
+      'qoder-cn',
+      undefined,
+      {
+        ...liveModel,
+        kind: {
+          type: 'select',
+          currentValue: 'Auto',
+          choices: [
+            { value: 'auto', label: 'Auto (default)' },
+            { value: 'dfmodel', label: 'DeepSeek-Flash' },
+            { value: 'Auto', label: 'Auto' }
+          ]
+        }
+      },
+      [liveEffort]
+    )
+    const pickerModels = active ? agentPickerModels(active, 'chat') : []
+    expect(pickerModels.map((item) => item.id)).toEqual(['auto', 'dfmodel'])
   })
 })
 

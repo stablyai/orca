@@ -10,6 +10,7 @@ import {
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
 } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { mergeQoderCnLiveModels } from '../../../../../../../shared/agent-session/options/model-catalog/qoder-cn-model-alias'
 import type { StructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
@@ -150,9 +151,9 @@ function mergeLiveActiveCatalog(
       : []
   const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
   const buildLiveOption = (
-    choice: (typeof liveModel.kind.choices)[number]
+    choice: (typeof liveModel.kind.choices)[number],
+    isCurrent = choice.value === currentValue
   ): AgentSessionModelOption => {
-    const isCurrent = choice.value === currentValue
     return {
       id: choice.value,
       label: choice.label,
@@ -169,20 +170,21 @@ function mergeLiveActiveCatalog(
     }
   }
   if (entry.catalog.origin !== 'unknown') {
-    const existingIds = new Set(entry.catalog.models.map((row) => row.id))
-    const extras = liveModel.kind.choices
-      .filter((choice) => choice.value.length > 0 && !existingIds.has(choice.value))
-      .map(buildLiveOption)
-    return extras.length === 0
-      ? entry
-      : { ...entry, catalog: { ...entry.catalog, models: [...entry.catalog.models, ...extras] } }
+    const models = mergeQoderCnLiveModels(
+      entry.agent,
+      entry.catalog.models,
+      liveModel.kind.choices,
+      currentValue,
+      buildLiveOption
+    )
+    return models ? { ...entry, catalog: { ...entry.catalog, models } } : entry
   }
   return {
     ...entry,
     catalog: {
       origin: 'live-session',
       fetchedAt: 0,
-      models: liveModel.kind.choices.map(buildLiveOption)
+      models: liveModel.kind.choices.map((choice) => buildLiveOption(choice))
     },
     catalogRead: 'settled'
   }
