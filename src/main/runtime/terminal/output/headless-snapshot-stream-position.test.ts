@@ -35,6 +35,25 @@ async function replay(
   }
 }
 
+it.each([true, false])(
+  'restores the live host paste mode on a reused terminal (enabled=%s)',
+  async (enabled) => {
+    const runtime = createRuntime()
+    const restored = new HeadlessEmulator(grid)
+    try {
+      await restored.write(enabled ? '\x1b[?2004l' : '\x1b[?2004h')
+      runtime.onPtyData('pty-paste', enabled ? '\x1b[?2004hprompt' : '\x1b[?2004lprompt', 1)
+      const snapshot = await runtime.serializeHiddenOutputRecoveryBuffer('pty-paste')
+      assert(snapshot)
+      await restored.write(snapshot.data)
+      expect(restored.getSnapshot().modes.bracketedPaste).toBe(enabled)
+    } finally {
+      restored.dispose()
+      await runtime.onPtyExit('pty-paste', 0)
+    }
+  }
+)
+
 it('restores a screen and live suffix without repainting a consumed escape continuation', async () => {
   const runtime = createRuntime()
   const continuation = '1002h\x1b[>4;2m'
