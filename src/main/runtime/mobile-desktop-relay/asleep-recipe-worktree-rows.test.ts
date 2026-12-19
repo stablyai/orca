@@ -104,7 +104,7 @@ describe('MobileRelayHostCatalog sleeping recipe workspaces', () => {
             ? {
                 id: '1',
                 ok: false,
-                error: { code: 'reply_too_large', message: 'large' },
+                error: { code: 'reply_too_large', message: 'x' },
                 _meta: { runtimeId: 'rt-vm-1' }
               }
             : {
@@ -143,8 +143,7 @@ describe('MobileRelayHostCatalog sleeping recipe workspaces', () => {
       expect(await hostOf(warm)).toMatchObject(asleepHost)
       const warmAsleep = await rowOf(warm)
       expect(warmAsleep).toMatchObject({ ...ASLEEP, linkedPR: { number: 42, state: 'OPEN' } })
-      expect(warmAsleep).not.toHaveProperty('sidebarStatus')
-      expect(warmAsleep).not.toHaveProperty('workingMode')
+      expect(warmAsleep?.sidebarStatus ?? warmAsleep?.workingMode).toBeUndefined()
       expect(await rowOf(warm)).toBe(warmAsleep)
 
       // 2. Half-open socket with a failed post-suspend probe stays asleep.
@@ -183,13 +182,11 @@ describe('MobileRelayHostCatalog sleeping recipe workspaces', () => {
       expect(await hostOf(warm)).toMatchObject({ health: 'available', relay: 'ready' })
       expect(await rowOf(make())).toMatchObject({ status: 'working', hasHostSidebarActivity: true })
       tooLargeReply = true
-      const tooLarge = make()
-      expect(await tooLarge.worktrees('runtime:env-vm')).toEqual({
-        worktrees: null,
-        tooLarge: true
-      })
+      const tl = make()
+      const readTl = () => tl.worktrees('runtime:env-vm')
+      expect(await readTl()).toEqual({ worktrees: null, tooLarge: true })
       statusEntry = snap(5000, 'disconnected', 'verified', LIVE_STATUS)
-      expect(await tooLarge.worktrees('runtime:env-vm')).toMatchObject({
+      expect(await readTl()).toMatchObject({
         tooLarge: true,
         worktrees: [
           expect.objectContaining({ worktreeId: LIVE_ROW.worktreeId, status: 'inactive' })

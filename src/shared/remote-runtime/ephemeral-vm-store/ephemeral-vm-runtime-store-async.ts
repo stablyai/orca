@@ -1,72 +1,71 @@
 import { readNodeFileWithinLimit } from '../../file-content/node-bounded-file-reader'
-import {
-  getEphemeralVmRuntimeFeatureStorePath,
-  MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES,
-  parseEphemeralVmRuntimeFeatureStoreJson,
-  restoreRuntimeFeatureList
-} from './ephemeral-vm-runtime-feature-store'
-import {
-  getEphemeralVmRuntimeStorePath,
-  MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES
-} from './ephemeral-vm-runtime-store'
+import * as featureStore from './ephemeral-vm-runtime-feature-store'
+import * as mainStore from './ephemeral-vm-runtime-store'
 import { ephemeralVmRuntimesVersion } from './ephemeral-vm-runtime-store-events'
-import {
-  getEphemeralVmWriteAheadRuntimeStorePath,
-  MAX_WRITE_AHEAD_STORE_FILE_BYTES,
-  parseWriteAheadRuntimesJson
-} from './ephemeral-vm-runtime-write-ahead-store'
+import * as walStore from './ephemeral-vm-runtime-write-ahead-store'
 import {
   EphemeralVmRuntimeStoreSchema,
   type EphemeralVmRuntimeRecord
 } from './ephemeral-vm-runtimes'
 
+const isEnoent = (e: unknown): boolean => e instanceof Error && 'code' in e && e.code === 'ENOENT'
 const readUtf8 = (p: string, max: number) =>
   readNodeFileWithinLimit(p, max).then((r) => r.buffer.toString('utf8'))
 
-/** Non-blocking read of the ephemeral VM runtime store, matching `listEphemeralVmRuntimes`. */
-export async function listEphemeralVmRuntimesAsync(
+async function readRuntimesAsync(
   userDataPath: string
-): Promise<EphemeralVmRuntimeRecord[]> {
+): Promise<{ runtimes: EphemeralVmRuntimeRecord[]; cacheable: boolean }> {
+  let cacheable = true
+  const readSidecar = <T>(path: string, max: number, parse: (s: string) => T[]) =>
+    readUtf8(path, max)
+      .then(parse)
+      .catch((e: unknown): T[] => {
+        if (!isEnoent(e)) {
+          cacheable = false
+        }
+        return []
+      })
   const [mainText, writeAhead] = await Promise.all([
     readUtf8(
-      getEphemeralVmRuntimeStorePath(userDataPath),
-      MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES
+      mainStore.getEphemeralVmRuntimeStorePath(userDataPath),
+      mainStore.MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES
     ).catch((e: unknown) => {
-      if (e instanceof Error && 'code' in e && e.code === 'ENOENT') {
+      if (isEnoent(e)) {
         return null
       }
       throw e
     }),
-    readUtf8(
-      getEphemeralVmWriteAheadRuntimeStorePath(userDataPath),
-      MAX_WRITE_AHEAD_STORE_FILE_BYTES
+    readSidecar(
+      walStore.getEphemeralVmWriteAheadRuntimeStorePath(userDataPath),
+      walStore.MAX_WRITE_AHEAD_STORE_FILE_BYTES,
+      walStore.parseWriteAheadRuntimesJson
     )
-      .then(parseWriteAheadRuntimesJson)
-      .catch((): EphemeralVmRuntimeRecord[] => [])
   ])
   let main: EphemeralVmRuntimeRecord[] =
     mainText !== null ? EphemeralVmRuntimeStoreSchema.parse(JSON.parse(mainText)).runtimes : []
   if (main.length > 0) {
-    const features = await readUtf8(
-      getEphemeralVmRuntimeFeatureStorePath(userDataPath),
-      MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES
+    const features = await readSidecar(
+      featureStore.getEphemeralVmRuntimeFeatureStorePath(userDataPath),
+      featureStore.MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES,
+      featureStore.parseEphemeralVmRuntimeFeatureStoreJson
     )
-      .then(parseEphemeralVmRuntimeFeatureStoreJson)
-      .catch(() => [])
     if (features.length > 0) {
-      main = restoreRuntimeFeatureList(main, features)
+      main = featureStore.restoreRuntimeFeatureList(main, features)
     }
   }
   const mainIds = new Set(main.map((entry) => entry.id))
-  return [...main, ...writeAhead.filter((entry) => !mainIds.has(entry.id))].sort(
-    (a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)
-  )
+  return {
+    cacheable,
+    runtimes: [...main, ...writeAhead.filter((entry) => !mainIds.has(entry.id))].sort(
+      (a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)
+    )
+  }
 }
 
 type CacheEntry = {
   version: number
   runtimes?: readonly EphemeralVmRuntimeRecord[]
-  pending?: Promise<readonly EphemeralVmRuntimeRecord[]>
+  pending?: ReturnType<typeof readRuntimesAsync>
 }
 const cachedByPath = new Map<string, CacheEntry>()
 
@@ -81,7 +80,7 @@ export async function listEphemeralVmRuntimesCachedAsync(
       return existing.runtimes
     }
     if (existing?.version === version && existing.pending) {
-      const runtimes = await existing.pending
+      const { runtimes } = await existing.pending
       if (ephemeralVmRuntimesVersion() === version) {
         return runtimes
       }
@@ -90,23 +89,23 @@ export async function listEphemeralVmRuntimesCachedAsync(
     if (cachedByPath.size >= 8) {
       cachedByPath.clear()
     }
-    const load = listEphemeralVmRuntimesAsync(userDataPath)
-    const entry: CacheEntry = { version, pending: load }
+    const pending = readRuntimesAsync(userDataPath)
+    const entry: CacheEntry = { version, pending }
     cachedByPath.set(userDataPath, entry)
     try {
-      const runtimes = await load
+      const { runtimes, cacheable } = await pending
       if (ephemeralVmRuntimesVersion() === version) {
-        entry.runtimes = runtimes
+        if (cacheable) {
+          entry.runtimes = runtimes
+        }
         return runtimes
       }
-    } catch (error) {
-      if (cachedByPath.get(userDataPath) === entry) {
-        cachedByPath.delete(userDataPath)
-      }
-      throw error
     } finally {
-      if (entry.pending === load) {
+      if (entry.pending === pending) {
         entry.pending = undefined
+      }
+      if (!entry.runtimes && cachedByPath.get(userDataPath) === entry) {
+        cachedByPath.delete(userDataPath)
       }
     }
   }

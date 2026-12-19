@@ -315,9 +315,13 @@ export class MobileRelayHostCatalog {
         ? newerServerRows(this.options.serverRows, host.environmentId, fence)
         : this.options.serverRows.rows(host.environmentId, fence)
     const statusEntry = statusByEnvironmentId.get(host.environmentId)
-    // Only a verified answer (status != null) counts as post-suspend reachability; a failed probe does not.
+    // Match applyEphemeralVmHostLifecycles: only a verified or blocked ready answer counts; failed probes do not.
     const availableCheckedAt =
-      postHost?.health === 'available' && statusEntry?.status != null ? statusEntry.checkedAt : null
+      (postHost?.health === 'available' ||
+        (postHost?.health === 'blocked' && statusEntry?.snapshot?.transport === 'ready')) &&
+      (statusEntry?.status != null || statusEntry?.snapshot?.verification === 'blocked')
+        ? statusEntry.checkedAt
+        : null
     return finalizeRelayedWorktreesResult(this.options, {
       environment: current,
       hostId: host.hostId,

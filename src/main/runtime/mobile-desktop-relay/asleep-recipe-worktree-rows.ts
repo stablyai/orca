@@ -33,8 +33,8 @@ const synthesizedByRuntimes = new WeakMap<
   Map<string, { key: string; rows: readonly MobileRelayServerWorktreeRow[] }>
 >()
 
-const pathBasename = (path: string | undefined): string | undefined =>
-  path
+const pathBasename = (p: string | undefined) =>
+  p
     ?.trim()
     .replace(/[\\/]+$/g, '')
     .split(/[\\/]/)
@@ -142,11 +142,10 @@ export function resolveRelayedWorktreesForPhone(
     const byEnv = synthesizedByRuntimes.get(listed) ?? new Map()
     synthesizedByRuntimes.set(listed, byEnv)
     const hit = byEnv.get(environmentId)
-    worktrees =
-      hit?.key === key
-        ? hit.rows
-        : asleepRecipeWorktreeRows(environmentId, asleep, options?.repoNameFor)
-    if (hit?.key !== key) {
+    if (hit?.key === key) {
+      worktrees = hit.rows
+    } else {
+      worktrees = asleepRecipeWorktreeRows(environmentId, asleep, options?.repoNameFor)
       byEnv.set(environmentId, { key, rows: worktrees })
     }
   }
