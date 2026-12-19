@@ -10,6 +10,7 @@ import {
   Plus,
   Trash2
 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -94,16 +95,13 @@ function FoldedStatus({
   const { count, waiting } = useFolderAttention(members, permissions)
   if (count) {
     return (
-      <Button
-        size="sm"
-        variant="ghost"
-        className="h-5 rounded-full bg-status-warning-background px-2 text-2xs text-status-warning-text"
-        onClick={() => onReview(waiting())}
-      >
-        {count === 1
-          ? t('bots.folders.one', '1 needs you')
-          : t('bots.folders.many', '{{count}} need you', { count })}
-      </Button>
+      <Badge asChild variant="compactWarning" className="h-5">
+        <button type="button" onClick={() => onReview(waiting())}>
+          {count === 1
+            ? t('bots.folders.one', '1 needs you')
+            : t('bots.folders.many', '{{count}} need you', { count })}
+        </button>
+      </Badge>
     )
   }
   return members.some((e) => e.home.isUnread) ? (
@@ -143,9 +141,9 @@ export function BotFolderRow({
           <div className="group/folder flex h-8 min-w-0 items-center gap-1 rounded-md hover:bg-sidebar-accent">
             <Button
               type="button"
-              variant="ghost"
-              size="sm"
-              className="h-full min-w-0 flex-1 justify-start gap-2 px-2.5 text-[13px] hover:bg-transparent has-[>svg]:px-2.5 dark:hover:bg-transparent [&_*]:pointer-events-none"
+              variant="menu-launch"
+              size="menu-launch"
+              className="h-full [&_*]:pointer-events-none"
               aria-expanded={!folder.folded}
               title={folder.name}
               data-project-group-header-drag-handle=""
@@ -174,23 +172,25 @@ export function BotFolderRow({
             {folder.folded && (
               <FoldedStatus members={members} permissions={permissions} onReview={onReview} />
             )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className="mr-1 text-muted-foreground can-hover:opacity-0 can-hover:group-hover/folder:opacity-100 can-hover:focus-visible:opacity-100 can-hover:data-[state=open]:opacity-100"
-                  aria-label={t('bots.folders.options', 'Options for {{name}}', {
-                    name: folder.name
-                  })}
-                >
-                  <Ellipsis />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <FolderActions row={row} />
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <div className="can-hover:opacity-0 can-hover:group-hover/folder:opacity-100 can-hover:focus-within:opacity-100 can-hover:has-[[data-state=open]]:opacity-100">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost-muted"
+                    size="icon-xs"
+                    className="mr-1"
+                    aria-label={t('bots.folders.options', 'Options for {{name}}', {
+                      name: folder.name
+                    })}
+                  >
+                    <Ellipsis />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <FolderActions row={row} />
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent>
@@ -205,9 +205,9 @@ export function BotFolderRow({
             </p>
           ) : (
             <Button
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start px-2.5 text-left has-[>svg]:px-2.5 text-xs text-muted-foreground"
+              variant="ghost-muted"
+              size="menu"
+              className="w-full justify-start text-left"
               onClick={() => menu?.edit({ kind: 'add', folder })}
             >
               <Plus className="size-3.5" />

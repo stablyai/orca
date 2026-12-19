@@ -107,7 +107,6 @@ export function BotFolderIconPicker({
   )
   return (
     <Tabs
-      className="gap-3"
       value={tab}
       onValueChange={(value) => {
         if (value === 'letters' || value === 'icon' || value === 'emoji' || value === 'image') {
@@ -138,8 +137,8 @@ export function BotFolderIconPicker({
       </TabsList>
       {/* One height for every tab, so switching never moves the tabs or the footer. */}
       <div className="h-[220px]">
-        <TabsContent value="icon" className="flex h-full flex-col gap-3">
-          {colors}
+        <TabsContent value="icon" className="flex h-full flex-col">
+          <div className="mb-3">{colors}</div>
           <div className="scrollbar-sleek -mx-1 grid min-h-0 flex-1 auto-rows-min grid-cols-9 justify-items-center gap-1 overflow-y-auto px-1.5 py-1">
             {Array.from(getFolderIcons(), ([label, Icon]) => (
               <IconTile
@@ -181,13 +180,14 @@ export function BotFolderIconPicker({
             />
           </Suspense>
         </TabsContent>
-        <TabsContent value="letters" className="flex h-full flex-col gap-3">
-          {colors}
+        <TabsContent value="letters" className="flex h-full flex-col">
+          <div className="mb-3">{colors}</div>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
             <Input
               value={draft ?? letters}
               onFocus={(event) => event.currentTarget.select()}
-              className="size-20 rounded-lg px-0 text-center text-3xl font-semibold md:text-3xl"
+              variant="identity"
+              className="size-20 text-center"
               aria-label={t('auto.components.repo.ProjectPeek.lettersInput', 'Up to 2 letters')}
               onChange={(event) => {
                 const text = sanitizeRepoMonogramText(event.target.value.toLocaleUpperCase())

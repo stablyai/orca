@@ -212,30 +212,32 @@ export function MoveToBotFolder({ keys }: { keys: readonly string[] }) {
         <FolderInput />
         {t('bots.folders.move', 'Move to folder')}
       </ContextMenuSubTrigger>
-      <ContextMenuSubContent className="scrollbar-sleek max-h-80 w-52 overflow-y-auto">
-        <ContextMenuItem onSelect={() => menu.edit({ kind: 'new', keys })}>
-          <FolderPlus />
-          {t('bots.folders.new', 'New folder')}
-        </ContextMenuItem>
-        {inFolder && (
-          <ContextMenuItem onSelect={() => menu.move(keys, null)}>
-            <FolderMinus />
-            {t('bots.folders.none', 'No folder')}
+      <ContextMenuSubContent className="w-52">
+        <div className="scrollbar-sleek max-h-80 overflow-y-auto">
+          <ContextMenuItem onSelect={() => menu.edit({ kind: 'new', keys })}>
+            <FolderPlus />
+            {t('bots.folders.new', 'New folder')}
           </ContextMenuItem>
-        )}
-        {menu.layout.folders.length > 0 && <ContextMenuSeparator />}
-        {menu.layout.folders.map((f) => {
-          const current = f.keys.filter((key) => selected.has(key)).length === keys.length
-          return (
-            <ContextMenuItem key={f.id} disabled={current} onSelect={() => menu.move(keys, f.id)}>
-              <FolderGlyph folder={f} />
-              <span className="min-w-0 flex-1 truncate" title={f.name}>
-                {f.name}
-              </span>
-              {current && <Check />}
+          {inFolder && (
+            <ContextMenuItem onSelect={() => menu.move(keys, null)}>
+              <FolderMinus />
+              {t('bots.folders.none', 'No folder')}
             </ContextMenuItem>
-          )
-        })}
+          )}
+          {menu.layout.folders.length > 0 && <ContextMenuSeparator />}
+          {menu.layout.folders.map((f) => {
+            const current = f.keys.filter((key) => selected.has(key)).length === keys.length
+            return (
+              <ContextMenuItem key={f.id} disabled={current} onSelect={() => menu.move(keys, f.id)}>
+                <FolderGlyph folder={f} />
+                <span className="min-w-0 flex-1 truncate" title={f.name}>
+                  {f.name}
+                </span>
+                {current && <Check />}
+              </ContextMenuItem>
+            )
+          })}
+        </div>
       </ContextMenuSubContent>
     </ContextMenuSub>
   )
