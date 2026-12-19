@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerScopeTransition } from './use-file-explorer-scope-transition'
 
 type Scope = { activeWorktreeId: string; displayRootPath: string }
 
-const rowProjection = createFileExplorerRowProjection([])
 const scrollRef = { current: null }
 const rowScrolling = { cancelRevealTimers: vi.fn() }
 const selection = { resetSelection: vi.fn() }
@@ -20,7 +18,6 @@ function renderExplorer(initial: Scope) {
         worktreePath: '/work/a',
         displayRootPath,
         expanded: new Set(),
-        rowProjection,
         scrollRef,
         refreshDir: async () => {}
       })

@@ -134,7 +134,11 @@ export function MobileNativeChatPageList({
     [heldRows, liveRows, rowKeys.keyOf, runs]
   )
   const keys = useMemo(() => rows.map(rowKeys.keyOf), [rows, rowKeys.keyOf])
-  const indexOf = useMemo(() => new Map(keys.map((key, at) => [key, at])), [keys])
+  const indexOf = useMemo(() => {
+    const index = new Map<string, number>()
+    keys.forEach((key, at) => index.set(key, at))
+    return index
+  }, [keys])
   const n = keys.length
   const [drawn, setDrawn] = useState<MobileNativeChatDrawn>(() =>
     chatWindow.initialMobileNativeChatDrawn(rowKeys.scope)

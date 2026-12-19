@@ -1003,7 +1003,19 @@
       "serverBusyRetryingInAttempts": "Сервер занят · повтор через {{duration}} ({{attempt}}/{{maxAttempts}})",
       "serverBusyRetryingIn": "Сервер занят · повтор через {{duration}}",
       "serverBusyRetryingAttempts": "Сервер занят · повтор ({{attempt}}/{{maxAttempts}})",
-      "serverBusyRetrying": "Сервер занят · повтор"
+      "serverBusyRetrying": "Сервер занят · повтор",
+      "connectionProblemRetryingInAttempts": "Проблема с подключением · повтор через {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetryingIn": "Проблема с подключением · повтор через {{duration}}",
+      "connectionProblemRetryingAttempts": "Проблема с подключением · повтор ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetrying": "Проблема с подключением · повтор",
+      "temporaryErrorRetryingInAttempts": "Временная ошибка · повтор через {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetryingIn": "Временная ошибка · повтор через {{duration}}",
+      "temporaryErrorRetryingAttempts": "Временная ошибка · повтор ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetrying": "Временная ошибка · повтор",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "Временная ошибка · повтор через {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingIn": "Временная ошибка · повтор через {{duration}} (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "Временная ошибка · повтор ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})"
     },
     "usageLimit": {
       "reached": "{{agent}} достиг лимита использования.",
@@ -3267,7 +3279,15 @@
       "filterPausedLabel": "Показать приостановленных ботов",
       "clearSearchAndFilters": "Сбросить поиск и фильтры",
       "newGroupOn": "Компьютер для новой группы",
-      "new": "Новый бот или группа"
+      "new": "Новый бот или группа",
+      "loading": "Загрузка ботов…",
+      "unavailable": "Боты недоступны",
+      "checkComputers": "Проверьте подключение компьютеров на вкладке «Лента».",
+      "openFeed": "Открыть ленту",
+      "pairTitle": "Боты на телефоне",
+      "firstBody": "Выберите шаблон или опишите, что должен делать бот.",
+      "discoveryFailed": "Не удалось загрузить список серверов на {{host}}.",
+      "readFailed": "Не удалось загрузить ботов на {{host}}."
     },
     "computers": {
       "pairComputer": "Сопрячь компьютер"
@@ -3297,7 +3317,16 @@
     },
     "more": {
       "tasksNeedsComputer": "Подключите компьютер, чтобы увидеть его задачи",
-      "settings": "Настройки"
+      "settings": "Настройки",
+      "artifacts": "Артефакты",
+      "artifactsOn": "Открыть артефакты на сервере",
+      "alwaysFirst": "Всегда первая",
+      "artifactsNeedsComputer": "Подключите компьютер с артефактами, чтобы увидеть их",
+      "hostsChanged": "Список подключённых компьютеров изменился. Повторите попытку.",
+      "inMore": "В разделе «Ещё»",
+      "reorderExplainer": "Перетащите, чтобы изменить порядок. Первые 3 показаны на панели вкладок.",
+      "saveFailed": "Не удалось сохранить порядок вкладок. Восстановлен прежний порядок.",
+      "resetOrder": "Сбросить"
     }
   },
   "hooks": {
@@ -3349,7 +3378,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · добавит {{models}}",
       "update": "Обновить",
-      "commandCopied": "Команда скопирована",
       "commandNotCopied": "Не удалось скопировать команду",
       "title": "Обновления",
       "updateAll": "Обновить все",
@@ -6101,7 +6129,8 @@
       "versusBase": "относительно {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... diff обрезан для предпросмотра на мобильном ..."
+      "truncatedPreview": "... diff обрезан для предпросмотра на мобильном ...",
+      "noFinalNewline": "Нет перевода строки в конце файла"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "Не удалось загрузить журнал задания",
@@ -7556,6 +7585,9 @@
           "antigravityNoQuotaReportedExit": "Использование Antigravity недоступно. Antigravity CLI не сообщил квоту (код {{code}}).",
           "antigravitySignedOut": "Использование Antigravity недоступно. Войдите с помощью `agy`, чтобы получать квоту этого аккаунта.",
           "antigravityRefreshCancelled": "Обновление данных об использовании Antigravity было отменено.",
+          "antigravityCliTooOld": "Для данных об использовании Antigravity нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Обновите agy CLI, чтобы видеть квоту в строке состояния.",
+          "antigravityCliVersionUnreadable": "Данные об использовании Antigravity недоступны: не удалось прочитать версию agy CLI. Обновите agy до версии {{minVersion}} или новее.",
+          "antigravityUnifiedSessionCliTooOld": "Для данных об использовании Antigravity в активном едином сеансе нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Выполните `agy update`, чтобы видеть точную квоту.",
           "zcodeAccountChanged": "Аккаунт ZCode Coding Plan изменился во время обновления"
         }
       },
@@ -7636,7 +7668,6 @@
       "orcaAccount": "Учётная запись Orca",
       "folder": "Папка",
       "copyPath": "Копировать путь",
-      "pathCopied": "Путь скопирован",
       "withAccess": "{{service}}: доступ у {{people}}",
       "requests_one": "{{count}} запрос",
       "requests_other": "Запросов: {{count}}",
@@ -8255,7 +8286,8 @@
             "action": "Памятка к встрече"
           }
         }
-      }
+      },
+      "exampleReply": "Пример ответа"
     },
     "tidyUp": {
       "title": "Уход за памятью",
@@ -8533,10 +8565,11 @@
       },
       "empty": {
         "title": "Элементов пока нет",
-        "body": "Когда {{bot}} берётся за что-то для вас, это появляется здесь вместе с тем, что он делает и что ему нужно от вас.",
         "needsYou": "Вас ничего не ждёт.",
         "filtered": "Нет подходящих элементов.",
-        "allClear": "Ничто не требует вашего внимания"
+        "allClear": "Ничто не требует вашего внимания",
+        "work": "Здесь появятся задачи и вопросы бота {{bot}}.",
+        "openHome": "Открыть главный чат"
       },
       "toast": {
         "markedDone": "«{{title}}» отмечен выполненным",
@@ -8836,7 +8869,8 @@
       "outfitArtist": "Художник",
       "outfitScientist": "Учёный",
       "outfitParty": "Вечеринка",
-      "outfitSecurity": "Охрана"
+      "outfitSecurity": "Охрана",
+      "profile": "Профиль бота"
     },
     "agentSwitch": {
       "title": "Переключить {{name}} на {{agent}}?",
@@ -9046,13 +9080,11 @@
       "showFewer": "Показать меньше",
       "title": "Чаты",
       "search": "Поиск чатов и исполнителей",
-      "noMatch": "Нет подходящих чатов или исполнителей.",
       "empty": "Здесь появятся побочные чаты, ветки Slack и Linear и запуски автоматизаций, каждый вместе с запущенными им исполнителями.",
       "newTag": "Новый",
       "olderStep": "Показать ещё 8 · более старых: {{count}}",
       "older": "Показать более старые: {{count}}",
       "terminalRunDesktopOnly": "Запуск в терминале · откройте его в «Автоматизациях» на компьютере",
-      "searchFailed": "Не удалось выполнить поиск по чатам этого бота.",
       "searchRetry": "Повторить",
       "handedOverInline": "передан",
       "fromClosedChatInline": "из закрытого чата",
@@ -9076,7 +9108,15 @@
       "open": "Открыть",
       "delete": "Удалить чат",
       "noMessages": "Сообщений пока нет",
-      "kindConnector": "Чат {{source}}"
+      "kindConnector": "Чат {{source}}",
+      "noResults": "Попробуйте другое название чата или имя исполнителя.",
+      "searchFailedTitle": "Не удалось выполнить поиск по чатам",
+      "searching": "Поиск чатов и исполнителей…",
+      "loading": "Загрузка чатов…",
+      "none": "Чатов пока нет",
+      "noneBody": "Здесь появятся ваши разговоры с ботом {{bot}}.",
+      "refreshFailed": "Не удалось обновить чаты",
+      "lastRead": "Показаны последние доступные чаты."
     },
     "panel": {
       "backTo": "Назад к {{name}}",
@@ -9312,7 +9352,6 @@
         "full": "Полный доступ",
         "back": "Назад",
         "continue": "Продолжить",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "Ссылка",
         "paste": "Вставить",
         "open": "Открыть",
@@ -9327,7 +9366,8 @@
         "haveDetail": "{{name}} · создан {{date}}",
         "stopped": "Эта ссылка больше не работает",
         "stoppedDetail": "Попросите у того, кто ею поделился, новую.",
-        "sharedBot": "Общий бот"
+        "sharedBot": "Общий бот",
+        "invalidLink": "Вставьте действительную ссылку на бота."
       },
       "previewChanged": "Предпросмотр изменился. Проверьте его перед публикацией.",
       "linkStatusUnavailable": "Не удалось проверить общую ссылку",
@@ -9482,10 +9522,7 @@
       "hitLimit": "Лимит исчерпан · сброс в {{time}}"
     },
     "activity": {
-      "loading": "Загрузка активности…",
-      "unavailable": "Активность недоступна на этом сервере.",
-      "readFailedTitle": "Не удалось загрузить активность",
-      "unavailableTitle": "Активность недоступна"
+      "loading": "Загрузка активности…"
     },
     "sheet": {
       "automations": "Автоматизации",
@@ -9573,7 +9610,11 @@
       "noChatAgents": "На {{host}} нет доступных агентов для чата.",
       "longerPurposeNeedsNewerOrca": "Назначение длиннее 200 символов. Сократите его или обновите Orca для более длинных.",
       "agentAsked": "Бот {{bot}} запросил агента {{agent}}.",
-      "agentAskedUnavailableOn": "Бот {{bot}} запросил агента {{agent}}, но {{computer}} не может его запустить."
+      "agentAskedUnavailableOn": "Бот {{bot}} запросил агента {{agent}}, но {{computer}} не может его запустить.",
+      "unreachable": "Не удаётся подключиться к {{host}}.",
+      "template": "Шаблон",
+      "removeTemplate": "Убрать шаблон",
+      "changeTemplate": "Изменить шаблон «{{name}}»"
     },
     "list": {
       "updateOrcaOn": "Обновите Orca на {{host}}",
@@ -9924,7 +9965,6 @@
         "install": "Orca ещё не установлена в {{workspace}}. Администратор Linear устанавливает её один раз для всех.",
         "copyForAdmin": "Скопировать ссылку для администратора",
         "installing": "Ожидание установки…",
-        "copied": "Ссылка скопирована.",
         "tryIt": "Попробуйте в любой задаче Linear",
         "orLabelLine": "Или добавьте метку {{label}}."
       },
@@ -10603,6 +10643,28 @@
     "commandNotStarted": "Команда ещё не запущена.",
     "piDialogTooLarge": "Pi запросил диалоговое окно слишком большого размера или превысил лимит открытых окон, поэтому Orca отменил его."
   },
+  "workspaceRepos": {
+    "defaults": "По умолчанию для проекта",
+    "load": "Не удалось загрузить репозитории. При создании будут использованы значения проекта по умолчанию.",
+    "retry": "Повторить",
+    "title": "Репозитории",
+    "baseLabel": "База",
+    "base": "Базовая ветка для {{repo}}",
+    "default": "Ветка по умолчанию"
+  },
+  "taskReview": {
+    "repos": "Репозитории",
+    "conflict": "Конфликт",
+    "new": "Не отслеживается",
+    "both": "Частично в индексе",
+    "staged": "В индексе",
+    "modified": "Не в индексе",
+    "noDiff": "Текстовый предпросмотр недоступен",
+    "retry": "Повторить",
+    "summary": "Репозитории: {{repos}} · Изменения: {{files}}",
+    "unavailable": "Нет доступных рабочих копий",
+    "clean": "Нет изменений"
+  },
   "activity": {
     "access": {
       "title": "{{person}} хочет задать вопрос боту {{bot}}"
@@ -10624,6 +10686,40 @@
     "filter": {
       "unread": "Непрочитанные"
     }
+  },
+  "artifacts": {
+    "checkFailed": "Не удалось проверить публикацию артефактов. Повторите попытку, чтобы проверить этот компьютер.",
+    "openError": "Не удалось открыть ссылку",
+    "back": "Назад к артефактам",
+    "phone": "Использовать макет для телефона",
+    "desktop": "Использовать макет для компьютера",
+    "browser": "Открыть в браузере",
+    "previewError": "Предпросмотр недоступен",
+    "previewHint": "Проверьте подключение или откройте ссылку в браузере.",
+    "retry": "Повторить",
+    "previewLoading": "Открытие артефакта…",
+    "results": "Результаты поиска",
+    "today": "Сегодня",
+    "week": "Предыдущие 7 дней",
+    "older": "Ранее",
+    "close": "Закрыть артефакты",
+    "refresh": "Обновить артефакты",
+    "search": "Поиск артефактов",
+    "loading": "Загрузка артефактов…",
+    "signIn": "Войдите на компьютере",
+    "error": "Не удалось загрузить артефакты",
+    "disabled": "Публикация артефактов отключена на этом компьютере.",
+    "unconfigured": "Артефакты не настроены на этом компьютере.",
+    "signInHint": "Войдите в Orca на {{host}}, затем повторите попытку.",
+    "noResults": "Нет совпадений среди загруженных артефактов",
+    "clear": "Очистить поиск",
+    "empty": "Артефактов пока нет",
+    "emptyHint": "Здесь появятся файлы HTML и Markdown, опубликованные из Orca.",
+    "retryMore": "Повторить загрузку",
+    "more": "Загрузить ещё артефакты",
+    "expired": "Срок действия ссылки истёк",
+    "offline": "Компьютер отключён",
+    "reconnect": "Переподключите компьютер, чтобы увидеть его артефакты."
   },
   "homeSessions": {
     "search": "Поиск сессий",
