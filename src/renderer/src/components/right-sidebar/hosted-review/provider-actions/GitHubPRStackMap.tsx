@@ -94,7 +94,7 @@ export function GitHubPRStackMap({
           <span className="text-muted-foreground">
             {t(
               'auto.components.right.sidebar.GitHubPRStackMap.cb440931b7',
-              '{{value0}} of {{value1}} | {{value2}}',
+              '{{value0}} of {{value1}} · {{value2}}',
               { value0: stack.position, value1: stack.size, value2: stack.baseRefName }
             )}
           </span>

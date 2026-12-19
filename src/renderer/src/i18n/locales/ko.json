@@ -15934,8 +15934,8 @@
             "6645ac7dd1": "다시 여는 중...",
             "d2ca293f3d": "작업 중...",
             "closedToast": "{{value0}} 닫힘",
-            "9a41a687b7": "#{{pr}}까지 대기열에 추가 | PR {{count}}개",
-            "38a1bccb14": "#{{pr}}까지 대기열에 추가 | PR {{count}}개",
+            "9a41a687b7": "#{{pr}}까지 대기열에 추가 · PR {{count}}개",
+            "38a1bccb14": "#{{pr}}까지 대기열에 추가 · PR {{count}}개",
             "3de88351c5": "GitHub는 이 PR과 그 아래의 모든 PR을 병합 대기열에 추가합니다.",
             "a32fe6dba6": "GitHub가 이 PR과 스택에서 그 아래에 있는 모든 PR을 병합합니다.",
             "markingReady": "검토 준비 완료로 표시하는 중...",
@@ -16433,8 +16433,8 @@
                 "a6de3e5a20": "대기 중인 댓글 지우기",
                 "f8a2c91d04": "에이전트 대기열에 추가",
                 "b4e8a1c902": "대기 중",
-                "e8b4c1a903": "해결됨 | {{value0}}",
-                "c3a8e5d710": "리뷰 필요 | {{value0}}",
+                "e8b4c1a903": "해결됨 · {{value0}}",
+                "c3a8e5d710": "리뷰 필요 · {{value0}}",
                 "a7f0c7e8d1": "대기열에 추가",
                 "8a621a2c4f": "그룹화",
                 "b13f85d75c": "타임라인",
@@ -17258,8 +17258,8 @@
                   "2bb21fc326": "#{{pr}}에는 아직 검토 승인이 필요합니다.",
                   "c23faf74df": "#{{pr}}을(를) 업데이트해야 합니다.",
                   "f561e80968": "#{{pr}}이(가) 차단되었습니다.",
-                  "mergeThroughLabel_one": "#{{pr}}까지 병합 | PR {{count}}개",
-                  "mergeThroughLabel_other": "#{{pr}}까지 포함하여 병합 | PR {{count}}개"
+                  "mergeThroughLabel_one": "#{{pr}}까지 병합 · PR {{count}}개",
+                  "mergeThroughLabel_other": "#{{pr}}까지 포함하여 병합 · PR {{count}}개"
                 }
               }
             }
@@ -17299,7 +17299,7 @@
             "7737bd66be": "스택 #{{value0}} 축소",
             "0c1645ebd0": "스택 #{{value0}} 확장",
             "e3ee2daa32": "스택 #{{value0}}",
-            "cb440931b7": "{{value1}} 중 {{value0}} | {{value2}}",
+            "cb440931b7": "{{value1}} 중 {{value0}} · {{value2}}",
             "525259fa17": "스택 세부 정보를 일시적으로 사용할 수 없습니다."
           },
           "CreateHostedReviewBasePicker": {

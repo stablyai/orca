@@ -174,7 +174,7 @@ export function ReviewCommentThread(
   const canUnresolve = Boolean(tid && onResolve && actionState === 'resolved')
   const canResolve = Boolean(tid && onResolve && actionState === 'open')
   if (isResolved && !peekResolved) {
-    const txt = t('pullRequestSidebar.resolvedBy', 'Resolved | {{author}}', { author: root.author })
+    const txt = t('pullRequestSidebar.resolvedBy', 'Resolved · {{author}}', { author: root.author })
     const locCls = 'min-w-0 truncate font-mono text-2xs text-muted-foreground/70'
     return (
       <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground/70">

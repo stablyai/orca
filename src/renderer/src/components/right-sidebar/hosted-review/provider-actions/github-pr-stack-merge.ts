@@ -19,11 +19,11 @@ export function getGitHubPRStackMergeScope(
     ...scope,
     label: t(
       'auto.components.right.sidebar.github.pr.stack.merge.mergeThroughLabel',
-      'Merge through #{{pr}} | {{count}} PRs',
+      'Merge through #{{pr}} · {{count}} PRs',
       {
         pr: currentPRNumber,
         count: scope.count,
-        defaultValue_one: 'Merge through #{{pr}} | {{count}} PR'
+        defaultValue_one: 'Merge through #{{pr}} · {{count}} PR'
       }
     )
   }

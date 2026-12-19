@@ -69,6 +69,7 @@ type GitLabMRRaw = {
   url?: string
   updated_at?: string
   updatedAt?: string
+  created_at?: string
   sha?: string
   has_conflicts?: boolean
   /** Absent from list responses; null until GitLab persists a diff with commits. */
@@ -93,6 +94,7 @@ export function mapMRInfo(data: GitLabMRRaw, pipelineStatus: CheckStatus): MRInf
     url: data.web_url ?? data.url ?? '',
     pipelineStatus: settleManualPipelineStatus(data, pipelineStatus),
     updatedAt: data.updated_at ?? data.updatedAt ?? '',
+    ...(data.created_at ? { createdAt: data.created_at } : {}),
     mergeable,
     ...(mergeStateStatus ? { mergeStateStatus } : {}),
     headSha: data.sha,

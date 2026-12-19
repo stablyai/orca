@@ -26,6 +26,7 @@ export function mapGitLabReview(mr: MRInfo): HostedReviewInfo {
     url: mr.url,
     status: mr.pipelineStatus,
     updatedAt: mr.updatedAt,
+    ...(mr.createdAt ? { createdAt: mr.createdAt } : {}),
     mergeable: mr.mergeable,
     ...(mr.mergeStateStatus !== undefined ? { mergeStateStatus: mr.mergeStateStatus } : {}),
     ...(mr.headSha ? { headSha: mr.headSha } : {}),

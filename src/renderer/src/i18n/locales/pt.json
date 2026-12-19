@@ -13697,8 +13697,8 @@
                 "a6de3e5a20": "Limpar comentários na fila",
                 "f8a2c91d04": "Colocar na fila para o agente",
                 "b4e8a1c902": "Na fila",
-                "e8b4c1a903": "Resolvido | {{value0}}",
-                "c3a8e5d710": "Precisa de revisão | {{value0}}",
+                "e8b4c1a903": "Resolvido · {{value0}}",
+                "c3a8e5d710": "Precisa de revisão · {{value0}}",
                 "a7f0c7e8d1": "Fila",
                 "8a621a2c4f": "Agrupado",
                 "b13f85d75c": "Linha do tempo",
@@ -14537,8 +14537,8 @@
                   "2bb21fc326": "#{{pr}} ainda precisa de aprovação de review.",
                   "c23faf74df": "#{{pr}} precisa ser atualizado.",
                   "f561e80968": "#{{pr}} está bloqueado.",
-                  "mergeThroughLabel_one": "Mergear até #{{pr}} inclusive | {{count}} PR",
-                  "mergeThroughLabel_other": "Mergear até #{{pr}} inclusive | {{count}} PRs",
+                  "mergeThroughLabel_one": "Mergear até #{{pr}} inclusive · {{count}} PR",
+                  "mergeThroughLabel_other": "Mergear até #{{pr}} inclusive · {{count}} PRs",
                   "mergeThroughLabel_many": "Mergear até #{{pr}} inclusive · {{count}} PRs"
                 }
               }
@@ -14554,8 +14554,8 @@
             "3ce211ece6": "Reabrir {{value0}}",
             "6645ac7dd1": "Reabrindo...",
             "d2ca293f3d": "Processando...",
-            "9a41a687b7": "Fila até #{{pr}} | {{count}} PR",
-            "38a1bccb14": "Fila até #{{pr}} | {{count}} PRs",
+            "9a41a687b7": "Fila até #{{pr}} · {{count}} PR",
+            "38a1bccb14": "Fila até #{{pr}} · {{count}} PRs",
             "3de88351c5": "O GitHub vai adicionar este pull request e todos os pull requests abaixo dele à fila de merge.",
             "a32fe6dba6": "O GitHub vai mergear este pull request e todos os pull requests abaixo dele na pilha.",
             "markingReady": "Marcando como pronto...",
@@ -14623,7 +14623,7 @@
             "7737bd66be": "Recolher pilha #{{value0}}",
             "0c1645ebd0": "Expandir pilha #{{value0}}",
             "e3ee2daa32": "Pilha #{{value0}}",
-            "cb440931b7": "{{value0}} de {{value1}} | {{value2}}",
+            "cb440931b7": "{{value0}} de {{value1}} · {{value2}}",
             "525259fa17": "Os detalhes da pilha estão temporariamente indisponíveis."
           },
           "useFileDeletion": {

@@ -15934,8 +15934,8 @@
             "6645ac7dd1": "重新打开...",
             "d2ca293f3d": "处理中...",
             "closedToast": "{{value0}} 已关闭",
-            "9a41a687b7": "通过 #{{pr}} | {{count}} PR 排队",
-            "38a1bccb14": "通过 #{{pr}} | {{count}} PR 排队",
+            "9a41a687b7": "通过 #{{pr}} · {{count}} PR 排队",
+            "38a1bccb14": "通过 #{{pr}} · {{count}} PR 排队",
             "3de88351c5": "GitHub 会将此拉取请求及其下面的每个拉取请求添加到合并队列中",
             "a32fe6dba6": "GitHub 将合并此拉取请求以及堆栈中其下方的每个拉取请求",
             "markingReady": "正在标记为可供评审…",
@@ -16431,8 +16431,8 @@
                 "a6de3e5a20": "清除已排队评论",
                 "f8a2c91d04": "加入智能体队列",
                 "b4e8a1c902": "已加入队列",
-                "e8b4c1a903": "已解决 | {{value0}}",
-                "c3a8e5d710": "需审核 | {{value0}}",
+                "e8b4c1a903": "已解决 · {{value0}}",
+                "c3a8e5d710": "需审核 · {{value0}}",
                 "a7f0c7e8d1": "加入队列",
                 "8a621a2c4f": "已分组",
                 "b13f85d75c": "时间线",
@@ -17256,8 +17256,8 @@
                   "2bb21fc326": "#{{pr}} 仍需评审批准",
                   "c23faf74df": "#{{pr}} 必须更新",
                   "f561e80968": "#{{pr}} 被阻止",
-                  "mergeThroughLabel_other": "合并至 #{{pr}}（含）| {{count}} 个 PR",
-                  "mergeThroughLabel_one": "合并至 #{{pr}} | {{count}} 个 PR"
+                  "mergeThroughLabel_other": "合并至 #{{pr}}（含）· {{count}} 个 PR",
+                  "mergeThroughLabel_one": "合并至 #{{pr}} · {{count}} 个 PR"
                 }
               }
             }
@@ -17297,7 +17297,7 @@
             "7737bd66be": "折叠堆栈 #{{value0}}",
             "0c1645ebd0": "展开堆栈 #{{value0}}",
             "e3ee2daa32": "堆栈#{{value0}}",
-            "cb440931b7": "{{value1}} 的 {{value0}} | {{value2}}",
+            "cb440931b7": "{{value1}} 的 {{value0}} · {{value2}}",
             "525259fa17": "堆栈详细信息暂时不可用"
           },
           "CreateHostedReviewBasePicker": {

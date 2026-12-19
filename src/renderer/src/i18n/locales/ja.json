@@ -15934,8 +15934,8 @@
             "6645ac7dd1": "再オープン中…",
             "d2ca293f3d": "処理中…",
             "closedToast": "{{value0}} 閉店",
-            "9a41a687b7": "#{{pr}} | {{count}} PR でキューに入れる",
-            "38a1bccb14": "#{{pr}} | {{count}} PR を介してキューに入れる",
+            "9a41a687b7": "#{{pr}} · {{count}} PR でキューに入れる",
+            "38a1bccb14": "#{{pr}} · {{count}} PR を介してキューに入れる",
             "3de88351c5": "GitHub は、この PR とその下のすべての PR をマージキューに追加します。",
             "a32fe6dba6": "GitHub は、この PR とその下のスタック内のすべての PR をマージします。",
             "markingReady": "マーキング準備完了…",
@@ -16431,8 +16431,8 @@
                 "a6de3e5a20": "キュー内のコメントをクリア",
                 "f8a2c91d04": "Agent のキューに追加",
                 "b4e8a1c902": "キュー待ち",
-                "e8b4c1a903": "解決済み | {{value0}}",
-                "c3a8e5d710": "レビュー待ち | {{value0}}",
+                "e8b4c1a903": "解決済み · {{value0}}",
+                "c3a8e5d710": "レビュー待ち · {{value0}}",
                 "a7f0c7e8d1": "キュー",
                 "8a621a2c4f": "グループ化",
                 "b13f85d75c": "タイムライン",
@@ -17256,8 +17256,8 @@
                   "2bb21fc326": "#{{pr}} はまだレビューの承認が必要です。",
                   "c23faf74df": "#{{pr}} を更新する必要があります。",
                   "f561e80968": "#{{pr}} はブロックされています。",
-                  "mergeThroughLabel_other": "#{{pr}} まで含めてマージ | {{count}} 件の PR",
-                  "mergeThroughLabel_one": "#{{pr}} までマージ | {{count}} 件の PR"
+                  "mergeThroughLabel_other": "#{{pr}} まで含めてマージ · {{count}} 件の PR",
+                  "mergeThroughLabel_one": "#{{pr}} までマージ · {{count}} 件の PR"
                 }
               }
             }
@@ -17297,7 +17297,7 @@
             "7737bd66be": "スタック #{{value0}} を折りたたむ",
             "0c1645ebd0": "スタック #{{value0}} を展開します",
             "e3ee2daa32": "スタック #{{value0}}",
-            "cb440931b7": "{{value0}} / {{value1}} | {{value2}}",
+            "cb440931b7": "{{value0}} / {{value1}} · {{value2}}",
             "525259fa17": "スタックの詳細は一時的に利用できなくなります。"
           },
           "CreateHostedReviewBasePicker": {
