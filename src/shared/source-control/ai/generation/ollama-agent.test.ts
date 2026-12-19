@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isOllamaHeadlessOneShotCommand } from '../../agent-status/process/ollama-headless-command'
+import { isOllamaHeadlessOneShotCommand } from '../../../agent-status/process/ollama-headless-command'
 import { cleanGeneratedText } from './commit-message-agent-output'
 import { getCommitMessageAgentSpec } from './commit-message-agent-spec'
 import { parseOllamaModels } from './commit-message-model-parsers'
