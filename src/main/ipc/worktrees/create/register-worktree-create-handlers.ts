@@ -205,12 +205,6 @@ export function registerWorktreeCreateHandlers(
       if (!repo) {
         throw new Error(`Repo not found: ${args.repoId}`)
       }
-      if (!isFolderRepo(repo)) {
-        const createRoute = requireWorktreeCreateRoute(repo)
-        if (createRoute.kind === 'ssh') {
-          throw new SshHostNotServedError(createRoute.connectionId)
-        }
-      }
       return withProjectWorktreeCreate(repo, async () => {
         const result = await createInitialBranchForRepo(store, repo, args.selectedGitMemberIds)
         if (result.initializedCount > 0) {

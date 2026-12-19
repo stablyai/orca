@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { createInitialBranchAndRetryWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
 import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
@@ -8,6 +8,32 @@ import { useAppStore } from '@/store/index'
 import { WORKTREE_CREATE_INITIAL_BRANCH_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 
 const SPINNER_DELAY_MS = 200
+
+// Module-scoped per creationId so remounting the panel keeps the guard and switching creations stays independent.
+const inFlightCreations = new Set<string>()
+const inFlightListeners = new Set<() => void>()
+
+function subscribeInFlight(listener: () => void): () => void {
+  inFlightListeners.add(listener)
+  return () => {
+    inFlightListeners.delete(listener)
+  }
+}
+
+function notifyInFlight(): void {
+  for (const listener of inFlightListeners) {
+    listener()
+  }
+}
+
+function resolveRecoveryTarget(
+  hostId: Parameters<typeof runtimeRpcTargetForAuthorityKey>[0] | undefined,
+  repoId: string
+) {
+  return hostId
+    ? (runtimeRpcTargetForAuthorityKey(hostId) ?? { kind: 'local' as const })
+    : runtimeTargetForRepoOwner(useAppStore.getState(), repoId)
+}
 
 export type InitialBranchRecovery = {
   available: boolean
@@ -29,24 +55,21 @@ export function useInitialBranchRecovery(
   const repoId = entry?.request.repoId
   const hostId = entry?.request.workspaceRunContext?.hostId ?? entry?.request.executionHostId
 
-  const [creatingFor, setCreatingFor] = useState<string | null>(null)
+  const creating = useSyncExternalStore(
+    subscribeInFlight,
+    () => inFlightCreations.has(creationId),
+    () => false
+  )
   const [spinnerFor, setSpinnerFor] = useState<string | null>(null)
   const [remoteSupport, setRemoteSupport] = useState<{
     environmentId: string
     supported: boolean
   } | null>(null)
-  const inFlightRef = useRef(false)
 
-  const creating = creatingFor === creationId
   const showSpinner = creating && spinnerFor === creationId
 
   // Resolve target host only while an unborn-repo recovery is shown; keep the happy path free of reads.
-  const target =
-    recovery && repoId
-      ? hostId
-        ? (runtimeRpcTargetForAuthorityKey(hostId) ?? { kind: 'local' as const })
-        : runtimeTargetForRepoOwner(useAppStore.getState(), repoId)
-      : null
+  const target = recovery && repoId ? resolveRecoveryTarget(hostId, repoId) : null
   const remoteEnvironmentId = target?.kind === 'environment' ? target.environmentId : null
 
   useEffect(() => {
@@ -86,15 +109,15 @@ export function useInitialBranchRecovery(
   }, [creating, creationId])
 
   const onCreateInitialBranch = useCallback(() => {
-    if (inFlightRef.current) {
+    if (inFlightCreations.has(creationId)) {
       return
     }
-    inFlightRef.current = true
-    setCreatingFor(creationId)
+    inFlightCreations.add(creationId)
+    notifyInFlight()
     setSpinnerFor(null)
     void createInitialBranchAndRetryWorktreeCreation(creationId).finally(() => {
-      inFlightRef.current = false
-      setCreatingFor((current) => (current === creationId ? null : current))
+      inFlightCreations.delete(creationId)
+      notifyInFlight()
       setSpinnerFor((current) => (current === creationId ? null : current))
     })
   }, [creationId])

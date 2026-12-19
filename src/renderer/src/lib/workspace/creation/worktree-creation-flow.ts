@@ -10,6 +10,7 @@ import { promptTextContent } from '@/components/native-chat/composer/editor/nati
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   isInstantFolderWorktreeCreation,
+  isWorktreeCreationSelected,
   showWorktreeCreationError
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import type * as WorktreeCreationExecuteModule from '@/lib/workspace/creation/worktree-creation-flow-execute'
@@ -176,12 +177,16 @@ export function continueBackgroundWorktreeCreation(
 }
 
 /** Re-run a failed creation from its panel, reusing the captured request. */
-export function retryBackgroundWorktreeCreation(creationId: string): void {
+export function retryBackgroundWorktreeCreation(
+  creationId: string,
+  options: { revealSurface?: boolean } = {}
+): void {
   const store = useAppStore.getState()
   const entry = store.pendingWorktreeCreations[creationId]
   if (!entry) {
     return
   }
+  const revealSurface = options.revealSurface !== false
   if (entry.chatInputHandedOff && entry.worktreeId) {
     store.updatePendingWorktreeCreation(creationId, {
       status: 'creating',
@@ -189,8 +194,10 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
       errorHelp: undefined,
       errorRecovery: undefined
     })
-    store.setActivePendingWorktreeCreation(creationId)
-    store.setActiveView('terminal')
+    if (revealSurface) {
+      store.setActivePendingWorktreeCreation(creationId)
+      store.setActiveView('terminal')
+    }
     void retryCreatedWorktreeChat(creationId, entry.worktreeId, entry.request)
     return
   }
@@ -208,9 +215,11 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     worktreeId: undefined,
     chatHandedOffAt: undefined
   })
-  store.setActivePendingWorktreeCreation(creationId)
-  store.setActiveView('terminal')
-  store.setSidebarOpen(true)
+  if (revealSurface) {
+    store.setActivePendingWorktreeCreation(creationId)
+    store.setActiveView('terminal')
+    store.setSidebarOpen(true)
+  }
   startWorktreeCreation(creationId, entry.request)
 }
 
@@ -241,10 +250,13 @@ export async function createInitialBranchAndRetryWorktreeCreation(
     })
     return
   }
-  if (!useAppStore.getState().pendingWorktreeCreations[creationId]) {
+  const currentStore = useAppStore.getState()
+  if (!currentStore.pendingWorktreeCreations[creationId]) {
     return
   }
-  retryBackgroundWorktreeCreation(creationId)
+  // Preserve navigation if the user moved away while the initial commit ran.
+  const revealSurface = isWorktreeCreationSelected(currentStore, creationId, originView)
+  retryBackgroundWorktreeCreation(creationId, { revealSurface })
 }
 
 async function retryCreatedWorktreeChat(

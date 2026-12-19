@@ -6,8 +6,10 @@ import { createInitialBranchCommit } from '../../git/repositories/unborn-repo-in
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import type { Store } from '../../persistence/loading-store/store'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import { resolveProjectPrimaryMembersForWorktree } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
+import { requireWorktreeCreateRoute } from './worktree-create-execution-host-route'
 
 type InitialBranchStore = Parameters<typeof getLocalProjectWorktreeGitOptions>[0] & {
   getProjects?: Store['getProjects']
@@ -26,6 +28,11 @@ export async function createInitialBranchForRepo(
   repo: Repo,
   selectedGitMemberIds?: readonly string[]
 ): Promise<CreateInitialBranchResult> {
+  // Reject nonlocal owners (SSH or paired runtimes) before reading or writing any local path.
+  const route = requireWorktreeCreateRoute(repo)
+  if (route.kind === 'ssh') {
+    throw new SshHostNotServedError(route.connectionId)
+  }
   assertWslMoveRepoWritable(store, repo)
 
   const targets: GitRepoTarget[] = []

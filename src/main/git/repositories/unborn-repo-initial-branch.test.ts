@@ -3,6 +3,10 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import {
+  formatUnbornRepoCreateError,
+  parseUnbornRepoCreateError
+} from '../../../shared/worktree/creation/unborn-repo-error'
 import { materializePlainFolderTaskFolder } from '../../runtime/workspaces/task-folder/plain-folder-task-folder'
 import { createInitialBranchForRepo } from '../../workspaces/creation/worktree-initial-branch'
 import { createInitialBranchCommit, probeUnbornGitRepo } from './unborn-repo-initial-branch'
@@ -15,9 +19,30 @@ async function createTempDir(prefix: string): Promise<string> {
   return dir
 }
 
+function cleanGitEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env }
+  for (const key of Object.keys(env)) {
+    if (
+      [
+        'GIT_DIR',
+        'GIT_WORK_TREE',
+        'GIT_COMMON_DIR',
+        'GIT_INDEX_FILE',
+        'GIT_OBJECT_DIRECTORY',
+        'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+        'GIT_PREFIX'
+      ].includes(key.toUpperCase())
+    ) {
+      delete env[key]
+    }
+  }
+  return env
+}
+
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, {
     cwd,
+    env: cleanGitEnv(),
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe']
   }).trim()
@@ -40,25 +65,34 @@ afterEach(async () => {
 })
 
 describe('unborn-repo-initial-branch', () => {
-  it('creates an empty root commit on an unborn repo without committing staged or untracked files', async () => {
+  it('creates a hook-free empty root commit atomically without committing staged or untracked files', async () => {
     const repoPath = await createTempDir('orca-unborn-repo-')
     initUnbornRepo(repoPath, 'main')
     await fs.writeFile(path.join(repoPath, 'staged.txt'), 'keep staged\n', 'utf8')
     await fs.writeFile(path.join(repoPath, 'untracked.txt'), 'keep untracked\n', 'utf8')
     git(repoPath, 'add', 'staged.txt')
+    // A pre-commit hook that mutates the index must never run during initial-branch creation.
+    const hookPath = path.join(repoPath, '.git', 'hooks', 'pre-commit')
+    await fs.mkdir(path.dirname(hookPath), { recursive: true })
+    await fs.writeFile(hookPath, '#!/bin/sh\ngit add untracked.txt\n', {
+      encoding: 'utf8',
+      mode: 0o755
+    })
 
     expect(await probeUnbornGitRepo(repoPath)).toEqual({ branchName: 'main' })
 
-    const created = await createInitialBranchCommit(repoPath)
-    expect(created).toEqual({ created: true, branchName: 'main' })
+    const results = await Promise.all([
+      createInitialBranchCommit(repoPath),
+      createInitialBranchCommit(repoPath)
+    ])
+    expect(results.filter((r) => r.created)).toEqual([{ created: true, branchName: 'main' }])
+    expect(results.filter((r) => !r.created)).toEqual([{ created: false, branchName: null }])
     expect(await probeUnbornGitRepo(repoPath)).toBeNull()
 
-    // Root commit stays empty while staged and untracked user files remain untouched.
+    // Exactly one empty root commit exists while staged and untracked files remain untouched.
+    expect(git(repoPath, 'rev-list', '--count', 'HEAD')).toBe('1')
     expect(git(repoPath, 'ls-tree', '--name-only', 'HEAD')).toBe('')
     expect(git(repoPath, 'status', '--porcelain')).toBe('A  staged.txt\n?? untracked.txt')
-
-    // Re-running after the repo has commits is a no-op.
-    expect(await createInitialBranchCommit(repoPath)).toEqual({ created: false, branchName: null })
   })
 
   it('rejects an unborn multi-repo member cleanly instead of hitting git --orphan/--track, then materializes after creating the initial branch', async () => {
@@ -114,7 +148,7 @@ describe('unborn-repo-initial-branch', () => {
     ).toBe('feat/first')
   })
 
-  it('initializes only the selected unborn Git member in a plain-folder multi-repo project', async () => {
+  it('initializes only the selected unborn Git member in a plain-folder multi-repo project and rejects nonlocal owners', async () => {
     const parentRoot = await createTempDir('orca-unborn-scope-')
     const selectedPath = path.join(parentRoot, 'empty-a')
     const unselectedPath = path.join(parentRoot, 'empty-b')
@@ -180,5 +214,23 @@ describe('unborn-repo-initial-branch', () => {
     expect(result).toEqual({ initializedCount: 1, branchNames: ['main'] })
     expect(await probeUnbornGitRepo(selectedPath)).toBeNull()
     expect(await probeUnbornGitRepo(unselectedPath)).toEqual({ branchName: 'main' })
+
+    const remoteRepo = {
+      ...anchorRepo,
+      id: 'repo-remote',
+      path: unselectedPath,
+      kind: 'git' as const,
+      executionHostId: 'runtime:remote-1' as const
+    }
+    await expect(createInitialBranchForRepo(store, remoteRepo)).rejects.toThrow()
+    expect(await probeUnbornGitRepo(unselectedPath)).toEqual({ branchName: 'main' })
+  })
+
+  it('round-trips quoted repository and branch names through the unborn-repo error codec', () => {
+    const encoded = formatUnbornRepoCreateError('feature/"draft"', 'API "demo"')
+    expect(parseUnbornRepoCreateError(encoded)).toEqual({
+      repoName: 'API "demo"',
+      branchName: 'feature/"draft"'
+    })
   })
 })
