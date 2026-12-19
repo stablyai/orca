@@ -84,6 +84,10 @@ export function useTerminalPrimarySelectionActions({
         middleClickBehavior: settingsRef.current?.terminalUrlMiddleClickBehavior ?? 'open'
       })
       if (owner === 'autoscroll') {
+        // Split chrome sits outside pane containers, so the fallback pane must not claim its press.
+        if (!(event.target instanceof Node) || !terminal.element?.contains(event.target)) {
+          return
+        }
         const autoscrollTarget = resolveXtermAutoscrollTarget(terminal)
         if (
           autoscrollTarget &&

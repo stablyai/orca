@@ -107,13 +107,25 @@ type AutoscrollSession = {
 let session: AutoscrollSession | null = null
 let frameId: number | null = null
 let lastFrameTime: number | null = null
-// A cancelling middle-click must not fall through to link/tab/paste follow-ups of that gesture.
-let suppressMiddleFollowup = false
+// Button whose press cancelled a session; its follow-ups must not reach target handlers.
+let cancellingButton: number | null = null
 
 export function cancelMiddleClickAutoscroll(): void {
   session?.ownerWindow.cancelAnimationFrame(frameId ?? 0)
   session?.indicator.remove()
   session = null
+  cancellingButton = null
+}
+
+// Consumes a follow-up of the cancelling press; the click/auxclick ends it except for right-button contextmenu.
+function consumeCancellingEvent(event: MouseEvent, terminalFollowup: boolean): boolean {
+  if (cancellingButton === null || event.button !== cancellingButton) {
+    return false
+  }
+  cancellingButton = terminalFollowup && event.button !== 2 ? null : cancellingButton
+  event.preventDefault()
+  event.stopPropagation()
+  return true
 }
 
 function createIndicator(ownerDocument: Document, anchorX: number, anchorY: number) {
@@ -242,17 +254,14 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
 
   const onMouseDown = (event: MouseEvent): void => {
     if (session) {
-      const wasMiddleButton = event.button === 1
       cancelMiddleClickAutoscroll()
-      if (wasMiddleButton) {
-        // Consume the cancelling press so pane handlers (e.g. terminal) cannot restart on it.
-        event.preventDefault()
-        event.stopPropagation()
-        suppressMiddleFollowup = true
-      }
+      // Consume the cancelling press for every button so target handlers cannot act on it.
+      cancellingButton = event.button
+      event.preventDefault()
+      event.stopPropagation()
       return
     }
-    suppressMiddleFollowup = false
+    cancellingButton = null
     if (event.button !== 1 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
       return
     }
@@ -274,26 +283,18 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
   }
 
   const onMouseUp = (event: MouseEvent): void => {
-    if (event.button !== 1) {
-      return
-    }
-    if (session || suppressMiddleFollowup) {
-      // Block the native follow-ups (Linux primary paste) of the autoscroll gesture.
+    // Initiating middle-button release: keep the session armed, block the native paste follow-up.
+    if (!consumeCancellingEvent(event, false) && event.button === 1 && session) {
       event.preventDefault()
     }
   }
 
-  const onAuxClick = (event: MouseEvent): void => {
-    if (event.button !== 1) {
+  // Click/auxclick/contextmenu: cancelling follow-up, or the initiating middle release on auxclick.
+  const onClickLike = (event: MouseEvent): void => {
+    if (consumeCancellingEvent(event, event.type !== 'contextmenu')) {
       return
     }
-    if (suppressMiddleFollowup) {
-      suppressMiddleFollowup = false
-      event.preventDefault()
-      event.stopPropagation()
-      return
-    }
-    if (session) {
+    if (event.type === 'auxclick' && event.button === 1 && session) {
       event.preventDefault()
       event.stopPropagation()
     }
@@ -316,7 +317,9 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
   targetWindow.addEventListener('mousedown', onMouseDown, { capture: true })
   targetWindow.addEventListener('mousemove', onMouseMove, { passive: true })
   targetWindow.addEventListener('mouseup', onMouseUp, { capture: true })
-  targetWindow.addEventListener('auxclick', onAuxClick, { capture: true })
+  targetWindow.addEventListener('click', onClickLike, { capture: true })
+  targetWindow.addEventListener('auxclick', onClickLike, { capture: true })
+  targetWindow.addEventListener('contextmenu', onClickLike, { capture: true })
   targetWindow.addEventListener('keydown', onKeyDown, { capture: true })
   targetWindow.addEventListener('blur', cancelMiddleClickAutoscroll)
   targetDocument.addEventListener('visibilitychange', onVisibilityChange)
@@ -325,7 +328,9 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
     targetWindow.removeEventListener('mousedown', onMouseDown, { capture: true })
     targetWindow.removeEventListener('mousemove', onMouseMove)
     targetWindow.removeEventListener('mouseup', onMouseUp, { capture: true })
-    targetWindow.removeEventListener('auxclick', onAuxClick, { capture: true })
+    targetWindow.removeEventListener('click', onClickLike, { capture: true })
+    targetWindow.removeEventListener('auxclick', onClickLike, { capture: true })
+    targetWindow.removeEventListener('contextmenu', onClickLike, { capture: true })
     targetWindow.removeEventListener('keydown', onKeyDown, { capture: true })
     targetWindow.removeEventListener('blur', cancelMiddleClickAutoscroll)
     targetDocument.removeEventListener('visibilitychange', onVisibilityChange)

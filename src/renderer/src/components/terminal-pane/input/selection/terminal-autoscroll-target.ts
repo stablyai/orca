@@ -1,5 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
 import type { MiddleClickAutoscrollScrollTarget } from '@/hooks/app-commands/middle-click-autoscroll'
+import { syncTerminalScrollIntentFromViewport } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 
 type XtermAutoscrollTerminal = Pick<Terminal, 'element' | 'rows' | 'buffer' | 'scrollLines'>
 
@@ -48,6 +49,7 @@ export function resolveXtermAutoscrollTarget(
       pendingLines -= emitLines
       if (emitLines !== 0) {
         terminal.scrollLines(emitLines)
+        syncTerminalScrollIntentFromViewport(terminal)
       }
       // Re-read after emitting: an emitted scroll landing on an edge strands same-direction
       // pending movement that must not delay the reversal (or become a delayed jump).

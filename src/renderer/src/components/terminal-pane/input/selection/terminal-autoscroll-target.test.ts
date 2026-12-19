@@ -62,6 +62,7 @@ describe('xterm autoscroll target', () => {
       buffer: { active: { viewportY: 0, baseY: 0 } },
       scrollLines: () => {}
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub only exercises element resolution, never buffer or scrollLines.
     const resolved = resolveXtermAutoscrollTarget(terminal as never)
     expect(resolved?.element).toBe(scrollable)
     expect(resolved?.element).not.toBe(viewport)
