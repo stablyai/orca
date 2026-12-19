@@ -32,12 +32,10 @@ function isScrollableElement(element: HTMLElement): boolean {
 }
 
 function isScrollbarPart(element: Element): boolean {
-  if (element.matches('[data-slot="scroll-area-scrollbar"], [data-slot="scroll-area-thumb"]')) {
-    return true
-  }
   return (
-    element.classList.contains('scrollbar') &&
-    element.parentElement?.classList.contains('monaco-scrollable-element') === true
+    element.matches('[data-slot="scroll-area-scrollbar"], [data-slot="scroll-area-thumb"]') ||
+    (element.classList.contains('scrollbar') &&
+      element.parentElement?.classList.contains('monaco-scrollable-element') === true)
   )
 }
 
@@ -46,10 +44,8 @@ export function findMiddleClickAutoscrollScroller(target: EventTarget | null): H
   if (!(target instanceof Element)) {
     return null
   }
-  // Browser guests are separate WebContents/streamed frames with no host DOM scroller: local
-  // <webview> guests take native input and streamed pages forward middle presses to the guest
-  // (use-remote-browser-page-input.ts), and neither exposes synchronous guest link/scroll
-  // state to this host listener, so claiming here could double-scroll or swallow guest links.
+  // Browser guests: no host DOM scroller and no synchronous guest link/scroll probe (local
+  // webview input is native; streamed middle presses are forwarded verbatim to the guest).
   if (target.closest(BROWSER_PAGE_SURFACE_SELECTOR) !== null) {
     return null
   }
@@ -116,7 +112,6 @@ let suppressMiddleFollowup = false
 
 export function cancelMiddleClickAutoscroll(): void {
   session?.ownerWindow.cancelAnimationFrame(frameId ?? 0)
-  frameId = null
   session?.indicator.remove()
   session = null
 }
@@ -170,7 +165,6 @@ function onFrame(timestamp: number): void {
   }
   const elapsedMs = lastFrameTime === null ? 0 : timestamp - lastFrameTime
   lastFrameTime = timestamp
-  const scroller = session.scroller
   const current = session.scrollTarget.read()
   const next = getMiddleClickAutoscrollScrollPosition({
     anchorX: session.anchorX,
@@ -188,10 +182,10 @@ function onFrame(timestamp: number): void {
     if (
       direction !== 0 &&
       direction !== session.lastWheelDirection &&
-      scroller.hasAttribute(WHEEL_GESTURE_ATTRIBUTE)
+      session.scroller.hasAttribute(WHEEL_GESTURE_ATTRIBUTE)
     ) {
       session.lastWheelDirection = direction
-      scroller.dispatchEvent(
+      session.scroller.dispatchEvent(
         new WheelEvent('wheel', {
           deltaY: direction < 0 ? -100 : 100,
           bubbles: true,
@@ -201,6 +195,9 @@ function onFrame(timestamp: number): void {
     }
     session.scrollTarget.write(next)
     updateArrows()
+  } else {
+    // No movement this frame (e.g. clamped at an edge): still let the target clear blocked remainders.
+    session.scrollTarget.write(current)
   }
   frameId = session.ownerWindow.requestAnimationFrame(onFrame)
 }

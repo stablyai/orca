@@ -46,15 +46,17 @@ export function resolveXtermAutoscrollTarget(
       pendingLines += position.scrollTop / lineHeight - active.viewportY
       const emitLines = Math.trunc(pendingLines)
       pendingLines -= emitLines
-      // At a clamp, leftover movement toward the blocked side must not become a delayed jump.
-      if (active.viewportY >= active.baseY && pendingLines > 0) {
-        pendingLines = 0
-      }
-      if (active.viewportY <= 0 && pendingLines < 0) {
-        pendingLines = 0
-      }
       if (emitLines !== 0) {
         terminal.scrollLines(emitLines)
+      }
+      // Re-read after emitting: an emitted scroll landing on an edge strands same-direction
+      // pending movement that must not delay the reversal (or become a delayed jump).
+      const after = terminal.buffer.active
+      if (after.viewportY >= after.baseY && pendingLines > 0) {
+        pendingLines = 0
+      }
+      if (after.viewportY <= 0 && pendingLines < 0) {
+        pendingLines = 0
       }
     }
   }

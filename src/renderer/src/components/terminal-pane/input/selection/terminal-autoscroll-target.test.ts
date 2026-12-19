@@ -99,6 +99,48 @@ describe('xterm autoscroll target', () => {
     }
   })
 
+  it('discards the remainder an emitted scroll strands at the edge, so reversal starts clean', async () => {
+    const { terminal, stepByLines } = await makeRealTerminal()
+    try {
+      const bottom = terminal.buffer.active.baseY
+      stepByLines(-1)
+      expect(terminal.buffer.active.viewportY).toBe(bottom - 1)
+      stepByLines(0.75)
+      expect(terminal.buffer.active.viewportY).toBe(bottom - 1)
+      stepByLines(1)
+      expect(terminal.buffer.active.viewportY).toBe(bottom)
+
+      for (let step = 1; step <= 3; step++) {
+        stepByLines(-0.25)
+        expect(terminal.buffer.active.viewportY, `reversal quarter ${step} must not move yet`).toBe(
+          bottom
+        )
+      }
+      stepByLines(-0.25)
+      expect(terminal.buffer.active.viewportY).toBe(bottom - 1)
+
+      stepByLines(-100)
+      expect(terminal.buffer.active.viewportY).toBe(0)
+      stepByLines(1)
+      stepByLines(-0.75)
+      expect(terminal.buffer.active.viewportY).toBe(1)
+      stepByLines(-1)
+      expect(terminal.buffer.active.viewportY).toBe(0)
+
+      for (let step = 1; step <= 3; step++) {
+        stepByLines(0.25)
+        expect(
+          terminal.buffer.active.viewportY,
+          `top reversal quarter ${step} must not move yet`
+        ).toBe(0)
+      }
+      stepByLines(0.25)
+      expect(terminal.buffer.active.viewportY).toBe(1)
+    } finally {
+      terminal.dispose()
+    }
+  })
+
   it('clamps at the scrollback edges and discards blocked-direction remainders', async () => {
     const { terminal, stepByLines } = await makeRealTerminal()
     try {
