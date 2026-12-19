@@ -8,6 +8,7 @@ import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hoo
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
 import { getSetupEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
+import { devcontainerSetup } from './devcontainer-setup'
 import { buildPosixRunnerScript } from './setup-runner-script-text'
 import { resolveHookCommand } from './windows-hook-command'
 import { applyHostHookOrcaCliEnv, wslHookOrcaCliEnv } from './hook-orca-cli-env'
@@ -175,6 +176,7 @@ export async function runHook(
     return { success: true, output: '' }
   }
 
+  const steps = hookName === 'setup' ? devcontainerSetup(repo, script) : undefined
   const runtimeTarget = getHookRuntimeTarget(projectRuntime)
   const wslInfo = getHookWslContext(cwd, runtimeTarget)
 
@@ -202,7 +204,7 @@ export async function runHook(
     return runWslProcess({
       distro: wslInfo.distro ?? undefined,
       loginPath: 'preferred',
-      script: `${wslCli.scriptPrefix}${buildPosixRunnerScript(script)}`,
+      script: `${wslCli.scriptPrefix}${buildPosixRunnerScript(script, steps)}`,
       // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
       shell: 'bash',
       cwd: wslInfo.linuxPath,
@@ -234,7 +236,7 @@ export async function runHook(
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
 
-  return Promise.all([getHookShell(), resolveHookCommand(script)]).then(
+  return Promise.all([getHookShell(), resolveHookCommand(script, { failFast: true, steps })]).then(
     ([shell, hookCommand]) =>
       new Promise<HookProcessOutcome>((resolve) => {
         // Settle at the deadline even if the hook traps SIGTERM or keeps running (#19334).
