@@ -79,7 +79,7 @@ describe('nativeChatSelectionText and copyNativeChatSelection', () => {
     preview.textContent = label
     root.append(label, ' then ', preview, ' · 1 failed')
     document.body.append(root)
-    nativeChatCommandPreviewRef({ cmd: ['/bin/zsh', '-lc', `'${command}'`] })(preview)
+    nativeChatCommandPreviewRef({ cmd: `/bin/zsh -lc '${command}'` })(preview)
 
     const selection = document.getSelection()!
     const text = firstText(preview)
@@ -97,6 +97,20 @@ describe('nativeChatSelectionText and copyNativeChatSelection', () => {
     copyNativeChatSelection(partial.event, root)
     expect(partial.prevented).toBe(false)
     expect(nativeChatSelectionText(selection, root)).toBe('printf')
+  })
+
+  it('never substitutes a space-joined argv for a shell command', () => {
+    const root = document.createElement('div')
+    const preview = document.createElement('span')
+    const label = `printf %s two words ${'x'.repeat(59)}…`
+    preview.textContent = label
+    root.append(preview)
+    document.body.append(root)
+    nativeChatCommandPreviewRef({ command: ['printf', '%s', 'two words', 'x'.repeat(90)] })(preview)
+
+    const selection = document.getSelection()!
+    selection.selectAllChildren(preview)
+    expect(nativeChatSelectionText(selection, root)).toBe(label)
   })
 
   it('keeps selected command fragments and TeX while omitting secrets from mixed selections', () => {

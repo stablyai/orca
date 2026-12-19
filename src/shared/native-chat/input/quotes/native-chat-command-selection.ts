@@ -1,6 +1,6 @@
-import { nativeChatToolInputText } from '../../tools/native-chat-tool-input-text'
+import { nativeChatPlainCommandInput } from '../../tools/native-chat-tool-input-text'
 import { unwrapLoginShellCommand } from '../../tools/native-chat-tool-preview-prefix'
-import { summarizeToolInput } from '../../tools/native-chat-tool-summary'
+import { summarizeToolInput, toolInputCommand } from '../../tools/native-chat-tool-summary'
 import { createStyleCaches, edgeFromNode, walkForwardInRange } from './selection-edge-walker'
 import { firstCandidateFromStart } from './selection-range-traversal'
 
@@ -41,17 +41,22 @@ export function selectedCommandSources(range: Range) {
     }
     const edge = edgeFromNode(node, range, caches, 'start', false, false)
     const { input, rowLabel } = source
-    const raw = nativeChatToolInputText(input, 'command') || nativeChatToolInputText(input, 'cmd')
+    const raw = nativeChatPlainCommandInput(input)
     // Member rows summarize an already unwrapped command, while headers summarize the raw input.
-    if (!edge || !raw || (rowLabel ?? summarizeToolInput(raw)) !== node.data) {
+    const label = rowLabel ?? (raw ? summarizeToolInput(raw) : toolInputCommand(input))
+    if (!edge || label !== node.data) {
       continue
     }
     const button = preview.closest('button')
     if (button) {
       sources.buttons.add(button)
     }
+    // An argv preview has no original shell text. Joining its arguments would lose their boundaries.
+    if (!raw || edge.slice !== node.data) {
+      continue
+    }
     const command = unwrapLoginShellCommand(raw)
-    if (edge.slice === node.data && command !== node.data) {
+    if (command !== node.data) {
       sources.text.set(node, command)
     }
   }
