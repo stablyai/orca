@@ -16,6 +16,7 @@ import { installCatalogReleaseWithApproval } from './plugin-update-approval'
 import { marketplaceInstallOf } from './plugin-marketplace-install-origin'
 import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { isUpstreamPluginCatalogSeedEnabled } from '../../../shared/upstream-services'
 
 export type ApproveRequiredPlugin = (
   pluginKey: string,
@@ -62,7 +63,12 @@ export async function installRequiredTeamPlugins(
   let listings = await marketplace.listCachedPlugins(keys)
   const listedKeys = new Set(listings.map(({ pluginKey }) => pluginKey))
   if (needsInstall.some((key) => !listedKeys.has(key))) {
-    await Promise.allSettled([marketplace.seedOfficialSource(), marketplace.seedCommunitySource()])
+    if (isUpstreamPluginCatalogSeedEnabled()) {
+      await Promise.allSettled([
+        marketplace.seedOfficialSource(),
+        marketplace.seedCommunitySource()
+      ])
+    }
     await refreshStaleCatalogs()
     listings = await marketplace.listCachedPlugins(keys)
   }

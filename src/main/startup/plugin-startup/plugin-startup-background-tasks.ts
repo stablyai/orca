@@ -3,6 +3,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../../plugins/plugin-service'
 import type { PluginMarketplaceServicesPair } from './lazy-plugin-marketplace-services'
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
+import { isUpstreamPluginCatalogSeedEnabled } from '../../../shared/upstream-services'
 
 export function createOfficialMarketplaceSeedRequester(input: {
   core: DesktopCore
@@ -12,6 +13,7 @@ export function createOfficialMarketplaceSeedRequester(input: {
   const { core, store, ensureMarketplaceServices } = input
   return (): void => {
     if (
+      !isUpstreamPluginCatalogSeedEnabled() ||
       !isPluginSystemEffectivelyEnabled(store.getSettings()) ||
       core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
     ) {

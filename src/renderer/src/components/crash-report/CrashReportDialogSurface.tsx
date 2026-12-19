@@ -34,6 +34,7 @@ import {
   getDialogDescription,
   getNotesPlaceholder
 } from './crash-report-dialog-copy'
+import { isUpstreamReportUploadEnabled } from '../../../../shared/upstream-services'
 
 type CrashReportDialogSurfaceProps = {
   open: boolean
@@ -51,6 +52,7 @@ export function CrashReportDialogSurface({
   onReportChange
 }: CrashReportDialogSurfaceProps): React.JSX.Element {
   const t = useTranslate()
+  const uploadEnabled = isUpstreamReportUploadEnabled()
   const intlLocale = useIntlLocale()
   const mountedRef = useMountedRef()
   const [notes, setNotes] = useState('')
@@ -238,23 +240,25 @@ export function CrashReportDialogSurface({
             </div>
           ) : null}
         </div>
-        <div className="flex items-start gap-2">
-          <Checkbox
-            id="crash-report-attach-diagnostics"
-            checked={includeDiagnosticLogs}
-            onCheckedChange={(checked) => setIncludeDiagnosticLogs(checked === true)}
-            disabled={submitting}
-            className="mt-0.5"
-          />
-          <Label htmlFor="crash-report-attach-diagnostics" variant="dialog">
-            {isFreezeReport
-              ? t(
-                  'crashReport.freeze.includeRedacted',
-                  'Include the saved freeze report and recent logs (redacted)'
-                )
-              : t('crashReport.includeRecentLogsRedacted', 'Include recent logs (redacted)')}
-          </Label>
-        </div>
+        {uploadEnabled ? (
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="crash-report-attach-diagnostics"
+              checked={includeDiagnosticLogs}
+              onCheckedChange={(checked) => setIncludeDiagnosticLogs(checked === true)}
+              disabled={submitting}
+              className="mt-0.5"
+            />
+            <Label htmlFor="crash-report-attach-diagnostics" variant="dialog">
+              {isFreezeReport
+                ? t(
+                    'crashReport.freeze.includeRedacted',
+                    'Include the saved freeze report and recent logs (redacted)'
+                  )
+                : t('crashReport.includeRecentLogsRedacted', 'Include recent logs (redacted)')}
+            </Label>
+          </div>
+        ) : null}
         {report ? (
           <DialogDisclosure label={t('crashReport.details', 'Details')} variant="code">
             <div className="text-foreground">{formatSummary(report, t)}</div>
@@ -287,12 +291,16 @@ export function CrashReportDialogSurface({
             </Button>
           }
         >
-          <DialogCancel>{t('crashReport.dontSend', 'Don’t send')}</DialogCancel>
-          <Button type="button" size="sm" onClick={handleSubmit} disabled={loading || submitting}>
-            {submitting
-              ? t('crashReport.sending', 'Sending…')
-              : t('crashReport.sendReport', 'Send report')}
-          </Button>
+          <DialogCancel>
+            {uploadEnabled ? t('crashReport.dontSend', 'Don’t send') : t('common.close', 'Close')}
+          </DialogCancel>
+          {uploadEnabled ? (
+            <Button type="button" size="sm" onClick={handleSubmit} disabled={loading || submitting}>
+              {submitting
+                ? t('crashReport.sending', 'Sending…')
+                : t('crashReport.sendReport', 'Send report')}
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

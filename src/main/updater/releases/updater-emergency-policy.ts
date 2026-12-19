@@ -9,6 +9,7 @@ import {
   type ReleaseAssetPolicySpec
 } from '../../remote-policies/release-asset-policy-live-update'
 import { getMainHttpClient } from '../../network/http-client'
+import { isUpstreamUpdateFeedEnabled } from '../../../shared/upstream-services'
 
 const emergencyUpdatePolicySchema = lazyZodSchema(() =>
   z.object({
@@ -53,6 +54,9 @@ export function watchEmergencyUpdateFloor(onChanged: () => void): (governed: boo
   const environment = getAppEnvironment()
   const userDataPath = environment.getPath('userData')
   const appVersion = environment.getVersion()
+  if (!isUpstreamUpdateFeedEnabled()) {
+    return () => {}
+  }
   let active = false
   const apply = (next: EmergencyUpdatePolicy | null): void => {
     if (!active || !next || (policy && next.revision <= policy.revision)) {

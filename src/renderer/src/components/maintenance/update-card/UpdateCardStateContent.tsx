@@ -15,6 +15,7 @@ import {
 } from './UpdateAvailableCardContent'
 import { UpdateDownloadingContent, UpdateReadyToInstallContent } from './UpdateDownloadCardContent'
 import { RequiredUpdateRestartContent } from './RequiredUpdateRestartContent'
+import { isUpstreamUpdateFeedEnabled } from '../../../../../shared/upstream-services'
 
 export function UpdateCardStateContent({
   status,
@@ -67,13 +68,15 @@ export function UpdateCardStateContent({
       <UpdateCheckFeedback
         icon="check"
         text={
-          unsupported
-            ? t(
-                'macosUpdateRequirement.settingsStatus',
-                'Quibo {{version}} requires macOS {{macos}} or later. This is the latest version for this Mac.',
-                { version: unsupported.version, macos: unsupported.minimumMacosVersion }
-              )
-            : t('auto.components.UpdateCard.ea2a41adbe', "You're on the latest version.")
+          !isUpstreamUpdateFeedEnabled()
+            ? t('components.updates.localBuild', 'Local build (manual updates)')
+            : unsupported
+              ? t(
+                  'macosUpdateRequirement.settingsStatus',
+                  'Quibo {{version}} requires macOS {{macos}} or later. This is the latest version for this Mac.',
+                  { version: unsupported.version, macos: unsupported.minimumMacosVersion }
+                )
+              : t('auto.components.UpdateCard.ea2a41adbe', "You're on the latest version.")
         }
       />
     )

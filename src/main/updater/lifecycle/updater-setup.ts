@@ -39,6 +39,7 @@ import type {
   UpdateInstallTrigger
 } from './updater-state'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+import { isUpstreamUpdateFeedEnabled } from '../../../shared/upstream-services'
 
 export type UpdaterSetupOptions = {
   getMainWindow?: () => BrowserWindow | null
@@ -149,7 +150,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     channel: ReleaseChannel,
     options?: ReleaseBuildListOptions
   ): Promise<ReleaseBuild[]> {
-    return super.listAvailableReleaseBuilds(channel, options)
+    return isUpstreamUpdateFeedEnabled() ? super.listAvailableReleaseBuilds(channel, options) : []
   }
 
   dismissNudge(): void {
@@ -227,7 +228,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     }
 
     // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check and accepts any installer.
-    if (this.activeUpdateSource === 'release') {
+    if (this.activeUpdateSource === 'release' && isUpstreamUpdateFeedEnabled()) {
       autoUpdater.setFeedURL(
         getGenericUpdateFeedOptions('https://github.com/stablyai/orca/releases/latest/download')
       )
@@ -320,11 +321,13 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       }
     })
 
-    this.startAutomaticUpdateMonitors({
-      lastUpdateCheckAt: opts?.getLastUpdateCheckAt?.() ?? null,
-      forceImmediate: Boolean(
-        previousPolicy?.forceUpdates || requiredMinimumVersion(previousPolicy, app.getVersion())
-      )
-    })
+    if (isUpstreamUpdateFeedEnabled()) {
+      this.startAutomaticUpdateMonitors({
+        lastUpdateCheckAt: opts?.getLastUpdateCheckAt?.() ?? null,
+        forceImmediate: Boolean(
+          previousPolicy?.forceUpdates || requiredMinimumVersion(previousPolicy, app.getVersion())
+        )
+      })
+    }
   }
 }

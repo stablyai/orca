@@ -16,6 +16,7 @@ import {
   getOrcaCloudTeamCapabilities,
   teamDisablesUpdatesFor
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { isUpstreamUpdateFeedEnabled } from '../../../../../shared/upstream-services'
 import { resolveAutomaticUpdateMode } from '../../../../../shared/updater/automatic-update-mode'
 import { getBuiltInAppIconUrl } from '../appearance/app-icon-urls'
 import { UpdateStatusRow } from './UpdateStatusRow'
@@ -130,6 +131,11 @@ export function GeneralUpdateSettingsSection({
     now
   })
 
+  const feedEnabled = isUpstreamUpdateFeedEnabled()
+  // A user-picked local build still downloads and installs, so its progress keeps the status row.
+  const showStatusRow =
+    feedEnabled || (updateStatus.state !== 'idle' && updateStatus.state !== 'not-available')
+
   return (
     <SettingsGroup
       key="updates"
@@ -158,20 +164,26 @@ export function GeneralUpdateSettingsSection({
         keywords={getCheckForUpdatesSearchEntry().keywords}
         forceVisible={showAllRows}
       >
-        <UpdateStatusRow
-          model={model}
-          status={updateStatus}
-          appVersion={appVersion}
-          iconUrl={getBuiltInAppIconUrl(appIcon)}
-          onDownload={handleDownload}
-          onRestart={handleRestartToUpdate}
-        />
+        {showStatusRow ? (
+          <UpdateStatusRow
+            model={model}
+            status={updateStatus}
+            appVersion={appVersion}
+            iconUrl={getBuiltInAppIconUrl(appIcon)}
+            onDownload={handleDownload}
+            onRestart={handleRestartToUpdate}
+          />
+        ) : (
+          <p className="px-5 py-3 text-sm text-muted-foreground">
+            {t('components.updates.localBuild', 'Local build (manual updates)')}
+          </p>
+        )}
       </SearchableSetting>
-      {isWebClientLocation() ? null : (
+      {!feedEnabled || isWebClientLocation() ? null : (
         <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
       )}
-      {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
-      {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
+      {feedEnabled && showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
+      {feedEnabled && channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
       <GeneralRemoteServerUpdates forceVisible={showAllRows} />
     </SettingsGroup>
   )

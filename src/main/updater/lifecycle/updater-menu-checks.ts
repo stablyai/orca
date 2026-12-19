@@ -11,6 +11,7 @@ import { UpdaterCodedError } from './updater-coded-error'
 import { UpdaterScheduling } from './updater-scheduling'
 import { isPendingTeamRestart, ReleaseFeedPreflightError } from './updater-state'
 import type { UpdateCheckVariant } from './updater-types'
+import { isUpstreamUpdateFeedEnabled } from '../../../shared/upstream-services'
 
 export abstract class UpdaterMenuChecks extends UpdaterScheduling {
   protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
@@ -24,7 +25,9 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     ) {
       return
     }
-    if (!app.isPackaged) {
+    if (!app.isPackaged || (!options?.localBuild && !isUpstreamUpdateFeedEnabled())) {
+      // Without a state change, a repeat check is deduped and shows nothing.
+      this.sendStatus({ state: 'checking', userInitiated: true })
       this.sendStatus({ state: 'not-available', userInitiated: true })
       return
     }

@@ -1,6 +1,7 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { compareVersions, isValidVersion } from '../releases/updater-fallback'
 import { recordRolloutPayload } from '../rollout/rollout-flags'
+import { isUpstreamUpdateFeedEnabled } from '../../../shared/upstream-services'
 
 export type NudgeConfig = {
   id: string
@@ -9,6 +10,9 @@ export type NudgeConfig = {
 }
 
 export async function fetchNudge(): Promise<NudgeConfig | null> {
+  if (!isUpstreamUpdateFeedEnabled()) {
+    return null
+  }
   try {
     const res = await mainSessionFetch('https://orca.dev/whats-new/nudge.json', {
       signal: AbortSignal.timeout(5000)

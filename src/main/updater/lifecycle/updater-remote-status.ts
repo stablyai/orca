@@ -16,6 +16,7 @@ import {
   type LinuxPackageType
 } from '../linux-package/linux-update-package-type'
 import { UpdaterNudge } from '../nudges/updater-nudge'
+import { isUpstreamUpdateFeedEnabled } from '../../../shared/upstream-services'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
 
 export abstract class UpdaterRemoteStatus extends UpdaterNudge {
@@ -43,7 +44,7 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
         reason: 'unpackaged-build'
       }
     }
-    if (!this.autoUpdaterInitialized) {
+    if (!this.autoUpdaterInitialized || !isUpstreamUpdateFeedEnabled()) {
       return {
         installMode: this.updateInstallMode,
         automatic: false,

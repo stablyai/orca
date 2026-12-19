@@ -14,8 +14,9 @@ import {
 import type { GitHubProjectViewError } from '../../../../../shared/github/projects/project-result-types'
 import type { VisibleProjectTable } from './project-row-filtering'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { QUIBO_REPOSITORY_URL } from '../../../../../shared/upstream-services'
 
-const ORCA_FEATURE_REQUEST_URL = 'https://github.com/stablyai/orca/issues/new'
+const ORCA_FEATURE_REQUEST_URL = QUIBO_REPOSITORY_URL
 
 export function ProjectViewTabStrip({
   views,

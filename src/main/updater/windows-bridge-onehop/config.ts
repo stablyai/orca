@@ -13,6 +13,7 @@ import type {
   OneHopProxyLoginListener,
   WindowsBridgeOneHopState
 } from './trigger'
+import { isUpstreamUpdateFeedEnabled } from '../../../shared/upstream-services'
 
 /** First Windows signing-bridge release (PR #63803); earlier installs only trust SignPath and read latest*.yml. */
 export const WINDOWS_SIGNING_BRIDGE_FLOOR = '1.4.307'
@@ -56,6 +57,9 @@ export function isWindowsBridgeOneHopEnabled(
   env: Readonly<Record<string, string | undefined>> = process.env,
   defaultEnabled: boolean = WINDOWS_BRIDGE_ONEHOP_ENABLED
 ): boolean {
+  if (!isUpstreamUpdateFeedEnabled()) {
+    return false
+  }
   const raw = env[WINDOWS_BRIDGE_ONEHOP_ENV]?.trim().toLowerCase()
   if (raw === '0' || raw === 'false') {
     return false
