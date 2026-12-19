@@ -1,18 +1,23 @@
 import { orderedAntigravityVault } from './native-account-order'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
-  parseAntigravityNativeCredential,
-  readAgyCredentialEmail,
   resolveAntigravityLoginEmail,
   resolveStoredAntigravityEmail,
   type AntigravityNativeCredential
 } from './native-credential-codec'
+import type { AntigravityLoginResolver } from './native-account-match'
+export {
+  antigravityStrongLoginMatches,
+  resolveAntigravityLogin,
+  type AntigravityLoginResolution,
+  type AntigravityLoginResolver,
+  type AntigravityStrongLoginMatcher
+} from './native-account-match'
 import { antigravityOAuthGrant } from './native-account-usage-schema'
 import type { AntigravityLoginView } from './native-account-login-view'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
-  StoredAntigravityAccount,
   VerifiedAntigravityLogin
 } from './native-account-store'
 
@@ -53,74 +58,21 @@ export function sameVerifiedLogin(
   )
 }
 
-export type AntigravityLoginMatcher = (
-  account: StoredAntigravityAccount,
-  current: AntigravityNativeCredential,
-  accounts?: readonly StoredAntigravityAccount[]
-) => boolean
-
-function antigravityStrongLoginMatches(
-  account: StoredAntigravityAccount,
-  current: AntigravityNativeCredential,
-  parseCredential = parseAntigravityNativeCredential
-): boolean {
-  if (current.identity && account.subject) {
-    return account.subject === current.identity.subject && account.authMethod === current.authMethod
-  }
-  // agy's token refresh stores no id_token but keeps the grant's refresh token.
-  if (
-    current.refreshToken &&
-    account.authMethod === current.authMethod &&
-    parseCredential(account.credentials).refreshToken === current.refreshToken
-  ) {
-    return true
-  }
-  return account.credentials === current.contents
-}
-
-/** Whether `current` is `account`'s login, refreshed or not. */
-export function antigravityLoginMatches(
-  account: StoredAntigravityAccount,
-  current: AntigravityNativeCredential,
-  parseCredential = parseAntigravityNativeCredential,
-  accounts?: readonly StoredAntigravityAccount[]
-): boolean {
-  if (antigravityStrongLoginMatches(account, current, parseCredential)) {
-    return true
-  }
-  if (current.identity && account.subject) {
-    return false
-  }
-  if (accounts?.some((other) => antigravityStrongLoginMatches(other, current, parseCredential))) {
-    return false
-  }
-  const currentEmail = current.identity
-    ? current.identity.email
-    : readAgyCredentialEmail(current.contents)
-  const accountEmail = resolveStoredAntigravityEmail(account)
-  return Boolean(
-    currentEmail &&
-    accountEmail &&
-    account.authMethod === current.authMethod &&
-    accountEmail.toLowerCase() === currentEmail.toLowerCase()
-  )
-}
-
 /** Keeps the saved copy of the account agy holds current with agy's refreshed login; true when it
- *  changed. */
+ *  changed. Never overwrites a saved snapshot from an email-only match. */
 export function refreshSavedAntigravityLogin(
   vault: AntigravityAccountVault,
   current: AntigravityNativeCredential,
-  matches: (account: StoredAntigravityAccount) => boolean,
+  resolveLogin: AntigravityLoginResolver,
   now: number
 ): boolean {
-  const matched = vault.accounts.filter(matches)
+  const resolved = resolveLogin(vault.accounts, current)
   const subject = current.identity?.subject ?? null
   const account =
-    matched.length === 1
-      ? matched[0]
-      : subject !== null
-        ? matched.find((entry) => entry.subject === null)
+    resolved.status === 'match' && resolved.strong
+      ? resolved.account
+      : resolved.status === 'ambiguous' && resolved.strong && subject !== null
+        ? resolved.matches.find((entry) => entry.subject === null)
         : undefined
   // An unchanged login still names a saved account Google hadn't named when it was saved.
   const named = account?.subject === null && subject !== null
@@ -182,19 +134,15 @@ export function refreshedInPlaceLogin(
 export function antigravityLoginView(
   vault: AntigravityAccountVault,
   current: AntigravityNativeCredential,
-  matches: (
-    account: StoredAntigravityAccount,
-    current: AntigravityNativeCredential,
-    accounts?: readonly StoredAntigravityAccount[]
-  ) => boolean,
+  resolveLogin: AntigravityLoginResolver,
   accountSwitchingEnabled: boolean
 ): AntigravityLoginView {
-  const matched = vault.accounts.filter((entry) => matches(entry, current, vault.accounts))
+  const resolved = resolveLogin(vault.accounts, current)
   const active =
-    matched.length === 1
-      ? matched[0]
-      : current.identity?.subject
-        ? matched.find((entry) => entry.subject === current.identity?.subject)
+    resolved.status === 'match'
+      ? resolved.account
+      : resolved.status === 'ambiguous' && resolved.strong && current.identity?.subject
+        ? resolved.matches.find((entry) => entry.subject === current.identity?.subject)
         : undefined
   return {
     email: resolveAntigravityLoginEmail(current, active),

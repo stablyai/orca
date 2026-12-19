@@ -3,7 +3,7 @@ import {
   AntigravitySelectionSuperseded,
   reconcilePendingAntigravitySelection
 } from './native-account-selection-commit'
-import { antigravityLoginMatches } from './native-account-state'
+import { antigravityStrongLoginMatches } from './native-account-state'
 import {
   AntigravityAccountService,
   type AntigravityCredentialBackend
@@ -77,7 +77,13 @@ function createServiceHarness(initialVault: AntigravityAccountVault, initialNati
     }),
     automaticSelection: vi.fn(async () => true)
   }
-  const service = new AntigravityAccountService(store, backend, () => 1000, undefined, () => true)
+  const service = new AntigravityAccountService(
+    store,
+    backend,
+    () => 1000,
+    undefined,
+    () => true
+  )
   return {
     service,
     store,
@@ -92,10 +98,10 @@ function createServiceHarness(initialVault: AntigravityAccountVault, initialNati
 
 const reconcileDeps = {
   parseCredential: parseAntigravityNativeCredential,
-  matches: (
+  strongMatches: (
     account: StoredAntigravityAccount,
     current: ReturnType<typeof parseAntigravityNativeCredential>
-  ) => antigravityLoginMatches(account, current)
+  ) => antigravityStrongLoginMatches(account, current)
 }
 
 describe('guarded Antigravity GCP leave and pending reconciliation', () => {
@@ -205,7 +211,7 @@ describe('guarded Antigravity GCP leave and pending reconciliation', () => {
     ] as const) {
       const saved = savedAccount('a', subject, authMethod, creds)
       const parsed = parseAntigravityNativeCredential(creds)
-      expect(reconcileDeps.matches(saved, parsed)).toBe(true)
+      expect(reconcileDeps.strongMatches(saved, parsed)).toBe(true)
 
       const h = createServiceHarness(
         {

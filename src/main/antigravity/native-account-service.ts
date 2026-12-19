@@ -44,7 +44,7 @@ export class AntigravityAccountService {
     this.logins = new loginView.AntigravityLoginReader(
       backend,
       store,
-      (account, login, accounts) => this.matches(account, login, accounts),
+      this.resolveLogin,
       accountSwitchingEnabled,
       this.withVaultWrite,
       () => this.launchRestore?.signInHoldsLogin() ?? false
@@ -121,7 +121,8 @@ export class AntigravityAccountService {
     logins: this.logins,
     accountSwitchingEnabled: this.accountSwitchingEnabled,
     parseCredential: this.backend.parse ?? parseAntigravityNativeCredential,
-    matches: this.matches
+    resolveLogin: this.resolveLogin,
+    strongMatches: this.strongMatches
   })
 
   /** Reads agy's login even where that may raise a keychain dialog; only for an explicit request. */
@@ -148,7 +149,7 @@ export class AntigravityAccountService {
       store: this.store,
       withVaultWrite: this.withVaultWrite,
       now: this.now,
-      matches: this.matches,
+      resolveLogin: this.resolveLogin,
       updateSnapshot: (target, login) => this.updateSnapshot(target, login),
       logins: this.logins
     })
@@ -193,7 +194,11 @@ export class AntigravityAccountService {
       if (!account) {
         throw new Error('Antigravity account was not found.')
       }
-      if (current && this.matches(account, current, initial.accounts)) {
+      const resolved = current ? this.resolveLogin(initial.accounts, current) : null
+      if (
+        (resolved?.status === 'match' && resolved.account.id === id) ||
+        (resolved?.status === 'ambiguous' && resolved.matches.some((entry) => entry.id === id))
+      ) {
         throw new Error('Switch agy to another account before removing the one it is signed in to.')
       }
       const vault = await this.withVaultWrite(() =>
@@ -219,7 +224,7 @@ export class AntigravityAccountService {
         logins: this.logins,
         launchRestore: this.launchRestore,
         isPrompting: () => this.prompting > 0,
-        matches: this.matches,
+        resolveLogin: this.resolveLogin,
         reconcile: async (id, quiet) =>
           commit.requireVerifiedLogin(await this.reconcile(id, quiet)),
         persistVerifiedLogin: () => this.logins.persistLastRead(),
@@ -237,26 +242,28 @@ export class AntigravityAccountService {
     current: AntigravityNativeCredential | null,
     wrote?: () => void,
     beforeWrite?: () => void,
-    onReadback?: () => () => void,
-    accounts?: readonly StoredAntigravityAccount[]
+    onReadback?: () => () => void
   ) =>
     commit.writeAndVerifyAntigravitySelection(
       this.backend,
       selected,
       current,
-      this.matches,
+      this.strongMatches,
       this.logins,
       wrote,
       beforeWrite,
-      onReadback,
-      accounts
+      onReadback
     )
 
-  private matches = (
+  private readonly strongMatches = (
     account: StoredAntigravityAccount,
-    current: AntigravityNativeCredential,
-    accounts?: readonly StoredAntigravityAccount[]
-  ) => stateHelpers.antigravityLoginMatches(account, current, this.backend.parse, accounts)
+    current: AntigravityNativeCredential
+  ) => stateHelpers.antigravityStrongLoginMatches(account, current, this.backend.parse)
+
+  private readonly resolveLogin = (
+    accounts: readonly StoredAntigravityAccount[],
+    current: AntigravityNativeCredential
+  ) => stateHelpers.resolveAntigravityLogin(accounts, current, this.backend.parse)
 
   /** `quiet`: what the caller already read without a prompt, so it isn't read twice. */
   private async reconcile(selectedId?: string, quiet?: loginView.AntigravityQuietRead) {
@@ -293,12 +300,7 @@ export class AntigravityAccountService {
   ) =>
     vault.pendingAutomaticSelection
       ? commit.reconcilePendingAntigravitySelection(vault, current, this.usageReadDeps())
-      : stateHelpers.refreshSavedAntigravityLogin(
-          vault,
-          current,
-          (a) => this.matches(a, current, vault.accounts),
-          this.now()
-        )
+      : stateHelpers.refreshSavedAntigravityLogin(vault, current, this.resolveLogin, this.now())
 
   private state = ({ vault, current }: commit.AntigravityAccountLogin): AntigravityAccountState =>
     this.summary(vault, current ? this.logins.view(vault, current) : null)

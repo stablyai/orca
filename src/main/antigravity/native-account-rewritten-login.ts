@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { readAgyCredentialEmail, type AntigravityNativeCredential } from './native-credential-codec'
-import type {
-  AntigravityAccountStore,
-  AntigravityAccountVault,
-  StoredAntigravityAccount
-} from './native-account-store'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
+import { resolveCredentialEmail, type AntigravityNativeCredential } from './native-credential-codec'
+import type { AntigravityLoginResolver } from './native-account-state'
+import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
 
 /** Saving agy's current login. `keepUnidentified`: saves one without an id_token or stored email.
  *  `replacing`: the saved account a sign-in replaced in agy's login; while it is selected, the
@@ -32,11 +30,7 @@ export async function saveAntigravityLogin(
     store: AntigravityAccountStore
     withVaultWrite: <T>(operation: () => Promise<T>) => Promise<T>
     now: () => number
-    matches: (
-      account: StoredAntigravityAccount,
-      current: AntigravityNativeCredential,
-      accounts?: readonly StoredAntigravityAccount[]
-    ) => boolean
+    resolveLogin: AntigravityLoginResolver
     updateSnapshot: (vault: AntigravityAccountVault, current: AntigravityNativeCredential) => void
     logins: {
       savedAs: (
@@ -56,16 +50,21 @@ export async function saveAntigravityLogin(
   current: AntigravityNativeCredential
   savedId: string | null
 }> {
-  if (vault.accounts.some((entry) => deps.matches(entry, current, vault.accounts))) {
+  const initial = deps.resolveLogin(vault.accounts, current)
+  if (initial.status === 'ambiguous') {
+    throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
+  }
+  if (initial.status === 'match') {
     return deps.withVaultWrite(async () => {
       const latest = await deps.store.read()
-      const existing = latest.accounts.find((entry) =>
-        deps.matches(entry, current, latest.accounts)
-      )
-      if (existing) {
+      const resolved = deps.resolveLogin(latest.accounts, current)
+      if (resolved.status === 'ambiguous') {
+        throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
+      }
+      if (resolved.status === 'match') {
         const savedChanged = await deps.logins.savedAs(
           latest,
-          existing.id,
+          resolved.account.id,
           options?.replacing,
           current
         )
@@ -74,12 +73,12 @@ export async function saveAntigravityLogin(
           await deps.store.write(latest)
         }
         applied.finish()
-        return { vault: latest, current, savedId: existing.id }
+        return { vault: latest, current, savedId: resolved.account.id }
       }
       return { vault: latest, current, savedId: null }
     })
   }
-  const email = current.identity ? current.identity.email : readAgyCredentialEmail(current.contents)
+  const email = current.identity ? current.identity.email : resolveCredentialEmail(current)
   const subject = current.identity?.subject ?? null
   if (!current.identity && !email && options?.keepUnidentified !== true) {
     throw new Error(
@@ -88,7 +87,11 @@ export async function saveAntigravityLogin(
   }
   return deps.withVaultWrite(async () => {
     const latest = await deps.store.read()
-    if (!latest.accounts.some((entry) => deps.matches(entry, current, latest.accounts))) {
+    const existing = deps.resolveLogin(latest.accounts, current)
+    if (existing.status === 'ambiguous') {
+      throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
+    }
+    if (existing.status === 'none') {
       const timestamp = deps.now()
       latest.accounts.push({
         id: randomUUID(),
@@ -101,11 +104,12 @@ export async function saveAntigravityLogin(
       })
     }
     deps.updateSnapshot(latest, current)
-    const kept = latest.accounts.find((entry) => deps.matches(entry, current, latest.accounts))
-    await deps.logins.savedAs(latest, kept?.id, options?.replacing, current)
+    const after = deps.resolveLogin(latest.accounts, current)
+    const keptId = after.status === 'match' ? after.account.id : undefined
+    await deps.logins.savedAs(latest, keptId, options?.replacing, current)
     const applied = deps.logins.applyVerified(latest, current)
     await deps.store.write(latest)
     applied.finish()
-    return { vault: latest, current, savedId: kept?.id ?? null }
+    return { vault: latest, current, savedId: keptId ?? null }
   })
 }

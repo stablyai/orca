@@ -10,7 +10,10 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { readingNeedsSignIn } from '../../shared/agent-usage/rate-limits/usage-sign-out'
-import type { AntigravityLoginMatcher } from './native-account-state'
+import type {
+  AntigravityLoginResolver,
+  AntigravityStrongLoginMatcher
+} from './native-account-state'
 import type { AntigravityLoginReader, AntigravityQuietRead } from './native-account-login-view'
 import {
   antigravityCredentialLoginKey,
@@ -68,7 +71,8 @@ export type AntigravityUsageReadDeps = {
   logins: AntigravityLoginReader
   accountSwitchingEnabled: () => boolean
   parseCredential: (contents: string) => AntigravityNativeCredential
-  matches: AntigravityLoginMatcher
+  resolveLogin: AntigravityLoginResolver
+  strongMatches: AntigravityStrongLoginMatcher
 }
 
 type PromptFreeLoginResult = {
@@ -93,7 +97,8 @@ export async function resolvePromptFreeLogin(
     if (!credential) {
       return { login: null, activeAccountId: null }
     }
-    const matched = vault.accounts.find((a) => deps.matches(a, credential, vault.accounts))
+    const resolved = deps.resolveLogin(vault.accounts, credential)
+    const matched = resolved.status === 'match' ? resolved.account : undefined
     return {
       login: {
         kind: 'credential',
