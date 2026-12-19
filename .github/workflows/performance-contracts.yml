@@ -25,20 +25,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  contracts:
+  plan:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      files: ${{ steps.plan.outputs.files }}
+    steps:
+      # PRs run only the contracts they change on macOS and Windows; the schedule still runs every contract there.
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # Unsharded macOS runs hit the 20-minute limit; shards keep each job well under it.
+          full='{"include":[{"os":"ubuntu-latest","shard":1,"shards":1},{"os":"macos-latest","shard":1,"shards":3},{"os":"macos-latest","shard":2,"shards":3},{"os":"macos-latest","shard":3,"shards":3},{"os":"windows-latest","shard":1,"shards":2},{"os":"windows-latest","shard":2,"shards":2}]}'
+          if [ "$EVENT" != pull_request ]; then
+            echo "matrix=$full" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | "\(.status) \(.filename)"' > changed.txt
+          files=$(awk '$1 != "removed" { print $2 }' changed.txt \
+            | grep -E '^(src|config/scripts|tests/tools)/[A-Za-z0-9._/-]+\.performance\.test\.(ts|tsx|mjs)$' || true)
+          count=$(printf '%s' "$files" | grep -c . || true)
+          if grep -qE '^[a-z]+ (\.github/workflows/performance-contracts\.yml|config/vitest\.performance\.config\.ts)$' changed.txt \
+            || [ "$count" -gt 150 ]; then
+            echo "matrix=$full" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          matrix='{"include":[{"os":"ubuntu-latest","shard":1,"shards":1}'
+          if [ "$count" -gt 0 ]; then
+            matrix+=',{"os":"macos-latest","shard":1,"shards":1},{"os":"windows-latest","shard":1,"shards":1}'
+          fi
+          echo "matrix=$matrix]}" >> "$GITHUB_OUTPUT"
+          echo "files=$(printf '%s' "$files" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+          printf 'Changed contracts (%s):\n%s\n' "$count" "$files"
+
+  contracts:
+    needs: plan
     name: contracts (${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.shards }})
     strategy:
       fail-fast: false
-      matrix:
-        # Unsharded macOS runs hit the 20-minute limit; shards keep each job well under it.
-        include:
-          - { os: ubuntu-latest, shard: 1, shards: 1 }
-          - { os: macos-latest, shard: 1, shards: 3 }
-          - { os: macos-latest, shard: 2, shards: 3 }
-          - { os: macos-latest, shard: 3, shards: 3 }
-          - { os: windows-latest, shard: 1, shards: 2 }
-          - { os: windows-latest, shard: 2, shards: 2 }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     # Operation-count and retention contracts, not wall-clock budgets: use the hosted images the cache warmers seed.
     runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-latest":"macos-15","windows-latest":"windows-2022"}')[matrix.os] || matrix.os }}
     timeout-minutes: 20
@@ -54,7 +87,11 @@ jobs:
       # Ready PRs already run every performance contract on Linux in the full unit suite; skip duplicate Linux contracts on PRs.
       - name: Run operation-count and retention contracts
         if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
-        run: pnpm test:perf:contracts --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default --reporter=json --outputFile=performance-contracts.json
+        shell: bash
+        env:
+          CONTRACT_FILES: ${{ needs.plan.outputs.files }}
+        # Unquoted on purpose: plan only passes space-separated repo paths of [A-Za-z0-9._/-].
+        run: pnpm test:perf:contracts $CONTRACT_FILES --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default --reporter=json --outputFile=performance-contracts.json
       # Source-only scan: identical on every OS, so run it once.
       - name: Audit production performance patterns
         if: always() && matrix.os == 'ubuntu-latest'
