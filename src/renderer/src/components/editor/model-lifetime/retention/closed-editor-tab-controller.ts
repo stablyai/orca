@@ -1,12 +1,10 @@
 import { dropRenamedBufferLineEnding } from '../identity/editor-model-rename-handoff'
-import {
-  registerEditorViewStateOwnerResolver,
-  unpinEditorViewStateOwner
-} from './editor-view-state-cache'
+import { registerEditorViewStateOwnerResolver } from './editor-view-state-cache'
 import type { StoreApi } from 'zustand'
 import type { editor } from 'monaco-editor'
 import {
   liveViewOwnerKey,
+  releaseClosedFileViews,
   releaseClosedTabViews,
   type ViewStateStore
 } from './editor-view-state-owners'
@@ -220,7 +218,7 @@ export function attachClosedEditorTabCleanup(
     }
     if (!liveFile) {
       dropRenamedBufferLineEnding(descriptor.id)
-      unpinEditorViewStateOwner(descriptor.id)
+      releaseClosedFileViews(descriptor.id)
     }
     pendingFiles.set(ownerKey(descriptor), descriptor)
     if (descriptor.mode === 'edit' && registry) {

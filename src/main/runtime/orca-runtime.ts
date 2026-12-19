@@ -59,7 +59,6 @@ import type { Bot, BotAgent } from '../../shared/bot-types'
 import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
-import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
 import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lock'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
@@ -206,7 +205,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     publishWorkspaceViewChanges(this.store, (event) => this.emitClientEvent(event))
     withBotHosts((bots) => bots.publishBotViewChanges(this.store, this))
     followRuntimeSettings(this.store, (event) => this.emitClientEvent(event))
-    publishEveryonesActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
+    this.wireActivityMarkChanges()
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
     withBotHosts((bots) => {
       this.botSessions = bots.botSessionHooks(this)
@@ -291,7 +290,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
     routeListingToken: () => this.getTwinRepoRouteListingToken(),
-    isExcludedPartition: (hostId) => this.isPureClientPartitionExcluded(hostId),
+    isExcludedPartition: (hostId) => this.isLayoutPartitionExcluded(hostId),
+    refreshRetainedSourceExclusions: (inv) => this.refreshRetainedSourcePartitionExclusions(inv),
     remoteTerminalHandle: (ptyId) => this.resolveRemotePaneTerminalHandle(ptyId),
     isQuitting: () => this.isFrozenForQuit(),
     ...this.paneFactSources()

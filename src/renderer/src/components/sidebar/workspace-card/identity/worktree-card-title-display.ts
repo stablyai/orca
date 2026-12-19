@@ -10,20 +10,9 @@ type WorktreeCardTitleDisplayInput = {
   reviewTitle?: string | null
 }
 
-function normalizeComparableTitle(value: string | null | undefined): string | null {
-  const trimmed = value?.trim()
-  return trimmed ? trimmed : null
-}
-
 function normalizeTitle(value: string | null | undefined): string | null {
   const trimmed = value?.trim()
-  if (!trimmed) {
-    return null
-  }
-  if (/^(Loading .+|.+ details unavailable)$/i.test(trimmed)) {
-    return null
-  }
-  return trimmed
+  return trimmed ? trimmed : null
 }
 
 function isBranchTitle(
@@ -47,8 +36,8 @@ export function getWorktreeCardTitleDisplay({
   issueTitle,
   reviewTitle
 }: WorktreeCardTitleDisplayInput): string {
-  const normalizedStoredDisplayName = normalizeComparableTitle(storedDisplayName)
-  const normalizedBranchName = normalizeComparableTitle(branchName)
+  const normalizedStoredDisplayName = normalizeTitle(storedDisplayName)
+  const normalizedBranchName = normalizeTitle(branchName)
   const visibleStoredDisplayName = coerceWorktreeCardVisibleTitle(storedDisplayName)
 
   if (!normalizedBranchName) {
