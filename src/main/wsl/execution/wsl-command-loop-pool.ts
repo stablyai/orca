@@ -11,7 +11,14 @@ import {
 export type WslCommandLoopPool = {
   /** A channel on an idle loop, or null when the caller should start its own wsl.exe. */
   run(command: string, signal?: AbortSignal): Promise<RemoteCommandChannel | null>
-  dispose(): void
+  /** Whether a loop witnesses the distro runs (see wsl-running-witness). */
+  hasWitnessLoop(): boolean
+  /**
+   * Ends the loops; while keepWarm holds, one idle loop lingers as a witness (no commands) until
+   * releaseWarm or an idle check with keepWarm off. Returns whether one lingers.
+   */
+  dispose(): boolean
+  releaseWarm(): void
 }
 
 export type WslCommandLoopPoolOptions = {
@@ -39,6 +46,14 @@ export type WslCommandLoopPoolOptions = {
    * replacement, so a stop fence refuses the next wsl.exe even before any other note of the stop.
    */
   onUnrequestedLoopExit?: () => void
+  /**
+   * Awaited before a command starts a new loop's wsl.exe (spawnLoop itself is synchronous); a
+   * rejection fails the command. `requestedAt`: when the command asked for it (performance.now()).
+   * null when nothing needs proving: no await, so same-tick commands share one new loop as before.
+   */
+  proveSpawn?: (requestedAt: number) => Promise<void> | null
+  /** While true, the last live loop outlives its idle timeout (a witness that the distro runs). */
+  keepWarm?: () => boolean
 }
 
 /** A cold first boot can outlast the self-test; later uses retry it at most twice, spaced out. */
@@ -130,12 +145,26 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
         retire(loop)
         return
       }
-      const timer = setTimeout(() => retire(loop), idleMs)
-      timer.unref?.()
-      idleTimers.set(loop, timer)
+      armIdleRetire(loop)
     })
     return loop
   }
+
+  const armIdleRetire = (loop: WslCommandLoop): void => {
+    const timer = setTimeout(() => {
+      const lastLive = ![...loops].some((other) => other !== loop && other.alive)
+      if (lastLive && loop.alive && options.keepWarm?.()) {
+        armIdleRetire(loop)
+        return
+      }
+      retire(loop)
+    }, idleMs)
+    timer.unref?.()
+    idleTimers.set(loop, timer)
+  }
+
+  const hasIdleLoop = (): boolean =>
+    [...loops].some((loop) => loop.alive && !loop.busy && !reserved.has(loop))
 
   const reserve = (): { loop: WslCommandLoop; created: boolean } | null => {
     for (const loop of loops) {
@@ -174,6 +203,20 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
       if (signal?.aborted) {
         throw createSshOperationAbortError()
       }
+      // Dead loops are retired by reserve() below, so they leave room for a new one.
+      const liveLoops = [...loops].filter((loop) => loop.alive).length
+      const proving =
+        !hasIdleLoop() && liveLoops < maxLoops ? options.proveSpawn?.(performance.now()) : null
+      if (proving) {
+        await proving
+        // Another command may have started a self-test (or the pool gone) meanwhile.
+        if (unavailable || disposed || now() < retryAt || (!verified && selfTestsInFlight > 0)) {
+          return null
+        }
+        if (signal?.aborted) {
+          throw createSshOperationAbortError()
+        }
+      }
       const reservation = reserve()
       if (!reservation) {
         return null
@@ -208,8 +251,20 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
       }
       return loop.run(command)
     },
+    hasWitnessLoop: () => [...loops].some((loop) => loop.witnessesRunning),
     dispose() {
       disposed = true
+      const warm = options.keepWarm?.()
+        ? [...loops].find((loop) => loop.witnessesRunning && !loop.busy && !reserved.has(loop))
+        : undefined
+      for (const loop of loops) {
+        if (!loop.busy && loop !== warm) {
+          retire(loop)
+        }
+      }
+      return warm !== undefined
+    },
+    releaseWarm() {
       for (const loop of loops) {
         if (!loop.busy) {
           retire(loop)

@@ -7,6 +7,10 @@ on:
       - '.github/workflows/ci-cache-warmup.yml'
       - '.github/workflows/ci-cache-warmup-platform-jobs.yml'
       - '.github/workflows/ci-cache-warmup-platforms.yml'
+      - '.github/actions/desktop-rust-cache/**'
+      - 'native/orca-sidecar/**'
+      - 'config/scripts/native-build/build-orca-sidecar.mjs'
+      - 'config/scripts/native-build/rust-binary-build.mjs'
       - '.github/actions/install-node-dependencies/**'
       - '.github/actions/restore-pnpm-verification/**'
       - '.github/actions/prepare-native-runtime/**'
@@ -66,6 +70,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
+      - '.github/actions/desktop-rust-cache/**'
       - '.github/workflows/ci-cache-warmup-platforms.yml'
       - '.github/workflows/ci-cache-warmup-platform-jobs.yml'
 
