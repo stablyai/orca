@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { HeadlessEmulator } from '../../../emulation/headless-emulator'
+import { buildRehydrateSequences } from '../../../emulation/terminal-mode-rehydrate-sequences'
+import { TerminalHistorySessionWriter } from '../../storage/terminal-history-session-writer'
+import { coldRestorePayloadFromInfo } from '../cold-restore-payload-cache'
 import { HistoryReader } from '../history-reader'
 import { getHistorySessionDirName } from '../../storage/history-paths'
 import type { SessionMeta } from '../../storage/terminal-history-metadata'
@@ -81,6 +85,64 @@ describe('HistoryReader', () => {
   })
 
   describe('detectColdRestore — checkpoint.json', () => {
+    it('keeps a live TUI’s active mouse protocol, encoding and focus across checkpoint replay', async () => {
+      const sessionDir = join(dir, getHistorySessionDirName('live'))
+      mkdirSync(sessionDir)
+      writeFileSync(join(sessionDir, 'meta.json'), JSON.stringify(makeMeta()))
+      const writer = new TerminalHistorySessionWriter(sessionDir, true)
+      const live = new HeadlessEmulator({ cols: 80, rows: 24 })
+      try {
+        await live.write('\x1b[?1049h\x1b[?2004h\x1b[?1000h\x1b[?1002;1003;1004;10')
+        await live.write('06h\x1b[?1000;1016l')
+        await writer.checkpoint(live.getSnapshot())
+      } finally {
+        live.dispose()
+      }
+
+      const saved = await reader.detectColdRestore('live')
+      expect(saved?.modes).toMatchObject({
+        mouseTracking: true,
+        mouseTrackingMode: 'any',
+        sgrMouseMode: true,
+        focusReporting: true
+      })
+      const liveModes = '\x1b[0m\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?1003h\x1b[?1006h'
+      expect(saved?.rehydrateSequences).toBe(liveModes)
+      await writer.appendIncrements(1, [
+        { kind: 'output', data: 'redraw\x1b[?1002l\x1b[?1016l\x1b[?100' }
+      ])
+      const replayed = await reader.detectColdRestore('live')
+      expect(replayed).toMatchObject({ pendingOutputSeq: 1, rehydrateSequences: liveModes })
+      await writer.appendIncrements(2, [{ kind: 'output', data: '3;1004;1006l' }])
+      const disabled = await reader.detectColdRestore('live')
+      expect(disabled?.rehydrateSequences).toBe('\x1b[0m\x1b[?1049h\x1b[?2004h')
+      expect(disabled?.modes).toMatchObject({ mouseTracking: false, focusReporting: false })
+    })
+
+    it('starts legacy checkpoints with focus off and grounds later app modes for a new shell', async () => {
+      writeSessionWithCheckpoint(dir, 'legacy', makeMeta(), makeCheckpoint({ generation: 1 }))
+      const legacy = await reader.detectColdRestore('legacy')
+      expect(legacy?.snapshotAnsi).toContain('hello world')
+      expect(buildRehydrateSequences(legacy!.modes)).toBe('')
+
+      const log = join(dir, getHistorySessionDirName('legacy'), 'output.log')
+      const enable = encodeLogBatch(1, [{ kind: 'output', data: '\x1b[?1003;1004;1006h' }])
+      writeFileSync(log, Buffer.concat([encodeLogHeader(1), enable]))
+      const app = await reader.detectColdRestore('legacy')
+      expect(app?.rehydrateSequences).toBe('\x1b[?1004h\x1b[?1003h\x1b[?1006h')
+      const shell = new HeadlessEmulator({ cols: 80, rows: 24 })
+      try {
+        await shell.write(coldRestorePayloadFromInfo(app!)!.scrollback)
+        expect(shell.getSnapshot().modes).toMatchObject({
+          mouseTracking: false,
+          sgrMouseMode: false,
+          focusReporting: false
+        })
+      } finally {
+        shell.dispose()
+      }
+    })
+
     it.each([
       'null',
       '[]',

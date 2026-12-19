@@ -4,6 +4,7 @@ export type TerminalModes = {
   mouseTrackingMode?: 'none' | 'x10' | 'vt200' | 'drag' | 'any'
   sgrMouseMode?: boolean
   sgrMousePixelsMode?: boolean
+  focusReporting?: boolean
   applicationCursor: boolean
   alternateScreen: boolean
   /** Kitty flags are restored separately after snapshot screen switches. */

@@ -1,5 +1,8 @@
 import type { Terminal } from '@xterm/headless'
-import { readTerminalMouseEncoding } from '../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
+import {
+  readTerminalMouseEncoding,
+  type TerminalMouseEncoding
+} from '../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import type { TerminalModes } from '../protocol/terminal-modes'
 
 // Empty-string barriers are lost by xterm 6.1 writeSync's truthiness loop (#6201); use a truthy zero-length Uint8Array.
@@ -64,6 +67,53 @@ export function readKittyKeyboardFlags(terminal: Terminal): number {
 const modifyOtherKeysByTerminal = new WeakMap<Terminal, { level: number; armed: boolean }>()
 const protectedContentByTerminal = new WeakMap<Terminal, boolean>()
 
+type MouseModes = {
+  mouseTrackingMode: NonNullable<TerminalModes['mouseTrackingMode']>
+  mouseEncoding: TerminalMouseEncoding
+}
+const protocolParams = { x10: 9, vt200: 1000, drag: 1002, any: 1003 }
+const encodingParams = { sgr: 1006, 'sgr-pixels': 1016 }
+const mouseParams = new Set([...Object.values(protocolParams), ...Object.values(encodingParams)])
+const retainedMouseModes = new WeakMap<Terminal, MouseModes>()
+
+function readMouseModes(terminal: Terminal): MouseModes {
+  const tracking = terminal.modes.mouseTrackingMode
+  const encoding = readTerminalMouseEncoding(terminal)
+  const retained = terminal.buffer.active.type === 'alternate' && retainedMouseModes.get(terminal)
+  return {
+    mouseTrackingMode: retained && tracking === 'none' ? retained.mouseTrackingMode : tracking,
+    mouseEncoding: retained && encoding === 'default' ? retained.mouseEncoding : encoding
+  }
+}
+
+// xterm clears the entire family on any DECRST, even ?1000l while ?1003 is active.
+function retainAlternateMouseModes(terminal: Terminal, params: (number | number[])[]): void {
+  let resetsMouse = false
+  for (const param of params) {
+    if (param === 47 || param === 1047 || param === 1049) {
+      retainedMouseModes.delete(terminal)
+      return
+    }
+    resetsMouse ||= typeof param === 'number' && mouseParams.has(param)
+  }
+  if (!resetsMouse || terminal.buffer.active.type !== 'alternate') {
+    return
+  }
+  const mouse = readMouseModes(terminal)
+  const { mouseTrackingMode, mouseEncoding } = mouse
+  if (mouseTrackingMode !== 'none' && params.includes(protocolParams[mouseTrackingMode])) {
+    mouse.mouseTrackingMode = 'none'
+  }
+  if (mouseEncoding !== 'default' && params.includes(encodingParams[mouseEncoding])) {
+    mouse.mouseEncoding = 'default'
+  }
+  if (mouse.mouseTrackingMode === 'none' && mouse.mouseEncoding === 'default') {
+    retainedMouseModes.delete(terminal)
+  } else {
+    retainedMouseModes.set(terminal, mouse)
+  }
+}
+
 export function readModifyOtherKeysState(
   terminal: Terminal
 ): { level: number; armed: boolean } | undefined {
@@ -92,8 +142,13 @@ export function trackModifyOtherKeys(terminal: Terminal): void {
     }
     return false
   })
+  terminal.parser.registerCsiHandler({ prefix: '?', final: 'l' }, (params) => {
+    retainAlternateMouseModes(terminal, params)
+    return false
+  })
   terminal.parser.registerEscHandler({ final: 'c' }, () => {
     state.level = 0
+    retainedMouseModes.delete(terminal)
     return false
   })
 }
@@ -217,8 +272,7 @@ export function canSuspendHeadlessTerminal(
 
 export function readTerminalModes(terminal: Terminal): TerminalModes {
   const buffer = terminal.buffer.active
-  const mouseTrackingMode = terminal.modes.mouseTrackingMode
-  const mouseEncoding = readTerminalMouseEncoding(terminal)
+  const { mouseTrackingMode, mouseEncoding } = readMouseModes(terminal)
   const modifyOtherKeys = modifyOtherKeysByTerminal.get(terminal)
   return {
     bracketedPaste: terminal.modes.bracketedPasteMode,
@@ -226,6 +280,7 @@ export function readTerminalModes(terminal: Terminal): TerminalModes {
     mouseTrackingMode,
     sgrMouseMode: mouseEncoding === 'sgr',
     sgrMousePixelsMode: mouseEncoding === 'sgr-pixels',
+    focusReporting: terminal.modes.sendFocusMode,
     applicationCursor: buffer.type === 'normal' ? terminal.modes.applicationCursorKeysMode : false,
     alternateScreen: buffer.type === 'alternate',
     kittyKeyboardFlags: readKittyKeyboardFlags(terminal),
