@@ -32,6 +32,7 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'rightSidebarExplorerViewByWorktree',
   'gitStatusByWorktree',
   'gitStatusOwnerByWorktree',
+  'gitStatusHugeByWorktree',
   'gitStatusHeadByWorktree',
   'gitRebaseIndexObservationByWorktree',
   'gitOperationRunIdentityByWorktree',

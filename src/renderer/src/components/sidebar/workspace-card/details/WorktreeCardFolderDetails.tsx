@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
-import { useAppStore } from '@/store'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import {
   getRepoExecutionHostId,
   parseRoutableExecutionHostId,
@@ -38,12 +39,13 @@ export function WorktreeCardFolderDetails({
     (runtimeOwnerEnvironmentId ? toRuntimeExecutionHostId(runtimeOwnerEnvironmentId) : repoHostId)
   const isGit = repo !== undefined && repo.kind !== 'folder'
   const connectionId = repo?.connectionId ?? undefined
-  const target = useAppStore(
+  const target = useAppStoreFieldsWhen(
+    isGit && open && hostId !== undefined,
+    workspaceOwnerKeys,
     useShallow((state) =>
-      isGit && open && hostId
-        ? runtimeTargetForWorkspaceOwner(state, { workspaceId: id, hostId })
-        : null
-    )
+      hostId ? runtimeTargetForWorkspaceOwner(state, { workspaceId: id, hostId }) : null
+    ),
+    null
   )
   const key = JSON.stringify([id, hostId, path, connectionId, target])
   const [result, setResult] = useState<{ key: string; count: number | null } | null>(null)
