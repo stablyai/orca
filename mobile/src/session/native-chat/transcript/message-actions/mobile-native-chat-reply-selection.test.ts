@@ -62,6 +62,8 @@ it('selects in place only where the selection tab can still reach the reply shee
     '![chart](https://example.com/chart_(1).png) ![b](/tmp/b.png "B")',
     "![chart](/tmp/chart.png 'Chart')",
     '![chart](/tmp/chart.png (Chart))',
+    // An undrawn SVG falls back to a tap target whose label cannot be selected.
+    '![diagram](https://example.com/diagram.svg)',
     '::orca-visual{file="chart.html"}'
   ]) {
     expect(replyLongPressSelectsText({ ...row, drawnProse: [text(silent)] })).toBe(false)
@@ -73,7 +75,9 @@ it('selects in place only where the selection tab can still reach the reply shee
     // A relative path the renderer cannot draw stays a link.
     "![chart](chart.png 'Chart')",
     // markdown-it rejects the nested title, so the line draws as text.
-    '![x](/tmp/a.png (b(c))'
+    '![x](/tmp/a.png (b(c))',
+    // The blank line ends the image paragraph, so the indented line draws as code.
+    '![a](/tmp/a.png)\n\n    ![b](/tmp/b.png)'
   ]) {
     expect(replyLongPressSelectsText({ ...row, drawnProse: [text(selectable)] })).toBe(true)
   }

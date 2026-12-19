@@ -23,18 +23,27 @@ export function selectedReplyId(source: Element): string | null {
 
 /** Whether Markdown draws anything to select; only rules, drawn images and visuals draw nothing. */
 export function drawsSelectableText(markdown: string): boolean {
-  const lines = markdown
-    .split(/\r?\n/)
-    .filter((line) => line.trim() !== '' && !isNativeChatDirectiveLine(line))
+  // Blank lines stay, since they end the paragraph or code block before them.
+  const lines = markdown.split(/\r?\n/).map((line) => (isNativeChatDirectiveLine(line) ? '' : line))
+  const drawn = lines.filter((line) => line.trim() !== '')
   // Ordinary prose answers without a parse; only rule- and image-looking replies need the tree.
-  if (lines.some((line) => !THEMATIC_BREAK.test(line) && !line.trimStart().startsWith('!['))) {
+  if (drawn.some((line) => !THEMATIC_BREAK.test(line) && !line.trimStart().startsWith('!['))) {
     return true
   }
-  return lines.length > 0 && drawsText(parseMobileMarkdownTree(lines.join('\n'), false, true))
+  return drawn.length > 0 && drawsText(parseMobileMarkdownTree(lines.join('\n'), false, true))
 }
 
 // As chat Markdown draws it: an image the renderer cannot draw stays a link with selectable text.
 function drawsText(node: Nodes): boolean {
+  // A lone web image draws, or falls back to a tap target whose label cannot be selected.
+  if (
+    node.type === 'paragraph' &&
+    node.children.length === 1 &&
+    node.children[0].type === 'image' &&
+    /^https?:\/\//i.test(node.children[0].url)
+  ) {
+    return false
+  }
   if (node.type === 'image') {
     return !mobileNativeChatMarkdownImageDraws(node.url, node.alt ?? '')
   }
