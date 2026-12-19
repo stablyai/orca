@@ -80,7 +80,7 @@ const live = (fields: Partial<BotChatTreeDispatch> & { id: string }): BotChatTre
 
 /** The host as the chats tree reads it: the agent's built base, and the worker workspaces its
  *  lineage names. Only what the read uses. */
-function read(
+function readWork(
   reader: BotHomeOf,
   base: { chats: ReturnType<typeof chat>[]; dispatches: BotChatTreeDispatch[] },
   workers: AgentWorkerWorkspace[] = [],
@@ -115,7 +115,11 @@ function read(
       },
       readAgentWorkerWorkspaces: async () => new Map([[BOT.id, workers]])
     }
-  }).then((answer) => answer.othersWork[BOT.id])
+  })
+}
+
+async function read(...args: Parameters<typeof readWork>) {
+  return (await readWork(...args)).othersWork[BOT.id]
 }
 
 /** Two readers' chats and live Runs, stamped in the database as the host stamps them. */
@@ -162,6 +166,20 @@ it('names each reader the other person’s chats and live work, and the owner hi
   const alices = await read(ALICE, base)
   expect(alices?.chatIds).toEqual(['home-owner', 'chat-both', 'chat-legacy'])
   expect(alices?.workspaces).toEqual([{ key: 'worktree:repo::/legacy' }])
+})
+
+it('links only the reader’s live worker panes when several people use one project', async () => {
+  const worktreeId = 'repo::/shared'
+  const base = {
+    chats: [],
+    dispatches: [
+      live({ id: run('owner'), worktreeId, workerSessionId: 'mine' }),
+      live({ id: run('account:acct-alice'), worktreeId, workerSessionId: 'hers' }),
+      live({ id: run('owner'), worktreeId, workerSessionId: 'finished', settled: true })
+    ]
+  }
+  expect((await readWork('owner', base)).workerPaneKeys?.[BOT.id]).toEqual([chatPaneKey('mine')])
+  expect((await readWork(ALICE, base)).workerPaneKeys?.[BOT.id]).toEqual([chatPaneKey('hers')])
 })
 
 it('keeps a workspace someone else’s while only they work there, and the reader’s once they do too', async () => {

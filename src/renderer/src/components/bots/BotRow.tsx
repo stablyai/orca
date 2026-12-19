@@ -313,14 +313,14 @@ function BotRowFoldToggle({
 }: {
   botName: string
   fold: BotRowFold
-  /** The bot itself is working: the row's working mark sits here, on the strip. */
+  /** The bot's own chats and workers share one mark on the strip. */
   working: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const statusId = useId()
   const { folded, counts } = fold
   const live = folded ? botFoldLiveStatus(counts) : null
-  // One mark: a folded workspace's ask outranks the bot's own work, which outranks the rest.
+  // A folded workspace's ask outranks live work, which outranks a failure.
   const mark = live === 'permission' ? live : working ? 'working' : live
   const label = folded
     ? t('bots.chats.unfold', 'Unfold {{name}}', { name: botName })
@@ -350,8 +350,6 @@ function BotRowFoldToggle({
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      {/* Folded, only its most urgent live workspace's status: a bare count of every workspace it
-          ever made said nothing at a glance. Folded or not, the bot's own work shows here too. */}
       {mark === 'working' ? (
         <span id={statusId} className="sr-only">
           {getWorktreeStatusLabel(mark)}
