@@ -344,6 +344,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
         <NativeChatAutomationResultRow
           note={notice.automationResult}
           cleared={notice.automationResultCleared === true}
+          messageId={message.id}
         />
       </div>
     )

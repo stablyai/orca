@@ -1,6 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type {
+  NativeChatMessage,
+  NativeChatTextBlock
+} from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatMessageCopyText } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import {
   agentMessageHeading,
@@ -13,6 +16,7 @@ import { nativeChatUsageLimitNoticeBlock } from '../../conversation/slots/native
 import { usageLimitNoticeCopyText } from '../../usage/native-chat-usage-limit-copy-text'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
+import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 
 /** The copy text of the transcript row drawing `messageId`, or null when no row draws it. */
 export function nativeChatSlotCopyText(
@@ -36,6 +40,14 @@ export function nativeChatSlotCopyText(
 
 /** What "Copy message" copies for a row drawing `message`. */
 export function nativeChatRowCopyText(message: NativeChatMessage): string {
+  // An automation result's block text is only its first line; its row (and Reply) quote the run result.
+  const automationResult = message.blocks.find(
+    (block): block is NativeChatTextBlock =>
+      block.type === 'text' && block.automationResult !== undefined
+  )?.automationResult
+  if (automationResult) {
+    return withoutNativeChatVisualDirectiveLines(automationResult.result)
+  }
   const usageLimit = nativeChatUsageLimitNoticeBlock(message)
   if (usageLimit) {
     // The notice row's own words: its sentence, the detail it shows and its provider frame.
