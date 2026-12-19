@@ -59,10 +59,8 @@ export async function catchUpCodexThread(input: {
   assertCurrent?: () => void
   timeoutMs?: number
   logger?: StructuredAgentSessionLogger
-  onReceipt?: (
-    clientMessageId: string,
-    providerIdentity: AgentJournalItemIdentity
-  ) => void | Promise<void>
+  onSkipped?: (reason: string) => void
+  onReceipt?: (clientMessageId: string, identity: AgentJournalItemIdentity) => void | Promise<void>
 }): Promise<boolean> {
   let restoreHelpers: (() => void) | undefined
   let discardHelpers: (() => void) | undefined
@@ -75,6 +73,7 @@ export async function catchUpCodexThread(input: {
     ...(input.assertCurrent ? { assertCurrent: input.assertCurrent } : {}),
     timeoutMs: input.timeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS,
     ...(input.logger ? { logger: input.logger } : {}),
+    ...(input.onSkipped ? { onSkipped: input.onSkipped } : {}),
     readView: (history, signal) =>
       readCodexHistoryJournalView(
         history,

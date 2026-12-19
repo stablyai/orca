@@ -59,6 +59,7 @@ export function createStructuredAgentSessionHostContexts(
       serialize: host.serialize,
       seal: (id: string) => read().runtimeState.sealEventSink(id),
       clientDelivery: host.clientDelivery,
+      trackRefresh: (operation: Promise<void>) => read().tasks.trackAttach(operation),
       conversation: (sessionId: string) => read().lifetime.conversation(sessionId)
     }
   }
