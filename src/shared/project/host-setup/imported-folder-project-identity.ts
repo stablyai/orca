@@ -68,6 +68,12 @@ export function resolveImportedFolderProjectLink(
 ): Pick<Repo, 'upstream'> | Pick<Repo, 'gitRemoteIdentity'> {
   if (providerIdentity && getProjectIdForProviderIdentity(providerIdentity) === projectId) {
     assertImportedFolderRemoteMatchesProject(folder, providerIdentity)
+    // A folder whose origin already names the project links by remote identity; stamping upstream
+    // here would record the repo as a fork of itself (#74139).
+    const folderIdentity = getGitRemoteProviderIdentity(folder)
+    if (folderIdentity && sameOwnerAndRepo(folderIdentity, providerIdentity)) {
+      return { gitRemoteIdentity: folder.gitRemoteIdentity }
+    }
     return {
       upstream: {
         owner: providerIdentity.owner,
