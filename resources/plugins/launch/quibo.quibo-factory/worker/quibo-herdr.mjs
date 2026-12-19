@@ -153,9 +153,9 @@ var parseCache = /* @__PURE__ */ new Map();
 var PARSE_CACHE_LIMIT = 256;
 var nodeCache = /* @__PURE__ */ new Map();
 var NODE_CACHE_LIMIT = 256;
-function statFile(path) {
+function statFile(path2) {
   try {
-    const stats = statSync(path);
+    const stats = statSync(path2);
     return stats.isFile() ? stats : null;
   } catch {
     return null;
@@ -681,8 +681,8 @@ var NativeExecutableResolver = class {
   entries = /* @__PURE__ */ new Map();
   pending = /* @__PURE__ */ new Map();
   key(program, env) {
-    const path = env.PATH;
-    return this.platform === "darwin" && program.length > 0 && !program.includes("/") && !program.includes("\0") && typeof path === "string" && path.length > 0 && path.split(":").every((entry) => posix.isAbsolute(entry)) ? JSON.stringify([program, path]) : null;
+    const path2 = env.PATH;
+    return this.platform === "darwin" && program.length > 0 && !program.includes("/") && !program.includes("\0") && typeof path2 === "string" && path2.length > 0 && path2.split(":").every((entry) => posix.isAbsolute(entry)) ? JSON.stringify([program, path2]) : null;
   }
   store(key, entry) {
     if (!this.entries.has(key) && this.entries.size >= 512) {
@@ -693,7 +693,7 @@ var NativeExecutableResolver = class {
     }
     this.entries.set(key, entry);
   }
-  *lookup(program, path, key) {
+  *lookup(program, path2, key) {
     const native = { program, file: program };
     if (key === null) {
       return native;
@@ -717,7 +717,7 @@ var NativeExecutableResolver = class {
       this.entries.delete(key);
       previous = void 0;
     }
-    for (const directory of path.split(":")) {
+    for (const directory of path2.split(":")) {
       const file2 = `${directory}/${program}`;
       const found = yield file2;
       if (found === NATIVE_LOOKUP) {
@@ -747,7 +747,7 @@ var NativeExecutableResolver = class {
   }
   resolveAsync(program, env = process.env) {
     const key = this.key(program, env);
-    const path = env.PATH;
+    const path2 = env.PATH;
     if (key !== null) {
       const pending = this.pending.get(key);
       if (pending) {
@@ -755,7 +755,7 @@ var NativeExecutableResolver = class {
       }
     }
     const lookup = async () => {
-      const walk = this.lookup(program, path, key);
+      const walk = this.lookup(program, path2, key);
       let step = walk.next();
       while (!step.done) {
         step = walk.next(await probeAsync(step.value));
@@ -2540,10 +2540,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path) {
-  if (!path)
+function getElementAtPath(obj, path2) {
+  if (!path2)
     return obj;
-  return path.reduce((acc, key) => acc?.[key], obj);
+  return path2.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -2883,11 +2883,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path, issues) {
+function prefixIssues(path2, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path);
+    iss.path.unshift(path2);
     return iss;
   });
 }
@@ -2950,14 +2950,14 @@ function codePointLength(str) {
   const units = str.length;
   if (!highSurrogate.test(str))
     return units;
-  let count = units;
+  let count2 = units;
   for (let i = 0; i < units - 1; i++) {
     if ((str.charCodeAt(i) & 64512) === 55296 && (str.charCodeAt(i + 1) & 64512) === 56320) {
-      count--;
+      count2--;
       i++;
     }
   }
-  return count;
+  return count2;
 }
 function getLengthableOrigin(input2) {
   if (Array.isArray(input2))
@@ -3349,16 +3349,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path = []) => {
+  const processError = (error63, path2 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path2, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
       } else {
-        const fullpath = [...path, ...issue2.path];
+        const fullpath = [...path2, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -3397,17 +3397,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path = []) => {
+  const processError = (error63, path2 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path2, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
       } else {
-        const fullpath = [...path, ...issue2.path];
+        const fullpath = [...path2, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -3446,8 +3446,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path) {
+  const path2 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path2) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -7340,8 +7340,8 @@ function az_default() {
 }
 
 // ../../../Library/pnpm/store/v11/links/@/zod/4.6.7/4c9f15c99caaca8b83ba8ab68f247a75121c86fb7e498876ed36daccd0f3d3ce/node_modules/zod/v4/locales/be.js
-function getBelarusianPlural(count, one, few, many) {
-  const absCount = Math.abs(count);
+function getBelarusianPlural(count2, one, few, many) {
+  const absCount = Math.abs(count2);
   const lastDigit = absCount % 10;
   const lastTwoDigits = absCount % 100;
   if (lastTwoDigits >= 11 && lastTwoDigits <= 19) {
@@ -9988,8 +9988,8 @@ function hu_default() {
 }
 
 // ../../../Library/pnpm/store/v11/links/@/zod/4.6.7/4c9f15c99caaca8b83ba8ab68f247a75121c86fb7e498876ed36daccd0f3d3ce/node_modules/zod/v4/locales/hy.js
-function getArmenianPlural(count, one, many) {
-  return Math.abs(count) === 1 ? one : many;
+function getArmenianPlural(count2, one, many) {
+  return Math.abs(count2) === 1 ? one : many;
 }
 function withDefiniteArticle(word) {
   if (!word)
@@ -12727,8 +12727,8 @@ function ro_default() {
 }
 
 // ../../../Library/pnpm/store/v11/links/@/zod/4.6.7/4c9f15c99caaca8b83ba8ab68f247a75121c86fb7e498876ed36daccd0f3d3ce/node_modules/zod/v4/locales/ru.js
-function getRussianPlural(count, one, few, many) {
-  const absCount = Math.abs(count);
+function getRussianPlural(count2, one, few, many) {
+  const absCount = Math.abs(count2);
   const lastDigit = absCount % 10;
   const lastTwoDigits = absCount % 100;
   if (lastTwoDigits >= 11 && lastTwoDigits <= 19) {
@@ -18376,8 +18376,8 @@ function rewriteKeyNames(ctx) {
       bySchema.set(entry.schema, entry);
   }
   const rewrites = /* @__PURE__ */ new Map();
-  for (const record2 of pendingRecords.get(ctx) ?? []) {
-    const seen = ctx.seen.get(record2);
+  for (const record3 of pendingRecords.get(ctx) ?? []) {
+    const seen = ctx.seen.get(record3);
     const names = (seen?.def ?? seen?.schema)?.propertyNames;
     if (!names || names === true || rewrites.has(names))
       continue;
@@ -20585,13 +20585,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path = ref.slice(1).split("/").filter(Boolean);
-  if (path.length === 0) {
+  const path2 = ref.slice(1).split("/").filter(Boolean);
+  if (path2.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path[0] === defsKey) {
-    const key = path[1] === void 0 ? void 0 : decodeJSONPointerSegment(path[1]);
+  if (path2[0] === defsKey) {
+    const key = path2[1] === void 0 ? void 0 : decodeJSONPointerSegment(path2[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -21460,7 +21460,8 @@ var agentListSchema = external_exports.looseObject({
         name: external_exports.string().nullish(),
         cwd: external_exports.string().nullish(),
         foreground_cwd: external_exports.string().nullish(),
-        agent_status: statusSchema
+        agent_status: statusSchema,
+        agent_session: external_exports.looseObject({ kind: external_exports.enum(["id", "path"]), value: external_exports.string().min(1) }).nullish().catch(null)
       })
     )
   })
@@ -21520,7 +21521,10 @@ function parseHerdrAgents(stdout) {
     cwd: agent.foreground_cwd ?? agent.cwd ?? null,
     status: agent.agent_status,
     // Why: herdr drops an agent from this list when its process exits.
-    alive: true
+    alive: true,
+    ...agent.agent_session && {
+      session: { kind: agent.agent_session.kind, value: agent.agent_session.value }
+    }
   }));
 }
 function parseHerdrSeats(stdout) {
@@ -21719,9 +21723,196 @@ function buildWorkerList(agents) {
   }
   return { groups, total: workers.length, hidden: Math.max(0, workers.length - MAX_WORKERS) };
 }
+
+// src/packages/quibo/src/workers/session-context.ts
+var CONTEXT_WARN_TOKENS = 25e4;
+var CONTEXT_ALERT_TOKENS = 3e5;
+function contextRuntime(kind) {
+  return kind === "claude" || kind === "codex" ? kind : null;
+}
+function contextLevel(tokens) {
+  if (tokens >= CONTEXT_ALERT_TOKENS) {
+    return "alert";
+  }
+  return tokens >= CONTEXT_WARN_TOKENS ? "warn" : "ok";
+}
+function isEntry(value) {
+  return typeof value === "object" && value !== null;
+}
+function record2(value) {
+  return isEntry(value) ? value : {};
+}
+function count(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+function known(tokens, windowTokens) {
+  return { state: "known", tokens, windowTokens, level: contextLevel(tokens) };
+}
+var COMPACTED = { state: "unknown", reason: "compacted" };
+function readClaudeEntry(entry) {
+  if (entry.isSidechain === true) {
+    return null;
+  }
+  if (entry.subtype === "compact_boundary" || entry.isCompactSummary === true) {
+    return COMPACTED;
+  }
+  if (entry.type !== "assistant") {
+    return null;
+  }
+  const usage = record2(record2(entry.message).usage);
+  const tokens = count(usage.input_tokens) + count(usage.cache_creation_input_tokens) + count(usage.cache_read_input_tokens);
+  return tokens > 0 ? known(tokens, null) : null;
+}
+function readCodexEntry(entry) {
+  const payload = record2(entry.payload);
+  if (entry.type === "compacted" || payload.type === "context_compacted") {
+    return COMPACTED;
+  }
+  if (payload.type !== "token_count") {
+    return null;
+  }
+  const info = record2(payload.info);
+  const tokens = count(record2(info.last_token_usage).input_tokens);
+  return tokens > 0 ? known(tokens, count(info.model_context_window) || null) : null;
+}
+function readSessionContext(runtime, jsonl) {
+  const read = runtime === "claude" ? readClaudeEntry : readCodexEntry;
+  const lines = jsonl.split("\n");
+  for (let index = lines.length - 1; index >= 0; index--) {
+    let entry;
+    try {
+      entry = JSON.parse(lines[index]);
+    } catch {
+      continue;
+    }
+    const reading = read(record2(entry));
+    if (reading) {
+      return reading;
+    }
+  }
+  return { state: "unknown", reason: "no-usage" };
+}
+function compactTargetError(agents, target) {
+  const agent = agents.find((candidate) => candidate.paneId === target.paneId);
+  if (!agent || agent.name !== target.name || (agent.session?.value ?? null) !== target.session) {
+    return "That session is no longer in this pane";
+  }
+  return compactBlockedReason(agent);
+}
+function compactBlockedReason(agent) {
+  if (!contextRuntime(agent.kind)) {
+    return "Compact is only available for Claude and Codex sessions";
+  }
+  if (!agent.alive || agent.status !== "idle" && agent.status !== "done") {
+    return "Compact is available when the session is idle";
+  }
+  return null;
+}
+
+// src/packages/quibo/src/workers/session-transcript.ts
+import { open as open2, readdir, stat as stat2 } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
+var FIRST_TAIL_BYTES = 256 * 1024;
+var MAX_TAIL_BYTES = 16 * 1024 * 1024;
+var MISS_RETRY_MS = 3e4;
+var SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+function createContextReader(options = {}) {
+  const env = options.env ?? process.env;
+  const home = options.home ?? homedir();
+  const roots = {
+    claude: path.join(env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "projects"),
+    codex: path.join(env.CODEX_HOME || path.join(home, ".codex"), "sessions")
+  };
+  const files = /* @__PURE__ */ new Map();
+  const readings = /* @__PURE__ */ new Map();
+  async function search(runtime, id) {
+    const root = roots[runtime];
+    try {
+      if (runtime === "claude") {
+        for (const project of await readdir(root)) {
+          const file2 = path.join(root, project, `${id}.jsonl`);
+          if (await stat2(file2).catch(() => null)) {
+            return file2;
+          }
+        }
+        return null;
+      }
+      const match = (await readdir(root, { recursive: true })).find(
+        (name) => name.endsWith(`-${id}.jsonl`)
+      );
+      return match ? path.join(root, match) : null;
+    } catch {
+      return null;
+    }
+  }
+  async function locate(runtime, session) {
+    if (session.kind === "path") {
+      return path.isAbsolute(session.value) && session.value.endsWith(".jsonl") ? session.value : null;
+    }
+    if (!SESSION_ID.test(session.value)) {
+      return null;
+    }
+    const key = `${runtime}:${session.value}`;
+    const cached2 = files.get(key);
+    if (cached2 && (cached2.file || Date.now() - cached2.at < MISS_RETRY_MS)) {
+      return cached2.file;
+    }
+    const file2 = await search(runtime, session.value);
+    files.set(key, { file: file2, at: Date.now() });
+    return file2;
+  }
+  async function readTail(runtime, file2, size) {
+    const handle = await open2(file2, "r");
+    try {
+      for (let length = FIRST_TAIL_BYTES; ; length *= 4) {
+        const start = Math.max(0, size - length);
+        const buffer = Buffer.alloc(size - start);
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
+        const text = buffer.toString("utf8", 0, bytesRead);
+        const reading = readSessionContext(runtime, text);
+        const found = reading.state === "known" || reading.reason !== "no-usage";
+        if (found || start === 0 || length >= MAX_TAIL_BYTES) {
+          return reading;
+        }
+      }
+    } finally {
+      await handle.close();
+    }
+  }
+  return async function read(agent) {
+    const runtime = contextRuntime(agent.kind);
+    if (!runtime) {
+      return { state: "unknown", reason: "unsupported" };
+    }
+    if (!agent.session) {
+      return { state: "unknown", reason: "no-session" };
+    }
+    const file2 = await locate(runtime, agent.session);
+    if (!file2) {
+      return { state: "unknown", reason: "no-transcript" };
+    }
+    try {
+      const { size, mtimeMs } = await stat2(file2);
+      const stamp2 = `${size}:${mtimeMs}`;
+      const cached2 = readings.get(file2);
+      if (cached2?.stamp === stamp2) {
+        return cached2.reading;
+      }
+      const reading = await readTail(runtime, file2, size);
+      readings.set(file2, { stamp: stamp2, reading });
+      return reading;
+    } catch {
+      return { state: "unknown", reason: "no-transcript" };
+    }
+  };
+}
 export {
   HerdrError,
   MAX_WORKERS,
   buildWorkerList,
+  compactBlockedReason,
+  compactTargetError,
+  createContextReader,
   createHerdrAdapter
 };

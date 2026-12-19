@@ -12,7 +12,7 @@ import {
   Stack,
   Text
 } from 'orca'
-import type { Architect, Worker, Workers, WorkerStatus } from './workers-protocol'
+import type { Architect, ContextRow, Worker, Workers, WorkerStatus } from './workers-protocol'
 
 const POLL_MS = 2000
 
@@ -26,6 +26,7 @@ const GROUPS = [
 const workers = atom<Workers | null>(null)
 let loading = false
 const focusError = atom<string | null>(null)
+const compactResult = atom<{ paneId: string; text: string; failed: boolean } | null>(null)
 
 async function load(): Promise<void> {
   // A slow host must not stack requests.
@@ -40,6 +41,7 @@ async function load(): Promise<void> {
       list: null,
       max: 0,
       architect: null,
+      context: {},
       error: 'The plugin worker did not answer'
     })
   } finally {
@@ -55,13 +57,56 @@ async function focusArchitect(): Promise<void> {
   }
 }
 
+async function compact(target: ContextRow['target']): Promise<void> {
+  const { paneId } = target
+  try {
+    const { error } = await plugin.request('compact', target)
+    set(compactResult, { paneId, text: error ?? 'Compact sent', failed: error !== null })
+  } catch {
+    set(compactResult, { paneId, text: 'The plugin worker did not answer', failed: true })
+  }
+  await load()
+}
+
 // Hidden component panels are closed, which ends the polling.
 export function setup(): void {
   void load()
   setInterval(() => void load(), POLL_MS)
 }
 
-function WorkerRow({ worker, tone }: { worker: Worker; tone: (typeof GROUPS)[number]['tone'] }) {
+function ContextMeter({ row }: { row: ContextRow }) {
+  const result = read(compactResult)
+  return (
+    <Stack gap="xs">
+      <Text size="sm" tone={row.tone}>
+        {row.text}
+      </Text>
+      <Button disabled={row.blocked !== null} onPress={() => void compact(row.target)}>
+        Compact
+      </Button>
+      {row.blocked ? (
+        <Text muted size="sm">
+          {row.blocked}
+        </Text>
+      ) : null}
+      {result?.paneId === row.target.paneId ? (
+        <Text size="sm" tone={result.failed ? 'danger' : 'neutral'}>
+          {result.text}
+        </Text>
+      ) : null}
+    </Stack>
+  )
+}
+
+function WorkerRow({
+  worker,
+  tone,
+  context
+}: {
+  worker: Worker
+  tone: (typeof GROUPS)[number]['tone']
+  context: ContextRow | undefined
+}) {
   const agent = [worker.runtime, worker.provider, worker.model ?? 'model unknown']
   return (
     <Stack gap="xs">
@@ -75,11 +120,20 @@ function WorkerRow({ worker, tone }: { worker: Worker; tone: (typeof GROUPS)[num
       <Text muted size="sm" truncate>
         {[worker.ticketId ?? 'No ticket', ...agent].filter(Boolean).join(' · ')}
       </Text>
+      {context ? <ContextMeter row={context} /> : null}
     </Stack>
   )
 }
 
-function ArchitectCard({ architect, active }: { architect: Architect; active: string }) {
+function ArchitectCard({
+  architect,
+  active,
+  context
+}: {
+  architect: Architect
+  active: string
+  context: ContextRow | undefined
+}) {
   const failed = read(focusError)
   const { agent, queued, lastWakeAt, error } = architect
   return (
@@ -98,6 +152,7 @@ function ArchitectCard({ architect, active }: { architect: Architect; active: st
           {lastWakeAt ? <RelativeTime at={lastWakeAt} /> : <Text>Unknown</Text>}
         </Row>
         {error ? <Text muted size="sm">{error}</Text> : null}
+        {context ? <ContextMeter row={context} /> : null}
         <Button disabled={!agent} onPress={() => void focusArchitect()}>
           Go to herdr pane
         </Button>
@@ -120,6 +175,7 @@ export default function Panel() {
         <ArchitectCard
           architect={current.architect}
           active={list ? `${list.total}/${current.max}` : 'Unknown'}
+          context={current.context[current.architect.paneId ?? '']}
         />
       ) : null}
       {current === null ? <Text muted>Loading workers</Text> : null}
@@ -130,7 +186,12 @@ export default function Panel() {
             <Stack key={group.status} gap="sm">
               <Text weight="semibold">{`${group.title} (${list.groups[group.status].length})`}</Text>
               {list.groups[group.status].map((worker) => (
-                <WorkerRow key={worker.paneId} worker={worker} tone={group.tone} />
+                <WorkerRow
+                  key={worker.paneId}
+                  worker={worker}
+                  tone={group.tone}
+                  context={current!.context[worker.paneId]}
+                />
               ))}
             </Stack>
           ))
