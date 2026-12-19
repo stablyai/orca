@@ -1,5 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { toast } from 'sonner'
+import type {
+  CodexRateLimitResetOutcome,
+  ProviderRateLimits
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   buildActiveCodexResetCreditExpectedScope,
@@ -8,22 +12,67 @@ import {
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import {
   consumeHostCodexResetCredit,
+  getUnansweredHostCodexResetAccountId,
   hasUnansweredHostCodexReset,
   hostSupportsCodexResetCredit
 } from '@/runtime/provider-accounts/usage/runtime-codex-reset-credit-client'
+import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { canOfferReset } from '../usage/usage-row-actions'
+import {
+  formatCodexResetFailureMessage,
+  formatCodexResetOutcomeNotice
+} from './codex-reset-outcome-copy'
 import { getCodexResetProjection } from './codex-switcher-projection'
 import { appStoreActions } from '@/store/actions'
+import {
+  isCodexResetAttemptScopeCurrent,
+  readActiveLocalCodexAccountId,
+  readVisibleCodexResetHostId,
+  recordCodexResetSurfaceScope,
+  type CodexResetActionSurface
+} from './codex-reset-attempt-scope'
 
-async function runResetAttempt(run: () => Promise<unknown>): Promise<boolean> {
+export type { CodexResetActionSurface }
+
+type CodexResetAttemptResult =
+  | {
+      ok: true
+      outcome: CodexRateLimitResetOutcome | null
+      rejectedBeforeProvider?: boolean
+      accountId?: string
+    }
+  | { ok: false; error: unknown }
+
+async function runResetAttempt(
+  run: () => Promise<Omit<Extract<CodexResetAttemptResult, { ok: true }>, 'ok'>>
+): Promise<CodexResetAttemptResult> {
   try {
-    await run()
-    return true
-  } catch {
-    return false
+    return { ok: true, ...(await run()) }
+  } catch (error) {
+    return { ok: false, error }
+  }
+}
+
+function notifyCodexResetAttempt(result: CodexResetAttemptResult): void {
+  if (!result.ok) {
+    const title = formatCodexResetFailureMessage()
+    const detail = readIpcErrorMessage(result.error)
+    toast.error(title, detail && detail !== title ? { description: detail } : undefined)
+    return
+  }
+  if (result.outcome === 'reset') {
+    toast.success(formatCodexResetOutcomeNotice('reset'))
+    return
+  }
+  if (result.outcome !== null) {
+    toast.info(formatCodexResetOutcomeNotice(result.outcome))
+    return
+  }
+  if (result.rejectedBeforeProvider) {
+    toast.error(formatCodexResetFailureMessage())
   }
 }
 
@@ -33,7 +82,8 @@ export function useCodexResetAction(
   hostEnvironmentId: string | null,
   hostSnapshot: ProviderAccountsSnapshot | null,
   menuOpen: boolean,
-  enabled = true
+  enabled = true,
+  surface: CodexResetActionSurface = 'status-bar'
 ) {
   const t = useTranslate()
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
@@ -51,12 +101,8 @@ export function useCodexResetAction(
     'settings',
     (settings) => settings?.skipCodexRateLimitResetConfirm === true
   )
-  const localActiveAccountId = useAppStoreKey(
-    'settings',
-    (settings) =>
-      settings?.activeCodexManagedAccountIdsByRuntime?.host ??
-      settings?.activeCodexManagedAccountId ??
-      null
+  const localActiveAccountId = useAppStoreKey('settings', (settings) =>
+    readActiveLocalCodexAccountId(settings)
   )
   const updateSettings = appStoreActions.updateSettings
   const consumeLocalResetCredit = appStoreActions.consumeCodexRateLimitResetCredit
@@ -76,6 +122,10 @@ export function useCodexResetAction(
           rateLimits: hostSnapshot.rateLimits
         })
       : null
+  const accountScopeKey = hostEnvironmentId
+    ? `${hostEnvironmentId}:${hostSnapshot?.codex.activeAccountId ?? ''}`
+    : `local:${localActiveAccountId ?? ''}`
+  const latestAccountScopeKeyRef = useRef(accountScopeKey)
   const resetScopeKey = hostEnvironmentId
     ? `${hostEnvironmentId}:${hostScope?.accountId ?? ''}:${hostScope?.accountRevision ?? ''}:${hostScope?.offerRevision ?? ''}:${offerKey}`
     : `local:${localActiveAccountId ?? ''}:${codex.usageMetadata?.readingAccount?.accountId ?? ''}:${offerKey}`
@@ -105,6 +155,11 @@ export function useCodexResetAction(
   useLayoutEffect(() => {
     offerAvailableRef.current = offerAvailable
   }, [offerAvailable])
+
+  useLayoutEffect(() => {
+    latestAccountScopeKeyRef.current = accountScopeKey
+    recordCodexResetSurfaceScope(surface, accountScopeKey)
+  }, [accountScopeKey, surface])
 
   const confirmedOfferKey = useRef<string | null>(null)
   useLayoutEffect(() => {
@@ -144,15 +199,46 @@ export function useCodexResetAction(
       return
     }
     const attemptScopeKey = resetScopeKey
+    const startVisibleHostId = readVisibleCodexResetHostId()
+    const initialAttemptAccountId = hostEnvironmentId
+      ? (getUnansweredHostCodexResetAccountId(hostEnvironmentId) ??
+        scope?.accountId ??
+        hostSnapshot?.codex.activeAccountId ??
+        '')
+      : (localActiveAccountId ?? '')
+    const initialAttemptAccountScopeKey = hostEnvironmentId
+      ? `${hostEnvironmentId}:${initialAttemptAccountId}`
+      : `local:${initialAttemptAccountId}`
     setIsRedeemingReset(true)
     setFailedScopeKey(null)
-    const succeeded = await runResetAttempt(() =>
-      hostEnvironmentId
-        ? consumeHostCodexResetCredit(hostEnvironmentId, scope)
-        : consumeLocalResetCredit()
-    )
+    const result = await runResetAttempt(async () => {
+      if (hostEnvironmentId) {
+        const reply = await consumeHostCodexResetCredit(hostEnvironmentId, scope)
+        if (reply && 'outcome' in reply) {
+          return { outcome: reply.outcome, accountId: reply.accountId }
+        }
+        return { outcome: null, rejectedBeforeProvider: true, accountId: reply?.accountId }
+      }
+      return { outcome: await consumeLocalResetCredit() }
+    })
+    const effectiveAttemptAccountScopeKey =
+      hostEnvironmentId && result.ok && result.accountId !== undefined
+        ? `${hostEnvironmentId}:${result.accountId}`
+        : initialAttemptAccountScopeKey
+    if (
+      isCodexResetAttemptScopeCurrent({
+        mounted: mountedRef.current,
+        surface,
+        hostEnvironmentId,
+        attemptAccountScopeKey: effectiveAttemptAccountScopeKey,
+        latestMountedScopeKey: latestAccountScopeKeyRef.current,
+        startVisibleHostId
+      })
+    ) {
+      notifyCodexResetAttempt(result)
+    }
     if (mountedRef.current) {
-      setFailedScopeKey(succeeded ? null : attemptScopeKey)
+      setFailedScopeKey(result.ok ? null : attemptScopeKey)
       setIsRedeemingReset(false)
     }
   }
