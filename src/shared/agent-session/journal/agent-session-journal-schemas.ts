@@ -5,6 +5,7 @@
 // Older rewind replaces unknown turn/tool/resolution states with placeholders and blocks with raw-JSON text, retaining unknown bodies.
 // History pages lack row v: extensions must also remain safe for older clients.
 
+import { agentJournalOversizedMetadataFields } from './agent-journal-oversized-metadata-schema'
 import * as compactionSchemas from '../conversation-context/agent-session-compaction'
 import { BOT_JOURNAL_ITEM_BODIES } from './agent-session-journal-bot-item-schemas'
 import { BoundedPayload, ProviderFrame } from './agent-session-journal-bounded-payload-schema'
@@ -232,6 +233,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     kind: z.literal('status'),
     text: z.string(),
     presentation: z.string().optional(),
+    ...agentJournalOversizedMetadataFields(),
     contextClear: z
       .object({
         operationId: z.string().min(1).max(512),
