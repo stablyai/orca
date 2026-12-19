@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { AGENT_HOOK_BIRTH_ADMISSION } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
+import { prepareRendererConsentTelemetryProps } from '../ipc/telemetry'
 
 const baseContext = {
   agent_hook_consent_rollout_v1: 'unassigned',
@@ -198,5 +200,108 @@ describe('agent hook consent telemetry schemas', () => {
         extra: true
       }).success
     ).toBe(false)
+  })
+
+  it('restricts renderer consent telemetry to desktop_card desktop combinations and stamps main context', () => {
+    const newProfile = { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
+    expect(
+      prepareRendererConsentTelemetryProps(
+        'agent_hook_consent_prompt_shown',
+        {
+          agent: 'codex',
+          surface: 'desktop_card',
+          launch_source: 'desktop',
+          host_kind: 'ssh',
+          agent_hook_consent_rollout_v1: 'treatment',
+          agent_hook_consent_active: false
+        },
+        newProfile,
+        true
+      )
+    ).toEqual({
+      agent: 'codex',
+      surface: 'desktop_card',
+      launch_source: 'desktop',
+      agent_hook_consent_rollout_v1: 'unassigned',
+      agent_hook_consent_active: true,
+      host_kind: 'local'
+    })
+    expect(
+      prepareRendererConsentTelemetryProps(
+        'agent_hook_consent_prompt_action',
+        {
+          agent: 'codex',
+          surface: 'desktop_card',
+          launch_source: 'desktop',
+          action: 'dont_ask_again',
+          elapsed_ms: 5
+        },
+        newProfile,
+        true
+      )
+    ).not.toBeNull()
+
+    const rejected: [
+      'agent_hook_consent_prompt_shown' | 'agent_hook_consent_prompt_action',
+      Record<string, unknown>,
+      boolean
+    ][] = [
+      [
+        'agent_hook_consent_prompt_action',
+        {
+          agent: 'codex',
+          surface: 'settings',
+          launch_source: 'desktop',
+          action: 'install_all',
+          elapsed_ms: 1
+        },
+        true
+      ],
+      [
+        'agent_hook_consent_prompt_action',
+        {
+          agent: 'codex',
+          surface: 'desktop_card',
+          launch_source: 'cli',
+          action: 'install',
+          elapsed_ms: 1
+        },
+        true
+      ],
+      [
+        'agent_hook_consent_prompt_action',
+        {
+          agent: 'codex',
+          surface: 'desktop_card',
+          launch_source: 'desktop',
+          action: 'settings_remove',
+          elapsed_ms: 1
+        },
+        true
+      ],
+      [
+        'agent_hook_consent_prompt_shown',
+        { agent: 'codex', surface: 'settings', launch_source: 'desktop' },
+        true
+      ],
+      [
+        'agent_hook_consent_prompt_shown',
+        { agent: 'codex', surface: 'desktop_card', launch_source: 'desktop' },
+        false
+      ]
+    ]
+    for (const [eventName, payload, active] of rejected) {
+      expect(
+        prepareRendererConsentTelemetryProps(eventName, payload, newProfile, active)
+      ).toBeNull()
+    }
+    expect(
+      prepareRendererConsentTelemetryProps(
+        'agent_hook_consent_prompt_shown',
+        { agent: 'codex', surface: 'desktop_card', launch_source: 'desktop' },
+        {},
+        true
+      )
+    ).toBeNull()
   })
 })
