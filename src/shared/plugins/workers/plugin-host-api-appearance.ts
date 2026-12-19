@@ -5,7 +5,8 @@ import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /** First release with the appearance methods (v1.4.251), the floor for `appearance:write`. */
 export const PLUGIN_APPEARANCE_SINCE = '1.4.251'
-export const PLUGIN_APP_THEME_RULES_SINCE = '1.4.308'
+/** Release floor for host API 1.11 (`appearance.setAppThemeRules`); the next release after 1.4.314. */
+export const PLUGIN_APP_THEME_RULES_SINCE = '1.4.315'
 const revision = lazyZodSchema(() => z.string().regex(/^[a-f0-9]{64}$/))
 const artifact = lazyZodSchema(() =>
   z

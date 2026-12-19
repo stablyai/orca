@@ -18,7 +18,7 @@ function rulesFixture(folder: string) {
       id: 'colors',
       name: 'Colors',
       version: '1.0.0',
-      engines: { orca: '>=1.4.308' },
+      engines: { orca: '>=1.4.315' },
       execution: 'trusted-worker',
       pluginApi: 1,
       main: 'worker.js',
