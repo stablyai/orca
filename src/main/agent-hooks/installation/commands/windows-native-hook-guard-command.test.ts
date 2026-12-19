@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildWindowsNativeHookGuard,
+  buildWindowsNativeHookGuardCommand,
   parseWindowsNativeHookGuard,
+  parseWindowsNativeHookGuardCommand,
   toCmdPathArgument
 } from './windows-native-hook-guard-command'
 import { createManagedCommandMatcher, removeManagedCommands } from './managed-hook-command-matching'
@@ -33,6 +35,31 @@ describe('Windows native hook guard', () => {
         agent: 'claude'
       })
     }
+  })
+
+  it('builds one command string for hosts that ignore args, using cmd for safe paths and PowerShell otherwise', () => {
+    const safe = buildWindowsNativeHookGuardCommand(exeIn('C:\\Users\\dev'), 'claude', ENV)!
+    expect(safe).toBe(
+      'C:\\Windows\\System32\\cmd.exe /d /v:off /c "2>nul C:/Users/dev/.orca/agent-hooks/orca-agent-hook.exe claude || (echo {}& exit 0)"'
+    )
+    expect(parseWindowsNativeHookGuardCommand(safe)).toEqual({
+      exePath: exeIn('C:\\Users\\dev'),
+      agent: 'claude'
+    })
+    for (const home of [
+      'C:\\Users\\Jane Doe',
+      'C:\\Users\\Jane & Doe',
+      "C:\\Users\\O'Neil",
+      'C:\\Users\\%USERNAME%!x!',
+      'C:\\Users\\Zoë 李'
+    ]) {
+      const command = buildWindowsNativeHookGuardCommand(exeIn(home), 'claude', ENV)!
+      expect(command, home).toContain('-EncodedCommand ')
+      const matches = createManagedCommandMatcher('claude-hook.cmd')
+      expect(matches(command), home).toBe(true)
+      expect(matches(`${command} & echo user`), home).toBe(false)
+    }
+    expect(parseWindowsNativeHookGuardCommand(`${safe} & echo user`)).toBeNull()
   })
 
   it('owns its guard entries but never a user command that wraps the exe', () => {

@@ -13,6 +13,7 @@ import {
   removeManagedHooks,
   type ClaudeCompatibleHookSettings
 } from './hook-settings'
+import { buildWindowsNativeHookGuard } from '../../agent-hooks/installation/commands/windows-native-hook-guard-command'
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const plan = getClaudeManagedHookPlan('2.1.139')
@@ -75,6 +76,51 @@ describe('Windows Claude-compatible hook ownership', () => {
       })
     }
   )
+
+  it('writes command-only entries and migrates old cmd.exe args guards while keeping async and user hooks', () => {
+    const profile = 'C:\\Users\\Jane Doe'
+    const agentHooks = win32.join(profile, '.orca', 'agent-hooks')
+    const scriptPath = win32.join(agentHooks, 'claude-hook.cmd')
+    const exePath = win32.join(agentHooks, 'orca-agent-hook.exe')
+    const legacy = buildWindowsNativeHookGuard(exePath, 'claude', { SystemRoot: 'C:\\Windows' })!
+    const legacyOptIn = { ...legacy, async: true }
+    const userHook: HookCommandConfig = {
+      type: 'command',
+      command: 'C:/Users/Jane Doe/my-hook.cmd'
+    }
+    const config: HooksConfig = {
+      hooks: {
+        PostToolUse: [{ hooks: [legacyOptIn] }, { hooks: [userHook] }],
+        PreToolUse: [{ hooks: [legacy] }]
+      }
+    }
+    const hookFor = (eventName: string): HookCommandConfig =>
+      getManagedEventHook(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
+        execForm: true
+      })
+    const installed = applyManagedHooks(config, hookFor, 'claude-hook.cmd', plan, false)
+    const post = installed.hooks?.PostToolUse?.flatMap((definition) => definition.hooks ?? [])
+    expect(post).toEqual([
+      userHook,
+      expect.objectContaining({ ...hookFor('PostToolUse'), async: true })
+    ])
+    for (const { eventName } of plan.install) {
+      const hook = hookFor(eventName)
+      expect(hook.args).toBeUndefined()
+      expect(typeof hook.command).toBe('string')
+      const hooks = installed.hooks?.[eventName]?.flatMap((definition) => definition.hooks ?? [])
+      expect(hooks).toEqual(
+        eventName === 'PostToolUse'
+          ? [userHook, expect.objectContaining(hook)]
+          : [expect.objectContaining(hook)]
+      )
+    }
+    expect(installed.hooks?.PreToolUse).toHaveLength(1)
+    expect(applyManagedHooks(installed, hookFor, 'claude-hook.cmd', plan, false)).toEqual(installed)
+    expect(removeManagedHooks(installed, 'claude-hook.cmd').config.hooks).toEqual({
+      PostToolUse: [{ hooks: [userHook] }]
+    })
+  })
 })
 
 describe('POSIX Claude-compatible async PermissionRequest ownership', () => {

@@ -1,4 +1,6 @@
 import { buildManagedCommandHook } from '../../agent-hooks/installation/configuration/hook-config-schema'
+import { getWindowsNativeHookAgent } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
+import { buildWindowsNativeHookGuard } from '../../agent-hooks/installation/commands/windows-native-hook-guard-command'
 import type { HookCommandConfig } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import {
   usesPosixExecHookDrain,
@@ -72,10 +74,14 @@ export function getInstalledManagedEventHookForms(
     ]
   }
   // An installed exec form proves its CLI accepted it, whatever the probe now reports.
+  const legacyGuard = exePath
+    ? buildWindowsNativeHookGuard(exePath, getWindowsNativeHookAgent(scriptPath))
+    : null
   return exePath
     ? [
         form(null),
         form(exePath, { execForm: true }),
+        ...(legacyGuard ? [legacyGuard] : []),
         form(exePath, { execForm: true, unguarded: true }),
         form(exePath)
       ]

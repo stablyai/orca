@@ -1,4 +1,4 @@
-import { basename, extname, join, win32 } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import {
   buildManagedCommandHook,
   MANAGED_HOOK_TIMEOUT_SECONDS,
@@ -12,22 +12,25 @@ import {
 } from '../../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../../agent-hooks/installation/scripts/managed-hook-script-path'
 import { isPlainObject } from '../../agent-hooks/installation/configuration/hooks-json-read'
-import { isSafeUnicodeWindowsBatchHookPath } from '../../agent-hooks/installation/commands/windows-hook-command'
-import { wrapWindowsPowerShellEncodedCommand } from '../../agent-hooks/installation/commands/windows-powershell-hook-launcher'
-import { quotePowerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
 import { getWindowsNativeHookAgent } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import {
   wrapRuntimeHomeHookCommand,
   wrapRuntimeHomePosixHookCommand
 } from '../../agent-hooks/installation/commands/runtime-home-hook-command'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import { buildWindowsNativeHookGuard } from '../../agent-hooks/installation/commands/windows-native-hook-guard-command'
+import { buildWindowsNativeHookGuardCommand } from '../../agent-hooks/installation/commands/windows-native-hook-guard-command'
 import { hookDefaultConfigDir } from './hook-default-config-dir'
+import {
+  getWindowsManagedLifecycleHook,
+  getWindowsPowerShellLifecycleCommand
+} from './windows-lifecycle-hook'
 import { withPlannedAsync, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
   claudeManagedHookForms,
   withClaudeAsyncPermissionRequest
 } from './claude-async-permission-request'
+
+export { getWindowsManagedLifecycleHook } from './windows-lifecycle-hook'
 
 export type ClaudeCompatibleHookSettings = {
   configDirName: '.claude' | '.openclaude' | '.qoder' | '.qoder-cn' | '.qwen' | '.codebuddy'
@@ -130,11 +133,20 @@ export function getManagedLifecycleHook(
   }
   if (nativeHookPath && options.execForm) {
     const agent = getWindowsNativeHookAgent(scriptPath)
-    // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
-    const unguarded = { command: nativeHookPath, args: [agent, scriptPath] }
-    const guard = options.unguarded ? null : buildWindowsNativeHookGuard(nativeHookPath, agent)
-    const hook = guard ?? unguarded
-    return { type: 'command', ...hook, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+    if (options.unguarded) {
+      // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
+      return {
+        type: 'command',
+        command: nativeHookPath,
+        args: [agent, scriptPath],
+        timeout: MANAGED_HOOK_TIMEOUT_SECONDS
+      }
+    }
+    // Complete command strings survive hosts that import only `command` (Cursor's Claude hook import).
+    const command = buildWindowsNativeHookGuardCommand(nativeHookPath, agent)
+    if (command) {
+      return { type: 'command', command, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+    }
   }
   // Without exec form, a bare exe path launches consistently across Git Bash, PowerShell and CreateProcess.
   const nativeCommand = nativeHookPath ? wrapWindowsDirectCmdHookCommand(nativeHookPath) : null
@@ -154,31 +166,6 @@ export function getManagedLifecycleHook(
     }
   }
   return getWindowsManagedLifecycleHook(scriptPath)
-}
-
-// Some compatible consumers ignore args, so keep the invocation self-contained.
-export function getWindowsManagedLifecycleHook(scriptPath: string): HookCommandConfig {
-  const directCommand = wrapWindowsDirectCmdHookCommand(scriptPath)
-  if (directCommand) {
-    return { type: 'command', command: directCommand, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
-  }
-  return {
-    type: 'command',
-    command: wrapWindowsPowerShellEncodedCommand(getWindowsPowerShellLifecycleCommand(scriptPath), {
-      useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath)
-    }),
-    timeout: MANAGED_HOOK_TIMEOUT_SECONDS
-  }
-}
-
-function getWindowsPowerShellLifecycleCommand(scriptPath: string): string {
-  const scriptFileName = win32.basename(scriptPath)
-  const quotedRelativePath = quotePowerShellLiteral(`.orca\\agent-hooks\\${scriptFileName}`)
-  return (
-    `$scriptPath = Join-Path $env:USERPROFILE ${quotedRelativePath}; ` +
-    'if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }; ' +
-    "[Console]::In.ReadToEnd() | Out-Null; Write-Output '{}'; exit 0"
-  )
 }
 
 export function hasSameManagedHookInvocation(
