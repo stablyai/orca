@@ -44,6 +44,11 @@ export function shouldConfirmPinnedTabClose(state: AppState): boolean {
   return state.settings?.confirmClosePinnedTab ?? true
 }
 
+/** Opt-in prompt for ordinary tabs; off by default so plain closes stay instant (#14817). */
+export function shouldConfirmUnpinnedTabClose(state: AppState): boolean {
+  return state.settings?.confirmCloseUnpinnedTab === true
+}
+
 /** Centralize close confirmation across keyboard/native/menu/CLI paths: unsent browser notes always ask; pins ask unless turned off. */
 export function guardPinnedTabClose(params: {
   isPinned: boolean
@@ -52,10 +57,17 @@ export function guardPinnedTabClose(params: {
   onCancel?: () => void
   /** The tab holds browser notes the user has not sent; closing discards them. */
   unsentNotes?: boolean
+  /** A user's own close of an unpinned tab, which asks when the unpinned prompt is turned on. */
+  interactiveUnpinned?: boolean
+  /** The terminal tab being closed, so its prompt is withdrawn if the tab exits first. */
+  terminalTab?: { worktreeId: string; tabId: string }
 }): (() => void) | undefined {
-  const { isPinned, tabLabel, onClose, onCancel, unsentNotes } = params
+  const { isPinned, tabLabel, onClose, onCancel, unsentNotes, interactiveUnpinned, terminalTab } =
+    params
   const state = useAppStore.getState()
-  if (!unsentNotes && (!isPinned || !shouldConfirmPinnedTabClose(state))) {
+  const asksUnpinned =
+    !isPinned && interactiveUnpinned === true && shouldConfirmUnpinnedTabClose(state)
+  if (!unsentNotes && !asksUnpinned && (!isPinned || !shouldConfirmPinnedTabClose(state))) {
     onClose()
     return undefined
   }
@@ -64,7 +76,12 @@ export function guardPinnedTabClose(params: {
     tabLabel,
     onConfirm: onClose,
     ...(onCancel ? { onCancel } : {}),
-    ...(unsentNotes ? { unsentNotes: true as const } : {})
+    ...(terminalTab ? { terminalTab } : {}),
+    ...(unsentNotes
+      ? { unsentNotes: true as const }
+      : asksUnpinned
+        ? { unpinned: true as const }
+        : {})
   }
   state.requestPinnedTabCloseConfirm(request)
   return () => state.cancelPinnedTabCloseRequest(request)

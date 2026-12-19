@@ -13,7 +13,8 @@ import {
   guardPinnedTabClose,
   isUnifiedTabPinned,
   resolvePinnedTabLabel,
-  shouldConfirmPinnedTabClose
+  shouldConfirmPinnedTabClose,
+  shouldConfirmUnpinnedTabClose
 } from '@/store/slices/tabs/closing/pinned-tab-close-guard'
 import type {
   TerminalTabCloseReason,
@@ -96,12 +97,9 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
 
   // Why: with the pin prompt turned off, the close itself is the user's consent.
   let pinnedCloseConsented = false
+  const isPinned = isUnifiedTabPinned(state, owningWorktreeId, terminalTabId)
   // Pinned confirmation re-enters with force; ordinary closes must wait for consent.
-  if (
-    options?.reason !== 'pty-exit' &&
-    !options?.force &&
-    isUnifiedTabPinned(state, owningWorktreeId, terminalTabId)
-  ) {
+  if (options?.reason !== 'pty-exit' && !options?.force && isPinned) {
     // Unattended lifecycle callers cannot wait on a modal; reject pinned closes without bypassing consent.
     if (options?.rejectPinned) {
       options.onCancel?.()
@@ -113,11 +111,30 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
         isPinned: true,
         tabLabel: resolvePinnedTabLabel(state, owningWorktreeId, terminalTabId),
         onClose: () => closeTerminalTab(tabId, { ...options, force: true }),
-        ...(options?.onCancel ? { onCancel: options.onCancel } : {})
+        ...(options?.onCancel ? { onCancel: options.onCancel } : {}),
+        terminalTab: { worktreeId: owningWorktreeId, tabId: terminalTabId }
       })
       return
     }
     pinnedCloseConsented = true
+  }
+
+  // One prompt covers running work too, so an opted-in unpinned close never asks twice (#14817).
+  if (
+    !isPinned &&
+    options.reason === 'user' &&
+    shouldConfirmRunningTerminalClose(options) &&
+    shouldConfirmUnpinnedTabClose(state)
+  ) {
+    guardPinnedTabClose({
+      isPinned: false,
+      interactiveUnpinned: true,
+      tabLabel: resolvePinnedTabLabel(state, owningWorktreeId, terminalTabId),
+      onClose: () => closeTerminalTab(tabId, { ...options, skipRunningProcessConfirm: true }),
+      ...(options?.onCancel ? { onCancel: options.onCancel } : {}),
+      terminalTab: { worktreeId: owningWorktreeId, tabId: terminalTabId }
+    })
+    return
   }
 
   // Guard before web routing so X, middle-click, menu, keyboard and host-backed closes share running-process policy (#10142).

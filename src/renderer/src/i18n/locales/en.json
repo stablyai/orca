@@ -1924,6 +1924,8 @@
         "title": "Confirmations",
         "running": "Closing a running chat or terminal",
         "chat": "Deleting a chat",
+        "unpinned": "Closing an unpinned terminal or chat",
+        "unpinnedHelp": "Ask before closing a terminal or chat tab that isn’t pinned, even when it’s idle.",
         "forcePush": "Force pushing a branch"
       },
       "pages": {
@@ -1968,6 +1970,7 @@
           "about": "about",
           "orcaUpdates": "Orca Updates",
           "aboutTitle": "About",
+          "unpinned": "unpinned",
           "nest": "nest",
           "nonOrca": "non-Orca",
           "force_push": "force push"
@@ -6994,7 +6997,10 @@
             "0b38ee2f86": "Cancel",
             "c337c9d75c": "Close",
             "unsent_notes_title": "Discard unsent notes?",
-            "unsent_notes_description": "This tab has notes you haven't sent. Closing it discards them."
+            "unsent_notes_description": "This tab has notes you haven't sent. Closing it discards them.",
+            "unpinned_title": "Close tab?",
+            "unpinned_description": "Are you sure you want to close this tab?",
+            "dont_ask_again_unpinned": "Don't ask again for unpinned tabs"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Authentication failed for {{value0}}. Connect again to continue this terminal session.",
