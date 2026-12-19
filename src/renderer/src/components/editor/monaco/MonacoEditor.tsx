@@ -32,7 +32,7 @@ import { useMonacoEditorDecorations } from './use-monaco-editor-decorations'
 import { useMonacoGitBlame } from '../blame/use-monaco-git-blame'
 import { useMonacoEditorMount } from './use-monaco-editor-mount'
 import { monacoFindOptions } from './monaco-find-options'
-import { useMonacoOverflowWidgetOptions, withOverflowWidgets } from './use-monaco-overflow-widgets'
+import { useMonacoOverflowWidgetOptions, mountEditor } from './use-monaco-overflow-widgets'
 import { snapshotMonacoViewState } from './monaco-view-state-persistence'
 import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
 import { useMountedEditorPendingFocus } from '../commands/pending-editor-focus-request'
@@ -398,7 +398,7 @@ export default function MonacoEditor({
         defaultValue={content}
         theme={monacoTheme}
         loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-        onMount={withOverflowWidgets(editorOptions, handleMount)}
+        onMount={(ed, api) => mountEditor(ed, api, editorOptions, handleMount)}
         options={editorOptions}
         // Build a model URI because the React wrapper’s Uri.parse treats Windows drive letters as schemes.
         path={modelUri}

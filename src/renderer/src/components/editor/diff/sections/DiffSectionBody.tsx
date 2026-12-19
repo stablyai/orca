@@ -20,7 +20,7 @@ import {
 } from '../monaco-view/diff-editor-word-wrap-options'
 import {
   useMonacoOverflowWidgetOptions,
-  withOverflowWidgets
+  mountEditor
 } from '../../monaco/use-monaco-overflow-widgets'
 import { monacoFindOptions } from '../../monaco/monaco-find-options'
 import { buildEditorUnicodeHighlightOptions } from '../../monaco/editor-unicode-highlight-options'
@@ -273,7 +273,7 @@ export function DiffSectionBody({
           modified={modified}
           theme={monacoTheme}
           loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-          onMount={withOverflowWidgets(editorOptions, handleEditorMount)}
+          onMount={(ed, api) => mountEditor(ed, api, editorOptions, handleEditorMount)}
           // The React wrapper may dispose models before widgets; retain them through teardown and dispose unattached models next tick.
           originalModelPath={`${modelPathBase}:original`}
           modifiedModelPath={`${modelPathBase}:modified`}

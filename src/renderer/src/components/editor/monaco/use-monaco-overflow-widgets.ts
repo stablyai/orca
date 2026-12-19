@@ -17,15 +17,14 @@ export function useMonacoOverflowWidgetOptions() {
   return options
 }
 
-export function withOverflowWidgets<T extends editor.ICodeEditor | editor.IDiffEditor>(
+export function mountEditor<T extends editor.ICodeEditor | editor.IDiffEditor>(
+  instance: T,
+  monaco: Monaco,
   options: Pick<editor.IEditorConstructionOptions, 'overflowWidgetsDomNode'>,
   onMount: (instance: T, monaco: Monaco) => void
 ) {
   const host = options.overflowWidgetsDomNode
-  if (!host) {
-    return onMount
-  }
-  return (instance: T, monaco: Monaco) => {
+  if (host) {
     const container = instance.getContainerDomNode()
     // Escape pane clipping without leaving the floating workspace's stacking context.
     const parent =
@@ -34,6 +33,6 @@ export function withOverflowWidgets<T extends editor.ICodeEditor | editor.IDiffE
     // Monaco's diff wrapper does not fire onDidDispose, but its code editors do.
     const owner = 'getModifiedEditor' in instance ? instance.getModifiedEditor() : instance
     owner.onDidDispose(() => host.remove())
-    onMount(instance, monaco)
   }
+  onMount(instance, monaco)
 }
