@@ -7,23 +7,11 @@ import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigatio
 import { useTranslate } from '@/i18n/use-translate'
 import { useSidebarRevealUnavailableReason } from '../../sidebar-reveal-target-state'
 import type { SidebarRevealNoneReason } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
+import { revealCurrentReasonText } from './reveal-current-reason-text'
 
 function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
   const t = useTranslate()
-  switch (reason) {
-    case null:
-      return null
-    case 'no-workspace':
-      return t('sidebar.revealCurrent.noWorkspace', 'Nothing is open')
-    case 'full-page-view':
-      return t('sidebar.revealCurrent.fullPageView', 'This page has no row in the sidebar')
-    case 'archived':
-      return t('sidebar.revealCurrent.archived', 'Archived workspaces aren’t listed in the sidebar')
-    case 'bots-off':
-      return t('sidebar.revealCurrent.botsOff', 'Bots are turned off, so this bot isn’t listed')
-    case 'bot-hidden':
-      return t('sidebar.revealCurrent.botHidden', 'This bot is paused and hidden by Bot options')
-  }
+  return reason === null ? null : revealCurrentReasonText(reason, t)
 }
 
 export type RevealCurrentControl = {
