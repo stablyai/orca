@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { listCredentialLikeEnvNames } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
 import {
   listEphemeralVmRuntimes,
@@ -111,7 +112,8 @@ function registerPendingVmCheckoutHandlers(ipc: IpcHandleRegistrar): void {
 
 export function registerEphemeralVmRuntimeHandlers(
   store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  runtime: OrcaRuntimeService
 ): void {
   registerPendingVmCheckoutHandlers(ipc)
   if (ipc === ipcMain) {
@@ -147,7 +149,12 @@ export function registerEphemeralVmRuntimeHandlers(
   ipc.handle(
     'ephemeralVm:cleanup',
     async (_event, args: { runtimeId: string }): Promise<EphemeralVmRuntimeRecord> => {
-      return cleanupOwnedEphemeralVmRuntime(store, app.getPath('userData'), args.runtimeId)
+      const userDataPath = app.getPath('userData')
+      const workspaceId = listEphemeralVmRuntimes(userDataPath).find(
+        (entry) => entry.id === args.runtimeId
+      )?.workspaceId
+      const cleanup = () => cleanupOwnedEphemeralVmRuntime(store, userDataPath, args.runtimeId)
+      return workspaceId ? runtime.destroyWorkspaceVm(workspaceId, cleanup) : cleanup()
     }
   )
 
