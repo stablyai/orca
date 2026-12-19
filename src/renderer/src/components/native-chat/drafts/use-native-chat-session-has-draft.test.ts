@@ -163,3 +163,89 @@ it('requires a matching single leaf for title-derived panes and scopes explicit 
   )
   expect(result.current).toEqual([false, true, false])
 })
+
+it('still attributes structured chat drafts when marked title-derived without a layout entry', () => {
+  const paneA = chatPaneKey(SESSION_A)
+  const { result } = renderHook(() => useNativeChatSessionHasDraft(paneA, true, true))
+  expect(result.current).toBe(false)
+
+  act(() => {
+    updateNativeChatComposerDraft(SCOPE_A, { text: 'Structured draft' }, 'immediate')
+  })
+  expect(result.current).toBe(true)
+})
+
+it('keeps title-derived split panes unattributed even when expanded and tracks pending attachments across layout changes', () => {
+  const setLayout = (
+    root: TerminalPaneLayoutNode,
+    activeLeafId: string,
+    expandedLeafId: string | null
+  ) => {
+    act(() => {
+      useAppStore.setState({
+        terminalLayoutsByTabId: { 'pty-tab-1': { root, activeLeafId, expandedLeafId } }
+      })
+    })
+  }
+  const splitRoot: TerminalPaneLayoutNode = {
+    type: 'split',
+    direction: 'vertical',
+    first: { type: 'leaf', leafId: LEAF_A },
+    second: { type: 'leaf', leafId: LEAF_B }
+  }
+  setLayout(splitRoot, LEAF_A, LEAF_A)
+  act(() => {
+    addNativeChatPendingAttachment(PTY_PANE, { id: 'upload-split', path: '', pending: true })
+  })
+  const { result } = renderHook(() => useNativeChatSessionHasDraft(PTY_PANE, true, true))
+  expect(result.current).toBe(false)
+
+  setLayout({ type: 'leaf', leafId: LEAF_A }, LEAF_A, null)
+  expect(result.current).toBe(true)
+
+  setLayout(splitRoot, LEAF_A, null)
+  expect(result.current).toBe(false)
+
+  act(() => clearNativeChatPendingAttachments(PTY_PANE))
+  setLayout({ type: 'leaf', leafId: LEAF_A }, LEAF_A, null)
+  expect(result.current).toBe(false)
+})
+
+it('rejects malformed pane keys even when drafts exist under those raw keys', () => {
+  const malformedKeys = ['', 'pty-tab-1:', `:${LEAF_A}`, `a:b:${LEAF_A}`]
+  for (const key of malformedKeys) {
+    updateNativeChatComposerDraft(key, { text: 'Should be ignored' }, 'immediate')
+  }
+  const { result } = renderHook(() => malformedKeys.map((key) => useNativeChatSessionHasDraft(key)))
+  expect(result.current).toEqual([false, false, false, false])
+})
+
+it('unsubscribes from the previous session when paneKey changes in place', () => {
+  const paneA = chatPaneKey(SESSION_A)
+  const paneB = chatPaneKey(SESSION_B)
+  updateNativeChatComposerDraft(SCOPE_A, { text: 'Session A draft' }, 'immediate')
+
+  const { result, rerender } = renderHook(
+    ({ paneKey }: { paneKey: string }) => useNativeChatSessionHasDraft(paneKey),
+    { initialProps: { paneKey: paneA } }
+  )
+  expect(result.current).toBe(true)
+
+  rerender({ paneKey: paneB })
+  expect(result.current).toBe(false)
+
+  act(() => {
+    updateNativeChatComposerDraft(SCOPE_A, { text: '' }, 'immediate')
+    updateNativeChatComposerDraft(SCOPE_A, { text: 'Still A' }, 'immediate')
+  })
+  expect(result.current).toBe(false)
+
+  act(() => {
+    updateNativeChatComposerDraft(
+      `agent-session:${SESSION_B}`,
+      { text: 'Session B draft' },
+      'immediate'
+    )
+  })
+  expect(result.current).toBe(true)
+})
