@@ -94,7 +94,13 @@ export function createBotTurnContext(
   ): void => {
     const entry = given.get(sessionId)
     if (entry) {
-      const flags = { turnActive: true, unsettledTurn: true, turnEpoch: entry.turnEpoch + 1 }
+      const nextEpoch = entry.turnEpoch + 1
+      const flags = {
+        turnActive: true,
+        unsettledTurn: true,
+        unsettledEpoch: nextEpoch,
+        turnEpoch: nextEpoch
+      }
       update(sessionId, { ...extra, ...flags })
     }
   }

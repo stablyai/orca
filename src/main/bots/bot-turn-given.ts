@@ -59,6 +59,8 @@ export type BotTurnGiven = BotTurnSkills & {
   turnActive: boolean
   /** True once a turn ran or failed memory tagging in this process without settling yet. */
   unsettledTurn: boolean
+  /** The `turnEpoch` of the latest turn that marked this session unsettled; null when settled. */
+  unsettledEpoch: number | null
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
 }
@@ -128,6 +130,7 @@ export function launchedBotTurnGiven(launch: {
     lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
     turnActive: true,
     unsettledTurn: kept?.unsettledTurn ?? false,
+    unsettledEpoch: kept?.unsettledEpoch ?? null,
     skillsNow: null,
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,

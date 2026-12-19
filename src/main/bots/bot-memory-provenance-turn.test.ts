@@ -610,4 +610,63 @@ describe('where memories came from', () => {
     await owner.ended(said('hi'), turn('o1', 'completed', { requestedAt: 30, completedAt: 40 }))
     expect(sources(read())).toEqual([['from slack', DANA]])
   })
+
+  it('clears inherited unsettledTurn when superseded tagging finishes after resume, unless a newer turn started', async () => {
+    // Case A: resume only — no newer turn marked slack unsettled.
+    const a = bot('')
+    const slackA = a.conversation('slack')
+    const ownerA = a.conversation('owner')
+    await Promise.all([slackA.started(), ownerA.started()])
+    a.write('- 2026-11-01 from slack\n')
+    let releaseA!: () => void
+    const gateA = new Promise<void>((resolve) => (releaseA = resolve))
+    slackA.beginEnded(
+      gateA,
+      said('a', asker('Dana')),
+      edits('- 2026-11-01 from slack'),
+      turn('s1', 'completed', { requestedAt: 10, completedAt: 20 })
+    )
+    slackA.relaunch({ delivered: false, resumed: true })
+    releaseA()
+    await a.forget('__no_such_fact__')
+    // Dormant post-bookmark message with no running turn.
+    slackA.running([said('later', asker('Bob'))])
+    a.write(`${a.read()}- 2026-11-02 owner fact\n`)
+    await ownerA.ended(
+      said('owner note'),
+      edits('- 2026-11-02 owner fact'),
+      turn('o1', 'completed', { requestedAt: 100, completedAt: 110 })
+    )
+    expect(sources(a.read())).toEqual([
+      ['from slack', DANA],
+      ['owner fact', null]
+    ])
+
+    // Case B: a newer turn woke after resume before the superseded tagging finished.
+    const b = bot('')
+    const slackB = b.conversation('slack')
+    const ownerB = b.conversation('owner')
+    await Promise.all([slackB.started(), ownerB.started()])
+    b.write('- 2026-11-01 from slack\n')
+    let releaseB!: () => void
+    const gateB = new Promise<void>((resolve) => (releaseB = resolve))
+    slackB.beginEnded(
+      gateB,
+      said('a', asker('Dana')),
+      edits('- 2026-11-01 from slack'),
+      turn('s1', 'completed', { requestedAt: 10, completedAt: 20 })
+    )
+    slackB.relaunch({ delivered: false, resumed: true })
+    slackB.woke()
+    releaseB()
+    await b.forget('__no_such_fact__')
+    slackB.running([said('later', asker('Bob'))])
+    b.write(`${b.read()}- 2026-11-02 owner fact\n`)
+    await ownerB.ended(
+      said('owner note'),
+      edits('- 2026-11-02 owner fact'),
+      turn('o1', 'completed', { requestedAt: 100, completedAt: 110 })
+    )
+    expect(sources(b.read())[1]?.[1]).toContain('Bob')
+  })
 })
