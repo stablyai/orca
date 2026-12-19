@@ -111,9 +111,9 @@ export function PastedCodeForm({
         />
         <Button
           type="submit"
-          size="sm"
+          size={inlineInput ? 'menu' : 'sm'}
           variant="outline-strong"
-          className={inlineInput ? 'min-w-20 text-xs' : 'min-w-20'}
+          className="min-w-20"
           disabled={busy || !answer}
         >
           {verifying || (signIn.pending && signIn.url) ? (

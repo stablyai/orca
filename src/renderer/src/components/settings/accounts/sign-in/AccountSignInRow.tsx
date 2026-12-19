@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { ExternalLink, UserRoundPlus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
@@ -32,14 +33,12 @@ export function AccountSignInRow({
   cancelDisabled?: boolean
 }) {
   const t = useTranslate()
-  const [failed, setFailed] = useState<string | null>(null)
   const open = () => {
     if (!url) {
       return
     }
-    setFailed(null)
     onLinkUsed?.()
-    void window.api.shell.openUrl(url).catch(() => setFailed(url))
+    openAppHttpLink(url, { destination: 'system' })
   }
   return (
     <div
@@ -62,7 +61,7 @@ export function AccountSignInRow({
           )}
         </div>
         <div className="flex min-w-0 items-center gap-2">
-          <Button size="sm" className="min-w-0 flex-1 text-xs" disabled={!url} onClick={open}>
+          <Button size="menu" className="min-w-0 flex-1" disabled={!url} onClick={open}>
             {url || verifying ? (
               <ExternalLink className="size-3.5" />
             ) : (
@@ -106,11 +105,6 @@ export function AccountSignInRow({
             ? t('accounts.antigravity.chatStarting', 'Starting sign-in…')
             : null}
       </span>
-      {url && failed === url && (
-        <p role="alert" className="mt-2 text-xs text-destructive">
-          {t('accounts.antigravity.chatOpenFailed', 'Copy the link and open it in your browser.')}
-        </p>
-      )}
     </div>
   )
 }
