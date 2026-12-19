@@ -31,6 +31,7 @@ export type FileWatchEntry = {
   missingTimer?: ReturnType<typeof setTimeout>
   refreshing: Promise<void> | null
   refreshAgain: boolean
+  refreshRebind: boolean
   closed: boolean
 }
 
@@ -91,16 +92,30 @@ function publish(entry: FileWatchEntry, snapshot: FileWatchSnapshot): void {
   }
 }
 
-function refresh(entry: FileWatchEntry): Promise<void> {
+function refresh(entry: FileWatchEntry, rebind = false): Promise<void> {
+  entry.refreshRebind ||= rebind
   if (entry.refreshing) {
     entry.refreshAgain = true
     return entry.refreshing
   }
   entry.refreshing = (async () => {
     do {
-      entry.refreshAgain = false
+      const checkRebind = entry.refreshRebind
+      entry.refreshAgain = entry.refreshRebind = false
       const snapshot = await readSnapshot(entry.realPath)
       if (entry.closed) {
+        return
+      }
+      if (
+        checkRebind &&
+        entry.last &&
+        snapshot &&
+        (snapshot.state === 'missing' ||
+          (entry.last.state === 'bound' && snapshot.identity !== entry.last.identity))
+      ) {
+        void entry.subscription?.unsubscribe().catch(() => undefined)
+        entry.subscription = null
+        void handleWatchEnd(entry, new Error(WATCHER_ROOT_DELETED))
         return
       }
       if (snapshot) {
@@ -116,11 +131,12 @@ function refresh(entry: FileWatchEntry): Promise<void> {
 }
 
 function pollWhileMissing(entry: FileWatchEntry): void {
+  const attempt = entry.attempt
   clearTimeout(entry.missingTimer)
   entry.missingTimer = setTimeout(() => {
     entry.missingTimer = undefined
     void readSnapshot(entry.realPath).then((snapshot) => {
-      if (entry.closed) {
+      if (entry.closed || entry.attempt !== attempt) {
         return
       }
       if (snapshot?.state === 'bound') {
@@ -136,10 +152,12 @@ function pollWhileMissing(entry: FileWatchEntry): void {
 }
 
 async function handleWatchEnd(entry: FileWatchEntry, error: Error): Promise<void> {
-  entry.attempt = null
+  const attempt = Symbol(entry.realPath)
+  entry.attempt = attempt
   entry.subscription = null
+  clearTimeout(entry.missingTimer)
   const snapshot = await readSnapshot(entry.realPath)
-  if (entry.closed) {
+  if (entry.closed || entry.attempt !== attempt) {
     return
   }
   if (snapshot?.state === 'missing') {
@@ -171,6 +189,12 @@ function subscribe(entry: FileWatchEntry): Promise<void> {
       onInterruption: () => {
         if (current()) {
           void refresh(entry)
+        }
+      },
+      // The helper asks for a look while OS events are stalled, and once when they return.
+      onOverflow: () => {
+        if (current()) {
+          void refresh(entry, true)
         }
       },
       onTerminalError: (error) => {
@@ -236,6 +260,7 @@ export function acquireFileWatchEntry(realPath: string): FileWatchEntry {
     subscription: null,
     refreshing: null,
     refreshAgain: false,
+    refreshRebind: false,
     closed: false
   }
   entries.set(realPath, entry)

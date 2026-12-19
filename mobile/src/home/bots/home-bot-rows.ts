@@ -175,6 +175,13 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     }
   }
   const entries = bestHomeRoutes(eligible)
+  // A healthy relay can replace the desktop route, but cannot refresh its server inventory.
+  const direct = new Set(entries.filter(isOwnEntry).map((entry) => entry.pairedHostId))
+  for (const id of discoveryFailed) {
+    if (!direct.has(id) && !switchedOff.has(id)) {
+      unavailable.push({ key: hostBotsKey(id), label: names.get(id) ?? '', reason: 'discovery' })
+    }
+  }
   const homesByHost = new Map<string, Map<string, HomeAgentEntry[]>>()
   const homesOf = (pairedHostId: string) => {
     let homes = homesByHost.get(pairedHostId)
