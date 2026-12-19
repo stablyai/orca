@@ -4,6 +4,7 @@ import { registerDetail } from './detail.mjs'
 import { registerInbox } from './inbox.mjs'
 import { PgReaderError } from './quibo-core.mjs'
 import { MissingDsnError, openReader } from './reader.mjs'
+import { registerSampleMode, sampleMode } from './sample-mode.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 import { registerWorkerHandlers } from './workers.mjs'
 
@@ -14,10 +15,11 @@ export default async function activate(orca) {
   registerInbox(orca)
   registerCompose(orca)
   registerDetail(orca)
+  registerSampleMode(orca)
 
-  async function readTickets(envFile) {
+  async function readTickets(envFile, sample) {
     // One reader per load: loads are user-driven, and a changed DSN applies at once.
-    const reader = await openReader(envFile)
+    const reader = await openReader(envFile, sample)
     try {
       return await reader.tickets(TICKET_LIMIT)
     } finally {
@@ -43,15 +45,16 @@ export default async function activate(orca) {
       needsHuman: await setting('needsHumanLabel', 'Needs human'),
       canary: canaryPattern ? await setting('canaryLabel', 'Canary') : null
     }
+    const sample = await sampleMode(orca)
     try {
-      const rows = await readTickets(envFile)
+      const rows = await readTickets(envFile, sample)
       const columns = Object.fromEntries(COLUMN_IDS.map((id) => [id, []]))
       const unmapped = []
       for (const row of rows) {
         const target = column(row.phase)
         ;(target ? columns[target] : unmapped).push(toTicketCard(row, rules))
       }
-      return { columns, unmapped, error: null, statusLabels }
+      return { columns, unmapped, error: null, statusLabels, sample }
     } catch (error) {
       // Other errors may quote the connection string.
       const safe = error instanceof PgReaderError || error instanceof MissingDsnError

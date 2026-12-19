@@ -10,7 +10,7 @@ export type InboxMessage = {
   at: number
 }
 
-export type Inbox = { messages: InboxMessage[]; error: string | null }
+export type Inbox = { messages: InboxMessage[]; error: string | null; sample?: boolean }
 
 declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface

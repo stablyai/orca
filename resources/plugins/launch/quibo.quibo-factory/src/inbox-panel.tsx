@@ -14,6 +14,7 @@ import {
 import { Compose } from './inbox-compose'
 import type { Inbox } from './inbox-protocol'
 import { Threads } from './inbox-threads'
+import { SampleNotice } from './sample-notice'
 import { groupThreads } from './thread-grouping'
 
 const ALL = 'all'
@@ -59,6 +60,7 @@ export default function InboxPanel() {
       <Compose onSent={load} />
       {current === null ? <Text muted>Loading messages</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
+      <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
       {all.length > 0 ? (
         <Row justify="between">
           <Select
