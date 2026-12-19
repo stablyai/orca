@@ -29,12 +29,12 @@ import {
   type BotOwnSkillsView,
   type BotSkillProjectView
 } from '../../../../../shared/bots/bot-skill-projects'
-import type { BotAgentSkillsFolder } from '../../../../../shared/bots/bot-package'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { botSkillSourceNames, useBotOwnSkills, useBotSkillProjects } from './use-bot-skill-projects'
 import { FolderLine, PlainRow, SkillList, skillCount, type ListedSkill } from './BotSkillRowParts'
+import { loadedByLabel } from './bot-skill-loader-label'
 
 function RemoveButton({ onRemove }: { onRemove: () => void }): React.JSX.Element {
   const t = useTranslate()
@@ -150,23 +150,6 @@ function ProjectRow(props: {
       </FolderLine>
     </BotConnectorRowFrame>
   )
-}
-
-/** Which agents load a skill, from the agent folders that reach it; no label when both do. */
-function loadedByLabel(
-  loadedBy: readonly BotAgentSkillsFolder[] | undefined,
-  t: ReturnType<typeof useTranslate>
-): string | undefined {
-  // Unknown (a host that doesn't say), or both: no label.
-  if (!loadedBy || (loadedBy.includes('claude') && loadedBy.includes('agents'))) {
-    return undefined
-  }
-  if (loadedBy.length === 0) {
-    return t('settings.bots.skills.notLoaded', 'No agent loads it')
-  }
-  return loadedBy.includes('claude')
-    ? t('settings.bots.skills.claudeOnly', 'Claude only')
-    : t('settings.bots.skills.notClaude', 'Not for Claude')
 }
 
 /** The bot's own skills: skills/ in its home, which every agent loads, then any only one agent's folder holds. */

@@ -33,7 +33,12 @@ vi.mock('../runtime/agent-session/launch/structured-agent-launch-support', () =>
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => join(tmpdir(), 'orca-profile')
 }))
-vi.mock('../acp/launch/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
+vi.mock('../acp/launch/acp-launch-registry', async () => {
+  const { GAJAE_CODE_LAUNCH_SPEC } = await import('../gajae-code/gajae-code-acp-launch-spec')
+  return {
+    acpLaunchSpecFor: (agent: string) => (agent === 'gajae-code' ? GAJAE_CODE_LAUNCH_SPEC : null)
+  }
+})
 // The host's package managers are not part of these cases.
 vi.mock('./agent-cli-system-package', () => ({
   systemPackageFor: async () => null,
@@ -97,6 +102,7 @@ describe('a Volta shim on PATH', () => {
   })
   afterEach(async () => {
     delete launchEnv.CLAUDE_CONFIG_DIR
+    delete launchEnv.GJC_CODING_AGENT_DIR
     delete launchEnv.VOLTA_HOME
     delete launchEnv.volta_home
     delete launchEnv.LOCALAPPDATA
@@ -136,6 +142,22 @@ describe('a Volta shim on PATH', () => {
       expect(cli?.realPath).toBe(file)
       expect(cli && updatePlan(agent, cli, '0.1.0')).toEqual({ runnable: false, command })
     }
+  })
+
+  it('offers the public GJC wrapper version that Volta installs', async () => {
+    launchEnv.GJC_CODING_AGENT_DIR = home
+    await install('gjc', 'gajae-code', 'gjc.cmd', 'gjc.cmd')
+    fetchMock.mockImplementation(async (url: string) =>
+      url === 'https://registry.npmjs.org/gajae-code/latest'
+        ? Response.json({ version: '0.23.0' })
+        : new Response(null, { status: 404 })
+    )
+    const cli = await findOwnAgentCli('gajae-code', {})
+    expect(cli && (await latestReleaseFor('gajae-code', cli, '0.22.4'))).toBe('0.23.0')
+    expect(cli && updatePlan('gajae-code', cli, '0.22.4')).toEqual({
+      runnable: false,
+      command: 'volta install gajae-code@latest'
+    })
   })
 
   // Run from a home folder with its own package.json, the shim starts that project's copy.

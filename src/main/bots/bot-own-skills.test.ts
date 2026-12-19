@@ -48,6 +48,17 @@ describe('bot own skills on Windows Antigravity', () => {
     await rm(root, { recursive: true, force: true })
   })
 
+  it('exposes the bot-owned skill in the GJC project root and in Settings', async () => {
+    await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage', 'Read the queue.'))
+    await linkBotOwnSkills(home, { agent: 'gajae-code' })
+    expect(await readFile(join(home, '.gjc', 'skills', 'triage', 'SKILL.md'), 'utf8')).toContain(
+      'Read the queue.'
+    )
+    expect((await botOwnSkillsView(home)).skills).toEqual([
+      expect.objectContaining({ name: 'triage', loadedBy: ['claude', 'agents', 'gajae-code'] })
+    ])
+  })
+
   it('materializes real directory copies in .agents/skills only for Antigravity on win32', async () => {
     await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage'))
     await writeText(home, 'skills/triage/references/guide.md', 'Guide v1\n')
@@ -288,7 +299,7 @@ describe('bot own skills on Windows Antigravity', () => {
         name: 'triage',
         description: 'Skill triage',
         folder: await realpath(join(home, 'skills/triage')),
-        loadedBy: ['claude', 'agents']
+        loadedBy: ['claude', 'agents', 'gajae-code']
       }
     ])
     expect(view.agentOnly).toEqual([])
@@ -438,7 +449,7 @@ describe('linkBotOwnSkills', () => {
           name: 'mid-chat',
           description: 'Skill mid-chat',
           folder: await realpath(join(home, 'skills/mid-chat')),
-          loadedBy: ['claude', 'agents']
+          loadedBy: ['claude', 'agents', 'gajae-code']
         }
       ])
       expect(view.agentOnly).toEqual([])
@@ -514,9 +525,9 @@ describe('linkBotOwnSkills', () => {
 
       const view = await botOwnSkillsView(home)
       expect(view.skills.map((skill) => ({ name: skill.name, loadedBy: skill.loadedBy }))).toEqual([
-        { name: 'alpha', loadedBy: ['claude', 'agents'] },
-        { name: 'beta', loadedBy: ['claude', 'agents'] },
-        { name: 'gamma', loadedBy: ['claude', 'agents'] }
+        { name: 'alpha', loadedBy: ['claude', 'agents', 'gajae-code'] },
+        { name: 'beta', loadedBy: ['claude', 'agents', 'gajae-code'] },
+        { name: 'gamma', loadedBy: ['claude', 'agents', 'gajae-code'] }
       ])
       expect(view.agentOnly).toEqual([])
 

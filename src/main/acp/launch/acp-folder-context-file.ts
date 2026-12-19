@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
+import { constants, type Stats } from 'node:fs'
 import {
+  chmod,
+  chown,
   copyFile,
   link,
   lstat,
@@ -35,6 +37,11 @@ function withOrcaText(existing: string | null, rawText: string, agentName: strin
     return existing.slice(0, range.start) + block + existing.slice(range.end)
   }
   return `${existing.trimEnd()}\n\n${block}\n`
+}
+
+function orcaBlock(existing: string | null): string | null {
+  const range = existing === null ? null : orcaBlockRange(existing)
+  return (range && existing?.slice(range.start, range.end)) ?? null
 }
 
 function orcaBlockRange(existing: string): { start: number; end: number } | null {
@@ -121,32 +128,145 @@ function withoutOrcaText(existing: string, agentName: string): string | null | u
   return existing.slice(0, start) + existing.slice(end)
 }
 
+type FileMode = Pick<Stats, 'mode' | 'uid' | 'gid'>
+
+/** Gives `path` the mode, owner and group a file had; when that owner or group can't be given back,
+ *  only this user keeps access, at least to read it, rather than handing the mode's group bits to
+ *  another group. */
+async function restoreFileMode(path: string, { mode, uid, gid }: FileMode): Promise<void> {
+  const notOwned = await chown(path, uid, gid).catch(() => true)
+  await chmod(path, notOwned ? (mode & 0o700) | 0o400 : mode & 0o777)
+}
+
+/** Temporarily installs rules while the agent snapshots them; restores the user's exact bytes if
+ * they did not edit the file during the open. The caller serializes opens of the same folder. */
+export async function placeFolderContextForOpen(
+  cwd: string,
+  path: string,
+  agentName: string,
+  text: string | null
+): Promise<() => Promise<void>> {
+  const folders = dirname(path).split(/[\\/]/)
+  const target = join(cwd, path)
+  let readMode: Stats | undefined
+  const read = async () => {
+    readMode = undefined
+    if ((await realFolderUnderRoot(cwd, cwd, folders)) === 'other') {
+      return undefined
+    }
+    try {
+      const info = await lstat(target)
+      if (!info.isFile()) {
+        return undefined
+      }
+      readMode = process.platform === 'win32' ? undefined : info
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    }
+    return readUtf8(target)
+  }
+  let original: string | null = null
+  let originalMode: FileMode | undefined
+  let published: string | null = null
+  let hadOrcaText = false
+  const installed = await replaceWhileUnchanged(
+    target,
+    read,
+    (current) => {
+      const base = current === null ? undefined : withoutOrcaText(current, agentName)
+      hadOrcaText ||= base !== undefined
+      original = base === undefined ? current : base
+      originalMode = readMode
+      // From the current file, so only Orca's last pair is replaced and an earlier one stays the user's.
+      published = text === null ? original : withOrcaText(current ?? '', text, agentName)
+      return (text === null && base === undefined) || (current === null && published === null)
+        ? undefined
+        : published
+    },
+    {
+      prepare: async () => {
+        if ((await realFolderUnderRoot(cwd, cwd, folders)) === 'missing') {
+          await mkdir(dirname(target), { recursive: true })
+        }
+      },
+      // Taking a stale block out adds no bot text, so the file keeps its current mode.
+      mode: () => (text === null ? readMode : undefined)
+    }
+  )
+  if (!installed && (text !== null || hadOrcaText)) {
+    throw new Error(`${agentName} could not publish this chat's standing instructions safely`)
+  }
+  // The file Orca staged; only it carries the private mode Orca published with.
+  const publishedFile = originalMode && text !== null ? await lstat(target).catch(() => null) : null
+  return async () => {
+    if (text === null) {
+      return
+    }
+    const ownedBlock = orcaBlock(published)
+    const originalBlock = orcaBlock(original)
+    // Left as it is: the mode of a file without bot text, or null when its block was edited.
+    let keptMode: Stats | null | undefined
+    const removed = await replaceWhileUnchanged(
+      target,
+      read,
+      (current) => {
+        if (current === published) {
+          return original
+        }
+        const block = orcaBlock(current)
+        if (current !== null && block !== null && block === ownedBlock) {
+          return withoutOrcaText(current, agentName)
+        }
+        // An edited block may still hold bot text: it stays private and the cleanup reports it.
+        keptMode = block !== null && block !== originalBlock ? null : readMode
+        return undefined
+      },
+      { mode: () => originalMode }
+    )
+    if (!removed || keptMode === null) {
+      throw new Error(`${agentName} could not remove this chat's standing instructions safely`)
+    }
+    // A save into Orca's file without the block keeps the private mode Orca published with; a mode
+    // the user set, or a file that replaced Orca's, stays as it is.
+    const ownFile = keptMode?.dev === publishedFile?.dev && keptMode?.ino === publishedFile?.ino
+    if (originalMode && keptMode && ownFile && (keptMode.mode & 0o777) === 0o600) {
+      await restoreFileMode(target, originalMode)
+    }
+  }
+}
+
 const UPDATE_PASSES = 3
 
 /** Puts `next(current)` in place of `target` (null deletes it) only while the file still holds the
  *  text it was made from, so a save landing meanwhile is never replaced; the next pass starts from
  *  that save. `read` returns null for no file and undefined for a file to leave alone; `next`
  *  returns undefined when there is nothing to change. The result is
- *  readable only by this host's user, since it carries the bot's instructions. */
+ *  readable only by this host's user unless `mode` names the mode to keep. */
 async function replaceWhileUnchanged(
   target: string,
   read: () => Promise<string | null | undefined>,
-  next: (current: string | null) => string | null | undefined
-): Promise<void> {
+  next: (current: string | null) => string | null | undefined,
+  { prepare, mode }: { prepare?: () => Promise<void>; mode?: () => FileMode | undefined } = {}
+): Promise<boolean> {
   for (let pass = 0; pass < UPDATE_PASSES; pass++) {
     const current = await read()
     if (current === undefined) {
-      return
+      return false
     }
     // Rewritten even when equal, so a file made readable by others again goes back to 0600.
     const content = next(current)
     if (content === undefined) {
-      return
+      return true
     }
-    if (await publishIfUnchanged(target, current, content)) {
-      return
+    await prepare?.()
+    if (await publishIfUnchanged(target, current, content, read, mode?.())) {
+      return true
     }
   }
+  return false
 }
 
 /** False, changing nothing, when `target` no longer holds `expected`. The file never goes missing
@@ -155,9 +275,11 @@ async function replaceWhileUnchanged(
 async function publishIfUnchanged(
   target: string,
   expected: string | null,
-  content: string | null
+  content: string | null,
+  read: () => Promise<string | null | undefined> = () => readIfPresent(target),
+  mode?: FileMode
 ): Promise<boolean> {
-  const unchanged = async (): Promise<boolean> => (await readIfPresent(target)) === expected
+  const unchanged = async (): Promise<boolean> => (await read()) === expected
   if (content === null) {
     if (!(await unchanged())) {
       return false
@@ -165,9 +287,16 @@ async function publishIfUnchanged(
     await rm(target, { force: true })
     return true
   }
+  if (!(await unchanged())) {
+    return false
+  }
   const staged = `${target}.${randomUUID()}`
   try {
     await writeFile(staged, content, { mode: 0o600 })
+    // Apply the original mode exactly (including bits masked by umask) before publishing.
+    if (mode !== undefined) {
+      await restoreFileMode(staged, mode)
+    }
     if (expected === null) {
       return await createFrom(staged, target)
     }

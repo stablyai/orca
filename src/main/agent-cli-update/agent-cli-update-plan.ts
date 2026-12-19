@@ -99,7 +99,10 @@ export async function latestReleaseFor(
   if (!managedPackage) {
     // Grok is asked as its update starts, or another Node on PATH could answer for it.
     const launch = await agentCliUpdaterLaunch(agent, cli)
-    return latestAgentCliRelease(definition.latest(installed, cli.realPath, launch), afterUpdate)
+    return latestAgentCliRelease(
+      await definition.latest(installed, cli.realPath, launch),
+      afterUpdate
+    )
   }
   const offered = await managedPackage.candidateVersion(installed)
   const latest = offered && asCliReports(agent, offered)

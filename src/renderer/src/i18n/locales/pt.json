@@ -3567,6 +3567,8 @@
       "skills": {
         "claudeOnly": "Somente Claude",
         "notClaude": "Não é para Claude",
+        "notGajaeCode": "Não é para Gajae Code",
+        "notClaudeOrGajaeCode": "Não é para Claude nem para Gajae Code",
         "notLoaded": "Nenhum agente carrega",
         "own": "Skills próprias de {{bot}}",
         "ownNone": "Ainda não tem skills próprias.",
@@ -5258,7 +5260,8 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         },
         "skill": {
           "cli": {
@@ -35847,6 +35850,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "Comando copiado",
     "commandNotCopied": "Não foi possível copiar o comando",
     "copyCommand": "Copiar",

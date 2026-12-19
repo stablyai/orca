@@ -1,5 +1,6 @@
 // Where each agent keeps its own MCP servers on this host, and how each file spells them.
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
+import { resolveGajaeCodeHomeForEnv } from '../../gajae-code/gajae-code-configured-model'
 import type { AgentMcpConfigDialect } from '../../../shared/mcp/agent-mcp-config-entry'
 import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
@@ -20,7 +21,9 @@ export const MCP_CONFIG_AGENTS = [
   'cursor',
   'droid',
   'amp',
-  'antigravity'
+  'antigravity',
+  // GJC's native scopes: user `~/.gjc/agent/mcp.json`, project `.gjc/mcp.json`.
+  'gajae-code'
 ] as const
 export type McpConfigAgent = (typeof MCP_CONFIG_AGENTS)[number]
 
@@ -115,6 +118,10 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
           : undefined
       return [join(chatHome ?? join(homeDir, '.gemini'), 'config', 'mcp_config.json')]
     }
+    case 'gajae-code': {
+      const pathJoin = context.platform === 'win32' ? win32.join : join
+      return [pathJoin(resolveGajaeCodeHomeForEnv(env, homeDir, context.platform), 'mcp.json')]
+    }
   }
 }
 
@@ -145,6 +152,8 @@ function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
     case 'amp':
     case 'antigravity':
       return []
+    case 'gajae-code':
+      return [join(projectPath, '.gjc', 'mcp.json')]
   }
 }
 
@@ -269,6 +278,7 @@ export function agentMcpServerBlocks(
     case 'cursor':
     case 'droid':
     case 'antigravity':
+    case 'gajae-code':
       return [{ path: ['mcpServers'], dialect: 'mcp-json' }]
   }
 }

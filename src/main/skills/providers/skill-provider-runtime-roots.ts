@@ -8,6 +8,7 @@ import {
   resolveDefaultHermesHome
 } from '../../hermes/hermes-default-home'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
+import { resolveGajaeCodeHomeForEnv } from '../../gajae-code/gajae-code-configured-model'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from './skill-provider-destinations'
 
@@ -21,7 +22,7 @@ const PROVIDER_HOME_ENVS = SKILL_INSTALL_PROVIDERS.flatMap((provider) =>
 )
 // Why $HOME first: unusable homes are judged against the guest's own home.
 const WSL_PROVIDER_HOMES_PROBE = buildWslCapturedLoginShellCommand(
-  `printf '%s\\0' "$HOME" ${PROVIDER_HOME_ENVS.map(({ name }) => `"\${${name}:-}"`).join(' ')}`
+  `printf '%s\\0' "$HOME" ${PROVIDER_HOME_ENVS.map(({ name }) => `"\${${name}:-}"`).join(' ')} "\${GJC_CONFIG_DIR:-}"`
 )
 
 type HomePathApi = Pick<typeof posix, 'dirname' | 'isAbsolute' | 'relative' | 'sep'>
@@ -62,6 +63,12 @@ export function resolveEnvironmentSkillProviderRoots(
     if (home && isUsableProviderHome(home, resolve(userHome), path)) {
       roots[provider.id] = join(home, 'skills')
     }
+  }
+  if (!roots['gajae-code'] && env.GJC_CONFIG_DIR?.trim()) {
+    roots['gajae-code'] = join(
+      resolveGajaeCodeHomeForEnv({ GJC_CONFIG_DIR: env.GJC_CONFIG_DIR }, userHome),
+      'skills'
+    )
   }
   return roots
 }
@@ -140,9 +147,9 @@ export async function resolveWslSkillProviderRoots(
   probe: WslEnvironmentProbe = probeWslProviderHomes
 ): Promise<SkillProviderRootOverrides> {
   try {
-    // `$HOME` then each value, all NUL-terminated; any other shape is a broken probe.
+    // `$HOME`, provider homes, then GJC_CONFIG_DIR, all NUL-terminated.
     const fields = (await probe(distro))?.split('\0') ?? []
-    if (fields.length !== PROVIDER_HOME_ENVS.length + 2) {
+    if (fields.length !== PROVIDER_HOME_ENVS.length + 3) {
       return {}
     }
     const [rawUserHome, ...values] = fields
@@ -158,6 +165,11 @@ export async function resolveWslSkillProviderRoots(
         roots[id] = toWindowsWslPath(`${home}/skills`, distro)
       }
     })
+    const configDir = values[PROVIDER_HOME_ENVS.length]
+    if (!roots['gajae-code'] && configDir?.trim()) {
+      const home = resolveGajaeCodeHomeForEnv({ GJC_CONFIG_DIR: configDir }, userHome, 'linux')
+      roots['gajae-code'] = toWindowsWslPath(posix.join(home, 'skills'), distro)
+    }
     return roots
   } catch {
     return {}
