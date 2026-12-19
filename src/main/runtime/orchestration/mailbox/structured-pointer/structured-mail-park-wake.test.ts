@@ -18,14 +18,17 @@ afterEach(() => {
 })
 
 describe('wakeParkedStructuredMail', () => {
-  it('redelivers only when a fence exists after wake; otherwise backs off', async () => {
+  it('redelivers only when a wake makes a missing fence usable', async () => {
     const redeliver = vi.fn()
     const scheduleRefused = vi.fn()
+    let fence: number | null = null
     wakeParkedStructuredMail({
-      wakeQueue: async () => undefined,
+      wakeQueue: async () => {
+        fence = 1
+      },
       redeliver,
       scheduleRefused,
-      currentFence: () => 1,
+      currentFence: () => fence,
       sessionId: SESSION,
       mailboxHandle: 'run:1'
     })
@@ -34,6 +37,13 @@ describe('wakeParkedStructuredMail', () => {
     await Promise.resolve()
     expect(redeliver).toHaveBeenCalledWith('run:1')
 
+    wakeParkedStructuredMail({
+      wakeQueue: async () => undefined,
+      redeliver,
+      currentFence: () => 1,
+      sessionId: SESSION,
+      mailboxHandle: 'run:same'
+    })
     wakeParkedStructuredMail({
       wakeQueue: async () => undefined,
       redeliver,
@@ -71,18 +81,39 @@ describe('structured mail park wakes reachable chats', () => {
     expect(redelivers).not.toContain(mailbox)
   })
 
-  it('wakes and redelivers when admission parks on an unattached send', async () => {
-    const { mailbox, wakes, redelivers, drain, sends } = harness({
-      plan: () => ({ kind: 'unattached' })
-    })
+  it('redelivers a null-fence park once the wake makes the fence usable', async () => {
+    const { mailbox, wakes, redelivers, drain } = harness({ fence: null, fenceAfterWake: 1 })
     await drain(mailbox)
-    expect(sends).toHaveLength(1)
     expect(wakes).toEqual([{ sessionId: SESSION, mailboxHandle: mailbox }])
     expect(redelivers).toContain(mailbox)
   })
+
+  it('wakes an unattached park and retries on the refused backoff', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      const { mailbox, wakes, redelivers, drain, sends, settle } = harness({
+        plan: () => ({ kind: 'unattached' })
+      })
+      await drain(mailbox)
+      expect(sends).toHaveLength(1)
+      expect(wakes).toEqual([{ sessionId: SESSION, mailboxHandle: mailbox }])
+      expect(redelivers).not.toContain(mailbox)
+
+      await vi.advanceTimersByTimeAsync(100)
+      await settle(mailbox)
+      expect(sends).toHaveLength(2)
+      expect(redelivers).not.toContain(mailbox)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
-function harness(options: { fence?: number | null; plan?: () => StructuredPointerSendOutcome }) {
+function harness(options: {
+  fence?: number | null
+  fenceAfterWake?: number
+  plan?: () => StructuredPointerSendOutcome
+}) {
   const db = new OrchestrationDb(':memory:')
   openDbs.add(db)
   const run = db.createRun({
@@ -136,6 +167,9 @@ function harness(options: { fence?: number | null; plan?: () => StructuredPointe
       }),
       wakeQueue: async (sessionId, mailboxHandle) => {
         wakes.push({ sessionId, ...(mailboxHandle ? { mailboxHandle } : {}) })
+        if (options.fenceAfterWake !== undefined) {
+          fence = options.fenceAfterWake
+        }
       },
       withdraw: async () => ({ kind: 'unknown' }),
       currentFence: () => fence,
@@ -147,6 +181,7 @@ function harness(options: { fence?: number | null; plan?: () => StructuredPointe
     wakes,
     redelivers,
     sends,
+    settle: (handle: string) => delivery.afterPass(handle, async () => undefined),
     drain: async (handle: string) => {
       delivery.deliverForHandle(handle)
       await delivery.afterPass(handle, async () => undefined)
