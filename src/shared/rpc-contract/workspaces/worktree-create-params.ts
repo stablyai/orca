@@ -7,7 +7,11 @@ import { workspaceSourceSchema } from '../../telemetry/schemas/telemetry-propert
 import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/runtime-navigation'
 import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
-import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
+import {
+  AgentArgs,
+  assertLaunchProfileInSessionOptions,
+  LaunchPreferences
+} from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
 import { CrossStoreParentRefSchema, WorkspaceBotOwnerSchema } from './cross-store-parent-params'
 import {
@@ -208,6 +212,12 @@ export const WorktreeCreate = lazyZodSchema(() =>
           message: 'startupPrompt requires startupAgent'
         })
       }
+      assertLaunchProfileInSessionOptions(
+        params.startupSessionOptions,
+        params.startupLaunchPreferences,
+        ctx,
+        'startupSessionOptions'
+      )
       if (params.clientMutationReplayOnly === true && !params.clientMutationId) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

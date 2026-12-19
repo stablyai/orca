@@ -96,6 +96,10 @@ export type AgentLaunchPreferences = {
   model?: string
   effort?: string
   mode?: string
+  /** Codex only: the `--profile` this terminal starts with. */
+  profile?: string
+  /** Verifies that a picker profile still belongs to the home chosen by the execution host. */
+  profileHomeBinding?: string
 }
 
 export const OPENCODE_RESUME_PREFERENCES_REFUSAL =

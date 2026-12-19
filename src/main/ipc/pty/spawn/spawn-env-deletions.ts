@@ -65,5 +65,12 @@ export function assemblePtySpawnEnvDeletions(input: {
     envToDelete = removeCodexHomeDeletionRequests(envToDelete) ?? []
   }
   deleteRequestedEnvKeys(env, envToDelete)
+  if (env?.ORCA_VERIFIED_CODEX_HOME) {
+    delete env.ORCA_VERIFIED_CODEX_HOME
+    if (input.stripInheritedOrcaCodexHome && env.CODEX_HOME) {
+      // Shadow the daemon's private marker until it applies the ORCA_CODEX_HOME deletion.
+      env.ORCA_CODEX_HOME = ''
+    }
+  }
   return { env, envToDelete }
 }

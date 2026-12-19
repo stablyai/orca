@@ -1,6 +1,8 @@
 import { makePty } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
 import type { OwnedMobileTerminalCreateOptions } from '../../terminal/launch/mobile-terminal-create'
 import { AutomaticPaneMover } from './automatic-pane-move'
+import { verifyCodexRestartProfile } from '../../../ipc/pty/runtime/verify-codex-restart-profile'
+import { reconcileSharedRuntimeResumeHome } from '../../../ipc/pty/host-env/codex-resume'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -134,6 +136,45 @@ it.each(savedLayoutsThatRefuse)(
     })
   }
 )
+
+it('keeps the original Codex pane running when the replacement home lacks its profile', async () => {
+  const { runtime, stopped, store } = runtimeWithSavedLayout(RUNNING, [
+    { ...savedTab, ptyId: RUNNING }
+  ])
+  const settings = {
+    ...getDefaultSettings(tmpdir()),
+    agentCmdOverrides: { codex: 'codex --profile target' }
+  }
+  Object.assign(store, { getSettings: () => settings })
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async (id) => {
+      stopped.push(id)
+      return true
+    },
+    getForegroundProcess: async () => 'codex',
+    verifyCodexRestartProfile: (args) =>
+      verifyCodexRestartProfile(
+        {
+          getSettings: () => settings,
+          getSelectedCodexHomePath: () => folder,
+          prepareCodexResumeHome: () => null,
+          reconcileSharedRuntimeResumeHome,
+          resolvePtySpawnStartupCwd: (_id, cwd) => cwd
+        },
+        args
+      )
+  })
+
+  expect(
+    await runtime.restartAgentPaneInPlace(RUNNING, { agent: 'codex', providerSession: null })
+  ).toEqual({
+    ok: false,
+    reason: 'no_resume_command'
+  })
+  expect(stopped).toEqual([])
+})
 
 const codexRestartSpec = {
   agent: 'codex' as const,

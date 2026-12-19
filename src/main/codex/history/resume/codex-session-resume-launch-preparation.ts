@@ -1,3 +1,8 @@
+import {
+  probeWindowsCodexThreadWriter,
+  resolveWriterLockDirs,
+  verifyCodexResumeHomeProfiles
+} from './codex-session-resume-restart'
 import { trustedCodexResumeHomes } from './codex-session-resume-home'
 import { prepareCodexSessionResume } from './codex-session-resume-preparation'
 import {
@@ -22,9 +27,6 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
 import type { PrepareCodexSessionResume } from '../../../ipc/pty/host-env/types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
-import { startCodexThreadLockProbe, WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
-import { join } from 'node:path'
-import { mkdir, realpath } from 'node:fs/promises'
 import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../ipc/pty/host-env/codex-resume'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { threadIdsOf } from '../bridges/codex-legacy-session-copy-writer-locks'
@@ -35,35 +37,6 @@ import {
   resolveEligibleSelectedCodexTarget,
   type CodexResumeBlockedSelectionInput
 } from './codex-resume-account-eligibility'
-
-async function resolveWriterLockDirs(homes: string[], create: boolean) {
-  const dirs = new Map<string, string>()
-  for (const home of new Set(homes)) {
-    const locks = join(home, WRITER_LOCKS)
-    if (create) {
-      await mkdir(locks, { recursive: true })
-    }
-    const physical = await realpath(locks)
-    dirs.set(normalizeRuntimePathForComparison(physical), physical)
-  }
-  return [...dirs.values()]
-}
-
-async function probeWindowsCodexThreadWriter(
-  dirs: string[],
-  threadIds: string[],
-  mode: 'check' | 'wait'
-) {
-  try {
-    return (
-      await startCodexThreadLockProbe(dirs, false, [], undefined, threadIds, {
-        windowsWriterProbe: mode
-      })
-    )?.answer
-  } catch {
-    return undefined
-  }
-}
 
 export function createCodexSessionResumeLaunchPreparation(deps: {
   getRuntimeHome: () => Pick<
@@ -125,10 +98,11 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     // Refuse unreadable selections before provenance matching can choose another account.
     let selectedAccountCodexHome = runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
     let targetHome = selectedAccountCodexHome ?? systemHomePath
-    await settleLegacySessionCopyBeforeResume(
-      args.providerSession.transcriptPath,
-      resolveOrcaManagedCodexHomePath()
-    )
+    const managedHome = resolveOrcaManagedCodexHomePath()
+    const { restartProfileCheck } = args
+    if (!restartProfileCheck) {
+      await settleLegacySessionCopyBeforeResume(args.providerSession.transcriptPath, managedHome)
+    }
     const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
     const now = () => (deps.now ?? Date.now)()
     const isHomeBlocked = (homePath: string | null): boolean =>
@@ -153,7 +127,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       trustedCodexHomes: trustedHomes,
       getSelectedAccountCodexHome: () => selectedAccountCodexHome,
       systemCodexHomePath: systemHomePath,
-      sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
+      sharedRuntimeCodexHomePath: restartProfileCheck ? managedHome : getOrcaManagedCodexHomePath(),
       resolveVerifiedResumeHome: async (sessionSource) => {
         if (args.accountRestart) {
           if (automaticSwitching && isHomeBlocked(targetHome)) {
@@ -216,7 +190,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             sourceHome: sessionSource.homePath,
             transcriptPath: sessionSource.transcriptPath,
             systemHomePath,
-            canAdvance: !args.accountRestart,
+            canAdvance: !args.accountRestart && !restartProfileCheck?.windowsFallback,
             getSettings: deps.getSettings,
             resolveSelectedHome: () =>
               runtimeHome.resolveSelectedHostAccountCodexHomePathForResume(),
@@ -227,6 +201,16 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           ;({ selectedAccountCodexHome, targetHome } = resolved)
           expectedSelectedAccountId = resolved.owner
           requireEligibleAutomaticAccount = true
+        }
+        if (restartProfileCheck) {
+          return verifyCodexResumeHomeProfiles({
+            check: restartProfileCheck,
+            sourceHome: sessionSource.homePath,
+            selectedHome: effectiveUseSelectedAccount ? targetHome : undefined,
+            systemHomePath,
+            managedHome,
+            runtimeHome
+          })
         }
         let migrated = { useRealCodexHome: false }
         try {

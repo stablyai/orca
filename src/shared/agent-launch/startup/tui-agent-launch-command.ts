@@ -26,6 +26,7 @@ import {
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { codexProfileHomeBindingEnv, isCodexExecutable, withCodexProfile } from './codex-profile'
 import {
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS,
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV
@@ -40,11 +41,6 @@ function agentTerminalInputArgs(
   return agent === 'codex' && platform !== null && platform !== 'win32'
     ? ['-c', 'disable_paste_burst=true']
     : []
-}
-
-function isCodexExecutable(token: string | undefined): boolean {
-  const basename = token?.split(/[\\/]/).pop()?.toLowerCase()
-  return basename !== undefined && /^codex(?:\.(?:exe|cmd|bat|ps1))?$/.test(basename)
 }
 
 /** Appends the per-launch terminal input flags to a recorded agent command. */
@@ -94,11 +90,24 @@ export function resolveAgentLaunchCommand(args: {
   agentHostPlatform?: NodeJS.Platform | null
 }): ResolvedAgentLaunchCommand {
   const override = args.cmdOverrides[args.agent]
-  const command =
+  const trailingTokens = args.agentArgs?.trim()
+    ? tokenizeStartupCommand(args.agentArgs.trim(), args.shell)
+    : { ok: true as const, tokens: [], spans: [] }
+  if (!trailingTokens.ok) {
+    return { ok: false, error: `CLI arguments are invalid: ${trailingTokens.error}` }
+  }
+  const profiled = withCodexProfile(
+    args,
     override ||
-    getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[args.agent], args.platform, {
-      isRemote: args.isRemote
-    })
+      getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[args.agent], args.platform, {
+        isRemote: args.isRemote
+      }),
+    trailingTokens.tokens
+  )
+  if (!profiled.ok) {
+    return profiled
+  }
+  const command = profiled.command
   const suppressionArgs = args.suppressStartupUpdatePrompt
     ? (STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS[args.agent] ?? [])
     : []
@@ -111,12 +120,6 @@ export function resolveAgentLaunchCommand(args: {
     args.agentHostPlatform === undefined ? args.platform : args.agentHostPlatform,
     args.shell
   )
-  const trailingTokens = args.agentArgs?.trim()
-    ? tokenizeStartupCommand(args.agentArgs.trim(), args.shell)
-    : { ok: true as const, tokens: [], spans: [] }
-  if (!trailingTokens.ok) {
-    return { ok: false, error: `CLI arguments are invalid: ${trailingTokens.error}` }
-  }
   const modelContext =
     args.sessionOptions && !args.sessionOptions.model && args.agentArgs
       ? uniqueSourceArgValue(args.agent, args.agentArgs, 'model')
@@ -181,6 +184,10 @@ export function resolveAgentLaunchCommand(args: {
     ...(resolvedOptions.permissionArgs ?? [])
   ]
   const resumeArgs = render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))
+  const startupEnv = {
+    ...(args.suppressStartupUpdatePrompt ? STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] : {}),
+    ...codexProfileHomeBindingEnv(args)
+  }
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -194,9 +201,7 @@ export function resolveAgentLaunchCommand(args: {
         : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
-    ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
-      ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
-      : {})
+    ...(Object.keys(startupEnv).length ? { startupEnv } : {})
   }
 }
 

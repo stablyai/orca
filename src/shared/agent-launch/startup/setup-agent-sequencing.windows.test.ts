@@ -24,7 +24,8 @@ it('defines the agent wrappers in the Windows gate before running the startup co
   })
   // Longer gates are typed into the pane instead of passed in shell argv (shell-args.ts).
   expect(sequenced.startupCommand.length).toBeLessThanOrEqual(6000)
-  expect(sequenced.startupEnv?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]).toBe(
+  // The env script also holds the Codex profile recheck, which must not grow the encoded gate.
+  expect(sequenced.startupEnv?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]).toContain(
     getPowerShellAgentWrappers()
   )
   const gate = Buffer.from(sequenced.startupCommand.split(' ').at(-1) ?? '', 'base64').toString(

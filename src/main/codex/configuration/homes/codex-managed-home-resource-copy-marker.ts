@@ -1,11 +1,94 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { createHash } from 'node:crypto'
+import {
+  type BigIntStats,
+  constants,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { copyFile, link, lstat, mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+
+export function resourceCopyDirectory(home: string): string {
+  return join(home, '.orca-resource-copies')
+}
+
+function profileMarker(file: string): string {
+  return join(resourceCopyDirectory(dirname(file)), `${basename(file)}.copy`)
+}
+
+function absent(error: unknown): null {
+  if (!isDefinitiveAbsence(error)) {
+    throw error
+  }
+  return null
+}
+
+async function readProfileMarker(file: string, target?: BigIntStats): Promise<Buffer | null> {
+  const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0)
+  const handle = await open(file, flags).catch(absent)
+  if (!handle) {
+    return null
+  }
+  try {
+    const stat = await handle.stat({ bigint: true })
+    return stat.isFile() && (!target || sameFile(stat, target)) ? await handle.readFile() : null
+  } finally {
+    await handle.close()
+  }
+}
+
+function digest(contents: Buffer): string {
+  return createHash('sha256').update(contents).digest('hex')
+}
+
+// Publish a second name for the completed copy. The marker and target then share an
+// inode from the instant the target exists, even if Orca is killed during sync.
+export async function publishProfileCopy(source: string, file: string): Promise<void> {
+  const marker = profileMarker(file)
+  await mkdir(dirname(marker), { recursive: true })
+  await copyFile(source, marker, constants.COPYFILE_EXCL)
+  const contents = await readProfileMarker(marker)
+  if (contents === null) {
+    throw new Error(`Could not read the completed profile copy: ${marker}`)
+  }
+  // An in-place edit changes both hard links, so ownership also needs an independent digest.
+  await writeFile(`${marker}.sha256`, digest(contents), { flag: 'wx', mode: 0o600 })
+  await link(marker, file)
+}
+
+export async function removeProfileMarker(file: string): Promise<void> {
+  const marker = profileMarker(file)
+  await unlink(marker).catch(absent)
+  await unlink(`${marker}.sha256`).catch(absent)
+}
+
+function sameFile(a: BigIntStats, b: BigIntStats): boolean {
+  return a.isFile() && b.isFile() && a.ino !== 0n && a.ino === b.ino && a.dev === b.dev
+}
+
+export async function isMirroredProfile(file: string, target?: BigIntStats): Promise<boolean> {
+  const entry = target ?? (await lstat(file, { bigint: true }).catch(absent))
+  if (!entry?.isFile()) {
+    return false
+  }
+  const marker = profileMarker(file)
+  const proof = await readProfileMarker(`${marker}.sha256`)
+  if (proof === null) {
+    return false
+  }
+  const contents = await readProfileMarker(marker, entry)
+  return contents !== null && digest(contents) === proof.toString('utf8')
+}
 
 // Mark fallback copies so sync can refresh/remove them without touching user-created resources.
 function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {
-  return join(managedHomePath, '.orca-resource-copies', `${entryName}.json`)
+  return join(resourceCopyDirectory(managedHomePath), `${entryName}.json`)
 }
 
 export function markCopiedResource(
