@@ -1,0 +1,220 @@
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { isSafeAntigravityConversationId } from '../antigravity/antigravity-brain-paths'
+import { indexAntigravityHistory } from '../ai-vault/scanners/antigravity/antigravity-history-prompt'
+import { ANTIGRAVITY_INDEX_MAX_BYTES } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-metadata'
+import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import { record } from '../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
+import { extractString } from '../../shared/text/trimmed-string'
+import { ensureNumber } from '../usage/source-input/usage-record-coercion'
+import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
+import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
+import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
+import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
+import type {
+  AntigravityUsageAttributedEvent,
+  AntigravityUsageDailyAggregate,
+  AntigravityUsageMetric,
+  AntigravityUsagePersistedFile,
+  AntigravityUsageRoots,
+  AntigravityUsageSession
+} from './types'
+
+type ParsedEvent = Omit<
+  AntigravityUsageAttributedEvent,
+  'day' | 'projectKey' | 'projectLabel' | 'repoId' | 'worktreeId'
+> & { cwd: string | null }
+
+type Transcript = { home: string; id: string; path: string; mtimeMs: number; size: number }
+
+const aggregation = createUsageEventAggregation<
+  AntigravityUsageAttributedEvent,
+  AntigravityUsageMetric
+>({
+  metric: { empty: () => ({}), fromEvent: () => ({}), fold: () => {} },
+  cloneSessionForMerge: (session) => ({
+    ...session,
+    locationBreakdown: session.locationBreakdown.map((entry) => ({ ...entry })),
+    modelBreakdown: session.modelBreakdown.map((entry) => ({ ...entry })),
+    locationModelBreakdown: session.locationModelBreakdown.map((entry) => ({ ...entry }))
+  })
+})
+
+const count = (value: unknown): number => Math.max(0, ensureNumber(value))
+
+/** One PLANNER_RESPONSE line; `input_tokens` excludes `cache_read_tokens`, thinking is part of output. */
+export function parseAntigravityUsageLine(
+  line: string,
+  sessionId: string,
+  cwd: string | null
+): (ParsedEvent & { stepIndex: number | null }) | null {
+  if (!line.includes('PLANNER_RESPONSE')) {
+    return null
+  }
+  let entry: ReturnType<typeof record>
+  try {
+    entry = record(JSON.parse(line))
+  } catch {
+    return null
+  }
+  const createdAt = extractString(entry?.created_at)
+  if (!entry || entry.type !== 'PLANNER_RESPONSE' || !createdAt) {
+    return null
+  }
+  const timestamp = new Date(createdAt)
+  const cachedInputTokens = count(entry.cache_read_tokens)
+  const inputTokens = count(entry.input_tokens) + cachedInputTokens
+  const outputTokens = count(entry.output_tokens)
+  const totalTokens = inputTokens + outputTokens
+  if (Number.isNaN(timestamp.getTime()) || totalTokens === 0) {
+    return null
+  }
+  return {
+    sessionId,
+    timestamp: timestamp.toISOString(),
+    model: extractString(entry.model),
+    cwd,
+    inputTokens,
+    cachedInputTokens,
+    outputTokens,
+    // Some models omit thinking_output_tokens; it stays inside output either way.
+    reasoningOutputTokens: Math.min(count(entry.thinking_output_tokens), outputTokens),
+    totalTokens,
+    stepIndex: typeof entry.step_index === 'number' ? entry.step_index : null
+  }
+}
+
+async function listDirs(dir: string): Promise<string[]> {
+  try {
+    const entries = await readdir(dir, { withFileTypes: true })
+    return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+  } catch {
+    return []
+  }
+}
+
+/** Standalone agy home, Orca's managed homes, and every per-chat slot home. */
+async function listAntigravityHomes(roots: AntigravityUsageRoots | undefined, userHome: string) {
+  const homes = [join(userHome, '.gemini', 'antigravity-cli'), ...(roots?.homes ?? [])]
+  for (const slotRoot of roots?.slotRoots ?? []) {
+    homes.push(...(await listDirs(slotRoot)).map((slot) => join(slotRoot, slot)))
+  }
+  return homes
+}
+
+async function listTranscripts(homes: string[]): Promise<Transcript[]> {
+  const byId = new Map<string, Transcript>()
+  for (const home of homes) {
+    for (const id of await listDirs(join(home, 'brain'))) {
+      if (!isSafeAntigravityConversationId(id)) {
+        continue
+      }
+      const path = join(home, 'brain', id, '.system_generated', 'logs', 'transcript.jsonl')
+      const info = await stat(path).catch(() => null)
+      if (!info?.isFile()) {
+        continue
+      }
+      const candidate = { home, id, path, mtimeMs: info.mtimeMs, size: info.size }
+      // A conversation copied between homes counts once: keep its longest transcript.
+      const existing = byId.get(id)
+      if (!existing || candidate.size > existing.size) {
+        byId.set(id, candidate)
+      }
+    }
+  }
+  return [...byId.values()].sort((left, right) => left.path.localeCompare(right.path))
+}
+
+async function readHistoryWorkspaces(home: string): Promise<Map<string, string | null>> {
+  try {
+    const read = await readNodeFileWithinLimit(
+      join(home, 'history.jsonl'),
+      ANTIGRAVITY_INDEX_MAX_BYTES,
+      { regularFileOnly: true }
+    )
+    return indexAntigravityHistory(read.buffer.toString('utf8')).byId
+  } catch {
+    return new Map()
+  }
+}
+
+async function readAcpCwd(home: string, id: string): Promise<string | null> {
+  try {
+    const meta = record(
+      JSON.parse(await readFile(join(home, 'conversations', `${id}.meta`), 'utf8'))
+    )
+    return extractString(meta?.cwd)
+  } catch {
+    return null
+  }
+}
+
+export async function scanAntigravityUsageFiles(
+  worktrees: UsageScanWorktreeRef[],
+  previousFiles: AntigravityUsagePersistedFile[],
+  onFilesScanned?: (count: number) => void,
+  roots?: AntigravityUsageRoots,
+  userHome = homedir()
+) {
+  const transcripts = await listTranscripts(await listAntigravityHomes(roots, userHome))
+  const previousByPath = new Map(previousFiles.map((file) => [file.path, file]))
+  const resolveWorktree = await createUsageWorktreeResolver(worktrees)
+  const historyByHome = new Map<string, Promise<Map<string, string | null>>>()
+  const processedFiles: AntigravityUsagePersistedFile[] = []
+  for (const transcript of transcripts) {
+    const previous = previousByPath.get(transcript.path)
+    if (
+      previous?.mtimeMs === transcript.mtimeMs &&
+      previous.size === transcript.size &&
+      Array.isArray(previous.sessions) &&
+      Array.isArray(previous.dailyAggregates)
+    ) {
+      processedFiles.push(previous)
+      continue
+    }
+    try {
+      processedFiles.push(await parseTranscript(transcript))
+    } catch {
+      // A vanished or unreadable transcript is retried on the next scan.
+    }
+    onFilesScanned?.(1)
+  }
+
+  async function parseTranscript(transcript: Transcript): Promise<AntigravityUsagePersistedFile> {
+    if (!historyByHome.has(transcript.home)) {
+      historyByHome.set(transcript.home, readHistoryWorkspaces(transcript.home))
+    }
+    const history = await historyByHome.get(transcript.home)!
+    const cwd = history.get(transcript.id) ?? (await readAcpCwd(transcript.home, transcript.id))
+    // A step rewritten after streaming keeps only its final counters.
+    const byStep = new Map<string | number, AntigravityUsageAttributedEvent>()
+    let ordinal = 0
+    for await (const { line } of readJsonlLinesFromOffset(transcript.path, 0)) {
+      const parsed = parseAntigravityUsageLine(line, transcript.id, cwd)
+      const attributed = parsed && attributeUsageEvent(parsed, resolveWorktree)
+      if (attributed) {
+        byStep.set(attributed.stepIndex ?? `line:${ordinal++}`, attributed)
+      }
+    }
+    return {
+      path: transcript.path,
+      mtimeMs: transcript.mtimeMs,
+      size: transcript.size,
+      ...aggregation.aggregate([...byStep.values()])
+    }
+  }
+
+  const sessionsById = new Map<string, AntigravityUsageSession>()
+  const dailyByKey = new Map<string, AntigravityUsageDailyAggregate>()
+  for (const file of processedFiles) {
+    aggregation.mergeSessions(sessionsById, file.sessions)
+    aggregation.mergeDailyAggregates(dailyByKey, file.dailyAggregates)
+  }
+  return {
+    processedFiles,
+    sessions: aggregation.finalizeSessions(sessionsById),
+    dailyAggregates: aggregation.sortDailyAggregates(dailyByKey)
+  }
+}

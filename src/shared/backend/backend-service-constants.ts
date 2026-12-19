@@ -61,7 +61,12 @@ export type BackendConnectionListener = (
   detail?: BackendConnectionDetail
 ) => void
 
-export type UsageProviderKey = 'claudeUsage' | 'codexUsage' | 'openCodeUsage' | 'museUsage'
+export type UsageProviderKey =
+  | 'claudeUsage'
+  | 'codexUsage'
+  | 'openCodeUsage'
+  | 'museUsage'
+  | 'antigravityUsage'
 export type UsageAction =
   | 'getScanState'
   | 'setEnabled'

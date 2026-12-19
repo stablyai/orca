@@ -20,6 +20,7 @@ import type {
   MuseUsageBreakdownKind,
   MuseUsageSnapshot
 } from '../../../shared/agent-usage/analytics/muse-usage-types'
+import type { AntigravityUsageSnapshot } from '../../../shared/agent-usage/analytics/antigravity-usage-types'
 import type {
   AntigravityTargetUsageRead,
   ClaudeRateLimitResetResult,
@@ -71,6 +72,8 @@ export type CodexUsageApi = UsageProviderApi<CodexUsageSnapshot, CodexUsageBreak
 export type OpenCodeUsageApi = UsageProviderApi<OpenCodeUsageSnapshot, OpenCodeUsageBreakdownKind>
 
 export type MuseUsageApi = UsageProviderApi<MuseUsageSnapshot, MuseUsageBreakdownKind>
+
+export type AntigravityUsageApi = UsageProviderApi<AntigravityUsageSnapshot, MuseUsageBreakdownKind>
 
 export type RateLimitsApi = {
   get: () => Promise<RateLimitState>

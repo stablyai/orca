@@ -160,3 +160,35 @@ export function createMuseProvider(
     activeDays: countActiveDays(dailyActiveDays)
   }
 }
+
+export function createAntigravityProvider(
+  input: UsageOverviewInput['antigravity'],
+  t: Translate = translate
+): UsageProviderOverview {
+  const summary = input.summary
+  return {
+    id: 'antigravity',
+    label: t('accounts.antigravity.title', 'Antigravity'),
+    enabled: input.scanState?.enabled ?? false,
+    isScanning: input.scanState?.isScanning ?? false,
+    hasData: summary?.hasAnyAntigravityData ?? input.scanState?.hasAnyAntigravityData ?? false,
+    lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
+    lastScanError: input.scanState?.lastScanError ?? null,
+    sessions: summary?.sessions ?? 0,
+    activityLabel: 'events',
+    activityCount: summary?.events ?? 0,
+    totalTokens: summary?.totalTokens ?? 0,
+    newInputTokens: summary ? Math.max(summary.inputTokens - summary.cachedInputTokens, 0) : 0,
+    outputTokens: summary?.outputTokens ?? 0,
+    cacheTokens: summary?.cachedInputTokens ?? 0,
+    reasoningTokens: summary?.reasoningOutputTokens ?? 0,
+    // Transcripts carry no price.
+    estimatedCostUsd: null,
+    hasPartialCost: false,
+    topModel: summary?.topModel ?? null,
+    topProject: summary?.topProject ?? null,
+    activeDays: countActiveDays(
+      input.daily.filter((entry) => entry.totalTokens > 0).map((entry) => entry.day)
+    )
+  }
+}
