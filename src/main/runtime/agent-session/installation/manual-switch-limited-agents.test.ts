@@ -538,17 +538,14 @@ function chatBatch(ids: string[], defer = new Set<string>()) {
     readUsageLimitCandidates: async () => null,
     readSavedCut: async (id) => {
       reads++
+      const accountHome = { variable: 'CODEX_HOME' as const, path: '/homes/a' }
       return {
         turnItemId: id,
         fence: 1,
         chain: 0,
         resetsAt: NOW + 60000,
         turnEndedAt: NOW - 1,
-        launchAccount: {
-          fence: 1,
-          accountId: 'a',
-          accountHome: { variable: 'CODEX_HOME', path: '/homes/a' }
-        }
+        launchAccount: { fence: 1, accountId: 'a', accountHome }
       }
     },
     host: {
@@ -565,8 +562,7 @@ function chatBatch(ids: string[], defer = new Set<string>()) {
         clearUsageLimitContinueCancel: async (id) => record(id)
       }
     },
-    send: async ({ envelope, beforeRun }) => {
-      const id = envelope.sessionId
+    send: async ({ envelope: { sessionId: id }, beforeRun }) => {
       if (defer.has(id)) {
         active.add(id)
       }
@@ -588,15 +584,16 @@ function chatBatch(ids: string[], defer = new Set<string>()) {
 it('drains untouched selections first and retries busy chats when room returns', async () => {
   const ids = ['one', 'two', 'three', 'four']
   const defer = new Set(ids.slice(0, 2))
-  const { controller, sends, active } = chatBatch(ids, defer)
+  const { controller, sends, active } = chatBatch([...ids, 'max'], defer)
   try {
     const selected = controller.selected
     const list = () => selected.list('codex', NOW, choice.current)
     await list()
     const cuts = (await list()).map((row) => row.cutId)
+    controller['attempts'].set('max', { identity: cuts[4].replace('max:', ''), count: 5, at: 0 })
+    expect((await list()).map((row) => row.id)).toEqual(ids)
     let room = true
-    const cutIds = new Set(cuts.slice(0, 3))
-    await selected.enqueue({ ...choice, cutIds, usable: () => room })
+    await selected.enqueue({ ...choice, cutIds: new Set(cuts.slice(0, 3)), usable: () => room })
     expect(active.size).toBe(2)
     active.clear()
     await selected.enqueue({ ...choice, cutIds: new Set(cuts.slice(3)) })
@@ -608,6 +605,7 @@ it('drains untouched selections first and retries busy chats when room returns',
     expect(sends).toEqual(['three', 'four'])
     room = true
     await controller.tick()
+    expect(selected['pending'].has('max')).toBe(false)
     expect(sends.sort()).toEqual(ids.sort())
   } finally {
     controller.dispose()

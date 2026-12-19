@@ -52,6 +52,7 @@ export class SelectedAccountChats {
     const { deps, holds, attempts, available } = this.context
     const { host, now } = deps
     const record = host.store.getRecord(id)
+    const attempt = attempts.get(id)
     if (
       !record ||
       record.provider !== provider ||
@@ -60,6 +61,7 @@ export class SelectedAccountChats {
       read.signedOut ||
       !read.turnEndedAt ||
       read.turnEndedAt > switchedAt ||
+      (attempt && attempt.count >= 5 && attempt.identity === chain.attemptIdentity(read)) ||
       !available(id)
     ) {
       return
@@ -70,7 +72,7 @@ export class SelectedAccountChats {
       record.location.wslDistro === null &&
       record.providerHandleChain.length > 0 &&
       launch.route !== 'unknown' &&
-      !attempts.get(id)?.unconfirmed &&
+      !attempt?.unconfirmed &&
       cuts.usageLimitCutContinuable(host, id, cut, true) &&
       holds.movedAndDue(id, cut, now())
     return {
@@ -131,7 +133,7 @@ export class SelectedAccountChats {
       )
     }
     if (!cut || !eligible(id, cut)) {
-      if (!cut || !current()) {
+      if (!cut || !current() || (this.context.attempts.get(id)?.count ?? 0) >= 5) {
         finish()
       }
       return
