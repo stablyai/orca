@@ -31,6 +31,7 @@ const liveBots = new Map<string, LiveBot>()
 const cacheListeners = new Set<() => void>()
 const resolvedAskKeys = new Set<string>()
 const readLegacyKeys = new Set<string>()
+const takenAnswers = new Map<string, string>()
 
 export function liveItemKey(bot: BotRef, uid: string): string {
   return `${botRefKey(bot)}\u0000${uid}`
@@ -50,6 +51,15 @@ export function setAskResolved(askKey: string, done: boolean): void {
   } else {
     resolvedAskKeys.delete(askKey)
   }
+}
+
+/** An answer the host took, kept by its ask for good: reads that still show the ask waiting are older. */
+export function rememberTakenAnswer(bot: BotRef, uid: string, askId: string, text: string): void {
+  takenAnswers.set(`${liveItemKey(bot, uid)}\u0000${askId}`, text)
+}
+
+export function getTakenAnswer(bot: BotRef, uid: string, askId: string): string | null {
+  return takenAnswers.get(`${liveItemKey(bot, uid)}\u0000${askId}`) ?? null
 }
 
 export function subscribeLiveReadCache(listener: () => void): () => void {
@@ -151,6 +161,14 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
     return
   }
   dropOldIdle()
+}
+
+/** Reads a shown item again now, when the host refused an answer to what its rows show. */
+export function rereadLiveItem(bot: BotRef, uid: string): void {
+  const entry = liveItems.get(liveItemKey(bot, uid))
+  if (entry && entry.listeners.size > 0) {
+    void readLiveItem(entry, bot, uid)
+  }
 }
 
 function listenForBotNotices(bot: BotRef, liveBot: LiveBot): () => void {

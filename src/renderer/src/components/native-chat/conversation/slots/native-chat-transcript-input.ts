@@ -1,3 +1,5 @@
+import type { NativeChatBotAskedItem } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import type { BotItemInlineAsk } from '../../bot-items/bot-item-inline-ask'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
@@ -53,5 +55,7 @@ export type NativeChatTranscriptSlotsInput = {
   foldedRequestMail?: ReadonlySet<string>
   /** Ask messages whose live items no longer wait on that ask, so they fold with updates. */
   resolvedAskMessageIds?: ReadonlySet<string>
+  /** The answer an ask's row draws inline by its last live read, for its height estimate. */
+  inlineAskOf?: (item: NativeChatBotAskedItem, ownerBotId?: string) => BotItemInlineAsk | null
   timedRows?: readonly { key: string; at: number }[]
 }

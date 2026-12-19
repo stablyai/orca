@@ -84,6 +84,22 @@ it('retries a failed send from a new deadline with its original comment time and
   expect(pending([{ ...first.event, id: 'e5' }]).shown).toEqual([])
 })
 
+it("drops a taken comment once the read is past it, though its event isn't on the loaded page", async () => {
+  const pending = (events: BotItemEvent[] = []) =>
+    readPendingComments('past-page', events, delivery('past-page'))
+  const read = (id: string): BotItemEvent => ({
+    id,
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Later' },
+    at: 0
+  })
+  pending().send('Yes', [], 'e2', 'e2')
+  await setImmediate()
+  expect(pending([read('e4')]).shown).toHaveLength(1)
+  expect(pending([read('e90'), read('e91')]).shown).toEqual([])
+})
+
 it('leaves an ambiguous send without a request ID ineligible for retry', async () => {
   const key = 'no-request-id'
   const sender = delivery(key, {

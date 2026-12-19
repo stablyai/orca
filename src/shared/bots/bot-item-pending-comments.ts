@@ -44,7 +44,7 @@ function botItemPendingCommentsShownByRead(
   entries: readonly BotItemPendingComment[],
   events: readonly BotItemEvent[]
 ): { done: Set<string>; confirmed: Set<string>; floors: Map<string, number> } {
-  const ids = new Set(events.map((event) => event.id))
+  const newest = Math.max(0, ...events.map((event) => parseBotItemEventId(event.id) ?? 0))
   const answered = new Set(entries.flatMap((entry) => (entry.eventId ? [entry.eventId] : [])))
   const done = new Set<string>()
   const confirmed = new Set<string>()
@@ -53,7 +53,8 @@ function botItemPendingCommentsShownByRead(
   for (const entry of entries) {
     const after = Math.max(entry.after, floor)
     if (entry.eventId) {
-      if (ids.has(entry.eventId)) {
+      // At or before the read's newest event: on this page, or on one not loaded.
+      if ((parseBotItemEventId(entry.eventId) ?? Number.POSITIVE_INFINITY) <= newest) {
         done.add(entry.event.id)
         confirmed.add(entry.event.id)
         floor = Math.max(floor, parseBotItemEventId(entry.eventId) ?? 0)

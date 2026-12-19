@@ -13,7 +13,10 @@ import {
   nativeChatBotNoteAskedItems,
   type NativeChatBotAskedItem
 } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
+import {
+  estimateNativeChatNeedsYouAnswerPx,
+  NATIVE_CHAT_ONE_LINE_ROW_PX
+} from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type {
@@ -28,6 +31,8 @@ export type BotChatSlotFields = {
   updates?: readonly NativeChatMessage[]
   /** The items this note asked the owner about, drawn as Needs you cards. */
   needsYou?: readonly NativeChatBotAskedItem[]
+  /** The height their inline answers add, as last read when the slots were built. */
+  needsYouAnswersPx?: number
   botUpdateKey?: string
 }
 
@@ -114,6 +119,7 @@ export function nativeChatGroupedSlots(
     | 'typography'
     | 'foldedRequestMail'
     | 'resolvedAskMessageIds'
+    | 'inlineAskOf'
     | 'timedRows'
     | 'unfoldBotUpdates'
   >
@@ -129,7 +135,12 @@ export function nativeChatGroupedSlots(
     if (input.botChat && input.resolvedAskMessageIds?.has(slot.message.id)) {
       return slot
     }
-    const next = { ...slot, needsYou }
+    const ownerBotId = slot.message.botItemNote.owner?.botId
+    const needsYouAnswersPx = needsYou.reduce((sum, item) => {
+      const ask = input.inlineAskOf?.(item, ownerBotId)
+      return ask ? sum + estimateNativeChatNeedsYouAnswerPx(ask, input.typography) : sum
+    }, 0)
+    const next = { ...slot, needsYou, ...(needsYouAnswersPx > 0 ? { needsYouAnswersPx } : {}) }
     return {
       ...next,
       estimatedHeight: nativeChatMessageSlotHeight(next.message, next, input.typography)

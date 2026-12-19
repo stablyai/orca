@@ -38,6 +38,10 @@ import {
   botItemSkippedLinesScope
 } from './use-bot-item-skipped-lines'
 import { rereadBotItemView } from './use-bot-item-view'
+import {
+  rememberTakenAnswer,
+  rereadLiveItem
+} from '../../native-chat/bot-items/bot-item-live-cache'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
 
@@ -132,18 +136,24 @@ export function useBotItemPendingComments(
         release: () => stagedInput.release()
       }
     },
-    post: (entry) =>
-      commentOnBotItem(
+    post: async (entry) => {
+      const text = botItemPendingCommentText(entry)
+      const result = await commentOnBotItem(
         bot,
         uid,
-        botItemPendingCommentText(entry),
+        text,
         entry.paths,
         entry.requestId ?? undefined,
         entry.questionId ?? undefined,
         entry.plain,
         entry.skills,
         entry.skipped
-      ),
+      )
+      if (entry.intent) {
+        rememberTakenAnswer(bot, uid, entry.intent.askId, text)
+      }
+      return result
+    },
     failed: (error, replaced) =>
       toast.error(
         replaced
@@ -161,7 +171,11 @@ export function useBotItemPendingComments(
     },
     // The host has a question the item's view hasn't read: the view open now (maybe not the one this
     // was sent from, after Back and the item again) reads it, so its box stops naming the old one.
-    refresh: () => rereadBotItemView(bot, uid),
+    // A chat row answering it reads the item again too.
+    refresh: () => {
+      rereadBotItemView(bot, uid)
+      rereadLiveItem(bot, uid)
+    },
     // Its answers leave the ask's held picks, skipped lines and drafts: the host has them.
     delivered: ({ intent, skipped }) => {
       if (!intent) {

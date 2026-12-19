@@ -1,3 +1,4 @@
+import { useBotItemInlineAskReader } from '../../bot-items/bot-item-inline-ask'
 import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
 import {
   nativeChatMarkdownImageSources,
@@ -130,6 +131,7 @@ export function useNativeChatTranscriptSlots(
   const workers = useNativeChatWorkers()
   const botChat = useNativeChatInBotChat()
   const chatBot = useBotForChat(botChat ? visualOwner : null)
+  const inlineAskOf = useBotItemInlineAskReader(visualOwner)
   const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
   const { findActive } = useContext(NativeChatToolRunWindowContext)
   const unfoldedForFind = useDeferredValue(botChat && findActive, false)
@@ -214,7 +216,6 @@ export function useNativeChatTranscriptSlots(
   const liveReasoningId = liveLine?.reasoning?.message.id ?? null
   const [leavingTurnKeys, setLeavingTurnKeys] = useState(NO_LEAVING_TURNS)
   // Built from the saved rows, so a live window that only grows a reply rebuilds no structure.
-  const saved = structureRows
   const buildInput = useMemo(
     () => ({
       imageSources,
@@ -241,6 +242,7 @@ export function useNativeChatTranscriptSlots(
       inSubagentSheet,
       foldedRequestMail,
       resolvedAskMessageIds,
+      inlineAskOf,
       timedRows: botChat ? timedRows : undefined
     }),
     [
@@ -250,6 +252,7 @@ export function useNativeChatTranscriptSlots(
       inSubagentSheet,
       foldedRequestMail,
       resolvedAskMessageIds,
+      inlineAskOf,
       timedRows,
       leavingTurnKeys,
       usageLimitNoticeDraws,
@@ -273,8 +276,8 @@ export function useNativeChatTranscriptSlots(
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
   const { slots, forkPoint, quietTurnKeys } = useMemo(
-    () => streamedTranscript(buildInput, saved, messages),
-    [streamedTranscript, buildInput, saved, messages]
+    () => streamedTranscript(buildInput, structureRows, messages),
+    [streamedTranscript, buildInput, structureRows, messages]
   )
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
