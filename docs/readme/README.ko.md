@@ -24,7 +24,7 @@
 <h3 align="center"><a href="https://orca.dev/download"><ins>Orca 다운로드</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>봇 살펴보기 →</ins></a></h3>
 
 <p align="center">
-  <img src="../assets/readme-hero.jpg" alt="병렬 worktree에서 에이전트를 실행 중인 Orca 데스크톱 앱과 한쪽 모서리에 보이는 Orca 모바일 companion 앱" width="960" />
+  <img src="../assets/readme-hero.jpg" alt="사이드바에 봇과 병렬 worktree가 보이는 Orca 데스크톱 앱과 같은 봇 채팅을 연 Orca 모바일 앱" width="960" />
 </p>
 
 ## 기능
@@ -264,9 +264,8 @@ yay -S stably-orca-bin
 - **WeChat:** QR 코드를 스캔해 Orca 커뮤니티 WeChat 그룹에 참여하세요.
 
   <img src="../assets/wechat-qr.png" alt="Orca 커뮤니티 WeChat 그룹 QR 코드" width="160" />
-  <img src="../assets/wechat-qr-2.png" alt="Orca 커뮤니티 WeChat 그룹 QR 코드" width="160" />
 
-  한 그룹이 가득 찼다면 다른 그룹에 참여하세요.
+  그룹 정원이 찼다면 24시간 후에 다시 확인해 주세요.
 
 - **피드백과 아이디어:** 우리는 빠르게 출시합니다. 필요한 기능이 있나요? [새 기능을 요청](https://github.com/stablyai/orca/issues)하세요.
 - **개인정보 보호:** Orca가 수집하는 익명 사용 데이터와 수집 거부 방법은 [개인정보 및 텔레메트리 문서](https://orca.dev/docs/telemetry)를 참고하세요.

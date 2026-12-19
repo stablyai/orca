@@ -2,24 +2,17 @@ import { stageBesideStreamedText } from '../../../../../../shared/agent-session/
 import { useCallback, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { shallow } from '@/store/shallow'
-import { nativeChatSlotKey } from '../../conversation/slots/native-chat-transcript-slot-selection'
+import { nativeChatSlotKeys } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { retainMeasuredRowSizes } from './use-native-chat-kept-row-sizes'
 
 /** Compact retired measurement keys before capped-transcript churn accumulates material stale state. */
 export const MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS = 512
 
-function createTranscriptKeySelector() {
-  let committed: string[] = []
-  return {
-    select(slots: readonly NativeChatTranscriptSlot[]) {
-      const keys = slots.map(nativeChatSlotKey)
-      return shallow(committed, keys) ? committed : keys
-    },
-    commit(keys: string[]) {
-      committed = keys
-    }
-  }
+type TranscriptKeyState = { keys: readonly string[] }
+
+function commitTranscriptKeys(state: TranscriptKeyState, keys: readonly string[]): void {
+  state.keys = keys
 }
 
 const FALLBACK_ROW_PX = 48
@@ -31,13 +24,18 @@ function initialEstimator(heights: number[]): (index: number) => number {
 export function useNativeChatItemLayout(slots: readonly NativeChatTranscriptSlot[]): {
   keySlots: readonly NativeChatTranscriptSlot[]
   itemKeys: readonly string[]
+  newKeys: readonly string[] | null
   estimateSize: (index: number) => number
 } {
   const keySlots = stageBesideStreamedText(slots)
-  const keys = useMemo(() => createTranscriptKeySelector(), [])
-  const itemKeys = useMemo(() => keys.select(keySlots), [keySlots, keys])
+  const committed = useMemo<TranscriptKeyState>(() => ({ keys: [] }), [])
+  const newKeys = useMemo(() => {
+    const next = nativeChatSlotKeys(keySlots)
+    return shallow(committed.keys, next) ? null : next
+  }, [keySlots, committed])
+  const itemKeys = newKeys ?? committed.keys
   // Hidden Activity trees commit without layout effects. Abandoned renders must never replace the keys.
-  useInsertionEffect(() => keys.commit(itemKeys), [itemKeys, keys])
+  useInsertionEffect(() => commitTranscriptKeys(committed, itemKeys), [itemKeys, committed])
   // The virtualizer keeps its first options for life. Only the initial estimator needs a detached height snapshot.
   const [initial] = useState(
     () => new WeakMap([[slots, initialEstimator(slots.map((slot) => slot.estimatedHeight))]])
@@ -46,19 +44,15 @@ export function useNativeChatItemLayout(slots: readonly NativeChatTranscriptSlot
     (index: number) => slots[index]?.estimatedHeight ?? FALLBACK_ROW_PX,
     [slots]
   )
-  return { keySlots, itemKeys, estimateSize: initial.get(slots) ?? estimateSize }
+  return { keySlots, itemKeys, newKeys, estimateSize: initial.get(slots) ?? estimateSize }
 }
 
 /** Drop the measurements of rows that left the transcript once enough of them pile up. */
-export function useNativeChatRetiredMeasurements({
-  itemKeys,
-  virtualizer,
-  transcriptKey
-}: {
-  itemKeys: readonly string[]
-  virtualizer: Virtualizer<HTMLDivElement, Element>
+export function useNativeChatRetiredMeasurements(
+  itemKeys: readonly string[],
+  virtualizer: Virtualizer<HTMLDivElement, Element>,
   transcriptKey?: string
-}): void {
+): void {
   const previousTranscriptKeyRef = useRef(transcriptKey)
   const previousMeasurementKeysRef = useRef(itemKeys)
   const retiredMeasurementCountRef = useRef(0)

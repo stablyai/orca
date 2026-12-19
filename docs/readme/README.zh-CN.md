@@ -24,7 +24,7 @@
 <h3 align="center"><a href="https://orca.dev/download"><ins>下载 Orca</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>探索 Bot →</ins></a></h3>
 
 <p align="center">
-  <img src="../assets/readme-hero.jpg" alt="Orca 桌面应用在并行 worktree 中运行智能体，角落里是 Orca 移动 companion 应用" width="960" />
+  <img src="../assets/readme-hero.jpg" alt="Orca 桌面应用，侧边栏显示 Bot 和并行 worktree，旁边是在 Orca 移动应用中打开的同一个 Bot 对话" width="960" />
 </p>
 
 ## 特性
@@ -262,9 +262,8 @@ yay -S stably-orca-bin
 - **微信:** 扫码加入 Orca 社区微信群。
 
   <img src="../assets/wechat-qr.png" alt="Orca 社区微信群二维码" width="160" />
-  <img src="../assets/wechat-qr-2.png" alt="Orca 社区微信群二维码" width="160" />
 
-  如果一个群已满，请加入另一个群。
+  如果群已满，请在 24 小时后再来看看。
 
 - **反馈与想法:** 我们发布很快。缺少什么功能？[提交功能请求](https://github.com/stablyai/orca/issues)。
 - **隐私:** 查看[隐私与遥测文档](https://orca.dev/docs/telemetry)，了解 Orca 收集哪些匿名使用数据以及如何退出。
