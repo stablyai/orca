@@ -59,26 +59,32 @@ export function DiffLineRow({
         <Text style={styles.diffGutter}>{gutterLineNumber}</Text>
         <Text
           selectable
-          style={styles.diffText}
-          accessibilityLabel={t(
-            'session.diffLineRow.diffLineLabel',
-            '{{title}} diff line {{line}}',
-            {
-              title,
-              line: index + 1
-            }
-          )}
+          style={[styles.diffText, line.kind === 'no-final-newline' && styles.diffNoteText]}
+          accessibilityLabel={
+            line.kind === 'no-final-newline'
+              ? line.text
+              : t('session.diffLineRow.diffLineLabel', '{{title}} diff line {{line}}', {
+                  title,
+                  line: index + 1
+                })
+          }
         >
-          <Text
-            style={[
-              styles.diffPrefix,
-              line.kind === 'add' && styles.diffPrefixAdded,
-              line.kind === 'delete' && styles.diffPrefixDeleted
-            ]}
-          >
-            {line.kind === 'add' ? '+ ' : line.kind === 'delete' ? '- ' : '  '}
-          </Text>
-          <MobileSyntaxSegments segments={line.segments} />
+          {line.kind === 'no-final-newline' ? (
+            line.text
+          ) : (
+            <>
+              <Text
+                style={[
+                  styles.diffPrefix,
+                  line.kind === 'add' && styles.diffPrefixAdded,
+                  line.kind === 'delete' && styles.diffPrefixDeleted
+                ]}
+              >
+                {line.kind === 'add' ? '+ ' : line.kind === 'delete' ? '- ' : '  '}
+              </Text>
+              <MobileSyntaxSegments segments={line.segments} />
+            </>
+          )}
         </Text>
         {canComment ? (
           <Pressable

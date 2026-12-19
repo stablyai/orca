@@ -5899,7 +5899,8 @@
       "versusBase": "vs {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... diff truncated for mobile preview ..."
+      "truncatedPreview": "... diff truncated for mobile preview ...",
+      "noFinalNewline": "No newline at end of file"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "Failed to load job log",
