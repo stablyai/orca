@@ -24,6 +24,7 @@ export function settleExternallyEndedWorkerTerminals(
               SELECT 1 FROM worker_dispatches w
                WHERE w.dispatch_id = worker_terminal_resources.owner_dispatch_id
                  AND w.state IN ('succeeded', 'failed')
+                 AND w.stage = 'settled'
             )`
       )
       .run(processIncarnation).changes

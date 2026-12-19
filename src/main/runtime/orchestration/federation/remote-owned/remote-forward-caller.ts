@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { RpcContext } from '../../../rpc/core'
 import { remoteForwardRequestId } from './remote-owned-calls'
 
@@ -43,4 +44,15 @@ export function remoteForwardKey(
         requestId
       }
     : undefined
+}
+
+/** A retry of a start this Orca already took on today's path stays there, whatever the server runs now. */
+export function holdsLocalReceipt(
+  db: OrchestrationDb,
+  ctx: Pick<RpcContext, 'authenticatedCallerFingerprint'>,
+  requestId: string | undefined
+): boolean {
+  const caller =
+    ctx.authenticatedCallerFingerprint ?? db.getOrCreateLocalMutationCallerFingerprint()
+  return requestId !== undefined && db.getMutationReceipt(caller, requestId) !== undefined
 }

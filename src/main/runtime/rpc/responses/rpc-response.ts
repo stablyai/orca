@@ -119,6 +119,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'recipient_unreachable',
   'recipient_busy',
   'dispatch_inactive',
+  // Legacy paired-server attachments are settled on the server that runs them, never on the home projection.
+  'unsupported_remote_dispatch',
   // Names the send that reaches the sender instead.
   'bot_reply_not_yours',
   // Its start failed before an agent ran, so there is no output to read.
