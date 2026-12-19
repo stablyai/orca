@@ -41,8 +41,8 @@ export async function resolveDesktopAuthorizedPath(
   })
 }
 
-/** User-named absolute paths require no root and grant no persistent access. */
-function resolveUserNamedLocalPath(targetPath: string, store: RuntimeStore): string {
+/** User-named paths need no root: absolute, off device names, and an approved host for a network share. */
+export function resolveUserNamedLocalPath(targetPath: string, store: RuntimeStore): string {
   // Reject raw relative and drive-relative paths before resolve can anchor them to main's cwd.
   if (typeof targetPath !== 'string' || !isAbsolute(targetPath)) {
     throw new Error(USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE)
