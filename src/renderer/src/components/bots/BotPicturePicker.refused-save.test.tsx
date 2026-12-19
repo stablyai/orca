@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
+import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useGenerateFace } from './AvatarGenerateFace'
 import { BotPicturePicker, type BotPictureCustom } from './BotPicturePicker'
@@ -9,7 +10,12 @@ import { resetAvatarRequestsForTests, setWaitingPicture } from './avatar-generat
 const DRAFT = 'draft-1'
 const MADE = { png: 'TkVX', description: 'a fox' }
 
-function Picker({ custom }: { custom: BotPictureCustom | null }): React.JSX.Element {
+let refuse: () => void = () => {}
+
+/** Shows an upload at once, as the bot's settings do, and puts the previous picture back when refused. */
+function Picker(): React.JSX.Element {
+  const [custom, setCustom] = useState<BotPictureCustom | null>(null)
+  refuse = () => setCustom(null)
   const generate = useGenerateFace(() => {}, { owner: () => ({ kind: 'draft', key: DRAFT }) })
   return (
     <TooltipProvider>
@@ -17,30 +23,33 @@ function Picker({ custom }: { custom: BotPictureCustom | null }): React.JSX.Elem
         value={custom ? { kind: 'custom' } : { kind: 'mascot', index: 0 }}
         custom={custom}
         onChange={() => {}}
-        onUpload={() => {}}
-        onUndo={vi.fn()}
+        onUpload={(png, after) =>
+          setCustom({ src: `data:image/png;base64,${png}`, fallback: '', after, description: '' })
+        }
+        onUndo={() => {}}
         generate={generate}
       />
     </TooltipProvider>
   )
 }
 
+const shows = (name: string): boolean => screen.queryByRole('button', { name }) !== null
+
 afterEach(() => {
   cleanup()
   resetAvatarRequestsForTests()
 })
 
-it('says the picture was updated while a used one saves, not once that save is refused', () => {
-  const { rerender } = render(<Picker custom={null} />)
+it('says the picture was updated while a used one saves, and never again once that is refused', () => {
+  render(<Picker />)
   act(() => setWaitingPicture(DRAFT, MADE))
   fireEvent.click(screen.getByRole('button', { name: 'Use' }))
+  expect(shows('Undo')).toBe(true)
 
-  const saving = { src: `data:image/png;base64,${MADE.png}`, fallback: '', after: 0 }
-  rerender(<Picker custom={{ ...saving, description: MADE.description }} />)
-  expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeNull()
+  act(() => refuse())
+  expect(shows('Use')).toBe(true)
+  expect(shows('Undo')).toBe(false)
 
-  // Refused: the previous picture is put back and the generated one waits again.
-  rerender(<Picker custom={null} />)
-  expect(screen.queryByRole('button', { name: 'Use' })).not.toBeNull()
-  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+  expect(shows('Undo')).toBe(false)
 })
