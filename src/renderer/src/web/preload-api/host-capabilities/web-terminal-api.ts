@@ -172,6 +172,7 @@ export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
         matchCount: 0,
         hasMore: false
       }),
+    listTailscalePeers: () => Promise.resolve([]),
     resolveConfigHost: () => Promise.resolve(null),
     connect: async (args) => {
       const { state } = await callRuntimeResult<{ state: SshConnectionState | null }>(
