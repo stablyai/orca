@@ -8,7 +8,11 @@ import { SessionId } from './structured-agent-session-identifiers'
 
 // The host reads the app's server from this journal row, never from the caller.
 const ItemId = lazyZodSchema(() => z.string().min(1).max(1024))
-const AppRow = { sessionId: SessionId, itemId: ItemId }
+const AppRow = {
+  sessionId: SessionId,
+  itemId: ItemId,
+  legacyRow: lazyZodSchema(() => z.string().min(1).max(64).optional())
+}
 
 export const AgentSessionMcpAppDocumentParams = lazyZodSchema(() => z.object(AppRow).strict())
 
@@ -32,6 +36,8 @@ export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
   z
     .object({
       ...AppRow,
+      inspect: z.literal(true).optional(),
+      removeIf: z.string().uuid().optional(),
       content: z
         .array(z.object({ type: z.literal('text'), text: z.string() }).passthrough())
         .max(64)
@@ -42,7 +48,7 @@ export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
 )
 
 export type AgentSessionMcpAppDocumentResult =
-  | { ok: true; snapshot: McpAppSnapshot }
+  | { ok: true; snapshot: McpAppSnapshot; legacyRow?: string }
   /** `gone`: the snapshot is no longer stored on the chat's host. */
   | { ok: false; reason: 'not-an-app' | 'gone' }
 
@@ -55,4 +61,7 @@ export type AgentSessionMcpAppCallToolResult =
   | AgentSessionMcpAppRequestResult<McpAppToolResult>
   | { ok: false; message: string; confirm: { tool: string } }
 export type AgentSessionMcpAppReadResourceResult = AgentSessionMcpAppRequestResult<unknown>
-export type AgentSessionMcpAppModelContextResult = AgentSessionMcpAppRequestResult<null>
+export type PendingMcpAppContext = { id: string; text: string; inFlight: boolean }
+export type McpAppContextInspection = PendingMcpAppContext | 'not-removed' | null
+export type AgentSessionMcpAppModelContextResult =
+  AgentSessionMcpAppRequestResult<McpAppContextInspection>

@@ -26,7 +26,7 @@ export async function steerCodexTurn(
     isCurrent?: () => boolean
     onReply?: () => void
     admitFreshInput?: StructuredAgentSessionAdmitFreshInput
-    mcpAppContext?: string
+    mcpAppContext?: () => string
   }
 ): Promise<{ turnId: string | null; via: 'steer' } | null> {
   try {
@@ -52,7 +52,7 @@ export async function steerCodexTurn(
             threadId: host.threadId,
             expectedTurnId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, input.body, input.mcpAppContext)
+            input: turnInputFor(host, input.body, input.mcpAppContext?.())
           },
           { timeoutMs: input.timeoutMs, onReply: input.onReply }
         )

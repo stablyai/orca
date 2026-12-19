@@ -23,7 +23,8 @@ export type ShellApi = {
   openInExternalEditor: (
     request: ShellOpenExternalEditorRequest
   ) => Promise<ShellOpenExternalEditorResult>
-  openUrl: (url: string) => Promise<void>
+  /** The paired web client can report blocked HTTP(S) launches to callers that need an outcome. */
+  openUrl: (url: string, options?: { reportBlocked?: boolean }) => Promise<void>
   /** Desktop only: opens a forward's local URL, choosing 127.0.0.1 when another app holds [::1]. */
   openForwardedUrl?: (request: ForwardedUrlOpenRequest) => Promise<ForwardedUrlOpenResult>
   openFilePath: (

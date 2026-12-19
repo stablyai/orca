@@ -2,15 +2,14 @@
 
 import {
   MCP_APP_PROTOCOL_VERSION,
-  type McpAppCsp,
   type McpAppToolResult
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   answerMcpAppExtraRequest,
   mcpAppExtraCapabilities,
-  type McpAppDisplayMode,
-  type McpAppHostExtras
+  readerExtras
 } from './mcp-app-host-extras'
+import type { McpAppHost, McpAppHostOptions, McpAppHostContext } from './mcp-app-host-types'
 import { jsonFitsBudget } from './mcp-app-json-budget'
 
 // Measured in JSON characters: counting UTF-8 bytes would encode every message once more.
@@ -23,49 +22,21 @@ const TEARDOWN_TIMEOUT_MS = 2_000
 type JsonRpcId = string | number
 type Params = Record<string, unknown>
 
-export type McpAppHostContext = {
-  theme: 'light' | 'dark'
-  styles: { variables: Record<string, string> }
-  displayMode: McpAppDisplayMode
-  availableDisplayModes: McpAppDisplayMode[]
-  /** `maxHeight` while the frame grows to the app's height; `height` when it fills a fixed box. */
-  containerDimensions: { width: number; maxHeight: number } | { width: number; height: number }
-  platform: 'desktop' | 'web'
-  locale: string
-  timeZone: string
-  userAgent: string
-  deviceCapabilities: { touch: boolean; hover: boolean }
-  toolInfo?: { tool: Record<string, unknown> }
-}
-
-export type McpAppHostOptions = {
-  appVersion: string
-  csp: McpAppCsp | undefined
-  post: (message: unknown) => void
-  hostContext: () => McpAppHostContext
-  callTool: (name: string, args: Params, signal?: AbortSignal) => Promise<McpAppToolResult>
-  readResource: (uri: string) => Promise<unknown>
-  openLink: (url: string) => Promise<void>
-  onSizeChanged: (height: number) => void
-  onRequestTeardown: () => void
-  extras?: McpAppHostExtras
-}
-
-export type McpAppHost = {
-  /** One message the app posted; the document link has already confirmed its sender. */
-  receive: (data: unknown) => void
-  setToolCall: (call: { input: unknown; result: McpAppToolResult | null }) => void
-  updateHostContext: () => void
-  /** Asks the app to wrap up (`ui/resource-teardown`), then disposes; bounded by a timeout. */
-  teardown: () => Promise<void>
-  dispose: () => void
-}
+export type { McpAppHost, McpAppHostOptions, McpAppHostContext } from './mcp-app-host-types'
 
 const isRecord = (value: unknown): value is Params =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isId = (value: unknown): value is JsonRpcId =>
   typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
+
+function isHttpUrl(value: unknown): value is string {
+  try {
+    return typeof value === 'string' && /^https?:\/\//i.test(value) && !!new URL(value).hostname
+  } catch {
+    return false
+  }
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error && error.message.trim() !== '' ? error.message : 'Request failed.'
@@ -80,7 +51,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let sentContext: McpAppHostContext | null = null
   let nextHostRequest = 0
   let appDisplayModes: string[] | undefined
-  const extras = options.extras ?? {}
+  const extras = options.readOnly ? readerExtras(options.extras) : (options.extras ?? {})
   const hostRequests = new Map<string, () => void>()
 
   const post = (message: unknown): void => {
@@ -125,7 +96,16 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     )
   }
 
-  const handleRequest = (id: JsonRpcId, method: string, params: Params): void => {
+  const handleRequest = (
+    id: JsonRpcId,
+    method: string,
+    params: Params,
+    trackOpen?: (opening: Promise<void>) => void
+  ): void => {
+    if (options.readOnly && (method === 'tools/call' || method === 'resources/read')) {
+      fail(id, -32601, 'Update the Orca host to enable app actions.')
+      return
+    }
     switch (method) {
       case 'ui/initialize': {
         const declared = isRecord(params.appCapabilities)
@@ -140,8 +120,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           hostInfo: { name: 'orca', version: options.appVersion },
           hostCapabilities: {
             openLinks: {},
-            serverTools: {},
-            serverResources: {},
+            ...(!options.readOnly && { serverTools: {}, serverResources: {} }),
             logging: {},
             ...mcpAppExtraCapabilities(extras),
             sandbox: options.csp ? { csp: options.csp } : {}
@@ -174,11 +153,16 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       }
       case 'ui/open-link': {
         const url = params.url
-        if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+        if (!isHttpUrl(url)) {
           fail(id, -32602, 'Only http(s) links can be opened.')
           return
         }
-        answer(id, () => options.openLink(url).then(() => ({})))
+        answer(id, async (signal) => {
+          const opening = options.openLink(url, signal)
+          trackOpen?.(opening)
+          await opening
+          return {}
+        })
         return
       }
       default: {
@@ -221,11 +205,22 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   }
 
   const host: McpAppHost = {
-    receive: (data) => {
+    receive: (data, trackOpen) => {
       if (disposed || !isRecord(data) || data.jsonrpc !== '2.0') {
         return
       }
       const requestId = isId(data.id) && typeof data.method === 'string' ? data.id : undefined
+      // Only teardown replies and cancellation can still affect this closing host.
+      if (
+        hostRequests.size &&
+        typeof data.method === 'string' &&
+        data.method !== 'notifications/cancelled'
+      ) {
+        if (requestId !== undefined) {
+          fail(requestId, -32000, 'The app is closing.')
+        }
+        return
+      }
       const limit =
         data.method === 'ui/download-file' ? MAX_DOWNLOAD_MESSAGE_CHARS : MAX_MESSAGE_CHARS
       let json = ''
@@ -255,7 +250,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       const parsed: unknown = JSON.parse(json)
       const params = isRecord(parsed) && isRecord(parsed.params) ? parsed.params : {}
       if (requestId !== undefined) {
-        handleRequest(requestId, data.method, params)
+        handleRequest(requestId, data.method, params, trackOpen)
       } else {
         handleNotification(data.method, params)
       }

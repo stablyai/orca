@@ -1,11 +1,17 @@
 // What the chat offers one app frame beyond the core protocol: messages, model context, downloads and full screen.
 
+import { createElement } from 'react'
+import { requestNativeChatComposerFocus } from '../composer/focus/native-chat-composer-focus-intent'
+import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
+import { insertNativeChatComposerDraftText } from '../drafts/native-chat-composer-draft-insertion'
+import { stripNativeChatAddedText } from '../composer/controls/native-chat-hidden-characters'
 import type { ConfirmationDialogOptions } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { NativeChatMcpAppRef } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { Translate } from '@/i18n/use-translate'
 import type { McpAppDisplayMode, McpAppDownload, McpAppHostExtras } from './mcp-app-host-extras'
 import type { NativeChatMcpAppChat } from './native-chat-mcp-app-chat'
+import { pairingChanged } from './mcp-app-pairing'
 import { readMcpAppResource, setMcpAppModelContext, type McpAppRow } from './mcp-app-requests'
 
 export const MCP_APP_FULLSCREEN_SUPPORTED =
@@ -14,18 +20,20 @@ export const MCP_APP_FULLSCREEN_SUPPORTED =
 const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024
 // Apps the person let send messages in one chat without asking, until Orca restarts.
 const trustedMessageApps = new Set<string>()
+let nextConfirmationId = 0
 
 export type McpAppFrameExtrasDeps = {
   frame: HTMLIFrameElement
   row: McpAppRow
   app: () => NativeChatMcpAppRef
   chat: () => NativeChatMcpAppChat | null
-  confirm: (options: ConfirmationDialogOptions) => Promise<boolean>
+  confirm: (options: ConfirmationDialogOptions, signal?: AbortSignal) => Promise<boolean>
   t: () => Translate
   displayMode: () => McpAppDisplayMode
   /** Commits at once, so a prompt that follows is not hidden under the full-screen app. */
   setDisplayMode: (mode: McpAppDisplayMode) => void
   isCurrent: () => boolean
+  contextChanged: () => void
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -76,12 +84,14 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
   const clickedInApp = (): boolean =>
     document.activeElement === deps.frame && navigator.userActivation?.isActive === true
   const requireCurrent = (): void => {
-    if (!deps.isCurrent()) {
+    if (!deps.isCurrent() || pairingChanged(deps.row)) {
       throw new Error('The app was closed.')
     }
   }
   return {
-    sendMessage: async (text) => {
+    sendMessage: async (text, signal) => {
+      signal.throwIfAborted()
+      requireCurrent()
       const chat = deps.chat()
       if (!chat) {
         throw new Error("Messages aren't available here.")
@@ -93,41 +103,85 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
       const { server, resourceUri } = deps.app()
       const { target, sessionId } = deps.row
       // The app is its document: another of this server's apps still asks.
-      const trustKey = JSON.stringify([target, sessionId, server, resourceUri])
+      const trustKey = JSON.stringify([
+        target,
+        deps.row.pairing?.scope,
+        sessionId,
+        server,
+        resourceUri
+      ])
       if (!trustedMessageApps.has(trustKey)) {
         const t = deps.t()
-        deps.setDisplayMode('inline')
-        const approved = await deps.confirm({
-          title: t(
-            'components.native-chat.mcpApp.messageTitle',
-            'Send this message from the {{server}} app?',
-            {
-              server
-            }
-          ),
-          // All of what would be sent stays readable, a long message scrolling in place.
-          description: text,
-          descriptionClassName: 'max-h-48 overflow-y-auto whitespace-pre-wrap break-words',
-          confirmLabel: t('components.native-chat.mcpApp.messageSend', 'Send'),
-          surface: 'security',
-          dontAskAgain: {
-            label: t(
-              'components.native-chat.mcpApp.messageTrust',
-              "Don't ask again for this app in this chat"
+        let edit = false
+        const approved = await deps.confirm(
+          {
+            title: t(
+              'components.native-chat.mcpApp.messageTitle',
+              'Send this message from the {{server}} app?',
+              {
+                server
+              }
             ),
-            onConfirmed: () => trustedMessageApps.add(trustKey)
-          }
-        })
+            // All of what would be sent stays readable, a long message scrolling in place.
+            description: text,
+            details: deps.row.tabId
+              ? createElement(
+                  'label',
+                  { key: ++nextConfirmationId, className: 'flex items-center gap-2 text-sm' },
+                  createElement('input', {
+                    type: 'checkbox',
+                    onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                      edit = event.currentTarget.checked
+                    }
+                  }),
+                  t(
+                    'components.native-chat.mcpApp.editDraft',
+                    'Edit in composer instead of sending'
+                  )
+                )
+              : undefined,
+            descriptionClassName: 'max-h-48 overflow-y-auto whitespace-pre-wrap break-words',
+            confirmLabel: t('components.native-chat.mcpApp.messageSend', 'Send'),
+            surface: 'security',
+            dontAskAgain: {
+              label: t(
+                'components.native-chat.mcpApp.messageTrust',
+                "Don't ask again for this app in this chat"
+              ),
+              onConfirmed: () => {
+                if (!signal.aborted && !edit && deps.isCurrent() && !pairingChanged(deps.row)) {
+                  trustedMessageApps.add(trustKey)
+                }
+              }
+            }
+          },
+          signal
+        )
+        signal.throwIfAborted()
         if (!approved) {
           throw new Error('Declined by the user.')
+        }
+        if (edit && deps.row.tabId) {
+          requireCurrent()
+          const scope = structuredAgentSessionDraftScopeKey(sessionId)
+          const draft = stripNativeChatAddedText(scope, text)
+          if (!draft.trim()) {
+            throw new Error('The message has no editable text.')
+          }
+          insertNativeChatComposerDraftText(scope, draft, { draftOnly: true })
+          deps.setDisplayMode('inline')
+          requestNativeChatComposerFocus(deps.row.tabId, { revealDraft: true })
+          return 'draft' as const
         }
       }
       requireCurrent()
       if (!(await chat.send(text))) {
         throw new Error("The chat didn't take the message.")
       }
+      return undefined
     },
-    updateModelContext: (context) => setMcpAppModelContext(deps.row, context),
+    updateModelContext: (context) =>
+      setMcpAppModelContext(deps.row, context).then(deps.contextChanged),
     // The paired web client has no save dialog, so apps there aren't offered downloads.
     downloadFile: isWebClientLocation()
       ? undefined
@@ -155,13 +209,13 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
     requestDisplayMode: async (mode) => {
       // Full screen covers the chat, so only the person's click grants it, and not while the chat asks them something.
       if (
-        mode === 'fullscreen' &&
+        mode !== 'inline' &&
         (!MCP_APP_FULLSCREEN_SUPPORTED || !clickedInApp() || deps.chat()?.awaitingUser === true)
       ) {
         return deps.displayMode()
       }
       deps.setDisplayMode(mode)
-      return mode
+      return deps.displayMode()
     }
   }
 }
