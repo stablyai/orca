@@ -123,6 +123,7 @@ describe('deliverBotRunResult status table', () => {
     result: BotRunResult
     deps?: Partial<BotRunDeliveryDependencies>
     status: 'completed' | 'dispatch_failed'
+    resultKind?: AutomationRun['resultKind']
     alert: boolean
     homeNote: 'couldNotFinish' | 'finished' | null
     errorMatch?: RegExp
@@ -280,6 +281,7 @@ describe('deliverBotRunResult status table', () => {
       name: 'quiet marker (NO_REPLY) completes silently',
       result: makeResult({ ended: { outcome: 'success', message: 'NO_REPLY' } }),
       status: 'completed',
+      resultKind: 'quiet',
       alert: false,
       homeNote: null
     },
@@ -291,6 +293,7 @@ describe('deliverBotRunResult status table', () => {
         ended: { outcome: 'success', message: '' }
       }),
       status: 'completed',
+      resultKind: 'empty',
       alert: false,
       homeNote: null
     },
@@ -302,6 +305,7 @@ describe('deliverBotRunResult status table', () => {
       }),
       deps: { cloudSignedOut: () => true },
       status: 'completed',
+      resultKind: 'output',
       alert: false,
       homeNote: null
     },
@@ -330,6 +334,7 @@ describe('deliverBotRunResult status table', () => {
         ended: { outcome: 'success', message: '' }
       }),
       status: 'completed',
+      resultKind: 'empty',
       alert: false,
       homeNote: null
     }
@@ -337,10 +342,11 @@ describe('deliverBotRunResult status table', () => {
 
   it.each(cases)(
     '$name',
-    async ({ result, deps: depOverrides, status, alert, homeNote, errorMatch }) => {
+    async ({ result, deps: depOverrides, status, resultKind, alert, homeNote, errorMatch }) => {
       const h = harness(depOverrides)
       const completion = await deliverBotRunResult(h.deps, result)
       expect(completion.status).toBe(status)
+      expect(completion.resultKind).toBe(resultKind)
       if (errorMatch) {
         expect(completion.error).toMatch(errorMatch)
       }

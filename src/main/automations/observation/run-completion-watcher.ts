@@ -12,6 +12,7 @@ import { RetainedRunReconciler } from './retained-run-reconciliation'
 export type AutomationRunCompletionObservation = {
   status: 'completed' | 'dispatch_failed'
   blockedReason?: string
+  resultKind?: AutomationRun['resultKind']
   outputSnapshot?: AutomationRunOutputSnapshot | null
   error?: string | null
 } & AutomationRunFailureCodeFields
@@ -198,6 +199,7 @@ export class AutomationRunCompletionWatcher {
       terminalSessionId: current.terminalSessionId,
       terminalPaneKey: current.terminalPaneKey,
       terminalPtyId: current.terminalPtyId,
+      resultKind: observation.resultKind,
       outputSnapshot: observation.outputSnapshot ?? null,
       error: observation.error ?? null,
       errorCode: observation.errorCode ?? null,

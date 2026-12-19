@@ -210,6 +210,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             status: completion.status,
             ...launchRunTarget,
             precheckResult,
+            resultKind: completion.resultKind,
             outputSnapshot: completion.outputSnapshot ?? null,
             error: completion.error ?? null,
             errorCode: completion.errorCode ?? null,

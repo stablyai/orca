@@ -710,6 +710,7 @@ describe('automation runs with late Claude background work', () => {
     const quietDelivery = makeDeliveryDeps()
     expect(await quietDelivery.deliver(quietEnd)).toEqual({
       status: 'completed',
+      resultKind: 'quiet',
       outputSnapshot: null
     })
     expect(quietDelivery.posted).toEqual([])

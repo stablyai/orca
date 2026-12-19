@@ -1,12 +1,13 @@
 // A run's launch counts as taken the moment its agent has the prompt: the chat's journal admitted it,
 // or its terminal started. A send its limit outran is never admitted after the run already failed.
-import { closeTestStores, testState } from '../persistence/persistence-test-harness'
+import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
 import { botChatSessions, type BotChatHost } from '../bots/bot-chat-session'
+import { runtimeBotRunResults } from '../bots/bot-run-results'
 import { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import { createRuntimeAutomationService } from './runtime-automation-service'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -237,6 +238,36 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('distinguishes quiet from empty turns after reopening history with delivery disabled', async () => {
+    const { store, automation } = await storeWith({
+      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'none' }
+    })
+    const { dispatcher, results } = agentIdentityDispatcher(unusedChats())
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no destination needs a runtime when delivery is disabled
+    results.deliver.mockImplementation(runtimeBotRunResults({} as OrcaRuntimeService).deliver)
+    const service = new AutomationService(store, { botDispatcher: dispatcher })
+    async function runWith(message: string) {
+      results.watch = async () => ({
+        next: async () => ({ outcome: 'success', message }),
+        dispose: () => {}
+      })
+      const run = await service.runNow(automation.id)
+      await vi.waitFor(() => {
+        const saved = store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
+        expect(saved?.status).toBe('completed')
+      })
+      return run.id
+    }
+    const quiet = await runWith('NO_REPLY')
+    const empty = await runWith('')
+    service.stop()
+    await closeTestStores()
+    expect(createStore().listAutomationRuns(automation.id)).toMatchObject([
+      { id: empty, resultKind: 'empty', outputSnapshot: null },
+      { id: quiet, resultKind: 'quiet', outputSnapshot: null }
+    ])
   })
 
   it("counts a reused chat's run as taken when its journal admitted the prompt just before the limit", async () => {

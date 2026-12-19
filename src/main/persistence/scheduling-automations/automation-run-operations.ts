@@ -195,14 +195,16 @@ export function updateAutomationRun(
   operations: AutomationRunOperations,
   result: AutomationDispatchResult
 ): AutomationRun {
-  const guarded = guardAutomationRunUpdate(
-    (operations.state.automationRuns ?? []).find((entry) => entry.id === result.runId),
-    result
-  )
+  const prev = operations.state.automationRuns
+  const prior = prev?.find((run) => run.id === result.runId)
+  const guarded = guardAutomationRunUpdate(prior, result)
   if ('ignored' in guarded) {
     return guarded.ignored
   }
-  const { errorCode: _c, errorParams: _p, providerDetail: _d, ...current } = guarded.previous
+  const { previous } = guarded
+  const { resultKind: priorKind, ...rest } = previous
+  const { errorCode: _c, errorParams: _p, providerDetail: _d, ...current } = rest
+  const resultKind = result.status === 'completed' ? (result.resultKind ?? priorKind) : undefined
   const now = Date.now()
   const workspaceId = result.workspaceId ?? current.workspaceId
   const workspaceDisplayName = Object.hasOwn(result, 'workspaceDisplayName')
@@ -229,6 +231,7 @@ export function updateAutomationRun(
     terminalPtyId: cm.normalizeAutomationRunTerminalPtyId(
       Object.hasOwn(result, 'terminalPtyId') ? result.terminalPtyId : current.terminalPtyId
     ),
+    ...(resultKind ? { resultKind } : {}),
     outputSnapshot: cm.normalizeAutomationRunOutputSnapshot(
       Object.hasOwn(result, 'outputSnapshot') ? result.outputSnapshot : current.outputSnapshot
     ),
@@ -238,10 +241,8 @@ export function updateAutomationRun(
     usage: Object.hasOwn(result, 'usage') ? (result.usage ?? null) : (current.usage ?? null),
     // Its other fields (terminal references, usage) still update; its outcome is the cancel.
     error:
-      guarded.previous.error === AUTOMATION_RUN_CANCELLED_ERROR
-        ? guarded.previous.error
-        : (result.error ?? null),
-    ...resultErrorCodeFields(result, guarded.previous),
+      previous.error === AUTOMATION_RUN_CANCELLED_ERROR ? previous.error : (result.error ?? null),
+    ...resultErrorCodeFields(result, previous),
     startedAt: current.startedAt ?? now,
     dispatchedAt:
       result.status === 'dispatched' ? (result.dispatchedAt ?? now) : current.dispatchedAt,
@@ -261,13 +262,9 @@ export function updateAutomationRun(
   }
   // A late same-status result (e.g. dispatch_failed after cancel) that changes no effective field must
   // not replace history, touch the automation, flush, or re-announce.
-  if (
-    isFinalAutomationRunStatus(guarded.previous.status) &&
-    isDeepStrictEqual(guarded.previous, updated)
-  ) {
-    return markAutomationRunResultIgnored(guarded.previous)
+  if (isFinalAutomationRunStatus(previous.status) && isDeepStrictEqual(previous, updated)) {
+    return markAutomationRunResultIgnored(previous)
   }
-  const prev = operations.state.automationRuns
   const { nextRuns, delta } = runTracker.replaceAutomationRunById(prev, result.runId, updated)
   operations.state.automationRuns = nextRuns
   operations.recordAutomationRunsDelta?.(delta, prev, nextRuns)
