@@ -4,6 +4,7 @@ type Entry<T> = {
   messageId: string
   externalId?: string
   token: Promise<T | null>
+  onCancel?: () => void
 }
 
 export class ConnectorAckReactions<T> {
@@ -19,21 +20,31 @@ export class ConnectorAckReactions<T> {
     accountId: string,
     messageId: string,
     add: Promise<T | null | undefined>,
-    externalId?: string
+    externalId?: string,
+    onCancel?: () => void
   ): void {
     const key = `${accountId}\0${messageId}`
-    const entry: Entry<T> = { accountId, messageId, externalId, token: Promise.resolve(null) }
+    const prev = this.pending.get(key)
+    if (prev) {
+      this.pending.delete(key)
+      prev.onCancel?.()
+    }
+    const entry: Entry<T> = {
+      accountId,
+      messageId,
+      externalId,
+      token: Promise.resolve(null),
+      onCancel
+    }
     const drop = (): null => (this.pending.get(key) === entry && this.pending.delete(key), null)
     entry.token = add.then((res) => (res == null ? drop() : res), drop)
-    this.pending.delete(key)
     this.pending.set(key, entry)
     if (this.pending.size > this.maxEntries) {
-      this.pending.delete(this.pending.keys().next().value!)
+      const oldestKey = this.pending.keys().next().value!
+      const oldest = this.pending.get(oldestKey)
+      this.pending.delete(oldestKey)
+      oldest?.onCancel?.()
     }
-  }
-
-  has(accountId: string, messageId: string): boolean {
-    return this.pending.has(`${accountId}\0${messageId}`)
   }
 
   setConversation(accountId: string, messageId: string, externalId: string): void {
@@ -52,6 +63,7 @@ export class ConnectorAckReactions<T> {
           return
         }
         this.pending.delete(key)
+        entry.onCancel?.()
         const token = await entry.token
         if (token !== null) {
           await this.remove(accountId, messageId, token).catch((error: unknown) =>
@@ -78,6 +90,7 @@ export class ConnectorAckReactions<T> {
     for (const [key, entry] of this.pending) {
       if (!accountId || entry.accountId === accountId) {
         this.pending.delete(key)
+        entry.onCancel?.()
       }
     }
   }

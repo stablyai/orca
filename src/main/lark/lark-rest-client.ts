@@ -138,6 +138,8 @@ export class LarkRestClient {
     content: string | LarkRawRecord
     replyInThread?: boolean
     uuid?: string
+    maxRateLimitRetries?: number
+    signal?: AbortSignal
   }): Promise<LarkMessageResult> {
     const path = `/open-apis/im/v1/messages/${enc(input.messageId)}/reply`
     const body = {
@@ -146,8 +148,12 @@ export class LarkRestClient {
       ...(input.replyInThread ? { reply_in_thread: true } : {}),
       uuid: input.uuid ?? randomUUID()
     }
+    const opts =
+      input.maxRateLimitRetries !== undefined || input.signal
+        ? { maxRateLimitRetries: input.maxRateLimitRetries, signal: input.signal }
+        : undefined
     return parseMessageResult(
-      asLarkRecord((await this.transport.authedJson('POST', path, body)).data)
+      asLarkRecord((await this.transport.authedJson('POST', path, body, opts)).data)
     )
   }
 

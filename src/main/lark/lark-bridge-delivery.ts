@@ -280,7 +280,8 @@ export async function replyLarkNote(
 export async function replyLarkText(
   client: LarkRestClient | null | undefined,
   messageId: string,
-  text: string
+  text: string,
+  options?: { maxRateLimitRetries?: number; signal?: AbortSignal }
 ): Promise<boolean> {
   return (
     (await client
@@ -288,7 +289,8 @@ export async function replyLarkText(
         messageId,
         msgType: 'text',
         content: JSON.stringify({ text }),
-        replyInThread: false
+        replyInThread: false,
+        ...options
       })
       .then(
         () => true,

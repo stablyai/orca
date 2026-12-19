@@ -13,9 +13,12 @@ import type {
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import { FakeLarkServer, type FakeLarkAppConfig } from './__tests__/fake-lark-server'
+import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
+import { trackLarkPickupAck } from './lark-ack-reaction'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
+import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_SCOUT = 'cli_c1d2e3f4a5b60001'
@@ -670,5 +673,62 @@ describe('Lark acknowledgement reaction', () => {
     expect(server.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_rx_quota')).toBe(
       false
     )
+  })
+
+  it('aborts an in-flight fallback reply on ack clear and never retries rate-limited fallbacks', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      let replyCalls = 0
+      let replySignal: AbortSignal | undefined
+      const replyStarted = Promise.withResolvers<void>()
+      const client = new LarkRestClient({
+        appId: APP_SCOUT,
+        appSecret: 'sec',
+        region: 'lark',
+        sleep: async () => undefined,
+        fetchImpl: async (input, init) => {
+          const url = String(input)
+          if (url.includes('/tenant_access_token/')) {
+            return new Response(
+              JSON.stringify({ code: 0, tenant_access_token: 'tok', expire: 7200 })
+            )
+          }
+          if (url.includes('/reactions')) {
+            return new Response(JSON.stringify({ code: 231001, msg: 'reaction failed' }), {
+              status: 400
+            })
+          }
+          replyCalls += 1
+          replySignal = init?.signal ?? undefined
+          if (replyCalls === 1) {
+            replyStarted.resolve()
+            return new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+                once: true
+              })
+            })
+          }
+          return new Response(JSON.stringify({ code: 99991400, msg: 'rate limited' }), {
+            status: 429
+          })
+        }
+      })
+      const ackReactions = new ConnectorAckReactions<string>(async () => undefined)
+
+      // 1. Clearing the ack aborts an in-flight fallback reply instead of posting after answer.
+      trackLarkPickupAck(ackReactions, client, APP_SCOUT, 'om_abort')
+      await replyStarted.promise
+      expect(replySignal?.aborted).toBe(false)
+      await ackReactions.clear(APP_SCOUT, ['om_abort'])
+      expect(replySignal?.aborted).toBe(true)
+
+      // 2. A rate-limited fallback reply does not retry (maxRateLimitRetries: 0).
+      trackLarkPickupAck(ackReactions, client, APP_SCOUT, 'om_429')
+      await vi.waitFor(() => expect(replyCalls).toBe(2))
+      await ackReactions.clear(APP_SCOUT, ['om_429'])
+      expect(replyCalls).toBe(2)
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

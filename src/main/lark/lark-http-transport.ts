@@ -168,25 +168,20 @@ export class LarkHttpTransport {
     method: string,
     path: string,
     body?: unknown,
-    options?: { maxRateLimitRetries?: number; timeoutMs?: number }
+    options?: { maxRateLimitRetries?: number; timeoutMs?: number; signal?: AbortSignal }
   ): Promise<LarkRawRecord> {
     return this.executeWithAuthRetry(async (token) => {
-      const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
-      if (body !== undefined) {
-        headers['Content-Type'] = 'application/json; charset=utf-8'
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token}`,
+        ...(body !== undefined ? { 'Content-Type': 'application/json; charset=utf-8' } : {})
       }
       const init = {
         method,
         headers,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       }
-      return this.request(
-        path,
-        init,
-        (response) => this.readJsonResponse(path, response),
-        options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined
-      )
-    }, options?.maxRateLimitRetries)
+      return this.request(path, init, (r) => this.readJsonResponse(path, r), options)
+    }, options)
   }
 
   authedMultipart(path: string, body: FormData): Promise<LarkRawRecord> {
@@ -250,23 +245,26 @@ export class LarkHttpTransport {
 
   private async executeWithAuthRetry<T>(
     work: (token: string) => Promise<T>,
-    maxRateLimitRetries: number = this.maxRateLimitRetries
+    options?: { maxRateLimitRetries?: number; signal?: AbortSignal }
   ): Promise<T> {
+    const maxRetries = options?.maxRateLimitRetries ?? this.maxRateLimitRetries
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
+      options?.signal?.throwIfAborted()
       try {
         return await this.quota.run(async () => work(await this.getTenantAccessToken()))
       } catch (error) {
-        if (!tokenRefreshed && isLarkTokenExpiredError(error)) {
+        if (!options?.signal?.aborted && !tokenRefreshed && isLarkTokenExpiredError(error)) {
           this.tokenCache = null
           tokenRefreshed = true
           rateAttempt -= 1
           continue
         }
         if (
+          !options?.signal?.aborted &&
           error instanceof LarkApiError &&
           isLarkRateLimitError(error) &&
-          rateAttempt < maxRateLimitRetries
+          rateAttempt < maxRetries
         ) {
           // A server-sent reset is capped too: a large one would park the send and its caller.
           const waitSec = Math.min(MAX_RATE_LIMIT_WAIT_SEC, error.retryAfterSec ?? 2 ** rateAttempt)

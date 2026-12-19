@@ -13,20 +13,24 @@ export function trackLarkPickupAck(
   appId: string,
   messageId: string
 ): void {
+  const controller = new AbortController()
   const ack = client
     .addReaction(messageId, ACK_REACTION_EMOJI)
     .then((r) => r.reactionId || null)
-    .catch((error: unknown) => {
+    .catch(async (error: unknown) => {
       console.warn('[lark-bridge] pickup reaction failed', {
         appId,
         messageId,
         code: error instanceof LarkApiError ? error.code : null,
         httpStatus: error instanceof LarkApiError ? error.httpStatus : null
       })
-      if (ackReactions.has(appId, messageId) && !isLarkQuotaExceededError(error)) {
-        void replyLarkText(client, messageId, ACK_FALLBACK_TEXT)
+      if (!controller.signal.aborted && !isLarkQuotaExceededError(error)) {
+        await replyLarkText(client, messageId, ACK_FALLBACK_TEXT, {
+          maxRateLimitRetries: 0,
+          signal: controller.signal
+        })
       }
       return null
     })
-  ackReactions.track(appId, messageId, ack)
+  ackReactions.track(appId, messageId, ack, undefined, () => controller.abort())
 }
