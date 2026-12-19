@@ -2,10 +2,24 @@ import React, { createContext, useContext } from 'react'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
+import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { readSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
+import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { resolveWorkspaceAgent } from '../../../../../shared/bots/workspace-agent-resolution'
+import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { isGitHubPRSuppressed } from '../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
+import type { ActivityBarItem } from '../activity-bar/activity-bar-buttons'
+import { getVisibleRightSidebarActivityItems } from '../activity-bar/right-sidebar-activity-visibility'
+import { canShowRightSidebarForView } from '../visibility/right-sidebar-visibility'
 import { getActivePullRequestTabState } from './status/active-checks-status'
 
 export type PullRequestPageSurface = EventProps<'pull_request_page_opened'>['surface']
@@ -116,11 +130,103 @@ export function trackPullRequestPageOpenedFromStore(input: {
   })
 }
 
-export function trackPullRequestShortcutOpened(): void {
-  const store = useAppStore.getState()
-  if (!store.rightSidebarOpen || store.rightSidebarEffectiveTab !== 'checks') {
-    trackPullRequestPageOpenedFromStore({ surface: 'sidebar', source: 'shortcut' })
+const CHECKS_ACTIVITY_ITEM: ActivityBarItem = {
+  id: 'checks',
+  icon: () => null,
+  title: '',
+  shortcut: '',
+  gitOnly: true
+}
+
+type PullRequestShortcutOpenState = PullRequestOpenSnapshotState &
+  Pick<
+    AppState,
+    | 'activeView'
+    | 'activePendingCreationId'
+    | 'pendingWorktreeCreations'
+    | 'rightSidebarOpen'
+    | 'rightSidebarEffectiveTab'
+  > &
+  Partial<
+    Pick<
+      AppState,
+      | 'activeRepoId'
+      | 'activeWorkspaceExecutionHostId'
+      | 'getKnownWorktreeById'
+      | 'orcaProfileAuthStatus'
+    >
+  >
+
+function isPullRequestChecksTabVisibleForShortcut(state: PullRequestShortcutOpenState): boolean {
+  if (
+    !canShowRightSidebarForView(state.activeView) ||
+    selectWorktreeCreationSurfaceShown(state) ||
+    readSharedBotPendingBot() !== null
+  ) {
+    return false
   }
+  const activeWorktreeId = state.activeWorktreeId
+  if (!activeWorktreeId) {
+    return false
+  }
+  const physicalActiveWorktreeId = physicalWorkspaceOf(activeWorktreeId)
+  const isFolderWorkspace = parseWorkspaceKey(physicalActiveWorktreeId)?.type === 'folder'
+  const botsEnabled = selectBotsEnabled({
+    settings: state.settings ?? null,
+    orcaProfileAuthStatus: state.orcaProfileAuthStatus ?? null
+  })
+  const isBot = botsEnabled && resolveWorkspaceAgent(readBots(), physicalActiveWorktreeId) !== null
+  const isGroupHome =
+    botsEnabled && botOfHomeWorkspace(readBotGroups(), physicalActiveWorktreeId) !== null
+  const activeWorktree =
+    state.getKnownWorktreeById?.(
+      activeWorktreeId,
+      state.activeWorkspaceExecutionHostId ?? undefined
+    ) ??
+    getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(activeWorktreeId) ??
+    null
+  const activeRepo = activeWorktree
+    ? selectRepoByIdForActiveWorkspace(
+        {
+          repos: state.repos,
+          activeRepoId: state.activeRepoId ?? null,
+          activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId ?? null
+        },
+        activeWorktree.repoId
+      )
+    : null
+  if (!activeWorktree || !activeRepo) {
+    return false
+  }
+  const hasMultiRepoGitMembers =
+    Boolean(activeWorktree.taskFolderRoot) &&
+    (activeWorktree.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
+  const isFolder = isFolderWorkspace || (isFolderRepo(activeRepo) && !hasMultiRepoGitMembers)
+  return (
+    getVisibleRightSidebarActivityItems([CHECKS_ACTIVITY_ITEM], {
+      isFolder,
+      isFolderWorkspace,
+      hasRemoteHost: false,
+      isBot,
+      isGroupHome
+    }).length > 0
+  )
+}
+
+export function trackPullRequestShortcutOpened(
+  store: PullRequestShortcutOpenState = useAppStore.getState()
+): void {
+  if (store.rightSidebarOpen && store.rightSidebarEffectiveTab === 'checks') {
+    return
+  }
+  if (!isPullRequestChecksTabVisibleForShortcut(store)) {
+    return
+  }
+  trackPullRequestPageOpened({
+    surface: 'sidebar',
+    source: 'shortcut',
+    ...resolvePullRequestOpenSnapshot(store)
+  })
 }
 
 export function usePullRequestActionTracker(provider: string | null | undefined) {

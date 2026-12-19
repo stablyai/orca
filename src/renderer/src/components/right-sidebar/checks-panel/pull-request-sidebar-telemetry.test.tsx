@@ -1,27 +1,59 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TooltipProvider } from '@/components/ui/tooltip'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
+import { useAppStore } from '@/store'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import {
   pullRequestPageActionSchema,
   pullRequestPageOpenedSchema
 } from '../../../../../shared/telemetry/schemas/telemetry-pull-request-sidebar-event-schemas'
-import { ChecksPropertyRow } from './presentation/pull-request-checks-property-row'
 import {
-  PullRequestSurfaceProvider,
   resolvePullRequestOpenSnapshot,
   toPullRequestOpenProvider,
   toPullRequestTelemetryProvider,
   trackPullRequestPageAction,
-  trackPullRequestPageOpened
+  trackPullRequestPageOpened,
+  trackPullRequestShortcutOpened
 } from './pull-request-sidebar-telemetry'
 
 const telemetryTrackMock = vi.fn((_name: string, _props: Record<string, unknown>) =>
   Promise.resolve(true)
 )
+const initialStoreState = useAppStore.getState()
 
-type RowModel = Parameters<typeof ChecksPropertyRow>[0]['model']
+const testBot: Bot = {
+  id: 'bot-1',
+  name: 'Scout',
+  hostId: 'local',
+  folder: 'scout',
+  folderWorkspaceId: 'bot-fw-1',
+  agent: 'claude',
+  avatar: null,
+  paused: false,
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  linear: null,
+  github: null,
+  chatSessionId: null,
+  createdAt: 1,
+  updatedAt: 1
+}
+
+const testGroup: BotGroup = {
+  id: 'group-1',
+  name: 'Crew',
+  hostId: 'local',
+  revision: 1,
+  createdAt: 1,
+  folder: 'crew',
+  folderWorkspaceId: 'group-fw-1',
+  replyMode: { kind: 'mentions' },
+  members: []
+}
 
 beforeEach(() => {
   telemetryTrackMock.mockClear()
@@ -34,7 +66,11 @@ beforeEach(() => {
   })
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  publishBots([])
+  publishBotGroups([])
+  useAppStore.setState(initialStoreState, true)
+})
 
 describe('pull-request-sidebar-telemetry', () => {
   it('maps providers to closed telemetry enums', () => {
@@ -151,68 +187,91 @@ describe('pull-request-sidebar-telemetry', () => {
     })
   })
 
-  it('fires checks_list_expanded and check_log_expanded only on false -> true with the active surface', () => {
-    const sampleCheck: PRCheckDetail = {
-      name: 'ci',
-      status: 'completed',
-      conclusion: 'failure',
-      url: null,
-      checkRunId: 1
+  it('records shortcut opens only when checks is visible and opening in a git worktree', () => {
+    const gitRepo = { id: 'repo-git', path: '/tmp/repo', kind: 'git' as const }
+    const folderRepo = { id: 'repo-folder', path: '/tmp/folder', kind: 'folder' as const }
+    const gitWorktree = {
+      id: 'wt-git',
+      repoId: 'repo-git',
+      branch: 'refs/heads/feat',
+      linkedPR: 19
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ChecksPropertyRow reads only these fields.
-    const model = {
-      checks: [sampleCheck],
-      gitLabPipelineCheck: null,
-      checksError: null,
-      manualRefreshError: null,
-      checksLoaded: true,
-      checksLoading: false,
-      stateRequestKey: 'review-1',
-      handleLoadCheckDetails: vi.fn(async () => null),
-      activeWorktreeId: null,
-      activeReview: { provider: 'github' },
-      repo: null,
-      pr: null,
-      getGitLabProjectRef: () => null,
-      handleRefresh: vi.fn()
-    } as unknown as RowModel
+    const folderWorktree = {
+      id: 'wt-folder',
+      repoId: 'repo-folder',
+      branch: ''
+    }
 
-    render(
-      <TooltipProvider>
-        <PullRequestSurfaceProvider surface="editor_tab">
-          <ChecksPropertyRow model={model} coldChecks={false} />
-        </PullRequestSurfaceProvider>
-      </TooltipProvider>
-    )
+    const setShortcutStore = (overrides: Record<string, unknown>): void => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seeds only the store fields read by shortcut visibility and snapshot resolution.
+      useAppStore.setState({
+        activeView: 'terminal',
+        activeWorktreeId: 'wt-git',
+        activeRepoId: 'repo-git',
+        activePendingCreationId: null,
+        pendingWorktreeCreations: {},
+        rightSidebarOpen: false,
+        rightSidebarEffectiveTab: null,
+        repos: [gitRepo, folderRepo],
+        worktreesByRepo: {
+          'repo-git': [gitWorktree],
+          'repo-folder': [folderWorktree]
+        },
+        prCache: {},
+        hostedReviewCache: {},
+        ...overrides
+      } as unknown as Partial<ReturnType<typeof useAppStore.getState>>)
+    }
 
-    const listTrigger = screen.getByRole('button', { expanded: false })
-    // Expand checks list (false -> true): should emit once.
-    fireEvent.click(listTrigger)
+    // Skips folder workspaces.
+    setShortcutStore({ activeWorktreeId: 'folder:fw-1', activeRepoId: null })
+    trackPullRequestShortcutOpened()
+    expect(telemetryTrackMock).not.toHaveBeenCalled()
+
+    // Skips non-git folder repos.
+    setShortcutStore({ activeWorktreeId: 'wt-folder', activeRepoId: 'repo-folder' })
+    trackPullRequestShortcutOpened()
+    expect(telemetryTrackMock).not.toHaveBeenCalled()
+
+    // Skips bot pages and group homes.
+    publishBots([testBot])
+    setShortcutStore({ activeWorktreeId: 'folder:bot-fw-1', activeRepoId: null })
+    trackPullRequestShortcutOpened()
+    expect(telemetryTrackMock).not.toHaveBeenCalled()
+
+    publishBotGroups([testGroup])
+    setShortcutStore({ activeWorktreeId: 'folder:group-fw-1', activeRepoId: null })
+    trackPullRequestShortcutOpened()
+    expect(telemetryTrackMock).not.toHaveBeenCalled()
+
+    // Skips while workspace-creation surface is active (even with a git worktree underneath).
+    setShortcutStore({
+      rightSidebarOpen: true,
+      rightSidebarEffectiveTab: null,
+      pendingWorktreeCreations: { c1: makeVisiblePendingWorktreeCreation('c1') },
+      activePendingCreationId: 'c1'
+    })
+    trackPullRequestShortcutOpened()
+    expect(telemetryTrackMock).not.toHaveBeenCalled()
+
+    // Skips when checks is already open and active.
+    setShortcutStore({ rightSidebarOpen: true, rightSidebarEffectiveTab: 'checks' })
+    trackPullRequestShortcutOpened()
+    expect(telemetryTrackMock).not.toHaveBeenCalled()
+
+    // Records when opening checks in a git worktree (sidebar closed, or switching from another tab).
+    setShortcutStore({ rightSidebarOpen: false, rightSidebarEffectiveTab: null })
+    trackPullRequestShortcutOpened()
     expect(telemetryTrackMock).toHaveBeenCalledTimes(1)
-    expect(telemetryTrackMock).toHaveBeenLastCalledWith('pull_request_page_action', {
-      surface: 'editor_tab',
-      provider: 'github',
-      action: 'checks_list_expanded',
-      placement: 'checks_drawer'
+    expect(telemetryTrackMock).toHaveBeenLastCalledWith('pull_request_page_opened', {
+      surface: 'sidebar',
+      source: 'shortcut',
+      has_review: true,
+      provider: 'github'
     })
 
-    // Expand check log (false -> true): should emit once.
-    const checkRowButton = screen.getByRole('button', { name: 'ci' })
-    fireEvent.click(checkRowButton)
-    expect(telemetryTrackMock).toHaveBeenCalledTimes(2)
-    expect(telemetryTrackMock).toHaveBeenLastCalledWith('pull_request_page_action', {
-      surface: 'editor_tab',
-      provider: 'github',
-      action: 'check_log_expanded',
-      placement: 'checks_drawer'
-    })
-
-    // Collapse check log (true -> false): must NOT emit.
-    fireEvent.click(checkRowButton)
-    expect(telemetryTrackMock).toHaveBeenCalledTimes(2)
-
-    // Collapse checks list (true -> false): must NOT emit.
-    fireEvent.click(listTrigger)
+    setShortcutStore({ rightSidebarOpen: true, rightSidebarEffectiveTab: 'explorer' })
+    trackPullRequestShortcutOpened()
     expect(telemetryTrackMock).toHaveBeenCalledTimes(2)
   })
 })
