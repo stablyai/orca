@@ -44,7 +44,7 @@ export const WITHHELD_MESSAGE = '[message withheld: it may name a computer]'
 // The report keeps 240 characters of a message; nothing past this is read.
 const MAX_LINE = 500
 // React's production errors link to their own text. The link is kept; its arguments are runtime values.
-const REACT_ERROR_LINK = /https:\/\/react\.dev\/errors\/(\d+)(?:\?[^\s"')]*)?/g
+const REACT_ERROR_LINK = /https:\/\/react\.dev\/errors\/(\d+)(?:\?\S*)?/g
 // What an engine or a class gives an error for a name; anything else is free text.
 const ERROR_NAME = /^[\w$.]{1,80}$/
 
