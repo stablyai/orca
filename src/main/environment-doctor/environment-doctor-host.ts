@@ -18,6 +18,8 @@ import { getSetupEnvVars } from '../workspace-hooks/setup-hook-env-vars'
 import { decodeShellOutputTail } from '../windows/windows-shell-output-decoding'
 import { gitCredentialPromptGuardEnv } from '../../shared/git/commands/git-credential-prompt-env'
 import { scriptDeclaresPosixShell } from '../../shared/workspace-setup/setup-script-shebang'
+import { withSettingsProxyEnv } from '../network/configured-proxy-child-env'
+import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { EnvironmentDoctorCommandResult, EnvironmentDoctorDeps } from './environment-doctor'
 
 const SETUP_TIMEOUT_MS = 30 * 60_000
@@ -30,13 +32,15 @@ export function createHostEnvironmentDoctorDeps(
     refreshShellPath?: boolean
   } = {}
 ): EnvironmentDoctorDeps {
-  const baseEnv = async (): Promise<NodeJS.ProcessEnv> =>
-    (await buildLocalPreflightEnv()) ?? process.env
+  const baseEnv = async (proxySettings?: NetworkProxySettings | null): Promise<NodeJS.ProcessEnv> =>
+    withSettingsProxyEnv((await buildLocalPreflightEnv()) ?? process.env, proxySettings) ??
+    process.env
   const run: EnvironmentDoctorDeps['run'] = async (program, args, options) => {
+    const base = await baseEnv(options.proxySettings)
     // Git probes also force the C locale: folder detection reads Git's English "not a git repository".
     const env = options.guardGitPrompts
-      ? { ...gitCredentialPromptGuardEnv(await baseEnv()), LC_ALL: 'C', LANGUAGE: 'C' }
-      : await baseEnv()
+      ? { ...gitCredentialPromptGuardEnv(base), LC_ALL: 'C', LANGUAGE: 'C' }
+      : base
     // Windows npm shims are .cmd files that a bare name cannot spawn.
     const resolved =
       process.platform === 'win32'
@@ -85,7 +89,7 @@ export function createHostEnvironmentDoctorDeps(
         )
         // Unattended like Orca's setup run: no credential prompt can wait on a terminal.
         const env = gitCredentialPromptGuardEnv({
-          ...(await baseEnv()),
+          ...(await baseEnv(null)),
           ...getSetupEnvVars({ path: rootPath }, worktreePath)
         })
         // cmd.exe prints its own messages in the OEM code page, so decode the raw bytes once at the end.
