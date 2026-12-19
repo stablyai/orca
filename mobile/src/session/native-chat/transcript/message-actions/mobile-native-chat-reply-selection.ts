@@ -4,8 +4,24 @@ import {
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { NATIVE_CHAT_QUOTE_SOURCE_DATASET } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+import { isNativeChatDirectiveLine } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 
 const REPLY_ID_ATTRIBUTE = 'data-native-chat-reply-id'
+const MARKDOWN_IMAGE = /!\[[^\]]*\]\([^)]*\)/g
+const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
+const WORD = /[\p{L}\p{N}]/u
+
+/** Whether Markdown draws any words to select; a rule, an image or a visual alone draws none. */
+export function drawsSelectableWords(markdown: string): boolean {
+  return markdown
+    .split(/\r?\n/)
+    .some(
+      (line) =>
+        !isNativeChatDirectiveLine(line) &&
+        !THEMATIC_BREAK.test(line) &&
+        WORD.test(line.replace(MARKDOWN_IMAGE, ''))
+    )
+}
 
 /** A reply's quote marker, naming the reply so the selection's ⋯ opens its sheet. */
 export function replyQuoteSourceDataSet(messageId: string): Record<string, string> {
@@ -31,7 +47,7 @@ export function replyLongPressSelectsText(row: {
     row.tabOffered &&
     row.role === 'assistant' &&
     !row.fromAgent &&
-    row.drawnProse.some((block) => isTextBlock(block) && block.text.trim() !== '')
+    row.drawnProse.some((block) => isTextBlock(block) && drawsSelectableWords(block.text))
   )
 }
 
