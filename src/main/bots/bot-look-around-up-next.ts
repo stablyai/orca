@@ -2,7 +2,7 @@
 import type { Bot } from '../../shared/bot-types'
 import {
   botLookAround,
-  lookAroundSupported,
+  lookAroundRuns,
   type BotUpNext,
   type Suggestion,
   type UpNextState
@@ -45,7 +45,7 @@ export function upNextState(state: BotLookState, nextAt: number | undefined): Up
 }
 
 export function lookAroundOn(bot: Pick<Bot, 'agent' | 'lookAround'>): boolean {
-  return botLookAround(bot).on && lookAroundSupported(bot.agent)
+  return botLookAround(bot).on && lookAroundRuns(bot)
 }
 
 /** The bot's Up next as clients draw it; undefined while Look around is off or can't run. */

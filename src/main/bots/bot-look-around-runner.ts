@@ -6,7 +6,12 @@ import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { randomUUID } from 'node:crypto'
 import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
 import type { Bot } from '../../shared/bot-types'
-import { botLookAround, lookAroundSupported } from '../../shared/bots/bot-look-around'
+import {
+  botForLookAround,
+  botLookAround,
+  lookAroundAgent,
+  lookAroundRuns
+} from '../../shared/bots/bot-look-around'
 import type { BotTurnEnd } from './bot-run-turn-watch'
 import type { LookUsageLimit } from './bot-background-run-history'
 import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
@@ -44,13 +49,8 @@ export const LOOK_RUN_LIMIT_MS = 10 * 60 * 1000
 /** How long a stopped look's turn gets to end before its Stop is asked again. */
 export const LOOK_STOP_GRACE_MS = BACKGROUND_RUN_STOP_GRACE_MS
 
-export const LOOK_FAILURE_CODES = {
-  unfinished: botFailure('lookUnfinished'),
-  timedOut: botFailure('lookTimedOut', { minutes: LOOK_RUN_LIMIT_MS / 60_000 }),
-  interrupted: botFailure('lookInterrupted'),
-  couldNotStart: botFailure('lookCouldNotStart'),
-  asleep: botFailure('lookAsleep')
-}
+// prettier-ignore
+export const LOOK_FAILURE_CODES = { unfinished: botFailure('lookUnfinished'), timedOut: botFailure('lookTimedOut', { minutes: LOOK_RUN_LIMIT_MS / 60_000 }), interrupted: botFailure('lookInterrupted'), couldNotStart: botFailure('lookCouldNotStart'), asleep: botFailure('lookAsleep') }
 
 export const LOOK_FAILURES = botFailureEnglishTable(LOOK_FAILURE_CODES)
 
@@ -113,12 +113,7 @@ export class BotLookAroundRunner {
       const due: { bot: Bot; slot: number }[] = []
       for (const bot of bots) {
         const setting = botLookAround(bot)
-        if (
-          !setting.on ||
-          bot.paused ||
-          !lookAroundSupported(bot.agent) ||
-          this.isRunning(bot.id)
-        ) {
+        if (!setting.on || bot.paused || !lookAroundRuns(bot) || this.isRunning(bot.id)) {
           continue
         }
         const state = this.deps.store.get(bot.id)
@@ -128,7 +123,7 @@ export class BotLookAroundRunner {
           }
           continue
         }
-        const account = this.deps.selectedAccount?.(bot.agent)
+        const account = this.deps.selectedAccount?.(lookAroundAgent(bot))
         const slot = lookAroundDueAt(setting, state, now, true, account)
         const limited = state.runs.findLast((run) => run.endedAt !== undefined)
         // Only the slot the limited look took finishes in its chat; later slots are their own.
@@ -165,7 +160,7 @@ export class BotLookAroundRunner {
     const bot = this.deps.bots().find((entry) => entry.id === botId)
     const refusal: LookNowRefusal | null = !bot
       ? 'not_found'
-      : !lookAroundSupported(bot.agent)
+      : !lookAroundRuns(bot)
         ? 'unsupported'
         : !botLookAround(bot).on
           ? 'off'
@@ -204,7 +199,7 @@ export class BotLookAroundRunner {
    *  slot, judged without the look being admitted. */
   private mayStart(botId: string, sessionId: string, slot: number): boolean {
     const bot = this.deps.bots().find((entry) => entry.id === botId)
-    if (!bot || !botLookAround(bot).on || bot.paused || !lookAroundSupported(bot.agent)) {
+    if (!bot || !botLookAround(bot).on || bot.paused || !lookAroundRuns(bot)) {
       return false
     }
     const state = withoutBackgroundRun(this.deps.store.get(botId), sessionId)
@@ -214,7 +209,7 @@ export class BotLookAroundRunner {
         state,
         this.deps.now(),
         true,
-        this.deps.selectedAccount?.(bot.agent)
+        this.deps.selectedAccount?.(lookAroundAgent(bot))
       ) === slot
     )
   }
@@ -275,7 +270,8 @@ export class BotLookAroundRunner {
           setup: () => this.deps.watchTurns(),
           start: async () => {
             await gate.beforeFirstMessage()
-            const send = await this.deps.sessions.startConversation(bot, {
+            const launchBot = botForLookAround(bot, this.deps.modelRouteSettings?.())
+            const send = await this.deps.sessions.startConversation(launchBot, {
               text,
               title: 'Look around',
               sessionId,

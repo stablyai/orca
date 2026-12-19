@@ -48,6 +48,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     fullAccess: boolean
     /** False for read-only/tool-free launches that must not inherit host user overrides. */
     allowUserOverrides?: boolean
+    readOnly?: 'look-around' | 'reply-only'
     /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
     toolFree?: { cwd: string }
     /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */
@@ -115,6 +116,8 @@ export type AcpLaunchInvocationDeps = {
   resolveLaunchEnv?: (agent: string) => Record<string, string>
   /** Reread per acquisition; absent uses the stock command. */
   resolveCommandSettings?: () => AcpLaunchSettings
+  /** A model route's env, laid over the account home: its wrapper runs there, whatever the pin. */
+  resolveRouteEnv?: () => Record<string, string> | undefined
   /** Optional environment refresh after a missing-program lookup. */
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   /** Resolves relative PATH entries against the launch directory. */

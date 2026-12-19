@@ -2228,7 +2228,12 @@
         "focusDescription": "Optional. Leave empty to look for anything waiting on you.",
         "lastLooked": "Last looked",
         "whileRunning": "Orca must be running on this computer.",
-        "looking": "Looking…"
+        "looking": "Looking…",
+        "needsAgent": "Pick a supported agent",
+        "botAgent": "Same as the bot ({{agent}})",
+        "agent": "Agent",
+        "pickAgent": "Look around runs on Claude Code, Codex, Antigravity, Hermes, or Pi. Pick one to turn it on.",
+        "agentPlaceholder": "Choose an agent"
       },
       "tools": {
         "add": "Add a tool",

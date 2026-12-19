@@ -251,7 +251,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.cancelledWaits = withBotCancelledWait(bot.cancelledWaits, cancelledWait)
   }
   if (lookAround) {
-    next.lookAround = patchLookAround(botLookAround(bot), lookAround, Date.now())
+    next.lookAround = patchLookAround(botLookAround(bot), lookAround, Date.now(), bot.agent)
   }
   if (tidyUp) {
     next.tidyUp = patchTidyUp(botTidyUp(bot), tidyUp, Date.now())
