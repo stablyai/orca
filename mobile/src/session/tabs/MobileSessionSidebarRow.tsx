@@ -143,11 +143,14 @@ export function SidebarRowText({
   )
 }
 
-/** A waiting agent's ask: what it wants, as its mark already says it needs you; the word only when it says nothing. */
+/**
+ * A waiting agent's ask: its lead ("Allow Bash?") and what it wants. The mark already says it needs
+ * you, so a bare state ("Waiting for input") is not drawn; "Needs you" stands in only for an empty line.
+ */
 export function SidebarRowAsk({
   row
 }: {
-  row: Pick<MobileSessionTabRow, 'stateWord' | 'content' | 'dotState'>
+  row: Pick<MobileSessionTabRow, 'stateWord' | 'askWord' | 'content' | 'dotState'>
 }) {
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   const t = useMobileTranslation()
@@ -155,19 +158,16 @@ export function SidebarRowAsk({
     return null
   }
   const failed = row.dotState === 'failed'
-  if (!failed && row.content) {
-    return (
-      <Text style={sidebarRowStyles.detail} numberOfLines={1}>
-        {row.content}
-      </Text>
-    )
-  }
+  const lead = failed
+    ? row.stateWord
+    : row.askWord || (row.content ? '' : t('session.sidebar.needsYou', 'Needs you'))
   return (
     <Text style={sidebarRowStyles.detail} numberOfLines={1}>
-      <Text style={failed ? sidebarRowStyles.failed : sidebarRowStyles.ask}>
-        {row.stateWord || t('session.sidebar.needsYou', 'Needs you')}
-      </Text>
-      {row.content ? ` ${row.content}` : ''}
+      {lead ? (
+        <Text style={failed ? sidebarRowStyles.failed : sidebarRowStyles.ask}>{lead}</Text>
+      ) : null}
+      {lead && row.content ? ' ' : ''}
+      {row.content}
     </Text>
   )
 }

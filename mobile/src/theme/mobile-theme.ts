@@ -83,8 +83,8 @@ const darkColors = {
   // The Needs you words in the icon's hue (not desktop's pale orange-300), 7.9:1 on the page; and its 12% fill.
   agentQuestionText: '#ff801f',
   agentQuestionTint: 'rgba(249, 115, 22, 0.12)',
-  // A needs-you count: the HIG tab badge's red pill with white figures, apart from the orange state colour.
-  countBadge: '#e5484d',
+  // A needs-you count: the HIG tab badge's red pill, white figures at 4.5:1, apart from the orange state colour.
+  countBadge: '#e12d33',
   onCountBadge: '#ffffff',
   statusRed: '#ff6568',
   // Desktop's --destructive-foreground: dark ink on the light-red dark fill.
@@ -186,7 +186,7 @@ const lightColors: MobilePalette = {
   agentQuestion: '#ea580c',
   agentQuestionText: '#c2410c',
   agentQuestionTint: 'rgba(234, 88, 12, 0.12)',
-  countBadge: '#e5484d',
+  countBadge: '#e12d33',
   onCountBadge: '#ffffff',
   statusRed: '#e40014',
   onStatusRed: '#ffffff',

@@ -140,7 +140,12 @@ export function MobileSessionOtherWorkspaces({
           <SidebarRowText title={row.name} unread={row.needsYou > 0}>
             {row.needsYou > 0 ? (
               <SidebarRowAsk
-                row={{ stateWord: row.stateWord, content: row.ask, dotState: undefined }}
+                row={{
+                  stateWord: row.stateWord,
+                  askWord: row.askWord,
+                  content: row.ask,
+                  dotState: undefined
+                }}
               />
             ) : null}
           </SidebarRowText>
