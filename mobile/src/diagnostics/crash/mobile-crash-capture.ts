@@ -119,6 +119,45 @@ export function recordNativeScreenCrash(error: unknown, route: string): void {
   }
 }
 
+/** A page a desktop served failed to render. Saved on hold: the shell reloads the page once before it gives up. */
+export function recordPageCrash(
+  error: { category: string; message: string },
+  stacks: { stack?: string; componentStack?: string },
+  page: { route: string; pageBuildId?: string; desktopVersion?: string | undefined }
+): void {
+  try {
+    mobileCrashStore.record(
+      {
+        source: 'mobile-page',
+        processType: 'webview-page',
+        reason: 'page-fault',
+        ...(page.desktopVersion ? { desktopVersion: page.desktopVersion } : {}),
+        ...(page.pageBuildId ? { pageBuildId: page.pageBuildId } : {}),
+        details: {
+          error_name: crashErrorName(error.category),
+          error_message: crashMessageLine(error.message, error.category),
+          // Normalized again here: the page is the desktop's code, and this is the app's own boundary.
+          error_stack: normalizeCrashStack(stacks.stack) || undefined,
+          component_stack: normalizeCrashStack(stacks.componentStack) || undefined,
+          route: crashRouteLabel(page.route)
+        }
+      },
+      { hold: true }
+    )
+  } catch (failure) {
+    console.warn('[crash-report] could not record a page crash', failure)
+  }
+}
+
+/** Ends the holds on page-fault reports: `offer` when the page just failed for good, not at launch. */
+export function settleHeldPageCrashes(offer: boolean): void {
+  try {
+    mobileCrashStore.settleHeld(offer)
+  } catch (failure) {
+    console.warn('[crash-report] could not settle a page crash', failure)
+  }
+}
+
 /** Saves a fatal JS error before React Native's own handler ends the process. */
 function installFatalJsCrashCapture(): void {
   const previous = ErrorUtils.getGlobalHandler()
