@@ -88,9 +88,9 @@ internal object NativeCrashLog {
           }
         try {
           // Beside the ones still waiting to be read, so neither an unread crash nor this one is given up.
-          val waiting = savedExceptions(context).takeLast(MAX_SAVED - 1)
-          // Its place in the queue: later than every entry before it, whatever the clock says.
-          val seq = (waiting.maxOfOrNull { it.optLong("seq") } ?: 0) + 1
+          val waiting = savedExceptions(context).orEmpty().takeLast(MAX_SAVED - 1)
+          // Its place in the queue: later than every entry waiting, and than any already acknowledged.
+          val seq = maxOf(System.currentTimeMillis(), (waiting.maxOfOrNull { it.optLong("seq") } ?: 0) + 1)
           entry.put("seq", seq).put("ack", "$JAVA_ACK:$seq")
           replaceSpool(context, waiting + entry)
         } finally {
@@ -139,8 +139,9 @@ internal object NativeCrashLog {
     }
   }
 
-  // The exceptions saved and not yet acknowledged, oldest first; an unreadable file is dropped.
-  private fun savedExceptions(context: Context): List<JSONObject> {
+  // The exceptions saved and not yet acknowledged, oldest first. A file that is not JSON is dropped;
+  // null when it could not be read just now, which is not the same as empty.
+  private fun savedExceptions(context: Context): List<JSONObject>? {
     val saved = file(context)
     if (!saved.exists()) return emptyList()
     return try {
@@ -150,8 +151,8 @@ internal object NativeCrashLog {
       saved.delete()
       emptyList()
     } catch (_: Exception) {
-      // Unreadable just now, such as out of file handles: left for a later read.
-      emptyList()
+      // Such as out of file handles: left for a later read.
+      null
     }
   }
 
@@ -160,7 +161,7 @@ internal object NativeCrashLog {
    * removed: each entry carries the `ack` that [acknowledge] takes once its report is saved.
    */
   fun pending(context: Context): String {
-    val exceptions = savedExceptions(context)
+    val exceptions = savedExceptions(context).orEmpty()
     val entries = JSONArray(exceptions)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       try {
@@ -182,7 +183,10 @@ internal object NativeCrashLog {
     val savedThrough = parts.getOrNull(if (exitSeen == null) 1 else 2)?.toLongOrNull() ?: return
     spoolLock.withLock {
       // By its place in the queue: a crash saved since the listing is not this ack's to forget.
-      replaceSpool(context, savedExceptions(context).filter { it.optLong("seq") > savedThrough })
+      // An unreadable spool is left as it is; its entries are listed again later.
+      savedExceptions(context)?.let { saved ->
+        replaceSpool(context, saved.filter { it.optLong("seq") > savedThrough })
+      }
     }
     if (exitSeen == null) return
     val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
