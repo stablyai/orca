@@ -27,6 +27,7 @@ import {
   piSessionEndedEvent
 } from './rpc-failure-cleanup'
 import type { PiBackgroundCompactionController } from './compaction/rpc-background-compaction'
+import { seedPiSessionMetrics } from './rpc-session-metrics'
 import { trackPiProbeFolder } from './background-work/rpc-background-work-bridge'
 import type { PiRelayedProcess } from './relay/pi-relay-launch'
 import { piSessionKeptForQuit } from './relay/pi-relay-reattach'
@@ -180,6 +181,7 @@ export class PiRpcSession {
         this.backgroundCompaction.observeState(state)
         this.turns.usage.modelInForce(state.model ?? undefined)
         this.optionObservations.seed(state)
+        seedPiSessionMetrics(this, state.sessionFile)
       },
       () => this.failure,
       this.startupFailure.promise,

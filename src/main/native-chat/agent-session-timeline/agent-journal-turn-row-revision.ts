@@ -62,14 +62,26 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
         deferred: true as const
       })),
       capturedAt: number
-    }
+    },
+    sessionCost: { totalUsd: number, capturedAt: number },
+    sessionStartedAt: number
   }
-  return { window: jsonBytes(worst.window), used: jsonBytes(worst.used) }
+  return {
+    window: jsonBytes(worst.window),
+    used: jsonBytes(worst.used),
+    sessionCost: jsonBytes(worst.sessionCost),
+    sessionStartedAt: jsonBytes(worst.sessionStartedAt)
+  }
 })()
 
 /** Bound retained parts conservatively; supplied parts use their actual size. */
 function contextBytesBound(write: AgentSessionContextUsage | undefined): number {
-  const parts: (keyof AgentSessionContextUsage)[] = ['window', 'used']
+  const parts: (keyof AgentSessionContextUsage)[] = [
+    'window',
+    'used',
+    'sessionCost',
+    'sessionStartedAt'
+  ]
   return parts.reduce(
     (total, part) =>
       total + 32 + (write?.[part] ? jsonBytes(write[part]) : MAX_CONTEXT_PART_BYTES[part]),
