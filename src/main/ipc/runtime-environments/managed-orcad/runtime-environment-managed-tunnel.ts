@@ -118,7 +118,8 @@ export async function requireWslHostWithoutStart(
   selector: string,
   preparation: ManagedRuntimeCallPreparation
 ): Promise<void> {
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const raw = await resolveEnvironment(userDataPath, selector)
+  const environment = preparation.exactId ? assertExactEnvironmentId(raw, selector) : raw
   if (classifyRuntimeEnvironmentHost(environment).kind === 'wsl') {
     assertWslHostReachable(environment)
     await prepareWslHostForCall(environment, preparation)

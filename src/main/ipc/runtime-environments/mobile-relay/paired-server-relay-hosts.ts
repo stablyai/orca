@@ -148,12 +148,10 @@ export function createPairedServerRelayHosts(options: {
         statusByEnvironmentId
       }
     },
-    // Raw saved IDs (including unreadable/overlay-hidden records); throw if unproven so startup
-    // cleanup never erases a durable delegated-phone reconciliation reminder.
+    // Raw saved IDs (including unreadable/overlay-hidden records); require the store file to exist
+    // and throw when unproven so startup cleanup never erases a durable reconciliation reminder.
     configuredIds: async () => {
-      const savedIds = await readSavedRuntimeEnvironmentIds(userDataPath, {
-        requireStoreFile: false
-      })
+      const savedIds = await readSavedRuntimeEnvironmentIds(userDataPath)
       if (!savedIds) {
         throw new Error('Could not prove which saved servers are still configured')
       }
@@ -207,29 +205,43 @@ export function createPairedServerRelayHosts(options: {
         pairing: getPreferredPairingOffer(environment)
       }
     },
-    call: (host, method, params, callOptions) =>
-      callRuntimeEnvironment(
-        userDataPath,
-        host.environmentId,
-        method,
-        params,
-        callOptions?.timeoutMs,
-        callOptions?.expected?.pairingRevision,
-        undefined,
-        {
-          preparation: {
-            ...PHONE_CALL_PREPARATION,
-            ...(callOptions?.audience === 'computer' ? { audience: callOptions.audience } : {})
-          },
-          ...(callOptions?.background ? { background: true } : {}),
-          ...(callOptions?.signal ? { signal: callOptions.signal } : {}),
-          ...(callOptions?.expected?.runtimeId
-            ? { expectedEnvironmentRuntimeId: callOptions.expected.runtimeId }
-            : {})
+    call: async (host, method, params, callOptions) => {
+      try {
+        return await callRuntimeEnvironment(
+          userDataPath,
+          host.environmentId,
+          method,
+          params,
+          callOptions?.timeoutMs,
+          callOptions?.expected?.pairingRevision,
+          undefined,
+          {
+            preparation: {
+              ...PHONE_CALL_PREPARATION,
+              ...(callOptions?.audience === 'computer' ? { audience: callOptions.audience } : {})
+            },
+            ...(callOptions?.background ? { background: true } : {}),
+            ...(callOptions?.signal ? { signal: callOptions.signal } : {}),
+            ...(callOptions?.expected?.runtimeId
+              ? { expectedEnvironmentRuntimeId: callOptions.expected.runtimeId }
+              : {})
+          }
+        )
+      } catch (error) {
+        if (error instanceof RuntimeEnvironmentStoreError && error.code === 'invalid_argument') {
+          return {
+            id: method,
+            ok: false,
+            error: { code: 'remote_runtime_unavailable', message: error.message }
+          }
         }
-      ),
+        throw error
+      }
+    },
     serverStateForOpening: async (environmentId) =>
-      await recipeVmServerState(userDataPath, environmentId),
+      (await findRelayable(environmentId))
+        ? await recipeVmServerState(userDataPath, environmentId)
+        : 'up',
     userDisconnects: runtimeEnvironmentManualDisconnectCount,
     onStatusChanged: (listener) => {
       const stopStatus = onRuntimeEnvironmentStatusPublished((snapshot) => {

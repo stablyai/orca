@@ -6,6 +6,7 @@ import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-statu
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { assertExactEnvironmentId } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { prepareFencedRuntimeRequest } from './runtime-environment-request-preparation'
 import {
@@ -125,14 +126,17 @@ async function callPairedRuntimeEnvironmentInner(
   }
   const rawParams = prepareSharedHostOutboundParams(selector, method, params)
   if (method === 'status.get' && !options?.observeOnly) {
-    let statusOptions = options
+    let statusOptions: (CallOptions & { exactId?: boolean }) | undefined = options
     // Why: the status probe dials on its own, so a no-start caller's WSL host is checked first.
     if (options?.preparation) {
       const { preparation, ...rest } = options
       await requireWslHostWithoutStart(userDataPath, selector, preparation)
-      statusOptions = rest
+      statusOptions = preparation.exactId ? { ...rest, exactId: true } : rest
     }
-    const environment = await resolveEnvironment(userDataPath, selector)
+    const raw = await resolveEnvironment(userDataPath, selector)
+    const environment = options?.preparation?.exactId
+      ? assertExactEnvironmentId(raw, selector)
+      : raw
     if (options?.wake) {
       await wakeIdleStoppedWslHost(environment.id)
     }
@@ -152,7 +156,10 @@ async function callPairedRuntimeEnvironmentInner(
       )
     )
   }
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const rawEnvironment = await resolveEnvironment(userDataPath, selector)
+  const environment = options?.preparation?.exactId
+    ? assertExactEnvironmentId(rawEnvironment, selector)
+    : rawEnvironment
   // Connect failures reject; retain the dispatched endpoint for hints because queued re-pairing can change it.
   let endpoint = getPreferredPairedRuntimeConnection(environment).endpoint
   try {

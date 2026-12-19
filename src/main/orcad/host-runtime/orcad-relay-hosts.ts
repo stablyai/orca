@@ -135,7 +135,7 @@ export function watchSavedServers(deps: {
   // Track confirmed activations separately from listed revisions so a failed activation retries
   // without re-retiring live links, while successful activations stay deduplicated.
   const activated = new Map<string, number>()
-  const activating = new Map<string, number>()
+  const activating = new Map<string, { revision: number; attempt: symbol }>()
   // Unlisted, but not yet proven deleted.
   const unlisted = new Set<string>()
   let stopped = false
@@ -194,18 +194,20 @@ export function watchSavedServers(deps: {
       unlisted.delete(environment.id)
       if (
         activated.get(environment.id) === revision ||
-        activating.get(environment.id) === revision
+        activating.get(environment.id)?.revision === revision
       ) {
         continue
       }
       const result = deps.added(environment)
       if (result && typeof result === 'object' && 'then' in result) {
-        activating.set(environment.id, revision)
+        const attempt = Symbol('activation')
+        activating.set(environment.id, { revision, attempt })
         void result.then(
           (ok) => {
-            if (activating.get(environment.id) === revision) {
-              activating.delete(environment.id)
+            if (activating.get(environment.id)?.attempt !== attempt) {
+              return
             }
+            activating.delete(environment.id)
             if (stopped || listed.get(environment.id) !== revision) {
               return
             }
@@ -219,9 +221,10 @@ export function watchSavedServers(deps: {
             }
           },
           () => {
-            if (activating.get(environment.id) === revision) {
-              activating.delete(environment.id)
+            if (activating.get(environment.id)?.attempt !== attempt) {
+              return
             }
+            activating.delete(environment.id)
             if (!stopped && listed.get(environment.id) === revision) {
               scheduleRetry()
             }

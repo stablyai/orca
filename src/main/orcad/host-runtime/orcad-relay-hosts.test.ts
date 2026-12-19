@@ -7,6 +7,8 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
+import { DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { syncDelegatedPhoneGrants } from '../../runtime/mobile-desktop-relay/delegated-phone-grants'
 import { createOrcadPairedEnvironmentOptions } from './orcad-paired-environment-options'
 import { activateStatusOwner, watchSavedServers } from './orcad-relay-hosts'
 
@@ -156,6 +158,51 @@ describe('headless saved-server watch', () => {
     expect(removed).not.toHaveBeenCalled()
     watch.stop()
   })
+
+  it('ignores a stale activation settling after a server disappears and returns with the same revision', async () => {
+    vi.useFakeTimers()
+    let currentList = [saved('build-box', 1)]
+    let changed = (): void => {}
+    const pending: ((ok: boolean) => void)[] = []
+    const added = vi.fn(() => new Promise<boolean>((resolve) => pending.push(resolve)))
+    const watch = watchSavedServers({
+      read: async () => currentList,
+      readSavedIds: async () => new Set(['build-box']),
+      onCatalogChanged: (listener) => {
+        changed = listener
+        return () => {}
+      },
+      retire: vi.fn(),
+      added,
+      removed: vi.fn()
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(added).toHaveBeenCalledTimes(1)
+
+    // Record briefly disappears, then returns with the same revision while attempt #1 is still in flight.
+    currentList = []
+    changed()
+    await vi.advanceTimersByTimeAsync(0)
+    currentList = [saved('build-box', 1)]
+    changed()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(added).toHaveBeenCalledTimes(2)
+
+    // Stale attempt #1 settles: must neither clobber attempt #2's marker nor falsely mark it active.
+    pending[0]!(true)
+    await vi.advanceTimersByTimeAsync(0)
+    changed()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(added).toHaveBeenCalledTimes(2)
+
+    // Attempt #2 fails: must still schedule a retry rather than being shadowed by attempt #1.
+    pending[1]!(false)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(added).toHaveBeenCalledTimes(3)
+    pending[2]!(true)
+    await vi.advanceTimersByTimeAsync(0)
+    watch.stop()
+  })
 })
 
 describe('headless status owner activation', () => {
@@ -228,5 +275,54 @@ describe('orcad paired environment RPC wiring', () => {
     await Promise.resolve()
     unbind()
     expect(setMobileDesktopRelayHosts).not.toHaveBeenCalled()
+  })
+})
+
+describe('delegated phone grant sync fencing', () => {
+  it('pins pairingRevision on status.get and pairingRevision + runtimeId on delegated sync', async () => {
+    const calls: { method: string; options: unknown }[] = []
+    const call = vi.fn(
+      async (_host: unknown, method: string, _params: unknown, options: unknown) => {
+        calls.push({ method, options })
+        if (method === 'status.get') {
+          return {
+            id: 'status.get',
+            ok: true as const,
+            result: {
+              runtimeId: 'rt-original',
+              capabilities: [DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY]
+            }
+          }
+        }
+        return {
+          id: method,
+          ok: true as const,
+          result: { devices: [{ phoneKey: 'p1', deviceId: 'd1', token: 't1' }] }
+        }
+      }
+    )
+    await syncDelegatedPhoneGrants(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: syncDelegatedPhoneGrants calls only hosts.call.
+      { call } as never,
+      {
+        environmentId: 'build-box',
+        fence: '7\0rt-original',
+        pairingRevision: 7,
+        pairing: {
+          v: 2,
+          endpoint: 'ws://127.0.0.1:1',
+          publicKeyB64: 'pk',
+          deviceToken: 'tok'
+        }
+      },
+      [{ phoneKey: 'p1', name: 'Phone' }]
+    )
+    expect(calls).toEqual([
+      { method: 'status.get', options: { expected: { pairingRevision: 7, runtimeId: null } } },
+      {
+        method: 'pairing.delegatedMobileDevice.sync',
+        options: { background: true, expected: { pairingRevision: 7, runtimeId: 'rt-original' } }
+      }
+    ])
   })
 })

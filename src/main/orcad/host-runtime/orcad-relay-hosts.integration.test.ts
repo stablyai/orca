@@ -3,7 +3,7 @@
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import '../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { mkdtempSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
@@ -242,11 +242,31 @@ describe('a headless hub relays its phones to the servers it saved', () => {
       findRelayable: async () => ({ environment: namesake, reach: null })
     })
     expect(await hosts.resolve(goneId)).toBeNull()
+    expect(await hosts.call({ environmentId: goneId }, 'status.get', undefined)).toMatchObject({
+      ok: false,
+      error: { code: 'remote_runtime_unavailable' }
+    })
+    expect(
+      await hosts.call({ environmentId: goneId }, 'pairing.delegatedMobileDevice.sync', {
+        phones: []
+      })
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'remote_runtime_unavailable' }
+    })
   })
 
-  it('preserves unreadable saved server IDs in configuredIds so startup cleanup never drops them', async () => {
+  it('preserves unreadable saved server IDs and rejects when the store file is missing or corrupt', async () => {
     const registry = makeTempDir('orcad-relay-registry-')
     const storePath = getEnvironmentStorePath(registry)
+    const hosts = createPairedServerRelayHosts({
+      userDataPath: registry,
+      listRelayable: async () => [],
+      findRelayable: async () => undefined
+    })
+    // Missing store file cannot prove deletion: configuredIds rejects so startup cleanup preserves reminders.
+    await expect(hosts.configuredIds?.()).rejects.toThrow()
+
     await writeFile(
       storePath,
       JSON.stringify({
@@ -255,15 +275,16 @@ describe('a headless hub relays its phones to the servers it saved', () => {
       }),
       'utf8'
     )
-    const hosts = createPairedServerRelayHosts({
-      userDataPath: registry,
-      listRelayable: async () => [],
-      findRelayable: async () => undefined
-    })
     expect(await hosts.configuredIds?.()).toEqual(['future-format-server'])
 
     // Corrupt registry cannot prove absence: configuredIds rejects rather than returning empty.
     await writeFile(storePath, '{not-valid-json', 'utf8')
+    await expect(hosts.configuredIds?.()).rejects.toThrow()
+
+    // Explicit empty registry file proves all servers were removed.
+    await writeFile(storePath, JSON.stringify({ version: 1, environments: [] }), 'utf8')
+    expect(await hosts.configuredIds?.()).toEqual([])
+    await rm(storePath)
     await expect(hosts.configuredIds?.()).rejects.toThrow()
   })
 })
