@@ -14,7 +14,8 @@ import { hostAccountSignInFailureText } from './host-account-sign-in-failure-tex
 import { isLostHostAnswer } from './host-sign-in-lost-answers'
 import {
   HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY,
-  HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+  HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
+  HOST_ACCOUNT_SYSTEM_DEFAULT_SIGN_IN_RUNTIME_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -35,8 +36,8 @@ const CANCELLED_MESSAGE: Record<HostAccountSignInProvider, string> = {
 type Attempt = {
   owner: EnvironmentTarget
   provider: HostAccountSignInProvider
-  /** The saved account to re-authenticate; undefined adds a new one. */
-  accountId: string | undefined
+  /** Saved account to re-authenticate, `null` for System default, or `undefined` to add one. */
+  accountId: string | null | undefined
   /** Set once the capability check passes; Cancel before then ends the attempt here. */
   run: HostAccountSignInRun | null
   cancelRequested: boolean
@@ -89,15 +90,19 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(attempt.owner.environmentId)
   const proof = await runtimeEnvironmentCapabilityProof(
     attempt.owner.environmentId,
-    attempt.accountId
-      ? HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY
-      : HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+    attempt.accountId === null
+      ? HOST_ACCOUNT_SYSTEM_DEFAULT_SIGN_IN_RUNTIME_CAPABILITY
+      : attempt.accountId
+        ? HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY
+        : HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
   )
   if (!proof.supported) {
     throw new Error(
-      attempt.accountId
-        ? 'This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.'
-        : 'This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.'
+      attempt.accountId === null
+        ? 'This server runs an older Orca that cannot sign in to System default from here. Update Orca on that server, or run `claude auth login` in a terminal there.'
+        : attempt.accountId
+          ? 'This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.'
+          : 'This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.'
     )
   }
   if (attempt.cancelRequested) {
@@ -110,7 +115,7 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
       attempt.owner,
       attempt.provider,
       pairingRevision,
-      attempt.accountId ? proof.runtimeId : undefined
+      attempt.accountId !== undefined ? proof.runtimeId : undefined
     ),
     notify
   )
@@ -122,7 +127,7 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
 function runHostAccountSignIn(
   owner: EnvironmentTarget,
   provider: HostAccountSignInProvider,
-  accountId: string | undefined
+  accountId: string | null | undefined
 ): Promise<HostAccountSignInStatus> {
   const key = keyOf(owner, provider)
   const running = attempts.get(key)
@@ -201,10 +206,10 @@ export function readHostAccountSignIn(
     : null
 }
 
-/** Adds a Claude account on `owner`, or re-authenticates `accountId`: its login runs there, and this client relays the code. */
+/** Adds a Claude account (`undefined`), re-authenticates `accountId`, or signs in System default (`null`) on `owner`. */
 export async function signInClaudeAccountOnHost(
   owner: EnvironmentTarget,
-  accountId?: string
+  accountId?: string | null
 ): Promise<ClaudeRateLimitAccountsState> {
   const status = await runHostAccountSignIn(owner, 'claude', accountId)
   if (!status.claude) {

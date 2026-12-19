@@ -244,9 +244,9 @@ export class ClaudeProfileRouter {
     return this.homesCache.copiedLoginIntoSystemDefaultAsync()
   }
 
-  userConfigDir(): string | undefined {
-    return readUserClaudeConfigDir(this.env)
-  }
+  userConfigDir = (): string | undefined => readUserClaudeConfigDir(this.env)
+  userConfigDirAsSet = (): string | undefined => readUserClaudeConfigDirAsSet(this.env)
+  waitForShellEnv = (): Promise<void> => this.envReady.then(() => undefined)
 
   private describe(accountId: string): ClaudeProfileDescriptor {
     return describeClaudeProfile(this.args.dataRoot, accountId, {

@@ -27,7 +27,7 @@ type HostAccountSignInResult = Pick<HostAccountSignInStatus, 'claude' | 'codex'>
 export type HostAccountSignInRunner = (
   provider: HostAccountSignInProvider,
   channel: HostAccountSignInChannel,
-  accountId: string | undefined
+  accountId: string | null | undefined
 ) => Promise<HostAccountSignInResult>
 
 /** Whether a client elsewhere can sign accounts in on a host running `platform`. */
@@ -35,24 +35,29 @@ export function hostAccountSignInRunsOn(platform: NodeJS.Platform): boolean {
   return platform !== 'win32'
 }
 
-/** Claude/Codex logins run on this host for a client elsewhere (#20009); an account id signs that
- *  saved account in again instead of adding one. */
+/** Claude/Codex logins run on this host for a client elsewhere (#20009); an account id re-authenticates
+ *  that saved account, and `null` signs in System default instead of adding a new one. */
 export class HostAccountSignInFlows extends CallerOwnedSignInFlows<
   HostAccountSignInProvider,
   HostAccountSignInPrompt,
   string,
   HostAccountSignInResult,
-  string
+  string | null
 > {
   constructor(run: HostAccountSignInRunner, platform: NodeJS.Platform = process.platform) {
     super(run, {
       refuseStart: (accountId) =>
         hostAccountSignInRunsOn(platform)
           ? null
-          : accountId
+          : accountId !== undefined
             ? 'Signing in again from another device is not available on Windows hosts yet. Sign in again on that host.'
             : 'Adding accounts from another device is not available on Windows hosts yet. Run `orca account add` in a terminal on that host.',
-      startKey: (accountId) => accountId,
+      startKey: (accountId) =>
+        accountId === null
+          ? 'system:'
+          : accountId !== undefined
+            ? `account:${accountId}`
+            : undefined,
       acceptsPrompt: (provider, prompt) => isHostAccountSignInPage(provider, prompt.url),
       acceptsCode: (prompt) => prompt?.needsCode === true,
       describeFailure,

@@ -182,6 +182,11 @@ export class ClaudeWslProfileRouter {
     return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
   }
 
+  async systemDefaultHome(distro: string): Promise<string> {
+    const { home } = await this.resolve(distro)
+    return posix.join(home, '.claude')
+  }
+
   async prepareAccount(distro: string, accountId: string): Promise<string> {
     const { home } = await this.resolve(distro)
     const { profile } = wslClaudeProfile(home, distro, accountId)

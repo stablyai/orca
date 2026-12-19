@@ -29,6 +29,11 @@ export function registerClaudeAccountIpcHandlers(
     (_event, args: { accountId: string; copyLink?: boolean }) =>
       claudeAccounts.reauthenticateAccount(args.accountId, args.copyLink)
   )
+  ipc.handle(
+    'claudeAccounts:signInSystemDefault',
+    (_event, args?: ClaudeAccountSelectionTarget & { copyLink?: boolean }) =>
+      claudeAccounts.signInSystemDefault(args, args?.copyLink)
+  )
   ipc.handle('claudeAccounts:waitForSignInLink', () => claudeAccounts.waitForSignInLink())
   ipc.handle('claudeAccounts:remove', (_event, args: { accountId: string }) =>
     claudeAccounts.removeAccount(args.accountId)

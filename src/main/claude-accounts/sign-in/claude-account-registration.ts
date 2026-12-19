@@ -11,13 +11,17 @@ import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { isClaudeFolderLoginForAccount } from '../selection/observed-claude-managed-login'
 import { claudeGlobalConfigCandidates } from '../../claude/configuration/claude-folder-trust-file'
 import type {
-  ClaudeAccountRuntime,
   ClaudeAccountSelection,
   ClaudeAccountStore,
   ClaudeAccountUsage
 } from '../selection/claude-account-selection'
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import type { ClaudeCommandConfig } from './claude-command-process'
+import {
+  runClaudeSystemDefaultSignIn,
+  type ClaudeAnySignInRequest,
+  type ClaudeSystemDefaultLoginRuntime
+} from './claude-system-default-login'
 import { findDuplicateClaudeAccount } from './claude-duplicate-account'
 import {
   commitClaudeReauthStagingFolder,
@@ -50,7 +54,7 @@ export class ClaudeAccountRegistration {
     private readonly deps: {
       store: ClaudeAccountStore
       rateLimits: ClaudeAccountUsage
-      runtimeAuth: ClaudeAccountRuntime
+      runtimeAuth: ClaudeSystemDefaultLoginRuntime
       selection: ClaudeAccountSelection
     }
   ) {}
@@ -61,9 +65,12 @@ export class ClaudeAccountRegistration {
   }
 
   async signIn(
-    request: ClaudeSignInRequest,
+    request: ClaudeAnySignInRequest,
     login: (folder: ClaudeCommandConfig) => Promise<void>
   ): Promise<ClaudeRateLimitAccountsState> {
+    if ('systemDefault' in request) {
+      return runClaudeSystemDefaultSignIn(this.deps, request, login)
+    }
     const { accountId, target, folder } = await this.prepare(request)
     const signIn = { accountId, ...target }
     try {

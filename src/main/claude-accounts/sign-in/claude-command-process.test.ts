@@ -53,4 +53,59 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
       'Claude command exited with code 1.'
     )
   })
+
+  it('unsets CLAUDE_CONFIG_DIR and routing vars for System default and preserves an explicit override', async () => {
+    const savedEnv = {
+      CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
+      ORCA_CLAUDE_INJECTED_CONFIG_DIR: process.env.ORCA_CLAUDE_INJECTED_CONFIG_DIR,
+      ORCA_CLAUDE_PROFILE_POINTER: process.env.ORCA_CLAUDE_PROFILE_POINTER,
+      ORCA_CLAUDE_USER_CONFIG_DIR: process.env.ORCA_CLAUDE_USER_CONFIG_DIR
+    }
+    process.env.CLAUDE_CONFIG_DIR = '/managed/profile'
+    process.env.ORCA_CLAUDE_INJECTED_CONFIG_DIR = '/managed/profile'
+    process.env.ORCA_CLAUDE_PROFILE_POINTER = '/tmp/pointer'
+    process.env.ORCA_CLAUDE_USER_CONFIG_DIR = '~/user-claude'
+    try {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+      resolveClaudeCommand.mockReturnValue('/usr/local/bin/claude')
+      spawnProcess.mockReset()
+      const spawnOnce = (envConfigDir: string | null) => {
+        const child = Object.assign(new EventEmitter(), {
+          stdout: new EventEmitter(),
+          stderr: new EventEmitter(),
+          stdin: { destroy: vi.fn() },
+          kill: vi.fn()
+        })
+        spawnProcess.mockReturnValueOnce(child)
+        const promise = runClaudeCommandProcess(
+          ['auth', 'login', '--claudeai'],
+          { windowsPath: '/Users/dev/.claude', linuxPath: null, wslDistro: null, envConfigDir },
+          60_000
+        )
+        child.emit('close', 0)
+        return promise
+      }
+
+      await spawnOnce(null)
+      const defaultEnv: NodeJS.ProcessEnv = spawnProcess.mock.calls[0][0].env
+      expect(defaultEnv.CLAUDE_CONFIG_DIR).toBeUndefined()
+      expect(defaultEnv.ORCA_CLAUDE_INJECTED_CONFIG_DIR).toBeUndefined()
+      expect(defaultEnv.ORCA_CLAUDE_PROFILE_POINTER).toBeUndefined()
+      expect(defaultEnv.ORCA_CLAUDE_USER_CONFIG_DIR).toBeUndefined()
+
+      await spawnOnce('~/user-claude')
+      const customEnv: NodeJS.ProcessEnv = spawnProcess.mock.calls[1][0].env
+      expect(customEnv.CLAUDE_CONFIG_DIR).toBe('~/user-claude')
+      expect(customEnv.ORCA_CLAUDE_INJECTED_CONFIG_DIR).toBeUndefined()
+      expect(customEnv.ORCA_CLAUDE_PROFILE_POINTER).toBeUndefined()
+    } finally {
+      for (const [key, value] of Object.entries(savedEnv)) {
+        if (value === undefined) {
+          delete process.env[key]
+        } else {
+          process.env[key] = value
+        }
+      }
+    }
+  })
 })

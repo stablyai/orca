@@ -15,6 +15,11 @@ export const claudeAccountsApi = {
     ipcRenderer.invoke('claudeAccounts:cancelPendingLogin'),
   reauthenticate: (args: { accountId: string; copyLink?: boolean }) =>
     ipcRenderer.invoke('claudeAccounts:reauthenticate', args),
+  signInSystemDefault: (args?: {
+    runtime?: 'host' | 'wsl'
+    wslDistro?: string | null
+    copyLink?: boolean
+  }) => ipcRenderer.invoke('claudeAccounts:signInSystemDefault', args),
   waitForSignInLink: (): Promise<string | null> =>
     ipcRenderer.invoke('claudeAccounts:waitForSignInLink'),
   remove: (args: { accountId: string }) => ipcRenderer.invoke('claudeAccounts:remove', args),

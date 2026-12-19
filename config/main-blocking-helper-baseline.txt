@@ -179,7 +179,7 @@
 4 src/main/claude-accounts/selection/claude-account-selection.ts
 1 src/main/claude-accounts/service.ts
 1 src/main/claude-accounts/sign-in/claude-account-folder.ts
-7 src/main/claude-accounts/sign-in/claude-command-process.ts
+2 src/main/claude-accounts/sign-in/claude-command-process.ts
 2 src/main/claude-usage/store.ts
 2 src/main/claude-usage/transcript-file-discovery.ts
 11 src/main/claude/agent-view/agent-view-install.ts

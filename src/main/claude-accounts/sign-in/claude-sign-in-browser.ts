@@ -1,5 +1,5 @@
-import { readFile, rm, writeFile } from 'node:fs/promises'
-import { join, posix } from 'node:path'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, join, posix } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   CLAUDE_SIGN_IN_FAILED_MESSAGE,
@@ -56,6 +56,7 @@ export async function prepareClaudeSignInBrowser(
   }
   try {
     await dispose()
+    await mkdir(dirname(helperPath), { recursive: true, mode: 0o700 })
     await writeFile(helperPath, HELPER_SCRIPT, { mode: 0o700 })
   } catch (error) {
     console.warn('[claude-accounts] Could not prepare the Claude sign-in browser:', error)

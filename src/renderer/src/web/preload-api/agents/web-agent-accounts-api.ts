@@ -152,6 +152,7 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
     add: rejectHostOnlySignIn,
     cancelPendingLogin: () => Promise.resolve(false),
     reauthenticate: rejectHostOnlySignIn,
+    signInSystemDefault: rejectHostOnlySignIn,
     waitForSignInLink: () => Promise.resolve(null),
     remove: ({ accountId }) =>
       callRuntimeResult<ClaudeRateLimitAccountsState>(

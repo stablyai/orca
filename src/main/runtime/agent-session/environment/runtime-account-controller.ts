@@ -287,16 +287,16 @@ export class RuntimeAccountController {
     return this.requireServices().claudeAccounts.cancelSignIn(signIn)
   }
 
-  /** Adds, or re-authenticates `accountId`, a host account whose login a client on another device finishes. */
+  /** Adds, re-authenticates `accountId`, or signs in System default (`null`) on this host. */
   async runHostSignIn(
     provider: HostAccountSignInProvider,
     channel: HostAccountSignInChannel,
-    accountId?: string
+    accountId?: string | null
   ): Promise<Pick<HostAccountSignInStatus, 'claude' | 'codex'>> {
     const { claudeAccounts, codexAccounts } = this.requireServices()
     return provider === 'claude'
       ? { claude: await claudeAccounts.signInWithPastedCode(channel, accountId) }
-      : { codex: await codexAccounts.signInWithDeviceCode(channel, accountId) }
+      : { codex: await codexAccounts.signInWithDeviceCode(channel, accountId ?? undefined) }
   }
 
   removeCodex(accountId: string): Promise<CodexRateLimitAccountsState> {

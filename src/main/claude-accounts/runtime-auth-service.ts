@@ -17,6 +17,7 @@ import {
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
+import type { ClaudeCommandConfig } from './sign-in/claude-command-process'
 
 /** `readPath` exposes a guest configDir to the host through UNC on WSL. */
 export type ClaudeAccountFolder = { configDir: string; readPath: string }
@@ -131,6 +132,28 @@ export class ClaudeRuntimeAuthService {
         await Promise.all(distros.map((distro) => this.publishWsl(router, distro)))
       }
     })
+  }
+
+  async prepareSystemDefaultSignIn(
+    target?: ClaudeAccountSelectionTarget
+  ): Promise<ClaudeCommandConfig> {
+    const wsl = this.wslRouteFor(target)
+    if (!wsl) {
+      await this.router.waitForShellEnv()
+      return {
+        windowsPath: this.router.systemDefaultHome(),
+        linuxPath: null,
+        wslDistro: null,
+        envConfigDir: this.router.userConfigDirAsSet() ?? null
+      }
+    }
+    const linuxPath = await wsl.router.systemDefaultHome(wsl.distro)
+    return {
+      windowsPath: toWindowsWslPath(linuxPath, wsl.distro),
+      linuxPath,
+      wslDistro: wsl.distro,
+      envConfigDir: null
+    }
   }
 
   async prepareAccountFolder(

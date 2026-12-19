@@ -8,7 +8,6 @@ import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/clau
 import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
 import {
   ClaudeAccountSelection,
-  type ClaudeAccountRuntime,
   type ClaudeAccountSettings,
   type ClaudeAccountStore,
   type ClaudeAccountUsage
@@ -16,6 +15,11 @@ import {
 import { runClaudeCommandProcess } from './sign-in/claude-command-process'
 import { runClaudeLoginSession } from './sign-in/claude-login-session'
 import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
+import {
+  claudePastedCodeRequest,
+  type ClaudeAnySignInRequest,
+  type ClaudeSystemDefaultLoginRuntime
+} from './sign-in/claude-system-default-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
@@ -58,7 +62,7 @@ export class ClaudeAccountService {
   constructor(
     private readonly store: ClaudeAccountServiceStore,
     private readonly rateLimits: ClaudeAccountUsage,
-    private readonly runtimeAuth: ClaudeAccountRuntime &
+    private readonly runtimeAuth: ClaudeSystemDefaultLoginRuntime &
       Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'> & {
         router: Pick<ClaudeRuntimeAuthService['router'], 'userHome' | 'systemDefaultLoginAsync'>
       },
@@ -119,19 +123,14 @@ export class ClaudeAccountService {
   ): Promise<ClaudeRateLimitAccountsState> =>
     withClaudeSystemDefaultSignInStatus(state, () => this.runtimeAuth.router.systemDefaultHome())
 
-  addAccount(
-    target: ClaudeAccountSelectionTarget = {},
-    copyLink = false
-  ): Promise<ClaudeRateLimitAccountsState> {
-    return this.signInHidden({ runtime: target.runtime, wslDistro: target.wslDistro }, copyLink)
-  }
+  addAccount = (target: ClaudeAccountSelectionTarget = {}, copyLink = false) =>
+    this.signInHidden({ runtime: target.runtime, wslDistro: target.wslDistro }, copyLink)
 
-  reauthenticateAccount(
-    accountId: string,
-    copyLink = false
-  ): Promise<ClaudeRateLimitAccountsState> {
-    return this.signInHidden({ accountId }, copyLink)
-  }
+  reauthenticateAccount = (accountId: string, copyLink = false) =>
+    this.signInHidden({ accountId }, copyLink)
+
+  signInSystemDefault = (target: ClaudeAccountSelectionTarget = {}, copyLink = false) =>
+    this.signInHidden({ ...target, systemDefault: true }, copyLink)
 
   private mutateAccounts(
     operation: () => Promise<ClaudeRateLimitAccountsState>
@@ -139,14 +138,14 @@ export class ClaudeAccountService {
     return this.serializeMutation(() => operation().then(this.withSystemDefaultSignInStatus))
   }
 
-  /** Adds a host account, or re-authenticates `accountId`, through a code pasted on another device. */
+  /** Adds a host account, re-authenticates `accountId`, or signs in System default (`null`) via pasted code. */
   signInWithPastedCode(
     channel: HostAccountSignInChannel,
-    accountId?: string
+    accountId?: string | null
   ): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
     return this.mutateAccounts(() =>
-      this.registration.signIn(accountId ? { accountId } : { runtime: 'host' }, (folder) =>
+      this.registration.signIn(claudePastedCodeRequest(accountId), (folder) =>
         runClaudePastedCodeLogin(folder, this.runProxiedLoginCommand, channel, (cancel) => {
           this.cancelPendingClaudeLogin = cancel
         })
@@ -313,7 +312,7 @@ export class ClaudeAccountService {
   }
 
   private signInHidden(
-    request: ClaudeSignInRequest,
+    request: ClaudeAnySignInRequest,
     copyLink: boolean
   ): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()

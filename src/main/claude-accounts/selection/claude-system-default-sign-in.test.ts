@@ -1,9 +1,17 @@
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { getClaudeSystemDefaultAuthWarning } from '../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { agentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
+import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
+import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
+import { ClaudeAccountService } from '../service'
+import type { ClaudeCommandConfig } from '../sign-in/claude-command-process'
 import { readClaudeSystemDefaultSignInIssue } from './claude-system-default-sign-in'
 
 const roots: string[] = []
@@ -166,5 +174,99 @@ describe('getClaudeSystemDefaultAuthWarning', () => {
         reading: claudeReading('ok')
       })
     ).toBe(null)
+  })
+})
+
+describe('ClaudeAccountService.signInSystemDefault', () => {
+  it('signs in System default without adding a saved account and clears notSignedIn state', async () => {
+    const root = makeConfigDir()
+    const systemHome = join(root, '.claude')
+    mkdirSync(systemHome, { recursive: true })
+    writeCredentials(systemHome, {
+      claudeAiOauth: { accessToken: '', refreshToken: '', expiresAt: 0 }
+    })
+    writeFileSync(
+      join(systemHome, '.claude.json'),
+      JSON.stringify({
+        oauthAccount: { emailAddress: 'old@example.test', organizationUuid: 'org-1' }
+      })
+    )
+    let settings: GlobalSettings = {
+      ...getDefaultSettings('/tmp'),
+      activeClaudeManagedAccountId: null,
+      claudeManagedAccounts: [
+        {
+          id: 'saved-1',
+          email: 'saved@example.test',
+          managedAuthPath: join(root, 'claude-profiles', 'saved-1', 'home'),
+          managedAuthRuntime: 'host',
+          wslDistro: null,
+          authMethod: 'subscription-oauth',
+          createdAt: 1,
+          updatedAt: 1,
+          lastAuthenticatedAt: 1
+        }
+      ]
+    }
+    const router = new ClaudeProfileRouter({
+      getSettings: () => settings,
+      dataRoot: root,
+      userHome: root,
+      env: { CLAUDE_CONFIG_DIR: systemHome }
+    })
+    const refreshForClaudeAccountChange = vi.fn(async () => createEmptyRateLimitState())
+    const evictInactiveClaudeCache = vi.fn()
+    const runLogin = vi.fn(async (_args: string[], cfg: ClaudeCommandConfig) => {
+      expect(cfg.windowsPath).toBe(systemHome)
+      expect(cfg.envConfigDir).toBe(systemHome)
+      writeCredentials(systemHome, {
+        claudeAiOauth: {
+          accessToken: 'fresh-access',
+          refreshToken: 'fresh-refresh',
+          expiresAt: 4_102_444_800_000
+        }
+      })
+      writeFileSync(
+        join(systemHome, '.claude.json'),
+        JSON.stringify({
+          oauthAccount: { emailAddress: 'fresh@example.test', organizationUuid: 'org-2' }
+        })
+      )
+      return ''
+    })
+    const service = new ClaudeAccountService(
+      { getSettings: () => settings, updateSettings: (p) => (settings = { ...settings, ...p }) },
+      { evictInactiveClaudeCache, refreshForClaudeAccountChange },
+      {
+        router,
+        syncForCurrentSelection: vi.fn(async () => {}),
+        publishAll: vi.fn(async () => {}),
+        prepareAccountFolder: vi.fn(async () => {
+          throw new Error('must not prepare a managed profile folder')
+        }),
+        removeAccountFolder: vi.fn(async () => {}),
+        getRuntimeConfigDir: () => systemHome
+      },
+      runLogin
+    )
+
+    agentModelCatalogStore.failures.probeFailed(
+      'system-default-sign-in-test',
+      'claude',
+      new AgentModelCatalogUnavailableError({ reason: 'notSignedIn', account: 'system' })
+    )
+    const before = await service.listAccountsAsync()
+    expect(before.systemDefaultNeedsSignIn).toBe('expired')
+    expect(before.systemDefaultEmail).toBe('old@example.test')
+
+    const after = await service.signInSystemDefault({ runtime: 'host' })
+    expect(after.accounts.map((account) => account.id)).toEqual(['saved-1'])
+    expect(after.activeAccountId).toBeNull()
+    expect(after.systemDefaultNeedsSignIn).toBeUndefined()
+    expect(after.systemDefaultEmail).toBe('fresh@example.test')
+    expect(
+      agentModelCatalogStore.failures.latestNotSignedInAt('claude', 'system', false)
+    ).toBeNull()
+    expect(refreshForClaudeAccountChange).toHaveBeenCalledTimes(1)
   })
 })
