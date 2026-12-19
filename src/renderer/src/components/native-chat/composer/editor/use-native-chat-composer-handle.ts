@@ -43,8 +43,8 @@ export function useNativeChatComposerHandle(
 
   const { attachmentScopeKey } = args
   const appendText = useCallback(
-    (text: string, options?: { glow?: boolean }): void => {
-      appendPlainText(stripNativeChatAddedText(attachmentScopeKey, text))
+    (text: string, options?: { glow?: boolean; atUserCaret?: boolean }): void => {
+      appendPlainText(stripNativeChatAddedText(attachmentScopeKey, text), options)
       if (options?.glow && attachmentScopeKey) {
         glowNativeChatComposer(attachmentScopeKey)
       }

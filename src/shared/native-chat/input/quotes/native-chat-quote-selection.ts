@@ -236,8 +236,20 @@ export function formatNativeChatQuote(text: string): string {
 
 /** The quote after what the draft holds, as typing it would: nothing is replaced or deduplicated. */
 export function appendNativeChatQuote(draft: string, quote: string): string {
-  const kept = draft.trimEnd()
-  return kept === '' ? quote : `${kept}\n\n${quote}`
+  return insertNativeChatQuote(draft, quote, draft.length).text
+}
+
+/** The quote at `caret` on lines of its own, and the caret right after it, as a paste leaves it. */
+export function insertNativeChatQuote(
+  draft: string,
+  quote: string,
+  caret: number
+): { text: string; caret: number } {
+  const before = draft.slice(0, caret).trimEnd()
+  const lead = before === '' ? '' : `${before}\n\n`
+  // The quote already ends with a blank line; line breaks right after the caret would double it.
+  const after = draft.slice(caret).replace(/^\s*\n/, '')
+  return { text: `${lead}${quote}${after}`, caret: lead.length + quote.length }
 }
 
 function readMathSelectionText(selection: Selection, root: Element): string | null {

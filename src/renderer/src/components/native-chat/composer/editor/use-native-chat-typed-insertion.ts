@@ -4,7 +4,7 @@ import {
   type NativeChatComposerInput
 } from './native-chat-composer-input'
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { withQuoteAppended } from '../../drafts/native-chat-selection-quote-draft'
+import { insertNativeChatQuote } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { dictationSeparators } from '../../../../../../shared/speech/dictation/dictation-transcript-spacing'
 
 /** Insert/focus through the composer input for paste and imperative callers. */
@@ -16,7 +16,7 @@ export function useNativeChatTypedInsertion(args: {
   setActiveSuggestion: Dispatch<SetStateAction<number>>
 }): {
   insertTypedText: (text: string, options?: { dictated?: boolean }) => boolean
-  appendText: (text: string) => void
+  appendText: (text: string, options?: { atUserCaret?: boolean }) => void
   acceptsText: () => boolean
   insertPastedText: (text: string) => boolean
   focus: (options?: { caretAtEnd?: boolean }) => boolean
@@ -68,12 +68,17 @@ export function useNativeChatTypedInsertion(args: {
   )
 
   const appendText = useCallback(
-    (text: string): void => {
+    (text: string, options?: { atUserCaret?: boolean }): void => {
       const textarea = usableInput()
       if (textarea) {
-        // A quote the user adds lands after what they typed, as typing it would.
-        const next = withQuoteAppended({ text: textarea.value }, text).text
-        showDraft(textarea, next, next.length)
+        const { value } = textarea
+        // At a caret the user placed; otherwise after what they typed, as typing it would.
+        const at =
+          options?.atUserCaret && textarea.hasUserCaret?.()
+            ? (textarea.selectionEnd ?? value.length)
+            : value.length
+        const next = insertNativeChatQuote(value, text, at)
+        showDraft(textarea, next.text, next.caret)
       }
     },
     [showDraft, usableInput]
