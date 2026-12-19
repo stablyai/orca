@@ -96,22 +96,40 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
       .poll(async () => (await context.tickets.get(owner, ticketId)).status, { timeout: 5_000 })
       .toBe(status)
 
-  it('never writes a result over a claim a person has already released', async () => {
-    const ticket = await createTicket()
-    await dispatcher.start()
-    await reaches(ticket.id, 'running')
-    const claim = await context.claims.get(owner, ticket.id)
+  it.each([
+    ['a result', 'done' as const],
+    ['an approval wait', 'needs-approval' as const]
+  ])('never writes %s over a claim a person has already released', async (_case, status) => {
+    if (status === 'needs-approval') {
+      await context.workflows.save(owner, {
+        name: 'gated',
+        steps: [{ name: 'run', needsApproval: true }],
+        runner: { kind: 'any' },
+        requiredSecrets: []
+      })
+      context.approvals.request = async (_actor, ticketId, step) => ({
+        id: 'a',
+        ticketId,
+        step,
+        decision: 'pending',
+        requestedAt: NOW.toISOString(),
+        decidedBy: null,
+        decidedAt: null
+      })
+    }
+    const ticket = await createTicket(status === 'needs-approval' ? 'gated' : undefined)
     const person = createClaimService({ ...context, db: temp.connect() })
 
-    // A person releases just as the result is about to be written.
+    // A person releases just as the status is about to be written.
     let release: Promise<void> | undefined
     const { transaction } = context.db
     context.db.transaction = (work) =>
       transaction((tx) =>
         work({
           query: async (sql, params) => {
-            if (sql.startsWith('UPDATE tickets SET') && params?.includes('done')) {
+            if (!release && sql.startsWith('UPDATE tickets SET') && params?.includes(status)) {
               let settled = false
+              const claim = await person.get(owner, ticket.id)
               release = person.release(owner, claim!).finally(() => (settled = true))
               // Until the release has committed, or is queued behind this write.
               await vi.waitFor(async () => {
@@ -125,13 +143,17 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
           }
         })
       )
-    finishRun({ kind: 'done', cost: 0, summary: '' })
-    await reaches(ticket.id, 'done')
+    await dispatcher.start()
+    if (status === 'done') {
+      await reaches(ticket.id, 'running')
+      finishRun({ kind: 'done', cost: 0, summary: '' })
+    }
+    await reaches(ticket.id, status)
     await release
 
     const events = await context.tickets.history(owner, ticket.id)
     const written = events.findIndex((event) =>
-      JSON.stringify(event.data).includes('"status":"done"')
+      JSON.stringify(event.data).includes(`"status":"${status}"`)
     )
     const released = events.findIndex((event) => event.type === 'claim.released')
     expect(written).toBeGreaterThan(-1)
