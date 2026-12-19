@@ -10,6 +10,8 @@ import type { SidebarAgentsListProps } from '../activity/sidebar/SidebarAgentsLi
 const SidebarAgentsList = lazyWithPreload(() => import('../activity/sidebar/SidebarAgentsList'))
 const ActivityInbox = lazyWithPreload(() => import('../activity/inbox/ActivityInbox'))
 
+export const preloadActivityInbox = ActivityInbox.preload
+
 // The legacy list also supplies the bell badge. The inbox only mounts while open.
 export function SidebarActivityBody({
   inbox,

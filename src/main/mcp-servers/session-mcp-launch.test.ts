@@ -15,7 +15,12 @@ import {
 import { useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
 import { changeBotToolEntries, writeBotToolServers } from '../bots/bot-tools-file'
 import { mcpAgentFileEntry, mcpAgentFileEntryName } from './agent-files/mcp-agent-file-entry'
-import { setMcpServerAgentEnabled } from './mcp-host-list'
+import {
+  removeMcpServer,
+  setMcpServerAgentEnabled,
+  setMcpServerSharedProcess
+} from './mcp-host-list'
+import { addMcpServers } from './mcp-host-list-add'
 import { mcpServerConnection } from './mcp-server-connection'
 import { initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
 import { withKnownSessionMcpServers } from './session-mcp-at-rest'
@@ -410,6 +415,27 @@ describe('the MCP servers a chat launches with', () => {
       new Map([['linear', 'removed']])
     )
     expect(await sessionLaunchToolsChanged(launched, delivered)).toBe(true)
+  })
+
+  it('refreshes an idle chat when the same shared command is removed and re-added', async () => {
+    const hostFolder = tempDir('mcp-host-list-')
+    const addShared = async () => {
+      const [server] = await addMcpServers([linear], { nameGiven: true }, hostFolder)
+      return setMcpServerSharedProcess(server!.id, true, hostFolder)
+    }
+    const original = await addShared()
+    const { launched } = await sessionMcpLaunchTools(null, session('claude', 'repo-2::/d'), '/d', {
+      relay,
+      hostFolder
+    })
+    await removeMcpServer(original.id, hostFolder)
+    await addShared()
+
+    const delivered = new Set(['linear'])
+    expect({
+      changes: await sessionHostMcpChanges(launched!, delivered),
+      refresh: await sessionLaunchToolsChanged(launched!, delivered)
+    }).toEqual({ changes: new Map([['linear', 'changed']]), refresh: true })
   })
 
   it('restarts a running chat only when a server it got, or would get now, changes', async () => {
