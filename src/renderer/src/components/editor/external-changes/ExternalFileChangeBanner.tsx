@@ -106,7 +106,8 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     connectionId: getConnectionIdForFile(file.worktreeId, file.filePath) ?? undefined,
     expectedExternalSshTargetId: file.externalSshTargetId,
     access: editorTabFileAccess(state, file),
-    terminalArtifactGrantId: file.terminalArtifactGrantId
+    terminalArtifactGrantId: file.terminalArtifactGrantId,
+    notebookLimit: true
   }).then((result) => {
     if (result.isBinary) {
       return

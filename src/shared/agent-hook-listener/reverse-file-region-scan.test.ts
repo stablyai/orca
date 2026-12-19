@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { scanFileRegionsBackward, scanFileRegionsBackwardAsync } from './reverse-file-region-scan'
@@ -103,4 +103,30 @@ describe('scanFileRegionsBackwardAsync on a path that cannot be a transcript', (
     expect(result).toBeUndefined()
     expect(onError).toBe(1)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses to follow a symlinked transcript file',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-reverse-scan-'))
+      roots.push(root)
+      const target = join(root, 'target.txt')
+      writeFileSync(target, 'sensitive-line\n')
+      const link = join(root, 'transcript.jsonl')
+      symlinkSync(target, link)
+
+      expect(collectLines(link, 64, 4096)).toEqual([])
+      let onError = 0
+      const asyncResult = await scanFileRegionsBackwardAsync(
+        link,
+        { chunkBytes: 64, maxScanBytes: 4096 },
+        (region) => region.toString('utf8'),
+        undefined,
+        () => {
+          onError += 1
+        }
+      )
+      expect(asyncResult).toBeUndefined()
+      expect(onError).toBe(1)
+    }
+  )
 })

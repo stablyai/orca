@@ -5,6 +5,7 @@ import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import {
@@ -168,15 +169,16 @@ export function useCustomEditorOutsideMerge(
   useLayoutEffect(() => {
     contentRef.current = content
   })
-  const clean = useAppStore((state) =>
+  const clean = useAppStoreKey('openFiles', (openFiles) =>
     fileId === undefined
       ? false
-      : state.openFiles.find((openFile) => openFile.id === fileId)?.isDirty === false
+      : openFiles.find((openFile) => openFile.id === fileId)?.isDirty === false
   )
-  const changed = useAppStore(
-    (state) =>
+  const changed = useAppStoreKey(
+    'openFiles',
+    (openFiles) =>
       fileId !== undefined &&
-      state.openFiles.find((openFile) => openFile.id === fileId)?.externalMutation === 'changed'
+      openFiles.find((openFile) => openFile.id === fileId)?.externalMutation === 'changed'
   )
   useEffect(() => {
     if (fileId !== undefined && clean) {

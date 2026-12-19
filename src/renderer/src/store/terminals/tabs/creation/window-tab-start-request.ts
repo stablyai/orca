@@ -8,6 +8,7 @@ import {
 } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '../../../types'
+import { commandSessionOptions } from '@/lib/agent-session/launch/startup/command-session-options'
 
 type TabStartup = AppState['pendingStartupByTabId'][string]
 
@@ -98,6 +99,7 @@ export function windowTabStartupParams(startup: TabStartup | undefined): Record<
     ...(startup.launchAgent ? { launchAgent: startup.launchAgent } : {}),
     ...(startup.trustWorktreeId ? { trustWorktreeId: startup.trustWorktreeId } : {}),
     ...(startup.agentLaunch ? { agentLaunch: startup.agentLaunch } : {}),
+    ...commandSessionOptions(startup),
     ...(startup.telemetry ? { telemetry: startup.telemetry } : {}),
     ...(draftPaste ? { draftPaste } : {})
   }

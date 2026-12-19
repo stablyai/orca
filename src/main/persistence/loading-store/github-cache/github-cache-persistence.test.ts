@@ -262,6 +262,28 @@ describe('persistGithubCache routine saves', () => {
     expect(r.writesFrozen).toBe(true)
   })
 
+  it('a failed save no one drains raises no unhandled rejection', async () => {
+    // Node reports unhandled rejections from its real event loop, after microtasks drain.
+    vi.useRealTimers()
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    const r = runtime()
+    try {
+      writer.mockRejectedValue(new GitHubCacheWriteError('disk I/O error', false))
+      _internals.setOffMainWriterForTests(writer, () =>
+        Promise.reject(new Error('exit wait failed'))
+      )
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      persistGithubCache(r)
+      await vi.waitFor(() => expect(r.githubCachePersistTimer).not.toBeNull())
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+      clearTimeout(r.githubCachePersistTimer ?? undefined)
+    }
+  })
+
   it('an explicit save with nothing dirty writes nothing', async () => {
     await saveGithubCacheNow(runtime({ githubCacheDirty: false }))
     expect(writer).not.toHaveBeenCalled()

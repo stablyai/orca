@@ -14,7 +14,7 @@ export type PaneAttachRequest = {
 export type PaneAttachMiss =
   | { state: 'sleeping' | 'held' | 'failed'; reason?: string }
   /** The pane's start ran and its terminal is gone; nothing runs it again but a user act. */
-  | { state: 'exited' }
+  | { state: 'exited'; exitCode?: number }
   /** Main holds the pane and no start was asked for yet. */
   | { state: 'unstarted' }
   /** Main does not hold the pane. */

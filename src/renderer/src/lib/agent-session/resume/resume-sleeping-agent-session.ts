@@ -1,19 +1,22 @@
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { useAppStore } from '@/store/index'
-import { isWorkspaceSleepRecord } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import {
+  activationTreatsNoteAsFinished,
+  isWorkspaceSleepRecord
+} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import {
-  activationTreatsNoteAsFinished,
   isStrandedWorkspaceSleepRecord,
   recordPaneIsOwnedByPreservedPane,
   stablePaneHasLivePty
 } from './sleeping-agent-pane-ownership'
 import { isPaneSpawnDeferred } from '../../../components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
 import { settleSweptRecord, sweepTreatsAsFinished } from './swept-sleep-record-settlement'
+import { recordTabWasClosed } from './sleeping-agent-wake-requests'
 import { launchSleepingAgentSession } from './sleeping-agent-session-launch'
 import type { ResumeSleepingAgentSessionsOptions } from './sleeping-agent-session-launch'
 import { isStructuredAgentSyntheticSleepingRecord } from './structured-agent-synthetic-sleeping-record'
@@ -229,8 +232,11 @@ export function resumeSleepingAgentSessionsForWorktree(
         (!isWorkspaceSleepRecord(record) || isStrandedWorkspaceSleepRecord(record, state))
     )
     .sort((a, b) => a.capturedAt - b.capturedAt || a.updatedAt - b.updatedAt)
+  // Why: a tab the user closed never returns, so its record is never a claim representative (the loop settles it) and does not outrank or clear a sibling of the same conversation.
   const validWorktreeRecords = worktreeRecords.filter(
-    (record) => !isInvalidWorktreeActivationRecord(record)
+    (record) =>
+      !isInvalidWorktreeActivationRecord(record) &&
+      !recordTabWasClosed(record, state.closedTerminalTabTombstonesByTabId)
   )
   const activeWorktreeRecords = validWorktreeRecords.filter(
     (record) => !sweepTreatsAsFinished(record)

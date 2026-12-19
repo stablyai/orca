@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { COMPUTER_USE_PERMISSION_REFRESH_EVENT } from '../feature-wall/setup/agent-capabilities/use-computer-use-permission-status'
 import { getComputerUsePermissionSetupState } from './setup-guide-progress-readiness'
 
 export function useSetupGuideComputerUsePermissions(enabled: boolean): {
@@ -44,10 +45,12 @@ export function useSetupGuideComputerUsePermissions(enabled: boolean): {
     }
     // Users grant OS permissions elsewhere; refresh on return without remounting.
     window.addEventListener('focus', handleFocus)
+    window.addEventListener(COMPUTER_USE_PERMISSION_REFRESH_EVENT, refresh)
     document.addEventListener('visibilitychange', handleVisibilityChange)
     return () => {
       stale = true
       window.removeEventListener('focus', handleFocus)
+      window.removeEventListener(COMPUTER_USE_PERMISSION_REFRESH_EVENT, refresh)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [enabled, readPermissions])

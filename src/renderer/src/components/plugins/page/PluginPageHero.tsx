@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import type { PluginHostImages } from '../../../../../shared/plugins/images/plugin-image-url'
 import { useTranslate } from '@/i18n/use-translate'
 import { PluginCardArt, type PluginArtPalette } from '../list/PluginCardArt'
@@ -8,7 +9,7 @@ import { pluginArtShortcut, pluginArtTypes } from '../list/PluginRowArt'
 import { Button } from '../../ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../ui/dialog'
 
-/** The page's 16:10 picture: the author's cover, else the card's drawn art. Space is reserved. */
+/** The page's 16:10 picture: the author's cover, else (also when it fails to load) the card's drawn art. Space is reserved. */
 export function PluginPageHero({
   entry,
   images,
@@ -19,9 +20,10 @@ export function PluginPageHero({
   palettes: readonly PluginArtPalette[]
 }): React.JSX.Element {
   const cover = images?.cover
+  const [failedCover, setFailedCover] = useState<string | null>(null)
   return (
     <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border/70 bg-muted/40">
-      {cover ? (
+      {cover && failedCover !== cover.url ? (
         <img
           src={cover.url}
           alt={cover.alt}
@@ -29,6 +31,7 @@ export function PluginPageHero({
           height={cover.height}
           decoding="async"
           className="absolute inset-0 size-full object-cover"
+          onError={() => setFailedCover(cover.url)}
         />
       ) : (
         <PluginCardArt
@@ -107,11 +110,10 @@ export function PluginScreenshots({
         <DialogContent
           scrollable
           className="sm:max-w-5xl"
-          onCloseAutoFocus={(event) => {
-            // Why: the dialog opened from a thumbnail, so focus goes back to that one.
-            event.preventDefault()
-            thumbs.current[returnTo.current ?? 0]?.focus()
-          }}
+          // Why: the dialog opened from a thumbnail, so focus goes back to that one.
+          onCloseAutoFocus={(event) =>
+            restoreFocusOnClose(event, () => thumbs.current[returnTo.current ?? 0]?.focus())
+          }
           onKeyDown={(event) => {
             if (event.key === 'ArrowRight') {
               event.preventDefault()

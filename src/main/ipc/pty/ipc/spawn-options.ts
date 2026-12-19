@@ -7,7 +7,10 @@ import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/n
 import type { PtyIpcSpawnState } from './spawn-state'
 
 /** Carries deletions to provider-owned environments, including persistent older daemons. */
-export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<void> {
+export async function buildPtyIpcSpawnOptions(
+  ctx: PtyIpcSpawnState,
+  validateRestore: () => void
+): Promise<void> {
   const args = ctx.args
   const settings = ctx.deps.getSettings?.()
   const deletions = assemblePtySpawnEnvDeletions({
@@ -76,8 +79,13 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
         env: launch.env,
         envToDelete: ctx.combinedEnvToDelete,
         isDaemonHostSpawn: ctx.isDaemonHostSpawn,
-        spawnOptions: launch.spawnOptions
+        spawnOptions: launch.spawnOptions,
+        onAccountPrepared: (accountId, selectionRevision) => {
+          ctx.antigravityLaunchAccountId = accountId
+          ctx.antigravityLaunchSelectionRevision = selectionRevision
+        }
       })
+  validateRestore()
   ctx.provisionalPtySize = seedPtySpawnSize({
     sessionId: ctx.effectiveSessionId,
     sessionAppId: ctx.effectiveSessionAppId,

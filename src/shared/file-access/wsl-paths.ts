@@ -93,6 +93,19 @@ function toWindowsWslNameChars(linuxPath: string): string {
   )
 }
 
+/**
+ * Join a git-reported path (always `/`, from status or a diff) onto a WSL UNC worktree, naming the
+ * file as the share does. Null for any other base, so callers keep their own join there.
+ */
+export function joinWslUncGitPath(basePath: string, gitRelativePath: string): string | null {
+  if (!isWslUncPath(basePath)) {
+    return null
+  }
+  const separator = basePath.includes('\\') ? '\\' : '/'
+  const tail = toWindowsWslNameChars(gitRelativePath.replace(/^\/+/, '')).replace(/\/+/g, separator)
+  return tail ? `${basePath.replace(/[\\/]+$/, '')}${separator}${tail}` : basePath
+}
+
 /** Both UNC spellings of a WSL path: `\\\\wsl.localhost\\` and the older `\\\\wsl$\\`. */
 export function toWindowsWslUncPathSpellings(linuxPath: string, distro: string): string[] {
   const localhost = toWindowsWslUncPath(linuxPath, distro)

@@ -18,7 +18,7 @@ export function WorktreeCardLineAgentMore({
     <span
       className={cn(
         'shrink-0 text-2xs leading-none tabular-nums',
-        agent.othersNeedYou ? 'text-status-warning' : 'text-muted-foreground'
+        agent.othersNeedYou ? 'text-status-warning-text' : 'text-muted-foreground'
       )}
       aria-label={t('bots.workspaces.moreAgents', '{{count}} more agents', {
         count: agent.others,

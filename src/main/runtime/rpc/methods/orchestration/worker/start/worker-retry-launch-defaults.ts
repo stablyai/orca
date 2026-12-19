@@ -8,7 +8,7 @@ import { remoteServerName } from '../../../../../orchestration/federation/remote
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
   createPendingWorkerLaunchReceipt,
-  formatDroppedRetryLaunchWarning,
+  formatDroppedInheritedLaunchWarning,
   joinWorkerStartWarnings,
   parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
@@ -199,7 +199,7 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
     if (!args.inherited || (!args.model && !args.effort) || !isRemoteLaunchRefusal(error)) {
       throw error
     }
-    const droppedWarning = formatDroppedRetryLaunchWarning(args, error.message)
+    const droppedWarning = formatDroppedInheritedLaunchWarning(args, error.message)
     const nextLaunch = createPendingWorkerLaunchReceipt({ agent: fallbackReceipt.requested.agent })
     args.onFallback?.({ warning: droppedWarning, requestedLaunch: nextLaunch })
     return {

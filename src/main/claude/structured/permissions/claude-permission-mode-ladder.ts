@@ -95,7 +95,7 @@ function claudePermissionModeLadder(
   mode: PermissionMode
 ): PermissionMode[] {
   if (mode !== 'bypassPermissions') {
-    return [mode]
+    return [claudeAllowedPermissionMode(session, mode)]
   }
   const bypassKnown =
     session.bypassDisabled !== undefined ||

@@ -71,18 +71,6 @@ export async function openWorkspaceHomeChat(agent: Bot, workspaceId?: string): P
   return sessionId
 }
 
-/** Starts a fresh Home Chat for `workspaceId`, failing closed when a teammate view has no view target. */
-export async function newWorkspaceHomeChat(agent: Bot, workspaceId?: string): Promise<string> {
-  const resolved = resolveWorkspaceAction(agent, workspaceId)
-  const { sessionId } = await callRuntimeRpc<{ sessionId: string }>(
-    requireTarget(resolved),
-    'bots.chat.reset',
-    { botId: resolved.agent.id }
-  )
-  await refreshBotHost(resolved.catalogHostId)
-  return sessionId
-}
-
 /** Starts a side chat in `workspaceId`, failing closed when a teammate view has no view target. */
 export async function startWorkspaceAgentSession(
   agent: Bot,

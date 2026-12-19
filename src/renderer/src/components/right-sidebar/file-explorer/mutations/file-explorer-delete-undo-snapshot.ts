@@ -1,21 +1,35 @@
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { translate } from '@/i18n/i18n'
+import {
+  isConfirmedFileNotFoundError,
+  isFileTooLargeToReadError
+} from '../../../../../../shared/file-write/file-write-disk-precondition'
+
+type DeleteUndoSnapshot = { content: string; mode: number | undefined }
+
+function readExplorerFileContent(
+  context: RuntimeFileOperationArgs,
+  file: { path: string; relativePath: string }
+): ReturnType<typeof readRuntimeFileContent> {
+  return readRuntimeFileContent({
+    target: context.target,
+    filePath: file.path,
+    relativePath: file.relativePath,
+    worktreeId: context.worktreeId ?? undefined,
+    connectionId: context.connectionId
+  })
+}
 
 /** The text and mode an undo writes back; null when the text cannot be written back as the same entry. */
 export async function readDeleteUndoSnapshot(
   context: RuntimeFileOperationArgs,
   file: { path: string; relativePath: string }
-): Promise<{ content: string; mode: number | undefined } | null> {
+): Promise<DeleteUndoSnapshot | null> {
   try {
     const [read, mode] = await Promise.all([
-      readRuntimeFileContent({
-        target: context.target,
-        filePath: file.path,
-        relativePath: file.relativePath,
-        worktreeId: context.worktreeId ?? undefined,
-        connectionId: context.connectionId
-      }),
+      readExplorerFileContent(context, file),
       // A failed stat or an older host restores the text with the default mode.
       statRuntimePath(context, file.path).then(
         (stats) => stats.mode,
@@ -27,5 +41,35 @@ export async function readDeleteUndoSnapshot(
   } catch {
     // Unreadable snapshots cannot safely support undo.
     return null
+  }
+}
+
+/** Redo of a delete may remove only the text Undo restored, never text written since. */
+export async function assertRestoredFileUnchanged(
+  context: RuntimeFileOperationArgs,
+  file: { name: string; path: string; relativePath: string },
+  snapshot: DeleteUndoSnapshot
+): Promise<void> {
+  let current: string | undefined
+  try {
+    const read = await readExplorerFileContent(context, file)
+    current = read.isBinary ? undefined : read.content
+  } catch (error) {
+    // A file already gone has nothing to protect; one too large to read has changed.
+    if (isConfirmedFileNotFoundError(error)) {
+      return
+    }
+    if (!isFileTooLargeToReadError(error)) {
+      throw error
+    }
+  }
+  if (current !== snapshot.content) {
+    throw new Error(
+      translate(
+        'components.toastFallbacks.redoDeleteKeptChanges',
+        "'{{name}}' changed after Undo restored it, so Redo kept it.",
+        { name: file.name }
+      )
+    )
   }
 }

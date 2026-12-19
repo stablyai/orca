@@ -7,20 +7,56 @@ import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
+import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 
-/** A host row stands for the moved project on its distro's host: same id, or (re-added under a new id) same folder. */
-export function wslMovedProjectMatchesHostRow(
-  project: WslMovedProject,
-  environments: readonly PublicKnownRuntimeEnvironment[],
-  row: { id: string; hostId: string | null | undefined; path: string }
+export type WslMovedHostRowCatalog = {
+  repos: readonly Repo[]
+  folderWorkspaces: readonly FolderWorkspace[]
+  projectGroups: readonly ProjectGroup[]
+  runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
+}
+
+/**
+ * Whether the project's distro host lists it, by id or by folder after a re-add under a new id.
+ * Only the hide toast asks, once per click, so a plain scan of the rows is enough.
+ */
+export function wslMovedProjectHasHostRow(
+  catalog: WslMovedHostRowCatalog,
+  project: WslMovedProject
 ): boolean {
-  if (!wslMovedProjectOnHost(project, environments, row.hostId)) {
-    return false
-  }
   const folder = wslMovedProjectLinuxPath(project)
-  return row.id === project.id || (folder !== null && normalizePosixPath(row.path) === folder)
+  const sameFolder = (path: string): boolean =>
+    folder !== null && normalizePosixPath(path) === folder
+  const onDistroHost = (hostId: string): boolean =>
+    wslMovedProjectOnHost(project, catalog.runtimeEnvironments, hostId) !== null
+  const listsProject = catalog.repos.some((repo) => {
+    // Add on host registers a folder as a folder-kind repo. It never stands for a Git project by
+    // folder: a replacement without Git must not hide the Git project's entry.
+    const sameKind = isFolderRepo(repo) === (project.kind === 'folder')
+    const sameRow =
+      (repo.id === project.id && (sameKind || project.kind === 'repo')) ||
+      (sameKind && sameFolder(repo.path))
+    return sameRow && onDistroHost(getRepoExecutionHostId(repo))
+  })
+  return (
+    listsProject ||
+    (project.kind === 'folder' &&
+      selectFolderWorkspaces(catalog).some(
+        (workspace) =>
+          (workspace.id === project.id || sameFolder(workspace.folderPath)) &&
+          onDistroHost(getFolderWorkspaceHostId(workspace, catalog.projectGroups))
+      ))
+  )
 }
 
 /** The moved project a row on a WSL host stands for: its id, on the host of the distro it moved to. */
@@ -34,11 +70,22 @@ export function wslMovedProjectOnHost(
     return null
   }
   const environment = environments.find((candidate) => candidate.id === host.environmentId)
-  return environment &&
+  return environment && isWslHostOfDistro(environment, project.distro) ? project : null
+}
+
+/** Whether a WSL host of the project's distro is still registered, listing the project or not. */
+export function wslMovedProjectHostRegistered(
+  environments: readonly PublicKnownRuntimeEnvironment[],
+  project: WslMovedProject
+): boolean {
+  return environments.some((environment) => isWslHostOfDistro(environment, project.distro))
+}
+
+function isWslHostOfDistro(environment: PublicKnownRuntimeEnvironment, distro: string): boolean {
+  return (
     isWslHostRuntimeEnvironment(environment) &&
-    environment.orcadDeployment.distro.toLowerCase() === project.distro.toLowerCase()
-    ? project
-    : null
+    environment.orcadDeployment.distro.toLowerCase() === distro.toLowerCase()
+  )
 }
 
 /** The moved project's folder inside its distro; null when its old path names no folder there. */

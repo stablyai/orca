@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { WebContents } from 'electron'
+import { ipcMain, type WebContents } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { registerRuntimeEnvironmentBrowserClientHostHandler } from '../browser-hosting/runtime-environment-browser-client-host-handler'
@@ -81,10 +81,13 @@ it('routes runtimeEnvironments:prepareBrowserClientHostPlacement on a view selec
   const selector = `teammate-view:${personWorkspaceKey({ folderWorkspaceId: r.folderId, ...TEAMMATE })}`
   const userDataPath = mkdtempSync(join(tmpdir(), 'view-placement-'))
   tempDirs.push(userDataPath)
-  registerRuntimeEnvironmentBrowserClientHostHandler({
-    getUserDataPath: () => userDataPath,
-    getSettings: () => ({ browserClientHostedRemoteEnabled: false })
-  })
+  registerRuntimeEnvironmentBrowserClientHostHandler(
+    {
+      getUserDataPath: () => userDataPath,
+      getSettings: () => ({ browserClientHostedRemoteEnabled: false })
+    },
+    ipcMain
+  )
   const prepare = handlers.get('runtimeEnvironments:prepareBrowserClientHostPlacement')!
 
   await expect(prepare(windowEvent({ subframe: true }), { selector })).rejects.toThrow(

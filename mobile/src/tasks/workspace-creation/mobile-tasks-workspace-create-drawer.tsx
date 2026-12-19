@@ -137,32 +137,38 @@ export function renderMobileTasksWorkspaceCreateDrawer(
             shouldAutoFocus={taskUiReady && workspaceCreateDraft !== null}
           />
 
-          <SectionHeader
-            title={t('tasks.workspaceCreateDrawer.advanced', 'Advanced')}
-            expanded={showWorkspaceAdvanced}
-            onToggle={() => setShowWorkspaceAdvanced((current) => !current)}
-          />
-          <AutoHeight>
-            {showWorkspaceAdvanced ? (
-              <ListGroup>
-                <ListRow
-                  key="startFrom"
-                  title={t('tasks.workspaceCreateDrawer.startFrom', 'Start from')}
-                  value={
-                    (workspaceBaseBranch ? branchRefLabel(workspaceBaseBranch.refName) : null) ??
-                    t('tasks.workspaceCreateDrawer.defaultBranch', 'Default branch')
-                  }
-                  picker
-                  onPress={() => {
-                    setWorkspaceBaseBranchQuery(
-                      workspaceBaseBranch ? branchRefLabel(workspaceBaseBranch.refName) : ''
-                    )
-                    setShowWorkspaceBaseBranchPicker(true)
-                  }}
-                />
-              </ListGroup>
-            ) : null}
-          </AutoHeight>
+          {workspaceCreateTargetRepo?.kind !== 'folder' ? (
+            <>
+              <SectionHeader
+                title={t('tasks.workspaceCreateDrawer.advanced', 'Advanced')}
+                expanded={showWorkspaceAdvanced}
+                onToggle={() => setShowWorkspaceAdvanced((current) => !current)}
+              />
+              <AutoHeight>
+                {showWorkspaceAdvanced ? (
+                  <ListGroup>
+                    <ListRow
+                      key="startFrom"
+                      title={t('tasks.workspaceCreateDrawer.startFrom', 'Start from')}
+                      value={
+                        (workspaceBaseBranch
+                          ? branchRefLabel(workspaceBaseBranch.refName)
+                          : null) ??
+                        t('tasks.workspaceCreateDrawer.defaultBranch', 'Default branch')
+                      }
+                      picker
+                      onPress={() => {
+                        setWorkspaceBaseBranchQuery(
+                          workspaceBaseBranch ? branchRefLabel(workspaceBaseBranch.refName) : ''
+                        )
+                        setShowWorkspaceBaseBranchPicker(true)
+                      }}
+                    />
+                  </ListGroup>
+                ) : null}
+              </AutoHeight>
+            </>
+          ) : null}
 
           {workspaceCreateTargetRepo ? null : (
             <Text style={styles.error}>
@@ -216,6 +222,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
 
 export function renderMobileTasksWorkspaceCreateRepoPicker(model: ConnectionPresentationModel) {
   const {
+    clearWorkspaceBaseBranch,
     setShowWorkspaceCreateRepoPicker,
     setWorkspaceCreateDraft,
     showWorkspaceCreateRepoPicker,
@@ -232,6 +239,9 @@ export function renderMobileTasksWorkspaceCreateRepoPicker(model: ConnectionPres
       options={workspaceRepoOptions}
       selected={workspaceCreateTargetRepo?.id ?? ''}
       onSelect={(repoId) => {
+        if (repoId !== workspaceCreateTargetRepo?.id) {
+          clearWorkspaceBaseBranch()
+        }
         setWorkspaceCreateDraft((current) =>
           current ? { ...current, repoIdOverride: repoId } : current
         )

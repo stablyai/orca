@@ -111,7 +111,8 @@ describe('a paused git am against real git', () => {
 
     await expect(commitChanges(repoPath, 'during am')).resolves.toEqual({
       success: false,
-      error: 'Finish or abort the git am in progress before committing.'
+      error: 'Finish or abort the git am in progress before committing.',
+      errorCode: 'gitAmInProgress'
     })
     expect(git('rev-parse', 'HEAD').trim()).toBe(head)
   })

@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import { createSessionInitialOutput } from './session-initial-output'
 import { normalizeResizePtySize } from '../protocol/daemon-pty-size'
@@ -18,6 +19,7 @@ import {
   type SessionTeardownContext
 } from './session-exit-teardown'
 import type { SessionOptions } from './session-options'
+import { WslShellExitMarkerScanner } from './session-wsl-shell-exit-marker'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { randomUUID } from 'node:crypto'
 import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
@@ -50,6 +52,7 @@ export class Session extends SessionProcessInspection {
   readonly startupIngress: PtyStartupIngress
   protected readonly recoveryBarrier: TerminalShellRecoveryBarrier
   private readonly focusReport = new SessionFocusReport()
+  private readonly wslShellExit: WslShellExitMarkerScanner | null
 
   constructor(opts: SessionOptions) {
     super(opts.subprocess)
@@ -59,6 +62,7 @@ export class Session extends SessionProcessInspection {
     this.terminalHandle = opts.terminalHandle ?? null
     this.launchAgent = opts.launchAgent ?? null
     this.wslDistro = opts.wslDistro ?? null
+    this.wslShellExit = this.wslDistro ? new WslShellExitMarkerScanner() : null
     this.ownerBackend = opts.ownerBackend
     this.onSessionExit = opts.onExit
     const isAlive = () => !this._disposed && this._state !== 'exited'
@@ -83,6 +87,7 @@ export class Session extends SessionProcessInspection {
       this.shellReady = shellReady
       this.subprocess.onData((data) => {
         this.noteOutput()
+        this.wslShellExit?.observe(data)
         if (!this._disposed) {
           this.shellReady.ingestSubprocessData(data)
         }
@@ -159,17 +164,14 @@ export class Session extends SessionProcessInspection {
     }
   }
 
-  resize(cols: number, rows: number): void {
-    if (this._state === 'exited' || this._disposed) {
-      return
-    }
-    const next = normalizeResizePtySize(cols, rows)
+  resize(cols: number, rows: number, cell?: PtyCellSize): void {
+    const next = this.isAlive && !this._disposed && normalizeResizePtySize(cols, rows)
     if (!next) {
       return
     }
     this.repaintNudge.retire()
     this.output.resize(next.cols, next.rows)
-    this.subprocess.resize(next.cols, next.rows)
+    this.subprocess.resize(next.cols, next.rows, cell)
   }
 
   /** Apply PTY backpressure with separate lost-resume and stream-stall protection. */
@@ -236,8 +238,13 @@ export class Session extends SessionProcessInspection {
     await this.recoveryBarrier.awaitProofSettled()
     await this.output.flushParsedWrites()
   }
-  clearScrollback = (): void =>
-    this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
+  clearScrollback = (): void => {
+    const sentCtrlL = this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
+    // A running program keeps diffing against the frame the clear erased; an idle prompt needs no redraw.
+    if (!sentCtrlL && this.recoveryBarrier.commandActivity !== 'idle') {
+      this.requestRepaint()
+    }
+  }
   resetInputModes = (): void =>
     this.output.applyInputModeGround(this.recoveryBarrier.groundInputModes())
 
@@ -258,6 +265,7 @@ export class Session extends SessionProcessInspection {
       setExitCause: (cause) => (this.exitCause = cause),
       isDisposed: () => this._disposed,
       drainStartupOutput: () => this.drainStartupOutput(),
+      wslShellReportedStatus: () => this.wslShellExit?.reportedStatus,
       teardownSubprocess: () => this.#teardownSubprocess(),
       onSessionExit: this.onSessionExit,
       initialOutput: this.initialOutput,

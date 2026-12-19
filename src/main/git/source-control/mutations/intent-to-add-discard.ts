@@ -13,6 +13,7 @@ const EMPTY_BLOB_OBJECT_NAMES = new Set([
 
 export type TrackedIndexEntries = {
   paths: string[]
+  nonGitlinkPaths: Set<string>
   emptyBlobModes: Map<string, string>
 }
 
@@ -24,7 +25,7 @@ export type EmptyIndexRemovalTarget = {
 
 function collectIndexEntries(
   lsFilesStageOutput: string,
-  entries: TrackedIndexEntries = { paths: [], emptyBlobModes: new Map() }
+  entries: TrackedIndexEntries
 ): TrackedIndexEntries {
   // Iterate instead of spreading: tracked directories can exceed the JS argument limit.
   for (const record of lsFilesStageOutput.split('\0')) {
@@ -34,6 +35,9 @@ function collectIndexEntries(
     }
     const [, mode, oid, stage, entryPath] = match
     entries.paths.push(entryPath)
+    if (mode !== '160000') {
+      entries.nonGitlinkPaths.add(entryPath)
+    }
     // Only stage-0 empty-blob entries can be intent-to-add; unmerged stages must hit restore.
     if (stage === '0' && EMPTY_BLOB_OBJECT_NAMES.has(oid)) {
       entries.emptyBlobModes.set(entryPath, mode)
@@ -47,7 +51,11 @@ export async function listTrackedIndexEntries(
   filePaths: readonly string[],
   options: GitRuntimeOptions
 ): Promise<TrackedIndexEntries> {
-  const entries: TrackedIndexEntries = { paths: [], emptyBlobModes: new Map() }
+  const entries: TrackedIndexEntries = {
+    paths: [],
+    nonGitlinkPaths: new Set(),
+    emptyBlobModes: new Map()
+  }
   const commands = bulkPathspecCommands(
     ['ls-files', '--stage', '-z', '--'],
     filePaths,

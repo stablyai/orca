@@ -84,7 +84,8 @@ async function readRuntimeFileContentAsStored({
   expectedEnvironmentPairingRevision,
   pageOversizedBinary,
   wakeWslDistro,
-  decodeUtf16Bom
+  decodeUtf16Bom,
+  notebookLimit
 }: RuntimeFileReadArgs): Promise<RuntimeReadableFileContent> {
   assertExternalSshReadOwnership(target, connectionId, expectedExternalSshTargetId)
   if (target.kind !== 'environment' || !worktreeId) {
@@ -93,6 +94,7 @@ async function readRuntimeFileContentAsStored({
         filePath,
         connectionId,
         includeLocalLogMetadata,
+        notebookLimit,
         ...localAccess(connectionId, access),
         ...(wakeWslDistro && !connectionId ? { wakeWslDistro } : {}),
         ...(decodeUtf16Bom ? { decodeUtf16Bom: true } : {}),

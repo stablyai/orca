@@ -41,7 +41,9 @@ const CHILD_STATES: ReadonlyMap<string, NativeChatSubagentState> = new Map([
   ['running', 'working'],
   ['completed', 'completed'],
   ['failed', 'failed'],
-  ['interrupted', 'stopped']
+  ['interrupted', 'stopped'],
+  ['cancelled', 'stopped'],
+  ['aborted', 'stopped']
 ] satisfies [string, NativeChatSubagentState][])
 
 // OpenCode prefixes a child's tool titles with the child's title; its own section names it already.

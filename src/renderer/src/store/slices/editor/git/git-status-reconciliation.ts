@@ -85,7 +85,7 @@ export function toOpenConflictMetadata(
       }
 }
 
-// Why: conflict state can change (unresolved↔resolved_locally) without the base status changing, so also compare conflict fields.
+// Why: conflict state and the index blob can change without the base status changing, so compare them too.
 export function areGitStatusEntriesEqual(prev: GitStatusEntry[], next: GitStatusEntry[]): boolean {
   return (
     prev.length === next.length &&
@@ -95,6 +95,7 @@ export function areGitStatusEntriesEqual(prev: GitStatusEntry[], next: GitStatus
         entry.status === next[index].status &&
         entry.area === next[index].area &&
         entry.oldPath === next[index].oldPath &&
+        entry.indexOid === next[index].indexOid &&
         entry.conflictKind === next[index].conflictKind &&
         entry.conflictStatus === next[index].conflictStatus &&
         entry.conflictStatusSource === next[index].conflictStatusSource &&
@@ -125,6 +126,9 @@ export function areUpstreamStatusesEqual(
     prev.behind === next.behind &&
     prev.hasConfiguredPushTarget === next.hasConfiguredPushTarget &&
     prev.behindCommitsArePatchEquivalent === next.behindCommitsArePatchEquivalent &&
+    prev.hasPatchIdCollision === next.hasPatchIdCollision &&
+    prev.pushesToUpstream === next.pushesToUpstream &&
+    prev.headOid === next.headOid &&
     prev.upstreamOid === next.upstreamOid
   )
 }

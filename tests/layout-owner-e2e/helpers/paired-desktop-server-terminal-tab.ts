@@ -99,7 +99,7 @@ export async function openTab(client: PairedElectronClient, worktreeId: string, 
 }
 
 export async function waitForWorktree(
-  host: HeadlessPairedRuntimeHost,
+  host: Pick<HeadlessPairedRuntimeHost, 'client'>,
   repoId: string
 ): Promise<string> {
   let worktreeId = ''

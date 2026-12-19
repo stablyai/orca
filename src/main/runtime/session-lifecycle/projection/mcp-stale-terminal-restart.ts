@@ -3,57 +3,23 @@ import { OrcaRuntimeWithAntigravityRunningPaneAccountMove } from './antigravity-
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   isResumableTuiAgent,
-  normalizeAgentProviderSession,
-  type AgentProviderSessionMetadata
+  normalizeAgentProviderSession
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { normalizeMcpAgentId } from '../../../../shared/mcp-servers/mcp-servers'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { terminalMcpPanes } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
-
-type StaleTerminalSession = { agent: TuiAgent; providerSession: AgentProviderSessionMetadata }
-
-type StaleTerminal = {
-  pty: RuntimePtyWorktreeRecord
-  pane: TerminalMcpPaneLaunch
-  /** Its agent's conversation, which a restart resumes; null when none is known. */
-  session: StaleTerminalSession | null
-  /** Live agent or child work is running in this pane; never restarted automatically. */
-  busy: boolean
-  /** Safe to stop and resume in place right now. */
-  restartable: boolean
-}
-
-function isBusyAgentStatusRow(row: AgentStatusIpcPayload): boolean {
-  if (row.providerSessionOnly || row.restoredUnconfirmed) {
-    return false
-  }
-  return (
-    row.state !== 'done' ||
-    (row.mainAgent !== undefined && row.mainAgent.state !== 'done') ||
-    (row.backgroundCommands?.length ?? 0) > 0 ||
-    row.subagents?.some((subagent) => subagent.state !== 'idle') === true ||
-    row.claudeTaskWakeupPending !== undefined
-  )
-}
-
-function sessionHolderKey(session: StaleTerminalSession): string {
-  return `${normalizeMcpAgentId(session.agent)}\0${session.providerSession.id}`
-}
-
-/** The agent the pane launched. A terminal that outlived the host's restart has no launch record
- *  until its pane reattaches, so the MCP record (which names the CLI it runs) stands in. */
-function mcpTerminalAgent(
-  pty: RuntimePtyWorktreeRecord,
-  pane: TerminalMcpPaneLaunch
-): TuiAgent | null {
-  return pty.launchAgent ?? (isTuiAgent(pane.agent) ? pane.agent : null)
-}
+import {
+  isBusyAgentStatusRow,
+  mcpTerminalAgent,
+  mcpRestartClaudeResumeFolder,
+  sessionHolderKey,
+  type StaleTerminal
+} from './mcp-stale-terminal-pane-state'
 
 // Bound stale-pane transcript checks so large WSL fan-outs never saturate the 64-slot WSL FS gate.
 const STALE_CHECKS_AT_ONCE = 2
@@ -183,6 +149,11 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
     return this.getAgentStatusRowsForPane(recorded).some(isBusyAgentStatusRow)
   }
 
+  /** `pty`'s restart note, after claudePaneOf drops one its hook row replaced. */
+  private currentClaudeRestartNote(pty: RuntimePtyWorktreeRecord) {
+    return this.claudePaneOf(pty) ? this.restartedClaudePanes.get(pty.ptyId) : undefined
+  }
+
   private isAgentTeamsLead(ptyId: string): boolean {
     const handle = this.handleByPtyId.get(ptyId)
     return handle !== undefined && this.claudeAgentTeams.holdsHandle(handle)
@@ -292,15 +263,40 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
   async restartMcpStaleTerminals(): Promise<{ restarted: number; skipped: number }> {
     const stale = await this.staleMcpTerminals()
     const queue = stale.filter((entry) => entry.restartable && entry.session)
+    const claudeSession = ({ session }: StaleTerminal) =>
+      session?.agent === 'claude' ? session.providerSession : undefined
+    // With no saved account every launch is System default. Windows resumes carry no folder prefix:
+    // PowerShell and cmd have no per-command assignment, and WSL panes take their distro's account.
+    const claudeFolders =
+      process.platform !== 'win32' &&
+      queue.some(claudeSession) &&
+      this.store?.getSettings().claudeManagedAccounts?.length
+        ? await this.accounts.readClaudeAccountsAsync().catch((error: unknown) => {
+            // Each pane then resumes on the selected account.
+            console.warn('[mcp-servers] could not read Claude accounts for a restart', error)
+            return undefined
+          })
+        : undefined
     let restarted = 0
     const worker = async (): Promise<void> => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         const { pty, pane, session } = next
+        const claudeProviderSession = claudeSession(next)
+        const settings = this.store?.getSettings()
+        const claudeResumeFolder =
+          claudeProviderSession && claudeFolders && settings
+            ? mcpRestartClaudeResumeFolder(
+                claudeProviderSession,
+                this.currentClaudeRestartNote(pty),
+                claudeFolders,
+                settings
+              )
+            : undefined
         // Last before the stop: earlier restarts take seconds, in which this pane's agent can start
         // working, exit, form an Agent Team, move to another conversation, or the list can change back.
         const result = await this.restartAgentPaneInPlace(
           pty.ptyId,
-          session!,
+          { ...session!, ...(claudeResumeFolder && { claudeResumeFolder }) },
           async () => {
             const current = this.ptysById.get(pty.ptyId)
             const agent = current ? mcpTerminalAgent(current, pane) : null

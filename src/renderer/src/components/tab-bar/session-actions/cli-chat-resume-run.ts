@@ -166,7 +166,7 @@ export async function runCliChatResume(
     if (close === null) {
       return
     }
-    const closes = close !== 'keep'
+    const closes = close === 'close' || close === 'ask'
     const verdict = adoptAgentSessionLaunchVerdict({
       route: 'structured-native-chat',
       requestId: createNonSecureContextUuid(),
@@ -280,11 +280,12 @@ export async function runCliChatResume(
       if (await recoverMissingConversation(result.error, source, chatTabId, target, dropChat)) {
         return
       }
-      await reportCliChatResumeFailureInChat(result.error, openOwner, target, dropChat)
+      await reportCliChatResumeFailureInChat(result.error, target, dropChat)
       return
     }
     if (!result.notified && pending.get(key)?.controller === controller) {
-      await reportCliChatResumeFailure(source, result.error, openOwner, target)
+      // Only a kept terminal whose agent the probe proved quit is safe for the menu to open the holder.
+      await reportCliChatResumeFailure(source, result.error, openOwner || close === 'keep', target)
     }
   } catch (error) {
     if (closing && chatTabId && !chatClosed()) {

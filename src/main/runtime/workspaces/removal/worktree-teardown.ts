@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/worktree/removal/removal'
 import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { settleBeforeDeadline } from './settle-before-deadline'
+import { sweepNotebookKernelsForWorktree } from './notebook-kernel-worktree-teardown'
 import {
   clearStoppedPtyState,
   sweepProviderByPrefix,
@@ -84,6 +85,14 @@ export async function killAllProcessesForWorktree(
   // Start structured closure before PTYs so intentional stops are recorded; await alongside them so serial provider round trips cannot consume their budget. Structured refusal still precedes PTY verdict.
   const structuredSweep = sweepStructuredSessions(worktreeId, deps, deadline, sweeps)
   void structuredSweep.catch(() => undefined)
+  const notebookSweep = sweepNotebookKernelsForWorktree(
+    worktreeId,
+    deps,
+    deadline,
+    deadlineError,
+    sweeps
+  )
+  void notebookSweep.catch(() => undefined)
   const stopAttempts = new Map<string, Promise<boolean>>()
   const stopPty = (
     ptyId: string,
@@ -173,6 +182,7 @@ export async function killAllProcessesForWorktree(
     void sweep.catch(() => undefined)
   }
   const structured = await structuredSweep
+  await notebookSweep
   const structuredStopped = structured.closed
   let runtimeResult: { stopped: number }
   let providerStopped: number

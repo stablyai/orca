@@ -1,11 +1,16 @@
 import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MOBILE_WEB_BUNDLE_MANIFEST_METHOD } from '../../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
 import { computeMobileWebBundleId } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import type { GenerationStore } from '../generations/generation-store'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { createFakeGenerationFileSystem } from '../generations/generation-file-system-fake'
+import { createGenerationStore, type GenerationStore } from '../generations/generation-store'
+import { deriveHostCacheKey } from '../generations/host-cache-key'
 import type { MobileWebShellRuntime } from './mobile-web-shell-runtime'
 import type { MobileWebShellGates } from './mobile-web-shell-session-contract'
 import type { ShellEffectContext } from './mobile-web-shell-session-effects'
@@ -26,6 +31,13 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios }
 }))
 vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }))
+vi.mock('expo-crypto', async () => {
+  const { sha256: hash } = await import('@noble/hashes/sha2.js')
+  return {
+    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+    digest: async (_algorithm: string, data: Uint8Array) => hash(data).buffer
+  }
+})
 // Only the edges are faked: the host link, the gates feed, app resume and the generation store.
 type Edges = {
   client: RpcClient | null
@@ -123,6 +135,8 @@ const store: GenerationStore = {
   openReusableAssets: unused,
   stageGeneration: unused,
   commitGeneration: unused,
+  activateStaged: unused,
+  isDeferredForReaders: () => false,
   deferCommit: unused,
   holdGeneration: () => ({ release: () => {}, answer: () => {}, withdraw: () => {} }),
   claimUpdate: unused,
@@ -520,5 +534,135 @@ describe('read freshness in the runner', () => {
     fail(reads[3])
     await refused
     expect(isHostBundleRefreshPending('h1')).toBe(true)
+  })
+
+  it('commits a foreground download without self-blocking and defers safely when another page holds the active build', async () => {
+    const body = new TextEncoder().encode('<html>new</html>')
+    const bodyHash = bytesToHex(sha256(body))
+    const newAsset = {
+      path: 'index.html',
+      sha256: bodyHash,
+      byteLength: body.byteLength,
+      contentType: 'text/html'
+    }
+    const baseReply = manifestReply([newAsset])
+    const reply = { ...baseReply, manifest: { ...baseReply.manifest, totalBytes: body.byteLength } }
+    const fs = createFakeGenerationFileSystem()
+    const realStore = createGenerationStore({ fileSystem: fs })
+    const hostKey = deriveHostCacheKey('h1')
+    const liveClient: RpcClient = {
+      ...client,
+      sendRequest: async (method) => {
+        if (method === MOBILE_WEB_BUNDLE_MANIFEST_METHOD) {
+          return { id: 'm', ok: true, result: reply }
+        }
+        return {
+          id: 'c',
+          ok: true,
+          result: {
+            buildId: reply.manifest.buildId,
+            path: newAsset.path,
+            offset: 0,
+            assetByteLength: body.byteLength,
+            sha256: bodyHash,
+            eof: true,
+            dataBase64: Buffer.from(body).toString('base64')
+          }
+        }
+      }
+    }
+    edges.client = liveClient
+    const realRuntime: MobileWebShellRuntime = {
+      ...runtime,
+      createStore: () => realStore
+    }
+
+    // 1. Fresh foreground download (no other reader): activating(download) must not hold itself out of committing.
+    let sessionView: MobileWebShellSessionView | undefined
+    function Probe() {
+      sessionView = useMobileWebShellSession({
+        hostId: 'h1',
+        routePathname: '/h/h1',
+        runtime: realRuntime
+      })
+      return null
+    }
+    mount(createElement(Probe))
+    act(() => {
+      edges.onGates?.(GATES)
+    })
+    await run(20, () => sessionView?.state.kind === 'ready')
+    expect(sessionView?.state.kind).toBe('ready')
+    if (sessionView?.state.kind === 'ready') {
+      expect(sessionView.state.buildId).toBe(reply.manifest.buildId)
+    }
+    act(() => {
+      renderer?.unmount()
+      renderer = undefined
+    })
+
+    // 2. Stale-cache upgrade while another mounted page holds the old build: defers cleanly and preserves the old build on disk.
+    const oldBody = new TextEncoder().encode('<html>old</html>')
+    const oldAsset = {
+      path: 'index.html',
+      sha256: bytesToHex(sha256(oldBody)),
+      byteLength: oldBody.byteLength,
+      contentType: 'text/html'
+    }
+    const oldManifest = { ...manifestReply([oldAsset]).manifest, totalBytes: oldBody.byteLength }
+    await fs.delete(`${fs.rootUri}/${hostKey}`)
+    const oldManifestUri = `${fs.rootUri}/${hostKey}/generations/${oldManifest.buildId}/manifest.json`
+    await fs.writeText(oldManifestUri, JSON.stringify(oldManifest))
+    const otherHold = realStore.holdGeneration(hostKey, {
+      swap: () => {},
+      askAgain: () => 0,
+      latestRound: () => 0
+    })
+
+    mount(createElement(Probe))
+    act(() => {
+      edges.onGates?.(GATES)
+    })
+    await run(20, () => sessionView?.state.kind === 'ready')
+    expect(sessionView?.state.kind).toBe('ready')
+    act(() => {
+      sessionView?.reportRouteUnsupported()
+    })
+    await run(25, () => sessionView?.state.kind === 'wall')
+    expect(sessionView?.state).toEqual({
+      kind: 'wall',
+      verdict: { kind: 'blocked', reason: 'bundle-swap-deferred' }
+    })
+    expect(await fs.fileExists(oldManifestUri)).toBe(true)
+    otherHold.release()
+    act(() => {
+      renderer?.unmount()
+      renderer = undefined
+    })
+
+    // 3. Stale-cache upgrade when no other web-shell screen holds the host's build: releases own hold, downloads, commits, and reaches ready on the new build.
+    await fs.delete(`${fs.rootUri}/${hostKey}`)
+    await fs.writeText(oldManifestUri, JSON.stringify(oldManifest))
+    mount(createElement(Probe))
+    act(() => {
+      edges.onGates?.(GATES)
+    })
+    await run(20, () => sessionView?.state.kind === 'ready')
+    expect(sessionView?.state.kind).toBe('ready')
+    if (sessionView?.state.kind === 'ready') {
+      expect(sessionView.state.buildId).toBe(oldManifest.buildId)
+    }
+    act(() => {
+      sessionView?.reportRouteUnsupported()
+    })
+    await run(
+      30,
+      () =>
+        sessionView?.state.kind === 'ready' && sessionView.state.buildId === reply.manifest.buildId
+    )
+    expect(sessionView?.state.kind).toBe('ready')
+    if (sessionView?.state.kind === 'ready') {
+      expect(sessionView.state.buildId).toBe(reply.manifest.buildId)
+    }
   })
 })

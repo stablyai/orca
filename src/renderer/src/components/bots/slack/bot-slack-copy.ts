@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
+  BOT_SLACK_DESKTOP_ERRORS,
   slackErrorParts,
   type SlackErrorSource
 } from '../../../../../shared/connector-bot-slack-contract'
@@ -69,8 +70,13 @@ export function botSlackErrorMessage(
         'bots.slack.errors.unreachable',
         'Orca Cloud could not be reached. Check your connection and try again.'
       )
-    default:
-      return translate('bots.errors.generic', 'Something went wrong. Try again.')
+    default: {
+      if (reason) {
+        return reason
+      }
+      const generic = translate('bots.errors.generic', 'Something went wrong. Try again.')
+      return code && code !== BOT_SLACK_DESKTOP_ERRORS.failed ? `${generic} (${code})` : generic
+    }
   }
 }
 

@@ -30,6 +30,7 @@ import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/ex
 import { listUnfinishedWslMoves } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
+import { readWslBridgeDistroRegistrations } from '../../wsl/discovery/wsl-bridge-distro-registrations'
 
 import {
   wslHostsAcceptNewWork,
@@ -48,7 +49,8 @@ export const WSL_MOVE_HANDLER_CHANNELS = [
   'wslMove:cancel',
   'wslMove:listUnfinished',
   'wslMove:isRunning',
-  'wslMove:useProjectHereAgain'
+  'wslMove:useProjectHereAgain',
+  'wslMove:distroRegistrations'
 ] as const
 
 type RendererEvent = { sender?: Pick<WebContents, 'id' | 'session'> }
@@ -161,6 +163,19 @@ function registerWslMoveDriverHandlers(
   )
   ipcMain.handle('wslMove:listUnfinished', (): WslMoveUnfinished[] =>
     wslHostsServing() ? listUnfinishedWslMoves(getUserDataPath()) : []
+  )
+  // The bridge cards' "is this distro registered": reg.exe only, one read per minute for all windows.
+  // Serving, not new work: the cards still show in serve-only, as listUnfinished does.
+  ipcMain.handle('wslMove:distroRegistrations', (_event, request: unknown) =>
+    wslHostsServing()
+      ? readWslBridgeDistroRegistrations({
+          fresh:
+            typeof request === 'object' &&
+            request !== null &&
+            'fresh' in request &&
+            request.fresh === true
+        })
+      : null
   )
   // The quit prompt's question; a quit now loses the run, which the next launch undoes.
   ipcMain.handle('wslMove:isRunning', (): boolean => wslHostsGateOpen() && isAnyWslMoveRunning())

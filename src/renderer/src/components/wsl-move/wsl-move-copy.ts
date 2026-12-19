@@ -285,16 +285,3 @@ export function wslMoveBrowserLoginsNotCopied(reason: string, t: Translate = tra
       )
   }
 }
-
-export function formatWslMoveBytes(bytes: number): string {
-  // A small move read "0.0 MB of 0.0 MB".
-  if (bytes < 1024) {
-    return `${Math.max(0, Math.round(bytes))} B`
-  }
-  const kilobytes = Math.round(bytes / 1024)
-  if (kilobytes < 1024) {
-    return `${kilobytes} KB`
-  }
-  const megabytes = bytes / (1024 * 1024)
-  return megabytes >= 10 ? `${Math.round(megabytes)} MB` : `${megabytes.toFixed(1)} MB`
-}

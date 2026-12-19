@@ -7,7 +7,7 @@ import {
 } from '../protocol/acp-session-events'
 import { AcpContextTimeline } from './acp-context-usage'
 import { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
-import { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
+import { AcpBackgroundTaskTimeline, type AcpLocalPidProbe } from './acp-background-task-timeline'
 import { AcpIdleWork } from './acp-idle-work'
 import { AcpAgentTurns } from './acp-agent-turns'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
@@ -15,7 +15,8 @@ import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpTurnEndEvents, AcpPromptTurns, type AcpPromptOpening } from './acp-prompt-turns'
 
-import { translateAcpRequest } from '../requests/acp-timeline-requests'
+import { acpSteerReadRequest, translateAcpRequest } from '../requests/acp-timeline-requests'
+import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpUrlElicitations } from '../requests/acp-url-elicitation'
 import {
   acpExtensionSideEvents,
@@ -41,6 +42,8 @@ export type AcpTimelineTranslatorOptions = {
   /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
    *  replay rewrites the rows it saved. */
   numbersMessages?: boolean
+  /** Present only when the provider child shares this OS PID namespace. */
+  probeLocalPid?: AcpLocalPidProbe
 }
 
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
@@ -58,10 +61,12 @@ export class AcpTimelineTranslator {
   private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
   readonly elicitations = new AcpUrlElicitations()
   readonly failures: AcpTurnFailures
-  private readonly context = new AcpContextTimeline()
+  readonly context = new AcpContextTimeline()
   protected activeTurn?: string
   /** Sees each live update of the session's own before it joins a turn. */
   beforeUpdate?: (update: SessionUpdate | undefined) => void
+  /** Runs for a card this session's own agent opens live, before the card joins a turn. */
+  beforeRequest?: (request: AcpSteerReadRequest) => void
   private readonly agentTurns: AcpAgentTurns
   private readonly updateContext: AcpPreparedSessionUpdateContext
 
@@ -70,17 +75,13 @@ export class AcpTimelineTranslator {
     this.ownership = new AcpTimelineOwnership(this.dialect)
     this.providerSessionId = options.sessionId
     this.injectsPromptIdentity = this.dialect.injectedPromptIdentity === true
+    const { sessionId, agentName } = options
     const activeTurn = () => this.prompts.current?.turn ?? this.activeTurn
-    this.failures = new AcpTurnFailures(
-      options.sessionId,
-      this.dialect,
-      options.agentName,
-      activeTurn
-    )
-    this.backgroundTasks = new AcpBackgroundTaskTimeline(this.ownership.tools)
-    this.prompts = new AcpPromptTurns(options.sessionId, this.dialect, options.agentName)
+    this.failures = new AcpTurnFailures(sessionId, this.dialect, agentName, activeTurn)
     const tools = this.ownership.tools
-    this.children = new AcpChildSessions(options.sessionId, this.dialect, this.subagents, tools)
+    this.backgroundTasks = new AcpBackgroundTaskTimeline(tools, options.probeLocalPid)
+    this.prompts = new AcpPromptTurns(sessionId, this.dialect, agentName)
+    this.children = new AcpChildSessions(sessionId, this.dialect, this.subagents, tools)
     this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks)
     this.updateContext = {
       ownership: this.ownership,
@@ -99,6 +100,8 @@ export class AcpTimelineTranslator {
   dispose(): void {
     this.failures.provisional.dispose()
     this.ownership.dispose()
+    this.children.dispose()
+    this.backgroundTasks.clear()
     this.subagents.dispose()
     this.idleWork.clear()
   }
@@ -115,6 +118,7 @@ export class AcpTimelineTranslator {
       throw new Error('ACP prompt overlaps a prompt or load')
     }
     const prompt = this.prompts.open(clientMessageId, at, open[0], open[1])
+    this.backgroundTasks.touchWakePinned(at)
     this.ownership.messages.opened(prompt.promptId, this.options.numbersMessages === true, open[2])
     this.agentTurns.resume()
     if (this.prompts.current?.opened) {
@@ -180,9 +184,8 @@ export class AcpTimelineTranslator {
 
   finishLoad = (): ProviderTimelineEvent[] => this.context.finishLoad()
 
-  reconcileSubagent(id: string, state: NativeChatSubagentState, at: number) {
-    return this.subagents.reconcile(id, state, this.options.sessionId, at)
-  }
+  reconcileSubagent = (id: string, state: NativeChatSubagentState, at: number) =>
+    this.children.reconcile(id, state, at)
 
   /** Provisionally settle missing tasks; later provider endings may revise the outcome. */
   reconcileBackgroundTask = (taskId: string): ProviderTimelineEvent[] =>
@@ -219,7 +222,7 @@ export class AcpTimelineTranslator {
     if (markedReplay || (extension?.replay === undefined && loading)) {
       return this.context.history(update, extension?.usage, at, { thread: this.options.sessionId })
     }
-    this.beforeUpdate?.(update)
+    this.beforeUpdate?.(this.ownership.messages.ownedBySettledTurn(update) ? undefined : update)
     const opens =
       (update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
       extension?.end !== undefined ||
@@ -240,12 +243,10 @@ export class AcpTimelineTranslator {
       this.options.onTextDropped?.(drop)
       return []
     }
-    const events: ProviderTimelineEvent[] = []
-    if (turn && opens) {
-      events.push(...this.start(turn, extension?.at ?? at, operation))
-    }
-    this.ownership.messages.observe(owner.turn, update)
     const join = { thread: this.options.sessionId, ...(turn === undefined ? {} : { turn }) }
+    const events = turn && opens ? this.start(turn, extension?.at ?? at, operation) : []
+    this.agentTurns.commitWake(turn, events.length > 0)
+    this.ownership.messages.observe(owner.turn, update)
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, compacting))
     if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
       return events
@@ -275,13 +276,15 @@ export class AcpTimelineTranslator {
   }
 
   request(method: string, params: unknown, id: string | number) {
-    return this.elicitations.track(
-      translateAcpRequest(method, params, id, {
-        sessionId: this.options.sessionId,
-        dialect: this.dialect,
-        tools: this.ownership.tools
-      })
-    )
+    const { sessionId } = this.options
+    const options = { sessionId, dialect: this.dialect, tools: this.ownership.tools }
+    const translated = translateAcpRequest(method, params, id, options)
+    // A card the session's own agent opens live, never on load, before the card joins a turn.
+    const read = this.beforeRequest && acpSteerReadRequest(method, params, translated, options)
+    if (read && !this.context.loading) {
+      this.beforeRequest?.(read)
+    }
+    return this.elicitations.track(translated)
   }
 
   /** The running prompt whose end abandons this request, when the agent never withdraws it. */
@@ -321,17 +324,16 @@ export class AcpTimelineTranslator {
     ) {
       return []
     }
+    let preempted: ProviderTimelineEvent[] = []
     if (this.activeTurn && this.activeTurn !== turn) {
-      this.agentTurns.demote(this.activeTurn, at)
+      preempted = this.agentTurns.preempt(this.activeTurn, at, this.options.sessionId)
       this.end(this.activeTurn)
     }
     operation.open(turn)
     // Late frames must not reopen or retarget a prompt.
     this.started.set(turn, true)
     this.activeTurn = turn
-    return turn === this.prompts.current?.turn
-      ? this.prompts.start(turn, at)
-      : [{ type: 'turn.open', turn, at }]
+    return [...preempted, ...this.prompts.startOrOpen(turn, at)]
   }
 
   private end(turn: string): void {

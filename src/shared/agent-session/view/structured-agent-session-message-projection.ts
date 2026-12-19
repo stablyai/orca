@@ -27,7 +27,7 @@ import {
   structuredAgentSessionEchoRows
 } from './structured-agent-session-echo-rows'
 import {
-  automationResultMarks,
+  clearedAutomationResultIds,
   withAutomationResultMarks
 } from '../../bots/bot-automation-result-marks'
 import { structuredAgentSessionUnreadSteers } from './structured-agent-session-unread-steers'
@@ -214,7 +214,7 @@ export function projectStructuredAgentSessionMessageRows(
     ])
   )
   const unreadSteers = structuredAgentSessionUnreadSteers(visibleItems, submissions)
-  const marks = automationResultMarks(visibleItems)
+  const clearedNotes = clearedAutomationResultIds(visibleItems)
   const delivered: NativeChatMessage[] = []
   const held: NativeChatMessage[] = []
   const shownStopped = new Set<string>()
@@ -231,7 +231,7 @@ export function projectStructuredAgentSessionMessageRows(
           }
         : submission?.queuedMessageId && row.from
           ? deliveredAgentMailRow(row, submission.queuedMessageId)
-          : row
+          : withNotAnswered(row, submission)
     // Until handover, queued sends have no conversation position.
     if (
       submission &&
@@ -240,7 +240,7 @@ export function projectStructuredAgentSessionMessageRows(
     ) {
       held.push({ ...message, queued: true })
     } else if (!placement || !stoppedBeforeStart.has(message.id)) {
-      delivered.push(withAutomationResultMarks(message, marks))
+      delivered.push(withAutomationResultMarks(message, clearedNotes))
     } else {
       const { opensTurn, position } = placement(message.id)
       moved ||= position !== undefined
@@ -322,4 +322,13 @@ export function pendingStructuredSessionPrompts({
       item.body.resolution.state === 'pending' &&
       isActionableStructuredAgentSessionPrompt(item.itemId, actionablePromptIds)
   )
+}
+
+/** A steer a Stop or a close cut off before the agent read it; other marker values are ignored. */
+function withNotAnswered(
+  row: NativeChatMessage,
+  submission: AgentJournalSubmission | undefined
+): NativeChatMessage {
+  const notAnswered = submission?.dispatchState === 'accepted' ? submission.notAnswered : undefined
+  return notAnswered === 'stop' || notAnswered === 'close' ? { ...row, notAnswered } : row
 }

@@ -3,53 +3,62 @@ import { editLinesFromUnifiedPatch, editLinesFromWholeFile } from './native-chat
 
 const BEGIN = '*** Begin Patch'
 const END = '*** End Patch'
+// Only a marker at column zero ends the envelope. Diff rows can quote it after their prefix.
+const END_LINE = `\n${END}`
 const FILE_HEADER = /^\*\*\* (Add|Update|Delete) File: (.+)$/
+const FIRST_FILE_HEADER = new RegExp(FILE_HEADER.source, 'm')
 const MOVE_HEADER = /^\*\*\* Move to: (.+)$/
 /** Envelope structure that carries no file content of its own. */
 const CONTROL_LINE = /^\*\*\* (?:End of File|Environment ID:)/
 
 /** Recover envelopes from patch/command arguments, including argv words. Caller must restrict eligible tools: file contents can quote patches.
- * General command tools requireApplyCommand because a quoted envelope alone proves no edit occurred. */
+ * General command tools requireApplyCommand because a quoted envelope alone proves no edit occurred.
+ * Decode JSON-string payloads only in this structural consumer; other readers retain provider input unchanged. */
 export function unwrapBeginPatch(
   input: unknown,
   options?: { requireApplyCommand?: boolean }
 ): string | null {
-  const source = envelopeSource(input, options?.requireApplyCommand === true)
-  if (!source) {
-    return null
-  }
-  const start = source.indexOf(BEGIN)
-  if (start === -1) {
-    return null
-  }
-  const end = source.indexOf(END, start)
-  if (end === -1) {
-    // Require the end marker so trailing shell syntax cannot become fictitious file content.
-    return null
-  }
-  return source.slice(start, end + END.length)
-}
-
-/** Search only patch/command arguments; other values may be file data quoting an unrelated patch. */
-const ENVELOPE_ARGUMENTS = ['input', 'command', 'patch', 'arguments', 'script'] as const
-/** Accepted apply-command spellings distinguish applying from quoting an envelope. */
-const APPLY_COMMAND = /apply_?patch/
-
-/** Decode JSON-string payloads only in this structural consumer; other readers retain provider input unchanged. */
-function envelopeSource(input: unknown, requireApplyCommand: boolean): string | null {
+  const requireApplyCommand = options?.requireApplyCommand === true
   if (typeof input === 'string') {
     const record = jsonRecord(input)
     return record
       ? envelopeArgument(record, requireApplyCommand)
-      : applied(input, requireApplyCommand)
+      : appliedEnvelope([input], requireApplyCommand)
   }
   return typeof input === 'object' && input !== null
     ? envelopeArgument(input as Record<string, unknown>, requireApplyCommand)
     : null
 }
 
-function applied(value: string, requireApplyCommand: boolean): string | null {
-  return !requireApplyCommand || APPLY_COMMAND.test(value) ? value : null
+/** Search only patch/command arguments; other values may be file data quoting an unrelated patch.
+ * `cmd` is the shell line of Codex's exec_command. */
+const ENVELOPE_ARGUMENTS = ['input', 'command', 'cmd', 'patch', 'arguments', 'script'] as const
+/** Accepted apply-command spellings distinguish applying from quoting an envelope. */
+const APPLY_COMMAND = /apply_?patch/
+
+/** Returns the envelope from the first word that contains one, when the command applies it. An
+ * apply_patch mention inside the envelope is patch content (e.g. a printed heredoc body); one
+ * anywhere else, such as a `| apply_patch` pipe or another argv word, applies it. */
+function appliedEnvelope(words: readonly string[], requireApplyCommand: boolean): string | null {
+  for (const [index, word] of words.entries()) {
+    const start = word.indexOf(BEGIN)
+    if (start === -1) {
+      continue
+    }
+    const end = word.indexOf(END_LINE, start)
+    if (end === -1) {
+      // Require the end marker so trailing shell syntax cannot become fictitious file content.
+      return null
+    }
+    const after = end + END_LINE.length
+    const applies =
+      !requireApplyCommand ||
+      APPLY_COMMAND.test(word.slice(0, start)) ||
+      APPLY_COMMAND.test(word.slice(after)) ||
+      words.some((other, otherIndex) => otherIndex !== index && APPLY_COMMAND.test(other))
+    return applies ? word.slice(start, after) : null
+  }
+  return null
 }
 
 function jsonRecord(value: string): Record<string, unknown> | null {
@@ -79,15 +88,23 @@ function envelopeArgument(
         : Array.isArray(value)
           ? value.filter((entry): entry is string => typeof entry === 'string')
           : []
-    if (requireApplyCommand && !words.some((word) => APPLY_COMMAND.test(word))) {
-      continue
-    }
-    const word = words.find((entry) => entry.includes(BEGIN))
-    if (word) {
-      return word
+    const envelope = appliedEnvelope(words, requireApplyCommand)
+    if (envelope) {
+      return envelope
     }
   }
   return null
+}
+
+/** The first file named by a string that is itself a whole `*** Begin Patch` envelope (Copilot's
+ * apply_patch input); heredocs and prose quoting a patch are not envelopes. */
+export function beginPatchFirstPath(input: string): string | null {
+  const envelope = input.trimStart()
+  if (!envelope.startsWith(BEGIN)) {
+    return null
+  }
+  const end = envelope.indexOf(END_LINE)
+  return end === -1 ? null : FIRST_FILE_HEADER.exec(envelope.slice(0, end))?.[2]?.trim() || null
 }
 
 /** Splits a `*** Begin Patch` envelope into one entry per file it touches. */
