@@ -8,7 +8,7 @@ import {
 } from './terminal-line-ring'
 import {
   applyTerminalLineControls,
-  processTerminalTailCompleteSegments,
+  consumeTerminalTailCompleteSegments,
   splitRetainedTerminalTailSegments,
   trimTerminalLineRight
 } from './terminal-tail-line-controls'
@@ -80,19 +80,20 @@ export function appendNormalizedToTailBuffer(
 
   // Why: status UIs redraw one line via CR/backspace/erase; retain the latest redraw segment instead of appending every spinner frame.
   const segments = splitRetainedTerminalTailSegments(combinedChunk)
-  const pieces = processTerminalTailCompleteSegments(segments.completeSegments)
-  const newlyCompletedLines: string[] = []
-  for (let index = 0; index < pieces.length; index += 1) {
+  const newlyCompletedLines = consumeTerminalTailCompleteSegments(segments.completeSegments)
+  for (let index = 0; index < newlyCompletedLines.length; index += 1) {
     // Why own: every retained row is sliced from this chunk but outlives it by up to
     // MAX_TAIL_LINES chunks, so an un-owned row would pin its parent chunk.
-    newlyCompletedLines.push(ownRetainedString(trimTerminalLineRight(pieces[index]!)))
+    newlyCompletedLines[index] = ownRetainedString(
+      trimTerminalLineRight(newlyCompletedLines[index]!)
+    )
   }
   const partialResult = applyTerminalLineControls(segments.partialSegment)
   const nextPartialLine = trimTerminalLineRight(partialResult.text)
   const boundedNextPartial = sliceTailAtCodeUnitLimit(nextPartialLine, MAX_TAIL_PARTIAL_CHARS)
   const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
-  const omittedNewCompleteLines = newCompleteLines - pieces.length
+  const omittedNewCompleteLines = newCompleteLines - newlyCompletedLines.length
 
   // The plain path only ever appends, so the whole previous tail carries unless it was discarded.
   const carriesPreviousLines = newCompleteLines === 0 || omittedNewCompleteLines === 0

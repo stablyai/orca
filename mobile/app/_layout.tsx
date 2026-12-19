@@ -103,19 +103,29 @@ function NotificationViewingTracker() {
   const {
     hostId,
     worktreeId,
-    executionHost: routeExecutionHost
+    executionHost: routeExecutionHost,
+    environmentId,
+    sessionId
   } = useGlobalSearchParams<{
     hostId?: string
     worktreeId?: string
     executionHost?: string
+    environmentId?: string
+    sessionId?: string
   }>()
   const executionHost = readWorkspaceRouteExecutionHost(routeExecutionHost)
   useEffect(() => {
     setNotificationViewingWorkspace(
-      notificationViewingOfRoute(pathname, { hostId, worktreeId, executionHost })
+      notificationViewingOfRoute(pathname, {
+        hostId,
+        worktreeId,
+        executionHost,
+        environmentId,
+        sessionId
+      })
     )
     return () => setNotificationViewingWorkspace(null)
-  }, [pathname, hostId, worktreeId, executionHost])
+  }, [pathname, hostId, worktreeId, executionHost, environmentId, sessionId])
   return null
 }
 

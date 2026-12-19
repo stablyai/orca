@@ -71,6 +71,7 @@ function DropdownMenuTrigger({
 }
 
 function DropdownMenuContent({
+  children,
   className,
   sideOffset = 4,
   portalContainer,
@@ -118,7 +119,9 @@ function DropdownMenuContent({
               {...pointerHighlight}
               ref={focusScopeRef}
               onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
-            />
+            >
+              {children}
+            </DropdownMenuPrimitive.Content>
           </MenuDensityProvider>
         </OverlayFocusScope>
       </DropdownMenuPrimitive.Portal>
