@@ -27,6 +27,13 @@ describe('getPRReviewCommentLineNumbersFromPatch', () => {
     expect(getPRReviewCommentLineNumbersFromPatch(patch)).toEqual([1, 2])
   })
 
+  it('counts a blank context line inside a hunk but not the separator after it', () => {
+    // git -c diff.suppressBlankEmpty=true drops the leading space on a blank context line.
+    const patch = '@@ -1,3 +1,3 @@\n foo\n\n-bar\n+baz\n'
+
+    expect(getPRReviewCommentLineNumbersFromPatch(patch)).toEqual([1, 2, 3])
+  })
+
   it('does not treat removed lines whose content begins with -- as commentable', () => {
     // Removed --count content must not advance the new-side line counter.
     const patch = ['@@ -1,2 +1,1 @@', ' const a = 1', '---count'].join('\n')

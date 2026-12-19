@@ -7,6 +7,7 @@ export function getPRReviewCommentLineNumbersFromPatch(patch: string | undefined
 
   const lineNumbers: number[] = []
   let nextModifiedLine: number | null = null
+  let remainingModifiedLines = 0
 
   for (const line of patch.split('\n')) {
     const hunk = HUNK_HEADER_RE.exec(line)
@@ -14,6 +15,7 @@ export function getPRReviewCommentLineNumbersFromPatch(patch: string | undefined
       const start = Number(hunk[1])
       const count = hunk[2] === undefined ? 1 : Number(hunk[2])
       nextModifiedLine = Number.isInteger(start) && count > 0 ? start : null
+      remainingModifiedLines = count
       continue
     }
 
@@ -22,20 +24,18 @@ export function getPRReviewCommentLineNumbersFromPatch(patch: string | undefined
     }
 
     // Per-file headers precede the hunk; +++ inside a hunk is added content.
-    if (line.startsWith('+')) {
-      lineNumbers.push(nextModifiedLine)
-      nextModifiedLine++
+    if (line.startsWith('-')) {
       continue
     }
 
-    if (line.startsWith(' ')) {
+    // A blank context line can lose its leading space; the hunk's count says whether it is still inside.
+    if (line.startsWith('+') || line.startsWith(' ') || line === '') {
       lineNumbers.push(nextModifiedLine)
       nextModifiedLine++
-      continue
-    }
-
-    if (!line.startsWith('-')) {
-      nextModifiedLine++
+      remainingModifiedLines--
+      if (remainingModifiedLines <= 0) {
+        nextModifiedLine = null
+      }
     }
   }
 
