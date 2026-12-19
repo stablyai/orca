@@ -70,7 +70,7 @@ export function addEnvironmentFromPairingCode(
   return saveEnvironmentFromPairingCode(userDataPath, args, false).environment
 }
 
-/** Refresh in place only when the caller also retires app connections authenticated with the replaced pairing. */
+/** Refresh in place only for a code the host just accepted; open app streams keep the old pairing until they reconnect. */
 export function addOrUpdateEnvironmentFromPairingCode(
   userDataPath: string,
   args: AddEnvironmentArgs
@@ -100,7 +100,8 @@ function saveEnvironmentFromPairingCode(
     const environment = replaceEnvironmentPairing(userDataPath, samePaired.id, sameSpelling, {
       now,
       runtimeId: args.runtimeId,
-      connectionDependency: args.connectionDependency
+      // A caller that can't tell (the CLI) keeps a tunnel pairing's dependency while the code stays loopback.
+      connectionDependency: args.connectionDependency ?? samePaired.connectionDependency
     })
     return { environment, updatedExisting: true }
   }
