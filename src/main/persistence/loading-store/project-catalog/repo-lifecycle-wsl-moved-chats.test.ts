@@ -13,6 +13,14 @@ import {
 import { repo, worktreeMeta } from '../../__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import { loadWslMoveFence } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import {
+  loadWslMovedChatRecord,
+  WSL_MOVED_CHAT_RECORD_FILE
+} from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record'
+import {
+  markWslMovedChatRecordUnreadable,
+  rememberWslMovedChatRecord
+} from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import {
   closeTrackedTopologyStores,
   emptyTerminalSessionProfile,
   openTopologyStore
@@ -98,4 +106,28 @@ describe.each([
     expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
     expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
   })
+})
+
+it("keeps a moved project's chats through the load sweep while the moved-chat record is unreadable", async () => {
+  const dir = await setUp()
+  // A fresh process knows no recorded project until it reads the record, and this one is corrupt.
+  rememberWslMovedChatRecord([])
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const recordDir = mkdtempSync(join(tmpdir(), 'orca-unreadable-moved-record-'))
+  cleanups.push(() => rmSync(recordDir, { recursive: true, force: true }))
+  writeFileSync(join(recordDir, WSL_MOVED_CHAT_RECORD_FILE), '{')
+  await loadWslMovedChatRecord(recordDir)
+
+  const store = await openTopologyStore(dir, profile(false, false))
+
+  expect(store.getWorktreeMeta(MOVED_REPO_WORKTREE_ID)?.displayName).toBe('moved')
+  expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
+})
+
+it('keeps the load-time valid repo ids after a later read of the moved-chat record fails', async () => {
+  const store = await openTopologyStore(await setUp(), profile(true))
+
+  markWslMovedChatRecordUnreadable()
+
+  expect(store.getLoadValidRepoIds()?.has('repo-1')).toBe(true)
 })

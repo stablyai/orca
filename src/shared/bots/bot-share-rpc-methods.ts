@@ -65,6 +65,7 @@ export const BOT_SHARE_SCOPED_METHODS = [
   'bots.chats.own',
   'bots.agentChoices',
   'agentSession.subscribeStatus',
+  'agentSession.subscribeTurnCompletions',
   'status.get',
   'bots.linear.state',
   'bots.github.state',

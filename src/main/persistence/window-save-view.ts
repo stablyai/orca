@@ -59,18 +59,22 @@ import {
 import {
   canReuseCachedPartitionForViewPatch,
   mergeViewRecordWithCachedRead,
-  RECONNECT_FACT_FIELDS,
   withMainLayoutFields,
-  withReconnectFacts,
-  type CachedViewPatchAdvance,
-  type ReconnectFactsFor
+  type CachedViewPatchAdvance
 } from './window-save-view-cached'
+import {
+  RECONNECT_FACT_FIELDS,
+  runtimePassThroughPatch,
+  runtimePassThroughSave,
+  withPatchReconnectFacts,
+  withReconnectFacts,
+  type ReconnectFactsFor
+} from './window-save-reconnect-facts'
 import {
   verifyNarrowedViewPatchOracle,
   verifyNarrowedViewSaveOracle,
   verifySlicedViewRecordMergeOracle
 } from './window-save-view-oracle-verify'
-import { runtimePassThroughTouched } from '../../shared/workspace-layout/persistence/runtime-pass-through-touched'
 
 export const isLayoutField = isLayoutSessionField
 
@@ -163,7 +167,7 @@ export function windowViewSaveForMainWithTouched(
 ): { session: WorkspaceSessionState; touched: TouchedSessionRecords | null } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
-    return { session: save, touched: runtimePassThroughTouched(stored, save, undefined, true) }
+    return runtimePassThroughSave(stored, save, partition, reconnectFacts)
   }
   const own = withoutLayoutSessionFields(save)
   const narrowed =
@@ -230,7 +234,7 @@ export function windowViewPatchForMain(
 } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
-    return { patch, touched: runtimePassThroughTouched(stored, patch, entries) }
+    return runtimePassThroughPatch(stored, patch, partition, reconnectFacts, entries)
   }
   const own = withoutLayoutSessionFields(patch)
   // Narrow against the cached partition whenever warm; on a cold cache only force-load when the
@@ -309,13 +313,8 @@ export function windowViewPatchForMain(
         storedWithViewRecord(partition, stored, own, record, fullTouched, true, true)
     })
   }
-  // Replace only reconnect fields actually present in the patch.
-  const carried = RECONNECT_FACT_FIELDS.filter((field) => Object.hasOwn(patch, field))
   return {
-    patch:
-      reconnectFacts && carried.length > 0
-        ? withReconnectFacts(result, reconnectFacts({ ...stored, ...result }, partition), carried)
-        : result,
+    patch: withPatchReconnectFacts(stored, patch, result, partition, reconnectFacts),
     touched,
     ...(unkept && Object.keys(unkept).length > 0 ? { unkept } : {}),
     ...(partitionAdvance ? { partitionAdvance } : {})

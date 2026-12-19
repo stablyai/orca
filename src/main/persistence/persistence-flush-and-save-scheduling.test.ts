@@ -13,6 +13,7 @@ import {
 } from './persistence-test-harness'
 import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
+import { loadWslMoveFenceAndMovedChats } from './moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import './persistence-session-fixtures'
 import '../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
@@ -178,6 +179,8 @@ describe('Store', () => {
       },
       worktreeLineageById: { [deadKey]: { parentWorktreeId: liveKey } }
     })
+    // As startup does: a readable moved-chat record lets the load sweep drop the orphan's state.
+    await loadWslMoveFenceAndMovedChats(testState.dir)
 
     const store = createStore()
     expect(Object.keys(store.getAllWorktreeMeta())).toContain(deadKey)
