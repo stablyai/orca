@@ -30,7 +30,9 @@ export function lookAroundDueAt(
   /** False reads a slot waiting out its retry after a look sleep cut short as due, for Up next. */
   retrySpacing = true,
   /** The bot agent's selected saved account (see `usageLimitedUntil`). */
-  selectedAccount?: string
+  selectedAccount?: string,
+  /** The effective Look around agent/provider (see `usageLimitedUntil`). */
+  agent?: string
 ): number | null {
   if (state.armedAt === undefined) {
     return null
@@ -41,7 +43,7 @@ export function lookAroundDueAt(
     slot < firstAllowedAt(setting, state.armedAt) ||
     slot < startOfLocalDay(now) ||
     slot < (setting.since ?? 0) ||
-    now < usageLimitedUntil(state.runs, selectedAccount) ||
+    now < usageLimitedUntil(state.runs, selectedAccount, agent) ||
     slot - lastRunStartedAt(state.runs) < LOOK_RECENT_MS ||
     slotTaken(state.runs, slot, retrySpacing ? now : Number.POSITIVE_INFINITY)
   ) {
@@ -55,13 +57,14 @@ export function lookAroundNextAt(
   setting: BotLookAround,
   state: BotLookState,
   now: number,
-  selectedAccount?: string
+  selectedAccount?: string,
+  agent?: string
 ): number | undefined {
   if (state.armedAt === undefined) {
     return undefined
   }
   // A usage limit holds looks until its reset, which then catches up a slot still owed that day.
-  const until = usageLimitedUntil(state.runs, selectedAccount)
+  const until = usageLimitedUntil(state.runs, selectedAccount, agent)
   // A slot within LOOK_RECENT_MS of the last look is skipped (see `lookAroundDueAt`), so it is never next.
   const after = Math.max(
     now,
@@ -81,7 +84,7 @@ export function lookAroundNextAt(
       at > now &&
       at >= until &&
       at < next &&
-      lookAroundDueAt(setting, state, at, true, selectedAccount) !== null
+      lookAroundDueAt(setting, state, at, true, selectedAccount, agent) !== null
   )
   return catchUp ?? next
 }

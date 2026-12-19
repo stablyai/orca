@@ -34,10 +34,18 @@ export const USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS = 60 * 60 * 1000
 /** The reset the last usage-limited run waits for; no scheduled run starts before it. Only a later
  *  run that finished lifts it: one that failed otherwise (e.g. never started) proves no recovery.
  *  So does selecting another saved account than the one the limit hit (`selected`). */
-export function usageLimitedUntil(runs: readonly LookAroundRun[], selected?: string): number {
+export function usageLimitedUntil(
+  runs: readonly LookAroundRun[],
+  selected?: string,
+  agent?: string
+): number {
   const limited = runs.findLast(holdsOrLiftsLimit)
   const limit = limited?.usageLimited
-  if (!limit || (limit.accountId && selected && selected !== limit.accountId)) {
+  if (
+    !limit ||
+    (limit.accountId && selected && selected !== limit.accountId) ||
+    (limit.agent && agent && agent !== limit.agent)
+  ) {
     return 0
   }
   return limit.resetsAt ?? limited.endedAt! + USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS

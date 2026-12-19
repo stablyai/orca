@@ -127,8 +127,9 @@ export class BotLookAroundRunner {
           }
           continue
         }
-        const account = this.deps.selectedAccount?.(bot.agent)
-        const slot = lookAroundDueAt(setting, state, now, true, account)
+        const lookAgent = botForLookAround(bot).agent
+        const account = this.deps.selectedAccount?.(lookAgent)
+        const slot = lookAroundDueAt(setting, state, now, true, account, lookAgent)
         const limited = state.runs.findLast((run) => run.endedAt !== undefined)
         // Only the slot the limited look took finishes in its chat; later slots are their own.
         if (
@@ -207,14 +208,10 @@ export class BotLookAroundRunner {
       return false
     }
     const state = withoutBackgroundRun(this.deps.store.get(botId), sessionId)
+    const { agent } = botForLookAround(bot)
+    const account = this.deps.selectedAccount?.(agent)
     return (
-      lookAroundDueAt(
-        botLookAround(bot),
-        state,
-        this.deps.now(),
-        true,
-        this.deps.selectedAccount?.(bot.agent)
-      ) === slot
+      lookAroundDueAt(botLookAround(bot), state, this.deps.now(), true, account, agent) === slot
     )
   }
 
@@ -295,7 +292,8 @@ export class BotLookAroundRunner {
       failure = failureOf(ended)
       notifies = turnFailed(ended)
       if (notifies) {
-        usageLimited = (await this.deps.usageLimitOf(sessionId).catch(() => null)) ?? undefined
+        const limit = await this.deps.usageLimitOf(sessionId).catch(() => null)
+        usageLimited = limit ? { ...limit, agent: botForLookAround(bot).agent } : undefined
       }
     } catch (error) {
       if (!gate.deferred()) {
