@@ -75,13 +75,12 @@ export async function readWslMovedChatRecordFile(
   } catch (error) {
     return { failure: 'damaged', error, raw }
   }
-  // Shape first: whatever its version, a record without a projects list is no record.
+  // Never rewrite a newer record, whatever its shape.
+  if (isRecord(parsed) && parsed.version !== RECORD_VERSION) {
+    return { failure: 'version', error: new Error(`unsupported version ${String(parsed.version)}`) }
+  }
   if (!isRecord(parsed) || !Array.isArray(parsed.projects)) {
     return { failure: 'damaged', error: new Error('unexpected shape'), raw }
-  }
-  // Never rewrite a newer record, or one whose entries a newer build may have written.
-  if (parsed.version !== RECORD_VERSION) {
-    return { failure: 'version', error: new Error(`unsupported version ${String(parsed.version)}`) }
   }
   const projects: WslMovedProject[] = []
   for (const entry of parsed.projects) {

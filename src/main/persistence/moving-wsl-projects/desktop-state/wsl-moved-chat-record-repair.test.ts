@@ -65,12 +65,15 @@ it("never rewrites another version's record, and still lists the journal's row-l
 it.each([
   ['a projects map', { version: 2, projects: {} }],
   ['no projects list', { version: 2, entries: [] }]
-])('rebuilds a record with %s whatever its version', async (_label, record) => {
-  const dir = movedProfile(JSON.stringify(record))
+])('leaves a newer record with %s untouched', async (_label, record) => {
+  const newer = JSON.stringify(record)
+  const dir = movedProfile(newer)
 
   await loadWslMoveFenceAndMovedChats(dir)
 
-  expect(isRecordedWslMovedRepo('repo-1')).toBe(true)
+  expect(canProveRepoIdsNotWslMoved()).toBe(false)
+  expect(readFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), 'utf8')).toBe(newer)
+  expect(readdirSync(dir).some((name) => name.includes('.damaged-'))).toBe(false)
 })
 
 it('rebuilds a record damaged after startup when the projects list', async () => {
