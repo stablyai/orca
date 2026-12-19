@@ -8,6 +8,7 @@ import {
   ARTIFACT_MAX_CONTENT_BYTES,
   ARTIFACT_MAX_REQUEST_BYTES,
   ARTIFACT_RATE_LIMITED_CODE,
+  ARTIFACT_PUBLICATION_CONFLICT_CODE,
   artifactContentByteLength,
   artifactWriteRequestByteLength
 } from '../../../../shared/artifacts/artifacts'
@@ -108,10 +109,17 @@ export async function publishArtifactFromSurface(
       ),
       error instanceof ArtifactPublishPreparationError
         ? { description: artifactPreparationErrorDescription(error.code) }
-        : // The desktop already wrote the limit and its reset time into the message.
-          error instanceof RuntimeRpcCallError && error.code === ARTIFACT_RATE_LIMITED_CODE
-          ? { description: error.message }
-          : undefined
+        : error instanceof Error && error.message.includes(ARTIFACT_PUBLICATION_CONFLICT_CODE)
+          ? {
+              description: translate(
+                'auto.components.artifacts.publicationConflict',
+                'This file already has a saved publication. Manage the existing copy before publishing again.'
+              )
+            }
+          : // The desktop already wrote the limit and its reset time into the message.
+            error instanceof RuntimeRpcCallError && error.code === ARTIFACT_RATE_LIMITED_CODE
+            ? { description: error.message }
+            : undefined
     )
   }
   return null
