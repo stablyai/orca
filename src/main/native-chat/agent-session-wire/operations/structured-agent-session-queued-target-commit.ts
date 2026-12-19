@@ -277,7 +277,7 @@ export function createHostSwitchHandoverHooks(
           ? ('default-follow' as const)
           : target.botChatOnly
             ? ('bot-chat-only' as const)
-            : ('explicit' as const)
+            : undefined
       await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
         accountHome: existing.accountHome,
