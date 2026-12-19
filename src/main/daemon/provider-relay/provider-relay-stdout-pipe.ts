@@ -6,6 +6,8 @@ import type { ProviderRelayOptions } from './provider-relay-options'
 
 /** Quiet, unpaused flush window after root exit before detaching an inherited stdout pipe. */
 export const RELAY_POST_EXIT_FLUSH_MS = 250
+/** Maximum post-exit drain time before an inherited stdout pipe must detach. */
+export const RELAY_POST_EXIT_FLUSH_MAX_MS = 5_000
 /** Bound on draining unread stdout and sending `relayExit` before removing a closed relay. */
 export const RELAY_CLOSE_DRAIN_WAIT_MS = 5_000
 /** Max extra bytes admitted past the spool cap while draining an exited agent's stdout on close. */
@@ -39,8 +41,8 @@ type RelayPipeCallbacks = Pick<
 
 /**
  * Owns a relayed agent's stdout pipe and line reader: applies backpressure, separates root exit
- * from inherited stdout EOF with a resettable post-exit flush (confirmed after libuv's poll phase
- * via `setImmediate`), and detaches without closing the pipe so surviving descendants never EPIPE.
+ * from inherited stdout EOF with a bounded post-exit flush (confirmed after libuv's poll phase via
+ * `setImmediate`), and detaches without closing the pipe so surviving descendants never EPIPE.
  */
 export class ProviderRelayStdoutPipe {
   static forRelay(
@@ -65,6 +67,7 @@ export class ProviderRelayStdoutPipe {
   private readingPaused = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private confirm: ReturnType<typeof setImmediate> | null = null
+  private postExitDeadlineAt: number | null = null
   private readonly flushMs: number
   private readonly waiters = new Set<() => void>()
 
@@ -104,8 +107,13 @@ export class ProviderRelayStdoutPipe {
       }
     }
     if (!this.options.isLive()) {
+      this.postExitDeadlineAt ??= Date.now() + RELAY_POST_EXIT_FLUSH_MAX_MS
       if (paused) {
-        this.cancelFlush()
+        if (Date.now() < this.postExitDeadlineAt) {
+          this.cancelFlush()
+        } else if (this.timer === null && this.confirm === null) {
+          this.scheduleFlush()
+        }
       } else if (this.timer === null && this.confirm === null) {
         this.scheduleFlush()
       }
@@ -224,7 +232,12 @@ export class ProviderRelayStdoutPipe {
 
   private scheduleFlush(): void {
     this.cancelFlush()
-    if (this.detached || this.options.isLive() || this.isPaused()) {
+    if (this.detached || this.options.isLive()) {
+      return
+    }
+    const deadlineRemaining =
+      this.postExitDeadlineAt === null ? null : this.postExitDeadlineAt - Date.now()
+    if (this.isPaused() && (deadlineRemaining === null || deadlineRemaining > 0)) {
       return
     }
     const { stdout } = this.options.child
@@ -232,15 +245,20 @@ export class ProviderRelayStdoutPipe {
       this.finish()
       return
     }
-    this.timer = setTimeout(() => {
-      this.timer = null
-      // Defer past libuv's poll phase so bytes already buffered in the OS pipe arrive first.
-      this.confirm = setImmediate(() => {
-        this.confirm = null
-        this.settleFlush()
-      })
-      this.confirm.unref?.()
-    }, this.flushMs)
+    this.timer = setTimeout(
+      () => {
+        this.timer = null
+        // Defer past libuv's poll phase so bytes already buffered in the OS pipe arrive first.
+        this.confirm = setImmediate(() => {
+          this.confirm = null
+          this.settleFlush()
+        })
+        this.confirm.unref?.()
+      },
+      deadlineRemaining === null
+        ? this.flushMs
+        : Math.min(this.flushMs, Math.max(0, deadlineRemaining))
+    )
     this.timer.unref?.()
   }
 
@@ -256,7 +274,17 @@ export class ProviderRelayStdoutPipe {
   }
 
   private settleFlush(): void {
-    if (this.detached || this.options.isLive() || this.isPaused()) {
+    if (this.detached || this.options.isLive()) {
+      return
+    }
+    if (
+      this.isPaused() &&
+      (this.postExitDeadlineAt === null || Date.now() < this.postExitDeadlineAt)
+    ) {
+      return
+    }
+    if (this.postExitDeadlineAt !== null && Date.now() >= this.postExitDeadlineAt) {
+      this.finish()
       return
     }
     const { stdout } = this.options.child
