@@ -14,6 +14,7 @@ import { syncRuntimeGitForkDefaultBranch } from '../../../../runtime/source-cont
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { UNRESOLVED_GIT_HOST_ERROR } from '@/store/slices/editor/git/git-operation-target'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoForkParent } from '../../../../../../shared/project/host-setup/repo-fork-parent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
@@ -106,6 +107,7 @@ export function RepositoryForkSyncSection({
 }: RepositoryForkSyncSectionProps): React.JSX.Element | null {
   const t = useTranslate()
   const upstream = repo.upstream
+  const forkParent = getRepoForkParent(repo)
   const [syncing, setSyncing] = useState(false)
   const syncInFlightRef = useRef(false)
   if (!upstream) {
@@ -215,13 +217,15 @@ export function RepositoryForkSyncSection({
               'Fast-forward the fork’s default branch from upstream unless it has local-only commits or conflicts.'
             )}
           </p>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.RepositoryForkSyncSection.forkOf',
-              'Fork of {{owner}}/{{repo}}',
-              { owner: upstream.owner, repo: upstream.repo }
-            )}
-          </p>
+          {forkParent ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'auto.components.settings.RepositoryForkSyncSection.forkOf',
+                'Fork of {{owner}}/{{repo}}',
+                { owner: forkParent.owner, repo: forkParent.repo }
+              )}
+            </p>
+          ) : null}
         </div>
         <Button
           type="button"
