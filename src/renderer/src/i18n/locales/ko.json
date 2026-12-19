@@ -34013,6 +34013,11 @@
       "project": "프로젝트",
       "boundProject": "연결된 프로젝트",
       "boundProjectDetail": "선택 사항입니다. 연결하지 않으면 프로젝트 없이 자체 폴더로 동작합니다.",
+      "agentsMdCheckout": "자동으로 불러오려면 WSL 외부에 호스트나 폴더 연결 충돌이 없는 준비된 로컬 Git 체크아웃이 하나만 있어야 합니다.",
+      "agentsMdStale": "승인한 체크아웃이 변경되었습니다. 현재 체크아웃을 승인하려면 이 옵션을 껐다가 다시 켜세요.",
+      "agentsMdTrust": "이 저장소 또는 모든 에이전트에 대해 작업 공간 신뢰가 꺼져 있어 자동으로 불러올 수 없습니다.",
+      "loadProjectAgentsMd": "프로젝트 AGENTS.md 불러오기",
+      "loadProjectAgentsMdDetail": "신뢰할 수 있는 로컬 저장소가 하나인 경우 새 홈 채팅에서 루트 파일을 읽습니다. 설정된 지침 경로가 우선합니다.",
       "standaloneBot": "연결 안 함",
       "secretGrantDetail": "봇 소유자가 승인한 실행에서 이 봇이 이 프로젝트 시크릿을 사용할 수 있게 합니다.",
       "tidyUpShort": {

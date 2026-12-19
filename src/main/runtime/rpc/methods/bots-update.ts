@@ -1,5 +1,8 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import { matchesAgentsMdBinding } from '../../../../shared/bots/bot-project-agents-md'
+import { localDiscoveryRoot } from '../../../bots/bot-project-agents-md'
+import { currentAgentsMdBinding } from '../../../bots/bot-project-session-context'
 import { ownerOnly } from './bots-caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/bot-agent-setup-validation'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
@@ -45,6 +48,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
+    u.loadProjectAgentsMd !== undefined ||
     u.projectSecretGrants !== undefined
   ) {
     const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
@@ -80,7 +84,20 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   )
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-  const bot = await context.runtime.bots.update(params.botId, (current) => {
+  const edit = (current: Bot) => {
+    // Check inside the controller queue. A previously rendered switch may now refer to another checkout.
+    if (
+      u.loadProjectAgentsMd &&
+      ((u.projectId !== undefined && u.projectId !== current.projectId) ||
+        !matchesAgentsMdBinding(
+          u.loadProjectAgentsMd,
+          currentAgentsMdBinding(current, context.runtime.requireStore())
+        ))
+    ) {
+      throw new InvalidArgumentError(
+        'The bound repository changed or is unavailable. Refresh the project before enabling AGENTS.md.'
+      )
+    }
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (preparedSetup && setupFields === null && !hasNonSetupFields) {
@@ -94,7 +111,20 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     projectChanged =
       nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
-  })
+  }
+  const grant = u.loadProjectAgentsMd
+  const bot = await context.runtime.bots.update(
+    params.botId,
+    grant && process.platform === 'win32'
+      ? async (current) => {
+          // Recheck the catalog inside the same edit after the drive lookup settles.
+          if (!(await localDiscoveryRoot(grant.path))) {
+            throw new InvalidArgumentError('AGENTS.md requires a verified local Windows drive.')
+          }
+          return edit(current)
+        }
+      : edit
+  )
   const launchChanged =
     prior.setup !== null &&
     (prior.setup.agent !== bot.agent ||

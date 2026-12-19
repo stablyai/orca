@@ -33885,6 +33885,11 @@
       "project": "專案",
       "boundProject": "繫結的專案",
       "boundProjectDetail": "選填。若不設定，此機器人將維持為獨立的資料夾機器人。",
+      "agentsMdCheckout": "自動載入需要一個就緒的本機 Git 儲存庫，且須位於 WSL 之外，主機或資料夾綁定不能有衝突。",
+      "agentsMdStale": "已授權的儲存庫發生變更。請關閉後重新開啟，以授權目前的儲存庫。",
+      "agentsMdTrust": "此儲存庫或所有代理程式的工作區信任已關閉，無法自動載入。",
+      "loadProjectAgentsMd": "載入專案 AGENTS.md",
+      "loadProjectAgentsMdDetail": "新的主對話會讀取單一受信任本機儲存庫根目錄下的檔案。已設定的指令路徑優先。",
       "standaloneBot": "無（獨立）",
       "secretGrantDetail": "允許此機器人在擁有者核准的執行期間使用此專案機密。",
       "tidyUpShort": {

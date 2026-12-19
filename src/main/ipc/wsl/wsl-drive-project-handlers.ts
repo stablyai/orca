@@ -24,6 +24,7 @@ import {
   classifyDriveLetters,
   settledDriveLetterKinds
 } from '../../wsl/filesystem/drive-letter-kinds'
+import { freshDriveKind } from '../../wsl/filesystem/wsl-drive-project-drive-locality'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-project-worktree-repair'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
@@ -102,6 +103,19 @@ function registerWindowsTargetHandlers(store: Store, ipc: IpcHandleRegistrar): v
       options.knownOnly === true
     ) {
       return known
+    }
+    if (
+      typeof options === 'object' &&
+      options !== null &&
+      'fresh' in options &&
+      options.fresh === true
+    ) {
+      const letter = Array.isArray(letters) && letters.length === 1 ? letters[0] : null
+      if (process.platform !== 'win32' || typeof letter !== 'string' || !/^[A-Z]$/i.test(letter)) {
+        return []
+      }
+      const kind = await freshDriveKind(letter.toUpperCase())
+      return kind ? [kind] : []
     }
     const unknown = (Array.isArray(letters) ? letters : [])
       .filter((letter): letter is string => typeof letter === 'string')

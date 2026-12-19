@@ -28,10 +28,11 @@ export type WslDriveProjectApi = {
   /**
    * Each drive letter's known share (null: a local disk); `letters` not yet known are classified
    * without reading them, unless `knownOnly`, which answers from settled answers alone.
+   * `fresh` requests one new drive answer and omits an unverified letter.
    */
   mappedDrives: (
     letters: readonly string[],
-    options?: { knownOnly?: boolean }
+    options?: { knownOnly?: boolean; fresh?: boolean }
   ) => Promise<{ letter: string; share: string | null }[]>
   /** Drops these repo ids from the queued "runs on Windows" notices, and only these. */
   ackRetiredNotices: (repoIds: readonly string[]) => Promise<void>

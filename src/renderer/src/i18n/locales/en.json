@@ -33893,6 +33893,11 @@
       "project": "Project",
       "boundProject": "Bound project",
       "boundProjectDetail": "Optional. Leave unset to keep this bot as a standalone folder bot.",
+      "agentsMdCheckout": "Automatic loading requires one ready local Git checkout outside WSL with no conflicting host or folder bindings.",
+      "agentsMdStale": "The approved checkout changed. Turn this off and back on to approve the current checkout.",
+      "agentsMdTrust": "Automatic loading is unavailable because workspace trust is off for this repository or all agents.",
+      "loadProjectAgentsMd": "Load project AGENTS.md",
+      "loadProjectAgentsMdDetail": "New Home Chats use the root file of a single trusted local repository. A configured instructions path takes priority.",
       "standaloneBot": "None (standalone)",
       "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
     },
