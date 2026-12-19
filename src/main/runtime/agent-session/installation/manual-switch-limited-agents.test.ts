@@ -1,3 +1,4 @@
+import { hasOrchestrationState } from '../../orchestration/db/orchestration-state-probe'
 import * as database from '../../orchestration/db/orchestration-db-class'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { createEmptyRateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
@@ -59,7 +60,7 @@ function setup(auto: boolean) {
   }
   const store = partialRuntimeStore({ getSettings: () => settings })
   const runtime = new OrcaRuntimeService(store)
-  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValue(null)
+  vi.spyOn(runtime, 'getExistingOrchestrationDb')
   const usage = new RateLimitService()
   vi.spyOn(runtime, 'getUsageRateLimits').mockReturnValue(usage)
   vi.spyOn(usage, 'cachedAccountUsage').mockReturnValue(observations('codex'))
@@ -139,8 +140,7 @@ it('resumes only a checked conversation and leaves the manual floor in place for
   expect(sent).toHaveLength(1)
 })
 
-function workerDb(key: string, count = 1) {
-  const db = new OrchestrationDb(':memory:')
+function assignWorkers(db: OrchestrationDb, key: string, count = 1) {
   const run = db.createRun({ objective: 'test', coordinatorHandle: null, coordinatorPaneKey: null })
   for (let i = 0; i < count; i++) {
     db.createDispatchContext({
@@ -151,18 +151,19 @@ function workerDb(key: string, count = 1) {
       maxDepth: 1
     })
   }
-  return db
 }
 
 it.each([100, 1000])(
   'lists workers once and uses keyed reads for %i manual restarts with as many workers',
   async (n) => {
     const { runtime, terminal, panes, sent } = setup(false)
-    const db = workerDb('old:11111111-1111-4111-8111-111111111111', n)
+    const db = new OrchestrationDb(':memory:')
+    assignWorkers(db, 'old:11111111-1111-4111-8111-111111111111', n)
     const load = vi
       .spyOn(database, 'loadOrchestrationDbClassIfPresent')
       .mockImplementation(async () => {
         await Promise.resolve()
+        runtime['_orchestrationDb'] = db
         vi.mocked(runtime.getExistingOrchestrationDb).mockReturnValue(db)
       })
     try {
@@ -185,7 +186,7 @@ it.each([100, 1000])(
       })
       expect(sent).toHaveLength(n)
       expect(prepare.mock.calls.length).toBeGreaterThanOrEqual(n)
-      expect(prepare.mock.calls.length).toBeLessThanOrEqual(6 * n)
+      expect(prepare.mock.calls.length).toBeLessThanOrEqual(5 * n)
       expect(prepare.mock.calls.every(([sql]) => sql.includes('LIMIT 1'))).toBe(true)
     } finally {
       load.mockRestore()
@@ -200,18 +201,22 @@ it.each(['before stop', 'before prompt', 'between restarts'])(
     const { runtime, sent, prepare, onMove } = setup(false)
     const key = when === 'between restarts' ? 'two' : 'one'
     const offer = await usageLimitedAgents(runtime, query)
-    const db = workerDb(key)
+    const db = new OrchestrationDb(':memory:')
+    expect(hasOrchestrationState(db)).toBe(false)
+    runtime['_orchestrationDb'] = when === 'between restarts' ? db : null
+    const sql = vi.spyOn(db.db, 'prepare')
     try {
-      const assign = () => vi.mocked(runtime.getExistingOrchestrationDb).mockReturnValue(db)
-      const boundary = when === 'before prompt' ? onMove : prepare
-      boundary.mockImplementationOnce(assign)
+      const boundary = when === 'before stop' ? prepare : onMove
+      boundary.mockImplementationOnce(() => {
+        runtime['_orchestrationDb'] = db
+        assignWorkers(db, key)
+      })
       await usageLimitedAgents(runtime, query, {
         switchedAt: offer.switchedAt,
         cutIds: offer.agents.map((agent) => agent.cutId)
       })
-      if (when === 'before stop') {
-        expect(onMove).not.toHaveBeenCalledWith('one')
-      }
+      expect(sql.mock.calls.some(([query]) => query.includes('sqlite_master'))).toBe(false)
+      expect(onMove.mock.calls.flat().includes('one')).toBe(when !== 'before stop')
       expect(sent).toEqual(key === 'one' ? ['two/two/Continue'] : ['one/one/Continue'])
     } finally {
       db.close()

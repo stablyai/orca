@@ -56,7 +56,7 @@ function workerCheck(runtime: Runtime, listing: boolean) {
     if (listing) {
       return keys.has(paneId(key)) || !!(chat && keys.has(`chat:${root(chat)}`))
     }
-    const live = runtime.getExistingOrchestrationDb()
+    const live = runtime.getExistingOrchestrationDbForReceipts()
     if (!chat || !live) {
       return !!live?.getActiveDispatchForPane(key)
     }
@@ -239,7 +239,7 @@ export async function usageLimitedAgents(
     if (choice) {
       for (const pane of panes) {
         const allowed = () => usable(pane.source, pane.model, pane.group) && !worker?.(pane.paneKey)
-        if (pane.eligible && (!cutIds || cutIds.has(pane.cutId)) && allowed()) {
+        if (pane.eligible && (!cutIds || cutIds.has(pane.cutId))) {
           await pane.run(allowed)
         }
       }
