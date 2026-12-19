@@ -5,8 +5,10 @@ import type {
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import {
   composeQuickOpenText,
+  foldFinalSigma,
+  NON_ASCII,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '../../../../../shared/quick-open/composed-search-text'
 import { skillMatchesAgent } from './skill-agent-filter'
 
 export type SkillsFilterState = {
@@ -30,15 +32,25 @@ function normalize(value: string): string {
 }
 
 // Keyed by the catalog's skill objects, so each name is composed once per load, not per keystroke.
-const composedSkillNames = new WeakMap<DiscoveredSkill, string>()
+// The first sigma query replaces the NFC name with its folded form, which sigma-free needles match too.
+const composedSkillNames = new WeakMap<DiscoveredSkill, string | { folded: string }>()
 
-function composedSkillName(skill: DiscoveredSkill): string {
-  let composed = composedSkillNames.get(skill)
-  if (composed === undefined) {
-    composed = composeQuickOpenText(skill.name.toLowerCase())
-    composedSkillNames.set(skill, composed)
+function composedSkillName(skill: DiscoveredSkill, foldSigma: boolean): string {
+  const entry = composedSkillNames.get(skill)
+  if (typeof entry === 'object') {
+    return entry.folded
   }
-  return composed
+  const composed = entry ?? composeQuickOpenText(skill.name.toLowerCase())
+  if (!foldSigma) {
+    if (entry === undefined) {
+      composedSkillNames.set(skill, composed)
+    }
+    return composed
+  }
+  // ASCII names hold no ς to fold.
+  const folded = NON_ASCII.test(composed) ? foldFinalSigma(composed) : composed
+  composedSkillNames.set(skill, { folded })
+  return folded
 }
 
 export function filterSkills(
@@ -52,7 +64,7 @@ export function filterSkills(
   }
   const query = normalize(filters.query)
   // Why: macOS can store a skill folder's name decomposed (NFD) while typed text is composed (NFC).
-  const { composed: composedQuery } = toComposedSearchQuery(query)
+  const { composed: composedQuery, foldSigma } = toComposedSearchQuery(query)
   return skills.filter((skill) => {
     if (filters.sourceKind !== 'all' && skill.sourceKind !== filters.sourceKind) {
       return false
@@ -75,7 +87,7 @@ export function filterSkills(
       .toLowerCase()
     return (
       haystack.includes(query) ||
-      (composedQuery !== null && composedSkillName(skill).includes(composedQuery))
+      (composedQuery !== null && composedSkillName(skill, foldSigma).includes(composedQuery))
     )
   })
 }
