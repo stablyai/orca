@@ -10,6 +10,7 @@ import {
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
+import { quotePosixDoubleQuotedUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -154,6 +155,15 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
         `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
     )
   },
+  'bot chats close': async ({ flags, client, json }) => {
+    const result = await callBots<ClosedBotChat>(client, 'bots.chats.close', chatTarget(flags))
+    printResult(
+      result,
+      json,
+      (value) =>
+        `Closed ${chatName(value)}. \`orca bot chats open ${value.chatId} --bot=${quotePosixDoubleQuotedUnlessPlain(value.bot)}\` brings it back.`
+    )
+  },
   'bot list': async ({ client, json }) => {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
     const result = await client.call<{
@@ -186,4 +196,20 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
           ].join('\n\n')
     })
   }
+}
+
+type ClosedBotChat = { bot: string; chatId: string; title: string | null }
+
+/** The chat `bot chats close` names, and its bot by name or as the caller's. */
+function chatTarget(flags: Map<string, string | boolean>): Record<string, unknown> {
+  const chatId = getOptionalStringFlag(flags, 'chat')
+  if (!chatId) {
+    throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+  }
+  const bot = getPresentStringFlag(flags, 'bot')
+  return { ...callerChat(), ...(bot ? { bot } : {}), chatId }
+}
+
+function chatName(chat: ClosedBotChat): string {
+  return `${chat.bot}'s ${chat.title ? JSON.stringify(chat.title) : chat.chatId}`
 }
