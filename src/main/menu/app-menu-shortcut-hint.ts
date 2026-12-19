@@ -1,4 +1,5 @@
 import { formatKeybindingList } from '../../shared/keybindings/formatting'
+import { platformModifiers } from '../../shared/keybindings/matching-key'
 import { parseKeybinding } from '../../shared/keybindings/parser'
 
 type ShortcutHintMenuItemFields = Pick<
@@ -28,40 +29,50 @@ const ELECTRON_KEY_TOKENS: Record<string, string> = {
   NumpadSubtract: 'numsub'
 }
 
-function toNonMacMenuAccelerator(binding: string): string | null {
+function toMenuAccelerator(binding: string, platform: NodeJS.Platform): string | null {
   const parsed = parseKeybinding(binding)
   if (!parsed || parsed.doubleTapModifier || !parsed.key) {
     return null
   }
   const parts: string[] = []
-  if (parsed.mod || parsed.control) {
+  const { control, meta, alt, shift } = platformModifiers(parsed, platform)
+  if (control) {
     parts.push('Ctrl')
   }
-  if (parsed.meta) {
-    parts.push('Super')
+  if (meta) {
+    parts.push(platform === 'darwin' ? 'Cmd' : 'Super')
   }
-  if (parsed.alt) {
+  if (alt) {
     parts.push('Alt')
   }
-  if (parsed.shift) {
+  if (shift) {
     parts.push('Shift')
   }
   parts.push(ELECTRON_KEY_TOKENS[parsed.key] ?? parsed.key)
   return parts.join('+')
 }
 
-/** Display-only shortcut hint; the renderer, not a native accelerator, owns the key. */
+export function menuAccelerators(bindings: readonly string[], platform: NodeJS.Platform): string[] {
+  const accelerators = bindings.map((binding) => toMenuAccelerator(binding, platform))
+  return [...new Set(accelerators.filter((value) => value !== null))]
+}
+
+/** Display only. Window shortcuts own the key. */
 export function appMenuShortcutHint(
   label: string,
   bindings: readonly string[],
   platform: NodeJS.Platform
 ): ShortcutHintMenuItemFields {
-  if (platform === 'darwin') {
-    return bindings.length > 0
-      ? { label: `${label}\t${formatKeybindingList(bindings, platform)}` }
-      : { label }
+  if (!bindings.length) {
+    return { label }
   }
-  // Chromium's views menus draw a label tab as a literal arrow (#34491); show the first binding natively instead.
-  const accelerator = bindings.map(toNonMacMenuAccelerator).find((value) => value !== null)
-  return accelerator ? { label, accelerator, registerAccelerator: false } : { label }
+  // Chromium views draw a label tab as a literal arrow (#34491). Show the first binding natively.
+  if (platform !== 'darwin') {
+    const [accelerator] = menuAccelerators(bindings, platform)
+    if (accelerator) {
+      return { label, accelerator, registerAccelerator: false }
+    }
+  }
+  const hint = formatKeybindingList(bindings, platform)
+  return { label: platform === 'darwin' ? `${label}\t${hint}` : `${label} (${hint})` }
 }

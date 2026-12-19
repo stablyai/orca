@@ -12,7 +12,7 @@ import {
   getLegacySearchBindings,
   isDigitIndexActionId
 } from './definitions'
-import { keybindingConflictIdentities } from './matching-key'
+import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching-key'
 import {
   normalizeKeybindingWithOptions,
   normalizeOptionsForAction,
@@ -65,6 +65,15 @@ export function getDefaultBindings(
   return normalized.slice()
 }
 
+// macOS routes Cmd+V to Paste even when the terminal paste shortcut is cleared.
+export function isReservedQuitBinding(binding: string, platform: NodeJS.Platform): boolean {
+  return (
+    platform === 'darwin' &&
+    getKeybindingConflictIdentity(binding, platform) ===
+      getKeybindingConflictIdentity('Cmd+V', platform)
+  )
+}
+
 function getConfiguredBindings(
   actionId: KeybindingActionId,
   platform: NodeJS.Platform,
@@ -85,6 +94,9 @@ function getConfiguredBindings(
       return canonical
     }
     return override.flatMap((binding) => {
+      if (actionId === 'app.quit' && isReservedQuitBinding(binding, platform)) {
+        return []
+      }
       const normalized = normalizeKeybindingWithOptions(
         binding,
         normalizeOptionsForAction(actionId)
@@ -166,7 +178,7 @@ export function getEffectiveKeybindingsForAction(
     : getConfiguredBindings(actionId, platform, overrides)
 }
 
-const implicitBindings = new WeakMap<KeybindingOverrides, Map<NodeJS.Platform, string[]>>()
+const implicitBindings = new WeakMap<KeybindingOverrides, Map<string, string[]>>()
 const emptyOverrides: KeybindingOverrides = {}
 
 export function getEffectiveKeybindingsForDefinition(
@@ -176,13 +188,17 @@ export function getEffectiveKeybindingsForDefinition(
   definitions: readonly KeybindingDefinition[] = KEYBINDING_DEFINITIONS
 ): string[] {
   const configured = getConfiguredBindings(definition.id, platform, overrides, definition)
-  if (!definition.implicitDefaultYields || Object.hasOwn(overrides, definition.id)) {
+  if (
+    !configured.length ||
+    !definition.implicitDefaultYields ||
+    Object.hasOwn(overrides, definition.id)
+  ) {
     return configured
   }
   const cacheable =
-    definition === DEFINITIONS_BY_ID.get('terminal.toggleNativeChat') &&
-    definitions === KEYBINDING_DEFINITIONS
-  const cached = cacheable ? implicitBindings.get(overrides)?.get(platform) : undefined
+    definition === DEFINITIONS_BY_ID.get(definition.id) && definitions === KEYBINDING_DEFINITIONS
+  const cacheKey = `${platform}:${definition.id}`
+  const cached = cacheable ? implicitBindings.get(overrides)?.get(cacheKey) : undefined
   if (cached) {
     return cached
   }
@@ -209,9 +225,9 @@ export function getEffectiveKeybindingsForDefinition(
       )
   )
   if (cacheable) {
-    const byPlatform = implicitBindings.get(overrides) ?? new Map()
-    byPlatform.set(platform, effective)
-    implicitBindings.set(overrides, byPlatform)
+    const bindings = implicitBindings.get(overrides) ?? new Map()
+    bindings.set(cacheKey, effective)
+    implicitBindings.set(overrides, bindings)
   }
   return effective
 }
@@ -255,6 +271,7 @@ const MAIN_PROCESS_INTERCEPTED_ACTIONS: Partial<
   'zoom.in': 'beforeBrowserChords',
   'zoom.out': 'beforeBrowserChords',
   'zoom.reset': 'beforeBrowserChords',
+  'app.quit': 'afterBrowserChords',
   'app.settings': 'afterBrowserChords',
   'app.forceReload': 'afterBrowserChords',
   'worktree.palette': 'afterBrowserChords',

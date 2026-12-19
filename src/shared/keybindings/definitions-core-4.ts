@@ -252,5 +252,16 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'editor', 'symbol', 'workspace', 'outline', 'jump', 'search'],
     // Why: editor-pane-only shortcut so Mod+T stays `tab.newTerminal` across the app.
     defaultBindings: platformBindings(['Mod+Shift+S'])
+  },
+  {
+    id: 'app.quit',
+    title: 'Quit',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'quit', 'exit', 'application'],
+    defaultBindings: { darwin: ['Mod+Q'], linux: ['Mod+Q'], win32: [] },
+    // Existing shortcuts could claim this chord before it reached the native menu.
+    implicitDefaultYields: true,
+    conflictGroup: 'menu'
   }
 ]

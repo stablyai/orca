@@ -1,3 +1,4 @@
+import { matchesQuitShortcut } from './text-input-shortcut-policy'
 import { getKeybindingDefinition } from './definitions'
 import { isKeybindingAllowedInTerminal, isKeybindingPotentialTerminalConflict } from './effective'
 import { keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
@@ -27,6 +28,7 @@ export type WindowShortcutInput = {
 export type WindowShortcutAction =
   | { type: 'zoom'; direction: 'in' | 'out' | 'reset' }
   | { type: 'openSettings' }
+  | { type: 'quit' }
   | { type: 'forceReload' }
   | { type: 'toggleWorktreePalette' }
   | { type: 'toggleFloatingTerminal' }
@@ -197,6 +199,10 @@ export function resolveWindowShortcutAction(
     return { type: 'openSettings' }
   }
 
+  if (matchesQuitShortcut(input, platform, keybindings, options)) {
+    return { type: 'quit' }
+  }
+
   if (keybindingMatchesAction('app.forceReload', input, platform, keybindings, options)) {
     return { type: 'forceReload' }
   }
@@ -283,6 +289,8 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
           : 'zoom.reset'
     case 'openSettings':
       return 'app.settings'
+    case 'quit':
+      return 'app.quit'
     case 'forceReload':
       return 'app.forceReload'
     case 'toggleWorktreePalette':
@@ -320,7 +328,7 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
 
 export function windowShortcutActionCapturesTerminal(action: WindowShortcutAction): boolean {
   const actionId = getWindowShortcutActionId(action)
-  if (!actionId) {
+  if (!actionId || actionId === 'app.quit') {
     return false
   }
   const definition = getKeybindingDefinition(actionId)

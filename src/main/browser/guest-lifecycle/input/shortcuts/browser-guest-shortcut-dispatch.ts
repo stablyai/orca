@@ -1,3 +1,4 @@
+import { quitFromShortcut } from '../../../../window/main-window/main-window-shortcut-actions'
 import {
   resolveWindowShortcutAction,
   type WindowShortcutInput
@@ -99,6 +100,7 @@ export function forwardGuestShortcutInput(
   }
   if (input.isAutoRepeat) {
     if (
+      (action?.type === 'quit' && resolveRenderer(browserTabId) !== null) ||
       forwardsDictation ||
       matchesPlugins ||
       action?.type === 'toggleLeftSidebar' ||
@@ -230,6 +232,8 @@ export function forwardGuestShortcutInput(
     renderer.send('ui:openTasks')
   } else if (action?.type === 'toggleAgentDashboard') {
     renderer.send('ui:toggleAgentDashboard')
+  } else if (action?.type === 'quit') {
+    quitFromShortcut()
   } else if (action?.type === 'openSettings') {
     renderer.send('ui:openSettings')
   } else if (action?.type === 'forceReload') {
