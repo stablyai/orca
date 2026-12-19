@@ -18,6 +18,7 @@ import {
   getRenderedProjectCollapseKeys,
   setAllProjectsCollapsed
 } from './project-collapse-all'
+import { visibleSidebarFolders } from './use-host-visible-scope'
 import { computeUnmountedSidebarRows, getVisibleWorktreeShortcutTargets } from './visible-worktrees'
 
 afterEach(() => {
@@ -125,4 +126,35 @@ it('pending shortcuts hide bot workers and top-level bot workspaces when hide se
     'top',
     'worker'
   ])
+})
+
+it('filters unrelated folder workspaces in visibleSidebarFolders and restores them when cleared', () => {
+  const groupA = { ...makeProjectGroup(), id: 'pg-a' }
+  const groupB = { ...makeProjectGroup(), id: 'pg-b' }
+  const repoA = { ...repo, id: 'repo-a', projectGroupId: groupA.id }
+  const repoB = { ...repo, id: 'repo-b', projectGroupId: groupB.id }
+  const folderA = makeFolderWorkspace({ id: 'fw-a', projectGroupId: groupA.id })
+  const folderB = makeFolderWorkspace({ id: 'fw-b', projectGroupId: groupB.id })
+
+  const filtered = visibleSidebarFolders(
+    [folderA, folderB],
+    [groupA, groupB],
+    null,
+    'local',
+    undefined,
+    undefined,
+    { filterRepoIds: [repoA.id], repos: [repoA, repoB] }
+  )
+  expect(filtered.map((folder) => folder.id)).toEqual(['fw-a'])
+
+  const cleared = visibleSidebarFolders(
+    [folderA, folderB],
+    [groupA, groupB],
+    null,
+    'local',
+    undefined,
+    undefined,
+    { filterRepoIds: [], repos: [repoA, repoB] }
+  )
+  expect(cleared.map((folder) => folder.id)).toEqual(['fw-a', 'fw-b'])
 })

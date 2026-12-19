@@ -2,10 +2,15 @@ import { getWorktreeExecutionHostId, type ExecutionHostId } from '../execution-h
 import { getFolderWorkspaceHostId } from '../folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
+import type { HiddenProjects } from '../project/catalog/hidden-projects'
 import { workspaceIdentityOf } from '../window-ownership/window-claims'
 import { filterFolderWorkspacesFromOtherDevices } from '../workspace-view/workspace-creator-visibility'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 import type { Worktree } from '../worktree/types'
+import {
+  filterFolderWorkspacesForSelectedRepos,
+  type FolderProjectFilterRepo
+} from './folders/folder-workspace-project-filter'
 import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts
@@ -71,6 +76,9 @@ export function resolveFeedFolderScope(args: {
   readonly defaultHostId: ExecutionHostId
   readonly hideWorkspacesFromOtherDevices: boolean
   readonly pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
+  readonly repos?: readonly FolderProjectFilterRepo[]
+  readonly filterRepoIds?: readonly string[]
+  readonly hiddenProjects?: HiddenProjects
 }): {
   readonly visibleFolderWorkspaces: readonly FolderWorkspace[]
   readonly visibleProjectGroups: readonly ProjectGroup[]
@@ -95,11 +103,20 @@ export function resolveFeedFolderScope(args: {
         args.visibleHostIdSet,
         args.defaultHostId
       )
+  const deviceVisible =
+    !isTabScope && args.hideWorkspacesFromOtherDevices
+      ? filterFolderWorkspacesFromOtherDevices(hostVisible, args.pairedDeviceIdsByEnvironment)
+      : hostVisible
   return {
     visibleFolderWorkspaces:
-      !isTabScope && args.hideWorkspacesFromOtherDevices
-        ? filterFolderWorkspacesFromOtherDevices(hostVisible, args.pairedDeviceIdsByEnvironment)
-        : hostVisible,
+      !args.projectWindowScope && args.filterRepoIds && args.repos
+        ? filterFolderWorkspacesForSelectedRepos(deviceVisible, {
+            filterRepoIds: args.filterRepoIds,
+            repos: args.repos,
+            projectGroups: args.projectGroups,
+            hiddenProjects: args.hiddenProjects
+          })
+        : deviceVisible,
     visibleProjectGroups: args.projectWindowScope
       ? scoped.scopedProjectGroups
       : filterProjectGroupsForVisibleHosts(

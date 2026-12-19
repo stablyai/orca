@@ -15,6 +15,9 @@ import {
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import { resolveFolderFilterRepoIdsForReveal } from '../../../../../../shared/sidebar-list/folders/folder-workspace-project-filter'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   getWorktreeExecutionHostId,
@@ -45,12 +48,33 @@ type RevealContext = {
   worktree: Worktree
   repo: Repo | undefined
   targetHostId: ExecutionHostId
+  defaultHostId: ExecutionHostId
 }
 
 /** Require every shared filter key to provide a reveal action so new filters cannot omit recovery. */
 const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContext) => void> = {
-  filterRepoIds: ({ state, worktree }) => {
-    if (!worktree.id.startsWith('folder:') && !state.filterRepoIds.includes(worktree.repoId)) {
+  filterRepoIds: ({ state, worktree, targetHostId, defaultHostId }) => {
+    const scope = parseWorkspaceKey(worktree.id)
+    if (scope?.type === 'folder') {
+      const folderWorkspace = selectFolderWorkspaces(state).find(
+        (candidate) => candidate.id === scope.folderWorkspaceId
+      )
+      const projectGroupId =
+        folderWorkspace?.projectGroupId ?? projectGroupIdFromRepoId(worktree.repoId)
+      const nextFilterRepoIds = resolveFolderFilterRepoIdsForReveal({
+        projectGroupId,
+        filterRepoIds: state.filterRepoIds,
+        repos: state.repos,
+        projectGroups: state.projectGroups,
+        hiddenProjects: indexHiddenProjects(state.repos, defaultHostId),
+        targetHostId
+      })
+      if (nextFilterRepoIds) {
+        state.setFilterRepoIds(nextFilterRepoIds)
+      }
+      return
+    }
+    if (!state.filterRepoIds.includes(worktree.repoId)) {
       state.setFilterRepoIds([...state.filterRepoIds, worktree.repoId])
     }
   },
@@ -98,8 +122,12 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
   alwaysShowDefaultBranchWorkspace: () => {}
 }
 
-function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo | undefined) {
-  const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
+function getRevealTargetHostId(
+  state: AppState,
+  worktree: Worktree,
+  repo: Repo | undefined,
+  defaultHostId: ExecutionHostId
+) {
   const workspaceScope = parseWorkspaceKey(worktree.id)
   if (workspaceScope?.type === 'folder') {
     const folderWorkspace = selectFolderWorkspaces(state).find(
@@ -124,14 +152,16 @@ export function useSidebarWorktreeFilters() {
   const revealWorkspaceFilters = useCallback(
     (worktree: Worktree) => {
       const state = useAppStore.getState()
+      const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
       const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
-      const targetHostId = getRevealTargetHostId(state, worktree, repo)
+      const targetHostId = getRevealTargetHostId(state, worktree, repo, defaultHostId)
       const context = {
         state,
         statuses: readRuntimeStatuses(),
         worktree,
         repo,
-        targetHostId
+        targetHostId,
+        defaultHostId
       }
       for (const key of activeWorkspaceRowFilterKeys(
         sidebarWorkspaceRowFilters(state, { ignoreProjectAndHost: projectScoped })
