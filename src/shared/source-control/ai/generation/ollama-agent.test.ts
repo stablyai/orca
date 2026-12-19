@@ -58,8 +58,14 @@ describe('Ollama local agent provider', () => {
     const thinkingReply =
       'Thinking...\nLet me check the diff.\n...done thinking.\n{"decision":"approve","reason":"ok"}'
     expect(cleanGeneratedText(thinkingReply, 'prose')).toBe('{"decision":"approve","reason":"ok"}')
-    expect(cleanGeneratedText('Thinking...\nDrafting\n...done thinking.\nfeat: add ollama')).toBe(
-      'feat: add ollama'
-    )
+    expect(
+      cleanGeneratedText('Thinking...\nDrafting\n...done thinking.\nfeat: add ollama', 'git')
+    ).toBe('feat: add ollama')
+    expect(
+      cleanGeneratedText(
+        '<think>Review the diff.</think>\nThinking through cache invalidation\n\nKeep TTL handling unchanged.',
+        'git'
+      )
+    ).toBe('Thinking through cache invalidation\n\nKeep TTL handling unchanged.')
   })
 })
