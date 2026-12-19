@@ -16,7 +16,8 @@ import {
 export type BotAvatarIntakeLine =
   | { kind: 'hint' }
   | { kind: 'drop' }
-  | { kind: 'saved' }
+  /** `used`: the generated picture it saved. */
+  | { kind: 'saved'; used?: string }
   | { kind: 'error'; error: BotAvatarIntakeError }
 
 const HINT: BotAvatarIntakeLine = { kind: 'hint' }
@@ -38,7 +39,7 @@ export type BotAvatarIntake = {
   /** Back to the hint; a decode in flight is dropped. */
   dismiss: () => void
   /** A generated picture was used: a decode in flight is dropped, and Undo is offered as for an upload. */
-  saved: () => void
+  saved: (png: string) => void
   /** A picture is dragged over one of its surfaces, or no longer. */
   setDragging: (dragging: boolean) => void
 }
@@ -95,10 +96,10 @@ export function useBotAvatarIntakeState({
     setLine(HINT)
   }
 
-  const saved = (): void => {
+  const saved = (png: string): void => {
     dismiss()
     if (latest.current.undoable) {
-      setLine({ kind: 'saved' }, SAVED_MS)
+      setLine({ kind: 'saved', used: png }, SAVED_MS)
     }
   }
 
