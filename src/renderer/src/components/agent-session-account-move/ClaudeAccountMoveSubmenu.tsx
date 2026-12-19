@@ -228,6 +228,11 @@ function claudeAccountMoveRefusalText(t: Translate, reason: ClaudeSessionMoveRef
         'components.agentSessionAccountMove.busy',
         'Another restart or terminal is using this conversation. Try again in a moment, or stop Claude in that other terminal first.'
       )
+    case 'other_program':
+      return t(
+        'components.agentSessionAccountMove.otherProgram',
+        'Another program is running in this terminal. Quit it, then try again.'
+      )
     case 'working':
     case 'restart_failed':
       return t(
