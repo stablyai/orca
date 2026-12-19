@@ -1205,6 +1205,7 @@
     "plugins.getLogs",
     "plugins.install",
     "plugins.invokeCommand",
+    "plugins.invokeTaskSource",
     "plugins.list",
     "plugins.open",
     "plugins.panelAction",

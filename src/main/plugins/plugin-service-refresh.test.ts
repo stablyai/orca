@@ -118,6 +118,8 @@ function createFakeWorkerFactory(): {
     const handle: PluginWorkerHandle = {
       commands: [],
       invokeCommand: async () => undefined,
+      taskSources: [],
+      invokeTaskSource: async () => undefined,
       deliverEvent,
       requestFromPanel: async () => undefined,
       runHook: async () => undefined,

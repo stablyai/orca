@@ -110,7 +110,8 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       hasReview: reviewAttachmentCount > 0 || card.statusLaneReview != null,
       issue: Boolean(card.hoverIssue),
       linearIssue: Boolean(card.hoverLinearIssue),
-      jiraIssue: Boolean(card.hoverJiraIssue)
+      jiraIssue: Boolean(card.hoverJiraIssue),
+      pluginTask: Boolean(worktree.linkedPluginTask)
     },
     provenance: {
       automation: Boolean(worktree.automationProvenance),

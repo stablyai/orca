@@ -1,7 +1,6 @@
 import { prepareWorktreeCreationHooks, setupCreateArgs } from './worktree-creation-hook-preparation'
 import { useAppStore } from '@/store/index'
 import {
-  attachEphemeralVmRuntimeToWorkspace,
   cleanupEphemeralVmRuntimeForFailedCreate,
   prepareRequestForCreate
 } from '@/lib/workspace/creation/ephemeral-vm-worktree-creation'
@@ -18,6 +17,7 @@ import {
   windowStartupAfterCreate
 } from '@/lib/workspace/creation/worktree-creation-host-agent-launch'
 import { completeWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-completion'
+import { attachCreatedWorkspaceState } from '@/lib/worktree-creation-created-attachments'
 import {
   isCreatedWorkspaceInView,
   showWorktreeCreationError
@@ -154,7 +154,7 @@ export async function executeWorktreeCreation(
   }
   // The VM's checkout is now this workspace (or its project), so the sidebar may list it.
   releaseVmCreateCheckout(creationId)
-  await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
+  await attachCreatedWorkspaceState(preparedRequest, worktree.id)
 
   // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.
   let claimedIntoThisWorkspaceWindow = false

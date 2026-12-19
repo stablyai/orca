@@ -27,6 +27,7 @@ import {
 import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
+import { withReadyWorkerHandle, type PluginWorkerReady } from './plugin-host-task-source-requests'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
@@ -118,7 +119,7 @@ export async function startPluginWorker(
     }
   })
 
-  const commands = await new Promise<string[]>((resolve, reject) => {
+  const ready = await new Promise<PluginWorkerReady>((resolve, reject) => {
     let settled = false
     const timer = setTimeout(() => {
       fail(new Error(`${tag} worker did not become ready within ${readyTimeoutMs}ms`))
@@ -193,7 +194,7 @@ export async function startPluginWorker(
         settled = true
         clearTimeout(timer)
         options.signal?.removeEventListener('abort', onAbort)
-        resolve(event.payload.commands)
+        resolve(event.payload)
       } else if (event?.event === WORKER_EVENTS.panelPost) {
         lastActivityAt = Date.now()
         options.onPanelPost?.(event.payload)
@@ -232,8 +233,7 @@ export async function startPluginWorker(
     tag
   }
 
-  return {
-    commands,
+  return withReadyWorkerHandle(requests, ready, options.taskSourceTimeoutMs, {
     invokeCommand(commandId, args) {
       return sendPluginWorkerRequest(
         requests,
@@ -311,5 +311,5 @@ export async function startPluginWorker(
         exitCallbacks.push(callback)
       }
     }
-  }
+  })
 }

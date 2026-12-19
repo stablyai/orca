@@ -6,8 +6,10 @@ import { WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY } from '../../../../..
 import { terminalSessionOptionInputs } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { useAppStore } from '@/store/index'
-import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
+import type { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
+import { resolveQuickCreatePromptForAgent } from './plugin-task-prompt'
 import type { ComposerModel } from '../composer-model'
+import type { QuickSubmitOptions } from './quick-creation-request'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -36,6 +38,8 @@ export type QuickComposerStartupInput = {
   telemetrySource: WorktreeCreationRequest['telemetrySource']
   launchInputs?: WorktreeCreationRequest['launchInputs']
   route?: WorktreeCreationRequest['agentLaunchRoute']
+  /** Explicit options for this launch (e.g. a plugin task's model/effort); they win over agent args. */
+  sessionOptionOverrides?: Record<string, string>
 }
 
 export type QuickComposerStartup = {
@@ -55,7 +59,10 @@ export function buildQuickComposerStartup(input: QuickComposerStartupInput): Qui
           agent,
           settings: settings ?? {},
           agentArgs: input.launchInputs?.agentArgs,
-          sessionOptions: input.launchInputs?.sessionOptions,
+          // Why: the opener's options (a plugin task's model/effort) are the base; picker edits win.
+          sessionOptions: input.sessionOptionOverrides
+            ? { ...input.sessionOptionOverrides, ...input.launchInputs?.sessionOptions }
+            : input.launchInputs?.sessionOptions,
           platform: requireExecutionHostPlatform(input.launchHost),
           shell: input.shell ?? undefined,
           isRemote: input.isRemote
@@ -120,6 +127,8 @@ export async function prepareQuickComposerStartup(
     note: string
     legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
     ephemeralVm?: boolean
+    /** A plugin task's start prompt (appended after the linked-item draft) and model/effort. */
+    pluginTask?: Pick<QuickSubmitOptions, 'agentDraft' | 'sessionOptions'>
   }
 ): Promise<QuickComposerStartup & { prompt: string; draftPrompt: string | null }> {
   const preferences = input.agent
@@ -129,9 +138,11 @@ export async function prepareQuickComposerStartup(
         executionHostId: input.executionHostId ?? undefined
       })
     : undefined
-  const { prompt, draftPrompt } = resolveQuickCreateLinkedWorkItemPrompt(
+  const { prompt, draftPrompt } = resolveQuickCreatePromptForAgent(
     input.agent ? input.linkedWorkItem : null,
-    input.note
+    input.note,
+    input.agent,
+    input.pluginTask
   )
   const settings = input.settings
     ? {
@@ -156,7 +167,8 @@ export async function prepareQuickComposerStartup(
       launchInputs:
         overrides && 'launchInputs' in overrides
           ? overrides.launchInputs
-          : (input.legacyLaunchInputs ?? input.launchInputs)
+          : (input.legacyLaunchInputs ?? input.launchInputs),
+      sessionOptionOverrides: input.pluginTask?.sessionOptions
     })
   const host = parseExecutionHostId(input.executionHostId)
   const hostComposes =

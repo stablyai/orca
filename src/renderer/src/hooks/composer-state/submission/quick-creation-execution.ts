@@ -1,6 +1,5 @@
 import type { QuickCreationExecutionInput } from '../composer-model'
 
-import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -11,6 +10,8 @@ import { runBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree
 import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { translate } from '@/i18n/i18n'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { resolveQuickCreatePromptForAgent } from './plugin-task-prompt'
+import { pluginTaskRequest, pluginTaskStartup } from './plugin-task-fields'
 import {
   clearComposerMemberBaseBranches,
   getComposerMemberDraft
@@ -112,7 +113,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
 
       const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
-        resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote)
+        resolveQuickCreatePromptForAgent(promptLinkedWorkItem, trimmedNote, agent, options)
 
       const startupPolicySettlement = await settleComposerSubmit(
         persistSetupAgentStartupPolicy(),
@@ -180,8 +181,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         isRemote: selectedRepoIsRemote,
         telemetrySource,
         route: agentLaunchRoute,
-        launchInputs: options?.launchInputs,
-        legacyLaunchInputs: options?.legacyLaunchInputs,
+        ...pluginTaskStartup(options),
         ephemeralVm: Boolean(ephemeralVmRecipe)
       })
 
@@ -218,8 +218,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         pushTarget: submitPushTarget,
         agent,
         agentLaunchRoute,
-        launchInputs: options?.launchInputs,
-        legacyLaunchInputs: options?.legacyLaunchInputs,
+        ...pluginTaskRequest(options),
         creationStartup: quickStartup.creationStartup,
         linkedLinearIssue,
         linkedLinearIssueWorkspaceId,

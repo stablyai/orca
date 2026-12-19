@@ -27,6 +27,9 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'defaultTuiAgent'
   | 'onSetDefaultAgent'
 > & {
+  advancedLocked?: boolean
+  /** Rendered between the agent picker and Advanced, e.g. a prefilled agent prompt. */
+  agentDraftSection?: React.ReactNode
   setupFailed?: boolean
 }
 
@@ -42,6 +45,8 @@ export function NewWorkspaceComposerAgentSection({
   createDisabled,
   onCreate,
   advancedOpen,
+  advancedLocked = false,
+  agentDraftSection,
   setupFailed = false,
   onToggleAdvanced,
   defaultTuiAgent,
@@ -114,12 +119,15 @@ export function NewWorkspaceComposerAgentSection({
         />
       </div>
 
+      {agentDraftSection}
+
       <div className="!mb-2 flex items-center gap-2">
         <Button
           type="button"
           variant="disclosure"
           size="sm"
           onClick={onToggleAdvanced}
+          disabled={advancedLocked}
           aria-expanded={advancedOpen}
           className="-ml-2"
         >
