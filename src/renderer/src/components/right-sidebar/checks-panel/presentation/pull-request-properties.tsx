@@ -26,7 +26,6 @@ type Props = {
   detailsError: string | null
   coldChecks: boolean
   onReloadDetails: () => void
-  statusRow?: React.ReactNode
   access: HostedReviewAccess | null
   accessError: boolean
   accessLoading: boolean
@@ -179,7 +178,6 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
   return (
     <PropertyGrid>
       <BranchRow {...p} />
-      {p.statusRow}
       {showChecks && <ChecksPropertyRow {...{ model, coldChecks }} />}
       {model.activeReview && reviewersRow(p)}
       {model.activeReview && (

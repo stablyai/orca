@@ -25,6 +25,16 @@ export function pullRequestStatusMenuItems(
   return [...readiness, ...(legacy || access.canClose ? (['close'] as const) : [])]
 }
 
+/** What the PR button's menus offer: Ready for review is always the draft's own action, never a menu item here. */
+export function pullRequestHeaderStatusItems(
+  state: HostedReviewState,
+  access: PullRequestStatusAccess | null
+): PullRequestStatusMenuItem[] {
+  return pullRequestStatusMenuItems(state, access).filter(
+    (item) => item !== 'ready' && !(state === 'draft' && item === 'draft')
+  )
+}
+
 export function pullRequestStatusMenuTarget(
   item: PullRequestStatusMenuItem
 ): PullRequestStatusTarget {

@@ -31,7 +31,6 @@ import { derivePullRequestSidebarDetailsState } from '../review-data/pull-reques
 import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { HostedReviewActionModel } from '../../hosted-review/provider-actions/HostedReviewActions'
 import { useHostedReviewAccess } from '../review-data/use-hosted-review-access'
-import { PullRequestStatusRow } from './pull-request-status-row'
 import { PullRequestActionScope, PullRequestHeaderWithActions } from './pull-request-action-scope'
 
 export function ChecksPanelActiveContent({
@@ -184,6 +183,7 @@ export function ChecksPanelActiveContent({
         <PullRequestHeaderWithActions
           {...{ model, actions, aiBlocker, hasPendingChecks, onBack, hideLinkActions }}
           hideDeleteWorkspace={hideDeleteWorkspace}
+          access={access}
           titleInputRef={model.titleInputRef}
           author={details?.item.author}
           authorAvatarUrl={details?.item.authorAvatarUrl}
@@ -231,15 +231,6 @@ export function ChecksPanelActiveContent({
           access.setLabels(labels)
           access.reload()
         }}
-        statusRow={
-          <PullRequestStatusRow
-            review={activeReview}
-            actions={actions}
-            access={access.access}
-            accessError={access.error}
-            onRetryAccess={access.reload}
-          />
-        }
       />
     </>
   )
