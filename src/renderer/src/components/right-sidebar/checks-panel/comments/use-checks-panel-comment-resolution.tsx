@@ -191,7 +191,8 @@ export function useChecksPanelCommentResolution(model: ChecksPanelCommentResolut
   const observation = useAgentMenuObservation(
     activeWorktreeId,
     sourceControlAiActionsVisible,
-    useAgentDetectionTargetForWorktree(activeWorktreeId)
+    useAgentDetectionTargetForWorktree(activeWorktreeId),
+    { revalidateStaleInventory: false }
   )
   const launchState = useAppStore.getState()
   const noAgentFor = (actionId: SourceControlActionId): boolean =>

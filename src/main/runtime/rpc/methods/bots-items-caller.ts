@@ -37,6 +37,7 @@ type CallerRuntime = Pick<
   | 'lookAround'
   | 'botItems'
   | 'getOrchestrationDb'
+  | 'getExistingOrchestrationDb'
   | 'listAutomationRuns'
   | 'showAutomation'
 >

@@ -148,3 +148,148 @@ it('unlocks Pi model and effort selection once empty launch support settles with
   expect(settledState.optionRows.find((row) => row.id === 'effort')?.settable).toBe(true)
   stop()
 })
+
+const neonCatalog = catalog('gemini-4-neon')
+const listedDefault: AgentPickerEntry['catalog'] = {
+  origin: 'probe',
+  fetchedAt: 0,
+  listingNamesConfiguredModel: true,
+  models: [{ id: 'gemini-4-neon', label: 'gemini-4-neon', isDefault: true, efforts: [] }]
+}
+const settingsLoadedEntry: AgentPickerEntry = {
+  ...ENTRY,
+  defaultsPending: false,
+  structuredDefaultsPending: true,
+  catalog: neonCatalog,
+  catalogRead: 'settled'
+}
+/** Launch support that rejects as an ambiguous selector once, then resolves. */
+function supportFailingOnce() {
+  let calls = 0
+  return {
+    calls: () => calls,
+    support: async () => {
+      calls += 1
+      if (calls === 1) {
+        throw new Error('selector_ambiguous')
+      }
+      return { model: 'gemini-4-neon', options: {} }
+    }
+  }
+}
+
+it('unlocks model and effort selection when launch support fails after host settings load', async () => {
+  let resolveSettings: ((entries: AgentPickerEntry[]) => void) | undefined
+  let resolveCatalog: ((catalog: AgentPickerEntry['catalog']) => void) | undefined
+  let shown: AgentPickerEntry[] = []
+  const supportRead = supportFailingOnce()
+  const reads = {
+    settings: () =>
+      new Promise<AgentPickerEntry[]>((resolve) => {
+        resolveSettings = resolve
+      }),
+    catalog: () =>
+      new Promise<AgentPickerEntry['catalog']>((resolve) => {
+        resolveCatalog = resolve
+      }),
+    support: supportRead.support
+  }
+  const stop = observeAgentPickerAcquisition(
+    'support-rejected-unlocks',
+    [{ ...settingsLoadedEntry, defaultsPending: true }],
+    reads,
+    { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
+  )
+
+  // Support rejects before settings settle: stay pending until host settings arrive.
+  await settle()
+  expect(supportRead.calls()).toBe(1)
+  expect(shown[0].structuredDefaultsPending).toBe(true)
+  expect(agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat')).modelDisabled).toBe(
+    true
+  )
+
+  resolveSettings?.([settingsLoadedEntry])
+  resolveCatalog?.(neonCatalog)
+  await settle()
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  const unlockedState = agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat'))
+  expect(unlockedState.modelDisabled).toBe(false)
+  expect(unlockedState.optionRows.find((row) => row.id === 'effort')?.settable).toBe(true)
+  stop()
+})
+
+it('re-queues failed launch support on reopen while a catalog read keeps the acquisition alive', async () => {
+  let shown: AgentPickerEntry[] = []
+  const supportRead = supportFailingOnce()
+  const reads = {
+    catalog: () => new Promise<AgentPickerEntry['catalog']>(() => {}),
+    support: supportRead.support
+  }
+  const observe = () =>
+    observeAgentPickerAcquisition(
+      'support-rejected-reopen-retained',
+      [{ ...settingsLoadedEntry }],
+      reads,
+      { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
+    )
+
+  const stopFirst = observe()
+  await settle()
+  expect(supportRead.calls()).toBe(1)
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  stopFirst()
+
+  const stopReopen = observe()
+  await settle()
+  expect(supportRead.calls()).toBe(2)
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  expect(shown[0].structured.model).toBe('gemini-4-neon')
+  stopReopen()
+})
+
+it('a failed launch support read never reports the listed default as the chat model', async () => {
+  let shown: AgentPickerEntry[] = []
+  const stop = observeAgentPickerAcquisition(
+    'support-rejected-no-listed-default',
+    [{ ...settingsLoadedEntry, catalog: listedDefault }],
+    {
+      catalog: async () => listedDefault,
+      support: async () => {
+        throw new Error('selector_ambiguous')
+      }
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
+  )
+  await settle()
+  const state = agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat'))
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  expect(state.modelDisabled).toBe(false)
+  expect(state.currentModel).toBeUndefined()
+  stop()
+})
+
+it('a failed launch support read keeps the listed default once host settings already know it', async () => {
+  let shown: AgentPickerEntry[] = []
+  const stop = observeAgentPickerAcquisition(
+    'support-rejected-structured-known',
+    [{ ...settingsLoadedEntry, defaultsPending: true, catalog: listedDefault }],
+    {
+      settings: async () => [
+        { ...settingsLoadedEntry, structuredDefaultsPending: false, catalog: listedDefault }
+      ],
+      catalog: async () => listedDefault,
+      support: async () => {
+        throw new Error('selector_ambiguous')
+      }
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
+  )
+  await settle()
+  const state = agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat'))
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  expect(shown[0].structuredDefaultsUnread).toBeUndefined()
+  expect(state.modelDisabled).toBe(false)
+  expect(state.currentModel).toBe('gemini-4-neon')
+  stop()
+})

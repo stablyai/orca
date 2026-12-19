@@ -58,7 +58,10 @@ function searchLikeConsumer() {
     modes: []
   }
   const consumer: TranscriptConsumer = {
-    resumableOffset: () => seen.cursor?.byteOffset ?? null,
+    resumableCursor: () =>
+      seen.cursor?.prefixHash
+        ? { byteOffset: seen.cursor.byteOffset, prefixHash: seen.cursor.prefixHash }
+        : null,
     beginRead(start) {
       const cursor = seen.cursor
       if (start.mode === 'append' && cursor?.byteOffset !== start.previousByteOffset) {

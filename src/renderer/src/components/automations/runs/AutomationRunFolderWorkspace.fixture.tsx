@@ -44,6 +44,7 @@ function FolderWorkspaceRunFixture(): React.JSX.Element {
   const actionLabel = viewState.canOpen ? viewState.actionLabel : null
   return (
     <AutomationRunDetailsPage
+      back={{ label: 'Back', onBack: () => {} }}
       nav={null}
       automation={automation}
       run={run}
@@ -58,6 +59,7 @@ function FolderWorkspaceRunFixture(): React.JSX.Element {
         workspaceRemoved
       })}
       workspaceActionLabel={actionLabel}
+      linkTarget={null}
       canRerun={false}
       isRerunPending={false}
       onRerun={noop}

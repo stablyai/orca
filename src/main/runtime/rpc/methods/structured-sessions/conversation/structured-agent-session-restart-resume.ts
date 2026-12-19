@@ -91,8 +91,11 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     params: RestartLaunchSettledParams,
     handler: async (params, ctx) => {
       const launch = ctx.runtime.structuredAgentSessionLaunchContinuation
+      const caller = structuredCallerFor(ctx).callerKey
       if (params.until === 'taken') {
-        const taken = await launch.taken
+        const taken = await (ctx.caller?.kind === 'paired-device'
+          ? launch.takenBy(caller)
+          : launch.taken)
         if (taken.length === 0) {
           return { sessions: [] }
         }
@@ -103,7 +106,12 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
         }
       }
       const { continued, answer } = await launch.done
-      launch.markAnswered()
+      // 'settled' is a paired client following along; the server's own window still gets the run.
+      if (params.until === 'settled') {
+        launch.markAnsweredFor(caller)
+      } else {
+        launch.markAnswered()
+      }
       if (!answer) {
         return { continuedSessionIds: [...continued] }
       }

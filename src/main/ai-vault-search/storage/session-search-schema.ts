@@ -117,6 +117,14 @@ const FILES_REPAIR_SQL =
   filesRepairSql('opencode_json_parts_files_version', 'opencode', '*.json') +
   // Copilot transcripts indexed before synthetic memory/autopilot turns were skipped.
   filesRepairSql('copilot_synthetic_turn_files_version', 'copilot') +
+  // Copilot transcripts indexed before subagent turns were skipped.
+  filesRepairSql('copilot_subagent_files_version', 'copilot') +
+  // Droid transcripts indexed before user_only/llm_only messages were skipped.
+  filesRepairSql('droid_visibility_files_version', 'droid') +
+  // Antigravity transcripts indexed before leading Orca context blocks were stripped.
+  filesRepairSql('antigravity_orca_context_files_version', 'antigravity') +
+  // Jcode transcripts indexed before injected <system-reminder> messages were skipped.
+  filesRepairSql('jcode_system_reminder_files_version', 'jcode') +
   // Cursor transcripts whose title retained injected <timestamp>/<user_query> wrappers.
   sessionFilesRepairSql(
     'cursor_metadata_title_files_version',
@@ -134,6 +142,32 @@ const FILES_REPAIR_SQL =
   sessionFilesRepairSql(
     'codex_request_context_files_version',
     `sessions.agent = 'codex' AND (sessions.title LIKE '#%' OR sessions.title LIKE '<%')`
+  ) +
+  // Claude titles taken from harness markup such as <command-name> or <local-command-caveat>.
+  sessionFilesRepairSql(
+    'claude_harness_title_files_version',
+    `sessions.agent = 'claude' AND sessions.title LIKE '<%'`
+  ) +
+  // Untitled Kiro CLI transcripts indexed with the generated title before the first-Prompt fallback.
+  sessionFilesRepairSql(
+    'kiro_cli_prompt_title_files_version',
+    `sessions.agent = 'kiro' AND sessions.title LIKE 'Kiro %'`
+  ) +
+  // Claude transcripts indexed with the synthetic "No response requested." reply after an interrupt.
+  sessionFilesRepairSql(
+    'claude_synthetic_reply_files_version',
+    `sessions.agent = 'claude' AND sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH 'assistant_text: ^"No response requested."'
+  )`
+  ) +
+  // Antigravity transcripts indexed with a user turn the model invented after its reply.
+  sessionFilesRepairSql(
+    'antigravity_invented_user_turn_files_version',
+    `sessions.agent = 'antigravity' AND sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH 'assistant_text: "USER_REQUEST_WAIT_END"'
+  )`
   ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
   // first user message, not the title: agents such as OpenCode store a generated title.
@@ -171,24 +205,33 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
         )
         WHERE agent = 'cursor' AND updated_at IS NULL
           AND EXISTS (SELECT 1 FROM files WHERE files.path = sessions.file_path
-            AND files.session_row_id = sessions.id)
+            AND files.session_row_id = sessions.id);
+        PRAGMA analysis_limit = 400;
+        PRAGMA optimize = 0x10002;
       `)
       addSessionSearchPrefixHashColumn(db)
     }
   })
 }
 
-/** Version 8 indexes predate the column; check under the write lock so concurrent openers add it once. */
+/** Version 8 indexes predate the column; check under the write lock only when missing. */
 export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
+  const tableInfo = db.prepare('PRAGMA table_info(files)')
+  const hasColumn = (): boolean =>
+    tableInfo.all().some((column) => asRecord(column)?.name === 'prefix_hash')
+  if (hasColumn()) {
+    return
+  }
   db.exec('BEGIN IMMEDIATE')
   try {
-    const columns = db.prepare('PRAGMA table_info(files)').all()
-    if (!columns.some((column) => asRecord(column)?.name === 'prefix_hash')) {
+    if (!hasColumn()) {
       db.exec('ALTER TABLE files ADD COLUMN prefix_hash TEXT')
     }
     db.exec('COMMIT')
   } catch (error) {
-    db.exec('ROLLBACK')
+    if (db.isTransaction) {
+      db.exec('ROLLBACK')
+    }
     throw error
   }
 }

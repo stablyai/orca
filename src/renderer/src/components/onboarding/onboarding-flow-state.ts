@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   ONBOARDING_FINAL_STEP,
   ONBOARDING_FLOW_VERSION
@@ -179,7 +180,7 @@ export async function prepareSkippedOnboardingPreferences({
     }
     return true
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = readIpcErrorDetail(err) ?? String(err)
     setError(message)
     toast.error(
       translate(

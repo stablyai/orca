@@ -89,6 +89,29 @@ describe('desktop commit-area primary action', () => {
     ).toMatchObject({ kind: 'push', labelIntent: 'force_push' })
   })
 
+  it('offers Pull on whitespace twins, Force Push only after a proven Orca rebase', () => {
+    const twins = { hasUpstream: true, upstreamName: 'origin/topic', ahead: 1, behind: 1 }
+    const decide = (step?: 'pull' | 'force_push') =>
+      resolveSourceControlDesktopCommitAreaPrimaryActionDecision(
+        inputs({
+          upstreamStatus: twins,
+          divergedTwinsNextStep: step,
+          suppressPullAfterRebase: true
+        })
+      )
+    expect(decide('pull')).toMatchObject({ kind: 'pull', disabled: false })
+    expect(decide('force_push')).toMatchObject({
+      kind: 'push',
+      labelIntent: 'force_push',
+      titleIntent: 'force_push_replaces',
+      requiresForceWithLease: true
+    })
+    // Mobile never sets the step and keeps its own Sync.
+    expect(
+      resolveSourceControlCommitAreaPrimaryActionDecision(inputs({ upstreamStatus: twins }))
+    ).toMatchObject({ kind: 'sync' })
+  })
+
   it('leaves the shared mobile commit-area decision without a Create PR face', () => {
     expect(resolveSourceControlCommitAreaPrimaryActionDecision(inputs())).toMatchObject({
       kind: 'commit',

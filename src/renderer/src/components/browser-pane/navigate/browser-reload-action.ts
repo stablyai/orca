@@ -48,7 +48,7 @@ export function reloadBrowserPageWebview(
 ): BrowserPageWebviewReloadResult {
   // No page yet while it waits for its profile's extensions; it loads once they are ready.
   if (webview.dataset.orcaAttachWaiting) {
-    return 'not-ready'
+    return webview.dataset.orcaAttachWaiting === 'failed' ? 'guest-missing' : 'not-ready'
   }
   try {
     webview.getWebContentsId()

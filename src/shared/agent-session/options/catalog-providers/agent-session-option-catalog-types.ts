@@ -69,6 +69,8 @@ export type AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences?: true
   /** Launch-safe options for opaque model ids that are absent from the static catalog. */
   unknownModelOptions?: CatalogOption[]
+  /** Efforts the CLI accepts at launch for an unlisted model beyond its picker menu; launches may pass them, pickers never offer them. */
+  unknownModelLaunchOnlyEfforts?: readonly string[]
   composeModelValue?: (modelId: string, values: Record<string, SessionOptionValue>) => string
   /** Discovery may retire seeded IDs that fatally fail launch; it controls membership while the seed retains option menus. */
   discoveredModelsAreAuthoritative?: true

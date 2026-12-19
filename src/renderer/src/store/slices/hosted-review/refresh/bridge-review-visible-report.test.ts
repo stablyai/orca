@@ -49,9 +49,9 @@ function visibleIds(): string[] {
   const store = createTestStore()
   seedStore(store, {
     repos,
-    worktreesByRepo: Object.fromEntries(worktrees.map((w) => [w.repoId, [w]])),
-    visibleReviewCardWorktreeIds: worktrees.map((w) => w.id)
+    worktreesByRepo: Object.fromEntries(worktrees.map((w) => [w.repoId, [w]]))
   })
+  store.getState().setVisibleReviewCardWorktreeIds(worktrees.map((w) => w.id))
   return visibleReviewWorktreeIdsForState(store.getState())
 }
 

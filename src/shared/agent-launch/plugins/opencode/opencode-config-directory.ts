@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { resolveXdgAppConfigDirectory } from '../../environment/xdg-app-config-directory'
 
 /** OpenCode's Global.config follows XDG_CONFIG_HOME on every supported host; forks such as Kilo
  *  keep the layout under their own `app` name. */
@@ -8,9 +8,5 @@ export function resolveOpenCodeConfigDirectory(
   homeDirectory = homedir(),
   app = 'opencode'
 ): string {
-  const executionHome = process.platform === 'win32' ? environment.USERPROFILE : environment.HOME
-  return join(
-    environment.XDG_CONFIG_HOME?.trim() || join(executionHome || homeDirectory, '.config'),
-    app
-  )
+  return resolveXdgAppConfigDirectory(environment, homeDirectory, app)
 }

@@ -23,12 +23,14 @@ function setup() {
   const publish = store.getState().setRuntimeEnvironments
   store.setState({ setRuntimeEnvironments: () => {} })
   const response = createCompatibleRuntimeStatusResponse()
+  let hostRuntimeId = response.result.runtimeId
   const call = vi.fn().mockRejectedValue(new Error('Fixture download unavailable'))
   const list = vi.fn().mockResolvedValue([publicRuntimeEnvironment({ id: HOST })])
   const getStatus = vi.fn(async () => ({
     ...response,
     result: {
       ...response.result,
+      runtimeId: hostRuntimeId,
       appVersion: '1.4.270',
       capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
       remoteUpdateSupport: SUPPORT
@@ -45,7 +47,19 @@ function setup() {
       updater: { getVersion }
     }
   })
-  return { store, state: store.getState, publish, call, list, getStatus, getVersion }
+  const setHostRuntimeId = (next: string) => {
+    hostRuntimeId = next
+  }
+  return {
+    store,
+    state: store.getState,
+    publish,
+    call,
+    list,
+    getStatus,
+    getVersion,
+    setHostRuntimeId
+  }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -288,4 +302,254 @@ it('drops a check result that arrives after its server was re-paired, and re-che
   expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available')
   // The default check was running, so the earlier RC track was not used for the new pairing.
   expect(call).not.toHaveBeenCalled()
+})
+
+it('re-checks a re-paired server on its own store’s track, not on another store’s running check', async () => {
+  const { state, list, call } = setup()
+  const other = createTestStore()
+  const publishOther = other.getState().setRuntimeEnvironments
+  publishOther(paired(1))
+  await other.getState().refreshRemoteServerUpdates()
+  let releaseList = (): void => {}
+  list.mockImplementationOnce(
+    () => new Promise((resolve) => (releaseList = () => resolve(paired(1))))
+  )
+  const rcCheck = state().refreshRemoteServerUpdates({ includePrerelease: true })
+  call.mockClear()
+
+  publishOther(paired(2))
+  await vi.waitFor(() =>
+    expect(other.getState().remoteServerUpdates.get(HOST)?.phase).toBe('available')
+  )
+  expect(call).not.toHaveBeenCalled()
+  releaseList()
+  await rcCheck
+})
+
+it('settles a re-paired server’s row when the client version read fails', async () => {
+  const { state, publish, getVersion } = setup()
+  publish(paired(1))
+  await state().refreshRemoteServerUpdates()
+  getVersion.mockRejectedValueOnce(new Error('Fixture version unavailable'))
+
+  publish(paired(2))
+  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('checking')
+  await vi.waitFor(() =>
+    expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+      phase: 'offline',
+      error: 'Fixture version unavailable'
+    })
+  )
+})
+
+it('runs a re-check requested during an update once the update ends, with no surface waiting', async () => {
+  const { state, list, call } = setup()
+  const check = await state().refreshRemoteServerUpdates()
+  list.mockClear()
+  call.mockImplementationOnce(async () => {
+    state().requestRemoteServerUpdatesRecheck()
+    expect(list).not.toHaveBeenCalled()
+    throw new Error('Fixture download unavailable')
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  await vi.waitFor(() => expect(state().remoteServerUpdatesChecking).toBe(false))
+  expect(list).toHaveBeenCalledTimes(1)
+  expect(state().remoteServerUpdatesRecheckOwed).toBe(false)
+})
+
+it('keeps a running update’s result when an out-of-order list briefly reverts its pairing', async () => {
+  const { state, publish, call } = setup()
+  publish(paired(2))
+  const check = await state().refreshRemoteServerUpdates()
+  call.mockImplementationOnce(async () => {
+    publish(paired(1))
+    publish(paired(2))
+    throw new Error('Fixture download unavailable')
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'failed',
+    error: 'Fixture download unavailable'
+  })
+})
+
+it('keeps a queued server’s row and result when a list reverts its pairing while others update', async () => {
+  const { state, publish, list, call } = setup()
+  const ids = ['fixture-host-a', 'fixture-host-b', 'fixture-host-c']
+  const servers = (pairingRevision: number) =>
+    ids.map((id) => publicRuntimeEnvironment({ id, pairingRevision }))
+  list.mockResolvedValue(servers(2))
+  publish(servers(2))
+  const check = await state().refreshRemoteServerUpdates()
+  call.mockImplementationOnce(async () => {
+    expect(state().remoteServerUpdates.get(ids[2])?.phase).toBe('queued')
+    publish(servers(1))
+    publish(servers(2))
+    throw new Error('Fixture download unavailable')
+  })
+
+  await state().startRemoteServerUpdates(ids, check)
+  for (const id of ids) {
+    expect(state().remoteServerUpdates.get(id)).toMatchObject({
+      phase: 'failed',
+      error: 'Fixture download unavailable'
+    })
+  }
+})
+
+it('binds desktop updater mutations to expectedEnvironmentRuntimeId with zero pre-check getStatus and clears failure on re-check', async () => {
+  const { state, call, setHostRuntimeId } = setup()
+  const check = await state().refreshRemoteServerUpdates()
+  const checkedRuntimeId = state().remoteServerUpdates.get(HOST)?.runtimeId
+  expect(checkedRuntimeId).toBeTruthy()
+  call.mockResolvedValueOnce({
+    ok: false,
+    error: {
+      code: 'runtime_environment_changed',
+      message: 'Runtime environment identity changed; refresh and try again'
+    }
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(call).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      method: 'updater.check',
+      expectedEnvironmentRuntimeId: checkedRuntimeId
+    })
+  )
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'failed',
+    error: 'This server restarted since it was checked. Check again before retrying.'
+  })
+
+  setHostRuntimeId('runtime-restarted')
+  await state().refreshRemoteServerUpdates()
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'available',
+    runtimeId: 'runtime-restarted',
+    error: null
+  })
+})
+
+it('updates an SSH-managed server over SSH, holds it for terminals, and sends Update anyway only from its own row', async () => {
+  const { state, call, list, getStatus } = setup()
+  list.mockResolvedValue([
+    publicRuntimeEnvironment({
+      id: HOST,
+      orcadDeployment: { sshTargetId: 'ssh-1', sshTargetGeneration: 1, localPort: 1, remotePort: 2 }
+    })
+  ])
+  const response = createCompatibleRuntimeStatusResponse()
+  getStatus.mockResolvedValue({
+    ...response,
+    result: {
+      ...response.result,
+      appVersion: '1.4.214',
+      capabilities: [],
+      remoteUpdateSupport: {
+        automatic: false,
+        installMode: 'interactive',
+        reason: 'updater-unavailable'
+      }
+    }
+  })
+  const managedStatus = vi.fn(async () => ({
+    activeVersion: 'build-a',
+    recovery: null,
+    migration: null,
+    deferredUpdate: null,
+    availableUpdate: 'build-b'
+  }))
+  const update = vi.fn().mockResolvedValueOnce({
+    outcome: 'deferred',
+    candidateVersion: 'build-b',
+    code: 'orcad_update_terminals_running',
+    reason: 'terminals running',
+    forceable: true,
+    liveTerminals: 2
+  })
+  Reflect.set(window.api.runtimeEnvironments, 'managedOrcad', { getStatus: managedStatus, update })
+
+  const check = (await state().refreshRemoteServerUpdates())!
+  expect(managedStatus).toHaveBeenCalledWith({ selector: HOST, terminalCensus: false })
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'available',
+    currentVersion: '1.4.214',
+    targetVersion: '1.4.276'
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(update).toHaveBeenCalledExactlyOnceWith({ selector: HOST })
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'available',
+    updateAnyway: { incumbentVersion: 'build-a' },
+    error: '2 live terminals will reconnect after restart.'
+  })
+
+  // Update all never grants the row's consent.
+  await state().startRemoteServerUpdates(undefined, check)
+  expect(update).toHaveBeenCalledOnce()
+
+  // A reopened dialog never grants consent from the host's stored, possibly stale hold.
+  const deferral = await update.mock.results[0]!.value
+  managedStatus.mockResolvedValue({
+    activeVersion: 'build-a',
+    recovery: null,
+    migration: null,
+    deferredUpdate: { ...deferral, deferredAt: '2026-01-01T00:00:00.000Z' },
+    availableUpdate: 'build-b'
+  })
+  let reopened = (await state().refreshRemoteServerUpdates())!
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'available', error: null })
+  expect(state().remoteServerUpdates.get(HOST)?.updateAnyway).toBeUndefined()
+  update.mockResolvedValueOnce(deferral)
+  await state().startRemoteServerUpdates([HOST], reopened, { updateAnyway: true })
+  expect(update).toHaveBeenLastCalledWith({ selector: HOST })
+  expect(state().remoteServerUpdates.get(HOST)?.updateAnyway).toEqual({
+    incumbentVersion: 'build-a'
+  })
+  reopened = (await state().refreshRemoteServerUpdates())!
+  update.mockResolvedValueOnce(deferral)
+  await state().startRemoteServerUpdates([HOST], reopened)
+  expect(update).toHaveBeenCalledTimes(3)
+
+  update.mockResolvedValueOnce({ outcome: 'updated', environment: {}, activeVersion: 'build-b' })
+  await state().startRemoteServerUpdates([HOST], reopened, { updateAnyway: true })
+  expect(update).toHaveBeenLastCalledWith({
+    selector: HOST,
+    pastLiveTerminals: { incumbentVersion: 'build-a' }
+  })
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'updated', error: null })
+  expect(state().remoteServerUpdates.get(HOST)?.updateAnyway).toBeUndefined()
+  expect(call).not.toHaveBeenCalled()
+
+  // Another desktop updated the host after this check: the row takes the host's new version.
+  const stale = (await state().refreshRemoteServerUpdates())!
+  update.mockResolvedValueOnce({
+    outcome: 'already-current',
+    environment: {},
+    activeVersion: 'build-b'
+  })
+  getStatus.mockResolvedValue({
+    ...response,
+    result: {
+      ...response.result,
+      runtimeId: 'runtime-after',
+      appVersion: '1.4.276',
+      capabilities: [],
+      remoteUpdateSupport: {
+        automatic: false,
+        installMode: 'interactive',
+        reason: 'updater-unavailable'
+      }
+    }
+  })
+  await state().startRemoteServerUpdates([HOST], stale)
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'current',
+    currentVersion: '1.4.276',
+    runtimeId: 'runtime-after'
+  })
 })

@@ -5,7 +5,7 @@ import {
   getAuthenticatedViewer,
   getRateLimit
 } from '../../gitlab/requests/gitlab-auth-and-rate-limit'
-import { getProjectSlug } from '../../gitlab/merge-requests/merge-request-lookup'
+import { getProjectSlug } from '../../gitlab/projects/gitlab-project-slug'
 import { listTodos } from '../../gitlab/work-items/work-item-queries'
 import { registerGitLabCiJobHandlers } from './gitlab-ci-job-handlers'
 import { registerGitLabIssueHandlers } from './gitlab-issue-handlers'

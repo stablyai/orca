@@ -25,7 +25,6 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
   const [openingPreview, setOpeningPreview] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [discarding, setDiscarding] = useState(false)
-  const [copyingTicket, setCopyingTicket] = useState(false)
   const [deletingTicket, setDeletingTicket] = useState(false)
   const mountedRef = useRef(true)
   const activeBundleSubmissionIdRef = useRef<string | null>(null)
@@ -197,38 +196,6 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
     }
   }, [bundle])
 
-  const handleCopyTicket = useCallback(async (): Promise<void> => {
-    if (!ticketId) {
-      return
-    }
-    setCopyingTicket(true)
-    try {
-      await window.api.ui.writeClipboardText(ticketId)
-      if (!mountedRef.current) {
-        return
-      }
-      toast.success(
-        translate(
-          'auto.components.settings.PrivacyDiagnosticsSection.13eb2c65a1',
-          'Reference ID copied'
-        )
-      )
-    } catch {
-      if (mountedRef.current) {
-        toast.error(
-          translate(
-            'auto.components.settings.PrivacyDiagnosticsSection.7a4944595b',
-            'Could not copy reference ID'
-          )
-        )
-      }
-    } finally {
-      if (mountedRef.current) {
-        setCopyingTicket(false)
-      }
-    }
-  }, [ticketId])
-
   const handleDeleteUploadedBundle = useCallback(async (): Promise<void> => {
     if (!ticketId) {
       return
@@ -287,13 +254,11 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
           openingPreview={openingPreview}
           uploading={uploading}
           discarding={discarding}
-          copyingTicket={copyingTicket}
           deletingTicket={deletingTicket}
           onCollect={handleCollectBundle}
           onOpenPreview={handleOpenPreview}
           onUpload={handleUploadBundle}
           onDiscard={handleDiscardBundle}
-          onCopyTicket={handleCopyTicket}
           onDeleteUploadedBundle={handleDeleteUploadedBundle}
           onDismissTicket={() => setTicketId(null)}
         />
@@ -356,16 +321,16 @@ function PrivacyDiagnosticsRow({
     <div
       id={PRIVACY_SETTING_ANCHORS.diagnostics}
       data-settings-row=""
-      className="flex items-center justify-between gap-4 py-2"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
     >
-      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+      <div className="flex min-w-0 grow basis-56 items-start gap-2.5">
         <div className="mt-0.5 text-muted-foreground">{icon}</div>
         <div className="min-w-0 space-y-0.5">
           <Label className="text-sm">{title}</Label>
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{children}</div>
+      <div className="flex max-w-full flex-wrap items-center gap-2">{children}</div>
     </div>
   )
 }

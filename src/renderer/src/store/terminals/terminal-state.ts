@@ -88,6 +88,8 @@ export type TerminalState = {
       agentArgsOverride?: string | null
       draftPrompt?: string
       sessionOptions?: Record<string, SessionOptionValue>
+      /** Options `command` applies, for paired phones only. */
+      launchSessionOptions?: Record<string, SessionOptionValue>
       initialAgentStatus?: {
         agent: TuiAgent
         prompt: string
@@ -156,7 +158,7 @@ export type TerminalSlice = TerminalState & TerminalActions & PairedTerminalTabC
 export type TerminalStoreSet = Parameters<StateCreator<AppState, [], [], AppState>>[0]
 export type TerminalStoreGet = Parameters<StateCreator<AppState, [], [], AppState>>[1]
 
-export type TerminalPaneStart = { status: PaneStartStatus; reason?: string }
+export type TerminalPaneStart = { status: PaneStartStatus; reason?: string; exitCode?: number }
 /** `ptyGeneration` tells two starts under one terminal id apart (a daemon session id is reused). */
 export type TerminalPaneLaunchStatus = { ptyId: string; status: PaneLaunchStatus }
 

@@ -17,9 +17,9 @@ import {
 import type { TerminalGestureInputQueue } from '../mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../inventory/mobile-terminal-records'
 import type { TerminalPointerInput } from '../../webview/terminal-webview-contract'
-import type { MobileSessionFileActionsModel } from '../../../files/session-documents/use-mobile-session-file-actions'
+import type { MobileSessionTerminalSendActionsModel } from './use-mobile-session-terminal-send-actions'
 
-export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsModel) {
+export function useMobileSessionTerminalInput(scope: MobileSessionTerminalSendActionsModel) {
   const {
     client,
     sendTerminalOrderedInput,
@@ -284,5 +284,5 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
   }
 }
 
-export type MobileSessionTerminalInputModel = MobileSessionFileActionsModel &
+export type MobileSessionTerminalInputModel = MobileSessionTerminalSendActionsModel &
   ReturnType<typeof useMobileSessionTerminalInput>

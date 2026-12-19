@@ -51,15 +51,23 @@ afterEach(() => {
   useWslBridgeDistroRegistry.setState({ registry: null })
 })
 
-function renderHeader(offline: boolean): { onDelete: ReturnType<typeof vi.fn> } {
+function renderHeader(
+  offline: boolean,
+  options: { settingOn?: boolean; wsl1?: boolean; acceptsNewWork?: boolean } = {}
+): { onDelete: ReturnType<typeof vi.fn> } {
   vi.stubGlobal('api', {
     ...window.api,
     runtimeEnvironments: { wslHosts: {} },
-    wslMove: { distroRegistrations: vi.fn(async () => [{ name: 'Ubuntu', version: 2 }]) }
+    wslMove: {
+      distroRegistrations: vi.fn(async () => [{ name: 'Ubuntu', version: options.wsl1 ? 1 : 2 }])
+    }
   })
   useAppStore.setState({
-    settings: { ...getDefaultSettings('/home/test'), experimentalWslHosts: true },
-    wslHostsAcceptNewWork: true,
+    settings: {
+      ...getDefaultSettings('/home/test'),
+      experimentalWslHosts: options.settingOn ?? true
+    },
+    wslHostsAcceptNewWork: options.acceptsNewWork ?? true,
     wslBridgeOffline: offline,
     folderWorkspaces: [
       folder('a', `${ROOT}\\a`),
@@ -69,7 +77,7 @@ function renderHeader(offline: boolean): { onDelete: ReturnType<typeof vi.fn> } 
     ]
   })
   useWslBridgeDistroRegistry.setState({
-    registry: { registered: new Set(['ubuntu']), wsl1: new Set() }
+    registry: { registered: new Set(['ubuntu']), wsl1: new Set(options.wsl1 ? ['ubuntu'] : []) }
   })
   const onDelete = vi.fn()
   render(
@@ -101,11 +109,50 @@ describe("a leftover bridge folder group's header", () => {
     renderHeader(true)
     await openMenu()
     expect(screen.getByText(/Move these folder workspaces to the Ubuntu host/)).toBeTruthy()
+    expect(
+      screen.queryByText(/Turn on WSL hosts, then move these folder workspaces to the Ubuntu host/)
+    ).toBeNull()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Ubuntu host…' }))
     expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', [
       { kind: 'folder', id: 'a' },
       { kind: 'folder', id: 'b' }
     ])
+  })
+
+  it('with WSL hosts off, says to turn them on, matching the Turn on the menu offers', async () => {
+    renderHeader(true, { settingOn: false })
+    await openMenu()
+    expect(await screen.findByRole('menuitem', { name: 'Turn on WSL hosts' })).toBeTruthy()
+    expect(
+      screen.getByText(/Turn on WSL hosts, then move these folder workspaces to the Ubuntu host/)
+    ).toBeTruthy()
+    expect(screen.queryByText(/Move these folder workspaces to the Ubuntu host/)).toBeNull()
+  })
+
+  it('on WSL 1, says to convert, matching the command the menu offers', async () => {
+    renderHeader(true, { wsl1: true })
+    await openMenu()
+    expect(
+      await screen.findByRole('menuitem', { name: 'Copy wsl --set-version Ubuntu 2' })
+    ).toBeTruthy()
+    expect(screen.getByText(/Convert it with wsl --set-version Ubuntu 2/)).toBeTruthy()
+    // In the group's own words: its folder workspaces, not "this project".
+    expect(screen.getByText(/then move these folder workspaces to its host/)).toBeTruthy()
+    expect(screen.queryByText(/this project/)).toBeNull()
+    expect(screen.queryByText(/Move these folder workspaces to the Ubuntu host/)).toBeNull()
+  })
+
+  it('with moves paused, says so and offers only Remove', async () => {
+    renderHeader(true, { acceptsNewWork: false })
+    await openMenu()
+    expect(await screen.findByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
+    expect(
+      screen.getByText(
+        /moves to WSL hosts are paused for now\. You can remove these folder workspaces/
+      )
+    ).toBeTruthy()
+    expect(screen.queryByText(/Move these folder workspaces to the Ubuntu host/)).toBeNull()
   })
 
   it("offers Remove, which opens the group's own remove dialog", async () => {

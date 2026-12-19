@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import type { RetainedUpdateTarget } from '../../../store/slices/ui/retained-update-target'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Card } from '../../ui/card'
 import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,24 +11,26 @@ import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
 import { UpdateCardStateContent } from './UpdateCardStateContent'
 import { buildUpdateCardErrorModel } from './update-card-error-model'
 import { getUpdateCardAriaLabel, isUpdateCardVisible } from './update-card-visibility'
+import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function UpdateCard(): React.JSX.Element | null {
   const t = useTranslate()
-  const status = useAppStore((state) => state.updateStatus)
-  const changelog: ChangelogData | null = useAppStore((state) => state.updateChangelog)
-  const updateUserInitiatedCycle = useAppStore((state) => state.updateUserInitiatedCycle)
-  const dismissedVersion = useAppStore((state) => state.dismissedUpdateVersion)
-  const dismissUpdate = useAppStore((state) => state.dismissUpdate)
-  const collapsed = useAppStore((state) => state.updateCardCollapsed)
-  const setCollapsed = useAppStore((state) => state.setUpdateCardCollapsed)
-  const reassuranceSeen = useAppStore((state) => state.updateReassuranceSeen)
-  const markReassuranceSeen = useAppStore((state) => state.markUpdateReassuranceSeen)
+  const status = useAppStoreKey('updateStatus')
+  const changelog: ChangelogData | null = useAppStoreKey('updateChangelog')
+  const updateUserInitiatedCycle = useAppStoreKey('updateUserInitiatedCycle')
+  const dismissedVersion = useAppStoreKey('dismissedUpdateVersion')
+  const dismissUpdate = appStoreActions.dismissUpdate
+  const collapsed = useAppStoreKey('updateCardCollapsed')
+  const setCollapsed = appStoreActions.setUpdateCardCollapsed
+  const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
+  const markReassuranceSeen = appStoreActions.markUpdateReassuranceSeen
   const hasStartedDownload = useRef(false)
   const dismissAnimationTimerRef = useRef<number | null>(null)
   const collapseAnimationTimerRef = useRef<number | null>(null)
   const [mediaFailed, setMediaFailed] = useState(false)
   const [mediaLoaded, setMediaLoaded] = useState(false)
-  const installTarget = useAppStore((state) => state.retainedUpdateTarget)
+  const installTarget = useAppStoreKey('retainedUpdateTarget')
   const [installFailure, setInstallFailure] = useState<{
     target: RetainedUpdateTarget
     message: string
@@ -89,7 +91,7 @@ export function UpdateCard(): React.JSX.Element | null {
         if (target) {
           setInstallFailure({
             target,
-            message: error instanceof Error ? error.message : String(error)
+            message: readIpcErrorDetail(error) ?? String(error)
           })
         }
       })
@@ -160,7 +162,7 @@ export function UpdateCard(): React.JSX.Element | null {
       .set({ electronHttp1CompatibilityMode: true })
       .then(() => window.api.app.relaunch())
       .catch((error) => {
-        const message = String((error as Error)?.message ?? error)
+        const message = readIpcErrorDetail(error) ?? String(error)
         console.error('[updates] failed to enable HTTP/1.1 compatibility:', error)
         setCompatibilitySetupError(
           t(

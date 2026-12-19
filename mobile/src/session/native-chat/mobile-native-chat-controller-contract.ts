@@ -1,4 +1,5 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { AgentSessionRewindSurface } from '../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
@@ -52,6 +53,7 @@ export type MobileNativeChatController = {
   showNativeChat: boolean
   showNativeChatRef: MutableRefObject<boolean>
   nativeChatAgent: string | null
+  nativeChatPreWorkAgent: string | null
   nativeChatSessionLive: boolean
   chatComposerScopeKey?: string | null
   reportQueuedEditError?: (message: string) => void
@@ -154,4 +156,5 @@ export type MobileNativeChatController = {
   nativeChatUnresolvedFailureRows: ReadonlySet<string>
   /** Suggested next message for an empty, idle composer; null when unavailable. */
   nativeChatPromptSuggestion: string | null
+  nativeChatPickedTargetSelection?: StructuredAgentSessionTargetSelection
 }

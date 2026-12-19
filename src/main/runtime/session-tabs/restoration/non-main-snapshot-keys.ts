@@ -170,3 +170,41 @@ export class NonMainSnapshotKeyCache {
     return pending.length > 0 ? pending : null
   }
 }
+
+export function reconcileUnretainedMobileWorktrees(args: {
+  unretainedEntries: readonly [string, RuntimeMobileSessionTabsSnapshot][] | null
+  nextWorktrees: Set<string>
+  isOwnedByOtherLiveWindow: (worktreeId: string) => boolean
+  buildPreserved: (
+    existing: RuntimeMobileSessionTabsSnapshot
+  ) => RuntimeMobileSessionTabsSnapshot | null
+  isPreservedNoOp: (
+    existing: RuntimeMobileSessionTabsSnapshot,
+    preserved: RuntimeMobileSessionTabsSnapshot
+  ) => boolean
+  recordBefore: (worktreeId: string) => void
+  storeSnapshot: (worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot) => void
+  deleteAccepted: (worktreeId: string) => void
+  retireWorktree: (worktreeId: string) => void
+}): void {
+  for (const [worktreeId, existing] of args.unretainedEntries ?? []) {
+    if (args.nextWorktrees.has(worktreeId)) {
+      continue
+    }
+    if (args.isOwnedByOtherLiveWindow(worktreeId)) {
+      args.nextWorktrees.add(worktreeId)
+      continue
+    }
+    const preserved = args.buildPreserved(existing)
+    if (preserved) {
+      if (!args.isPreservedNoOp(existing, preserved)) {
+        args.recordBefore(worktreeId)
+        args.storeSnapshot(worktreeId, preserved)
+      }
+      args.deleteAccepted(worktreeId)
+      args.nextWorktrees.add(worktreeId)
+    } else {
+      args.retireWorktree(worktreeId)
+    }
+  }
+}

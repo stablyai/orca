@@ -15,6 +15,7 @@ describe('LarkWsClient against FakeLarkServer', () => {
   const clients: LarkWsClient[] = []
 
   afterEach(async () => {
+    vi.useRealTimers()
     setMainHttpClient(null)
     setNetworkProxySettingsSource(null)
     vi.unstubAllEnvs()
@@ -232,6 +233,57 @@ describe('LarkWsClient against FakeLarkServer', () => {
       timeout: 2_000
     })
     await vi.waitFor(() => expect(onReconnected).toHaveBeenCalled())
+  })
+
+  async function startFastPingClient(suppressPong: boolean) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const server = await startServer()
+    server.wsClientConfig = {
+      PingInterval: 5,
+      ReconnectCount: -1,
+      ReconnectInterval: 0.03,
+      ReconnectNonce: 0
+    }
+    server.suppressPong = suppressPong
+    const client = new LarkWsClient({
+      appId: APP_ID,
+      appSecret: APP_SECRET,
+      domain: server.baseUrl,
+      pingTimeoutSec: 30
+    })
+    clients.push(client)
+    client.start({})
+    await server.waitForClient(APP_ID)
+    await vi.waitFor(() => expect(server.pings).toHaveLength(1), { timeout: 2_000 })
+    return server
+  }
+
+  async function advanceOnePingInterval(server: FakeLarkServer): Promise<void> {
+    const expected = server.pings.length + 1
+    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.waitFor(() => expect(server.pings).toHaveLength(expected))
+  }
+
+  it('reconnects a silent socket within the ping timeout when pings are sent more often than the timeout', async () => {
+    const server = await startFastPingClient(true)
+
+    // Pings at 5s..25s must not postpone the 30s deadline set by the first unanswered ping.
+    for (let i = 0; i < 5; i += 1) {
+      await advanceOnePingInterval(server)
+    }
+    expect(server.connectCounts.get(APP_ID)).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.waitFor(() => expect(server.connectCounts.get(APP_ID)).toBe(2), { timeout: 2_000 })
+  })
+
+  it('keeps a healthy fast-ping connection open past the ping timeout', async () => {
+    const server = await startFastPingClient(false)
+
+    for (let i = 0; i < 20; i += 1) {
+      await advanceOnePingInterval(server)
+    }
+    expect(server.connectCounts.get(APP_ID)).toBe(1)
   })
 
   it('surfaces onError on non-retryable endpoint errors and when ReconnectCount is exhausted', async () => {

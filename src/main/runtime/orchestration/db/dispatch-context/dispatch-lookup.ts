@@ -21,7 +21,8 @@ const assigneeSql = (where: string, status: string) =>
 const BY_PANE_SUFFIX = `assignee_pane_key IS NOT NULL AND instr(assignee_pane_key, ':') > 1
          AND ${DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL} = ?`
 const assigneeLookups = (status: string) => ({
-  byHandle: assigneeSql('assignee_handle = ?', status),
+  // Unary + on the binding avoids recompiling ordered reads when the handle changes.
+  byHandle: assigneeSql('assignee_handle = +?', status),
   byPaneKey: assigneeSql('assignee_pane_key = ?', status),
   byPaneSuffix: assigneeSql(BY_PANE_SUFFIX, status)
 })
@@ -50,6 +51,14 @@ export function getActiveDispatchForTerminal(
   assigneePaneKey?: string
 ): DispatchContextRow | undefined {
   return this.findActiveDispatchForAssignee(handle, assigneePaneKey)
+}
+
+/** A pane's newest active Dispatch, for a pane whose terminal has no handle issued yet. */
+export function getActiveDispatchForPane(
+  this: OrchestrationDb,
+  paneKey: string
+): DispatchContextRow | undefined {
+  return findDispatchForAssignee(this, 'active', null, paneKey)
 }
 
 /** Cache emptiness to skip per-terminal queries; inserts set true and resets invalidate it. */
@@ -169,14 +178,14 @@ export function getLatestDispatchForTerminal(
 function findDispatchForAssignee(
   db: OrchestrationDb,
   kind: keyof typeof ASSIGNEE_SQL,
-  handle: string,
+  handle: string | null,
   paneKey: string | undefined
 ): DispatchContextRow | undefined {
   const sql = ASSIGNEE_SQL[kind]
   const read = (statement: string, value: string) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each statement selects the schema-pinned Dispatch projection.
     db.db.prepare(statement).get(value) as DispatchContextRow | undefined
-  const byHandle = read(sql.byHandle, handle)
+  const byHandle = handle === null ? undefined : read(sql.byHandle, handle)
   if (byHandle || !paneKey) {
     return byHandle
   }
@@ -202,6 +211,7 @@ export function hasOpenHelperDispatch(this: OrchestrationDb, dispatchId: string)
 export type DispatchLookupMethods = {
   hasRecordedStructuredWorkerSession: typeof hasRecordedStructuredWorkerSession
   getActiveDispatchForTerminal: typeof getActiveDispatchForTerminal
+  getActiveDispatchForPane: typeof getActiveDispatchForPane
   hasAnyDispatchContexts: typeof hasAnyDispatchContexts
   getActiveDispatchForIdentity: typeof getActiveDispatchForIdentity
   getActiveDispatchMailboxOwners: typeof getActiveDispatchMailboxOwners
@@ -216,6 +226,7 @@ export function attachDispatchLookup(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     hasRecordedStructuredWorkerSession,
     getActiveDispatchForTerminal,
+    getActiveDispatchForPane,
     hasAnyDispatchContexts,
     getActiveDispatchForIdentity,
     getActiveDispatchMailboxOwners,

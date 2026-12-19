@@ -55,9 +55,15 @@ export const BROWSER_SCREENCAST_METHODS = [
       emit
     ) =>
       runtime.browserScreencast(
-        !isBrowserEngineSidecarLaunch() && (!caller || isAgentRpcCaller(caller))
-          ? { ...params, pagePrompts: undefined }
-          : params,
+        isBrowserEngineSidecarLaunch()
+          ? params
+          : {
+              ...params,
+              clipboardViewerId: undefined,
+              ...(!caller || isAgentRpcCaller(caller)
+                ? { pagePrompts: undefined, clipboardWrites: undefined }
+                : {})
+            },
         {
           connectionId,
           pairedDeviceId,

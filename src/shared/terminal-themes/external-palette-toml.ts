@@ -15,6 +15,7 @@ const TOML_PAIR_RE = /^([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')\s*(?:#.*)?
 const META_KEYS = new Set(['mode', 'name'])
 
 // Order matters: earlier aliases win when a file supplies both standard and fallback keys.
+// colorN: ANSI slots in older Omarchy themes and in palettes Omarchy generates from alacritty.toml.
 const PALETTE_KEY_MAP: readonly (readonly [keyof TerminalColorOverrides, readonly string[]])[] = [
   ['background', ['background']],
   ['foreground', ['foreground']],
@@ -22,22 +23,22 @@ const PALETTE_KEY_MAP: readonly (readonly [keyof TerminalColorOverrides, readonl
   ['selectionForeground', ['selection_foreground']],
   ['cursor', ['cursor', 'accent', 'bright_foreground']],
   ['cursorAccent', ['cursor_accent']],
-  ['black', ['black', 'darker_background', 'dark_background']],
-  ['red', ['red']],
-  ['green', ['green']],
-  ['yellow', ['yellow']],
-  ['blue', ['blue', 'accent']],
-  ['magenta', ['magenta']],
-  ['cyan', ['cyan']],
-  ['white', ['white', 'light_foreground']],
-  ['brightBlack', ['bright_black', 'muted', 'dark_foreground', 'lighter_background']],
-  ['brightRed', ['bright_red']],
-  ['brightGreen', ['bright_green']],
-  ['brightYellow', ['bright_yellow']],
-  ['brightBlue', ['bright_blue']],
-  ['brightMagenta', ['bright_magenta']],
-  ['brightCyan', ['bright_cyan']],
-  ['brightWhite', ['bright_white', 'bright_foreground']]
+  ['black', ['black', 'color0', 'darker_background', 'dark_background']],
+  ['red', ['red', 'color1']],
+  ['green', ['green', 'color2']],
+  ['yellow', ['yellow', 'color3']],
+  ['blue', ['blue', 'color4', 'accent']],
+  ['magenta', ['magenta', 'color5']],
+  ['cyan', ['cyan', 'color6']],
+  ['white', ['white', 'color7', 'light_foreground']],
+  ['brightBlack', ['bright_black', 'color8', 'muted', 'dark_foreground', 'lighter_background']],
+  ['brightRed', ['bright_red', 'color9']],
+  ['brightGreen', ['bright_green', 'color10']],
+  ['brightYellow', ['bright_yellow', 'color11']],
+  ['brightBlue', ['bright_blue', 'color12']],
+  ['brightMagenta', ['bright_magenta', 'color13']],
+  ['brightCyan', ['bright_cyan', 'color14']],
+  ['brightWhite', ['bright_white', 'color15', 'bright_foreground']]
 ]
 
 const RECOGNIZED_COLOR_KEYS = new Set(PALETTE_KEY_MAP.flatMap(([, aliases]) => aliases))

@@ -11,8 +11,9 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { EditableMonacoContext } from '../../monaco/editable-monaco-context'
+import { appStoreActions } from '@/store/actions'
 
 type EditorPanelActionsMenuProps = {
   fileLocationActions?: React.ReactNode
@@ -55,8 +56,8 @@ export function EditorPanelActionsMenu({
   const t = useTranslate()
   const editor = useContext(EditableMonacoContext)?.editor
   const restoreEditorFocus = useRef(false)
-  const vimEnabled = useAppStore((s) => s.settings?.editorKeybindings === 'vim')
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const vimEnabled = useAppStoreKey('settings', (settings) => settings?.editorKeybindings === 'vim')
+  const updateSettings = appStoreActions.updateSettings
   const wordWrapChecked = isDiffSurface ? diffWordWrap : editorWordWrap
   const onToggleWordWrap = isDiffSurface ? onToggleDiffWordWrap : onToggleEditorWordWrap
   const menuLabel = fileLocationActions
@@ -86,7 +87,7 @@ export function EditorPanelActionsMenu({
         align="end"
         sideOffset={4}
         onCloseAutoFocus={(event) => {
-          if (restoreEditorFocus.current && editor) {
+          if (!event.defaultPrevented && restoreEditorFocus.current && editor) {
             event.preventDefault()
             editor.focus()
           }

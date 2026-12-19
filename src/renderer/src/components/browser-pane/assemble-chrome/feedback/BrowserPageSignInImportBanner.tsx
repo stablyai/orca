@@ -4,13 +4,14 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserSignInImportOffer } from '../../../../../../shared/browser/cookies/browser-sign-in-import-offer'
 import type { BrowserCookieImportSummary } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { useBrowserAgentDrivesAnyPage } from '../../agent-cursor/browser-agent-activity-state'
 import { useBrowserPageCookieImport } from '../profile-routing/use-browser-page-cookie-import'
 import {
   BrowserSignInImportBanner,
+  shortBrowserLabel,
   type BrowserSignInImportBannerPhase
 } from './BrowserSignInImportBanner'
 import {
@@ -18,6 +19,7 @@ import {
   runBrowserSignInImport,
   useBrowserSignInImportOffer
 } from './browser-sign-in-import-offer-state'
+import { appStoreActions } from '@/store/actions'
 
 // Under this an import reads as instant; past it the button shows it's working.
 const SPINNER_DELAY_MS = 200
@@ -42,7 +44,10 @@ type BannerProps = {
 
 export function BrowserPageSignInImportBanner(props: BannerProps): React.JSX.Element | null {
   const offer = useBrowserSignInImportOffer(props.browserPageId)
-  const enabled = useAppStore((s) => s.settings?.browserSuggestSignInImport !== false)
+  const enabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSuggestSignInImport !== false
+  )
   const hostMountedRef = useMountedRef()
   // Keyed so a new offer starts from its own phase.
   return offer && enabled ? (
@@ -77,7 +82,7 @@ function SignInImportOfferBanner({
     worktreeId,
     clientHostEnvironmentId ? { environmentId: clientHostEnvironmentId, browserPageId } : null
   )
-  const importCookiesFromBrowser = useAppStore((s) => s.importCookiesFromBrowser)
+  const importCookiesFromBrowser = appStoreActions.importCookiesFromBrowser
   const { site, source } = offer
 
   const respond = (action: 'not-now' | 'never' | 'imported'): Promise<boolean> =>
@@ -138,7 +143,7 @@ function SignInImportOfferBanner({
       t('browser.signInImport.imported', 'Imported {{count}} {{site}} cookies from {{browser}}', {
         count: result.summary.importedCookies,
         site,
-        browser: source.browserLabel,
+        browser: shortBrowserLabel(source.browserLabel),
         defaultValue_one: 'Imported {{count}} {{site}} cookie from {{browser}}'
       }),
       result

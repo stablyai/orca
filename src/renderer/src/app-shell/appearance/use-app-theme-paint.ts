@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { MATCH_TERMINAL_APP_THEME } from '../../../../shared/plugins/appearance/plugin-theme-settings'
 import type { PluginThemeRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
-import { useAppStore } from '../../store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginThemeStore, usePluginThemes } from '../../store/plugins/appearance/plugin-themes'
 import { useDocumentDarkTheme, useSettingsDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useContextualAppTheme } from './use-contextual-app-theme'
@@ -26,14 +26,17 @@ import {
 } from './terminal-app-theme'
 
 /** The Match Terminal app theme while the requested mode's slot selects it, else null. */
-function useTerminalAppTheme(selected: boolean): TerminalAppTheme | null {
+function useTerminalAppTheme(selected: boolean, requestedDark: boolean): TerminalAppTheme | null {
   const systemPrefersDark = useSystemPrefersDark()
+  // Why the requested mode, not the setting: a capture's --theme picks that mode's palette.
+  const theme: GlobalSettings['theme'] = requestedDark ? 'dark' : 'light'
   // Why only these fields: unrelated settings writes must not re-derive and repaint the theme.
-  const inputs = useAppStore(
+  const inputs = useAppStoreFields(
+    ['settings'],
     useShallow((s) =>
       selected && s.settings
         ? {
-            theme: s.settings.theme,
+            theme,
             terminalThemeDark: s.settings.terminalThemeDark,
             terminalThemeLight: s.settings.terminalThemeLight,
             terminalUseSeparateLightTheme: s.settings.terminalUseSeparateLightTheme,
@@ -70,15 +73,15 @@ export type AppThemePaintState = {
 /** Paints the document in the selected app theme (a plugin's or Match Terminal's) and its mode.
  *  Every Orca window runs this, so pop-outs follow the main window's theme. */
 export function useAppThemePaint(isDashboard = false): AppThemePaintState {
-  const theme = useAppStore((s) => s.settings?.theme)
+  const theme = useAppStoreKey('settings', (settings) => settings?.theme)
   const requestedDark = useSettingsDarkTheme()
   const dark = useDocumentDarkTheme()
-  const selected = useAppStore((s) =>
-    requestedDark ? s.settings?.pluginAppThemeDark : s.settings?.pluginAppThemeLight
+  const selected = useAppStoreKey('settings', (settings) =>
+    requestedDark ? settings?.pluginAppThemeDark : settings?.pluginAppThemeLight
   )
   const pluginThemes = usePluginThemes()
   const matchTerminal = selected === MATCH_TERMINAL_APP_THEME
-  const terminalTheme = useTerminalAppTheme(matchTerminal)
+  const terminalTheme = useTerminalAppTheme(matchTerminal, requestedDark)
   // Why find by id: a disabled or removed plugin drops out of the list, which restores built-in colors.
   const anchor =
     pluginThemes.find((entry) => entry.id === selected && (entry.base === 'dark') === dark) ?? null
@@ -91,8 +94,12 @@ export function useAppThemePaint(isDashboard = false): AppThemePaintState {
   const pluginTheme = isDashboard
     ? resolveDashboardAppTheme(anchor, pluginThemes, dashboardSelection)
     : resolved
-  const appTheme = matchTerminal ? terminalTheme : pluginTheme
-  const startupTheme = matchTerminal ? terminalTheme : anchor
+  // Why match the mode, like plugin themes: a capture's --theme paints that mode even where
+  // Match Terminal follows a terminal of the other.
+  const terminalPaints = terminalTheme !== null && (terminalTheme.base === 'dark') === dark
+  const paintedTerminalTheme = terminalPaints ? terminalTheme : null
+  const appTheme = matchTerminal ? paintedTerminalTheme : pluginTheme
+  const startupTheme = matchTerminal ? paintedTerminalTheme : anchor
   // Why Match Terminal needn't wait: it derives from settings alone, not the plugin list.
   const pluginThemesLoaded = usePluginThemeStore((s) => s.loaded)
   const ready = matchTerminal || pluginThemesLoaded

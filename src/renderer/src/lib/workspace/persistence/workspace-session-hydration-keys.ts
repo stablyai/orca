@@ -1,4 +1,5 @@
 import { readStructuredAgentLaunchRecords } from '../../agent-session/launch/structured-agent-session-launch-persistence'
+import { isMainWindow, isWorkspaceOwnedByThisWindow } from '../ownership/window-ownership-client'
 
 import {
   type ExecutionHostId,
@@ -17,6 +18,8 @@ import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 export type WorkspaceSessionHydrationOptions = {
   additionalValidWorkspaceKeys?: readonly WorkspaceKey[]
   replaceWorkspaceKeys?: readonly string[]
+  /** Keep the window's active workspace selection intact during scoped ownership move-in re-hydration. */
+  preserveActiveSelection?: boolean
   /** Workspaces of projects a WSL host now owns: only their native chat tabs hydrate. */
   wslMovedChatWorkspaceKeys?: readonly string[]
 }
@@ -164,8 +167,14 @@ export function collectWorktreeHydrationRepoIdsFromSession(
   }
   // activeRepoId alone still needs enumeration so hydration can restore its main worktree.
   addWorktreeRepoId(session.activeRepoId)
+  const mainWindow = isMainWindow()
   for (const record of readStructuredAgentLaunchRecords()) {
-    if (record.executionHostId === 'local' && record.surfaceAddress) {
+    if (
+      record.executionHostId === 'local' &&
+      record.surfaceAddress &&
+      (mainWindow ||
+        isWorkspaceOwnedByThisWindow(record.surfaceAddress.worktreeId, record.executionHostId))
+    ) {
       addWorktreeRepoId(record.surfaceAddress.worktreeId)
     }
   }

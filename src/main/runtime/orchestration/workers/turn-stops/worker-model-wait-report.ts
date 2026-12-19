@@ -1,10 +1,10 @@
+import { relayWorkerMail } from './worker-stop-report-relay'
 import { boundProgressNote } from '../../../rpc/methods/orchestration/messaging/worker-status-note'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import {
-  relayWorkerMail,
   stopReportId,
   workerTurnStopDispatchId,
   type WorkerTurnStopDispatch,
@@ -12,6 +12,7 @@ import {
 } from './worker-turn-stop-report'
 import { redactFailure } from './worker-turn-stop-wording'
 import { recordWorkerModelWaitStall } from './worker-model-wait-stalls'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 /** A worker's turn is still open. These notices leave it running. */
 export type WorkerModelWaitNotice = {
@@ -188,7 +189,7 @@ function modelWaitRetryProgressNote(lastSeen?: string): string {
 export function modelWaitLastSeenLine(text: string): string {
   const line = redactFailure(text).replace(/\s+/g, ' ').trim()
   return line.length > LAST_SEEN_MAX_CHARS
-    ? `${line.slice(0, LAST_SEEN_MAX_CHARS - 1)}\u2026`
+    ? `${sliceAtCodeUnitLimit(line, LAST_SEEN_MAX_CHARS - 1)}\u2026`
     : line
 }
 

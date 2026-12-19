@@ -7,9 +7,11 @@ export const CONNECTOR_PATHS = {
   acks: '/v1/connector/acks',
   events: '/v1/connector/events',
   replies: '/v1/connector/replies',
+  // POST host-only sync of a bot item's Slack question card cycle (connector-item-ask-contract.ts).
+  itemAsks: '/v1/connector/item-asks',
   // DELETE `${slackGrants}/<team id>` forgets one.
   slackGrants: '/v1/connector/slack/grants',
-  // `${bots}/<bot id>/slack`: GET its state, DELETE its install; POST `…/apps`; GET `…/members?q=`.
+  // `${bots}/<bot id>/slack`: GET its state, DELETE its install; POST `…/apps`; GET `…/members?q=` (`&includeBots=1` adds other Orca bots).
   // POST `${bots}/<bot id>/posts` posts as the bot; POST `…/linear/comments` comments on an issue.
   // `${bots}/<bot id>/shares/<share id>`: PUT `…/offer`; PUT and DELETE `…/devices/<device id>`.
   bots: '/v1/connector/bots',

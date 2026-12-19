@@ -28,8 +28,13 @@ import {
   type RuntimeGitTarget
 } from './runtime-git-command-target'
 import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
+
+const FOLDER_PROJECT_STATUS_READ_ERROR =
+  'fatal: not a git repository (or any of the parent directories): .git'
 
 // Followers nobody is looking at: a stopped distro must stay stopped for them (E9).
 async function resolveGatedGitTarget(
@@ -46,13 +51,30 @@ export class RuntimeGitStatusCommands {
 
   async getRuntimeGitStatus(
     worktreeSelector: string,
-    options?: GitProviderStatusOptions
+    options?: Omit<GitProviderStatusOptions, 'pushTarget'>
   ): Promise<GitStatusResult> {
     // A client showing this workspace is a user act; its status is the implicit wake (E9).
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    // Git would report an enclosing repo's changes, with ../ paths, for a folder project inside it;
+    // answer as Git does for a plain folder so clients keep skipping repository-only reads.
+    // The repo row may be another host's fallback; only this host's folder row proves the target is a folder.
+    if (
+      target.repo &&
+      isFolderRepo(target.repo) &&
+      getRepoExecutionHostId(target.repo) === target.executionHostId
+    ) {
+      return {
+        entries: [],
+        conflictOperation: 'unknown',
+        readError: FOLDER_PROJECT_STATUS_READ_ERROR
+      }
+    }
     const provider = requireRuntimeGitProvider(target)
-    return options
-      ? provider.getStatus(target.worktree.path, options)
+    const statusOptions: GitProviderStatusOptions | undefined = target.worktree.pushTarget
+      ? { ...options, pushTarget: target.worktree.pushTarget }
+      : options
+    return statusOptions
+      ? provider.getStatus(target.worktree.path, statusOptions)
       : provider.getStatus(target.worktree.path)
   }
 

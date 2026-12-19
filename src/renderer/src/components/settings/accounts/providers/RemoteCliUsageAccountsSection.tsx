@@ -20,7 +20,7 @@ import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-u
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { AccountProvider } from '../account-provider'
 import {
   REMOTE_CLI_PROVIDER_META,
   remoteCliHeaderCopy,
@@ -162,224 +162,223 @@ export function RemoteCliUsageAccountsSection({
       : null
 
   return (
-    <div id={meta.sectionId} className="scroll-mt-6">
-      <SettingsGroup
-        title={
-          <span className="flex items-center gap-2">
-            <AgentIcon agent={meta.agent} size={16} />
-            {header.title}
-          </span>
-        }
-        description={header.description}
-        action={
-          <a
-            href={meta.docsUrl}
-            target="_blank"
-            onClick={openAppHttpLinkFromAnchor}
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {header.linkLabel}
-            <ExternalLink className="size-3" />
-          </a>
-        }
-      >
-        <div className="flex items-start gap-3 py-3">
-          <ShieldCheck
-            className={cn(
-              'mt-0.5 size-4 shrink-0',
-              signedIn && hasReadings ? 'text-foreground' : 'text-muted-foreground'
-            )}
-          />
-          <div className="min-w-0 flex-1 space-y-1">
-            {awaitingReading ? (
-              <p className="text-xs text-muted-foreground">
-                {t('auto.components.settings.GrokAccountsSection.ad47a33f72', 'Loading…')}
-              </p>
-            ) : signedIn ? (
-              <>
-                <p className="truncate text-xs font-medium">
-                  {t(
-                    'auto.components.settings.RemoteCliUsageAccountsSection.signedInOnHost',
-                    'Signed in on {{server}}',
-                    { server: hostLabel }
-                  )}
-                </p>
-                {statusError && !hasReadings ? (
-                  <p className="text-xs text-muted-foreground">{statusError}</p>
-                ) : null}
-              </>
-            ) : usageUnavailable ? (
-              <p className="text-xs text-muted-foreground">
+    <AccountProvider
+      id={meta.sectionId}
+      usageOnly
+      name={header.title}
+      limits={usage}
+      configured={signedIn}
+      title={
+        <span className="flex items-center gap-2">
+          <AgentIcon agent={meta.agent} size={16} />
+          {header.title}
+        </span>
+      }
+      description={header.description}
+      action={
+        <a
+          href={meta.docsUrl}
+          target="_blank"
+          onClick={openAppHttpLinkFromAnchor}
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {header.linkLabel}
+          <ExternalLink className="size-3" />
+        </a>
+      }
+    >
+      <div className="flex items-start gap-3 py-3">
+        <ShieldCheck
+          className={cn(
+            'mt-0.5 size-4 shrink-0',
+            signedIn && hasReadings ? 'text-foreground' : 'text-muted-foreground'
+          )}
+        />
+        <div className="min-w-0 flex-1 space-y-1">
+          {awaitingReading ? (
+            <p className="text-xs text-muted-foreground">
+              {t('auto.components.settings.GrokAccountsSection.ad47a33f72', 'Loading…')}
+            </p>
+          ) : signedIn ? (
+            <>
+              <p className="truncate text-xs font-medium">
                 {t(
-                  'auto.components.status.bar.tooltip.unsupportedOwner',
-                  'Usage unavailable for {{server}}',
+                  'auto.components.settings.RemoteCliUsageAccountsSection.signedInOnHost',
+                  'Signed in on {{server}}',
                   { server: hostLabel }
                 )}
               </p>
-            ) : (
-              <>
-                <p className="text-xs font-medium">{signedOut.title}</p>
-                <p className="text-xs text-muted-foreground">
-                  {usage?.status === 'error' ? (statusError ?? signedOut.detail) : signedOut.detail}
-                </p>
-              </>
-            )}
-          </div>
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={refreshing}
-            onClick={handleRefreshUsage}
-            className="shrink-0"
-          >
-            {refreshing ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3" />
-            )}
-            {t('auto.components.settings.GrokAccountsSection.3325d996cb', 'Refresh usage')}
-          </Button>
+              {statusError && !hasReadings ? (
+                <p className="text-xs text-muted-foreground">{statusError}</p>
+              ) : null}
+            </>
+          ) : usageUnavailable ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'auto.components.status.bar.tooltip.unsupportedOwner',
+                'Usage unavailable for {{server}}',
+                { server: hostLabel }
+              )}
+            </p>
+          ) : (
+            <>
+              <p className="text-xs font-medium">{signedOut.title}</p>
+              <p className="text-xs text-muted-foreground">
+                {usage?.status === 'error' ? (statusError ?? signedOut.detail) : signedOut.detail}
+              </p>
+            </>
+          )}
         </div>
+        <Button
+          variant="outline"
+          size="xs"
+          disabled={refreshing}
+          onClick={handleRefreshUsage}
+          className="shrink-0"
+        >
+          {refreshing ? (
+            <Loader2 className="size-3 animate-spin" />
+          ) : (
+            <RefreshCw className="size-3" />
+          )}
+          {t('auto.components.settings.GrokAccountsSection.3325d996cb', 'Refresh usage')}
+        </Button>
+      </div>
 
-        {provider === 'grok' && grokWindow ? (
-          <SearchableSetting
-            title={
-              usage?.weekly
-                ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
-                : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
-            }
-            description={
-              usage?.weekly
-                ? t(
-                    'auto.components.settings.GrokAccountsSection.b7e2d9f0a3',
-                    'Same weekly credit % as the grok /usage screen in the terminal.'
-                  )
-                : t(
-                    'auto.components.settings.GrokAccountsSection.75e396bf42',
-                    'Included monthly usage for Grok unified-billing accounts.'
-                  )
-            }
-            keywords={keywords}
-            className="py-3"
-          >
-            <div className="space-y-1">
+      {provider === 'grok' && grokWindow ? (
+        <SearchableSetting
+          title={
+            usage?.weekly
+              ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
+              : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
+          }
+          description={
+            usage?.weekly
+              ? t(
+                  'auto.components.settings.GrokAccountsSection.b7e2d9f0a3',
+                  'Same weekly credit % as the grok /usage screen in the terminal.'
+                )
+              : t(
+                  'auto.components.settings.GrokAccountsSection.75e396bf42',
+                  'Included monthly usage for Grok unified-billing accounts.'
+                )
+          }
+          keywords={keywords}
+          className="py-3"
+        >
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs">
+              <Badge variant="secondary">
+                <span className="tabular-nums">{Math.round(grokWindow.usedPercent)}%</span>
+              </Badge>
+              {grokWindow.resetDescription ? (
+                <span className="text-muted-foreground">
+                  {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
+                    when: grokWindow.resetDescription
+                  })}
+                </span>
+              ) : null}
+            </div>
+            {statusError && usage?.status === 'error' ? (
+              <p className="text-xs text-destructive">{statusError}</p>
+            ) : null}
+          </div>
+        </SearchableSetting>
+      ) : null}
+
+      {provider === 'cursor' && (cursorPools.length > 0 || cursorMonthly) ? (
+        <SearchableSetting
+          title={t('auto.components.settings.CursorAccountsSection.usageTitle', 'Plan usage')}
+          description={t(
+            'auto.components.settings.CursorAccountsSection.usageDescription',
+            'Cursor bills two pools that reset with your billing cycle, plus on-demand spend once they run out.'
+          )}
+          keywords={keywords}
+          className="py-3"
+        >
+          <div className="space-y-1">
+            {cursorPools.map((pool) => (
+              <div key={pool.name} className="flex items-center gap-2 text-xs">
+                <Badge variant="secondary">
+                  <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
+                </Badge>
+                <span className="text-muted-foreground">{pool.name}</span>
+              </div>
+            ))}
+            {cursorMonthly ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(grokWindow.usedPercent)}%</span>
+                  <span className="tabular-nums">{Math.round(cursorMonthly.usedPercent)}%</span>
                 </Badge>
-                {grokWindow.resetDescription ? (
-                  <span className="text-muted-foreground">
-                    {t(
-                      'auto.components.settings.GrokAccountsSection.c6d1a8f4e2',
-                      'Resets {{when}}',
-                      {
-                        when: grokWindow.resetDescription
-                      }
-                    )}
-                  </span>
-                ) : null}
+                <span className="text-muted-foreground">
+                  {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}
+                </span>
               </div>
-              {statusError && usage?.status === 'error' ? (
-                <p className="text-xs text-destructive">{statusError}</p>
-              ) : null}
-            </div>
-          </SearchableSetting>
-        ) : null}
+            ) : null}
+            {(cursorMonthly ?? cursorPools[0])?.resetDescription ? (
+              <p className="text-xs text-muted-foreground">
+                {t('auto.components.settings.CursorAccountsSection.resets', 'Resets {{when}}', {
+                  when: (cursorMonthly ?? cursorPools[0])?.resetDescription ?? ''
+                })}
+              </p>
+            ) : null}
+            {statusError && usage?.status === 'error' ? (
+              <p className="text-xs text-destructive">{statusError}</p>
+            ) : null}
+          </div>
+        </SearchableSetting>
+      ) : null}
 
-        {provider === 'cursor' && (cursorPools.length > 0 || cursorMonthly) ? (
-          <SearchableSetting
-            title={t('auto.components.settings.CursorAccountsSection.usageTitle', 'Plan usage')}
-            description={t(
-              'auto.components.settings.CursorAccountsSection.usageDescription',
-              'Cursor bills two pools that reset with your billing cycle, plus on-demand spend once they run out.'
-            )}
-            keywords={keywords}
-            className="py-3"
-          >
-            <div className="space-y-1">
-              {cursorPools.map((pool) => (
-                <div key={pool.name} className="flex items-center gap-2 text-xs">
-                  <Badge variant="secondary">
-                    <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
-                  </Badge>
-                  <span className="text-muted-foreground">{pool.name}</span>
-                </div>
-              ))}
-              {cursorMonthly ? (
-                <div className="flex items-center gap-2 text-xs">
-                  <Badge variant="secondary">
-                    <span className="tabular-nums">{Math.round(cursorMonthly.usedPercent)}%</span>
-                  </Badge>
-                  <span className="text-muted-foreground">
-                    {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}
+      {provider === 'copilot' && copilotBuckets.length > 0 ? (
+        <SearchableSetting
+          title={t('auto.components.settings.CopilotAccountsSection.usageTitle', 'AI credits')}
+          description={t(
+            'auto.components.settings.CopilotAccountsSection.usageDescription',
+            'The status bar shows your remaining AI credits. Chat and Completions appear in usage details.'
+          )}
+          keywords={keywords}
+          className="py-3"
+        >
+          <div className="space-y-1.5">
+            {copilotAic ? (
+              <div className="flex items-center gap-2 text-xs">
+                <Badge variant="secondary">
+                  <span className="tabular-nums">
+                    {Math.round(100 - clampUsedPercent(copilotAic.usedPercent))}%
                   </span>
-                </div>
-              ) : null}
-              {(cursorMonthly ?? cursorPools[0])?.resetDescription ? (
-                <p className="text-xs text-muted-foreground">
-                  {t('auto.components.settings.CursorAccountsSection.resets', 'Resets {{when}}', {
-                    when: (cursorMonthly ?? cursorPools[0])?.resetDescription ?? ''
-                  })}
-                </p>
-              ) : null}
-              {statusError && usage?.status === 'error' ? (
-                <p className="text-xs text-destructive">{statusError}</p>
-              ) : null}
-            </div>
-          </SearchableSetting>
-        ) : null}
-
-        {provider === 'copilot' && copilotBuckets.length > 0 ? (
-          <SearchableSetting
-            title={t('auto.components.settings.CopilotAccountsSection.usageTitle', 'AI credits')}
-            description={t(
-              'auto.components.settings.CopilotAccountsSection.usageDescription',
-              'The status bar shows your remaining AI credits. Chat and Completions appear in usage details.'
-            )}
-            keywords={keywords}
-            className="py-3"
-          >
-            <div className="space-y-1.5">
-              {copilotAic ? (
-                <div className="flex items-center gap-2 text-xs">
-                  <Badge variant="secondary">
-                    <span className="tabular-nums">
-                      {Math.round(100 - clampUsedPercent(copilotAic.usedPercent))}%
-                    </span>
-                  </Badge>
-                  <span className="text-muted-foreground">
-                    {t(
-                      'auto.components.settings.CopilotAccountsSection.aicRemaining',
-                      'AI credits remaining'
-                    )}
+                </Badge>
+                <span className="text-muted-foreground">
+                  {t(
+                    'auto.components.settings.CopilotAccountsSection.aicRemaining',
+                    'AI credits remaining'
+                  )}
+                </span>
+              </div>
+            ) : null}
+            {copilotSecondary.map((bucket) => (
+              <div key={bucket.name} className="flex items-center gap-2 text-xs">
+                <Badge variant="outline">
+                  <span className="tabular-nums">
+                    {Math.round(100 - clampUsedPercent(bucket.usedPercent))}%
                   </span>
-                </div>
-              ) : null}
-              {copilotSecondary.map((bucket) => (
-                <div key={bucket.name} className="flex items-center gap-2 text-xs">
-                  <Badge variant="outline">
-                    <span className="tabular-nums">
-                      {Math.round(100 - clampUsedPercent(bucket.usedPercent))}%
-                    </span>
-                  </Badge>
-                  <span className="text-muted-foreground">{bucket.name}</span>
-                </div>
-              ))}
-              {copilotResetDate ? (
-                <p className="text-xs text-muted-foreground">
-                  {t('auto.components.settings.CopilotAccountsSection.resets', 'Resets {{when}}', {
-                    when: copilotResetDate
-                  })}
-                </p>
-              ) : null}
-              {statusError && usage?.status === 'error' ? (
-                <p className="text-xs text-destructive">{statusError}</p>
-              ) : null}
-            </div>
-          </SearchableSetting>
-        ) : null}
-      </SettingsGroup>
-    </div>
+                </Badge>
+                <span className="text-muted-foreground">{bucket.name}</span>
+              </div>
+            ))}
+            {copilotResetDate ? (
+              <p className="text-xs text-muted-foreground">
+                {t('auto.components.settings.CopilotAccountsSection.resets', 'Resets {{when}}', {
+                  when: copilotResetDate
+                })}
+              </p>
+            ) : null}
+            {statusError && usage?.status === 'error' ? (
+              <p className="text-xs text-destructive">{statusError}</p>
+            ) : null}
+          </div>
+        </SearchableSetting>
+      ) : null}
+    </AccountProvider>
   )
 }

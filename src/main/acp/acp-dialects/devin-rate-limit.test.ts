@@ -37,6 +37,9 @@ it("reads Devin's free-model rate limit as a usage limit with its relative wait"
   expect(limitOf(new AcpAgentError(-32010, FREE_MODEL('1 minute')))).toEqual({
     resetsAt: AT + 60_000
   })
+  expect(
+    limitOf(new AcpAgentError(-32010, `Try again in a few minutes. ${FREE_MODEL('2h')}`))
+  ).toEqual({ resetsAt: AT + 2 * 3_600_000 })
   expect(limitOf(new AcpAgentError(-32010, `${FREE_MODEL('10 seconds')} (at 99:99 UTC).`))).toEqual(
     { resetsAt: AT + 10_000 }
   )
