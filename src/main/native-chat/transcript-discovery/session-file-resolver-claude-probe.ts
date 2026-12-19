@@ -1,7 +1,10 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { encodeClaudeProjectPaths } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
-import { isMissingTranscriptPathError } from '../../ai-vault/discovery/session-path-absence'
+import {
+  isAbsentForUserError,
+  isMissingTranscriptPathError
+} from '../../ai-vault/discovery/session-path-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 
 // Ids become path segments here; a separator or dot segment would escape the bucket.
@@ -33,7 +36,7 @@ async function isEntry(
   } catch (error) {
     options.signal?.throwIfAborted()
     const longHint = options.hint && errnoCodeOrUnknown(error) === 'ENAMETOOLONG'
-    if (options.strictErrors && !longHint && !isMissingTranscriptPathError(error)) {
+    if (options.strictErrors && !longHint && !isAbsentForUserError(error)) {
       throw error
     }
     return false
