@@ -3,7 +3,7 @@ import { registerCompose } from './compose.mjs'
 import { registerDetail } from './detail.mjs'
 import { registerInbox } from './inbox.mjs'
 import { registerNeedsOmar } from './needs-omar.mjs'
-import { PgReaderError } from './quibo-core.mjs'
+import { createPgFeed, PgReaderError } from './quibo-core.mjs'
 import { createProjects } from './projects.mjs'
 import { bindProjects, MissingDsnError, openReader } from './reader.mjs'
 import { registerSampleMode, sampleMode } from './sample-mode.mjs'
@@ -25,11 +25,17 @@ export default async function activate(orca) {
   registerDetail(orca)
   registerSampleMode(orca)
   const monitor = startHealthStatus(orca, projects.health)
+  const ticketFeed = createPgFeed({ channel: 'tickets' })
 
   async function readTickets(envFile, sample) {
     // One reader per load: loads are user-driven, and a changed DSN applies at once.
     const reader = await openReader(envFile, sample)
     try {
+      if (reader.connection) {
+        void ticketFeed.follow(reader.connection)
+      } else {
+        ticketFeed.stop()
+      }
       return await reader.tickets(TICKET_LIMIT)
     } finally {
       await reader.close()
@@ -41,6 +47,8 @@ export default async function activate(orca) {
   }
 
   registerWorkerHandlers(orca, projects.selected)
+
+  orca.panels.handle('tickets-revision', async () => ticketFeed.revision())
 
   orca.panels.handle('tickets', async () => {
     const column = createPhaseMapper(await setting('phaseColumns'))

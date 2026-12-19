@@ -27,6 +27,7 @@ declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
   interface PluginRequests {
     tickets: { input: null; output: Board }
+    'tickets-revision': { input: null; output: number }
     'sample-data': { input: { on: boolean }; output: null }
   }
 }
