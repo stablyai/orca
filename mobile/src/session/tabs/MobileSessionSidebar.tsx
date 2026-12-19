@@ -133,20 +133,26 @@ export function MobileSessionSidebar({
   )
   frame.current.covered = pillBottom + PILL_HEIGHT + spacing.lg
   const currentRow = useRef<HostInstance | null>(null)
-  const dragged = useRef(false)
+  const manuallyScrolled = useRef(false)
+  const scrolling = useRef(false)
   const revealCurrent = useCallback(
-    (row: HostInstance | null, resized = false) => {
-      if (dragged.current || (!resized && currentRow.current === row)) {
-        return
+    (row: HostInstance | null, retry = false) => {
+      if (!retry) {
+        if (currentRow.current === row) {
+          return
+        }
+        currentRow.current = row
+        manuallyScrolled.current = false
       }
-      currentRow.current = row
-      if (row === null || frame.current.height <= 0) {
+      const canReveal = () =>
+        row === currentRow.current && !manuallyScrolled.current && !scrolling.current
+      if (row === null || frame.current.height <= 0 || !canReveal()) {
         return
       }
       // A frame later, so the folds above it have their heights.
       requestAnimationFrame(() => {
         const content = contentRef.current
-        if (content === null || dragged.current || row !== currentRow.current) {
+        if (content === null || !canReveal()) {
           return
         }
         row.measureLayout(content, (_x, y, _width, height) => {
@@ -158,7 +164,7 @@ export function MobileSessionSidebar({
             offsetY,
             coveredBottom: covered
           })
-          if (targetY === null || dragged.current || row !== currentRow.current) {
+          if (targetY === null || !canReveal()) {
             return
           }
           scrollRef.current?.scrollTo({ y: targetY, animated: false })
@@ -168,6 +174,14 @@ export function MobileSessionSidebar({
     },
     [syncScrolled]
   )
+  const finishScroll = () => {
+    if (!scrolling.current) {
+      return
+    }
+    scrolling.current = false
+    // A different tab may have become current during the gesture.
+    revealCurrent(currentRow.current, true)
+  }
   return (
     <View style={[styles.panel, { paddingTop: insets.top }]}>
       <ScrollView
@@ -200,8 +214,14 @@ export function MobileSessionSidebar({
           }
         }}
         onScrollBeginDrag={() => {
-          dragged.current = true
+          scrolling.current = true
+          manuallyScrolled.current = true
         }}
+        onScrollEndDrag={finishScroll}
+        onMomentumScrollBegin={() => {
+          scrolling.current = true
+        }}
+        onMomentumScrollEnd={finishScroll}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         contentContainerStyle={[
