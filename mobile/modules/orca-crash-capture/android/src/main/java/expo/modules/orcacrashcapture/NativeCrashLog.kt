@@ -7,19 +7,25 @@ import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 // The report keeps 4,000 characters of a stack, about this many frames.
 private const val MAX_FRAMES = 40
 private const val MAX_EXITS = 5
 private const val PREFERENCES = "orca-crash-capture"
 private const val LAST_EXIT_SEEN = "lastExitSeen"
-// "java:<at>" for a saved exception; "exit:<timestamp>:<at of the last exception listed before it>".
-private const val JAVA_ACK = "java:"
+// "java:<seq>" for a saved exception; "exit:<timestamp>:<seq of the last exception listed before it>".
+private const val JAVA_ACK = "java"
 private const val EXIT_ACK = "exit"
 private const val MAX_SAVED = 3
 private const val JS_ERROR_CLASS = "com.facebook.react.common.JavascriptException"
 
 internal object NativeCrashLog {
+  // The crash handler and an acknowledgement both rewrite the spool, on different threads.
+  private val spoolLock = ReentrantLock()
+
   // Not backed up or copied to a new phone: the entry is not redacted until JS turns it into a report.
   private fun file(context: Context) = File(context.noBackupFilesDir, "orca-native-crash.json")
 
@@ -69,12 +75,27 @@ internal object NativeCrashLog {
     Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
       try {
         val entry = describe(thread, throwable).putBuild(build)
-        val at = System.currentTimeMillis()
-        entry.put("at", at).put("ack", "$JAVA_ACK$at")
+        entry.put("at", System.currentTimeMillis())
         if (isJsError(throwable)) entry.put("jsError", true)
-        // Beside the ones still waiting to be read, so neither an unread crash nor this one is given up.
-        val waiting = savedExceptions(context).takeLast(MAX_SAVED - 1)
-        file(context).writeText(JSONArray(waiting + entry).toString())
+        // Not for long: an acknowledgement in flight on another thread must not hold up a dying process.
+        val locked =
+          try {
+            spoolLock.tryLock(250, TimeUnit.MILLISECONDS)
+          } catch (_: InterruptedException) {
+            // The crashing thread was interrupted; its crash is saved all the same.
+            Thread.currentThread().interrupt()
+            false
+          }
+        try {
+          // Beside the ones still waiting to be read, so neither an unread crash nor this one is given up.
+          val waiting = savedExceptions(context).takeLast(MAX_SAVED - 1)
+          // Its place in the queue: later than every entry before it, whatever the clock says.
+          val seq = (waiting.maxOfOrNull { it.optLong("seq") } ?: 0) + 1
+          entry.put("seq", seq).put("ack", "$JAVA_ACK:$seq")
+          replaceSpool(context, waiting + entry)
+        } finally {
+          if (locked) spoolLock.unlock()
+        }
       } catch (_: Throwable) {
         // Saving must never replace the crash being saved.
       }
@@ -101,15 +122,35 @@ internal object NativeCrashLog {
       .put("thread", thread.name.takeWhile { it.isLetterOrDigit() || it == '-' || it == '_' })
   }
 
-  // The exceptions saved and not yet acknowledged, oldest first; a file cut short by its crash is dropped.
+  // Whole or not at all: a write that fails halfway must not cost the entries already waiting.
+  private fun replaceSpool(context: Context, entries: List<JSONObject>) {
+    val saved = file(context)
+    val next = File(saved.parentFile, "${saved.name}.next")
+    if (entries.isEmpty()) {
+      saved.delete()
+      next.delete()
+      return
+    }
+    try {
+      next.writeText(JSONArray(entries).toString())
+      if (!next.renameTo(saved)) throw java.io.IOException("could not replace the crash spool")
+    } finally {
+      next.delete()
+    }
+  }
+
+  // The exceptions saved and not yet acknowledged, oldest first; an unreadable file is dropped.
   private fun savedExceptions(context: Context): List<JSONObject> {
     val saved = file(context)
     if (!saved.exists()) return emptyList()
     return try {
       val parsed = JSONArray(saved.readText())
       (0 until parsed.length()).mapNotNull { parsed.optJSONObject(it) }
-    } catch (_: Exception) {
+    } catch (_: org.json.JSONException) {
       saved.delete()
+      emptyList()
+    } catch (_: Exception) {
+      // Unreadable just now, such as out of file handles: left for a later read.
       emptyList()
     }
   }
@@ -124,7 +165,7 @@ internal object NativeCrashLog {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       try {
         // An exit's ack also covers the exceptions listed before it, and no later one.
-        val listed = exceptions.maxOfOrNull { it.optLong("at") } ?: 0
+        val listed = exceptions.maxOfOrNull { it.optLong("seq") } ?: 0
         unseenExits(context).forEach { entries.put(it.put("ack", "${it.getString("ack")}:$listed")) }
       } catch (_: Exception) {
         // The saved exceptions above must still be handed over.
@@ -137,10 +178,12 @@ internal object NativeCrashLog {
   fun acknowledge(context: Context, ack: String) {
     val parts = ack.split(':')
     val exitSeen = if (parts[0] == EXIT_ACK) parts.getOrNull(1)?.toLongOrNull() else null
+    if (exitSeen == null && parts[0] != JAVA_ACK) return
     val savedThrough = parts.getOrNull(if (exitSeen == null) 1 else 2)?.toLongOrNull() ?: return
-    // By time, not by position: a crash saved since the listing is not this ack's to forget.
-    val rest = savedExceptions(context).filter { it.optLong("at") > savedThrough }
-    if (rest.isEmpty()) file(context).delete() else file(context).writeText(JSONArray(rest).toString())
+    spoolLock.withLock {
+      // By its place in the queue: a crash saved since the listing is not this ack's to forget.
+      replaceSpool(context, savedExceptions(context).filter { it.optLong("seq") > savedThrough })
+    }
     if (exitSeen == null) return
     val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     if (exitSeen > preferences.getLong(LAST_EXIT_SEEN, -1)) {
