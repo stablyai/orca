@@ -15,6 +15,7 @@ import {
   normalizeWorktreeSelectorForCaller,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 type PortsTarget = { selector: string; worktreePath: string | null }
 
@@ -117,9 +118,10 @@ async function resolvePortsTarget(
   // Why refuse: Orca ties listeners only to repo-backed workspaces, and host-wide rows would hand
   // scripts another workspace's dev server.
   if (isNativeFolderSelector(selector)) {
+    const serverFlag = followUpServerFlag(flags)
     throw new RuntimeClientError(
       'invalid_argument',
-      'Orca does not tie ports to native folder workspaces yet. Run `orca ports --all` to list every listener on the host.'
+      `Orca does not tie ports to native folder workspaces yet. Run \`orca ports --all${serverFlag ? ` ${serverFlag}` : ''}\` to list every listener on the host.`
     )
   }
   const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
