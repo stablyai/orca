@@ -10,8 +10,10 @@ import {
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
 import {
+  ErrorCode,
   isInitializeRequest,
   LoggingMessageNotificationSchema,
+  McpError,
   ResourceUpdatedNotificationSchema,
   ResultSchema,
   type InitializeResult,
@@ -49,6 +51,8 @@ const START_TIMEOUT_MS = 120_000
 const CALL_TIMEOUT_MS = 30 * 60_000
 const STOP_GRACE_MS = 2_000
 
+type ToolCall = { session: AgentSession; extra: RequestHandlerExtra<Request, Notification> }
+
 /** The child couldn't be started, or didn't answer initialize. */
 export class SharedMcpStartFailed extends Error {
   constructor(readonly reason: unknown) {
@@ -63,6 +67,8 @@ export class SharedMcpProcess {
   /** The child's answer to Orca's initialize, which every agent session is introduced with. */
   private child: InitializeResult | null = null
   private readonly sessions = new Map<string, AgentSession>()
+  /** Tool calls waiting on the child, so a request it sends mid-call can reach that call's agent. */
+  private readonly toolCalls = new Set<ToolCall>()
   private readonly subscriptions = new SharedMcpResourceSubscriptions((id) => this.sessions.has(id))
   private process: ChildProcessWithoutNullStreams | null = null
   /** Settles once its child has exited, or at once if it never started one. */
@@ -95,6 +101,23 @@ export class SharedMcpProcess {
         }
         void session.server.notification(notification).catch(() => {})
       }
+    }
+    this.client.fallbackRequestHandler = async ({ method, params }, extra) => {
+      if (method !== 'elicitation/create') {
+        throw new McpError(ErrorCode.MethodNotFound, `Orca doesn't relay ${method}`)
+      }
+      // The child can't say which call asks, so only a lone waiting call's agent may answer.
+      const [call, ...others] = this.toolCalls
+      if (!call || others.length > 0 || !call.session.capabilities()?.elicitation) {
+        throw new McpError(
+          ErrorCode.InvalidRequest,
+          'No single agent that supports elicitation is waiting on this server'
+        )
+      }
+      return call.extra.sendRequest({ method, ...(params ? { params } : {}) }, ResultSchema, {
+        signal: AbortSignal.any([extra.signal, call.extra.signal]),
+        timeout: CALL_TIMEOUT_MS
+      })
     }
     this.client.onerror = (error) => {
       if (!this.stopped) {
@@ -278,6 +301,10 @@ export class SharedMcpProcess {
     // while it waits on a resource's first subscribe.
     const cancelled = (): void => session.transport.closeSSEStream(extra.requestId)
     signal.addEventListener('abort', cancelled, { once: true })
+    const call: ToolCall | null = request.method === 'tools/call' ? { session, extra } : null
+    if (call) {
+      this.toolCalls.add(call)
+    }
     const reply =
       this.subscriptions.forward(
         request,
@@ -285,7 +312,12 @@ export class SharedMcpProcess {
         () => this.send(request, extra, undefined),
         { signal, unsubscribe: (uri) => this.unsubscribeChild(uri) }
       ) ?? this.send(request, extra, signal)
-    return reply.finally(() => signal.removeEventListener('abort', cancelled))
+    return reply.finally(() => {
+      signal.removeEventListener('abort', cancelled)
+      if (call) {
+        this.toolCalls.delete(call)
+      }
+    })
   }
 
   /** An agent's request, sent on to the child as Orca's own; its progress and cancel go along. */
