@@ -54,11 +54,10 @@ export function filterRestorableStartupChatTabChanges(
     }
     const scope = parseWorkspaceKey(worktreeId)
     if (scope?.type === 'folder') {
-      // A moved folder's chats outlive its row; an unprovable record could hide any moved folder.
+      // A moved folder's chats outlive its row.
       return (
         !store.getFolderWorkspace ||
         store.getFolderWorkspace(scope.folderWorkspaceId) !== undefined ||
-        loadValidRepoIds === null ||
         isRecordedWslMovedFolder(scope.folderWorkspaceId)
       )
     }

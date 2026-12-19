@@ -11,6 +11,7 @@ import {
   wslMoveProjectRefForWorkspace,
   type WslMoveProjectRef
 } from '../quiescence/wsl-move-scope-guard'
+import { mayBeInWslWithoutLookup } from '../quiescence/wsl-move-unread-journal-folders'
 
 // The record as last read or written; empty until the startup load or the first listing.
 let known: readonly WslMovedProject[] = []
@@ -59,12 +60,18 @@ export function isRecordedWslMovedFolder(folderWorkspaceId: string): boolean {
 
 /**
  * Whether removing folder `row` must leave its session state alone: a moved folder's chats outlive
- * its row and the host owns its live copy, and an unprovable record could hide any local folder.
+ * its row and the host owns its live copy. While the record can't prove it, any local folder whose
+ * path could be in WSL might be one (its retained row keeps its UNC or mapped-drive path).
  */
-export function keepsWslMovedFolderSessions(row: HostedRow | undefined): boolean {
+export function keepsWslMovedFolderSessions(
+  row: (HostedRow & { folderPath: string }) | undefined
+): boolean {
   return (
     !!row &&
-    (isRecordedWslMovedFolder(row.id) || (isLocalWslMoveRow(row) && !canProveRepoIdsNotWslMoved()))
+    (isRecordedWslMovedFolder(row.id) ||
+      (isLocalWslMoveRow(row) &&
+        !canProveRepoIdsNotWslMoved() &&
+        mayBeInWslWithoutLookup(row.folderPath)))
   )
 }
 

@@ -7,10 +7,10 @@ import { filterRestorableStartupChatTabChanges } from './startup-chat-tab-batch'
 const KEY = 'folder:folder-1'
 const OPEN: ChatTabChange = { open: { sessionId: 'session-1', agent: 'claude', tabId: 'chat-1' } }
 
-/** A store whose folder row is gone, with the load-time repo answer `loadValidRepoIds`. */
-function rowlessFolderStore(loadValidRepoIds: Set<string> | null) {
+/** A store whose folder row is gone, after a load that proved which projects moved. */
+function rowlessFolderStore() {
   return {
-    getLoadValidRepoIds: () => loadValidRepoIds,
+    getLoadValidRepoIds: () => new Set<string>(),
     getRepos: () => [],
     getRepo: () => undefined,
     getFolderWorkspace: () => undefined,
@@ -32,16 +32,7 @@ it("restores a row-less moved folder's chat", async () => {
   cleanups.push(seeded.cleanup)
 
   const entries = filterRestorableStartupChatTabChanges(
-    rowlessFolderStore(new Set()),
-    new Map([[KEY, [OPEN]]])
-  )
-
-  expect(entries).toEqual([{ worktreeId: KEY, changes: [OPEN] }])
-})
-
-it('restores a row-less folder chat while load could not prove which projects moved', () => {
-  const entries = filterRestorableStartupChatTabChanges(
-    rowlessFolderStore(null),
+    rowlessFolderStore(),
     new Map([[KEY, [OPEN]]])
   )
 

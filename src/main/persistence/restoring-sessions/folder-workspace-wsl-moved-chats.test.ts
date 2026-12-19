@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { seedRecordedWslMove } from '../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
@@ -14,10 +14,11 @@ import {
 import { loadWslMoveFence } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { rememberWslMovedChatRecord } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { emptyTerminalSessionProfile } from '../terminal-topology/testing/terminal-topology-profile-fixture'
+import { ProjectGroupPersistenceOperations } from '../tracking-repos/project-group-operations'
 import { FolderWorkspacePersistenceOperations } from './folder-workspace-operations'
 
 const HOST = 'runtime:wsl-ubuntu'
-const FOLDER_PATH = `\\\\wsl.localhost\\${WSL_MOVER_DISTRO}\\home\\dev\\notes`
+const WSL_PATH = `\\\\wsl.localhost\\${WSL_MOVER_DISTRO}\\home\\dev\\notes`
 const KEY = 'folder:folder-1'
 
 function sessionWithChat(): WorkspaceSessionState {
@@ -37,24 +38,57 @@ function sessionWithChat(): WorkspaceSessionState {
   return { ...base, unifiedTabs: { [KEY]: [chat] } }
 }
 
-function removeRetainedRow(): PersistedState {
-  const state: PersistedState = {
+type Removal = { state: PersistedState; lineageRemoved: string[] }
+
+function folderState(folderPath: string): PersistedState {
+  return {
     ...JSON.parse(emptyTerminalSessionProfile()),
-    folderWorkspaces: [
-      { id: 'folder-1', projectGroupId: 'group-1', name: 'notes', folderPath: FOLDER_PATH }
-    ],
+    projectGroups: [{ id: 'group-1', name: 'notes', parentGroupId: null }],
+    folderWorkspaces: [{ id: 'folder-1', projectGroupId: 'group-1', name: 'notes', folderPath }],
     workspaceSession: sessionWithChat(),
     workspaceSessionsByHostId: { [HOST]: sessionWithChat() }
   }
+}
+
+function removeFolder(folderPath: string): Removal {
+  const state = folderState(folderPath)
+  const lineageRemoved: string[] = []
   const operations = new FolderWorkspacePersistenceOperations({
     state,
     scheduleSave: () => {},
-    removeWorkspaceLineageForRemovedFolder: () => {},
+    removeWorkspaceLineageForRemovedFolder: (id) => lineageRemoved.push(id),
     pruneMobileClientTabSelections: () => {},
     hydrateRepo: (repo) => repo
   })
   expect(operations.removeFolderWorkspace('folder-1')).toBe(true)
-  return state
+  return { state, lineageRemoved }
+}
+
+function deleteFolderGroup(folderPath: string): Removal {
+  const state = folderState(folderPath)
+  const lineageRemoved: string[] = []
+  const operations = new ProjectGroupPersistenceOperations({
+    state,
+    scheduleSave: () => {},
+    removeWorkspaceLineageForRemovedFolder: (id) => lineageRemoved.push(id),
+    pruneMobileClientTabSelections: () => {}
+  })
+  expect(operations.deleteProjectGroup('group-1')).toBe(true)
+  return { state, lineageRemoved }
+}
+
+function expectKept({ state, lineageRemoved }: Removal): void {
+  expect(state.folderWorkspaces).toEqual([])
+  expect(state.workspaceSession.unifiedTabs?.[KEY]).toHaveLength(1)
+  expect(state.workspaceSessionsByHostId?.[HOST]?.unifiedTabs?.[KEY]).toHaveLength(1)
+  expect(lineageRemoved).toEqual([])
+}
+
+function expectCleaned({ state, lineageRemoved }: Removal): void {
+  expect(state.folderWorkspaces).toEqual([])
+  expect(state.workspaceSession.unifiedTabs?.[KEY]).toBeUndefined()
+  expect(state.workspaceSessionsByHostId?.[HOST]?.unifiedTabs?.[KEY]).toBeUndefined()
+  expect(lineageRemoved).toEqual(['folder-1'])
 }
 
 const cleanups: (() => void)[] = []
@@ -65,37 +99,56 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it("removing a moved folder's row keeps its local chats and the host's tabs while the journal is unreadable", async () => {
+async function seedMovedFolderWithUnreadableJournal(): Promise<void> {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const seeded = await seedRecordedWslMove({
     kind: 'folder',
     id: 'folder-1',
     displayName: 'notes',
-    path: FOLDER_PATH,
+    path: WSL_PATH,
     distro: WSL_MOVER_DISTRO
   })
   cleanups.push(seeded.cleanup)
   writeFileSync(join(seeded.userDataPath, 'orcad-migration-cutovers-wsl', 'corrupt.json'), '{')
   loadWslMoveFence(seeded.userDataPath)
+}
 
-  const state = removeRetainedRow()
-
-  expect(state.folderWorkspaces).toEqual([])
-  expect(state.workspaceSession.unifiedTabs?.[KEY]).toHaveLength(1)
-  expect(state.workspaceSessionsByHostId?.[HOST]?.unifiedTabs?.[KEY]).toHaveLength(1)
-})
-
-it("keeps a local folder's chats while the moved-chat record is unreadable", async () => {
+async function loadRecord(contents: string): Promise<void> {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const dir = mkdtempSync(join(tmpdir(), 'orca-unreadable-moved-folder-'))
+  const dir = mkdtempSync(join(tmpdir(), 'orca-moved-folder-record-'))
   cleanups.push(() => {
     rememberWslMovedChatRecord([])
     rmSync(dir, { recursive: true, force: true })
   })
-  writeFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), '{')
+  writeFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), contents)
   await loadWslMovedChatRecord(dir)
+}
 
-  const state = removeRetainedRow()
+it("removing a moved folder's row keeps its chats while the journal is unreadable", async () => {
+  await seedMovedFolderWithUnreadableJournal()
 
-  expect(state.workspaceSession.unifiedTabs?.[KEY]).toHaveLength(1)
+  expectKept(removeFolder(WSL_PATH))
+})
+
+it("deleting a moved folder's group keeps its chats while the journal is unreadable", async () => {
+  await seedMovedFolderWithUnreadableJournal()
+
+  expectKept(deleteFolderGroup(WSL_PATH))
+})
+
+it("keeps a WSL folder's chats while the moved-chat record is unreadable", async () => {
+  await loadRecord('{')
+
+  expectKept(removeFolder(WSL_PATH))
+})
+
+describe.each([
+  ['readable', JSON.stringify({ version: 1, projects: [] })],
+  ['unreadable', '{']
+])('with the moved-chat record %s', (_label, record) => {
+  it("fully cleans an ordinary folder's state", async () => {
+    await loadRecord(record)
+
+    expectCleaned(removeFolder('/home/dev/notes'))
+  })
 })
