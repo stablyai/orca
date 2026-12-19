@@ -563,3 +563,13 @@ describe('rich markdown table cell pipes', () => {
     expect(roundTripMarkdown(once)).toBe(once)
   })
 })
+
+describe('rich markdown multi-line headings', () => {
+  it.each([
+    'Foo\nbar\n===',
+    '\\- Foo  \n2\\. bar\n---',
+    'a | b\n\\--- | ---\n<span title="x\n- c">y</span>\n==='
+  ])('keeps %j as one heading', (source) => {
+    expect(roundTripMarkdown(source)).toBe(source)
+  })
+})
