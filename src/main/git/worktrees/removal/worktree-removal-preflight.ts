@@ -256,8 +256,31 @@ function getBlockingUntrackedStatusEntries(
         .replace(/\\/g, '/')
     )
     .filter((entry) => entry && !entry.split('/').includes('..'))
-  return status
-    .split('\0')
-    .filter(Boolean)
-    .filter((entry) => !entry.startsWith('?? ') || !isAtOrInsideLink(entry.slice(3), ignored))
+  const fields = status.split('\0')
+  const entries: string[] = []
+  for (let index = 0; index < fields.length; index++) {
+    const entry = fields[index]
+    if (!entry) {
+      continue
+    }
+    // Porcelain -z emits rename/copy entries as two NUL-terminated fields: `XY <newPath>\0<origPath>\0`.
+    if (
+      entry.length >= 4 &&
+      entry[2] === ' ' &&
+      (entry[0] === 'R' || entry[0] === 'C' || entry[1] === 'R' || entry[1] === 'C')
+    ) {
+      const originPath = fields[index + 1]
+      if (originPath) {
+        index++
+        entries.push(`${entry.slice(0, 2)} ${originPath} -> ${entry.slice(3)}`)
+      } else {
+        entries.push(entry)
+      }
+      continue
+    }
+    if (!entry.startsWith('?? ') || !isAtOrInsideLink(entry.slice(3), ignored)) {
+      entries.push(entry)
+    }
+  }
+  return entries
 }

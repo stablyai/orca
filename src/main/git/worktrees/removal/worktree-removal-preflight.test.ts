@@ -48,6 +48,26 @@ describe('assertWorktreeCleanForRemoval with tolerated shared links', () => {
       rows: ['?? docs-local/f1.txt'],
       blocking: [],
       links: ['\\docs-local']
+    },
+    {
+      name: 'pairs staged rename origin and destination in porcelain -z output',
+      rows: ['R  new.ts', 'old.ts'],
+      blocking: ['R  old.ts -> new.ts']
+    },
+    {
+      name: 'pairs renamed and modified origin and destination in porcelain -z output',
+      rows: ['RM new.ts', 'old.ts'],
+      blocking: ['RM old.ts -> new.ts']
+    },
+    {
+      name: 'pairs staged copy origin and destination in porcelain -z output',
+      rows: ['C  copy.ts', 'orig.ts'],
+      blocking: ['C  orig.ts -> copy.ts']
+    },
+    {
+      name: 'pairs rename paths alongside tolerated shared-link rows',
+      rows: ['?? docs-local/f1.txt', 'R  new.ts', 'old.ts', '?? docs-local'],
+      blocking: ['R  old.ts -> new.ts']
     }
   ])('$name', async ({ rows, blocking, links = ['docs-local'] }) => {
     statusOutput.rows = rows
