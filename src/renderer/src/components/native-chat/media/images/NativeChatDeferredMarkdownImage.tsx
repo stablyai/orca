@@ -1,7 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { basename } from '@/lib/path'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { NativeChatMarkdownImage } from './NativeChatMarkdownImage'
+import { NativeChatMarkdownImageOwnerContext } from './native-chat-markdown-image-owner'
+import {
+  NativeChatGalleryMessageContext,
+  useNativeChatGalleryRecord
+} from './gallery/native-chat-image-gallery-context'
+import { galleryMarkdownImage } from './gallery/native-chat-gallery-history'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 
 /**
@@ -15,6 +21,22 @@ export function NativeChatDeferredMarkdownImage(props: {
 }): React.JSX.Element {
   const placeholderRef = useRef<HTMLSpanElement>(null)
   const [near, setNear] = useState(false)
+  const owner = useContext(NativeChatMarkdownImageOwnerContext)
+  const messageId = useContext(NativeChatGalleryMessageContext)
+  const image =
+    !near && props.src && owner && messageId ? galleryMarkdownImage(props.src, owner) : null
+  const gallery = useNativeChatGalleryRecord(
+    placeholderRef,
+    image && messageId
+      ? {
+          kind: 'image',
+          messageId,
+          near: false,
+          ready: false,
+          image: props.alt ? { ...image, title: props.alt } : image
+        }
+      : null
+  )
   useEffect(() => {
     const element = placeholderRef.current
     if (!element) {
@@ -36,6 +58,7 @@ export function NativeChatDeferredMarkdownImage(props: {
     // Roughly a thumbnail's height, so content below moves little when previews mount.
     <span
       ref={placeholderRef}
+      data-native-chat-gallery-item={gallery ? '' : undefined}
       role={label ? 'img' : undefined}
       aria-label={label || undefined}
       aria-hidden={label ? undefined : true}

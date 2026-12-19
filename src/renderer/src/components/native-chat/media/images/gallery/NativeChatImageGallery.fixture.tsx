@@ -181,3 +181,83 @@ export const removedShown640 = defineFixture({
     await settle()
   }
 })
+
+function History({ paging = false }: { paging?: boolean }): React.JSX.Element {
+  const [page, setPage] = useState(paging ? 0 : 2)
+  const slots = [0, 1, 2].map((at) => ({
+    kind: 'message' as const,
+    drawsMessage: true,
+    activeTurnIsWorking: false,
+    folded: false,
+    trailingRun: false,
+    receipt: undefined,
+    status: undefined,
+    turnFolds: false,
+    turnDiff: undefined,
+    estimatedHeight: 180,
+    turnKey: undefined,
+    message: {
+      id: `row-${at}`,
+      timestamp: null,
+      source: 'transcript' as const,
+      role: 'user' as const,
+      blocks: [shot(at, false)]
+    }
+  }))
+  const blank = { ...slots[0], message: { ...slots[0].message, id: 'blank', blocks: [] } }
+  const shown = [slots[0], blank, ...slots.slice(1)].slice(2 - page)
+  return (
+    <NativeChatMarkdownImageOwnerContext value={{ ...OWNER, runtimeContext: LOCAL }}>
+      <NativeChatImageGallery
+        slots={shown}
+        loadEarlier={
+          page === 2
+            ? undefined
+            : async () => {
+                await new Promise((resolve) => setTimeout(resolve, 100))
+                setPage(page + 1)
+                return 'applied'
+              }
+        }
+        loadedMessageIds={new Set(shown.map((s) => s.message.id))}
+      >
+        <div data-native-chat-gallery-root="" className="flex flex-col gap-3 p-4">
+          <NativeChatGalleryMessageContext value="row-1">
+            <NativeChatImageAttachments runtimeContext={LOCAL} blocks={slots[1].message.blocks} />
+          </NativeChatGalleryMessageContext>
+        </div>
+      </NativeChatImageGallery>
+      <div className="h-[500px]" />
+    </NativeChatMarkdownImageOwnerContext>
+  )
+}
+
+export const history = defineFixture({
+  width: 960,
+  render: () => <History />,
+  interact: async () => {
+    await open('step-2.png')
+    await settle()
+  }
+})
+
+export const previousPage = defineFixture({
+  width: 960,
+  render: () => <History paging />,
+  interact: async () => {
+    await open('step-2.png')
+    await settle()
+    step('previous')
+    await settle()
+    await settle()
+  }
+})
+
+export const waitingPage = defineFixture({
+  width: 960,
+  render: () => <History paging />,
+  interact: async () => {
+    await open('step-2.png')
+    await settle()
+  }
+})
