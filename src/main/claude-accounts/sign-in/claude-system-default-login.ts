@@ -9,6 +9,7 @@ import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import type {
   ClaudeAccountRuntime,
   ClaudeAccountSelection,
+  ClaudeAccountSettings,
   ClaudeAccountStore,
   ClaudeAccountUsage
 } from '../selection/claude-account-selection'
@@ -42,6 +43,21 @@ export function assertHostSystemDefaultTarget(target?: unknown): void {
       : wslDistro !== undefined && wslDistro !== null
   if ((runtime !== undefined && runtime !== 'host') || hasWslDistro) {
     throw new Error(CLAUDE_WSL_SYSTEM_DEFAULT_UNSUPPORTED_MESSAGE)
+  }
+}
+
+export function assertHostSystemDefaultSelected(settings: ClaudeAccountSettings): void {
+  if (getSelectedClaudeAccountIdForTarget(settings, { runtime: 'host' }) !== null) {
+    throw new Error('Select System default before signing in to it.')
+  }
+}
+
+export function assertClaudeSignInAllowed(
+  request: ClaudeAnySignInRequest,
+  settings: ClaudeAccountSettings
+): void {
+  if ('systemDefault' in request) {
+    assertHostSystemDefaultSelected(settings)
   }
 }
 
@@ -85,9 +101,7 @@ export async function runClaudeSystemDefaultSignIn(
   login: (folder: ClaudeCommandConfig) => Promise<void>
 ): Promise<ClaudeRateLimitAccountsState> {
   const hostTarget = { runtime: 'host' } as const
-  if (getSelectedClaudeAccountIdForTarget(deps.store.getSettings(), hostTarget) !== null) {
-    throw new Error('Select System default before signing in to it.')
-  }
+  assertHostSystemDefaultSelected(deps.store.getSettings())
   const folder = await resolveHostSystemDefaultSignInConfig(deps.runtimeAuth)
   await login(folder)
   invalidateClaudeLoginRenewalChecks()
@@ -101,7 +115,10 @@ export async function runClaudeSystemDefaultSignIn(
   if (systemUsageId) {
     deps.rateLimits.evictInactiveClaudeCache(systemUsageId)
   }
-  await deps.runtimeAuth.syncForCurrentSelection(hostTarget)
-  deps.selection.refreshUsage(undefined, hostTarget)
+  try {
+    await deps.runtimeAuth.syncForCurrentSelection(hostTarget)
+  } finally {
+    deps.selection.refreshUsage(undefined, hostTarget)
+  }
   return deps.selection.list()
 }

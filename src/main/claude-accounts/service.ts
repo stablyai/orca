@@ -16,6 +16,7 @@ import { runClaudeCommandProcess, type ClaudeCommandConfig } from './sign-in/cla
 import { runClaudeLoginSession } from './sign-in/claude-login-session'
 import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import {
+  assertClaudeSignInAllowed,
   claudePastedCodeRequest,
   type ClaudeAnySignInRequest,
   type ClaudeSystemDefaultLoginRuntime
@@ -337,6 +338,7 @@ export class ClaudeAccountService {
     options: { copyLink: boolean; requestId?: string; requireRequestId?: boolean },
     run: (folder: ClaudeCommandConfig, attempt: PendingClaudeLoginHandle) => Promise<void>
   ): Promise<ClaudeRateLimitAccountsState> {
+    assertClaudeSignInAllowed(request, this.store.getSettings())
     const attempt = this.pendingLogins.begin(options, () => this.supersedePendingLogin())
     return this.mutateAccounts(() =>
       attempt.runQueued(() =>

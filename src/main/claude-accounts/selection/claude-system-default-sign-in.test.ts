@@ -264,7 +264,9 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
     expect(before.systemDefaultNeedsSignIn).toBe('expired')
     expect(before.systemDefaultEmail).toBe('old@example.test')
 
+    const beforeRev = agentModelCatalogStore.retirementRevision('claude')
     const after = await service.signInSystemDefault()
+    expect(agentModelCatalogStore.retirementRevision('claude')).toBeGreaterThan(beforeRev)
     expect(after.accounts.map((account) => account.id)).toEqual(['saved-1'])
     expect(after.activeAccountId).toBeNull()
     expect(after.systemDefaultNeedsSignIn).toBeUndefined()
@@ -392,6 +394,20 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
     await expect(service.signInSystemDefault(true, '   ')).rejects.toThrow(
       'A sign-in link request ID is required when copying the link.'
     )
+    // Selecting a saved account also makes System default fail fast without cancelling in-flight login.
+    settings = {
+      ...settings,
+      activeClaudeManagedAccountId: 'saved-1',
+      activeClaudeManagedAccountIdsByRuntime: { host: 'saved-1', wsl: {} }
+    }
+    await expect(service.signInSystemDefault()).rejects.toThrow(
+      'Select System default before signing in to it.'
+    )
+    settings = {
+      ...settings,
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: {} }
+    }
     expect(runLogin).toHaveBeenCalledTimes(1)
 
     // Once CLI login finishes and post-login sync is awaiting, cancelPendingLogin returns false.

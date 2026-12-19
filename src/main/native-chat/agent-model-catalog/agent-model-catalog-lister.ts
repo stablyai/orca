@@ -84,6 +84,19 @@ export function retireAgentModelCatalogListing(
   listingWaiters.notify(fingerprint)
 }
 
+/** Retire every active listing belonging to `agent` so stale probes cannot overwrite fresh auth. */
+export function retireAgentModelCatalogListings(
+  refreshes: Map<string, InFlightListing>,
+  listingWaiters: AgentModelCatalogListingWaiters,
+  agent: string
+): void {
+  for (const [fingerprint, flight] of refreshes) {
+    if (flight.agent === agent) {
+      retireAgentModelCatalogListing(refreshes, listingWaiters, fingerprint, flight)
+    }
+  }
+}
+
 export function refreshAgentModelCatalogListing(input: {
   fingerprint: string
   agent: string
