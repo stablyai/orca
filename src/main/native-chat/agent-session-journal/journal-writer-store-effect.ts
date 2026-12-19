@@ -52,7 +52,8 @@ export function applyJournalWriterStoreEffect(
         'toWorkspaceId' in applied &&
         typeof applied.sessionId === 'string' &&
         typeof applied.fromWorkspaceId === 'string' &&
-        typeof applied.toWorkspaceId === 'string'
+        typeof applied.toWorkspaceId === 'string' &&
+        applied.fromWorkspaceId !== applied.toWorkspaceId
       ) {
         rekeyChatState.run(applied.toWorkspaceId, applied.sessionId, applied.fromWorkspaceId)
       }

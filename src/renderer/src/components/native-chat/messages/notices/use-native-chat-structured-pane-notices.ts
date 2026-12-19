@@ -135,11 +135,17 @@ export function useNativeChatStructuredPaneNotices({
     startFailures.some((fact) => fact.kind === 'notSignedIn') ||
     (latestSubmission?.dispatchState === 'rejected' &&
       readAgentSessionFailureFact(latestSubmission.rejection)?.kind === 'notSignedIn')
+  const hasMissingFolderNotice =
+    details?.reason === 'launchFolderMissing' ||
+    startFailures.some((fact) => fact.kind === 'launchFolderMissing') ||
+    (latestSubmission?.dispatchState === 'rejected' &&
+      readAgentSessionFailureFact(latestSubmission.rejection)?.kind === 'launchFolderMissing')
   const setup = useNativeChatHostSetup({
     ...props,
     worktreeId: ownerWorktreeId,
     account,
     hasSignInNotice,
+    hasMissingFolderNotice,
     failure: provisionalLaunch.failure,
     startFailures,
     journalItems: controller.journalItems,

@@ -276,8 +276,22 @@ export class RuntimeProjectGroupController {
       // The path check awaited; a twin added meanwhile must not receive this update.
       assertUniqueIdWhenRequired(store, folderWorkspaceId, options)
     }
+    const previousPath = existing?.folderPath
     const updated = store.updateFolderWorkspace(folderWorkspaceId, updates)
     if (updated) {
+      if (previousPath && previousPath !== updated.folderPath) {
+        const [{ getFolderWorkspaceHostId }, { rebaseFolderWorkspaceSessionLaunchDirectories }] =
+          await Promise.all([
+            import('../../../shared/folder-workspaces/folder-workspace-host-id'),
+            import('../session-tabs/chat/migrated-folder-workspace-rekey')
+          ])
+        await rebaseFolderWorkspaceSessionLaunchDirectories({
+          folderWorkspaceId: updated.id,
+          executionHostId: getFolderWorkspaceHostId(updated, store.getProjectGroups?.() ?? []),
+          fromRoot: previousPath,
+          toRoot: updated.folderPath
+        })
+      }
       this.deps.notifyReposChanged()
     }
     return updated

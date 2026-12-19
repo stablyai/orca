@@ -22,6 +22,7 @@ import {
   findWslHostWindowsDrivePath,
   refuseWslHostWindowsDrivePath
 } from '../../runtime/terminal/launch/wsl-host-windows-drive-guard'
+import { relocateProjectPath, type RelocateProjectPathStore } from './relocate-project-path'
 
 export type FolderToGitConversion = {
   updates: Pick<Repo, 'folderUpgradeGitRootPath'>
@@ -112,20 +113,30 @@ export async function commitProvenRepoKindChange<T>(
   return commit(proven)
 }
 
-type ProjectHostSetupStore = Pick<Store, 'getRepos' | 'updateRepo'> & {
-  getProjectHostSetups?: Store['getProjectHostSetups']
-}
+type ProjectHostSetupStore = Pick<Store, 'getRepos' | 'updateRepo'> &
+  Partial<
+    Pick<
+      RelocateProjectPathStore,
+      | 'getProjects'
+      | 'getSettings'
+      | 'relocateProjectPath'
+      | 'setPendingProjectChatRelocation'
+      | 'flushPendingOrThrowAsync'
+    >
+  > & {
+    getProjectHostSetups?: Store['getProjectHostSetups']
+    updateProjectHostSetup?: Store['updateProjectHostSetup']
+  }
 
 /** Stamp the proven root immediately after setup succeeds, with no intervening await. */
 export async function updateProjectHostSetupWithProvenKind(
   store: ProjectHostSetupStore,
   updateSetup: Store['updateProjectHostSetup'],
   args: ProjectHostSetupUpdateArgs,
-  allowRuntimeHost = false
+  allowRuntimeHost = false,
+  notifyWorktreeFolderRenamed?: (repoId: string, oldId: string, newId: string) => void,
+  prepareChats?: () => Promise<void>
 ): Promise<ProjectHostSetupUpdateResult | null> {
-  if (args.updates.kind !== 'git') {
-    return updateSetup(args)
-  }
   const setup = findProjectHostSetup(store.getProjectHostSetups?.() ?? [], args)
   const repo = setup?.repoId
     ? store
@@ -134,6 +145,17 @@ export async function updateProjectHostSetupWithProvenKind(
           (entry) => entry.id === setup.repoId && getRepoExecutionHostId(entry) === setup.hostId
         )
     : undefined
+  if (
+    repo &&
+    args.updates.path !== undefined &&
+    (args.updates.path !== repo.path || repo.pendingChatRelocation) &&
+    notifyWorktreeFolderRenamed
+  ) {
+    return relocateProjectPath(store, repo, args, notifyWorktreeFolderRenamed, prepareChats)
+  }
+  if (args.updates.kind !== 'git') {
+    return updateSetup(args)
+  }
   if (!repo || !isFolderRepo(repo)) {
     return updateSetup(args)
   }

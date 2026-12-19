@@ -54,6 +54,13 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
 
   protected async restoreStructuredAgentSessionTabsOnce(): Promise<void> {
     await this.prepareStructuredAgentSessionStartupRestoration()
+    if (this.store?.getRepos().some((repo) => repo.pendingChatRelocation)) {
+      const { reconcilePendingProjectChatRelocations } =
+        await import('../../../workspaces/catalog/relocated-project-chat-recovery')
+      await reconcilePendingProjectChatRelocations(this.store, () =>
+        this.assertAgentSessionStoreWritable('relocate project')
+      )
+    }
     await this.reconcileMigratedFolderWorkspaceSessions()
     const host = getStructuredAgentSessionHost()
     if (host?.getPersistedVisibleSessionTabIndex?.().present !== true) {

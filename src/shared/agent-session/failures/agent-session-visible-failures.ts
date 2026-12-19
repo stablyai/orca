@@ -39,7 +39,8 @@ const SETUP_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'notSignedIn',
   'claudeAccountFolderMissing',
   'cliMissing',
-  'modelNotSelected'
+  'modelNotSelected',
+  'launchFolderMissing'
 ])
 
 /** Failures a host setup step fixes: sign-in, install, or picking a model. */

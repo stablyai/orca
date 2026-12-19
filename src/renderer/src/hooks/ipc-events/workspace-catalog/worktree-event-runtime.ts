@@ -1,11 +1,14 @@
-import { transitionLaunchDrafts } from '@/components/native-chat/drafts/native-chat-launch-draft-transition'
 import {
-  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-export const recentlyRenamedWorktreeIdExpiry = new Map<string, number>()
+import {
+  applyWorktreeRenameMigration,
+  recentlyRenamedWorktreeIdExpiry,
+  type PendingWorktreeRenameSelection
+} from './worktree-rename-migration'
+export { recentlyRenamedWorktreeIdExpiry }
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { AppState } from '../../../store/types'
@@ -35,8 +38,6 @@ import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-
-const WORKTREE_RENAME_PURGE_GRACE_MS = 20_000
 
 // Why the subscription key: it changes on reconnect, re-pair and event-stream replay invalidation.
 function runtimeSortOrderFence(environmentId: string): string {
@@ -72,6 +73,7 @@ export function createWorktreeEventRuntime(
   unsubs: (() => void)[],
   isRuntimeEnvironmentActive: () => boolean
 ): WorktreeEventRuntime {
+  const pendingRenameSelections = new Map<string, PendingWorktreeRenameSelection>()
   const sortOrderBatch = createWorktreeSortOrderPublicationBatch((patches) =>
     useAppStore.setState((s) => patchWorktreeSortOrderBatch(s, patches))
   )
@@ -128,35 +130,21 @@ export function createWorktreeEventRuntime(
     }
     const localRefreshStartedWithRuntime =
       options?.forceLocalOwner === true && isRuntimeEnvironmentActive()
-    // Capture activation before migration, then rekey maps before deletion diff so renames retain state.
-    const renamedWasActive =
-      renamed != null && useAppStore.getState().activeWorktreeId === renamed.oldWorktreeId
-    const selectionBeforeRename = captureWorkspaceSelection(useAppStore.getState())
+    const captured = renamed ? pendingRenameSelections.get(renamed.newWorktreeId) : undefined
     if (renamed) {
-      const owners = new Set(
-        useAppStore
-          .getState()
-          .repos.filter(
-            (repo) =>
-              repo.id === repoId &&
-              (!options?.forceLocalOwner || !getRepoExecutionHostId(repo).startsWith('runtime:'))
-          )
-          .map(getRepoExecutionHostId)
-      )
-      const owner = options?.executionHostId ?? (owners.size === 1 ? [...owners][0] : undefined)
-      if (owner) {
-        transitionLaunchDrafts((source) =>
-          source.executionHostId === owner && source.workspaceId === renamed.oldWorktreeId
-            ? { executionHostId: owner, workspaceId: renamed.newWorktreeId }
-            : undefined
-        )
+      pendingRenameSelections.delete(renamed.newWorktreeId)
+      if (!captured) {
+        applyWorktreeRenameMigration(pendingRenameSelections, repoId, renamed, options)
       }
-      // Shield both ids from the deletion diff across the rename's event burst — the worktree list lags the on-disk move.
-      const expiry = Date.now() + WORKTREE_RENAME_PURGE_GRACE_MS
-      recentlyRenamedWorktreeIdExpiry.set(renamed.oldWorktreeId, expiry)
-      recentlyRenamedWorktreeIdExpiry.set(renamed.newWorktreeId, expiry)
-      useAppStore.getState().migrateWorktreeIdentity(renamed.oldWorktreeId, renamed.newWorktreeId)
     }
+    const pendingSelection =
+      captured ?? (renamed ? pendingRenameSelections.get(renamed.newWorktreeId) : undefined)
+    if (renamed) {
+      pendingRenameSelections.delete(renamed.newWorktreeId)
+    }
+    const renamedWasActive = pendingSelection?.renamedWasActive ?? false
+    const selectionBeforeRename =
+      pendingSelection?.selectionBeforeRename ?? captureWorkspaceSelection(useAppStore.getState())
     // Diff around refetch to purge externally deleted worktree state and prevent zombie PTY entries.
     const state = useAppStore.getState()
     const before =
@@ -261,6 +249,9 @@ export function createWorktreeEventRuntime(
       const owner = parseExecutionHostId(event.executionHostId)
       if (owner?.kind === 'runtime' && (event.sortOrderOnly !== true || event.renamed)) {
         invalidateRemoteWorktreeLineage(useAppStore.getState, owner.environmentId)
+      }
+      if (event.renamed) {
+        applyWorktreeRenameMigration(pendingRenameSelections, event.repoId, event.renamed, event)
       }
       refreshQueue.enqueue(
         event.sortOrders && owner?.kind === 'runtime'

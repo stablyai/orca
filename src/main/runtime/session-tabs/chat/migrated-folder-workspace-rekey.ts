@@ -5,7 +5,10 @@ import type { AgentSessionExecutionLocation } from '../../../../shared/agent-ses
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { peekOpenedAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-slot'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
-import type { AgentSessionWorkspaceRekey } from '../../agent-session/records/agent-session-workspace-rekey'
+import type {
+  AgentSessionLaunchDirectoryRebase,
+  AgentSessionWorkspaceRekey
+} from '../../agent-session/records/agent-session-workspace-rekey'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 /** Finds retired local `folder:<id>` keys recorded in `worktreeMeta.priorWorktreeIds`. */
@@ -45,7 +48,8 @@ export function peekActiveAgentSessionRecordStore(): AgentSessionRecordStore | n
 
 export async function assertPersistedAgentSessionStoreWritable(
   hasPersistedStore: () => boolean,
-  openStore: () => Promise<AgentSessionRecordStore>
+  openStore: () => Promise<AgentSessionRecordStore>,
+  operation = 'upgrade project group'
 ): Promise<void> {
   const opened = peekActiveAgentSessionRecordStore()
   if (!opened && !hasPersistedStore()) {
@@ -54,7 +58,7 @@ export async function assertPersistedAgentSessionStoreWritable(
   const store = opened ?? (await openStore())
   if (store.readOnly) {
     throw new Error(
-      'Cannot upgrade project group while native chat history is open read-only from a newer Orca build.'
+      `Cannot ${operation} while native chat history is open read-only from a newer Orca build.`
     )
   }
 }
@@ -107,15 +111,21 @@ export async function reconcileMigratedFolderSessionsAtStartup(
 export async function commitWorkspaceSessionRekeys(
   recordStore: Pick<AgentSessionRecordStore, 'readOnly' | 'rekeyWorkspaceLocations'>,
   worktreeIds: readonly (readonly [string, string])[],
-  resolveTargetLocation: (toWorkspaceId: string) => AgentSessionExecutionLocation | null
+  resolveTargetLocation: (toWorkspaceId: string) => AgentSessionExecutionLocation | null,
+  options?: { rebaseLaunchDirectory?: AgentSessionLaunchDirectoryRebase }
 ): Promise<{ incomplete: boolean }> {
+  const rebaseLaunchDirectory = options?.rebaseLaunchDirectory
   if (recordStore.readOnly) {
-    return { incomplete: worktreeIds.some(([fromId, toId]) => fromId !== toId) }
+    return {
+      incomplete: worktreeIds.some(
+        ([fromId, toId]) => fromId !== toId || rebaseLaunchDirectory !== undefined
+      )
+    }
   }
   let incomplete = false
   const rekeys: AgentSessionWorkspaceRekey[] = []
   for (const [fromWorkspaceId, toWorkspaceId] of worktreeIds) {
-    if (fromWorkspaceId === toWorkspaceId) {
+    if (fromWorkspaceId === toWorkspaceId && !rebaseLaunchDirectory) {
       continue
     }
     let target: AgentSessionExecutionLocation | null = null
@@ -144,7 +154,8 @@ export async function commitWorkspaceSessionRekeys(
       toWorkspaceId,
       toWorkspaceKind: target.workspaceKind,
       executionHostId: target.executionHostId,
-      toWslDistro: target.wslDistro
+      toWslDistro: target.wslDistro,
+      ...(rebaseLaunchDirectory ? { rebaseLaunchDirectory } : {})
     })
   }
   if (rekeys.length === 0) {
@@ -155,4 +166,35 @@ export async function commitWorkspaceSessionRekeys(
     getStructuredAgentSessionHost()?.tabs.rekeyWorkspaceLocations(updatedSessionIds)
   }
   return { incomplete }
+}
+
+export async function rebaseFolderWorkspaceSessionLaunchDirectories(args: {
+  folderWorkspaceId: string
+  executionHostId: AgentSessionExecutionLocation['executionHostId']
+  fromRoot: string
+  toRoot: string
+}): Promise<void> {
+  if (args.fromRoot === args.toRoot) {
+    return
+  }
+  const chatStore = peekActiveAgentSessionRecordStore()
+  if (!chatStore || chatStore.readOnly) {
+    return
+  }
+  const workspaceId = folderWorkspaceKey(args.folderWorkspaceId)
+  try {
+    await commitWorkspaceSessionRekeys(
+      chatStore,
+      [[workspaceId, workspaceId]],
+      () => ({
+        executionHostId: args.executionHostId,
+        wslDistro: null,
+        workspaceId,
+        workspaceKind: 'folder'
+      }),
+      { rebaseLaunchDirectory: { fromRoot: args.fromRoot, toRoot: args.toRoot } }
+    )
+  } catch (error) {
+    console.warn('[folder-workspaces] could not rebase native chat launch directories', error)
+  }
 }

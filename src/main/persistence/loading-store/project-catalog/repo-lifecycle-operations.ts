@@ -1,7 +1,7 @@
 import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
 import { notifyOwnershipItemGone } from '../../window-ownership-item-gone'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { PendingProjectChatRelocation, Repo } from '../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
 import {
@@ -115,6 +115,26 @@ export class RepoLifecycleOperations {
     trackNewDriveProjectPin(repo.id, notice.settled)
   }
 
+  setPendingProjectChatRelocation(
+    repo: Repo,
+    pending: PendingProjectChatRelocation | undefined
+  ): void {
+    const { runtime, scheduling } = this[repoLifecycleOperationsContext]
+    const hostId = getRepoExecutionHostId(repo)
+    const current = runtime.state.repos.find(
+      (entry) => entry.id === repo.id && getRepoExecutionHostId(entry) === hostId
+    )
+    if (!current || current.path !== repo.path) {
+      throw new Error('The project changed while relocating native chats.')
+    }
+    if (pending) {
+      current.pendingChatRelocation = pending
+    } else {
+      delete current.pendingChatRelocation
+    }
+    scheduleSave(scheduling, ['repos'])
+  }
+
   reorderRepos(orderedIds: string[]): boolean {
     return getRepoOrderOperations(this).reorderRepos(orderedIds)
   }
@@ -134,9 +154,12 @@ export class RepoLifecycleOperations {
     const prevByHost = state.workspaceSessionsByHostId
       ? { ...state.workspaceSessionsByHostId }
       : undefined
-    const repoRemoved = state.repos.some(
+    const repoRemoved = state.repos.find(
       (repo) => repo.id === id && getRepoExecutionHostId(repo) === hostId
     )
+    if (repoRemoved?.pendingChatRelocation) {
+      throw new Error('Finish native chat migration before removing this project.')
+    }
     state.repos = state.repos.filter((r) => !(r.id === id && getRepoExecutionHostId(r) === hostId))
     if (repoRemoved) {
       bumpLocalWorktreeScanGeneration(id)

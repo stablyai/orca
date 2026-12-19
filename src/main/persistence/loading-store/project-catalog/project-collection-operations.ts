@@ -45,6 +45,10 @@ import {
   upgradeFolderScanGroupToMultiRepoProject,
   type FolderScanGroupUpgradeResult
 } from '../profile-loading/folder-scan-group-project-migration'
+import {
+  relocateProjectPathRecord,
+  type RelocatedWorktreePair
+} from './relocate-project-path-record'
 
 type ProjectCollectionOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -127,6 +131,15 @@ export class ProjectCollectionOperations {
 
   deleteProjectHostSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult | null {
     return getProjectHostOperations(this).deleteProjectHostSetup(args)
+  }
+
+  relocateProjectPath(repo: Repo, destinationPath: string): RelocatedWorktreePair[] {
+    const { runtime, scheduling } = this[projectCollectionOperationsContext]
+    const pairs = relocateProjectPathRecord(runtime.state, repo, destinationPath, (domains) =>
+      scheduleSave(scheduling, domains)
+    )
+    getProjectHostOperations(this).invalidateRepoIndex()
+    return pairs
   }
 
   getRepoCount(): number {
@@ -257,28 +270,18 @@ export function getProjectHostOperations(
 function createProjectHostOperations(
   owner: ProjectCollectionOperations
 ): ProjectHostPersistenceOperations {
+  const { runtime, repos, scheduling } = owner[projectCollectionOperationsContext]
   return new ProjectHostPersistenceOperations({
-    state: owner[projectCollectionOperationsContext].runtime.state,
-    gitUsernameCache: owner[projectCollectionOperationsContext].runtime.gitUsernameCache,
+    state: runtime.state,
+    gitUsernameCache: runtime.gitUsernameCache,
     bumpLocalWorktreeScanGeneration,
-    hydrateRepo: (repo) => hydrateRepo(owner[projectCollectionOperationsContext].repos, repo),
+    hydrateRepo: (repo) => hydrateRepo(repos, repo),
     updateRepoBackedProjectHostSetup: (setup, repo, updates) =>
-      updateRepoBackedProjectHostSetup(
-        owner[projectCollectionOperationsContext].repos,
-        setup,
-        repo,
-        updates
-      ),
+      updateRepoBackedProjectHostSetup(repos, setup, repo, updates),
     updateIndependentProjectHostSetup: (setup, updates) =>
-      updateIndependentProjectHostSetup(
-        owner[projectCollectionOperationsContext].repos,
-        setup,
-        updates
-      ),
-    removeProjectForHost: (target) =>
-      owner[projectCollectionOperationsContext].repos.removeProjectForHost(target),
-    scheduleSave: (domains) =>
-      scheduleSave(owner[projectCollectionOperationsContext].scheduling, domains)
+      updateIndependentProjectHostSetup(repos, setup, updates),
+    removeProjectForHost: (target) => repos.removeProjectForHost(target),
+    scheduleSave: (domains) => scheduleSave(scheduling, domains)
   })
 }
 

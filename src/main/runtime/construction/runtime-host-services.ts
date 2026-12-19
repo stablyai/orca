@@ -267,6 +267,8 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     enqueueRepositoryMetadata: (repos) => void this.repositoryForkBackfill.enqueue(repos),
     invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),
     invalidateWorktreeScan: (repoId) => this.invalidateWorktreeScanCacheForRepo(repoId),
+    prepareProjectRelocationChats: () => this.assertAgentSessionStoreWritable('relocate project'),
+    notifyWorktreeFolderRenamed: this.notifyWorktreeFolderRenamed.bind(this),
     notifyReposChanged: () => this.notifyReposChanged(),
     countLiveTerminalsForRepo: (repo) =>
       countRepoTerminalsNotKnownExited(repo, this.ptysById.values(), (ptyId) =>

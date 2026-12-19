@@ -39,6 +39,7 @@ import {
 } from './native-chat-sign-in-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
 import { nativeChatSignInHostLabel } from '../pane/ownership/use-structured-agent-session-host-label'
+import { useNativeChatLocateFolder, type NativeChatLocateFolder } from './native-chat-locate-folder'
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'notSignedIn',
@@ -90,6 +91,8 @@ type NativeChatInstall = {
 export type NativeChatHostSetup = {
   signIn: NativeChatSignIn | null
   install: NativeChatInstall | null
+  /** Relocates a moved local project or folder workspace when this chat's folder disappeared. */
+  locateFolder?: NativeChatLocateFolder | null
   /** The user's own CLI update on the chat's host; null for agents Orca can't update. */
   update?: AgentCliUpdateView | null
   /** The chat's host, so setup links open Settings on it. */
@@ -121,6 +124,8 @@ type NativeChatHostSetupInput = {
   account: AgentSessionAccountKind | undefined
   /** True only when a sign-in notice can render; skips switch-note scans during normal turns. */
   hasSignInNotice?: boolean
+  /** True only when a missing-folder notice can render; avoids store subscriptions otherwise. */
+  hasMissingFolderNotice?: boolean
   failure: unknown
   startFailures: readonly { kind: string }[]
   journalItems: readonly AgentJournalRenderItem[]
@@ -280,6 +285,12 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   const signInAccountLabel =
     input.agent === 'antigravity' && signIn === null ? undefined : rawSignInAccountLabel
   const install = useNativeChatInstall(input, terminal)
+  const locateFolder = useNativeChatLocateFolder({
+    target: input.target,
+    worktreeId: input.worktreeId,
+    active: input.hasMissingFolderNotice === true,
+    onRelocated: input.onRechecked
+  })
   const update = useNativeChatCliUpdate(input.target, input.agent, input.onRechecked)
   const unresolvedFailureRows = useNativeChatUnresolvedFailureRows(input.journalItems)
   const rows = input.hasSignInNotice ? rowsBesideStreamedText(input.journalItems) : undefined
@@ -291,6 +302,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
     () => ({
       signIn,
       install,
+      locateFolder,
       update,
       host: input.target,
       unresolvedFailureRows,
@@ -301,6 +313,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
     [
       signIn,
       install,
+      locateFolder,
       update,
       input.target,
       unresolvedFailureRows,

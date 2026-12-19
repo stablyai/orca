@@ -16,6 +16,7 @@ import type { RepositoryPaneRepoUpdate } from '../repository-pane-repo-update'
 import { getRepositoryIconSectionId } from '../repository-settings-targets'
 import { RepositoryIconPicker } from '../identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
+import { RepositoryLocationRow } from '../RepositoryLocationRow'
 import { RepositoryJiraProjectSection } from '../RepositoryJiraProjectSection'
 import { RepositorySidebarVisibilitySection } from '../RepositorySidebarVisibilitySection'
 import { RepositoryWorkspaceCleanupSection } from '../workspace-cleanup/RepositoryWorkspaceCleanupSection'
@@ -100,6 +101,7 @@ export function ProjectSettingsSubpageView(
                 className="h-9 text-sm"
               />
             </div>
+            <RepositoryLocationRow repo={repo} />
             <div
               data-settings-row=""
               className="space-y-2 py-3.5"

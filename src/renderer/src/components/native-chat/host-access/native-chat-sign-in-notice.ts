@@ -115,6 +115,17 @@ export function nativeChatSetupAction(
   if (kind === 'agentCommandNotRunnable') {
     return { ...openAgentSettingsAction(setup?.host, t), primary: true }
   }
+  const locateFolder = setup?.locateFolder
+  if (locateFolder && kind === 'launchFolderMissing') {
+    return {
+      label: locateFolder.busy
+        ? t('settings.project.location.locating', 'Locating…')
+        : t('settings.project.location.locateFolder', 'Locate folder…'),
+      primary: true,
+      disabled: locateFolder.busy,
+      onClick: locateFolder.run
+    }
+  }
   return undefined
 }
 
