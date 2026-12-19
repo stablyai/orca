@@ -14,11 +14,13 @@ import {
   type TextShortcutInput
 } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
-// Why: neither acts on a page (open-markdown has no app-wide owner, rename only renames terminal and
-// chat tabs), so claiming them would only take the chord from the page.
+// Why: open-markdown has no app-wide owner and rename only renames terminal/chat tabs;
+// split-group focus is gated separately by horizontal-split eligibility in shortcut dispatch.
 const TAB_ACTIONS_WITHOUT_KEYBOARD_OWNER = new Set<KeybindingActionId>([
   'tab.rename',
-  'tab.openMarkdown'
+  'tab.openMarkdown',
+  'tab.focusLeftSplit',
+  'tab.focusRightSplit'
 ])
 
 /** A focused page hands tab chords back to Orca. */

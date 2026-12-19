@@ -23,6 +23,7 @@ import { readBrowserMemoryPageDiscardProtection } from '../../browser-page-memor
 import { isBrowserClientPageGuest } from '../../../client-pages/lifecycle/browser-client-page-memory-registry'
 import { installBrowserNavigationStallWatchdog } from '../navigation/browser-navigation-stall-watchdog'
 import { attachGuestFileProtocolRequestGate } from '../../../sessions/requests/browser-session-request-gate'
+import { getBrowserSplitFocusEligibility } from '../../input/shortcuts/browser-split-focus-eligibility'
 
 export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestCleanup {
   getFloatingWorkspaceShortcutsActive(): boolean {
@@ -273,7 +274,9 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       host,
       hasActiveGrabOp: (browserPageId) => this.hasActiveGrabOp(browserPageId),
       getKeybindings: () => this.settingsResolver?.().keybindings,
-      getFloatingWorkspaceShortcutsActive: () => this.getFloatingWorkspaceShortcutsActive()
+      getFloatingWorkspaceShortcutsActive: () => this.getFloatingWorkspaceShortcutsActive(),
+      getSplitFocusEligibility: (browserPageId) =>
+        getBrowserSplitFocusEligibility(host.id, browserPageId)
     })
     const handleDestroyed = (): void => {
       this.cleanupGuestPolicyAttachment(guest.id)

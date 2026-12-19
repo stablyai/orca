@@ -13,6 +13,7 @@ import type { FloatingTerminalPanelLocalState } from '../state/use-floating-term
 import type { FloatingTerminalPanelShortcuts } from './use-floating-terminal-panel-shortcuts'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { moveActiveTab } from '@/lib/workspace/tabs/workspace-tab-commands'
+import { focusTabGroupInDirection } from '@/lib/workspace/tabs/tab-group-focus'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
 const FLOATING_TAB_SWITCH_ACTIONS: readonly KeybindingActionId[] = [
@@ -87,6 +88,15 @@ export function useFloatingTerminalGlobalShortcutListeners({
         // Why: a held tab chord switches once; its repeats must not reach the next terminal.
         if (FLOATING_TAB_SWITCH_ACTIONS.some(matches)) {
           consume()
+        } else if (
+          (matches('tab.focusLeftSplit') || matches('tab.focusRightSplit')) &&
+          focusTabGroupInDirection(
+            FLOATING_TERMINAL_WORKTREE_ID,
+            matches('tab.focusLeftSplit') ? 'left' : 'right',
+            { claimOnly: true }
+          )
+        ) {
+          consume()
         }
         return
       }
@@ -137,6 +147,18 @@ export function useFloatingTerminalGlobalShortcutListeners({
       if (moveTabDirection !== null) {
         consume()
         moveActiveTab(FLOATING_TERMINAL_WORKTREE_ID, moveTabDirection)
+        return
+      }
+      const focusGroupDirection = matches('tab.focusLeftSplit')
+        ? 'left'
+        : matches('tab.focusRightSplit')
+          ? 'right'
+          : null
+      if (
+        focusGroupDirection !== null &&
+        focusTabGroupInDirection(FLOATING_TERMINAL_WORKTREE_ID, focusGroupDirection)
+      ) {
+        consume()
       }
     }
     const handleFloatingPanelKeyUp = (event: KeyboardEvent): void => {

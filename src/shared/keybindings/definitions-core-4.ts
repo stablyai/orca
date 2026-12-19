@@ -185,6 +185,27 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'tab.focusLeftSplit',
+    title: 'Focus left split',
+    group: 'Tab Navigation',
+    scope: 'tabs',
+    conflictGroups: ['tabs', 'terminal'],
+    searchKeywords: ['shortcut', 'tab', 'split', 'group', 'pane', 'focus', 'left', 'switch'],
+    // Why unbound: Ctrl+Shift+Arrow is word selection and collides with IME composition; users opt in.
+    defaultBindings: platformBindings([]),
+    allowInTerminal: true
+  },
+  {
+    id: 'tab.focusRightSplit',
+    title: 'Focus right split',
+    group: 'Tab Navigation',
+    scope: 'tabs',
+    conflictGroups: ['tabs', 'terminal'],
+    searchKeywords: ['shortcut', 'tab', 'split', 'group', 'pane', 'focus', 'right', 'switch'],
+    defaultBindings: platformBindings([]),
+    allowInTerminal: true
+  },
+  {
     id: 'botItem.back',
     title: 'Back to Items',
     group: 'Bots',
