@@ -281,6 +281,14 @@ jobs:
           node "$RUNNER_TEMP/bun-orcad-source/config/scripts/build-orcad-bun.mjs" --out-dir "$RUNNER_TEMP/bun-orcad"
           echo "slot=$RUNNER_TEMP/bun-orcad" >> "$GITHUB_OUTPUT"
           echo "executable=$(command -v bun)" >> "$GITHUB_OUTPUT"
+      # The prebuild has its own pinned --nodedir. Warm the host headers for the later Windows addons.
+      - name: Prepare Windows addon headers
+        id: windows-headers
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/orcad-distribution/prebuilds/orcad-prebuild-node-gyp.mjs') != ''
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: node node_modules/node-gyp/bin/node-gyp.js install --ensure
       # Linux release slots come from the floor and Alpine lanes; this slot serves local tests.
       - uses: ./.github/actions/prepare-orcad-prebuilds
         id: orcad-prebuild
@@ -376,7 +384,7 @@ jobs:
       - name: Write placeholder mobile web bundle for non-qualification tests
         if: needs.changes.outputs.qualification == 'false' && !inputs.build_template
         run: node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
-      - wait: windows-cli
+      - wait: [windows-cli, windows-headers]
       - run: pnpm build:orcad
         env:
           ORCA_REUSE_PREPARED_WINDOWS_SECURITY: ${{ !inputs.disable_cache && runner.os == 'Windows' && steps.dependencies.outcome == 'success' }}
