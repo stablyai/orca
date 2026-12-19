@@ -294,3 +294,215 @@ it('does not synthesize 0% weekly usage for free Grok accounts while preserving 
   expect(paidResult.weekly?.usedPercent).toBe(0)
   expect(paidResult.usageMetadata?.authProvenance).toContain('SUBSCRIPTION_TIER_SUPERGROK')
 })
+
+const GROK_PLAN_UNSUPPORTED_STDERR =
+  "Error: `grok usage` can't show your plan's usage here yet. Run /usage inside grok instead."
+
+it('falls through to xAI session refresh when grok usage --json rejects the plan (#73598)', async () => {
+  writeAuth({
+    'https://auth.x.ai::client': { key: 'expired-xai', expires_at: expiry(-60_000) },
+    'cursor::session': cursorSession
+  })
+  let usageResponse = {
+    code: 1,
+    signal: null,
+    stdout: '',
+    stderr: GROK_PLAN_UNSUPPORTED_STDERR,
+    timedOut: false
+  }
+  const runCommand = vi.fn(async ({ args }: { args?: readonly string[] }) => {
+    if (args?.[0] === '--help') {
+      return {
+        code: 0,
+        signal: null,
+        stdout: GROK_HELP_WITH_USAGE_AND_SESSIONS,
+        stderr: '',
+        timedOut: false
+      }
+    }
+    if (args?.[0] === 'usage') {
+      return usageResponse
+    }
+    writeAuth({
+      'https://auth.x.ai::client': { key: 'fresh-xai', expires_at: expiry(3_600_000) },
+      'cursor::session': cursorSession
+    })
+    return { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
+  })
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify({ creditUsagePercent: 31, subscriptionTier: 'SUPERGROK' }), {
+      status: 200
+    })
+  )
+
+  const cliOptions = {
+    resolveEnvironment: async () => ({}),
+    resolveCommand: async () => '/usr/local/bin/grok',
+    resolveCwd: () => grokHome,
+    runCommand
+  }
+  const result = await fetchGrokRateLimits(cliOptions)
+
+  expect(result.status).toBe('ok')
+  expect(result.weekly?.usedPercent).toBe(31)
+  expect(result.usageMetadata?.source).toBe('oauth')
+
+  writeAuth({ 'cursor::session': cursorSession })
+  usageResponse = {
+    code: 0,
+    signal: null,
+    stdout: JSON.stringify({
+      status: 'ok',
+      plan: 'Premium',
+      period: 'weekly',
+      usedPercent: 12,
+      resetsAt: '2026-12-06T14:10:02Z'
+    }),
+    stderr: '',
+    timedOut: false
+  }
+
+  const cursorResult = await fetchGrokRateLimits(cliOptions)
+  expect(cursorResult.status).toBe('ok')
+  expect(cursorResult.weekly?.usedPercent).toBe(12)
+  expect(cursorResult.usageMetadata?.source).toBe('cli')
+})
+
+it('reports cursor-only sign-in as unavailable when grok usage --json rejects the plan (#73598)', async () => {
+  writeAuth({ 'cursor::session': cursorSession })
+  const runCommand = vi.fn(async ({ args }: { args?: readonly string[] }) =>
+    args?.[0] === '--help'
+      ? {
+          code: 0,
+          signal: null,
+          stdout: GROK_HELP_WITH_USAGE_AND_SESSIONS,
+          stderr: '',
+          timedOut: false
+        }
+      : {
+          code: 1,
+          signal: null,
+          stdout: '',
+          stderr: GROK_PLAN_UNSUPPORTED_STDERR,
+          timedOut: false
+        }
+  )
+
+  const result = await fetchGrokRateLimits({
+    resolveEnvironment: async () => ({}),
+    resolveCommand: async () => '/usr/local/bin/grok',
+    resolveCwd: () => grokHome,
+    runCommand
+  })
+
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(result.status).toBe('unavailable')
+  expect(result.usageMetadata?.unsupportedUsage).toBe(true)
+})
+
+it('tries xAI refresh after a CLI usage timeout and preserves the CLI timeout error if unrefreshed (#73598)', async () => {
+  writeAuth({
+    'https://auth.x.ai::client': { key: 'expired-xai-1', expires_at: expiry(-60_000) },
+    'cursor::session': cursorSession
+  })
+  const refreshRun = vi.fn(async ({ args }: { args?: readonly string[] }) => {
+    if (args?.[0] === '--help') {
+      return {
+        code: 0,
+        signal: null,
+        stdout: GROK_HELP_WITH_USAGE_AND_SESSIONS,
+        stderr: '',
+        timedOut: false
+      }
+    }
+    if (args?.[0] === 'usage') {
+      return { code: null, signal: 'SIGTERM' as const, stdout: '', stderr: '', timedOut: true }
+    }
+    writeAuth({
+      'https://auth.x.ai::client': { key: 'fresh-xai', expires_at: expiry(3_600_000) },
+      'cursor::session': cursorSession
+    })
+    return { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
+  })
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify({ creditUsagePercent: 22, subscriptionTier: 'SUPERGROK' }), {
+      status: 200
+    })
+  )
+
+  const refreshedResult = await fetchGrokRateLimits({
+    resolveEnvironment: async () => ({}),
+    resolveCommand: async () => '/usr/local/bin/grok',
+    resolveCwd: () => grokHome,
+    runCommand: refreshRun
+  })
+  expect(refreshedResult.status).toBe('ok')
+  expect(refreshedResult.weekly?.usedPercent).toBe(22)
+  expect(refreshedResult.usageMetadata?.source).toBe('oauth')
+
+  resetGrokCliUsageCachesForTests()
+  writeAuth({
+    'https://auth.x.ai::client': { key: 'expired-xai-2', expires_at: expiry(-60_000) },
+    'cursor::session': cursorSession
+  })
+  const failedRefreshRun = vi.fn(async ({ args }: { args?: readonly string[] }) => {
+    if (args?.[0] === '--help') {
+      return {
+        code: 0,
+        signal: null,
+        stdout: GROK_HELP_WITH_USAGE_AND_SESSIONS,
+        stderr: '',
+        timedOut: false
+      }
+    }
+    if (args?.[0] === 'usage') {
+      return { code: null, signal: 'SIGTERM' as const, stdout: '', stderr: '', timedOut: true }
+    }
+    return { code: 1, signal: null, stdout: '', stderr: '', timedOut: false }
+  })
+
+  const timeoutResult = await fetchGrokRateLimits({
+    resolveEnvironment: async () => ({}),
+    resolveCommand: async () => '/usr/local/bin/grok',
+    resolveCwd: () => grokHome,
+    runCommand: failedRefreshRun
+  })
+  expect(timeoutResult.status).toBe('error')
+  expect(timeoutResult.usageMetadata?.source).toBe('cli')
+  expect(timeoutResult.usageMetadata?.failureKind).toBeUndefined()
+  expect(timeoutResult.error).toBe('Grok usage request timed out')
+})
+
+it('returns cancelled immediately without running grok sessions list when aborted during CLI usage (#73598)', async () => {
+  writeAuth({
+    'https://auth.x.ai::client': { key: 'expired-xai', expires_at: expiry(-60_000) },
+    'cursor::session': cursorSession
+  })
+  const controller = new AbortController()
+  const runCommand = vi.fn(async ({ args }: { args?: readonly string[] }) => {
+    if (args?.[0] === '--help') {
+      return {
+        code: 0,
+        signal: null,
+        stdout: GROK_HELP_WITH_USAGE_AND_SESSIONS,
+        stderr: '',
+        timedOut: false
+      }
+    }
+    controller.abort()
+    return { code: null, signal: 'SIGTERM' as const, stdout: '', stderr: '', timedOut: true }
+  })
+
+  const result = await fetchGrokRateLimits({
+    signal: controller.signal,
+    resolveEnvironment: async () => ({}),
+    resolveCommand: async () => '/usr/local/bin/grok',
+    resolveCwd: () => grokHome,
+    runCommand
+  })
+
+  expect(result.status).toBe('error')
+  expect(result.usageMetadata?.source).toBe('cli')
+  expect(result.error).toBe('Grok usage refresh was cancelled.')
+  expect(runCommand.mock.calls.some(([call]) => call.args?.[0] === 'sessions')).toBe(false)
+})
