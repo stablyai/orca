@@ -79,10 +79,11 @@ export function activeDictationCorrectionWord(
 
 /** What the host's text passes need from its settings for one dictation. */
 export function dictationTextSettingsFor(
-  settings: SourceControlAiSettingsInput & { voice?: VoiceSettings }
-): Partial<DictationTextSettings> | undefined {
+  settings: SourceControlAiSettingsInput & { voice?: VoiceSettings },
+  uiLocale?: string
+): Partial<DictationTextSettings> {
   const cue = activeDictationCorrectionWord(settings)
-  return cue ? { ...settings.voice, correctionWord: cue } : settings.voice
+  return { ...settings.voice, ...(cue ? { correctionWord: cue } : {}), uiLocale }
 }
 
 export function buildDictationCleanupPrompt(input: {

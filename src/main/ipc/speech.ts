@@ -9,7 +9,7 @@ import {
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 import { dictationTermsFor } from '../../shared/speech/dictation/dictation-dictionary'
-import { dictationTextSettingsFor } from '../../shared/speech/dictation/dictation-cleanup'
+import { desktopCleanupDeps, desktopTextSettings } from '../speech/desktop-dictation-settings'
 import { SPEECH_MODEL_CATALOG } from '../speech/model-catalog'
 import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
 import { getSpeechModelManager, getSpeechSttService } from '../speech/speech-runtime-service'
@@ -69,7 +69,7 @@ export function registerSpeechHandlers(
           }),
           requestId: typeof args.requestId === 'string' ? args.requestId : undefined
         },
-        { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnvResolvers }
+        desktopCleanupDeps(store, () => agentEnvResolvers)
       )
     }
   )
@@ -268,7 +268,7 @@ export function registerSpeechHandlers(
             displayName: context?.repoName
           }),
           owner,
-          dictationTextSettingsFor(store.getSettings())
+          desktopTextSettings(store)
         )
         // Coalesced starts install no sink; only an accepted start supersedes the close hook.
         if (sessionReady) {

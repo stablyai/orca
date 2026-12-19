@@ -14,6 +14,7 @@ import {
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { hostDictationTerms } from './runtime-dictation-terms'
 import { dictationTextSettingsFor } from '../../../shared/speech/dictation/dictation-cleanup'
+import { dictationUiLocale } from '../../speech/dictation-ui-locale'
 import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
 import { cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
@@ -26,6 +27,8 @@ type MobileDictationSession = {
   id: string
   owner: string
   clientId: string
+  /** The model it was transcribed with, which can differ from the stored one; cleanup writes for it too. */
+  modelId: string
   /** The dictionary it was transcribed with, which cleanup spells by too. */
   terms: DictationTerm[]
   state: 'starting' | 'active' | 'closing'
@@ -85,6 +88,7 @@ export class RuntimeMobileDictationController {
       id: params.dictationId,
       owner,
       clientId,
+      modelId,
       terms,
       state: 'starting',
       transcript: new DictationTranscript(),
@@ -101,7 +105,10 @@ export class RuntimeMobileDictationController {
         (event) => acceptEvent(session, event),
         terms,
         owner,
-        dictationTextSettingsFor({ ...store.getSettings(), voice })
+        dictationTextSettingsFor(
+          { ...store.getSettings(), voice },
+          dictationUiLocale(store.getSettings())
+        )
       )
       if (this.sessions.get(clientId) !== session) {
         throw new Error('dictation_canceled')
@@ -174,7 +181,7 @@ export class RuntimeMobileDictationController {
     // The phone waits out cleanup inside its finish deadline; on any failure it gets the words as heard.
     const store = this.requireStore()
     const cleaned = await cleanUpDictatedText(
-      { text: heard, terms: session.terms },
+      { text: heard, terms: session.terms, modelId: session.modelId },
       { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnv }
     )
     return {

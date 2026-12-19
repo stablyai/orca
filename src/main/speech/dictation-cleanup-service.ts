@@ -8,6 +8,12 @@ import {
   type DictationCleanupResult
 } from '../../shared/speech/dictation/dictation-cleanup'
 import type { DictationTerm } from '../../shared/speech/dictation/dictation-dictionary'
+import {
+  createTraditionalChineseRespelling,
+  dictationOutputsTraditionalChinese
+} from '../../shared/speech/dictation/dictation-text-pipeline'
+import { loadTraditionalChineseConverter } from '../../shared/speech/dictation/dictation-traditional-chinese'
+import type { UiLanguage } from '../../shared/i18n/ui-language'
 import type { VoiceSettings } from '../../shared/speech/speech-types'
 import { getCommitMessageModel } from '../../shared/source-control/ai/generation/commit-message-agent-spec'
 import {
@@ -18,9 +24,14 @@ import { resolveCommitMessageSettings as resolveTextGenerationParams } from '../
 import { generateDictationCleanup } from '../text-generation/requests/dictation-cleanup-generation-request'
 import { textGenerationFailureCodeFields } from '../../shared/text-generation/text-generation-failure-copy'
 import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
+import { dictationUiLocale } from './dictation-ui-locale'
+import { getCatalogModel } from './model-catalog'
 
 export type DictationCleanupDeps = {
-  getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] & { voice?: VoiceSettings }
+  getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] & {
+    voice?: VoiceSettings
+    uiLanguage?: UiLanguage
+  }
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
 }
 
@@ -33,9 +44,33 @@ export function cancelDictationCleanup(requestId: string): void {
 // One folder for every run, so the agent reads no project and keeps one history bucket, not one per dictation.
 const cleanupFolder = (): string => join(tmpdir(), 'orca-dictation-cleanup')
 
+type Respelling = ((text: string) => string) | null
+
+// The agent may answer in Simplified; cleaned text keeps the script, and the user's words, dictation wrote.
+// Built from the request's own settings, so a change while the agent runs can't flip it.
+async function dictatedScriptRespelling(
+  settings: ReturnType<DictationCleanupDeps['getSettings']>,
+  terms: readonly DictationTerm[],
+  modelId: string | undefined
+): Promise<Respelling> {
+  const voice = settings.voice && { ...settings.voice, uiLocale: dictationUiLocale(settings) }
+  const model = voice && getCatalogModel(modelId || voice.sttModel)
+  if (!voice || !dictationOutputsTraditionalChinese(model, voice)) {
+    return null
+  }
+  try {
+    const converter = await loadTraditionalChineseConverter()
+    return createTraditionalChineseRespelling(model, voice, terms, converter)
+  } catch (error) {
+    console.warn('[speech] Traditional Chinese conversion unavailable:', error)
+    return null
+  }
+}
+
 /** Runs the user's agent on dictated text, on this computer, in an empty folder of its own. */
 export async function cleanUpDictatedText(
-  input: { text: string; terms: readonly DictationTerm[]; requestId?: string },
+  /** `modelId`: the model the text was dictated with, when it isn't the stored one. */
+  input: { text: string; terms: readonly DictationTerm[]; requestId?: string; modelId?: string },
   deps: DictationCleanupDeps
 ): Promise<DictationCleanupResult> {
   const settings = deps.getSettings()
@@ -43,6 +78,8 @@ export async function cleanUpDictatedText(
     return { status: 'off' }
   }
   const startedAt = Date.now()
+  // Loads while the agent runs.
+  const respelling = dictatedScriptRespelling(settings, input.terms, input.modelId)
   const stop = Promise.withResolvers<'timed-out' | 'canceled'>()
   const timer = setTimeout(() => stop.resolve('timed-out'), DICTATION_CLEANUP_TIMEOUT_MS)
   if (input.requestId) {
@@ -94,9 +131,13 @@ export async function cleanUpDictatedText(
         ? { status: 'canceled' }
         : { status: 'failed', reason: outcome.error, ...textGenerationFailureCodeFields(outcome) }
     }
+    const respell = await Promise.race([respelling, stop.promise])
+    if (typeof respell === 'string') {
+      return { status: respell }
+    }
     return {
       status: 'cleaned',
-      text: outcome.text,
+      text: respell ? respell(outcome.text) : outcome.text,
       agentLabel: outcome.agentLabel ?? params.agentId,
       model:
         (params.agentId !== 'custom' &&

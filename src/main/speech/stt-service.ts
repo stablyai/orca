@@ -5,8 +5,14 @@ import {
 } from '../../shared/speech/dictation/dictation-dictionary'
 import {
   createDictationTextPipeline,
+  dictationOutputsTraditionalChinese,
   type DictationTextSettings
 } from '../../shared/speech/dictation/dictation-text-pipeline'
+import {
+  loadedTraditionalChineseConverter,
+  loadTraditionalChineseConverter,
+  type TraditionalChineseConverter
+} from '../../shared/speech/dictation/dictation-traditional-chinese'
 import { getCatalogModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import { sileroVadLanded } from './speech-vad-model'
@@ -40,6 +46,18 @@ function cleanTranscriptEvents(sink: SttEventSink, clean: (text: string) => stri
         ? { ...event, text: event.text && clean(event.text) }
         : event
     )
+}
+
+// The first Traditional dictation loads the tables (about 35 ms); a failed load leaves the model's script.
+async function traditionalChineseConverterOrNone(): Promise<
+  TraditionalChineseConverter | undefined
+> {
+  try {
+    return await loadTraditionalChineseConverter()
+  } catch (error) {
+    console.warn('[speech] Traditional Chinese conversion unavailable:', error)
+    return undefined
+  }
 }
 
 export class SttService {
@@ -78,14 +96,24 @@ export class SttService {
     owner = 'desktop',
     voice?: Partial<DictationTextSettings>
   ): Promise<void> {
-    const clean = createDictationTextPipeline(getCatalogModel(modelId), voice, terms)
+    const model = getCatalogModel(modelId)
+    const withPipeline = (toTraditional?: TraditionalChineseConverter): SttEventSink => {
+      const clean = createDictationTextPipeline(model, voice, terms, toTraditional)
+      return clean ? cleanTranscriptEvents(sink, clean) : sink
+    }
+    const traditional = dictationOutputsTraditionalChinese(model, voice)
+    const loaded = traditional ? loadedTraditionalChineseConverter() : undefined
+    // Only the first Traditional dictation waits, beside the recognizer load in the start's cancellable phase.
+    const pendingSink =
+      traditional && !loaded ? traditionalChineseConverterOrNone().then(withPipeline) : undefined
     return startSttDictation(
       this.state,
       modelId,
-      clean ? cleanTranscriptEvents(sink, clean) : sink,
+      withPipeline(loaded),
       dictationVocabulary(terms),
       owner,
-      voice?.dictationLanguage
+      voice?.dictationLanguage,
+      pendingSink
     )
   }
 
