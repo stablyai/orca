@@ -5923,7 +5923,10 @@
             "download": "ダウンロード…",
             "downloadAlreadyLocal": "「{{value0}}」はすでにこのコンピュータ上にあります。",
             "downloadFolderUnsupported": "フォルダー「{{value0}}」はこのホストからダウンロードできません。",
-            "openFailed": "「{{value0}}」を開けませんでした。"
+            "openFailed": "「{{value0}}」を開けませんでした。",
+            "downloadRevealInFinder": "ダウンロードしてファインダーで表示",
+            "downloadRevealInFileExplorer": "ダウンロードしてファイルエクスプローラーで表示",
+            "downloadOpenContainingFolder": "ダウンロードして含まれているフォルダーを開く"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "ホストが利用不可",

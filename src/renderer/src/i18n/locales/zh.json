@@ -5923,7 +5923,10 @@
             "copyFilePath": "复制文件路径",
             "copiedFilePath": "已复制文件路径",
             "copyFilePathFailed": "复制文件路径失败",
-            "openFailed": "无法打开“{{value0}}”。"
+            "openFailed": "无法打开“{{value0}}”。",
+            "downloadRevealInFinder": "下载并在 Finder 中显示",
+            "downloadRevealInFileExplorer": "下载并在文件资源管理器中显示",
+            "downloadOpenContainingFolder": "下载并打开所在文件夹"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "主机不可用",

@@ -6031,7 +6031,10 @@
             "download": "Descargar…",
             "downloadAlreadyLocal": "'{{value0}}' ya está en este equipo.",
             "downloadFolderUnsupported": "La carpeta '{{value0}}' no se puede descargar desde este host.",
-            "openFailed": "No se pudo abrir '{{value0}}'."
+            "openFailed": "No se pudo abrir '{{value0}}'.",
+            "downloadRevealInFinder": "Descargar y revelar en Finder",
+            "downloadRevealInFileExplorer": "Descargar y revelar en el Explorador de archivos",
+            "downloadOpenContainingFolder": "Descargar y abrir carpeta contenedora"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "Anfitrión no disponible",

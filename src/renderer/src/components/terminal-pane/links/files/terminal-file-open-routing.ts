@@ -1,7 +1,6 @@
 import {
   downloadAndOpenRemoteTerminalFile,
-  downloadRemoteTerminalFile,
-  downloadRemoteTerminalFolder
+  runTerminalFileDownload
 } from './terminal-remote-file-download-open'
 import { useAppStore } from '@/store/index'
 import {
@@ -50,7 +49,8 @@ export function openDetectedFilePath(
   deps: TerminalFileOpenDeps
 ): void {
   const { runtimeEnvironmentId } = deps
-  const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
+  const downloadMode = deps.downloadOnly ? 'save' : deps.downloadAndReveal ? 'reveal' : null
+  const openWithSystemDefault = deps.openWithSystemDefault === true || downloadMode !== null
   let { worktreeId, worktreePath } = deps
   let mappedFilePath = mapTerminalFilePath(
     filePath,
@@ -166,11 +166,14 @@ export function openDetectedFilePath(
       refuseExplicitNonEditorRoute()
       return
     }
-    // Why: download-only never opens or reveals the path, even one that turned out to be on this computer.
-    if (deps.downloadOnly) {
-      await (statResult.isDirectory
-        ? downloadRemoteTerminalFolder(fileContext, mappedFilePath)
-        : downloadRemoteTerminalFile(fileContext, mappedFilePath, hostGrant))
+    // Why: explicit download modes stop here; save-only never opens or reveals even a client-local path.
+    if (downloadMode) {
+      await runTerminalFileDownload(downloadMode, fileContext, mappedFilePath, {
+        isDirectory: statResult.isDirectory,
+        canRevealLocally: canOpenWithSystemDefault,
+        grant: hostGrant,
+        isCurrent: isCurrentRequest
+      })
       return
     }
     // Remote hints promise Orca before resolution; explicit group requests must reach HTML branch to be refused.

@@ -39,11 +39,13 @@ describe('file link rows for a WSL host project (#63251)', () => {
     expect(labels).toContain('Open with default app')
     expect(labels).not.toContain('Download & open with default app')
     expect(labels).not.toContain('Download…')
+    expect(labels).not.toContain('Download & reveal in File Explorer')
   })
 
-  it('keeps Download & open for a server on another machine', () => {
+  it('keeps Download & open and Download & reveal for a server on another machine', () => {
     const labels = rowLabels('paired-server')
     expect(labels).toContain('Download & open with default app')
+    expect(labels).toContain('Download & reveal in File Explorer')
     expect(labels).not.toContain('Open with default app')
   })
 })
