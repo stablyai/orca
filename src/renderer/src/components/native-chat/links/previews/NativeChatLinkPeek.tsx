@@ -15,6 +15,7 @@ import {
   isUnresolvedOwnerHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { PreviewLink, PreviewLinkBinding, type PreviewAnchor } from './PreviewLink'
 import { NativeChatGitHubPeekBody, githubPeekTarget } from './NativeChatGitHubLinkPeek'
@@ -62,8 +63,17 @@ export function NativeChatLinkPeek({
   const imageFile = useNativeChatImageLinkFile(imageShown ? undefined : href)
   const peek = useContext(NativeChatLinkPeekContext)
   const opener = useNativeChatFileOpen()
+  const filePath = useMemo(() => {
+    const path = href && opener?.resolvePath(href)
+    return path && opener
+      ? mapTerminalFilePath(
+          path,
+          opener.worktreePath,
+          terminalLinkWslDistro(undefined, opener.runtimeEnvironmentId)
+        )
+      : null
+  }, [href, opener])
   const body = useMemo(() => {
-    const filePath = href && opener?.resolvePath(href)
     if (opener && filePath) {
       return <FileDestinationBody opener={opener} filePath={filePath} />
     }
@@ -92,12 +102,18 @@ export function NativeChatLinkPeek({
       )
     }
     return webBody
-  }, [githubFailedFallback, githubFallback, href, opener, peek])
+  }, [filePath, githubFailedFallback, githubFallback, href, opener, peek])
   if (!body && !imageFile) {
     return children
   }
   return (
-    <LinkPeekCard body={body} imageFile={imageFile} side={side} retryKey={retryKey}>
+    <LinkPeekCard
+      body={body}
+      filePath={filePath}
+      imageFile={imageFile}
+      side={side}
+      retryKey={retryKey}
+    >
       {children}
     </LinkPeekCard>
   )
@@ -106,15 +122,19 @@ export function NativeChatLinkPeek({
 function visibleFilePath(path: string): ReactNode {
   const parts: ReactNode[] = []
   let start = 0
-  for (const match of path.matchAll(/[\p{Bidi_Control}\p{Cc}]/gu)) {
-    const codePoint = `U+${match[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`
+  for (const match of path.matchAll(/[\p{Cf}\p{Cc}]/gu)) {
+    const value = match[0].codePointAt(0)
+    if (value === undefined) {
+      continue
+    }
+    const codePoint = `U+${value.toString(16).toUpperCase().padStart(4, '0')}`
     parts.push(
       path.slice(start, match.index),
       <span key={match.index} className="rounded-sm bg-muted px-1 font-semibold">
         {codePoint}
       </span>
     )
-    start = match.index + 1
+    start = match.index + match[0].length
   }
   return start === 0 ? path : [...parts, path.slice(start)]
 }
@@ -128,6 +148,8 @@ function FileDestinationBody({
 }) {
   const { worktreeId, worktreePath, runtimeEnvironmentId } = opener
   const t = useTranslate()
+  // The host label can change when a share changes owners without an app store update.
+  useSharedBotHosts()
   const host = useAppStoreFields(
     [
       'settings',
@@ -156,16 +178,11 @@ function FileDestinationBody({
         : null
     }
   )
-  const path = mapTerminalFilePath(
-    filePath,
-    worktreePath,
-    terminalLinkWslDistro(undefined, runtimeEnvironmentId)
-  )
   return (
-    <div className="flex flex-col gap-1.5" role="status">
+    <div className="flex flex-col gap-1.5">
       {host ? <span className="text-xs text-muted-foreground">{host}</span> : null}
       <code dir="ltr" className="text-xs whitespace-break-spaces [overflow-wrap:anywhere]">
-        {visibleFilePath(path)}
+        {visibleFilePath(filePath)}
       </code>
     </div>
   )
@@ -173,12 +190,14 @@ function FileDestinationBody({
 
 function LinkPeekCard({
   body,
+  filePath,
   imageFile,
   side,
   retryKey,
   children
 }: {
   body: ReactNode
+  filePath: string | null
   imageFile: NativeChatImageLinkFile | null
   side: 'top' | 'bottom' | 'left'
   retryKey: string | undefined
@@ -336,6 +355,11 @@ function LinkPeekCard({
         }}
       >
         {children}
+        {filePath ? (
+          <span className="sr-only" aria-live="polite" aria-atomic="true">
+            {open ? visibleFilePath(filePath) : null}
+          </span>
+        ) : null}
         {retryKey ? (
           <span className="sr-only" aria-live="polite">
             {failed
