@@ -65,6 +65,24 @@ try {
     console.log(`PASS ${hostVersion.stdout.trim()}`)
   }
 
+  if (serverTarget) {
+    const [serverPlatform, serverArch, serverLibc] = serverTarget.split('-')
+    const browserName = `agent-browser-${
+      serverPlatform === 'linux' && serverLibc === 'musl' ? 'linux-musl' : serverPlatform
+    }-${serverArch}${serverPlatform === 'win32' ? '.exe' : ''}`
+    const browser = join(install, 'orcad', browserName)
+    assert(existsSync(browser), `server artifact is missing orcad/${browserName}`)
+    const browserVersion = spawnSync(browser, ['--version'], {
+      encoding: 'utf8',
+      timeout: 10_000
+    })
+    assert(
+      browserVersion.status === 0 && /^agent-browser \d/.test((browserVersion.stdout ?? '').trim()),
+      `${browserName} --version failed (status=${browserVersion.status}): ${browserVersion.stdout}${browserVersion.stderr}`
+    )
+    console.log(`PASS ${(browserVersion.stdout ?? '').trim()}`)
+  }
+
   const started = Date.now()
   const serve = run(
     [orca, 'serve', '--recipe-json', '--project-root', projectRoot, '--port', '0'],
