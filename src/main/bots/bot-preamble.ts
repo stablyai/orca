@@ -196,6 +196,7 @@ export function botRulesSections(
   const guides = `## On-demand guides\n\n${BOT_GUIDES.join('\n')}`
   const block = [
     ...(BOT_CLI_ALIAS ? [BOT_CLI_ALIAS] : []),
+    'In Orca chat, link existing tabs with the exact inline Markdown tabLink from orca worktree tabs --worktree current --json or orca bot chats --json. For linked workers use the relevant workspace selector or orca agent list --json. Skip self and closed rows. Never switch or create tabs just to link them. Keep internal links out of external replies.',
     delegation,
     identity,
     rules,

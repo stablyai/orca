@@ -2,6 +2,11 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 
 export const WORKTREE_HANDLER_GROUPS: readonly HandlerGroup[] = [
   {
+    name: 'worktree-tabs',
+    keys: ['worktree tabs'],
+    load: async () => (await import('./workspace-tab-link.js')).WORKSPACE_TAB_HANDLERS
+  },
+  {
     name: 'worktree',
     keys: [
       'worktree ps',

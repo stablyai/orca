@@ -1,5 +1,6 @@
 import { encodeWellFormedURIComponent } from '../text/well-formed-uri-component'
 
+export const VIEW_TAB_KEY = 'view/'
 export const AGENT_TAB_PREFIX = '#orca-tab='
 
 function agentTabHref(paneKey: string): string {

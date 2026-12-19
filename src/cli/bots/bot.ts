@@ -1,3 +1,5 @@
+import { agentTabLinks } from '../../shared/agent-conversations/agent-tab-link'
+import { chatPaneKey } from '../../shared/agent-session/view/chat-pane-address'
 import type { Bot } from '../../shared/bot-types'
 import {
   BOT_ROSTER_COMMANDS,
@@ -122,6 +124,11 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       ...(botId ? { botId } : {}),
       ...(flags.has('all') ? { all: true } : {})
     })
+    if (json) {
+      result.result.chats = result.result.chats.map((chat) =>
+        chat.closed || chat.self ? chat : { ...chat, ...agentTabLinks(chatPaneKey(chat.id)) }
+      )
+    }
     printResult(result, json, (value) => formatBotChats(value))
   },
   'bot asks': async ({ client, json }) => {
