@@ -58,6 +58,8 @@ describe('internal addresses with paths or query params', () => {
     ['1.2.3/x', 'https://1.2.0.3/x'],
     ['example.com', 'https://example.com/'],
     ['localhost', 'http://localhost/'],
+    ['localhost:443/login?next=home', 'https://localhost/login?next=home'],
+    ['127.0.0.1:443', 'https://127.0.0.1/'],
     ['http://2.5', 'http://2.0.0.5/']
   ])('resolves %s from the address bar', (input, url) => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)

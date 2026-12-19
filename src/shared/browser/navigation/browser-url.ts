@@ -55,8 +55,8 @@ export function classifySchemeLessLocalDevAddress(rawInput: string): URL | null 
   try {
     const url = new URL(`http://${trimmed}`)
     // Public IPv6 literals and explicit port 443 need https like IPv4; only loopback and private ranges default to http.
-    return url.hostname.startsWith('[') &&
-      (url.port === '443' || !isHttpDefaultLocalIpv6(url.hostname))
+    return url.port === '443' ||
+      (url.hostname.startsWith('[') && !isHttpDefaultLocalIpv6(url.hostname))
       ? new URL(`https://${trimmed}`)
       : url
   } catch {
