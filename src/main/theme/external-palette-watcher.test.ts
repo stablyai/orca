@@ -1,10 +1,14 @@
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { EXTERNAL_LIVE_THEME_ID } from '../../shared/terminal-themes/external-palette-toml'
 import {
   MAX_TERMINAL_CUSTOM_THEMES,
   type TerminalCustomTheme
 } from '../../shared/terminal-themes/terminal-custom-themes'
-import { mergeExternalLivePalette } from './external-palette-watcher'
+import {
+  mergeExternalLivePalette,
+  resolveExternalPaletteCandidates
+} from './external-palette-watcher'
 
 function makeUserTheme(index: number): TerminalCustomTheme {
   return {
@@ -79,5 +83,18 @@ describe('mergeExternalLivePalette', () => {
     expect(appended).toHaveLength(2)
     expect(appended?.[1]?.id).toBe(EXTERNAL_LIVE_THEME_ID)
     expect(mergeExternalLivePalette(appended ?? [], live, '2026-02-02T00:00:00.000Z')).toBeNull()
+  })
+})
+
+describe('resolveExternalPaletteCandidates', () => {
+  it('reads Omarchy from $HOME/.config even when XDG dirs point elsewhere', () => {
+    const env = { XDG_CONFIG_HOME: '/xdg/config', XDG_STATE_HOME: '/xdg/state' }
+    const omarchy = resolveExternalPaletteCandidates('/home/u', env).find(
+      (candidate) => candidate.sourceLabel === 'Omarchy'
+    )
+
+    expect(omarchy?.filePath).toBe(
+      join('/home/u', '.config', 'omarchy', 'current', 'theme', 'colors.toml')
+    )
   })
 })
