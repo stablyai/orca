@@ -58,7 +58,10 @@ export type TerminalActions = {
     tabId: string,
     resolution: Pick<NativeChatLaunchDraft, 'createdAt' | 'text'>
   ) => void
-  clearNativeChatLaunchDraft: (tabId: string) => void
+  clearNativeChatLaunchDraft: (
+    tabId: string,
+    expected?: Pick<NativeChatLaunchDraft, 'createdAt' | 'text'>
+  ) => void
   markDefaultTerminalTabsApplied: (worktreeId: string) => void
   setHydrationSucceeded: (value: boolean) => void
   consumePendingSnapshot: (ptyId: string) => {

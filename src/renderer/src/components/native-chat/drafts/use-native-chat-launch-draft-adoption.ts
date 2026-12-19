@@ -109,7 +109,7 @@ export function useNativeChatLaunchDraftAdoption(args: {
       }
       // Only the owner or its untouched copy may drop a seed; the owner may not have mirrored it yet.
       if (ownsTabWideLaunchDraft || holdsUntouchedCopy) {
-        useAppStore.getState().clearNativeChatLaunchDraft(terminalTabId)
+        useAppStore.getState().clearNativeChatLaunchDraft(terminalTabId, launchDraft)
       }
       return
     }

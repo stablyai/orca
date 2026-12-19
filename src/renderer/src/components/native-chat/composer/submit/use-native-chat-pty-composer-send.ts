@@ -17,7 +17,7 @@ import {
 } from '../../paste/native-chat-composer-pasted-text-references'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatLaunchDraft } from '@/components/native-chat/drafts/native-chat-launch-prompt'
+import type { NativeChatLaunchSeed } from '../../drafts/native-chat-launch-seed'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../../store/index'
 import { emitNativeChatMessageSent } from '@/components/native-chat/telemetry/native-chat-telemetry'
@@ -59,8 +59,7 @@ export function useNativeChatPtyComposerSend(args: {
   imageAttachments: readonly { path: string }[]
   disabled: boolean
   isDispatchingSessionOption: boolean
-  launchDraft?: NativeChatLaunchDraft | null
-  launchDraftResolved: boolean
+  launchSeed?: NativeChatLaunchSeed
   readTerminalDraft?: () => string | null
   resolveTarget: () => NativeChatResolvedTarget | null
   classifySend: NativeChatPickerState['classifySend']
@@ -117,12 +116,13 @@ export function useNativeChatPtyComposerSend(args: {
       if (reply) {
         text = withNativeChatReplyContext(text, reply, formatAgentTypeLabel(args.agent))
       }
-      const { sendOptions: launchSendOptions } = resolveNativeChatLaunchDraftSend({
-        launchDraft: args.launchDraft,
-        launchDraftResolved: args.launchDraftResolved,
-        agent: args.agent,
-        readInputLine: () => args.readTerminalDraft?.()
-      })
+      const { plan: launchDraftPlan, sendOptions: launchSendOptions } =
+        resolveNativeChatLaunchDraftSend({
+          launchDraft: args.launchSeed?.launchDraft,
+          launchDraftResolved: args.launchSeed?.launchDraftResolved === true,
+          agent: args.agent,
+          readInputLine: () => args.readTerminalDraft?.()
+        })
       if (launchSendOptions.clearInput === null) {
         args.setNotice(translate('components.native-chat.messageNotSent', 'Message not sent'))
         return false
@@ -212,7 +212,34 @@ export function useNativeChatPtyComposerSend(args: {
         args.clearSkillOrigin()
         args.clearImageAttachments()
         args.setNotice(null)
-        useAppStore.getState().clearNativeChatLaunchDraft(args.terminalTabId)
+      }
+      // Why: a sibling pane's unrelated send must not delete the owner's unsent launch mirror.
+      const launchDraft = args.launchSeed?.launchDraft
+      const sentFromDraft = retry ? retry.text : args.draft
+      const holdsAdoptedCopy =
+        launchDraft !== null &&
+        launchDraft !== undefined &&
+        launchDraft.adopted === true &&
+        (sentFromDraft === launchDraft.text || sentFromDraft.endsWith(`\n${launchDraft.text}`))
+      if (
+        launchDraft &&
+        launchDraftPlan.kind === 'replace-draft' &&
+        (args.launchSeed?.ownsTabWideLaunchDraft === true || holdsAdoptedCopy)
+      ) {
+        const retireLaunchDraft = (): void =>
+          useAppStore.getState().clearNativeChatLaunchDraft(args.terminalTabId, {
+            createdAt: launchDraft.createdAt,
+            text: launchDraft.text
+          })
+        if (pendingHandle?.outcome) {
+          void pendingHandle.outcome.then((outcome) => {
+            if (outcome !== 'not-submitted') {
+              retireLaunchDraft()
+            }
+          })
+        } else {
+          retireLaunchDraft()
+        }
       }
       return true
     },
