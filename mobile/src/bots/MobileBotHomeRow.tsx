@@ -25,6 +25,8 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import { useSharedNow } from '../hooks/use-now'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotRowSettingsButton } from './MobileBotRowSettingsButton'
+import { mobileBotRowActions } from './mobile-bot-row-actions'
 import { MobileConnectorSourceIcon } from './MobileConnectorSourceIcon'
 import {
   MobileBotNeedsYouCount,
@@ -43,6 +45,7 @@ export function MobileBotHomeRow({
   pairedHostId,
   onPress,
   onLongPress,
+  onSettings,
   onToggle
 }: {
   item: Worktree
@@ -52,6 +55,8 @@ export function MobileBotHomeRow({
   pairedHostId: string | null
   onPress: (previewPaneKey?: string) => void
   onLongPress?: () => void
+  /** Opens the bot's settings from the row's "…". */
+  onSettings?: () => void
   onToggle?: () => void
 }) {
   const colors = useMobileColors()
@@ -141,6 +146,8 @@ export function MobileBotHomeRow({
       disabled={isReadOnly}
       onPress={() => onPress(previewPaneKey)}
       onLongPress={onLongPress}
+      // A down computer can't serve its bot's settings.
+      onSettings={down || isReadOnly ? undefined : onSettings}
       // The chevron sits inside the row's button, which VoiceOver reads as one element.
       accessibilityAction={
         fold ? { label: fold.label, run: fold.toggle, expanded: !view.lineageCollapsed } : undefined
@@ -256,6 +263,7 @@ export function MobileBotRowView({
   disabled = false,
   onPress,
   onLongPress,
+  onSettings,
   titleTrailing = null,
   titleMark = null,
   accessibilityAction
@@ -281,6 +289,8 @@ export function MobileBotRowView({
   disabled?: boolean
   onPress: () => void
   onLongPress?: () => void
+  /** Draws the "…" after the name: the bot's settings without opening its chat first. */
+  onSettings?: () => void
   titleTrailing?: React.ReactNode
   /** Right after the title, e.g. a shared agent's people mark. */
   titleMark?: React.ReactNode
@@ -291,24 +301,15 @@ export function MobileBotRowView({
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
+  const settingsLabel = `${title}, ${t('bots.sheet.settings', 'Settings')}`
+  const rowActions = mobileBotRowActions(accessibilityAction, settingsLabel, onSettings)
   return (
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={400}
       disabled={disabled}
-      accessibilityActions={
-        accessibilityAction ? [{ name: 'rowAction', label: accessibilityAction.label }] : undefined
-      }
-      onAccessibilityAction={
-        accessibilityAction
-          ? (event) => {
-              if (event.nativeEvent.actionName === 'rowAction') {
-                accessibilityAction.run()
-              }
-            }
-          : undefined
-      }
+      {...rowActions}
       accessibilityState={
         accessibilityAction ? { expanded: accessibilityAction.expanded } : undefined
       }
@@ -352,6 +353,9 @@ export function MobileBotRowView({
                 </>
               ) : null}
               {titleTrailing}
+              {onSettings ? (
+                <MobileBotRowSettingsButton label={settingsLabel} onPress={onSettings} />
+              ) : null}
             </View>
             <View style={styles.activity}>
               {previewLeading}

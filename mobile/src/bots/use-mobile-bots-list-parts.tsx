@@ -16,6 +16,7 @@ import {
   MobileBotsShowMore
 } from './MobileBotsSectionHeader'
 import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-list-opens-store'
+import { BOT_SETTINGS_OPEN_PANE_KEY, botSettingsPaneKey } from './bot-items-page-host'
 import { ensureBotHomeChat } from './host-bots-read'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
@@ -55,23 +56,26 @@ export function useMobileBotsListParts(
     },
     [navigationSeqRef]
   )
-  /** Opens a chat row; an unmade Home Chat starts on the host first so it lands on Home Chat. */
+  /** Opens a chat row; an unmade Home Chat starts on the host first so it lands on Home Chat.
+   *  BOT_SETTINGS_OPEN_PANE_KEY opens the bot's settings over that chat. */
   const openBotChat = useCallback(
     (home: Worktree, paneKey?: string, botId?: string) => {
       const seq = ++navigationSeqRef.current
-      if (paneKey || !botId || !client) {
+      const settings = paneKey === BOT_SETTINGS_OPEN_PANE_KEY
+      if ((paneKey && !settings) || !botId || !client) {
         openWorktreeSession(home, paneKey)
         return
       }
       const rowClient = rpcClientForExecutionHost(client, hostCapabilities, home.hostId)
       if (!rowClient) {
-        openWorktreeSession(home)
+        openWorktreeSession(home, paneKey)
         return
       }
       void ensureBotHomeChat(rowClient, botId, { failWhenDisconnected: true }).then(
         ({ sessionId }) => {
           if (navigationSeqRef.current === seq) {
-            openWorktreeSession(home, sessionId ? chatPaneKey(sessionId) : undefined)
+            const chatPane = sessionId ? chatPaneKey(sessionId) : undefined
+            openWorktreeSession(home, settings ? botSettingsPaneKey(chatPane) : chatPane)
           }
         }
       )
@@ -173,5 +177,5 @@ export function useMobileBotsListParts(
       />
     ) : null
   }
-  return { header, footer, groupRow, toggleBot }
+  return { header, footer, groupRow, toggleBot, openBotChat }
 }

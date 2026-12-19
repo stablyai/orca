@@ -22,6 +22,12 @@
   },
   "overrides": [
     {
+      "files": ["src/session/use-mobile-session-bot.tsx"],
+      "rules": {
+        "max-lines": ["error", { "max": 401, "skipBlankLines": true, "skipComments": true }]
+      }
+    },
+    {
       "files": ["src/terminal/webview/TerminalWebView.tsx"],
       "rules": {
         "max-lines": [

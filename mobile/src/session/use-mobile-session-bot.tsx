@@ -15,6 +15,7 @@ import {
   botItemsPageKey,
   botItemsPageOpenParam,
   isBotItemsPageInFront,
+  readBotSettingsPaneKey,
   useCoverUntilBotItemsPage,
   useBotItemsPagePublished
 } from '../bots/bot-items-page-host'
@@ -259,6 +260,9 @@ export function useMobileSessionBot(
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
+    } else if (readBotSettingsPaneKey(paneRequest?.value)) {
+      openedPaneRequest.current = paneRequest
+      openBotPanel({ settings: undefined })
     }
   }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])
   const coverBot = useCoverUntilBotItemsPage(

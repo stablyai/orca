@@ -14,6 +14,26 @@ import type { BotPanelOpen } from './MobileBotPanel'
 
 /** One-shot session route param value telling a restored/handed-off session to open its Items page. */
 export const BOT_ITEMS_OPEN_PANE_KEY = 'bot-items'
+/** The same for the bot's settings, which a bot row's "…" opens. */
+export const BOT_SETTINGS_OPEN_PANE_KEY = 'bot-settings'
+const BOT_SETTINGS_OVER_CHAT = `${BOT_SETTINGS_OPEN_PANE_KEY}:`
+
+/** Opens the bot's settings over `chatPane`, which Back then returns to. */
+export function botSettingsPaneKey(chatPane?: string | null): string {
+  return chatPane ? `${BOT_SETTINGS_OVER_CHAT}${chatPane}` : BOT_SETTINGS_OPEN_PANE_KEY
+}
+
+/** What a settings pane key opens: the chat beneath, if it names one. Null for any other key. */
+export function readBotSettingsPaneKey(
+  paneKey: string | null | undefined
+): { chatPane: string | null } | null {
+  if (paneKey === BOT_SETTINGS_OPEN_PANE_KEY) {
+    return { chatPane: null }
+  }
+  return paneKey?.startsWith(BOT_SETTINGS_OVER_CHAT)
+    ? { chatPane: paneKey.slice(BOT_SETTINGS_OVER_CHAT.length) || null }
+    : null
+}
 /** Marks an Items push triggered by cold/handed-off restore so a degraded shell cannot loop redirects. */
 export const BOT_ITEMS_RESTORED_PARAM = 'restored'
 
