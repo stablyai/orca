@@ -64,20 +64,31 @@ async function fetchMiniMaxResponseWithCookie(args: {
 
 async function fetchMiniMaxAcrossEndpoints(
   endpoints: readonly string[],
-  signal: AbortSignal,
-  attempt: (endpoint: string) => Promise<ProviderRateLimits>
+  parentSignal: AbortSignal | undefined,
+  totalTimeoutMs: number,
+  attempt: (endpoint: string, signal: AbortSignal) => Promise<ProviderRateLimits>
 ): Promise<ProviderRateLimits> {
+  const deadline = Date.now() + totalTimeoutMs
   let primaryResult: ProviderRateLimits | null = null
-  for (const endpoint of endpoints) {
-    if (signal.aborted) {
+  for (let index = 0; index < endpoints.length; index += 1) {
+    if (parentSignal?.aborted) {
       break
     }
-    const result = await attempt(endpoint)
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) {
+      break
+    }
+    // Split remaining budget across attempts so a stalled primary host still leaves room for fallback.
+    const remainingAttempts = endpoints.length - index
+    const attemptTimeoutMs =
+      remainingAttempts > 1 ? Math.max(1, Math.floor(remainingMs / remainingAttempts)) : remainingMs
+    const attemptSignal = abortSignalWithTimeout(parentSignal, attemptTimeoutMs)
+    const result = await attempt(endpoints[index], attemptSignal)
     if (result.status === 'ok') {
       return result
     }
     primaryResult ??= result
-    if (signal.aborted) {
+    if (parentSignal?.aborted) {
       break
     }
   }
@@ -99,14 +110,17 @@ export async function fetchMiniMaxRateLimits(
     : getMiniMaxEndpointUrls(endpointMode, useApiKey ? 'api-key' : 'session-cookie')
 
   if (useApiKey) {
-    const signal = abortSignalWithTimeout(options.signal, MINIMAX_API_KEY_TIMEOUT_MS)
-    return await fetchMiniMaxAcrossEndpoints(endpoints, signal, (endpoint) =>
-      fetchMiniMaxWithApiKeyFlow({
-        apiKey: rawApiKey,
-        endpoint,
-        models: options.models,
-        signal
-      })
+    return await fetchMiniMaxAcrossEndpoints(
+      endpoints,
+      options.signal,
+      MINIMAX_API_KEY_TIMEOUT_MS,
+      (endpoint, signal) =>
+        fetchMiniMaxWithApiKeyFlow({
+          apiKey: rawApiKey,
+          endpoint,
+          models: options.models,
+          signal
+        })
     )
   }
 
@@ -122,22 +136,26 @@ export async function fetchMiniMaxRateLimits(
   }
   const groupId =
     options.groupId?.trim() || extractMiniMaxCookieValue(cookie, 'minimax_group_id_v2')
-  const signal = abortSignalWithTimeout(options.signal, API_TIMEOUT_MS)
-  return await fetchMiniMaxAcrossEndpoints(endpoints, signal, async (endpoint) => {
-    try {
-      const fetchResult = await fetchMiniMaxResponseWithCookie({
-        cookie,
-        endpoint,
-        groupId,
-        endpointMode,
-        signal
-      })
-      return await parseMiniMaxUsageResponse(fetchResult, options.models)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown MiniMax usage error'
-      return makeMiniMaxError(redactMiniMaxSecret(message), 'network')
+  return await fetchMiniMaxAcrossEndpoints(
+    endpoints,
+    options.signal,
+    API_TIMEOUT_MS,
+    async (endpoint, signal) => {
+      try {
+        const fetchResult = await fetchMiniMaxResponseWithCookie({
+          cookie,
+          endpoint,
+          groupId,
+          endpointMode,
+          signal
+        })
+        return await parseMiniMaxUsageResponse(fetchResult, options.models)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Unknown MiniMax usage error'
+        return makeMiniMaxError(redactMiniMaxSecret(message), 'network')
+      }
     }
-  })
+  )
 }
 
 async function fetchMiniMaxWithApiKeyFlow(args: {

@@ -63,7 +63,7 @@ function makeJsonResponse(body: unknown, status = 200): Response {
 }
 
 function installFakeHttpClient(handlers: {
-  sessionFetch?: (url: string) => Response | Promise<Response>
+  sessionFetch?: (url: string, init?: RequestInit) => Response | Promise<Response>
   apiKeyFetch?: (url: string) => Response | Promise<Response>
 }): {
   sessionRequests: RecordedRequest[]
@@ -92,7 +92,9 @@ function installFakeHttpClient(handlers: {
         url,
         referer: new Headers(init?.headers).get('Referer')
       })
-      return handlers.sessionFetch ? await handlers.sessionFetch(url) : makeJsonResponse({}, 500)
+      return handlers.sessionFetch
+        ? await handlers.sessionFetch(url, init)
+        : makeJsonResponse({}, 500)
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only exercise clearStorageData, cookies.set, and fetch on the partition Session.
@@ -115,6 +117,7 @@ function installFakeHttpClient(handlers: {
 
 afterEach(() => {
   setMainHttpClient(null)
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -291,5 +294,58 @@ describe('fetchMiniMaxRateLimits (China endpoint & fallback)', () => {
     })
 
     expect(recorded.sessionRequests.map((req) => req.url)).toEqual([M_PLAN_CN_URL])
+  })
+
+  it('reserves timeout budget for the legacy CN fallback when the primary host times out', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_700_000_000_000)
+    const controllers: AbortController[] = []
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      const controller = new AbortController()
+      controllers.push(controller)
+      return controller.signal
+    })
+    const parent = new AbortController()
+    const signals: (AbortSignal | null | undefined)[] = []
+    const recorded = installFakeHttpClient({
+      sessionFetch: (url, init) => {
+        signals.push(init?.signal)
+        if (url === M_PLAN_CN_URL) {
+          controllers[0]?.abort(new DOMException('timed out', 'TimeoutError'))
+          throw new DOMException('timed out', 'TimeoutError')
+        }
+        return makeJsonResponse(LEGACY_PAYLOAD)
+      }
+    })
+
+    const result = await fetchMiniMaxRateLimits({
+      cookie: '_token=secret-token',
+      endpointMode: 'cn',
+      signal: parent.signal
+    })
+
+    expect(result.status).toBe('ok')
+    expect(result.session?.usedPercent).toBe(35)
+    expect(timeoutSpy.mock.calls[0]?.[0]).toBe(7_500)
+    expect(recorded.sessionRequests.map((req) => req.url)).toEqual([M_PLAN_CN_URL, LEGACY_CN_URL])
+    expect(signals[0]?.aborted).toBe(true)
+    expect(signals[1]?.aborted).toBe(false)
+  })
+
+  it('cancels unread non-2xx response bodies before trying the fallback CN endpoint', async () => {
+    const primaryResponse = makeJsonResponse({ error: 'server error' }, 500)
+    const cancelSpy = vi.spyOn(primaryResponse.body!, 'cancel')
+    installFakeHttpClient({
+      sessionFetch: (url) =>
+        url === M_PLAN_CN_URL ? primaryResponse : makeJsonResponse(LEGACY_PAYLOAD)
+    })
+
+    const result = await fetchMiniMaxRateLimits({
+      cookie: '_token=secret-token',
+      endpointMode: 'cn'
+    })
+
+    expect(result.status).toBe('ok')
+    expect(cancelSpy).toHaveBeenCalledTimes(1)
   })
 })

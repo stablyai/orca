@@ -97,12 +97,18 @@ export async function clearMiniMaxSessionCookieCredential(
   rateLimits: UsageRefresher | null
 ): Promise<MiniMaxCredentialsStatus> {
   await clearMiniMaxSessionCookie()
+  // Invalidate before awaiting jar cleanup so an in-flight refresh cannot start fallback with the deleted cookie.
+  rateLimits?.invalidateMiniMaxCredentialState()
   try {
     await clearMiniMaxSessionCookieJar()
   } catch (error) {
     console.error('[minimax] failed to clear session cookie jar after credential clear:', error)
   }
-  refreshAfterChange(rateLimits, 'clear')
+  if (rateLimits) {
+    void rateLimits.refresh().catch((error: unknown) => {
+      console.error('[minimax] failed to trigger rate-limit refresh after clear:', error)
+    })
+  }
   return getMiniMaxCredentialsStatus()
 }
 

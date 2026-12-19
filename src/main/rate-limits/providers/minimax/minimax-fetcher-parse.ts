@@ -37,6 +37,7 @@ function makeMiniMaxExpiredCredentialError(fetchResult: MiniMaxFetchResponse): P
 function handleMiniMaxHttpError(fetchResult: MiniMaxFetchResponse): ProviderRateLimits | null {
   const { response } = fetchResult
   if (response.status === 401 || response.status === 403) {
+    void response.body?.cancel().catch(() => {})
     logMiniMaxFetchFailure({
       transport: fetchResult.transport,
       responseStatus: response.status,
@@ -46,6 +47,7 @@ function handleMiniMaxHttpError(fetchResult: MiniMaxFetchResponse): ProviderRate
     return makeMiniMaxExpiredCredentialError(fetchResult)
   }
   if (!response.ok) {
+    void response.body?.cancel().catch(() => {})
     logMiniMaxFetchFailure({
       transport: fetchResult.transport,
       responseStatus: response.status,
