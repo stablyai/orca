@@ -120,7 +120,9 @@ export function submitPointerThroughChannel(args: {
     releaseUnsent()
     return
   }
-  const isCurrent = (): boolean => state.isCurrentFlight(ptyId, flight) && args.ownsMailbox()
+  // A retired flight's mail may already be marked delivered by a working edge, so only a current
+  // flight refuses: its release still holds the reservation.
+  const isCurrent = (): boolean => !state.isCurrentFlight(ptyId, flight) || args.ownsMailbox()
   args.channel(args.text, isCurrent).then(
     (outcome) => settleWith(outcome),
     () => settleWith('unverifiable')
