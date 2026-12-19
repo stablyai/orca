@@ -321,7 +321,7 @@ it('does not advance the unanswered-question counter on worker-report turns, and
 
 it('keeps the idle-item note deduplicated across a comment and an Orca restart', async () => {
   const chat = await setupWiredChat()
-  const startedAt = Date.now() - 10 * 60_000
+  const startedAt = 1_700_000_000_000
   const { uid } = items!.add(
     {
       ownerBotId: BOT_ID,
