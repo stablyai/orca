@@ -53,6 +53,8 @@ export const ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION = 2 as const
  *  version and would run the retry anew, so a client sends one only to a runtime that advertises this. */
 export const ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY =
   'orchestration.replay-only-retry.v1' as const
+export const ORCHESTRATION_PEER_WORKER_START_REPLAY_CAPABILITY =
+  'orchestration.peer-worker-start-replay.v1' as const
 export const ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY = 'orchestration.contract.v1' as const
 /** Receives agent mail a paired Orca carries for its agents, and queues replies for it to pull. */
 export const ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY = 'orchestration.peer-mail.v1' as const
@@ -119,6 +121,7 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY,
+  ORCHESTRATION_PEER_WORKER_START_REPLAY_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_TYPES_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY,
