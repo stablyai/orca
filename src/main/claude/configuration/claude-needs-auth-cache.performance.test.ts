@@ -82,7 +82,13 @@ const tempDir = (prefix: string): string => {
   return dir
 }
 
-const relay = { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: 'relay-token' }) }
+const relay = {
+  grant: async () => ({
+    origin: 'http://127.0.0.1:4100',
+    token: 'relay-token',
+    identity: 'identity-key'
+  })
+}
 let releasePendingGate: (() => void) | null = null
 
 // Holds every needs-auth cache lstat until released. `reached` resolves once the launch's background

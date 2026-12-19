@@ -25,13 +25,19 @@ function readGrant(value: unknown): ToolRelayFrontGrant | null {
     return null
   }
   const { bot, host } = folders
-  if ((bot !== undefined && !text(bot)) || (host !== undefined && !text(host))) {
+  const { identity } = grant
+  if (
+    (bot !== undefined && !text(bot)) ||
+    (host !== undefined && !text(host)) ||
+    (identity !== undefined && !text(identity))
+  ) {
     return null
   }
   return {
     owner: grant.owner,
     token: grant.token,
-    folders: { ...(bot === undefined ? {} : { bot }), ...(host === undefined ? {} : { host }) }
+    folders: { ...(bot === undefined ? {} : { bot }), ...(host === undefined ? {} : { host }) },
+    ...(identity === undefined ? {} : { identity })
   }
 }
 

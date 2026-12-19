@@ -36,7 +36,7 @@ import {
 } from '../../../mcp-servers/session-host-mcp-delivery'
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
-import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
+import { claudeSentServers, resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   claudeLastLaunchedHome,
@@ -260,9 +260,13 @@ export function claudeStructuredLaunchPart(
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
     const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
     // The host list's servers the launch account's own Claude config doesn't already name.
-    const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
+    const kept = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
+    const cliFlag: ClaudeStructuredLaunch['cliFlag'] = async (flag, ...budget) =>
+      deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown'
+    // After delivery, so the relay key is named in env only while a server still carries it.
+    const { delivered, sent } = await claudeSentServers(record.sessionId, kept, flags, cliFlag)
     if (!refused.mcpConfig) {
       void forgetClaudeNeedsAuth(
         launchHome,
@@ -279,7 +283,7 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
+          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, sent)),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             ...discovery.extraArgs,
@@ -297,8 +301,7 @@ export function claudeStructuredLaunchPart(
         providerSessionId,
         resumeLeafUuid: resumesTranscript ? leafUuid : null,
         resumesTranscript,
-        cliFlag: async (flag, ...budget) =>
-          deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
+        cliFlag,
         continuesChain,
         readOnly: basis.readOnly,
         ...(deps.backgroundCompaction !== undefined

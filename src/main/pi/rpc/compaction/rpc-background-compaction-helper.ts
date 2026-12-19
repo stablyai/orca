@@ -7,7 +7,7 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { JsonlRpcAgentConnection } from '../../../jsonl-rpc/agent-connection'
 import { JsonlRpcResponseError } from '../../../jsonl-rpc/peer-reply'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { PI_BOT_TOOLS_ENV } from '../../../bots/bot-tools-pi'
+import { PI_BOT_TOOLS_FILE_ENV } from '../../../bots/bot-tools-pi'
 import { PI_BACKGROUND_WORK_DIR_ENV } from '../background-work/rpc-background-work-bridge-source'
 import type { PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
 import { piRpcSessionlessEnvironment } from '../launch/rpc-launch'
@@ -97,7 +97,7 @@ const compactResultSchema = lazyZodSchema(() =>
 function helperEnvironment(launch: PiRpcResolvedLaunch) {
   const base = piRpcSessionlessEnvironment(launch.env ?? {})
   delete base.env[PI_BACKGROUND_WORK_DIR_ENV]
-  delete base.env[PI_BOT_TOOLS_ENV]
+  delete base.env[PI_BOT_TOOLS_FILE_ENV]
   return {
     env: base.env,
     envToDelete: [
@@ -105,7 +105,7 @@ function helperEnvironment(launch: PiRpcResolvedLaunch) {
         ...(launch.envToDelete ?? []),
         ...base.envToDelete,
         PI_BACKGROUND_WORK_DIR_ENV,
-        PI_BOT_TOOLS_ENV
+        PI_BOT_TOOLS_FILE_ENV
       ])
     ]
   }

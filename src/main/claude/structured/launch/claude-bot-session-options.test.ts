@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
+import { SessionMcpTools, withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import {
   CLAUDE_MCP_CONFIG_FLAG,
@@ -12,7 +12,7 @@ import {
 } from '../../cli-capabilities/claude-cli-flag-support'
 import { forgetClaudeNeedsAuth } from '../../configuration/claude-needs-auth-cache'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
-import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
+import { claudeLaunchServersFor, resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { claudeStructuredLaunchPart } from './claude-structured-launch-resolution'
 
 const roots: string[] = []
@@ -36,7 +36,13 @@ async function launchOptions(version: string | null) {
     env: {}
   })
   const tools = await SessionMcpTools.for(
-    { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'fixture-token' }) },
+    {
+      grant: async () => ({
+        origin: 'http://127.0.0.1:1',
+        token: 'fixture-token',
+        identity: 'identity-key'
+      })
+    },
     { bot: null, agent: 'claude' },
     {
       host: {
@@ -59,6 +65,56 @@ it.each([
   expect(options.mcpServers).toHaveProperty('docs')
   expect(options.mcpServersDelivery).toBe(delivery)
 })
+
+// A bot chat's launch steps: its flags, then its servers for the delivery the CLI's version allows.
+it.each([
+  ['2.1.337', 'initialize', 'Bearer relay-key-for-test', 'identity-key-for-test'],
+  ['2.1.325', 'argv', 'Bearer ${ORCA_BOT_TOOLS_TOKEN}', 'relay-key-for-test'],
+  [null, 'argv', undefined, 'identity-key-for-test']
+] as const)(
+  'gives a bot chat on Claude %s its servers over %s, the relay key only where it must be',
+  async (version, delivery, authorization, envKey) => {
+    const cliFlags = createClaudeCliFlagSupport({
+      probe: async () => version,
+      keyOf: async () => '/usr/bin/claude\n2\n/bot',
+      budgetMs: 500,
+      now: () => 0
+    })
+    const cli = { command: '/usr/bin/claude', cwd: '/bot', env: {} }
+    const flags = await resolveClaudeLaunchFlags({ cliFlags }, 'session-2', cli)
+    const tools = await SessionMcpTools.for(
+      {
+        grant: async () => ({
+          origin: 'http://127.0.0.1:1',
+          token: 'relay-key-for-test',
+          identity: 'identity-key-for-test'
+        })
+      },
+      { bot: { botId: 'bot-1', folder: '/bot' }, agent: 'claude' },
+      { own: [{ name: 'calendar', url: 'https://calendar.example/mcp', credential: 'cred-1' }] }
+    )
+    const chosen = await claudeLaunchServersFor(
+      tools,
+      flags.mcpServersDelivery,
+      (flag, ...budget) => cliFlags.check(flag, cli, ...budget)
+    )
+    const options = await claudeBotSessionOptions(
+      { instructions: async () => null },
+      [],
+      chosen.tools,
+      {
+        ...flags,
+        mcpServersDelivery: chosen.mcpServersDelivery
+      }
+    )
+    const calendar = options.mcpServers?.calendar
+    expect(calendar && 'headers' in calendar ? calendar.headers?.authorization : undefined).toBe(
+      authorization
+    )
+    expect(options.mcpServersDelivery ?? 'argv').toBe(delivery)
+    expect(withSessionMcpToolsEnv({}, chosen.tools).ORCA_BOT_TOOLS_TOKEN).toBe(envKey)
+  }
+)
 
 it('keeps look-around runs ephemeral in Claude without stripping tools and still resumes legacy transcripts', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-look-around-'))
@@ -144,7 +200,13 @@ it('clears stale Claude needs-auth cache entries for bot-own MCP servers unless 
     accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: accountHome }
   }
   const tools = await SessionMcpTools.for(
-    { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: 'bot-token' }) },
+    {
+      grant: async () => ({
+        origin: 'http://127.0.0.1:4100',
+        token: 'bot-token',
+        identity: 'bot-identity'
+      })
+    },
     { bot: { botId: 'bot-1', folder: botFolder }, agent: 'claude' },
     {
       own: [{ name: 'atlassian', url: 'https://mcp.atlassian.com/v2/mcp', credential: 'cred1234' }]
@@ -205,7 +267,14 @@ it('clears stale Claude needs-auth cache entries for bot-own MCP servers unless 
   })
 
   // Normal launch delivers the bot's own server and prunes its stale needs-auth entry.
-  const deliveredLaunch = await runLaunch()
+  const deliveredLaunch = await runLaunch(
+    createClaudeCliFlagSupport({
+      probe: async () => '2.1.337',
+      keyOf: async () => `/usr/bin/claude\n2\n${botFolder}`,
+      budgetMs: 500,
+      now: () => 0
+    })
+  )
   expect(deliveredLaunch.launch.options.mcpServers).toHaveProperty('atlassian')
   await forgetClaudeNeedsAuth(accountHome, ['unrelated'])
   expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({ keep: { timestamp: 2 } })

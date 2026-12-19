@@ -55,11 +55,15 @@ afterEach(() => {
 const notion = { name: 'notion', url: 'https://mcp.notion.com/mcp' }
 const SECRET = 'sk-live-secret-value'
 const relay = {
-  grant: async () => ({ origin: 'http://127.0.0.1:4100', token: 'bot-token' })
+  grant: async () => ({
+    origin: 'http://127.0.0.1:4100',
+    token: 'bot-token',
+    identity: 'identity-key'
+  })
 }
 
 describe("a bot's tools file", () => {
-  it("gives a session in the bot's home its servers and the bot's token", async () => {
+  it("gives a session in the bot's home its servers and the bot's identity key", async () => {
     const folder = tempDir('bot-tools-file-')
     await writeBotToolServers(folder, [notion])
     const { tools } = await sessionMcpLaunchTools(
@@ -69,7 +73,7 @@ describe("a bot's tools file", () => {
       { relay }
     )
     expect(tools.servers).toEqual([notion])
-    expect(tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'bot-token' })
+    expect(tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'identity-key' })
   })
 
   it('lists every URL server as an app, one with headers too, and no command', async () => {

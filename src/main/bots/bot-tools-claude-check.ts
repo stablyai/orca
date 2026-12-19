@@ -12,16 +12,22 @@ import { forgetClaudeNeedsAuth } from '../claude/configuration/claude-needs-auth
 import { claudeLaunchServers } from './bot-tools-claude'
 import type { BotToolsCli } from './bot-tools-host'
 import { noteClaudeMcpConfigRefused } from '../mcp-servers/mcp-agent-problems'
-import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
+import { withSessionMcpToolsEnv, type SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import {
   CLAUDE_MCP_CONFIG_FLAG,
   claudeCliFlagSupport,
-  claudeManagedSettingsRefuse
+  claudeManagedSettingsRefuse,
+  type ClaudeCliFlagCheck
 } from '../claude/cli-capabilities/claude-cli-flag-support'
 import {
+  claudeLaunchServersFor,
   claudeMcpServersDelivery,
   learnClaudeMcpServersDeliveryRefusal
 } from '../claude/structured/launch/claude-structured-launch-flags'
+
+/** Why a relayed tool was left out of the check: Claude Code's version couldn't be read. */
+const NOT_SENT_UNKNOWN_VERSION =
+  "Not checked: Orca couldn't read Claude Code's version, so tools that go through Orca's relay aren't given to it."
 
 /** Why the bot's tools are off when its owner's organization refuses --mcp-config. */
 const REFUSED_BY_MANAGED_SETTINGS =
@@ -29,24 +35,38 @@ const REFUSED_BY_MANAGED_SETTINGS =
 
 export async function claudeBotToolProblems(
   cli: BotToolsCli,
-  tools: SessionMcpTools,
+  launchTools: SessionMcpTools,
   signal?: AbortSignal
-): Promise<Map<string, BotToolProblem>> {
-  const servers = tools.servers
+): Promise<{ checked: Map<string, BotToolProblem>; notChecked: Record<string, BotToolProblem> }> {
   const cliLaunch = {
     command: cli.command,
     prefixArgs: cli.prefixArgs,
     cwd: cli.folder,
     env: cli.env
   }
-  const mcpServersDelivery = await claudeMcpServersDelivery((flag, ...budget) =>
+  const check: ClaudeCliFlagCheck = (flag, ...budget) =>
     claudeCliFlagSupport.check(flag, cliLaunch, ...budget)
+  const { tools, mcpServersDelivery } = await claudeLaunchServersFor(
+    launchTools,
+    await claudeMcpServersDelivery(check),
+    check
   )
+  // Only the servers Claude was given are waited for; any left out are reported at once.
+  const servers = tools.servers
+  // Apart from the checked rows, so nothing the check or the relay learns replaces why.
+  const notChecked = Object.fromEntries(
+    launchTools.servers
+      .filter((server) => !servers.some((sent) => sent.name === server.name))
+      .map((server) => [server.name, { kind: 'failed', detail: NOT_SENT_UNKNOWN_VERSION } as const])
+  )
+  if (servers.length === 0) {
+    return { checked: new Map(), notChecked }
+  }
   const launch: ClaudeStreamJsonLaunch = {
     pathToClaudeCodeExecutable: cli.command,
     prefixArgs: cli.prefixArgs,
     cwd: cli.folder,
-    env: cli.env,
+    env: withSessionMcpToolsEnv(cli.env, tools),
     options: {
       settingSources: ['user', 'project', 'local'],
       settings: { disableAllHooks: true },
@@ -115,15 +135,20 @@ export async function claudeBotToolProblems(
     } while (Date.now() < deadline)
   } catch (error) {
     signal?.throwIfAborted()
-    if (!claudeManagedSettingsRefuse(error, CLAUDE_MCP_CONFIG_FLAG.option)) {
-      throw new Error('Claude Code could not check the tools. Check its setup and try again.')
+    const refused = claudeManagedSettingsRefuse(error, CLAUDE_MCP_CONFIG_FLAG.option)
+    const failed = 'Claude Code could not check the tools. Check its setup and try again.'
+    // With tools left out, the failure is only the sent tools' row, so the others keep theirs.
+    if (!refused && Object.keys(notChecked).length === 0) {
+      throw new Error(failed)
     }
-    noteClaudeMcpConfigRefused(true)
+    if (refused) {
+      noteClaudeMcpConfigRefused(true)
+    }
     // Chats start without these tools then, so each row says why instead of a failed check.
     problems = new Map(
       servers.map((server) => [
         server.name,
-        { kind: 'failed', detail: REFUSED_BY_MANAGED_SETTINGS }
+        { kind: 'failed', detail: refused ? REFUSED_BY_MANAGED_SETTINGS : failed }
       ])
     )
   } finally {
@@ -133,5 +158,5 @@ export async function claudeBotToolProblems(
   if (!closed) {
     throw new Error('Claude Code tool check is still closing. Try again once it stops.')
   }
-  return problems
+  return { checked: problems, notChecked }
 }

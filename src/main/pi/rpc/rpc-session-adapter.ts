@@ -63,6 +63,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     let session: PiRpcSession | undefined
     let relayed: piRelay.PiRelayedProcess | null = null
     let releaseAdmission: (() => void) | undefined
+    let resolved: PiRpcResolvedLaunch | undefined
     try {
       if (attempt.signal.aborted) {
         throw new provider.AgentSessionPreSpawnError(new Error('Pi closed while starting'))
@@ -81,6 +82,12 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
         input,
         attempt.signal
       )
+      resolved = launch
+      if (attempt.signal.aborted) {
+        throw new provider.AgentSessionPreSpawnError(new Error('Pi closed while starting'))
+      }
+      // Written only now, so from its first byte this start removes it, however the start ends.
+      await launch.writeHandoff?.()
       if (attempt.signal.aborted) {
         throw new provider.AgentSessionPreSpawnError(new Error('Pi closed while starting'))
       }
@@ -125,6 +132,8 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
         launchAccount: { kind: 'untracked' }
       }
     } catch (error) {
+      // A start that failed holds nothing for a Pi to read.
+      await resolved?.release?.().catch(() => {})
       if (!session) {
         await piRelay.releaseUnusedPiRelay(relayed)
         throw error instanceof provider.AgentSessionPreSpawnError ||

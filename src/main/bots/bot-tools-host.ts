@@ -140,8 +140,12 @@ export async function botToolProblems(
   signal?.throwIfAborted()
   const launch = await cliWithLaunchTools(cli, servers)
   if (cli.agent === 'claude') {
-    const checked = await claudeBotToolProblems(launch.cli, launch.tools, signal)
-    return { ...withRelayProblems(cli, servers, redactBotToolProblems(checked, servers)), ...taken }
+    const { checked, notChecked } = await claudeBotToolProblems(launch.cli, launch.tools, signal)
+    return {
+      ...withRelayProblems(cli, servers, redactBotToolProblems(checked, servers)),
+      ...notChecked,
+      ...taken
+    }
   }
   const known = new Set<string>()
   const recordRefused = (name: string): void => {

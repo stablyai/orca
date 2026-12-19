@@ -11,6 +11,7 @@ import { onBotToolCredentialEnded, type BotToolCredentialEnded } from '../bot-to
 import * as credentials from '../tool-oauth/bot-tool-credential-source'
 import { RelayAdmission, type RelayCall } from './bot-tool-relay-admission'
 import { composioHeaderSource } from './bot-tool-relay-composio'
+import { forgetPiBotToolsHandoffs } from '../bot-tools-pi'
 import * as grants from './bot-tool-relay-grants'
 import { KeptRelayGrants, type RelayGrantAnswer } from './bot-tool-relay-kept-grants'
 import type { ToolRelayKeep } from './bot-tool-relay-fronts'
@@ -61,37 +62,40 @@ export class BotToolRelay {
   }
 
   /**
-   * The relay's address and the owner's token for this run of Orca; starts listening on first use.
-   * The token reaches only `folders`, as the owner's latest launch named them.
+   * The relay's address and the owner's keys for this run of Orca; starts listening on first use.
+   * The relay key reaches only `folders`, as the owner's latest launch named them; the identity key
+   * reaches nothing and only names the owner.
    */
   grant(
     owner: string,
     folders: grants.RelayFolders,
-    /** A chat's launch, whose agent may outlive this app: it gets a daemon-held front when it can. */
-    options: { keepFor?: ToolRelayKeep; hostRevocationGeneration?: number } = {}
+    /**
+     * `keepFor`: a chat's launch, whose agent may outlive this app: it gets a daemon-held front when
+     * it can. `hostOnly`: a key that reaches only the host list, for `orca mcp connect`.
+     */
+    options: { keepFor?: ToolRelayKeep; hostRevocationGeneration?: number; hostOnly?: boolean } = {}
   ): Promise<RelayGrantAnswer> {
     const origin = async () => `http://127.0.0.1:${await this.listen()}`
-    return this.kept.grant(
-      owner,
-      folders,
-      origin,
-      options.keepFor,
-      options.hostRevocationGeneration
-    )
+    const { keepFor, hostRevocationGeneration, hostOnly = false } = options
+    return this.kept.grant(owner, folders, origin, keepFor, hostRevocationGeneration, hostOnly)
   }
 
-  /** The bot a token was granted to; null once revoked, or for one no kept agent carries. */
+  /** The bot a relay or identity key names; null once revoked, or for one no kept agent carries. */
   botOf(token: string): string | null {
-    const owner = this.kept.of(token)?.owner ?? null
+    const owner = this.kept.ownerOf(token) ?? null
     return owner === grants.MCP_HOST_LIST_RELAY_OWNER ? null : owner
   }
 
   /** A deleted bot's token stops working and its calls are cut at once; daemons then drop its kept grants. */
-  async revoke(botId: string): Promise<void> {
-    const dropped = this.kept.revoke(botId)
+  async revoke(botId: string, deleted = false): Promise<void> {
+    const dropped = this.kept.revoke(botId, deleted)
     this.admission.abortWhere((call) => call.botId === botId, CREDENTIAL_ENDED)
-    await dropped
+    await Promise.all([dropped, forgetPiBotToolsHandoffs(botId)])
   }
+
+  /** The bot is being deleted: its keys end and none is minted until `restored`, if its deletion fails. */
+  readonly deleted = (botId: string): Promise<void> => this.revoke(botId, true)
+  readonly restored = (botId: string): void => this.kept.restored(botId)
 
   /** Drops host MCP reach from a bot's live tokens and cuts its in-flight host tool calls. */
   async revokeHostMcp(botId: string, _botFolder?: string): Promise<void> {

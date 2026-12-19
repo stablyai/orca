@@ -9,6 +9,7 @@ import {
   structuredAgentLaunchSources
 } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { PI_RPC_AGENT } from './rpc-agent-definition'
+import { sweepPiBotToolsHandoffs } from '../bots/bot-tools-pi'
 import { PiAtRestCommandCatalog } from './rpc/options/rpc-at-rest-commands'
 import { piRpcLaunchPart } from './rpc/launch/rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc/rpc-session-adapter'
@@ -19,6 +20,8 @@ registerPiRelayAgent()
 
 function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredAgentRuntimeAdapter {
   const { deps } = context
+  // An earlier run's bot tools handoffs hold relay keys no Pi start of this run will read.
+  void sweepPiBotToolsHandoffs(deps.stateDirectory).catch(() => {})
   return new PiRpcSessionAdapter({
     resolveLaunch:
       deps.resolvePiLaunch ??

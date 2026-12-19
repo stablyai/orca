@@ -28,7 +28,13 @@ const tempDir = (prefix: string): string => {
   dirs.push(dir)
   return dir
 }
-const relay = { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: 'relay-token' }) }
+const relay = {
+  grant: async () => ({
+    origin: 'http://127.0.0.1:4100',
+    token: 'relay-token',
+    identity: 'identity-key'
+  })
+}
 
 beforeEach(() => {
   const userData = tempDir('mcp-terminal-user-data-')

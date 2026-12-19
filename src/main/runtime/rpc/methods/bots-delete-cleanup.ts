@@ -1,4 +1,5 @@
 // Post-delete cleanup for orchestration rows and orphaned child worker processes of a deleted bot.
+import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../../../shared/bot-types'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
@@ -136,12 +137,21 @@ export async function deleteBotHandler(
 ): Promise<{ deleted: boolean }> {
   const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
   const sessionIds = bot ? collectBotSessionIds(bot) : []
-  if (bot) {
-    refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
-    await composioBotsOf(runtime).willDelete(bot.id)
-    await forgetDeletedBotTools(runtime, bot)
+  let deleted: { deleted: boolean }
+  try {
+    if (bot) {
+      refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
+      await composioBotsOf(runtime).willDelete(bot.id)
+      // From here the bot gets no key, so none minted while its deletion runs outlives its record.
+      await forgetDeletedBotTools(runtime, bot)
+    }
+    deleted = await runtime.bots.delete(params)
+  } finally {
+    // A deletion that failed while the record stayed leaves the bot able to launch, with new keys.
+    if (bot && runtime.bots.list().some((entry) => entry.id === bot.id)) {
+      botToolRelay.restored(bot.id)
+    }
   }
-  const deleted = await runtime.bots.delete(params)
   if (bot) {
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)
