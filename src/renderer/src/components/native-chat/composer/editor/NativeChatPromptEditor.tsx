@@ -9,7 +9,7 @@ import { writeNativeChatDraftDocument } from '../../drafts/native-chat-draft-vie
 import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 
 import { TextSelection } from '@tiptap/pm/state'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { shallow } from '@/store/shallow'
 import { EditorContent } from '@tiptap/react'
 import {
@@ -32,6 +32,8 @@ import type {
   NativeChatPromptEditorProps
 } from './native-chat-composer-input'
 import { NativeChatImageRowProvider } from './NativeChatImageReferencePill'
+import { syncEditorImageReferences } from './native-chat-composer-image-references'
+import { clearOwnedStashedImageAttachments } from './native-chat-removed-image-stash'
 import { syncSideChatPill, withSideChatPillsAsText } from './native-chat-side-chat-node'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
@@ -179,9 +181,12 @@ function NativePromptEditor({
         )
       }
     },
-    onUpdate: () => {
+    onUpdate: ({ editor: current, transaction }) => {
       if (inputRef.current) {
         onChange(inputRef.current)
+      }
+      if (scopeKey) {
+        syncEditorImageReferences(scopeKey, transaction, current.state.doc)
       }
     },
     onSelectionUpdate: () => {
@@ -246,6 +251,11 @@ function NativePromptEditor({
     capture()
     return subscribeToNativeChatComposerDraft(scopeKey, capture)
   }, [editor, scopeKey, historyPaths])
+
+  useEffect(
+    () => (scopeKey ? () => clearOwnedStashedImageAttachments(scopeKey) : undefined),
+    [scopeKey]
+  )
 
   useLayoutEffect(() => syncEditorEditable(editor, !disabled), [disabled, editor])
   useLayoutEffect(

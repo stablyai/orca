@@ -15,10 +15,8 @@ import {
   nativeChatAttachmentUnreadableNotice
 } from './native-chat-attachment-notices'
 import type { NativeChatAttachmentOwner } from '../uploads/native-chat-attachment-owner'
-import {
-  stageNativeChatDraftFile,
-  startNativeChatStagedUploads
-} from '../../drafts/native-chat-draft-attachment-staging'
+import { startNativeChatStagedUploads } from '../../drafts/native-chat-draft-attachment-staging'
+import { stageSettledImageDraftFile } from '../../composer/editor/native-chat-removed-image-stash'
 import {
   BOT_GROUP_DRAFT_SCOPE_PREFIX,
   BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
@@ -178,7 +176,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
                 : chips.attachReferences([{ id: chipId, path }], completion)
               if (retained && scope) {
                 retainedPaths.add(path)
-                stageNativeChatDraftFile(scope, path)
+                stageSettledImageDraftFile(scope, chipId, path)
                 if (owner.kind === 'runtime-session') {
                   const batch = uploads.get(scope) ?? []
                   batch.push(path)
