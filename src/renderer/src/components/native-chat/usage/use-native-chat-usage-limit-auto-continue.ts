@@ -86,8 +86,11 @@ export function useNativeChatUsageLimitAutoContinue(
           resetsAt
         })
   )
-  const manualReady = useSyncExternalStore(subscribe, () =>
-    usageLimitManualReadyForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, cut)
+  const manualReady = useSyncExternalStore(
+    subscribe,
+    () =>
+      feed.getSessionObservation(sessionId) === 'live' &&
+      usageLimitManualReadyForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, cut)
   )
   const limitedAccount = useSyncExternalStore(subscribe, () =>
     turnItemId === undefined
