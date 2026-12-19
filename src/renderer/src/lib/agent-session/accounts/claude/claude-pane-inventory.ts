@@ -27,6 +27,24 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
+export type ClaudePaneInventoryState = Pick<
+  AppState,
+  | 'activeRepoId'
+  | 'activeWorktreeId'
+  | 'agentStatusByPaneKey'
+  | 'folderWorkspaces'
+  | 'paneForegroundAgentByPaneKey'
+  | 'projects'
+  | 'ptyIdsByTabId'
+  | 'repos'
+  | 'runtimeEnvironments'
+  | 'settings'
+  | 'sleepingAgentSessionsByPaneKey'
+  | 'tabsByWorktree'
+  | 'terminalLayoutsByTabId'
+  | 'worktreesByRepo'
+>
+
 export type ClaudeSessionMoveCandidate = {
   ptyId: string
   worktreeId: string
@@ -84,7 +102,7 @@ function isClaudeAgent(agent: string | null | undefined): boolean {
 }
 
 function hasRowlessClaudeEvidence(
-  state: AppState,
+  state: ClaudePaneInventoryState,
   paneKey: string,
   launchAgent: string | undefined
 ): boolean {
@@ -95,7 +113,7 @@ function hasRowlessClaudeEvidence(
 }
 
 export function* localClaudePanes(
-  state: AppState,
+  state: ClaudePaneInventoryState,
   owner: RuntimeClientTarget,
   target: CodexAccountSelectionTarget
 ): Generator<LocalClaudePane> {
@@ -157,7 +175,7 @@ export function isWslLane(laneKey: string): boolean {
 }
 
 export async function isClaudeRunning(
-  state: AppState,
+  state: ClaudePaneInventoryState,
   pane: LocalClaudePane
 ): Promise<boolean | 'unchecked'> {
   // Why: a Windows host cannot see processes inside WSL, so the guest's hooks and shell marks decide.

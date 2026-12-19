@@ -62,6 +62,7 @@ const limitedClaudeReading: ProviderRateLimits = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fixture model with only the fields the row reads.
 const model = {
   accountOwner: { kind: 'local' },
+  claudeAccountWorkers: new Map([['work', { sessions: 2, workspaces: ['checkout-fix', 'docs'] }]]),
   accountRuntime: { runtime: 'host', wslDistro: null, label: 'macOS' },
   accountRuntimeUnavailable: false,
   accountVisibilityOptions: { remoteOwner: false },

@@ -1,4 +1,5 @@
 import { LogIn } from 'lucide-react'
+import { claudeAccountWorkersLine } from './claude-account-workers-line'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
@@ -237,7 +238,12 @@ export function renderClaudeAccountRow(
       paused={isPaused}
       editing={isEditing}
       renaming={isRenaming}
-      detail={subtitle}
+      detail={
+        <>
+          {subtitle}
+          {claudeAccountWorkersLine(model.claudeAccountWorkers?.get(account.id), t)}
+        </>
+      }
       info={
         <>
           {lastSignedInTitle && <div className="text-muted-foreground">{lastSignedInTitle}</div>}
