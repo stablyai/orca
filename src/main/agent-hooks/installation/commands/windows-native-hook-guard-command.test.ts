@@ -37,11 +37,9 @@ describe('Windows native hook guard', () => {
     }
   })
 
-  it('builds one command string for hosts that ignore args, using cmd for safe paths and PowerShell otherwise', () => {
-    const safe = buildWindowsNativeHookGuardCommand(exeIn('C:\\Work\\dev'), 'claude', ENV)!
-    expect(safe).toBe(
-      'C:\\Windows\\System32\\cmd.exe /d /v:off /c "2>nul C:/Work/dev/.orca/agent-hooks/orca-agent-hook.exe claude || (echo {}& exit 0)"'
-    )
+  it('builds one command string for hosts that ignore args, using a direct path for safe paths and PowerShell otherwise', () => {
+    const safe = buildWindowsNativeHookGuardCommand(exeIn('C:\\Work\\dev'), 'claude')!
+    expect(safe).toBe('C:/Work/dev/.orca/agent-hooks/orca-agent-hook.exe claude || echo {}')
     expect(parseWindowsNativeHookGuardCommand(safe)).toEqual({
       exePath: exeIn('C:\\Work\\dev'),
       agent: 'claude'
@@ -53,11 +51,12 @@ describe('Windows native hook guard', () => {
       'C:\\Users\\%USERNAME%!x!',
       'C:\\Users\\Zoë 李'
     ]) {
-      const command = buildWindowsNativeHookGuardCommand(exeIn(home), 'claude', ENV)!
+      const command = buildWindowsNativeHookGuardCommand(exeIn(home), 'claude')!
       expect(command, home).toContain('-EncodedCommand ')
       const matches = createManagedCommandMatcher('claude-hook.cmd')
       expect(matches(command), home).toBe(true)
       expect(matches(`${command} & echo user`), home).toBe(false)
+      expect(matches(command.replace(/^\S+/, 'C:/Tools/powershell.exe')), home).toBe(false)
     }
     expect(parseWindowsNativeHookGuardCommand(`${safe} & echo user`)).toBeNull()
   })

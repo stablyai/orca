@@ -13,7 +13,9 @@ const NATIVE_EXE_SUFFIX = new RegExp(
   'i'
 )
 const ENCODED_POWERSHELL_NATIVE_GUARD =
-  /^(?:"[^"\r\n]*"|[^\s;&|<>\r\n]+)\s+-NoProfile\s+-EncodedCommand\s+([A-Za-z0-9+/=]+)$/
+  /^("[^"\r\n]*"|[^\s;&|<>\r\n]+)\s+-NoProfile\s+-EncodedCommand\s+([A-Za-z0-9+/=]+)$/
+const SYSTEM32_POWERSHELL_EXE =
+  /^[A-Za-z]:\/(?:[A-Za-z0-9_.~-]+\/)*System32\/WindowsPowerShell\/v1\.0\/powershell\.exe$/i
 const POWERSHELL_PREAMBLE =
   WINDOWS_POWERSHELL_HOOK_PROGRESS_PREFIX + WINDOWS_POWERSHELL_HOOK_POLICY_BYPASS
 
@@ -31,9 +33,13 @@ export function isOwnedWindowsNativeHookGuardCommand(command: string, agentName:
   if (!match) {
     return false
   }
+  const launcher = match[1]!.replace(/^"|"$/g, '').replaceAll('\\', '/')
+  if (!SYSTEM32_POWERSHELL_EXE.test(launcher)) {
+    return false
+  }
   let decoded: string
   try {
-    decoded = Buffer.from(match[1]!, 'base64').toString('utf16le').trim()
+    decoded = Buffer.from(match[2]!, 'base64').toString('utf16le').trim()
   } catch {
     return false
   }

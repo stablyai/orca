@@ -71,8 +71,8 @@ export function parseWindowsNativeHookGuard(
   return AGENT_NAME.test(agent) ? { exePath: fromCmdPathArgument(pathArgument), agent } : null
 }
 
-const SAFE_SYSTEM32_CMD = /^[A-Za-z]:\\(?:[A-Za-z0-9_.~-]+\\)*System32\\cmd\.exe$/i
-const NATIVE_GUARD_COMMAND =
+const NATIVE_GUARD_COMMAND = /^([A-Za-z]:\/[A-Za-z0-9_.~/-]+) ([a-z0-9-]+) \|\| echo \{\}$/
+const LEGACY_NATIVE_GUARD_COMMAND =
   /^([A-Za-z]:\\(?:[A-Za-z0-9_.~-]+\\)*System32\\cmd\.exe) \/d \/v:off \/c "2>nul ([A-Za-z]:\/[A-Za-z0-9_.~/-]+) ([a-z0-9-]+) \|\| \(echo \{\}& exit 0\)"$/i
 const NATIVE_POWERSHELL_GUARD =
   /^if \(Test-Path -LiteralPath ('(?:[^']|'')+') -PathType Leaf\) \{ try \{ & \1 ('(?:[^']|'')+') \} catch \{\}; if \(\$LASTEXITCODE -eq 0\) \{ exit 0 \} \}; Write-Output '\{\}'; $/
@@ -83,21 +83,18 @@ function unquotePowerShellLiteral(quoted: string): string {
 }
 
 /**
- * A whole command string for hosts that import only `command` and ignore `args`. Cmd-safe
- * drive paths keep the guarded cmd.exe path; other paths use an encoded PowerShell launcher.
+ * A whole command string for hosts that import only `command` and ignore `args`. Safe drive
+ * paths stay a bare forward-slash invocation with a shell-neutral fallback (`|| echo {}` works
+ * in cmd.exe and Git Bash without invoking PowerShell); other paths use an encoded PowerShell
+ * launcher so spaces and metacharacters need no shell-specific quoting.
  */
-export function buildWindowsNativeHookGuardCommand(
-  exePath: string,
-  agent: string,
-  env: NodeJS.ProcessEnv = process.env
-): string | null {
+export function buildWindowsNativeHookGuardCommand(exePath: string, agent: string): string | null {
   if (!AGENT_NAME.test(agent)) {
     return null
   }
   const direct = wrapWindowsDirectCmdHookCommand(exePath)
-  const cmdExe = getSystem32ExePath('cmd.exe', env)
-  if (direct && SAFE_SYSTEM32_CMD.test(cmdExe)) {
-    return `${cmdExe} /d /v:off /c "2>nul ${direct} ${agent} || (echo {}& exit 0)"`
+  if (direct) {
+    return `${direct} ${agent} || echo {}`
   }
   const quotedExe = quotePowerShellLiteral(exePath)
   const quotedAgent = quotePowerShellLiteral(agent)
@@ -111,11 +108,16 @@ export function buildWindowsNativeHookGuardCommand(
 export function parseWindowsNativeHookGuardCommand(
   command: string
 ): { exePath: string; agent: string } | null {
-  const match = command.trim().match(NATIVE_GUARD_COMMAND)
-  if (!match) {
-    return null
+  const trimmed = command.trim()
+  const direct = trimmed.match(NATIVE_GUARD_COMMAND)
+  if (direct) {
+    return { exePath: direct[1]!.replaceAll('/', '\\'), agent: direct[2]! }
   }
-  return { exePath: match[2]!.replaceAll('/', '\\'), agent: match[3]! }
+  const legacy = trimmed.match(LEGACY_NATIVE_GUARD_COMMAND)
+  if (legacy) {
+    return { exePath: legacy[2]!.replaceAll('/', '\\'), agent: legacy[3]! }
+  }
+  return null
 }
 
 /** Recovers the exe path and agent from a decoded PowerShell guard command, or null. */
