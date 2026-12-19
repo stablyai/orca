@@ -29,7 +29,11 @@ const mcpEndpoint = z.discriminatedUnion('transport', [
     args: z.array(z.string()).default([]),
     env: z.record(z.string(), z.string()).default({})
   }),
-  z.strictObject({ transport: z.literal('http'), url: z.url({ protocol: /^https?$/ }) })
+  z.strictObject({
+    transport: z.literal('http'),
+    url: z.url({ protocol: /^https?$/ }),
+    token: secretRef.optional()
+  })
 ])
 
 const heartbeat = z.strictObject({
@@ -107,7 +111,7 @@ export function parseHubConfig(root: string, base: unknown, local: unknown = {})
   if (!parsed.success) {
     throw new HubConfigError(`Invalid hub config in ${root}:\n${z.prettifyError(parsed.error)}`)
   }
-  const { engine, repos, postgres, heartbeats } = parsed.data
+  const { engine, repos, postgres, mcp, heartbeats } = parsed.data
   return {
     ...parsed.data,
     root,
@@ -119,6 +123,10 @@ export function parseHubConfig(root: string, base: unknown, local: unknown = {})
       ])
     ),
     postgres: postgres && { dsn: resolveSecretPaths(root, postgres.dsn) },
+    mcp:
+      mcp?.transport === 'http' && mcp.token
+        ? { ...mcp, token: resolveSecretPaths(root, mcp.token) }
+        : mcp,
     heartbeats: heartbeats?.map((beat) => ({
       ...beat,
       files: beat.files.map((file) => resolveHubPath(root, file))

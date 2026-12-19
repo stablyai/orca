@@ -1,7 +1,7 @@
 # Factory MCP over HTTP (Q-129) and code mode (Q-130)
 
 Status: phase 1 read tools and the standalone server are implemented (`src/packages/quibo/src/factory-mcp`).
-The token ref in the hub schema, the client side and the actions are not.
+Quibo's MCP client takes an optional `token` ref from the hub config. The actions are not.
 
 ```sh
 pnpm --filter @quibo/core build
@@ -61,9 +61,9 @@ Network:
 Token:
 
 - Bearer token, at least 256 random bits, compared in constant time.
-- Referenced as a secret ref (keychain, env or env file), never stored in `workspace.json`. The hub's
-  HTTP `mcp` endpoint and Quibo's MCP client need an optional `token` ref; today the client sends no
-  headers.
+- Referenced as a secret ref (keychain, env or env file), never stored in `workspace.json`. Quibo's
+  client sends it from the hub's HTTP `mcp` endpoint, for example
+  `"token": { "envFile": "secrets.env", "key": "MCP_TOKEN" }`, and never follows redirects with it.
 - Two scopes, `read` and `act`, each with its own token. `act` includes `read`.
 
 Approvals stay blocked:

@@ -42948,6 +42948,9 @@ function createPgFeed({ channel, connect = (config2) => new Client(config2) }) {
   };
 }
 
+// src/packages/quibo/src/bridge/mcp-client.ts
+import { inspect } from "node:util";
+
 // ../../../Library/pnpm/store/v11/links/@modelcontextprotocol/sdk/1.32.2/d418fe9a6ed488c7f2daa84d9768cf46a0ed5e67642d7bdb01877f3d078da4e2/node_modules/@modelcontextprotocol/sdk/dist/esm/server/zod-compat.js
 function isZ4Schema(s) {
   const schema = s;
@@ -48159,22 +48162,53 @@ var McpToolError = class extends Error {
   }
   tool;
 };
+async function bearer(ref) {
+  const token = await resolveSecret(ref, "MCP token");
+  if (!/^[\x21-\x7e]+$/.test(token)) {
+    throw new Error("MCP token must be printable ASCII without spaces");
+  }
+  return token;
+}
+function httpTransport(url2, token) {
+  return new StreamableHTTPClientTransport(
+    new URL(url2),
+    // A redirect could carry the token somewhere the hub file never named.
+    token ? { requestInit: { headers: { authorization: `Bearer ${token}` }, redirect: "error" } } : {}
+  );
+}
 async function connectMessagesClient(endpoint, options = {}) {
+  const token = endpoint.transport === "http" && endpoint.token ? await bearer(endpoint.token) : void 0;
+  const redact = (text3) => token ? text3.replaceAll(token, "[redacted]") : text3;
+  async function guard(run) {
+    try {
+      return await run();
+    } catch (error62) {
+      const shown = inspect(error62, { breakLength: Infinity, depth: 8 });
+      if (!token || !shown.includes(token)) {
+        throw error62;
+      }
+      throw new Error(redact(error62 instanceof Error ? error62.message : "MCP request failed"));
+    }
+  }
   const client = new Client2({ name: "quibo", version: "0.0.0" });
-  await client.connect(
-    endpoint.transport === "http" ? new StreamableHTTPClientTransport(new URL(endpoint.url)) : new StdioClientTransport({
-      command: endpoint.command,
-      args: endpoint.args,
-      // The SDK passes only a safe base environment, so anything the server needs (agent name, …) comes from the hub config.
-      env: endpoint.env,
-      cwd: options.cwd
-    })
+  await guard(
+    () => client.connect(
+      endpoint.transport === "http" ? httpTransport(endpoint.url, token) : new StdioClientTransport({
+        command: endpoint.command,
+        args: endpoint.args,
+        // The SDK passes only a safe base environment, so anything the server needs (agent name, …) comes from the hub config.
+        env: endpoint.env,
+        cwd: options.cwd
+      })
+    )
   );
   async function call(tool, args, timeout = REQUEST_TIMEOUT_MS, signal) {
     const result = toolResultSchema.parse(
-      await client.callTool({ name: tool, arguments: args }, void 0, { timeout, signal })
+      await guard(
+        () => client.callTool({ name: tool, arguments: args }, void 0, { timeout, signal })
+      )
     );
-    const text3 = result.content.map((part) => part.text ?? "").join("");
+    const text3 = redact(result.content.map((part) => part.text ?? "").join(""));
     if (result.isError) {
       throw new McpToolError(tool, text3 || "tool failed");
     }
@@ -48540,7 +48574,11 @@ var mcpEndpoint = external_exports.discriminatedUnion("transport", [
     args: external_exports.array(external_exports.string()).default([]),
     env: external_exports.record(external_exports.string(), external_exports.string()).default({})
   }),
-  external_exports.strictObject({ transport: external_exports.literal("http"), url: external_exports.url({ protocol: /^https?$/ }) })
+  external_exports.strictObject({
+    transport: external_exports.literal("http"),
+    url: external_exports.url({ protocol: /^https?$/ }),
+    token: secretRef.optional()
+  })
 ]);
 var heartbeat = external_exports.strictObject({
   name: text2,
@@ -48603,7 +48641,7 @@ function parseHubConfig(root, base, local = {}) {
     throw new HubConfigError(`Invalid hub config in ${root}:
 ${external_exports.prettifyError(parsed.error)}`);
   }
-  const { engine, repos, postgres, heartbeats } = parsed.data;
+  const { engine, repos, postgres, mcp, heartbeats } = parsed.data;
   return {
     ...parsed.data,
     root,
@@ -48615,6 +48653,7 @@ ${external_exports.prettifyError(parsed.error)}`);
       ])
     ),
     postgres: postgres && { dsn: resolveSecretPaths(root, postgres.dsn) },
+    mcp: mcp?.transport === "http" && mcp.token ? { ...mcp, token: resolveSecretPaths(root, mcp.token) } : mcp,
     heartbeats: heartbeats?.map((beat) => ({
       ...beat,
       files: beat.files.map((file2) => resolveHubPath(root, file2))
