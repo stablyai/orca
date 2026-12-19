@@ -311,6 +311,7 @@ export function AgentLaunchSetupOptionBar({
     <div className="flex min-w-0 items-center">
       <div className="min-w-0 flex-1">
         <NativeChatSessionOptionRows
+          currentModel={currentModel}
           options={optionRows}
           shownReason={null}
           pendingIds={

@@ -19,7 +19,10 @@ import {
   createStructuredAgentSessionOptionsWriteOwner,
   structuredAgentSessionOptionAvailability
 } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
-import { structuredAgentSessionShownSnapshot } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+import {
+  structuredAgentSessionOptionView,
+  structuredAgentSessionShownSnapshot
+} from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { useHostModelCatalogUpgrade } from '../catalog/use-host-model-catalog-upgrade'
 import {
   sessionOptionsCliUpdateFromView,
@@ -89,11 +92,27 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     interactionReadyRef.current = acceptsPicks
     lockSnapshotRef.current = lockSnapshot
   })
-  const renderedView = optionView(optionState, launchSeedOptions, launch?.explicitOptions)
+  const explicit = launch?.explicitOptions
+  const renderedView = optionView(optionState, launchSeedOptions, explicit)
+  const shown = structuredAgentSessionShownSnapshot(renderedView)
+  // A model-only pick drops the launch effort before the first host answer.
+  if (newLaunch && !optionState.optionsAnswerPresent && controller.current('model')) {
+    const row = shown.find((option) => option.id === 'effort' && option.valueSource === 'default')
+    if (row?.kind.type === 'select') {
+      const initial = structuredAgentSessionOptionView(optionState, launchSeedOptions, {}, explicit)
+      const effort = initial.record.values.effort?.value
+      if (
+        typeof effort === 'string' &&
+        row.kind.choices.some((choice) => choice.value === effort)
+      ) {
+        row.kind = { ...row.kind, currentValue: effort }
+      }
+    }
+  }
   const optionSnapshot = structuredAgentSessionOptionAvailability({
     controller,
     view: renderedView,
-    snapshot: lockSnapshot(structuredAgentSessionShownSnapshot(renderedView)),
+    snapshot: lockSnapshot(shown),
     ready: acceptsPicks,
     providerStarting,
     isCurrentContext

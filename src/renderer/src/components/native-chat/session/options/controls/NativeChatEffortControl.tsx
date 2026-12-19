@@ -73,6 +73,7 @@ export function NativeChatEffortChipPlaceholder({
 
 /** Effort as a stepped slider, with Ultracode as its own chip. */
 export function NativeChatEffortControl({
+  currentModel,
   descriptor,
   gone,
   busy,
@@ -80,6 +81,7 @@ export function NativeChatEffortControl({
   part,
   onSet
 }: {
+  currentModel?: string
   descriptor: SessionOptionDescriptor
   gone: boolean
   busy: boolean
@@ -127,6 +129,7 @@ export function NativeChatEffortControl({
   const slider = (
     <NativeChatSessionOptionWriteGroup busy={busy} className="flex min-w-0 flex-1">
       <NativeChatEffortSlider
+        currentModel={currentModel}
         stops={sliderStops}
         value={level}
         onValueChange={onSet}
