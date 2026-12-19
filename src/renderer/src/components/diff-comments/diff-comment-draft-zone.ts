@@ -39,7 +39,8 @@ export function useDiffCommentDraftZone({
   draftSubmitLabel,
   onAddCommentClick,
   filePath,
-  worktreeId
+  worktreeId,
+  commentOwner
 }: UseDiffCommentDraftZoneArgs): DiffCommentDraftZoneHandle {
   const draftZoneRef = useRef<DraftZoneEntry | null>(null)
   // Retain the only draft copy between card teardown and replacement.
@@ -175,7 +176,7 @@ export function useDiffCommentDraftZone({
           },
           onSubmit: async (body, target) => {
             const createComment =
-              factoryCreateComment(editor, worktreeId, filePath, target) ??
+              factoryCreateComment(editor, worktreeId, filePath, target, commentOwner) ??
               (captureCreateComment ? entry.createComment : onCreateCommentRef.current)
             if (!createComment) {
               return false
@@ -210,6 +211,7 @@ export function useDiffCommentDraftZone({
       editor,
       filePath,
       worktreeId,
+      commentOwner,
       promoteNextFailedSubmit,
       restoreFailedSubmit,
       syncDraftProtection

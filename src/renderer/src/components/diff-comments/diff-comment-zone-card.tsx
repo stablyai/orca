@@ -1,3 +1,4 @@
+import { DiffCommentAgentStatus } from './DiffCommentAgentStatus'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import type { RefObject } from 'react'
@@ -22,6 +23,7 @@ export function getRenderSignature(
 ): string {
   return JSON.stringify({
     body: comment.body,
+    factory: comment.factory?.messageId,
     sentAt: comment.sentAt ?? null,
     author: comment.author ?? null,
     authorAvatarUrl: comment.authorAvatarUrl ?? null,
@@ -87,6 +89,16 @@ export function renderDiffCommentZoneCard(
     <TranslationScopeProvider>
       <TooltipProvider>
         <DiffCommentCard
+          footer={
+            comment.factory && worktreeId ? (
+              <DiffCommentAgentStatus
+                factory={comment.factory}
+                filePath={comment.filePath}
+                worktreeId={worktreeId}
+                onContentResize={() => resizeZone(comment.id)}
+              />
+            ) : null
+          }
           lineNumber={comment.lineNumber}
           startLine={comment.startLine}
           body={comment.body}
