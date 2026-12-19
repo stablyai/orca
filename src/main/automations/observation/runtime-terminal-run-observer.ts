@@ -60,6 +60,13 @@ function snapshotOf(tail: readonly string[]): AutomationRunOutputSnapshot | null
   return snapshotBuffer.snapshot()
 }
 
+export async function readTerminalSnapshot(
+  runtime: AutomationRunTerminalHost,
+  handle: string
+): Promise<AutomationRunOutputSnapshot | null> {
+  return snapshotOf(await readTail(runtime, handle))
+}
+
 /** A finished run keeps what the agent answered; the screen is the fallback for agents without hooks. */
 function completedSnapshot(
   tail: readonly string[],

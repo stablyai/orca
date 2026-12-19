@@ -224,6 +224,12 @@ const COPY: Record<
   botFolderMissing: (_params, t) =>
     t('automations.runFailures.botFolderMissing', EN.botFolderMissing),
   runCancelled: (_params, t) => t('automations.runFailures.runCancelled', EN.runCancelled),
+  sessionClosedWaiting: (_params, t) =>
+    t('automations.runFailures.sessionClosedWaiting', EN.sessionClosedWaiting),
+  sessionClosedIdle: (_params, t) =>
+    t('automations.runFailures.sessionClosedIdle', EN.sessionClosedIdle),
+  sessionClosedBeforeResult: (_params, t) =>
+    t('automations.runFailures.sessionClosedBeforeResult', EN.sessionClosedBeforeResult),
   botPaused: (params, t) => {
     const bot = params?.bot
     return typeof bot === 'string'

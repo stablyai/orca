@@ -102,6 +102,17 @@ export const AutomationLaunchSetupPatch = lazyZodSchema(() =>
     })
 )
 
+// Minutes; 0 means never. Capped at 30 days.
+const AutomationRunSessionClose = lazyZodSchema(() =>
+  z
+    .strictObject({
+      idleMinutes: z.number().int().min(0).max(43_200).optional(),
+      waitingMinutes: z.number().int().min(0).max(43_200).optional(),
+      keepPreviousRunSession: z.boolean().optional()
+    })
+    .optional()
+)
+
 export const AutomationCreate = lazyZodSchema(() =>
   z
     .object({
@@ -124,6 +135,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       setupDecision: SetupDecision,
       setupTrustHash: z.string().max(128).optional(),
       reuseSession: OptionalBoolean,
+      runSessionClose: AutomationRunSessionClose,
       timezone: OptionalString,
       timezoneExplicit: OptionalBoolean,
       rrule: AutomationSchedule,
@@ -163,6 +175,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       setupDecision: SetupDecision,
       setupTrustHash: z.string().max(128).optional(),
       reuseSession: OptionalBoolean,
+      runSessionClose: AutomationRunSessionClose,
       timezone: OptionalString,
       timezoneExplicit: OptionalBoolean,
       rrule: AutomationSchedule.optional(),

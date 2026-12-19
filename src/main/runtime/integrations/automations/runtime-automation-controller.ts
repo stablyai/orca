@@ -138,7 +138,7 @@ export class RuntimeAutomationController {
         assertThreadReplies,
         resolveRuntimeAutomationTarget
       },
-      { assertAutomationRunContextMatchesTarget },
+      { assertAutomationRunContextMatchesTarget, automationSessionFields },
       { botAutomationCreateRules }
     ] = await Promise.all([
       import('./runtime-automation-target'),
@@ -179,7 +179,7 @@ export class RuntimeAutomationController {
           baseBranch: input.baseBranch,
           setupDecision: input.setupDecision,
           setupTrustHash: input.setupTrustHash,
-          reuseSession: input.reuseSession,
+          ...automationSessionFields(input),
           timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
           timezoneExplicit: input.timezoneExplicit,
           rrule: input.rrule,

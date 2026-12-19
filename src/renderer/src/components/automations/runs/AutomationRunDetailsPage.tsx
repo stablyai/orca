@@ -1,6 +1,6 @@
 import type { AutomationPageBack } from '../AutomationsPageFrame'
 import React, { useEffect, useMemo, useRef, type CSSProperties } from 'react'
-import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, Monitor } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { resolveNativeChatFontSizes } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -32,7 +32,9 @@ import {
   formatAutomationDateTimeWithRelative
 } from '../automation-page-parts'
 import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
+import { RunSessionStatus } from '../run-session/RunSessionStatus'
 import { AutomationRunRerunButton } from './AutomationRunRerunButton'
+import { AutomationRunCredentialsNotice } from './AutomationRunCredentialsNotice'
 import { formatAutomationCost, formatAutomationTokens } from './automation-usage-model'
 import {
   RUN_START_DRIFT_LABEL_MS,
@@ -188,6 +190,8 @@ export function AutomationRunDetailsPage({
               {formatAutomationRunLabel(run, t, intlLocale)}
             </AutomationsPageTitle>
             <AutomationRunStatusLabel status={run.status} pill />
+            {/* The listed row carries session updates; the fetched full row is cached. */}
+            <RunSessionStatus session={listedRun.session} className="min-w-0" />
             <span className="flex-1" />
             {canRerun && automation ? (
               <AutomationRunRerunButton pending={isRerunPending} onRerun={onRerun} />
@@ -339,27 +343,11 @@ export function AutomationRunDetailsPage({
           />
         ) : null}
         {needsCredentials ? (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-          >
-            <span className="min-w-0 flex-1 wrap-anywhere">
-              {errorText ??
-                t(
-                  'auto.components.automations.runIdentity.needsCredentials',
-                  '{{host}} needs credentials to reconnect, so this run did not start.',
-                  { host: hostLabel }
-                )}
-            </span>
-            {onSignIn ? (
-              <Button type="button" variant="outline" size="xs" onClick={onSignIn}>
-                <KeyRound className="size-3.5" />
-                {t('auto.components.automations.runIdentity.signIn', 'Sign in to {{host}}', {
-                  host: hostLabel
-                })}
-              </Button>
-            ) : null}
-          </div>
+          <AutomationRunCredentialsNotice
+            errorText={errorText}
+            hostLabel={hostLabel}
+            onSignIn={onSignIn}
+          />
         ) : failed ? (
           <AutomationRunErrorNotice
             label={t('auto.components.automations.runIdentity.runFailed', 'Run failed.')}

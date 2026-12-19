@@ -5,6 +5,7 @@ import {
   type AutomationRunFailureCode
 } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import { blockedAgentText } from './automation-blocked-agent-copy'
 
 // One whole sentence per non-ready setup state; unknown states keep the stored English.
 const SETUP_STATE_COPY: Record<string, (t: Translate) => string> = {
@@ -193,6 +194,12 @@ const COPY: Record<
   botFolderMissing: () =>
     translate('automations.runFailures.botFolderMissing', EN.botFolderMissing),
   runCancelled: () => translate('automations.runFailures.runCancelled', EN.runCancelled),
+  sessionClosedWaiting: () =>
+    translate('automations.runFailures.sessionClosedWaiting', EN.sessionClosedWaiting),
+  sessionClosedIdle: () =>
+    translate('automations.runFailures.sessionClosedIdle', EN.sessionClosedIdle),
+  sessionClosedBeforeResult: () =>
+    translate('automations.runFailures.sessionClosedBeforeResult', EN.sessionClosedBeforeResult),
   botPaused: (params) => {
     const bot = params?.bot
     return typeof bot === 'string'
@@ -246,56 +253,6 @@ function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailure
 
 // Main records a blocked agent as "Automation agent is blocked: <reason>." with no code.
 const BLOCKED_AGENT_ERROR = /^Automation agent is blocked: ([a-z0-9-]+)\.?$/
-
-// Why: the reason is an internal detector id; people need to know what the agent is waiting for.
-function blockedAgentText(reason: string, agentLabel: string | undefined): string {
-  const kind = reason.replace(/^(agent|codex)-/, '')
-  switch (kind) {
-    case 'trust-workspace':
-      return agentLabel
-        ? translate(
-            'automations.runFailures.blocked.trustWorkspaceNamed',
-            '{{agent}} is waiting for you to trust this folder.',
-            { agent: agentLabel }
-          )
-        : translate(
-            'automations.runFailures.blocked.trustWorkspace',
-            'The agent is waiting for you to trust this folder.'
-          )
-    case 'update-prompt':
-      return translate(
-        'automations.runFailures.blocked.update',
-        'The agent is waiting for you to answer an update prompt.'
-      )
-    case 'cwd-prompt':
-      return translate(
-        'automations.runFailures.blocked.folder',
-        'The agent is asking which folder to work in.'
-      )
-    case 'model-migration-prompt':
-      return translate(
-        'automations.runFailures.blocked.model',
-        'The agent is asking you to choose a model.'
-      )
-    case 'hooks-review-prompt':
-      return translate('automations.runFailures.hooksReviewBlocked', EN.hooksReviewBlocked)
-    case 'approval-prompt':
-      return translate(
-        'automations.runFailures.blocked.approval',
-        'The agent is waiting for you to approve an action.'
-      )
-    case 'sign-in-prompt':
-      return translate(
-        'automations.runFailures.blocked.signIn',
-        'The agent is waiting for you to sign in.'
-      )
-    default:
-      return translate(
-        'automations.runFailures.blocked.prompt',
-        'The agent stopped at a prompt that needs your answer.'
-      )
-  }
-}
 
 /** Old records and older hosts omit the code; newer hosts may send unknown codes. Both show `error`. */
 export function automationRunErrorText(

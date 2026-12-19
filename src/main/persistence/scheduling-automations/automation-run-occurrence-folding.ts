@@ -9,6 +9,7 @@ import {
   type AutomationRunEvent
 } from '../../../shared/automation-event-triggers'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
+import { isSessionOnlyRunUpdate } from './automation-run-session-update'
 import type { AutomationRunOperations } from './automation-run-operations'
 
 export function touchAutomation(state: PersistedState, automationId: string, now: number): boolean {
@@ -19,6 +20,17 @@ export function touchAutomation(state: PersistedState, automationId: string, now
     entry.id === automationId ? { ...entry, lastRunAt: now, updatedAt: now } : entry
   )
   return true
+}
+
+export function touchAutomationForRunUpdate(
+  state: PersistedState,
+  previous: AutomationRun,
+  updated: AutomationRun,
+  now: number
+): boolean {
+  return (
+    !isSessionOnlyRunUpdate(previous, updated) && touchAutomation(state, updated.automationId, now)
+  )
 }
 
 /** Count a repeat event on a thread, PR or issue into its unfinished run instead of starting another. */
