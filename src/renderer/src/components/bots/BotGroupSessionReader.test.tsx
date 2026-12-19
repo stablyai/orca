@@ -791,4 +791,48 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
     })
     expect(server.earlierOperationsCalls.length).toBeGreaterThanOrEqual(2)
   })
+
+  it('skips agentSession.options until readOptions is enabled for the chosen recipient', async () => {
+    const sessionId = 'bot-group-member-read-options-gate'
+    const journal = build100RowJournal()
+    installSyntheticServer(sessionId, journal)
+    let latest: BotGroupSession | null = null
+
+    const view = render(
+      <BotGroupSessionReader
+        target={TARGET}
+        turn={{ sessionId, agent: 'codex', operationIds: journal.operationIds }}
+        visible
+        readOptions={false}
+        report={(_id, session) => {
+          latest = session
+        }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(latest?.journalItems.length).toBe(100)
+      expect(latest?.groupTurnItems('op-1').length).toBe(25)
+    })
+    const calledMethods = () => mocks.call.mock.calls.map((call) => String(call[1]))
+    expect(calledMethods()).not.toContain('agentSession.options')
+    expect(calledMethods()).not.toContain('agentSession.modelCatalog')
+
+    view.rerender(
+      <BotGroupSessionReader
+        target={TARGET}
+        turn={{ sessionId, agent: 'codex', operationIds: journal.operationIds }}
+        visible
+        readOptions
+        report={(_id, session) => {
+          latest = session
+        }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(calledMethods()).toContain('agentSession.options')
+      expect(calledMethods()).toContain('agentSession.modelCatalog')
+    })
+  })
 })

@@ -10,7 +10,10 @@ import {
   projectBackgroundTaskEvent
 } from '../history/structured-agent-session-background-task-capability'
 import { projectTurnItemEvent } from '../history/structured-agent-session-turn-item-capability'
-import { requireInstalledStructuredHost as requireInstalledHost } from '../creation/structured-agent-session-gate'
+import {
+  requireInstalledStructuredHost as requireInstalledHost,
+  requireStructuredCapability
+} from '../creation/structured-agent-session-gate'
 import { bindStructuredAgentSessionStream } from './structured-agent-session-status-stream'
 import { structuredAgentSessionSubscriptionId as subscriptionIdFor } from './structured-agent-session-subscription-id'
 import { SubscribeParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-subscribe-params'
@@ -27,11 +30,13 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
   share: SHARE_BY_SESSION,
   params: SubscribeParams,
   handler: async (params, ctx, emitFrame) => {
+    requireStructuredCapability(ctx)
     const { capabilities } = params
     const appends =
       capabilities?.textAppend === 1 ? sendingTextAppends(emitFrame, capabilities) : null
     const emit = appends ?? emitFrame
-    const host = await requireInstalledHost(ctx, params.sessionId)
+    // Bind cleanup before awaiting lazy host installation so a concurrent agentSession.unsubscribe
+    // on a shared control socket cancels the pending subscribe instead of leaking it.
     const subscriptionId = subscriptionIdFor(ctx, params.sessionId)
     // A stream reads; it never keeps an agent alive or starts one.
     let dispose = (): void => {}
@@ -44,6 +49,16 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
       releaseViewer()
       dispose()
     })
+    if (stream.isClosed()) {
+      return
+    }
+    let host: Awaited<ReturnType<typeof requireInstalledHost>>
+    try {
+      host = await requireInstalledHost(ctx, params.sessionId)
+    } catch (error) {
+      stream.close()
+      throw error
+    }
     if (stream.isClosed()) {
       return
     }

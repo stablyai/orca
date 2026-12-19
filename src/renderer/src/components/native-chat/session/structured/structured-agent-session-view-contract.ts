@@ -10,6 +10,8 @@ export type StructuredAgentSessionViewArgs = {
   isVisible: boolean
   /** A room draws its own transcript without the individual chat's message rail. */
   readRailOutline?: boolean
+  /** A room only reads composer options and model catalogs for its chosen recipient. */
+  readOptions?: boolean
   transportEnabled?: boolean
   /** The host has published the session but its provider has not answered startup yet. */
   providerStarting?: boolean

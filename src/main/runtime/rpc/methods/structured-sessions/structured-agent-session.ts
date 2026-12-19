@@ -263,14 +263,15 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     share: SHARE_BY_SESSION,
     params: UnsubscribeParams,
     handler: async (params, ctx) => {
-      requireStructuredCleanupHost(ctx)
+      requireStructuredCapability(ctx)
       const base = subscriptionBaseFor(ctx, params.sessionId)
       if (params.subscriptionId) {
         ctx.runtime.cleanupSubscription(`${base}:${params.subscriptionId}`)
-        return { unsubscribed: true }
+      } else {
+        ctx.runtime.cleanupSubscription(base)
+        ctx.runtime.cleanupSubscriptionsByPrefix(`${base}:`)
       }
-      ctx.runtime.cleanupSubscription(base)
-      ctx.runtime.cleanupSubscriptionsByPrefix(`${base}:`)
+      requireStructuredCleanupHost(ctx)
       return { unsubscribed: true }
     }
   }),

@@ -74,6 +74,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   target,
   turn,
   visible,
+  readOptions = true,
   report
 }: {
   /** The group's host, which runs its members' sessions. */
@@ -84,6 +85,8 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     personOperationIds?: ReadonlySet<string>
   }
   visible: boolean
+  /** Only the member targeted by the room composer needs live options and model catalog reads. */
+  readOptions?: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
 }): null {
   const controller = useStructuredAgentSession({
@@ -92,6 +95,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     target,
     isVisible: visible,
     readRailOutline: false,
+    readOptions,
     queueFollowUps: true
   })
   const structure = rowsBesideStreamedText(controller.journalItems)
