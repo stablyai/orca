@@ -1,7 +1,4 @@
-import type {
-  NativeChatMessage,
-  NativeChatTurnLifecycle
-} from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatTurnLifecycle } from '../../../shared/native-chat/native-chat-types'
 import {
   boundaryFingerprint,
   createCompressedFailureGuard,
@@ -16,6 +13,7 @@ import {
   resetIncrementalTranscriptState
 } from './transcript-incremental-reader'
 import { readNativeChatTranscriptTailFile } from '../transcript-tail-reader'
+import type { NativeChatLineDecoder } from '../transcript-tail-reader'
 import { emitTranscriptUnavailableSnapshot } from './transcript-unavailable-snapshot'
 import { transcriptWatcherPathIsInstallable } from './transcript-watcher-install-probe'
 import { nativeChatTurnLifecycleDecoderForAgent } from '../transcript-decoding/transcript-turn-lifecycle'
@@ -35,7 +33,7 @@ import { trackActiveNativeChatWatcher } from './transcript-watcher-count'
 
 export async function installTranscriptWatcher(
   filePath: string,
-  decode: (line: string, fallbackId: string) => NativeChatMessage | null,
+  decode: NativeChatLineDecoder,
   args: SubscribeNativeChatTranscriptArgs,
   signal?: AbortSignal
 ): Promise<NativeChatTranscriptSubscription | null> {
@@ -80,9 +78,7 @@ export async function installTranscriptWatcher(
         }
       },
       decodeLifecycle ?? undefined,
-      (nextLifecycle) => {
-        lifecycle = nextLifecycle
-      },
+      (nextLifecycle) => (lifecycle = nextLifecycle),
       gateAbort.signal,
       args.sourceOrder
     )
@@ -100,9 +96,7 @@ export async function installTranscriptWatcher(
       undefined,
       decodeLifecycle,
       gateAbort.signal,
-      (boundary) => {
-        state.boundary = boundary
-      },
+      (boundary) => (state.boundary = boundary),
       args.sourceOrder
     )
   }
@@ -162,6 +156,8 @@ export async function installTranscriptWatcher(
       if (!closed) {
         state.offset = state.pendingStart = s.consumedTo
         state.latestTimestamp = s.latestTimestamp ?? Number.NEGATIVE_INFINITY
+        // Why: a reverse snapshot leaves dedup state at its oldest turn; reseed at the boundary.
+        decode.primeFromSnapshot?.(s.messages)
         emit(s)
       }
     }

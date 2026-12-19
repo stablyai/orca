@@ -93,8 +93,9 @@ export async function readWorkerTranscript(args: {
   const resolvedPath = filePath
   const read = () => readResolvedWorkerTranscript(resolvedPath, decode, limit, args)
   // A first read of an unchanged file serves its settled page; any other read scans.
+  // Why: key by the stable agent variant, not the decoder closure a stateful agent mints per read.
   return args.offset === undefined && args.expectedSourceFingerprint === undefined
-    ? readInitialWorkerTranscriptReusing(resolvedPath, [limit, decode], read)
+    ? readInitialWorkerTranscriptReusing(resolvedPath, [limit, transcriptAgent], read)
     : read()
 }
 

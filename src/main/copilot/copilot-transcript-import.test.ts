@@ -217,6 +217,50 @@ describe('decodeCopilotTranscriptLine', () => {
     const distinct = decodeAll([user, assistant, differentSummary])
     expect(distinct.map((entry) => entry.role)).toEqual(['user', 'assistant', 'assistant'])
   })
+
+  it('in a reverse scan suppresses only the nearest assistant, keeping earlier ones', () => {
+    const user = line({
+      type: 'user.message',
+      id: 'u-1',
+      timestamp: '2026-11-27T21:36:45.000Z',
+      data: { content: 'Fix the build' }
+    })
+    const earlier = line({
+      type: 'assistant.message',
+      id: 'a-1',
+      timestamp: '2026-11-27T21:36:46.000Z',
+      data: { content: 'Looking into it.' }
+    })
+    const nearest = line({
+      type: 'assistant.message',
+      id: 'a-2',
+      timestamp: '2026-11-27T21:36:47.000Z',
+      data: { content: 'Build fixed by pinning the dependency.' }
+    })
+    const complete = line({
+      type: 'session.task_complete',
+      id: 'tc-1',
+      timestamp: '2026-11-27T21:36:48.000Z',
+      data: { summary: 'Looking into it.' }
+    })
+    const decode = createCopilotTranscriptDecoder()
+    // Reverse scan: completion first, then nearest assistant, then the earlier one. The summary
+    // repeats the earlier text, not the nearest assistant's, so nothing is suppressed.
+    const reverse = [complete, nearest, earlier, user]
+      .map((entry, i) => decode(entry, `line-${i}`))
+      .filter((entry) => entry !== null)
+    expect(reverse.map((entry) => entry.id)).toEqual([
+      'line-0:tc-1',
+      'line-1:a-2',
+      'line-2:a-1',
+      'line-3:u-1'
+    ])
+
+    decode.primeFromSnapshot([decodeCopilotTranscriptLine(earlier, 'line-p')!])
+    expect(decode(complete, 'line-4')).toBeNull()
+    decode.primeFromSnapshot([])
+    expect(decode(complete, 'line-5')?.id).toBe('line-5:tc-1')
+  })
 })
 
 describe('COPILOT_TRANSCRIPT_IMPORT', () => {

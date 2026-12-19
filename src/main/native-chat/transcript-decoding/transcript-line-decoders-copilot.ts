@@ -26,13 +26,15 @@ export function decodeCopilotTranscriptLine(
 }
 
 /** Per-read decoder: drop a task_complete summary that repeats the turn's last assistant text, whichever record a forward or reverse scan reaches first. */
-export function createCopilotTranscriptDecoder(): (
+export function createCopilotTranscriptDecoder(): ((
   line: string,
   fallbackId: string
-) => NativeChatMessage | null {
+) => NativeChatMessage | null) & {
+  primeFromSnapshot: (messages: readonly NativeChatMessage[]) => void
+} {
   let assistantText: string | null = null
   let taskCompleteText: string | null = null
-  return (line, fallbackId) => {
+  const decode = (line: string, fallbackId: string): NativeChatMessage | null => {
     const record = parseJsonObject(line)
     if (!record) {
       return null
@@ -46,10 +48,13 @@ export function createCopilotTranscriptDecoder(): (
       } else if (type === 'assistant.message') {
         const text = nonBlankText(data.content)?.trim()
         if (text && text === taskCompleteText) {
+          taskCompleteText = null
           return null
         }
         if (text) {
           assistantText = text
+          // Why: only the nearest assistant may be suppressed by a completion; earlier ones stand.
+          taskCompleteText = null
         }
       } else if (type === 'session.task_complete') {
         const text = summaryText(data.summary)?.trim()
@@ -64,6 +69,18 @@ export function createCopilotTranscriptDecoder(): (
     }
     return decodeCopilotRecord(record, fallbackId)
   }
+  return Object.assign(decode, {
+    primeFromSnapshot: (messages: readonly NativeChatMessage[]): void => {
+      const lastAssistant = messages.toReversed().find((message) => message.role === 'assistant')
+      const text = lastAssistant?.blocks
+        .filter((block) => block.type === 'text')
+        .map((block) => block.text)
+        .join('\n')
+        .trim()
+      assistantText = text ? text : null
+      taskCompleteText = null
+    }
+  })
 }
 
 function decodeCopilotRecord(

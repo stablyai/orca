@@ -86,7 +86,9 @@ export function NativeChatResolvedView({
     (entry) => entry ?? null
   )
   const clearNativeChatLaunchPrompt = appStoreActions.clearNativeChatLaunchPrompt
-  const paneLaunchPrompt = launchPrompt?.agent === agent ? launchPrompt : null
+  // Why: the optimistic echo belongs to the launch pane; a split sibling must not show or prune it.
+  const paneLaunchPrompt =
+    launchPrompt?.agent === agent && ownsTabWideLaunchDraft ? launchPrompt : null
   // Adopt the TUI’s unsent launch context into the GUI composer.
   const launchDraftSignal = useNativeChatLaunchDraftSignal({ terminalTabId, agent, session })
   // Use the live session’s reconciled lifecycle for every working-state consumer.
@@ -139,7 +141,7 @@ export function NativeChatResolvedView({
     if (!paneLaunchPrompt || !shouldPruneLaunchPrompt(paneLaunchPrompt, session.messages)) {
       return
     }
-    clearNativeChatLaunchPrompt(terminalTabId)
+    clearNativeChatLaunchPrompt(terminalTabId, paneLaunchPrompt)
   }, [clearNativeChatLaunchPrompt, paneLaunchPrompt, session.messages, terminalTabId])
   const onOptimisticSend = useNativeChatOptimisticSend(record, setWorkingInterrupted)
   const onSlashCommand = useCallback(

@@ -89,9 +89,13 @@ export function createTerminalEphemeralActions(
         }
       })
     },
-    clearNativeChatLaunchPrompt: (tabId) => {
+    clearNativeChatLaunchPrompt: (tabId, expected) => {
       set((s) => {
-        if (!s.nativeChatLaunchPromptByTabId[tabId]) {
+        const current = s.nativeChatLaunchPromptByTabId[tabId]
+        if (
+          !current ||
+          (expected && (current.createdAt !== expected.createdAt || current.text !== expected.text))
+        ) {
           return s
         }
         const next = { ...s.nativeChatLaunchPromptByTabId }

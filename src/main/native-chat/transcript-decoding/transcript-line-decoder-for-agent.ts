@@ -7,7 +7,13 @@ import { createCopilotTranscriptDecoder } from './transcript-line-decoders-copil
 import { decodeGrokTranscriptLine } from './transcript-line-decoders-grok'
 import { decodeOmpChatTranscriptLine } from './transcript-line-decoders-omp'
 
-export type NativeChatLineDecoder = (line: string, fallbackId: string) => NativeChatMessage | null
+export type NativeChatLineDecoder = ((
+  line: string,
+  fallbackId: string
+) => NativeChatMessage | null) & {
+  /** Seed forward dedup from a reverse snapshot's boundary; stateless decoders omit it. */
+  primeFromSnapshot?: (messages: readonly NativeChatMessage[]) => void
+}
 
 // Keep worker-transcript-capability's agent set in step with these decoders.
 export function nativeChatLineDecoderForAgent(agent: AgentType): NativeChatLineDecoder | null {
