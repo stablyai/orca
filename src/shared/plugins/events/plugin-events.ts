@@ -107,9 +107,9 @@ export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
 /** One line per event for the generated reference and author typings. */
 export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'workspace.created':
-    'A worktree or folder workspace was created; `workspaceListId` (host API 1.7) is the id `workspace.list` gives it.',
+    'A worktree workspace was created; folder workspaces (`kind: "folder"`) are forwarded on hosts newer than v1.4.314, and `workspaceListId` (host API 1.7) is the id `workspace.list` gives it.',
   'workspace.removed':
-    'A worktree or folder workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it.',
+    'A worktree workspace was removed; folder workspaces (`kind: "folder"`) are forwarded on hosts newer than v1.4.314, and `workspaceListId` (host API 1.7) is the id `workspace.list` gave it.',
   'agent.status.changed':
     'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
   'workspace.changed':

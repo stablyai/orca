@@ -13,15 +13,41 @@ import { deleteFolderWorkspaceRow } from './folder-workspace-deletion'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
 import { RuntimeProjectGroupController } from './runtime-project-group-controller'
 
+function makeFolderWorkspace(
+  input: Pick<FolderWorkspace, 'id' | 'projectGroupId' | 'name' | 'folderPath'>
+): FolderWorkspace {
+  return {
+    id: input.id,
+    projectGroupId: input.projectGroupId,
+    name: input.name,
+    folderPath: input.folderPath,
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 1,
+    createdAt: 1,
+    updatedAt: 1
+  }
+}
+
 function createTestHarness(folderPath: string) {
   const folderWorkspaces: FolderWorkspace[] = []
   const projectGroups: ProjectGroup[] = [
     {
       id: 'group-1',
       name: 'Group',
-      order: 0,
       parentPath: folderPath,
-      connectionId: null
+      connectionId: null,
+      parentGroupId: null,
+      createdFrom: 'manual',
+      tabOrder: 0,
+      isCollapsed: false,
+      color: null,
+      createdAt: 1,
+      updatedAt: 1
     }
   ]
 
@@ -46,13 +72,12 @@ function createTestHarness(folderPath: string) {
     getProjectGroups: () => projectGroups,
     getFolderWorkspaces: () => folderWorkspaces,
     createFolderWorkspace: (input) => {
-      const workspace: FolderWorkspace = {
+      const workspace = makeFolderWorkspace({
         id: 'fw-1',
         projectGroupId: input.projectGroupId,
         name: input.name ?? 'Folder',
-        folderPath: input.folderPath,
-        createdAt: 1
-      }
+        folderPath: input.folderPath
+      })
       folderWorkspaces.push(workspace)
       return workspace
     },
@@ -130,13 +155,14 @@ describe('project-group folder workspace lifecycle emission', () => {
 
   it('emits removed lifecycle with workspaceKind: folder on deleteFolderWorkspaceRow', async () => {
     const { deps, emitWorktreeLifecycle, folderWorkspaces } = createTestHarness(folderPath)
-    folderWorkspaces.push({
-      id: 'fw-2',
-      projectGroupId: 'group-1',
-      name: 'Scratch',
-      folderPath,
-      createdAt: 1
-    })
+    folderWorkspaces.push(
+      makeFolderWorkspace({
+        id: 'fw-2',
+        projectGroupId: 'group-1',
+        name: 'Scratch',
+        folderPath
+      })
+    )
 
     const result = await deleteFolderWorkspaceRow(deps, 'fw-2', {})
 

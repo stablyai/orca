@@ -9,6 +9,7 @@ import {
 } from '../../plugins/hooks/plugin-hook-dispatch'
 import {
   removedWorktreeLifecycleEvent,
+  removedWorktreeLifecyclePath,
   repoWorktreeLifecycleKind
 } from '../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 
@@ -248,5 +249,30 @@ describe('worktree lifecycle folder kind helpers', () => {
       identityKey: 'k-2'
     })
     expect('workspaceKind' in missingRepoRemoved).toBe(false)
+  })
+
+  it('resolves removedWorktreeLifecyclePath for folder repos with or without taskFolderRoot and keeps worktreePath for git repos', () => {
+    expect(
+      removedWorktreeLifecyclePath(
+        '/tmp/proj::workspace:uuid',
+        { kind: 'folder', path: '/tmp/proj' },
+        undefined
+      )
+    ).toBe('/tmp/proj')
+    expect(
+      removedWorktreeLifecyclePath(
+        '/tmp/proj::workspace:uuid',
+        { kind: 'folder', path: '/tmp/proj' },
+        { taskFolderRoot: '/tmp/task-root' }
+      )
+    ).toBe('/tmp/task-root')
+    expect(
+      removedWorktreeLifecyclePath(
+        '/tmp/wt-1',
+        { kind: 'git', path: '/tmp/repo' },
+        { taskFolderRoot: '/tmp/task-root' }
+      )
+    ).toBe('/tmp/wt-1')
+    expect(removedWorktreeLifecyclePath('/tmp/wt-1', undefined, undefined)).toBe('/tmp/wt-1')
   })
 })

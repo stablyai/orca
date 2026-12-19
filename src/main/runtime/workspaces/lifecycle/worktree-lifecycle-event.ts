@@ -34,6 +34,18 @@ export function repoWorktreeLifecycleKind(
   return repo?.kind === 'folder' ? { workspaceKind: 'folder' } : {}
 }
 
+/** Filesystem path a removal lifecycle event should expose (real folder/task root, not a generated instance id). */
+export function removedWorktreeLifecyclePath(
+  worktreePath: string,
+  repo: { kind?: string; path: string } | undefined,
+  meta: { taskFolderRoot?: string } | undefined
+): string {
+  if (repo?.kind !== 'folder') {
+    return worktreePath
+  }
+  return meta?.taskFolderRoot || repo.path
+}
+
 export function removedWorktreeLifecycleEvent(
   target: { id: string; path: string },
   identity: WorktreeLifecycleIdentity,

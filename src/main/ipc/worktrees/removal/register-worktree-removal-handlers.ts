@@ -38,8 +38,12 @@ import {
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey
 } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
+import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
-import { repoWorktreeLifecycleKind } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
+import {
+  removedWorktreeLifecyclePath,
+  repoWorktreeLifecycleKind
+} from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 
 export function registerWorktreeRemovalHandlers(
   context: WorktreeIpcContext,
@@ -123,6 +127,12 @@ export function registerWorktreeRemovalHandlers(
       }
       // Read before the purge drops the row; listeners hear `removed` after it.
       const removedIdentity = worktreeHostIdentity(store, args.worktreeId, removalHostId)
+      const removedMeta =
+        repo.kind === 'folder'
+          ? (readWorktreeMetaForRepo(store, args.worktreeId, repo) ??
+            store.getWorktreeMeta(args.worktreeId))
+          : undefined
+      const removedPath = removedWorktreeLifecyclePath(worktreePath, repo, removedMeta)
       let accepted: RemoveWorktreeResult
       let result: RemoveWorktreeResult
       try {
@@ -137,7 +147,7 @@ export function registerWorktreeRemovalHandlers(
         options?.onWorktreeLifecycle?.({
           kind: 'removed',
           worktreeId: args.worktreeId,
-          path: worktreePath,
+          path: removedPath,
           ...removedIdentity,
           ...repoWorktreeLifecycleKind(repo)
         })
