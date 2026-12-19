@@ -33724,6 +33724,8 @@
         "addedAndDone": "Added and marked {{items}} done",
         "addedAndCanceled": "Added and canceled {{items}}",
         "chipLabel": "{{title}}, {{status}}",
+        "chipThenNowLabel": "{{title}}, then {{status}}; now {{now}}",
+        "nowStatus": "Now: {{status}}",
         "openChat": "Open {{chat}}",
         "byChat": {
           "moved": "{{chat}} moved {{items}} to {{status}}",

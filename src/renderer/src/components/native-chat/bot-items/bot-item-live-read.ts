@@ -3,7 +3,11 @@
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
 import { botItemLastRead } from '@/components/bots/items/use-bot-items'
-import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
+import {
+  parseBotItemEventId,
+  type BotItem,
+  type BotItemStatus
+} from '../../../../../shared/bots/bot-items'
 import { botItemHostWaitingAsk } from '../../../../../shared/bots/bot-item-question-answers'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import {
@@ -186,6 +190,15 @@ export function useResolvedAskMessageIds(
     return next
   }, [asks])
   return useSyncExternalStore(subscribe, snapshot)
+}
+
+/** The status a live read has moved an item to since a historical row recorded `recorded`;
+ *  null while it still stands there, or until a read lands. */
+export function botItemNowStatus(
+  recorded: BotItemStatus,
+  live: Pick<BotItem, 'status'> | null | undefined
+): BotItemStatus | null {
+  return live && live.status !== recorded ? live.status : null
 }
 
 /** A chip's preview: the open Items tab's last read shows until the live read lands. */
