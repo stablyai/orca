@@ -1,5 +1,3 @@
-import type { BotLookAroundStore } from './bot-look-around-store'
-
 export type BotCloseReviewState = {
   sourceSessionId: string
   sessionId: string
@@ -9,10 +7,15 @@ export type BotCloseReviewState = {
   settled?: boolean
 }
 
+type BotReadOnlySessionLookup = {
+  botOfLook(id: string): string | null
+  botOfTidyUp(id: string): string | null
+  botOfCloseReview?(id: string): string | null
+}
+
 export function botReadOnlySession(
   id: string,
-  lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'> &
-    Partial<Pick<BotLookAroundStore, 'botOfCloseReview'>>
+  lookAround: BotReadOnlySessionLookup
 ): 'look-around' | 'reply-only' | 'close-review' | null {
   if (lookAround.botOfLook(id) !== null) {
     return 'look-around'
