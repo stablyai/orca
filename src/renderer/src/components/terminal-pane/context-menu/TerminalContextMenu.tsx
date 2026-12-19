@@ -63,6 +63,8 @@ export type TerminalContextMenuProps = {
   onCopyAgentSessionId: () => void
   /** Copies `orca_session_id:<id>` from the pane's host; absent where the menu has no agent. */
   agentIdCopy?: TerminalPaneAgentIdCopy
+  /** The menu's pane, for the Claude account a Claude terminal runs on. */
+  claudeAccountPane?: { tabId: string; leafId: string } | null
   onRestoreTerminalFocus: () => void
 }
 

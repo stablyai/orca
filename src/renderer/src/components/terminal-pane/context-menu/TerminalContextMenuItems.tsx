@@ -34,6 +34,7 @@ import { ClearPaneTitleMenuItem } from '../titles/ClearPaneTitleMenuItem'
 import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCommandsSubmenu'
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
+import { ClaudeAccountMoveSubmenu } from '../../agent-session-account-move/ClaudeAccountMoveSubmenu'
 
 // Build menu rows only when Radix mounts the open content, after terminal activation.
 export function TerminalContextMenuItems({
@@ -77,7 +78,8 @@ export function TerminalContextMenuItems({
   onCopyPaneId,
   canCopyAgentSessionId,
   onCopyAgentSessionId,
-  agentIdCopy
+  agentIdCopy,
+  claudeAccountPane
 }: TerminalContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   // Why: one primary binding prevents Windows/Linux shortcut labels from forcing row wraps.
@@ -143,6 +145,14 @@ export function TerminalContextMenuItems({
         {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent Session…')}
       </DropdownMenuItem>
       <AgentSessionContextCopyMenuItem onSelect={onCopyAgentSessionContext} />
+      {claudeAccountPane ? (
+        <ClaudeAccountMoveSubmenu
+          key={`${claudeAccountPane.tabId}:${claudeAccountPane.leafId}`}
+          menuKind="dropdown"
+          tabId={claudeAccountPane.tabId}
+          leafId={claudeAccountPane.leafId}
+        />
+      ) : null}
       {canToggleNativeChat ? (
         <DropdownMenuItem onSelect={onToggleNativeChat}>
           {isNativeChatView ? <SquareTerminal /> : <MessageSquare />}
