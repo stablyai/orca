@@ -1,7 +1,7 @@
 import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { useShallow } from '@/store/shallow'
+import { shallow } from '@/store/shallow'
 import { nativeChatSlotKey } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { retainMeasuredRowSizes } from './use-native-chat-kept-row-sizes'
@@ -9,8 +9,17 @@ import { retainMeasuredRowSizes } from './use-native-chat-kept-row-sizes'
 /** Compact retired measurement keys before capped-transcript churn accumulates material stale state. */
 export const MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS = 512
 
-function transcriptKeys(slots: readonly NativeChatTranscriptSlot[]): string[] {
-  return slots.map(nativeChatSlotKey)
+function createTranscriptKeySelector() {
+  let committed: string[] = []
+  return {
+    select(slots: readonly NativeChatTranscriptSlot[]) {
+      const keys = slots.map(nativeChatSlotKey)
+      return shallow(committed, keys) ? committed : keys
+    },
+    commit(keys: string[]) {
+      committed = keys
+    }
+  }
 }
 
 const FALLBACK_ROW_PX = 48
@@ -25,8 +34,10 @@ export function useNativeChatItemLayout(slots: readonly NativeChatTranscriptSlot
   estimateSize: (index: number) => number
 } {
   const keySlots = stageBesideStreamedText(slots)
-  const selectKeys = useShallow(transcriptKeys)
-  const itemKeys = useMemo(() => selectKeys(keySlots), [keySlots, selectKeys])
+  const keys = useMemo(() => createTranscriptKeySelector(), [])
+  const itemKeys = useMemo(() => keys.select(keySlots), [keySlots, keys])
+  // Hidden Activity trees commit without layout effects. Abandoned renders must never replace the keys.
+  useInsertionEffect(() => keys.commit(itemKeys), [itemKeys, keys])
   // The virtualizer keeps its first options for life. Only the initial estimator needs a detached height snapshot.
   const [initial] = useState(
     () => new WeakMap([[slots, initialEstimator(slots.map((slot) => slot.estimatedHeight))]])
