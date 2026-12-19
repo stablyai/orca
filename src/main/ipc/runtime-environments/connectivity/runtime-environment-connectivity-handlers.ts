@@ -31,8 +31,7 @@ import { connectThroughOwningService } from './runtime-environment-host-service-
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../catalog/runtime-environment-preference'
-import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../pairing/runtime-environment-pairing-verification'
-import { publishVerifiedPairing } from '../pairing/runtime-environment-verified-pairing-publish'
+import { registerRuntimeEnvironmentPairingVerificationHandlers } from '../pairing/runtime-environment-pairing-verification-handlers'
 import { getRuntimeEnvironmentStatusSnapshots } from '../connections/runtime-environment-request-connections'
 import {
   clearRuntimeEnvironmentManualDisconnect,
@@ -127,20 +126,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       return { environment: redactRuntimeEnvironment(environment) }
     }
   )
-  ipcMain.handle(
-    'runtimeEnvironments:verifyAndAddFromPairingCode',
-    async (_event, args: { name: string; pairingCode: string; allowLoopback?: boolean }) => {
-      const result = await verifyAndAddRuntimeEnvironmentFromPairingCode(getUserDataPath(), args)
-      if (result.ok) {
-        await publishVerifiedPairing(
-          getUserDataPath(),
-          result,
-          result.updatedExisting ? { invalidateTransport } : null
-        )
-      }
-      return result
-    }
-  )
+  registerRuntimeEnvironmentPairingVerificationHandlers({ getUserDataPath, invalidateTransport })
   ipcMain.handle(
     'runtimeEnvironments:bindTeammateView',
     (_event, args: { view: unknown; environmentId: unknown }) => {

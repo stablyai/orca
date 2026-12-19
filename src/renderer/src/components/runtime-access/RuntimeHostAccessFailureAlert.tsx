@@ -43,6 +43,8 @@ function failureTitle(kind: RemotePairingFailureKind, t: Translate = translate):
       )
     case 'host-unreachable':
       return t('auto.components.settings.RuntimeHostAccessForm.unavailable', 'Host unavailable')
+    case 'cancelled':
+      return t('auto.components.settings.RuntimeHostAccessForm.cancelled', 'Cancelled')
   }
 }
 

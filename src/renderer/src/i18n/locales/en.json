@@ -4007,7 +4007,10 @@
         "vpn": "VPN address",
         "lan": "Private LAN address",
         "public": "Public address",
-        "custom": "Custom hostname"
+        "custom": "Custom hostname",
+        "stageVerifying": "Verifying…",
+        "stageSaving": "Saving…",
+        "stageConnecting": "Connecting…"
       },
       "ensure": {
         "simulator": {
@@ -15383,7 +15386,9 @@
           "addServer": "Add server",
           "nameLabel": "Name",
           "optional": "(optional)",
-          "headlessHelpPrefix": "Running Orca without a window? On that computer, run"
+          "headlessHelpPrefix": "Running Orca without a window? On that computer, run",
+          "cancelled": "Cancelled",
+          "cancelledHelp": "The server was not added."
         },
         "CloudVmSetupGuide": {
           "cardTitle": "Cloud VMs",

@@ -87,15 +87,14 @@ export function RuntimeEnvironmentsPane({
   } = connections
   const mutations = useRuntimeEnvironmentMutationActions({
     settings,
-    allowLocalRuntime,
     mountedRef,
     setAddServerFormOpen: (open) => setDialog(open ? 'add' : null),
-    loadEnvironments,
-    connectEnvironment
+    loadEnvironments
   })
 
   const {
     isSaving,
+    saveStage,
     removingId,
     name,
     setName,
@@ -234,6 +233,7 @@ export function RuntimeEnvironmentsPane({
         name={name}
         accessLink={pairingCode}
         busy={isBusy}
+        stage={saveStage}
         failure={addServerFailure}
         onNameChange={setName}
         onAccessLinkChange={(value) => {

@@ -7,7 +7,13 @@ import {
 const pendingSubscriptions = new Map<string, WebRuntimeSubscriptionRegistration>()
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { parseHostAccessLink } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import { verifyRemotePairingRuntimeStatus } from '../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import {
+  cancelledPairingVerificationResult,
+  verifyRemotePairingRuntimeStatus,
+  type PairingVerificationCancelResult,
+  type PairingVerificationStage,
+  type VerifyAndAddRuntimeEnvironmentResult
+} from '../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseWebPairingInput } from '../../pairing/web-pairing'
@@ -37,6 +43,144 @@ import {
   resolveEnvironment,
   webRuntimeState
 } from '../../runtime/client/web-runtime-session'
+type PendingWebVerification = {
+  controller: AbortController
+  cancelToken: string | undefined
+  committed: boolean
+}
+const pendingVerifications = new Map<string, PendingWebVerification>()
+
+async function verifyAndAddFromPairingCodeInWeb(
+  args: { name: string; pairingCode: string; allowLoopback?: boolean },
+  signal: AbortSignal,
+  onStage?: (stage: PairingVerificationStage) => void,
+  onCommitted?: () => void
+): Promise<VerifyAndAddRuntimeEnvironmentResult> {
+  if (signal.aborted) {
+    return cancelledPairingVerificationResult()
+  }
+  const parsed = parseHostAccessLink(args.pairingCode)
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      kind: 'access-link-invalid',
+      message: translateHostAccessLinkError(parsed.kind)
+    }
+  }
+  if (parsed.value.endpointKind === 'loopback' && !args.allowLoopback) {
+    return {
+      ok: false,
+      kind: 'host-unreachable',
+      message: translate(
+        'auto.web.webPreloadApi.loopbackPairingBlocked',
+        'This access link points back to this device.'
+      )
+    }
+  }
+  let client: WebRuntimeClient | null = null
+  let runtimeStatus: RuntimeStatus
+  onStage?.('verifying')
+  try {
+    client = new WebRuntimeClient(pairedRuntimeConnectionFromOffer(parsed.value.pairing))
+    const response = (await client.call('status.get', undefined, {
+      timeoutMs: 15_000,
+      signal
+    })) as RuntimeRpcResponse<RuntimeStatus>
+    if (!response.ok) {
+      return {
+        ok: false,
+        kind: 'connection-interrupted',
+        message: response.error.message
+      }
+    }
+    const statusVerification = verifyRemotePairingRuntimeStatus(response.result)
+    if (!statusVerification.ok) {
+      return statusVerification
+    }
+    runtimeStatus = statusVerification.runtimeStatus
+  } catch (error) {
+    if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      return cancelledPairingVerificationResult()
+    }
+    if (error instanceof Error && error.message.startsWith('Invalid public key')) {
+      return {
+        ok: false,
+        kind: 'access-link-invalid',
+        message: translate(
+          'auto.web.webPreloadApi.remotePairingInvalidDetails',
+          'This access link contains invalid connection details.'
+        )
+      }
+    }
+    if (
+      isWebRuntimeUnauthorizedError(error) ||
+      (error instanceof Error && error.message.startsWith('Unauthorized.'))
+    ) {
+      return {
+        ok: false,
+        kind: 'access-link-invalid',
+        message: error.message
+      }
+    }
+    return {
+      ok: false,
+      kind: 'host-unreachable',
+      message: translate(
+        'auto.web.webPreloadApi.remotePairingUnreachable',
+        'Cannot reach Orca at {{endpoint}}.',
+        { endpoint: parsed.value.displayEndpoint }
+      )
+    }
+  } finally {
+    client?.close()
+  }
+  if (signal.aborted) {
+    return cancelledPairingVerificationResult()
+  }
+  onStage?.('saving')
+  const usesSshTunnel = parsed.value.endpointKind === 'loopback' && args.allowLoopback === true
+  const nextEnvironment = {
+    ...createStoredWebRuntimeEnvironment({
+      name: args.name,
+      offer: parsed.value.pairing,
+      previousEnvironment: webRuntimeState.activeEnvironment,
+      ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
+    }),
+    ...(runtimeStatus.pairedDeviceId ? { pairedDeviceId: runtimeStatus.pairedDeviceId } : {})
+  }
+  if (signal.aborted) {
+    return cancelledPairingVerificationResult()
+  }
+  onCommitted?.()
+  // Why: a browser storage failure must leave the currently active host usable.
+  try {
+    saveStoredWebRuntimeEnvironment(nextEnvironment)
+  } catch {
+    return {
+      ok: false,
+      kind: 'environment-save-failed',
+      message: translate(
+        'auto.web.webPreloadApi.remotePairingSaveFailed',
+        'Orca verified the host but could not save it. Check browser storage and try again.'
+      )
+    }
+  }
+  manuallyDisconnectedEnvironmentIds.clear()
+  closeActiveRuntimeClients()
+  webRuntimeState.activeEnvironment = nextEnvironment
+  getClientForEnvironment(nextEnvironment).statusOwner?.acceptVerified({
+    id: 'status.get',
+    ok: true,
+    result: runtimeStatus,
+    _meta: { runtimeId: runtimeStatus.runtimeId }
+  })
+  return {
+    ok: true,
+    environment: redactStoredWebRuntimeEnvironment(nextEnvironment),
+    runtimeStatus
+  }
+}
+
 export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'] {
   return {
     onStatusChanged: subscribeWebRuntimeStatus,
@@ -61,114 +205,53 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       saveStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment)
       return { environment: redactStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment) }
     },
-    verifyAndAddFromPairingCode: async ({ name, pairingCode, allowLoopback }) => {
-      const parsed = parseHostAccessLink(pairingCode)
-      if (!parsed.ok) {
-        return {
-          ok: false,
-          kind: 'access-link-invalid',
-          message: translateHostAccessLinkError(parsed.kind)
-        }
+    verifyAndAddFromPairingCode: async (args, options) => {
+      if (args.requestId && pendingVerifications.has(args.requestId)) {
+        throw new Error('Pairing verification request id is already in use.')
       }
-      if (parsed.value.endpointKind === 'loopback' && !allowLoopback) {
-        return {
-          ok: false,
-          kind: 'host-unreachable',
-          message: translate(
-            'auto.web.webPreloadApi.loopbackPairingBlocked',
-            'This access link points back to this device.'
-          )
-        }
+      const cancelToken =
+        typeof args.cancelToken === 'string' && args.cancelToken.length > 0
+          ? args.cancelToken
+          : undefined
+      const controller = new AbortController()
+      const entry: PendingWebVerification = { controller, cancelToken, committed: false }
+      if (args.requestId) {
+        pendingVerifications.set(args.requestId, entry)
       }
-      let client: WebRuntimeClient | null = null
-      let runtimeStatus: RuntimeStatus
       try {
-        client = new WebRuntimeClient(pairedRuntimeConnectionFromOffer(parsed.value.pairing))
-        const response = (await client.call('status.get', undefined, {
-          timeoutMs: 15_000
-        })) as RuntimeRpcResponse<RuntimeStatus>
-        if (!response.ok) {
-          return {
-            ok: false,
-            kind: 'connection-interrupted',
-            message: response.error.message
+        return await verifyAndAddFromPairingCodeInWeb(
+          args,
+          controller.signal,
+          options?.onStage,
+          () => {
+            entry.committed = true
           }
-        }
-        const statusVerification = verifyRemotePairingRuntimeStatus(response.result)
-        if (!statusVerification.ok) {
-          return statusVerification
-        }
-        runtimeStatus = statusVerification.runtimeStatus
-      } catch (error) {
-        if (error instanceof Error && error.message.startsWith('Invalid public key')) {
-          return {
-            ok: false,
-            kind: 'access-link-invalid',
-            message: translate(
-              'auto.web.webPreloadApi.remotePairingInvalidDetails',
-              'This access link contains invalid connection details.'
-            )
-          }
-        }
-        if (
-          isWebRuntimeUnauthorizedError(error) ||
-          (error instanceof Error && error.message.startsWith('Unauthorized.'))
-        ) {
-          return {
-            ok: false,
-            kind: 'access-link-invalid',
-            message: error.message
-          }
-        }
-        return {
-          ok: false,
-          kind: 'host-unreachable',
-          message: translate(
-            'auto.web.webPreloadApi.remotePairingUnreachable',
-            'Cannot reach Orca at {{endpoint}}.',
-            { endpoint: parsed.value.displayEndpoint }
-          )
-        }
+        )
       } finally {
-        client?.close()
-      }
-      const usesSshTunnel = parsed.value.endpointKind === 'loopback' && allowLoopback === true
-      const nextEnvironment = {
-        ...createStoredWebRuntimeEnvironment({
-          name,
-          offer: parsed.value.pairing,
-          previousEnvironment: webRuntimeState.activeEnvironment,
-          ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
-        }),
-        ...(runtimeStatus.pairedDeviceId ? { pairedDeviceId: runtimeStatus.pairedDeviceId } : {})
-      }
-      // Why: a browser storage failure must leave the currently active host usable.
-      try {
-        saveStoredWebRuntimeEnvironment(nextEnvironment)
-      } catch {
-        return {
-          ok: false,
-          kind: 'environment-save-failed',
-          message: translate(
-            'auto.web.webPreloadApi.remotePairingSaveFailed',
-            'Orca verified the host but could not save it. Check browser storage and try again.'
-          )
+        if (args.requestId && pendingVerifications.get(args.requestId) === entry) {
+          pendingVerifications.delete(args.requestId)
         }
       }
-      manuallyDisconnectedEnvironmentIds.clear()
-      closeActiveRuntimeClients()
-      webRuntimeState.activeEnvironment = nextEnvironment
-      getClientForEnvironment(nextEnvironment).statusOwner?.acceptVerified({
-        id: 'status.get',
-        ok: true,
-        result: runtimeStatus,
-        _meta: { runtimeId: runtimeStatus.runtimeId }
-      })
-      return {
-        ok: true,
-        environment: redactStoredWebRuntimeEnvironment(nextEnvironment),
-        runtimeStatus
+    },
+    cancelVerifyAndAddFromPairingCode: async ({
+      requestId,
+      cancelToken
+    }): Promise<PairingVerificationCancelResult> => {
+      const entry = pendingVerifications.get(requestId)
+      if (
+        !entry ||
+        typeof cancelToken !== 'string' ||
+        cancelToken.length === 0 ||
+        entry.cancelToken !== cancelToken
+      ) {
+        return 'not-found'
       }
+      if (entry.committed) {
+        return 'committed'
+      }
+      pendingVerifications.delete(requestId)
+      entry.controller.abort()
+      return 'cancelled'
     },
     // Why: the browser keeps a single paired server; pairing it again replaces that one.
     repairFromPairingCode: async () => ({

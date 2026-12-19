@@ -20,7 +20,11 @@ import type {
   PublicKnownRuntimeEnvironment,
   RuntimeEnvironmentRemoval
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { VerifyAndAddRuntimeEnvironmentResult } from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import type {
+  PairingVerificationCancelResult,
+  PairingVerificationStage,
+  VerifyAndAddRuntimeEnvironmentResult
+} from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import type {
   BrowserClientHostPlacementPreparationRequest,
   BrowserPageCreationPlacement,
@@ -119,11 +123,24 @@ export type RuntimeApi = {
       name: string
       pairingCode: string
     }) => Promise<{ environment: PublicKnownRuntimeEnvironment }>
-    verifyAndAddFromPairingCode: (args: {
-      name: string
-      pairingCode: string
-      allowLoopback?: boolean
-    }) => Promise<VerifyAndAddRuntimeEnvironmentResult>
+    verifyAndAddFromPairingCode: (
+      args: {
+        name: string
+        pairingCode: string
+        allowLoopback?: boolean
+        requestId?: string
+        /** Per-attempt token: a cancel for a reused requestId must not reach a successor attempt. */
+        cancelToken?: string
+      },
+      options?: {
+        onStage?: (stage: PairingVerificationStage) => void
+      }
+    ) => Promise<VerifyAndAddRuntimeEnvironmentResult>
+    /** Aborts one in-flight attempt by its requestId and token; AbortSignal cannot cross contextBridge. */
+    cancelVerifyAndAddFromPairingCode: (args: {
+      requestId: string
+      cancelToken: string
+    }) => Promise<PairingVerificationCancelResult>
     /** Replaces a revoked pairing in place; refuses a link for a different server. */
     repairFromPairingCode: (args: {
       selector: string
