@@ -27881,6 +27881,10 @@
       }
     },
     "sidebar": {
+      "agentRow": {
+        "close": "Закрыть",
+        "closeNamed": "Закрыть {{name}}"
+      },
       "agentRowMenu": {
         "open": "Открыть",
         "copyId": "Копировать ID"

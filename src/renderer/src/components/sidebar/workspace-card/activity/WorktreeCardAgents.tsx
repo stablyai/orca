@@ -26,6 +26,7 @@ import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/cl
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
 import type { DashboardAgentRow as AgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import { useWorktreeAgentRowClose } from './worktree-agent-row-close'
 
 const stopBubble = (event: React.SyntheticEvent) => event.stopPropagation()
 type Props = {
@@ -271,6 +272,7 @@ const AgentBranch = React.memo(function AgentBranch({
     )
   )
   const acknowledgedAt = useAppStoreEntry('acknowledgedAgentsByPaneKey', paneKey) ?? 0
+  const onClose = useWorktreeAgentRowClose(context.worktreeId, row)
   const t = useTranslate()
   if (!row) {
     return null
@@ -318,6 +320,7 @@ const AgentBranch = React.memo(function AgentBranch({
       {compact ? (
         <CompactAgentRow
           {...common}
+          onClose={onClose}
           parentConversationDescription={
             opensClaudeParentConversation(row)
               ? t('auto.lib.claudeAgentRowView.openParentConversation', 'Open parent conversation')
