@@ -51,3 +51,14 @@ it('keeps the failure verdict when Copilot ends the session after a non-recovera
   expect(sessionEnd?.payload.state).toBe('done')
   expect(agentMainAgentVerdict(sessionEnd!.payload)).toBe('failure')
 })
+
+it('reports native camelCase session boundaries to downstream consumers as SessionStart', () => {
+  const event = normalizeHookPayload(
+    createHookListenerState(),
+    'copilot',
+    { paneKey: PANE_KEY, env: 'env-1', hookEventName: 'sessionStart', payload: '{}' },
+    'env-1'
+  )
+
+  expect(event?.hookEventName).toBe('SessionStart')
+})

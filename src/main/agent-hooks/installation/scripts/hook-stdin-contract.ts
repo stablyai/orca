@@ -152,7 +152,7 @@ export function buildPosixHookSpoolLines(
   )
   const spoolClaudeToolEvents = source === 'claude' && options?.spoolToolEvents === true
   const skipToolEventLine = eventNameVar
-    ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac`
+    ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch|preToolUse|postToolUse|postToolUseFailure) return 0 ;; esac`
     : // Tool events are too frequent to spool; Gemini names its own BeforeTool/AfterTool.
       '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*|*\'"hook_event_name":"BeforeTool"\'*|*\'"hook_event_name":"AfterTool"\'*) return 0 ;; esac'
   // Keep 1 MiB of the 5 MiB per-pane spool reserved for non-tool events such as Stop.
