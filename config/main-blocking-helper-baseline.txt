@@ -991,7 +991,7 @@
 1 src/main/pty/history/history-gc-worktree-ids.ts
 6 src/main/pty/history/terminal-history-deletion.ts
 9 src/main/pty/history/terminal-history-gc.ts
-6 src/main/pty/history/terminal-history.ts
+7 src/main/pty/history/terminal-history.ts # writeFileAtomically replaces this file's own writeFileSync (sync-fs 5 -> 4): one small meta.json save when a worktree's history is first created or its fish session changes, never per keystroke or output chunk
 2 src/main/pty/process-retirement/posix-pty-process-groups.ts
 3 src/main/pty/scrollback/overlay-mirror.ts
 2 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
