@@ -112,6 +112,7 @@ export function upsertEphemeralVmRuntimeRollbackRecovery(
       MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES,
       { durable: true }
     )
+    notifyEphemeralVmRuntimesChanged()
   } catch (error) {
     if (error instanceof JsonStringifyByteLimitError) {
       throw new EphemeralVmRuntimeStoreError(

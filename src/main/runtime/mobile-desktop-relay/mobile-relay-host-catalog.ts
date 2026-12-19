@@ -1,18 +1,16 @@
-import type { RecipeEnvironmentDescription } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import {
   parseExecutionHostId,
-  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type {
   MobileRelayHostsListResult,
   MobileRelayHostWorktreesResult
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { getPairedDeviceIdsByEnvironment } from '../../../shared/workspace-view/workspace-creator-visibility'
-import { relayRowStamper } from './mobile-relay-row-stamping'
-import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/worktree-ps-coarse-activity'
+import {
+  finalizeRelayedWorktreesResult,
+  type MobileRelayRecipeEnvironmentLookup
+} from './mobile-relay-row-stamping'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
   announceRowChanges,
@@ -47,10 +45,9 @@ import {
   MobileRelayServerProjectCatalogs,
   withinFetchBound
 } from './mobile-relay-server-project-catalogs'
+import type { MobileRelayAsleepRuntimesLookup } from './asleep-recipe-worktree-rows'
 
-export type MobileRelayRecipeEnvironmentLookup = (
-  hostId: string
-) => ReadonlyMap<string, RecipeEnvironmentDescription>
+export type { MobileRelayAsleepRuntimesLookup, MobileRelayRecipeEnvironmentLookup }
 
 export type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-rows-reads'
 
@@ -81,6 +78,8 @@ export class MobileRelayHostCatalog {
       hostLabelOverrides: () => ReadonlyMap<ExecutionHostId, string>
       getWorkspaceSession: (hostId: ExecutionHostId) => WorkspaceSessionState | null
       recipeEnvironmentsFor?: MobileRelayRecipeEnvironmentLookup
+      asleepRuntimesFor?: MobileRelayAsleepRuntimesLookup
+      repoNameFor?: (repoId: string) => string | undefined
       /** VM checkouts a desktop create has not adopted yet; the phone must not list them. */
       pendingVmCheckouts?: () => PendingVmCheckoutIndex
       now?: () => number
@@ -302,46 +301,31 @@ export class MobileRelayHostCatalog {
     }
     const { environments, statusByEnvironmentId } = postListing
     const current = environments.find((environment) => environment.id === host.environmentId)
-    // The request belongs to the pairing that admitted its fetch. Rows held from before the server
-    // outgrew one reply would show agents that no longer update.
-    const tooLarge = this.options.serverRows.tooLarge?.(host.environmentId, postListing) === true
-    if (!current || relayHostFence(current) !== relayHostFence(host.identity) || tooLarge) {
-      return tooLarge ? { worktrees: null, tooLarge } : { worktrees: null }
-    }
-    const fence = relayHostFence(current)
-    // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
-    const rows = snapshotPoll
-      ? newerServerRows(this.options.serverRows, host.environmentId, fence)
-      : this.options.serverRows.rows(host.environmentId, fence)
-    if (!current || !rows) {
+    if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
       return { worktrees: null }
     }
-    const desktopDeviceIds = getPairedDeviceIdsByEnvironment([current], statusByEnvironmentId)
-    const sessionActivity = new Set(
-      [
-        ...getWorkspaceSessionTabActivityIds(
-          this.options.getWorkspaceSession(toRuntimeExecutionHostId(host.environmentId))
-        )
-      ].map(worktreeIdentityKey)
-    )
-    let recipeEnvironments: ReadonlyMap<string, RecipeEnvironmentDescription> | undefined
-    try {
-      recipeEnvironments = this.options.recipeEnvironmentsFor?.(
-        toRuntimeExecutionHostId(host.environmentId)
-      )
-    } catch {
-      // The tag only decorates rows; an unreadable VM store must not blank the phone's list (left undefined).
-    }
-    const pending = this.options.pendingVmCheckouts?.()
-    // Only desktop reads request background-removal support.
-    const listed = rows.filter(
-      (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
-    )
-    return {
-      // Why: coarsened before the desktop's stamps so the order is the server's own snapshot order; exact-mode rows stay exact.
-      worktrees: (options?.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(
-        relayRowStamper(host.environmentId, desktopDeviceIds, sessionActivity, recipeEnvironments)
-      )
-    }
+    const postHost =
+      postListing === initialListing ? host : describeRelayHost(postListing, host.environmentId)
+    const tooLarge = this.options.serverRows.tooLarge?.(host.environmentId, postListing) === true
+    const fence = relayHostFence(current)
+    // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
+    const cached = tooLarge
+      ? null
+      : snapshotPoll
+        ? newerServerRows(this.options.serverRows, host.environmentId, fence)
+        : this.options.serverRows.rows(host.environmentId, fence)
+    const statusEntry = statusByEnvironmentId.get(host.environmentId)
+    // Only a verified answer (status != null) counts as post-suspend reachability; a failed probe does not.
+    const availableCheckedAt =
+      postHost?.health === 'available' && statusEntry?.status != null ? statusEntry.checkedAt : null
+    return finalizeRelayedWorktreesResult(this.options, {
+      environment: current,
+      hostId: host.hostId,
+      cached,
+      tooLarge,
+      availableCheckedAt,
+      coarseActivity: snapshotPoll,
+      statusByEnvironmentId
+    })
   }
 }

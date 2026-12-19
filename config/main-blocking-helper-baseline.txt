@@ -457,7 +457,7 @@
 2 src/main/ephemeral-vm/failed-start-cleanup.ts
 6 src/main/ephemeral-vm/owned-runtime-cleanup.ts
 2 src/main/ephemeral-vm/recipe-vm-asleep.ts
-4 src/main/ephemeral-vm/recipe-workspace-removal-wiring.ts
+3 src/main/ephemeral-vm/recipe-workspace-removal-wiring.ts
 2 src/main/ephemeral-vm/runtime-attachment.ts
 21 src/main/ephemeral-vm/runtime-provisioning-persistence.ts
 19 src/main/ephemeral-vm/runtime-service.ts

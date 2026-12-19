@@ -74,11 +74,13 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
       if (!snapshotPoll) {
         return result
       }
-      return resolveWorktreeCatalogSnapshot(
-        { worktrees: result.worktrees },
+      const snapshot = resolveWorktreeCatalogSnapshot(
+        { ...result, worktrees: result.worktrees },
         params,
         serverRowHashes(params.hostId)
       )
+      // Preserve tooLarge across full, delta, and unchanged replies when asleep fallback rows are present.
+      return result.tooLarge ? { ...snapshot, tooLarge: true as const } : snapshot
     }
   }),
   defineMethod({
