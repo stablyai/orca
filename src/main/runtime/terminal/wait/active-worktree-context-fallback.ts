@@ -16,6 +16,7 @@ export type ActiveWorkspaceContext = {
   worktreeId: string
   /** Host-qualified identity key; absent for folders and rows known only from storage. */
   identityKey?: string
+  hostId?: ExecutionHostId | null
   path: string
   branch: string
   displayName: string
@@ -72,7 +73,7 @@ export async function resolveRemoteWorkspaceContext(
   if (paired && hostId && parseExecutionHostId(hostId)?.kind === 'runtime') {
     const context = await paired.workspaceContext(hostId, worktreeId).catch(() => null)
     if (context) {
-      return context
+      return context.hostId !== undefined ? context : { ...context, hostId }
     }
   }
   return resolveStoredWorkspaceContext(store, worktreeId, hostId)
@@ -126,6 +127,7 @@ export function resolveStoredWorkspaceContext(
     return folder && (folder.executionHostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID
       ? {
           worktreeId,
+          hostId: folder.executionHostId ?? hostId ?? null,
           path: folder.folderPath,
           branch: '',
           displayName: nonEmpty(folder.name, folder.folderPath)
@@ -154,6 +156,7 @@ export function resolveStoredWorkspaceContext(
   return {
     worktreeId: id,
     ...(identityKey ? { identityKey } : {}),
+    hostId: rowHostId,
     path: parsed.worktreePath,
     branch: '',
     displayName: nonEmpty(meta?.displayName, repo?.displayName, parsed.worktreePath)

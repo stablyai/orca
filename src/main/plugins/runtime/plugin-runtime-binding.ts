@@ -26,6 +26,7 @@ import {
   type PluginWorkspaceContext,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
+import { resolvePluginWorkspaceBot } from '../workers/host-api/plugin-bot-attribution'
 
 type PluginEvents = {
   emitEvent(event: PluginEventName, payload: unknown): void
@@ -230,8 +231,9 @@ export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate)
   const terminals = context
     ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
     : []
+  const bot = context ? await resolvePluginWorkspaceBot(delegate.callRuntime, context) : null
   return {
-    change: { context: projectPluginWorkspaceContext(context, terminals) },
+    change: { context: projectPluginWorkspaceContext(context, terminals, bot) },
     worktreeId: context?.worktreeId ?? null
   }
 }
@@ -267,9 +269,9 @@ export function watchPluginWorkspaceContext(input: {
     timer ??= setTimeout(() => void check(), input.delayMs ?? WORKSPACE_CHANGE_DEBOUNCE_MS)
   }
   const stopSession = input.onSessionWritten(schedule)
-  // A folder workspace rename reaches the context through the catalog, not the session.
+  // A folder workspace rename or bot rename reaches the context through state saves, not the session.
   const stopCatalog = input.onStateWritten((domains) => {
-    if (savedWorkspaceCatalog(domains)) {
+    if (savedWorkspaceCatalog(domains) || Boolean(domains?.includes('bots'))) {
       schedule()
     }
   })

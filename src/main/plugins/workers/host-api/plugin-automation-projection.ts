@@ -10,6 +10,11 @@ import {
   PLUGIN_AUTOMATION_SCHEDULE_MAX
 } from '../../../../shared/plugins/workers/plugin-host-api-automation-methods'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import {
+  EMPTY_PLUGIN_BOT_DIRECTORY,
+  pluginBotForId,
+  type PluginBotDirectory
+} from './plugin-bot-attribution'
 
 /** The parts of a stored automation plugins may read; the rest (precheck, agent arguments,
  *  launch setup, setup trust, owner) never reaches them. */
@@ -45,9 +50,10 @@ export const automationAnswer = lazyZodSchema(() =>
     agentArgs: z.string().nullable().optional(),
     extraAgentArgs: z.string().optional(),
     launchPreferences: z.record(z.string(), z.unknown()).optional(),
-    // Read only to tell whether it runs in a bot group room seat; never projected.
+    // `runsIn` and `chat` are read only to guard group room seats; only `botId` is attributed.
     bot: z
       .object({
+        botId: z.string().optional(),
         runsIn: z.string(),
         chat: z.object({ sessionId: z.string() }).optional()
       })
@@ -87,7 +93,8 @@ function fittingId(id: string | null | undefined): string | null {
 export function projectPluginAutomations(
   automations: readonly PluginAutomationRecord[],
   pluginId: string,
-  workspaceIds: ReadonlyMap<string, string>
+  workspaceIds: ReadonlyMap<string, string>,
+  bots: PluginBotDirectory = EMPTY_PLUGIN_BOT_DIRECTORY
 ): PluginHostResult<'automation.list'> {
   return {
     automations: automations.slice(0, PLUGIN_AUTOMATION_LIST_LIMIT).map((automation) => {
@@ -114,7 +121,8 @@ export function projectPluginAutomations(
         enabled: automation.enabled,
         nextRunAt: automation.enabled ? automation.nextRunAt : null,
         lastRunAt: automation.lastRunAt ?? null,
-        createdByThisPlugin: pluginOwnsAutomation(automation, pluginId)
+        createdByThisPlugin: pluginOwnsAutomation(automation, pluginId),
+        bot: pluginBotForId(bots, automation.bot?.botId)
       }
     }),
     truncated: automations.length > PLUGIN_AUTOMATION_LIST_LIMIT
