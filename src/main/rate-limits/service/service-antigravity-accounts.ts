@@ -10,14 +10,14 @@ import { antigravityTargetMatchesFetchTarget } from '../../antigravity/native-ac
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import * as readingFetch from './antigravity-reading-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
+import { RateLimitServiceAntigravitySource } from './service-antigravity-source'
 import { hasKnownProvenanceChange } from './service-result-policy'
 
 const withOrigin = readingFetch.runWithAntigravityOriginProbeMode
 type Origin = readingFetch.AntigravityUsageRefreshOrigin
 type AntigravityTargetFilter = { runtime: 'host' | 'wsl'; wslDistro?: string | null }
 
-export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceFetchPolicy {
+export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceAntigravitySource {
   private readonly displayNames = new AntigravityDisplayNameTracker()
 
   protected abstract fetchAntigravityOnly(
@@ -208,6 +208,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const generation = this.antigravityFetchGeneration
     const target = this.antigravityFetchTarget
     const targetKey = localAccountRuntimeTargetKey(target)
+    const source = this.getAntigravityUsageSource()
+    if (this.skipHostAntigravityAcpIfStatusLineOnly(target, source)) {
+      return
+    }
     const previousAntigravity = this.state.antigravity
     const isStillValid = (): boolean =>
       !antigravitySignal.aborted &&
@@ -222,29 +226,17 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       ...this.state,
       antigravity: this.withFetchingStatus(previousAntigravity, 'antigravity')
     })
-    const raw = await readingFetch.fetchAntigravityReadingForTarget({
-      signal: antigravitySignal,
-      beforeUsage: readingFetch.beforeUsage(read),
+    await this.runAndApplyAntigravityFetch({
       target,
+      source,
+      signal: antigravitySignal,
+      previous: previousAntigravity,
+      read,
       targetKey,
-      networkProxySettings: this.networkProxySettingsResolver?.(),
-      refreshProxy: Boolean(options?.force),
       isStillValid,
-      origin: options?.origin
-    })
-    if (!raw || !isStillValid()) {
-      return
-    }
-    const antigravity = await this.attributeAntigravityReading(read, raw, options)
-    if (!antigravity || !isStillValid()) {
-      return
-    }
-    this.trackActiveFailureStreak('antigravity', antigravity)
-    this.updateState({
-      ...this.state,
-      antigravity: hasKnownProvenanceChange(previousAntigravity, antigravity)
-        ? antigravity
-        : this.applyStalePolicy(antigravity, previousAntigravity)
+      attribute: (r, raw) => this.attributeAntigravityReading(r, raw, options),
+      hasProvenanceChange: hasKnownProvenanceChange,
+      fetchOptions: options
     })
   }
 

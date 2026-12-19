@@ -22,6 +22,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { onAntigravityChatAuthChanged } from '../../antigravity/antigravity-chat-route'
 import { AntigravityChatAuthConfigSchema } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { attachAntigravityUsageSource } from '../../antigravity/statusline/antigravity-statusline-wire'
 import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import {
   installStatusBarUsagePolicySync,
@@ -128,6 +129,7 @@ export function createProviderAccountServices(
     rateLimits,
     store.getSettings()
   )
+  const onAntigravitySourceSettings = attachAntigravityUsageSource(store, rateLimits)
   store.onSettingsChanged((updates, settings) => {
     void agentView.reconcile(settings)
     if (
@@ -193,6 +195,7 @@ export function createProviderAccountServices(
         )
       })
     }
+    onAntigravitySourceSettings(updates, settings)
   })
   rateLimits.setClaudeAuthPreparationResolver((target) =>
     claudeRuntimeAuth.prepareForRateLimitFetch(target)

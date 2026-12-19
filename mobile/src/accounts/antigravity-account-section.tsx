@@ -30,6 +30,10 @@ import type {
 } from './antigravity-account-usage-view'
 import { ProviderUsageWindows } from './ProviderUsageWindows'
 import { UsageStatusNote } from './usage/UsageStatusNote'
+import {
+  AntigravityUsageSourcePicker,
+  useHostAntigravityUsageSource
+} from './AntigravityUsageSourcePicker'
 
 export type ProviderAccountSwitch = {
   /** The host takes a phone's OpenCode, Devin and Antigravity switches. */
@@ -129,18 +133,30 @@ export function AntigravityAccountSection({
   now,
   busyAccountId,
   switchBlocked,
-  onSelect
+  client = null,
+  connected = false,
+  reloadKey = 0,
+  onSelect,
+  onSourceChanged,
+  onSourceError
 }: {
   view: AntigravityAccountSectionView
   now: number
   busyAccountId: string | null
   switchBlocked: boolean
+  client?: RpcClient | null
+  connected?: boolean
+  reloadKey?: number
   onSelect: (accountId: string) => void
+  onSourceChanged?: () => void
+  onSourceError?: (message: string) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  if (view.rows.length === 0) {
+  const usageSource = useHostAntigravityUsageSource({ client, connected, reloadKey })
+  const showSourcePicker = usageSource.source !== null
+  if (view.rows.length === 0 && !showSourcePicker) {
     return null
   }
   const renderUsageDetail = (usage: AntigravityAccountRowUsage) => {
@@ -208,6 +224,22 @@ export function AntigravityAccountSection({
             />
           )
         })}
+        {showSourcePicker ? (
+          <AntigravityUsageSourcePicker
+            source={usageSource.source}
+            saving={usageSource.saving}
+            disabled={switchBlocked}
+            onSelect={(next) => {
+              void usageSource.select(next).then((errorMessage) => {
+                if (errorMessage) {
+                  onSourceError?.(errorMessage)
+                  return
+                }
+                onSourceChanged?.()
+              })
+            }}
+          />
+        ) : null}
       </ListGroup>
       {view.changed ? (
         <Text style={styles.groupNote}>

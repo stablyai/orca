@@ -570,6 +570,19 @@
     "codex": {
       "usageSignInLabel": "Signed out"
     },
+    "antigravity": {
+      "usageSource": {
+        "title": "Antigravity usage source",
+        "hostTitle": "Antigravity usage source ({{host}})",
+        "mobileBoth": "Both",
+        "mobileAcp": "Live ACP",
+        "mobileStatusLine": "Status line",
+        "bothHelp": "Reads running Antigravity chats (agy acp) and interactive agy terminal status-line updates. Falls back to agy usage (1.5.22+) when no live reading is available.",
+        "acpHelp": "Reads running Antigravity chats (falling back to agy usage on 1.5.22+). Does not configure or ingest the agy CLI status line.",
+        "statuslineHelp": "Reads interactive agy terminal status-line updates only. Makes no local ACP RPC calls.",
+        "updateFailed": "Could not update Antigravity usage source"
+      }
+    },
     "usage": {
       "percentLeft": "{{value}}% left",
       "noBalanceReported": "No balance reported",

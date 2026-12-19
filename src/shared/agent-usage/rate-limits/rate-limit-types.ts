@@ -95,6 +95,12 @@ export type UsageReadingAccount = {
   wslDistro: string | null
 }
 
+export type AntigravityQuotaReading = {
+  pool: 'gemini-weekly'
+  remainingFraction: number
+  resetsAt: number
+}
+
 export type UsageRateLimitMetadata = {
   source?: UsageRateLimitSource
   attemptedSources?: UsageRateLimitSource[]
@@ -116,6 +122,8 @@ export type UsageRateLimitMetadata = {
   authFailureAccount?: UsageReadingAccount & { accountId: string }
   /** Antigravity: the active login that produced this reading, when known without prompting. */
   account?: { id: string | null; email: string | null }
+  /** Exact included quota from the native host CLI, before account attribution. */
+  antigravityQuota?: AntigravityQuotaReading
   /** True when signed in with a session whose usage endpoint is not yet supported (e.g. Grok Build 2.0). */
   unsupportedUsage?: boolean
   /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */
@@ -191,6 +199,8 @@ export type ProviderRateLimits = {
   updatedAt: number
   /** Human-readable error message, null when status is 'ok'. */
   error: string | null
+  /** Shown beside an 'ok' reading that needs explaining, e.g. no usage yet in a window. */
+  notice?: string | null
   status: ProviderRateLimitStatus
   usageMetadata?: UsageRateLimitMetadata
   /** Today's estimated spend from local logs; set only on API-key-billed readings while usage tracking is on. */
