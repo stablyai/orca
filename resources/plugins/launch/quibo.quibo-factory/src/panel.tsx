@@ -24,6 +24,7 @@ import { startLiveReload } from './live-reload'
 import { SampleNotice } from './sample-notice'
 import { openTicket, openTicketId, TicketDrawer } from './ticket-detail'
 import { OutageBanner, watchOutage } from './outage-banner'
+import { WorktreeButton } from './worktree-button'
 
 const POLL_MS = 10_000
 // Keeps the rendered tree small; a column says how many it left out.
@@ -87,6 +88,7 @@ function Card({ card, showPhase }: { card: TicketCard; showPhase?: boolean }) {
           {card.morePrs > 0 ? <Text size="xs" muted>{`+${card.morePrs}`}</Text> : null}
         </Row>
       ) : null}
+      <WorktreeButton id={card.id} />
     </Box>
   )
 }
