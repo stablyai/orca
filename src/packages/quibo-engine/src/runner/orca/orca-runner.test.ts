@@ -1,0 +1,161 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { RunRequest } from '../../contracts'
+import { execProcess, type Exec } from './orca-cli'
+import { createOrcaRunnerWith } from './orca-runner'
+
+let root: string
+let repo: string
+let checkout: string
+let terminal: Record<string, unknown> | null
+let agentState: string
+let orcaCalls: string[][]
+
+function git(cwd: string, ...args: string[]): string {
+  const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid']
+  return execFileSync('git', [...identity, ...args], { cwd, encoding: 'utf8' }).trim()
+}
+
+/** Real git; only the Orca CLI is replaced. */
+const exec: Exec = async (program, args, cwd) => {
+  if (program === 'git') {
+    return execProcess(program, args, cwd)
+  }
+  orcaCalls.push(args)
+  const command = `${args[0]} ${args[1]}`
+  const worktree = { id: 'w1', path: checkout, branch: 'refs/heads/work' }
+  const results: Record<string, unknown> = {
+    'repo add': {},
+    'worktree list': { worktrees: [] },
+    'worktree create': {
+      worktree,
+      launch: { outcome: { kind: 'terminal', handle: 'h1' }, worktreeId: 'w1' }
+    },
+    'agent launch': { outcome: { kind: 'terminal', handle: 'h1' }, worktreeId: 'w1' },
+    'terminal list': { terminals: terminal ? [terminal] : [], truncated: false },
+    'terminal close': {},
+    'worktree rm': {},
+    'worktree ps': {
+      worktrees: [
+        {
+          worktreeId: 'w1',
+          agents: [{ paneKey: 'p', address: 'h1', state: agentState, prompt: 'x' }]
+        }
+      ]
+    }
+  }
+  return { code: 0, stdout: JSON.stringify({ ok: true, result: results[command] }) }
+}
+
+const runner = () => {
+  const options = { orcaRunner: { stateDir: join(root, 'state'), pollMs: 5 } }
+  const config = { dsn: '', host: '127.0.0.1', port: 0, runner: 'orca' as const, options }
+  return createOrcaRunnerWith({ config }, exec)
+}
+
+function request(overrides: Partial<RunRequest> = {}): RunRequest {
+  const ticket: RunRequest['ticket'] = {
+    id: 't1',
+    number: 1,
+    projectId: 'p1',
+    title: '--force "$(boom)"',
+    body: 'a; rm -rf /',
+    status: 'running',
+    priority: 0,
+    version: 1,
+    workflowName: null,
+    reason: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z'
+  }
+  return {
+    ticket,
+    project: { id: 'p1', name: 'p', repo, folder: null },
+    step: { name: 'build', needsApproval: false },
+    claimNumber: 1,
+    holdsClaim: async () => true,
+    ...overrides
+  }
+}
+
+const remoteHasBranch = () => git(repo, 'ls-remote', 'origin', 'refs/heads/work') !== ''
+const ran = (command: string) => orcaCalls.some((args) => `${args[0]} ${args[1]}` === command)
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'orca-runner-'))
+  repo = join(root, 'repo')
+  checkout = join(root, 'checkout')
+  git(root, 'init', '--bare', '-b', 'main', 'remote.git')
+  git(root, 'clone', join(root, 'remote.git'), repo)
+  git(repo, 'commit', '--allow-empty', '-m', 'first')
+  git(repo, 'push', 'origin', 'HEAD:main')
+  git(repo, 'worktree', 'add', '-b', 'work', checkout)
+  git(checkout, 'commit', '--allow-empty', '-m', 'agent work')
+  terminal = { handle: 'h1', worktreeId: 'w1', connected: true }
+  agentState = 'working'
+  orcaCalls = []
+})
+
+afterEach(() => rm(root, { recursive: true, force: true }))
+
+describe('orca runner', () => {
+  it('reports dead only on proof, and never removes a workspace it cannot tell about', async () => {
+    const session = await runner().start(request())
+    expect(await runner().state(session)).toBe('live')
+    for (const unproven of [
+      null,
+      { handle: 'h1', worktreeId: 'w1', connected: false },
+      { handle: 'h1', worktreeId: 'w1', connected: false, exitCause: { kind: 'unknown' } }
+    ]) {
+      terminal = unproven
+      expect(await runner().state(session)).toBe('cannot-tell')
+      await runner().cleanup(session)
+    }
+    await expect(runner().start(request({ claimNumber: 2 }))).rejects.toThrow('cannot-tell')
+    expect(ran('worktree rm')).toBe(false)
+    terminal = { handle: 'h1', worktreeId: 'w1', connected: false, exitCause: { kind: 'exited' } }
+    expect(await runner().state(session)).toBe('dead')
+  })
+
+  it('pushes only while the claim is held', async () => {
+    let held = true
+    const host = runner()
+    const session = await host.start(request({ holdsClaim: async () => held }))
+    held = false
+    agentState = 'done'
+    expect((await host.outcome(session)).kind).toBe('unknown')
+    expect(remoteHasBranch()).toBe(false)
+    const next = await host.start(request({ claimNumber: 2 }))
+    expect((await host.outcome(next)).kind).toBe('done')
+    expect(remoteHasBranch()).toBe(true)
+  })
+
+  it('keeps uncommitted or unpushed work, then removes a pushed worktree without force', async () => {
+    const session = await runner().start(request())
+    await runner().stop(session)
+    await runner().cleanup(session)
+    git(checkout, 'push', 'origin', 'work')
+    await writeFile(join(checkout, 'draft'), 'unsaved')
+    await runner().cleanup(session)
+    expect(ran('worktree rm')).toBe(false)
+    expect(await readFile(join(checkout, 'draft'), 'utf8')).toBe('unsaved')
+    await rm(join(checkout, 'draft'))
+    await runner().cleanup(session)
+    expect(orcaCalls).toContainEqual(['worktree', 'rm', '--worktree=id:w1', '--json'])
+  })
+
+  it('never removes a folder workspace and passes ticket text as one argument', async () => {
+    const session = await runner().start(
+      request({ project: { id: 'p2', name: 'f', repo: null, folder: root } })
+    )
+    const launch = orcaCalls.find((args) => args[1] === 'launch')
+    expect(launch).toContain('--prompt=Step: build\n\n--force "$(boom)"\n\na; rm -rf /')
+    await runner().stop(session)
+    await runner().cleanup(session)
+    expect(ran('worktree rm')).toBe(false)
+    expect(await runner().sessions()).toEqual([])
+  })
+})
