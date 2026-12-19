@@ -1,11 +1,11 @@
 import { useRef } from 'react'
-import { Search, X } from 'lucide-react'
+import { Plus, Search, X } from 'lucide-react'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Input } from '@/components/ui/input'
-import { RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
+import { RailPagePrimaryButton, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
 import { RailPageFilterButton, RailPageViews } from '@/components/rail-page/RailPageToolbar'
 import { getGitLabMRInvolvementFilters } from '@/components/task-page/task-page-localized-options'
@@ -62,7 +62,9 @@ export function TaskPageGitLabFilters({
     setGitlabMRInvolvement,
     gitlabSearchInput,
     setGitlabSearchInput,
-    setAppliedGitlabSearch
+    setAppliedGitlabSearch,
+    newGitLabIssueTargetRepo,
+    setNewGitLabIssueOpen
   } = model
   const searchInputRef = useRef<HTMLInputElement>(null)
   const gitlabSearchLabel =
@@ -198,7 +200,20 @@ export function TaskPageGitLabFilters({
           ]}
         />
       }
-      actions={refresh}
+      actions={
+        <>
+          {refresh}
+          {gitlabView === 'issues' ? (
+            <RailPagePrimaryButton
+              label={t('common.new', 'New')}
+              icon={<Plus className="size-3.5" />}
+              aria-label={t('auto.components.TaskPage.newGitLabIssue', 'New GitLab issue')}
+              disabled={!newGitLabIssueTargetRepo}
+              onClick={() => setNewGitLabIssueOpen(true)}
+            />
+          ) : null}
+        </>
+      }
       controls={
         controls ? (
           <>

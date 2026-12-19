@@ -33,6 +33,7 @@ import { useTaskPageLinearProjectCreation } from './linear/creation/use-task-pag
 import { useTaskPageLinearIssueCreation } from './linear/creation/use-task-page-linear-issue-creation'
 import { useTaskPageJiraIssueCreation } from './jira/creation/use-task-page-jira-issue-creation'
 import { useTaskPageJiraSummaryGeneration } from './jira/creation/use-task-page-jira-summary-generation'
+import { useTaskPageGitLabIssueCreation } from './gitlab/creation/use-task-page-gitlab-issue-creation'
 import { useTaskPageGlobalEffects } from './use-task-page-global-effects'
 import { useTaskPageLinearListEffects } from './linear/issues/use-task-page-linear-list-effects'
 import { useTaskPageLinearInOrcaEffects } from './linear/issues/use-task-page-linear-in-orca-effects'
@@ -76,11 +77,12 @@ export default function TaskPage(): React.JSX.Element {
   const stage32 = useTaskPageLinearIssueCreation(stage31)
   const stage33 = useTaskPageJiraIssueCreation(stage32)
   const stage34 = useTaskPageJiraSummaryGeneration(stage33)
-  const stage35 = useTaskPageGlobalEffects(stage34)
-  const stage36 = useTaskPageLinearListEffects(stage35)
-  const stage37 = useTaskPageLinearInOrcaEffects(stage36)
-  const stage38 = useTaskPageLinearCollectionEffects(stage37)
-  const stage39 = useTaskPageJiraListEffects(stage38)
-  const stage40 = useTaskPageComposerActions(stage39)
-  return <TaskPageSurface model={stage40} />
+  const stage35 = useTaskPageGitLabIssueCreation(stage34)
+  const stage36 = useTaskPageGlobalEffects(stage35)
+  const stage37 = useTaskPageLinearListEffects(stage36)
+  const stage38 = useTaskPageLinearInOrcaEffects(stage37)
+  const stage39 = useTaskPageLinearCollectionEffects(stage38)
+  const stage40 = useTaskPageJiraListEffects(stage39)
+  const stage41 = useTaskPageComposerActions(stage40)
+  return <TaskPageSurface model={stage41} />
 }
