@@ -19,8 +19,58 @@ import {
 } from './bot-tool-oauth'
 import { revokeTokens } from './bot-tool-oauth-revoke'
 import { issuerMetadata } from './bot-tool-oauth-discovery'
+import { OAuthFetchRefused, type OAuthFetch } from './secure-oauth-fetch'
 
 const refreshes = new Map<string, Promise<void>>()
+
+async function refreshWithRetry(
+  resource: string,
+  work: (fetchFn: OAuthFetch) => Promise<OAuthTokens | undefined>
+): Promise<OAuthTokens | undefined> {
+  const { InvalidClientError, InvalidGrantError, UnauthorizedClientError } =
+    await import('@modelcontextprotocol/sdk/server/auth/errors.js')
+  const backoffs = [500, 1500]
+  for (let attempt = 0; ; attempt += 1) {
+    const send = fetchFor(resource, AbortSignal.timeout(TOKEN_DEADLINE_MS))
+    let retryable = false
+    let reason = 'invalid token response'
+    const fetchFn: OAuthFetch = async (url, init) => {
+      retryable = false
+      try {
+        const response = await send(url, init)
+        reason = `HTTP ${response.status}`
+        retryable = response.status >= 500 || response.status === 408 || response.status === 429
+        return response
+      } catch (error) {
+        const timeout =
+          (error instanceof Error && error.name === 'TimeoutError') ||
+          (error instanceof OAuthFetchRefused && error.code === 'timeout')
+        retryable =
+          timeout ||
+          error instanceof TypeError ||
+          (error instanceof OAuthFetchRefused && error.code === 'lookup-failed')
+        reason = timeout ? 'timeout' : retryable ? 'network error' : 'request refused'
+        throw error
+      }
+    }
+    try {
+      return await work(fetchFn)
+    } catch (error) {
+      const refused =
+        error instanceof InvalidClientError ||
+        error instanceof InvalidGrantError ||
+        error instanceof UnauthorizedClientError
+      const delay = !refused && retryable ? backoffs[attempt] : undefined
+      console.warn(
+        `[bot-tool-oauth] refresh failed: ${reason}${delay === undefined ? '' : '; retrying'}`
+      )
+      if (delay === undefined) {
+        throw error
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, delay))
+    }
+  }
+}
 
 /**
  * Waits for `work` and settles as it does, or stops waiting when `signal` aborts; never cancels
@@ -71,12 +121,12 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
   const entry = readBotToolOAuth(key.folder, key.credentialId)
   const record = entry?.record
   const refreshToken = record?.tokens?.refresh_token
-  if (!entry || !record?.issuer || !record.client || !refreshToken) {
+  const client = record?.client
+  if (!entry || !record?.issuer || !client || !refreshToken) {
     return
   }
   const issuer = record.issuer
-  const fetchFn = fetchFor(entry.url, AbortSignal.timeout(TOKEN_DEADLINE_MS))
-  let tokens: OAuthTokens
+  let tokens: OAuthTokens | undefined
   const [
     { refreshAuthorization },
     { InvalidClientError, InvalidGrantError, UnauthorizedClientError }
@@ -85,17 +135,20 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
     import('@modelcontextprotocol/sdk/server/auth/errors.js')
   ])
   try {
-    const metadata = await issuerMetadata(issuer, fetchFn)
-    if (!metadata) {
-      // No metadata naming this issuer: its endpoints can't be trusted with the refresh token.
-      return
-    }
-    tokens = await refreshAuthorization(issuer, {
-      metadata,
-      clientInformation: record.client,
-      refreshToken,
-      resource: record.resource,
-      fetchFn
+    tokens = await refreshWithRetry(entry.url, async (fetchFn) => {
+      const metadata = await issuerMetadata(issuer, fetchFn)
+      if (!metadata) {
+        // No metadata naming this issuer: its endpoints can't be trusted with the refresh token.
+        console.warn('[bot-tool-oauth] refresh failed: untrusted issuer metadata')
+        return undefined
+      }
+      return refreshAuthorization(issuer, {
+        metadata,
+        clientInformation: client,
+        refreshToken,
+        resource: record.resource,
+        fetchFn
+      })
     })
   } catch (error) {
     const lost =
@@ -121,6 +174,9 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
         })
       )
     }
+    return
+  }
+  if (!tokens) {
     return
   }
   let gone = false

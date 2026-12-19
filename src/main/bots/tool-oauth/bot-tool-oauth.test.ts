@@ -201,6 +201,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   await settleBotToolRevocations()
   app.server.closeAllConnections()
   app.server.close()
@@ -409,14 +410,47 @@ describe('Orca signing in to a bot’s app', () => {
 
   it('drops the tokens when the app ends the grant, and keeps them on a server error', async () => {
     await signIn()
-    app.tokenAnswer = async () => [503, { error: 'temporarily_unavailable' }]
-    expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const unavailable = async (): Promise<[number, unknown]> => {
+      app.tokenAnswer = unavailable
+      return [503, { error: 'temporarily_unavailable' }]
+    }
+    app.tokenAnswer = unavailable
+    const refreshing = refreshBotToolAccessToken(key, 'access-1')
+    await vi.waitFor(() => expect(app.hitsTo('/token')).toHaveLength(4), { timeout: 5000 })
+    expect(await refreshing).toBeNull()
     expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
 
     app.tokenAnswer = async () => [400, { error: 'invalid_grant' }]
     expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+    expect(app.hitsTo('/token')).toHaveLength(5)
     expect(botToolSignInState(key)).toEqual({ state: 'lost' })
     expect(stored()?.record.client).toMatchObject({ client_id: 'orca-client' })
+  })
+
+  it('recovers from a transient refresh failure and persists the rotated grant', async () => {
+    await signIn()
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    clock += 3600_000 - 30_000
+    app.tokenAnswer = async () => [503, { error: 'temporarily_unavailable' }]
+
+    const refreshing = botToolAccessToken(key)
+    await vi.waitFor(() => expect(stored()?.record.tokens?.access_token).toBe('access-2'), {
+      timeout: 5000
+    })
+    expect(await refreshing).toEqual({ token: 'access-2', grant: 1 })
+    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-2')
+
+    // A malformed success may already have rotated the refresh token; never replay it.
+    app.tokenAnswer = async () => [200, { access_token: 'malformed' }]
+    expect(await refreshBotToolAccessToken(key, 'access-2')).toBeNull()
+    expect(app.hitsTo('/token')).toHaveLength(4)
+
+    app.tokenAnswer = async () => [503, { error: 'invalid_client' }]
+    expect(await refreshBotToolAccessToken(key, 'access-2')).toBeNull()
+    expect(app.hitsTo('/token')).toHaveLength(5)
+    expect(botToolSignInState(key)).toEqual({ state: 'lost' })
+    expect(stored()?.record.client).toBeUndefined()
   })
 
   it('ends a sign-in the app refused right after a refresh, never one a refresh replaced', async () => {
