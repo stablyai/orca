@@ -27,6 +27,9 @@ const CREATE_RUNS = CREATE_COMMANDS.map(({ provider, command }) => ({
   // The subcommand must end its shell word: `gh pr create#x` runs another one.
   run: new RegExp(`${COMMAND_START}${command.source}(?=$|[\\s;&|)])`, 'gu')
 }))
+// Only a line continuation can join parts of a command word when stripping shell text.
+const MAY_CREATE_PULL_REQUEST = /gh|glab|\\\n/u
+const MAY_TOUCH_PULL_REQUEST = /gh|glab|push|\\\n/u
 // Quoted strings, comments and escaped characters (`\;`) are text a command carries, not commands
 // it runs. Escapes count too: `printf x \; gh pr create` runs only printf.
 const QUOTED_OR_COMMENT = /'[^']*'|"(?:\\[\s\S]|[^"\\])*"|(?<=^|[\s;&|(])#[^\n]*|\\\n|\\[\s\S]/gmu
@@ -154,7 +157,7 @@ export function pullRequestsOpenedBy(
   script: string,
   output: string
 ): NativeChatOpenedPullRequest[] {
-  if (!isPullRequestCreateScript(script)) {
+  if (!MAY_CREATE_PULL_REQUEST.test(script)) {
     return []
   }
   const code = shellCode(script)
@@ -246,12 +249,12 @@ function messageEvidence(
       continue
     }
     const script = nativeChatToolCallScript(call.name, call.input)
-    // Only a line continuation can join parts of a command word when stripping shell text.
-    if (!script || !/gh|glab|push|\\\n/u.test(script)) {
+    if (!script || !MAY_TOUCH_PULL_REQUEST.test(script)) {
       continue
     }
-    const creates = isPullRequestCreateScript(script)
-    if (creates || changesPullRequest(shellCode(script))) {
+    const code = shellCode(script)
+    const creates = createCount(code) > 0
+    if (creates || changesPullRequest(code)) {
       changeKey = `${message.id}:${pairIndex}`
     }
     if (!creates) {
@@ -338,10 +341,6 @@ export function nativeChatRowRunsPullRequestCreate(message: NativeChatMessage): 
       return false
     }
     const script = nativeChatToolCallScript(block.name, block.input)
-    return !!script && isPullRequestCreateScript(script) && createCount(shellCode(script)) > 0
+    return !!script && MAY_CREATE_PULL_REQUEST.test(script) && createCount(shellCode(script)) > 0
   })
-}
-
-function isPullRequestCreateScript(script: string): boolean {
-  return CREATE_COMMANDS.some(({ command }) => command.test(script))
 }
