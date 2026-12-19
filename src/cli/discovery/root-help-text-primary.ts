@@ -149,7 +149,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  workspace cleanup report  Show the last cleanup runs',
   '',
   'Agents:',
-  '  agent launch              Start an agent in a worktree, as a chat or terminal per your settings',
+  '  agent launch              Start an independent agent. Use orchestration worker-start for a result back',
   '  agent installed           List agent CLIs installed on this host, with their --agent IDs',
   '  agent models              List provider model IDs for --model in agent launch and worker-start',
   '  agent list                List open agents, chats and terminals, with their Orca session IDs',
