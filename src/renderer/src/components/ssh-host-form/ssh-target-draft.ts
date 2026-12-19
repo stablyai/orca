@@ -1,3 +1,4 @@
+import type { TailscalePeer } from '../../../../shared/network/tailscale-status'
 import type {
   SshConfigHostResolution,
   SshTarget
@@ -298,4 +299,14 @@ function isValidPort(port: number): boolean {
 function isDefaultPortDraft(value: string): boolean {
   const trimmed = value.trim()
   return trimmed === '' || trimmed === '22'
+}
+
+export function applyTailscalePeer(draft: EditingTarget, peer: TailscalePeer): EditingTarget {
+  // Why: a previously picked config alias would otherwise override the new host.
+  return {
+    ...draft,
+    configHost: '',
+    host: peer.address,
+    label: draft.label.trim() || peer.hostname
+  }
 }
