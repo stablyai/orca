@@ -44,6 +44,8 @@ export type BridgeRpcClient = RpcClient &
     notifyPageLocation: (href: string) => void
     // Claim Back until disposal; invoke consumers newest-first with false fallthrough. Return unhandled presses to the shell so a race with sheet closure cannot swallow navigation.
     claimBack: (consumer: PageBackConsumer, hold?: PageBackHold) => () => void
+    // The page's own Back control. True when a claim took it or the shell accepted the pop; false leaves the caller its header path.
+    pressBack: () => boolean
     // Declare which connector sources this document is waiting on so the native shell routes return links only here.
     claimConnectorReturns: (sources: readonly ConnectorLinkSource[]) => void
     notifyStorageWrite: (key: string, value: string | null) => boolean
