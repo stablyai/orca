@@ -23,7 +23,7 @@ function parseCpuTimeSeconds(value) {
   return null
 }
 
-function parseUnixProcesses(stdout) {
+export function parseUnixProcesses(stdout) {
   const rows = []
   for (const raw of stdout.split('\n')) {
     const line = raw.trim()

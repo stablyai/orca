@@ -1,3 +1,4 @@
+import { registerAgents } from './agents.mjs'
 import { watchNeedsOmar } from './alerts.mjs'
 import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
 import { registerCompose } from './compose.mjs'
@@ -26,12 +27,15 @@ export default async function activate(orca) {
   registerInbox(orca)
   watchUnread(orca)
   watchNeedsOmar(orca, registerNeedsOmar(orca))
-  registerCompose(orca, projects.session)
+  // Sends what was still queued when the worker last stopped.
+  const compose = registerCompose(orca, projects.session)
+  void compose.flush().catch(() => {})
   registerDetail(orca)
   registerSampleMode(orca)
   registerPanels(orca, projects.session)
   registerUsage(orca, createUsage(orca))
   registerWorktree(orca)
+  registerAgents(orca, projects.session)
   const monitor = startHealthStatus(orca, projects.health)
   const ticketFeed = createPgFeed({ channel: 'tickets' })
 
@@ -55,8 +59,11 @@ export default async function activate(orca) {
   }
 
   registerWorkerHandlers(orca, projects.selected)
-  registerDiffComment(orca, projects.session, async () =>
-    readTickets(await setting('envFile'), await sampleMode(orca))
+  registerDiffComment(
+    orca,
+    projects.session,
+    async () => readTickets(await setting('envFile'), await sampleMode(orca)),
+    compose.submit
   )
 
   orca.panels.handle('tickets-revision', async () => ticketFeed.revision())

@@ -1,8 +1,10 @@
+import { inspect } from 'node:util'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { z } from 'zod'
-import type { McpEndpoint } from '../hub/schema'
+import type { McpEndpoint, SecretRef } from '../hub/schema'
+import { resolveSecret } from '../secrets/secret-store'
 import { isAgentAddress } from './agent-address'
 
 // The engine's own ceiling for `check`.
@@ -48,21 +50,59 @@ export type MessagesClient = {
   close(): Promise<void>
 }
 
+async function bearer(ref: SecretRef) {
+  const token = await resolveSecret(ref, 'MCP token')
+  // fetch quotes a header value it rejects, so reject it here without quoting.
+  if (!/^[\x21-\x7e]+$/.test(token)) {
+    throw new Error('MCP token must be printable ASCII without spaces')
+  }
+  return token
+}
+
+function httpTransport(url: string, token: string | undefined) {
+  return new StreamableHTTPClientTransport(
+    new URL(url),
+    // A redirect could carry the token somewhere the hub file never named.
+    token
+      ? { requestInit: { headers: { authorization: `Bearer ${token}` }, redirect: 'error' } }
+      : {}
+  )
+}
+
 export async function connectMessagesClient(
   endpoint: McpEndpoint,
   options: { cwd?: string } = {}
 ): Promise<MessagesClient> {
+  const token =
+    endpoint.transport === 'http' && endpoint.token ? await bearer(endpoint.token) : undefined
+  const redact = (text: string) => (token ? text.replaceAll(token, '[redacted]') : text)
+
+  // A server can echo the header back, and SDK errors quote the response body.
+  async function guard<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run()
+    } catch (error) {
+      const shown = inspect(error, { breakLength: Infinity, depth: 8 })
+      if (!token || !shown.includes(token)) {
+        throw error
+      }
+      throw new Error(redact(error instanceof Error ? error.message : 'MCP request failed'))
+    }
+  }
+
   const client = new Client({ name: 'quibo', version: '0.0.0' })
-  await client.connect(
-    endpoint.transport === 'http'
-      ? new StreamableHTTPClientTransport(new URL(endpoint.url))
-      : new StdioClientTransport({
-          command: endpoint.command,
-          args: endpoint.args,
-          // The SDK passes only a safe base environment, so anything the server needs (agent name, …) comes from the hub config.
-          env: endpoint.env,
-          cwd: options.cwd
-        })
+  await guard(() =>
+    client.connect(
+      endpoint.transport === 'http'
+        ? httpTransport(endpoint.url, token)
+        : new StdioClientTransport({
+            command: endpoint.command,
+            args: endpoint.args,
+            // The SDK passes only a safe base environment, so anything the server needs (agent name, …) comes from the hub config.
+            env: endpoint.env,
+            cwd: options.cwd
+          })
+    )
   )
 
   async function call(
@@ -72,9 +112,11 @@ export async function connectMessagesClient(
     signal?: AbortSignal
   ): Promise<string> {
     const result = toolResultSchema.parse(
-      await client.callTool({ name: tool, arguments: args }, undefined, { timeout, signal })
+      await guard(() =>
+        client.callTool({ name: tool, arguments: args }, undefined, { timeout, signal })
+      )
     )
-    const text = result.content.map((part) => part.text ?? '').join('')
+    const text = redact(result.content.map((part) => part.text ?? '').join(''))
     if (result.isError) {
       throw new McpToolError(tool, text || 'tool failed')
     }

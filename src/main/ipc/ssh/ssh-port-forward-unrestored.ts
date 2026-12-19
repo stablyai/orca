@@ -25,6 +25,21 @@ export function isForwardBackingOff(targetId: string, forward: ForwardMapping): 
   return failure !== undefined && failure.retryAt > Date.now()
 }
 
+/** Earliest retry among saved forwards that failed and are still closed. */
+export function nextForwardRetryAt(targetId: string): number | undefined {
+  const failures = failuresByTarget.get(targetId)
+  if (!failures) {
+    return undefined
+  }
+  const live = new Set(portForwardManager?.listForwards(targetId).map(forwardKey) ?? [])
+  const saved = getSshTargetRegistryStore()?.getTarget(targetId)?.portForwards ?? []
+  const times = saved
+    .map(forwardKey)
+    .filter((key) => !live.has(key))
+    .flatMap((key) => failures.get(key)?.retryAt ?? [])
+  return times.length > 0 ? Math.min(...times) : undefined
+}
+
 export function recordForwardFailure(
   targetId: string,
   forward: ForwardMapping,

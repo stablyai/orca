@@ -12,6 +12,10 @@ import {
   type PluginStatusBarOverrides
 } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import {
+  FACTORY_WORKER_CHAT_CHANNELS,
+  type FactoryWorkerPane
+} from '../../../shared/factory-workers/factory-worker-chat'
+import {
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
   PLUGIN_VIEW_REPLY_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL,
@@ -147,6 +151,16 @@ export const pluginsApi = {
     ipcRenderer.on('plugins:autoUpdateChanged', listener)
     return () => {
       ipcRenderer.removeListener('plugins:autoUpdateChanged', listener)
+    }
+  },
+  listFactoryWorkerChats: () => ipcRenderer.invoke(FACTORY_WORKER_CHAT_CHANNELS.list),
+  sendFactoryWorkerMessage: (args) => ipcRenderer.invoke(FACTORY_WORKER_CHAT_CHANNELS.send, args),
+  onFactoryWorkerChatOpened: (callback): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, pane: FactoryWorkerPane): void =>
+      callback(pane)
+    ipcRenderer.on(FACTORY_WORKER_CHAT_CHANNELS.opened, listener)
+    return () => {
+      ipcRenderer.removeListener(FACTORY_WORKER_CHAT_CHANNELS.opened, listener)
     }
   }
 } satisfies PreloadApi['plugins']

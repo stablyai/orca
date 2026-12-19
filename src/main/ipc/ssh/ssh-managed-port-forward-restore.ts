@@ -1,11 +1,12 @@
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
+import { createSavedForwardReconnect } from '../../ssh/port-forwarding/saved-forward-reconnect'
 import {
   getSshHostServerStatus,
   isSshHostServed
 } from '../../ssh/host-server/ssh-host-server-status'
 import { connectionManager } from './ssh-ipc-context'
 import { restorePortForwards, savedPortForwardsAllLive } from './ssh-port-forward-persistence'
-import { forgetForwardFailures } from './ssh-port-forward-unrestored'
+import { forgetForwardFailures, nextForwardRetryAt } from './ssh-port-forward-unrestored'
 import { connectInFlight } from './ssh-connect-attempt-registry'
 
 const changes = new Map<string, Promise<void>>()
@@ -42,8 +43,34 @@ function alreadyRestored(targetId: string): boolean {
 
 /** Forgets a host's restore pacing and failures when its transport is torn down or it is removed. */
 export function forgetPortForwardRestoreState(targetId: string): void {
+  reconnect.cancel(targetId)
   restoredOn.delete(targetId)
   forgetForwardFailures(targetId)
+}
+
+function retryDelayMs(targetId: string): number | null {
+  // A dropped transport restores when it reconnects, so only a connected one needs the timer.
+  const retryAt = nextForwardRetryAt(targetId)
+  if (
+    retryAt === undefined ||
+    connectionManager?.getState(targetId)?.status !== 'connected' ||
+    !mayRestore(targetId, {})
+  ) {
+    return null
+  }
+  const lastAt = restoredOn.get(targetId)?.at
+  const pacedUntil = lastAt === undefined ? 0 : lastAt + RESTORE_MIN_INTERVAL_MS
+  return Math.max(retryAt, pacedUntil) - Date.now()
+}
+
+const reconnect = createSavedForwardReconnect({
+  retryDelayMs,
+  restore: (targetId) => restoreManagedHostPortForwards(targetId)
+})
+
+/** Arms a retry for saved forwards that are closed on a live transport. */
+export function scheduleManagedHostPortForwardRetry(targetId: string): void {
+  reconnect.schedule(targetId)
 }
 
 export function restoreManagedHostPortForwards(
@@ -69,9 +96,11 @@ export function restoreManagedHostPortForwards(
     if (conn && generation !== undefined && connectionManager?.getConnection(targetId) === conn) {
       restoredOn.set(targetId, { conn, generation, at: Date.now() })
     }
-  }).catch((error: unknown) => {
-    console.warn(`[ssh] Could not restore port forwards for ${targetId}:`, error)
   })
+    .catch((error: unknown) => {
+      console.warn(`[ssh] Could not restore port forwards for ${targetId}:`, error)
+    })
+    .finally(() => reconnect.schedule(targetId))
 }
 
 /** Serialize restores and edits so a restore cannot bind a port twice or reopen a mapping being replaced. */
