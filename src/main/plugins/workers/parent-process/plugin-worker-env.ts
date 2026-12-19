@@ -17,6 +17,7 @@ import {
 } from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
 import { PLUGIN_HOST_STRUCTURED_IPC_ENV } from '../../../../shared/plugins/workers/plugin-host-protocol'
 import {
@@ -135,8 +136,24 @@ export function buildPluginWorkerEnv(
 
 /** The environment a worker starts with, naming the profile this Orca runs from. */
 export function pluginWorkerEnv(): Record<string, string> {
-  const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : undefined
-  return buildPluginWorkerEnv(process.env, process.platform, userDataPath)
+  if (!hasAppEnvironment()) {
+    return buildPluginWorkerEnv()
+  }
+  const app = getAppEnvironment()
+  const userDataPath = app.getPath('userData')
+  const env = buildPluginWorkerEnv(process.env, process.platform, userDataPath)
+  // Workers, like terminals and agent children, must reach this app's CLI, not a global install.
+  const isPackaged = app.isPackaged()
+  const cliCommand = prependOrcaCliDirToChildPath(env, {
+    isPackaged,
+    userDataPath,
+    resourcesPath: process.resourcesPath ?? null
+  })
+  // The packaged macOS/Windows branch only reports the launcher; name it, as the Linux and dev branches do.
+  if (isPackaged && cliCommand) {
+    env.ORCA_CLI_COMMAND = cliCommand
+  }
+  return env
 }
 
 export function resolvePluginHostAotLaunch(): {
