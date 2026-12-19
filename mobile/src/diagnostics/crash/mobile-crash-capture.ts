@@ -133,8 +133,13 @@ export function recordPageCrash(
         source: 'mobile-page',
         processType: 'webview-page',
         reason: 'page-fault',
-        ...(page.desktopVersion ? { desktopVersion: page.desktopVersion } : {}),
-        ...(page.pageBuildId ? { pageBuildId: page.pageBuildId } : {}),
+        // The desktop's word, written into a line-based report: one short line or nothing.
+        ...(page.desktopVersion && /^[\w.+-]{1,64}$/.test(page.desktopVersion)
+          ? { desktopVersion: page.desktopVersion }
+          : {}),
+        ...(page.pageBuildId && /^[\w.+-]{1,128}$/.test(page.pageBuildId)
+          ? { pageBuildId: page.pageBuildId }
+          : {}),
         details: {
           error_name: crashErrorName(error.category),
           error_message: crashMessageLine(error.message, error.category),
