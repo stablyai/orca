@@ -19,7 +19,10 @@ import {
 import { observeTranscriptVisibility } from '../media/images/native-chat-image-visibility'
 import { useNativeChatPaneVisible } from '../pane/ownership/native-chat-pane-lifetime'
 import { MCP_APP_RESERVED_HEIGHT, NativeChatMcpAppFrame } from './NativeChatMcpAppFrame'
-import { watchMcpAppPreview } from '../../../../../shared/native-chat/mcp-apps/mcp-app-refresh'
+import {
+  canRunMcpApp,
+  watchMcpAppPreview
+} from '../../../../../shared/native-chat/mcp-apps/mcp-app-refresh'
 import {
   checkMcpAppPreview,
   McpAppHostUpgradeRequired,
@@ -159,6 +162,9 @@ function NativeChatMcpApp({
     return undefined
   }, [disabled, isVisible, loaded, loadedRevision, read, row])
 
+  const runnable = loaded && loadedRevision === row.revision && canRunMcpApp(loaded.snapshot)
+  const unavailable =
+    loaded && loadedRevision === row.revision && !loaded.snapshot.preview && !runnable
   if (disabled) {
     return <McpAppContextControl row={row} revision={contextRevision} />
   }
@@ -172,7 +178,7 @@ function NativeChatMcpApp({
         </Button>
       ) : null}
       <McpAppContextControl row={row} revision={contextRevision} />
-      {failed ? (
+      {failed || unavailable ? (
         <p className="flex items-center gap-2 text-xs text-chat-foreground-faint">
           {failed === 'upgrade'
             ? t(
@@ -186,7 +192,7 @@ function NativeChatMcpApp({
             size="xs"
             variant="ghost"
             onClick={() => {
-              setRead({ ...read, failed: false, loadedRevision: null })
+              setRead({ loaded: null, failed: false, loadedRevision: null })
             }}
           >
             {t('components.native-chat.mcpApp.retry', 'Try again')}
@@ -195,7 +201,7 @@ function NativeChatMcpApp({
       ) : null}
       {/* Keep the same document across collapse. A hidden chat still retires it. */}
       <div hidden={!expanded}>
-        {loaded ? (
+        {loaded && runnable ? (
           <NativeChatMcpAppFrame
             key={loaded.snapshot.unavailable ? `fallback-${opened}` : opened}
             onRetired={() =>
@@ -212,7 +218,7 @@ function NativeChatMcpApp({
             appVersion={loaded.appVersion}
             themeScope={boxRef}
           />
-        ) : expanded && !failed ? (
+        ) : expanded && !failed && !unavailable ? (
           <div
             role="status"
             aria-label={t('components.native-chat.mcpApp.loading', 'Loading the {{server}} app', {
