@@ -115,6 +115,10 @@ const STATIC_TITLE_COPY = {
   'editor.copyContext': () => translate('keybindings.title.258e7f75ec', 'Copy context'),
   'editor.previousChange': () => translate('keybindings.title.324e886c0f', 'Go to previous change'),
   'editor.nextChange': () => translate('keybindings.title.7055c70bdb', 'Go to next change'),
+  'editor.nextChangedFile': () =>
+    translate('keybindings.title.editorNextChangedFile', 'Go to next changed file'),
+  'editor.previousChangedFile': () =>
+    translate('keybindings.title.editorPreviousChangedFile', 'Go to previous changed file'),
   'editor.navigateBack': () => translate('keybindings.title.editorNavigateBack', 'Navigate back'),
   'editor.navigateForward': () =>
     translate('keybindings.title.editorNavigateForward', 'Navigate forward'),

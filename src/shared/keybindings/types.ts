@@ -104,6 +104,8 @@ export type KeybindingActionId =
   | 'editor.copyContext'
   | 'editor.previousChange'
   | 'editor.nextChange'
+  | 'editor.previousChangedFile'
+  | 'editor.nextChangedFile'
   | 'editor.navigateBack'
   | 'editor.navigateForward'
   | 'editor.goToSymbolInWorkspace'

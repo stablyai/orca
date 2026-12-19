@@ -218,6 +218,23 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'bot', 'item', 'items', 'next', 'down'],
     defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
   },
+  // Why: file-level hops skip the remaining hunks; unbound by default so they never collide with existing chords.
+  {
+    id: 'editor.previousChangedFile',
+    title: 'Go to Previous Changed File',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'diff', 'change', 'file', 'previous'],
+    defaultBindings: platformBindings([])
+  },
+  {
+    id: 'editor.nextChangedFile',
+    title: 'Go to Next Changed File',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'diff', 'change', 'file', 'next'],
+    defaultBindings: platformBindings([])
+  },
   {
     id: 'editor.navigateBack',
     title: 'Navigate Back',
