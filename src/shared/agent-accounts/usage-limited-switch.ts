@@ -23,24 +23,11 @@ export type LimitedAgentSwitch = {
   action: 'none' | 'continue' | 'offer'
 }
 
-export function usageLimitedSwitch(input: {
-  autoSwitchEnabled: boolean
-  targetAccountUsable: boolean
-  stoppedCount: number
-}): LimitedAgentSwitch['action'] {
-  if (!input.targetAccountUsable || input.stoppedCount === 0) {
-    return 'none'
-  }
-  return input.autoSwitchEnabled ? 'continue' : 'offer'
-}
-
 export function limitedAgentLabels(
   provider: SwitchProvider,
-  settings: Partial<
-    Pick<
-      GlobalSettings,
-      'claudeManagedAccounts' | 'codexManagedAccounts' | 'managedAccountDisplayNames'
-    >
+  settings: Pick<
+    Partial<GlobalSettings>,
+    'claudeManagedAccounts' | 'codexManagedAccounts' | 'managedAccountDisplayNames'
   >,
   store: {
     getBots?: () => readonly { folderWorkspaceId: string; name: string }[]

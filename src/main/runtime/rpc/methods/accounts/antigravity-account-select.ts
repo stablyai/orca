@@ -50,8 +50,11 @@ export async function selectAntigravityAccount(
     const settings = store?.getSettings()
     if (store && settings) {
       store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
-      manualHostSelections.get(store)?.('antigravity', accountId)
+      const recover = manualHostSelections.get(store)
+      recover?.('antigravity', accountId)
+      return !!recover && settings.automaticAccountSwitching === true
     }
+    return false
   })
   return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
 }
@@ -60,7 +63,7 @@ export async function applyAntigravityAccountSelection(
   service: AntigravityAccountService,
   { target, accountId, movesRunningSessions, runningSessions }: AccountSelect,
   guard?: AntigravitySelectionGuard,
-  onPersonMovedHost?: () => void
+  onPersonMovedHost?: () => boolean
 ): Promise<AntigravityAccountSelectResult> {
   // Undefined until agy's login is written; then the selection/login it replaced (read in the same serialized step).
   const switched: {
@@ -148,9 +151,8 @@ export async function applyAntigravityAccountSelection(
   if (target.runtime !== 'host' || !changed) {
     return state
   }
-  if (switched.previousSelected !== undefined && switched.previousSelected !== accountId) {
-    onPersonMovedHost?.()
-  }
+  const picked = switched.previousSelected !== undefined && switched.previousSelected !== accountId
+  const recovering = picked && onPersonMovedHost?.()
   // What chats listed belongs to the previous account; bump sign-in revision so open chats refresh.
   forgetAgyLogin(runtime)
   const currentSignIn = antigravityChatSignIn.get().value
@@ -160,6 +162,7 @@ export async function applyAntigravityAccountSelection(
   })
   const terminals = runtime.onAntigravityAccountSwitched({
     from: terminalFrom,
+    ...(recovering ? { recoverLimited: true as const } : {}),
     to: accountId,
     ...(repaired ? { repair: true as const } : {}),
     ...(guard ? { keepRunning: true } : {}),

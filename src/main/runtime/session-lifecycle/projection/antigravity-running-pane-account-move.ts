@@ -1,3 +1,4 @@
+import { detectAntigravityTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
 import { OrcaRuntimeWithClaudeRunningPaneAccountMove } from './claude-running-pane-account-move'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -24,6 +25,7 @@ type AgyTerminal = {
   pty: RuntimePtyWorktreeRecord
   session: AgentProviderSessionMetadata | null
   account: string
+  limited?: boolean
 }
 type AgyTerminalNote = {
   account: string
@@ -41,6 +43,7 @@ export type AntigravityHostSwitch = {
   /** The switching client's choice; absent, this host's setting decides. */
   runningSessions?: ClaudeAccountSwitchRunningSessions
   keepRunning?: true
+  recoverLimited?: true
   /** True when repairing drift on the already-selected account; unnoted terminals stay on `to` when `from` is a saved account. */
   repair?: true
 }
@@ -168,18 +171,15 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       (change.keepRunning ? 'keep' : change.runningSessions) ??
       this.store?.getSettings().antigravityAccountSwitchRunningSessions ??
       'ask'
-    const runningSessions = this.moveAgyTerminals(off, { from, to: change.to, policy })
+    const recover = change.recoverLimited && policy === 'restart'
+    const panes = recover ? off.filter((t) => !t.limited) : off
+    const runningSessions = this.moveAgyTerminals(panes, { from, to: change.to, policy })
     return runningSessions ? { runningSessions } : {}
   }
 
   private moveAgyTerminals(
     terminals: readonly AgyTerminal[],
-    move: {
-      from: string
-      to: string
-      policy: ClaudeAccountSwitchRunningSessions
-      ptyIds?: ReadonlySet<string>
-    }
+    move: NonNullable<typeof this.askedAgyMove> & { policy: ClaudeAccountSwitchRunningSessions }
   ): ClaudeHostRunningSessionsMove | undefined {
     const onPrevious = terminals.filter((t) =>
       AGY_HOST_SELECTION.matchesMoveFrom(t.account, move.from)
@@ -329,11 +329,8 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
         rec?.agent === 'antigravity' ? rec.providerSession : undefined
       ) ??
       null
-    return row ||
-      session ||
-      pty.launchAgent === 'antigravity' ||
-      pty.foregroundAgent === 'antigravity'
-      ? { pty, session }
-      : null
+    const limit = session && row && detectAntigravityTerminalUsageLimit(row, Date.now())
+    const running = row || session || [pty.launchAgent, pty.foregroundAgent].includes('antigravity')
+    return running ? { pty, session, limited: !!limit && !limit.cause } : null
   }
 }

@@ -1,24 +1,15 @@
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isOwnerFiled } from '../../../runtime/terminal/records/pty-audience'
 import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
-import {
-  openUsageLimitChats,
-  usageLimitCutContinuable
-} from './structured-agent-session-usage-limit-disposition'
-import {
-  sendUsageLimitContinue,
-  type UsageLimitContinueSendCut as Cut
-} from './structured-agent-session-usage-limit-send'
-import {
-  attemptIdentity,
-  type HostUsageLimitCut
-} from './structured-agent-session-usage-limit-chain'
+import * as cuts from './structured-agent-session-usage-limit-disposition'
+import * as send from './structured-agent-session-usage-limit-send'
+import * as chain from './structured-agent-session-usage-limit-chain'
 
 type Context = Pick<
-  Parameters<typeof sendUsageLimitContinue>[0],
+  Parameters<typeof send.sendUsageLimitContinue>[0],
   'deps' | 'holds' | 'attempts' | 'cold'
 > & {
-  activeCut: (id: string, cut: HostUsageLimitCut | null) => HostUsageLimitCut | null
+  activeCut: (id: string, cut: chain.HostUsageLimitCut | null) => chain.HostUsageLimitCut | null
   available: (id: string) => boolean
   tick: () => Promise<void>
 }
@@ -27,7 +18,8 @@ type Selection = {
   switchedAt: number
   current: () => boolean
   cutIds?: ReadonlySet<string>
-  usable: (paneKey: string, source: string | null, model?: string) => boolean
+  worker?: (key: string) => Promise<boolean>
+  usable: (source: string | null, model?: string) => boolean
 }
 
 export class SelectedAccountChats {
@@ -36,7 +28,9 @@ export class SelectedAccountChats {
 
   private open(provider: string) {
     const { store } = this.context.deps.host
-    return openUsageLimitChats(store).filter((id) => store.getRecord(id)?.provider === provider)
+    return cuts
+      .openUsageLimitChats(store)
+      .filter((id) => store.getRecord(id)?.provider === provider)
   }
 
   retain(shown: ReadonlySet<string>) {
@@ -48,13 +42,17 @@ export class SelectedAccountChats {
   }
 
   async enqueue(selection: Selection) {
+    const ids =
+      selection.cutIds && new Set(Array.from(selection.cutIds, (cut) => cut.split(':', 1)[0]))
     for (const id of this.open(selection.provider)) {
-      this.pending.set(id, selection)
+      if (!ids || ids.has(id)) {
+        this.pending.set(id, selection)
+      }
     }
     await this.context.tick()
   }
 
-  private row(id: string, read: HostUsageLimitCut, provider: string, switchedAt: number) {
+  private row(id: string, read: chain.HostUsageLimitCut, provider: string, switchedAt: number) {
     const { deps, holds, attempts, available } = this.context
     const { host, now } = deps
     const record = host.store.getRecord(id)
@@ -77,7 +75,7 @@ export class SelectedAccountChats {
       record.providerHandleChain.length > 0 &&
       launch.route !== 'unknown' &&
       !attempts.get(id)?.unconfirmed &&
-      usageLimitCutContinuable(host, id, cut, true) &&
+      cuts.usageLimitCutContinuable(host, id, cut, true) &&
       holds.movedAndDue(id, cut, now())
     return {
       id,
@@ -87,7 +85,7 @@ export class SelectedAccountChats {
       title: record.conversationName,
       model: record.options?.model,
       group: undefined,
-      cutId: JSON.stringify([id, attemptIdentity(read)]),
+      cutId: `${id}:${chain.attemptIdentity(read)}`,
       eligible
     }
   }
@@ -120,19 +118,19 @@ export class SelectedAccountChats {
   }
 
   // Unread chats stay pending until the normal bounded sweep reaches them.
-  take(id: string, cut: HostUsageLimitCut | null) {
+  take(id: string, cut: chain.HostUsageLimitCut | null) {
     const selection = this.pending.get(id)
     if (!selection) {
       return
     }
-    const { provider, switchedAt, current, cutIds, usable } = selection
-    const eligible = (key: string, read: HostUsageLimitCut): read is Cut => {
+    const { provider, switchedAt, current, cutIds, usable, worker } = selection
+    const eligible = (
+      key: string,
+      read: chain.HostUsageLimitCut
+    ): read is send.UsageLimitContinueSendCut => {
       const row = current() && this.row(key, read, provider, switchedAt)
       return (
-        !!row &&
-        row.eligible &&
-        (!cutIds || cutIds.has(row.cutId)) &&
-        usable(row.paneKey, row.source, row.model)
+        !!row && row.eligible && (!cutIds || cutIds.has(row.cutId)) && usable(row.source, row.model)
       )
     }
     if (!cut || !eligible(id, cut)) {
@@ -149,11 +147,12 @@ export class SelectedAccountChats {
         }
         this.pending.delete(id)
         if (eligible(id, cut)) {
-          await sendUsageLimitContinue({
+          await send.sendUsageLimitContinue({
             ...this.context,
             id,
             cut,
             eligible,
+            worker: worker && (() => worker(chatPaneKey(id))),
             selected: () => eligible(id, cut),
             switched: true
           })
