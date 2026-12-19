@@ -203,4 +203,20 @@ describe('useBotPictureSetting', () => {
     expect(waitingFor(KEY)).toBeNull()
     expect(waitingFor(OTHER)).toEqual(made)
   })
+
+  it('keeps a waiting picture that is undone while its save is in flight', async () => {
+    const made = { png: 'TkVX', description: 'a fox' }
+    const update = vi.fn(async () => bot())
+    const { result } = renderHook(() => useBotPictureSetting(bot(), update))
+    act(() => setWaitingPicture(KEY, made))
+    let save: (saved: Bot) => void = () => {}
+    mocks.uploadBotAvatar.mockImplementationOnce(() => new Promise((done) => (save = done)))
+    await act(async () => result.current.upload(made.png, 0))
+
+    await act(async () => result.current.undo())
+    await act(async () => save(bot({ avatar: 'upload:v1' })))
+
+    expect(update).toHaveBeenCalledWith({ avatar: mascotAvatar(A) })
+    expect(renderHook(() => useWaitingPicture(KEY)).result.current).toBe(made)
+  })
 })

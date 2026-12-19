@@ -67,9 +67,9 @@ export async function sendBotPicture(
     })
     const saved = await uploadBotAvatar(bot, png)
     acked(saved)
-    dropSavedPicture(key, png)
     keepSavedPictureDescription(saved, png, known)
     if (live.kept?.id === target.id) {
+      dropSavedPicture(key, png)
       setKept({ ...target, avatar: saved.avatar, replaced: undefined })
     }
     return true
