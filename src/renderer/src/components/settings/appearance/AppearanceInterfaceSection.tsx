@@ -12,6 +12,8 @@ import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutHintList } from './AppearanceShortcutHintList'
 import { AppFontFamilyControl } from './fonts/AppFontFamilyControl'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { SinglePaneWidthSetting } from './SinglePaneWidthSetting'
+import { getEditorThemeSlots } from './themes/editor-theme-slots'
 import {
   APPEARANCE_EDITOR_THEME_SETTING_ID,
   getCodeEditorThemeEntries,
@@ -72,24 +74,7 @@ export function AppearanceInterfaceSection({
     }
   ]
   const editorThemeEntry = getCodeEditorThemeEntries()[0]
-  const editorThemeSlots = [
-    {
-      base: 'light' as const,
-      title: t('settings.appearance.editorTheme.light', 'Light editor theme'),
-      description: t(
-        'settings.appearance.editorTheme.lightDescription',
-        'Editor, diff and notebook colors in light mode.'
-      )
-    },
-    {
-      base: 'dark' as const,
-      title: t('settings.appearance.editorTheme.dark', 'Dark editor theme'),
-      description: t(
-        'settings.appearance.editorTheme.darkDescription',
-        'Editor, diff and notebook colors in dark mode.'
-      )
-    }
-  ]
+  const editorThemeSlots = getEditorThemeSlots(t)
   const iconThemeTitle = t(
     'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.title',
     'Icon theme'
@@ -284,6 +269,8 @@ export function AppearanceInterfaceSection({
           }
         />
       </SearchableSetting>
+
+      <SinglePaneWidthSetting settings={settings} updateSettings={updateSettings} />
 
       {showAdvanced ? (
         <SettingsGroupDisclosure>

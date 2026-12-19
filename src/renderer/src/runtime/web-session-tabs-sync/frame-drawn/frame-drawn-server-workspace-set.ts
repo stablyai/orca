@@ -58,6 +58,16 @@ export function isFrameDrawnServerWorkspace(environmentId: string, worktreeId: s
   return pureClientBlockedWorkspaceByEnvironment.get(environmentId)?.(worktreeId) ?? false
 }
 
+/** Whether any server's frames draw `worktreeId`, for callers that hold no owner lookup. */
+export function isFrameDrawnByAnyServer(worktreeId: string): boolean {
+  for (const worktreeIds of frameDrawnWorktreeIdsByEnvironment.values()) {
+    if (worktreeIds.has(worktreeId)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** A desktop write to a frame-drawn workspace keeps none of the mirror's ledgers. */
 export function isServerFrameDrawnWorkspace(environmentId: string, worktreeId: string): boolean {
   return isFrameDrawnServerWorkspace(environmentId, worktreeId)

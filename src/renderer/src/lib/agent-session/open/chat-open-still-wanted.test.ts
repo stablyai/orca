@@ -27,6 +27,7 @@ beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
+// Why: these fixtures seed tabs into one pane; keep them clear of lone-pane placement.
 describe('a thread-chat open still waiting on its host', () => {
   it('yields to Home picked on the same bot page since it began', () => {
     expect(
@@ -50,11 +51,13 @@ describe('a thread-chat open still waiting on its host', () => {
   it('yields in openDesktopStructuredSessionInteraction when Home is picked in the same workspace before reveal resolves', async () => {
     useAppStore.setState({ activeWorktreeId: BOT_PAGE, activeView: 'terminal' })
     const sideTab = useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+      placementFixed: true,
       entityId: 'side-chat',
       label: 'Side chat',
       activate: true
     })
     const homeTab = useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+      placementFixed: true,
       entityId: 'home-chat',
       label: 'Home',
       activate: false
@@ -89,6 +92,7 @@ describe('a thread-chat open still waiting on its host', () => {
             revealStarted.resolve()
             await reveal.promise
             useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+              placementFixed: true,
               entityId: THREAD_CHAT.sessionId,
               label: 'Slack thread',
               activate: false
@@ -114,11 +118,13 @@ describe('a thread-chat open still waiting on its host', () => {
   it('yields in activateAiVaultStructuredSession when Home is picked in the same workspace before reveal finishes', async () => {
     useAppStore.setState({ activeWorktreeId: BOT_PAGE, activeView: 'terminal' })
     useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+      placementFixed: true,
       entityId: 'side-chat',
       label: 'Side chat',
       activate: true
     })
     const homeTab = useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+      placementFixed: true,
       entityId: 'home-chat',
       label: 'Home',
       activate: false
@@ -148,6 +154,7 @@ describe('a thread-chat open still waiting on its host', () => {
     await revealStarted.promise
     useAppStore.getState().activateTab(homeTab.id, { worktreeId: BOT_PAGE })
     useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+      placementFixed: true,
       entityId: THREAD_CHAT.sessionId,
       label: 'Slack thread',
       activate: false
@@ -166,11 +173,13 @@ describe('a thread-chat open still waiting on its host', () => {
   it('stays superseded when the user switches A -> B -> A before a slow reveal finishes', async () => {
     useAppStore.setState({ activeWorktreeId: BOT_PAGE, activeView: 'terminal' })
     const tabA = useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+      placementFixed: true,
       entityId: 'chat-a',
       label: 'Chat A',
       activate: true
     })
     const tabB = useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+      placementFixed: true,
       entityId: 'chat-b',
       label: 'Chat B',
       activate: false
@@ -204,6 +213,7 @@ describe('a thread-chat open still waiting on its host', () => {
             revealStarted.resolve()
             await reveal.promise
             useAppStore.getState().createUnifiedTab(BOT_PAGE, 'agent-session', {
+              placementFixed: true,
               entityId: THREAD_CHAT.sessionId,
               label: 'Slack thread',
               activate: false

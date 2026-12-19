@@ -239,7 +239,7 @@ export function openPullRequestTab(
     const targetGroupId = placementHasTab ? undefined : resolveTargetGroupId?.()
     // Why: the resolver may create the split group, so read state after it runs.
     openWorkspaceEditorItem(
-      useAppStore.getState(),
+      useAppStore.getState,
       id,
       placementWorkspaceId,
       label,

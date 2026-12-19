@@ -64,11 +64,16 @@ export function resolveTerminalPaneAppearance({
   const hiddenStartupStyle: CSSProperties = shouldMeasureHiddenStartup
     ? { opacity: 0, pointerEvents: 'none' }
     : {}
+  // Shared so sibling overlays, which do not inherit from the pane root, can paint
+  // the same divider line as a split.
+  // Why: widen to an index signature; CSSProperties rejects a record of only custom properties.
+  const dividerColors: Record<string, string> = terminalDividerColors(effectiveAppearance)
+  const terminalDividerStyle: CSSProperties = dividerColors
   const terminalContainerStyle: CSSProperties = {
     display: terminalContentVisible ? 'flex' : 'none',
     overflow: 'hidden',
     ...hiddenStartupStyle,
-    ...terminalDividerColors(effectiveAppearance)
+    ...terminalDividerStyle
   }
   return {
     effectiveAppearance,
@@ -77,6 +82,7 @@ export function resolveTerminalPaneAppearance({
     paneTitleBackground,
     terminalContentVisible,
     hiddenStartupStyle,
-    terminalContainerStyle
+    terminalContainerStyle,
+    terminalDividerStyle
   }
 }

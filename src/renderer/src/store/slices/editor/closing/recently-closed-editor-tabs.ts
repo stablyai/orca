@@ -61,7 +61,9 @@ export function createRecentlyClosedEditorTabs(
         targetGroupId: placement?.groupId,
         placementWorkspaceId: worktreeId,
         reopenId,
-        ...(placement?.groupIndex !== undefined ? { groupIndex: placement.groupIndex } : {})
+        ...(placement?.groupIndex !== undefined ? { groupIndex: placement.groupIndex } : {}),
+        // Why: replay of a layout that already existed — restoring must not rearrange it.
+        placementFixed: true
       })
       const restore = (id: string) =>
         afterPendingEntityTabs(worktreeId, id, () => {

@@ -59,6 +59,8 @@ export type CreateBrowserTabOptions = {
   docLocation?: BrowserPageDocLocation
   /** A placeholder's own record and tab-bar id: a server names its tab by the page (layout owner). */
   namedByPage?: true
+  /** This call's placement is already decided (restore replay); never redirect it beside a lone pane. */
+  placementFixed?: boolean
 }
 
 export type CreateBrowserPageOptions = {
@@ -170,7 +172,8 @@ export type BrowserSlice = {
   ) => BrowserWorkspace
   openNewBrowserTabInActiveWorkspace: (
     groupId: string,
-    splitDirection?: TabSplitDirection
+    splitDirection?: TabSplitDirection,
+    options?: { placementFixed?: boolean }
   ) => Promise<void>
   /** `profileId: null` uses the workspace default profile. */
   openBrowserProfileTabInActiveWorkspace: (

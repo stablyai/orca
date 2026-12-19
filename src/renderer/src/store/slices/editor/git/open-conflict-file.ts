@@ -133,7 +133,7 @@ export function createOpenConflictFile(
       }
       intent.finish(() =>
         openWorkspaceEditorItem(
-          get(),
+          get,
           conflictFileId,
           placementId,
           entry.path,

@@ -64,7 +64,7 @@ export function createOpenFileAction(
     const editorItemViewStateId =
       intent.finish(() =>
         openWorkspaceEditorItem(
-          get(),
+          get,
           scratch.editorItemFileId,
           editorItemWorktreeId,
           scratch.editorItemRelativePath ?? file.relativePath,
@@ -72,7 +72,8 @@ export function createOpenFileAction(
           scratch.editorItemIsPreview,
           scratch.editorItemTargetGroupId,
           options?.selection,
-          options?.groupIndex
+          options?.groupIndex,
+          options?.placementFixed
         )
       ) ?? scratch.editorItemFileId
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }

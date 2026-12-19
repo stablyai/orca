@@ -287,7 +287,10 @@ export function createTabsGroupActions(
           : {})
       }))
       sendEmptyGroupCreated(get(), worktreeId, newGroupId)
-      get().recordFeatureInteraction?.('terminal-panes')
+      // Why: an automatic split is not the user discovering pane creation.
+      if (opts?.recordInteraction !== false) {
+        get().recordFeatureInteraction?.('terminal-panes')
+      }
       return newGroupId
     }
   }

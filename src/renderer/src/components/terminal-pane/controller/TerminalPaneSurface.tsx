@@ -19,6 +19,7 @@ import { TerminalPaneProcessExitPortals } from '../process-exit/TerminalPaneProc
 import { TerminalPaneSshReconnectPortals } from '../pty-transport/recovery/ssh/TerminalPaneSshReconnectPortals'
 import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
+import { LoneTerminalPaneWidthHandles } from './LoneTerminalPaneWidthHandles'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 // oxfmt-ignore
 import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/terminal-pane-close-affordance'
@@ -282,6 +283,7 @@ export function TerminalPaneSurface({
           />
         </Suspense>
       ) : null}
+      <LoneTerminalPaneWidthHandles controller={controller} />
       {(isActive || isVisible) && (
         <TerminalPaneHeaderOverlay
           tabId={tabId}

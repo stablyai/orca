@@ -78,7 +78,12 @@ export function createOpenHistoryDiff(
           ...contentOwner
         }
         if (isPreview) {
-          const replaceablePreviewId = getReplaceablePreviewFileId(s, placementId, targetGroupId)
+          const replaceablePreviewId = getReplaceablePreviewFileId(
+            s,
+            placementId,
+            targetGroupId,
+            'diff'
+          )
           const replaceablePreviewIndex = s.openFiles.findIndex(
             (file) => file.id === replaceablePreviewId
           )
@@ -99,7 +104,7 @@ export function createOpenHistoryDiff(
       })
       intent.finish(() =>
         openWorkspaceEditorItem(
-          get(),
+          get,
           id,
           placementId,
           entry.path,
@@ -166,7 +171,12 @@ export function createOpenHistoryDiff(
           ...contentOwner
         }
         if (isPreview) {
-          const replaceablePreviewId = getReplaceablePreviewFileId(s, placementId, targetGroupId)
+          const replaceablePreviewId = getReplaceablePreviewFileId(
+            s,
+            placementId,
+            targetGroupId,
+            'diff'
+          )
           const replaceablePreviewIndex = s.openFiles.findIndex(
             (file) => file.id === replaceablePreviewId
           )
@@ -187,7 +197,7 @@ export function createOpenHistoryDiff(
       })
       intent.finish(() =>
         openWorkspaceEditorItem(
-          get(),
+          get,
           id,
           placementId,
           entry.path,

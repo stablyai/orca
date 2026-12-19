@@ -27,7 +27,12 @@ export async function openNewTerminalTabInWorkspace(
   get: TerminalStoreGet,
   worktreeId: string,
   groupId?: string,
-  options: { split?: TabSplitTarget; shell?: string; autoFocus?: boolean } = {}
+  options: {
+    split?: TabSplitTarget
+    shell?: string
+    autoFocus?: boolean
+    placementFixed?: boolean
+  } = {}
 ): Promise<void> {
   const { split, shell, autoFocus } = options
   const state = get()
@@ -73,7 +78,8 @@ export async function openNewTerminalTabInWorkspace(
           autoFocus,
           settleMenuFocus,
           activate: true,
-          selectWorktree: !split
+          selectWorktree: !split,
+          ...(split || options.placementFixed ? { placementFixed: true } : {})
         },
         { userAct: true }
       )
@@ -93,7 +99,9 @@ export async function openNewTerminalTabInWorkspace(
     worktreeId,
     groupId,
     shell,
-    split || autoFocus === false ? { split, autoFocus } : undefined
+    split || autoFocus === false || options.placementFixed
+      ? { split, autoFocus, ...(!split && options.placementFixed ? { placementFixed: true } : {}) }
+      : undefined
   )
   // Main-first creation selects and focuses once main's frame draws the tab.
   if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {

@@ -37,6 +37,7 @@ const building: PendingWorktreeCreation = {
 
 function openChat(sessionId: string): string {
   return useAppStore.getState().createUnifiedTab(HOME, 'agent-session', {
+    placementFixed: true,
     entityId: sessionId,
     agentSessionAgent: 'codex'
   }).id
@@ -63,6 +64,7 @@ function showBuildSheet(): void {
   })
 }
 
+// Why: these fixtures seed tabs into one pane; keep them clear of lone-pane placement.
 describe('opening a bot chat over a VM build sheet', () => {
   it.each<[string, ExecutionHostId, string]>([
     ['the chat focused under the sheet', 'local', 'chat-1'],
