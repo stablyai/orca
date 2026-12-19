@@ -109,7 +109,7 @@ export function MobileNativeChatComposer({
   const inputStyles = useThemedStyles(inputStylesSheet)
   const styles = composerCornerStyles(useThemedStyles(stylesSheet), corner.fitScreenCorners)
   // prettier-ignore
-  const gap = { agent: editSession ? null : (agent ?? null), ring: null, toggle: corner.widthToggle ?? null }
+  const gap = { agent: agent ?? null, ring: null, toggle: corner.widthToggle ?? null }
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
   const fieldRef = inputRef ?? fallbackInputRef

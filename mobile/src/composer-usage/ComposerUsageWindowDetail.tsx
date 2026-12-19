@@ -285,11 +285,15 @@ export function ComposerUsageWindowDetail({
           <UsageHistoryChart
             model={chart}
             color={fill}
-            accessibilityLabel={t(
-              'composerUsage.chart.label',
-              '{{window}} usage over time, with a dashed line for an even pace',
-              { window: length }
-            )}
+            accessibilityLabel={
+              chart.pace
+                ? t(
+                    'composerUsage.chart.label',
+                    '{{window}} usage over time, with a dashed line for an even pace',
+                    { window: length }
+                  )
+                : t('composerUsage.chart.legendNoReset', 'Usage since the first reading')
+            }
           />
           <Text style={styles.caption}>
             {chart.pace

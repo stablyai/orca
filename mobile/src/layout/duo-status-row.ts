@@ -188,13 +188,18 @@ export function duoRailFreeBand(
 ): { top: number; bottom: number } | null {
   const back = duoRailBackFrame(args)
   const gap = spacing.sm
+  const jumps = Math.max(0, Math.min(2, Math.trunc(args.visibleJumpButtons ?? 0)))
+  const jumpBottom = args.composerTop - (jumps + 1) * gap - jumps * DUO_RAIL_CONTROL_SIZE
+  const column = statusColumn(args)
+  const bottomColumn = column !== null && column.y + column.height / 2 > args.windowHeight / 2
+  if (bottomColumn && args.backShown) {
+    const bottom = Math.min(jumpBottom, back.top - gap)
+    return bottom > 0 ? { top: 0, bottom } : null
+  }
   // With no rail Back the band starts at the window top, and the shell places it under the status glyph.
   // With rail Back it starts right below Back so the ring stack's own top padding supplies the gap.
   const top = args.backShown ? back.top + back.size : 0
-  // Reserve only for jump buttons actually shown. Hiding them frees the column down to the composer.
-  const jumps = Math.max(0, Math.min(2, Math.trunc(args.visibleJumpButtons ?? 0)))
-  const bottom = args.composerTop - (jumps + 1) * gap - jumps * DUO_RAIL_CONTROL_SIZE
-  return bottom > top ? { top, bottom } : null
+  return jumpBottom > top ? { top, bottom: jumpBottom } : null
 }
 
 function clusterMidX(args: DuoStatusRowArgs, column: ReservedRect | null): number {

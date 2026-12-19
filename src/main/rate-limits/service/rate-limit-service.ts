@@ -277,7 +277,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.syncPollTimer()
   }
 
-  stop(): void {
+  stop(): Promise<void> {
     // prettier-ignore
     void ((this.publicationStopped = true), (this.cursorRefresh = undefined), this.usagePublication.clear())
     this.abortActiveFetchCycle()
@@ -286,10 +286,9 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     void (this.inactiveClaudeFetching.clear(), this.inactiveCodexFetching.clear(), this.resolveAndClearFetchIdleWaiters(), this.stopTimer())
     this.clearDeferredStartupRefresh()
     this.detachWindowListeners?.()
-    this.detachWindowListeners = null
-    this.mainWindow = null
-    void this.usageHistory?.flush()
+    this.detachWindowListeners = this.mainWindow = null
     this.readingsStore?.stop()
+    return Promise.resolve(this.usageHistory?.flush())
   }
 
   async getState(): Promise<RateLimitState> {
