@@ -15,7 +15,7 @@ import {
 import { toast } from 'sonner'
 import { FAILED_DRAFT_TOAST_ACTION_CLASS } from './diff-comment-draft-submit'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
-import type { FactoryTargets } from './diff-comment-factory-target'
+import type { FactoryDraftTarget, FactoryTargets } from './diff-comment-factory-target'
 
 // '@' cannot appear in an agent name, so this never collides with a real target.
 const NOTE_TARGET = '@note'
@@ -30,7 +30,7 @@ export type DiffCommentDraftCardProps = {
   initialBody?: string
   onBodyChange?: (body: string) => void
   onCancel: () => void
-  onSubmit: (body: string, target?: { name: string; ticketId: string }) => Promise<boolean>
+  onSubmit: (body: string, target?: FactoryDraftTarget) => Promise<boolean>
   loadTargets?: () => Promise<FactoryTargets | null>
   onContentResize?: () => void
 }
@@ -186,7 +186,7 @@ export function DiffCommentDraftCard({
     return () => document.removeEventListener('mousedown', onDocumentMouseDown)
   }, [imagePending.pendingRef, onCancel])
 
-  const handleSubmit = async (): Promise<void> => {
+  const handleSubmit = async (queue = false): Promise<void> => {
     if (submitting || imagePending.pendingRef.current) {
       return
     }
@@ -207,7 +207,7 @@ export function DiffCommentDraftCard({
     textareaRef.current?.focus()
     setSubmitting(true)
     try {
-      const result = await onSubmit(bodyState.body, sendTarget)
+      const result = await onSubmit(bodyState.body, sendTarget && { ...sendTarget, queue })
       if (result === false && mountedRef.current) {
         setSubmitting(false)
       }
@@ -319,6 +319,17 @@ export function DiffCommentDraftCard({
           <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={submitting}>
             {t('auto.components.diff.comments.DiffCommentPopover.2b3ce6d394', 'Cancel')}
           </Button>
+          {sendTarget && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void handleSubmit(true)}
+              disabled={!canSubmit}
+            >
+              {t('auto.components.diff.comments.DiffCommentPopover.addToReview', 'Add to Review')}
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
