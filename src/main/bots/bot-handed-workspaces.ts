@@ -2,9 +2,32 @@
 // for the bot, so their approvals are in its Needs you.
 import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
 import {
+  folderWorkspaceKey,
   parseWorkspaceKey,
   type WorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
+
+/** The bot whose home is the worktree, or whose home it sits under (its agents work for that bot). */
+export function resolveBotOfWorkspace(
+  worktreeId: string,
+  bots: readonly { id: string; folderWorkspaceId: string }[],
+  lineage: Readonly<Record<WorkspaceKey, WorkspaceLineage>> | undefined
+): string | null {
+  const homes = new Map<string, string>(
+    bots.map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot.id])
+  )
+  const home = homes.get(worktreeId)
+  if (home) {
+    return home
+  }
+  const handed = worktreesUnderHomes(lineage ?? {}, [...homes.keys()])
+  for (const [homeKey, ids] of handed) {
+    if (ids.has(worktreeId)) {
+      return homes.get(homeKey) ?? null
+    }
+  }
+  return null
+}
 
 /** The ids of the worktrees directly under each home, by home key. */
 export function worktreesUnderHomes(

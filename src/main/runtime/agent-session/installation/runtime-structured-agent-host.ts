@@ -169,6 +169,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
       restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
+      hasUnsentDraft: (pane) => this.hasUnsentComposerDraft(pane.pty.ptyId, pane.agent),
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
     })
     this.requireStore().onSettingsChanged?.((updates) => {

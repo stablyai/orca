@@ -155,6 +155,43 @@ it('moves idle panes off the spent account, skips busy/unknown/shared/cannotFoll
   expect(noted.get('p2-next-next')).toBe('acct-c')
 })
 
+it('refuses a pane with an unsent composer draft and rechecks it before stopping', async () => {
+  let draft = false
+  let typed = false
+  const restarted: string[] = []
+  const pane = makePane('p1', 't1:l1', 's1')
+  const adapter: AutomaticSwitchTerminalAdapter = {
+    agents: ['claude'],
+    resumes: true,
+    hostAccount: () => 'acct-b',
+    panes: async () => [pane],
+    paneAccount: () => 'acct-a'
+  }
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    phaseOf: () => 'rest',
+    restartRefusalBeforeStop: () => null,
+    hasUnsentDraft: () => draft,
+    restartAgentPaneInPlace: async (ptyId, _session, stillCurrent, beforeStop) => {
+      if (!typed) {
+        typed = true
+        draft = true
+      }
+      if (!(await stillCurrent()) || !beforeStop(makePty(ptyId))) {
+        return { ok: false, reason: 'busy' }
+      }
+      restarted.push(ptyId)
+      return { ok: true, ptyId: `${ptyId}-next` }
+    }
+  })
+
+  expect(await mover.movePane('claude', adapter, pane)).toEqual({ moved: false, reason: 'busy' })
+  expect(restarted).toEqual([])
+  draft = false
+  expect((await mover.movePane('claude', adapter, pane)).moved).toBe(true)
+  expect(restarted).toEqual(['p1'])
+})
+
 it('moves a pane independently onto the latest host account without moving untouched siblings', async () => {
   let hostAccount: string | null = 'acct-b'
   const accounts = new Map<string, string | null | undefined>([

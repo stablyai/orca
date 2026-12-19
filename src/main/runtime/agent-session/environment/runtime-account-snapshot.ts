@@ -8,6 +8,14 @@ export type RuntimeAccountsStreamSnapshot = {
   usageRevision: number
 }
 
+export function readDataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
+  if (!hasAppEnvironment()) {
+    return {}
+  }
+  const service = getManagedDataAccountService()
+  return { opencode: service.list('opencode'), devin: service.list('devin') }
+}
+
 export function readStreamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
   const snapshot: Pick<AccountsSnapshot, 'opencode' | 'devin'> = {}
   if (hasAppEnvironment()) {
