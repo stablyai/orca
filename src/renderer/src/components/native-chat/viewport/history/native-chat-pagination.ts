@@ -34,6 +34,37 @@ export function nativeChatHistoryCursor(
   return Number.isSafeInteger(cursor) && cursor! >= 0 ? cursor : undefined
 }
 
+const assistantTextOf = (message: NativeChatMessage): string =>
+  message.blocks
+    .filter((block) => block.type === 'text')
+    .map((block) => block.text)
+    .join('\n')
+    .trim()
+
+/** Why: a page ending on an assistant row and a held window starting on a completion row with the same text are one answer; keep the assistant row. */
+export function prependOlderNativeChatHistoryPage(
+  page: readonly NativeChatMessage[],
+  held: readonly NativeChatMessage[]
+): NativeChatMessage[] {
+  const olderLast = page.at(-1)
+  const heldFirst = held[0]
+  if (
+    olderLast &&
+    heldFirst &&
+    olderLast.id !== heldFirst.id &&
+    olderLast.role === 'assistant' &&
+    heldFirst.role === 'assistant' &&
+    // Why: completion rows decode to one text block; richer held rows are records, not echoes.
+    heldFirst.blocks.length === 1
+  ) {
+    const text = assistantTextOf(olderLast)
+    if (text && text === assistantTextOf(heldFirst)) {
+      return [...page, ...held.slice(1)]
+    }
+  }
+  return [...page, ...held]
+}
+
 /** A bounded live tail that starts after the held window's last row hides a gap only a full reread repairs. */
 export function nativeChatLiveTailJoinsBase(
   agent: AgentType,

@@ -14,7 +14,7 @@ import type {
   NativeChatTranscriptSubscription,
   SubscribeNativeChatTranscriptArgs
 } from './transcript-watching/transcript-watch-contract'
-import { nativeChatLineDecoderForAgent } from './transcript-tail-reader'
+import { nativeChatLineDecoderForAgent, type NativeChatLineDecoder } from './transcript-tail-reader'
 import {
   WslTranscriptFsError,
   wslTranscriptFsRefusal
@@ -30,7 +30,8 @@ import {
 async function attemptInstall(
   args: SubscribeNativeChatTranscriptArgs,
   decode: (line: string, fallbackId: string) => NativeChatMessage | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  createSnapshotDecode?: () => NativeChatLineDecoder
 ): Promise<NativeChatTranscriptSubscription | null> {
   const opts = { ...args, includeCompressedCodex: args.includeCompressedCodex ?? true }
   const filePath =
@@ -40,9 +41,22 @@ async function attemptInstall(
     return null
   }
   if (isZstdTranscriptPath(filePath)) {
-    return installCompressedTranscriptWatcher(filePath, decode, args, signal)
+    return installCompressedTranscriptWatcher(
+      filePath,
+      decode,
+      args,
+      signal,
+      {},
+      createSnapshotDecode
+    )
   }
-  const installed = await installTranscriptWatcher(filePath, decode, args, signal)
+  const installed = await installTranscriptWatcher(
+    filePath,
+    decode,
+    args,
+    signal,
+    createSnapshotDecode
+  )
   if (signal?.aborted) {
     installed?.unsubscribe()
     signal.throwIfAborted()
@@ -70,7 +84,8 @@ function exactTranscriptPath(args: SubscribeNativeChatTranscriptArgs): string | 
 function subscribeViaResolvePoll(
   args: SubscribeNativeChatTranscriptArgs,
   decode: (line: string, fallbackId: string) => NativeChatMessage | null,
-  initialRefusal: WslTranscriptFsError | null = null
+  initialRefusal: WslTranscriptFsError | null = null,
+  createSnapshotDecode?: () => NativeChatLineDecoder
 ): NativeChatTranscriptSubscription {
   let closed = false
   let installed: NativeChatTranscriptSubscription | null = null
@@ -180,7 +195,8 @@ function subscribeViaResolvePoll(
         ? await attemptInstall(
             { ...args, filePath: hostReadableExactPath },
             decode,
-            resolveController.signal
+            resolveController.signal,
+            createSnapshotDecode
           )
         : null
       if (!result && exactPathNeedsWslResolution) {
@@ -188,7 +204,7 @@ function subscribeViaResolvePoll(
       }
       if (!result && fallbackDue && !exactPathNeedsWslResolution) {
         lastFallbackResolveAt = now
-        result = await attemptInstall(args, decode, resolveController.signal)
+        result = await attemptInstall(args, decode, resolveController.signal, createSnapshotDecode)
       }
     } catch (error) {
       if (exactPathNeedsWslResolution) {
@@ -266,6 +282,8 @@ export async function subscribeNativeChatTranscript(
   if (!decode) {
     return { unsubscribe: () => {}, watching: false }
   }
+  const createSnapshotDecode = (): NativeChatLineDecoder =>
+    nativeChatLineDecoderForAgent(args.agent, 'reverse') ?? decode
   // Blank targets can never resolve; do not poll forever.
   if (!args.filePath && !args.sessionId.trim()) {
     return { unsubscribe: () => {}, watching: false }
@@ -274,7 +292,7 @@ export async function subscribeNativeChatTranscript(
   let installed: NativeChatTranscriptSubscription | null
   let refusal: WslTranscriptFsError | null = null
   try {
-    installed = await attemptInstall(args, decode, setupSignal)
+    installed = await attemptInstall(args, decode, setupSignal, createSnapshotDecode)
   } catch (error) {
     setupSignal?.throwIfAborted()
     // Gate refusal must enter retry polling rather than fail subscription setup.
@@ -285,5 +303,5 @@ export async function subscribeNativeChatTranscript(
     return installed
   }
   setupSignal?.throwIfAborted()
-  return subscribeViaResolvePoll(args, decode, refusal)
+  return subscribeViaResolvePoll(args, decode, refusal, createSnapshotDecode)
 }

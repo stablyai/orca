@@ -76,6 +76,11 @@ export async function readWorkerTranscript(args: {
   if (!decode) {
     return { ok: false, reason: 'provider_unsupported', warnings: [] }
   }
+  // The initial page scans newest-first; direction-aware decoders must canonicalize completions there.
+  const decodeReverse =
+    transcriptAgent === 'claude' || transcriptAgent === 'omp'
+      ? decode
+      : (nativeChatLineDecoderForAgent(args.agent, 'reverse') ?? decode)
   let filePath: string | null
   try {
     filePath = await resolveSessionFilePath(args.agent, args.sessionId, {
@@ -91,7 +96,7 @@ export async function readWorkerTranscript(args: {
   }
   const limit = clampWorkerTranscriptLimit(args.limit)
   const resolvedPath = filePath
-  const read = () => readResolvedWorkerTranscript(resolvedPath, decode, limit, args)
+  const read = () => readResolvedWorkerTranscript(resolvedPath, decode, decodeReverse, limit, args)
   // A first read of an unchanged file serves its settled page; any other read scans.
   // Why: key by the stable agent variant, not the decoder closure a stateful agent mints per read.
   return args.offset === undefined && args.expectedSourceFingerprint === undefined
@@ -102,6 +107,7 @@ export async function readWorkerTranscript(args: {
 async function readResolvedWorkerTranscript(
   filePath: string,
   decode: NativeChatLineDecoder,
+  decodeReverse: NativeChatLineDecoder,
   limit: number,
   args: Pick<
     Parameters<typeof readWorkerTranscript>[0],
@@ -116,7 +122,7 @@ async function readResolvedWorkerTranscript(
         ? await readInitialLocalWorkerTranscriptPage(
             filePath,
             limit,
-            decode,
+            decodeReverse,
             nativeChatTurnEvidenceObserverForAgent(args.agent)
           )
         : await readForwardLocalWorkerTranscriptPage(

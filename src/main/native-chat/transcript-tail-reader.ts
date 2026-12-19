@@ -11,7 +11,11 @@ import {
   nativeChatLineDecoderForAgent,
   type NativeChatLineDecoder
 } from './transcript-decoding/transcript-line-decoder-for-agent'
-import { transcriptFallbackId } from './transcript-streaming/transcript-fallback-id'
+import {
+  drainHeldTranscriptMessages,
+  transcriptFallbackId,
+  transcriptMessageEntry
+} from './transcript-streaming/transcript-fallback-id'
 import { inTranscriptFileOrder } from './transcript-streaming/transcript-file-order'
 import { extendTranscriptBoundary } from './transcript-watching/transcript-file-version'
 import { nativeChatTurnLifecycleDecoderForAgent } from './transcript-decoding/transcript-turn-lifecycle'
@@ -84,11 +88,11 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
   }
   const handle = await openTranscriptFile(filePath, 'exact', signal)
   const lineParts: Buffer[] = []
-  let lineBytes = 0
-  let lineOversized = false
+  let lineBytes = 0,
+    lineOversized = false
   let lifecycle: L | undefined
-  let malformedRecordCount = 0
-  let oversizedRecordCount = 0
+  let malformedRecordCount = 0,
+    oversizedRecordCount = 0
   let ignoreNextMalformedRecord = false
   try {
     signal?.throwIfAborted()
@@ -142,7 +146,9 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
         if (!lineOversized) {
           decodeLine(start + index + 1, newestFirst)
         }
-        resetLine()
+        lineParts.length = 0
+        lineBytes = 0
+        lineOversized = false
         segmentEnd = index
       }
       if (segmentEnd > 0) {
@@ -153,6 +159,8 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     if (cursor === 0 && lineParts.length > 0 && newestFirst.length <= limit) {
       decodeLine(0, newestFirst)
     }
+    // Reverse decoders may hold a completion pending its assistant row; drain held messages.
+    newestFirst.push(...drainHeldTranscriptMessages(decode, filePath, cursor))
     let latest = Number.NEGATIVE_INFINITY
     const chronological = newestFirst.toReversed().map((entry) => {
       const ordered = inTranscriptFileOrder(
@@ -194,12 +202,6 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     lineParts.push(part)
   }
 
-  function resetLine(): void {
-    lineParts.length = 0
-    lineBytes = 0
-    lineOversized = false
-  }
-
   function decodeLine(
     lineOffset: number,
     messages: { message: NativeChatMessage; offset: number }[]
@@ -216,11 +218,10 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     try {
       JSON.parse(line)
     } catch {
-      if (ignoreNextMalformedRecord) {
-        ignoreNextMalformedRecord = false
-        return
+      if (!ignoreNextMalformedRecord) {
+        malformedRecordCount++
       }
-      malformedRecordCount++
+      ignoreNextMalformedRecord = false
       return
     }
     ignoreNextMalformedRecord = false
@@ -230,7 +231,7 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     const message = decode(line, fallbackId)
     onDecodedLine?.(line, fallbackId, lineOffset, message)
     if (message) {
-      messages.push({ message, offset: lineOffset })
+      messages.push(transcriptMessageEntry(message, lineOffset))
     }
   }
 }
@@ -262,7 +263,7 @@ export async function readNativeChatTranscriptTail(
       signal
     )
   }
-  const decode = nativeChatLineDecoderForAgent(args.agent)
+  const decode = nativeChatLineDecoderForAgent(args.agent, 'reverse')
   const decodeLifecycle = nativeChatTurnLifecycleDecoderForAgent(args.agent)
   if (!decode) {
     return { error: HOST_COPY.transcriptUnavailable }

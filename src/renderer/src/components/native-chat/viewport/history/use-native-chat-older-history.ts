@@ -16,6 +16,7 @@ import {
   NATIVE_CHAT_PAGE,
   nativeChatHistoryCursor,
   nativeChatLiveTailJoinsBase,
+  prependOlderNativeChatHistoryPage,
   nextNativeChatLimit,
   type NativeChatOlderPageResult
 } from './native-chat-pagination'
@@ -144,11 +145,12 @@ export function useNativeChatOlderHistory({
             return reread()
           }
           const page = result.messages
-          // Keep every source row; the assembler resolves shared ids exactly as a full reread would.
-          // A rewrite racing this page is corrected by the replacement frame that follows it.
-          heldRef.current = { phase: 'ready', messages: [...page, ...held.messages] }
+          // The assembler resolves shared ids exactly as a full reread would; the boundary helper
+          // additionally keeps the assistant row when a completion row ends the held window.
+          const merged = prependOlderNativeChatHistoryPage(page, held.messages)
+          heldRef.current = { phase: 'ready', messages: merged }
           setRead(heldRef.current)
-          limitRef.current = Math.max(limitRef.current, held.messages.length + page.length)
+          limitRef.current = Math.max(limitRef.current, merged.length)
           const more = result.hasMore ?? page.length >= NATIVE_CHAT_PAGE
           setHasMore(more)
           return page.length > 0 ? 'applied' : more ? 'unchanged' : 'exhausted'

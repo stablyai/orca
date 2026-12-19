@@ -186,7 +186,12 @@ describe('decodeCopilotTranscriptLine', () => {
       type: 'assistant.message',
       id: 'a-1',
       timestamp: '2026-11-27T21:36:46.000Z',
-      data: { content: 'Build fixed by pinning the dependency.' }
+      data: {
+        content: 'Build fixed by pinning the dependency.',
+        toolRequests: [
+          { name: 'run_terminal', toolCallId: 'call-1', arguments: '{"command":"npm test"}' }
+        ]
+      }
     })
     const complete = line({
       type: 'session.task_complete',
@@ -204,9 +209,25 @@ describe('decodeCopilotTranscriptLine', () => {
     expect(forward[1].id).toBe('line-1:a-1')
 
     // Tail scans decode newest first, so the completion record arrives before the assistant row.
-    const reverse = decodeAll([complete, assistant, user])
+    // The reverse decoder holds it and still surfaces the assistant row as the canonical answer.
+    const reverseDecode = createCopilotTranscriptDecoder('reverse')
+    const reverse = [complete, assistant, user]
+      .map((entry, i) => reverseDecode(entry, `line-${i}`))
+      .filter((entry) => entry !== null)
+    const flushedReverse = reverseDecode('', 'line-flush')
+    if (flushedReverse) {
+      reverse.push(flushedReverse)
+    }
     expect(reverse.map((entry) => entry.role)).toEqual(['assistant', 'user'])
-    expect(reverse[0].id).toBe('line-0:tc-1')
+    expect(reverse[0].id).toBe('line-1:a-1')
+    // The canonical row is the assistant record in both directions, tool blocks included.
+    expect(reverse[0].blocks).toEqual(forward[1].blocks)
+    expect(reverse[0].blocks).toContainEqual({
+      type: 'tool-call',
+      name: 'run_terminal',
+      input: { command: 'npm test' },
+      callId: 'call-1'
+    })
 
     const differentSummary = line({
       type: 'session.task_complete',
@@ -216,6 +237,89 @@ describe('decodeCopilotTranscriptLine', () => {
     })
     const distinct = decodeAll([user, assistant, differentSummary])
     expect(distinct.map((entry) => entry.role)).toEqual(['user', 'assistant', 'assistant'])
+  })
+
+  it('a reverse scan keeps an earlier completion when a second completion replaces it', () => {
+    const completeB = line({
+      type: 'session.task_complete',
+      id: 'tc-b',
+      timestamp: '2026-11-27T21:36:47.000Z',
+      data: { summary: 'First completion.' }
+    })
+    const completeA = line({
+      type: 'session.task_complete',
+      id: 'tc-a',
+      timestamp: '2026-11-27T21:36:48.000Z',
+      data: { summary: 'Second completion.' }
+    })
+    const assistant = line({
+      type: 'assistant.message',
+      id: 'a-1',
+      timestamp: '2026-11-27T21:36:46.000Z',
+      data: { content: 'Second completion.' }
+    })
+    const decode = createCopilotTranscriptDecoder('reverse')
+    const emitted = [completeB, completeA, assistant]
+      .map((entry, i) => decode(entry, `line-${i}`))
+      .filter((entry) => entry !== null)
+    const flushed = decode('', 'line-flush')
+    if (flushed) {
+      emitted.push(flushed)
+    }
+    expect(emitted.map((entry) => entry.id)).toEqual(['line-0:tc-b', 'line-2:a-1'])
+  })
+
+  it('a completion appended after a reverse snapshot does not duplicate the snapshot answer', () => {
+    const user = line({
+      type: 'user.message',
+      id: 'u-1',
+      timestamp: '2026-11-27T21:36:45.000Z',
+      data: { content: 'Fix the build' }
+    })
+    const assistant = line({
+      type: 'assistant.message',
+      id: 'a-1',
+      timestamp: '2026-11-27T21:36:46.000Z',
+      data: { content: 'Build fixed by pinning the dependency.' }
+    })
+    const complete = line({
+      type: 'session.task_complete',
+      id: 'tc-1',
+      timestamp: '2026-11-27T21:36:48.000Z',
+      data: { summary: 'Build fixed by pinning the dependency.' }
+    })
+    // Watcher composition: reverse snapshot scan, then a forward append decoder primed from it.
+    const snapshotDecode = createCopilotTranscriptDecoder('reverse')
+    const scanned = [assistant, user]
+      .map((entry, i) => snapshotDecode(entry, `line-${i}`))
+      .filter((entry) => entry !== null)
+    const flushed = snapshotDecode('', 'line-flush')
+    if (flushed) {
+      scanned.push(flushed)
+    }
+    const appendDecode = createCopilotTranscriptDecoder()
+    appendDecode.primeFromSnapshot(scanned.toReversed())
+    expect(appendDecode(complete, 'line-2')).toBeNull()
+  })
+
+  it('a reverse summary-only completion surfaces when the scan flushes at its end', () => {
+    const user = line({
+      type: 'user.message',
+      id: 'u-1',
+      timestamp: '2026-11-27T21:36:45.000Z',
+      data: { content: 'Fix the build' }
+    })
+    const complete = line({
+      type: 'session.task_complete',
+      id: 'tc-1',
+      timestamp: '2026-11-27T21:36:48.000Z',
+      data: { summary: 'Build fixed by pinning the dependency.' }
+    })
+    const decode = createCopilotTranscriptDecoder('reverse')
+    expect(decode(complete, 'line-0')).toBeNull()
+    expect(decode(user, 'line-1')?.id).toBe('line-0:tc-1')
+    expect(decode('', 'line-flush')?.id).toBe('line-1:u-1')
+    expect(decode('', 'line-flush-2')).toBeNull()
   })
 
   it('in a reverse scan suppresses only the nearest assistant, keeping earlier ones', () => {
@@ -243,12 +347,16 @@ describe('decodeCopilotTranscriptLine', () => {
       timestamp: '2026-11-27T21:36:48.000Z',
       data: { summary: 'Looking into it.' }
     })
-    const decode = createCopilotTranscriptDecoder()
+    const decode = createCopilotTranscriptDecoder('reverse')
     // Reverse scan: completion first, then nearest assistant, then the earlier one. The summary
     // repeats the earlier text, not the nearest assistant's, so nothing is suppressed.
     const reverse = [complete, nearest, earlier, user]
       .map((entry, i) => decode(entry, `line-${i}`))
       .filter((entry) => entry !== null)
+    const flushed = decode('', 'line-flush')
+    if (flushed) {
+      reverse.push(flushed)
+    }
     expect(reverse.map((entry) => entry.id)).toEqual([
       'line-0:tc-1',
       'line-1:a-2',
@@ -256,10 +364,11 @@ describe('decodeCopilotTranscriptLine', () => {
       'line-3:u-1'
     ])
 
-    decode.primeFromSnapshot([decodeCopilotTranscriptLine(earlier, 'line-p')!])
-    expect(decode(complete, 'line-4')).toBeNull()
-    decode.primeFromSnapshot([])
-    expect(decode(complete, 'line-5')?.id).toBe('line-5:tc-1')
+    const forward = createCopilotTranscriptDecoder()
+    forward.primeFromSnapshot([decodeCopilotTranscriptLine(earlier, 'line-p')!])
+    expect(forward(complete, 'line-4')).toBeNull()
+    forward.primeFromSnapshot([])
+    expect(forward(complete, 'line-5')?.id).toBe('line-5:tc-1')
   })
 })
 

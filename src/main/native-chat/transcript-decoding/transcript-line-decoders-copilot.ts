@@ -25,8 +25,14 @@ export function decodeCopilotTranscriptLine(
   return record ? decodeCopilotRecord(record, fallbackId) : null
 }
 
-/** Per-read decoder: drop a task_complete summary that repeats the turn's last assistant text, whichever record a forward or reverse scan reaches first. */
-export function createCopilotTranscriptDecoder(): ((
+/**
+ * Per-read decoder: a task_complete summary repeating the turn's last assistant text must surface
+ * once, as the assistant row, in either scan direction. Forward scans emit the assistant and drop
+ * the completion; reverse scans hold the completion until the nearest assistant decides it, then
+ * emit the assistant and drop the held completion (or release it when the assistant differs).
+ * An empty line flushes held messages at scan end.
+ */
+export function createCopilotTranscriptDecoder(scanDirection: 'forward' | 'reverse' = 'forward'): ((
   line: string,
   fallbackId: string
 ) => NativeChatMessage | null) & {
@@ -34,40 +40,77 @@ export function createCopilotTranscriptDecoder(): ((
 } {
   let assistantText: string | null = null
   let taskCompleteText: string | null = null
+  let pendingComplete: { text: string; message: NativeChatMessage } | null = null
+  const queued: NativeChatMessage[] = []
+  const releasePending = (): void => {
+    if (pendingComplete) {
+      queued.push(pendingComplete.message)
+      pendingComplete = null
+    }
+  }
   const decode = (line: string, fallbackId: string): NativeChatMessage | null => {
+    if (line === '') {
+      releasePending()
+      return queued.shift() ?? null
+    }
     const record = parseJsonObject(line)
     if (!record) {
-      return null
+      return queued.shift() ?? null
     }
     const type = extractString(record.type)
     const data = asRecord(record.data)
+    let produced: NativeChatMessage | null = null
+    let suppress = false
     if (type && data && !isCopilotSubagentRecord(record, data)) {
       if (type === 'user.message') {
         assistantText = null
         taskCompleteText = null
+        releasePending()
       } else if (type === 'assistant.message') {
         const text = nonBlankText(data.content)?.trim()
-        if (text && text === taskCompleteText) {
+        if (scanDirection === 'reverse' && pendingComplete) {
+          if (text && text === pendingComplete.text) {
+            pendingComplete = null
+            suppress = false
+          } else {
+            releasePending()
+            suppress = false
+          }
+        } else if (text && text === taskCompleteText) {
           taskCompleteText = null
-          return null
+          suppress = true
         }
-        if (text) {
+        if (text && !suppress) {
           assistantText = text
           // Why: only the nearest assistant may be suppressed by a completion; earlier ones stand.
           taskCompleteText = null
         }
       } else if (type === 'session.task_complete') {
         const text = summaryText(data.summary)?.trim()
-        if (text && text === assistantText) {
+        if (scanDirection === 'reverse') {
+          if (text) {
+            const message = decodeCopilotRecord(record, fallbackId)
+            if (message) {
+              releasePending()
+              pendingComplete = { text, message }
+              suppress = true
+            }
+          }
+        } else if (text && text === assistantText) {
           taskCompleteText = text
-          return null
-        }
-        if (text) {
+          suppress = true
+        } else if (text) {
           taskCompleteText = text
         }
       }
     }
-    return decodeCopilotRecord(record, fallbackId)
+    if (!suppress) {
+      produced = decodeCopilotRecord(record, fallbackId)
+    }
+    if (produced) {
+      queued.push(produced)
+    }
+    return queued.shift() ?? null
   }
   return Object.assign(decode, {
     primeFromSnapshot: (messages: readonly NativeChatMessage[]): void => {

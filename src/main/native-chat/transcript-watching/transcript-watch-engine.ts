@@ -35,7 +35,8 @@ export async function installTranscriptWatcher(
   filePath: string,
   decode: NativeChatLineDecoder,
   args: SubscribeNativeChatTranscriptArgs,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  createSnapshotDecode?: () => NativeChatLineDecoder
 ): Promise<NativeChatTranscriptSubscription | null> {
   const isWslPath = isWslTranscriptWatcherPath(filePath)
   const zst = createCompressedFailureGuard(filePath)
@@ -91,7 +92,7 @@ export async function installTranscriptWatcher(
     return readNativeChatTranscriptTailFile(
       filePath,
       limit,
-      decode,
+      createSnapshotDecode?.() ?? decode,
       false,
       undefined,
       decodeLifecycle,

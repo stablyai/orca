@@ -16,7 +16,10 @@ export type NativeChatLineDecoder = ((
 }
 
 // Keep worker-transcript-capability's agent set in step with these decoders.
-export function nativeChatLineDecoderForAgent(agent: AgentType): NativeChatLineDecoder | null {
+export function nativeChatLineDecoderForAgent(
+  agent: AgentType,
+  scanDirection: 'forward' | 'reverse' = 'forward'
+): NativeChatLineDecoder | null {
   const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
   if (transcriptAgent === 'claude') {
     return decodeClaudeChatTranscriptLine
@@ -25,7 +28,7 @@ export function nativeChatLineDecoderForAgent(agent: AgentType): NativeChatLineD
     return decodeCodexTranscriptLine
   }
   if (transcriptAgent === 'copilot') {
-    return createCopilotTranscriptDecoder()
+    return createCopilotTranscriptDecoder(scanDirection)
   }
   if (transcriptAgent === 'grok') {
     return decodeGrokTranscriptLine
