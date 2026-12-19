@@ -61,6 +61,7 @@ async function listLocalWorkerPage(
     const read = await orchestrationReader().read(db, 'workerTerminalListPage', {
       mode: 'unpaged',
       runId: params.run,
+      worktreeId: params.worktreeId,
       terminalState: params.terminalState,
       maxSnapshotRows: ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS
     })
@@ -87,6 +88,7 @@ async function listLocalWorkerPage(
     // cannot evict it from the bounded store while the database read is in flight.
     const pinnedSnapshot = pinWorkerListSnapshot(runtime, cursor.snapshot.id, {
       runId: params.run,
+      worktreeId: params.worktreeId,
       terminalState: params.terminalState
     })
     try {
@@ -103,11 +105,13 @@ async function listLocalWorkerPage(
   const needsInventory = !(
     carried &&
     carried.runId === params.run &&
+    carried.worktreeId === params.worktreeId &&
     carried.terminalState === params.terminalState
   )
   const read = await orchestrationReader().read(db, 'workerTerminalListPage', {
     mode: 'paged',
     runId: params.run,
+    worktreeId: params.worktreeId,
     terminalState: params.terminalState,
     limit,
     maxSnapshotRows: ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS,
@@ -127,12 +131,31 @@ async function listLocalWorkerPage(
     cursor = { version: 2, snapshot: read.snapshot, after: read.resolvedLegacyAfter }
   }
   const { snapshot, rows } = read
-  if (!cursor && params.terminalState && 'databaseId' in snapshot && rows.length > limit) {
+  if (
+    !cursor &&
+    (params.terminalState || params.worktreeId) &&
+    'databaseId' in snapshot &&
+    rows.length > limit
+  ) {
+    const pinnedInventory =
+      read.inventory ??
+      (params.worktreeId && !params.terminalState
+        ? db.countWorkerTerminalInventory({
+            runId: params.run,
+            worktreeId: params.worktreeId,
+            terminalState: params.terminalState,
+            snapshot
+          })
+        : undefined)
     const snapshotId = createWorkerListSnapshot(runtime, {
       runId: params.run,
+      worktreeId: params.worktreeId,
       terminalState: params.terminalState,
       databaseId: snapshot.databaseId,
-      dispatchIds: rows.map((row) => row.dispatchId)
+      dispatchIds: rows.map((row) => row.dispatchId),
+      ...(pinnedInventory && !params.terminalState
+        ? { terminalStateCounts: pinnedInventory.counts }
+        : {})
     })
     return projectWorkerListPage({
       runtime,
@@ -186,6 +209,7 @@ async function projectWorkerListPage(args: WorkerListPageArgs) {
     args.snapshotCursor?.version === 3
       ? pinWorkerListSnapshot(args.runtime, args.snapshotCursor.snapshot.id, {
           runId: args.params.run,
+          worktreeId: args.params.worktreeId,
           terminalState: args.params.terminalState
         })
       : null
@@ -214,18 +238,31 @@ async function projectWorkerListPageWithFilteredSnapshot(
   const pinnedCount = filteredSnapshot?.dispatchIds.length
   const carried = snapshotCursor?.version === 3 ? undefined : snapshotCursor?.inventory
   const inventory: WorkerListInventory =
-    pinnedCount !== undefined && params.terminalState
-      ? { total: pinnedCount, counts: { [params.terminalState]: pinnedCount } }
-      : carried && carried.runId === params.run && carried.terminalState === params.terminalState
+    pinnedCount !== undefined && (params.terminalState || params.worktreeId)
+      ? {
+          total: pinnedCount,
+          counts: params.terminalState
+            ? { [params.terminalState]: pinnedCount }
+            : (filteredSnapshot?.terminalStateCounts ?? {}),
+          ...(params.run ? { runId: params.run } : {}),
+          ...(params.worktreeId ? { worktreeId: params.worktreeId } : {}),
+          ...(params.terminalState ? { terminalState: params.terminalState } : {})
+        }
+      : carried &&
+          carried.runId === params.run &&
+          carried.worktreeId === params.worktreeId &&
+          carried.terminalState === params.terminalState
         ? carried
         : {
             ...(args.prefetchedInventory ??
               db.countWorkerTerminalInventory({
                 runId: params.run,
+                worktreeId: params.worktreeId,
                 terminalState: params.terminalState,
                 snapshot: args.snapshot
               })),
             ...(params.run ? { runId: params.run } : {}),
+            ...(params.worktreeId ? { worktreeId: params.worktreeId } : {}),
             ...(params.terminalState ? { terminalState: params.terminalState } : {})
           }
   const nextRow = pageRows.at(-1)

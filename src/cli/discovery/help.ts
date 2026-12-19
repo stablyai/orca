@@ -129,6 +129,12 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'orchestration worker-read' && flag === 'cursor') {
     return '--cursor <cursor>      Opaque cursor returned by a previous worker-read page'
   }
+  if (command === 'orchestration worker-list' && flag === 'worktree') {
+    return '--worktree <selector> Workspace selector (path:, id:, name:, branch:, current, active) limiting rows to one Orca workspace'
+  }
+  if (command === 'orchestration worker-show' && flag === 'worktree') {
+    return '--worktree <selector> Workspace selector (path:, id:, name:, branch:, current, active) instead of --dispatch'
+  }
   if (command === 'orchestration worker-list' && flag === 'cursor') {
     return '--cursor <cursor>      Opaque page cursor copied from nextCursor'
   }

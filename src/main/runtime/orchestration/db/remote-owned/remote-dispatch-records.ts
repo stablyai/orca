@@ -83,30 +83,45 @@ type RemoteDispatchListRow = RemoteDispatchRow & {
 
 /** Newest first, in one Run or every Run, with the state of the link each came home under. Two
  *  statements, not `? IS NULL OR`, so a named Run reads through its index. */
+function remoteDispatchScopeWhere(scope: { runId?: string; worktreeId?: string }) {
+  const where: string[] = []
+  const values: (string | number)[] = []
+  if (scope.runId !== undefined) {
+    where.push('record.run_id = ?')
+    values.push(scope.runId)
+  }
+  if (scope.worktreeId !== undefined) {
+    where.push('record.worktree_id = ?')
+    values.push(scope.worktreeId)
+  }
+  return { where, values }
+}
+
 export function listRemoteDispatches(
   db: OrchestrationDb,
-  scope: { runId?: string; limit: number }
+  scope: { runId?: string; worktreeId?: string; limit: number }
 ): RemoteDispatchListRow[] {
   const select = `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS}, link.state AS link_state, link.server_name AS server_name
     FROM remote_dispatches record
     LEFT JOIN remote_run_links link ON link.conversation_id = record.conversation_id`
+  const { where, values } = remoteDispatchScopeWhere(scope)
+  const whereClause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's columns plus the joined link's state and name.
-  return (
-    scope.runId === undefined
-      ? db.db.prepare(`${select} ORDER BY record.rowid DESC LIMIT ?`).all(scope.limit)
-      : db.db
-          .prepare(`${select} WHERE record.run_id = ? ORDER BY record.rowid DESC LIMIT ?`)
-          .all(scope.runId, scope.limit)
-  ) as RemoteDispatchListRow[]
+  return db.db
+    .prepare(`${select} ${whereClause} ORDER BY record.rowid DESC LIMIT ?`)
+    .all(...values, scope.limit) as RemoteDispatchListRow[]
 }
 
-export function countRemoteDispatches(db: OrchestrationDb, runId: string | undefined): number {
+export function countRemoteDispatches(
+  db: OrchestrationDb,
+  scope: { runId?: string; worktreeId?: string } = {}
+): number {
+  const { where, values } = remoteDispatchScopeWhere(scope)
+  const whereClause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COUNT(*) returns one number.
-  const row = (
-    runId === undefined
-      ? db.db.prepare('SELECT COUNT(*) AS count FROM remote_dispatches').get()
-      : db.db.prepare('SELECT COUNT(*) AS count FROM remote_dispatches WHERE run_id = ?').get(runId)
-  ) as { count: number }
+  const row = db.db
+    .prepare(`SELECT COUNT(*) AS count FROM remote_dispatches record ${whereClause}`)
+    .get(...values) as { count: number }
   return row.count
 }
 

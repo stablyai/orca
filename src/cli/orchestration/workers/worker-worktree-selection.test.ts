@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest'
+import {
+  assertWorkerShowTarget,
+  nextWorkspaceWorkerCursor,
+  assertWorktreeFilteredWorkerList,
+  resolveWorkerShowDispatchFromList,
+  workerListWorkspaceId
+} from './worker-worktree-selection'
+import { RuntimeClientError } from '../../runtime/connection/types'
+import type { WorkerListResult } from './worker-view-results'
+
+describe('worker worktree selection', () => {
+  it('requires exactly one worker-show target', () => {
+    expect(() =>
+      assertWorkerShowTarget(
+        new Map([
+          ['dispatch', 'd1'],
+          ['worktree', 'active']
+        ])
+      )
+    ).toThrow(RuntimeClientError)
+    expect(() => assertWorkerShowTarget(new Map())).toThrow(RuntimeClientError)
+    expect(assertWorkerShowTarget(new Map([['dispatch', 'd1']]))).toEqual({
+      dispatch: 'd1',
+      worktree: false
+    })
+    expect(assertWorkerShowTarget(new Map([['worktree', 'path:/x']]))).toEqual({
+      dispatch: undefined,
+      worktree: true
+    })
+  })
+
+  it('picks the sole worker or the only live worker in a workspace', () => {
+    const workers = [
+      {
+        dispatchId: 'd_old',
+        taskId: 't',
+        runId: 'r',
+        workerState: 'succeeded',
+        dispatchStatus: 'completed',
+        agentTerminalHandle: null,
+        terminalState: 'released',
+        resource: { worktreeId: 'wt-1' }
+      },
+      {
+        dispatchId: 'd_live',
+        taskId: 't',
+        runId: 'r',
+        workerState: 'ready',
+        dispatchStatus: 'running',
+        agentTerminalHandle: 'term',
+        terminalState: 'active',
+        resource: { worktreeId: 'wt-1' }
+      }
+    ] satisfies WorkerListResult['workers']
+
+    expect(resolveWorkerShowDispatchFromList(workers, 'wt-1')).toBe('d_live')
+    expect(resolveWorkerShowDispatchFromList([workers[0]!], 'wt-1')).toBe('d_old')
+    expect(() => resolveWorkerShowDispatchFromList([], 'wt-1')).toThrow(RuntimeClientError)
+    expect(() =>
+      resolveWorkerShowDispatchFromList(
+        [workers[1]!, { ...workers[1]!, dispatchId: 'd_other' }],
+        'wt-1'
+      )
+    ).toThrow(RuntimeClientError)
+  })
+
+  it('refuses worker-list rows that escaped a worktree filter', () => {
+    const row = {
+      dispatchId: 'd',
+      taskId: 't',
+      runId: 'r',
+      workerState: 'ready',
+      dispatchStatus: 'running',
+      agentTerminalHandle: null,
+      terminalState: 'active',
+      resource: { worktreeId: 'wt-other' }
+    } satisfies WorkerListResult['workers'][number]
+    expect(() => assertWorktreeFilteredWorkerList([row], 'wt-1')).toThrow(RuntimeClientError)
+    assertWorktreeFilteredWorkerList([{ ...row, resource: { worktreeId: 'wt-1' } }], 'wt-1')
+    const paired = { ...row, resource: null, worktreeId: 'wt-1' }
+    assertWorktreeFilteredWorkerList([paired], 'wt-1')
+    expect(resolveWorkerShowDispatchFromList([paired], 'wt-1')).toBe('d')
+    expect(() => assertWorktreeFilteredWorkerList([paired], 'wt-other')).toThrow(RuntimeClientError)
+  })
+
+  it('requires the complete paired and local inventory before choosing a dispatch', () => {
+    const last = { total: 103, hasMore: false, nextCursor: null }
+    expect(nextWorkspaceWorkerCursor({ ...last, hasMore: true, nextCursor: 'p2' }, 101)).toBe('p2')
+    expect(() => nextWorkspaceWorkerCursor(last, 102)).toThrow(/incomplete/)
+    expect(nextWorkspaceWorkerCursor(last, 103)).toBeUndefined()
+    expect(() => nextWorkspaceWorkerCursor({ ...last, hasMore: true }, 101)).toThrow(/incomplete/)
+  })
+
+  it('reads workspace ids from list rows', () => {
+    const worker = {
+      dispatchId: 'd',
+      taskId: 't',
+      runId: 'r',
+      workerState: 'ready',
+      dispatchStatus: 'running',
+      agentTerminalHandle: null,
+      terminalState: 'active',
+      resource: { worktreeId: 'wt-res' }
+    } satisfies WorkerListResult['workers'][number]
+    expect(workerListWorkspaceId(worker)).toBe('wt-res')
+  })
+})

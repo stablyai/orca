@@ -28,6 +28,7 @@ import { ensureSessionWorkerRecords } from '../observation/session-worker-observ
 
 export type WorkerListPageParams = {
   run?: string
+  worktreeId?: string
   terminalState?: WorkerTerminalListState
   includeRemote?: boolean
   paginate?: boolean

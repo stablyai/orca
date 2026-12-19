@@ -20,6 +20,11 @@ import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
 import { formatWorkerRelease, type WorkerReleaseReceipt } from './worker-output'
 import { formatWorkerListScope, resolveWorkerListRunScope } from './worker-list-run-scope'
+import {
+  assertWorktreeFilteredWorkerList,
+  resolveOptionalOrchestrationWorktreeId,
+  workerListRunScopeForWorktree
+} from './worker-worktree-selection'
 
 type WorkerApprovalAnswerView = {
   approvalId: string
@@ -168,18 +173,27 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
     }
     const cursor = getPresentStringFlag(flags, 'cursor')
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
-    const scope = await resolveWorkerListRunScope(flags, cwd, client)
+    const on = getOptionalStringFlag(flags, 'on')
+    const worktreeId = await resolveOptionalOrchestrationWorktreeId(flags, cwd, client, on)
+    const worktreeScope = workerListRunScopeForWorktree(flags)
+    const scope = worktreeScope.forceAllRuns
+      ? { source: 'all' as const }
+      : await resolveWorkerListRunScope(flags, cwd, client)
     const requiresCurrentListSemantics =
       flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
     const result = await client.call<WorkerListResult>('orchestration.workerList', {
       paginate: true,
       run: scope.run,
+      ...(worktreeId ? { worktreeId } : {}),
       terminalState,
       ...(flags.has('include-remote') ? { includeRemote: true } : {}),
-      on: getOptionalStringFlag(flags, 'on'),
+      on,
       cursor,
       limit
     })
+    if (worktreeId) {
+      assertWorktreeFilteredWorkerList(result.result.workers, worktreeId)
+    }
     if (requiresCurrentListSemantics && !result.result.page) {
       throw new RuntimeClientError(
         'incompatible_runtime',
