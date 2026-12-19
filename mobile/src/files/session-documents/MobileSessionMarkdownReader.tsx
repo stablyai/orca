@@ -27,7 +27,8 @@ import { loadMarkdownPreviewImage } from '../markdown/mobile-markdown-image-sour
 import {
   getDocumentEditDraftSnapshot,
   markdownTabDraftKey,
-  saveDocumentEditDraft
+  saveDocumentEditDraft,
+  type MarkdownDraftLocation
 } from '../../drafts/document-edit-draft-rows'
 import {
   collectOrphanedMarkdownDrafts,
@@ -270,13 +271,10 @@ export function MarkdownReader({
               editDraft.discardOffer()
               if (orphaned && ready?.isDirty) {
                 // Keep live edits durable after dismissing an older offer, since autosave stops while orphaned.
-                saveDocumentEditDraft(
+                persistOrphanedLiveDraft(
                   draftKey,
-                  {
-                    content: ready.localContent,
-                    baseHash: editDraft.baseHash ?? '',
-                    savedAt: Date.now()
-                  },
+                  ready.localContent,
+                  editDraft.baseHash ?? '',
                   draftLocation
                 )
               } else if (!ready?.isDirty) {
@@ -320,6 +318,15 @@ export function MarkdownReader({
       <Presence>{bar && !editing ? <MobileMarkdownNoteBar {...bar} /> : null}</Presence>
     </View>
   )
+}
+
+function persistOrphanedLiveDraft(
+  draftKey: string,
+  content: string,
+  baseHash: string,
+  location: MarkdownDraftLocation
+): void {
+  saveDocumentEditDraft(draftKey, { content, baseHash, savedAt: Date.now() }, location)
 }
 
 function noteBar(
