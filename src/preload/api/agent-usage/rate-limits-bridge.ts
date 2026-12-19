@@ -1,3 +1,4 @@
+import type { GeminiAppUsage } from '../../../shared/agent-usage/gemini-app-usage'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
@@ -16,6 +17,20 @@ import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-lim
 import type { PreloadApi } from '../../api-types'
 
 export const rateLimitsApi = {
+  readGeminiAppUsage: (): Promise<void> => ipcRenderer.invoke('rateLimits:readGeminiAppUsage'),
+  watchGeminiApp: (receive: (usage: GeminiAppUsage) => void) => {
+    const remove = subscribeToIpc(
+      'rateLimits:geminiAppUpdate',
+      (_event: Electron.IpcRendererEvent, value: GeminiAppUsage) => receive(value)
+    )
+    void ipcRenderer
+      .invoke('rateLimits:watchGeminiApp')
+      .catch(() => receive({ status: 'unavailable' }))
+    return () => {
+      remove()
+      void ipcRenderer.invoke('rateLimits:unwatchGeminiApp').catch(() => {})
+    }
+  },
   get: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:get'),
   getReadings: (hostId?: string): Promise<UsageReadingsSnapshot> =>
     ipcRenderer.invoke('rateLimits:getReadings', hostId),

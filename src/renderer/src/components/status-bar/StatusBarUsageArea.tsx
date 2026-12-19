@@ -11,6 +11,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
+import { GeminiAppChip } from './usage/GeminiAppUsageRow'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
 import { isUsageDialogTarget, isUsageOptionsMenuTarget } from './usage/status-bar-menu-handoff'
@@ -53,6 +54,7 @@ export function StatusBarUsageArea({
   const {
     anyFetching,
     anyVisible,
+    geminiApp,
     handleRefresh,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
@@ -78,8 +80,17 @@ export function StatusBarUsageArea({
       usageChipShowsPercentage(p, levelMode(2), t)
     ]
   }))
+  const compactApp = (usageWidths?.available ?? Infinity) < 220
   const usageLayout: UsageRowLayout = usageWidths
-    ? chooseUsageRowLayout(usageWidths, chipFacts)
+    ? chooseUsageRowLayout(
+        geminiApp
+          ? {
+              ...usageWidths,
+              available: Math.max(0, usageWidths.available - (compactApp ? 60 : 158))
+            }
+          : usageWidths,
+        chipFacts
+      )
     : { level: 0, collapsed: [] }
   const usageMode = levelMode(usageLayout.level)
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
@@ -141,8 +152,15 @@ export function StatusBarUsageArea({
                     </span>
                   ) : null}
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
+                  {geminiApp && (
+                    <GeminiAppChip
+                      usage={geminiApp}
+                      display={usagePercentageDisplay}
+                      compact={compactApp}
+                    />
+                  )}
                   {/* A picked machine with no usage still needs something to click. */}
-                  {rosterProviders.length === 0 ? (
+                  {!geminiApp && rosterProviders.length === 0 ? (
                     <span className="text-muted-foreground">
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>

@@ -1,3 +1,4 @@
+import type { GeminiAppUsage } from '../../../shared/agent-usage/gemini-app-usage'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type {
@@ -73,6 +74,8 @@ export type OpenCodeUsageApi = UsageProviderApi<OpenCodeUsageSnapshot, OpenCodeU
 export type MuseUsageApi = UsageProviderApi<MuseUsageSnapshot, MuseUsageBreakdownKind>
 
 export type RateLimitsApi = {
+  watchGeminiApp?: (receive: (usage: GeminiAppUsage) => void) => () => void
+  readGeminiAppUsage?: () => Promise<void>
   get: () => Promise<RateLimitState>
   getReadings?: (hostId?: string) => Promise<UsageReadingsSnapshot>
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<RateLimitState>

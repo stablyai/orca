@@ -6,6 +6,7 @@ export const StatusBarItem = lazyZodSchema(() =>
     'claude',
     'codex',
     'gemini',
+    'gemini-app',
     'antigravity',
     'opencode-go',
     'kimi',

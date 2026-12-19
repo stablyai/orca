@@ -2,6 +2,7 @@ import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-ty
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { getGeminiAppStatusBarToggleSearchEntry } from './appearance-status-bar-gemini-app-toggle-search'
 import { getMiniMaxStatusBarToggleSearchEntry } from './appearance-status-bar-minimax-toggle-search'
 import { getAntigravityStatusBarToggleSearchEntry } from './appearance-status-bar-antigravity-toggle-search'
 import { getGrokStatusBarToggleSearchEntry } from './appearance-status-bar-grok-toggle-search'
@@ -78,6 +79,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
         'Tokens and cost for the active workspace.'
       )
     },
+    getGeminiAppStatusBarToggleSearchEntry(),
     {
       id: 'gemini',
       title: translate('auto.components.settings.appearance.search.585be839e9', 'Gemini usage'),

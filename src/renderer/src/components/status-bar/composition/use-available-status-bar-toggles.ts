@@ -37,6 +37,9 @@ export function useAvailableStatusBarToggles<T extends { id: StatusBarItem }>(
   )
   const effectiveDetectedAgentIds = hasRemoteEnvironments ? null : detectedAgentIds
   return toggles.filter((t) => {
+    if (t.id === 'gemini-app') {
+      return !webClient && Boolean(window.api?.rateLimits?.watchGeminiApp)
+    }
     if (t.id === 'antigravity') {
       return isAntigravityStatusBarItemAvailable(
         effectiveDetectedAgentIds,
