@@ -78,7 +78,8 @@ export async function findAllDefinitionsInText(
           continue
         }
         const isField = isClassFieldDeclarator(declNode)
-        const isSecondary = isField || declNode.type === 'variable_assignment'
+        const isSecondary =
+          isField || declNode.type === 'variable_assignment' || declNode.type === 'declaration'
         if (
           isSecondary
             ? secondary.length >= MAX_DOCUMENT_SYMBOLS

@@ -115,6 +115,40 @@ export const CPP_DEFINITIONS = `
   (field_declaration declarator: (pointer_declarator declarator: (pointer_declarator declarator: (field_identifier) @outline_name)))
   (field_declaration declarator: (pointer_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
   (field_declaration declarator: (array_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
+  (translation_unit
+    (declaration
+      declarator: [
+        (identifier) @outline_name
+        (pointer_declarator
+          declarator: [(identifier) @outline_name (array_declarator declarator: (identifier) @outline_name)])
+        (array_declarator declarator: (identifier) @outline_name)
+        (reference_declarator (identifier) @outline_name)
+        (init_declarator
+          declarator: [
+            (identifier) @outline_name
+            (pointer_declarator
+              declarator: [(identifier) @outline_name (array_declarator declarator: (identifier) @outline_name)])
+            (array_declarator declarator: (identifier) @outline_name)
+            (reference_declarator (identifier) @outline_name)
+          ])
+      ]))
+  (declaration_list
+    (declaration
+      declarator: [
+        (identifier) @outline_name
+        (pointer_declarator
+          declarator: [(identifier) @outline_name (array_declarator declarator: (identifier) @outline_name)])
+        (array_declarator declarator: (identifier) @outline_name)
+        (reference_declarator (identifier) @outline_name)
+        (init_declarator
+          declarator: [
+            (identifier) @outline_name
+            (pointer_declarator
+              declarator: [(identifier) @outline_name (array_declarator declarator: (identifier) @outline_name)])
+            (array_declarator declarator: (identifier) @outline_name)
+            (reference_declarator (identifier) @outline_name)
+          ])
+      ]))
 `
 
 export const CSHARP_DEFINITIONS = `
