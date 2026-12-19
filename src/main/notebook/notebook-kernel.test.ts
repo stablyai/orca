@@ -13,7 +13,7 @@ vi.mock('@orca/process-host/process-tree-termination', () => ({
 }))
 
 describe('startNotebookKernel', () => {
-  it('does not report a kernel stopped during startup as ready', async () => {
+  it('reports shutdown during startup as cancellation even if Python reports ready later', async () => {
     const child = Object.assign(new EventEmitter(), {
       stdin: new PassThrough(),
       stdout: new PassThrough(),
@@ -29,7 +29,7 @@ describe('startNotebookKernel', () => {
     kernel.shutdown()
     child.stdout.write('{"type":"ready"}\n')
 
-    await expect(ready).resolves.toMatchObject({ status: 'failed' })
+    await expect(ready).resolves.toEqual({ status: 'cancelled' })
     child.emit('close', 0)
   })
 })

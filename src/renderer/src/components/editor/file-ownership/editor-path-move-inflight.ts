@@ -6,6 +6,7 @@ type MoveOperation = {
   worktreeId: string
   runtimeEnvironmentId: string | null
   sourceRoots: string[]
+  completion?: PromiseWithResolvers<void>
 }
 
 const operations = new Map<string, MoveOperation>()
@@ -38,7 +39,9 @@ export function beginEditorPathMove(args: {
 }
 
 export function settleEditorPathMove(operationId: string): void {
+  const operation = operations.get(operationId)
   operations.delete(operationId)
+  operation?.completion?.resolve()
 }
 
 export function hasActiveEditorPathMoves(): boolean {
@@ -65,4 +68,26 @@ export function isActiveMoveSourcePath(
     }
   }
   return false
+}
+
+/** Wait for a matching move to settle its rekey or rollback before using the source path again. */
+export function waitForEditorPathMoves(
+  worktreeIds: ReadonlySet<string>,
+  runtimeEnvironmentId: string | null | undefined,
+  absolutePath: string
+): Promise<unknown> | undefined {
+  const scopedOwner = owner(runtimeEnvironmentId)
+  const normalizedPath = normalize(absolutePath)
+  const pending: Promise<void>[] = []
+  for (const operation of operations.values()) {
+    if (
+      worktreeIds.has(operation.worktreeId) &&
+      operation.runtimeEnvironmentId === scopedOwner &&
+      operation.sourceRoots.some((root) => isInsideOrEqual(root, normalizedPath))
+    ) {
+      operation.completion ??= Promise.withResolvers<void>()
+      pending.push(operation.completion.promise)
+    }
+  }
+  return pending.length > 0 ? Promise.all(pending) : undefined
 }

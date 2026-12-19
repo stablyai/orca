@@ -15,8 +15,14 @@ export type PythonEnvironments = {
   path: PythonEnvironment[]
 }
 
+export type MissingNotebookPath = { status: 'missing-notebook'; filePath: string; detail: string }
+
+export type PythonEnvironmentLookup = PythonEnvironments | MissingNotebookPath
+
 export type KernelStartResult =
   | { status: 'ready' }
+  | { status: 'cancelled' }
+  | MissingNotebookPath
   /** `externallyManaged`: pip refuses to install into it (PEP 668), so it needs a virtual environment. */
   | { status: 'missing-ipykernel'; externallyManaged: boolean }
   | { status: 'failed'; detail: string }
@@ -43,4 +49,4 @@ export type CreateVenvResult =
   | { ok: true; environment: PythonEnvironment }
   | { ok: false; detail: string }
 
-export type KernelFrameEvent = { filePath: string; frame: KernelFrame }
+export type KernelFrameEvent = { kernelId: string; frame: KernelFrame }

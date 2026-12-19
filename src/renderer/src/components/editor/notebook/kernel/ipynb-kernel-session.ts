@@ -2,22 +2,23 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { useAppStore } from '@/store/index'
 import type {
   CreateVenvResult,
-  KernelFrameEvent,
   KernelStartResult,
+  MissingNotebookPath,
   PythonEnvironment
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import { applyKernelOutput } from './ipynb-kernel-outputs'
-import { fenced, noticeOutput, startRun, stopRuns } from './ipynb-kernel-runs'
+import { observeNotebookKernels, pendingNotebookPathMove } from './ipynb-kernel-lifetime'
+import { applyNotebookFrame, fenced, noticeOutput, startRun, stopRuns } from './ipynb-kernel-runs'
 import {
   getSession,
+  notebookBinding,
   runningCellKey,
   setEnvironment,
   store,
   updateSession,
   type KernelSetup,
+  type NotebookBinding,
   type QueuedCell
 } from './ipynb-kernel-store'
 
@@ -48,67 +49,104 @@ function failQueue(filePath: string, message: string, detail = ''): void {
 }
 
 function pump(filePath: string): void {
+  const binding = notebookBinding(filePath)
   const session = getSession(filePath)
   const [next, ...queue] = session.queue
-  if (session.status !== 'ready' || !next || runningCellKey(session) !== null) {
+  if (!binding || session.status !== 'ready' || !next || runningCellKey(session) !== null) {
     return
   }
   updateSession(filePath, ({ runs }) => ({ queue, runs: { ...runs, [next.key]: startRun() } }))
-  void window.api.notebook.execute({ filePath, code: next.code })
+  void window.api.notebook.execute({ kernelId: binding.kernelId, code: next.code })
 }
 
-function isOpen(filePath: string): boolean {
-  return filePath in store.getState().sessions
-}
-
-const isCurrentStart = (filePath: string, startToken: symbol): boolean =>
-  isOpen(filePath) && currentStarts.get(filePath) === startToken
+const isCurrentStart = (binding: NotebookBinding, startToken: symbol): boolean =>
+  currentStarts.get(binding.kernelId) === startToken
 
 /** Picks the nearest Python for a notebook that has none: a workspace env, else one on PATH. */
 async function discoverEnvironment(
-  filePath: string,
+  binding: NotebookBinding,
   rootPath: string | null,
   startToken: symbol
-): Promise<PythonEnvironment | undefined> {
+): Promise<PythonEnvironment | MissingNotebookPath | undefined> {
   const found = await window.api.notebook.listPythonEnvironments({
-    filePath,
+    filePath: binding.filePath,
     rootPath,
     runWorkspaceInterpreters: true
   })
+  if ('status' in found) {
+    return found
+  }
   const recommended = found.workspace[0] ?? found.path[0]
-  if (recommended && isCurrentStart(filePath, startToken)) {
-    setEnvironment(filePath, recommended)
+  if (recommended && isCurrentStart(binding, startToken)) {
+    setEnvironment(binding.filePath, recommended)
   }
   return recommended
 }
 
+async function requestStart(
+  binding: NotebookBinding,
+  rootPath: string | null,
+  startToken: symbol
+): Promise<KernelStartResult | null> {
+  try {
+    const { environments } = store.getState()
+    const environment = Object.hasOwn(environments, binding.filePath)
+      ? environments[binding.filePath]
+      : await discoverEnvironment(binding, rootPath, startToken)
+    if (environment && 'status' in environment) {
+      return environment
+    }
+    return environment && isCurrentStart(binding, startToken)
+      ? await window.api.notebook.startKernel({
+          kernelId: binding.kernelId,
+          filePath: binding.filePath,
+          python: environment.path
+        })
+      : null
+  } catch (error) {
+    return { status: 'failed', detail: errorDetail(error) }
+  }
+}
+
 /** Gate the single kernel-start path on notebook trust. */
 async function start(filePath: string, rootPath: string | null = null): Promise<void> {
-  if (!getSession(filePath).trusted) {
+  const binding = notebookBinding(filePath)
+  if (!binding || !getSession(filePath).trusted) {
     return
   }
   const startToken = Symbol()
-  currentStarts.set(filePath, startToken)
+  currentStarts.set(binding.kernelId, startToken)
   // Set starting before awaiting discovery so concurrent runs queue instead of launching duplicate kernels.
   updateSession(filePath, () => ({ status: 'starting' }))
-  let result: KernelStartResult | null
-  try {
-    const environment =
-      store.getState().environments[filePath] ??
-      (await discoverEnvironment(filePath, rootPath, startToken))
-    result =
-      environment && isCurrentStart(filePath, startToken)
-        ? await window.api.notebook.startKernel({ filePath, python: environment.path })
-        : null
-  } catch (error) {
-    result = { status: 'failed', detail: errorDetail(error) }
+  let result = await requestStart(binding, rootPath, startToken)
+  while (result?.status === 'missing-notebook' && isCurrentStart(binding, startToken)) {
+    if (result.filePath === binding.filePath) {
+      // The disk rename can finish before the editor accepts the new path.
+      const move = pendingNotebookPathMove(result.filePath)
+      if (move) {
+        await move
+      }
+    }
+    if (result.filePath === binding.filePath || !isCurrentStart(binding, startToken)) {
+      break
+    }
+    result = await requestStart(binding, rootPath, startToken)
   }
-  if (!isCurrentStart(filePath, startToken)) {
+  if (!isCurrentStart(binding, startToken)) {
+    return
+  }
+  const currentPath = binding.filePath
+  if (result?.status === 'cancelled') {
+    updateSession(currentPath, (session) => ({
+      ...stopRuns(session),
+      status: session.status === 'dead' ? 'dead' : 'off',
+      setup: null
+    }))
     return
   }
   if (!result) {
     failQueue(
-      filePath,
+      currentPath,
       translate(
         'auto.components.editor.IpynbViewer.noPython',
         'Python was not found on this computer. Install it from [python.org](https://www.python.org/downloads/), then run the cell again.'
@@ -117,11 +155,11 @@ async function start(filePath: string, rootPath: string | null = null): Promise<
     return
   }
   if (result.status === 'ready') {
-    updateSession(filePath, () => ({ status: 'ready', setup: null }))
-    pump(filePath)
+    updateSession(currentPath, () => ({ status: 'ready', setup: null }))
+    pump(currentPath)
   } else if (result.status === 'missing-ipykernel') {
-    const base = store.getState().environments[filePath]
-    updateSession(filePath, () => ({
+    const base = store.getState().environments[currentPath]
+    updateSession(currentPath, () => ({
       status: 'off',
       setup: base
         ? { base, offer: result.externallyManaged ? 'venv' : 'install', phase: 'idle', error: null }
@@ -129,7 +167,7 @@ async function start(filePath: string, rootPath: string | null = null): Promise<
     }))
   } else {
     failQueue(
-      filePath,
+      currentPath,
       translate(
         'auto.components.editor.IpynbViewer.kernelStartFailed',
         'The kernel failed to start.'
@@ -185,7 +223,11 @@ export function selectEnvironment(filePath: string, environment: PythonEnvironme
 }
 
 export function interruptKernel(filePath: string): void {
-  void window.api.notebook.interrupt({ filePath })
+  const binding = notebookBinding(filePath)
+  if (!binding) {
+    return
+  }
+  void window.api.notebook.interrupt({ kernelId: binding.kernelId })
   const session = getSession(filePath)
   const key = runningCellKey(session)
   if (key === null) {
@@ -194,9 +236,13 @@ export function interruptKernel(filePath: string): void {
   // A rerun of the same cell reuses its key, so match the execution by its start time.
   const { startedAt } = session.runs[key]
   setTimeout(() => {
-    const run = getSession(filePath).runs[key]
-    if (run?.startedAt === startedAt && run.finishedAt === null) {
-      updateSession(filePath, () => ({ interruptStalled: true }))
+    const run = getSession(binding.filePath).runs[key]
+    if (
+      notebookBinding(binding.filePath) === binding &&
+      run?.startedAt === startedAt &&
+      run.finishedAt === null
+    ) {
+      updateSession(binding.filePath, () => ({ interruptStalled: true }))
     }
   }, INTERRUPT_STALL_MS)
 }
@@ -226,13 +272,15 @@ function errorDetail(error: unknown): string {
 }
 
 export async function installIpykernel(filePath: string): Promise<void> {
+  const binding = notebookBinding(filePath)
   const setup = enterSetupPhase(filePath, 'installing')
-  if (!setup) {
+  if (!binding || !setup) {
     return
   }
   const result = await window.api.notebook
     .installIpykernel({ python: setup.base.path })
     .catch((error: unknown) => ({ ok: false, detail: errorDetail(error) }))
+  filePath = binding.filePath
   if (!isShowing(filePath, setup)) {
     return
   }
@@ -247,13 +295,15 @@ export async function createVirtualEnvironment(
   filePath: string,
   rootPath: string | null
 ): Promise<void> {
+  const binding = notebookBinding(filePath)
   const setup = enterSetupPhase(filePath, 'creating-venv')
-  if (!setup) {
+  if (!binding || !setup) {
     return
   }
   const result: CreateVenvResult = await window.api.notebook
     .createVenv({ filePath, rootPath, python: setup.base.path })
     .catch((error: unknown) => ({ ok: false, detail: errorDetail(error) }))
+  filePath = binding.filePath
   if (!isShowing(filePath, setup)) {
     return
   }
@@ -276,57 +326,7 @@ export function cancelSetup(filePath: string): void {
   }))
 }
 
-function handleFrame({ filePath, frame }: KernelFrameEvent): void {
-  if (!isOpen(filePath)) {
-    return
-  }
-  const session = getSession(filePath)
-  if (frame.type === 'exit') {
-    const died = translate('auto.components.editor.IpynbViewer.kernelDied', 'The kernel died.')
-    updateSession(filePath, (current) => ({
-      ...stopRuns(current, [noticeOutput(died + fenced(frame.detail))]),
-      status: 'dead'
-    }))
-    return
-  }
-  const key = runningCellKey(session)
-  if (key === null) {
-    return
-  }
-  if (frame.type === 'done') {
-    updateSession(filePath, ({ queue, runs }) => ({
-      // Like Jupyter, an error (including an interrupt) cancels the cells queued after it.
-      queue: frame.status === 'ok' ? queue : [],
-      interruptStalled: false,
-      runs: {
-        ...runs,
-        [key]: { ...runs[key], executionCount: frame.execution_count, finishedAt: Date.now() }
-      }
-    }))
-    pump(filePath)
-    return
-  }
-  const next = applyKernelOutput(session.runs[key], frame.type, frame.content)
-  if (next !== session.runs[key]) {
-    updateSession(filePath, ({ runs }) => ({ runs: { ...runs, [key]: next } }))
-  }
-}
-
-// Subscribe lazily with the notebook viewer, which owns kernel sessions.
-window.api.notebook.onKernelFrame(handleFrame)
-// A kernel shuts down once its notebook's tab closes, however it closed.
-useAppStore.subscribe((state, previous) => {
-  if (state.openFiles === previous.openFiles) {
-    return
-  }
-  for (const filePath of Object.keys(store.getState().sessions)) {
-    if (!state.openFiles.some((file) => file.filePath === filePath)) {
-      currentStarts.delete(filePath)
-      void window.api.notebook.shutdownKernel({ filePath })
-      store.setState(({ sessions }) => {
-        const { [filePath]: _closed, ...rest } = sessions
-        return { sessions: rest }
-      })
-    }
-  }
-})
+observeNotebookKernels(
+  (filePath, frame) => applyNotebookFrame(filePath, frame, pump),
+  (kernelId) => currentStarts.delete(kernelId)
+)

@@ -59,18 +59,45 @@ describe('notebook:startKernel', () => {
     })
     const start = listeners.get('notebook:startKernel')
 
-    const older = start?.(event, { filePath: notebookPath, python: '/envs/a/bin/python' })
+    const older = start?.(event, {
+      kernelId: 'kernel',
+      filePath: notebookPath,
+      python: '/envs/a/bin/python'
+    })
     await expect(
-      start?.(event, { filePath: notebookPath, python: '/envs/b/bin/python' })
+      start?.(event, { kernelId: 'kernel', filePath: notebookPath, python: '/envs/b/bin/python' })
     ).resolves.toEqual({ status: 'ready' })
     releaseOlderPath(notebookPath)
 
-    await expect(older).resolves.toMatchObject({ status: 'failed' })
+    await expect(older).resolves.toEqual({ status: 'cancelled' })
     expect(startNotebookKernel).toHaveBeenCalledTimes(1)
     expect(startNotebookKernel).toHaveBeenCalledWith(
       expect.objectContaining({ python: '/envs/b/bin/python' })
     )
     expect(newer.shutdown).not.toHaveBeenCalled()
+  })
+
+  it('reports the missing notebook path before environment lookup or kernel launch', async () => {
+    const filePath = join(tmpdir(), 'moved-notebook.ipynb')
+    const { listeners, event } = registerHandlers()
+    const missing = Object.assign(new Error('Notebook file is missing'), { code: 'ENOENT' })
+    resolveUserNamedRegularFile.mockRejectedValueOnce(missing).mockRejectedValueOnce(missing)
+    const result = { status: 'missing-notebook', filePath, detail: missing.message }
+
+    await expect(
+      listeners.get('notebook:listPythonEnvironments')?.(event, {
+        filePath,
+        rootPath: tmpdir(),
+        runWorkspaceInterpreters: true
+      })
+    ).resolves.toEqual(result)
+    await expect(
+      listeners.get('notebook:startKernel')?.(event, {
+        filePath,
+        kernelId: 'kernel',
+        python: 'python3'
+      })
+    ).resolves.toEqual(result)
   })
 
   it('lets a workspace removal stop the kernel and tells the window it is gone', async () => {
@@ -94,6 +121,7 @@ describe('notebook:startKernel', () => {
         })
       })
       await listeners.get('notebook:startKernel')?.(event, {
+        kernelId: 'kernel',
         filePath: notebookPath,
         python: 'python3'
       })
@@ -102,7 +130,7 @@ describe('notebook:startKernel', () => {
 
       expect(kernel.shutdown).toHaveBeenCalledTimes(1)
       expect(sender.send).toHaveBeenCalledWith('notebook:kernelFrame', {
-        filePath: notebookPath,
+        kernelId: 'kernel',
         frame: { type: 'exit', detail: '' }
       })
     } finally {
@@ -135,8 +163,12 @@ describe('notebook:startKernel', () => {
         })
       const start = listeners.get('notebook:startKernel')
       const workspace = join(base, 'wt')
-      await start?.(event, { filePath: notebookPath, python: join(workspace, '.venv/bin/python') })
-      await start?.(event, { filePath: notebookPath, python: 'python3' })
+      await start?.(event, {
+        kernelId: 'kernel',
+        filePath: notebookPath,
+        python: join(workspace, '.venv/bin/python')
+      })
+      await start?.(event, { kernelId: 'kernel', filePath: notebookPath, python: 'python3' })
       older.shutdown.mockImplementation(() => exitOlder())
 
       await shutdownNotebookKernelsUnder(workspace)
