@@ -21,7 +21,7 @@ export function activateTabAndFocusPane(
     scrollToBottomIfOutputSinceLastView?: boolean
     collapseExpandedPane?: boolean
   }
-): void {
+): (() => void) | undefined {
   const { setActiveTab, setActiveTabType, tabsByWorktree, activeWorktreeId } =
     useAppStore.getState()
   // Reveal Terminal for tab-only activation, scoped to its owner so a late reveal cannot change another workspace’s surface.
@@ -36,8 +36,11 @@ export function activateTabAndFocusPane(
   }
   endSidebarListKeyboardNavigation()
   // Wait one frame for the new TerminalPane’s focus-event listener to mount.
-  pendingFocusPaneFrameId = requestAnimationFrame(() => {
-    pendingFocusPaneFrameId = null
+  const focusPendingPane = (): void => {
+    if (pendingFocusPaneFrameId !== frameId) {
+      return
+    }
+    cancelPendingFocusPaneFrame()
     const detail: FocusTerminalPaneDetail = {
       tabId,
       leafId,
@@ -53,5 +56,8 @@ export function activateTabAndFocusPane(
         detail
       })
     )
-  })
+  }
+  const frameId = requestAnimationFrame(focusPendingPane)
+  pendingFocusPaneFrameId = frameId
+  return focusPendingPane
 }

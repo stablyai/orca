@@ -1,5 +1,12 @@
 import type { BrowserWindow } from 'electron'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import {
+  type TerminalPaneRevealTarget,
+  windowTabIdForTerminalReveal
+} from '../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import {
   MAIN_WINDOW_KEY,
@@ -71,6 +78,19 @@ export function createRuntimeNotifierTargets(
     hostId?: ExecutionHostId | null
   ): BrowserWindow | null =>
     resolveTabOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId, hostId), tabId)
+
+  const resolveWindowForTerminalReveal = ({
+    worktreeId,
+    tabId,
+    executionHostId
+  }: TerminalPaneRevealTarget): BrowserWindow | null => {
+    const paired = parseExecutionHostId(executionHostId)?.kind === 'runtime'
+    return resolveWindowForWorktreeTab(
+      worktreeId,
+      windowTabIdForTerminalReveal(tabId, paired),
+      executionHostId
+    )
+  }
 
   /** S10: a file open in a tab window opens (focuses) there; otherwise in the workspace's window. */
   const sendToWorktreeFileOwner = <
@@ -171,6 +191,7 @@ export function createRuntimeNotifierTargets(
     resolveWindowForWorktree,
     resolveWindowForTab,
     resolveWindowForWorktreeTab,
+    resolveWindowForTerminalReveal,
     resolveWindowForWorktreePane,
     sendToWorktreeTabOwner,
     sendTabEvent,
