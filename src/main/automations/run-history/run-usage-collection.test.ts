@@ -164,7 +164,7 @@ it('keeps a chat run launched on an agent without usage unsupported after a swit
   vi.useFakeTimers({ toFake: ['Date'], now: BOT_RUN_COMPLETED_AT })
   const view = agentSessionConversationView({
     ...agentSessionRecordFixture(),
-    provider: 'antigravity'
+    provider: 'gemini'
   })
   vi.mocked(readAgentSessionRecordStore).mockReturnValue({
     getRecord: (sessionId) => (sessionId === view.sessionId ? view : null),
