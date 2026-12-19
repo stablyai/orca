@@ -1,5 +1,6 @@
-import { open, opendir } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
+import { openDirectory } from '../../../shared/open-directory'
 import { parseJsonWithoutByteOrderMark as parseJson } from '../../../shared/text/byte-order-mark'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { AGY_HOME_SKILL_FOLDERS } from '../antigravity-chat-user-skills'
@@ -166,7 +167,7 @@ export async function seedAntigravityProfile(
       continue
     }
     signal.throwIfAborted()
-    for await (const entry of await opendir(join(external, folder))) {
+    for await (const entry of await openDirectory(join(external, folder))) {
       signal.throwIfAborted()
       if (++entries > 512) {
         throw new Error('Too many Antigravity profile inputs')

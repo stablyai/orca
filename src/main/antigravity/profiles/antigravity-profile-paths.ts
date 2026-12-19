@@ -1,8 +1,9 @@
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { constants, type BigIntStats, type Dir } from 'node:fs'
+import { constants, type BigIntStats } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { openDirectory, type DirectoryHandle } from '../../../shared/open-directory'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import {
   isDescendantOrEqualExact as within,
@@ -260,10 +261,10 @@ export async function hasPendingCommit(dir: string, id: string) {
   return entry && JSON.parse(await readPointer(path, entry))?.accountId === id
 }
 
-let cursor: Dir | undefined
+let cursor: DirectoryHandle | undefined
 function reclaimRetired(root: string) {
   return runKeyedSerializedOperation(queues, 'reclaim', async () => {
-    const scan = cursor?.path === root ? cursor : await fs.opendir(root)
+    const scan = cursor?.path === root ? cursor : await openDirectory(root)
     if (cursor !== scan) {
       await cursor?.close()
     }
@@ -296,9 +297,8 @@ export async function reserveAntigravityProfile(userDataDir: string, userHome: s
   const parent = await profileDirectoryIdentity(root)
   const dir = await fs.mkdtemp(join(root, '.login-'))
   const created = await profileDirectoryIdentity(dir)
-  const app = antigravityProfileAppDataDir(dir)
-  await fs.mkdir(app, { mode: 0o700 })
-  const cli = await profileDirectoryIdentity(app)
+  await fs.mkdir(antigravityProfileAppDataDir(dir), { mode: 0o700 })
+  const cli = await profileDirectoryIdentity(antigravityProfileAppDataDir(dir))
   const assertReserved = async (path = dir) => {
     await profileContext(userDataDir, userHome)
     if (
