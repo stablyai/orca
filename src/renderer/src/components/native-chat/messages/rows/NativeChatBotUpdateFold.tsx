@@ -184,7 +184,12 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
           aria-hidden
           className="pointer-events-none relative flex min-h-lh shrink-0 items-center"
         >
-          <FoldedIconStack items={stackItems} unit="var(--spacing)" />
+          {/* Translucent discs so the cutout rim and disc both follow the row's hover tint. */}
+          <FoldedIconStack
+            items={stackItems}
+            unit="var(--spacing)"
+            slotClassName="bg-chat-foreground/8 *:scale-[0.86]"
+          />
         </span>
         <span
           key={`count:${head.count}`}
