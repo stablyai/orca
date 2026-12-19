@@ -300,7 +300,7 @@ export function NativeChatQuestionCard({
         }
       }}
     >
-      <div className={cn(column, 'flex min-h-0 flex-col')}>
+      <div className={cn(column, 'native-chat-question-card-column flex min-h-0 flex-col')}>
         <div
           className={cn(
             'flex min-h-0 flex-col',
@@ -313,7 +313,7 @@ export function NativeChatQuestionCard({
             ref={surfaceRef}
             data-native-chat-dock-clip
             className={cn(
-              'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
+              'native-chat-question-card-surface scrollbar-sleek scrollbar-sleek-lg scrollbar-sleek-persistent relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
               joinedAbove !== null ? 'rounded-t-none' : 'shadow-sm',
               look?.surfaceClassName
             )}

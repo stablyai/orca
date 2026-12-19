@@ -57,7 +57,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   tabTextActive: {
     color: colors.textPrimary
   },
-  scroll: {
+  questionContent: {
     paddingHorizontal: ASK_CARD_PADDING,
     paddingTop: ASK_CARD_PADDING
   },
@@ -137,9 +137,15 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.separator
   },
   // Off a sheet, a field takes the translucent grey that reads on any surface (composer-input's filledFill).
+  reply: {
+    marginTop: spacing.sm,
+    marginHorizontal: ASK_CARD_PADDING
+  },
+  attachments: {
+    marginHorizontal: ASK_CARD_PADDING
+  },
   // Keep it borderless with the group's radius even when actions sit below, avoiding an extra hairline inside the card.
   other: {
-    marginTop: spacing.sm,
     borderWidth: 0,
     borderRadius: radii.surface,
     backgroundColor: colors.translucentFill
