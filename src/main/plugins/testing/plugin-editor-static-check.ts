@@ -181,10 +181,18 @@ export async function checkPluginEditorEntry(
     if (mapped !== null && URL_LIKE.test(mapped)) {
       return { keep: true }
     }
-    const path = mapped === null ? pluginPathOf(from, specifier) : pluginPathOf(entryPath, mapped)
-    return path === null
-      ? { refuse: `cannot import "${specifier}": it is outside the plugin` }
-      : { path }
+    try {
+      const path = mapped === null ? pluginPathOf(from, specifier) : pluginPathOf(entryPath, mapped)
+      return path === null
+        ? { refuse: `cannot import "${specifier}": it is outside the plugin` }
+        : { path }
+    } catch (error) {
+      if (!(error instanceof URIError)) {
+        throw error
+      }
+      const reference = mapped === null ? `"${specifier}"` : `"${specifier}" mapped to "${mapped}"`
+      return { refuse: `cannot import ${reference}: malformed escape` }
+    }
   }
 
   async function checkImports(
