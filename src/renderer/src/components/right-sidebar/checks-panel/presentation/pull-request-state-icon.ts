@@ -10,6 +10,11 @@ import type {
   HostedReviewState
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Translate } from '@/i18n/use-translate'
+import type { ReviewIconReview } from '@/components/github/review-status-icon'
+import {
+  getReviewIconTone,
+  getReviewStateIcon
+} from '@/components/github/review-state-presentation'
 
 export const STATE_INFO = {
   merged: [GitMerge, 'text-purple-600 dark:text-purple-400'],
@@ -36,18 +41,20 @@ export function getPullRequestStateWord(state: HostedReviewState, t: Translate):
         : t('pullRequestSidebar.statusMerged', 'Merged')
 }
 
-export function resolvePullRequestTabIcon(
-  review:
-    | {
-        state?: HostedReviewState | null
-        provider?: HostedReviewProvider
-      }
-    | null
-    | undefined
-): { icon: LucideIcon; iconClassName?: string; state?: HostedReviewState } {
-  if (!review?.state) {
+/** The workspace card's glyph and tone, so a workspace's card and its Pull request tab read the same. */
+export function resolvePullRequestTabIcon(review: ReviewIconReview | null | undefined): {
+  icon: LucideIcon
+  iconClassName?: string
+  state?: HostedReviewState
+} {
+  if (!review) {
     return { icon: GitPullRequest }
   }
-  const [icon, iconClassName] = getPullRequestStateIcon(review.state, review.provider)
-  return { icon, iconClassName, state: review.state }
+  return {
+    icon:
+      getReviewStateIcon(review.state) ??
+      (review.provider === 'gitlab' ? GitMerge : GitPullRequest),
+    iconClassName: getReviewIconTone(review),
+    state: review.state
+  }
 }

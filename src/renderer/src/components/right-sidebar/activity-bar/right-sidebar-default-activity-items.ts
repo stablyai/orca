@@ -4,7 +4,6 @@ import {
   GitBranch,
   GitPullRequest,
   House,
-  ListChecks,
   MessagesSquare,
   Plug,
   Users,
@@ -126,7 +125,8 @@ export function getDefaultRightSidebarActivityItems({
     },
     {
       id: 'pr-checks',
-      icon: ListChecks,
+      icon: pullRequestIcon?.icon ?? GitPullRequest,
+      iconClassName: pullRequestIcon?.iconClassName,
       title: t('auto.components.right.sidebar.index.parentPrChecks', 'PR Checks'),
       shortcut: '',
       folderOnly: true

@@ -1,7 +1,11 @@
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
+  useAppStoreKey
+} from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
@@ -30,7 +34,13 @@ import {
   selectRightSidebarOwnerWorktreeId,
   selectWorktreeCreationSurfaceShown
 } from '@/lib/workspace/creation/worktree-creation-surface'
-import { getActivePullRequestTabState } from '../checks-panel/status/active-checks-status'
+import {
+  ACTIVE_CHECKS_STATUS_INPUT_KEYS,
+  getActivePullRequestTabState,
+  isSamePullRequestTabState
+} from '../checks-panel/status/active-checks-status'
+import { selectFolderPullRequestTabState } from '../checks-panel/status/folder-pull-request-tab-state'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-app-store-with-host-statuses'
 import { resolvePullRequestTabIcon } from '../checks-panel/presentation/pull-request-state-icon'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -144,10 +154,21 @@ export function useRightSidebarActivityItems({
     () => collectInstalledPluginTabKeys(installedPlugins),
     [installedPlugins]
   )
-  // The Pull request tab's icon and color follow the active PR's state.
-  const pullRequestTab = useAppStore((s) =>
-    s.rightSidebarOpen && !creatingWorktree ? getActivePullRequestTabState(s) : null
+  // The Pull request tab's icon and color follow the workspace card's PR glyph.
+  const showsPullRequestTab = rightSidebarOpen && !creatingWorktree
+  const repoPullRequestTab = useAppStoreFieldsWhen(
+    showsPullRequestTab && !isFolderWorkspace,
+    ACTIVE_CHECKS_STATUS_INPUT_KEYS,
+    getActivePullRequestTabState,
+    null
   )
+  const folderPullRequestTab = useAppStoreWithHostStatusesWhen(
+    showsPullRequestTab && isFolderWorkspace,
+    selectFolderPullRequestTabState,
+    null,
+    isSamePullRequestTabState
+  )
+  const pullRequestTab = isFolderWorkspace ? folderPullRequestTab : repoPullRequestTab
   const pullRequestIcon = useMemo(() => resolvePullRequestTabIcon(pullRequestTab), [pullRequestTab])
 
   // A bot's page labels every tab (labeledTab): Home, Connectors, Chats, Files.

@@ -4,9 +4,14 @@ import { getIndexedRepoMap } from '../../../../store/repos/repository-catalog-in
 import { getIndexedWorktreeMap } from '../../../../store/slices/worktrees/listing/worktree-catalog-index'
 import { getGitHubPRCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
 import type {
+  HostedReviewInfo,
   HostedReviewProvider,
   HostedReviewState
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type {
+  CheckStatus,
+  ProviderCheckSummary
+} from '../../../../../../shared/github/pull-requests/pull-request-types'
 import { getHostedReviewCacheKey } from '../../../../store/slices/hosted-review/hosted-review-cache-identity'
 import { isStaleMergedGitHubReviewForHead } from '../../../../store/slices/hosted-review/hosted-review-cache-state'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
@@ -22,7 +27,7 @@ const OPTIONAL_INPUT_KEYS = [
   'settings',
   'hostedReviewCache'
 ] as const satisfies readonly (keyof AppState)[]
-/** @internal Every store field getActivePullRequestTabState may read; the cache invalidates on any of them. */
+/** Every store field getActivePullRequestTabState may read; the cache invalidates on any of them. */
 export const ACTIVE_CHECKS_STATUS_INPUT_KEYS = [
   ...REQUIRED_INPUT_KEYS,
   ...OPTIONAL_INPUT_KEYS
@@ -39,8 +44,25 @@ function branchDisplayName(branch: string): string {
 }
 
 export type ActivePullRequestTabState = {
-  state: HostedReviewState
-  provider: HostedReviewProvider
+  state?: HostedReviewState
+  provider?: HostedReviewProvider
+  status?: CheckStatus
+  checksSummary?: ProviderCheckSummary
+}
+
+export function isSamePullRequestTabState(
+  left: ActivePullRequestTabState | null,
+  right: ActivePullRequestTabState | null
+): boolean {
+  return (
+    left === right ||
+    (left !== null &&
+      right !== null &&
+      left.state === right.state &&
+      left.provider === right.provider &&
+      left.status === right.status &&
+      left.checksSummary === right.checksSummary)
+  )
 }
 
 // The always-mounted sidebar runs this on every store write; cache by input references to avoid rebuilding keys.
@@ -67,8 +89,7 @@ export function getActivePullRequestTabState(
   }
   const next = computeActivePullRequestTabState(state)
   const prev = cached?.tabState ?? null
-  const tabState =
-    prev && next && prev.state === next.state && prev.provider === next.provider ? prev : next
+  const tabState = isSamePullRequestTabState(prev, next) ? prev : next
   const inputs = Object.fromEntries(
     ACTIVE_CHECKS_STATUS_INPUT_KEYS.map((key) => [key, state[key]])
   ) as ActiveChecksStatusInputs
@@ -120,7 +141,7 @@ function computeActivePullRequestTabState(
     ? null
     : (hostedEntry?.data ?? null)
   if (hosted && hosted.provider !== 'github') {
-    return { state: hosted.state, provider: hosted.provider }
+    return hostedTabState(hosted)
   }
   if (
     (activeWorktree.linkedGitLabMR ?? null) !== null ||
@@ -140,7 +161,23 @@ function computeActivePullRequestTabState(
   const ghPr = pr && match(pr.number) ? pr : null
   const ghHosted = hosted?.provider === 'github' && match(hosted.number) ? hosted : null
   if (ghHosted && (!ghPr || (hostedEntry?.fetchedAt ?? 0) > (prEntry?.fetchedAt ?? 0))) {
-    return { state: ghHosted.state, provider: 'github' }
+    return hostedTabState(ghHosted)
   }
-  return ghPr ? { state: ghPr.state, provider: 'github' } : null
+  return ghPr
+    ? {
+        state: ghPr.state,
+        provider: 'github',
+        status: ghPr.checksStatus,
+        checksSummary: ghPr.checksSummary
+      }
+    : null
+}
+
+function hostedTabState(review: HostedReviewInfo): ActivePullRequestTabState {
+  return {
+    state: review.state,
+    provider: review.provider,
+    status: review.status,
+    checksSummary: review.checksSummary
+  }
 }
