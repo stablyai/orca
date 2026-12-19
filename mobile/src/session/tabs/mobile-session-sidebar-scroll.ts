@@ -19,5 +19,6 @@ export function computeSidebarRevealScrollY({
   if (viewportHeight <= 0 || rowY + rowHeight <= viewportHeight - coveredBottom) {
     return null
   }
-  return Math.max(0, rowY - viewportHeight / 3)
+  const spaceAboveRow = Math.max(0, viewportHeight - coveredBottom - rowHeight)
+  return Math.max(0, rowY - Math.min(viewportHeight / 3, spaceAboveRow))
 }
