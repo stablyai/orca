@@ -13,8 +13,21 @@ import {
 import { getSideRailStrip } from '../layout/side-rail-strip'
 import { spacing } from '../theme/mobile-theme'
 import { DuoRailBackButton } from './DuoRailBackButton'
+import {
+  backSwitcherHoldDelayToMs,
+  normalizeBackSwitcherHoldDelay,
+  setBackSwitcherHoldDelay
+} from './back-switcher/back-switcher-hold-delay-preference'
 import { duoRailBackVisible, performSessionRailBack } from './duo-rail-back'
 import { useSessionRailBack } from './use-duo-rail-back.web'
+
+type CapturedPanGesture = {
+  enabledValue: boolean
+  longPressMs: number | null
+  onStart?: (event: { absoluteX: number; absoluteY: number }) => void
+  onUpdate?: (event: { absoluteX: number; absoluteY: number }) => void
+  onFinalize?: (event: unknown, success: boolean) => void
+}
 
 const scene = vi.hoisted(() => ({
   width: 951,
@@ -24,7 +37,24 @@ const scene = vi.hoisted(() => ({
   expanded: false,
   keyboardInset: 0,
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null initializer so tests can assign a handler.
-  pressBack: null as (() => boolean) | null
+  pressBack: null as (() => boolean) | null,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null initializer so tests can capture the gesture.
+  lastPanGesture: null as CapturedPanGesture | null,
+  triggerEdgeBump: vi.fn(),
+  triggerSelection: vi.fn()
+}))
+
+const storageMap = vi.hoisted(() => new Map<string, string>())
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: vi.fn(async (key: string) => storageMap.get(key) ?? null),
+    setItem: vi.fn(async (key: string, value: string) => {
+      storageMap.set(key, value)
+    }),
+    removeItem: vi.fn(async (key: string) => {
+      storageMap.delete(key)
+    })
+  }
 }))
 
 vi.mock('react-native', () => ({
@@ -49,14 +79,35 @@ vi.mock('../transport/connection/client-context.web', () => ({
 }))
 vi.mock('react-native-gesture-handler', () => {
   const chain = () => {
+    const captured: CapturedPanGesture = {
+      enabledValue: true,
+      longPressMs: null
+    }
+    scene.lastPanGesture = captured
     const api = {
-      activateAfterLongPress: () => api,
+      enabled: (value: boolean) => {
+        captured.enabledValue = value
+        return api
+      },
+      activateAfterLongPress: (ms: number) => {
+        captured.longPressMs = ms
+        return api
+      },
       minDistance: () => api,
       shouldCancelWhenOutside: () => api,
       runOnJS: () => api,
-      onStart: () => api,
-      onUpdate: () => api,
-      onFinalize: () => api
+      onStart: (fn: (event: { absoluteX: number; absoluteY: number }) => void) => {
+        captured.onStart = fn
+        return api
+      },
+      onUpdate: (fn: (event: { absoluteX: number; absoluteY: number }) => void) => {
+        captured.onUpdate = fn
+        return api
+      },
+      onFinalize: (fn: (event: unknown, success: boolean) => void) => {
+        captured.onFinalize = fn
+        return api
+      }
     }
     return api
   }
@@ -66,8 +117,11 @@ vi.mock('react-native-gesture-handler', () => {
   }
 })
 vi.mock('../platform/haptics/haptics', () => ({
-  triggerEdgeBump: vi.fn(),
-  triggerSelection: vi.fn()
+  triggerEdgeBump: (...args: unknown[]) => scene.triggerEdgeBump(...args),
+  triggerSelection: (...args: unknown[]) => scene.triggerSelection(...args)
+}))
+vi.mock('./back-switcher/DuoRailBackQuickSwitcherCard', () => ({
+  BackSwitcherPopoverCard: 'BackSwitcherPopoverCard'
 }))
 vi.mock('../bots/MobileBotAvatar', () => ({ MobileBotAvatar: 'MobileBotAvatar' }))
 vi.mock('../bots/use-open-bot-home', () => ({ useOpenBotHome: () => vi.fn() }))
@@ -91,6 +145,7 @@ const RIGHT_RAIL = {
 }
 
 function resetScene(): void {
+  storageMap.clear()
   scene.width = RIGHT_RAIL.windowWidth
   scene.height = RIGHT_RAIL.windowHeight
   scene.insets = { ...RIGHT_RAIL.insets }
@@ -98,6 +153,10 @@ function resetScene(): void {
   scene.expanded = false
   scene.keyboardInset = 0
   scene.pressBack = null
+  scene.lastPanGesture = null
+  scene.triggerEdgeBump.mockReset()
+  scene.triggerSelection.mockReset()
+  setBackSwitcherHoldDelay('500')
 }
 
 function railButton(chatVisible: boolean, onBack: () => void): ReactElement {
@@ -169,7 +228,14 @@ function backs(root: ReactTestRenderer) {
 }
 
 function railSlot(root: ReactTestRenderer) {
-  return backs(root)[0]?.parent?.parent
+  let cursor = backs(root)[0]?.parent ?? null
+  while (cursor !== null) {
+    if (hostNamed(cursor.type, 'View') && cursor.props.style?.position === 'absolute') {
+      return cursor
+    }
+    cursor = cursor.parent
+  }
+  return undefined
 }
 
 function PageProbe({ nativeBack }: { nativeBack: () => void }) {
@@ -308,5 +374,90 @@ describe('the Duo rail back button', () => {
       native.root.findByProps({ accessibilityLabel: 'probe' }).props.onPress()
     })
     expect(took).toHaveBeenCalledTimes(2)
+  })
+
+  it('defaults the quick-switcher hold delay to 500 ms and honors configured presets live', () => {
+    expect(normalizeBackSwitcherHoldDelay(undefined)).toBe('500')
+    expect(normalizeBackSwitcherHoldDelay(null)).toBe('500')
+    expect(normalizeBackSwitcherHoldDelay('invalid')).toBe('500')
+    expect(normalizeBackSwitcherHoldDelay('0')).toBe('off')
+    expect(normalizeBackSwitcherHoldDelay('off')).toBe('off')
+    expect(normalizeBackSwitcherHoldDelay('250')).toBe('250')
+    expect(normalizeBackSwitcherHoldDelay('750')).toBe('750')
+    expect(normalizeBackSwitcherHoldDelay('1000')).toBe('1000')
+    expect(backSwitcherHoldDelayToMs('off')).toBe(0)
+    expect(backSwitcherHoldDelayToMs('500')).toBe(500)
+    expect(backSwitcherHoldDelayToMs('750')).toBe(750)
+
+    const onBack = vi.fn()
+    const mounted = mount(railButton(true, onBack))
+    const hasPopover = () =>
+      mounted.root.findAll((node) => node.props.accessibilityRole === 'menu').length > 0
+
+    // Default threshold is 500 ms and enabled.
+    expect(scene.lastPanGesture?.enabledValue).toBe(true)
+    expect(scene.lastPanGesture?.longPressMs).toBe(500)
+    expect(hasPopover()).toBe(false)
+
+    // Holding shorter than 500 ms (e.g. 450 ms) never activates the gesture; releasing triggers normal back.
+    const simulateHold = (heldMs: number) => {
+      const gesture = scene.lastPanGesture
+      const threshold = gesture?.longPressMs ?? 0
+      const activated = Boolean(gesture?.enabledValue) && threshold > 0 && heldMs >= threshold
+      act(() => {
+        if (activated) {
+          gesture?.onStart?.({ absoluteX: 900, absoluteY: 160 })
+        } else {
+          gesture?.onFinalize?.({}, false)
+          backs(mounted)[0]?.props.onPress()
+        }
+      })
+      return activated
+    }
+
+    expect(simulateHold(450)).toBe(false)
+    expect(hasPopover()).toBe(false)
+    expect(scene.triggerEdgeBump).not.toHaveBeenCalled()
+    expect(onBack).toHaveBeenCalledTimes(1)
+
+    // Holding >= 500 ms opens the popover, triggers haptics, and suppresses normal back on release.
+    expect(simulateHold(500)).toBe(true)
+    expect(hasPopover()).toBe(true)
+    expect(scene.triggerEdgeBump).toHaveBeenCalledTimes(1)
+    act(() => {
+      scene.lastPanGesture?.onFinalize?.({}, true)
+      backs(mounted)[0]?.props.onPress()
+    })
+    expect(hasPopover()).toBe(false)
+    expect(onBack).toHaveBeenCalledTimes(1)
+
+    // Changing to 750 ms takes effect immediately without remounting.
+    act(() => {
+      setBackSwitcherHoldDelay('750')
+    })
+    expect(scene.lastPanGesture?.enabledValue).toBe(true)
+    expect(scene.lastPanGesture?.longPressMs).toBe(750)
+
+    // Changing to 250 ms takes effect immediately.
+    act(() => {
+      setBackSwitcherHoldDelay('250')
+    })
+    expect(scene.lastPanGesture?.enabledValue).toBe(true)
+    expect(scene.lastPanGesture?.longPressMs).toBe(250)
+    expect(simulateHold(250)).toBe(true)
+    expect(hasPopover()).toBe(true)
+
+    // Changing to Off disables the gesture immediately and closes any open popover.
+    act(() => {
+      setBackSwitcherHoldDelay('off')
+    })
+    expect(scene.lastPanGesture?.enabledValue).toBe(false)
+    expect(hasPopover()).toBe(false)
+
+    // While Off, even a long hold never opens the popover and pressing triggers normal back.
+    const bumpCountBefore = scene.triggerEdgeBump.mock.calls.length
+    expect(simulateHold(1500)).toBe(false)
+    expect(hasPopover()).toBe(false)
+    expect(scene.triggerEdgeBump).toHaveBeenCalledTimes(bumpCountBefore)
   })
 })

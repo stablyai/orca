@@ -24,6 +24,7 @@ import {
 } from './back-switcher-geometry'
 import type { BackSwitcherItem } from './back-switcher-sections'
 import { BackSwitcherPopoverCard } from './DuoRailBackQuickSwitcherCard'
+import { useBackSwitcherHoldDelayMs } from './back-switcher-hold-delay-preference'
 import { useBackSwitcherData } from './use-back-switcher-data'
 
 const TAP_SUPPRESS_WINDOW_MS = 350
@@ -54,12 +55,22 @@ export function DuoRailBackQuickSwitcher({
   onBack,
   children
 }: DuoRailBackQuickSwitcherProps) {
+  const holdDelayMs = useBackSwitcherHoldDelayMs()
+  const enabled = holdDelayMs > 0
   const [open, setOpen] = useState(false)
   const activeRef = useRef(false)
   const suppressTapRef = useRef(false)
   const lastClosedAtRef = useRef(0)
   const pointerRef = useRef<{ x: number; y: number } | null>(null)
   const bridgeRef = useRef<PopoverBridge | null>(null)
+
+  useEffect(() => {
+    if (!enabled && open) {
+      activeRef.current = false
+      pointerRef.current = null
+      setOpen(false)
+    }
+  }, [enabled, open])
 
   const handleTapBack = useCallback(() => {
     if (suppressTapRef.current || Date.now() - lastClosedAtRef.current < TAP_SUPPRESS_WINDOW_MS) {
@@ -69,13 +80,19 @@ export function DuoRailBackQuickSwitcher({
     onBack()
   }, [onBack])
 
-  const handleGestureStart = useCallback((x: number, y: number) => {
-    activeRef.current = true
-    suppressTapRef.current = true
-    pointerRef.current = { x, y }
-    setOpen(true)
-    triggerEdgeBump()
-  }, [])
+  const handleGestureStart = useCallback(
+    (x: number, y: number) => {
+      if (!enabled) {
+        return
+      }
+      activeRef.current = true
+      suppressTapRef.current = true
+      pointerRef.current = { x, y }
+      setOpen(true)
+      triggerEdgeBump()
+    },
+    [enabled]
+  )
 
   const handleGestureUpdate = useCallback((x: number, y: number) => {
     if (!activeRef.current) {
@@ -104,7 +121,8 @@ export function DuoRailBackQuickSwitcher({
   const gesture = useMemo(
     () =>
       Gesture.Pan()
-        .activateAfterLongPress(BACK_SWITCHER_LONG_PRESS_MS)
+        .enabled(enabled)
+        .activateAfterLongPress(enabled ? holdDelayMs : BACK_SWITCHER_LONG_PRESS_MS)
         .minDistance(0)
         .shouldCancelWhenOutside(false)
         .runOnJS(true)
@@ -117,7 +135,7 @@ export function DuoRailBackQuickSwitcher({
         .onFinalize((_event, success) => {
           handleGestureFinalize(success)
         }),
-    [handleGestureStart, handleGestureUpdate, handleGestureFinalize]
+    [enabled, holdDelayMs, handleGestureStart, handleGestureUpdate, handleGestureFinalize]
   )
 
   return (
@@ -301,6 +319,9 @@ function DuoRailBackQuickSwitcherPopover({
 
   // Smooth rAF edge auto-scroll while dragging near the top or bottom edge of an overflowing popover.
   useEffect(() => {
+    if (typeof requestAnimationFrame !== 'function') {
+      return
+    }
     let rafId: number | null = null
     let lastTime = 0
     const step = (now: number) => {

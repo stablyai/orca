@@ -22,6 +22,11 @@ import {
   type NativeChatFont
 } from '../session/native-chat/preferences/native-chat-text-settings'
 import {
+  setBackSwitcherHoldDelay,
+  useBackSwitcherHoldDelay,
+  type BackSwitcherHoldDelayOption
+} from '../session/back-switcher/back-switcher-hold-delay-preference'
+import {
   nativeChatLineSpacingSegments,
   NativeChatTextSizeSlider,
   nativeChatTextSizeLabel,
@@ -52,15 +57,51 @@ function fontOptions(t: Translate): PickerOption<NativeChatFont>[] {
   ]
 }
 
+function backSwitcherHoldDelayOptions(t: Translate): PickerOption<BackSwitcherHoldDelayOption>[] {
+  return [
+    {
+      value: 'off',
+      label: t('settings.nativeChatSettingsScreen.backHoldDelayOff', 'Off'),
+      subtitle: t(
+        'settings.nativeChatSettingsScreen.backHoldDelayOffHint',
+        'Back button always navigates back immediately'
+      )
+    },
+    {
+      value: '250',
+      label: t('settings.nativeChatSettingsScreen.backHoldDelay250', '0.25s'),
+      subtitle: '250 ms'
+    },
+    {
+      value: '500',
+      label: t('settings.nativeChatSettingsScreen.backHoldDelay500', '0.5s'),
+      subtitle: t('settings.nativeChatSettingsScreen.backHoldDelay500Hint', '500 ms (Default)')
+    },
+    {
+      value: '750',
+      label: t('settings.nativeChatSettingsScreen.backHoldDelay750', '0.75s'),
+      subtitle: '750 ms'
+    },
+    {
+      value: '1000',
+      label: t('settings.nativeChatSettingsScreen.backHoldDelay1000', '1.0s'),
+      subtitle: '1000 ms'
+    }
+  ]
+}
+
 export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => void }) {
   const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const { settings, stored } = useNativeChatTextSettingsSnapshot()
   const [fontPickerOpen, setFontPickerOpen] = useState(false)
+  const [holdDelayPickerOpen, setHoldDelayPickerOpen] = useState(false)
   const [draggedSize, setDraggedSize] = useState<number | null>(null)
   const size = draggedSize ?? settings.size
   const fonts = fontOptions(t)
+  const holdDelayOptions = backSwitcherHoldDelayOptions(t)
+  const holdDelay = useBackSwitcherHoldDelay()
 
   const hasSideRail = useSideRailStrip() !== null
   const ringsDuringChats = useRailRingsDuringChats()
@@ -75,14 +116,31 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
         title={t('settings.menuItems.chat', 'Chat')}
         onBack={onBack ?? (() => router.back())}
         overlays={
-          <PickerModal<NativeChatFont>
-            visible={fontPickerOpen}
-            title={t('settings.nativeChatText.fontPickerTitle', 'Chat font')}
-            options={fonts}
-            selected={settings.font}
-            onSelect={(font) => void updateNativeChatTextSettings({ font })}
-            onClose={() => setFontPickerOpen(false)}
-          />
+          <>
+            <PickerModal<NativeChatFont>
+              visible={fontPickerOpen}
+              title={t('settings.nativeChatText.fontPickerTitle', 'Chat font')}
+              options={fonts}
+              selected={settings.font}
+              onSelect={(font) => void updateNativeChatTextSettings({ font })}
+              onClose={() => setFontPickerOpen(false)}
+            />
+            <PickerModal<BackSwitcherHoldDelayOption>
+              visible={holdDelayPickerOpen}
+              title={t(
+                'settings.nativeChatSettingsScreen.backHoldDelayPickerTitle',
+                'Quick switcher hold delay'
+              )}
+              subtitle={t(
+                'settings.nativeChatSettingsScreen.backHoldDelayPickerSubtitle',
+                'How long to hold the rail Back button before the chat switcher opens.'
+              )}
+              options={holdDelayOptions}
+              selected={holdDelay}
+              onSelect={setBackSwitcherHoldDelay}
+              onClose={() => setHoldDelayPickerOpen(false)}
+            />
+          </>
         }
       >
         <SettingsSection
@@ -167,6 +225,31 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             />
           ) : null}
         </SettingsSection>
+        {hasSideRail ? (
+          <SettingsSection
+            title={t('settings.nativeChatSettingsScreen.sideRailHeading', 'SIDE RAIL')}
+            footer={t(
+              'settings.nativeChatSettingsScreen.backHoldDelayFooter',
+              'Controls how long to hold the rail Back button before the chat quick-switcher opens. A shorter press always navigates back normally.'
+            )}
+          >
+            <ListRow
+              key="backSwitcherHoldDelay"
+              title={t(
+                'settings.nativeChatSettingsScreen.backHoldDelayLabel',
+                'Quick switcher hold delay'
+              )}
+              subtitle={t(
+                'settings.nativeChatSettingsScreen.backHoldDelaySubtitle',
+                'Hold the rail Back button to switch chats'
+              )}
+              value={holdDelayOptions.find((option) => option.value === holdDelay)?.label}
+              navigates
+              onPress={() => setHoldDelayPickerOpen(true)}
+              testID="back-switcher-hold-delay"
+            />
+          </SettingsSection>
+        ) : null}
       </SettingsScreen>
     </GestureHandlerRootView>
   )

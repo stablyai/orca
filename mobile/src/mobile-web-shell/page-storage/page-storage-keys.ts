@@ -50,7 +50,9 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
   /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
-  'orca:browserViewModes'
+  'orca:browserViewModes',
+  /** Hold delay for the Duo rail Back-button quick-switcher, so open sessions follow Settings. */
+  'orca:duoRailBackHoldMs'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
@@ -95,7 +97,9 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
   'orca:browserViewModes',
   /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
-  'orca:nativeChat:recentMentions'
+  'orca:nativeChat:recentMentions',
+  /** Hold delay in ms (or 'off') for the Duo rail Back-button quick-switcher. */
+  'orca:duoRailBackHoldMs'
 ] as const
 
 /**
@@ -120,6 +124,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoStyle',
   'orca:browserViewModes',
   'orca:nativeChat:recentMentions',
+  'orca:duoRailBackHoldMs',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 

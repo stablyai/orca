@@ -2,7 +2,7 @@ import type { DuoRailControlFrame } from '../../layout/duo-status-row'
 import type { SideRailStrip } from '../../layout/side-rail-strip'
 import type { BackSwitcherItem, BackSwitcherSection } from './back-switcher-sections'
 
-export const BACK_SWITCHER_LONG_PRESS_MS = 300
+export const BACK_SWITCHER_LONG_PRESS_MS = 500
 export const BACK_SWITCHER_ROW_HEIGHT = 42
 export const BACK_SWITCHER_SECTION_HEADER_HEIGHT = 26
 export const BACK_SWITCHER_LIST_VERTICAL_PADDING = 6
