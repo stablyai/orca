@@ -20,109 +20,111 @@ const SHELL_UNSAFE_CHARS = /[\0\r\n;|&<>`$(){}*?!%^~\\'"=]/
 const SAFE_EXECUTABLE_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const SAFE_SUBCOMMAND_TOKEN = /^[a-z][a-z0-9-]*$/
 
-// Interpreters, shells, wrappers, and destructive tools never receive prefix-wide session grants.
-const EXCLUDED_PREFIX_EXECUTABLES = new Set([
-  'sh',
-  'bash',
-  'zsh',
-  'csh',
-  'tcsh',
-  'ksh',
-  'dash',
-  'fish',
-  'cmd',
-  'cmd.exe',
-  'powershell',
-  'powershell.exe',
-  'pwsh',
-  'pwsh.exe',
-  'node',
-  'deno',
-  'bun',
-  'python',
-  'python3',
-  'perl',
-  'ruby',
-  'php',
-  'lua',
-  'awk',
-  'sed',
-  'env',
-  'sudo',
-  'su',
-  'doas',
-  'xargs',
-  'eval',
-  'exec',
-  'ssh',
-  'scp',
-  'sftp',
-  'rsync',
-  'curl',
-  'wget',
-  'rm',
-  'rmdir',
-  'mv',
-  'dd',
-  'mkfs',
-  'chmod',
-  'chown',
-  'kill',
-  'pkill',
-  'killall',
-  'find',
-  'tar',
-  'open',
-  'osascript'
-])
+// Explicit allowlist of non-destructive (executable, subcommand...) prefixes eligible for session
+// prefix grants. Interpreters, shells, dual-purpose commands (e.g. git branch), and unknown tools
+// are excluded by default and fall back to exact command matching.
+const ALLOWED_PREFIX_SUBCOMMANDS: Readonly<Record<string, readonly (readonly string[])[]>> = {
+  git: [
+    ['status'],
+    ['diff'],
+    ['log'],
+    ['show'],
+    ['rev-parse'],
+    ['rev-list'],
+    ['ls-files'],
+    ['ls-tree'],
+    ['blame'],
+    ['grep'],
+    ['describe'],
+    ['merge-base'],
+    ['shortlog'],
+    ['check-ignore']
+  ],
+  gh: [
+    ['pr', 'view'],
+    ['pr', 'list'],
+    ['pr', 'checks'],
+    ['pr', 'diff'],
+    ['pr', 'status'],
+    ['issue', 'view'],
+    ['issue', 'list'],
+    ['issue', 'status'],
+    ['run', 'view'],
+    ['run', 'list'],
+    ['release', 'view'],
+    ['release', 'list'],
+    ['repo', 'view'],
+    ['repo', 'list'],
+    ['workflow', 'list'],
+    ['workflow', 'view'],
+    ['search', 'issues'],
+    ['search', 'prs'],
+    ['search', 'code'],
+    ['search', 'repos'],
+    ['search', 'commits']
+  ],
+  pnpm: [
+    ['test'],
+    ['tc'],
+    ['typecheck'],
+    ['lint'],
+    ['check'],
+    ['list'],
+    ['ls'],
+    ['outdated'],
+    ['why']
+  ],
+  npm: [['test'], ['lint'], ['list'], ['ls'], ['outdated']],
+  yarn: [['test'], ['lint'], ['list'], ['why']],
+  cargo: [['test'], ['check'], ['clippy'], ['metadata'], ['tree']],
+  go: [['test'], ['vet'], ['list'], ['doc'], ['version']]
+}
 
-// Mutating or credential-sensitive subcommands stay exact-match only.
-const RESTRICTED_SUBCOMMANDS = new Set([
-  'delete',
-  'destroy',
-  'drop',
-  'remove',
-  'rm',
-  'purge',
-  'prune',
-  'push',
-  'merge',
-  'reset',
-  'rebase',
-  'force',
-  'publish',
-  'deploy',
-  'exec',
-  'run',
-  'eval',
-  'shell',
-  'login',
-  'logout',
-  'auth',
-  'token',
-  'secret',
-  'apply',
-  'install',
-  'uninstall',
-  'kill',
-  'stop',
-  'clean',
-  'config',
-  'set'
-])
-
-// Flags that can write files, override config, or execute helper programs stay exact-match only.
+// Flags that can write files, override config/cwd, mutate state, or run helper programs stay exact-match only.
 const RESTRICTED_PREFIX_FLAGS = new Set([
   '-c',
+  '-d',
   '-e',
+  '-f',
   '-o',
+  '-u',
+  '-w',
+  '-x',
+  '-exec',
+  '-toolexec',
+  '-cpuprofile',
+  '-memprofile',
+  '-coverprofile',
+  '-blockprofile',
+  '-mutexprofile',
+  '-trace',
+  '-outputdir',
   '--config',
+  '--dir',
+  '--prefix',
   '--exec',
+  '--eval',
   '--output',
+  '--output-file',
+  '--outputfile',
   '--ext-diff',
   '--textconv',
+  '--no-index',
+  '--open-files-in-pager',
   '--upload-pack',
-  '--receive-pack'
+  '--receive-pack',
+  '--script-shell',
+  '--userconfig',
+  '--globalconfig',
+  '--manifest-path',
+  '--target-dir',
+  '--fix',
+  '--write',
+  '--update',
+  '--delete',
+  '--force',
+  '--method',
+  '--web'
 ])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -161,29 +163,31 @@ export function safeExecuteCommandPrefix(command: string): readonly string[] | n
   }
   const executable = tokens[0]!
   const normalizedExec = executable.toLowerCase()
-  if (!SAFE_EXECUTABLE_TOKEN.test(executable) || EXCLUDED_PREFIX_EXECUTABLES.has(normalizedExec)) {
+  const baseExec = normalizedExec.replace(/\.exe$/, '')
+  const allowedSubcommands = SAFE_EXECUTABLE_TOKEN.test(executable)
+    ? ALLOWED_PREFIX_SUBCOMMANDS[baseExec]
+    : undefined
+  if (!allowedSubcommands) {
     return null
   }
-  const subcommands: string[] = []
-  for (let index = 1; index < tokens.length && subcommands.length < 2; index += 1) {
+  const matched = allowedSubcommands.find(
+    (prefix) =>
+      tokens.length >= 1 + prefix.length &&
+      prefix.every(
+        (sub, idx) => SAFE_SUBCOMMAND_TOKEN.test(tokens[1 + idx]!) && tokens[1 + idx] === sub
+      )
+  )
+  if (!matched) {
+    return null
+  }
+  for (let index = 1 + matched.length; index < tokens.length; index += 1) {
     const token = tokens[index]!
-    if (!SAFE_SUBCOMMAND_TOKEN.test(token)) {
-      break
-    }
-    if (RESTRICTED_SUBCOMMANDS.has(token)) {
-      return null
-    }
-    subcommands.push(token)
-  }
-  if (subcommands.length === 0) {
-    return null
-  }
-  for (let index = 1 + subcommands.length; index < tokens.length; index += 1) {
-    if (RESTRICTED_PREFIX_FLAGS.has(tokens[index]!.toLowerCase())) {
+    const lower = token.toLowerCase()
+    if (RESTRICTED_PREFIX_FLAGS.has(lower) || /^-[oO]/.test(token)) {
       return null
     }
   }
-  return [normalizedExec, ...subcommands]
+  return [normalizedExec, ...matched]
 }
 
 /** Fail-closed key for remembering an ACP permission approval within the current session. */
@@ -240,8 +244,8 @@ export function acpSessionAllowKey(
   if (serverName && toolName) {
     return JSON.stringify(['mcp', kind, serverName, toolName])
   }
-  // Reject generic MCP wrapper calls that omit server/tool identity and carry no distinct title.
-  if (name === 'call_mcp_tool' && (!title || title === name)) {
+  // Fail closed when the generic MCP wrapper omits server/tool identity.
+  if (name === 'call_mcp_tool') {
     return null
   }
   return JSON.stringify(['tool', kind, name, title, serverName, toolName])

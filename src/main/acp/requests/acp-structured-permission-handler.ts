@@ -20,6 +20,17 @@ import {
 } from './acp-session-approval'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
 
+function isAcpPlanMode(
+  child: Pick<childState.AcpStructuredChild, 'spec'>,
+  modeValue: string | undefined
+): boolean {
+  if (!modeValue) {
+    return false
+  }
+  const dialectPlanId = child.spec.dialect.interactionModes?.plan
+  return modeValue === 'plan' || (dialectPlanId !== undefined && modeValue === dialectPlanId)
+}
+
 /** A chat's permission answers: none while nobody can answer, Orca's own in full access (and narrow
  *  agent-mode exceptions: scratch edits in accept-edits, Antigravity worker orchestration commands
  *  in auto, and user-confirmed session approvals), else the person's. */
@@ -31,6 +42,7 @@ export function acpStructuredPermissionHandler(
   let sessionAllowState: {
     child: childState.AcpStructuredChild
     modeSignature: string
+    modeTransitionVersion: number
     pickVersion: number
     keys: Set<string>
   } | null = null
@@ -176,6 +188,7 @@ export function acpStructuredPermissionHandler(
     const activeModeValue = activeChild?.options.configOptions.find(
       (option) => option.id === activeChild.options.modeConfigId()
     )?.currentValue
+    const activeInPlanMode = activeChild ? isAcpPlanMode(activeChild, activeModeValue) : false
     const activeRunning = activeChild ? acpRunningPermission(activeChild) : null
     const sessionAllowEligible = (
       current: childState.AcpStructuredChild | null
@@ -183,11 +196,11 @@ export function acpStructuredPermissionHandler(
       current === child &&
       childState.isAcpReadySession(current) &&
       current.turns?.acceptsRequests === true &&
-      activeModeValue !== 'plan' &&
+      !activeInPlanMode &&
       !isDialectRequest() &&
       current.spec.dialect.toolCallAgentId?.(request.sessionId, request.toolCall.toolCallId) ===
         undefined
-    if (activeModeValue === 'plan') {
+    if (activeInPlanMode) {
       sessionAllowState = null
     }
     if (sessionAllowEligible(activeChild)) {
@@ -195,10 +208,12 @@ export function acpStructuredPermissionHandler(
       const sessionKey = allow ? acpSessionAllowKey(request, { cwd: activeChild.cwd }) : null
       if (allow && sessionKey !== null) {
         const modeSignature = `${activeChild.permission}:${activeRunning ?? ''}:${activeModeValue ?? ''}`
+        const modeTransitionVersion = activeChild.options.modeTransitionVersion ?? 0
         const pickVersion = acpPermissionPickVersion(activeChild)
         if (
           sessionAllowState?.child === activeChild &&
           sessionAllowState.modeSignature === modeSignature &&
+          sessionAllowState.modeTransitionVersion === modeTransitionVersion &&
           sessionAllowState.pickVersion === pickVersion &&
           sessionAllowState.keys.has(sessionKey)
         ) {
@@ -223,22 +238,29 @@ export function acpStructuredPermissionHandler(
               const currentModeValue = current.options.configOptions.find(
                 (option) => option.id === current.options.modeConfigId()
               )?.currentValue
-              if (currentModeValue === 'plan') {
+              if (isAcpPlanMode(current, currentModeValue)) {
                 return
               }
               const currentSignature = `${current.permission}:${acpRunningPermission(current) ?? ''}:${currentModeValue ?? ''}`
+              const currentModeTransition = current.options.modeTransitionVersion ?? 0
               const currentVersion = acpPermissionPickVersion(current)
-              if (currentSignature !== modeSignature || currentVersion !== pickVersion) {
+              if (
+                currentSignature !== modeSignature ||
+                currentModeTransition !== modeTransitionVersion ||
+                currentVersion !== pickVersion
+              ) {
                 return
               }
               if (
                 sessionAllowState?.child !== current ||
                 sessionAllowState.modeSignature !== currentSignature ||
+                sessionAllowState.modeTransitionVersion !== currentModeTransition ||
                 sessionAllowState.pickVersion !== currentVersion
               ) {
                 sessionAllowState = {
                   child: current,
                   modeSignature: currentSignature,
+                  modeTransitionVersion: currentModeTransition,
                   pickVersion: currentVersion,
                   keys: new Set()
                 }

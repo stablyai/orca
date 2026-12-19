@@ -119,6 +119,33 @@ export function acpEffortOption(options: readonly SessionConfigOption[]): Select
   return effort
 }
 
+/** Replaces `configOptions` and advances `modeTransitionVersion` whenever mode/permission changes. */
+export function acpApplyConfigOptions(
+  target: { configOptions: SessionConfigOption[]; modeTransitionVersion: number },
+  next: SessionConfigOption[],
+  dialect: AcpDialect
+): void {
+  const permCategory = dialect.permissionConfig?.category ?? 'mode'
+  const permDefaultId = dialect.permissionConfig?.defaultId ?? 'mode'
+  const sig = (opts: readonly SessionConfigOption[]): string => {
+    const mode =
+      acpSelectByCategory(opts, 'mode') ??
+      opts.find((entry): entry is SelectOption => entry.type === 'select' && entry.id === 'mode') ??
+      null
+    const perm =
+      acpSelectByCategory(opts, permCategory) ??
+      opts.find(
+        (entry): entry is SelectOption => entry.type === 'select' && entry.id === permDefaultId
+      ) ??
+      null
+    return `${mode?.currentValue ?? ''}\0${perm?.currentValue ?? ''}`
+  }
+  if (sig(target.configOptions) !== sig(next)) {
+    target.modeTransitionVersion += 1
+  }
+  target.configOptions = next
+}
+
 /** The agent's own mode value for Orca's interaction mode, when its mode select offers it. */
 export function acpInteractionModeValue(
   interactionModes: AcpDialect['interactionModes'],
