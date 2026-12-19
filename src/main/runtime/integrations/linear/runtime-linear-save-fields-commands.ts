@@ -112,14 +112,18 @@ export class RuntimeLinearSaveFieldCommands extends RuntimeLinearTaskFieldComman
     if (params.dueDate !== undefined) {
       fields.dueDate = params.dueDate
     }
-    if (params.labels && params.labels.length > 0) {
-      const labels = await this.resolveLinearLabelsForTeam(
-        team.id,
-        params.labels,
-        team.workspaceId,
-        signal
-      )
-      fields.labelIds = labels.map((label) => label.id)
+    if (params.labels !== undefined) {
+      fields.labelIds =
+        params.labels.length > 0
+          ? (
+              await this.resolveLinearLabelsForTeam(
+                team.id,
+                params.labels,
+                team.workspaceId,
+                signal
+              )
+            ).map((label) => label.id)
+          : []
     }
     if (params.projectInput === null) {
       fields.projectId = null

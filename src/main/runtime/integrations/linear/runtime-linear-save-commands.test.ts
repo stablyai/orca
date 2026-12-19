@@ -120,6 +120,30 @@ describe('RuntimeLinearSaveCommands.linearSaveIssue', () => {
     expect(params?.estimate).toBeUndefined()
     expect(params?.dueDate).toBeUndefined()
     expect(params?.projectInput).toBeUndefined()
+    expect(params?.useDefaultTemplate).toBeUndefined()
+  })
+
+  it('opts out of the default template on create when labels are supplied so the set stays exact', async () => {
+    const stored = storedIssue('')
+    const commands = createCommands(stored)
+    const create = vi.spyOn(commands, 'linearIssueCreate').mockResolvedValue({
+      issue: stored,
+      meta: { workspaceId: 'workspace-1', writeId: 'write-1', deduplicated: false }
+    })
+
+    await commands.linearSaveIssue({ team: 'ABC', title: 'New issue', labels: ['label-1'] })
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ labels: ['label-1'], useDefaultTemplate: false }),
+      undefined
+    )
+
+    await commands.linearSaveIssue({ team: 'ABC', title: 'New issue', labels: [] })
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ labels: [], useDefaultTemplate: false }),
+      undefined
+    )
   })
 
   it('writes a trailing-newline edit and confirms the re-serialized list', async () => {

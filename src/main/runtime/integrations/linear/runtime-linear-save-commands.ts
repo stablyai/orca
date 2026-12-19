@@ -38,6 +38,8 @@ export class RuntimeLinearSaveCommands extends RuntimeLinearCommentCommands {
           estimate: params.estimate,
           dueDate: params.dueDate,
           labels: params.labels,
+          // Supplied labels replace the complete set; a default template would merge extra labels.
+          useDefaultTemplate: params.labels !== undefined ? false : undefined,
           projectInput: params.project,
           parentInput: params.parentId ?? undefined,
           workspaceId: params.workspaceId,

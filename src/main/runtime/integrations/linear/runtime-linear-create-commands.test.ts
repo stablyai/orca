@@ -173,6 +173,39 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
     ).rejects.toMatchObject({ code: 'linear_invalid_write_id' })
   })
 
+  it('preserves an explicit empty label set in create fields while omitted labels stay unset', async () => {
+    const commands = createCommands()
+    const team = { id: 'team-1', workspaceId: 'workspace-1' }
+
+    await expect(commands.resolveLinearCreateFields({ labels: [] }, team)).resolves.toMatchObject({
+      labelIds: []
+    })
+    await expect(commands.resolveLinearCreateFields({}, team)).resolves.not.toHaveProperty(
+      'labelIds'
+    )
+  })
+
+  it('rejects a same-write-ID retry bearing extra labels when the requested set is explicitly empty', async () => {
+    const commands = createCommands()
+    stubCreateResolution(commands)
+    vi.spyOn(commands, 'resolveLinearCreateFields').mockResolvedValue({
+      labelIds: [],
+      templateApplied: false
+    })
+    getIssueByUuidForAgentMock.mockResolvedValue(createdIssue(['template']))
+
+    await expect(
+      commands.linearIssueCreate({
+        title: 'Title',
+        teamInput: 'ENG',
+        labels: [],
+        useDefaultTemplate: false,
+        writeId: WRITE_ID
+      })
+    ).rejects.toMatchObject({ code: 'linear_invalid_write_id' })
+    expect(createIssueForAgentMock).not.toHaveBeenCalled()
+  })
+
   it('pins an explicit template ID into the unconfirmed retry command', async () => {
     const commands = createCommands()
     stubCreateResolution(commands)
@@ -276,6 +309,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
     failUnconfirmedCreate()
 
     const capture = async (body: string | undefined) => {
+      let error: unknown
       try {
         await commands.linearIssueCreate({
           title: 'Title',
@@ -284,9 +318,12 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
           writeId: WRITE_ID
         })
       } catch (caught) {
-        return (caught as { data?: { nextSteps?: string[] } }).data?.nextSteps?.[0] ?? ''
+        error = caught
       }
-      return ''
+      expect(error).toMatchObject({ code: 'linear_write_unconfirmed' })
+      const command = (error as { data?: { nextSteps?: string[] } }).data?.nextSteps?.[0] ?? ''
+      expect(command).toContain('orca linear create')
+      return command
     }
 
     const emptyRetry = await capture('')

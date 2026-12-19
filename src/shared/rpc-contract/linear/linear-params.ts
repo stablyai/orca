@@ -1,11 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import {
-  OptionalFiniteNumber,
-  OptionalPlainString,
-  OptionalString,
-  requiredString
-} from '../rpc-param-primitives'
+import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 
 export const VALID_CUSTOM_VIEW_MODELS = ['issue', 'project'] as const
 
@@ -17,6 +12,17 @@ export const LinearLabelIds = lazyZodSchema(() =>
 
 export const OptionalLinearTemplateId = lazyZodSchema(() =>
   z.string().trim().min(1, 'Invalid template ID').optional()
+)
+
+// '' is an explicit clear; whitespace-only stays omitted so templates can apply.
+const OptionalLinearCreateDescription = lazyZodSchema(() =>
+  z
+    .unknown()
+    .transform((value) =>
+      typeof value === 'string' && (value === '' || value.trim() !== '') ? value : undefined
+    )
+    .pipe(z.union([z.string(), z.undefined()]))
+    .optional()
 )
 
 const OptionalLinearProjectId = lazyZodSchema(() =>
@@ -65,7 +71,7 @@ export const CreateIssue = lazyZodSchema(() =>
       teamId: requiredString('Team ID is required'),
       title: requiredString('Title is required'),
       // Plain so an explicit '' overrides the template description; omitted stays omitted.
-      description: OptionalPlainString,
+      description: OptionalLinearCreateDescription,
       workspaceId: OptionalString,
       parentIssueId: OptionalString,
       projectId: OptionalLinearProjectId,

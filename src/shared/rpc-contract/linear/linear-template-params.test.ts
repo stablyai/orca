@@ -34,10 +34,12 @@ describe('Linear create empty descriptions', () => {
     ['CreateIssue', CreateIssue, { teamId: 'team-1', title: 'Title' }, 'description'],
     ['LinearIssueCreate', LinearIssueCreate, { title: 'Title' }, 'body']
   ] as const)(
-    '%s keeps explicit empty %s while omitted stays omitted',
+    '%s keeps explicit empty %s while omitted and whitespace-only stay omitted',
     (_name, schema, base, field) => {
       expect(schema.parse({ ...base, [field]: '' })[field]).toBe('')
       expect(schema.parse(base)[field]).toBeUndefined()
+      expect(schema.parse({ ...base, [field]: '   ' })[field]).toBeUndefined()
+      expect(schema.parse({ ...base, [field]: ' \n\t' })[field]).toBeUndefined()
       expect(schema.parse({ ...base, [field]: '  text  ' })[field]).toBe('  text  ')
     }
   )
