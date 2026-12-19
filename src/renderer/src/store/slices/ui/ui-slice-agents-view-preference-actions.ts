@@ -64,6 +64,11 @@ export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISl
     setActivityInboxStatusFilter: (v) => {
       set({ activityInboxStatusFilter: v })
       window.api.ui.set({ activityInboxStatusFilter: v }).catch(console.error)
+    },
+    activityInboxShowAllChats: false,
+    setActivityInboxShowAllChats: (v) => {
+      set({ activityInboxShowAllChats: v })
+      window.api.ui.set({ activityInboxShowAllChats: v }).catch(console.error)
     }
   }
 }

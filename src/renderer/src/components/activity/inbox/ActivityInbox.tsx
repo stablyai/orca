@@ -1,6 +1,7 @@
 // Activity with the app rail on: one flat list of notifications, unread above read, newest first in each. Read rows
 // stay, at a lighter title weight, until you clear them; Unreads hides read news but keeps to-dos and every bot
-// item still in Needs you. Never a monitor of what is running.
+// item still in Needs you. Never a monitor of what is running, unless Show all chats is on: then every chat is listed,
+// grouped by state.
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
   useCallback,
@@ -42,7 +43,9 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import { filterActivityInboxEntries } from './activity-inbox-filters'
+import type { ActivityInboxGroup } from './activity-inbox-groups'
+import { useActivityInboxView } from './use-activity-inbox-view'
+import { ActivityStatusGroupHeader } from '../thread-list/activity-thread-controls'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -59,19 +62,11 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
-import {
-  NO_ACTIVITY_INBOX_RANKS,
-  orderActivityInboxEntries,
-  sameActivityInboxRanks,
-  type ActivityInboxRanks
-} from './activity-inbox-order'
-import { appStoreActions } from '@/store/actions'
 
 const NO_BOTS: readonly Bot[] = []
-const NO_KEYS: ReadonlySet<string> = new Set()
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
-const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
+const getActivityInboxRowKey = (row: ActivityInboxEntry | ActivityInboxGroup): string => row.key
 
 /**
  * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, unread
@@ -127,14 +122,19 @@ export default function ActivityInbox({
   const folders = useAppStore(selectFolderWorkspaces)
   const worktreeRows = useAppStore(selectWorktreesByRepo)
   const detectedRows = useAppStore(selectDetectedWorktreesByRepo)
+  const showAllChats = useAppStoreKey('activityInboxShowAllChats')
   // One status change rebuilds one entry: unchanged threads keep their object, and so their cached entry.
   const agentEntryCache = useMemo<AgentEntryCache>(
-    () => recomputeOn([bots, lineage, folders, worktreeRows, detectedRows], () => new WeakMap()),
-    [bots, lineage, folders, worktreeRows, detectedRows]
+    () =>
+      recomputeOn(
+        [bots, lineage, folders, worktreeRows, detectedRows, showAllChats],
+        () => new WeakMap()
+      ),
+    [bots, lineage, folders, worktreeRows, detectedRows, showAllChats]
   )
   const { entries: agentEntries, hiddenUnread } = useMemo(
-    () => agentEntriesOf(allThreads, bots, agentEntryCache),
-    [allThreads, bots, agentEntryCache]
+    () => agentEntriesOf(allThreads, bots, agentEntryCache, showAllChats),
+    [allThreads, bots, agentEntryCache, showAllChats]
   )
   // Item rows only for bots the dot counts (live, unpaused, with items needing you).
   const countedBotsByKey = useMemo(
@@ -186,62 +186,20 @@ export default function ActivityInbox({
     })
   }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
 
-  const unreadsOnly = readFilter === 'unread'
-  // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
-  const statusFilter = useAppStoreKey('activityInboxStatusFilter')
-  const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
-  const [searchQuery, setSearchQuery] = useState('')
-  // Rows opened while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
-  const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
-  const keepListed = useCallback(
-    (keys: readonly string[]) => {
-      if (!unreadsOnly || keys.length === 0) {
-        return
-      }
-      setKeptWhileUnreadsOnly((previous) => new Set([...previous, ...keys]))
-    },
-    [unreadsOnly]
-  )
-  // Unread above read, each row keeping its group for the visit: reading one never moves it (see the order).
-  // The groups are React state, moved on only once a render commits, so a render React discards changes none.
-  const [committedRanks, setCommittedRanks] = useState<ActivityInboxRanks>(NO_ACTIVITY_INBOX_RANKS)
-  const setUnreadsOnly = useCallback(
-    (on: boolean) => {
-      setKeptWhileUnreadsOnly(NO_KEYS)
-      // Flipping the view regroups, as kept rows reset with it.
-      setCommittedRanks(NO_ACTIVITY_INBOX_RANKS)
-      setReadFilter(on ? 'unread' : 'all')
-    },
-    [setReadFilter]
-  )
-  // On every entry, filtered or not, so a filter or search never drops a row's group.
-  const ordering = useMemo(
-    () => orderActivityInboxEntries(committedRanks, entries),
-    [committedRanks, entries]
-  )
-  useEffect(() => {
-    // Only a change commits: committing equal ranks would render again for nothing.
-    if (!sameActivityInboxRanks(committedRanks, ordering.ranks)) {
-      setCommittedRanks(ordering.ranks)
-    }
-  }, [committedRanks, ordering.ranks])
-  const orderedEntries = ordering.ordered
-  // Unreads is a filter too: clearing leaves nothing hiding rows.
-  const clearFilters = useCallback(() => {
-    setStatusFilter('all')
-    setSearchQuery('')
-    setUnreadsOnly(false)
-  }, [setStatusFilter, setUnreadsOnly])
-  const shownEntries = useMemo(
-    () =>
-      filterActivityInboxEntries(orderedEntries, {
-        unreadsOnly,
-        keptWhileUnreadsOnly,
-        statusFilter,
-        searchQuery
-      }),
-    [orderedEntries, unreadsOnly, keptWhileUnreadsOnly, statusFilter, searchQuery]
-  )
+  const {
+    unreadsOnly,
+    setUnreadsOnly,
+    keptWhileUnreadsOnly,
+    keepListed,
+    statusFilter,
+    setStatusFilter,
+    searchQuery,
+    setSearchQuery,
+    clearFilters,
+    setShowAllChats,
+    shownEntries,
+    listRows
+  } = useActivityInboxView({ entries, readFilter, setReadFilter, showAllChats, setOpened })
 
   const [selection] = useState(createActivityInboxSelection)
   const pickableEntries = useMemo(
@@ -254,10 +212,10 @@ export default function ActivityInbox({
   const pickedKeys = useActivityInboxPickedKeys(selection)
 
   const agentThreads = useMemo(() => agentEntries.map((entry) => entry.thread), [agentEntries])
-  // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it.
+  // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it. So is a running chat.
   const markAllReadThreads = useMemo(
     () => [
-      ...agentEntries.filter((entry) => !entry.todo).map((entry) => entry.thread),
+      ...agentEntries.filter((entry) => !entry.todo && !entry.running).map((entry) => entry.thread),
       ...hiddenUnread
     ],
     [agentEntries, hiddenUnread]
@@ -339,21 +297,28 @@ export default function ActivityInbox({
     )
   }, [])
   const closePopover = useCallback(() => setPopoverItem(null), [])
-  const firstRowKey = shownEntries[0]?.key ?? null
+  const firstRowKey = listRows[0]?.key ?? null
   const renderRow = useCallback(
-    (entry: ActivityInboxEntry) => (
-      <ActivityInboxEntryRow
-        key={entry.key}
-        entry={entry}
-        isFirst={entry.key === firstRowKey}
-        selected={entry.key === selectedKey}
-        popoverOpen={entry.key === popoverItemKey}
-        onPopoverOpenChange={handlePopoverOpenChange}
-        onClosePopover={closePopover}
-        onOpened={actions.openEntry}
-        onOpenThread={threadActions.selectThread}
-      />
-    ),
+    (row: ActivityInboxEntry | ActivityInboxGroup) =>
+      row.kind === 'group' ? (
+        <div key={row.key} role="presentation" className="pb-1">
+          <ActivityStatusGroupHeader
+            group={{ label: row.label, state: row.state, threads: row.entries }}
+          />
+        </div>
+      ) : (
+        <ActivityInboxEntryRow
+          key={row.key}
+          entry={row}
+          isFirst={row.key === firstRowKey}
+          selected={row.key === selectedKey}
+          popoverOpen={row.key === popoverItemKey}
+          onPopoverOpenChange={handlePopoverOpenChange}
+          onClosePopover={closePopover}
+          onOpened={actions.openEntry}
+          onOpenThread={threadActions.selectThread}
+        />
+      ),
     [
       firstRowKey,
       selectedKey,
@@ -388,7 +353,8 @@ export default function ActivityInbox({
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
-      {hasRows || statusFilter !== 'all' ? (
+      {/* With only unlisted chats the toolbar stays: its menu is the way to show them. */}
+      {hasRows || statusFilter !== 'all' || allThreads.length > 0 ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
@@ -400,6 +366,8 @@ export default function ActivityInbox({
           onUnreadsOnlyChange={setUnreadsOnly}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
+          showAllChats={showAllChats}
+          onShowAllChatsChange={setShowAllChats}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           onPickAll={actions.pickAll}
@@ -424,7 +392,7 @@ export default function ActivityInbox({
               onFocus={keyboard.onFocus}
             >
               <VirtualizedList
-                rows={shownEntries}
+                rows={listRows}
                 getRowKey={getActivityInboxRowKey}
                 renderRow={renderRow}
                 scrollElement={scrollElement}
@@ -436,6 +404,7 @@ export default function ActivityInbox({
           </ActivityInboxRowHandlersContext.Provider>
         ) : itemsPending ? null : (
           <ActivityInboxEmpty
+            showAllChats={showAllChats}
             onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
           />
