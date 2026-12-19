@@ -1,5 +1,10 @@
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
-import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
+import type {
+  NativeChatSendClassification,
+  SlashCommandSuggestion
+} from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
+import { buildNativeChatPickerItems } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import { localizeSlashCommandDescription } from '../../composer/pickers/native-chat-slash-command-descriptions'
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
 import { useNativeChatPickerCommandDispatch } from '../../composer/pickers/use-native-chat-picker-command-dispatch'
 import {
@@ -41,7 +46,8 @@ export function useNativeChatComposerEditSession({
   sendHeld,
   submission,
   peekSendClassification,
-  completeItem
+  completeItem,
+  agentCommands
 }: {
   editSession: NativeChatComposerProps['editSession']
   root: RefObject<HTMLDivElement | null>
@@ -65,6 +71,7 @@ export function useNativeChatComposerEditSession({
   }
   peekSendClassification: (draft: string) => NativeChatSendClassification
   completeItem: (item: NativeChatPickerItem) => void
+  agentCommands: readonly SlashCommandSuggestion[]
 }) {
   const sessionCommands = structuredTransport?.sessionCommands
   const hostSetsGoals = structuredTransport?.threadGoal !== undefined
@@ -186,6 +193,34 @@ export function useNativeChatComposerEditSession({
       structuredTransport ? sendStructured(`/${command.name}`) : dispatchPtyPickerCommand(command),
     [structuredTransport, sendStructured, dispatchPtyPickerCommand]
   )
+  // The mouse buttons dispatch the catalog's clear/compact exactly as Enter on a pick does.
+  const runConversationCommand = useCallback(
+    (name: string) => {
+      const item = buildNativeChatPickerItems(agentCommands, [], '', '/').find(
+        (entry) => entry.kind === 'command' && entry.name === name
+      )
+      if (item?.kind === 'command') {
+        dispatchPickerCommand(item)
+      }
+    },
+    [agentCommands, dispatchPickerCommand]
+  )
+  const conversationLabel = (name: string): string | undefined =>
+    localizeSlashCommandDescription(
+      name,
+      agentCommands.find((entry) => entry.name === name)?.description
+    )
+  const conversationActions = {
+    onClearConversation: agentCommands.some((entry) => entry.name === 'clear')
+      ? () => runConversationCommand('clear')
+      : undefined,
+    onCompactConversation: agentCommands.some((entry) => entry.name === 'compact')
+      ? () => runConversationCommand('compact')
+      : undefined,
+    clearConversationLabel: conversationLabel('clear'),
+    compactConversationLabel: conversationLabel('compact'),
+    disabled
+  }
   const fieldOverrides = editSession
     ? {
         editSession,
@@ -194,8 +229,9 @@ export function useNativeChatComposerEditSession({
         sessionOptionsSurface: null,
         contextUsage: null,
         sessionOptionsPickerRequest: null,
-        onChoosePickerItem: chooseEditItem
+        onChoosePickerItem: chooseEditItem,
+        conversationActions: undefined
       }
-    : {}
+    : { conversationActions }
   return { send, chooseEditItem, fieldOverrides, dispatchPickerCommand }
 }

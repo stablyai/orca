@@ -46,7 +46,8 @@ function notesBlocked(options: { disabled?: boolean; acceptsImages?: boolean }) 
       sendHeld: false,
       submission: { send: noop, messageDelivery: true },
       peekSendClassification: () => 'chat',
-      completeItem: noop
+      completeItem: noop,
+      agentCommands: []
     })
   )
   return ref.current?.notesBlocked?.()

@@ -59,6 +59,8 @@ export type NativeChatPickerState = {
   handleDraftOrCaretChange: (value: string, caret: number) => void
   /** Arrow-key highlight moves; a catalog refresh keeps the row they land on until the next edit. */
   navigateSuggestion: Dispatch<SetStateAction<number>>
+  /** The catalog behind the picker, so controls can offer the same commands it lists. */
+  agentCommands: readonly SlashCommandSuggestion[]
 }
 
 export function useNativeChatPickerState(args: {
@@ -313,6 +315,7 @@ export function useNativeChatPickerState(args: {
     completeMention,
     dismiss,
     handleDraftOrCaretChange,
-    navigateSuggestion
+    navigateSuggestion,
+    agentCommands
   }
 }

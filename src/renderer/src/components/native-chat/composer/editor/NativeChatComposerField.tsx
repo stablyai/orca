@@ -73,6 +73,7 @@ export function NativeChatComposerField({
   onHoverMentionOption,
   onRemoveImageAttachment,
   onAttach,
+  conversationActions,
   onDictationToggle,
   onDictationHoldStart,
   onDictationHoldEnd,
@@ -404,6 +405,7 @@ export function NativeChatComposerField({
                 isDictating={isDictating}
                 isDictationHoldMode={isDictationHoldMode}
                 onAttach={attach}
+                conversationActions={conversationActions}
                 onDictationToggle={dictationToggle}
                 onDictationHoldStart={dictationHoldStart}
                 onDictationHoldEnd={dictationHoldEnd}
