@@ -87,4 +87,18 @@ describe('Traditional Chinese dictation', () => {
     const clean = createDictationTextPipeline(whisper, settings, terms, toTraditional)
     expect(clean?.(heard)).toBe(written)
   })
+
+  it.each([
+    [{ term: '品质', heardAs: '质量' }, '这个项目的质量', '這個專案的品質'],
+    [{ term: '文件', heardAs: '檔案' }, '请看合约文件', '請看合約文件'],
+    [{ term: 'pnpm' }, '用 PNPM 安装', '用 pnpm 安裝']
+  ])('writes a dictionary entry in Traditional: %o', (entry, heard, written) => {
+    const clean = createDictationTextPipeline(
+      whisper,
+      { dictationLanguage: 'zh-Hant', removeFillerWords: false },
+      [entry],
+      toTraditional
+    )
+    expect(clean?.(heard)).toBe(written)
+  })
 })

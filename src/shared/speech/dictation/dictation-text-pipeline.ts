@@ -6,6 +6,7 @@ import {
   engineDictationLanguage
 } from '../models/dictation-language'
 import { removeFillerWords } from './dictation-filler-words'
+import type { TraditionalChineseConverter } from './dictation-traditional-chinese'
 import type { SpeechModelManifest, VoiceSettings } from '../speech-types'
 
 export type DictationTextSettings = Pick<
@@ -58,13 +59,19 @@ export function createTraditionalChineseRespelling(
   model: DictationTextModel | undefined,
   settings: Partial<DictationTextSettings> | undefined,
   terms: readonly DictationTerm[] | undefined,
-  toTraditional: (text: string) => string
+  toTraditional: TraditionalChineseConverter
 ): ((text: string) => string) | null {
   if (!dictationOutputsTraditionalChinese(model, settings)) {
     return null
   }
+  // Entries written in Simplified still match: "heard as" reads converted text, and the term keeps its words.
+  const traditionalTerms = terms?.map((entry) => ({
+    ...entry,
+    term: toTraditional.characters(entry.term),
+    ...(entry.heardAs === undefined ? {} : { heardAs: toTraditional(entry.heardAs) })
+  }))
   const spellTerms = createDictationDictionary(
-    terms,
+    traditionalTerms,
     dictatedTextLanguages(model, settings?.dictationLanguage)
   )
   return spellTerms ? (text) => spellTerms(toTraditional(text)) : toTraditional
@@ -78,7 +85,7 @@ export function createDictationTextPipeline(
   model: DictationTextModel | undefined,
   settings: Partial<DictationTextSettings> | undefined,
   terms?: readonly DictationTerm[],
-  toTraditional?: (text: string) => string
+  toTraditional?: TraditionalChineseConverter
 ): ((text: string) => string) | null {
   const languages = dictatedTextLanguages(model, settings?.dictationLanguage)
   const dropFillers =
