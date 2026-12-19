@@ -227,6 +227,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   private retainShown(visible: readonly string[]): void {
+    const { accountSwitch } = this.deps
     this.shown = retainUsageLimitShown({
       visible,
       prevShown: this.shown,
@@ -235,13 +236,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       told: this.told,
       attempts: this.attempts,
       hasRecord: (id) => !!this.deps.host.store.getRecord(id),
-      retainables: [
-        this.selected,
-        this.limitedProviders,
-        this.cold,
-        this.holds,
-        this.deps.accountSwitch
-      ]
+      retainables: [this.selected, this.limitedProviders, this.cold, this.holds, accountSwitch]
     })
   }
 

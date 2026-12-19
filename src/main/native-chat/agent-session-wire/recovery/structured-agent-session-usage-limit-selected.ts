@@ -23,7 +23,6 @@ type Selection = {
 export class SelectedAccountChats {
   private readonly pending = new Map<string, Selection>()
   constructor(private readonly context: Context) {}
-
   private open(provider: string) {
     const { store } = this.context.deps.host
     const ids = cuts.openUsageLimitChats(store)
@@ -140,7 +139,7 @@ export class SelectedAccountChats {
     return {
       id,
       cut,
-      at: 0,
+      at: this.context.attempts.get(id)?.at ?? 0,
       send: () =>
         send.sendUsageLimitContinue({
           ...this.context,

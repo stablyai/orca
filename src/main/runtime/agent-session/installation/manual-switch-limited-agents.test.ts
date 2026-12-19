@@ -38,9 +38,7 @@ import { usageLimitedAgents } from './manual-switch-limited-agents'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
-  return () => {
-    vi.useRealTimers()
-  }
+  return () => void vi.useRealTimers()
 })
 
 const query = { provider: 'codex' as const, accountId: 'b' }
@@ -524,7 +522,7 @@ it.each([100, 1000])(
   }
 )
 
-function chatBatch(ids: string[], defer?: string) {
+function chatBatch(ids: string[], defer = new Set<string>()) {
   const sends: string[] = []
   const active = new Set<string>()
   const record = (id: string) => ({
@@ -572,9 +570,8 @@ function chatBatch(ids: string[], defer?: string) {
     },
     send: async ({ envelope, beforeRun }) => {
       const id = envelope.sessionId
-      if (id === defer) {
+      if (defer.has(id)) {
         active.add(id)
-        defer = undefined
       }
       await beforeRun?.()
       sends.push(id)
@@ -591,20 +588,24 @@ function chatBatch(ids: string[], defer?: string) {
   return { controller, active, sends, readCount: () => reads }
 }
 
-it('drains disjoint selections once, retrying a chat that became busy before dispatch', async () => {
+it('drains untouched selections before retrying two busy chats', async () => {
   const ids = ['one', 'two', 'three', 'four']
-  const { controller, sends, active } = chatBatch(ids, 'one')
+  const defer = new Set(ids.slice(0, 2))
+  const { controller, sends, active } = chatBatch(ids, defer)
   try {
     const selected = controller.selected
     const list = () => selected.list('codex', NOW, choice.current)
     await list()
     const cuts = (await list()).map((row) => row.cutId)
-    expect(cuts).toHaveLength(4)
     const pick = (values: string[]) => selected.enqueue({ ...choice, cutIds: new Set(values) })
     await pick(cuts.slice(0, 3))
-    expect(sends).toEqual(['two'])
+    expect(active.size).toBe(2)
+    active.clear()
     await pick(cuts.slice(3))
-    expect(sends).toEqual(['two', 'three', 'four'])
+    expect(sends).toEqual(['three', 'four'])
+    await controller.tick()
+    await controller.tick()
+    defer.clear()
     active.clear()
     await controller.tick()
     expect(sends.sort()).toEqual(ids.sort())
