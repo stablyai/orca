@@ -97,6 +97,18 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
 
+      # These wrappers use only Node built-ins. beforePack revalidates both stamps and handles misses.
+      - name: Prebuild macOS Rust helpers during dependency installation
+        id: mac-rust
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in orca-terminal-host orca-sidecar; do
+            script="config/scripts/native-build/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
+
       # Cache bundled host Node by exact pin, without restore keys.
       - name: Locate the pinned Node runtime cache
         shell: bash
@@ -321,6 +333,8 @@ jobs:
             src/shared/updater/requirements/macos-darwin-floor.ts
           sparse-checkout-cone-mode: false
           persist-credentials: false
+
+      - wait: mac-rust
 
       - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
