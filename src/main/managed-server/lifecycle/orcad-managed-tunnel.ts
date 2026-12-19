@@ -126,6 +126,21 @@ async function resolveEnvironmentOrNull(userDataPath: string, id: string) {
   }
 }
 
+export async function recoverOrcadManagedTunnelAfterControlFailure(
+  userDataPath: string,
+  environmentId: string,
+  isCurrent: () => boolean
+): Promise<void> {
+  const resolveCurrent = async () => {
+    const environment = await resolveEnvironmentOrNull(userDataPath, environmentId)
+    return isCurrent() && environment?.connectionDependency === 'ssh-tunnel' ? environment : null
+  }
+  const environment = await resolveCurrent()
+  if (environment) {
+    await managedTunnels.recoverStaleForward(environment, resolveCurrent)
+  }
+}
+
 export function verifyManagedTunnelServing(environment: KnownRuntimeEnvironment) {
   return managedTunnels.verifyServing(environment)
 }

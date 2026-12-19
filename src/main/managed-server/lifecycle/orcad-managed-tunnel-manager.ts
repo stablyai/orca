@@ -4,7 +4,6 @@ import {
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
-import { isAuthError } from '../../ssh/connection/reconnect/ssh-reconnect-error-classification'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
 import { OrcadManagedTunnelTransportProvider } from './orcad-managed-tunnel-transport'
@@ -12,7 +11,8 @@ import {
   OrcadManagedTunnelResumeRecovery,
   type OrcadManagedServingCheck,
   type OrcadManagedTunnelProbe,
-  type OrcadManagedTunnelResumeOptions
+  type OrcadManagedTunnelResumeOptions,
+  type ResolveTunnelEnvironment
 } from './orcad-managed-tunnel-resume'
 import type { OrcadManagedServing } from './orcad-managed-serving'
 import {
@@ -70,7 +70,8 @@ export class OrcadManagedTunnelManager {
       ownershipGenerations: this.ownershipGenerations,
       probeTunnel: dependencies.probeTunnel,
       targeting: this.targeting,
-      checkServing: (environment) => this.checkServing(environment)
+      checkServing: (environment) => this.checkServing(environment),
+      reopen: (environment, resolve) => this.ensureManagedTunnel(environment, resolve)
     })
     this.forwards.setCallbacks({
       onForwardClosed: (entry) => {
@@ -85,10 +86,7 @@ export class OrcadManagedTunnelManager {
 
   ensure(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () =>
-      | KnownRuntimeEnvironment
-      | null
-      | Promise<KnownRuntimeEnvironment | null> = () => environment,
+    resolveCurrent: ResolveTunnelEnvironment = () => environment,
     retryJoined = true
   ): Promise<void> {
     if (!getRuntimeSshAccess(environment)) {
@@ -96,11 +94,10 @@ export class OrcadManagedTunnelManager {
     }
     const pending = this.inFlight.get(environment.id)
     if (pending) {
-      // Retry joined runs cancelled by another caller; authentication failures remain authoritative.
-      return pending.catch((error: unknown) =>
-        retryJoined && !(error instanceof Error && isAuthError(error))
-          ? this.ensure(environment, resolveCurrent, false)
-          : Promise.reject(error)
+      return this.resumeRecovery.staleForward.joinBuild(
+        pending,
+        () => this.ensure(environment, resolveCurrent, false),
+        retryJoined
       )
     }
     const operation = this.ensureManagedTunnel(environment, resolveCurrent).finally(() => {
@@ -112,12 +109,13 @@ export class OrcadManagedTunnelManager {
     return operation
   }
 
+  recoverStaleForward(environment: KnownRuntimeEnvironment, resolve: ResolveTunnelEnvironment) {
+    return this.resumeRecovery.recoverStaleForward(environment, resolve)
+  }
+
   async rebuild(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () =>
-      | KnownRuntimeEnvironment
-      | null
-      | Promise<KnownRuntimeEnvironment | null> = () => environment
+    resolveCurrent: ResolveTunnelEnvironment = () => environment
   ): Promise<void> {
     await this.inFlight.get(environment.id)?.catch(() => undefined)
     const active = this.active.get(environment.id)
@@ -246,7 +244,7 @@ export class OrcadManagedTunnelManager {
 
   private async ensureManagedTunnel(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () => KnownRuntimeEnvironment | null | Promise<KnownRuntimeEnvironment | null>,
+    resolveCurrent: ResolveTunnelEnvironment,
     rebound = false
   ): Promise<void> {
     const { deployment, targetStore, connectionManager, target } = resolveManagedTunnelBinding(
