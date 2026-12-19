@@ -75,6 +75,70 @@ function normalizeTaskListToken(token: MarkdownToken, lexer: MarkdownLexerConfig
   }
 }
 
+const MARKDOWN_TAB_STOP = 4
+const TAB_INDENTED_LINE = /^ *\t/m
+const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})/
+
+function leadingColumns(whitespace: string): number {
+  let column = 0
+  for (const char of whitespace) {
+    column = char === '\t' ? column + MARKDOWN_TAB_STOP - (column % MARKDOWN_TAB_STOP) : column + 1
+  }
+  return column
+}
+
+/** Expand leading tabs up to `maxColumn`; anything past it is content and stays as written. */
+function expandLeadingTabs(line: string, maxColumn: number): string {
+  let column = 0
+  let index = 0
+  while (
+    index < line.length &&
+    column < maxColumn &&
+    (line[index] === ' ' || line[index] === '\t')
+  ) {
+    column += line[index] === '\t' ? MARKDOWN_TAB_STOP - (column % MARKDOWN_TAB_STOP) : 1
+    index += 1
+  }
+  return index === 0 ? line : ' '.repeat(column) + line.slice(index)
+}
+
+/** Tabs inside fenced code keep their bytes past the fence's own indent. */
+function expandTaskListTabs(src: string): string {
+  let fence: { marker: string; column: number } | null = null
+  return src
+    .split('\n')
+    .map((line) => {
+      const fenceMatch = FENCE_LINE.exec(line)
+      if (fence) {
+        const expanded = expandLeadingTabs(line, fence.column)
+        if (
+          fenceMatch &&
+          fenceMatch[1][0] === fence.marker[0] &&
+          fenceMatch[1].length >= fence.marker.length
+        ) {
+          fence = null
+        }
+        return expanded
+      }
+      if (fenceMatch) {
+        const indent = /^[ \t]*/.exec(line)?.[0] ?? ''
+        fence = { marker: fenceMatch[1], column: leadingColumns(indent) }
+      }
+      return expandLeadingTabs(line, Number.POSITIVE_INFINITY)
+    })
+    .join('\n')
+}
+
+/** Raw for the same number of lines of the unexpanded source, so the lexer advances past them. */
+function sourceRawForLines(src: string, expandedRaw: string): string {
+  const lineCount = expandedRaw.split('\n').length - 1
+  return src
+    .split('\n')
+    .slice(0, lineCount)
+    .map((line) => `${line}\n`)
+    .join('')
+}
+
 export const RichMarkdownTaskList = TaskList.extend({
   markdownTokenizer: {
     ...baseTokenizer,
@@ -83,9 +147,15 @@ export const RichMarkdownTaskList = TaskList.extend({
       if (typeof baseTokenizer.start === 'function' && baseTokenizer.start(src) !== 0) {
         return undefined
       }
-      const token = baseTokenizer.tokenize(src, tokens, lexer)
+      // Why: Tiptap measures indent in characters and dedents nested lines by two, so a tab-indented
+      // subtask loses its marker and a tab-indented continuation loses its first letter. CommonMark puts tab stops every four columns; expand them first.
+      const expanded = TAB_INDENTED_LINE.test(src) ? expandTaskListTabs(src) : src
+      const token = baseTokenizer.tokenize(expanded, tokens, lexer)
       if (token) {
         normalizeTaskListToken(token, lexer)
+        if (expanded !== src && typeof token.raw === 'string') {
+          token.raw = sourceRawForLines(src, token.raw)
+        }
       }
       return token
     }
