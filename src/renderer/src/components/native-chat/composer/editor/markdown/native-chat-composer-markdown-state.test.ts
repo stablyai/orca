@@ -80,4 +80,46 @@ describe('composer Markdown styling state', () => {
     expect(styled).toBeGreaterThan(200)
     editor.destroy()
   })
+
+  it('emits link label and URL decorations with incremental redraw parity', () => {
+    const editor = new Editor({ extensions: nativeChatPromptExtensions() })
+    configureComposerMarkdown(editor, { enabled: true, onPickLanguage: null })
+    const start =
+      'for this [task](https://app.example.com/1/123) here\n\nsecond [doc](https://example.com/path_(1)) tail'
+    let state = EditorState.create({
+      doc: editor.schema.nodeFromJSON(promptTextContent(start)),
+      plugins: editor.state.plugins
+    })
+    const redraw = (from: EditorState): EditorState =>
+      from.apply(from.tr.insertText('x', 1).delete(1, 2))
+    state = redraw(state)
+
+    expect(state.doc.textBetween(0, state.doc.content.size, '\n')).toBe(start)
+    // First paragraph starts at pos 1; '[task]' is offsets 9..15 -> pos 10..16, URL is 15..46 -> pos 16..47.
+    expect(drawn(state)).toContain('10-16 nc-md-link')
+    expect(drawn(state)).toContain('16-47 nc-md-link-url')
+    // Second paragraph starts after 51 chars + 2 paragraph boundaries + empty paragraph (size 2) = pos 55.
+    const secondParaStart = 1 + 'for this [task](https://app.example.com/1/123) here'.length + 2 + 2
+    const docLabelFrom = secondParaStart + 'second '.length
+    const docLabelTo = docLabelFrom + '[doc]'.length
+    const docUrlTo = docLabelTo + '(https://example.com/path_(1))'.length
+    expect(drawn(state)).toContain(`${docLabelFrom}-${docLabelTo} nc-md-link`)
+    expect(drawn(state)).toContain(`${docLabelTo}-${docUrlTo} nc-md-link-url`)
+
+    // Incremental edits around inline links must match a full redraw every step.
+    const edits: ((current: EditorState) => EditorState)[] = [
+      (current) => current.apply(current.tr.insertText(' updated', 15)),
+      (current) => current.apply(current.tr.insertText('?a=1', 54)),
+      (current) => current.apply(current.tr.delete(23, 24)),
+      (current) => current.apply(current.tr.insertText(']', 23)),
+      (current) => current.apply(current.tr.insertText('lead ', 1)),
+      (current) => current.apply(current.tr.split(20))
+    ]
+    for (const edit of edits) {
+      state = edit(state)
+      const full = redraw(EditorState.create({ doc: state.doc, plugins: state.plugins }))
+      expect(drawn(state)).toEqual(drawn(full))
+    }
+    editor.destroy()
+  })
 })
