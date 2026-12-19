@@ -58,7 +58,8 @@ export function useMcpAppCardHandlers(
         } else if (reply.code === 'unknown') {
           await uncertain.finish({
             tool: reply.receipt ? reply.previousTool : name,
-            receipt: reply.receipt
+            receipt: reply.receipt,
+            notDispatched: reply.notDispatched
           })
         } else {
           await uncertain.finish()

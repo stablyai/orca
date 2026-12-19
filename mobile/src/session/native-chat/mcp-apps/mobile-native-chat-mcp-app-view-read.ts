@@ -4,8 +4,7 @@ import { isLogicalClientCutoverError } from '../../../transport/connection/logic
 import { readMcpAppPages } from '../../../../../src/shared/native-chat/mcp-apps/mcp-app-document-pages'
 import {
   MCP_APP_MAX_HTML_BYTES,
-  type McpAppSnapshot,
-  type McpAppToolResult
+  type McpAppSnapshot
 } from '../../../../../src/shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
@@ -13,6 +12,7 @@ import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-re
 import {
   mobileMcpAppRow,
   mcpAppRequestOptions,
+  type MobileNativeChatMcpAppViewCall,
   type MobileNativeChatMcpAppViewSource
 } from './mobile-native-chat-mcp-app-view-source'
 
@@ -22,16 +22,6 @@ export type MobileNativeChatMcpAppViewRead =
   | { kind: 'refused'; error: string }
   /** No verdict on the view: the host did not answer. */
   | { kind: 'unreachable' }
-
-export type MobileNativeChatMcpAppViewCall =
-  | { ok: true; result: McpAppToolResult; receipt?: string }
-  | {
-      ok: false
-      code: 'desktop-required' | 'unknown' | 'failed'
-      receipt?: string
-      previousTool?: string
-      message?: string
-    }
 
 const UNSUPPORTED_VIEW = 'unsupported'
 const READ_TIMEOUT_MS = 30_000
@@ -50,6 +40,7 @@ const failure = z.object({
   message: z.string(),
   receipt: z.string().uuid().optional(),
   unknownOutcome: z.boolean().optional(),
+  notDispatched: z.boolean().optional(),
   attemptId: z.string().uuid().optional(),
   previousTool: z.string().max(512).optional(),
   confirm: z.object({ tool: z.string() }).optional()
@@ -204,7 +195,12 @@ export async function inspectMobileMcpAppCall(
     return null
   }
   return reply?.unknownOutcome && reply.receipt
-    ? { receipt: reply.receipt, tool: reply.previousTool, attemptId: reply.attemptId }
+    ? {
+        receipt: reply.receipt,
+        tool: reply.previousTool,
+        attemptId: reply.attemptId,
+        notDispatched: reply.notDispatched
+      }
     : undefined
 }
 
@@ -223,7 +219,7 @@ export async function acknowledgeMobileMcpAppCall(
     )
     const reply = viewToolCall.interpret(response)
     return reply && !reply.ok && reply.unknownOutcome && reply.receipt
-      ? { receipt: reply.receipt, tool: reply.previousTool }
+      ? { receipt: reply.receipt, tool: reply.previousTool, notDispatched: reply.notDispatched }
       : reply?.ok === true
   } catch {
     return false
@@ -265,7 +261,9 @@ export async function callMobileNativeChatMcpAppViewTool(
         ok: false,
         code: 'unknown',
         receipt: reply.receipt,
-        previousTool: reply.previousTool
+        previousTool: reply.previousTool,
+        notDispatched: reply.notDispatched,
+        message: reply.message
       }
     }
     if (!reply.ok && reply.confirm) {
@@ -302,7 +300,7 @@ export async function readMobileNativeChatMcpAppViewResource(
     const response = await viewResourceRead.request(
       source.client,
       { ...mobileMcpAppRow(source, itemId, viewId), uri },
-      mcpAppRequestOptions(READ_TIMEOUT_MS, signal)
+      { ...mcpAppRequestOptions(READ_TIMEOUT_MS), signal }
     )
     const reply = viewResourceRead.interpret(response)
     return reply?.ok

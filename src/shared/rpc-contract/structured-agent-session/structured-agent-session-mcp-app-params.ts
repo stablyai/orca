@@ -122,7 +122,14 @@ export type McpAppChatOutcomes = {
 /** `confirm`: the agent would run this tool unasked, so the person confirms it, then the client asks again. */
 export type AgentSessionMcpAppCallToolResult = (
   | AgentSessionMcpAppRequestResult<McpAppToolResult>
-  | { ok: false; message: string; unknownOutcome: true; previousTool?: string; attemptId?: string }
+  | {
+      ok: false
+      message: string
+      unknownOutcome: true
+      notDispatched?: true
+      previousTool?: string
+      attemptId?: string
+    }
   | { ok: false; message: string; confirm: { tool: string } }
 ) & { receipt?: string; outcomes?: McpAppChatOutcomes }
 export type AgentSessionMcpAppReadResourceResult = AgentSessionMcpAppRequestResult<unknown>

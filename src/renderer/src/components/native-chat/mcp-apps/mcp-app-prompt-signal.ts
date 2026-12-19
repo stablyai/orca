@@ -25,8 +25,26 @@ export function mcpAppToolPrompt(
   server: string,
   tool: string,
   args: Record<string, unknown>,
-  checkOutcome?: boolean
+  checkOutcome?: 'unknown' | 'not-dispatched'
 ): ConfirmationDialogOptions {
+  if (checkOutcome === 'not-dispatched') {
+    return {
+      title: t(
+        'components.native-chat.mcpApp.clearTitle',
+        'Clear the unsent call for {{server}}?',
+        { server }
+      ),
+      subtitle: t(
+        'components.native-chat.mcpApp.clearSubtitle',
+        'The host did not send this tool call. Clearing its receipt does not run the tool.'
+      ),
+      description: tool || undefined,
+      descriptionClassName:
+        'max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-mono text-xs',
+      confirmLabel: t('components.native-chat.mcpApp.clearReceipt', 'Clear receipt'),
+      surface: 'security'
+    }
+  }
   return {
     title: checkOutcome
       ? t('components.native-chat.mcpApp.checkTitle', 'Check the previous result for {{server}}', {

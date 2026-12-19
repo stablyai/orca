@@ -17,6 +17,7 @@ import {
 import { mobileMcpAppOutcome } from './mobile-native-chat-mcp-app-outcome'
 import type { MobileNativeChatMcpAppViewSource } from './mobile-native-chat-mcp-app-view-source'
 import {
+  mcpAppWarningText,
   mobileNativeChatMcpAppViewCallFailureText,
   mobileNativeChatMcpAppViewFailureText
 } from './mobile-native-chat-mcp-app-view-text'
@@ -106,6 +107,7 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
   }
   const [opened, setOpened] = useState(!props.collapsed)
   const t = useMobileTranslation()
+  const warning = pending && mcpAppWarningText(pending, t)
   const styles = useThemedStyles(stylesSheet)
   return (
     <View>
@@ -125,30 +127,14 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
               })}
         </Text>
       </Pressable>
-      {pending ? (
+      {pending && warning ? (
         <View accessibilityRole="alert">
           <Text style={styles.notice}>
-            {pending.cleanup
-              ? t(
-                  'session.nativeChatMcpApp.cleanup',
-                  'The phone could not clear the local reservation. Retry cleanup without running the tool again.'
-                )
-              : pending.delivered
-                ? t(
-                    'session.nativeChatMcpApp.unconfirmed',
-                    'Result received. Retry the receipt confirmation without running the tool again.'
-                  )
-                : mobileNativeChatMcpAppViewCallFailureText('unknown', t)}
+            {warning.message}
             {pending.tool ? '\n' + pending.tool : null}
           </Text>
           <Pressable accessibilityRole="button" onPress={() => void checkPending().catch(() => {})}>
-            <Text style={styles.header}>
-              {pending.cleanup
-                ? t('session.nativeChatMcpApp.retryCleanup', 'Retry cleanup')
-                : pending.delivered
-                  ? t('session.nativeChatMcpApp.retryReceipt', 'Retry confirmation')
-                  : t('session.nativeChatMcpApp.checked', 'I checked the result')}
-            </Text>
+            <Text style={styles.header}>{warning.action}</Text>
           </Pressable>
         </View>
       ) : null}

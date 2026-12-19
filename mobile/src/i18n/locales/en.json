@@ -3326,6 +3326,7 @@
       "show": "Show {{server}} app",
       "collapse": "Collapse",
       "checked": "I checked the result",
+      "notDispatched": "The tool was not sent. Check host storage and clear the receipt before retrying.",
       "unconfirmed": "Result received. Retry the receipt confirmation without running the tool again.",
       "retryReceipt": "Retry confirmation",
       "cleanup": "The phone could not clear the local reservation. Retry cleanup without running the tool again.",

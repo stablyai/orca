@@ -1,5 +1,17 @@
+import type { McpAppToolResult } from '../../../../../src/shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { createContext, useMemo } from 'react'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+
+export type MobileNativeChatMcpAppViewCall =
+  | { ok: true; result: McpAppToolResult; receipt?: string }
+  | {
+      ok: false
+      code: 'desktop-required' | 'unknown' | 'failed'
+      receipt?: string
+      previousTool?: string
+      notDispatched?: boolean
+      message?: string
+    }
 
 /** What a chat gives its MCP App view cards: its host, its session and where its composer's draft is kept. */
 export type MobileNativeChatMcpAppViewSource = {

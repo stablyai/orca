@@ -7,6 +7,7 @@ const warning = z.object({
   tool: z.string().max(512).optional(),
   receipt: z.string().uuid().optional(),
   delivered: z.boolean().optional(),
+  notDispatched: z.boolean().optional(),
   cleanup: z.boolean().optional(),
   attemptId: z.string().uuid().optional()
 })

@@ -12,7 +12,7 @@ import {
 } from '../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import type { MobileNativeChatMcpAppViewSource } from './mobile-native-chat-mcp-app-view-source'
 
-type Confirmation = boolean | { receipt: string; tool?: string }
+type Confirmation = boolean | { receipt: string; tool?: string; notDispatched?: boolean }
 type Outcome = ReturnType<typeof createOutcome>
 const pages = new WeakMap<PageDeviceStore, Map<string, Outcome>>()
 

@@ -148,7 +148,7 @@ export async function callMcpAppTool(
   row: McpAppRow,
   name: string,
   args: Record<string, unknown>,
-  confirm: (tool: string, checkOutcome?: boolean) => Promise<boolean>,
+  confirm: (tool: string, checkOutcome?: 'unknown' | 'not-dispatched') => Promise<boolean>,
   afterDelivery: AfterMcpAppDelivery,
   signal: AbortSignal
 ): Promise<McpAppToolResult> {
@@ -181,9 +181,14 @@ export async function callMcpAppTool(
     signal.throwIfAborted()
   }
   if (!answer.ok && 'unknownOutcome' in answer && answer.receipt) {
-    if (await confirm(answer.previousTool ?? '', true)) {
+    if (
+      await confirm(answer.previousTool ?? '', answer.notDispatched ? 'not-dispatched' : 'unknown')
+    ) {
       signal.throwIfAborted()
       await request(row, 'agentSession.mcpAppCallTool', { acknowledge: answer.receipt }, signal)
+      if (answer.notDispatched) {
+        throw new Error('The tool was not sent. Its receipt has been cleared.')
+      }
     }
     // Checking a previous outcome never authorizes a new call.
     throw new Error(answer.message)

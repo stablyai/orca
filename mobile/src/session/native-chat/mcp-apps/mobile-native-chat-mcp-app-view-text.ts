@@ -1,3 +1,4 @@
+import type { Warning } from './mobile-native-chat-mcp-app-warning'
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
 
 /** Why a view is not drawn, in the person's words; a refusal this build does not know reads as unavailable. */
@@ -79,5 +80,35 @@ export function mobileNativeChatMcpAppViewCallFailureText(
       )
     default:
       return t('session.nativeChatMcpApp.call.failed', 'A tool call from the view failed.')
+  }
+}
+
+export function mcpAppWarningText(pending: Warning, t: Translate) {
+  if (pending.cleanup || (pending.receipt && pending.notDispatched)) {
+    return {
+      message: pending.cleanup
+        ? t(
+            'session.nativeChatMcpApp.cleanup',
+            'The phone could not clear the local reservation. Retry cleanup without running the tool again.'
+          )
+        : t(
+            'session.nativeChatMcpApp.notDispatched',
+            'The tool was not sent. Check host storage and clear the receipt before retrying.'
+          ),
+      action: t('session.nativeChatMcpApp.retryCleanup', 'Retry cleanup')
+    }
+  }
+  if (pending.delivered) {
+    return {
+      message: t(
+        'session.nativeChatMcpApp.unconfirmed',
+        'Result received. Retry the receipt confirmation without running the tool again.'
+      ),
+      action: t('session.nativeChatMcpApp.retryReceipt', 'Retry confirmation')
+    }
+  }
+  return {
+    message: mobileNativeChatMcpAppViewCallFailureText('unknown', t),
+    action: t('session.nativeChatMcpApp.checked', 'I checked the result')
   }
 }

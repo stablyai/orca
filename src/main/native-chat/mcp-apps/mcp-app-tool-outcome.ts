@@ -24,10 +24,11 @@ export class McpAppToolOutcomeUnknown extends Error {
     cause?: unknown,
     readonly receipt?: string,
     readonly previousTool?: string,
-    readonly attemptId?: string
+    readonly attemptId?: string,
+    readonly notDispatched = !!receipt && undispatched.get(receipt) === true
   ) {
     super(
-      receipt && undispatched.get(receipt)
+      notDispatched
         ? cleanupFailed
         : 'The tool may already have run. Check the result before trying again.',
       { cause }
@@ -117,7 +118,7 @@ export async function runMcpAppCall(
     } catch (error) {
       await record.release(call).catch((cause: unknown) => {
         undispatched.set(call.receipt, true)
-        throw new Error(cleanupFailed, { cause })
+        throw unknown(call, cause)
       })
       throw error
     }

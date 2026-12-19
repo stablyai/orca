@@ -74,6 +74,7 @@ export async function answerMcpAppRequest<T>(
         ok: false,
         message: error.message,
         unknownOutcome: true,
+        ...(error.notDispatched && { notDispatched: true as const }),
         ...(error.previousTool && { previousTool: error.previousTool }),
         ...(error.attemptId && { attemptId: error.attemptId }),
         ...(error.receipt && { receipt: error.receipt })
