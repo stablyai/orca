@@ -28,7 +28,7 @@ export function commandActionFacts(
     const type = readString(record, 'type')
     const classified = type === null ? undefined : COMMAND_ACTION_CLASSES.get(type)
     if (classified === undefined) {
-      continue
+      return null
     }
     if (matched === null) {
       const fields: Record<string, string> = {}
