@@ -2,6 +2,7 @@ import {
   atom,
   Badge,
   Button,
+  Callout,
   Card,
   Heading,
   plugin,
@@ -240,6 +241,22 @@ function ArchitectCard({
   )
 }
 
+function CompactBanner({ context }: { context: Record<string, ContextRow> }) {
+  const over = Object.values(context).filter((row) => row.level === 'alert')
+  return over.length === 0 ? null : (
+    <Callout tone="warning" title="Context over 300k tokens">
+      <Stack gap="sm">
+        {over.map((row) => (
+          <Stack key={row.target.paneId} gap="xs">
+            <Text weight="semibold">{row.target.name}</Text>
+            <ContextMeter row={row} />
+          </Stack>
+        ))}
+      </Stack>
+    </Callout>
+  )
+}
+
 export default function Panel() {
   const current = read(workers)
   const list = current?.list
@@ -249,6 +266,7 @@ export default function Panel() {
         <Heading>Workers</Heading>
         {list ? <Badge>{`${list.total}/${current!.max}`}</Badge> : null}
       </Row>
+      {current ? <CompactBanner context={current.context} /> : null}
       {current ? <IdleActions idle={current.idle} /> : null}
       {current?.architect ? (
         <ArchitectCard
