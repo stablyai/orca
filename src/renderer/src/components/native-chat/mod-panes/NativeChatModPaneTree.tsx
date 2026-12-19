@@ -7,10 +7,14 @@ import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
-import type { ModPaneInline, ModPaneNode } from './mod-pane-tree-model'
-import { modPaneMarkdownUrlTransform } from './mod-pane-tree'
+import type {
+  ModPaneInline,
+  ModPaneNode
+} from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
+import { modPaneMarkdownUrlTransform } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-inlines'
 import { boxClasses, boxStyle, lineClamp, textClasses, textColors } from './mod-pane-tree-style'
 import { modHotkeyAttributes } from './native-chat-mod-hotkey'
+import { NativeChatModClient } from './clients/NativeChatModClient'
 import { NativeChatModSvg } from './NativeChatModSvg'
 import { ModPaneField, ModPaneSelect, type ModPaneAct } from './NativeChatModPaneFields'
 
@@ -113,7 +117,9 @@ function ModPaneBox({
           boxClasses(layout),
           layout.clips && 'overflow-hidden',
           layout.scrollsX && 'scrollbar-sleek overflow-x-auto',
-          layout.mono && 'font-mono'
+          layout.mono && 'font-mono',
+          // A crowded row folds in a narrow chat rather than scrolling sideways.
+          layout.wrap === null && layout.direction.startsWith('row') && '@max-sm/mod-band:flex-wrap'
         )}
         style={boxStyle(layout)}
         onPointerEnter={keyed ? () => setHovered(true) : undefined}
@@ -125,7 +131,7 @@ function ModPaneBox({
   )
 }
 
-function ModPaneUnsupported({ element }: { element: string }): React.JSX.Element {
+export function ModPaneUnsupported({ element }: { element: string }): React.JSX.Element {
   const t = useTranslate()
   return (
     <span
@@ -246,6 +252,8 @@ function ModPaneNodeView({
           style={{ maxWidth: `min(100%, ${node.columns}ch)`, maxHeight: `${node.rows}lh` }}
         />
       )
+    case 'client':
+      return <NativeChatModClient node={node} />
     case 'unsupported':
       return <ModPaneUnsupported element={node.element} />
   }

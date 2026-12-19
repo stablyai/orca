@@ -22,6 +22,7 @@ import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY,
   AGENT_SESSION_MCP_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PHONE_MOD_PANES_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
@@ -102,6 +103,8 @@ export type StructuredAgentSessionHostSupport = {
   phoneThreadGoal?: boolean
   /** The host answers `agentSession.mcp` for the `/mcp` tray. */
   mcp?: boolean
+  /** Older hosts read Claude Code mods but refuse them to a phone. */
+  phoneModPanes?: boolean
   /** The host answers a phone's `agentSession.accountUsage` for `/usage`. */
   phoneAccountUsage?: boolean
   /** Older hosts advertise rewind but refuse it from a phone. */
@@ -200,6 +203,7 @@ export function structuredAgentSessionHostSupport(
     ),
     phoneThreadGoal: capabilities.includes(AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY),
     mcp: capabilities.includes(AGENT_SESSION_MCP_RUNTIME_CAPABILITY),
+    phoneModPanes: capabilities.includes(AGENT_SESSION_PHONE_MOD_PANES_RUNTIME_CAPABILITY),
     phoneAccountUsage: capabilities.includes(AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY),
     phoneRewind: capabilities.includes(AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY),
     rewindFiles: capabilities.includes(AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY),

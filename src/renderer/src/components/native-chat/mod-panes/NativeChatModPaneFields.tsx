@@ -14,7 +14,10 @@ import type {
   AgentSessionModPaneOperation,
   AgentSessionModPaneResult
 } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import type { ModPaneNode, ModPanePress } from './mod-pane-tree-model'
+import type {
+  ModPaneNode,
+  ModPanePress
+} from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 
 export type ModPaneAct = (
   operation: AgentSessionModPaneOperation

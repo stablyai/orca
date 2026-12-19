@@ -3,6 +3,7 @@ import {
   AGENT_SESSION_MOD_SITE_COMPONENTS,
   type AgentSessionModPane,
   type AgentSessionModPaneRoster,
+  type AgentSessionModPlacedRow,
   type AgentSessionModSite,
   type AgentSessionModStatusLine
 } from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
@@ -86,6 +87,29 @@ export function readClaudeModPaneInvalidation(
     ),
     sites: instances.flatMap((entry) => readSite(entry) ?? [])
   }
+}
+
+const MAX_PLACED_ROWS = 200
+
+/** Every row mods placed in the conversation, from a `ui_placed` push. */
+export function readClaudeModPlacedRows(
+  message: Record<string, unknown>
+): Omit<AgentSessionModPlacedRow, 'at'>[] | null {
+  if (
+    message.type !== 'system' ||
+    message.subtype !== 'ui_placed' ||
+    !Array.isArray(message.rows)
+  ) {
+    return null
+  }
+  return message.rows
+    .filter(isProviderRecord)
+    .flatMap(({ plugin, id, request_id: requestId, after_uuid: afterUuid }) =>
+      typeof plugin === 'string' && typeof id === 'string' && typeof requestId === 'string'
+        ? [{ plugin, id, requestId, afterUuid: typeof afterUuid === 'string' ? afterUuid : null }]
+        : []
+    )
+    .slice(-MAX_PLACED_ROWS)
 }
 
 function readPluginLine(

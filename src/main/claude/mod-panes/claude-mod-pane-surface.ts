@@ -10,13 +10,9 @@ import {
   isClaudeQueryClosed,
   type ClaudeControlSurface
 } from '../sdk-transport/claude-agent-sdk-control-requests'
-import type {
-  ClaudeRawControlRequest,
-  ClaudeUiRequest
-} from '../sdk-transport/claude-ui-control-request'
+import type { ClaudeUiRequest } from '../sdk-transport/claude-ui-control-request'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
-import { isProviderRecord } from '../../provider-process/provider-json-record'
-import { CLAUDE_MOD_ASKS, ClaudeModAsks } from './claude-mod-asks'
+import { ClaudeModAsks } from './claude-mod-asks'
 import {
   CLAUDE_UI_SURFACE_CAPABILITY,
   isClaudeModPaneRosterFrame,
@@ -25,13 +21,14 @@ import {
   readClaudeModToast,
   type ClaudeModInvalidation
 } from './claude-mod-pane-frames'
+import {
+  CLAUDE_MOD_CLIENT_IDS,
+  claudeModAttachRequest,
+  claudeModPaneRequest,
+  readClaudeModPaneAnswer
+} from './claude-mod-pane-requests'
+import { ClaudeModPlacedRows } from './claude-mod-placed-rows'
 
-const SURFACE = 'desktop'
-const CLIENT_ID = 'orca-desktop'
-// Until the panel measures itself; each render sends the panel's own size.
-const ATTACH_VIEWPORT = { columns: 60, rows: 40, isFullscreen: true }
-// The elements the panel draws; the CLI sends an empty Box in place of one a surface leaves out.
-const DRAWS = ['Input', 'Select', 'Progress']
 const REQUEST_TIMEOUT_MS = 15_000
 const SETUP_ATTEMPTS = 3
 const SETUP_RETRY_MS = 1_000
@@ -56,67 +53,10 @@ export type ClaudeModPaneHubPort = {
     reader: string | null,
     ask: AgentSessionModAsk
   ) => boolean
+  placed: (surface: ClaudeModPaneSurface) => void
   /** The attach answered: the agent now draws the chat's sites. */
   attached: (surface: ClaudeModPaneSurface) => void
   ended: (surface: ClaudeModPaneSurface) => void
-}
-
-function paneRequest(
-  operation: Exclude<AgentSessionModPaneOperation, { action: 'answer' }>,
-  pressId?: string
-): ClaudeRawControlRequest {
-  switch (operation.action) {
-    case 'render':
-      return {
-        subtype: 'ui_render',
-        surface: SURFACE,
-        client_id: CLIENT_ID,
-        component: 'Pane',
-        instance_id: operation.paneId,
-        props: { bodyColumns: operation.columns, placement: 'dock' },
-        viewport: { columns: operation.columns, rows: operation.rows, isFullscreen: true }
-      }
-    case 'render-site':
-      return {
-        subtype: 'ui_render',
-        surface: SURFACE,
-        client_id: CLIENT_ID,
-        component: operation.component,
-        instance_id: operation.instanceId,
-        props: operation.props,
-        viewport: { columns: operation.columns, rows: operation.rows, isFullscreen: true }
-      }
-    case 'press':
-      return {
-        subtype: 'ui_press',
-        plugin: operation.plugin,
-        handle: operation.handle,
-        ...(operation.key === undefined ? {} : { key: operation.key }),
-        ...(operation.href === undefined ? {} : { href: operation.href }),
-        ...(pressId === undefined ? {} : { press_id: pressId }),
-        surface: SURFACE,
-        client_id: CLIENT_ID
-      }
-    case 'input':
-    case 'select':
-      return {
-        subtype: operation.action === 'input' ? 'ui_input' : 'ui_select',
-        plugin: operation.plugin,
-        handle: operation.handle,
-        ...(operation.key === undefined ? {} : { key: operation.key }),
-        ...(operation.action === 'input' ? { kind: operation.kind } : {}),
-        value: operation.value,
-        component: operation.component ?? 'Pane',
-        instance_id: operation.paneId,
-        surface: SURFACE
-      }
-    case 'close':
-      return { subtype: 'ui_close', id: operation.paneId }
-    case 'show':
-      return { subtype: 'ui_pane_show', id: operation.paneId }
-    case 'focus':
-      return { subtype: 'ui_pane_focus', id: operation.paneId, surface: SURFACE }
-  }
 }
 
 /** One agent process's mod panes, drawn by Orca as Claude Code's desktop surface. */
@@ -129,6 +69,9 @@ export class ClaudeModPaneSurface {
   private readonly ending = new AbortController()
   private current: AgentSessionModPaneRoster = EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
   private rosterPushes = 0
+  /** A phone's own surface, attached once one draws here. */
+  private mobile: Promise<unknown> | null = null
+  readonly placedRows = new ClaudeModPlacedRows()
   private readonly asks = new ClaudeModAsks((askId, reader, ask) =>
     this.hub.ask(this, askId, reader, ask)
   )
@@ -169,14 +112,7 @@ export class ClaudeModPaneSurface {
     const answers = this.connection.answerUiAsks?.((subtype, request, signal) =>
       this.asks.take(subtype, request, signal)
     )
-    const attach = {
-      subtype: 'ui_attach',
-      surface: SURFACE,
-      client_id: CLIENT_ID,
-      viewport: ATTACH_VIEWPORT,
-      draws: DRAWS,
-      ...(answers ? { answers: CLAUDE_MOD_ASKS } : {})
-    }
+    const attach = claudeModAttachRequest('desktop', Boolean(answers))
     const attached = await this.attachWithRetries(() =>
       send(attach, { timeoutMs: REQUEST_TIMEOUT_MS })
     )
@@ -223,7 +159,7 @@ export class ClaudeModPaneSurface {
     for (let attempt = 1; unanswered(); attempt += 1) {
       try {
         const answer = await send(
-          { subtype: 'ui_panes', client_id: CLIENT_ID },
+          { subtype: 'ui_panes', client_id: CLAUDE_MOD_CLIENT_IDS.desktop },
           { timeoutMs: REQUEST_TIMEOUT_MS }
         )
         const roster = readClaudeModPaneRoster(answer)
@@ -268,6 +204,10 @@ export class ClaudeModPaneSurface {
       this.hub.invalidate(this, invalidated)
       return false
     }
+    if (this.placedRows.observe(message)) {
+      this.hub.placed(this)
+      return true
+    }
     const toast = readClaudeModToast(message)
     if (toast) {
       this.hub.toast(this, toast)
@@ -291,29 +231,30 @@ export class ClaudeModPaneSurface {
         operation.action === 'press' && operation.reader
           ? this.asks.pressed(operation.reader)
           : undefined
-      const answer = await send(paneRequest(operation, pressId), {
+      if ('surface' in operation && operation.surface === 'mobile') {
+        await this.attachMobile(send)
+      }
+      const answer = await send(claudeModPaneRequest(operation, pressId), {
         timeoutMs: REQUEST_TIMEOUT_MS
       })
-      if (operation.action === 'render-site') {
-        return isProviderRecord(answer)
-          ? {
-              status: 'ok',
-              tree: answer.tree,
-              hooked: answer.hooked === true,
-              ...(isProviderRecord(answer.props) ? { props: answer.props } : {})
-            }
-          : { status: 'ok', hooked: false }
-      }
-      if (operation.action !== 'render') {
-        return { status: 'ok' }
-      }
-      return { status: 'ok', tree: isProviderRecord(answer) ? answer.tree : undefined }
+      return readClaudeModPaneAnswer(operation.action, answer)
     } catch (error) {
       if (connection.closed || isClaudeQueryClosed(error)) {
         return { status: 'not-running' }
       }
       return { status: 'failed', message: agentSessionMcpFailureMessage(error) }
     }
+  }
+
+  private attachMobile(send: ClaudeUiRequest): Promise<unknown> {
+    this.mobile ??= send(
+      claudeModAttachRequest('mobile', this.connection.answerUiAsks !== undefined),
+      { timeoutMs: REQUEST_TIMEOUT_MS }
+    ).catch((error: unknown) => {
+      this.mobile = null
+      throw error
+    })
+    return this.mobile
   }
 
   /** The process ended or the attach failed: its panes are gone. */

@@ -24824,7 +24824,11 @@
         "close": "Close {{title}}",
         "submit": "Submit",
         "drawFailed": "This pane could not be drawn.",
-        "unsupported": "Orca can't show this part yet"
+        "unsupported": "Orca can't show this part yet",
+        "clientFailed": "This mini-app could not run",
+        "soundCues": "Play the theme’s sounds",
+        "soundOff": "Turn the theme’s sound off",
+        "soundAmbience": "Add the theme’s background sound"
       },
       "splitDown": "Split Down",
       "sideChat": {
@@ -25395,7 +25399,10 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
-      }
+      },
+      "typstView": "Typst view",
+      "typstDrawing": "Typst drawing",
+      "typstFailed": "Couldn't draw this: {{reason}}"
     },
     "tab": {
       "bar": {

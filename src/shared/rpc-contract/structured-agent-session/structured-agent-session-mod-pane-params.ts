@@ -22,11 +22,22 @@ export const AgentSessionModPaneParams = lazyZodSchema(() => {
   }
   const value = z.string().max(16_384)
   const cells = z.number().int().min(1).max(1000)
+  const surface = z.enum(['desktop', 'mobile']).optional()
+  const client = {
+    plugin: z.string().min(1).max(256),
+    client: z.string().min(1).max(10_000),
+    module: z.string().min(1).max(1024),
+    component: z.union([component, z.literal('Pane')]),
+    instanceId,
+    surface
+  }
   return z
     .object({
       sessionId: SessionId,
       operation: z.discriminatedUnion('action', [
-        z.object({ action: z.literal('render'), paneId, columns: cells, rows: cells }).strict(),
+        z
+          .object({ action: z.literal('render'), paneId, columns: cells, rows: cells, surface })
+          .strict(),
         z
           .object({
             action: z.literal('render-site'),
@@ -34,7 +45,8 @@ export const AgentSessionModPaneParams = lazyZodSchema(() => {
             instanceId,
             props: z.record(z.string(), z.unknown()),
             columns: cells,
-            rows: cells
+            rows: cells,
+            surface
           })
           .strict(),
         z
@@ -42,7 +54,8 @@ export const AgentSessionModPaneParams = lazyZodSchema(() => {
             action: z.literal('press'),
             ...handle,
             href: z.string().max(2048).optional(),
-            reader: z.string().min(1).max(64).optional()
+            reader: z.string().min(1).max(64).optional(),
+            surface
           })
           .strict(),
         z
@@ -61,7 +74,8 @@ export const AgentSessionModPaneParams = lazyZodSchema(() => {
             paneId: instanceId,
             component: component.optional(),
             kind: z.enum(['change', 'submit']),
-            value
+            value,
+            surface
           })
           .strict(),
         z
@@ -70,7 +84,26 @@ export const AgentSessionModPaneParams = lazyZodSchema(() => {
             ...handle,
             paneId: instanceId,
             component: component.optional(),
-            value
+            value,
+            surface
+          })
+          .strict(),
+        z
+          .object({ action: z.literal('client-module'), plugin: z.string().min(1).max(256) })
+          .strict(),
+        z.object({ action: z.literal('client-message'), ...client, data: z.unknown() }).strict(),
+        z
+          .object({
+            action: z.literal('client-press'),
+            ...client,
+            element: z.string().max(10_000),
+            event: z.discriminatedUnion('type', [
+              z.object({ type: z.literal('press') }).strict(),
+              z
+                .object({ type: z.literal('input'), kind: z.enum(['change', 'submit']), value })
+                .strict(),
+              z.object({ type: z.literal('select'), value }).strict()
+            ])
           })
           .strict(),
         z.object({ action: z.literal('close'), paneId }).strict(),

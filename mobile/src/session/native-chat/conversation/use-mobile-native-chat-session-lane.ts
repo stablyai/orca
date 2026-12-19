@@ -68,6 +68,7 @@ export function useMobileNativeChatSessionLane({
     | 'nativeChatWorkerApprovals'
     | 'nativeChatWorkerDock'
     | 'nativeChatPromptSuggestion'
+    | 'nativeChatModSource'
     | 'nativeChatRewindUnavailable'
     | 'nativeChatPickedTargetSelection'
   >
@@ -171,6 +172,10 @@ export function useMobileNativeChatSessionLane({
       nativeChatSessionCommands: sessionCommands,
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
       nativeChatWorkerDock: workerDock,
+      nativeChatModSource:
+        structured && agent === 'claude' && hostSupport?.phoneModPanes === true
+          ? structuredSession.visualSource
+          : null,
       nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null,
       nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null,
       nativeChatPickedTargetSelection: structured

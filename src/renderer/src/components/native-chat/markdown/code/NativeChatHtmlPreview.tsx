@@ -30,10 +30,12 @@ export function NativeChatHtmlPreview({ code }: { code: string }): React.JSX.Ele
 }
 
 export function NativeChatHtmlViewToggle({
+  kind,
   previewing,
   previewAvailable,
   onChange
 }: {
+  kind: 'html' | 'typst'
   previewing: boolean
   previewAvailable: boolean
   onChange: (previewing: boolean) => void
@@ -49,7 +51,11 @@ export function NativeChatHtmlViewToggle({
       value={previewing ? 'preview' : 'code'}
       // Radix clears the value when the pressed item is pressed again; keep one view selected.
       onValueChange={(value) => value && onChange(value === 'preview')}
-      aria-label={t('components.native-chat.htmlView', 'HTML view')}
+      aria-label={
+        kind === 'html'
+          ? t('components.native-chat.htmlView', 'HTML view')
+          : t('components.native-chat.typstView', 'Typst view')
+      }
       aria-describedby={describedBy}
     >
       <ToggleGroupItem value="code">

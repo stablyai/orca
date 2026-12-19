@@ -1,4 +1,4 @@
-// A row whose diagram count changes (source text <-> drawn or placeholder) resizes once; virtual lists must absorb it even while the reader scrolls up.
+// A row whose count of drawn diagrams (Mermaid, Typst) changes (source text <-> drawn or placeholder) resizes once; virtual lists must absorb it even while the reader scrolls up.
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { readMermaidViewEpoch } from '@/components/editor/diagrams/mermaid-view-epoch'
 
@@ -13,7 +13,7 @@ export type MermaidRowSizeTracker = {
 
 // The source-text fallback has no SVG; placeholders and drawn diagrams both have their final size. Only root SVGs count, since Mermaid nests SVGs for icon shapes.
 function sizedDiagramCount(row: Element): number {
-  return row.querySelectorAll('.mermaid-block > svg').length
+  return row.querySelectorAll('.mermaid-block > svg, [data-native-chat-typst-drawing]').length
 }
 
 export function createMermaidRowSizeTracker(): MermaidRowSizeTracker {

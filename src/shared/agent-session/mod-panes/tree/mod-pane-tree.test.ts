@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { modPaneMarkdownUrlTransform, readModPaneTree } from './mod-pane-tree'
+import { modPaneMarkdownUrlTransform } from './mod-pane-tree-inlines'
+import { readModPaneTree } from './mod-pane-tree'
 
 describe('readModPaneTree', () => {
   it('keeps only what the panel can draw safely from a plugin-authored tree', () => {

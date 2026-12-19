@@ -132,6 +132,17 @@ export type ModPaneNode = { id: string } & (
   /** Where a chat site's mod put Orca's own drawing (its `await next(e)`). */
   | { kind: 'image'; key: string | null; src: string; alt: string; columns: number; rows: number }
   | { kind: 'engine' }
+  /** A mini-app of the mod's own (`Client`), run apart and drawn in this region. */
+  | {
+      kind: 'client'
+      key: string
+      plugin: string
+      module: string
+      props: unknown
+      width: ModPaneLength | null
+      height: ModPaneLength | null
+      grow: number | null
+    }
   /** An element Orca can't draw, by its tag. */
   | { kind: 'unsupported'; element: string }
   | {

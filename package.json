@@ -264,6 +264,8 @@
     "@floating-ui/dom": "1.8.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@monaco-editor/react": "^4.7.0",
+    "@myriaddreamin/typst-ts-renderer": "0.7.0",
+    "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
     "@noble/hashes": "1.8.2",
     "@pierre/diffs": "1.7.3",
     "@pierre/highlights": "0.7.0",

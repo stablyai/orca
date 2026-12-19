@@ -1,3 +1,4 @@
+import { NativeChatAppLook } from '../mod-panes/theme/NativeChatAppLook'
 import { asyncQuestionSourceScope } from '../../../../../shared/native-chat/input/native-chat-ask'
 import { structuredAgentSessionHostKey } from '../../../runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
@@ -142,7 +143,11 @@ function NativeChatHostAsyncQuestion({
   sessionId: string
 }): React.JSX.Element | null {
   const skip = useStructuredAgentSessionAsyncQuestionSkip(target, sessionId)
-  return <NativeChatStructuredAsyncQuestion {...props} skip={skip} />
+  return (
+    <NativeChatAppLook>
+      <NativeChatStructuredAsyncQuestion {...props} skip={skip} />
+    </NativeChatAppLook>
+  )
 }
 
 export function nativeChatStructuredAsyncQuestion(

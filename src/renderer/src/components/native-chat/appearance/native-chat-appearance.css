@@ -76,7 +76,8 @@
     [data-structured-agent-session-overlay-tab-id],
     [data-room-overlay-tab-id]
   )
-  [data-native-chat-root] {
+  [data-native-chat-root],
+[data-native-chat-root][data-native-chat-mod-ground] {
   --chat-pane: transparent;
   /* Text-bearing surfaces keep an opaque base, as in the light scheme. */
   --chat-code-surface: var(
@@ -96,6 +97,15 @@
     var(--chat-source-foreground) var(--chat-composer-mix),
     var(--chat-canvas)
   );
+}
+
+:root:is([data-theme-background], [data-window-material])
+  :is(
+    [data-terminal-chat-pane],
+    [data-structured-agent-session-overlay-tab-id],
+    [data-room-overlay-tab-id]
+  )
+  [data-native-chat-root] {
   background-color: color-mix(
     in srgb,
     var(--chat-canvas)

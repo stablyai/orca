@@ -1,4 +1,5 @@
 import { useContext, useMemo } from 'react'
+import { modThemeLook } from '../../mod-panes/theme/mod-theme-rules'
 import { NativeChatModSite, modSiteText } from '../../mod-panes/NativeChatModSite'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { cn } from '@/lib/class-names'
@@ -120,6 +121,8 @@ export function NativeChatAssistantMessageRow({
             <NativeChatPacedMarkdown
               rowKey={message.id}
               data-native-chat-find-entry={isSystem ? undefined : message.id}
+              data-native-chat-look={isSystem ? undefined : 'reply'}
+              data-native-chat-look-turn={isSystem ? undefined : modThemeLook(message.id)}
               savedRevision={message.journalRevision}
               content={modSiteText(props, shownWords)}
               variant="document"

@@ -1,7 +1,14 @@
 // A mod pane's tree is plugin-authored: this is the one place its wire form becomes what the panel
 // draws. Only known elements and props survive, colors become theme tones, links keep http(s), and
 // an SVG becomes an image data URL; nothing reaches the DOM as markup or as a raw style.
-import type { ModPaneInline, ModPaneNode, ModPanePress } from './mod-pane-tree-model'
+import type { ModPaneNode, ModPanePress } from './mod-pane-tree-model'
+import {
+  MAX_DEPTH,
+  readInlines,
+  readLink,
+  readWireNode,
+  type Budget
+} from './mod-pane-tree-inlines'
 import {
   PLAIN_STYLE,
   finite,
@@ -14,27 +21,7 @@ import {
 } from './mod-pane-tree-props'
 import { modPanePngDataUrl, modPaneSvgDataUrl } from './mod-pane-picture'
 
-const MAX_DEPTH = 32
 const MAX_NODES = 4000
-type Budget = { nodes: number; engine: boolean }
-type WireNode = {
-  type: string
-  props: Record<string, unknown>
-  children: unknown[]
-  press: unknown
-}
-
-function readWireNode(value: unknown): WireNode | null {
-  if (!isRecord(value) || typeof value.type !== 'string') {
-    return null
-  }
-  return {
-    type: value.type,
-    props: isRecord(value.props) ? value.props : {},
-    children: Array.isArray(value.children) ? value.children : [],
-    press: value.press
-  }
-}
 
 function readPress(value: unknown): ModPanePress | null {
   if (!isRecord(value) || typeof value.plugin !== 'string' || !Number.isInteger(value.handle)) {
@@ -46,65 +33,6 @@ function readPress(value: unknown): ModPanePress | null {
 
 function withKey(press: ModPanePress | null, key: string | null): ModPanePress | null {
   return press && key !== null ? { ...press, key } : press
-}
-
-/** Only http(s) addresses are opened; anything else (javascript:, file:, data:) draws as text. */
-export function modPaneLinkHref(value: unknown): string | null {
-  if (typeof value !== 'string' || value.length > 2048 || !URL.canParse(value)) {
-    return null
-  }
-  const { protocol } = new URL(value)
-  return protocol === 'https:' || protocol === 'http:' ? value : null
-}
-
-/** What a pane's Markdown keeps of an address: an http(s) link, and no file, relative or image
- *  address the chat's own replies may use. */
-export function modPaneMarkdownUrlTransform(value: string, key: string): string {
-  return key === 'href' ? (modPaneLinkHref(value) ?? '') : ''
-}
-
-function readInlines(
-  children: unknown[],
-  depth: number,
-  budget: Budget,
-  parentId: string
-): ModPaneInline[] {
-  const inlines: ModPaneInline[] = []
-  for (const [index, child] of children.entries()) {
-    if (budget.nodes <= 0 || depth > MAX_DEPTH) {
-      break
-    }
-    budget.nodes -= 1
-    const id = `${parentId}.${index}`
-    if (typeof child === 'string' || typeof child === 'number') {
-      inlines.push({ id, kind: 'string', text: String(child) })
-      continue
-    }
-    const node = readWireNode(child)
-    if (node?.type === 'Text') {
-      inlines.push({
-        id,
-        kind: 'text',
-        style: readTextStyle(node.props),
-        children: readInlines(node.children, depth + 1, budget, id)
-      })
-    } else if (node?.type === 'Link') {
-      inlines.push(readLink(node, depth, budget, id))
-    }
-  }
-  return inlines
-}
-
-function readLink(node: WireNode, depth: number, budget: Budget, id: string): ModPaneInline {
-  const href = text(node.props.href)
-  const children = readInlines(node.children, depth + 1, budget, id)
-  const label = text(node.props.label) ?? href ?? ''
-  return {
-    id,
-    kind: 'link',
-    href: modPaneLinkHref(href),
-    children: children.length > 0 ? children : [{ id: `${id}.0`, kind: 'string', text: label }]
-  }
 }
 
 // A keyed child is found again by its key after a redraw; two siblings sharing one keep their place.
@@ -147,7 +75,7 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
       children: [{ id: `${id}.0`, kind: 'string', text: String(value) }]
     }
   }
-  const node = readWireNode(value)
+  const node = readWireNode(value, budget.client)
   if (!node) {
     return null
   }
@@ -302,7 +230,15 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
       budget.engine = false
       return place ? { id, kind: 'engine' } : null
     }
-    // `Client`, `Shader`, `Raster` and anything newer: say so, not leave a hole.
+    case 'Client': {
+      const plugin = isRecord(node.client) ? text(node.client.plugin) : null
+      const module = text(props.module)
+      const { width, height, grow } = readBoxLayout(props)
+      return key === null || plugin === null || module === null || budget.client !== null
+        ? { id, kind: 'unsupported', element: node.type }
+        : { id, kind: 'client', key, plugin, module, props: props.props, width, height, grow }
+    }
+    // `Shader`, `Raster` and anything newer: say so, not leave a hole.
     default:
       return { id, kind: 'unsupported', element: node.type }
   }
@@ -311,15 +247,23 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
 /** What the panel draws for a pane's wire tree; null when nothing in it can be drawn. A keyed
  *  root takes its key, so another field drawn at the root starts afresh. */
 export function readModPaneTree(tree: unknown): ModPaneNode | null {
-  return readRoot(tree, false)
+  return readRoot(tree, { engine: false })
 }
 
 /** The same for a chat site, whose tree may hold Orca's own drawing. */
 export function readModSiteTree(tree: unknown): ModPaneNode | null {
-  return readRoot(tree, true)
+  return readRoot(tree, { engine: true })
 }
 
-function readRoot(tree: unknown, engine: boolean): ModPaneNode | null {
+/** What a mini-app of `plugin` drew, whose presses name handles in its own frame. */
+export function readModClientTree(tree: unknown, plugin: string): ModPaneNode | null {
+  return readRoot(tree, { engine: false, client: plugin })
+}
+
+function readRoot(
+  tree: unknown,
+  { engine, client = null }: { engine: boolean; client?: string | null }
+): ModPaneNode | null {
   const key = text(readWireNode(tree)?.props.key)
-  return readNode(tree, 0, { nodes: MAX_NODES, engine }, key === null ? '0' : `0/${key}`)
+  return readNode(tree, 0, { nodes: MAX_NODES, engine, client }, key === null ? '0' : `0/${key}`)
 }

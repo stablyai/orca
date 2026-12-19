@@ -1,3 +1,4 @@
+import { NativeChatAppLook } from '../mod-panes/theme/NativeChatAppLook'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionCancelResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -99,7 +100,7 @@ export function useStructuredNativeChatSubagents({
     /** Draws the chat's prompt card in the open subagent's sheet when that subagent is the one waiting. */
     promptSlot: (card: React.ReactNode) => (
       <NativeChatSubagentSheetPromptSlot agentId={prompt?.agentId}>
-        {card}
+        <NativeChatAppLook>{card}</NativeChatAppLook>
       </NativeChatSubagentSheetPromptSlot>
     ),
     /** The worker chip, for the transcript's end. */

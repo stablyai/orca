@@ -8,7 +8,12 @@ import type {
 type SiteProps = Record<string, unknown>
 
 /** A mod's drawing for one site: the agent's unchecked tree, and Orca's props as mods rewrote them. */
-export type ModSiteAnswer = { tree: unknown; props: SiteProps }
+export type ModSiteAnswer = {
+  tree: unknown
+  props: SiteProps
+  /** Each drawn mini-app's plugin, and the hash of its modules. */
+  clientModules: Record<string, string>
+}
 
 export type ModSiteRequest = AgentSessionModSite & {
   props: SiteProps
@@ -147,6 +152,11 @@ export class ModSiteStore {
       return
     }
     const { component } = request
+    // The theme's parts are few, each with its own answer, so none speaks for the others.
+    if (component === 'Theme') {
+      void this.sendThemePart(site, request)
+      return
+    }
     if (this.undrawn.has(component)) {
       site.stale = false
       this.settle(site, null)
@@ -161,6 +171,21 @@ export class ModSiteStore {
     void this.send(site, request)
   }
 
+  private async sendThemePart(site: Site, request: ModSiteRequest): Promise<void> {
+    site.stale = false
+    site.asking = true
+    const result = await this.act({ action: 'render-site', ...request })
+    site.asking = false
+    if (result.status === 'ok' && this.live) {
+      const drawn = result.tree != null || Object.keys(result.props ?? {}).length > 0
+      this.settle(
+        site,
+        drawn ? { tree: result.tree, props: result.props ?? {}, clientModules: {} } : null
+      )
+    }
+    this.ask(site)
+  }
+
   private async send(site: Site, request: ModSiteRequest): Promise<void> {
     const { component } = request
     const { epoch } = this
@@ -171,7 +196,11 @@ export class ModSiteStore {
     if (result.status === 'ok' && result.hooked === true) {
       this.drawn.add(component)
       if (this.live) {
-        this.settle(site, { tree: result.tree, props: result.props ?? request.props })
+        this.settle(site, {
+          tree: result.tree,
+          props: result.props ?? request.props,
+          clientModules: result.clientModules ?? {}
+        })
       }
     } else if (result.status === 'ok' || !this.drawn.has(component)) {
       // A failed first ask counts as undrawn until the mods change, so it is not asked per row.

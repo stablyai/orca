@@ -5088,6 +5088,11 @@
       "failedValue": "failed",
       "doneValue": "done"
     },
+    "modPanes": {
+      "openOnDesktop": "Open on desktop to see this part",
+      "submit": "Submit",
+      "drawFailed": "This pane could not be drawn."
+    },
     "workerApproval": {
       "allowFor": "Allow {{tool}} for {{worker}}?",
       "title": "{{worker}} · {{title}}",

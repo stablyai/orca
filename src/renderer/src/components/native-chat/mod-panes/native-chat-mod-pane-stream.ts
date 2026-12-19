@@ -14,6 +14,7 @@ function isModPaneEvent(value: unknown): value is AgentSessionModPaneEvent {
       value.type === 'invalidate' ||
       value.type === 'chrome' ||
       value.type === 'toast' ||
+      value.type === 'placed' ||
       value.type === 'ask')
   )
 }

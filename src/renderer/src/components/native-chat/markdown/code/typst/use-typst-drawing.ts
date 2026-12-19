@@ -1,0 +1,63 @@
+import { useEffect, useLayoutEffect, useState, type RefObject } from 'react'
+import { bumpMermaidViewEpoch } from '@/components/editor/diagrams/mermaid-view-epoch'
+import { useSyntaxColorScheme } from '@/lib/syntax-highlighting/syntax-color-scheme'
+import { drawTypst, readTypst, type TypstResult } from './typst-renderer'
+
+const WIDTH_STEP = 40
+const MIN_WIDTH = 240
+const MAX_WIDTH = 960
+
+/** The room the block has, in steps, so dragging a pane's edge draws few times. */
+function useTypstWidth(block: RefObject<HTMLElement | null>, active: boolean): number | null {
+  const [width, setWidth] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const element = block.current
+    if (!active || !element) {
+      return
+    }
+    const measure = (): void => {
+      if (element.clientWidth > 0) {
+        const room = Math.floor(element.clientWidth / WIDTH_STEP) * WIDTH_STEP
+        setWidth(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, room)))
+      }
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [active, block])
+  return width
+}
+
+/** The block's drawing, or why it has none; null while it is being drawn or `source` is null. */
+export function useTypstDrawing(
+  source: string | null,
+  block: RefObject<HTMLElement | null>
+): TypstResult | null {
+  const dark = useSyntaxColorScheme() === 'dark'
+  const widthPx = useTypstWidth(block, source !== null)
+  const [drawn, setDrawn] = useState<{ source: string; result: TypstResult } | null>(null)
+  const cached = source === null || widthPx === null ? null : readTypst(source, { dark, widthPx })
+  useEffect(() => {
+    if (source === null || widthPx === null) {
+      return
+    }
+    let current = true
+    void drawTypst(source, { dark, widthPx }).then((result) => {
+      if (current) {
+        setDrawn({ source, result })
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [dark, source, widthPx])
+  // Until a new width or scheme is drawn, the block's last drawing stands.
+  const result = cached ?? (drawn !== null && drawn.source === source ? drawn.result : null)
+  const shown = result !== null && 'drawing' in result
+  useLayoutEffect(() => {
+    bumpMermaidViewEpoch()
+    return bumpMermaidViewEpoch
+  }, [shown])
+  return result
+}

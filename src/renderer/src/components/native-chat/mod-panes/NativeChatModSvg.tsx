@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import DOMPurify from 'dompurify'
 import { cn } from '@/lib/class-names'
 import { INERT_HTML_FRAME_HEAD } from '@/lib/inert-html-frame-head'
-import type { ModPaneNode } from './mod-pane-tree-model'
+import type { ModPaneNode } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 
 const FRAME_STYLE =
   '<style>html,body{margin:0;background:transparent;overflow:hidden}svg{display:block;max-width:100%}</style>'

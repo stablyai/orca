@@ -13,6 +13,7 @@ import {
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
 import { mobileNativeChatRowIsBarOnly } from '../messages/mobile-native-chat-message-props'
 import { MobileNativeChatWorkerApprovalReceipts } from '../messages/MobileNativeChatWorkerApprovalReceipts'
+import { MobileModPlacedRows } from '../../mods/MobileModPlacedRows'
 import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
 import { MOBILE_NATIVE_CHAT_GAP, mobileNativeChatTurnDiffGap } from './mobile-native-chat-row-gaps'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -175,6 +176,7 @@ export function MobileNativeChatRow({
         messageId={message.id}
         fontScale={outer.fontScale ?? 1}
       />
+      <MobileModPlacedRows messageId={message.id} />
     </>
   )
 }

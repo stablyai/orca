@@ -1,0 +1,206 @@
+// Metro can't bundle src/renderer, so this repeats the desktop's mod-site-store until that moves to src/shared.
+import type {
+  AgentSessionModPaneOperation,
+  AgentSessionModPaneResult,
+  AgentSessionModSite,
+  AgentSessionModSiteComponent
+} from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
+
+type SiteProps = Record<string, unknown>
+
+export type MobileModAct = (
+  operation: AgentSessionModPaneOperation
+) => Promise<AgentSessionModPaneResult>
+
+/** A mod's drawing for one site: the agent's unchecked tree, and Orca's props as mods rewrote them. */
+export type MobileModSiteAnswer = { tree: unknown; props: SiteProps }
+
+export type MobileModSiteRequest = AgentSessionModSite & {
+  props: SiteProps
+  columns: number
+  rows: number
+}
+
+type Site = {
+  request: MobileModSiteRequest | null
+  signature: string
+  answer: MobileModSiteAnswer | null
+  answerSignature: string
+  listeners: Set<() => void>
+  stale: boolean
+  asking: boolean
+}
+
+// Scrolled-away rows keep their drawing, so coming back neither flickers nor changes height.
+const MAX_IDLE_SITES = 400
+// Claude Code's own bound on a message's text.
+const MAX_REQUEST_CHARS = 100_000
+
+const siteKey = ({ component, instanceId }: AgentSessionModSite): string =>
+  `${component}:${instanceId}`
+
+/** The agent never says which components no mod draws: one ask per component finds out, and its
+ *  other rows wait for that answer, so a chat whose mods leave messages alone asks once. */
+export class MobileModSiteStore {
+  private live = false
+  private readonly sites = new Map<string, Site>()
+  private readonly components = new Map<
+    AgentSessionModSiteComponent,
+    'probing' | 'drawn' | 'undrawn'
+  >()
+  // An answer to an ask sent before the mods changed may not say a component is undrawn.
+  private epoch = 0
+
+  constructor(readonly act: MobileModAct) {}
+
+  setLive(live: boolean): void {
+    if (live === this.live) {
+      return
+    }
+    this.live = live
+    this.invalidate(null)
+    if (!live) {
+      for (const site of this.sites.values()) {
+        this.settle(site, null)
+      }
+    }
+  }
+
+  /** Null: every site, and which components mods draw may have changed too. */
+  invalidate(sites: readonly AgentSessionModSite[] | null): void {
+    if (sites === null) {
+      this.epoch += 1
+      for (const [component, state] of this.components) {
+        if (state !== 'drawn') {
+          this.components.delete(component)
+        }
+      }
+    }
+    const stale =
+      sites === null
+        ? [...this.sites.values()]
+        : sites.flatMap((site) => this.sites.get(siteKey(site)) ?? [])
+    for (const site of stale) {
+      site.stale = true
+    }
+    for (const site of stale) {
+      this.ask(site)
+    }
+  }
+
+  request(request: MobileModSiteRequest): void {
+    const site = this.site(request)
+    const signature = JSON.stringify([request.props, request.columns, request.rows])
+    if (site.signature !== signature) {
+      site.signature = signature
+      site.request = signature.length > MAX_REQUEST_CHARS ? null : request
+      site.stale = true
+    }
+    this.ask(site)
+  }
+
+  answerOf(address: AgentSessionModSite): MobileModSiteAnswer | null {
+    return this.sites.get(siteKey(address))?.answer ?? null
+  }
+
+  subscribe(address: AgentSessionModSite, listener: () => void): () => void {
+    const site = this.site(address)
+    site.listeners.add(listener)
+    return () => {
+      site.listeners.delete(listener)
+      this.dropIdle()
+    }
+  }
+
+  private site(address: AgentSessionModSite): Site {
+    const key = siteKey(address)
+    const site = this.sites.get(key) ?? {
+      request: null,
+      signature: '',
+      answer: null,
+      answerSignature: '',
+      listeners: new Set<() => void>(),
+      stale: true,
+      asking: false
+    }
+    // Moved to the end: the map's order is the order idle sites are dropped in.
+    this.sites.delete(key)
+    this.sites.set(key, site)
+    return site
+  }
+
+  private dropIdle(): void {
+    let excess = this.sites.size - MAX_IDLE_SITES
+    for (const [key, site] of this.sites) {
+      if (excess <= 0) {
+        return
+      }
+      if (site.listeners.size === 0 && !site.asking) {
+        this.sites.delete(key)
+        excess -= 1
+      }
+    }
+  }
+
+  private ask(site: Site): void {
+    const { request } = site
+    if (!this.live || !site.stale || site.asking || !request || site.listeners.size === 0) {
+      return
+    }
+    const state = this.components.get(request.component)
+    if (state === 'undrawn') {
+      site.stale = false
+      this.settle(site, null)
+    } else if (state !== 'probing') {
+      if (state === undefined) {
+        this.components.set(request.component, 'probing')
+      }
+      void this.send(site, request)
+    }
+  }
+
+  private async send(site: Site, request: MobileModSiteRequest): Promise<void> {
+    const { component } = request
+    const { epoch } = this
+    site.stale = false
+    site.asking = true
+    const result = await this.act({ action: 'render-site', ...request })
+    site.asking = false
+    if (result.status === 'ok' && result.hooked === true) {
+      this.components.set(component, 'drawn')
+      if (this.live) {
+        this.settle(site, { tree: result.tree, props: result.props ?? request.props })
+      }
+    } else if (result.status === 'ok' || this.components.get(component) !== 'drawn') {
+      // A failed first ask counts as undrawn until the mods change, so it is not asked per row.
+      if (epoch === this.epoch) {
+        this.components.set(component, 'undrawn')
+      } else {
+        // A probe the new epoch already sent keeps its claim.
+        if (this.components.get(component) === 'drawn') {
+          this.components.delete(component)
+        }
+        site.stale = true
+      }
+      this.settle(site, null)
+    }
+    // Rows that waited for this answer, and this one if it went stale meanwhile.
+    for (const waiting of this.sites.values()) {
+      if (waiting.request?.component === component) {
+        this.ask(waiting)
+      }
+    }
+  }
+
+  private settle(site: Site, answer: MobileModSiteAnswer | null): void {
+    const signature = answer === null ? '' : JSON.stringify(answer)
+    if (signature === site.answerSignature) {
+      return
+    }
+    site.answer = answer
+    site.answerSignature = signature
+    for (const listener of site.listeners) {
+      listener()
+    }
+  }
+}

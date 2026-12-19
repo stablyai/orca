@@ -22,6 +22,7 @@ import { useNativeChatPasteBridge } from './paste/use-native-chat-paste-bridge'
 import { useNativeChatRootInputRouting } from './composer/focus/use-native-chat-root-input-routing'
 import { useNativeChatFind } from './viewport/find/use-native-chat-find'
 import { useNativeChatFontSize } from './appearance/use-native-chat-font-size'
+import { useNativeChatModTheme } from './mod-panes/theme/use-native-chat-mod-theme'
 import { useNativeChatStoreAppearanceStyle } from './appearance/use-native-chat-store-appearance-style'
 import {
   matchNativeChatPaneShortcut,
@@ -166,10 +167,12 @@ export function useNativeChatSurface({
     onKeyDown,
     onContextMenuCapture: contextMenu.onContextMenuCapture
   }
+  const modTheme = useNativeChatModTheme(modPaneTarget ? modPanes.sites : null, appearance)
   return {
     rootRef,
     rootProps,
-    appearance,
+    appearance: modTheme?.appearance ?? appearance,
+    modTheme,
     find,
     findKey,
     onLinkClick,

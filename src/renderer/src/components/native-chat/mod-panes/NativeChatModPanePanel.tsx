@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PanelRightClose, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -6,8 +6,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatModPaneTree } from './NativeChatModPaneTree'
 import { pressModHotkey } from './native-chat-mod-hotkey'
-import { readModPaneTree } from './mod-pane-tree'
-import type { ModPaneNode } from './mod-pane-tree-model'
+import { ModClientHostContext } from './clients/mod-client-host-context'
+import { readModPaneTree } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree'
+import type { ModPaneNode } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import type { NativeChatModPanes } from './use-native-chat-mod-panes'
 import {
   NativeChatModPanesContext,
@@ -16,6 +17,8 @@ import {
 } from './native-chat-mod-panes-context'
 
 const RESIZE_SETTLE_MS = 150
+
+type DrawnPane = { tree: ModPaneNode | null; hashes: Record<string, string>; failed: boolean }
 
 type Cells = { columns: number; rows: number; cellWidth: number; cellHeight: number }
 
@@ -84,7 +87,7 @@ function NativeChatModPaneBody({
   const cells = useModPaneCells(body, probe)
   const { act, revisionOf } = panes
   const revision = revisionOf(paneId)
-  const [drawn, setDrawn] = useState<{ tree: ModPaneNode | null; failed: boolean } | null>(null)
+  const [drawn, setDrawn] = useState<DrawnPane | null>(null)
   const columns = cells?.columns
   // Height alone redraws nothing, as on Claude Code's own surfaces; each draw still sends it.
   const rows = useRef(1)
@@ -106,14 +109,23 @@ function NativeChatModPaneBody({
       }
       setDrawn((previous) =>
         result.status === 'ok'
-          ? { tree: readModPaneTree(result.tree), failed: false }
-          : { tree: previous?.tree ?? null, failed: true }
+          ? {
+              tree: readModPaneTree(result.tree),
+              hashes: result.clientModules ?? {},
+              failed: false
+            }
+          : { tree: previous?.tree ?? null, hashes: previous?.hashes ?? {}, failed: true }
       )
     })
     return () => {
       current = false
     }
   }, [act, columns, paneId, revision])
+  const hashes = drawn?.hashes
+  const clientHost = useMemo(
+    () => (hashes ? { component: 'Pane' as const, instanceId: paneId, hashes, act } : null),
+    [act, hashes, paneId]
+  )
   return (
     <div
       ref={body}
@@ -132,7 +144,11 @@ function NativeChatModPaneBody({
           {t('components.native-chat.modPanes.drawFailed', 'This pane could not be drawn.')}
         </p>
       ) : null}
-      {drawn?.tree ? <NativeChatModPaneTree tree={drawn.tree} paneId={paneId} act={act} /> : null}
+      {drawn?.tree ? (
+        <ModClientHostContext value={clientHost}>
+          <NativeChatModPaneTree tree={drawn.tree} paneId={paneId} act={act} />
+        </ModClientHostContext>
+      ) : null}
     </div>
   )
 }

@@ -12,11 +12,12 @@ import type {
 } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
 import { cn } from '@/lib/class-names'
 import { ModSiteEngineContext, NativeChatModPaneTree } from './NativeChatModPaneTree'
-import { readModSiteTree } from './mod-pane-tree'
+import { readModSiteTree } from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree'
 import { pressModHotkey } from './native-chat-mod-hotkey'
 import { NativeChatModSitesContext } from './native-chat-mod-panes-context'
 import type { ModSiteAnswer } from './mod-site-store'
 import type { ModPaneAct } from './NativeChatModPaneFields'
+import { ModClientHostContext } from './clients/mod-client-host-context'
 
 type SiteProps = Record<string, unknown>
 
@@ -86,6 +87,11 @@ export function NativeChatModSite({
         : Promise.resolve({ status: 'not-running' }),
     [component, send]
   )
+  const clientHost = useMemo(
+    () =>
+      send && answer ? { component, instanceId, hashes: answer.clientModules, act: send } : null,
+    [answer, component, instanceId, send]
+  )
   const own = children(answer?.props ?? props)
   // A tree with nothing Orca can draw leaves Orca's own in place.
   if (tree === null || tree.kind === 'engine') {
@@ -105,7 +111,9 @@ export function NativeChatModSite({
         style={CELLS}
         onKeyDown={pressModHotkey}
       >
-        <NativeChatModPaneTree tree={tree} paneId={instanceId} act={act} />
+        <ModClientHostContext value={clientHost}>
+          <NativeChatModPaneTree tree={tree} paneId={instanceId} act={act} />
+        </ModClientHostContext>
       </div>
     </ModSiteEngineContext>
   )

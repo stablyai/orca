@@ -4,6 +4,7 @@ import { quietBotAnswerBlocks } from '../../../../../../src/shared/bot-quiet-res
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
 import { chatRowType, stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import { MobileModMessageSite } from '../../mods/MobileModMessageSite'
 import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -32,7 +33,13 @@ export function MobileNativeChatAnswerProse({
   })
   return (
     <>
-      <MobileNativeChatPacedProse {...prose} blocks={answer.blocks} />
+      <MobileModMessageSite
+        messageId={prose.rowKey}
+        blocks={answer.blocks}
+        settled={prose.paced && prose.growingBlock === undefined}
+      >
+        {(shown) => <MobileNativeChatPacedProse {...prose} blocks={shown} />}
+      </MobileModMessageSite>
       {answer.nothingToReport ? (
         <Text style={[styles.hostNotice, chatRowType(fontScale)]}>
           {t('bots.chat.nothingToReport', 'Nothing to report')}

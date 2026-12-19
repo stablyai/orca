@@ -9,7 +9,7 @@ import type {
   ModPaneSpace,
   ModPaneTextStyle,
   ModPaneTone
-} from './mod-pane-tree-model'
+} from '../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 
 const STEP_UNITS: Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', number> = {
   xs: 1,
@@ -28,7 +28,8 @@ function space(value: ModPaneSpace | null): string | undefined {
   return `calc(var(--spacing) * ${units})`
 }
 
-function length(
+/** A size in the surface's cells, or a share of what holds it. */
+export function length(
   value: ModPaneLength | null,
   cell: '--mod-pane-cell-width' | '--mod-pane-cell-height'
 ): string | undefined {

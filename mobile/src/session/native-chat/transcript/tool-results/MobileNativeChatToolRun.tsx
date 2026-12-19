@@ -38,6 +38,7 @@ import { buildNativeChatTaskListRows } from '../../../../../../src/shared/native
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
+import { MobileModToolSite } from '../../mods/MobileModToolSite'
 import { MobileNativeChatToolLine } from './MobileNativeChatToolLine'
 import { MobileNativeChatDiffCard } from './MobileNativeChatDiffCard'
 import { MobileNativeChatTaskList } from '../../input/tasks/MobileNativeChatTaskList'
@@ -387,17 +388,19 @@ function ToolRunMemberList({
       return null
     }
     const lineIdentity = nativeChatToolLineIdentity(block, seen, true)
+    const result = block.type === 'tool-call' ? resultByCall.get(block) : undefined
     return (
-      <MobileNativeChatToolLine
-        key={lineIdentity}
-        memberId={mobileNativeChatMemberId(memberIdentity(block))}
-        block={block}
-        result={block.type === 'tool-call' ? resultByCall.get(block) : undefined}
-        disclosureKey={
-          disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
-        }
-        fontScale={fontScale}
-      />
+      <MobileModToolSite key={lineIdentity} block={block} result={result}>
+        <MobileNativeChatToolLine
+          memberId={mobileNativeChatMemberId(memberIdentity(block))}
+          block={block}
+          result={result}
+          disclosureKey={
+            disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
+          }
+          fontScale={fontScale}
+        />
+      </MobileModToolSite>
     )
   }
 

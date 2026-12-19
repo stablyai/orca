@@ -225,7 +225,7 @@ export function NativeChatUserMessageRow({
           onRefolded={onRefolded}
         />
       ) : (
-        <NativeChatUserBubble className="select-text">
+        <NativeChatUserBubble className="select-text" messageId={message.id}>
           {temporary ? (
             <PendingUserBubbleContent
               messageId={message.id}

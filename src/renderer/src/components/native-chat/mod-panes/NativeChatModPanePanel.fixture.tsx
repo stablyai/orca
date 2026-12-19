@@ -115,6 +115,7 @@ sampleSites.setLive(true)
 const samplePanes: NativeChatModPanes = {
   sites: sampleSites,
   status: [{ plugin: 'sample-mod', text: 'Deploy window open until 18:00' }],
+  placed: [],
   roster: {
     panes: [
       { id: 'release', title: 'Release checklist', plugin: 'sample-mod' },

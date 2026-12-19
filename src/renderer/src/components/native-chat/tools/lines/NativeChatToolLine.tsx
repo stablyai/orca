@@ -116,7 +116,7 @@ export function NativeChatToolLine({
   const commandAlone = label?.command === true && label.verb !== null && label.target.length > 0
 
   return (
-    <div>
+    <div data-native-chat-look="tool">
       <button
         type="button"
         onClick={() => hasDetail && setExpanded(!expanded)}

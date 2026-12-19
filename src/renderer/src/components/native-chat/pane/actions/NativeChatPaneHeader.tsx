@@ -23,6 +23,7 @@ import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
+import { NativeChatModSoundButton } from '../../mod-panes/theme/sound/NativeChatModSoundButton'
 import { useNativeChatModPanesContext } from '../../mod-panes/native-chat-mod-panes-context'
 
 const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string> = {
@@ -131,6 +132,7 @@ export function NativeChatPaneHeader({
             </TooltipContent>
           </Tooltip>
         ) : null}
+        <NativeChatModSoundButton />
         {modPanes && modPanes.roster.panes.length > 0 ? (
           <Tooltip>
             <TooltipTrigger asChild>

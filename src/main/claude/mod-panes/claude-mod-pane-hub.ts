@@ -110,6 +110,12 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
     return true
   }
 
+  placed(surface: ClaudeModPaneSurface): void {
+    if (this.surfaces.get(surface.sessionId) === surface) {
+      this.emit(surface.sessionId, { type: 'placed', rows: surface.placedRows.rows })
+    }
+  }
+
   attached(surface: ClaudeModPaneSurface): void {
     if (this.surfaces.get(surface.sessionId) === surface) {
       this.emit(surface.sessionId, this.chrome(surface))
@@ -132,6 +138,7 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
     this.surfaces.delete(surface.sessionId)
     this.emit(surface.sessionId, { type: 'roster', roster: EMPTY_AGENT_SESSION_MOD_PANE_ROSTER })
     this.emit(surface.sessionId, this.chrome(undefined))
+    this.emit(surface.sessionId, { type: 'placed', rows: [] })
   }
 
   subscribe(sessionId: string, listener: Listener): () => void {
@@ -146,6 +153,10 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
       roster: this.surfaces.get(sessionId)?.roster ?? EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
     })
     listener(this.chrome(this.surfaces.get(sessionId)))
+    const placed = this.surfaces.get(sessionId)?.placedRows.rows ?? []
+    if (placed.length > 0) {
+      listener({ type: 'placed', rows: placed })
+    }
     return () => {
       set.delete(listener)
       if (set.size === 0 && this.listeners.get(sessionId) === set) {

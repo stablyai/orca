@@ -10,6 +10,7 @@ import {
   type AgentSessionModPaneOperation,
   type AgentSessionModPaneResult,
   type AgentSessionModPaneRoster,
+  type AgentSessionModPlacedRow,
   type AgentSessionModStatusLine
 } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -20,10 +21,13 @@ import { ModSiteStore } from './mod-site-store'
 import { showNativeChatModToast } from './native-chat-mod-toast'
 
 const NO_STATUS: AgentSessionModStatusLine[] = []
+const NO_PLACED: AgentSessionModPlacedRow[] = []
 
 export type NativeChatModPanes = {
   sites: ModSiteStore
   status: readonly AgentSessionModStatusLine[]
+  /** The rows mods placed in the conversation. */
+  placed: readonly AgentSessionModPlacedRow[]
   roster: AgentSessionModPaneRoster
   /** Moves each time the agent asks to draw that pane again. */
   revisionOf: (paneId: string) => number
@@ -77,6 +81,11 @@ export function useNativeChatModPanes({
     lines: AgentSessionModStatusLine[]
   } | null>(null)
   const status = statusRead !== null && statusRead.scope === scope ? statusRead.lines : NO_STATUS
+  const [placedRead, setPlacedRead] = useState<{
+    scope: string
+    rows: AgentSessionModPlacedRow[]
+  } | null>(null)
+  const placed = placedRead !== null && placedRead.scope === scope ? placedRead.rows : NO_PLACED
   const active = isVisible && isFocusedGroup
   const [reader] = useState(() => createNonSecureContextUuid())
   const act = useCallback(
@@ -154,6 +163,10 @@ export function useNativeChatModPanes({
         )
         return
       }
+      if (event.type === 'placed') {
+        setPlacedRead({ scope, rows: event.rows })
+        return
+      }
       const next = event.roster
       const known = seen.current.scope === scope ? seen.current.paneIds : new Set<string>()
       seen.current = { scope, paneIds: new Set(next.panes.map((pane) => pane.id)) }
@@ -170,7 +183,18 @@ export function useNativeChatModPanes({
   )
   const focusRequest = roster.focusRequestedId
   return useMemo(
-    () => ({ roster, revisionOf, act, hidden, setHidden, focusRequest, active, sites, status }),
-    [act, active, focusRequest, hidden, revisionOf, roster, sites, status]
+    () => ({
+      roster,
+      revisionOf,
+      act,
+      hidden,
+      setHidden,
+      focusRequest,
+      active,
+      sites,
+      status,
+      placed
+    }),
+    [act, active, focusRequest, hidden, placed, revisionOf, roster, sites, status]
   )
 }
