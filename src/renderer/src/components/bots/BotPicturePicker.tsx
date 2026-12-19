@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { ImageUp, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -13,8 +13,7 @@ import { BotPictureIntakeLine } from './BotPictureIntakeLine'
 import {
   useBotAvatarIntakeHost,
   useBotAvatarIntakeState,
-  type BotAvatarIntake,
-  type BotAvatarIntakeLine
+  type BotAvatarIntake
 } from './use-bot-avatar-intake'
 import { BotPictureCarousel, type BotPictureFace } from './BotPictureCarousel'
 import { GenerateField, GenerateFaceTile, type GenerateFace } from './AvatarGenerateFace'
@@ -207,9 +206,15 @@ export function BotPicturePicker({
     setSeenTaken(intake.taken)
     setFieldOpen(false)
   }
+  const { line } = intake
   // Used and waiting again means the save was refused, so it no longer says the picture was updated.
-  const refused = intake.line.kind === 'saved' && intake.line.used === (face.waiting?.png ?? '')
-  const line: BotAvatarIntakeLine = refused ? { kind: 'hint' } : intake.line
+  const refused = line.kind === 'saved' && line.used === (face.waiting?.png ?? '')
+  const clearLine = useEffectEvent(intake.dismiss)
+  useEffect(() => {
+    if (refused) {
+      clearLine()
+    }
+  }, [refused])
   const dropping = line.kind === 'drop'
   const outfitsId = useId()
   const [outfitsOpen, setOutfitsOpen] = useState(false)
