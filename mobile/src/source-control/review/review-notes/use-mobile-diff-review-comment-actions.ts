@@ -82,7 +82,8 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     async (
       comments: readonly DiffComment[],
       base: readonly DiffComment[],
-      reviewState: MobileDiffReviewState
+      reviewState: MobileDiffReviewState,
+      reviewBase?: MobileDiffReviewState
     ) => {
       if (!client || connState !== 'connected') {
         throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
@@ -91,7 +92,8 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
         worktree: `id:${worktreeId}`,
         diffComments: [...comments],
         diffCommentsBase: [...base],
-        mobileDiffReview: reviewState
+        mobileDiffReview: reviewState,
+        ...(reviewBase ? { mobileDiffReviewBase: reviewBase } : {})
       })
       const record = interpretOrThrowRefusalMessage(
         () => sessionWorktreeNotesWrite.interpret(response),
@@ -122,7 +124,8 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
       updateReadyState((state) => ({ ...state, comments, reviewState }))
       try {
         const base = previous.kind === 'ready' ? previous.comments : comments
-        const saved = await persistMetadata(comments, base, reviewState)
+        const reviewBase = previous.kind === 'ready' ? previous.reviewState : reviewState
+        const saved = await persistMetadata(comments, base, reviewState, reviewBase)
         if (saved !== undefined) {
           const savedComments = normalizeMobileDiffComments(saved, worktreeId)
           // Why: an older host drops a note list it can't parse and still answers with its old list.

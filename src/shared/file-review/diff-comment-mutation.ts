@@ -1,4 +1,4 @@
-import type { DiffComment } from './diff-comment-types'
+import type { DiffComment, MobileDiffReviewState } from './diff-comment-types'
 
 export type DiffCommentDeliverySnapshot = Pick<
   DiffComment,
@@ -9,6 +9,11 @@ export type DiffCommentDeliverySnapshot = Pick<
 export type DiffCommentBaseMutation = {
   diffCommentsBase?: DiffComment[]
   deliveredDiffCommentSnapshots?: readonly DiffCommentDeliverySnapshot[]
+}
+
+/** Mutation-only snapshot; never persisted with workspace metadata. */
+export type MobileDiffReviewBaseMutation = {
+  mobileDiffReviewBase?: MobileDiffReviewState
 }
 
 export function matchesDeliveredDiffComment(

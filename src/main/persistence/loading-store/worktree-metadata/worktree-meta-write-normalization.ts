@@ -12,8 +12,13 @@ import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-a
 import { normalizeWorkspaceAttachmentUpdate } from '../../../../shared/workspace-attachments/workspace-attachments'
 import {
   applyDiffCommentWrite,
-  type DiffCommentBaseMutation
+  type DiffCommentBaseMutation,
+  type MobileDiffReviewBaseMutation
 } from '../../../../shared/file-review/diff-comment-mutation'
+import type {
+  MobileDiffReviewFileState,
+  MobileDiffReviewState
+} from '../../../../shared/file-review/diff-comment-types'
 
 /** Create-time write only; never persisted. A create at a reused path replaces the old row. */
 export type WorktreeMetaCreateMutation = {
@@ -23,6 +28,7 @@ export type WorktreeMetaCreateMutation = {
 export type WorktreeMetaUpdateInput = Partial<WorktreeMeta> &
   WorkspaceAttachmentMutation &
   DiffCommentBaseMutation &
+  MobileDiffReviewBaseMutation &
   WorktreeMetaCreateMutation
 
 type WorktreeMetaIdentity = {
@@ -52,12 +58,20 @@ export function mergeWorktreeMetaForWrite(
   const {
     diffCommentsBase: _diffCommentsBase,
     deliveredDiffCommentSnapshots,
+    mobileDiffReviewBase: _mobileDiffReviewBase,
     replaceExisting,
     ...metaUpdates
   } = updates
   const base = replaceExisting ? undefined : existing
   if (metaUpdates.diffComments !== undefined || deliveredDiffCommentSnapshots !== undefined) {
     metaUpdates.diffComments = applyDiffCommentWrite(base?.diffComments, updates)
+  }
+  if (metaUpdates.mobileDiffReview !== undefined) {
+    metaUpdates.mobileDiffReview = mergeMobileDiffReviewWrite(
+      base?.mobileDiffReview,
+      metaUpdates.mobileDiffReview,
+      _mobileDiffReviewBase
+    )
   }
   const normalizedUpdates = normalizeWorkspaceAttachmentUpdate(base, metaUpdates)
   const updated = {
@@ -93,6 +107,34 @@ export function mergeWorktreeMetaForWrite(
     : null
   updated.instanceId ||= randomUUID()
   return updated
+}
+
+// A writer without a base snapshot replaces the whole state; with one, only its changed files apply.
+function mergeMobileDiffReviewWrite(
+  current: MobileDiffReviewState | undefined,
+  requested: MobileDiffReviewState,
+  base: MobileDiffReviewState | undefined
+): MobileDiffReviewState {
+  if (!base) {
+    return requested
+  }
+  const files: Record<string, MobileDiffReviewFileState> = {}
+  for (const [key, entry] of Object.entries(requested.files)) {
+    files[key] =
+      base.files[key] && isDeepStrictEqual(base.files[key], entry)
+        ? (current?.files[key] ?? entry)
+        : entry
+  }
+  return {
+    version: requested.version,
+    updatedAt: !isDeepStrictEqual(base.updatedAt, requested.updatedAt)
+      ? requested.updatedAt
+      : (current?.updatedAt ?? requested.updatedAt),
+    completedAt: !isDeepStrictEqual(base.completedAt, requested.completedAt)
+      ? requested.completedAt
+      : (current?.completedAt ?? requested.completedAt),
+    files
+  }
 }
 
 let identityStampDefaults: WorktreeMeta | undefined
