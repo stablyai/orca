@@ -69,6 +69,9 @@ function isGroup(group: string): group is keyof EngineOperations {
   return Object.hasOwn(OPERATIONS, group)
 }
 
+// Why an allowlist: an operation added later is closed to the doctor until someone opens it.
+const DOCTOR_READS = new Set(['tickets.get', 'tickets.comments', 'tickets.history'])
+
 function lookUp(method: unknown): { group: keyof EngineOperations; name: string; arity: Arity } {
   const [group, name, extra] = typeof method === 'string' ? method.split('.') : []
   if (group && name && extra === undefined && isGroup(group)) {
@@ -88,6 +91,9 @@ export async function callOperation(
   args: unknown
 ): Promise<unknown> {
   const { group, name, arity } = lookUp(method)
+  if (actor.kind === 'doctor' && !DOCTOR_READS.has(`${group}.${name}`)) {
+    throw new EngineError('forbidden', 'The doctor can only read tickets')
+  }
   const [required, maximum] = arity
   if (!Array.isArray(args)) {
     throw new EngineError('invalid', 'args must be an array')

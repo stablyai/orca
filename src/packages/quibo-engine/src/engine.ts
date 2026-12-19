@@ -5,6 +5,8 @@ import { createClaimService } from './claims'
 import type { Clock, EngineConfig, EngineContext } from './contracts'
 import { createDatabase } from './db'
 import { createDispatcher } from './dispatcher'
+import { createDoctor } from './doctor'
+import { createDoctorAgent } from './doctor/agents'
 import { createAuthenticator, createMachineService } from './machines'
 import { createReconciler } from './reconciler'
 import { createRecovery } from './recovery'
@@ -38,7 +40,8 @@ export function createEngine(
   context.dispatcher = createDispatcher(context)
   const recovery = createRecovery(context)
   context.recovery = recovery
-  const reconciler = createReconciler(context)
+  const doctor = createDoctor(context, createDoctorAgent(context))
+  const reconciler = createReconciler(context, { onUnclearCase: doctor.onUnclearCase })
   context.reconciler = reconciler
   context.api = createApiServer(context)
 
@@ -46,6 +49,7 @@ export function createEngine(
     ...context,
     async start() {
       await context.db.migrate()
+      await doctor.start()
       await context.recovery.reconcile()
       // Why: a taken port must fail before any run is claimed, or stop() waits on that run.
       const url = await context.api.listen()
@@ -57,6 +61,7 @@ export function createEngine(
       await context.api.close()
       recovery.stop()
       await reconciler.stop()
+      await doctor.stop()
       await context.dispatcher.stop()
       await context.db.close()
     }
