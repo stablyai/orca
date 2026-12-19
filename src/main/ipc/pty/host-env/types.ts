@@ -33,6 +33,8 @@ export type BuildPtyHostEnvOptions = {
   claudeSubagentNavigationEnabled?: boolean
   /** True when Claude managed settings (`disableSideloadFlags: true`) refuse Orca plugin dirs. */
   claudeSideloadRefused?: boolean
+  /** True when the pane's Claude config folder has no Orca hooks in settings.json, so the hook plugin cannot run them twice. */
+  claudeHookPluginAttachable?: boolean
   /** Per-agent opt-out; disabled agents must not receive managed extensions. */
   disabledTuiAgents?: Iterable<unknown> | null
   networkProxySettings?: NetworkProxySettings

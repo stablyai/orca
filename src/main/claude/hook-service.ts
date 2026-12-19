@@ -1,22 +1,17 @@
 import { rmSync } from 'node:fs'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import {
-  listClaudeProfileHomes,
-  listClaudeProfileHomesAsync
-} from '../claude-accounts/profiles/claude-profile-homes'
+// oxfmt-ignore
+import { listClaudeProfileHomes, listClaudeProfileHomesAsync } from '../claude-accounts/profiles/claude-profile-homes'
 import type { AgentHookSource } from '../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { SFTPWrapper } from 'ssh2'
-import type {
-  AgentHookInstallState,
-  AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+// oxfmt-ignore
+import type { AgentHookInstallState, AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+// oxfmt-ignore
+import { readHooksJson, readHooksJsonWithRaw } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
-import {
-  readHooksJsonRemote,
-  writeHooksJsonRemote
-} from '../agent-hooks/installation/configuration/hooks-json-remote'
+// oxfmt-ignore
+import { readHooksJsonRemote, writeHooksJsonRemote } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { getManagedScript } from './hooks/hook-script'
@@ -37,7 +32,9 @@ import { getManagedStatusLineScript } from './hooks/statusline-script'
 // oxfmt-ignore
 import { installClaudeManagedStatusLine, retireClaudeManagedStatusLine } from './hooks/statusline-install'
 import { refuseProfileAtDefaultHome } from './hooks/claude-profile-hook-target'
-import { publishClaudeHookPlugin, removeClaudeHookPlugin } from './hooks/claude-hook-plugin'
+// oxfmt-ignore
+import { getClaudeHookPluginHooksPath, publishClaudeHookPlugin, removeClaudeHookPlugin } from './hooks/claude-hook-plugin'
+import { serializeClaudeSettings, withoutManagedHooks } from './hooks/claude-settings-text'
 import {
   applyManagedHooks,
   CLAUDE_HOOK_SETTINGS,
@@ -50,7 +47,6 @@ import {
   getStatusLineScriptFileName,
   getStatusLineScriptPath,
   findManagedEventHookForms,
-  removeManagedHooks,
   removeManagedStatusLine,
   type ClaudeCompatibleHookSettings
 } from './hooks/hook-settings'
@@ -81,6 +77,8 @@ type ClaudeHookInstallOptions = {
 
 type ClaudeHookTargetOptions = ClaudeHookInstallOptions & {
   configDir?: string
+  /** Claude only: false leaves its hooks to the plugin panes attach, for hosts whose policy allows plugin folders. */
+  settingsHooks?: boolean
 }
 
 const DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS: ClaudeHookServiceOptions = {
@@ -132,12 +130,15 @@ export class ClaudeHookService {
     if (refused) {
       return refused
     }
-    const configPath = getConfigPath(this.options.settings, options.configDir)
-    const scriptPath = getManagedScriptPath(this.options.settings)
+    const configPath =
+      options.settingsHooks === false
+        ? getClaudeHookPluginHooksPath(getAppEnvironment().getPath('userData'))
+        : getConfigPath(this.options.settings, options.configDir)
     const config = readHooksJson(configPath)
     if (!config) {
       return this.unparsableSettings(configPath)
     }
+    const scriptPath = getManagedScriptPath(this.options.settings)
 
     // Count either Windows launcher form: installation falls back to .cmd when the exe cannot be placed.
     const exePath = this.usesWindowsEntry ? getWindowsClaudeHookExecutablePath(scriptPath) : null
@@ -193,7 +194,7 @@ export class ClaudeHookService {
     }
     const configPath = getConfigPath(this.options.settings, options.configDir)
     const scriptPath = getManagedScriptPath(this.options.settings)
-    const config = readHooksJson(configPath)
+    const { raw, config } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return this.unparsableSettings(configPath)
     }
@@ -224,13 +225,21 @@ export class ClaudeHookService {
         )
       )
     }
+    if (options.settingsHooks === false) {
+      nextConfig = withoutManagedHooks(config, getManagedScriptFileName(this.options.settings))
+    }
     // Profiles inherit statusLine from the default-home settings copy.
     if (options.configDir === undefined && plan.statusLine === 'install') {
       nextConfig = installClaudeManagedStatusLine(nextConfig, this.options.settings)
     } else if (options.configDir === undefined && plan.statusLine === 'retire') {
       nextConfig = retireClaudeManagedStatusLine(nextConfig, this.options.settings)
     }
-    writeHooksJson(configPath, nextConfig)
+    // Under the plugin a settings.json Orca has nothing to change in stays absent.
+    if (options.settingsHooks !== false || JSON.stringify(nextConfig) !== JSON.stringify(config)) {
+      const serialized = serializeClaudeSettings(raw, config, nextConfig)
+      writeHooksJson(configPath, nextConfig, { serialized })
+    }
+    // A plugin install reads the queued publish; callers await claudeHookPluginSettled() first.
     return this.getStatus(options)
   }
 
@@ -296,11 +305,11 @@ export class ClaudeHookService {
   remove(): AgentHookInstallStatus {
     removeClaudeHookPlugin(this.options.agent)
     const configPath = getConfigPath(this.options.settings)
-    const config = readHooksJson(configPath)
+    const { raw, config } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return this.unparsableSettings(configPath)
     }
-    const { config: hooksRemoved, changed: hooksChanged } = removeManagedHooks(
+    const hooksRemoved = withoutManagedHooks(
       config,
       getManagedScriptFileName(this.options.settings)
     )
@@ -308,8 +317,9 @@ export class ClaudeHookService {
       hooksRemoved,
       getStatusLineScriptFileName(this.options.settings)
     )
-    if (hooksChanged || statusLineChanged) {
-      writeHooksJson(configPath, nextConfig)
+    if (hooksRemoved !== config || statusLineChanged) {
+      const serialized = serializeClaudeSettings(raw, config, nextConfig)
+      writeHooksJson(configPath, nextConfig, { serialized })
     }
     if (this.options.agent === 'claude') {
       for (const configDir of [

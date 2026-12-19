@@ -8,8 +8,7 @@ import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '../../../../shared/agent-
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
-import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
+import { readClaudePaneSideload } from './claude-agent-view'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
@@ -265,18 +264,16 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
     const claudeEnabled = isTuiAgentEnabled('claude', ptySettings?.disabledTuiAgents)
-    const [agentsOnPath, wslHookRelay, claudeSideloadRefused] = await Promise.all([
+    const [agentsOnPath, wslHookRelay, claudeSideload] = await Promise.all([
       agentStatusHooksEnabled
         ? detectBareShellPluginAgentsOnPath(ptySettings)
         : Promise.resolve(undefined),
       isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
-      agentStatusHooksEnabled && claudeEnabled
-        ? isClaudeSideloadingRefused({
-            configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
-            env: { ...process.env, ...env },
-            machineOnly: isWsl
-          })
-        : Promise.resolve(false)
+      readClaudePaneSideload(env, {
+        enabled: agentStatusHooksEnabled && claudeEnabled,
+        isWsl,
+        userDataPath: getAppEnvironment().getPath('userData')
+      })
     ])
     await readPersistedWindowsPathSegmentsAsync()
     buildPtyHostEnv(sessionId, env, {
@@ -295,7 +292,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       agentStatusHooksEnabled,
       agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
-      claudeSideloadRefused,
+      ...claudeSideload,
       disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
