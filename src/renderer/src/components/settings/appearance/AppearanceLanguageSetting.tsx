@@ -21,6 +21,7 @@ import { useLanguagePackCatalog } from '@/components/languages/use-language-pack
 import { packPublisher } from '@/components/languages/language-pack-options'
 import { currentFocusTarget, firstConnected } from '@/components/languages/focus-return'
 import { previousUiLanguageName } from '@/components/languages/previous-ui-language-name'
+import { toHtmlLang } from '@/i18n/i18n'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { UI_LANGUAGE_CHOICES, getUiLanguageNativeLabel } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
@@ -133,7 +134,7 @@ export function AppearanceLanguageSetting({
             })
           : languages.choices[index],
       keywords: [choice.value],
-      lang: choice.value === 'system' ? undefined : choice.value
+      lang: choice.value === 'system' ? undefined : toHtmlLang(choice.value)
     })
   )
   if (

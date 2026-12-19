@@ -8,6 +8,7 @@ import {
   sharedLanguageNames,
   type CatalogLanguagePack
 } from '@/components/languages/language-pack-options'
+import { toHtmlLang } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type {
   SettingsSearchableSelectGroup,
@@ -64,7 +65,7 @@ export function languageDropdownGroups({
     return {
       value: entry.installable ? `${INSTALL_LANGUAGE_VALUE_PREFIX}${entry.id}` : entry.id,
       label: names.native,
-      lang: entry.locale,
+      lang: toHtmlLang(entry.locale),
       keywords: [names.english, entry.locale, entry.publisher],
       detail:
         byPublisher || entry.installable ? (

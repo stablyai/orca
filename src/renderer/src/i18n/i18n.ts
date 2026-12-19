@@ -107,6 +107,8 @@ i18n.store.on('added', onBundleChange)
 i18n.store.on('removed', onBundleChange)
 // The language is part of the scope itself, so re-selecting the same one changes nothing.
 i18n.on('languageChanged', notifyTranslationScope)
+i18n.on('languageChanged', syncDocumentHtmlLang)
+syncDocumentHtmlLang()
 
 /** Changes exactly when translate() results can change: init, active language or its resources. */
 export function getTranslationScope(): string {
@@ -194,8 +196,30 @@ export function getIntlLocaleForCopy(key: string): string {
   return typeof copy === 'string' && copy !== '' ? getIntlLocale() : DEFAULT_UI_LOCALE
 }
 
+/** BCP-47 tag for HTML `lang`: qualify bare `zh` as `zh-Hans` so Blink/CoreText selects Simplified Han fonts unambiguously. */
+export function toHtmlLang(locale: string): string {
+  return locale.toLowerCase() === 'zh' ? 'zh-Hans' : locale
+}
+
+function getActiveHtmlLocale(): string {
+  const active = i18n.language
+  const pack = orcaI18n.getPluginLanguagePacks().find((entry) => entry.resourceLanguage === active)
+  if (pack) {
+    return pack.locale
+  }
+  // Unregistered plugin resource IDs use a synthetic `-x-orcapk-` subtag; fall back to default.
+  return !active || active.includes('-x-orcapk-') ? DEFAULT_UI_LOCALE : active
+}
+
+function syncDocumentHtmlLang(): void {
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = toHtmlLang(getActiveHtmlLocale())
+  }
+}
+
 export function setRendererPluginLanguagePacks(
   packs: readonly PluginLanguagePackRegistration[]
 ): void {
   orcaI18n.setPluginLanguagePacks(packs)
+  syncDocumentHtmlLang()
 }

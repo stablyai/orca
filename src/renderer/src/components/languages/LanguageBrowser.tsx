@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toHtmlLang } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -16,7 +17,7 @@ import { requestPluginBrowse } from '@/store/plugins/navigation/plugin-preview-r
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { LanguageRowModel } from './LanguagePackRow'
 import { LanguagePickerView } from './LanguagePickerView'
-import { previousUiLanguageName } from './previous-ui-language-name'
+import { previousUiLanguageLocale, previousUiLanguageName } from './previous-ui-language-name'
 import {
   availableCatalogPacks,
   languageMatchesDevice,
@@ -112,7 +113,7 @@ export function LanguageBrowser({
             id: UI_LANGUAGE_SYSTEM,
             name: systemName,
             hint: systemNames.native,
-            hintLang: detection.locale,
+            hintLang: toHtmlLang(detection.locale),
             selected: current === UI_LANGUAGE_SYSTEM,
             failed: failedId === UI_LANGUAGE_SYSTEM,
             busy: selecting === UI_LANGUAGE_SYSTEM,
@@ -132,7 +133,7 @@ export function LanguageBrowser({
         {
           id: locale,
           name: names.native,
-          nameLang: locale,
+          nameLang: toHtmlLang(locale),
           hint: names.english === names.native ? undefined : names.english,
           selected: current === locale,
           failed: failedId === locale,
@@ -186,7 +187,7 @@ export function LanguageBrowser({
       return {
         id: pack.id,
         name: names.native,
-        nameLang: pack.locale,
+        nameLang: toHtmlLang(pack.locale),
         hint: names.english === names.native ? undefined : names.english,
         // Why: the publisher only earns space when it is what tells two packs apart.
         publisher: sharedNames.has(names.native) ? packPublisher(pack) : undefined,
@@ -221,10 +222,7 @@ export function LanguageBrowser({
     settings && isPluginUiLanguage(settings.uiLanguage)
       ? {
           name: previousUiLanguageName(previous),
-          lang:
-            previous && previous !== UI_LANGUAGE_SYSTEM && !isPluginUiLanguage(previous)
-              ? previous
-              : 'en'
+          lang: toHtmlLang(previousUiLanguageLocale(previous))
         }
       : null
 

@@ -5,7 +5,25 @@ import {
   UI_LANGUAGE_SYSTEM,
   type UiLanguage
 } from '../../../../shared/i18n/ui-language'
-import { getRendererLanguageDetection } from '../../../../shared/i18n/ui-locale'
+import {
+  getRendererLanguageDetection,
+  type SupportedUiLocale
+} from '../../../../shared/i18n/ui-locale'
+
+/** Locale that "Switch back" resolves to; keeps System aligned with its displayed native name. */
+export function previousUiLanguageLocale(
+  previous: UiLanguage | null | undefined
+): SupportedUiLocale {
+  const language = normalizeUiLanguage(previous ?? 'en')
+  if (isPluginUiLanguage(language)) {
+    return 'en'
+  }
+  if (language !== UI_LANGUAGE_SYSTEM) {
+    return language
+  }
+  const detection = getRendererLanguageDetection()
+  return detection.status === 'unsupported' ? 'en' : detection.locale
+}
 
 /**
  * Untranslated name of the language "Switch back" restores; the active pack may be broken.
@@ -13,13 +31,8 @@ import { getRendererLanguageDetection } from '../../../../shared/i18n/ui-locale'
  */
 export function previousUiLanguageName(previous: UiLanguage | null | undefined): string {
   const language = normalizeUiLanguage(previous ?? 'en')
-  if (isPluginUiLanguage(language)) {
-    return UI_LANGUAGE_NATIVE_NAMES.en
-  }
-  if (language !== UI_LANGUAGE_SYSTEM) {
-    return UI_LANGUAGE_NATIVE_NAMES[language]
-  }
-  const detection = getRendererLanguageDetection()
-  const resolved = detection.status === 'unsupported' ? 'en' : detection.locale
-  return `${UI_LANGUAGE_NATIVE_NAMES[resolved]} (System)`
+  const resolved = previousUiLanguageLocale(previous)
+  return language === UI_LANGUAGE_SYSTEM
+    ? `${UI_LANGUAGE_NATIVE_NAMES[resolved]} (System)`
+    : UI_LANGUAGE_NATIVE_NAMES[resolved]
 }
