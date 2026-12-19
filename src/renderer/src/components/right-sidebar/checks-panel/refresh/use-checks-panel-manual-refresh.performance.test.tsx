@@ -23,27 +23,37 @@ const PR: PRInfo = {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  useAppStore.setState({ repos: [], prCache: {}, hostedReviewCache: {}, prRefreshStates: {} })
 })
 
-// Guards #72410: the click's PR read writes the review card, so a second GitHub read must not follow.
-it('a GitHub Refresh click reads the PR from GitHub once and still refreshes the review card', async () => {
-  const githubPRReads = vi.fn()
+async function runGitHubRefreshClicks(clicks: number) {
+  let refreshPRNowCalls = 0
+  let hostedReviewForBranchCalls = 0
   vi.stubGlobal('api', {
     gh: {
       refreshPRNow: async () => {
-        githubPRReads('refreshPRNow')
-        return { kind: 'found', pr: PR, fetchedAt: 1 }
+        refreshPRNowCalls += 1
+        return {
+          kind: 'found',
+          pr: { ...PR, title: `Fixture PR #${refreshPRNowCalls}` },
+          fetchedAt: refreshPRNowCalls
+        }
       }
     },
     hostedReview: {
       forBranch: async () => {
-        githubPRReads('hostedReview.forBranch')
+        hostedReviewForBranchCalls += 1
         return { review: null, readOutcome: 'provider' }
       }
     }
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a local GitHub repo is all these reads use.
-  useAppStore.setState({ repos: [REPO as never] })
+  useAppStore.setState({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a local GitHub repo is all these reads use.
+    repos: [REPO as never],
+    prCache: {},
+    hostedReviewCache: {},
+    prRefreshStates: {}
+  })
   const { settings } = useAppStore.getState()
   const prCacheKey = getGitHubPRCacheKey(REPO.path, REPO.id, BRANCH, settings, null, null, true)
   const hostedReviewCacheKey = getHostedReviewCacheKey(
@@ -87,17 +97,53 @@ it('a GitHub Refresh click reads the PR from GitHub once and still refreshes the
     setCommentsLoading: () => {},
     setEligibilityRefreshNonce: () => {}
   }
-  const { result } = renderHook(() =>
+  const { result, unmount } = renderHook(() =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies every field a GitHub click without a worktree reads.
     useChecksPanelManualRefresh(model as unknown as ChecksPanelManualRefreshInput)
   )
 
-  await act(async () => result.current.handleRefresh())
+  try {
+    for (let i = 0; i < clicks; i += 1) {
+      await act(async () => result.current.handleRefresh())
+    }
+    return {
+      refreshPRNowCalls,
+      hostedReviewForBranchCalls,
+      reviewCard: useAppStore.getState().hostedReviewCache[hostedReviewCacheKey]?.data
+    }
+  } finally {
+    unmount()
+  }
+}
 
-  expect(githubPRReads.mock.calls).toEqual([['refreshPRNow']])
-  expect(useAppStore.getState().hostedReviewCache[hostedReviewCacheKey]?.data).toMatchObject({
+// Guards #72410: the click's PR read writes the review card, so a second GitHub read must not follow.
+it('GitHub Refresh clicks read the PR from GitHub once per click at N=10 and 10N=100 and still refresh the review card', async () => {
+  const atN = await runGitHubRefreshClicks(10)
+  const at10N = await runGitHubRefreshClicks(100)
+
+  expect({
+    atN: {
+      refreshPRNow: atN.refreshPRNowCalls,
+      hostedReviewForBranch: atN.hostedReviewForBranchCalls
+    },
+    at10N: {
+      refreshPRNow: at10N.refreshPRNowCalls,
+      hostedReviewForBranch: at10N.hostedReviewForBranchCalls
+    }
+  }).toEqual({
+    atN: { refreshPRNow: 10, hostedReviewForBranch: 0 },
+    at10N: { refreshPRNow: 100, hostedReviewForBranch: 0 }
+  })
+  expect(atN.reviewCard).toMatchObject({
     provider: 'github',
     number: PR.number,
+    title: 'Fixture PR #10',
+    mergeable: 'UNKNOWN'
+  })
+  expect(at10N.reviewCard).toMatchObject({
+    provider: 'github',
+    number: PR.number,
+    title: 'Fixture PR #100',
     mergeable: 'UNKNOWN'
   })
 })
