@@ -3,15 +3,8 @@ import {
   type MarkdownCodeSpanScanner
 } from '../../../../../src/shared/markdown/markdown-code-span-runs'
 import { edgeRun, nonEmpty } from './html-emphasis-delimiter'
-import { flanking } from './markdown-emphasis-boundaries'
-import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
-import {
-  createParenCloseLookup,
-  scanImg,
-  scanLink,
-  scanUrl,
-  type SearchCursor
-} from './markdown-inline-scanners'
+import * as scan from './markdown-inline-scanners'
+import { computeUrlEnds } from './markdown-inline-url-ends'
 
 const PART_PLAIN = 0
 const PART_OTHER = 1
@@ -20,50 +13,72 @@ const PART_CODE = 5
 
 export function recordBacktickRuns(text: string, out: Set<number>, isCode = false): void {
   let longest = 0
-  for (let j = text.indexOf('`'); j !== -1; j = text.indexOf('`', j)) {
-    let runEnd = j + 1
-    while (text.charCodeAt(runEnd) === 96) {
-      runEnd++
-    }
-    const len = runEnd - j
-    out.add(len)
-    longest = Math.max(longest, len)
-    j = runEnd
+  for (const [run] of text.matchAll(/`+/g)) {
+    out.add(run.length)
+    longest = Math.max(longest, run.length)
   }
   if (isCode) {
     out.add(longest + 1)
   }
 }
 
+function encodeMatchingBackticks(text: string, seenRuns: Set<number>): string {
+  return text.replace(/`+/g, (run) => {
+    if (seenRuns.has(run.length)) {
+      return '&#96;'.repeat(run.length)
+    }
+    seenRuns.add(run.length)
+    return run
+  })
+}
+
 function encodeUnmatchedBackticks(
   p: string,
-  seenRuns: Set<number> | null,
-  insideLink: boolean
+  seenRuns: Set<number>,
+  insideLink: boolean,
+  baseOffset = 0,
+  urlEnds: Map<number, number> | null = null,
+  skipPrefix = 0
 ): string {
   let scanner: MarkdownCodeSpanScanner | undefined
   const getSpans = () => (scanner ??= createRawMarkdownCodeSpanScanner(p))
   let out = ''
   let pos = 0
+  const handleUrl = (start: number, urlEnd: number) => {
+    const rawUrl = p.slice(start, urlEnd)
+    if (!rawUrl.includes('`')) {
+      return
+    }
+    if (insideLink) {
+      const safeUrl = encodeMatchingBackticks(rawUrl, seenRuns)
+      if (safeUrl !== rawUrl) {
+        out += `${p.slice(pos, start)}${safeUrl}`
+        pos = urlEnd
+      }
+    } else {
+      recordBacktickRuns(rawUrl, seenRuns)
+    }
+  }
+  if (skipPrefix > 0) {
+    handleUrl(0, skipPrefix)
+  }
   const handleRun = (j: number, runEnd: number): number => {
     const spanEnd = getSpans().findSpanEnd(j)
     if (spanEnd !== null) {
-      if (seenRuns) {
-        recordBacktickRuns(p.slice(j, spanEnd), seenRuns)
-      }
+      recordBacktickRuns(p.slice(j, spanEnd), seenRuns)
       return spanEnd
     }
     const runLen = runEnd - j
-    if (!seenRuns || seenRuns.has(runLen)) {
-      out += p.slice(pos, j) + '&#96;'.repeat(runLen)
+    if (seenRuns.has(runLen)) {
+      out += `${p.slice(pos, j)}${'&#96;'.repeat(runLen)}`
       pos = runEnd
     } else {
       seenRuns.add(runLen)
     }
     return runEnd
   }
-  const hasOpaque = insideLink ? p.includes('![') : p.includes('://') || p.includes('[')
-  if (!hasOpaque) {
-    for (let j = p.indexOf('`'); j !== -1; j = p.indexOf('`', j)) {
+  if (!p.includes('://', skipPrefix) && !p.includes(insideLink ? '![' : '[', skipPrefix)) {
+    for (let j = p.indexOf('`', skipPrefix); j !== -1; j = p.indexOf('`', j)) {
       let runEnd = j + 1
       while (p.charCodeAt(runEnd) === 96) {
         runEnd++
@@ -72,91 +87,89 @@ function encodeUnmatchedBackticks(
     }
     return pos > 0 ? out + p.slice(pos) : p
   }
-  const bracketCursor: SearchCursor = [-2, p.length]
-  const closeParenFor = createParenCloseLookup(p)
+  const bracketCursor: scan.SearchCursor = [-2, p.length]
+  const closeParenFor = scan.createParenCloseLookup(p)
   let failed: Set<number> | null = null
-  let stream: InlineDelimiterStream | null = null
-  let underscoreId = 0
   const pattern = insideLink
-    ? /\\[\\*_[](?:\\[\\*_[])*|!\[|`+/g
-    : /https?:\/\//.test(p)
-      ? /\\[\\*_[](?:\\[\\*_[])*|https?:\/\/|\*+|_+|~~+|!\[|\[|`+/g
-      : /\\[\\*_[](?:\\[\\*_[])*|!\[|\[|`+/g
+    ? /\\[\\*_[](?:\\[\\*_[])*|https?:\/\/|!\[|`+/g
+    : /\\[\\*_[](?:\\[\\*_[])*|https?:\/\/|!\[|\[|`+/g
+  pattern.lastIndex = skipPrefix
   for (let m = pattern.exec(p); m; m = pattern.exec(p)) {
-    const token = m[0]
     const j = m.index
     const end = pattern.lastIndex
-    const code0 = token.charCodeAt(0)
-    if (code0 === 96 /* ` */) {
+    const code0 = m[0].charCodeAt(0)
+    if (code0 === 96) {
       pattern.lastIndex = handleRun(j, end)
-    } else if (code0 === 42 || code0 === 95 || code0 === 126) {
-      const ch: '*' | '_' | '~' = code0 === 42 ? '*' : code0 === 95 ? '_' : '~'
-      if (ch === '~' && token.length !== 2 && token.length !== 4) {
-        continue
-      }
-      const flank = flanking(p, j, end, ch, false, false)
-      if (flank === 0) {
-        if (ch === '_') {
-          underscoreId++
-        }
-        continue
-      }
-      stream ??= getDelimStream(p, false)
-      stream.delim(ch, j, end, (flank & 1) !== 0, (flank & 2) !== 0, underscoreId)
-    } else if (code0 === 104 /* h: https?:// */) {
-      const urlEnd = scanUrl(
-        p,
-        end,
-        stream?.open() ? (ch, s, e) => stream!.url(ch, s, e, underscoreId) : null
-      )
-      if (seenRuns) {
-        recordBacktickRuns(p.slice(j, urlEnd), seenRuns)
-      }
+    } else if (code0 === 104) {
+      const pre = urlEnds?.get(baseOffset + j)
+      const urlEnd =
+        pre !== undefined
+          ? Math.min(p.length, Math.max(end, pre - baseOffset))
+          : scan.scanUrl(p, end, null)
+      handleUrl(j, urlEnd)
       pattern.lastIndex = urlEnd
-    } else if (code0 === 33 /* ! */) {
-      const img = scanImg(p, j, bracketCursor, closeParenFor)
+    } else if (code0 === 33) {
+      const img = scan.scanImg(p, j, bracketCursor, closeParenFor)
       if (img) {
-        if (seenRuns) {
-          recordBacktickRuns(p.slice(j, img[1] + 1), seenRuns)
-        }
+        recordBacktickRuns(p.slice(j, img[1] + 1), seenRuns)
         pattern.lastIndex = img[1] + 1
       }
-    } else if (code0 === 91 /* [ */) {
-      const [link, crossed] = scanLink(p, j, getSpans, closeParenFor, failed)
+    } else if (code0 === 91) {
+      const [link, crossed] = scan.scanLink(p, j, getSpans, closeParenFor, failed)
       if (link) {
-        // Only the destination is opaque; backticks inside the label still pair with outer text.
         const label = p.slice(j + 1, link[0])
         if (label.includes('`')) {
           const safe = encodeUnmatchedBackticks(label, seenRuns, true)
           if (safe !== label) {
-            out += p.slice(pos, j + 1) + safe + p.slice(link[0], link[1] + 1)
+            out += `${p.slice(pos, j + 1)}${safe}${p.slice(link[0], link[1] + 1)}`
             pos = link[1] + 1
           }
         }
-        if (seenRuns) {
-          recordBacktickRuns(p.slice(link[0], link[1] + 1), seenRuns)
-        }
+        recordBacktickRuns(p.slice(link[0], link[1] + 1), seenRuns)
         pattern.lastIndex = link[1] + 1
       } else if (crossed) {
-        failed ??= new Set()
-        for (const s of crossed) {
-          failed.add(s)
-        }
+        const set = (failed ??= new Set())
+        crossed.forEach((s) => set.add(s))
       }
     }
   }
   return pos > 0 ? out + p.slice(pos) : p
 }
 
+function plainRunStart(partKinds: number[], endIdx: number): number {
+  let start = endIdx
+  while (start > 0 && partKinds[start - 1] === PART_PLAIN) {
+    start--
+  }
+  return start
+}
+
+function writeBackPlainRun(parts: string[], start: number, end: number, encoded: string): void {
+  let ePos = 0
+  for (let k = start; k <= end; k++) {
+    const orig = parts[k]!
+    if (!orig) {
+      continue
+    }
+    const chunkStart = ePos
+    for (let c = 0; c < orig.length; c++) {
+      ePos += orig.charCodeAt(c) === 96 && encoded.startsWith('&#96;', ePos) ? 5 : 1
+    }
+    parts[k] = encoded.slice(chunkStart, ePos)
+  }
+}
+
 // Encodes literal backtick runs in plain parts when touching inline code, unmatched before a later
-// code/backtick chunk (or across a `<br />` break / encoded link), or matching `extraRuns` / `encodeAll`.
+// code/backtick chunk (or across a line break / encoded link), or matching `extraRuns` / `scanAll`.
 export function protectCodeBackticks(
   parts: string[],
   partKinds: number[],
   extraRuns: ReadonlySet<number> | null = null,
-  encodeAll = false,
-  insideLink = false
+  flags = 0,
+  allowLineBreaks = false
 ): void {
+  const scanAll = (flags & 4) !== 0
+  const insideLink = (flags & 8) !== 0
   let lastCode = -1
   let firstBreak = -1
   let lastPlainBacktick = -1
@@ -172,12 +185,12 @@ export function protectCodeBackticks(
         const adj = nonEmpty(parts, i, dir)
         if (adj !== -1 && partKinds[adj] === PART_PLAIN) {
           const s = parts[adj]!
-          const run = edgeRun(s, 96 /* ` */, dir === -1)
+          const run = edgeRun(s, 96, dir === -1)
           if (run > 0) {
             parts[adj] =
               dir === -1
-                ? s.slice(0, s.length - run) + '&#96;'.repeat(run)
-                : '&#96;'.repeat(run) + s.slice(run)
+                ? `${s.slice(0, s.length - run)}${'&#96;'.repeat(run)}`
+                : `${'&#96;'.repeat(run)}${s.slice(run)}`
           }
         }
       }
@@ -188,7 +201,7 @@ export function protectCodeBackticks(
       if (p.includes('&#') && firstBreak === -1) {
         firstBreak = i
       }
-    } else if (kind === PART_BREAK && p === '<br />') {
+    } else if (kind === PART_BREAK) {
       if (firstBreak === -1) {
         firstBreak = i
       }
@@ -197,32 +210,66 @@ export function protectCodeBackticks(
     }
   }
   if (firstBreak !== -1 && lastPlainBacktick > firstBreak && lastPlainBacktick > lastCode) {
-    lastCode = lastPlainBacktick
+    lastCode = plainRunStart(partKinds, lastPlainBacktick)
   }
-  const hasExternal = encodeAll || (extraRuns !== null && extraRuns.size > 0)
+  const hasExternal = scanAll || (extraRuns !== null && extraRuns.size > 0)
   const scanFrom = hasExternal ? parts.length - 1 : lastCode - 1
   if (scanFrom < 0) {
     return
   }
-  const seenRuns = encodeAll ? null : new Set<number>(extraRuns ?? undefined)
-  if (seenRuns && !hasExternal) {
-    for (let i = parts.length - 1; i >= lastCode; i--) {
+  let urlEnds: Map<number, number> | null = null
+  let partOffsets: number[] | null = null
+  let urlEntries: [number, number][] | null = null
+  let uIdx = -1
+  if (
+    parts.some((p, idx) => idx <= scanFrom && p.includes(':')) &&
+    /https?:\/\//.test(parts.slice(0, scanFrom + 1).join(''))
+  ) {
+    ;[urlEnds, partOffsets] = computeUrlEnds(parts, partKinds, insideLink, allowLineBreaks)
+    urlEntries = Array.from(urlEnds)
+    uIdx = urlEntries.length - 1
+  }
+  const seenRuns = new Set<number>(extraRuns ?? undefined)
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (partKinds[i] !== PART_PLAIN) {
       if (parts[i]!.includes('`')) {
         recordBacktickRuns(parts[i]!, seenRuns)
       }
-    }
-  }
-  for (let i = scanFrom; i >= 0; i--) {
-    const p = parts[i]!
-    if (!p.includes('`')) {
       continue
     }
-    if (partKinds[i] !== PART_PLAIN) {
-      if (seenRuns) {
-        recordBacktickRuns(p, seenRuns)
+    const s = plainRunStart(partKinds, i)
+    const joined = s === i ? parts[i]! : parts.slice(s, i + 1).join('')
+    if (joined.includes('`')) {
+      if (i > scanFrom) {
+        recordBacktickRuns(joined, seenRuns)
+      } else {
+        const baseOffset = partOffsets?.[s] ?? 0
+        let skipPrefix = 0
+        if (urlEntries) {
+          while (uIdx >= 0 && urlEntries[uIdx]![0] >= baseOffset) {
+            uIdx--
+          }
+          if (uIdx >= 0 && urlEntries[uIdx]![1] > baseOffset) {
+            skipPrefix = Math.min(joined.length, urlEntries[uIdx]![1] - baseOffset)
+          }
+        }
+        const encoded = encodeUnmatchedBackticks(
+          joined,
+          seenRuns,
+          insideLink,
+          baseOffset,
+          urlEnds,
+          skipPrefix
+        )
+        if (encoded !== joined) {
+          if (s === i) {
+            parts[i] = encoded
+          } else {
+            writeBackPlainRun(parts, s, i, encoded)
+          }
+        }
       }
-      continue
     }
-    parts[i] = encodeUnmatchedBackticks(p, seenRuns, insideLink)
+    i = s
   }
 }

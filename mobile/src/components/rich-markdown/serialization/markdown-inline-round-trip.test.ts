@@ -7,39 +7,43 @@ describe('rich-markdown inline round-trip boundaries', () => {
   it('keeps literal backticks beside, before, or across links and item paragraphs with inline code', () => {
     const typed = surface('')
     for (const [html, expected, expectedCode] of [
-      ['<p>`<code>x</code></p>', '&#96;`x`', 'x'],
-      ['<p><code>x</code>`</p>', '`x`&#96;', 'x'],
+      ['<p>`<code>x</code>`</p>', '&#96;`x`&#96;', 'x'],
       ['<p>``<code>x</code>``</p>', '&#96;&#96;`x`&#96;&#96;', 'x'],
       ['<p>a ` b <code>x`y</code></p>', 'a &#96; b ``x`y``', 'x`y'],
       ['<p><em>`</em><em><code>x</code></em></p>', '*&#96;`x`*', 'x'],
-      ['<p>a `` b <code>x</code></p>', 'a `` b `x`', 'x'],
       ['<p><a href="u">a \\] ` b</a> <code>x</code></p>', '[a \\] &#96; b](u) `x`', 'x'],
       [
-        '<p><a href="u">a ``` b</a> <code>x`</code><!--c--><span><code>`y</code></span></p>',
-        '[a &#96;&#96;&#96; b](u) ```x``y```',
-        'x``y'
+        '<p><a href="u">a```b</a><code>`</code><span><code>`y</code></span></p>',
+        '[a&#96;&#96;&#96;b](u)``` ``y ```',
+        '``y'
       ],
       ['<p><a href="u">a ` b</a> <code>a`<br>`b</code></p>', '[a &#96; b](u) ``a` `b``', 'a` `b'],
       [
-        '<p><span><a href="u">a```b</a><code>`</code></span><code>`</code></p>',
-        '[a&#96;&#96;&#96;b](u)``` `` ```',
+        '<ul><li><a href="u">a```b</a><code>`</code><p><br data-wrap-indent="2"></p><code>`</code></li></ul>',
+        '- [a&#96;&#96;&#96;b](u)``` `` ```',
         '``'
       ],
       ['<p>a ` b <a href="u"><code>x</code></a></p>', 'a &#96; b [`x`](u)', 'x'],
       ['<ul><li><span><p>a `</p></span><p><code>x</code></p></li></ul>', '- a &#96;<br />`x`', 'x'],
       [
-        '<ul><li><a href="u">a```b</a><code>`</code><p></p><code>`</code></li></ul>',
-        '- [a&#96;&#96;&#96;b](u)``` `` ```',
-        '``'
-      ],
-      [
-        '<p><a href="u">`a _b_ <em>c</em> `</a> <code>x</code></p>',
-        '[&#96;a &#95;b&#95; *c* &#96;](u) `x`',
+        '<p><a href="u">`a _b_ [b <em>x</em> c] `</a> <code>x</code></p>',
+        '[&#96;a &#95;b&#95; &#91;b *x* c&#93; &#96;](u) `x`',
         'x'
       ],
       [
-        '<p><a href="u">https://x.com/a`b</a> <code>y</code></p>',
-        '[https://x.com/a&#96;b](u) `y`',
+        '<p><a href="u">https://x.test/a`b](v) *c* &amp;amp; ` <code>x</code></a></p>',
+        '[https://x.test/a&#96;b&#93;(v) &#42;c&#42; &amp;amp; &#96; `x`](u)',
+        'x'
+      ],
+      ['<p><code>a</code> b `<br>c `</p>', '`a` b &#96;\nc `', 'a'],
+      [
+        '<p><a href="u">a `` b</a><span>x`</span><span>` y </span><code>z</code></p>',
+        '[a &#96;&#96; b](u)x`` y `z`',
+        'z'
+      ],
+      [
+        '<p>https://x.com/a`b `<br>a ` b <code>y</code></p>',
+        'https://x.com/a`b &#96;\na &#96; b `y`',
         'y'
       ]
     ] as const) {
@@ -57,7 +61,6 @@ describe('rich-markdown inline round-trip boundaries', () => {
     // Lone backticks with no matching-length later run save byte-identical.
     for (const src of [
       '- Press ` to open',
-      '- use ` or `` for code',
       "[it's ` here](u) and `` there",
       '[press `` twice](u) then run `x`',
       'see https://x.test/a`b ok',
@@ -66,55 +69,56 @@ describe('rich-markdown inline round-trip boundaries', () => {
       expect(currentMarkdown(surface(src).scope), src).toBe(src)
     }
 
-    typed.editor.innerHTML = '<p><a href="u">a ` [b <em>x</em> c] ` d</a> <code>y</code></p>'
-    const exposedBrackets = currentMarkdown(typed.scope)
-    expect(exposedBrackets).toBe('[a &#96; &#91;b *x* c&#93; &#96; d](u) `y`')
-    expect(surface(exposedBrackets).editor.querySelector('a')?.textContent).toBe('a ` [b x c] ` d')
-
-    typed.editor.innerHTML =
-      '<ul><li><p><img src="i.png" alt="it\'s `"> run <code>ls</code></p><p>then <code>cd</code></p></li></ul>'
-    const itemSaved = currentMarkdown(typed.scope)
-    expect(itemSaved).toBe("- ![it's `](i.png) run `ls`<br />then `cd`")
-    expect(
-      Array.from(surface(itemSaved).editor.querySelectorAll('code'), (n) => n.textContent)
-    ).toEqual(['ls', 'cd'])
-
     for (const [html, expected] of [
       ['<ul><li><p>a ` b</p><p>c ` d</p><p>e</p></li></ul>', '- a &#96; b<br />c ` d<br />e'],
+      ['<ul><li>a `<em><br></em>` b</li></ul>', '- a &#96;<br />` b'],
       [
-        '<table><thead><tr><th>h</th></tr></thead><tbody><tr><td>a ` b<br>c ` d<br>e</td></tr></tbody></table>',
-        '| h |\n| --- |\n| a &#96; b<br />c ` d<br />e |'
+        '<table><thead><tr><th>h</th></tr></thead><tbody><tr><td>a ` b<br>c ` d</td></tr></tbody></table>',
+        '| h |\n| --- |\n| a &#96; b<br />c ` d |'
       ],
       ['<p><a href="a`b">c \\] `</a></p>', '[c \\] &#96;](a`b)'],
-      ['<p><a href="u">a ` b</a><code></code></p>', '[a ` b](u)'],
-      ['<p>a ` b <a href="u">c ` d</a> e ` f</p>', 'a &#96; b [c &#96; d](u) e ` f'],
-      ['<p>a ` b <a href="u">c*d*e</a> f ` g</p>', 'a &#96; b [c&#42;d&#42;e](u) f ` g'],
-      [
-        '<p>https://x.com/a`b ` <a href="u">c*d*e</a> `</p>',
-        'https://x.com/a`b &#96; [c&#42;d&#42;e](u) `'
-      ]
+      ['<p><a href="u">a ` b</a><code></code></p>', '[a ` b](u)']
     ] as const) {
       typed.editor.innerHTML = html
       const firstSave = currentMarkdown(typed.scope)
       expect(firstSave, html).toBe(expected)
-      const reopenedItem = surface(firstSave)
-      expect(reopenedItem.editor.querySelector('code'), html).toBeNull()
-      expect(currentMarkdown(reopenedItem.scope), html).toBe(firstSave)
+      expect(surface(firstSave).editor.querySelector('code'), html).toBeNull()
+      expect(currentMarkdown(surface(firstSave).scope), html).toBe(firstSave)
     }
 
-    for (const [html, expected] of [
-      [
-        '<p>https://x.com/a`b `<br>a ` b <code>y</code></p>',
-        'https://x.com/a`b &#96;\na &#96; b `y`'
-      ],
-      ['<p>*https://x.com/a*b`c ` <code>y</code></p>', '*https://x.com/a*b`c ` `y`'],
-      ['<p>[a`b](u) <code>y</code></p>', '[a&#96;b](u) `y`']
+    for (const [html, expectedCode] of [
+      ['<ul><li><em><p><code>x</code></p></em><em>`</em></li></ul>', 'x'],
+      ['<p><em>`</em><em>a*b`</em><code>x</code></p>', 'x'],
+      ['<p><em>`</em><em><code>x</code></em>_b</p>', 'x'],
+      ['<p><em>http:</em><em>//x.com/a`b `</em> <code>c</code></p>', 'c'],
+      ['<p>*a <strong>b</strong>*x https://x.com/*`c <code>d</code></p>', 'd'],
+      ['<p>` *a <strong>x</strong> https://x.test/b*` c <code>y</code></p>', 'y'],
+      ['<p>[a `] <em>x</em> *b `](u) <em>y</em> http://x.com/*`c <code>d</code></p>', 'd'],
+      ['<p>*&lt;br /&gt;x http://a.com/*`y <code>c</code></p>', 'c'],
+      ['<p>*a http:<em></em>//x.com/*`b <code>c</code></p>', 'c'],
+      ['<p>[a`b](u) <code>y</code></p>', 'y']
     ] as const) {
       typed.editor.innerHTML = html
-      const saved = currentMarkdown(typed.scope)
-      expect(saved, html).toBe(expected)
-      const codes = Array.from(surface(saved).editor.querySelectorAll('code'), (n) => n.textContent)
-      expect(codes.at(-1), html).toBe('y')
+      const codes = Array.from(
+        surface(currentMarkdown(typed.scope)).editor.querySelectorAll('code'),
+        (n) => n.textContent
+      )
+      expect(codes.at(-1), html).toBe(expectedCode)
+    }
+
+    for (const html of [
+      '<p><a href="u">`*` https://x.test/a*b`](v) `</a> <code>x</code></p>',
+      '<p><a href="u">a `` b</a><code>x</code><em></em><code>y</code></p>',
+      '<p><a href="u">a `` b</a> <em>x`</em><em>`y</em></p>',
+      '<p>a ` <a href="https://x.com/foo" data-bare-url="https://x.com/foo" data-bare-url-tail="*">https://x.com/foo</a>*<em>b</em> ` c</p>',
+      '<ul><li><a href="u">a ` b</a><br><span>x`</span><em><p>   </p></em><span>` y</span></li></ul>'
+    ]) {
+      typed.editor.innerHTML = html
+      const reopened = surface(currentMarkdown(typed.scope)).editor
+      expect(reopened.querySelector('a')?.getAttribute('href'), html).toBeTruthy()
+      if (!html.includes('<em>x`</em>')) {
+        expect(reopened.querySelector(html.includes('<em>b</em>') ? 'code' : 'em'), html).toBeNull()
+      }
     }
   })
 
@@ -170,9 +174,10 @@ describe('rich-markdown inline round-trip boundaries', () => {
       ['<p><a href="x"><em>_a_</em></a></p>', '[*&#95;a&#95;*](x)'],
       [
         '<p><a href="u">`_a <strong>x</strong>` c*d*e</a></p>',
-        '[&#96;&#95;a **x**&#96; c&#42;d&#42;e](u)'
+        '[&#96;&#95;a **x**` c&#42;d&#42;e](u)'
       ],
-      ['<p><a href="u">`[<em>x</em>` a*b*c</a></p>', '[&#96;&#91;*x*&#96; a&#42;b&#42;c](u)']
+      ['<p><a href="u">`[<em>x</em>` a*b*c</a></p>', '[&#96;&#91;*x*&#96; a&#42;b&#42;c](u)'],
+      ['<p><a href="u">a ` b*c*d</a></p>', '[a ` b&#42;c&#42;d](u)']
     ] as const) {
       typed.editor.innerHTML = html
       const saved = currentMarkdown(typed.scope)

@@ -157,7 +157,7 @@ export function anchorMd(
   if (/[*_]|~~/.test(text)) {
     const rendered = renderInline(text, allowLineBreaks, true)
     if (/<(?:em|strong|s)[ >]/.test(rendered)) {
-      const escaped = label(mode | 5, null)
+      const escaped = label(mode | 5, runs)
       if (
         escaped !== text &&
         stripDelimAttr(rendered) !== stripDelimAttr(renderInline(escaped, allowLineBreaks, true))
@@ -167,7 +167,7 @@ export function anchorMd(
           /[[\]]/.test(escaped) &&
           !el.querySelector('a') &&
           !readsAsLinkLabel(escaped)
-            ? label(7, null)
+            ? label(7, runs)
             : escaped
       }
     }

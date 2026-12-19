@@ -9,6 +9,7 @@ const PART_OTHER = 1
 const PART_OPEN_DELIM = 2
 const PART_CLOSE_DELIM = 3
 const PART_BREAK = 4
+const PART_CODE = 5
 const MARK_STRIDE = 5
 const M_OPEN = 0
 const M_CLOSE = 1
@@ -69,8 +70,11 @@ export function finalizeMarks(
       const afterOpen = nonEmpty(parts, i, 1)
       const left = beforeClose !== -1 ? parts[beforeClose]! : ''
       const right = afterOpen !== -1 ? parts[afterOpen]! : ''
+      const oneCodePlain =
+        (partKinds[beforeClose] === PART_CODE && partKinds[afterOpen] === PART_PLAIN) ||
+        (partKinds[beforeClose] === PART_PLAIN && partKinds[afterOpen] === PART_CODE)
       const collide =
-        (left.endsWith('`') && right.startsWith('`')) ||
+        (left.endsWith('`') && right.startsWith('`') && !oneCodePlain) ||
         (beforeClose !== -1 &&
           partKinds[beforeClose] === PART_OTHER &&
           /^https?:\/\//i.test(left) &&
