@@ -7,6 +7,7 @@ import { showsProjectRuntimeSetting } from '../repository/runtime/project-runtim
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import { RepositoryPane } from '../repository/RepositoryPane'
+import { CheckoutGroupNameEditor } from '../repository/project/CheckoutGroupNameEditor'
 import {
   formatProjectHeaderSummary,
   ProjectSettingsOverviewPane
@@ -101,12 +102,18 @@ export function renderProjectSettingsSections(
         const repoHooksState = model.repoHooksMap[repoHostIdentity]
         const project = navigation.projectByRepoId.get(repo.id) ?? settingsProject.project
 
-        const projectTitle = project.displayName
+        const { checkoutGroup } = settingsProject
+        const projectTitle = checkoutGroup?.displayName ?? project.displayName
 
         return (
           <SettingsSection
             key={repoSectionId}
             id={repoSectionId}
+            headerAction={
+              checkoutGroup && !subPage ? (
+                <CheckoutGroupNameEditor key={checkoutGroup.projectId} group={checkoutGroup} />
+              ) : undefined
+            }
             back={
               subPage
                 ? {
@@ -140,6 +147,7 @@ export function renderProjectSettingsSections(
               <RepositoryPane
                 key={repoHostIdentity}
                 repo={repo}
+                checkoutGroup={checkoutGroup}
                 yamlHooks={repoHooksState?.hooks ?? null}
                 hasHooksFile={repoHooksState?.hasHooks ?? false}
                 hooksInspectionReady={Boolean(repoHooksState)}

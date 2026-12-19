@@ -78,6 +78,7 @@ export function useSettingsNavigationMetadata(
   const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const groupingSettings = getProjectGroupingSettings(settings)
+  const checkoutGroupDisplayNames = settings?.checkoutGroupDisplayNames
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   const typedChatPermissions = useChatSettingsOwnPermissions()
@@ -177,6 +178,7 @@ export function useSettingsNavigationMetadata(
               projectGrouping: {
                 projects: projectHostSetupProjection.projects,
                 projectHostSetups: projectHostSetupProjection.setups,
+                checkoutGroupDisplayNames,
                 groupingSettings
               }
             },
@@ -215,6 +217,7 @@ export function useSettingsNavigationMetadata(
       bots,
       projectGroups,
       projectHostSetupProjection,
+      checkoutGroupDisplayNames,
       groupingSettings,
       languageRevision,
       t,

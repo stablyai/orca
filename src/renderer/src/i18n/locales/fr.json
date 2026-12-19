@@ -2782,6 +2782,11 @@
       }
     },
     "projects": {
+      "renameGroup": "Renommer le groupe",
+      "groupDisplayName": "Nom affiché du groupe",
+      "groupNameHint": "Visible uniquement dans les paramètres de cet appareil. Les noms des copies locales restent inchangés.",
+      "groupNameFailed": "Impossible d’enregistrer le nom du groupe. Réessayez.",
+      "resetGroupName": "Réinitialiser",
       "showCheckouts": "Afficher les checkouts pour {{name}}",
       "scripts": "Scripts",
       "overviewDescription": "Choisissez un projet pour modifier ses dépôts, secrets, hooks et réglages par défaut des espaces de travail."

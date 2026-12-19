@@ -3140,6 +3140,11 @@
       }
     },
     "projects": {
+      "renameGroup": "Rename group",
+      "groupDisplayName": "Group display name",
+      "groupNameHint": "Only shown in Settings on this device. Checkout names stay the same.",
+      "groupNameFailed": "Could not save the group name. Try again.",
+      "resetGroupName": "Reset",
       "showCheckouts": "Show checkouts for {{name}}",
       "scripts": "Scripts",
       "overviewDescription": "Choose a project to edit repositories, secrets, hooks and workspace defaults."

@@ -2079,6 +2079,11 @@
       }
     },
     "projects": {
+      "renameGroup": "グループ名を変更",
+      "groupDisplayName": "グループの表示名",
+      "groupNameHint": "このデバイスの設定にのみ表示されます。各チェックアウトの名前は変わりません。",
+      "groupNameFailed": "グループ名を保存できませんでした。もう一度お試しください。",
+      "resetGroupName": "リセット",
       "showCheckouts": "{{name}} のチェックアウトを表示",
       "scripts": "スクリプト",
       "overviewDescription": "プロジェクトを選択して、リポジトリ、シークレット、フック、ワークスペースの既定値を編集します。"

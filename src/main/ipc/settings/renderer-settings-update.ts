@@ -15,6 +15,8 @@ export function sanitizeRendererSettingsUpdate(
   const { terminalScrollbackBytes: _legacyScrollbackBytes, ...sanitizedArgs } =
     args as LegacyTerminalScrollbackSettingsUpdate
   void _legacyScrollbackBytes
+  // Merge one name against the current map in the dedicated handler, even across windows.
+  delete sanitizedArgs.checkoutGroupDisplayNames
   // Plugin consent and enablement require main's reviewed-fingerprint handlers.
   // Account configuration must stop old writers and commit through the host account operation.
   delete sanitizedArgs.antigravityChatAuth

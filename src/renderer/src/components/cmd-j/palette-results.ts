@@ -125,6 +125,7 @@ function keywordParts(
     baseId,
     idWords,
     section.title,
+    ...(section.searchKeywords ?? []),
     ...suffixed,
     ...(SETTINGS_ALIASES[baseId] ?? []),
     // Grouped page titles ("Skills & MCP"); one a section already has as its title would list every member.
