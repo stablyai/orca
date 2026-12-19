@@ -5,7 +5,12 @@ import {
   renderOrchestrationArgv,
   type OrchestrationAgentView
 } from '../agent-view'
-import { formatLinkedItem, type WorkerStartReceipt } from './worker-output'
+import {
+  formatCreatedItem,
+  formatLinkedItem,
+  type CreatedBotItemReceipt,
+  type WorkerStartReceipt
+} from './worker-output'
 
 type LaunchChoice = {
   agent?: string | null
@@ -73,6 +78,7 @@ type WorkerStartFields = {
   nextCommands?: string[]
   keptOpen?: true
   linkedItem?: WorkerStartReceipt['linkedItem']
+  createdItem?: CreatedBotItemReceipt
   questionNotLinked?: string
   reminder?: string
   terminals?: string
@@ -113,6 +119,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         nextCommands: value.state === 'ready' || unobserved ? undefined : value.nextCommands,
         keptOpen: value.keptOpen,
         linkedItem: value.linkedItem,
+        createdItem: value.createdItem,
         readyBy: value.readyBy,
         blockedReason: value.blockedReason,
         screen: value.screen,
@@ -129,10 +136,16 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
             : value.next
       }
     },
-    text: ({ linkedItem, ...fields }) =>
-      linkedItem
-        ? `${formatLinkedItem(linkedItem)}\n${formatAgentFieldsText(fields)}`
-        : formatAgentFieldsText(fields),
+    text: ({ linkedItem, createdItem, ...fields }) => {
+      const itemLine = createdItem
+        ? formatCreatedItem(createdItem, linkedItem?.chatTitle)
+        : linkedItem
+          ? formatLinkedItem(linkedItem)
+          : undefined
+      return itemLine
+        ? `${itemLine}\n${formatAgentFieldsText(fields)}`
+        : formatAgentFieldsText(fields)
+    },
     failure: (value) =>
       value.state === 'ready'
         ? undefined
