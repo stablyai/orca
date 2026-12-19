@@ -30,6 +30,7 @@ export function registerInbox(orca) {
         followMessages(reader)
         const rows = await reader.messages({ limit: MESSAGE_LIMIT })
         const names = await humanNames(orca)
+        const replied = new Set(rows.map((row) => row.reply_to).filter(Boolean).map(String))
         const messages = rows.map((row) => ({
           id: row.id,
           sender: row.sender ?? '',
@@ -39,7 +40,8 @@ export function registerInbox(orca) {
           urgent: row.urgent === true,
           unread: isUnread(row),
           mine: isFor(row, names),
-          at: Date.parse(row.created_at) || 0
+          at: Date.parse(row.created_at) || 0,
+          status: deliveryStatus(row, replied)
         }))
         await showUnread(orca, messages.filter((message) => message.unread && message.mine).length)
         return { messages, error: null, sample }
@@ -56,6 +58,17 @@ export function registerInbox(orca) {
       return { messages: [], error: message }
     }
   })
+}
+
+/** A column the engine does not have reads as absent, so the status stays at what is known. */
+export function deliveryStatus(row, repliedIds) {
+  if (repliedIds.has(String(row.id))) {
+    return 'replied'
+  }
+  if (!isUnread(row)) {
+    return 'acked'
+  }
+  return row.notified_at ? 'notified' : 'queued'
 }
 
 /** @param {string} text */

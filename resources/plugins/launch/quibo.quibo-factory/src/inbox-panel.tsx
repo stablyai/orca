@@ -16,6 +16,8 @@ import { Compose } from './inbox-compose'
 import type { Inbox } from './inbox-protocol'
 import { startLiveReload } from './live-reload'
 import { openThread, Threads } from './inbox-threads'
+import { RouterStatus, watchRouter } from './router-status'
+import { openTicketId, TicketDrawer } from './ticket-detail'
 import type { NeedsOmar } from './needs-omar-protocol'
 import { NeedsOmarQueue } from './needs-omar-queue'
 import { SampleNotice } from './sample-notice'
@@ -49,6 +51,7 @@ async function load(): Promise<void> {
 
 export function setup(): void {
   watchOutage(load)
+  watchRouter()
   void load()
   startLiveReload(load, () => plugin.request('messages-revision', null), 5_000)
 }
@@ -72,12 +75,17 @@ export default function InboxPanel() {
         (active === ALL || message.recipient === active) && (!onlyUnread || message.unread)
     )
   )
+  // The catalog has no sheet, so the drawer takes the panel's place.
+  if (openTicketId() !== null) {
+    return <TicketDrawer />
+  }
   return (
     <Stack gap="md">
       <Row justify="between">
         <Row gap="xs">
           <Heading>Inbox</Heading>
           {unread > 0 ? <Badge tone="accent">{`${unread} unread`}</Badge> : null}
+          <RouterStatus />
         </Row>
         <Button onPress={() => void load()}>Refresh</Button>
       </Row>

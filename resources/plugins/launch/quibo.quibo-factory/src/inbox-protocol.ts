@@ -10,6 +10,7 @@ export type InboxMessage = {
   /** Addressed to the human, so theirs to ack. */
   mine: boolean
   at: number
+  status: 'queued' | 'notified' | 'acked' | 'replied'
 }
 
 export type Inbox = { messages: InboxMessage[]; error: string | null; sample?: boolean }
