@@ -54,8 +54,11 @@ export function resolveWindowShortcutDispatch(
     return isAutoRepeat ? 'consume' : 'dispatch'
   }
 
+  // Why: the renderer ignores key repeats, but this IPC path would toggle on every repeat.
   if (
-    (action.type === 'toggleQuickCommandsMenu' || action.type === 'toggleQuickOpen') &&
+    (action.type === 'toggleQuickCommandsMenu' ||
+      action.type === 'togglePage' ||
+      action.type === 'toggleQuickOpen') &&
     isAutoRepeat
   ) {
     return 'consume'
