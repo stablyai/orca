@@ -103,7 +103,7 @@ function AgentCliManualUpdateHint({
   manual: AgentCliManualUpdate
 }): React.JSX.Element {
   const t = useTranslate()
-  const [copied, setCopied] = useState(false)
+  const [copiedCommand, setCopiedCommand] = useState<string | null>(null)
   const copyTimer = useRef<number | null>(null)
   useEffect(
     () => () => {
@@ -114,6 +114,7 @@ function AgentCliManualUpdateHint({
     []
   )
   const label = t('agentCliUpdate.updateAvailable', 'Update available')
+  const copied = 'command' in manual && copiedCommand === manual.command
   const versions = t('agentCliUpdate.versions', '{{installed}} → {{latest}}', {
     installed: update.installedVersion,
     latest: update.latestVersion
@@ -149,11 +150,11 @@ function AgentCliManualUpdateHint({
               if (!ok) {
                 return
               }
-              setCopied(true)
+              setCopiedCommand(manual.command)
               if (copyTimer.current !== null) {
                 window.clearTimeout(copyTimer.current)
               }
-              copyTimer.current = window.setTimeout(() => setCopied(false), COPIED_RESET_MS)
+              copyTimer.current = window.setTimeout(() => setCopiedCommand(null), COPIED_RESET_MS)
             })
           }}
         >

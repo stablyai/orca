@@ -26,11 +26,11 @@ const DEVIN: AgentCliUpdate = {
 }
 const initial = useAppStore.getState()
 
+function agentCliUpdates(update: AgentCliUpdate | null) {
+  return new Map([['', { updates: update ? [update] : [], runs: {} }]])
+}
 function show(update: AgentCliUpdate | null) {
-  useAppStore.setState({
-    checkAgentCliUpdates: vi.fn(),
-    agentCliUpdates: new Map([['', { updates: update ? [update] : [], runs: {} }]])
-  })
+  useAppStore.setState({ checkAgentCliUpdates: vi.fn(), agentCliUpdates: agentCliUpdates(update) })
   return render(
     <TooltipProvider>
       <AgentCliUpdateButton detectionTarget={{ kind: 'local' }} agent="devin" />
@@ -67,6 +67,12 @@ it('copies a manual command and says so', async () => {
     }
   )
   expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy()
+  act(() =>
+    useAppStore.setState({
+      agentCliUpdates: agentCliUpdates({ ...DEVIN, command: 'devin update' })
+    })
+  )
+  expect(screen.getByRole('button', { name: 'Update available' })).toBeTruthy()
 })
 
 it('opens a manual update page instead of copying', () => {
