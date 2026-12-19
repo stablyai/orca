@@ -80,6 +80,7 @@ export type OpenAgentSendPopoverTargetModeArgs = {
 
 export type TaskPageData = {
   preselectedRepoId?: string
+  replaceRepoSelection?: boolean
   prefilledName?: string
   taskSource?: TaskProvider
   openGitHubWorkItem?: GitHubWorkItem

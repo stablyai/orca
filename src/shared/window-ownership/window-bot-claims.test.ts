@@ -788,5 +788,31 @@ describe('window-bot-claims pure model (B1)', () => {
         automationBotFilter: { workspaceId: homeKey, name: 'Bot', hostId: 'bad-host' }
       })
     ).toBeNull()
+
+    const tasksReq = {
+      view: 'tasks',
+      taskPreselectedRepoId: 'repo-1',
+      taskReplaceRepoSelection: true,
+      taskSource: 'gitlab'
+    }
+    expect(parseOpenInMainWindowRequest(tasksReq)).toEqual(tasksReq)
+    expect(
+      parseOpenInMainWindowRequest({
+        view: 'tasks',
+        taskPreselectedRepoId: ''
+      })
+    ).toBeNull()
+    expect(
+      parseOpenInMainWindowRequest({
+        view: 'tasks',
+        taskReplaceRepoSelection: 'yes'
+      })
+    ).toBeNull()
+    expect(
+      parseOpenInMainWindowRequest({
+        view: 'tasks',
+        taskSource: 'invalid'
+      })
+    ).toBeNull()
   })
 })

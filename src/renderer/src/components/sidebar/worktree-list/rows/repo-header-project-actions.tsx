@@ -34,6 +34,7 @@ const LazyRepoHeaderProjectActionsMenuContent = lazyWithRetry(
 export type RepoHeaderProjectActions = {
   getWorktreeVisibilityDefaults: (repo: Repo) => WorktreeVisibilityDefaults | undefined
   onOpenRepoSettings: (projectId: string, sectionId?: string) => void
+  onOpenRepoTasks?: (repo: Repo, hostRepos?: ReadonlyMap<string, Repo>) => void
   onOpenWorktreeVisibility: (repo: Repo) => void
   onCreateGroupFromRepo: (repo: Repo) => void
   onMoveProjectToGroup: (repo: Repo, groupId: string) => void
