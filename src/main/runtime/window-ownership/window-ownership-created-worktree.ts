@@ -50,7 +50,9 @@ export class WindowMembershipReconciler {
     workspaceKey: string,
     instanceId?: string
   ): Promise<void> {
-    this.state.confirmedGoneWorkspaces.delete(workspaceIdentityOf(hostId, workspaceKey))
+    const identity = workspaceIdentityOf(hostId, workspaceKey)
+    this.state.goneTokens.noteRecreated(identity)
+    this.state.confirmedGoneWorkspaces.delete(identity)
     if (this.state.claimsByWindow.size === 0) {
       return
     }

@@ -537,6 +537,72 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     expect(h.service.ownerOf(ID_2)).toBe(projectWin)
   })
 
+  it('orders recreation after a queued workspace-gone event so a later omission keeps the project owner', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const projectRes = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+    const wsRes = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(wsRes.ok).toBe(true)
+    const wsWin = wsRes.ok ? wsRes.windowKey : ''
+
+    // Hold the mutation queue so the older gone event is still waiting when recreation clears the mark.
+    h.manualRelease()
+    const releaseRun = h.service.release(wsWin)
+    await flushMicrotasks()
+    expect(h.pendingReleases).toHaveLength(1)
+
+    h.service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    const recreated = row(WS_1, REPO_A, { instanceId: `${WS_1}-recreated` })
+    h.rows.splice(0, h.rows.length, recreated, row(WS_2))
+    const createdRun = h.service.reconcileCreatedWorktree(HOST, WS_1, recreated.instanceId)
+
+    const releaseRequest = h.pendingReleases.shift()!
+    releaseRequest.answer({ transferId: releaseRequest.request.transferId, heldInput: {} })
+    await Promise.all([releaseRun, createdRun])
+    await h.service.waitForOwnershipSettled()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+
+    h.rows.splice(0)
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+  })
+
+  it('keeps a restored workspace through a later transient omission after archiving marked it gone', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const projectRes = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+
+    h.rows.splice(0, h.rows.length, row(WS_1, REPO_A, { isArchived: true }), row(WS_2))
+    h.service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    await h.service.waitForOwnershipSettled()
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    const restored = row(WS_1)
+    h.rows.splice(0, h.rows.length, restored, row(WS_2))
+    await h.service.reconcileCreatedWorktree(HOST, WS_1, restored.instanceId)
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+
+    h.rows.splice(0)
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+  })
+
   it('releases a confirmed-gone workspace from its project window without dropping the project claim', async () => {
     const h = makeHarness([row(WS_1), row(WS_2)])
     const projectRes = await h.service.claim(

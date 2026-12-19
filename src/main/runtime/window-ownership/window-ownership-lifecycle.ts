@@ -4,10 +4,8 @@ import {
 } from '../../../shared/window-ownership/project-membership-roots'
 import {
   dropAllBotClaims,
-  dropClaimsForItemGone,
   pruneStaleClaimsForRows,
-  releaseWindowClaims,
-  type ItemGoneEvent
+  releaseWindowClaims
 } from '../../../shared/window-ownership/window-claim-mutations'
 import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
 import {
@@ -15,7 +13,6 @@ import {
   claimItemIdentity,
   cloneWindowClaim,
   hasMembershipClaim,
-  workspaceIdentityOf,
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
@@ -185,28 +182,6 @@ export async function runFinishRestore(params: {
   await runMembershipReconcile({ state, ports, quiesceTimeoutMs })
   // §8 step 3: claims on groups the read layout no longer has drop.
   params.groups?.noteLayoutCommitted()
-}
-
-export async function runItemGoneMutation(params: {
-  readonly state: WindowOwnershipState
-  readonly ports: WindowOwnershipPorts
-  readonly item: ItemGoneEvent
-  readonly quiesceTimeoutMs: number
-}): Promise<void> {
-  const { state, ports, item, quiesceTimeoutMs } = params
-  if (state.claimsByWindow.size === 0) {
-    return
-  }
-  if (item.kind === 'workspace') {
-    state.confirmedGoneWorkspaces.add(workspaceIdentityOf(item.hostId, item.workspaceKey))
-  }
-  await executeClaimMutationReconcile({
-    state,
-    ports,
-    mutate: (current) => dropClaimsForItemGone(current, item),
-    reason: 'item-gone',
-    quiesceTimeoutMs
-  })
 }
 
 export async function runDropAllBotClaimsMutation(params: {

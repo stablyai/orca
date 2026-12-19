@@ -46,9 +46,9 @@ import {
 import {
   listDeadClaimedWindowKeys,
   runDropAllBotClaimsMutation,
-  runFinishRestore,
-  runItemGoneMutation
+  runFinishRestore
 } from './window-ownership-lifecycle'
+import { queueItemGone } from './window-ownership-item-gone'
 import {
   bindWindowPty,
   syncWindowPtyHolders,
@@ -278,11 +278,8 @@ export class WindowOwnershipService {
     )
   }
 
-  itemGone = (item: ItemGoneEvent): void => {
-    if (this.state.claimsByWindow.size > 0) {
-      void this.enqueueMutation(() => runItemGoneMutation({ ...this.baseCtx(), item }))
-    }
-  }
+  itemGone = (item: ItemGoneEvent): void =>
+    queueItemGone(this.state, this.ports, this.quiesceTimeoutMs, item, this.enqueueMutation)
 
   migrateLocalWorktreeIds = (ids: readonly (readonly [string, string])[] | undefined): boolean =>
     runMigrateLocalWorktreeIds(this.state, this.ports, ids)
@@ -332,7 +329,7 @@ export class WindowOwnershipService {
     const { targetReadyTimeoutMs, initialRowsWaitTimeoutMs } = this
     return { ...this.baseCtx(), targetReadyTimeoutMs, initialRowsWaitTimeoutMs }
   }
-  private enqueueMutation(task: () => Promise<void>): Promise<void> {
+  private enqueueMutation = (task: () => Promise<void>): Promise<void> => {
     const next = this.mutationQueue.then(task, task)
     this.mutationQueue = next.then(
       () => {},

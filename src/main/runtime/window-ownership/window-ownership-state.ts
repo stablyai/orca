@@ -1,4 +1,5 @@
 import { WorkspaceTransferLocks } from './workspace-transfer-locks'
+import { WorkspaceGoneTokens } from './window-ownership-gone-tokens'
 import { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
@@ -62,6 +63,7 @@ export class WindowOwnershipState {
   readonly closingWindows = new Set<string>()
   /** Workspaces explicitly reported gone; a missing row no longer keeps their project-derived owner. */
   readonly confirmedGoneWorkspaces = new Set<WorkspaceIdentity>()
+  readonly goneTokens = new WorkspaceGoneTokens()
   readonly restoredRecordsByKey = new Map<string, RestoredWindowClaimRecord>()
   readonly runtimeRehydration = new RuntimeRehydrationBarrier()
 
