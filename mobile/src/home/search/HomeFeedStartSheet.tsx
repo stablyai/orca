@@ -59,7 +59,13 @@ export function HomeFeedStartSheet(props: {
               />
             </View>
             <View style={homeListStyles.group}>
-              <MobileHomeBotRows rows={shown} grouped nameComputer={named} onOpen={startByKey} />
+              <MobileHomeBotRows
+                rows={shown}
+                grouped
+                nameComputer={named}
+                settings={false}
+                onOpen={startByKey}
+              />
             </View>
           </>
         ) : (
@@ -81,7 +87,13 @@ export function HomeFeedStartSheet(props: {
             ) : null}
             <SectionHeader title={sideChatWith} first={starts.length === 0} />
             <View style={homeListStyles.group}>
-              <MobileHomeBotRows rows={shown} grouped nameComputer={named} onOpen={startByKey} />
+              <MobileHomeBotRows
+                rows={shown}
+                grouped
+                nameComputer={named}
+                settings={false}
+                onOpen={startByKey}
+              />
             </View>
             {props.bots.length > QUICK_BOTS ? (
               <View style={homeListStyles.headinglessGroup}>

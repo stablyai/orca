@@ -7,7 +7,6 @@ import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
-import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import { MobileBotRowView } from '../../bots/MobileBotHomeRow'
 import {
   MobileBotNeedsYouCount,
@@ -18,6 +17,7 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { HomeBotRow } from './home-bot-rows'
+import { homeBotRowSettings } from './home-bot-row-settings'
 
 const keepNow = (now: number): number => now
 const noClock = (): number => 0
@@ -30,6 +30,8 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   grouped?: boolean
   /** Another row in its list has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
+  /** False where opening a row does something other than open the bot (Feed's side chat picker). */
+  settings?: boolean
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const colors = useMobileColors()
@@ -89,11 +91,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
       divider={props.divider}
       onPress={() => props.onOpen(row, previewPaneKey)}
-      onSettings={
-        row.kind === 'bot' && row.offline !== true
-          ? () => props.onOpen(row, BOT_SETTINGS_OPEN_PANE_KEY)
-          : undefined
-      }
+      onSettings={homeBotRowSettings(row, props.settings !== false, props.onOpen)}
       titleMark={
         row.kind === 'shared' ? (
           <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />
@@ -110,6 +108,8 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   grouped?: boolean
   /** Keys of the rows whose line names their computer. */
   nameComputer?: ReadonlySet<string>
+  /** False where opening a row does something other than open the bot (Feed's side chat picker). */
+  settings?: boolean
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   return props.rows.map((row, index) => (
@@ -119,6 +119,7 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
       divider={index > 0}
       grouped={props.grouped}
       nameComputer={props.nameComputer?.has(row.key)}
+      settings={props.settings}
       onOpen={props.onOpen}
     />
   ))
