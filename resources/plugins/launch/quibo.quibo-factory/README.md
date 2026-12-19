@@ -6,3 +6,11 @@ run `pnpm generate:quibo-factory-core` after changing it, then update the `conte
 `../bundled-plugins.json`.
 
 After editing any file here, update this plugin's `contentHash` in `../bundled-plugins.json`.
+
+Cards show the ticket's `id`, `title` and `flow`, plus whatever its `body` JSON carries: `worker` (or
+`assignee`, `owner`), `prs` (URL strings or `{url, repo, number}`), `tokens` and `costUsd`. Absent
+fields are left out.
+
+The panel searches ID, title, workflow and owner, and filters by workflow, owner and status. Active
+excludes the done column. A ticket needs a human when `body.humanGates` is not empty or
+`body.waitsOn` names one of the configured waiters. The canary filter appears once an ID pattern is set.

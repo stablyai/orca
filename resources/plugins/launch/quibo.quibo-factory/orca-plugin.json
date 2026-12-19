@@ -25,7 +25,7 @@
       {
         "key": "envFile",
         "title": "Database env file",
-        "description": "Path to a file with DATABASE_URL. Empty uses the macOS Keychain entry quibo-factory-dsn.",
+        "description": "Path to a file with DATABASE_URL or LH_FACTORY_DB. Empty uses the macOS Keychain entry quibo-factory-dsn.",
         "type": "string",
         "default": ""
       },
@@ -35,6 +35,34 @@
         "description": "One phase=column per line. Columns: queued, spec, in-progress, review, done.",
         "type": "string",
         "multiline": true,
+        "default": ""
+      },
+      {
+        "key": "needsHumanWaiters",
+        "title": "Needs-human waiters",
+        "description": "Comma-separated names; a ticket waiting on one of them, or with open human gates, needs a human. Empty means human.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "needsHumanLabel",
+        "title": "Needs-human filter label",
+        "description": "Empty means Needs human.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "canaryPattern",
+        "title": "Canary ID pattern",
+        "description": "Ticket IDs for the canary filter, with * as wildcard, such as TEST-99*. Empty hides the filter.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "canaryLabel",
+        "title": "Canary filter label",
+        "description": "Empty means Canary.",
+        "type": "string",
         "default": ""
       }
     ]

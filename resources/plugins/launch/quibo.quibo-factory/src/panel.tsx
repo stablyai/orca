@@ -1,11 +1,33 @@
-import { atom, Badge, Button, Heading, plugin, read, Row, set, Stack, Text } from 'orca'
+import {
+  atom,
+  Badge,
+  Box,
+  Button,
+  Grid,
+  Heading,
+  Input,
+  Link,
+  plugin,
+  read,
+  Row,
+  Select,
+  set,
+  Stack,
+  Text
+} from 'orca'
 import { COLUMNS } from './columns'
+import { createMatcher, NO_FILTERS, options, STATUSES, type Filters } from './filters'
 import type { Board, TicketCard } from './protocol'
 
 // Keeps the rendered tree small; a column says how many it left out.
 const VISIBLE_CARDS = 25
 
 const board = atom<Board | null>(null)
+const filters = atom<Filters>(NO_FILTERS)
+
+function narrow(change: Partial<Filters>): void {
+  set(filters, { ...read(filters), ...change })
+}
 
 async function load(): Promise<void> {
   try {
@@ -19,6 +41,39 @@ export function setup(): void {
   void load()
 }
 
+function Card({ card, showPhase }: { card: TicketCard; showPhase?: boolean }) {
+  const { pr } = card
+  return (
+    <Box border radius="md" padding="sm" gap="xs" background="card">
+      <Row justify="between" wrap gap="xs">
+        <Text size="sm" weight="semibold">
+          {card.id}
+        </Text>
+        {card.workflow ? <Badge>{card.workflow}</Badge> : null}
+      </Row>
+      {card.title ? <Text size="sm">{card.title}</Text> : null}
+      {showPhase && card.phase ? <Text size="xs" muted>{`Phase: ${card.phase}`}</Text> : null}
+      {card.worker || pr || card.usage ? (
+        <Row wrap gap="sm">
+          {card.worker ? (
+            <Text size="xs" muted>
+              {card.worker}
+            </Text>
+          ) : null}
+          {pr?.href ? <Link href={pr.href}>{pr.label}</Link> : null}
+          {pr && !pr.href ? (
+            <Text size="xs" muted>
+              {pr.label}
+            </Text>
+          ) : null}
+          {card.morePrs > 0 ? <Text size="xs" muted>{`+${card.morePrs}`}</Text> : null}
+          {card.usage ? <Badge>{card.usage}</Badge> : null}
+        </Row>
+      ) : null}
+    </Box>
+  )
+}
+
 type ColumnProps = { title: string; cards: TicketCard[]; showPhase?: boolean }
 
 function Column({ title, cards, showPhase }: ColumnProps) {
@@ -29,14 +84,96 @@ function Column({ title, cards, showPhase }: ColumnProps) {
         <Badge>{cards.length}</Badge>
       </Row>
       {cards.length === 0 ? <Text muted>No tickets</Text> : null}
-      {cards.slice(0, VISIBLE_CARDS).map((card) => (
-        <Text key={card.id} muted>
-          {[card.id, card.title, showPhase && card.phase].filter(Boolean).join(' ')}
-        </Text>
-      ))}
+      {cards.length > 0 ? (
+        <Grid minItemWidth="lg" gap="xs">
+          {cards.slice(0, VISIBLE_CARDS).map((card) => (
+            <Card key={card.id} card={card} showPhase={showPhase} />
+          ))}
+        </Grid>
+      ) : null}
       {cards.length > VISIBLE_CARDS ? (
         <Text muted>{`${cards.length - VISIBLE_CARDS} more`}</Text>
       ) : null}
+    </Stack>
+  )
+}
+
+type ColumnsProps = {
+  columns: NonNullable<Board['columns']>
+  unmapped: TicketCard[]
+  labels: Board['statusLabels']
+}
+
+function FilterBar({ cards, labels }: { cards: TicketCard[]; labels: Board['statusLabels'] }) {
+  const current = read(filters)
+  const statuses = [
+    { value: 'all', label: 'All' },
+    { value: 'active', label: 'Active' },
+    { value: 'needs-human', label: labels?.needsHuman ?? 'Needs human' },
+    ...(labels?.canary ? [{ value: 'canary', label: labels.canary }] : [])
+  ]
+  return (
+    <Row wrap gap="xs">
+      <Input
+        label="Search tickets"
+        labelHidden
+        type="search"
+        placeholder="Search tickets"
+        value={current.search}
+        onChange={(search) => narrow({ search })}
+      />
+      <Select
+        label="Workflow"
+        labelHidden
+        value={current.workflow}
+        options={options(
+          'All workflows',
+          cards.map((card) => card.workflow)
+        )}
+        onChange={(workflow) => narrow({ workflow })}
+      />
+      <Select
+        label="Owner"
+        labelHidden
+        value={current.owner}
+        options={options(
+          'All owners',
+          cards.map((card) => card.worker)
+        )}
+        onChange={(owner) => narrow({ owner })}
+      />
+      <Select
+        label="Status"
+        labelHidden
+        value={current.status}
+        options={statuses}
+        onChange={(status) => narrow({ status: STATUSES.find((s) => s === status) ?? 'all' })}
+      />
+    </Row>
+  )
+}
+
+function Columns({ columns, unmapped, labels }: ColumnsProps) {
+  const cards = [...COLUMNS.flatMap((column) => columns[column.id]), ...unmapped]
+  const current = read(filters)
+  const matches = createMatcher(current, new Set(columns.done))
+  const shown = cards.filter(matches).length
+  const other = unmapped.filter(matches)
+  return (
+    <Stack gap="md">
+      <FilterBar cards={cards} labels={labels} />
+      {shown < cards.length ? (
+        <Row gap="sm">
+          <Text size="xs" muted>{`${shown} of ${cards.length} tickets`}</Text>
+          <Button variant="ghost" onPress={() => set(filters, NO_FILTERS)}>
+            Clear filters
+          </Button>
+        </Row>
+      ) : null}
+      {COLUMNS.map((column) => (
+        <Column key={column.id} title={column.title} cards={columns[column.id].filter(matches)} />
+      ))}
+      {other.length ? <Column title="Other phases" cards={other} showPhase /> : null}
     </Stack>
   )
 }
@@ -51,12 +188,13 @@ export default function Panel() {
       </Row>
       {current === null ? <Text muted>Loading tickets</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
-      {current?.columns
-        ? COLUMNS.map((column) => (
-            <Column key={column.id} title={column.title} cards={current.columns![column.id]} />
-          ))
-        : null}
-      {current?.unmapped.length ? <Column title="Other phases" cards={current.unmapped} showPhase /> : null}
+      {current?.columns ? (
+        <Columns
+          columns={current.columns}
+          unmapped={current.unmapped}
+          labels={current.statusLabels}
+        />
+      ) : null}
     </Stack>
   )
 }

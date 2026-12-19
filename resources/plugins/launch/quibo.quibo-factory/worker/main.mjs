@@ -1,7 +1,8 @@
 import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
 import { registerInbox } from './inbox.mjs'
 import { PgReaderError } from './quibo-core.mjs'
-import { openReader } from './reader.mjs'
+import { MissingDsnError, openReader } from './reader.mjs'
+import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 
 const TICKET_LIMIT = 500
 
@@ -9,7 +10,6 @@ const TICKET_LIMIT = 500
 export default async function activate(orca) {
   registerInbox(orca)
 
-  /** @param {string} envFile */
   async function readTickets(envFile) {
     // One reader per load: loads are user-driven, and a changed DSN applies at once.
     const reader = await openReader(envFile)
@@ -20,23 +20,35 @@ export default async function activate(orca) {
     }
   }
 
+  async function setting(key, fallback = '') {
+    return String((await orca.settings.get(key)) ?? '').trim() || fallback
+  }
+
   orca.panels.handle('tickets', async () => {
-    const column = createPhaseMapper(String((await orca.settings.get('phaseColumns')) ?? ''))
-    const envFile = String((await orca.settings.get('envFile')) ?? '').trim()
+    const column = createPhaseMapper(await setting('phaseColumns'))
+    const envFile = await setting('envFile')
+    const canaryPattern = await setting('canaryPattern')
+    const rules = createStatusRules({
+      waiters: await setting('needsHumanWaiters', 'human'),
+      canaryPattern
+    })
+    const statusLabels = {
+      needsHuman: await setting('needsHumanLabel', 'Needs human'),
+      canary: canaryPattern ? await setting('canaryLabel', 'Canary') : null
+    }
     try {
       const rows = await readTickets(envFile)
       const columns = Object.fromEntries(COLUMN_IDS.map((id) => [id, []]))
       const unmapped = []
-      for (const { id, title, phase } of rows) {
-        const card = { id, title: title ?? '', phase: phase ?? '' }
-        const target = column(phase)
-        ;(target ? columns[target] : unmapped).push(card)
+      for (const row of rows) {
+        const target = column(row.phase)
+        ;(target ? columns[target] : unmapped).push(toTicketCard(row, rules))
       }
-      return { columns, unmapped, error: null }
+      return { columns, unmapped, error: null, statusLabels }
     } catch (error) {
       // Other errors may quote the connection string.
-      const message =
-        error instanceof PgReaderError ? error.message : 'Cannot connect to the factory database'
+      const safe = error instanceof PgReaderError || error instanceof MissingDsnError
+      const message = safe ? error.message : 'Cannot connect to the factory database'
       return { columns: null, unmapped: [], error: message }
     }
   })
