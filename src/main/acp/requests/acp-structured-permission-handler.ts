@@ -2,8 +2,17 @@ import { RequestPermissionResponseSchema } from '../generated/acp-protocol.gener
 import type { AcpPermissionHandler } from '../protocol/acp-permission-requests'
 import { acpAnswersRequests } from '../launch/acp-launch-permission-modes'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpLatestPermissionPick, acpRunningPermission } from '../options/acp-live-permission-mode'
+import {
+  acpLatestPermissionPick,
+  acpPermissionPickVersion,
+  acpRunningPermission
+} from '../options/acp-live-permission-mode'
 import * as childState from '../session/children/acp-structured-child'
+import {
+  ANTIGRAVITY_AUTO_SESSION_ALLOW_OPTION_ID,
+  antigravityAutoSessionAllowKey,
+  withAntigravityAutoSessionAllowOption
+} from './acp-antigravity-auto-session-approval'
 import {
   hasWindowsCwdShadowingLauncher,
   parseAllowedAntigravityWorkerOrchestrationCommand
@@ -12,12 +21,19 @@ import { isAcpEditInsideScratchFolder } from './acp-scratch-edit-approval'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
 
 /** A chat's permission answers: none while nobody can answer, Orca's own in full access (and narrow
- *  agent-mode exceptions: scratch edits in accept-edits, Antigravity worker orchestration commands in auto), else the person's. */
+ *  agent-mode exceptions: scratch edits in accept-edits, Antigravity worker orchestration commands
+ *  and user-confirmed session approvals in auto), else the person's. */
 export function acpStructuredPermissionHandler(
   session: () => childState.AcpStructuredChild | null,
   _spec: AcpLaunchSpec,
   prompts: AcpStructuredPrompts
 ): AcpPermissionHandler {
+  let antigravityAutoSessionAllow: {
+    child: childState.AcpStructuredChild
+    pickVersion: number
+    keys: Set<string>
+  } | null = null
+
   return async (request, context) => {
     const child = session()
     if (!childState.isAcpReadySession(child) || !child.turns?.acceptsRequests) {
@@ -93,7 +109,7 @@ export function acpStructuredPermissionHandler(
         }
       }
     }
-    const canAutoApproveAntigravityWorkerOrchestration = (
+    const isConfirmedAntigravityAutoMode = (
       current: childState.AcpStructuredChild | null
     ): current is typeof child => {
       if (
@@ -101,16 +117,23 @@ export function acpStructuredPermissionHandler(
         current.turns?.acceptsRequests !== true ||
         current.spec.agent !== 'antigravity' ||
         current.permission !== 'auto' ||
-        acpRunningPermission(current) !== 'auto' ||
-        isDialectRequest() ||
-        current.spec.dialect.toolCallAgentId?.(request.sessionId, request.toolCall.toolCallId) !==
-          undefined
+        acpRunningPermission(current) !== 'auto'
       ) {
         return false
       }
       const latestPick = acpLatestPermissionPick(current)
       return latestPick === undefined || latestPick === 'auto' || latestPick === 'full-access'
     }
+    if (!isConfirmedAntigravityAutoMode(child)) {
+      antigravityAutoSessionAllow = null
+    }
+    const canAutoApproveAntigravityAuto = (
+      current: childState.AcpStructuredChild | null
+    ): current is typeof child =>
+      isConfirmedAntigravityAutoMode(current) &&
+      !isDialectRequest() &&
+      current.spec.dialect.toolCallAgentId?.(request.sessionId, request.toolCall.toolCallId) ===
+        undefined
     const hasActiveWorkerDispatch = (current: typeof child): boolean => {
       try {
         return current.hasActiveWorkerDispatch?.() === true
@@ -118,7 +141,7 @@ export function acpStructuredPermissionHandler(
         return false
       }
     }
-    if (canAutoApproveAntigravityWorkerOrchestration(child)) {
+    if (canAutoApproveAntigravityAuto(child)) {
       const allow = request.options.find((option) => option.kind === 'allow_once')
       const parsedCommand = allow
         ? parseAllowedAntigravityWorkerOrchestrationCommand(request, {
@@ -148,11 +171,55 @@ export function acpStructuredPermissionHandler(
         }
         if (
           !shadowed &&
-          canAutoApproveAntigravityWorkerOrchestration(current) &&
+          canAutoApproveAntigravityAuto(current) &&
           hasActiveWorkerDispatch(current)
         ) {
           return { outcome: { outcome: 'selected', optionId: allow.optionId } }
         }
+      }
+      const sessionKey = allow ? antigravityAutoSessionAllowKey(request) : null
+      if (allow && sessionKey !== null) {
+        const pickVersion = acpPermissionPickVersion(child)
+        if (
+          antigravityAutoSessionAllow?.child === child &&
+          antigravityAutoSessionAllow.pickVersion === pickVersion &&
+          antigravityAutoSessionAllow.keys.has(sessionKey)
+        ) {
+          return { outcome: { outcome: 'selected', optionId: allow.optionId } }
+        }
+        return prompts
+          .handle('session/request_permission', request, context, {
+            decoratePresentation: (presentation) =>
+              withAntigravityAutoSessionAllowOption(presentation, allow.optionId),
+            onCommitted: (response) => {
+              if (
+                response.kind !== 'option' ||
+                response.optionId !== ANTIGRAVITY_AUTO_SESSION_ALLOW_OPTION_ID
+              ) {
+                return
+              }
+              const current = session()
+              if (current !== child || !isConfirmedAntigravityAutoMode(current)) {
+                return
+              }
+              const committedVersion = acpPermissionPickVersion(current)
+              if (committedVersion !== pickVersion) {
+                return
+              }
+              if (
+                antigravityAutoSessionAllow?.child !== current ||
+                antigravityAutoSessionAllow.pickVersion !== committedVersion
+              ) {
+                antigravityAutoSessionAllow = {
+                  child: current,
+                  pickVersion: committedVersion,
+                  keys: new Set()
+                }
+              }
+              antigravityAutoSessionAllow.keys.add(sessionKey)
+            }
+          })
+          .then((reply) => RequestPermissionResponseSchema.parse(reply))
       }
     }
     return prompts
