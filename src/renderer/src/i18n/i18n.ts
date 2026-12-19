@@ -10,6 +10,7 @@ import koCatalogUrl from './locales/ko.json?url'
 import ptCatalogUrl from './locales/pt.json?url'
 import ruCatalogUrl from './locales/ru.json?url'
 import trCatalogUrl from './locales/tr.json?url'
+import ukCatalogUrl from './locales/uk.json?url'
 import zhCatalogUrl from './locales/zh.json?url'
 import zhHantCatalogUrl from './locales/zh-Hant.json?url'
 import {
@@ -17,7 +18,7 @@ import {
   getTranslationResourceVersion
 } from './translation-resource-version'
 import { resolveUiLocale } from './supported-languages'
-import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../shared/i18n/ui-locale'
+import { DEFAULT_UI_LOCALE, type DesktopUiLocale } from '../../../shared/i18n/ui-locale'
 import type { UiLanguage } from '../../../shared/i18n/ui-language'
 import type { PluginLanguagePackRegistration } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
@@ -25,7 +26,7 @@ import { supportedIntlLocale } from './intl-locale-support'
 import { createOrcaI18n } from '../../../shared/i18n/orca-i18n-instance'
 
 // Fetch catalogs as data: Chromium caches rejected module imports for the document's lifetime.
-const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> = {
+const NON_DEFAULT_LOCALE_URLS: Record<Exclude<DesktopUiLocale, 'en'>, string> = {
   de: deCatalogUrl,
   es: esCatalogUrl,
   fr: frCatalogUrl,
@@ -34,6 +35,7 @@ const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> 
   pt: ptCatalogUrl,
   ru: ruCatalogUrl,
   tr: trCatalogUrl,
+  uk: ukCatalogUrl,
   zh: zhCatalogUrl,
   'zh-Hant': zhHantCatalogUrl
 }

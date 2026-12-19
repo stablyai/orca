@@ -1,6 +1,6 @@
 import { DICTATION_LANGUAGE_AUTO } from './dictation-language'
 import type { UiLanguage } from '../../i18n/ui-language'
-import { SUPPORTED_UI_LOCALES } from '../../i18n/ui-locale'
+import { DESKTOP_UI_LOCALES } from '../../i18n/ui-locale'
 import type { SpeechModelErrorRate, SpeechModelManifest } from '../speech-types'
 
 /** 5 = Excellent, 4 = Very good, 3 = Good, 2 = Fair, 1 = Poor. */
@@ -47,7 +47,7 @@ export function speechModelRatingLanguage(
   if (system && system !== 'en') {
     return system
   }
-  return localeLanguage(SUPPORTED_UI_LOCALES.find((locale) => locale === uiLanguage)) ?? system
+  return localeLanguage(DESKTOP_UI_LOCALES.find((locale) => locale === uiLanguage)) ?? system
 }
 
 export function speechModelQuality(

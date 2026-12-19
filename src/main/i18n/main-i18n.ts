@@ -5,7 +5,7 @@ import { createOrcaI18n } from '../../shared/i18n/orca-i18n-instance'
 import {
   DEFAULT_UI_LOCALE,
   resolveUiLocale,
-  type SupportedUiLocale
+  type DesktopUiLocale
 } from '../../shared/i18n/ui-locale'
 import { UI_LANGUAGE_SYSTEM, type UiLanguage } from '../../shared/i18n/ui-language'
 
@@ -13,7 +13,7 @@ let languageGeneration = 0
 
 // English uses caller fallbacks; load only the selected non-English catalog after startup.
 const LAZY_LOCALE_LOADERS: Record<
-  Exclude<SupportedUiLocale, 'en'>,
+  Exclude<DesktopUiLocale, 'en'>,
   () => Promise<{ default: Record<string, unknown> }>
 > = {
   de: () => import('../../renderer/src/i18n/locales/de.json'),
@@ -24,6 +24,7 @@ const LAZY_LOCALE_LOADERS: Record<
   pt: () => import('../../renderer/src/i18n/locales/pt.json'),
   ru: () => import('../../renderer/src/i18n/locales/ru.json'),
   tr: () => import('../../renderer/src/i18n/locales/tr.json'),
+  uk: () => import('../../renderer/src/i18n/locales/uk.json'),
   zh: () => import('../../renderer/src/i18n/locales/zh.json'),
   'zh-Hant': () => import('../../renderer/src/i18n/locales/zh-Hant.json')
 }

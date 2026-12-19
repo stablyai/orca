@@ -1261,7 +1261,8 @@
         "portuguese": "Português (Brasil)",
         "russian": "Русский",
         "turkish": "Türkçe",
-        "german": "Deutsch"
+        "german": "Deutsch",
+        "ukrainian": "Українська"
       },
       "statusBar": {
         "claudeToggleDescription": "Tokens and cost for the active workspace.",
