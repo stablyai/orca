@@ -141,7 +141,8 @@ export class Store {
       this.runtime.loadNeedsSave = true
     }
     this.profileBornThisLoad = !imported && !profileDocumentExisted
-    this.runtime.state = this.state = initialState
+    this.state = initialState
+    this.runtime.state = this.state
     this.runtime.activeViewPreference = new ActiveViewPreference(
       this.runtime.dataFile,
       this.state.ui?.activeView

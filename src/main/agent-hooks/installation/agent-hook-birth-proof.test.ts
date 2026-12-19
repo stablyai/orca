@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ import {
 import {
   pendingAgentHookBirthProof,
   runAfterAgentHookBirthProof,
+  runSyncOrAfterAgentHookBirthProof,
   startAgentHookBirthProof,
   type BirthProofAdoptOptions
 } from './agent-hook-birth-proof'
@@ -20,7 +21,6 @@ import {
   savedOrcaProfileMarkers,
   type OrcaRootTrace
 } from './orca-root-trace'
-import { buildPtyHostEnv } from '../../ipc/pty/host-env/assembly'
 
 const tempRoots: string[] = []
 
@@ -349,8 +349,7 @@ it('treats every Orca data root, inherited custom root, and saved-profile marker
   expect(readOrcaRootTrace(winRoots, [], false)).toBe('present')
 })
 
-it('adopts login-shell homes before reading footprint and holds local PTY assembly until settled', async () => {
-  const dir = makeTempDir('orca-birth-order-')
+it('adopts login-shell homes before reading footprint and holds launches until settled', async () => {
   const order: string[] = []
   let releaseRead!: (value: LocalAgentHookFootprint) => void
   const { proof, updateSettings } = prove({
@@ -369,76 +368,21 @@ it('adopts login-shell homes before reading footprint and holds local PTY assemb
   runAfterAgentHookBirthProof(proof, () => {
     order.push('hooks')
   })
-
-  // WSL guest-only launches skip the wait; WSL launches that write Windows Pi/OMP extensions wait.
-  const wslEnv: Record<string, string> = { HOME: dir, PATH: '' }
-  const wslBuilt = buildPtyHostEnv('pty-wsl', wslEnv, {
-    isPackaged: false,
-    userDataPath: join(dir, 'ud'),
-    selectedCodexHomePath: null,
-    agentStatusHooksEnabled: true,
-    launchAgent: 'claude',
-    isWsl: true
-  })
-  expect(wslBuilt).toBe(wslEnv)
-
-  const wslWindowsPiDir = join(dir, 'win-pi')
-  const wslPiEnv: Record<string, string> = {
-    HOME: dir,
-    PATH: '',
-    PI_CODING_AGENT_DIR: wslWindowsPiDir
-  }
-  const wslPiBuilt = buildPtyHostEnv('pty-wsl-pi', wslPiEnv, {
-    isPackaged: false,
-    userDataPath: join(dir, 'ud'),
-    selectedCodexHomePath: null,
-    agentStatusHooksEnabled: true,
-    launchAgent: 'pi',
-    isWsl: true
-  })
-  expect(wslPiBuilt).toBeInstanceOf(Promise)
-  expect(existsSync(join(wslWindowsPiDir, 'extensions'))).toBe(false)
-  const wslPiDone = Promise.resolve(wslPiBuilt).then(() => {
-    order.push('wsl-win-pi')
-  })
-
-  const localEnv: Record<string, string> = { HOME: dir, PATH: '' }
-  const localBuilt = buildPtyHostEnv('pty-local', localEnv, {
-    isPackaged: false,
-    userDataPath: join(dir, 'ud'),
-    selectedCodexHomePath: null,
-    agentStatusHooksEnabled: false
-  })
-  expect(localBuilt).toBeInstanceOf(Promise)
-  let localSettled = false
-  const localDone = Promise.resolve(localBuilt).then(() => {
-    localSettled = true
-    order.push('local-pty')
+  const launch = runSyncOrAfterAgentHookBirthProof(() => {
+    order.push('launch')
   })
 
   await Promise.resolve()
   await Promise.resolve()
   expect(order).toEqual(['adopt', 'read'])
-  expect(localSettled).toBe(false)
-  expect(existsSync(join(wslWindowsPiDir, 'extensions'))).toBe(false)
 
   releaseRead('absent')
   await proof
-  await wslPiDone
-  await localDone
-  expect(existsSync(join(wslWindowsPiDir, 'extensions'))).toBe(true)
-  expect(order).toEqual(['adopt', 'read', 'hooks', 'wsl-win-pi', 'local-pty'])
+  await launch
+  expect(order).toEqual(['adopt', 'read', 'hooks', 'launch'])
   expect(updateSettings).toHaveBeenCalledExactlyOnceWith({
     agentHookAdmission: { version: 2, state: 'new' }
   })
-
-  // With no pending check, local buildPtyHostEnv stays synchronous.
-  const syncEnv: Record<string, string> = { HOME: dir, PATH: '' }
-  const syncBuilt = buildPtyHostEnv('pty-sync', syncEnv, {
-    isPackaged: false,
-    userDataPath: join(dir, 'ud'),
-    selectedCodexHomePath: null,
-    agentStatusHooksEnabled: false
-  })
-  expect(syncBuilt).toBe(syncEnv)
+  // With no pending check, a launch runs synchronously.
+  expect(runSyncOrAfterAgentHookBirthProof(() => 'now')).toBe('now')
 })

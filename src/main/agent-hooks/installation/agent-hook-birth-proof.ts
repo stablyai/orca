@@ -23,17 +23,11 @@ export function joinPendingAgentHookBirthProof(ready: Promise<unknown>): Promise
   return pendingProof ? Promise.all([ready, pendingProof]) : ready
 }
 
-/** Runs `run` synchronously when no check is pending (or on another host), or after the check settles. */
-export function runSyncOrAfterAgentHookBirthProof<T>(
-  isLocal: boolean,
-  run: () => Promise<T>
-): Promise<T>
-export function runSyncOrAfterAgentHookBirthProof<T>(isLocal: boolean, run: () => T): T | Promise<T>
-export function runSyncOrAfterAgentHookBirthProof<T>(
-  isLocal: boolean,
-  run: () => T | Promise<T>
-): T | Promise<T> {
-  const proof = isLocal ? pendingProof : null
+/** Runs `run` synchronously when no check is pending, or after the check settles. */
+export function runSyncOrAfterAgentHookBirthProof<T>(run: () => Promise<T>): Promise<T>
+export function runSyncOrAfterAgentHookBirthProof<T>(run: () => T): T | Promise<T>
+export function runSyncOrAfterAgentHookBirthProof<T>(run: () => T | Promise<T>): T | Promise<T> {
+  const proof = pendingProof
   return proof ? proof.then(run) : run()
 }
 

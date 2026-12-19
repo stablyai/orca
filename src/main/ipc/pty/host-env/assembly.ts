@@ -34,15 +34,13 @@ import {
   isMimoLaunchCommand,
   resolveMimocodeSourceConfigDir,
   resolvePiAgentSourceDir,
-  resolveScopedPiAgentSourceDir,
-  wslLaunchMayWriteWindowsPiExtensions
+  resolveScopedPiAgentSourceDir
 } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { applyManagedDataAccountEnvironment } from '../../../managed-data-accounts/launch-environment'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
@@ -50,12 +48,7 @@ export function buildPtyHostEnv(
   id: string,
   baseEnv: Record<string, string>,
   opts: BuildPtyHostEnvOptions
-): Record<string, string> | Promise<Record<string, string>> {
-  const birthProof = pendingAgentHookBirthProof()
-  if (birthProof && (!opts.isWsl || wslLaunchMayWriteWindowsPiExtensions(baseEnv, opts))) {
-    // Hold local and Windows-side Pi/OMP writers until a brand-new profile's baseline check settles.
-    return birthProof.then(() => buildPtyHostEnv(id, baseEnv, opts))
-  }
+): Record<string, string> {
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
 
@@ -87,13 +80,15 @@ export function buildPtyHostEnv(
   const shouldInstallPrimeAgentExtensions =
     opts.agentStatusHooksEnabled && isTuiAgentEnabled('prime-agent', opts.disabledTuiAgents)
   // Pi/OMP source shadows are agent-scoped to avoid cross-agent extension state.
-  const resolveAgentSourceDir = (kind: 'pi' | 'omp' | 'prime-agent') =>
-    kind === 'pi' || piAgentKind === kind
-      ? resolvePiAgentSourceDir(baseEnv, kind)
-      : resolveScopedPiAgentSourceDir(baseEnv, kind)
-  const preexistingPiAgentDir = resolveAgentSourceDir('pi')
-  const preexistingOmpAgentDir = resolveAgentSourceDir('omp')
-  const preexistingPrimeAgentDir = resolveAgentSourceDir('prime-agent')
+  const preexistingPiAgentDir = resolvePiAgentSourceDir(baseEnv, 'pi')
+  const preexistingOmpAgentDir =
+    piAgentKind === 'omp'
+      ? resolvePiAgentSourceDir(baseEnv, 'omp')
+      : resolveScopedPiAgentSourceDir(baseEnv, 'omp')
+  const preexistingPrimeAgentDir =
+    piAgentKind === 'prime-agent'
+      ? resolvePiAgentSourceDir(baseEnv, 'prime-agent')
+      : resolveScopedPiAgentSourceDir(baseEnv, 'prime-agent')
 
   const openCodeAgent = applyOpenCodeStatusPluginEnv(
     id,

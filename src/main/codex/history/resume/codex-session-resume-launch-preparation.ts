@@ -86,7 +86,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     systemHomePath: string = getSystemCodexHomePath()
   ): Promise<void> {
     // A profile created by this launch has no route yet; never read it as install-by-default or as off.
-    return runSyncOrAfterAgentHookBirthProof(true, async () => {
+    return runSyncOrAfterAgentHookBirthProof(async () => {
       const isSystemHome =
         normalizeRuntimePathForComparison(home) ===
         normalizeRuntimePathForComparison(systemHomePath)

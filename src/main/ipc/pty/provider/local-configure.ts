@@ -57,11 +57,10 @@ export function configureLocalPtyProvider(args: {
     baseEnv,
     ctx
   ) => {
-    if (ctx?.isWsl !== true) {
-      const birthProof = pendingAgentHookBirthProof()
-      if (birthProof) {
-        await birthProof
-      }
+    const birthProof = pendingAgentHookBirthProof()
+    if (birthProof) {
+      // Launch preparation writes agent files (WSL ones too, on the Windows side); wait for a new profile's check.
+      await birthProof
     }
     if (!ctx?.antigravityAccountPrepared) {
       await prepareAntigravityAccountForTerminalLaunch({
@@ -123,7 +122,7 @@ export function configureLocalPtyProvider(args: {
         : Promise.resolve(false)
     ])
     await readPersistedWindowsPathSegmentsAsync()
-    const built = buildPtyHostEnv(id, baseEnv, {
+    const env = buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath: getAppEnvironment().getPath('userData'),
@@ -149,7 +148,6 @@ export function configureLocalPtyProvider(args: {
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
     })
-    const env = built instanceof Promise ? await built : built
     // Supply terminal identity at process start so agents can address orchestration without another RPC.
     const requestedHandle = baseEnv.ORCA_TERMINAL_HANDLE
     const preAllocatedHandle =

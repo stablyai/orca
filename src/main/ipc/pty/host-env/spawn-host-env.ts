@@ -121,15 +121,13 @@ type PtySpawnHostEnvArgs = {
  */
 export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const target = args.codexSelectionTarget
-  const isLocal =
-    target.runtime !== 'wsl' && !shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   return runAsWslLaunchUserAct(
     {
       isWsl: target.runtime === 'wsl',
       passiveRestore: args.wslPassiveRestore === true,
       distro: args.expectedWslDistro || target.wslDistro?.trim() || null
     },
-    () => runSyncOrAfterAgentHookBirthProof(isLocal, () => resolvePtySpawnHostEnvForAct(args))
+    () => runSyncOrAfterAgentHookBirthProof(() => resolvePtySpawnHostEnvForAct(args))
   )
 }
 
@@ -155,32 +153,37 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const { codexResumeHome, command: launchCommand } = codexResumeLaunch
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
   const launchesCodex = args.launchAgent === 'codex'
-  const selectCompatibleCodexHome = async (
-    unavailableManagedHomePath?: string
-  ): Promise<string | null> =>
-    getCompatibleSelectedCodexHomePath(
-      target,
-      (await deps.getSelectedCodexHomePath?.(target, baseEnv, {
-        launchesCodex,
-        ...(unavailableManagedHomePath ? { unavailableManagedHomePath } : {})
-      })) ?? null
-    )
-  let selectedCodexHomePath = args.preAdopted
-    ? null
-    : codexResumeHome
-      ? getCompatibleSelectedCodexHomePath(
-          target,
-          await deps.reconcileSharedRuntimeResumeHome(codexResumeHome, selectCompatibleCodexHome)
-        )
-      : await selectCompatibleCodexHome()
+  const selectLaunchCodexHome = async (): Promise<string | null> =>
+    (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
+  let selectedCodexHomePath = !args.preAdopted
+    ? getCompatibleSelectedCodexHomePath(
+        target,
+        codexResumeHome
+          ? await deps.reconcileSharedRuntimeResumeHome(codexResumeHome, async () =>
+              getCompatibleSelectedCodexHomePath(target, await selectLaunchCodexHome())
+            )
+          : await selectLaunchCodexHome()
+      )
+    : null
   if (!args.preAdopted && launchesCodex && !args.callerNamedSession) {
     const resolution = resolveCodexHomeAfterManagedAuthReadiness({
       selectedCodexHomePath,
       getSettings: () => deps.getSettings?.(),
       requiredCodexHomePath: codexResumeHome?.codexHomePath,
       target,
-      resolveCurrent: selectCompatibleCodexHome,
-      resolveAfterUnavailable: selectCompatibleCodexHome
+      resolveCurrent: async () =>
+        getCompatibleSelectedCodexHomePath(
+          target,
+          (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
+        ),
+      resolveAfterUnavailable: async (unavailableManagedHomePath) =>
+        getCompatibleSelectedCodexHomePath(
+          target,
+          (await deps.getSelectedCodexHomePath?.(target, baseEnv, {
+            unavailableManagedHomePath,
+            launchesCodex
+          })) ?? null
+        )
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
   }
@@ -276,7 +279,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         : Promise.resolve(false)
     ])
     await readPersistedWindowsPathSegmentsAsync()
-    const built = buildPtyHostEnv(sessionId, env, {
+    buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath: getAppEnvironment().getPath('userData'),
@@ -299,9 +302,6 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       deferGitConfigGuardToDaemon:
         args.provider.supportsGitCredentialGuardHost?.(sessionId) === true
     })
-    if (built instanceof Promise) {
-      await built
-    }
     stampWslOrchestrationCompatibilityHost(
       env,
       deps.runtime?.getOrchestrationCompatibilityHostId?.(),
