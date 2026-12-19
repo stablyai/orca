@@ -285,10 +285,13 @@ export function MobileBotItemsTab({
         <ReadFailed onRetry={items.retry} />
       ) : null}
       <View
-        style={[
-          failed || !online ? styles.dimmed : undefined,
-          all.length === 0 && !filtered && !asks.length && styles.fill
-        ]}
+        style={
+          failed || !online
+            ? styles.dimmed
+            : all.length === 0 && !filtered && !asks.length
+              ? styles.fill
+              : undefined
+        }
       >
         {body}
       </View>
