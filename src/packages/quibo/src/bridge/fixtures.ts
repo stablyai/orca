@@ -4,6 +4,8 @@ import type { ContextReading } from '../workers/session-context'
 import type { HostAdapter, HostAgent } from './host-contract'
 
 const HOUR = 3_600_000
+// Fixed per process: the reaper compares it between two reads.
+const CLOSED_AT = new Date(Date.now() - 48 * HOUR).toISOString()
 
 /** Fixture mode replaces every database, hub and terminal host with the data below. */
 export function isFixtureMode(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -79,6 +81,12 @@ export function createFixtureReader(now: number = Date.now()) {
         phase,
         flow,
         body: { ...body, spec: `Sample ticket: ${title.toLowerCase()}.` }
+      })),
+    ticketStates: async (ids: string[]) =>
+      TICKETS.filter(([id]) => ids.includes(id)).map(([id, , phase]) => ({
+        id,
+        phase,
+        updated_at: CLOSED_AT
       })),
     messages: async ({ recipient, limit }: { recipient?: string; limit?: number } = {}) =>
       MESSAGES.filter((row) => !recipient || row[2] === recipient)

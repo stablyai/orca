@@ -34820,6 +34820,11 @@ async function createPgReader(options) {
          ORDER BY updated_at DESC LIMIT $1`,
       [clampLimit(limit)]
     ),
+    ticketStates: (ids) => select(
+      TicketRow.pick({ id: true, phase: true, updated_at: true }),
+      "SELECT id, phase, updated_at FROM tickets WHERE upper(id) = ANY($1::text[])",
+      [ids.map((id) => id.toUpperCase())]
+    ),
     messages: (query = {}) => select(
       MessageRow,
       `SELECT id, sender, recipient, ticket, text, urgent, created_at, read_at,
@@ -35433,6 +35438,7 @@ var errorSchema = external_exports.looseObject({
 
 // src/packages/quibo/src/bridge/fixtures.ts
 var HOUR = 36e5;
+var CLOSED_AT = new Date(Date.now() - 48 * HOUR).toISOString();
 function isFixtureMode(env = process.env) {
   return env.QUIBO_FIXTURE_MODE === "1";
 }
@@ -35499,6 +35505,11 @@ function createFixtureReader(now = Date.now()) {
       phase,
       flow,
       body: { ...body, spec: `Sample ticket: ${title.toLowerCase()}.` }
+    })),
+    ticketStates: async (ids) => TICKETS.filter(([id]) => ids.includes(id)).map(([id, , phase]) => ({
+      id,
+      phase,
+      updated_at: CLOSED_AT
     })),
     messages: async ({ recipient, limit } = {}) => MESSAGES.filter((row) => !recipient || row[2] === recipient).slice(0, limit).map(([id, sender, to, ticket, text2, urgent, readHours, hours]) => ({
       id,

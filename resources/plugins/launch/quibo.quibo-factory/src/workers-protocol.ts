@@ -30,6 +30,11 @@ export type Architect = {
 
 export type IdleTarget = ContextRow['target']
 export type IdleWorker = { target: IdleTarget; idleMs: number }
+export type StaleSession = {
+  target: ContextRow['target'] & { ticketId: string; closedAt: number }
+  status: string
+  cwd: string | null
+}
 export type CloseResult = {
   closed: string[]
   skipped: { name: string; reason: string }[]
@@ -49,6 +54,8 @@ export type AuditEntry = {
 export type Workers = {
   /** Action targets by pane id. */
   targets: Record<string, IdleTarget>
+  /** Sessions whose ticket closed over 24 hours ago. */
+  stale: StaleSession[]
   paused: string[]
   /** Newest first. */
   audit: AuditEntry[]
@@ -69,6 +76,7 @@ declare module 'orca' {
     workers: { input: null; output: Workers }
     compact: { input: ContextRow['target']; output: { error: string | null } }
     closeIdle: { input: IdleTarget[]; output: CloseResult }
+    closeStale: { input: StaleSession['target'][]; output: CloseResult }
     workerAction: { input: ActionRequest; output: { error: string | null } }
     focusArchitect: { input: null; output: { error: string | null } }
     focusAgent: { input: { name: string }; output: FocusAgentResult }
