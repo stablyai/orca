@@ -1155,7 +1155,8 @@
         "antigravityApiKey": "Antigravity names chats from the first message, billed to your Gemini API key.",
         "antigravityAgentPlatform": "Antigravity names chats from the first message, billed to your Google Cloud project.",
         "antigravityGoogle": "Antigravity names chats from the first message using your Google account’s Antigravity quota.",
-        "followsThisComputer": "{{host}} uses this computer’s setting. Select this computer in the Host menu to edit it."
+        "followsThisComputer": "{{host}} uses this computer’s setting. Select this computer in the Host menu to edit it.",
+        "antigravityRemoteHost": "Antigravity names chats from the first message using {{host}}’s Antigravity account."
       },
       "providers": {
         "title": "Providers",
