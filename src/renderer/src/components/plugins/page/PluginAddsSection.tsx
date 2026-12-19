@@ -53,7 +53,7 @@ import {
   pluginCommandUnavailableReason
 } from './plugin-contribution-action-availability'
 import {
-  effectivePluginShortcutKeys,
+  effectivePluginCommandShortcutKeys,
   shadowedKeybindingTitles
 } from '../presentation/plugin-keybinding-conflicts'
 import { pluginCommandKeybindingActionId } from '../../../../../shared/plugins/contributions/plugin-command-actions'
@@ -140,10 +140,12 @@ function CommandRow({
   const workspaceBoardAvailable = useWorkspaceBoardAvailable()
   const platform = getShortcutPlatform()
   const binding = command.keybindings[0]
-  // Why effective keys: a saved override for this command is what dispatch runs.
-  const effectiveKeys = binding
-    ? effectivePluginShortcutKeys({ key: binding.key, actionId: command.actionId }, overrides)
-    : []
+  // Why effective keys: a saved override for this command is what dispatch runs, even with no declared chord.
+  const effectiveKeys = effectivePluginCommandShortcutKeys(
+    command.keybindings.map((declared) => declared.key),
+    command.actionId,
+    overrides
+  )
   const effectiveBinding = effectiveKeys[0]
   const shadowed = [
     ...new Set(

@@ -27,8 +27,17 @@ export function effectivePluginShortcutKeys(
   shortcut: { key: string; actionId?: KeybindingActionId },
   overrides?: KeybindingOverrides
 ): string[] {
-  const override = shortcut.actionId ? overrides?.[shortcut.actionId] : undefined
-  return Array.isArray(override) ? [...new Set(override)] : [shortcut.key]
+  return effectivePluginCommandShortcutKeys([shortcut.key], shortcut.actionId, overrides)
+}
+
+/** Every chord for one command, deduped: a saved override wins even when nothing was declared. */
+export function effectivePluginCommandShortcutKeys(
+  declaredKeys: readonly string[],
+  actionId: KeybindingActionId | undefined,
+  overrides?: KeybindingOverrides
+): string[] {
+  const override = actionId ? overrides?.[actionId] : undefined
+  return Array.isArray(override) ? [...new Set(override)] : [...new Set(declaredKeys)]
 }
 
 /** Effective chords that replace a built-in shortcut, deduped across a command's declared bindings. */

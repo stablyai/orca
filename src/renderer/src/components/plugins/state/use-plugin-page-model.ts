@@ -23,7 +23,12 @@ import { useInstalledPluginManifest } from './use-plugin-contribution-source'
 import type { PluginFileMatch } from '../../../../../shared/plugins/contributions/plugin-file-match'
 import { pluginPreviewCatalogRevision } from './plugin-preview-cache'
 import { pluginCommandKeybindingActionId } from '../../../../../shared/plugins/contributions/plugin-command-actions'
-import type { PluginKeybindingActionId } from '../../../../../shared/keybindings/types'
+import type {
+  KeybindingOverrides,
+  PluginKeybindingActionId
+} from '../../../../../shared/keybindings/types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { effectivePluginCommandShortcutKeys } from '../presentation/plugin-keybinding-conflicts'
 
 /** A shortcut a plugin binds, by the key as written and the command it runs. */
 export type PluginPageShortcut = {
@@ -34,6 +39,20 @@ export type PluginPageShortcut = {
 }
 /** A command that runs in place of a built-in action (`replaces`), named before consent. */
 export type PluginPageReplacement = { command: string; action: string }
+
+/** Effective chords for one command: a saved override replaces the declared ones, even when none were declared. */
+function shortcutsForCommand(
+  title: string,
+  declaredKeys: readonly string[],
+  actionId: PluginKeybindingActionId,
+  overrides: KeybindingOverrides
+): PluginPageShortcut[] {
+  return effectivePluginCommandShortcutKeys(declaredKeys, actionId, overrides).map((key) => ({
+    key,
+    command: title,
+    actionId
+  }))
+}
 
 /**
  * Whether a fetched preview is the release the page rendered. Preview reads the current catalog,
@@ -81,6 +100,7 @@ export function usePluginPageModel({
   reloadCatalog: () => Promise<readonly PluginMarketplaceHostListing[] | null>
 }) {
   const plugin = entry.installed
+  const keybindingOverrides = useAppStoreKey('keybindings')
   // Why pinned: a catalog refresh mid-view must never swap the rows above an armed button.
   const [pinned, setPinned] = useState(entry)
   const shownEntry = plugin ? entry : pinned
@@ -191,19 +211,41 @@ export function usePluginPageModel({
   let shortcuts: PluginPageShortcut[] | null
   if (plugin) {
     shortcuts = plugin.commands.flatMap((command) =>
-      command.keybindings.map((binding) => ({
-        key: binding.key,
-        command: command.title,
-        actionId: pluginCommandKeybindingActionId(plugin.pluginKey, command.id)
-      }))
+      shortcutsForCommand(
+        command.title,
+        command.keybindings.map((binding) => binding.key),
+        pluginCommandKeybindingActionId(plugin.pluginKey, command.id),
+        keybindingOverrides
+      )
     )
   } else if (shownPreview) {
     const { commands, keybindings } = shownPreview.manifest.contributes
-    shortcuts = keybindings.map((binding) => ({
-      key: binding.key,
-      command: commands.find((command) => command.id === binding.command)?.title ?? binding.command,
-      actionId: pluginCommandKeybindingActionId(shownPreview.pluginKey, binding.command)
-    }))
+    const knownIds = new Set(commands.map((command) => command.id))
+    shortcuts = [
+      ...commands.flatMap((command) =>
+        shortcutsForCommand(
+          command.title,
+          keybindings
+            .filter((binding) => binding.command === command.id)
+            .map((binding) => binding.key),
+          pluginCommandKeybindingActionId(shownPreview.pluginKey, command.id),
+          keybindingOverrides
+        )
+      ),
+      // Why orphans stay: a binding naming no command still binds, shown under the id it names.
+      ...[...new Set(keybindings.map((binding) => binding.command))]
+        .filter((commandId) => !knownIds.has(commandId))
+        .flatMap((commandId) =>
+          shortcutsForCommand(
+            commandId,
+            keybindings
+              .filter((binding) => binding.command === commandId)
+              .map((binding) => binding.key),
+            pluginCommandKeybindingActionId(shownPreview.pluginKey, commandId),
+            keybindingOverrides
+          )
+        )
+    ]
   } else {
     shortcuts =
       summary
