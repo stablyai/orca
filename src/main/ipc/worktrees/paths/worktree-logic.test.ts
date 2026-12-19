@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  computeWorktreePath,
+  getWorktreeCreationLayout,
   getWorktreeNameGitPlatform,
+  getWorktreePathSettings,
   sanitizeWorktreeBranchName,
   sanitizeWorktreeName
 } from './worktree-logic'
@@ -113,5 +116,32 @@ describe('isWorktreePathDescendant', () => {
     ['/home/dev/wt/main', 'C:\\home\\dev\\wt', 'win32', false]
   ] as const)('%s inside %s on %s: %s', (child, parent, platform, expected) => {
     expect(isWorktreePathDescendant(child, parent, platform)).toBe(expected)
+  })
+})
+
+describe('worktree path with Nest Workspaces on', () => {
+  const repoPath = '/code/app'
+  const nested = { nestWorkspaces: true, workspaceDir: '/orca/workspaces' }
+
+  it('keeps the repo-name folder under an absolute base', () => {
+    const settings = getWorktreePathSettings({ path: repoPath }, nested)
+    expect(computeWorktreePath('fix', repoPath, settings)).toBe('/orca/workspaces/app/fix')
+  })
+
+  it('drops the repo-name folder under a repo-relative base', () => {
+    const settings = getWorktreePathSettings({ path: repoPath }, { ...nested, workspaceDir: '.wt' })
+    expect(computeWorktreePath('fix', repoPath, settings)).toBe('/code/app/.wt/fix')
+    expect(
+      getWorktreeCreationLayout({ path: repoPath }, { ...nested, workspaceDir: '.wt' })
+    ).toEqual({
+      path: '.wt',
+      nestWorkspaces: false
+    })
+  })
+
+  it('applies the same rule to a per-repo base path', () => {
+    const repo = { path: repoPath, worktreeBasePath: '.wt' }
+    const settings = getWorktreePathSettings(repo, nested)
+    expect(computeWorktreePath('fix', repoPath, settings)).toBe('/code/app/.wt/fix')
   })
 })

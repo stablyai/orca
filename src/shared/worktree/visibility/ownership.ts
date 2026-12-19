@@ -31,15 +31,21 @@ export function buildKnownOrcaWorkspaceLayouts(
 ): OrcaWorkspaceLayout[] {
   const layouts: OrcaWorkspaceLayout[] = []
   for (const basePath of resolveConfiguredWorktreeBasePaths(repo)) {
-    layouts.push({ path: basePath, nestWorkspaces: settings.nestWorkspaces })
+    appendWorkspaceLayouts(
+      layouts,
+      layoutsForBase(settings, repo, basePath, repo?.worktreeBasePath?.trim() ?? '')
+    )
   }
   if (settings.workspaceDir && shouldIncludeWorkspaceLayout(repo, settings.workspaceDir)) {
-    layouts.push({
-      path: repo
-        ? resolveWorkspaceLayoutPath(repo.path, settings.workspaceDir)
-        : settings.workspaceDir,
-      nestWorkspaces: settings.nestWorkspaces
-    })
+    appendWorkspaceLayouts(
+      layouts,
+      layoutsForBase(
+        settings,
+        repo,
+        repo ? resolveWorkspaceLayoutPath(repo.path, settings.workspaceDir) : settings.workspaceDir,
+        settings.workspaceDir
+      )
+    )
     appendWorkspaceLayouts(
       layouts,
       (settings.workspaceDirHistory ?? [])
@@ -73,6 +79,25 @@ function appendWorkspaceLayouts(
   for (const layout of source) {
     target.push(layout)
   }
+}
+
+// New worktrees on a repo-relative base are flat, but earlier ones may sit under a repo-name folder.
+function layoutsForBase(
+  settings: Pick<GlobalSettings, 'nestWorkspaces'>,
+  repo: Pick<Repo, 'path'> | undefined,
+  path: string,
+  rawBasePath: string
+): OrcaWorkspaceLayout[] {
+  if (!settings.nestWorkspaces) {
+    return [{ path, nestWorkspaces: false }]
+  }
+  const nestsNow = !repo || isRuntimePathAbsoluteForRepo(repo.path, rawBasePath)
+  return nestsNow
+    ? [{ path, nestWorkspaces: true }]
+    : [
+        { path, nestWorkspaces: false },
+        { path, nestWorkspaces: true }
+      ]
 }
 
 function shouldIncludeWorkspaceLayout(

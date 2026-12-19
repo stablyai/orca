@@ -11,6 +11,7 @@ import {
   resolveWslRepoWorktreeBasePath
 } from '../../../../shared/file-access/wsl-paths'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
+import { isRuntimePathAbsoluteForRepo } from '../../../../shared/worktree/paths/configured-worktree-base-path'
 import { getWslHome, getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 
@@ -187,9 +188,10 @@ export function getWorktreePathSettings(
   settings: WorktreePathSettings,
   wslMirrorDistro?: string
 ): WorktreePathSettings {
+  const workspaceDir = getEffectiveWorktreeBasePath(repo, settings)
   return {
-    nestWorkspaces: settings.nestWorkspaces,
-    workspaceDir: getEffectiveWorktreeBasePath(repo, settings),
+    nestWorkspaces: shouldNestWorkspaces(repo.path, workspaceDir, settings),
+    workspaceDir,
     // Resolve distro once at the store boundary so create, authorization and watch placement agree.
     ...(wslMirrorDistro ? { wslMirrorDistro } : {})
   }
@@ -199,10 +201,17 @@ export function getWorktreeCreationLayout(
   repo: WorktreeBasePathRepo,
   settings: WorktreePathSettings
 ): OrcaWorkspaceLayout {
-  return {
-    path: getEffectiveWorktreeBasePath(repo, settings),
-    nestWorkspaces: settings.nestWorkspaces
-  }
+  const path = getEffectiveWorktreeBasePath(repo, settings)
+  return { path, nestWorkspaces: shouldNestWorkspaces(repo.path, path, settings) }
+}
+
+// A repo-relative base already sits inside one repository, so a repo-name folder adds nothing.
+function shouldNestWorkspaces(
+  repoPath: string,
+  workspaceDir: string,
+  settings: Pick<WorktreePathSettings, 'nestWorkspaces'>
+): boolean {
+  return settings.nestWorkspaces && !isWorkspaceDirRelativeToRepo(repoPath, workspaceDir)
 }
 
 export function hasRepoWorktreeBasePath(repo: Pick<Repo, 'worktreeBasePath'>): boolean {
@@ -226,7 +235,7 @@ function resolveWorkspaceDirForRepo(repoPath: string, workspaceDir: string): str
 }
 
 function isWorkspaceDirRelativeToRepo(repoPath: string, workspaceDir: string): boolean {
-  return !getRuntimePathOps(repoPath, workspaceDir).isAbsolute(workspaceDir)
+  return !isRuntimePathAbsoluteForRepo(repoPath, workspaceDir)
 }
 
 function getEffectiveWorktreeBasePath(
