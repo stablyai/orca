@@ -5,6 +5,7 @@ import {
   hostedReviewPushTargetLookupsInFlight
 } from './hosted-review-push-target'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { canonicalHostedReviewBranchIdentity } from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
 
 export function createEnsureHostedReviewPushTarget(
   _set: WorktreeSliceSet,
@@ -39,7 +40,12 @@ export function createEnsureHostedReviewPushTarget(
         return
       }
       // Why: restore the review head push target so push/status stay aligned after metadata loss.
-      await get().updateWorktreeMeta(worktreeId, { pushTarget: resolvedPushTarget })
+      const localBranchName = canonicalHostedReviewBranchIdentity(current.branch)
+      await get().updateWorktreeMeta(worktreeId, {
+        pushTarget: localBranchName
+          ? { ...resolvedPushTarget, localBranchName }
+          : resolvedPushTarget
+      })
     } finally {
       hostedReviewPushTargetLookupsInFlight.delete(lookup.key)
     }
