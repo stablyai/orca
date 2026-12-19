@@ -120,7 +120,10 @@ function refuse(): Promise<never> {
   )
 }
 
-export function createFixtureHost(): Pick<HostAdapter, 'agents' | 'close' | 'focus' | 'tell'> {
+export function createFixtureHost(): Pick<
+  HostAdapter,
+  'agents' | 'close' | 'focus' | 'interrupt' | 'tell'
+> {
   return {
     agents: async () =>
       AGENTS.map(([name, kind, status], index) => ({
@@ -134,6 +137,7 @@ export function createFixtureHost(): Pick<HostAdapter, 'agents' | 'close' | 'foc
       })),
     close: refuse,
     focus: refuse,
+    interrupt: refuse,
     tell: refuse
   }
 }
