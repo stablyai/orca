@@ -343,3 +343,85 @@
 [data-native-chat-dock-fit~='card'] .native-chat-question-card-footer {
   animation-timeline: --native-chat-question-body;
 }
+
+/* App theme `composer` (theme-composer.ts), which also drops the motion switches under reduced motion.
+   An unset variable leaves caret-color inherited, as before. */
+.native-chat-composer-card [data-native-chat-prompt-editor] {
+  caret-color: var(--orca-composer-caret-color);
+}
+
+:root[data-theme-composer-smooth-caret] .native-chat-composer-card [data-smooth-caret] {
+  caret-color: transparent;
+}
+
+.native-chat-smooth-caret {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--orca-composer-caret-width, 2px);
+  border-radius: 1px;
+  background: var(--orca-composer-caret-color, var(--chat-foreground-strong));
+  pointer-events: none;
+  animation: native-chat-smooth-caret-blink 1.06s step-end infinite;
+}
+
+/* Height moves with the position, so a caret leaving a clipped line never passes the editor edge. */
+.native-chat-smooth-caret[data-glide] {
+  transition:
+    transform 90ms ease-out,
+    height 90ms ease-out;
+}
+
+.native-chat-smooth-caret[data-blink-alt] {
+  animation-name: native-chat-smooth-caret-blink-alt;
+}
+
+:root:not([data-theme-composer-smooth-caret]) .native-chat-smooth-caret {
+  display: none;
+}
+
+@keyframes native-chat-smooth-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes native-chat-smooth-caret-blink-alt {
+  50% {
+    opacity: 0;
+  }
+}
+
+:root[data-theme-composer-focus-edge] .native-chat-composer-card:focus-within,
+:root[data-theme-composer-running-edge] .native-chat-composer-card[data-agent-running] {
+  border-color: var(--orca-composer-focus-edge-color);
+  box-shadow: 0 0 12px
+    color-mix(
+      in srgb,
+      var(--orca-composer-focus-edge-color) var(--orca-composer-focus-edge-glow),
+      transparent
+    );
+}
+
+/* The handed-text flash (main.css) keeps its own animation. */
+:root[data-theme-composer-pulse]
+  .native-chat-composer-card[data-agent-running]:not(.native-chat-composer-glow) {
+  animation: native-chat-composer-edge-pulse 2.4s ease-in-out infinite;
+}
+
+/* Breathes from no halo to a wider one at the theme's glow (at least 35%). */
+@keyframes native-chat-composer-edge-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 transparent;
+  }
+
+  50% {
+    box-shadow: 0 0 20px 2px
+      color-mix(
+        in srgb,
+        var(--orca-composer-focus-edge-color) max(var(--orca-composer-focus-edge-glow), 35%),
+        transparent
+      );
+  }
+}

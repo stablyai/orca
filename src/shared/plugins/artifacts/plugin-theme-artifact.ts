@@ -7,6 +7,12 @@ import {
   type PluginThemeBackgroundArtifact
 } from './plugin-theme-background'
 import {
+  pluginThemeComposerSchema,
+  tolerantPluginThemeComposer,
+  tolerantPluginThemeComposerRegistration,
+  type PluginThemeComposer
+} from './plugin-theme-composer'
+import {
   pluginThemeTokenColorsSchema,
   tolerantPluginThemeTokenColors,
   type PluginThemeTokenColorRule
@@ -122,6 +128,10 @@ function pluginAppThemeArtifactSchema(strictness: PluginArtifactStrictness) {
     background: (strictness === 'strict'
       ? pluginThemeBackgroundSchema
       : z.unknown().transform(tolerantPluginThemeBackground)
+    ).optional(),
+    composer: (strictness === 'strict'
+      ? pluginThemeComposerSchema
+      : z.unknown().transform(tolerantPluginThemeComposer)
     ).optional()
   }
   return (strictness === 'strict' ? z.strictObject(fields) : z.object(fields)).refine(
@@ -154,6 +164,7 @@ const pluginThemeRegistrationSchema = lazyZodSchema(() =>
       ),
       tokenColors: pluginThemeTokenColorsSchema.optional(),
       background: tolerantPluginThemeBackgroundRegistration,
+      composer: tolerantPluginThemeComposerRegistration,
       id: pluginContentIdSchema,
       /** Changes whenever the theme's content does, so a cached paint can be checked. */
       revision: z.string().max(128),
@@ -167,7 +178,7 @@ const pluginThemeRegistrationSchema = lazyZodSchema(() =>
 export type PluginAppThemeArtifact = Pick<
   PluginThemeRegistration,
   'base' | 'tokens' | 'tokenColors'
-> & { background?: PluginThemeBackgroundArtifact }
+> & { background?: PluginThemeBackgroundArtifact; composer?: PluginThemeComposer }
 export type PluginThemeRegistration = z.infer<typeof pluginThemeRegistrationSchema>
 
 /** Parses a theme and fills its omitted tokens. */
@@ -180,7 +191,8 @@ export function parsePluginAppThemeArtifact(
     base: theme.base,
     tokens: completePluginAppThemeTokens(theme.tokens),
     ...(theme.tokenColors?.length ? { tokenColors: theme.tokenColors } : {}),
-    ...(theme.background ? { background: theme.background } : {})
+    ...(theme.background ? { background: theme.background } : {}),
+    ...(theme.composer ? { composer: theme.composer } : {})
   }
 }
 

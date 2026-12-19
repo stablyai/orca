@@ -263,6 +263,7 @@ export function NativeChatComposerField({
           <div
             ref={card}
             data-native-chat-dock-pinned={launch ? undefined : ''}
+            data-agent-running={isWorking ? '' : undefined}
             className={cn(
               // Use a constant container border so focus changes cannot flash it.
               'group/composer border p-1.5 shadow-xs',

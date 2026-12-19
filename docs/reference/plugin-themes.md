@@ -159,6 +159,36 @@ An app theme may add one image painted behind the window's translucent surfaces:
   in one tab stays opaque.
 - Orca releases without background images ignore the field (`validate:plugin` on them reports it).
 
+### Chat composer
+
+An app theme may style the caret and edge of the agent chat composer (Orca 1.4.311 and later):
+
+```json
+{
+  "base": "dark",
+  "tokens": { "--background": "#1b1430", "--foreground": "#e8e0ff", "--ring": "#b48cff" },
+  "composer": {
+    "caret": { "style": "smooth", "width": 2, "color": "#ff8fd8" },
+    "focusEdge": { "color": "#b48cff", "glow": 0.4, "whileRunning": "pulse" }
+  }
+}
+```
+
+- `caret.style` is `native` (default, the system caret) or `smooth`: a drawn caret that glides to
+  each new position. The system caret shows instead while text is being composed with an input
+  method, while text is selected, and when the system asks to reduce motion.
+- `caret.width` (1 to 4, default 2) is the smooth caret's width in pixels; the system caret keeps
+  its own. `caret.color` colors either caret and defaults to the composer text color.
+- `focusEdge` paints the composer border in `color` (default `--ring`) while the composer has
+  focus, with a soft halo of strength `glow` (0 to 1, default 0). Omit it to keep the built-in
+  edge.
+- `focusEdge.whileRunning` is `none` (default) or `pulse`: the edge shows and breathes while an
+  agent turn runs, even when the composer is not focused. The pulse stops, and the edge stays,
+  while the window is not focused and when the system asks to reduce motion.
+- Colors are one fixed color, as in `tokens`; `var()` is refused.
+- An installed theme with a value this release does not know keeps the rest; that value reads as
+  its default. Earlier releases ignore the field (`validate:plugin` on them reports it).
+
 ## Terminal themes
 
 ```json
