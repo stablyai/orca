@@ -21,6 +21,10 @@ import { senderRole, type Thread } from './thread-grouping'
 
 const openKey = atom('')
 
+export function openThread(key: string): void {
+  set(openKey, key)
+}
+
 function Message({ message, onSent }: { message: InboxMessage; onSent: () => Promise<void> }) {
   return (
     <Stack gap="xs">

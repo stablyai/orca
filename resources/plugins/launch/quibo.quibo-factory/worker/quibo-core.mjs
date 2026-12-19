@@ -34889,7 +34889,13 @@ function isFixtureMode(env = process.env) {
 }
 var TICKETS = [
   ["ET-9901", "Add dark mode to the settings page", "queued", "feature", {}],
-  ["ET-9902", "Export reports as CSV", "spec", "feature", { worker: "architect" }],
+  [
+    "ET-9902",
+    "Export reports as CSV",
+    "spec",
+    "feature",
+    { worker: "architect", humanGates: ["spec-approval"] }
+  ],
   [
     "ET-9903",
     "Fix the date filter on the activity list",
