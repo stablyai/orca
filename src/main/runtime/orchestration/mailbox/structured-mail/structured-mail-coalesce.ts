@@ -3,7 +3,8 @@ import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   hasWakingUnread,
-  initialPassiveCursor,
+  latestPassiveCursor,
+  passiveExclusionKey,
   scanPassiveUnread
 } from '../../db/messages/undelivered-inbox-query'
 
@@ -176,7 +177,10 @@ type WaitTarget = {
 /** Per mailbox: passive-only mail parked until waking mail arrives or a steerable turn can join,
  *  coordinated ahead of `StructuredMailBurstWait`. Tracks `through` for O(1) incremental scans. */
 export class StructuredMailPassiveWait {
-  private readonly waiting = new Map<string, { sessionId: string; through: number }>()
+  private readonly waiting = new Map<
+    string,
+    { sessionId: string; through: number; excludeKey: string }
+  >()
   constructor(
     private readonly canJoinTurn: (sessionId: string) => Promise<boolean>,
     private readonly burst?: StructuredMailBurstWait,
@@ -192,8 +196,12 @@ export class StructuredMailPassiveWait {
   async holding({ db, mailboxHandle: m, sessionId: s, reservedTypes: r }: WaitTarget) {
     const entry = this.waiting.get(m)
     if (entry?.sessionId === s) {
-      const scan = scanPassiveUnread(db, m, entry.through, this.excluded(m, r))
+      const excluded = this.excluded(m, r)
+      const excludeKey = passiveExclusionKey(db, m, excluded)
+      const after = entry.excludeKey === excludeKey ? entry.through : 0
+      const scan = scanPassiveUnread(db, m, after, excluded)
       if (!scan.waking) {
+        entry.excludeKey = excludeKey
         entry.through = scan.through
         if (!(await this.canJoinTurn(s).catch(() => false)) && this.waiting.get(m) === entry) {
           return true
@@ -219,7 +227,11 @@ export class StructuredMailPassiveWait {
       // Synchronous after the await: no row can land between the waking check and reading the cursor.
       if (!hasWakingUnread(db, m, excluded)) {
         this.burst?.end(m)
-        this.waiting.set(m, { sessionId: s, through: initialPassiveCursor(db, m, excluded) })
+        this.waiting.set(m, {
+          sessionId: s,
+          through: latestPassiveCursor(db, m),
+          excludeKey: passiveExclusionKey(db, m, excluded)
+        })
         return 'park'
       }
     }
@@ -231,7 +243,7 @@ export class StructuredMailPassiveWait {
   resetCursor(m: string): void {
     const e = this.waiting.get(m)
     if (e) {
-      this.waiting.set(m, { sessionId: e.sessionId, through: 0 })
+      this.waiting.set(m, { sessionId: e.sessionId, through: 0, excludeKey: e.excludeKey })
     }
   }
   end(m: string): void {

@@ -45,6 +45,8 @@ export type StructuredSessionTurn = {
   beforeRun?: () => void | Promise<void>
   /** A pure check asked again inside the admission write, right before it commits; throws to refuse. */
   admitting?: () => void
+  /** Refuse inside the journal admission write unless an active turn is running (no fresh idle turn). */
+  queueOnly?: 'active-turn'
   /** Called once the host admitted it, queued or sent, before waiting for the agent to take it. */
   admitted?: () => void
   /** A person's text relayed by the host, so recovery keeps it as theirs. */
@@ -170,6 +172,7 @@ async function sendStructuredSessionTurn(
       ...(turn.steerIntoTurnItemId ? { steerIntoTurnItemId: turn.steerIntoTurnItemId } : {}),
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
+      ...(turn.queueOnly ? { queueOnly: turn.queueOnly } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),
       ...(turn.expectedEpoch !== undefined ? { expectedEpoch: turn.expectedEpoch } : {}),
       ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})

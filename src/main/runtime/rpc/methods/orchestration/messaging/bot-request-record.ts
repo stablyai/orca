@@ -104,7 +104,7 @@ export function buildBotRequestMailPayload(
   messageId: string,
   args: SendBotRequestArgs
 ): { payload: string; questionLinked: boolean; passive: boolean } {
-  const { from, params, images, explicitStatus, pairedSender, teammate } = args
+  const { from, params, images, explicitStatus, pairedSender, pairedDevice, teammate } = args
   const questionLinked =
     record.fromBotId !== null &&
     record.fromBotId === record.toBotId &&
@@ -118,6 +118,7 @@ export function buildBotRequestMailPayload(
     (params.priority ?? 'normal') === 'normal' &&
     !params.threadId &&
     !pairedSender &&
+    !pairedDevice &&
     !teammate &&
     !from.startsWith('orca:')
   const botRequest = botRequestView(record, messageId, from, questionLinked)

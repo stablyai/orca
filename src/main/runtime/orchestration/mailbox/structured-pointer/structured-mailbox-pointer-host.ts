@@ -263,6 +263,9 @@ export function createStructuredMailboxPointerHost(
       if (!host) {
         return { kind: 'unattached' }
       }
+      const refusePassive = (): never => {
+        throw new StructuredMailNoRunningAgentError(true)
+      }
       let outcome: StructuredSessionTurnOutcome
       try {
         outcome = await sendAgentTurn({
@@ -279,17 +282,12 @@ export function createStructuredMailboxPointerHost(
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
             beforeRun: async () => {
-              const running =
-                host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
-              if (
-                input.passiveOnly &&
-                !(await cardReads.canPassiveJoin(host, input.sessionId, running))
-              ) {
-                throw new StructuredMailNoRunningAgentError(true)
+              const id = input.sessionId
+              const running = host.agentRunning(id) && !host.reads.agentStarting(id)
+              if (input.passiveOnly && !(await cardReads.canPassiveJoin(host, id, running))) {
+                refusePassive()
               }
-              const block = running
-                ? null
-                : mailStartBlock(host, input.sessionId, input.mailboxHandle)
+              const block = running ? null : mailStartBlock(host, id, input.mailboxHandle)
               if (block) {
                 throw new StructuredMailNoRunningAgentError(block === 'launchFolderMissing')
               }
@@ -298,6 +296,9 @@ export function createStructuredMailboxPointerHost(
               }
               owner?.beforeSend(input)
             },
+            ...(input.passiveOnly
+              ? cardReads.passiveTurnGuard(host, input.sessionId, refusePassive)
+              : {}),
             ...(input.admitted ? { admitted: input.admitted } : {})
           }
         })
@@ -314,7 +315,7 @@ export function createStructuredMailboxPointerHost(
         case 'refused':
           return outcome.refusal.code === AGENT_SESSION_NOT_ATTACHED.code
             ? { kind: 'unattached' }
-            : startRefusalIsFinal(outcome.refusal)
+            : startRefusalIsFinal(outcome.refusal) || input.passiveOnly
               ? { kind: 'refused', final: true }
               : { kind: 'refused' }
         case 'queued':

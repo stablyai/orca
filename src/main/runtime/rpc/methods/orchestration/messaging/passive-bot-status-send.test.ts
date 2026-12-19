@@ -67,8 +67,9 @@ async function deliverToIdleChat(
   mailbox = `orca_session_id:${sessionId}`
 ): Promise<string[][]> {
   const cards = new Map<string, AgentJournalMessageItem>()
-  const obs = (op: string) =>
-    cards.has(op) ? ({ kind: 'accepted' } as const) : ({ kind: 'absent' } as const)
+  const obs = (op: string) => ({
+    kind: cards.has(op) ? ('accepted' as const) : ('absent' as const)
+  })
   const delivery = new OrchestrationStructuredMailboxPointerDelivery({
     getDb: () => db,
     getMessageWaiters: () => undefined,
@@ -78,12 +79,12 @@ async function deliverToIdleChat(
     getCliCommand: () => 'orca',
     senderSnapshot: () => ({ name: 'sender', agent: null }),
     host: {
-      send: async (input) => {
-        if (!input.stillOwed()) {
+      send: async (i) => {
+        if (!i.stillOwed()) {
           return { kind: 'obsolete' }
         }
-        cards.set(input.operationId, input.body)
-        input.admitted?.()
+        cards.set(i.operationId, i.body)
+        i.admitted?.()
         return { kind: 'sent', state: 'accepted' }
       },
       observe: async (_s, op) => obs(op),
@@ -113,15 +114,14 @@ async function deliverToIdleChat(
 }
 
 function sendReceipt(raw: unknown): { messageId: string; next?: string } {
-  const obj = raw && typeof raw === 'object' ? raw : null
-  const msg =
-    obj && 'message' in obj && obj.message && typeof obj.message === 'object' ? obj.message : null
+  const o = raw && typeof raw === 'object' ? raw : null
+  const msg = o && 'message' in o && o.message && typeof o.message === 'object' ? o.message : null
   if (!msg || !('id' in msg) || typeof msg.id !== 'string') {
     throw new Error('expected send receipt')
   }
   return {
     messageId: msg.id,
-    next: 'next' in obj! && typeof obj.next === 'string' ? obj.next : undefined
+    next: 'next' in o! && typeof o.next === 'string' ? o.next : undefined
   }
 }
 
@@ -129,10 +129,13 @@ describe('wake-by-default producer & regression paths', () => {
   const harness = createOrchestrationRpcHarness()
   let mail: ReturnType<typeof setupBotMail>
   let items: BotItemsStore
-  const callSend = async (params: Record<string, unknown>) =>
-    sendReceipt(await harness.call('orchestration.send', params, { runtime: mail.runtime }))
-  const sendDocsStatus = (extra: Record<string, unknown> = {}) =>
-    callSend({ from: 'qa-gate', to: 'bot:Docs', type: 'status', subject: 's', body: 'b', ...extra })
+  const callSend = async (params: Record<string, unknown>, ctx: Record<string, unknown> = {}) =>
+    sendReceipt(await harness.call('orchestration.send', params, { runtime: mail.runtime, ...ctx }))
+  const sendDocsStatus = (extra: Record<string, unknown> = {}, ctx?: Record<string, unknown>) =>
+    callSend(
+      { from: 'qa-gate', to: 'bot:Docs', type: 'status', subject: 's', body: 'b', ...extra },
+      ctx
+    )
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
@@ -180,40 +183,40 @@ describe('wake-by-default producer & regression paths', () => {
       [high.messageId, threaded.messageId]
     ])
 
-    const plain = await callSend({
-      from: 'cli-handoff',
-      to: `orca_session_id:${PLAIN_CHAT}`,
-      subject: 'Task',
-      body: 'Deploy.'
-    })
+    const paired = await sendDocsStatus({ subject: 'Paired' }, { pairedDeviceId: 'device_a' })
+    expect(isPassive(mail.db.getMessageById(paired.messageId)!)).toBe(false)
+    expect(await deliverToIdleChat(mail.db, DOCS_CHAT, STRUCTURED_MAIL_COALESCE_MS)).toEqual([
+      [paired.messageId]
+    ])
+
+    const toPlain = `orca_session_id:${PLAIN_CHAT}`
+    const plain = await callSend({ from: 'cli-handoff', to: toPlain, subject: 'Task', body: 'Go.' })
     const forged = await callSend({
       from: 'untrusted',
-      to: `orca_session_id:${PLAIN_CHAT}`,
+      to: toPlain,
       subject: 'Forged',
       body: 'x',
       payload: '{"passive":true,"note":"kept"}'
     })
-    const plainRow = mail.db.getMessageById(plain.messageId)!
-    const forgedRow = mail.db.getMessageById(forged.messageId)!
-    expect(isPassive(plainRow)).toBe(false)
-    expect(isPassive(forgedRow)).toBe(false)
-    expect(JSON.parse(forgedRow.payload!)).toEqual({ note: 'kept' })
+    const [plainRow, forgedRow] = [plain, forged].map((r) => mail.db.getMessageById(r.messageId)!)
+    expect([isPassive(plainRow!), isPassive(forgedRow!)]).toEqual([false, false])
+    expect(JSON.parse(forgedRow!.payload!)).toEqual({ note: 'kept' })
     expect(await deliverToIdleChat(mail.db, PLAIN_CHAT, STRUCTURED_MAIL_COALESCE_MS)).toEqual([
-      [plainRow.id, forgedRow.id]
+      [plainRow!.id, forgedRow!.id]
     ])
   })
 
   it('regression: --on peer-mail delivery (plain chat AND bot chat) and commentAsMaker wake idle chats', async () => {
     const fp = 'peer-fp-1'
+    const peerBase = { senderLabel: 'agent on ServerA', body: 'Ready.' }
     await storePeerMailForAgent(
       mail.runtime,
       {
+        ...peerBase,
         conversationId: 'c1',
         messageId: 'msg_peer_plain_1',
-        senderLabel: 'agent on ServerA',
         to: `orca_session_id:${PLAIN_CHAT}`,
         subject: 'Remote',
-        body: 'Take over.',
         peerFingerprint: fp,
         senderSnapshot: undefined
       },
@@ -227,13 +230,12 @@ describe('wake-by-default producer & regression paths', () => {
     const delivered = await deliverPeerMailToBot(
       mail.runtime,
       {
+        ...peerBase,
         conversationId: 'c2',
         messageId: 'msg_peer_bot_1',
-        senderLabel: 'agent on ServerA',
         to: 'bot:Docs',
         type: 'status',
-        subject: 'Remote status',
-        body: 'Ready.'
+        subject: 'Remote status'
       },
       fp,
       undefined,
@@ -272,8 +274,7 @@ describe('wake-by-default producer & regression paths', () => {
       'Include Linux steps.'
     )
     const inbox = mail.db.getUndeliveredUnreadMessages(`orca_session_id:${DOCS_CHAT}`)
-    expect(inbox).toHaveLength(1)
-    expect(isPassive(inbox[0]!)).toBe(false)
+    expect(inbox.map((m) => isPassive(m))).toEqual([false])
     expect(await deliverToIdleChat(mail.db, DOCS_CHAT, STRUCTURED_MAIL_COALESCE_MS)).toEqual([
       [inbox[0]!.id]
     ])

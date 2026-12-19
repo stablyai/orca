@@ -168,15 +168,13 @@ export function applyJournalSqlSendAdmission(
   }
   let queue = false
   let staleMail = false
-  if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
+  if (operation.queueOnly === 'active-turn') {
+    queue = eligibility.activeTurnId !== undefined && eligibility.prompts.length === 0
+  } else if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
     if (!queue && operation.fromAgent) {
-      queue = readJournalDomainQueuePauseContext(
-        db,
-        scope,
-        facts.reopenFloor ?? null,
-        []
-      ).pauses.some(failureHoldsMail)
+      const floor = facts.reopenFloor ?? null
+      queue = readJournalDomainQueuePauseContext(db, scope, floor, []).pauses.some(failureHoldsMail)
     }
     if (!queue) {
       const next = nextJournalDomainQueueCard(db, scope, {

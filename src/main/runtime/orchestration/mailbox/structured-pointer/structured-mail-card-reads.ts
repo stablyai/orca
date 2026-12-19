@@ -69,3 +69,18 @@ export async function canPassiveJoin(
       : null
   return Boolean(work?.activeTurnId() && !work.hasActionablePrompt())
 }
+
+/** Atomic admission options for passive-only cards: require a running steerable active turn at commit. */
+export const passiveTurnGuard = (
+  host: StructuredAgentSessionHost,
+  id: string,
+  onRefuse: () => never
+) => ({
+  queueOnly: 'active-turn' as const,
+  admitting: () => {
+    const ready = host.agentRunning(id) && !host.reads.agentStarting(id)
+    if (!ready || !mailJoinsStructuredTurn(host.deps, id)) {
+      onRefuse()
+    }
+  }
+})

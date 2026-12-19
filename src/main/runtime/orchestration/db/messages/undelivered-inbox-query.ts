@@ -96,13 +96,11 @@ export function hasWakingUnread(
   return Boolean(db.db.prepare(`SELECT 1 ${q.sql}`).get(...q.params))
 }
 
-const inList = (col: string, vals: readonly string[], neg = false) =>
-  vals.length
-    ? `${neg ? 'AND' : 'OR'} ${col}${neg ? ' NOT' : ''} IN (${vals.map(() => '?').join(',')})`
-    : ''
+const notIn = (col: string, vals: readonly string[]) =>
+  vals.length ? `AND ${col} NOT IN (${vals.map(() => '?').join(',')})` : ''
 
-/** Incremental waking-mail scan after `afterSequence` via `idx_messages_undelivered_inbox`:
- *  visits only new rows and never advances `through` past any excluded or deferred row. */
+/** Incremental waking-mail scan after `after` via `idx_messages_undelivered_inbox`:
+ *  visits only rows past `after` and advances `through` to the newest scanned sequence. */
 export function scanPassiveUnread(
   db: OrchestrationDb,
   mailbox: string,
@@ -110,28 +108,38 @@ export function scanPassiveUnread(
   excludeTypes: readonly string[]
 ): { waking: boolean; through: number } {
   const held = db.getOutstandingMailboxDelivery?.(mailbox)?.messageIds ?? []
-  const blocked = `pointer_enter_pending != 0 OR ${RESERVED_ESCALATION_SQL} ${inList('type', excludeTypes)} ${inList('id', held)}`
-  const waking = `pointer_enter_pending = 0 AND delivery_contract = 'current_delivery' AND NOT ${RESERVED_ESCALATION_SQL} ${inList('type', excludeTypes, true)} ${inList('id', held, true)} AND NOT ${PASSIVE_MAIL_SQL}`
-  const sql = `SELECT MAX(sequence) AS through, MIN(CASE WHEN ${blocked} THEN sequence END) AS blockedSeq, MAX(CASE WHEN ${waking} THEN 1 ELSE 0 END) AS waking FROM messages WHERE to_handle = ? AND read = 0 AND delivered_at IS NULL AND sequence > ?`
-  const row = db.db
-    .prepare(sql)
-    .get(...excludeTypes, ...held, ...excludeTypes, ...held, mailbox, after)
+  const waking = `pointer_enter_pending = 0 AND delivery_contract = 'current_delivery' AND NOT ${RESERVED_ESCALATION_SQL} ${notIn('type', excludeTypes)} ${notIn('id', held)} AND NOT ${PASSIVE_MAIL_SQL}`
+  const sql = `SELECT MAX(sequence) AS through, MAX(CASE WHEN ${waking} THEN 1 ELSE 0 END) AS waking FROM messages WHERE to_handle = ? AND read = 0 AND delivered_at IS NULL AND sequence > ?`
+  const row = db.db.prepare(sql).get(...excludeTypes, ...held, mailbox, after)
   if (Number(row?.waking ?? 0) === 1) {
     return { waking: true, through: after }
   }
-  const cap = row?.blockedSeq != null ? Number(row.blockedSeq) - 1 : Number(row?.through ?? after)
-  return { waking: false, through: Math.max(after, cap) }
+  return { waking: false, through: Math.max(after, Number(row?.through ?? after)) }
 }
 
-/** O(1) initial watermark once `hasWakingUnread` confirmed 0 waking rows; 0 when any hold exists. */
-export function initialPassiveCursor(
+/** O(1) exclusion/hold fingerprint for parked passive cursors: changes when exclusions or holds change. */
+export function passiveExclusionKey(
   db: OrchestrationDb,
   mailbox: string,
   excludeTypes: readonly string[]
-) {
-  if (excludeTypes.length || db.getOutstandingMailboxDelivery?.(mailbox)?.messageIds.length) {
-    return 0
-  }
-  const sql = `SELECT CASE WHEN EXISTS(SELECT 1 FROM messages WHERE to_handle = ? AND read = 0 AND pointer_enter_pending > 0 LIMIT 1) OR EXISTS(SELECT 1 FROM structured_mail_sends WHERE mailbox_handle = ? LIMIT 1) THEN 0 ELSE COALESCE(MAX(sequence), 0) END AS through FROM messages WHERE to_handle = ? AND read = 0 AND delivered_at IS NULL`
-  return Number(db.db.prepare(sql).get(mailbox, mailbox, mailbox)?.through ?? 0)
+): string {
+  const held = db.getOutstandingMailboxDelivery?.(mailbox)?.messageIds ?? []
+  const row = db.db
+    .prepare(
+      'SELECT (SELECT GROUP_CONCAT(sequence) FROM (SELECT sequence FROM messages WHERE to_handle = ? AND read = 0 AND pointer_enter_pending > 0 ORDER BY sequence)) AS pe, (SELECT GROUP_CONCAT(message_id) FROM (SELECT message_id FROM structured_mail_sends WHERE mailbox_handle = ? ORDER BY message_id)) AS rs'
+    )
+    .get(mailbox, mailbox)
+  const pe = typeof row?.pe === 'string' ? row.pe : ''
+  const rs = typeof row?.rs === 'string' ? row.rs : ''
+  return `${[...excludeTypes].toSorted().join(',')}\0${[...held].toSorted().join(',')}\0${pe}\0${rs}`
 }
+
+/** O(1) latest undelivered unread sequence for a parked mailbox via `idx_messages_undelivered_inbox`. */
+export const latestPassiveCursor = (db: OrchestrationDb, mailbox: string) =>
+  Number(
+    db.db
+      .prepare(
+        'SELECT COALESCE(MAX(sequence), 0) AS through FROM messages WHERE to_handle = ? AND read = 0 AND delivered_at IS NULL'
+      )
+      .get(mailbox)?.through ?? 0
+  )
