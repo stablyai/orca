@@ -1,9 +1,10 @@
-import { expect, it } from 'vitest'
+import { expect, expectTypeOf, it } from 'vitest'
 import {
   agentHookSettingsForOtherHost,
   isAgentHookInstallAllowed,
   parseAgentHookConsent,
   parseAgentHookRoute,
+  type AgentHookAdmission,
   type AgentHookConsentGlobalSettings
 } from './agent-hook-consent'
 
@@ -85,11 +86,17 @@ it("never applies this computer's new-profile record to a WSL guest, SSH host or
       agentHookAdmission: admission,
       agentHookConsent: { claude: 'declined' } as const
     }
-    expect(agentHookSettingsForOtherHost(existing, true)).toBe(existing)
+    const existingForGuest = agentHookSettingsForOtherHost(existing, true)
+    expect(existingForGuest).toBe(existing)
+    expectTypeOf(existingForGuest.agentHookConsent).toEqualTypeOf<{ readonly claude: 'declined' }>()
   }
-  expect(agentHookSettingsForOtherHost(null, true)).toBeNull()
+  const nullForGuest = agentHookSettingsForOtherHost(null, true)
+  expect(nullForGuest).toBeNull()
+  expectTypeOf(nullForGuest).toEqualTypeOf<null>()
+  expectTypeOf(agentHookSettingsForOtherHost(undefined, true)).toEqualTypeOf<undefined>()
   // A new profile that has not answered still leaves the other host on its own default.
   const forGuest = agentHookSettingsForOtherHost({ agentHookAdmission: born }, true)
+  expectTypeOf(forGuest.agentHookAdmission).toEqualTypeOf<AgentHookAdmission | undefined>()
   expect(isAgentHookInstallAllowed(forGuest, 'claude', true)).toBe(true)
   expect(isAgentHookInstallAllowed({ agentHookAdmission: born }, 'claude', true)).toBe(false)
 })
