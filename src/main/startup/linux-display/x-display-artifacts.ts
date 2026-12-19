@@ -27,12 +27,9 @@ export function probeDisplayLock(displayNumber: number): DisplayLockProbe {
     process.kill(pid, 0)
   } catch (error) {
     // EPERM proves another UID owns a live PID.
-    if (!(
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      error.code === 'EPERM'
-    )) {
+    if (
+      !(typeof error === 'object' && error !== null && 'code' in error && error.code === 'EPERM')
+    ) {
       return 'dead'
     }
   }

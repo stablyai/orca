@@ -24,6 +24,10 @@ import {
   enrichAgentStatusIpcPayload,
   type AgentStatusRuntimeEnrichment
 } from './agent-status-ipc-boundary'
+import {
+  withPinnedClaudeAccount,
+  type PinnedClaudePaneLookup
+} from '../../claude-accounts/pinned-claude-pane-account'
 
 export type AgentHookIpcRegistrar = IpcHandleRegistrar &
   AgentStatusNotifyRegistrar & {
@@ -32,6 +36,11 @@ export type AgentHookIpcRegistrar = IpcHandleRegistrar &
 
 type AgentHookHandlerDependencies = {
   getPtyIdForPaneKey?: (paneKey: string) => string | undefined
+  sessionStore?: {
+    getWorkspaceSession: () => {
+      terminalLayoutsByTabId?: ReturnType<PinnedClaudePaneLookup['getPersistedTerminalLayouts']>
+    }
+  }
   tagSnapshot?: (
     entries: AgentStatusIpcPayload[],
     event: IpcMainInvokeEvent
@@ -64,6 +73,11 @@ export function registerAgentHookHandlers(
     },
     ipc
   )
+  const pinnedPaneLookup: PinnedClaudePaneLookup = {
+    getLivePtyIdForPaneKey: (paneKey) => dependencies.getPtyIdForPaneKey?.(paneKey),
+    getPersistedTerminalLayouts: () =>
+      dependencies.sessionStore?.getWorkspaceSession().terminalLayoutsByTabId
+  }
   ipc.handle('agentStatus:getSnapshot', (event): AgentStatusIpcPayload[] => {
     // Pull after workspace hydration to replay enriched statuses without losing startup rows.
     const entries = agentHookServer
@@ -73,7 +87,9 @@ export function registerAgentHookHandlers(
       .filter(
         (entry) => entry.structuredHost === undefined && ownerWindowShowsAgentPane(runtime, entry)
       )
-      .map((entry) => enrichAgentStatusIpcPayload(entry, runtime))
+      .map((entry) =>
+        withPinnedClaudeAccount(enrichAgentStatusIpcPayload(entry, runtime), pinnedPaneLookup)
+      )
     return dependencies.tagSnapshot ? dependencies.tagSnapshot(entries, event) : entries
   })
   ipc.handle('agentStatus:inferInterrupt', (_event, request: unknown): boolean => {

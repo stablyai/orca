@@ -89,8 +89,12 @@ export async function settleAgentTabLaunch(
 export function routeNewTabLaunch(
   store: Parameters<typeof planAgentSessionLaunch>[0],
   args: LaunchAgentInNewTabArgs,
-  request: Omit<AgentSessionLaunchRequest, 'requestId'>
+  routeRequest: Omit<AgentSessionLaunchRequest, 'requestId'>
 ): { plan: AgentSessionLaunchPlan | undefined } | AwaitingHostAnswer {
+  // Why here: a one-time Claude account choice decides the route, so every planning path sees it.
+  const request = args.claudeAccountId
+    ? { ...routeRequest, claudeAccountId: args.claudeAccountId }
+    : routeRequest
   const { requestId } = args
   if (requestId === undefined) {
     return { plan: args.agentSessionLaunchPlan }
@@ -156,7 +160,8 @@ export function launchTerminalOnHost(
   args: LaunchAgentInNewTabArgs,
   environmentId: string | null,
   execution: AgentLaunchExecutionContext,
-  prompt: string
+  prompt: string,
+  claudeAccount?: { claudeAccountId?: string; relaunch?: (claudeAccountId?: string) => void }
 ): LaunchAgentInNewTabResult {
   if (args.beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
     return null
@@ -180,7 +185,8 @@ export function launchTerminalOnHost(
     ...(args.activate === false ? { activate: false } : {}),
     autoFocus: args.autoFocus,
     onPromptDelivered: args.onPromptDelivered,
-    onPromptDeliveryUnconfirmed: args.onPromptDeliveryUnconfirmed
+    onPromptDeliveryUnconfirmed: args.onPromptDeliveryUnconfirmed,
+    ...claudeAccount
   })
   return {
     surface: { kind: 'host-published' },

@@ -47,7 +47,8 @@ export function useTabBarCreateMenuController({
   onOpenFileTab,
   queueNewActiveTerminalFocusAfterNewTabMenuClose,
   queueTerminalTabFocusAfterNewTabMenuClose,
-  queueFocusAfterNewTabMenuClose
+  queueFocusAfterNewTabMenuClose,
+  runPendingNewTabMenuFocusAfterClose
 }: {
   worktreeId: string
   resolvedGroupId: string
@@ -79,6 +80,7 @@ export function useTabBarCreateMenuController({
   | 'queueNewActiveTerminalFocusAfterNewTabMenuClose'
   | 'queueTerminalTabFocusAfterNewTabMenuClose'
   | 'queueFocusAfterNewTabMenuClose'
+  | 'runPendingNewTabMenuFocusAfterClose'
 >): TabBarCreateMenuController {
   // Only whether the search holds a query: the search keeps its own text, so a keystroke that
   // leaves this unchanged doesn't re-render the menu body and rebuild its agent menu.
@@ -209,7 +211,8 @@ export function useTabBarCreateMenuController({
     onFocusTerminal: queueTerminalTabFocusAfterNewTabMenuClose,
     onFocusHostTerminal: queueNewActiveTerminalFocusAfterNewTabMenuClose,
     onFocusChat: (tabId) =>
-      queueFocusAfterNewTabMenuClose(() => requestNativeChatComposerFocus(tabId), true)
+      queueFocusAfterNewTabMenuClose(() => requestNativeChatComposerFocus(tabId), true),
+    afterDeferredLaunch: runPendingNewTabMenuFocusAfterClose
   })
   const launchAgentFromNewTabEntry = (option: TabAgentLaunchOption) => {
     if (option.row) {

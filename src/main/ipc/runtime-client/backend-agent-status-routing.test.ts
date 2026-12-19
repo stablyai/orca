@@ -197,8 +197,11 @@ describe('backend agentStatus IPC & hook intake routing', () => {
       registrar: coreIpcHost.registrar,
       userDataPath: tempDir,
       runtime,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers under test never read the store beyond getFolderWorkspaces.
-      store: { getFolderWorkspaces: () => [] } as unknown as Store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers under test read only these two store methods.
+      store: {
+        getFolderWorkspaces: () => [],
+        getWorkspaceSession: () => ({})
+      } as unknown as Store,
       services: {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stats collector is unused by agentStatus handlers.
         stats: { getSummary: () => ({}) } as unknown as StatsCollector,

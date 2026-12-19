@@ -395,6 +395,7 @@ describe('a launch step that timed out is withdrawn', () => {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an at-rest create reads only the resolved intent here
     const runtime = {
+      listRepos: () => [],
       resolveStructuredAgentSessionCreateIntent: async () => ({
         provider: 'claude',
         agent: 'claude',

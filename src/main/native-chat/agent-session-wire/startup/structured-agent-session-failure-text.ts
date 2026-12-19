@@ -48,6 +48,7 @@ const TYPED_START_REFUSALS = [
   'historyInOtherAccount',
   'claudeAccountFolderMissing',
   'claudeAccountSetupFailed',
+  'projectClaudeAccountPinned',
   'codexSystemHomeMissing',
   'agentCommandNotRunnable',
   'runtimeNotInstalled',

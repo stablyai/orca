@@ -80,18 +80,17 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     let keptReplacedPtyId: string | null = null
     const activeStartup = coldRestoreOverride ?? effectiveStartup
     const outputCallbacks = session.captureTransportOutputCallbacks(
-      (message: string) => {
-        if (isClosedPaneRefusal(message)) {
-          paneClosed = true
-          return
-        }
+      (message, startup) => {
         ownerRefused ||= isPaneOwnerRefusal(message)
-        paneClosed ||= codexRestart.handleWindowsCodexRestartError(
-          message,
-          claimedReplacedPtyId,
-          session,
-          () => (keptReplacedPtyId = claimedReplacedPtyId)
-        )
+        paneClosed ||=
+          isClosedPaneRefusal(message) ||
+          codexRestart.handleWindowsCodexRestartError(
+            message,
+            claimedReplacedPtyId,
+            session,
+            () => (keptReplacedPtyId = claimedReplacedPtyId),
+            startup
+          )
       },
       toProcessExitStartup(activeStartup),
       activeStartup

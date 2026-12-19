@@ -28,7 +28,8 @@ import {
 } from './agent-status-pane-routing-index'
 import {
   normalizeAgentStatusEvent,
-  normalizeAgentStatusMetadata
+  normalizeAgentStatusMetadata,
+  normalizeMainClaudeAccountId
 } from './normalize-agent-status-event'
 import {
   applyProgramStatusOnlyUpdate,
@@ -199,6 +200,7 @@ export function createAgentStatusEventApplicator(
       ...(data.promptInteractionKey ? { promptInteractionKey: data.promptInteractionKey } : {}),
       ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
       ...(data.observation ? { observation: data.observation } : {}),
+      claudeAccountId: normalizeMainClaudeAccountId(data),
       // Why null: main stitches the pane's current facet onto every publish, so absence means cleared.
       programStatus,
       ...(data.paneSleep ? { paneSleep: data.paneSleep } : {})

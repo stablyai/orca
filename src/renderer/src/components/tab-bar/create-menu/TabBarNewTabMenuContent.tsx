@@ -83,6 +83,7 @@ export function TabBarNewTabMenuContent({
           createMenu.queueTerminalTabFocusAfterNewTabMenuClose
         }
         queueFocusAfterNewTabMenuClose={createMenu.queueFocusAfterNewTabMenuClose}
+        runPendingNewTabMenuFocusAfterClose={createMenu.runPendingNewTabMenuFocusAfterClose}
         mobileEmulatorEnabled={runtime.mobileEmulatorEnabled}
         managedBrowserCreationEnabled={runtime.managedBrowserCreationEnabled}
         mobileEmulatorCreationEnabled={runtime.mobileEmulatorCreationEnabled}

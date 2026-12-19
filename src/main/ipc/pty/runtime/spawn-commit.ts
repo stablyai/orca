@@ -11,6 +11,8 @@ import { commitPtySpawn } from '../spawn/spawn-commit-assembly'
 import type { PtySpawnPaneBinding } from '../spawn/spawn-commit-binding'
 import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
 import { commitPtyWithOpenCodePromptIntent } from '../../../opencode/startup-prompts/opencode-startup-prompt-owner'
+import { markRuntimeClaudePtySpawned } from './spawn-claude-account'
+import { resumeSpawnRefusal } from '../host-env/saved-resume-admission'
 
 export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
   return commitPtyWithOpenCodePromptIntent(ctx, () => {
@@ -19,6 +21,10 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
     // Fallback may follow an access error; only proven absence authorizes changing the saved folder.
     const correctStartupCwd = startupCwdFallback ? ctx.correctStartupCwd : undefined
     const ensure = ctx.result.agentSessionEnsure
+    // Why the refusal check: a refused resume starts a plain shell, not the pinned Claude.
+    if (ctx.isClaudeLaunch && !ctx.stablePaneOwner && !resumeSpawnRefusal(ctx.resumeAdmission)) {
+      markRuntimeClaudePtySpawned(ctx.result, ctx)
+    }
     if (!args.connectionId) {
       const isFreshSpawn = ctx.result.isReattach !== true && ensure?.disposition !== 'adopted'
       recordPtyEffectiveShell(

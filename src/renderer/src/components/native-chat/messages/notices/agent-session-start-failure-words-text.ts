@@ -30,6 +30,11 @@ export const START_FAILURE_PIECES = {
       COPY.savedConversationMissing,
       values
     ),
+  projectClaudeAccountPinned: () =>
+    translate(
+      'components.native-chat.failureWords.projectClaudeAccountPinned',
+      COPY.projectClaudeAccountPinned
+    ),
   claudeBackgroundSessionOwned: () =>
     translate(
       'components.native-chat.failureWords.claudeBackgroundSessionOwned',

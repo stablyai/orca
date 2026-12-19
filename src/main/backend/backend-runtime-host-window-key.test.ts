@@ -34,6 +34,7 @@ vi.mock('./backend-jira-bridge', () => ({
 }))
 vi.mock('./backend-core-ipc-registration', () => ({
   installBackendAgentStatusPublisher: () => {},
+  agentStatusPublisher: () => () => {},
   registerBackendCoreIpcHandlers: () => {}
 }))
 vi.mock('./backend-catalog-ipc-registration', () => ({

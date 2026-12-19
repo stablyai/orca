@@ -10,6 +10,7 @@ import {
   isClaudePaneOnAccount,
   type ClaudeHostSelectionChange
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { getPinnedClaudeAccountIdForPty } from '../../../claude-accounts/claude-pinned-pty-registry'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import {
   answeredClaudeMove,
@@ -185,7 +186,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     return summary ? { summary, restart } : undefined
   }
 
-  /** This host's own live terminals with Claude evidence: a status row, a saved record or the launch. */
+  /** This host's own live, unpinned terminals with Claude evidence (status row, saved record, launch). */
   protected listClaudePanes(): ClaudePane[] {
     const panes: ClaudePane[] = []
     for (const [ptyId, pty] of this.ptysById) {
@@ -207,9 +208,10 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     if (pty.connectionId !== null || isRemoteRuntimePtyId(pty.ptyId) || pty.isWsl || !recorded) {
       return null
     }
-    const row = this.getAgentStatusRowsForPane(recorded).find(
-      (candidate) => candidate.agentType === 'claude'
-    )
+    if (getPinnedClaudeAccountIdForPty(pty.ptyId)) {
+      return null
+    }
+    const row = this.getAgentStatusRowsForPane(recorded).find((r) => r.agentType === 'claude')
     if (row?.structuredHost) {
       return null
     }

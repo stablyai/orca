@@ -10,6 +10,7 @@ import {
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-options-assembly'
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
+import { claudeAuthEnvToDelete } from '../claude-pinned-spawn'
 import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
 import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
 
@@ -32,7 +33,7 @@ export async function buildRuntimePtySpawnOptions(
   }
   const deletions = assemblePtySpawnEnvDeletions({
     env: ctx.env,
-    callerEnvToDelete: args.envToDelete,
+    callerEnvToDelete: [...(args.envToDelete ?? []), ...claudeAuthEnvToDelete(ctx.claudeAuth)],
     agentTeamsEnvToDelete: [],
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
     connectionId: args.connectionId,

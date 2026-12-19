@@ -39,6 +39,10 @@ import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
 } from '../layout/ownership/terminal-layout-active-leaf'
+import {
+  redirectsPtylessPaneActivation,
+  refusedClaudeLaunchStartupsFor
+} from '../refused-claude-launch-recovery'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { layoutOwnerPaneGestures } from '../layout/ownership/terminal-pane-layout-owner-gestures'
@@ -70,8 +74,12 @@ export function createTerminalPaneManagerOptions(
       const layout = state.terminalLayoutsByTabId[tabId]
       const ptyIdsByLeafId = layout?.ptyIdsByLeafId ?? {}
       if (
-        Object.keys(ptyIdsByLeafId).length > 0 &&
-        !ptyIdsByLeafId[pane.leafId] &&
+        redirectsPtylessPaneActivation({
+          ptyIdsByLeafId,
+          leafId: pane.leafId,
+          paneId: pane.id,
+          refusedStartups: refusedClaudeLaunchStartupsFor(paneTransportsRef)
+        }) &&
         !hasPendingPaneStart(state.terminalPaneStartsByPaneKey, tabId, pane.leafId)
       ) {
         const fallbackLeafId = resolveTerminalLayoutActiveLeafId({

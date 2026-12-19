@@ -18,6 +18,7 @@ import { defersToMainPaneStart } from './spawn/main-pane-start-request'
 import { attachesMainStartedPane, waitsForPaneStartOwner } from './attach/main-pane-attach'
 import { findTerminalTabForPane } from './terminal-tab-id'
 import { isDeferredSplitInputHold } from './pane-transport-options'
+import { readClaudePinnedLaunchErrorCode } from '../../../../../shared/claude/claude-pinned-launch-error'
 import { bindBuildColdRestoreAgentResumeStartup } from './startup/cold-restore-resume-startup'
 import { bindForegroundOutputRefresh } from './output/foreground-output-refresh'
 import { bindRegisterPaneSerializer } from './serialization/pane-serializer-register'
@@ -211,7 +212,12 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
         // Removal fences, including overlapping parent/child roots, are expected teardown; never flash their raw spawn/reattach errors.
         return
       }
-      session.deps.onPtyErrorRef?.current?.(session.pane.id, message, options)
+      const { startup, ...display } = options ?? {}
+      session.deps.onPtyErrorRef?.current?.(
+        session.pane.id,
+        message,
+        startup && readClaudePinnedLaunchErrorCode(message) ? options : display
+      )
     }
     session.codexBackfillErrorDetector =
       session.paneStartup?.launchAgent === 'codex' || session.tab?.launchAgent === 'codex'

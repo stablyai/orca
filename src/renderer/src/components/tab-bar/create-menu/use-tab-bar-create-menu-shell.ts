@@ -1,6 +1,9 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyPanelMenuFocus } from '@/components/floating-terminal/focus/empty-panel-menu-focus'
-import { getOverlayFocusOwners } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import {
+  getOverlayFocusOwners,
+  subscribeOverlayCloses
+} from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   reserveMenuTerminalFocus,
   type MenuFocusAction,
@@ -16,6 +19,7 @@ export type TabBarCreateMenuShell = {
   newTabMenuOpen: boolean
   setNewTabMenuOpen: (open: boolean) => void
   handleNewTabMenuCloseAutoFocus: (event: Event, dismissedByEscape: boolean) => void
+  runPendingNewTabMenuFocusAfterClose: () => void
   clearPendingNewTabMenuFocusOnUnmount: (node: HTMLDivElement | null) => void
   queueNewActiveTerminalFocusAfterNewTabMenuClose: () => void
   queueTerminalTabFocusAfterNewTabMenuClose: (tabId: string) => void
@@ -108,6 +112,45 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
     [cancelFocus]
   )
 
+  const runPendingNewTabMenuFocusAfterClose = useCallback((): void => {
+    const pending = pendingFocusRef.current
+    const request = activeRequest.current
+    pendingFocusRef.current = null
+    if (!pending || !request || request.signal.aborted) {
+      return
+    }
+    const { signal } = request
+    const shouldFocus = (): boolean => !signal.aborted && getOverlayFocusOwners().length === 0
+    // Why: the account dialog restores focus after its exit animation; that focusin would cancel the handoff.
+    let scheduled = false
+    const deliverAfterRestore = (): void => {
+      if (scheduled) {
+        return
+      }
+      scheduled = true
+      stopWatching()
+      window.clearTimeout(fallback)
+      requestAnimationFrame(() => {
+        if (!signal.aborted) {
+          pending.focus({ request, shouldFocus })
+        }
+      })
+    }
+    const stopWatching = subscribeOverlayCloses(deliverAfterRestore)
+    const fallback = window.setTimeout(deliverAfterRestore, 1000)
+    signal.addEventListener(
+      'abort',
+      () => {
+        stopWatching()
+        window.clearTimeout(fallback)
+      },
+      { once: true }
+    )
+    if (!document.querySelector('[role="dialog"]')) {
+      deliverAfterRestore()
+    }
+  }, [])
+
   const clearPendingNewTabMenuFocusOnUnmount = useCallback(
     (node: HTMLDivElement | null): void => {
       if (node === null && activeRequest.current !== panelRequest.current) {
@@ -131,6 +174,7 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
       newTabMenuOpen,
       setNewTabMenuOpen,
       handleNewTabMenuCloseAutoFocus,
+      runPendingNewTabMenuFocusAfterClose,
       clearPendingNewTabMenuFocusOnUnmount,
       queueNewActiveTerminalFocusAfterNewTabMenuClose: queueTerminalFocus,
       queueTerminalTabFocusAfterNewTabMenuClose: queueTerminalFocus,
@@ -141,7 +185,8 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
       newTabMenuOpen,
       queueFocusAfterNewTabMenuClose,
       queueTerminalFocus,
-      handleNewTabMenuCloseAutoFocus
+      handleNewTabMenuCloseAutoFocus,
+      runPendingNewTabMenuFocusAfterClose
     ]
   )
 }

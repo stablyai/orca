@@ -21,7 +21,7 @@ import { REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE } from './remote-runtime-
 import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { remoteRestoreCapabilityParams } from '../../../../runtime/hosted-terminals/restoration/remote-restore-spawn-intent'
-import { createAgentSessionTerminalOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-terminal-options'
+import { createAgentSessionLaunchOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-launch-options'
 import {
   agentProviderSessionForHostEnsure,
   restoreSourcePaneOptions
@@ -660,7 +660,7 @@ export function createRemoteRuntimePtyTransport(
   const terminalCreateMutationId = createBrowserUuid()
   // Replay one stable host operation after lost responses so reconnect cannot launch a second agent.
   const agentCreateOperation = createAgentSessionCreateOperation()
-  const agentTerminalOptions = createAgentSessionTerminalOptions(
+  const agentSessionLaunchOptions = createAgentSessionLaunchOptions(
     terminalKittyKeyboardProtocol,
     terminalColorQueryReplies
   )
@@ -3962,7 +3962,10 @@ export function createRemoteRuntimePtyTransport(
         return result
       }
       const hostAuthorityCreate = async (epoch = connectLifecycleEpoch) => {
-        const terminalOptions = await agentTerminalOptions(createEnvironmentId)
+        const launchOptions = await agentSessionLaunchOptions(
+          createEnvironmentId,
+          launchConfigToSend
+        )
         const freshInputs =
           freshLaunch && launchAgentToSend
             ? await pairedAgentLaunchInputs({
@@ -4005,7 +4008,7 @@ export function createRemoteRuntimePtyTransport(
                   'terminal.ensureAgentSession',
                   {
                     kind: 'explicit',
-                    ...terminalOptions,
+                    ...launchOptions,
                     ...originOptions,
                     ...sourcePaneOptions,
                     worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
@@ -4029,7 +4032,7 @@ export function createRemoteRuntimePtyTransport(
                   'terminal.createAgentSession',
                   withAgentSessionCreateOperationId(
                     {
-                      ...terminalOptions,
+                      ...launchOptions,
                       ...sectionTrustOptions,
                       ...(opts.trustWorktreeId && opts.cwd ? { startupCwd: opts.cwd } : {}),
                       worktree: toRuntimeTerminalWorktreeSelector(worktreeId),

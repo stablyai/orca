@@ -1,3 +1,5 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { projectClaudeAccountPinnedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -87,6 +89,8 @@ export type ClaudeStructuredLaunchPartDeps = {
   promptSuggestions?: () => boolean
   /** This host's opt-in to background compaction, read at each spawn. */
   backgroundCompaction?: () => boolean
+  /** Whether the chat's project is pinned to a Claude account, which a chat cannot launch under. */
+  isProjectAccountPinned?: (location: AgentSessionRecord['location']) => boolean
   /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
   hasTranscript?: (input: {
     providerSessionId: string
@@ -120,6 +124,9 @@ export function claudeStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
   return async (basis, identity) => {
     const { record } = basis
+    if (deps.isProjectAccountPinned?.(record.location)) {
+      throw projectClaudeAccountPinnedError()
+    }
     const keptAccountHome = keptClaudeAgentAccountHome(record)
     const accountHome = keptAccountHome ?? requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()

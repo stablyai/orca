@@ -72,7 +72,8 @@ function openNewTabMenu(worktreeId: string) {
       onNewBrowserTab: () => {},
       queueNewActiveTerminalFocusAfterNewTabMenuClose: () => {},
       queueTerminalTabFocusAfterNewTabMenuClose: () => {},
-      queueFocusAfterNewTabMenuClose: () => {}
+      queueFocusAfterNewTabMenuClose: () => {},
+      runPendingNewTabMenuFocusAfterClose: () => {}
     })
   )
 }

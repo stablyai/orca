@@ -1,6 +1,10 @@
 import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { rebindLocalProviderListeners } from '../../../ipc/pty/provider/listener-lifecycle'
 import {
+  confirmSeededPinnedClaudePtys,
+  hasSeededUnconfirmedPinnedClaudePtys
+} from '../../../claude-accounts/claude-pinned-pty-registry'
+import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
 } from '../../../startup/diagnostics/startup-diagnostics'
@@ -249,6 +253,7 @@ export async function initDaemonPtyProvider(
       }
     }
   }
+  await reconcileSeededPinnedClaudePtys(routedAdapter)
 }
 
 // Adoption measurements must neither delay nor fail startup.
@@ -273,5 +278,29 @@ async function reportDaemonAdoption(
     )
   } catch {
     // Measurement failure must not affect the installed provider.
+  }
+}
+
+// Why: drop restored `--account` labels only for sessions the daemon confirmed dead; a failed listing keeps them.
+async function reconcileSeededPinnedClaudePtys(provider: DaemonProvider): Promise<void> {
+  if (!hasSeededUnconfirmedPinnedClaudePtys()) {
+    return
+  }
+  try {
+    const adapters =
+      provider instanceof DaemonPtyRouter || provider instanceof DegradedDaemonPtyProvider
+        ? provider.getAllAdapters()
+        : [provider]
+    const results = await Promise.allSettled(adapters.map((entry) => entry.listSessions()))
+    if (results.some((result) => result.status === 'rejected')) {
+      return
+    }
+    confirmSeededPinnedClaudePtys(
+      results.flatMap((result) =>
+        result.status === 'fulfilled' ? result.value.map((session) => session.sessionId) : []
+      )
+    )
+  } catch (error) {
+    console.warn('[daemon] Failed to reconcile restored pinned Claude PTYs:', error)
   }
 }

@@ -63,10 +63,12 @@ export async function reopenWorkerTerminal(
   worktreeId: string,
   session: WorkerResumeSession,
   dispatchId: string,
+  claudeAccountId?: string,
   launchPreferences?: AgentLaunchPreferences
 ): Promise<ReopenedWorker | null> {
   const resumed = await runtime.resumeAgentSessionInWorkspace(worktreeId, {
     ...session,
+    ...(claudeAccountId ? { claudeAccountId } : {}),
     // Why always a recipe: without its own note the worker resumes unrecorded, never with another pane's.
     launchConfig: resolveResumeLaunchRecipe(
       session.launchConfig,

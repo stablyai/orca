@@ -1,4 +1,5 @@
 import { delimiter } from 'node:path'
+import { deleteEnvKey } from '../../../pty/environment/delete-env-key'
 import { isLegacyTerminalShimPathEntry } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { removeOwnAppImageMountFromPath } from '../../../pty/shell-startup/appimage-terminal-env'
@@ -46,6 +47,6 @@ export function deleteRequestedEnvKeys(
     return
   }
   for (const key of keys) {
-    delete env[key]
+    deleteEnvKey(env, key)
   }
 }

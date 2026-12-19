@@ -47,7 +47,7 @@ import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import {
-  installBackendAgentStatusPublisher,
+  agentStatusPublisher,
   registerBackendCoreIpcHandlers
 } from './backend-core-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
@@ -124,8 +124,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       ...(config.agentHookEndpointNamespace
         ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
         : {}),
-      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerCleanup) =>
-        installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
+      installDesktopAgentStatusPublisher: agentStatusPublisher(hostSend, () => activatedStore),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(

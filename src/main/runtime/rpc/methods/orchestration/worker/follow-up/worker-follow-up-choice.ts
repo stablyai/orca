@@ -49,6 +49,7 @@ export type WorkerFollowUpPlacement = {
   agent?: string
   model?: string
   effort?: string
+  account?: string
   inheritedLaunchPreferences?: true
   reopensTerminal?: true
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
@@ -128,6 +129,9 @@ export async function chooseWorkerFollowUpPlacement(
   const session = readWorkerResumeSession(resource && db.getWorkerTerminalResource(resource.id))
   if (session && isResumableTuiAgent(session.agent)) {
     const userTab = await userTabHoldingSession(runtime, session)
+    if (!userTab) {
+      assertWorkerAccountRemains(runtime, latest.id, options)
+    }
     return userTab
       ? { delivery: 'follow_up', worktreeId, terminal: userTab }
       : {
@@ -135,20 +139,30 @@ export async function chooseWorkerFollowUpPlacement(
           worktreeId,
           agent: session.agent,
           ...inheritedLaunchPreferencesFor(session.agent, options),
+          ...(options.account ? { account: options.account } : {}),
           reopensTerminal: true,
           earlierWork: earlierWork(db, latest),
           reopen: (dispatchId, launchPreferences) =>
-            reopenWorkerTerminal(runtime, worktreeId, session, dispatchId, launchPreferences)
+            reopenWorkerTerminal(
+              runtime,
+              worktreeId,
+              session,
+              dispatchId,
+              options.account,
+              launchPreferences
+            )
         }
   }
   if (!options.agent) {
     throw notRestartable(latest.id)
   }
+  assertWorkerAccountRemains(runtime, latest.id, options)
   return {
     delivery: 'started_fresh',
     worktreeId,
     agent: options.agent,
     ...inheritedLaunchPreferencesFor(options.agent, options),
+    ...(options.account ? { account: options.account } : {}),
     earlierWork: earlierWork(db, latest)
   }
 }
@@ -165,6 +179,23 @@ function inheritedLaunchPreferencesFor(
     ...(options.effort ? { effort: options.effort } : {}),
     inheritedLaunchPreferences: true
   }
+}
+
+// Why: the start would otherwise fail on an `--account` the sender never passed.
+function assertWorkerAccountRemains(
+  runtime: OrcaRuntimeService,
+  dispatchId: string,
+  options: { account?: string; accountEmail?: string }
+): void {
+  const accountId = options.account
+  if (!accountId || runtime.getClaudeAccountsSnapshot().accounts.some((a) => a.id === accountId)) {
+    return
+  }
+  throw new OrchestrationError(
+    'worker_account_gone',
+    `Dispatch ${dispatchId}'s worker ran on Claude account ${options.accountEmail ?? accountId}, which was removed from Orca. Start a new worker with worker-start and choose an account with --account.`,
+    { effectsApplied: false }
+  )
 }
 
 /** The handle a follow-up takes in place, or null once its agent is proven gone; never a guess. */

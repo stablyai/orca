@@ -11,6 +11,7 @@ import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create'
 import { randomUUID } from 'node:crypto'
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
 import { copySleepingAgentLaunchConfig } from './runtime-agent-launch-resolution'
+import { ownedMobileAgentSpawnFields } from './owned-mobile-agent-spawn-fields'
 import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
 import {
   insertOwnedTabAfterDesktopAnchor,
@@ -118,9 +119,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ...(opts.spawnIntent ? { spawnIntent: opts.spawnIntent } : {}),
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
         ...(opts.resumeOrigin ? { resumeOrigin: opts.resumeOrigin } : {}),
-        ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
-        ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
-        ...(opts.launchRuntime ? { launchRuntime: opts.launchRuntime } : {}),
+        ...ownedMobileAgentSpawnFields(opts),
         ...(opts.startupFollowup && { startupFollowup: opts.startupFollowup }),
         ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
         ...(opts.targetGroupId ? { targetGroupId: opts.targetGroupId } : {}),
