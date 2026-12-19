@@ -88,7 +88,8 @@ export const FILE_METHODS = [
         params.relativePath,
         params.navigation ?? 'caller',
         params.line === undefined ? undefined : { line: params.line, column: params.column },
-        params.allowTaskFolderMembers
+        params.allowTaskFolderMembers,
+        params.preview
       )
   }),
   defineLayoutWriteMethod({
