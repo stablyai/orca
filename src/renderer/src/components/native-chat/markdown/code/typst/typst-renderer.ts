@@ -8,6 +8,8 @@ const MAX_RESULTS = 80
 const LOAD_TIMEOUT_MS = 30_000
 // A block that loops or grows without end is stopped with its whole worker.
 const DRAW_TIMEOUT_MS = 5_000
+// One package's own limit is shorter; this is for a worker that never comes back.
+const DOWNLOAD_TIMEOUT_MS = 20_000
 // The loaded engine holds well over 100 MB, so it goes once nobody draws.
 const IDLE_MS = 60_000
 
@@ -64,11 +66,15 @@ function onMessage({ data }: MessageEvent<TypstWorkerResponse>): void {
     }
     return
   }
+  if (data.type === 'downloading') {
+    after(DOWNLOAD_TIMEOUT_MS, () => abandon('its packages took too long to download', false))
+    return
+  }
   if (data.id !== current?.id) {
     return
   }
-  if (data.type === 'failed' && !ready) {
-    // The engine itself did not load, which may pass: the next block starts another.
+  if (data.type === 'failed' && (data.passing || !ready)) {
+    // The engine or a package did not load, which may pass: the next block starts another.
     abandon(data.message, false)
     return
   }

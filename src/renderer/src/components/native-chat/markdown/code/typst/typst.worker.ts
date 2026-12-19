@@ -16,6 +16,7 @@ import geistBoldItalic from '@/assets/fonts/typst/Geist-BoldItalic.ttf?url'
 import math from '@/assets/fonts/typst/NewCMMath-Regular.otf?url'
 import mono from '@/assets/fonts/typst/DejaVuSansMono.ttf?url'
 import { typstErrorMessage } from './typst-diagnostics'
+import { addTypstPackages, type TypstPackages } from './typst-packages'
 import type { TypstWorkerRequest, TypstWorkerResponse } from './typst-worker-protocol'
 
 const FONTS = [geistRegular, geistBold, geistItalic, geistBoldItalic, math, mono]
@@ -24,7 +25,7 @@ const MAX_SVG_CHARS = 4_000_000
 // typst.ts's parts: the drawing, its shared shapes and its CSS, without its script.
 const SVG_PARTS = 1 | 2 | 4
 
-type Engine = { compiler: TypstCompiler; renderer: TypstRenderer }
+type Engine = { compiler: TypstCompiler; renderer: TypstRenderer; packages: TypstPackages }
 
 async function load(url: string): Promise<Uint8Array> {
   const response = await fetch(url)
@@ -43,14 +44,17 @@ async function createEngine(): Promise<Engine> {
     initRenderer({ module_or_path: rendererWasm })
   ])
   const builder = new TypstCompilerBuilder()
-  // SECURITY: agent-written source gets no files, and no packages while none are registered.
-  builder.set_dummy_access_model()
+  // SECURITY: agent-written source reads only unpacked packages, held in this worker's memory.
+  const packages = await addTypstPackages(builder, (state) =>
+    reply({ type: state === 'started' ? 'downloading' : 'ready' })
+  )
   for (const font of fonts) {
     await builder.add_raw_font(font)
   }
   return {
     compiler: await builder.build(),
-    renderer: await new TypstRendererBuilder().build()
+    renderer: await new TypstRendererBuilder().build(),
+    packages
   }
 }
 
@@ -81,9 +85,23 @@ engine.then(
 )
 
 self.onmessage = ({ data }: MessageEvent<TypstWorkerRequest>): void => {
+  let failure: string | null = null
   engine
-    .then((loaded) => reply(draw(loaded, data)))
+    .then((loaded) => {
+      loaded.packages.startDraw()
+      try {
+        reply(draw(loaded, data))
+      } catch (error) {
+        failure = loaded.packages.failure()
+        throw error
+      }
+    })
     .catch((error: unknown) =>
-      reply({ type: 'failed', id: data.id, message: typstErrorMessage(error) })
+      reply({
+        type: 'failed',
+        id: data.id,
+        message: failure ?? typstErrorMessage(error),
+        passing: failure !== null
+      })
     )
 }
