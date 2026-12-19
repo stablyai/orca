@@ -9,7 +9,11 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRepeatedStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -128,6 +132,41 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const botToken = readInjectedBotToken()
     const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
     printResult(result, json, (value) => formatBotAsks(value))
+  },
+  'bot chats close': async ({ flags, client, json }) => {
+    const chatIds = getRepeatedStringFlag(flags, 'chat')
+    if (chatIds.length === 0) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const bot = getPresentStringFlag(flags, 'bot')
+    const result = await callBots<{
+      bot: string
+      results: (
+        | { chatId: string; status: 'closed' }
+        | { chatId: string; status: 'already-closed' }
+        | { chatId: string; status: 'refused'; reason: string }
+      )[]
+    }>(client, 'bots.chats.close', {
+      ...callerChat(),
+      ...(bot ? { bot } : {}),
+      chatIds
+    })
+    if (result.result.results.some((entry) => entry.status === 'refused')) {
+      process.exitCode = 1
+    }
+    printResult(result, json, (value) =>
+      value.results
+        .map((entry) => {
+          if (entry.status === 'closed') {
+            return `Closed chat:${entry.chatId}; history retained.`
+          }
+          if (entry.status === 'already-closed') {
+            return `Already closed chat:${entry.chatId}; history retained.`
+          }
+          return `Refused chat:${entry.chatId}: ${entry.reason}.`
+        })
+        .join('\n')
+    )
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')

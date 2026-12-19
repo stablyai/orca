@@ -36,7 +36,7 @@ import {
 } from './bot-finished-chat-eligibility'
 import { sideChatOwesNoRunsOrAutomations } from './bot-side-chat-handover'
 
-export type FinishedBotChatCloseReason = 'task' | 'quiet'
+export type FinishedBotChatCloseReason = 'task' | 'quiet' | 'archive'
 
 export const QUIET_BOT_CHAT_CLOSE_MS = 7 * 24 * 60 * 60 * 1000
 
