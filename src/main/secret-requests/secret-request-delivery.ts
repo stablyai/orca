@@ -1,4 +1,5 @@
 // Never logs or returns the value.
+import { randomBytes } from 'node:crypto'
 import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Project, ProjectUpdateArgs } from '../../shared/project/project-types'
@@ -110,7 +111,8 @@ export function createSecretRequestDelivery(
     rememberKnownSecret(card.name, value)
     const dir = folder()
     await sweep(dir, Date.now())
-    const file = join(dir, card.id)
+    // A name per attempt: an earlier attempt's pending removal can't delete a retry's file.
+    const file = join(dir, `${card.id}-${randomBytes(8).toString('hex')}`)
     // The file first: a host that can't make it private refuses before anything is kept.
     await stageCredentialFile(file, value, {
       createDirectory: true,
