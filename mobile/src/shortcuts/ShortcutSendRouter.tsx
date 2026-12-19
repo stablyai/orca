@@ -35,7 +35,13 @@ function notSentLine(send: ShortcutSend, outcome: ShortcutSendOutcome): string |
     case 'withdrawn':
       return translate(
         'shortcuts.send.withdrawn',
-        'Your message to {{bot}} was removed from its queue, so it wasn’t sent.',
+        'Your message to {{bot}} was taken back before the bot got it, so it wasn’t sent.',
+        vars
+      )
+    case 'rejected':
+      return translate(
+        'shortcuts.send.rejected',
+        '{{bot}} couldn’t take your message, so it wasn’t sent. Its chat shows why.',
         vars
       )
     case 'delivered':

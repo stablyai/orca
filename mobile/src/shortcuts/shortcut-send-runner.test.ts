@@ -51,7 +51,7 @@ const sendParams = z.object({
   envelope: z.object({ clientOperationId: z.string() }),
   body: z.object({ blocks: z.tuple([z.object({ text: z.string() })]) })
 })
-type Heard = 'taken' | 'lost' | 'receipt-unread' | 'withdrawn'
+type Heard = 'taken' | 'lost' | 'receipt-unread' | 'withdrawn' | 'rejected'
 type Received = { text: string; operation: string }
 
 function queue(botId: string, text: string): void {
@@ -107,7 +107,10 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
       const queued = { messageId: operation, position: 0, state: 'withdrawn' }
       return ok({ ok: true, replayed: true, value: { clientMessageId: operation, queued } })
     }
-    const submission = { dispatchState: 'accepted', reason: null }
+    const submission = {
+      dispatchState: heard === 'rejected' ? 'rejected' : 'accepted',
+      reason: null
+    }
     return ok({ ok: true, replayed: false, value: { clientMessageId: operation, submission } })
   }
   return host
@@ -258,4 +261,12 @@ it('should not send when stopped while the Home Chat is opening', async () => {
   await vi.advanceTimersByTimeAsync(0)
   expect(host.received).toEqual([])
   expect(saved.sends).toHaveLength(1)
+})
+
+it('should say a message was rejected when the retry after a lost answer finds that', async () => {
+  const host = computer(() => (host.received.length > 1 ? 'rejected' : 'lost'))
+  const finished = run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(finished).toEqual(['hello: rejected'])
 })

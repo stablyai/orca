@@ -7,6 +7,7 @@ import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../src/shared/agent
 import { agentSessionRefusalOperationState } from '../../../src/shared/agent-session/failures/agent-session-refusal-retry'
 import type { AgentSessionWriteFailure } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
 import { createStructuredAgentSessionOperationId } from '../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { dispatchWasWithdrawn } from '../../../src/shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
   agentSessionSendControlFields,
   structuredAgentSessionSendBody
@@ -31,8 +32,10 @@ export type ShortcutDelivery =
   | { kind: 'waiting'; reason?: string }
   /** Not taken, and trying again under the same id wouldn't help. */
   | { kind: 'refused'; reason: string }
-  /** An earlier try queued it, and it was taken back out before the bot got it. */
+  /** The computer had it, and it was taken back before the bot got it. */
   | { kind: 'withdrawn' }
+  /** The computer had it but the bot never took it; its chat says why. */
+  | { kind: 'rejected' }
   /** It may already be in the chat, and trying again wouldn't tell. */
   | { kind: 'maybe-sent' }
 
@@ -97,9 +100,15 @@ export async function deliverShortcutSend(
       if (outcome === 'rejected') {
         return { kind: 'withdrawn' }
       }
+      const submission = agentSessionSendSubmission(result.value)
+      if (
+        submission?.dispatchState === 'rejected' &&
+        submission.keptAsQueuedMessageId === undefined
+      ) {
+        return { kind: dispatchWasWithdrawn(submission) ? 'withdrawn' : 'rejected' }
+      }
       // Queued by an earlier try and since picked up, which the composer's rule calls unknown.
-      const pickedUp =
-        agentSessionSendSubmission(result.value)?.queuedMessageId === clientOperationId
+      const pickedUp = submission?.queuedMessageId === clientOperationId
       return { kind: outcome === 'unknown' && !pickedUp ? 'maybe-sent' : 'delivered' }
     }
     if (outcome === 'accepted') {
