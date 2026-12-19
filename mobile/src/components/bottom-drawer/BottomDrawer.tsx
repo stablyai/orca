@@ -289,9 +289,9 @@ export function PushLevels(props: {
     <Animated.View
       key={key}
       style={[
+        !moving && props.shrink && styles.shrink,
         // Each covers the whole column while they move: the shorter one would show the other below it.
         moving ? styles.leaving : leaving && { minHeight: leaving.height },
-        !moving && props.shrink && styles.shrink,
         leaving && styles.moving,
         leaving ? (top ? topStyle : underStyle) : null
       ]}
