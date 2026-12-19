@@ -41,14 +41,17 @@ export function installMainWindowShortcutRouting(args: {
   let dictationPress: { releasedBy: ReturnType<typeof modifierReleaseMatcher>; at: number } | null =
     null
 
-  const releaseDictation = (): void => {
+  const releaseDictation = (reason: 'release' | 'blur'): void => {
     if (!dictationPress) {
       return
     }
-    const heldMs = performance.now() - dictationPress.at
+    const { at } = dictationPress
     dictationPress = null
     if (!renderer.isDestroyed()) {
-      renderer.send('ui:dictationHold', { type: 'release', heldMs })
+      renderer.send(
+        'ui:dictationHold',
+        reason === 'blur' ? { type: 'blur' } : { type: 'release', heldMs: performance.now() - at }
+      )
     }
   }
 
@@ -115,7 +118,7 @@ export function installMainWindowShortcutRouting(args: {
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyUp' && dictationPress?.releasedBy(input)) {
-      releaseDictation()
+      releaseDictation('release')
     }
     if (event.defaultPrevented) {
       doubleTapDetector.reset()
@@ -249,7 +252,7 @@ export function installMainWindowShortcutRouting(args: {
   // Reset on focus loss or the next modifier could complete a phantom double tap.
   mainWindow.on('blur', () => {
     doubleTapDetector.reset()
-    releaseDictation()
+    releaseDictation('blur')
   })
 
   mainWindow.webContents.on('zoom-changed', (event, zoomDirection) => {

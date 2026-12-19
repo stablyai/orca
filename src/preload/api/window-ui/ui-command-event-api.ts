@@ -77,7 +77,10 @@ import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/m
 
 export type CloseActiveTabPayload = { sourceId: string }
 
-export type DictationHoldEvent = { type: 'press' } | { type: 'release'; heldMs: number }
+export type DictationHoldEvent =
+  | { type: 'press' }
+  | { type: 'release'; heldMs: number }
+  | { type: 'blur' }
 
 export type UiCommandEventApi = {
   getJiraQuickFilters?: () => Promise<JiraQuickFilterState>

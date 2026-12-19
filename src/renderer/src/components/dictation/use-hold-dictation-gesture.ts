@@ -161,15 +161,16 @@ export function useHoldDictationGesture({
       return
     }
 
-    // Modifier-only shortcuts have no hidden letter keyup, so even blur can time the hold.
+    // Only an observed release confirms a modifier tap. A blurred window may never get keyup.
     const endHold = (releasedAt: number | null = null): void => {
       const hold = activeHoldRef.current
       if (!hold) {
         return
       }
       activeHoldRef.current = null
-      const endedAt = releasedAt ?? (hold.modifierOnly ? performance.now() : hold.lastDownAt)
-      const held = endedAt - hold.pressedAt >= AUTO_HOLD_THRESHOLD_MS
+      const held =
+        (hold.modifierOnly && releasedAt === null) ||
+        (releasedAt ?? hold.lastDownAt) - hold.pressedAt >= AUTO_HOLD_THRESHOLD_MS
       if (mode === 'hold' || (hold.startedDictation && held)) {
         stop()
       }
@@ -209,10 +210,10 @@ export function useHoldDictationGesture({
 
     // A busy renderer can receive both edges together. Time each press where it was observed.
     const unsubscribe = window.api.ui.onDictationHold((event) => {
-      if (event.type === 'release') {
+      if (event.type !== 'press') {
         const hold = activeHoldRef.current
         if (hold?.matchesRelease === null) {
-          endHold(hold.pressedAt + event.heldMs)
+          endHold(event.type === 'release' ? hold.pressedAt + event.heldMs : null)
         }
         return
       }
