@@ -1,6 +1,7 @@
 import type { TitleBarOverlayColors } from '../../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import { browserColorProbe, type ColorProbe } from '../../../../shared/color/browser-color-probe'
-import { over, rgbaToHex, type Rgba } from '../../../../shared/color/rgba-contrast'
+import { hexToRgb, over, rgbaToHex, type Rgba } from '../../../../shared/color/rgba-contrast'
+import { dialogOverlayStylesInPaintOrder, observeDialogOverlays } from './observe-dialog-overlays'
 import { getUIZoomFactor } from './ui-zoom'
 
 const BLACK: Rgba = [0, 0, 0, 1]
@@ -278,6 +279,13 @@ function resolveStyleElement(root: HTMLElement, target: TitleBarOverlayTarget): 
   return root
 }
 
+export function observeTitleBarDialogs(): (() => void) | undefined {
+  if (window.api?.ui?.hasNativeTitleBarOverlay !== true) {
+    return
+  }
+  return observeDialogOverlays(syncTitleBarOverlayColors)
+}
+
 /** Reads the painted color of the active surface behind the native Window Controls Overlay and syncs main. */
 export function syncTitleBarOverlayColors(target?: TitleBarOverlayTarget): void {
   if (target) {
@@ -295,6 +303,21 @@ export function syncTitleBarOverlayColors(target?: TitleBarOverlayTarget): void 
     surface: activeOverlayTarget.surface,
     hasBackdrop
   })
+  // Native controls paint above the DOM. Composite the same scrims over their theme colors.
+  for (const style of dialogOverlayStylesInPaintOrder()) {
+    const background = parseCssColorToRgba(style.backgroundColor)
+    if (!background || background[3] === 0) {
+      continue
+    }
+    const [r, g, b, alpha] = background
+    const scrim: Rgba = [r, g, b, alpha * Number(style.opacity)]
+    if (colors.color) {
+      colors.color = rgbaToHex(over(scrim, hexToRgb(colors.color)))
+    }
+    if (colors.symbolColor) {
+      colors.symbolColor = rgbaToHex(over(scrim, hexToRgb(colors.symbolColor)))
+    }
+  }
   const key = `${colors.color ?? ''}|${colors.symbolColor ?? ''}`
   if (key === lastSyncedOverlayKey) {
     return
