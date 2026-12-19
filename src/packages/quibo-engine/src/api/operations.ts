@@ -1,0 +1,117 @@
+import {
+  CLAIM_HEARTBEAT_MS,
+  EngineError,
+  type Actor,
+  type EngineContext,
+  type EngineOperations,
+  type Id
+} from '../contracts'
+
+/** [required, maximum] arguments after the actor. The only methods a caller can reach. */
+type Arity = readonly [number, number]
+
+const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations[G], Arity> } = {
+  tickets: {
+    list: [0, 1],
+    get: [1, 1],
+    create: [1, 1],
+    update: [3, 3],
+    comment: [2, 2],
+    comments: [1, 1],
+    history: [1, 1]
+  },
+  members: { list: [0, 0], add: [2, 2], setRole: [2, 2], projects: [0, 0], addProject: [1, 1] },
+  claims: {
+    claim: [2, 2],
+    heartbeat: [1, 1],
+    release: [1, 1],
+    holds: [1, 1],
+    get: [1, 1],
+    list: [0, 1]
+  },
+  machines: {
+    list: [0, 0],
+    get: [1, 1],
+    register: [1, 1],
+    issueToken: [1, 1],
+    revokeToken: [1, 1],
+    setRunAgents: [2, 2],
+    seen: [2, 2]
+  },
+  workflows: { list: [0, 0], get: [1, 1], save: [1, 1], setOverride: [2, 2] },
+  approvals: { list: [0, 1], request: [2, 2], decide: [2, 2], allowMachineOnce: [2, 2] },
+  budget: { list: [0, 0], set: [1, 1], record: [1, 1], spend: [1, 1], mayClaim: [2, 2] },
+  dispatcher: { launch: [1, 1] },
+  recovery: { cancel: [1, 1], remove: [1, 1] }
+}
+
+/**
+ * Stops a runner that lost its claim from writing over the new holder. No takeover can happen
+ * while a lease is live, so requiring a full heartbeat of it left covers the write that follows.
+ */
+async function requireStillHeld(context: EngineContext, actor: Actor, ticketId: Id): Promise<void> {
+  if (actor.kind === 'person' || actor.kind === 'engine') {
+    return
+  }
+  const [claim] = await context.db.query<{ machine_id: string; expires_at: Date }>(
+    'SELECT machine_id, expires_at FROM claims WHERE ticket_id = $1',
+    [ticketId]
+  )
+  const needed = context.clock.now().getTime() + CLAIM_HEARTBEAT_MS
+  const held = claim?.machine_id === actor.machineId && claim.expires_at.getTime() > needed
+  if (claim ? !held : actor.role === 'cloud-runner') {
+    throw new EngineError('claim-lost', `This machine no longer holds ${ticketId}`)
+  }
+}
+
+function isGroup(group: string): group is keyof EngineOperations {
+  return Object.hasOwn(OPERATIONS, group)
+}
+
+function lookUp(method: unknown): { group: keyof EngineOperations; name: string; arity: Arity } {
+  const [group, name, extra] = typeof method === 'string' ? method.split('.') : []
+  if (group && name && extra === undefined && isGroup(group)) {
+    const methods: Record<string, Arity> = OPERATIONS[group]
+    if (Object.hasOwn(methods, name)) {
+      return { group, name, arity: methods[name] }
+    }
+  }
+  throw new EngineError('not-found', 'No such method')
+}
+
+/** The one path every client's call takes; `actor` comes from the token, never from the caller. */
+export async function callOperation(
+  context: EngineContext,
+  actor: Actor,
+  method: unknown,
+  args: unknown
+): Promise<unknown> {
+  const { group, name, arity } = lookUp(method)
+  const [required, maximum] = arity
+  if (!Array.isArray(args)) {
+    throw new EngineError('invalid', 'args must be an array')
+  }
+  const values: unknown[] = [...args]
+  // JSON turns a skipped optional argument into null, which would defeat its default.
+  while (values.length > required && values.at(-1) === null) {
+    values.pop()
+  }
+  if (values.length < required || values.length > maximum) {
+    throw new EngineError('invalid', `Wrong number of arguments for ${group}.${name}`)
+  }
+  if (group === 'tickets' && (name === 'update' || name === 'comment')) {
+    await requireStillHeld(context, actor, String(values[0]))
+  }
+  // The claim service shows every claim to any actor; a cloud runner gets only its own.
+  const ownOnly = group === 'claims' && actor.role === 'cloud-runner'
+  if (ownOnly && name === 'list') {
+    return context.claims.list(actor, actor.machineId ?? '')
+  }
+  if (ownOnly && name === 'get') {
+    const claim = await context.claims.get(actor, String(values[0]))
+    return claim?.machineId === actor.machineId ? claim : null
+  }
+  // `group` and `name` come from the allowlist typed against EngineOperations.
+  const service: object = context[group]
+  return Reflect.apply(Reflect.get(service, name), service, [actor, ...values])
+}
