@@ -1,3 +1,4 @@
+import type { TerminalProfile } from '../agent-launch/choices/terminal-profile'
 import type { AgentLaunchChoices } from '../agent-launch/choices/agent-launch-choices'
 import type { TelemetrySettings } from '../telemetry/telemetry-settings-types'
 import type { BrowserProfileScope } from '../browser/profiles/browser-profile-scope'
@@ -387,6 +388,7 @@ export type GlobalSettings = GlobalSettingsBase & {
     wsl?: Record<string, string>
   }
   /** Per-agent default CLI arguments appended after the binary/path and before prompts. */
+  terminalProfiles?: TerminalProfile[]
   agentDefaultArgs?: Partial<Record<TuiAgent, string>>
   agentLaunchChoices?: AgentLaunchChoices
   /** Per-agent launch environment defaults used when yolo mode is exposed as env. */

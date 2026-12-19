@@ -83,6 +83,7 @@ export function requireWorkerAuthority(runtime: OrcaRuntimeService, terminalHand
 export async function createExistingWorktreeWorkerTerminal(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
+  agentArgs?: string
   agent: TuiAgent
   launchPreferences?: AgentLaunchPreferences
   startupPrompt?: string
@@ -105,6 +106,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
+    ...(args.agentArgs ? { agentArgs: args.agentArgs } : {}),
     launchSource: 'orchestration',
     suppressStartupUpdatePrompt: true,
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),

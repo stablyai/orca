@@ -1,6 +1,5 @@
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type { z } from 'zod'
 import { notShared, type RpcContext } from '../../../core'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { startFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-start'
@@ -15,6 +14,7 @@ import {
   qualifyLiveWorkerFollowUp
 } from './start/admission/worker-start-authority'
 import { parseTaskDeps } from './start/admission/task-deps-argument'
+import { workerProfileInput } from './start/worker-profile-input'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
@@ -57,13 +57,13 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
     requires: ['accounts'],
     ...notShared('workspace'),
     params: WorkerStartParams,
-    handler: async (params, ctx) => startWorker(params, ctx)
+    handler: async (params, ctx) => startWorker(workerProfileInput(params, ctx.runtime), ctx)
   })
 ]
 
 /** worker-start, and a follow-up sent to a finished worker, which is worker-start run for the sender. */
 export async function startWorker(
-  startParams: z.infer<typeof WorkerStartParams>,
+  startParams: WorkerStartInput,
   ctx: WorkerStartContext,
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {

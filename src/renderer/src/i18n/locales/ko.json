@@ -1,5 +1,17 @@
 {
   "agentLaunch": {
+    "profiles": {
+      "title": "터미널 프로필",
+      "add": "프로필 추가",
+      "remove": "삭제",
+      "name": "프로필 이름",
+      "codex": "Codex 프로필 이름 (--profile)",
+      "claude": "신뢰할 수 있는 Claude 설정 JSON 파일의 절대 경로",
+      "exists": "이미 존재하는 프로필입니다.",
+      "cancel": "취소",
+      "save": "저장",
+      "help": "탭이나 작업자에 사용할 로컬 CLI 설정을 선택하세요. API 키는 CLI 설정에 보관하세요. 이름은 영문자나 숫자로 시작하며 마침표, 밑줄, 하이픈도 사용할 수 있습니다."
+    },
     "connectSsh": "이 워크스페이스의 SSH 호스트에 연결한 후 다시 시도하세요.",
     "sshUnavailable": "이 SSH 호스트에서는 터미널 실행을 사용할 수 없습니다. 워크스페이스에서 터미널을 열고 에이전트를 시작하세요.",
     "reconnectServer": "이 워크스페이스의 Orca 서버에 다시 연결한 후 다시 시도하세요.",

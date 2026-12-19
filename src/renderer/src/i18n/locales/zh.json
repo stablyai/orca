@@ -1,5 +1,17 @@
 {
   "agentLaunch": {
+    "profiles": {
+      "title": "终端配置",
+      "add": "添加配置",
+      "remove": "移除",
+      "name": "配置名称",
+      "codex": "Codex 配置名称 (--profile)",
+      "claude": "可信 Claude 设置 JSON 文件的绝对路径",
+      "exists": "此配置已存在。",
+      "cancel": "取消",
+      "save": "保存",
+      "help": "为标签页或工作代理选择本地 CLI 配置。请将 API 密钥保存在 CLI 配置中。名称须以英文字母或数字开头，也可包含点、下划线和连字符。"
+    },
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",
     "reconnectServer": "重新连接到此工作区的 Orca 服务器，然后重试",

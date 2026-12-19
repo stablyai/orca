@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { wholeAgentEnvironmentUpdates } from '../../../../../../shared/agent-launch/choices/agent-launch-permission-updates'
+import { TerminalProfiles } from './TerminalProfiles'
 import { useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import {
@@ -174,16 +175,19 @@ function LocalAgentLaunchSettings({
     )
 
   return (
-    <AgentLaunchSettingsCatalog
-      settings={projectAgentLaunchSettings(settings, window.api.platform.get().platform)}
-      mutate={mutate}
-      detectionTarget={LOCAL_DETECTION_TARGET}
-      hostName={null}
-      renderPermissions={renderPermissions}
-      nativeChatPermissionsSupported
-      chatOwnSupported={chatOwnSupported}
-      local={{ settings, updateSettings, saveEnvironment }}
-    />
+    <>
+      <TerminalProfiles profiles={settings.terminalProfiles} updateSettings={updateSettings} />
+      <AgentLaunchSettingsCatalog
+        settings={projectAgentLaunchSettings(settings, window.api.platform.get().platform)}
+        mutate={mutate}
+        detectionTarget={LOCAL_DETECTION_TARGET}
+        hostName={null}
+        renderPermissions={renderPermissions}
+        nativeChatPermissionsSupported
+        chatOwnSupported={chatOwnSupported}
+        local={{ settings, updateSettings, saveEnvironment }}
+      />
+    </>
   )
 }
 

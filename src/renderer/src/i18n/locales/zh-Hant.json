@@ -1,5 +1,17 @@
 {
   "agentLaunch": {
+    "profiles": {
+      "title": "終端機設定檔",
+      "add": "新增設定檔",
+      "remove": "移除",
+      "name": "設定檔名稱",
+      "codex": "Codex 設定檔名稱 (--profile)",
+      "claude": "可信任的 Claude 設定 JSON 檔案絕對路徑",
+      "exists": "此設定檔已存在。",
+      "cancel": "取消",
+      "save": "儲存",
+      "help": "為分頁或工作代理選擇本機 CLI 設定。請將 API 金鑰保存在 CLI 設定中。名稱須以英文字母或數字開頭，也可包含句點、底線和連字號。"
+    },
     "connectSsh": "連線至此工作區的 SSH 主機，然後再試一次。",
     "sshUnavailable": "此 SSH 主機無法啟動終端工作階段。請在工作區中開啟終端，並在該處啟動代理程式。",
     "reconnectServer": "重新連線至此工作區的 Orca 伺服器，然後再試一次。",

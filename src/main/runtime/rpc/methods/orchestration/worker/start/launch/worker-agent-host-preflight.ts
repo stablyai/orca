@@ -1,3 +1,4 @@
+import { getRepoExecutionHostId } from '../../../../../../../../shared/execution-host/execution-host'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
@@ -42,7 +43,24 @@ export async function preflightWorkerLaunchMode(
     }
   }
 ) {
-  const decided = lineageModeForResolvedAgent(args.runtime, args.mode, args)
+  if (args.params.profileSelector) {
+    const selector = args.creationTarget?.repoSelector ?? args.resolvedWorktree?.repoId
+    if (!selector || getRepoExecutionHostId(await args.runtime.showRepo(selector)) !== 'local') {
+      throw new OrchestrationError(
+        'invalid_argument',
+        'Terminal profiles are local to the execution host. Choose a local workspace.',
+        { effectsApplied: false }
+      )
+    }
+  }
+  const decided: WorkerStartModeReceipt = args.params.profileSelector
+    ? {
+        mode: 'terminal',
+        preferred: 'terminal',
+        reason: 'requested',
+        detail: `Using terminal profile ${args.params.profileSelector}.`
+      }
+    : lineageModeForResolvedAgent(args.runtime, args.mode, args)
   const mode = chatWorkerMode(
     await preflightWorkerAgentOnHost({
       runtime: args.runtime,
