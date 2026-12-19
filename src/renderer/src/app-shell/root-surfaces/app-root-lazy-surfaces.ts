@@ -35,6 +35,9 @@ export const NodeDistMirrorDialog = lazy(
 export const NativeChatAccountUsageDialog = lazy(
   () => import('../../components/native-chat/usage/NativeChatAccountUsageDialog')
 )
+export const NativeChatContextReportDialog = lazy(
+  () => import('../../components/native-chat/usage/NativeChatContextReportDialog')
+)
 export const DeleteWorktreeDialog = lazy(
   () => import('../../components/sidebar/workspace-actions/deletion/DeleteWorktreeDialog')
 )

@@ -58,6 +58,7 @@ import {
   FeatureWallModal,
   FloatingTerminalPanel,
   NativeChatAccountUsageDialog,
+  NativeChatContextReportDialog,
   NodeDistMirrorDialog,
   NonGitFolderDialog,
   OnboardingFlow,
@@ -190,6 +191,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         {activeModal === 'chat-account-usage' ? (
           <ModalBoundary boundaryId="modal.chat-account-usage" resetKey>
             <NativeChatAccountUsageDialog />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'chat-context-report' ? (
+          <ModalBoundary boundaryId="modal.chat-context-report" resetKey>
+            <NativeChatContextReportDialog />
           </ModalBoundary>
         ) : null}
         {/* Own store, not activeModal: another modal must never evict a running move. */}

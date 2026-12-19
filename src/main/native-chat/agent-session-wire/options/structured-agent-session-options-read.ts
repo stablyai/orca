@@ -20,6 +20,7 @@ import type {
   AgentSessionOptionsResult,
   AgentSessionAcceptedInputSources
 } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import { contextUsageReport } from './structured-agent-session-context-usage-report'
 import { journalOpenReadRefusal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   confirmedCurrentOptions,
@@ -306,6 +307,6 @@ export async function readStructuredAgentSessionOptions(
       ...contextFloor,
       afterFence: record?.providerContextBoundary?.afterFence
     }),
-    ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
+    ...contextUsageReport(contextUsage, floor, agents, agent)
   }
 }

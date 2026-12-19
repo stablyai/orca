@@ -22,7 +22,7 @@ export type ClaudeContextReportListener = (
   askedAt: number
 ) => void
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
@@ -134,6 +134,25 @@ function categoryName(value: unknown): string | null {
   return name.length > 0 && name.length <= MAX_CONTEXT_CATEGORY_NAME_CHARS ? name : null
 }
 
+/** The answer's rows as Orca records them, with the CLI's own id where it gives one. */
+export function claudeContextCategories(
+  value: Record<string, unknown>
+): { id: string | null; category: AgentSessionContextUsageCategory }[] {
+  const rows = Array.isArray(value.categories) ? value.categories.filter(isRecord) : []
+  return rows.slice(0, MAX_CONTEXT_CATEGORIES).flatMap((entry) => {
+    const name = categoryName(entry.name)
+    const tokens = count(entry.tokens)
+    return name && tokens !== null
+      ? [
+          {
+            id: typeof entry.id === 'string' ? entry.id : null,
+            category: { name, tokens, ...(entry.isDeferred === true ? { deferred: true } : {}) }
+          }
+        ]
+      : []
+  })
+}
+
 export function claudeContextReportFromControl(
   value: unknown,
   capturedAt: number
@@ -147,15 +166,6 @@ export function claudeContextReportFromControl(
   if (!model || usedTokens === null || !windowTokens) {
     return null
   }
-  const categories: AgentSessionContextUsageCategory[] = []
-  const rows = Array.isArray(value.categories) ? value.categories.filter(isRecord) : []
-  for (const entry of rows.slice(0, MAX_CONTEXT_CATEGORIES)) {
-    const name = categoryName(entry.name)
-    const tokens = count(entry.tokens)
-    if (name && tokens !== null) {
-      categories.push({ name, tokens, ...(entry.isDeferred === true ? { deferred: true } : {}) })
-    }
-  }
   const autoCompactAtTokens =
     value.isAutoCompactEnabled === true ? count(value.autoCompactThreshold) : null
   return {
@@ -164,7 +174,7 @@ export function claudeContextReportFromControl(
     windowTokens,
     percentage: count(value.percentage) ?? Math.round((usedTokens / windowTokens) * 100),
     ...(autoCompactAtTokens !== null ? { autoCompactAtTokens } : {}),
-    categories,
+    categories: claudeContextCategories(value).map(({ category }) => category),
     capturedAt
   }
 }
