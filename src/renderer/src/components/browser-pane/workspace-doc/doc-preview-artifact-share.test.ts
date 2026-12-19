@@ -397,6 +397,25 @@ describe('HTML preview artifact sharing', () => {
     expect(previewReads).toBe(0)
   })
 
+  it('refuses symlinks into NFC/NFD sibling directories without Unicode folding', async () => {
+    let previewReads = 0
+    const nfcDir = '/tmp/caf\u00e9'
+    const nfdDir = '/tmp/cafe\u0301'
+    const { location, filePath } = terminalArtifactLocation(nfcDir, 'report.html')
+    mockTerminalArtifactHost({
+      canonicalBase: nfcDir,
+      canonicalFile: `${nfdDir}/secret.html`,
+      onReadPreview: () => {
+        previewReads += 1
+      }
+    })
+
+    await expect(
+      readDocPreviewArtifactRequest(location, filePath, SOURCE_KEY)
+    ).rejects.toMatchObject({ code: 'unreadable', cause: { code: 'outside_grant_root' } })
+    expect(previewReads).toBe(0)
+  })
+
   it('passes wakeWslDistro: true for local file:// browser shares', async () => {
     const html = '<!doctype html><p>ok</p>'
     fsStat.mockResolvedValue({ size: html.length, isDirectory: false, mtime: 1 })
