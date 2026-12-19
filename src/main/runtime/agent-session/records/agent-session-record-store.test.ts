@@ -553,6 +553,42 @@ describe('host and workspace isolation', () => {
 })
 
 describe('chat delete', () => {
+  it('refuses stale transcript adoption at reserve and founding after the original chat is deleted', async () => {
+    const store = await open()
+    const providerSessionId = 'c0dec0de-2211-4411-8111-001122334455'
+    const adopt = (sessionId: string) =>
+      reserveRequest({
+        sessionId,
+        adoptedHandleLink: handleLink({
+          origin: 'adopted',
+          handle: claudeProviderHandle(providerSessionId, 'leaf-adopt')
+        })
+      })
+    const reservation = adopt('pending-reservation')
+    const founding = adopt('pending-founding')
+    await store.founding.commit(adopt('original-chat'))
+    expect(
+      await store.forgetChat({
+        chatId: 'original-chat',
+        sessionIds: ['original-chat'],
+        conversations: [{ provider: 'claude', providerSessionId: providerSessionId.toUpperCase() }],
+        providerAction: 'delete'
+      })
+    ).toBe(true)
+
+    await expect(store.reserveOwner(reservation)).rejects.toMatchObject({
+      refusal: {
+        code: 'agent_session_identity_required',
+        details: { reason: 'transcriptNotFound' }
+      }
+    })
+    await expect(store.founding.commit(founding)).rejects.toMatchObject({
+      refusal: { code: 'agent_session_identity_required', createAttemptRefusedBeforeCommit: true }
+    })
+    expect(store.getRecord('pending-reservation')).toBeNull()
+    expect(store.getRecord('pending-founding')).toBeNull()
+  })
+
   it("never reuses a deleted chat's id, even after the store reopens", async () => {
     const store = await open()
     const owned = await establishOwner(store)

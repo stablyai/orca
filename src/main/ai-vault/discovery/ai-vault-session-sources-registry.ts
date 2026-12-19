@@ -44,3 +44,8 @@ export function configureRuntimeAiVaultSessionSources(
     configureAiVaultSessionSources({ getAdditionalCodexHomePaths, getFolderWorkspacePathsById })
   }
 }
+
+/** Resume validation must use the same extra Codex homes that discovery lists. */
+export function configuredAdditionalCodexHomePaths(): readonly string[] {
+  return getAiVaultSessionSources().getAdditionalCodexHomePaths?.() ?? []
+}

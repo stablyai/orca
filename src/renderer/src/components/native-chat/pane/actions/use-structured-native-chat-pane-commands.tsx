@@ -1,4 +1,10 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef, type KeyboardEvent } from 'react'
+import { useDeleteOrcaChat } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { useAppStore } from '@/store'
+import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { resolveStructuredSessionOrcaSessionId } from '../../../../runtime/native-chat/orchestration/structured-session-orca-session-id'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
@@ -27,7 +33,11 @@ export function useStructuredNativeChatPaneCommands({
   ownerWorktreeId: string | null
   composerRef: React.RefObject<NativeChatComposerHandle | null>
   rewind?: NativeChatSurfaceMenu['rewind']
-}): { menu: NativeChatSurfaceMenu; onSplit: (shortcut: NativeChatPaneShortcut) => boolean } {
+}): {
+  menu: NativeChatSurfaceMenu
+  onSplit: (shortcut: NativeChatPaneShortcut) => boolean
+  onKeyDownCapture: (event: KeyboardEvent<HTMLDivElement>) => boolean
+} {
   const { tabId, groupId, isVisible, sessionId, target } = pane
   const terminalPaneActions = pane.contextMenuActions
   const focusSource = useCallback(() => composerRef.current?.focus(), [composerRef])
@@ -53,6 +63,42 @@ export function useStructuredNativeChatPaneCommands({
     },
     [groupId, tabId, terminalPaneActions]
   )
+  const deleteChat = useDeleteOrcaChat()
+  const deletePending = useRef(false)
+  const onDeleteChatShortcut = (event: KeyboardEvent<HTMLDivElement>): boolean => {
+    if (
+      !pane.isVisible ||
+      !pane.isFocusedGroup ||
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.key === 'Process' ||
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target) ||
+      !keybindingMatchesAction(
+        'chat.delete',
+        event.nativeEvent,
+        getShortcutPlatform(),
+        useAppStore.getState().keybindings
+      ) ||
+      event.currentTarget.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`)
+    ) {
+      return false
+    }
+
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.repeat || deletePending.current) {
+      return true
+    }
+    deletePending.current = true
+    void deleteChat({
+      hostId: executionHostIdForStructuredTarget(pane.target),
+      sessionId: pane.sessionId
+    }).finally(() => {
+      deletePending.current = false
+    })
+    return true
+  }
   const menu: NativeChatSurfaceMenu = {
     rewind,
     // A chat in a terminal pane already hands off through that pane's own menu row.
@@ -77,5 +123,5 @@ export function useStructuredNativeChatPaneCommands({
         ? { tabId, worktreeId: ownerWorktreeId, groupId, sessionId }
         : undefined
   }
-  return { menu, onSplit }
+  return { menu, onSplit, onKeyDownCapture: onDeleteChatShortcut }
 }
