@@ -132,6 +132,11 @@ export function readAllListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]
   return new Map([...entries].flatMap(([key, { bots, enabled }]) => (enabled ? [[key, bots]] : [])))
 }
 
+/** Every listing key read this launch, a host with Bots switched off included. */
+export function readHostBotsKeys(): string[] {
+  return [...entries.keys()]
+}
+
 /** The listing key this exact bot object was published under; copies have none. */
 export function hostKeyOfBot(bot: object): string | undefined {
   return botHostKeys.get(bot)

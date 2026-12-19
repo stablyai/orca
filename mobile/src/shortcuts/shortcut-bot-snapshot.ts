@@ -1,5 +1,5 @@
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
-import { readAllListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
+import { readAllListedHostBots, readHostBotsKeys, subscribeHostBots } from '../bots/host-bot-store'
 import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
 import { loadConnectedHostBots, type ConnectedHosts } from './load-connected-host-bots'
 import {
@@ -39,8 +39,9 @@ async function nextShortcutBots(): Promise<ShortcutBot[] | null> {
       ? []
       : bots.map((bot) => shortcutBot(place, computerName, bot))
   })
-  const listedKeys = new Set(
-    [...listed.keys()].map((key) => {
+  // With Bots off a computer lists none, so its saved ones go too.
+  const readKeys = new Set(
+    readHostBotsKeys().map((key) => {
       const place = shortcutBotsPlace(key)
       return `${place.pairedHostId}\n${place.executionHostId}`
     })
@@ -49,8 +50,7 @@ async function nextShortcutBots(): Promise<ShortcutBot[] | null> {
   // A computer not read since launch keeps its saved bots until it is unpaired.
   const kept = saved.flatMap((bot) => {
     const computerName = names.get(bot.pairedHostId)
-    return computerName === undefined ||
-      listedKeys.has(`${bot.pairedHostId}\n${bot.executionHostId}`)
+    return computerName === undefined || readKeys.has(`${bot.pairedHostId}\n${bot.executionHostId}`)
       ? []
       : [{ ...bot, computerName }]
   })

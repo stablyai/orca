@@ -34,8 +34,11 @@ import {
   createFakeRpcClient,
   rpcSuccess
 } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { publishHostBots } from '../bots/host-bot-store'
+import type { PhoneBot } from '../bots/host-bots-operations'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { startShortcutBotSnapshot } from './shortcut-bot-snapshot'
+import { shortcutBotSnapshotSchema } from './shortcut-bots'
 
 const ADA = {
   id: 'ada',
@@ -103,5 +106,31 @@ it('should save a computer’s bots when it connects again after a failed read',
   answersList = true
   await reconnect()
   expect(saved.bots).toContain('"botId":"ada"')
+  stop()
+})
+
+it('should drop a computer’s bots when it turns Bots off, and bring them back when it is on', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list saves only fields ADA has.
+  const bots = [ADA] as unknown as PhoneBot[]
+  const publish = async (key: string, enabled: boolean) => {
+    publishHostBots(key, { bots: enabled ? bots : [], enabled, hideBotCreated: false })
+    await vi.advanceTimersByTimeAsync(2_000)
+  }
+  const savedOn = () =>
+    shortcutBotSnapshotSchema
+      .parse(JSON.parse(saved.bots ?? '{}'))
+      .bots.map((bot) => bot.executionHostId)
+  const stop = startShortcutBotSnapshot({
+    getAllClients: () => [],
+    getKnownState: () => 'disconnected',
+    subscribeAllHosts: () => () => {},
+    subscribeHostState: () => () => {}
+  })
+  await publish('mac\nlocal', true)
+  expect(savedOn()).toEqual(['local'])
+  await publish('mac\nlocal', false)
+  expect(savedOn()).toEqual([])
+  await publish('mac\nlocal', true)
+  expect(savedOn()).toEqual(['local'])
   stop()
 })
