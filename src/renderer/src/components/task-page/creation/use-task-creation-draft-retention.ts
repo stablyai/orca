@@ -94,13 +94,21 @@ export const sameLinearIssueFormSignature = (
   a.body === b.body
 export const linearIssueFormPickerDefaults: Pick<
   LinearIssueForm,
-  'stateId' | 'assigneeId' | 'priority' | 'projectId' | 'labelIds'
-> = { stateId: null, assigneeId: undefined, priority: null, projectId: undefined, labelIds: [] }
+  'stateId' | 'stateIdTouched' | 'assigneeId' | 'priority' | 'projectId' | 'labelIds'
+> = {
+  stateId: null,
+  stateIdTouched: false,
+  assigneeId: undefined,
+  priority: null,
+  projectId: undefined,
+  labelIds: []
+}
 export type LinearIssueForm = LinearIssueFormSignature & {
   open: boolean
   runtime: string
   attempt: object | null
   stateId: string | null
+  stateIdTouched: boolean
   assigneeId: string | null | undefined
   priority: number | null
   projectId: string | null | undefined

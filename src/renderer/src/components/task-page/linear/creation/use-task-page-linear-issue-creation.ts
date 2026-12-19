@@ -23,6 +23,7 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     newLinearIssueBody,
     newLinearIssueSubmitting,
     newLinearIssueStateId,
+    newLinearIssueStateTouched,
     newLinearIssueAssigneeId,
     newLinearIssuePriority,
     newLinearIssueProjectId,
@@ -104,13 +105,15 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
       const result = await linearCreateIssue(origin.source, {
         teamId: newLinearIssueTargetTeam.id,
         title,
-        description: newLinearIssueBody || undefined,
+        ...(newLinearIssueBody ? { description: newLinearIssueBody } : {}),
         workspaceId: newLinearIssueTargetTeam.workspaceId,
-        stateId: newLinearIssueStateId || undefined,
+        ...(newLinearIssueStateTouched && newLinearIssueStateId
+          ? { stateId: newLinearIssueStateId }
+          : {}),
         ...(newLinearIssuePriority !== null ? { priority: newLinearIssuePriority } : {}),
         ...(newLinearIssueAssigneeId !== undefined ? { assigneeId: newLinearIssueAssigneeId } : {}),
         ...(newLinearIssueProjectId !== undefined ? { projectId: newLinearIssueProjectId } : {}),
-        labelIds: newLinearIssueLabelIds.length > 0 ? newLinearIssueLabelIds : undefined
+        ...(newLinearIssueLabelIds.length > 0 ? { labelIds: newLinearIssueLabelIds } : {})
       }).catch((error: unknown) => ({
         ok: false as const,
         error: extractIpcErrorMessage(error, '')
@@ -179,6 +182,7 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     newLinearIssueTargetTeam,
     newLinearIssueTitle,
     newLinearIssueStateId,
+    newLinearIssueStateTouched,
     newLinearIssuePriority,
     newLinearIssueAssigneeId,
     newLinearIssueProjectId,

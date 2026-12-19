@@ -5,6 +5,7 @@ import type {
   LinearTeam,
   LinearWorkflowState
 } from '../../../../../../shared/linear/workspace-types'
+import { clearLinearMetadataCache } from '@/lib/work-items/linear/useIssueMetadata'
 import { useTaskPageLinearCreationState } from './use-task-page-linear-creation-state'
 import { useTaskPageLinearIssueCreation } from './use-task-page-linear-issue-creation'
 import type { TaskPageLinearProjectCreationModel } from './use-task-page-linear-project-creation'
@@ -17,6 +18,7 @@ const sent = vi.hoisted(
     priority?: number
     assigneeId?: string | null
     projectId?: string | null
+    labelIds?: string[]
   }[] => []
 )
 vi.mock('@/runtime/linear/runtime-linear-project-client', () => ({
@@ -34,6 +36,7 @@ vi.mock('@/runtime/linear/runtime-linear-issue-client', () => ({
       priority?: number
       assigneeId?: string | null
       projectId?: string | null
+      labelIds?: string[]
     }
   ) => {
     sent.push(input)
@@ -73,9 +76,10 @@ const model = {
 beforeEach(() => {
   sent.length = 0
   states.clear()
+  clearLinearMetadataCache()
 })
 
-it('sends a status of the new team after the user switches teams', async () => {
+it('omits the auto-selected status of the new team when the user has not chosen one', async () => {
   states.set('A', Promise.resolve([todo('a-todo')]))
   let resolveTeamB!: (value: LinearWorkflowState[]) => void
   states.set('B', new Promise((resolve) => (resolveTeamB = resolve)))
@@ -95,15 +99,15 @@ it('sends a status of the new team after the user switches teams', async () => {
   await waitFor(() => expect(result.current.newLinearStates.data[0]?.id).toBe('b-todo'))
   await act(() => result.current.handleCreateNewLinearIssue())
 
-  // While team B's states load, no status is sent, so Linear uses team B's default.
+  // The picker shows team B's default status, but untouched selections never override the template.
   expect(sent.map(({ teamId, stateId }) => [teamId, stateId])).toEqual([
     ['B', undefined],
-    ['B', 'b-todo']
+    ['B', undefined]
   ])
 })
 
-it('omits untouched picker defaults and sends explicit clear overrides', async () => {
-  states.set('A', Promise.resolve([todo('a-todo')]))
+it('omits untouched picker defaults and sends explicit overrides', async () => {
+  states.set('A', Promise.resolve([todo('a-todo'), { ...todo('a-doing'), type: 'started' }]))
   const { result } = renderHook(() =>
     useTaskPageLinearIssueCreation({ ...model, ...useTaskPageLinearCreationState(model) })
   )
@@ -114,19 +118,28 @@ it('omits untouched picker defaults and sends explicit clear overrides', async (
   await waitFor(() => expect(result.current.newLinearIssueStateId).toBe('a-todo'))
 
   await act(() => result.current.handleCreateNewLinearIssue())
+  expect(sent[0]).not.toHaveProperty('stateId')
   expect(sent[0]).not.toHaveProperty('priority')
   expect(sent[0]).not.toHaveProperty('assigneeId')
   expect(sent[0]).not.toHaveProperty('projectId')
+  expect(sent[0]).not.toHaveProperty('labelIds')
+  expect(sent[0]).not.toHaveProperty('description')
 
   act(() => {
+    result.current.setNewLinearIssueStateId('a-doing')
     result.current.setNewLinearIssuePriority(0)
     result.current.setNewLinearIssueAssigneeId(null)
     result.current.setNewLinearIssueProjectId(null)
+    result.current.setNewLinearIssueLabelIds(['label-1'])
   })
+  expect(result.current.newLinearIssueStateId).toBe('a-doing')
+  expect(result.current.newLinearIssueStateTouched).toBe(true)
   await act(() => result.current.handleCreateNewLinearIssue())
   expect(sent[1]).toMatchObject({
+    stateId: 'a-doing',
     priority: 0,
     assigneeId: null,
-    projectId: null
+    projectId: null,
+    labelIds: ['label-1']
   })
 })
