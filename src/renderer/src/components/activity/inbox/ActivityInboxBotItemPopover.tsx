@@ -24,11 +24,11 @@ import {
   readAppHeaderHeight
 } from './activity-inbox-popover-bounds'
 
-// Toasts render outside the React tree, and item rows handle their own toggle/switch on click.
+// Toasts and the dictation pill render outside the React tree, and item rows handle their own toggle/switch on click.
 // Nested menus/dialogs/pickers inside BotItemView are React descendants, so Radix DismissableLayer keeps them open.
 // The whole row, so its read/clear actions and checkbox don't dismiss the popover either.
 const KEEP_OPEN_OUTSIDE_SELECTOR =
-  '[data-sonner-toaster], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls]'
+  '[data-sonner-toaster], [data-dictation-pill], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls]'
 
 const NESTED_HOVER_CARD_SELECTOR = '[data-slot="hover-card-content"][data-inside-popover]'
 
@@ -250,11 +250,8 @@ export function ActivityInboxBotItemPopoverFrame({
             dismissedFromInsideRef.current = false
           }
         }}
-        onPointerDownOutside={(event) => {
-          if (shouldIgnoreOutsideInteraction(event.target)) {
-            event.preventDefault()
-          }
-        }}
+        // onPointerDown above decides; Radix waits for the click, when the pressed button may be gone.
+        onPointerDownOutside={(event) => event.preventDefault()}
         onFocusOutside={(event) => {
           if (shouldIgnoreOutsideInteraction(event.target)) {
             event.preventDefault()
