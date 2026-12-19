@@ -34855,6 +34855,10 @@
       "cancel": "Abbrechen",
       "message": "{{plugin}} möchte {{host}} öffnen",
       "alwaysAllow": "{{host}} für dieses Plugin immer erlauben"
+    },
+    "safeMode": {
+      "label": "Abgesicherter Modus",
+      "body": "Plugins sind für diese Sitzung ausgeschaltet. Deine Plugin-Einstellungen bleiben unverändert. Beende Orca und öffne es normal, um Plugins wieder einzuschalten."
     }
   },
   "agentPicker": {
@@ -35488,7 +35492,8 @@
       "busyOn": "Beschäftigt: {{names}}"
     },
     "plugins": {
-      "unavailableOnPage": "Auf dieser Seite nicht verfügbar"
+      "unavailableOnPage": "Auf dieser Seite nicht verfügbar",
+      "safeMode": "Abgesicherter Modus: Plugins aus"
     },
     "usage": {
       "blockedUntilReset": "Gesperrt, bis das Limit ({{window}}) in {{duration}} zurückgesetzt wird",

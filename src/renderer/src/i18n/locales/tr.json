@@ -34793,6 +34793,10 @@
       "t0f9f5503": "GitHub'ın kendi VS Code temaları: Light Default, Dark Default, Dark Dimmed ve yüksek kontrastlı varyantlar.",
       "t0b4f7e19": "VS Code'un varsayılan renk temalarının resmî olmayan portları: Dark Modern, Light Modern, Dark+ ve Light+.",
       "tc86eed7d": "Tek kullanımlık Multipass çalışma alanları için gözden geçirilmiş bir başlangıç yaşam döngüsü."
+    },
+    "safeMode": {
+      "label": "Güvenli mod",
+      "body": "Eklentiler bu oturumda kapalı. Eklenti ayarlarınız değişmedi. Eklentileri yeniden açmak için Orca'dan çıkıp normal şekilde açın."
     }
   },
   "checks": {
@@ -35505,7 +35509,8 @@
       "busyOn": "Meşgul: {{names}}"
     },
     "plugins": {
-      "unavailableOnPage": "Bu sayfada kullanılamaz"
+      "unavailableOnPage": "Bu sayfada kullanılamaz",
+      "safeMode": "Güvenli mod: eklentiler kapalı"
     },
     "usage": {
       "blockedUntilReset": "Sınır ({{window}}) {{duration}} içinde sıfırlanana kadar engellendi",

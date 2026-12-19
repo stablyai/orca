@@ -30863,6 +30863,10 @@
       "t0f9f5503": "GitHub 公式の VS Code テーマ: Light Default、Dark Default、Dark Dimmed、およびハイコントラストのバリエーション。",
       "t0b4f7e19": "VS Code のデフォルトのカラーテーマの非公式ポート: Dark Modern、Light Modern、Dark+、Light+。",
       "tc86eed7d": "使い捨ての Multipass ワークスペース向けに、レビュー済みのスターターライフサイクルを提供します。"
+    },
+    "safeMode": {
+      "label": "セーフモード",
+      "body": "このセッションではプラグインがオフです。プラグインの設定は変更されていません。プラグインを再びオンにするには、Orca を終了して通常どおり開いてください。"
     }
   },
   "checks": {
@@ -35464,7 +35468,8 @@
       "busyOn": "処理中：{{names}}"
     },
     "plugins": {
-      "unavailableOnPage": "このページでは使用できません"
+      "unavailableOnPage": "このページでは使用できません",
+      "safeMode": "セーフモード: プラグインはオフ"
     },
     "usage": {
       "blockedUntilReset": "{{window}} の上限が {{duration}} 後にリセットされるまでブロック中",

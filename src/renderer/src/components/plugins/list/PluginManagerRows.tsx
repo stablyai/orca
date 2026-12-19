@@ -7,6 +7,7 @@ import { Button } from '../../ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../ui/dropdown-menu'
 import type { PluginListEntry } from './plugin-list-entries'
 import { Switch } from '@/components/ui/switch'
+import { isPluginSafeMode } from '@/lib/plugins/plugin-safe-mode'
 import {
   pluginNeedsReview,
   installedPluginPresentation,
@@ -172,7 +173,8 @@ export function installedPluginControls(
       <span className="relative inline-flex">
         <Switch
           checked={enabled && !needsReview}
-          disabled={!switchable}
+          // Why: safe mode leaves saved plugin choices alone; main refuses the write too.
+          disabled={!switchable || isPluginSafeMode()}
           onCheckedChange={() => handlers.onToggleEnabled(plugin.pluginKey)}
           aria-label={
             enabled && !needsReview

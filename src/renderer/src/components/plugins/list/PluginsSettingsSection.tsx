@@ -13,6 +13,7 @@ import { PluginRemoveDialog } from '../dialogs/PluginRemoveDialog'
 import { PluginRollbackDialog } from '../dialogs/PluginRollbackDialog'
 import { PluginsHeaderActions } from './PluginSettingsMenu'
 import { PluginSettingsOverview } from './PluginSettingsOverview'
+import { PluginSafeModeNotice } from './PluginSafeModeNotice'
 import { RequiredPluginWarnings } from './RequiredPluginWarnings'
 import { getPluginsSectionPresentation } from '../../settings/plugins/plugins-search'
 import { SettingsSection } from '../../settings/section-layout/SettingsSection'
@@ -351,6 +352,7 @@ export function PluginsSettingsSection({
   )
   const content = (
     <>
+      <PluginSafeModeNotice />
       {featureEnabled && page.openKey !== null ? null : <RequiredPluginWarnings />}
       <PluginSettingsOverview
         featureEnabled={featureEnabled}

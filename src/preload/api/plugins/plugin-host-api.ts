@@ -155,6 +155,8 @@ export type PluginMarketplaceHostInstallPreview = {
 }
 
 export type PluginsApi = {
+  /** True when Orca started in safe mode: no plugin loads this session; saved choices are kept. */
+  safeMode: boolean
   list: () => Promise<PluginHostListEntry[]>
   listLanguagePacks: () => Promise<PluginLanguagePackRegistration[]>
   listThemes: () => Promise<PluginThemeRegistration[]>

@@ -8,6 +8,7 @@ import {
 } from '../credentials/integration-state-file-cache'
 import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
 import { mcpHostListFolder } from './mcp-host-list-folder'
+import { launchableEntries } from './mcp-plugin-server-mark'
 
 /** A host list entry's id; also what names a shared server on the relay. */
 export const ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/
@@ -30,7 +31,7 @@ const sharedId = ({ server, extras }: BotToolEntry): string | null =>
     : null
 
 const entriesOf = async (folder: string): Promise<BotToolEntry[]> =>
-  botToolEntries(await readBotToolsSnapshot(folder))
+  launchableEntries(botToolEntries(await readBotToolsSnapshot(folder)))
 
 /**
  * The shared command servers in the whole list `entries`, by name to their id. An id two entries

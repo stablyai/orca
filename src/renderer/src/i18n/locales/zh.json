@@ -35006,6 +35006,10 @@
       "t0f9f5503": "GitHub 官方的 VS Code 主题：Light Default、Dark Default、Dark Dimmed 以及高对比度版本",
       "t0b4f7e19": "VS Code 默认配色主题的非官方移植版：Dark Modern、Light Modern、Dark+ 和 Light+",
       "tc86eed7d": "一套经过审核的入门生命周期，适用于一次性的 Multipass 工作区"
+    },
+    "safeMode": {
+      "label": "安全模式",
+      "body": "本次会话已关闭插件。你的插件设置保持不变。退出 Orca 并正常打开即可重新启用插件。"
     }
   },
   "checks": {
@@ -35450,7 +35454,8 @@
       "busyOn": "处理中：{{names}}"
     },
     "plugins": {
-      "unavailableOnPage": "在此页面不可用"
+      "unavailableOnPage": "在此页面不可用",
+      "safeMode": "安全模式：插件已关闭"
     },
     "usage": {
       "blockedUntilReset": "已阻止，{{window}} 限额将在 {{duration}} 后重置",

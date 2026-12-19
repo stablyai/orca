@@ -35640,6 +35640,10 @@
       "t0f9f5503": "Os temas do VS Code do próprio GitHub: Light Default, Dark Default, Dark Dimmed e as variantes de alto contraste.",
       "t0b4f7e19": "Adaptações não oficiais dos temas de cores padrão do VS Code: Dark Modern, Light Modern, Dark+ e Light+.",
       "tc86eed7d": "Um ciclo de vida inicial revisado para espaços de trabalho descartáveis do Multipass."
+    },
+    "safeMode": {
+      "label": "Modo de segurança",
+      "body": "Os plugins estão desativados nesta sessão. Suas configurações de plugins não foram alteradas. Feche o Orca e abra-o normalmente para reativar os plugins."
     }
   },
   "checks": {
@@ -36126,7 +36130,8 @@
       "needAttention_many": "{{count}} precisam de atenção"
     },
     "plugins": {
-      "unavailableOnPage": "Não disponível nesta página"
+      "unavailableOnPage": "Não disponível nesta página",
+      "safeMode": "Modo de segurança: plugins desativados"
     },
     "usage": {
       "blockedUntilReset": "Bloqueado até o limite {{window}} ser redefinido em {{duration}}",

@@ -34990,6 +34990,10 @@
       "t0f9f5503": "GitHub의 공식 VS Code 테마: Light Default, Dark Default, Dark Dimmed 및 고대비 변형.",
       "t0b4f7e19": "VS Code 기본 색 테마의 비공식 포팅 버전: Dark Modern, Light Modern, Dark+, Light+.",
       "tc86eed7d": "일회용 Multipass 워크스페이스를 위한 검토된 기본 수명 주기."
+    },
+    "safeMode": {
+      "label": "안전 모드",
+      "body": "이 세션에서는 플러그인이 꺼져 있습니다. 플러그인 설정은 그대로입니다. 플러그인을 다시 켜려면 Orca를 종료하고 평소처럼 여세요."
     }
   },
   "checks": {
@@ -35491,7 +35495,8 @@
       "busyOn": "처리 중: {{names}}"
     },
     "plugins": {
-      "unavailableOnPage": "이 페이지에서는 사용할 수 없습니다"
+      "unavailableOnPage": "이 페이지에서는 사용할 수 없습니다",
+      "safeMode": "안전 모드: 플러그인 꺼짐"
     },
     "usage": {
       "blockedUntilReset": "{{window}} 한도가 {{duration}} 후 재설정될 때까지 차단됨",

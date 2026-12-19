@@ -34858,6 +34858,10 @@
       "t0f9f5503": "GitHub 自家的 VS Code 主題：Light Default、Dark Default、Dark Dimmed 以及高對比變體。",
       "t0b4f7e19": "VS Code 預設色彩主題的非官方移植版：Dark Modern、Light Modern、Dark+ 和 Light+。",
       "tc86eed7d": "經過審查的入門生命週期，適用於可丟棄的 Multipass 工作區。"
+    },
+    "safeMode": {
+      "label": "安全模式",
+      "body": "此工作階段的外掛程式已關閉。你的外掛程式設定保持不變。結束 Orca 並以一般方式重新開啟，即可重新啟用外掛程式。"
     }
   },
   "checks": {
@@ -35569,7 +35573,8 @@
   },
   "statusBar": {
     "plugins": {
-      "unavailableOnPage": "在此頁面無法使用"
+      "unavailableOnPage": "在此頁面無法使用",
+      "safeMode": "安全模式：外掛程式已關閉"
     },
     "attention": {
       "agents": "代理程式",

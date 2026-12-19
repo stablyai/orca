@@ -35605,6 +35605,10 @@
       "t0f9f5503": "Les thèmes VS Code officiels de GitHub : Light Default, Dark Default, Dark Dimmed et les variantes à contraste élevé.",
       "t0b4f7e19": "Portages non officiels des thèmes de couleurs par défaut de VS Code : Dark Modern, Light Modern, Dark+ et Light+.",
       "tc86eed7d": "Un cycle de vie de démarrage vérifié pour les espaces de travail Multipass jetables."
+    },
+    "safeMode": {
+      "label": "Mode sans échec",
+      "body": "Les plugins sont désactivés pour cette session. Vos réglages de plugins restent inchangés. Quittez Orca et rouvrez-le normalement pour réactiver les plugins."
     }
   },
   "checks": {
@@ -36119,7 +36123,8 @@
       "needAttention_many": "{{count}} requièrent votre attention"
     },
     "plugins": {
-      "unavailableOnPage": "Non disponible sur cette page"
+      "unavailableOnPage": "Non disponible sur cette page",
+      "safeMode": "Mode sans échec : plugins désactivés"
     },
     "usage": {
       "blockedUntilReset": "Bloqué jusqu’à la réinitialisation de la limite ({{window}}) dans {{duration}}",

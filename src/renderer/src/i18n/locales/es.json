@@ -35605,6 +35605,10 @@
       "cancel": "Cancelar",
       "message": "{{plugin}} quiere abrir {{host}}",
       "alwaysAllow": "Permitir siempre {{host}} para este plugin"
+    },
+    "safeMode": {
+      "label": "Modo seguro",
+      "body": "Los plugins están desactivados en esta sesión. Tu configuración de plugins no cambia. Cierra Orca y ábrelo de forma normal para volver a activarlos."
     }
   },
   "checks": {
@@ -36119,7 +36123,8 @@
       "needAttention_many": "{{count}} requieren atención"
     },
     "plugins": {
-      "unavailableOnPage": "No disponible en esta página"
+      "unavailableOnPage": "No disponible en esta página",
+      "safeMode": "Modo seguro: plugins desactivados"
     },
     "usage": {
       "blockedUntilReset": "Bloqueado hasta que el límite {{window}} se restablezca en {{duration}}",

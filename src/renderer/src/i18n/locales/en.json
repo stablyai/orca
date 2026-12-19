@@ -34972,6 +34972,10 @@
       "t0f9f5503": "GitHub's own VS Code themes: Light Default, Dark Default, Dark Dimmed and the high-contrast variants.",
       "t0b4f7e19": "Unofficial ports of VS Code's default color themes: Dark Modern, Light Modern, Dark+ and Light+.",
       "tc86eed7d": "A reviewed starter lifecycle for disposable Multipass workspaces."
+    },
+    "safeMode": {
+      "label": "Safe mode",
+      "body": "Plugins are off for this session. Your plugin settings are unchanged. Quit Orca and open it normally to turn plugins back on."
     }
   },
   "checks": {
@@ -35556,7 +35560,8 @@
       "busyOn": "Busy: {{names}}"
     },
     "plugins": {
-      "unavailableOnPage": "Not available on this page"
+      "unavailableOnPage": "Not available on this page",
+      "safeMode": "Safe mode: plugins off"
     },
     "usage": {
       "blockedUntilReset": "Blocked until the {{window}} limit resets in {{duration}}",
