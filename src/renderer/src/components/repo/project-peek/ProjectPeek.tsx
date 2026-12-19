@@ -20,6 +20,7 @@ import type { RepoAppearanceUpdate } from '../../settings/repository/identity/us
 import { RepoMarkTile, useRepoAutoMarkColor, useRepoMarkAppearance } from '../RepoMark'
 import { ProjectAppearanceEditor } from './ProjectAppearanceEditor'
 import { getProjectRemoteDisplay, type ProjectRemoteDisplay } from './project-remote-display'
+import { getRepoForkParent } from '../../../../../shared/project/host-setup/repo-fork-parent'
 import { appStoreActions } from '@/store/actions'
 
 const REMOTE_ICONS = { github: Github, gitlab: Gitlab, other: Globe } as const
@@ -88,7 +89,7 @@ function RemoteLines({
   remote: ProjectRemoteDisplay | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const upstream = repo.upstream
+  const upstream = getRepoForkParent(repo)
   const upstreamSlug = upstream ? `${upstream.owner}/${upstream.repo}` : null
   return (
     <>

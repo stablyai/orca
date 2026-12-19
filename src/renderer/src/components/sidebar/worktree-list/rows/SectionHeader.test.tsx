@@ -316,4 +316,61 @@ describe('renderWorktreeSectionHeaderRow', () => {
     expect(header?.getAttribute('aria-label')).toBe('empty-repo — Build box')
     expect(header?.getAttribute('tabindex')).toBeNull()
   })
+
+  it('omits the fork indicator when upstream matches origin and keeps it for real forks', () => {
+    const selfForkRow: GroupHeaderRow = {
+      type: 'header',
+      key: 'repo:sample',
+      label: 'sample',
+      count: 0,
+      icon: { kind: 'project' },
+      repo: {
+        id: 'sample',
+        path: '/repos/sample',
+        displayName: 'sample',
+        badgeColor: '#6366f1',
+        addedAt: 0,
+        kind: 'git',
+        gitRemoteIdentity: {
+          remoteName: 'origin',
+          canonicalKey: 'github.com/example-org/sample',
+          remoteUrl: ''
+        },
+        upstream: { owner: 'example-org', repo: 'sample' }
+      }
+    }
+    const distinctOriginForkRow: GroupHeaderRow = {
+      ...selfForkRow,
+      repo: {
+        ...selfForkRow.repo!,
+        gitRemoteIdentity: {
+          remoteName: 'origin',
+          canonicalKey: 'github.com/alice/sample',
+          remoteUrl: 'https://github.com/alice/sample.git'
+        }
+      }
+    }
+    const upstreamRemoteForkRow: GroupHeaderRow = {
+      ...selfForkRow,
+      repo: {
+        ...selfForkRow.repo!,
+        gitRemoteIdentity: {
+          remoteName: 'upstream',
+          canonicalKey: 'github.com/example-org/sample',
+          remoteUrl: 'https://github.com/example-org/sample.git'
+        }
+      }
+    }
+
+    const selfView = renderHeader({ row: selfForkRow })
+    expect(selfView.queryByLabelText('Fork of example-org/sample')).toBeNull()
+    selfView.unmount()
+
+    const originForkView = renderHeader({ row: distinctOriginForkRow })
+    expect(originForkView.getByLabelText('Fork of example-org/sample')).toBeTruthy()
+    originForkView.unmount()
+
+    const upstreamForkView = renderHeader({ row: upstreamRemoteForkRow })
+    expect(upstreamForkView.getByLabelText('Fork of example-org/sample')).toBeTruthy()
+  })
 })
