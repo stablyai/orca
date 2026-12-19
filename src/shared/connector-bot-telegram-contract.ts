@@ -131,6 +131,12 @@ export type ConnectorTelegramClaimResult =
   | { status: 'pending'; bot: ConnectorTelegramBotStatus; code: string }
   | { status: 'claimed'; bot: ConnectorTelegramBotStatus }
 
+export type ConnectorTelegramSendResult = {
+  telegramBotId: string
+  chatId: number
+  messageId: number
+}
+
 export type ConnectorTelegramCheckPrivacyResult =
   | {
       status: 'ok'
