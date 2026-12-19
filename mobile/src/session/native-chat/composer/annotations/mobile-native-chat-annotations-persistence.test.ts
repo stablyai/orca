@@ -9,6 +9,7 @@ import {
   PAGE_STORAGE_MAX_VALUE_CHARS,
   workspaceScopedKey
 } from '../../../../mobile-web-shell/page-storage/page-storage-keys'
+import { decodeDeviceStoreValue } from '../../../../device-store/device-store-value-codec'
 import { resetDurableDraftRowsForTests } from '../../../../drafts/durable-draft-rows'
 import type {
   MobileNativeChatSendIntent,
@@ -16,11 +17,19 @@ import type {
 } from '../delivery/mobile-native-chat-send'
 
 const backingMap = vi.hoisted(() => new Map<string, string>())
-const storageFault = vi.hoisted((): { removeMode: 'ok' | 'stale' | 'reject' } => ({
-  removeMode: 'ok'
-}))
+const storageFault = vi.hoisted(
+  (): { readMode: 'ok' | 'reject'; removeMode: 'ok' | 'stale' | 'reject' } => ({
+    readMode: 'ok',
+    removeMode: 'ok'
+  })
+)
 const memoryStorage = vi.hoisted(() => ({
-  getItem: async (key: string) => backingMap.get(key) ?? null,
+  getItem: async (key: string) => {
+    if (storageFault.readMode === 'reject') {
+      throw new Error('transient getItem failure')
+    }
+    return backingMap.get(key) ?? null
+  },
   setItem: async (key: string, value: string) => {
     backingMap.set(key, value)
   },
@@ -106,7 +115,75 @@ async function bootFreshSessionModules(deviceStore: PageDeviceStore | null = nul
   }
 }
 
+type SessionModules = Awaited<ReturnType<typeof bootFreshSessionModules>>
+
+function beginAnnotatedInFlightSend(
+  mods: SessionModules,
+  scope: string,
+  text: string,
+  intent: MobileNativeChatSendIntent,
+  sentAt = 100
+): string {
+  return mods.inFlight.beginMobileNativeChatInFlightSend(
+    {
+      draftKey: scope,
+      draftDestination: mods.draftInputs.mobileNativeChatDraftDestination(scope),
+      draftEditGeneration: 0,
+      pendingKey: null,
+      normalizedText: text,
+      boundary: { afterMessageId: null, afterMessageTimestamp: null },
+      sentAt
+    },
+    'structured',
+    text,
+    { intent }
+  )!
+}
+
+async function bootAndLoad(
+  deviceStore: PageDeviceStore | null,
+  hostId: string,
+  worktreeId: string
+): Promise<SessionModules> {
+  const mods = await bootFreshSessionModules(deviceStore)
+  await mods.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)
+  return mods
+}
+
+const readNotes = (mods: SessionModules, scope: string) =>
+  mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations
+
+const addNote = (mods: SessionModules, scope: string, quote: string, comment: string, now = 100) =>
+  mods.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, { quote, comment, now })!
+
+async function seedLegacySlotAnnotation(
+  hostId: string,
+  worktreeId: string,
+  scope: string,
+  quote: string,
+  comment: string
+): Promise<{ legacyKey: string; deviceKey: string }> {
+  const legacyBoot = await bootAndLoad(null, hostId, worktreeId)
+  legacyBoot.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, {
+    quote,
+    comment,
+    now: 100
+  })
+  await legacyBoot.draftPersistence.flushMobileNativeChatDraftSave(scope)
+  return {
+    legacyKey: legacyBoot.annotationsPersistence.mobileNativeChatAnnotationsLegacyKey(
+      hostId,
+      worktreeId
+    ),
+    deviceKey: legacyBoot.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey(
+      hostId,
+      worktreeId
+    )
+  }
+}
+
 afterEach(async () => {
+  storageFault.readMode = 'ok'
   storageFault.removeMode = 'ok'
   publishPageDeviceStore(null)
   await memoryStorage.clear()
@@ -121,8 +198,7 @@ describe('isolated versioned annotation persistence (legacy & device store)', ()
     const tabB = `${hostId}\0${worktreeId}\0tab-b`
     const tabC = `${hostId}\0${worktreeId}\0tab-c`
 
-    const first = await bootFreshSessionModules()
-    await first.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)
+    const first = await bootAndLoad(null, hostId, worktreeId)
 
     // Fill tab-a with >12 KiB of annotations and tabs b/c with normal unsent prose drafts.
     for (let i = 0; i < 6; i += 1) {
@@ -152,11 +228,10 @@ describe('isolated versioned annotation persistence (legacy & device store)', ()
     expect(annotationsRaw!.length).toBeLessThanOrEqual(PAGE_STORAGE_MAX_VALUE_CHARS)
 
     // Cold restart: both text tabs AND the pure-annotation tab restore cleanly.
-    const second = await bootFreshSessionModules()
-    await second.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)
+    const second = await bootAndLoad(null, hostId, worktreeId)
     expect(second.draftStore.readMobileNativeChatDraftText(tabB)).toContain('tab-b-draft')
     expect(second.draftStore.readMobileNativeChatDraftText(tabC)).toContain('tab-c-draft')
-    expect(second.draftInputs.readMobileNativeChatDraftInputs(tabA).annotations.length).toBe(6)
+    expect(readNotes(second, tabA).length).toBe(6)
   })
 
   it('survives a downgrade where an older client rewrites the main draft row without knowing about annotations', async () => {
@@ -165,20 +240,11 @@ describe('isolated versioned annotation persistence (legacy & device store)', ()
     const pureTab = `${hostId}\0${worktreeId}\0tab-pure`
     const mixedTab = `${hostId}\0${worktreeId}\0tab-mixed`
 
-    const first = await bootFreshSessionModules()
-    await first.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)
+    const first = await bootAndLoad(null, hostId, worktreeId)
 
-    first.draftAnnotations.addMobileNativeChatDraftAnnotation(pureTab, {
-      quote: 'pure quote',
-      comment: 'pure comment',
-      now: 100
-    })
+    addNote(first, pureTab, 'pure quote', 'pure comment', 100)
     first.draftStore.setMobileNativeChatDraftText(mixedTab, 'mixed prose')
-    first.draftAnnotations.addMobileNativeChatDraftAnnotation(mixedTab, {
-      quote: 'mixed quote',
-      comment: 'mixed comment',
-      now: 200
-    })
+    addNote(first, mixedTab, 'mixed quote', 'mixed comment', 200)
     await first.draftPersistence.flushMobileNativeChatDraftSave(pureTab)
     await first.draftPersistence.flushMobileNativeChatDraftSave(mixedTab)
 
@@ -231,35 +297,16 @@ describe('isolated versioned annotation persistence (legacy & device store)', ()
     const first = await bootFreshSessionModules(store)
     await first.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)
 
-    const notePure = first.draftAnnotations.addMobileNativeChatDraftAnnotation(pureTab, {
-      quote: 'ios passage',
-      comment: 'ios note',
-      now: 10
-    })!
-    const noteInFlight = first.draftAnnotations.addMobileNativeChatDraftAnnotation(inFlightTab, {
-      quote: 'in-flight passage',
-      comment: 'in-flight note',
-      now: 20
-    })!
+    const notePure = addNote(first, pureTab, 'ios passage', 'ios note', 10)
+    const noteInFlight = addNote(first, inFlightTab, 'in-flight passage', 'in-flight note', 20)
 
-    const sendId = first.inFlight.beginMobileNativeChatInFlightSend(
-      {
-        draftKey: inFlightTab,
-        draftDestination: first.draftInputs.mobileNativeChatDraftDestination(inFlightTab),
-        draftEditGeneration: 0,
-        pendingKey: null,
-        normalizedText: 'raw prose\n\n> in-flight passage\n\nin-flight note',
-        boundary: { afterMessageId: null, afterMessageTimestamp: null },
-        sentAt: 50
-      },
-      'structured',
+    const sendId = beginAnnotatedInFlightSend(
+      first,
+      inFlightTab,
       'raw prose\n\n> in-flight passage\n\nin-flight note',
-      {
-        intent: {
-          annotations: { items: [noteInFlight], composerText: 'raw prose' }
-        }
-      }
-    )!
+      { annotations: { items: [noteInFlight], composerText: 'raw prose' } },
+      50
+    )
     await first.draftPersistence.flushMobileNativeChatDraftSave(pureTab)
     await first.draftPersistence.flushMobileNativeChatDraftSave(inFlightTab)
 
@@ -300,27 +347,19 @@ describe('isolated versioned annotation persistence (legacy & device store)', ()
       const scope = `${hostId}\0${worktreeId}\0tab-1`
 
       // Seed legacy fallback slot first (no device store).
-      const legacyBoot = await bootFreshSessionModules(null)
-      await legacyBoot.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)
-      legacyBoot.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, {
-        quote: 'legacy quote',
-        comment: 'legacy comment',
-        now: 100
-      })
-      await legacyBoot.draftPersistence.flushMobileNativeChatDraftSave(scope)
-      const legacyKey = legacyBoot.annotationsPersistence.mobileNativeChatAnnotationsLegacyKey(
+      const { legacyKey, deviceKey } = await seedLegacySlotAnnotation(
         hostId,
-        worktreeId
+        worktreeId,
+        scope,
+        'legacy quote',
+        'legacy comment'
       )
       expect(await memoryStorage.getItem(legacyKey)).not.toBeNull()
 
       // Switch to device store while legacy delete fails (stale read-back or reject).
       storageFault.removeMode = faultMode
-      const migrated = await bootFreshSessionModules(store)
-      await migrated.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)
-      expect(migrated.draftInputs.readMobileNativeChatDraftInputs(scope).annotations).toHaveLength(
-        1
-      )
+      const migrated = await bootAndLoad(store, hostId, worktreeId)
+      expect(readNotes(migrated, scope)).toHaveLength(1)
       expect(await memoryStorage.getItem(legacyKey)).not.toBeNull()
 
       // Storage recovers; clearing annotations retries deleting the stale legacy key too.
@@ -328,17 +367,160 @@ describe('isolated versioned annotation persistence (legacy & device store)', ()
       migrated.draftAnnotations.clearMobileNativeChatDraftAnnotations(scope)
       await migrated.draftPersistence.flushMobileNativeChatDraftSave(scope)
       expect(await memoryStorage.getItem(legacyKey)).toBeNull()
-      const deviceKey = migrated.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey(
-        hostId,
-        worktreeId
-      )
       expect(tables.draft.has(deviceKey)).toBe(false)
 
       // Cold restart confirms cleared legacy annotation does not resurrect.
-      const restarted = await bootFreshSessionModules(store)
-      await restarted.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)
-      expect(restarted.draftInputs.readMobileNativeChatDraftInputs(scope).annotations).toEqual([])
+      const restarted = await bootAndLoad(store, hostId, worktreeId)
+      expect(readNotes(restarted, scope)).toEqual([])
     }
+  })
+
+  it('persists a durable pending-legacy-clear marker across cold restart when clear fails to delete legacy', async () => {
+    for (const faultMode of ['stale', 'reject'] as const) {
+      await memoryStorage.clear()
+      const { store, tables } = createInMemoryDeviceStore()
+      const hostId = `host-durable-${faultMode}`
+      const worktreeId = `wt-durable-${faultMode}`
+      const scope = `${hostId}\0${worktreeId}\0tab-1`
+
+      // Seed legacy fallback slot first (no device store).
+      const { legacyKey, deviceKey } = await seedLegacySlotAnnotation(
+        hostId,
+        worktreeId,
+        scope,
+        'stale legacy quote',
+        'stale legacy comment'
+      )
+      expect(backingMap.has(legacyKey)).toBe(true)
+
+      // Boot 1: migrate to device store while legacy delete fails.
+      storageFault.removeMode = faultMode
+      const migrated = await bootAndLoad(store, hostId, worktreeId)
+      expect(readNotes(migrated, scope)).toHaveLength(1)
+      expect(backingMap.has(legacyKey)).toBe(true)
+
+      // User clears all annotations while legacy deletion STILL fails.
+      migrated.draftAnnotations.clearMobileNativeChatDraftAnnotations(scope)
+      await migrated.draftPersistence.flushMobileNativeChatDraftSave(scope)
+      expect(backingMap.has(legacyKey)).toBe(true)
+      expect(tables.draft.has(deviceKey)).toBe(true)
+      expect(decodeDeviceStoreValue(tables.draft.get(deviceKey)!)).toEqual({
+        v: 1,
+        tabs: {},
+        legacyClearPending: true
+      })
+
+      // Boot 2: cold restart while legacy deletion STILL fails -> 0 annotations resurrected.
+      const coldStillFailing = await bootAndLoad(store, hostId, worktreeId)
+      expect(readNotes(coldStillFailing, scope)).toEqual([])
+      expect(backingMap.has(legacyKey)).toBe(true)
+      expect(tables.draft.has(deviceKey)).toBe(true)
+
+      // Boot 3: legacy deletion recovers -> removes legacy slot AND deletes the empty device row.
+      storageFault.removeMode = 'ok'
+      const coldRecovered = await bootAndLoad(store, hostId, worktreeId)
+      expect(readNotes(coldRecovered, scope)).toEqual([])
+      expect(backingMap.has(legacyKey)).toBe(false)
+      expect(tables.draft.has(deviceKey)).toBe(false)
+    }
+  })
+
+  it('keeps legacy cleanup pending when legacy read throws on boot so cleared annotations never resurrect', async () => {
+    for (const clearFault of ['ok', 'reject'] as const) {
+      await memoryStorage.clear()
+      const { store, tables } = createInMemoryDeviceStore()
+      const hostId = `host-read-err-${clearFault}`
+      const worktreeId = `wt-read-err-${clearFault}`
+      const scope = `${hostId}\0${worktreeId}\0tab-1`
+
+      // Seed device row cleanly (no legacyClearPending flag) AND copy the same annotation into legacy.
+      const seedDevice = await bootAndLoad(store, hostId, worktreeId)
+      const note = addNote(seedDevice, scope, 'duplicated quote', 'duplicated comment')
+      await seedDevice.draftPersistence.flushMobileNativeChatDraftSave(scope)
+      const legacyKey = seedDevice.annotationsPersistence.mobileNativeChatAnnotationsLegacyKey(
+        hostId,
+        worktreeId
+      )
+      const deviceKey = seedDevice.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey(
+        hostId,
+        worktreeId
+      )
+      backingMap.set(
+        legacyKey,
+        JSON.stringify({ v: 1, tabs: { 'tab-1': { annotations: [note] } } })
+      )
+      expect(tables.draft.has(deviceKey)).toBe(true)
+
+      // Boot 2: legacy read throws while device store read succeeds -> boot stays non-blocking and loads device copy.
+      storageFault.readMode = 'reject'
+      const boot2 = await bootFreshSessionModules(store)
+      expect(await boot2.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)).toBe(true)
+      expect(readNotes(boot2, scope)).toEqual([note])
+
+      // User clears annotations under either recovered or still-failing legacy deletion.
+      storageFault.readMode = clearFault === 'ok' ? 'ok' : 'reject'
+      storageFault.removeMode = clearFault
+      boot2.draftAnnotations.clearMobileNativeChatDraftAnnotations(scope)
+      await boot2.draftPersistence.flushMobileNativeChatDraftSave(scope)
+
+      if (clearFault === 'ok') {
+        expect(backingMap.has(legacyKey)).toBe(false)
+        expect(tables.draft.has(deviceKey)).toBe(false)
+      } else {
+        expect(backingMap.has(legacyKey)).toBe(true)
+        expect(tables.draft.has(deviceKey)).toBe(true)
+        expect(decodeDeviceStoreValue(tables.draft.get(deviceKey)!)).toEqual({
+          v: 1,
+          tabs: {},
+          legacyClearPending: true
+        })
+      }
+
+      // Boot 3: legacy read succeeds again -> cleared annotations must NOT resurrect.
+      storageFault.readMode = 'ok'
+      storageFault.removeMode = clearFault === 'ok' ? 'ok' : 'stale'
+      const boot3 = await bootAndLoad(store, hostId, worktreeId)
+      expect(readNotes(boot3, scope)).toEqual([])
+
+      if (clearFault !== 'ok') {
+        // Boot 4: once legacy delete also recovers, both legacy slot and empty device row are removed.
+        storageFault.removeMode = 'ok'
+        const boot4 = await bootAndLoad(store, hostId, worktreeId)
+        expect(readNotes(boot4, scope)).toEqual([])
+        expect(backingMap.has(legacyKey)).toBe(false)
+        expect(tables.draft.has(deviceKey)).toBe(false)
+      }
+    }
+  })
+
+  it('deletes the device row completely when clearing annotations with no legacy slot present', async () => {
+    const { store, tables } = createInMemoryDeviceStore()
+    const hostId = 'host-clean-delete'
+    const worktreeId = 'wt-clean-delete'
+    const scope = `${hostId}\0${worktreeId}\0tab-1`
+
+    const first = await bootAndLoad(store, hostId, worktreeId)
+    addNote(first, scope, 'clean quote', 'clean comment')
+    await first.draftPersistence.flushMobileNativeChatDraftSave(scope)
+    const legacyKey = first.annotationsPersistence.mobileNativeChatAnnotationsLegacyKey(
+      hostId,
+      worktreeId
+    )
+    const deviceKey = first.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey(
+      hostId,
+      worktreeId
+    )
+    expect(backingMap.has(legacyKey)).toBe(false)
+    expect(tables.draft.has(deviceKey)).toBe(true)
+
+    first.draftAnnotations.clearMobileNativeChatDraftAnnotations(scope)
+    await first.draftPersistence.flushMobileNativeChatDraftSave(scope)
+    expect(backingMap.has(legacyKey)).toBe(false)
+    expect(tables.draft.has(deviceKey)).toBe(false)
+
+    const second = await bootAndLoad(store, hostId, worktreeId)
+    expect(readNotes(second, scope)).toEqual([])
+    expect(tables.draft.has(deviceKey)).toBe(false)
   })
 
   it('isolates device-store annotation rows across hosts that share the same worktreeId', async () => {
@@ -361,16 +543,8 @@ describe('isolated versioned annotation persistence (legacy & device store)', ()
     )
     expect(keyA).not.toBe(keyB)
 
-    first.draftAnnotations.addMobileNativeChatDraftAnnotation(scopeA, {
-      quote: 'host A quote',
-      comment: 'host A comment',
-      now: 10
-    })
-    first.draftAnnotations.addMobileNativeChatDraftAnnotation(scopeB, {
-      quote: 'host B quote',
-      comment: 'host B comment',
-      now: 20
-    })
+    addNote(first, scopeA, 'host A quote', 'host A comment', 10)
+    addNote(first, scopeB, 'host B quote', 'host B comment', 20)
     await first.draftPersistence.flushMobileNativeChatDraftSave(scopeA)
     await first.draftPersistence.flushMobileNativeChatDraftSave(scopeB)
     expect(tables.draft.has(keyA)).toBe(true)
@@ -394,40 +568,21 @@ describe('targetSelection in-flight return with annotations (zero duplication)',
   it('restores pure-annotation targetSelection send to the tray without queueing duplicate Markdown', async () => {
     const scope = 'host\0wt\0tab-target-pure'
     const mods = await bootFreshSessionModules()
-    const note = mods.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, {
-      quote: 'selected passage',
-      comment: 'initial review note',
-      now: 100
-    })!
+    const note = addNote(mods, scope, 'selected passage', 'initial review note')
     const composed = mods.annotations.composeAnnotatedMessageText('', [note])
-    const sendId = mods.inFlight.beginMobileNativeChatInFlightSend(
-      {
-        draftKey: scope,
-        draftDestination: mods.draftInputs.mobileNativeChatDraftDestination(scope),
-        draftEditGeneration: 0,
-        pendingKey: null,
-        normalizedText: composed,
-        boundary: { afterMessageId: null, afterMessageTimestamp: null },
-        sentAt: 100
-      },
-      'structured',
-      composed,
-      {
-        intent: {
-          targetSelection: { agent: 'codex', options: { model: 'gpt-6.3-astra' } },
-          annotations: { items: [note], composerText: '' }
-        }
-      }
-    )!
+    const sendId = beginAnnotatedInFlightSend(mods, scope, composed, {
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.3-astra' } },
+      annotations: { items: [note], composerText: '' }
+    })
     // Consume annotations as if send left the tray before returning.
     mods.draftAnnotations.consumeMobileNativeChatDraftAnnotations(scope, [note])
-    expect(mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations).toHaveLength(0)
+    expect(readNotes(mods, scope)).toHaveLength(0)
 
     mods.draftStore.returnMobileNativeChatInFlightSend(sendId)
 
     // Pure-annotation send restores to the tray (editable/deletable) and adds zero duplicate cards to offline queue.
     expect(mods.offlineSends.readMobileNativeChatOfflineSends(scope)).toHaveLength(0)
-    expect(mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations).toEqual([note])
+    expect(readNotes(mods, scope)).toEqual([note])
 
     // Editing and deleting in tray works normally, and resending produces exactly one message.
     mods.draftAnnotations.updateMobileNativeChatDraftAnnotationItem(
@@ -436,42 +591,21 @@ describe('targetSelection in-flight return with annotations (zero duplication)',
       'edited note',
       200
     )
-    expect(mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations[0]?.comment).toBe(
-      'edited note'
-    )
+    expect(readNotes(mods, scope)[0]?.comment).toBe('edited note')
     mods.draftAnnotations.removeMobileNativeChatDraftAnnotationItem(scope, note.id)
-    expect(mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations).toHaveLength(0)
+    expect(readNotes(mods, scope)).toHaveLength(0)
   })
 
   it('restores text+annotation targetSelection send to tray and queues only raw composerText without annotation Markdown', async () => {
     const scope = 'host\0wt\0tab-target-mixed'
     const mods = await bootFreshSessionModules()
-    const note = mods.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, {
-      quote: 'migration step',
-      comment: 'confirm rollback path',
-      now: 100
-    })!
+    const note = addNote(mods, scope, 'migration step', 'confirm rollback path')
     const composerText = 'Please address this before merging:'
     const composed = mods.annotations.composeAnnotatedMessageText(composerText, [note])
-    const sendId = mods.inFlight.beginMobileNativeChatInFlightSend(
-      {
-        draftKey: scope,
-        draftDestination: mods.draftInputs.mobileNativeChatDraftDestination(scope),
-        draftEditGeneration: 0,
-        pendingKey: null,
-        normalizedText: composed,
-        boundary: { afterMessageId: null, afterMessageTimestamp: null },
-        sentAt: 100
-      },
-      'structured',
-      composed,
-      {
-        intent: {
-          targetSelection: { agent: 'codex' },
-          annotations: { items: [note], composerText }
-        }
-      }
-    )!
+    const sendId = beginAnnotatedInFlightSend(mods, scope, composed, {
+      targetSelection: { agent: 'codex' },
+      annotations: { items: [note], composerText }
+    })
     mods.draftAnnotations.consumeMobileNativeChatDraftAnnotations(scope, [note])
 
     mods.draftStore.returnMobileNativeChatInFlightSend(sendId)
@@ -541,30 +675,22 @@ describe('deleted annotation tombstones during send', () => {
   it('never resurrects a single deleted annotation or cleared annotations when a send is rejected and returned', async () => {
     const scope = 'host\0wt\0tab-tombstone'
     const mods = await bootFreshSessionModules()
-    const a1 = mods.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, {
-      quote: 'first quote',
-      comment: 'first comment',
-      now: 100
-    })!
-    const a2 = mods.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, {
-      quote: 'second quote',
-      comment: 'second comment',
-      now: 200
-    })!
+    const a1 = addNote(mods, scope, 'first quote', 'first comment', 100)
+    const a2 = addNote(mods, scope, 'second quote', 'second comment', 200)
 
     // User deletes a1 while send carrying [a1, a2] is in flight.
     mods.draftAnnotations.removeMobileNativeChatDraftAnnotationItem(scope, a1.id)
-    expect(mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations).toEqual([a2])
+    expect(readNotes(mods, scope)).toEqual([a2])
 
     // Send is rejected and attempts to restore [a1, a2] -> a1 stays deleted, a2 remains intact.
     mods.draftAnnotations.restoreMobileNativeChatDraftAnnotations(scope, [a1, a2])
-    expect(mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations).toEqual([a2])
+    expect(readNotes(mods, scope)).toEqual([a2])
 
     // Now user clears all annotations while another send carrying [a2] is in flight -> a2 stays deleted on return.
     mods.draftAnnotations.clearMobileNativeChatDraftAnnotations(scope)
-    expect(mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations).toEqual([])
+    expect(readNotes(mods, scope)).toEqual([])
     mods.draftAnnotations.restoreMobileNativeChatDraftAnnotations(scope, [a2])
-    expect(mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations).toEqual([])
+    expect(readNotes(mods, scope)).toEqual([])
   })
 
   it('prunes deleted or cleared annotations from persisted in-flight metadata so cold-restart return never resurrects them', async () => {
@@ -574,55 +700,27 @@ describe('deleted annotation tombstones during send', () => {
     const partialScope = `${hostId}\0${worktreeId}\0tab-partial`
     const clearedScope = `${hostId}\0${worktreeId}\0tab-cleared`
 
-    const first = await bootFreshSessionModules(store)
-    await first.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)
-
-    const a1 = first.draftAnnotations.addMobileNativeChatDraftAnnotation(partialScope, {
-      quote: 'drop me',
-      comment: 'deleted mid-send',
-      now: 10
-    })!
-    const a2 = first.draftAnnotations.addMobileNativeChatDraftAnnotation(partialScope, {
-      quote: 'keep me',
-      comment: 'survives mid-send',
-      now: 20
-    })!
+    const first = await bootAndLoad(store, hostId, worktreeId)
+    const a1 = addNote(first, partialScope, 'drop me', 'deleted mid-send', 10)
+    const a2 = addNote(first, partialScope, 'keep me', 'survives mid-send', 20)
     const partialText = first.annotations.composeAnnotatedMessageText('partial prose', [a1, a2])
-    const partialSendId = first.inFlight.beginMobileNativeChatInFlightSend(
-      {
-        draftKey: partialScope,
-        draftDestination: first.draftInputs.mobileNativeChatDraftDestination(partialScope),
-        draftEditGeneration: 0,
-        pendingKey: null,
-        normalizedText: partialText,
-        boundary: { afterMessageId: null, afterMessageTimestamp: null },
-        sentAt: 30
-      },
-      'structured',
+    const partialSendId = beginAnnotatedInFlightSend(
+      first,
+      partialScope,
       partialText,
-      { intent: { annotations: { items: [a1, a2], composerText: 'partial prose' } } }
-    )!
+      { annotations: { items: [a1, a2], composerText: 'partial prose' } },
+      30
+    )
 
-    const c1 = first.draftAnnotations.addMobileNativeChatDraftAnnotation(clearedScope, {
-      quote: 'clear one',
-      comment: 'cleared all mid-send',
-      now: 40
-    })!
+    const c1 = addNote(first, clearedScope, 'clear one', 'cleared all mid-send', 40)
     const clearedText = first.annotations.composeAnnotatedMessageText('raw prose only', [c1])
-    const clearedSendId = first.inFlight.beginMobileNativeChatInFlightSend(
-      {
-        draftKey: clearedScope,
-        draftDestination: first.draftInputs.mobileNativeChatDraftDestination(clearedScope),
-        draftEditGeneration: 0,
-        pendingKey: null,
-        normalizedText: clearedText,
-        boundary: { afterMessageId: null, afterMessageTimestamp: null },
-        sentAt: 50
-      },
-      'structured',
+    const clearedSendId = beginAnnotatedInFlightSend(
+      first,
+      clearedScope,
       clearedText,
-      { intent: { annotations: { items: [c1], composerText: 'raw prose only' } } }
-    )!
+      { annotations: { items: [c1], composerText: 'raw prose only' } },
+      50
+    )
 
     // Delete single annotation from partialScope and Clear all on clearedScope while both sends are unsettled.
     first.draftAnnotations.removeMobileNativeChatDraftAnnotationItem(partialScope, a1.id)
@@ -631,55 +729,38 @@ describe('deleted annotation tombstones during send', () => {
     await first.draftPersistence.flushMobileNativeChatDraftSave(clearedScope)
 
     // Cold restart and return both unsettled sends.
-    const restarted = await bootFreshSessionModules(store)
-    await restarted.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)
-
+    const restarted = await bootAndLoad(store, hostId, worktreeId)
     restarted.draftStore.returnMobileNativeChatInFlightSend(partialSendId)
     expect(restarted.draftStore.readMobileNativeChatDraftText(partialScope)).toBe('partial prose')
-    expect(restarted.draftInputs.readMobileNativeChatDraftInputs(partialScope).annotations).toEqual(
-      [a2]
-    )
+    expect(readNotes(restarted, partialScope)).toEqual([a2])
 
     restarted.draftStore.returnMobileNativeChatInFlightSend(clearedSendId)
     expect(restarted.draftStore.readMobileNativeChatDraftText(clearedScope)).toBe('raw prose only')
-    expect(restarted.draftInputs.readMobileNativeChatDraftInputs(clearedScope).annotations).toEqual(
-      []
-    )
+    expect(readNotes(restarted, clearedScope)).toEqual([])
   })
 
   it('never evicts tombstones for an unsettled 257-annotation send on Clear all', async () => {
     const scope = 'host\0wt\0tab-257'
     const mods = await bootFreshSessionModules()
     const notes = Array.from({ length: 257 }, (_, idx) =>
-      mods.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, {
-        quote: `quote-${idx}`,
-        comment: `comment-${idx}`,
-        now: 1_000 + idx
-      })!
+      addNote(mods, scope, `quote-${idx}`, `comment-${idx}`, 1_000 + idx)
     )
     expect(notes).toHaveLength(257)
     const composed = mods.annotations.composeAnnotatedMessageText('', notes)
-    const sendId = mods.inFlight.beginMobileNativeChatInFlightSend(
-      {
-        draftKey: scope,
-        draftDestination: mods.draftInputs.mobileNativeChatDraftDestination(scope),
-        draftEditGeneration: 0,
-        pendingKey: null,
-        normalizedText: composed,
-        boundary: { afterMessageId: null, afterMessageTimestamp: null },
-        sentAt: 2_000
-      },
-      'structured',
+    const sendId = beginAnnotatedInFlightSend(
+      mods,
+      scope,
       composed,
-      { intent: { annotations: { items: notes, composerText: '' } } }
-    )!
+      { annotations: { items: notes, composerText: '' } },
+      2_000
+    )
 
     mods.draftAnnotations.clearMobileNativeChatDraftAnnotations(scope)
-    expect(mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations).toEqual([])
+    expect(readNotes(mods, scope)).toEqual([])
 
     // Restoring all 257 notes from a send closure (before settlement) resurrects 0 notes — not even #1.
     mods.draftAnnotations.restoreMobileNativeChatDraftAnnotations(scope, notes)
-    expect(mods.draftInputs.readMobileNativeChatDraftInputs(scope).annotations).toEqual([])
+    expect(readNotes(mods, scope)).toEqual([])
 
     mods.inFlight.settleMobileNativeChatInFlightSend(sendId, 'kept')
   })
@@ -690,28 +771,12 @@ describe('deleted annotation tombstones during send', () => {
     const worktreeId = 'wt-late'
     const scope = `${hostId}\0${worktreeId}\0tab-late`
 
-    const first = await bootFreshSessionModules(store)
-    await first.draftPersistence.loadMobileNativeChatDrafts(hostId, worktreeId)
-    const note = first.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, {
-      quote: 'late hydration quote',
-      comment: 'late hydration note',
-      now: 100
-    })!
+    const first = await bootAndLoad(store, hostId, worktreeId)
+    const note = addNote(first, scope, 'late hydration quote', 'late hydration note')
     const text = first.annotations.composeAnnotatedMessageText('', [note])
-    const sendId = first.inFlight.beginMobileNativeChatInFlightSend(
-      {
-        draftKey: scope,
-        draftDestination: first.draftInputs.mobileNativeChatDraftDestination(scope),
-        draftEditGeneration: 0,
-        pendingKey: null,
-        normalizedText: text,
-        boundary: { afterMessageId: null, afterMessageTimestamp: null },
-        sentAt: 100
-      },
-      'structured',
-      text,
-      { intent: { annotations: { items: [note], composerText: '' } } }
-    )!
+    const sendId = beginAnnotatedInFlightSend(first, scope, text, {
+      annotations: { items: [note], composerText: '' }
+    })
     await first.draftPersistence.flushMobileNativeChatDraftSave(scope)
     const deviceKey = first.annotationsPersistence.mobileNativeChatAnnotationsDeviceKey(
       hostId,
@@ -750,11 +815,7 @@ describe('structured send bridge unknown delivery preserves annotations', () => 
   it('reports unknown outcome for unconfirmed host commands and does not consume restored annotations', async () => {
     const scope = 'host\0wt\0tab-bridge-unknown'
     const mods = await bootFreshSessionModules()
-    const note = mods.draftAnnotations.addMobileNativeChatDraftAnnotation(scope, {
-      quote: 'bridge passage',
-      comment: 'bridge comment',
-      now: 100
-    })!
+    const note = addNote(mods, scope, 'bridge passage', 'bridge comment')
 
     let bridgeHandle: ReturnType<
       typeof mods.bridge.useMobileStructuredNativeChatSendBridge

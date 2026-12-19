@@ -19,6 +19,7 @@ import {
 } from '../../../../drafts/durable-draft-rows'
 import {
   fitSavedAnnotations,
+  hasSavedAnnotationsLegacyClearPending,
   isUnsupportedSavedAnnotationsVersion,
   parseSavedAnnotations,
   savedAnnotationsValue,
@@ -58,29 +59,30 @@ export function mobileNativeChatAnnotationsDeviceKey(hostId: string, worktreeId:
 const encodeLegacySlot = (value: unknown): string | null =>
   value === null ? null : JSON.stringify(value)
 
-async function readLegacySlotRaw(
-  key: string
-): Promise<
-  | { readonly ok: true; readonly tabs: Map<string, MobileNativeChatSavedTabAnnotations> }
-  | { readonly ok: false }
-> {
+type LegacySlotRead =
+  | { readonly status: 'empty' }
+  | { readonly status: 'ok'; readonly tabs: Map<string, MobileNativeChatSavedTabAnnotations> }
+  | { readonly status: 'unsupported-version' }
+  | { readonly status: 'read-error' }
+
+async function readLegacySlotRaw(key: string): Promise<LegacySlotRead> {
   let raw: string | null
   try {
     raw = await AsyncStorage.getItem(key)
   } catch {
-    return { ok: false }
+    return { status: 'read-error' }
   }
-  if (raw === null) {
-    return { ok: true, tabs: new Map() }
+  if (raw === null || raw === '') {
+    return { status: 'empty' }
   }
   try {
     const parsed: unknown = JSON.parse(raw)
     if (isUnsupportedSavedAnnotationsVersion(parsed)) {
-      return { ok: false }
+      return { status: 'unsupported-version' }
     }
-    return { ok: true, tabs: parseSavedAnnotations(parsed) }
+    return { status: 'ok', tabs: parseSavedAnnotations(parsed) }
   } catch {
-    return { ok: true, tabs: new Map() }
+    return { status: 'ok', tabs: new Map() }
   }
 }
 
@@ -88,7 +90,13 @@ function legacyBackend(key: string): DurableDraftRowBackend {
   return {
     read: async () => {
       const read = await readLegacySlotRaw(key)
-      return read.ok ? { ok: true, value: savedAnnotationsValue(read.tabs) } : { ok: false }
+      if (read.status === 'read-error' || read.status === 'unsupported-version') {
+        return { ok: false }
+      }
+      return {
+        ok: true,
+        value: savedAnnotationsValue(read.status === 'ok' ? read.tabs : new Map())
+      }
     },
     write: async (value) => {
       const fitted = fitSavedAnnotations(
@@ -110,6 +118,15 @@ async function tryClearLegacySlot(key: string): Promise<boolean> {
   }
 }
 
+function fitDeviceSavedAnnotations(value: unknown): unknown {
+  return fitSavedAnnotations(
+    value,
+    (fitted) => fitted,
+    (fitted) =>
+      fitted === null || encodeDeviceStoreValue(fitted).length <= DEVICE_STORE_MAX_VALUE_LENGTH
+  )
+}
+
 function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDraftRowBackend {
   const store = readPageDeviceStore()
   if (!store?.available()) {
@@ -119,43 +136,69 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
   let legacyClearPending = false
   return {
     read: async () => {
-      const [stored, legacy] = await Promise.all([
-        row.read(),
-        readLegacySlotRaw(legacyKey).then((result) =>
-          result.ok ? result.tabs : new Map<string, MobileNativeChatSavedTabAnnotations>()
-        )
-      ])
-      if (!stored.ok) {
-        return stored
-      }
-      if (isUnsupportedSavedAnnotationsVersion(stored.value)) {
+      const [stored, legacy] = await Promise.all([row.read(), readLegacySlotRaw(legacyKey)])
+      if (!stored.ok || isUnsupportedSavedAnnotationsVersion(stored.value)) {
         return { ok: false }
       }
-      if (legacy.size === 0) {
+      const storedTabs = parseSavedAnnotations(stored.value)
+      if (hasSavedAnnotationsLegacyClearPending(stored.value)) {
+        if (legacy.status === 'unsupported-version') {
+          return { ok: true, value: stored.value }
+        }
+        // Durable tombstone/flag means the device row is authoritative; never merge stale legacy back.
+        const legacyClean = legacy.status === 'empty' || (await tryClearLegacySlot(legacyKey))
+        if (legacyClean) {
+          const cleanValue = fitDeviceSavedAnnotations(savedAnnotationsValue(storedTabs))
+          if (await row.write(cleanValue)) {
+            legacyClearPending = false
+            return { ok: true, value: cleanValue }
+          }
+        }
+        legacyClearPending = true
+        return { ok: true, value: stored.value }
+      }
+      if (legacy.status === 'read-error') {
+        // Keep boot non-blocking, but mark legacy cleanup pending so clears cannot strand a stale legacy copy.
+        legacyClearPending = true
+        if (storedTabs.size === 0) {
+          return stored
+        }
+        return {
+          ok: true,
+          value: savedAnnotationsValue(storedTabs, { legacyClearPending: true })
+        }
+      }
+      if (legacy.status !== 'ok' || legacy.tabs.size === 0) {
         return stored
       }
-      const merged = new Map([...legacy, ...parseSavedAnnotations(stored.value)])
-      const value = savedAnnotationsValue(merged)
-      if (await row.write(value)) {
-        legacyClearPending = !(await tryClearLegacySlot(legacyKey))
-      } else {
+      const merged = new Map([...legacy.tabs, ...storedTabs])
+      const pendingValue = fitDeviceSavedAnnotations(
+        savedAnnotationsValue(merged, { legacyClearPending: true })
+      )
+      if (!(await row.write(pendingValue))) {
         legacyClearPending = true
+        return { ok: true, value: pendingValue }
       }
-      return { ok: true, value }
+      if (await tryClearLegacySlot(legacyKey)) {
+        const cleanValue = fitDeviceSavedAnnotations(savedAnnotationsValue(merged))
+        if (await row.write(cleanValue)) {
+          legacyClearPending = false
+          return { ok: true, value: cleanValue }
+        }
+      }
+      legacyClearPending = true
+      return { ok: true, value: pendingValue }
     },
     write: async (value) => {
-      const written = await row.write(
-        fitSavedAnnotations(
-          value,
-          (fitted) => fitted,
-          (fitted) => encodeDeviceStoreValue(fitted).length <= DEVICE_STORE_MAX_VALUE_LENGTH
-        )
-      )
-      if (!written) {
-        return false
-      }
       if (legacyClearPending) {
         legacyClearPending = !(await tryClearLegacySlot(legacyKey))
+      }
+      const targetValue = legacyClearPending
+        ? savedAnnotationsValue(parseSavedAnnotations(value), { legacyClearPending: true })
+        : value
+      const written = await row.write(fitDeviceSavedAnnotations(targetValue))
+      if (!written) {
+        return false
       }
       return !legacyClearPending
     }

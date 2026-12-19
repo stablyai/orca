@@ -60,6 +60,14 @@ export function isUnsupportedSavedAnnotationsVersion(value: unknown): boolean {
   )
 }
 
+export function hasSavedAnnotationsLegacyClearPending(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    value.v === MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION &&
+    value.legacyClearPending === true
+  )
+}
+
 export function isSavedTabAnnotationsKept(entry: MobileNativeChatSavedTabAnnotations): boolean {
   return entry.annotations.length > 0 || (entry.inFlight?.length ?? 0) > 0
 }
@@ -110,11 +118,18 @@ export function buildMobileNativeChatSavedTabAnnotations(input: {
 }
 
 export function savedAnnotationsValue(
-  tabs: ReadonlyMap<string, MobileNativeChatSavedTabAnnotations>
+  tabs: ReadonlyMap<string, MobileNativeChatSavedTabAnnotations>,
+  options?: { readonly legacyClearPending?: boolean }
 ): unknown {
-  return tabs.size === 0
-    ? null
-    : { v: MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION, tabs: Object.fromEntries(tabs) }
+  const legacyClearPending = options?.legacyClearPending === true
+  if (tabs.size === 0 && !legacyClearPending) {
+    return null
+  }
+  return {
+    v: MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION,
+    tabs: Object.fromEntries(tabs),
+    ...(legacyClearPending ? { legacyClearPending: true } : {})
+  }
 }
 
 /** Two-phase packing: reserves budget for all tabs' in-flight metadata first, then fills loose draft annotations. */
@@ -123,8 +138,11 @@ export function fitSavedAnnotations<Encoded>(
   encode: (value: unknown) => Encoded,
   fits: (encoded: Encoded) => boolean
 ): Encoded {
+  const options = hasSavedAnnotationsLegacyClearPending(value)
+    ? { legacyClearPending: true }
+    : undefined
   const tabs = parseSavedAnnotations(value)
-  const whole = encode(savedAnnotationsValue(tabs))
+  const whole = encode(savedAnnotationsValue(tabs, options))
   if (tabs.size === 0 || fits(whole)) {
     return whole
   }
@@ -136,7 +154,7 @@ export function fitSavedAnnotations<Encoded>(
       continue
     }
     kept.set(tabId, { annotations: [], inFlight: entry.inFlight })
-    if (fits(encode(savedAnnotationsValue(kept)))) {
+    if (fits(encode(savedAnnotationsValue(kept, options)))) {
       continue
     }
     kept.delete(tabId)
@@ -144,7 +162,7 @@ export function fitSavedAnnotations<Encoded>(
     for (const send of entry.inFlight) {
       fittedInFlight.push(send)
       kept.set(tabId, { annotations: [], inFlight: [...fittedInFlight] })
-      if (!fits(encode(savedAnnotationsValue(kept)))) {
+      if (!fits(encode(savedAnnotationsValue(kept, options)))) {
         fittedInFlight.pop()
         if (fittedInFlight.length > 0) {
           kept.set(tabId, { annotations: [], inFlight: [...fittedInFlight] })
@@ -167,7 +185,7 @@ export function fitSavedAnnotations<Encoded>(
       annotations: entry.annotations,
       ...(inFlight?.length ? { inFlight } : {})
     })
-    if (fits(encode(savedAnnotationsValue(kept)))) {
+    if (fits(encode(savedAnnotationsValue(kept, options)))) {
       continue
     }
     const fittedNotes: MobileNativeChatDraftAnnotation[] = []
@@ -177,7 +195,7 @@ export function fitSavedAnnotations<Encoded>(
         annotations: [...fittedNotes],
         ...(inFlight?.length ? { inFlight } : {})
       })
-      if (!fits(encode(savedAnnotationsValue(kept)))) {
+      if (!fits(encode(savedAnnotationsValue(kept, options)))) {
         fittedNotes.pop()
         break
       }
@@ -191,5 +209,5 @@ export function fitSavedAnnotations<Encoded>(
       kept.delete(tabId)
     }
   }
-  return encode(savedAnnotationsValue(kept))
+  return encode(savedAnnotationsValue(kept, options))
 }
