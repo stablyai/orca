@@ -15,6 +15,7 @@ import {
 } from '../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { SHARED_BOT_HOST_ERRORS } from '../../../src/shared/bots/shared-bot-hosts'
 import { structuredAgentSessionBlocksTooLarge } from '../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { hostWasRemoved } from '../host-catalog/host-list-mutation-queue'
 import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
 import { openBotHomeChat } from '../bots/host-bots-read'
 import { translate } from '../i18n/mobile-i18n'
@@ -118,6 +119,7 @@ export async function deliverShortcutSend(
       capabilities?.includes(AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY) ??
       false
     noteShortcutSendTried(send.id, { sessionId, queued })
+    const late: { stop: ShortcutDelivery | null } = { stop: null }
     const result = await requestStructuredAgentSessionMutation<AgentSessionSendResult>({
       client,
       method: 'agentSession.send',
@@ -129,8 +131,22 @@ export async function deliverShortcutSend(
         ...agentSessionSendControlFields(queued ? { delivery: 'queue-if-active' } : {})
       },
       clientOperationId,
-      timeoutMs: DELIVERY_TIMEOUT_MS
+      timeoutMs: DELIVERY_TIMEOUT_MS,
+      // The last look, as the request may have waited for the computer to connect.
+      beforeSend: () => {
+        if (signal.aborted) {
+          late.stop = { kind: 'waiting' }
+        } else if (hostWasRemoved(send.bot.pairedHostId)) {
+          late.stop = { kind: 'unpaired' }
+        }
+        if (late.stop) {
+          throw new Error('Shortcut send stopped')
+        }
+      }
     })
+    if (late.stop) {
+      return late.stop
+    }
     const { outcome, error } = mobileStructuredSendDelivery(result)
     if (result.status === 'accepted') {
       if (outcome === 'rejected') {

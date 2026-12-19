@@ -365,6 +365,27 @@ it('should find a lost message in the earlier chat when the Home Chat changed', 
   expect(finished).toEqual(['hello: in-earlier-chat'])
 })
 
+it('should not send when the computer is unpaired just before the message goes', async () => {
+  const host = computer()
+  const connection = Promise.withResolvers<void>()
+  const sendRequest = host.client.sendRequest
+  // As a send that waits for the computer to connect.
+  host.client.sendRequest = async (...args: Parameters<typeof sendRequest>) => {
+    if (args[0] === 'agentSession.send') {
+      await connection.promise
+    }
+    return sendRequest(...args)
+  }
+  const finished = run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  await mutateStoredHosts(() => [])
+  connection.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.received).toEqual([])
+  expect(finished).toEqual(['hello: unpaired'])
+})
+
 it('should keep a newer try’s record when an older run hears its own was refused', async () => {
   const older = Promise.withResolvers<Heard>()
   const host = computer(() => (host.received.length > 1 ? 'lost' : older.promise))
