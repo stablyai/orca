@@ -83,6 +83,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
   const [submitFailure, setSubmitFailure] = useState<AccountDeletionSubmitFailure | null>(null)
   const [openingTeam, setOpeningTeam] = useState(false)
   const previewRequestIdRef = useRef(0)
+  const submittingRef = useRef(false)
   // After a post-freeze failure, keep the dialog open to read, then sign out on dismiss/unmount.
   const signOutOnDismissRef = useRef(false)
 
@@ -165,13 +166,14 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
     emailsMatch(typedEmail, phase.preview.email)
 
   const handleConfirmDelete = async (): Promise<void> => {
-    if (phase.kind !== 'ready' || submitting || deleteLocked) {
+    if (phase.kind !== 'ready' || submitting || submittingRef.current || deleteLocked) {
       return
     }
     const confirmedEmail = phase.preview.email
     if (!emailsMatch(typedEmail, confirmedEmail)) {
       return
     }
+    submittingRef.current = true
     setSubmitting(true)
     setSubmitFailure(null)
     try {
@@ -240,6 +242,8 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         setSubmitting(false)
         setSubmitFailure('unknown-outcome')
       }
+    } finally {
+      submittingRef.current = false
     }
   }
 
