@@ -113,7 +113,8 @@ export class AcpLaneEntries {
     if (
       failure?.kind !== 'usageLimitReached' ||
       !failure.usageLimit ||
-      failure.usageLimit.resetsAt !== undefined
+      failure.usageLimit.resetsAt !== undefined ||
+      translator.failures.quotaFinal(event.join.turn)
     ) {
       return event
     }

@@ -173,7 +173,7 @@ export class AcpTimelineTranslator {
       return []
     }
     const events = this.start(prompt.turn, ending.at)
-    events.push(...this.endTurn(prompt.turn, { ...ending, durationMs: prompt.durationMs }))
+    events.push(...this.endTurn(prompt.turn, this.prompts.replyEnding(ending)))
     return events
   }
 

@@ -19,6 +19,7 @@ export type AcpPromptTurn = {
   requestedAt: number
   opened: boolean
   durationMs?: number
+  heldFailure?: string
   compaction?: AcpCompaction
 }
 
@@ -117,6 +118,7 @@ export class AcpPromptTurns {
       })
     ) {
       this.current.durationMs = end.durationMs
+      this.current.heldFailure = end.stopReason
       return failures.row(turn, end)
     }
     if (!['end_turn', 'cancelled'].includes(end.stopReason)) {
@@ -124,6 +126,16 @@ export class AcpPromptTurns {
     }
     this.current.durationMs = end.durationMs
     return []
+  }
+
+  /** A provider cancellation cannot undo the reported failure. A host Stop, close or steer can. */
+  replyEnding(ending: AcpTurnEnding): AcpTurnEnding {
+    const held = this.current?.heldFailure
+    const stopReason =
+      held && ending.stopReason === 'cancelled' && !ending.cancel && !ending.hookBlock
+        ? held
+        : ending.stopReason
+    return { ...ending, stopReason, durationMs: this.current?.durationMs }
   }
 
   compacting(turn: string | undefined): AcpPromptTurn | undefined {

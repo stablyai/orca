@@ -180,11 +180,12 @@ export class AcpTurnFailures {
   row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
     const previous = this.rows.peek(turn)
     const evidence = mergeAcpTurnFailureEvidence(previous, report)
-    if (previous?.quotaFinal && evidence.usageLimited) {
-      return []
-    }
-    // A later wait can fill an unknown reset, but moving a confirmed one would invalidate Cancel.
-    if (this.dialect.usageLimitReset && previous?.usageLimit?.resetsAt !== undefined) {
+    if (previous?.quotaFinal) {
+      // A better diagnosis can still update the row without making a new quota decision.
+      evidence.usageLimited = previous.usageLimited && evidence.usageLimited
+      evidence.usageLimit = previous.usageLimit
+    } else if (this.dialect.usageLimitReset && previous?.usageLimit?.resetsAt !== undefined) {
+      // A later wait can fill an unknown reset, but moving a confirmed one would invalidate Cancel.
       evidence.usageLimit = previous.usageLimit
     }
     return this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
@@ -198,13 +199,21 @@ export class AcpTurnFailures {
     }
   }
 
+  quotaFinal(turn: string): boolean {
+    return this.rows.peek(turn)?.quotaFinal === true
+  }
+
   confirmReset(turn: string, reading: AcpTurnEnding['usageLimit']): AcpTurnEnding['usageLimit'] {
     const current = this.rows.peek(turn)
     if (!current?.usageLimited) {
       return undefined
     }
     // A provider reply may have supplied the reset while billing was in flight.
-    if (current.usageLimit?.resetsAt === undefined && reading?.resetsAt !== undefined) {
+    if (
+      !current.quotaFinal &&
+      current.usageLimit?.resetsAt === undefined &&
+      reading?.resetsAt !== undefined
+    ) {
       current.usageLimit = reading
     }
     return current.usageLimit?.resetsAt === undefined ? undefined : current.usageLimit
