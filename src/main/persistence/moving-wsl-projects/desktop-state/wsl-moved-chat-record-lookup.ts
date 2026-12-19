@@ -1,20 +1,36 @@
 // Synchronous reads of the moved-chat record for runtime paths that once found a moved project by its retained row.
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { toWslDistroUncPath } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   isLocalWslMoveRow,
   isWslMoveFenceReadable,
   wslMoveHostDistro,
+  wslMoveHostMappedDrives,
   wslMoveProjectRefForWorkspace,
   type WslMoveProjectRef
 } from '../quiescence/wsl-move-scope-guard'
 
 // The record as last read or written; empty until the startup load or the first listing.
 let known: readonly WslMovedProject[] = []
+let recordReadable = false
 
 export function rememberWslMovedChatRecord(projects: readonly WslMovedProject[]): void {
   known = projects
+  recordReadable = true
+}
+
+export function markWslMovedChatRecordUnreadable(): void {
+  recordReadable = false
+}
+
+/**
+ * Whether the record and journal can prove a repo id outside the catalog names no moved project.
+ * False before the load or while either is unreadable: load sweeps must spare such ids then.
+ */
+export function canProveRepoIdsNotWslMoved(): boolean {
+  return recordReadable && isWslMoveFenceReadable()
 }
 
 type HostedRow = { id: string; connectionId?: string | null; executionHostId?: string | null }
@@ -63,7 +79,8 @@ export function rowlessWslMovedProject(
 
 /**
  * `rowlessWslMovedProject` for a workspace key or worktree id, as session readers hold them. A
- * worktree must sit at a path this computer reached the project by (UNC on the recorded distro):
+ * worktree must sit at a path this computer reached the project by (UNC on the recorded distro, or
+ * a drive the move mapped to it):
  * the host's own workspaces share the repo id but carry its Linux paths.
  */
 export function rowlessWslMovedProjectForWorkspace(
@@ -75,7 +92,10 @@ export function rowlessWslMovedProjectForWorkspace(
     return project
   }
   const worktreePath = splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
-  const distro = worktreePath ? parseWslUncPath(worktreePath)?.distro : undefined
+  const distro = worktreePath
+    ? parseWslUncPath(toWslDistroUncPath(worktreePath, wslMoveHostMappedDrives(project.id) ?? []))
+        ?.distro
+    : undefined
   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
 }
 

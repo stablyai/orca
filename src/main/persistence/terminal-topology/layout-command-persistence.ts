@@ -202,8 +202,8 @@ export class LayoutCommandPersistence {
     )
   }
 
-  /** Repo ids valid at profile load (registered, staged-migration, and paired-host repos). */
-  getLoadValidRepoIds(): ReadonlySet<string> {
+  /** Repo ids valid at profile load (registered, staged-migration, and paired-host repos); null: all. */
+  getLoadValidRepoIds(): ReadonlySet<string> | null {
     const { state } = this[layoutCommandPersistenceContext].runtime
     return loadValidRepoIds(state.repos, state)
   }

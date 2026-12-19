@@ -4,12 +4,18 @@ import { parseExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { collectPersistedWorktreeIdsForSessionHydration } from '../../../shared/worktree/catalog/degraded-repo-worktree-validity'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { addRecordedWslMovedRepoIds } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import {
+  addRecordedWslMovedRepoIds,
+  canProveRepoIdsNotWslMoved
+} from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 
 const ownedByPairedHost = (hostId: string | null | undefined): boolean =>
   parseExecutionHostId(hostId)?.kind === 'runtime'
 
-/** Registered, staged-migration, and paired-host repos survive profile load. */
+/**
+ * Registered, staged-migration, and paired-host repos survive profile load. Null while the
+ * moved-chat record is unread: every repo survives then, as any could be a moved project's.
+ */
 export function loadValidRepoIds(
   repos: readonly { id: string }[],
   state: {
@@ -19,7 +25,10 @@ export function loadValidRepoIds(
     worktreeMeta: Readonly<Record<string, { hostId?: string | null }>>
     workspaceSessionsByHostId?: Readonly<Record<string, WorkspaceSessionState | undefined>>
   }
-): Set<string> {
+): Set<string> | null {
+  if (!canProveRepoIdsNotWslMoved()) {
+    return null
+  }
   const repoIds = new Set(repos.map((repo) => repo.id))
   // A moved project's chats outlive its retained row; its record keeps them, failing closed.
   addRecordedWslMovedRepoIds(repoIds)
