@@ -17,7 +17,7 @@ import {
 } from '../updates/updates-search'
 import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
 
-export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() => [
+const getAllGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.folder, {
     title: translate('auto.components.settings.general.search.0e030ce4e3', 'Workspace directory'),
     description: translate(
@@ -31,6 +31,18 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
       ...translateSearchKeyword('auto.components.settings.general.search.df10666259', 'worktree'),
       ...translateSearchKeyword('auto.components.settings.appearance.search.fe192b060e', 'host'),
       ...translateSearchKeyword('auto.components.settings.agents.search.be59907510', 'override')
+    ]
+  }),
+  generalSetting(GENERAL_SETTING_ANCHORS.projectsDir, {
+    title: translate('settings.general.folder.projectsDir', 'Projects directory'),
+    description: translate(
+      'settings.general.folder.projectsDirDescription',
+      'Default location for Create project. Leave empty to use the workspace directory.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.general.search.keywords.location', 'location'),
+      ...translateSearchKeyword('auto.components.settings.general.search.7887a2c262', 'folder'),
+      ...translateSearchKeyword('auto.components.settings.general.search.fb4f338a3d', 'path')
     ]
   }),
   generalSetting(GENERAL_SETTING_ANCHORS.worktrees, {
@@ -229,7 +241,7 @@ export function getGeneralPaneSearchEntries(
   options: GeneralPaneSearchOptions = {}
 ): SettingsSearchEntry[] {
   return [
-    ...getGeneralWorkspaceSearchEntries(),
+    ...getGeneralWorkspaceSearchDescriptors().map(({ entry }) => entry),
     ...(isWebClientLocation() || options.includeDefaultWorktreeHost === false
       ? []
       : [getDefaultWorktreeHostSearchEntry()]),
@@ -244,14 +256,16 @@ export function getGeneralPaneSearchEntries(
   ]
 }
 
-export const getGeneralWorkspaceSearchEntries = createLocalizedCatalog(() =>
-  getGeneralWorkspaceSearchDescriptors().map(({ entry }) => entry)
-)
+// Why: web clients hide the Projects directory row, so search must not offer it there.
+export const getGeneralWorkspaceSearchDescriptors = () =>
+  getAllGeneralWorkspaceSearchDescriptors().filter(
+    ({ sectionId }) => !isWebClientLocation() || sectionId !== GENERAL_SETTING_ANCHORS.projectsDir
+  )
 
 const getGeneralWorkspaceSearchKeywordsByAnchor = createLocalizedCatalog(
   () =>
     new Map(
-      getGeneralWorkspaceSearchDescriptors().map(({ sectionId, entry }) => [
+      getAllGeneralWorkspaceSearchDescriptors().map(({ sectionId, entry }) => [
         sectionId,
         entry.keywords
       ])
