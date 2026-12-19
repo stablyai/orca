@@ -3662,8 +3662,8 @@ var require_lib = __commonJS({
     var helper = require_helper();
     module.exports = function(connInfo, cb) {
       var file2 = helper.getFileName();
-      fs.stat(file2, function(err, stat3) {
-        if (err || !helper.usePgPass(stat3, file2)) {
+      fs.stat(file2, function(err, stat4) {
+        if (err || !helper.usePgPass(stat4, file2)) {
           return cb(void 0);
         }
         var st = fs.createReadStream(file2);
@@ -5729,11 +5729,11 @@ var require_codegen = __commonJS({
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names, constants4) {
+      optimizeNames(names, constants5) {
         if (!names[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names, constants4);
+          this.rhs = optimizeExpr(this.rhs, names, constants5);
         return this;
       }
       get names() {
@@ -5750,10 +5750,10 @@ var require_codegen = __commonJS({
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names, constants4) {
+      optimizeNames(names, constants5) {
         if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names, constants4);
+        this.rhs = optimizeExpr(this.rhs, names, constants5);
         return this;
       }
       get names() {
@@ -5814,8 +5814,8 @@ var require_codegen = __commonJS({
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names, constants4) {
-        this.code = optimizeExpr(this.code, names, constants4);
+      optimizeNames(names, constants5) {
+        this.code = optimizeExpr(this.code, names, constants5);
         return this;
       }
       get names() {
@@ -5844,12 +5844,12 @@ var require_codegen = __commonJS({
         }
         return nodes.length > 0 ? this : void 0;
       }
-      optimizeNames(names, constants4) {
+      optimizeNames(names, constants5) {
         const { nodes } = this;
         let i = nodes.length;
         while (i--) {
           const n = nodes[i];
-          if (n.optimizeNames(names, constants4))
+          if (n.optimizeNames(names, constants5))
             continue;
           subtractNames(names, n.names);
           nodes.splice(i, 1);
@@ -5902,12 +5902,12 @@ var require_codegen = __commonJS({
           return void 0;
         return this;
       }
-      optimizeNames(names, constants4) {
+      optimizeNames(names, constants5) {
         var _a3;
-        this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants4);
-        if (!(super.optimizeNames(names, constants4) || this.else))
+        this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants5);
+        if (!(super.optimizeNames(names, constants5) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names, constants4);
+        this.condition = optimizeExpr(this.condition, names, constants5);
         return this;
       }
       get names() {
@@ -5930,10 +5930,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names, constants4) {
-        if (!super.optimizeNames(names, constants4))
+      optimizeNames(names, constants5) {
+        if (!super.optimizeNames(names, constants5))
           return;
-        this.iteration = optimizeExpr(this.iteration, names, constants4);
+        this.iteration = optimizeExpr(this.iteration, names, constants5);
         return this;
       }
       get names() {
@@ -5969,10 +5969,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names, constants4) {
-        if (!super.optimizeNames(names, constants4))
+      optimizeNames(names, constants5) {
+        if (!super.optimizeNames(names, constants5))
           return;
-        this.iterable = optimizeExpr(this.iterable, names, constants4);
+        this.iterable = optimizeExpr(this.iterable, names, constants5);
         return this;
       }
       get names() {
@@ -6014,11 +6014,11 @@ var require_codegen = __commonJS({
         (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
         return this;
       }
-      optimizeNames(names, constants4) {
+      optimizeNames(names, constants5) {
         var _a3, _b;
-        super.optimizeNames(names, constants4);
-        (_a3 = this.catch) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants4);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants4);
+        super.optimizeNames(names, constants5);
+        (_a3 = this.catch) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants5);
+        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants5);
         return this;
       }
       get names() {
@@ -6319,7 +6319,7 @@ var require_codegen = __commonJS({
     function addExprNames(names, from) {
       return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
     }
-    function optimizeExpr(expr, names, constants4) {
+    function optimizeExpr(expr, names, constants5) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -6334,14 +6334,14 @@ var require_codegen = __commonJS({
         return items;
       }, []));
       function replaceName(n) {
-        const c = constants4[n.str];
+        const c = constants5[n.str];
         if (c === void 0 || names[n.str] !== 1)
           return n;
         delete names[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants4[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants5[c.str] !== void 0);
       }
     }
     function subtractNames(names, from) {
@@ -10002,12 +10002,12 @@ var require_core = __commonJS({
           return "No errors";
         return errors.map((e) => `${dataVar}${e.instancePath} ${e.message}`).reduce((text2, msg) => text2 + separator + msg);
       }
-      $dataMetaSchema(metaSchema, keywordsJsonPointers) {
+      $dataMetaSchema(metaSchema2, keywordsJsonPointers) {
         const rules = this.RULES.all;
-        metaSchema = JSON.parse(JSON.stringify(metaSchema));
+        metaSchema2 = JSON.parse(JSON.stringify(metaSchema2));
         for (const jsonPointer of keywordsJsonPointers) {
           const segments = jsonPointer.split("/").slice(1);
-          let keywords = metaSchema;
+          let keywords = metaSchema2;
           for (const seg of segments)
             keywords = keywords[seg];
           for (const key in rules) {
@@ -10020,7 +10020,7 @@ var require_core = __commonJS({
               keywords[key] = schemaOrData(schema);
           }
         }
-        return metaSchema;
+        return metaSchema2;
       }
       _removeAllSchemas(schemas, regex) {
         for (const keyRef in schemas) {
@@ -10203,12 +10203,12 @@ var require_core = __commonJS({
       }
     }
     function keywordMetaschema(def) {
-      let { metaSchema } = def;
-      if (metaSchema === void 0)
+      let { metaSchema: metaSchema2 } = def;
+      if (metaSchema2 === void 0)
         return;
       if (def.$data && this.opts.$data)
-        metaSchema = schemaOrData(metaSchema);
-      def.validateSchema = this.compile(metaSchema, true);
+        metaSchema2 = schemaOrData(metaSchema2);
+      def.validateSchema = this.compile(metaSchema2, true);
     }
     var $dataRef = {
       $ref: "https://raw.githubusercontent.com/ajv-validator/ajv/master/lib/refs/data.json#"
@@ -12210,8 +12210,8 @@ var require_ajv = __commonJS({
         super._addDefaultMetaSchema();
         if (!this.opts.meta)
           return;
-        const metaSchema = this.opts.$data ? this.$dataMetaSchema(draft7MetaSchema, META_SUPPORT_DATA) : draft7MetaSchema;
-        this.addMetaSchema(metaSchema, META_SCHEMA_ID, false);
+        const metaSchema2 = this.opts.$data ? this.$dataMetaSchema(draft7MetaSchema, META_SUPPORT_DATA) : draft7MetaSchema;
+        this.addMetaSchema(metaSchema2, META_SCHEMA_ID, false);
         this.refs["http://json-schema.org/schema"] = META_SCHEMA_ID;
       }
       defaultMeta() {
@@ -12597,15 +12597,15 @@ var require_windows = __commonJS({
       }
       return false;
     }
-    function checkStat(stat3, path3, options) {
-      if (!stat3.isSymbolicLink() && !stat3.isFile()) {
+    function checkStat(stat4, path3, options) {
+      if (!stat4.isSymbolicLink() && !stat4.isFile()) {
         return false;
       }
       return checkPathExt(path3, options);
     }
     function isexe(path3, options, cb) {
-      fs.stat(path3, function(er, stat3) {
-        cb(er, er ? false : checkStat(stat3, path3, options));
+      fs.stat(path3, function(er, stat4) {
+        cb(er, er ? false : checkStat(stat4, path3, options));
       });
     }
     function sync(path3, options) {
@@ -12621,20 +12621,20 @@ var require_mode = __commonJS({
     isexe.sync = sync;
     var fs = __require("fs");
     function isexe(path3, options, cb) {
-      fs.stat(path3, function(er, stat3) {
-        cb(er, er ? false : checkStat(stat3, options));
+      fs.stat(path3, function(er, stat4) {
+        cb(er, er ? false : checkStat(stat4, options));
       });
     }
     function sync(path3, options) {
       return checkStat(fs.statSync(path3), options);
     }
-    function checkStat(stat3, options) {
-      return stat3.isFile() && checkMode(stat3, options);
+    function checkStat(stat4, options) {
+      return stat4.isFile() && checkMode(stat4, options);
     }
-    function checkMode(stat3, options) {
-      var mod = stat3.mode;
-      var uid = stat3.uid;
-      var gid = stat3.gid;
+    function checkMode(stat4, options) {
+      var mod = stat4.mode;
+      var uid = stat4.uid;
+      var gid = stat4.gid;
       var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
       var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
       var u = parseInt("100", 8);
@@ -28918,9 +28918,9 @@ function processSchema(schema, ctx, _params = { path: [], schemaPath: [] }) {
   ctx.seen.set(schema, result);
   ctx.sharedDefsExtractedFor = void 0;
   ctx.sharedEmitDoneFor = void 0;
-  const overrideSchema = schema._zod.toJSONSchema?.();
-  if (overrideSchema) {
-    result.schema = overrideSchema;
+  const overrideSchema2 = schema._zod.toJSONSchema?.();
+  if (overrideSchema2) {
+    result.schema = overrideSchema2;
   } else {
     const params = {
       ..._params,
@@ -34841,11 +34841,443 @@ async function createPgReader(options) {
   };
 }
 
+// src/packages/quibo/src/panels/runner.ts
+import { constants as constants4 } from "node:fs";
+import { access as access2, readdir, realpath, stat as stat2 } from "node:fs/promises";
+import { basename, extname, join, sep } from "node:path";
+
+// src/packages/quibo/src/panels/contract.ts
+var PANEL_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+var DEFAULT_PANEL_POLL_SECONDS = 5;
+var DEFAULT_PANEL_REFRESH_SECONDS = 60;
+var MIN_BACKGROUND_SECONDS = 15;
+var MAX_INTERVAL_SECONDS = 86400;
+var PANEL_MAX_ROWS = 500;
+var PANEL_MAX_COLUMNS = 12;
+var PANEL_MAX_CELL = 500;
+var MAX_SECTIONS = 40;
+var MAX_FIELDS = 100;
+var MAX_DEPTH = 4;
+var PanelContractError = class extends Error {
+  constructor(verb, message) {
+    super(`--${verb}: ${message}`);
+    this.verb = verb;
+    this.name = "PanelContractError";
+  }
+  verb;
+};
+var shortText = external_exports.string().max(200);
+var seconds = external_exports.coerce.number().finite().nonnegative().max(MAX_INTERVAL_SECONDS);
+var metaFields = {
+  label: shortText.min(1).optional(),
+  icon: shortText.optional(),
+  poll: seconds.optional(),
+  refresh: seconds.optional(),
+  cost: external_exports.union([shortText, external_exports.literal(false), external_exports.null()]).optional(),
+  background: external_exports.union([seconds, external_exports.literal(false), external_exports.null(), external_exports.literal("")]).optional()
+};
+var metaSchema = external_exports.looseObject(metaFields);
+var overrideSchema = external_exports.strictObject(metaFields);
+function panelArgs(request, sessionDir) {
+  const args = [`--${request.verb}`];
+  if (request.verb === "run") {
+    for (const value of [request.key, request.row]) {
+      if (value.includes("\0") || value.length > PANEL_MAX_CELL * 4) {
+        throw new PanelContractError("run", "the key or row is not a valid argument");
+      }
+      args.push(value);
+    }
+  }
+  return sessionDir ? [...args, "--session", sessionDir] : args;
+}
+function parseJson(verb, stdout) {
+  try {
+    return JSON.parse(stdout);
+  } catch {
+    throw new PanelContractError(verb, "output is not valid JSON");
+  }
+}
+function applyFields(meta3, fields) {
+  const next = { ...meta3 };
+  if (fields.label) {
+    next.label = fields.label;
+  }
+  if (fields.icon !== void 0) {
+    next.icon = fields.icon || void 0;
+  }
+  if (fields.poll !== void 0) {
+    next.pollSeconds = Math.max(1, fields.poll || DEFAULT_PANEL_POLL_SECONDS);
+  }
+  if (fields.refresh !== void 0) {
+    next.refreshSeconds = Math.max(1, fields.refresh || DEFAULT_PANEL_REFRESH_SECONDS);
+  }
+  if (fields.cost !== void 0) {
+    next.cost = fields.cost || void 0;
+  }
+  if (fields.background !== void 0) {
+    next.backgroundSeconds = fields.background ? Math.max(MIN_BACKGROUND_SECONDS, fields.background) : void 0;
+  }
+  return next;
+}
+function defaultPanelMeta(name) {
+  return {
+    name,
+    label: name,
+    pollSeconds: DEFAULT_PANEL_POLL_SECONDS,
+    refreshSeconds: DEFAULT_PANEL_REFRESH_SECONDS
+  };
+}
+function parsePanelMeta(name, stdout) {
+  const parsed = metaSchema.safeParse(parseJson("meta", stdout));
+  if (!parsed.success) {
+    throw new PanelContractError("meta", external_exports.prettifyError(parsed.error));
+  }
+  return applyFields(defaultPanelMeta(name), parsed.data);
+}
+function applyPanelOverride(meta3, override) {
+  const next = override ? applyFields(meta3, override) : { ...meta3 };
+  if (next.cost) {
+    delete next.backgroundSeconds;
+  }
+  return next;
+}
+function parsePanelOverrides(config2) {
+  const overrides = /* @__PURE__ */ new Map();
+  const problems = [];
+  const shape = external_exports.looseObject({
+    panels: external_exports.looseObject({ meta: external_exports.record(external_exports.string(), external_exports.unknown()).optional() }).optional()
+  }).safeParse(config2);
+  if (!shape.success) {
+    return { overrides, problems: ["workspace.json: panels.meta must be an object"] };
+  }
+  for (const [name, value] of Object.entries(shape.data.panels?.meta ?? {})) {
+    const parsed = overrideSchema.safeParse(value);
+    if (parsed.success) {
+      overrides.set(name, parsed.data);
+    } else {
+      problems.push(`workspace.json panels.meta.${name}: ${external_exports.prettifyError(parsed.error)}`);
+    }
+  }
+  return { overrides, problems };
+}
+var ESC = String.fromCharCode(27);
+var ANSI_PATTERN = new RegExp(`${ESC}\\[[0-9;?]*[ -/]*[@-~]`, "g");
+var ANSI_TONES = [
+  [new RegExp(`${ESC}\\[(?:\\d+;)*(?:31|91)(?:;\\d+)*m`), "danger"],
+  [new RegExp(`${ESC}\\[(?:\\d+;)*(?:33|93)(?:;\\d+)*m`), "warning"],
+  [new RegExp(`${ESC}\\[(?:\\d+;)*(?:32|92)(?:;\\d+)*m`), "success"]
+];
+var clip = (text2) => text2.replace(ANSI_PATTERN, "").slice(0, PANEL_MAX_CELL);
+var scalar = external_exports.union([external_exports.string(), external_exports.number(), external_exports.boolean(), external_exports.null()]);
+var tone = external_exports.enum(["neutral", "success", "warning", "danger", "accent"]);
+var rowsSchema = external_exports.object({
+  columns: external_exports.array(external_exports.string()).max(PANEL_MAX_COLUMNS).optional(),
+  rows: external_exports.array(
+    external_exports.object({
+      key: external_exports.union([external_exports.string().min(1), external_exports.number()]),
+      cells: external_exports.array(scalar).max(PANEL_MAX_COLUMNS),
+      tone: tone.optional()
+    })
+  )
+});
+function parsePanelRows(stdout) {
+  let columns = [];
+  let rows;
+  if (stdout.trimStart().startsWith("{")) {
+    const parsed = rowsSchema.safeParse(parseJson("rows", stdout));
+    if (!parsed.success) {
+      throw new PanelContractError("rows", external_exports.prettifyError(parsed.error));
+    }
+    columns = (parsed.data.columns ?? []).map(clip);
+    rows = parsed.data.rows.map((row) => ({
+      key: String(row.key),
+      cells: row.cells.map((value) => clip(String(value ?? ""))),
+      ...row.tone ? { tone: row.tone } : {}
+    }));
+  } else {
+    rows = stdout.split(/\r?\n/).filter((line) => line.trim()).map((line, index) => {
+      const [key, ...cells] = line.split("	");
+      if (cells.length === 0) {
+        throw new PanelContractError("rows", `line ${index + 1} has no tab after the key`);
+      }
+      const matched = ANSI_TONES.find(([pattern]) => pattern.test(line));
+      return {
+        key: key.replace(ANSI_PATTERN, ""),
+        cells: cells.slice(0, PANEL_MAX_COLUMNS).map(clip),
+        ...matched ? { tone: matched[1] } : {}
+      };
+    });
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const unique = rows.filter((row) => {
+    if (!row.key || row.key.length > PANEL_MAX_CELL || seen.has(row.key)) {
+      return false;
+    }
+    seen.add(row.key);
+    return true;
+  });
+  return {
+    columns,
+    rows: unique.slice(0, PANEL_MAX_ROWS),
+    truncated: unique.length > PANEL_MAX_ROWS || unique.length < rows.length
+  };
+}
+var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var asText = (value) => clip(typeof value === "object" && value !== null ? JSON.stringify(value) : String(value ?? ""));
+function tableFrom(items) {
+  const columns = [];
+  for (const item of items.slice(0, PANEL_MAX_ROWS)) {
+    for (const column of isRecord(item) ? Object.keys(item) : ["value"]) {
+      if (column !== "tone" && !columns.includes(column) && columns.length < PANEL_MAX_COLUMNS) {
+        columns.push(column);
+      }
+    }
+  }
+  return {
+    columns: columns.map(clip),
+    rows: items.slice(0, PANEL_MAX_ROWS).map((item, index) => {
+      const record2 = isRecord(item) ? item : { value: item };
+      const rowTone = tone.safeParse(record2.tone);
+      return {
+        key: String(index),
+        cells: columns.map((column) => asText(record2[column] ?? null)),
+        ...rowTone.success ? { tone: rowTone.data } : {}
+      };
+    }),
+    truncated: items.length > PANEL_MAX_ROWS
+  };
+}
+function parsePanelData(stdout) {
+  const parsed = external_exports.json().safeParse(parseJson("data", stdout));
+  if (!parsed.success) {
+    throw new PanelContractError("data", "output is not a JSON document");
+  }
+  const sections = [];
+  let truncated = false;
+  const visit2 = (value, title, depth) => {
+    if (sections.length >= MAX_SECTIONS) {
+      truncated = true;
+      return;
+    }
+    const section = { ...title ? { title } : {}, counters: [], fields: [] };
+    sections.push(section);
+    if (Array.isArray(value)) {
+      section.table = tableFrom(value);
+      return;
+    }
+    if (!isRecord(value)) {
+      section.fields.push({ label: "value", value: asText(value) });
+      return;
+    }
+    const nested = [];
+    for (const [key, entry] of Object.entries(value)) {
+      if (typeof entry === "object" && entry !== null && depth < MAX_DEPTH) {
+        nested.push([key, entry]);
+      } else if (section.counters.length + section.fields.length >= MAX_FIELDS) {
+        truncated = true;
+      } else if (typeof entry === "number") {
+        section.counters.push({ label: clip(key), value: entry });
+      } else {
+        section.fields.push({ label: clip(key), value: asText(entry) });
+      }
+    }
+    for (const [key, entry] of nested) {
+      visit2(entry, clip(title ? `${title} / ${key}` : key), depth + 1);
+    }
+  };
+  visit2(parsed.data, void 0, 0);
+  return {
+    sections: sections.filter(
+      (section) => section.table || section.counters.length > 0 || section.fields.length > 0
+    ),
+    truncated
+  };
+}
+
+// src/packages/quibo/src/panels/runner.ts
+var TIMEOUTS_MS = {
+  meta: 5e3,
+  rows: 15e3,
+  data: 15e3,
+  fetch: 6e4,
+  run: 6e4
+};
+var MAX_OUTPUT_BYTES = 1024 * 1024;
+var MAX_PANELS = 100;
+var META_CONCURRENCY = 4;
+var PanelRunError = class extends Error {
+  constructor(kind, message) {
+    super(message);
+    this.kind = kind;
+    this.name = "PanelRunError";
+  }
+  kind;
+};
+async function containedFile(dir, entry) {
+  try {
+    const file2 = await realpath(join(dir, entry));
+    if (!file2.startsWith(dir + sep) || !(await stat2(file2)).isFile()) {
+      return null;
+    }
+    return file2;
+  } catch {
+    return null;
+  }
+}
+async function isRunnable(file2, entry, platform) {
+  if (extname(entry) === ".sh") {
+    return true;
+  }
+  if (platform === "win32") {
+    return false;
+  }
+  return access2(file2, constants4.X_OK).then(
+    () => true,
+    () => false
+  );
+}
+async function discoverPanelFiles(config2, platform = process.platform) {
+  const found = /* @__PURE__ */ new Map();
+  const problems = [];
+  const roots = [
+    ["hub", config2.root],
+    ["engine", config2.engine]
+  ];
+  for (const [source, root] of roots) {
+    if (!root) {
+      continue;
+    }
+    let dir;
+    let entries;
+    try {
+      dir = await realpath(join(root, "panels"));
+      entries = (await readdir(dir)).sort();
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const extension = extname(entry);
+      const name = basename(entry, extension);
+      if (entry.startsWith(".") || entry.startsWith("_") || !["", ".sh"].includes(extension)) {
+        continue;
+      }
+      if (!PANEL_NAME_PATTERN.test(name)) {
+        problems.push(`${source} panel skipped, invalid name: ${JSON.stringify(entry)}`);
+        continue;
+      }
+      if (found.has(name)) {
+        continue;
+      }
+      const path3 = await containedFile(dir, entry);
+      if (!path3) {
+        problems.push(`${source} panel skipped, not a file inside panels/: ${entry}`);
+      } else if (await isRunnable(path3, entry, platform)) {
+        found.set(name, { name, source, path: path3, bash: extension === ".sh" });
+      } else {
+        problems.push(`${source} panel skipped, not executable: ${entry}`);
+      }
+    }
+  }
+  const files = [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  if (files.length > MAX_PANELS) {
+    problems.push(`only the first ${MAX_PANELS} panels are listed`);
+  }
+  return { files: files.slice(0, MAX_PANELS), problems };
+}
+function createPanelRunner(config2, options = {}) {
+  const platform = options.platform ?? process.platform;
+  const env = {
+    ...options.env ?? process.env,
+    FACTORY_HUB: config2.root,
+    ...config2.engine ? { FACTORY_ENGINE: config2.engine } : {}
+  };
+  async function execute(file2, request, sessionDir) {
+    const args = panelArgs(request, sessionDir);
+    const result = await runProcess({
+      program: file2.bash ? "bash" : file2.path,
+      args: file2.bash ? [file2.path, ...args] : args,
+      cwd: config2.root,
+      env,
+      timeoutMs: options.timeoutsMs?.[request.verb] ?? TIMEOUTS_MS[request.verb],
+      maxOutputBytes: MAX_OUTPUT_BYTES,
+      killOnOutputLimit: true,
+      // A script's children hold its pipes, so a timeout has to end the whole group.
+      detached: platform !== "win32",
+      terminationBarrier: true
+    });
+    if (result.timedOut) {
+      throw new PanelRunError("timeout", `${file2.name} --${request.verb} timed out`);
+    }
+    if (result.outputTruncated) {
+      throw new PanelRunError("output-limit", `${file2.name} --${request.verb} printed too much`);
+    }
+    if (result.code !== 0) {
+      const detail = result.stderr.trim().slice(-500);
+      throw new PanelRunError(
+        "failed",
+        `${file2.name} --${request.verb} exited ${result.code ?? result.signal}${detail ? `: ${detail}` : ""}`
+      );
+    }
+    return result.stdout;
+  }
+  async function find(name) {
+    const { files } = await discoverPanelFiles(config2, platform);
+    const file2 = files.find((entry) => entry.name === name);
+    if (!file2) {
+      throw new PanelRunError("not-found", "No such panel");
+    }
+    return file2;
+  }
+  async function readMeta(file2, sessionDir) {
+    const override = parsePanelOverrides(config2).overrides.get(file2.name);
+    try {
+      const meta3 = parsePanelMeta(file2.name, await execute(file2, { verb: "meta" }, sessionDir));
+      return { ...applyPanelOverride(meta3, override), source: file2.source };
+    } catch (error62) {
+      return {
+        ...applyPanelOverride(defaultPanelMeta(file2.name), override),
+        source: file2.source,
+        error: error62 instanceof Error ? error62.message : String(error62)
+      };
+    }
+  }
+  return {
+    /** Every declared panel; one with a broken `--meta` is listed with its error. */
+    async list(sessionDir) {
+      const { files, problems } = await discoverPanelFiles(config2, platform);
+      const panels = [];
+      for (let start = 0; start < files.length; start += META_CONCURRENCY) {
+        const batch = files.slice(start, start + META_CONCURRENCY);
+        panels.push(...await Promise.all(batch.map((file2) => readMeta(file2, sessionDir))));
+      }
+      return { panels, problems: [...problems, ...parsePanelOverrides(config2).problems] };
+    },
+    async rows(name, sessionDir) {
+      return parsePanelRows(await execute(await find(name), { verb: "rows" }, sessionDir));
+    },
+    async data(name, sessionDir) {
+      return parsePanelData(await execute(await find(name), { verb: "data" }, sessionDir));
+    },
+    /** A panel that declares a cost is only fetched when the caller says the user asked. */
+    async fetch(name, { sessionDir, allowCost = false } = {}) {
+      const file2 = await find(name);
+      const meta3 = await readMeta(file2, sessionDir);
+      if (!allowCost && (meta3.cost || meta3.error)) {
+        throw new PanelRunError("cost", `${name} is not fetched without an explicit request`);
+      }
+      await execute(file2, { verb: "fetch" }, sessionDir);
+    },
+    async run(name, key, row, sessionDir) {
+      return execute(await find(name), { verb: "run", key, row }, sessionDir);
+    }
+  };
+}
+
 // src/packages/quibo/src/bridge/host-contract.ts
 var HOST_AGENT_STATUSES = ["idle", "working", "blocked", "done", "unknown"];
 
 // src/packages/quibo/src/adapters/herdr.ts
-var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+var MAX_OUTPUT_BYTES2 = 8 * 1024 * 1024;
 var statusSchema = external_exports.enum(HOST_AGENT_STATUSES).catch("unknown");
 var agentListSchema = external_exports.looseObject({
   result: external_exports.looseObject({
@@ -40293,9 +40725,9 @@ async function connectMessagesClient(endpoint, options = {}) {
       return rows("check_inbox", await call("check_inbox", {}));
     },
     async check(waitSeconds, signal) {
-      const seconds = Math.min(Math.max(Math.trunc(waitSeconds) || 0, 0), MAX_WAIT_SECONDS);
-      const timeout = seconds * 1e3 + REQUEST_TIMEOUT_MS;
-      return rows("check", await call("check", { wait_seconds: seconds }, timeout, signal));
+      const seconds2 = Math.min(Math.max(Math.trunc(waitSeconds) || 0, 0), MAX_WAIT_SECONDS);
+      const timeout = seconds2 * 1e3 + REQUEST_TIMEOUT_MS;
+      return rows("check", await call("check", { wait_seconds: seconds2 }, timeout, signal));
     },
     async ack(id) {
       await call("ack", { id });
@@ -40310,7 +40742,7 @@ async function connectMessagesClient(endpoint, options = {}) {
 // src/packages/quibo/src/hub/schema.ts
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join as join2, resolve } from "node:path";
 var HUB_FILE = "workspace.json";
 var HUB_LOCAL_FILE = "workspace.local.json";
 var text = external_exports.string().trim().min(1);
@@ -40364,7 +40796,7 @@ function mergeHubConfig(base, local) {
 }
 function resolveHubPath(root, path3) {
   if (path3 === "~" || path3.startsWith("~/") || path3.startsWith("~\\")) {
-    return join(homedir(), path3.slice(1));
+    return join2(homedir(), path3.slice(1));
   }
   return resolve(root, path3);
 }
@@ -40404,10 +40836,10 @@ function readJson(path3) {
   }
 }
 function loadHubConfig(root) {
-  const base = readJson(join(root, HUB_FILE));
+  const base = readJson(join2(root, HUB_FILE));
   let local;
   try {
-    local = readJson(join(root, HUB_LOCAL_FILE));
+    local = readJson(join2(root, HUB_LOCAL_FILE));
   } catch (error62) {
     if (!(error62 instanceof Error && "code" in error62 && error62.code === "ENOENT")) {
       throw error62;
@@ -40419,9 +40851,9 @@ function loadHubConfig(root) {
 // src/packages/quibo/src/hub/discovery.ts
 import { existsSync, readFileSync as readFileSync3 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { dirname, join as join2, resolve as resolve2 } from "node:path";
+import { dirname, join as join3, resolve as resolve2 } from "node:path";
 function requireHub(root, source) {
-  if (!existsSync(join2(root, HUB_FILE))) {
+  if (!existsSync(join3(root, HUB_FILE))) {
     throw new HubConfigError(`${source} points at ${root}, which has no ${HUB_FILE}`);
   }
   return root;
@@ -40443,7 +40875,7 @@ function findHubRoot(options = {}) {
   }
   let dir = resolve2(cwd);
   for (; ; ) {
-    if (existsSync(join2(dir, HUB_FILE))) {
+    if (existsSync(join3(dir, HUB_FILE))) {
       return dir;
     }
     const parent = dirname(dir);
@@ -40452,7 +40884,7 @@ function findHubRoot(options = {}) {
     }
     dir = parent;
   }
-  const pointerFile = join2(home, ".config", "factory", "hub");
+  const pointerFile = join3(home, ".config", "factory", "hub");
   const pointer = readPointer(pointerFile);
   return pointer && requireHub(resolveHubPath(home, pointer), pointerFile);
 }
@@ -40497,7 +40929,7 @@ function createReconnectMonitor(options) {
 }
 
 // src/packages/quibo/src/bridge/health.ts
-import { stat as stat2 } from "node:fs/promises";
+import { stat as stat3 } from "node:fs/promises";
 import path from "node:path";
 var DEFAULT_DEADLINE_MS = 450;
 var SLOW_MS = 250;
@@ -40505,7 +40937,7 @@ var DEFAULT_FRESH_MS = 15e4;
 var DEFAULT_STALE_MS = 6e5;
 async function mtimeOf(file2) {
   try {
-    return (await stat2(file2)).mtimeMs;
+    return (await stat3(file2)).mtimeMs;
   } catch {
     return void 0;
   }
@@ -40579,7 +41011,7 @@ async function probeHealth(options) {
 // src/packages/quibo/src/bridge/ticket-cli.ts
 import path2 from "node:path";
 var DEFAULT_TIMEOUT_MS = 2e4;
-var MAX_OUTPUT_BYTES2 = 8 * 1024 * 1024;
+var MAX_OUTPUT_BYTES3 = 8 * 1024 * 1024;
 var TICKET_ID = /^[A-Z][A-Z0-9]*-\d+$/;
 var strings = external_exports.array(external_exports.string()).default([]);
 var listRowSchema = external_exports.union([
@@ -40630,7 +41062,7 @@ function createTicketCli(options) {
       cwd: options.engineRoot,
       env: options.env,
       timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      maxOutputBytes: MAX_OUTPUT_BYTES2,
+      maxOutputBytes: MAX_OUTPUT_BYTES3,
       killOnOutputLimit: true
     });
     const command = `ticket.py ${args.join(" ")}`;
@@ -40744,6 +41176,7 @@ export {
   PgReaderError,
   connectMessagesClient,
   createFixtureReader,
+  createPanelRunner,
   createPgFeed,
   createPgReader,
   createProjectSwitcher,
