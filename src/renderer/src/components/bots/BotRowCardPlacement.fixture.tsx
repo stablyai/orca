@@ -242,3 +242,12 @@ export const workerRow = defineFixture({
   render: () => <PanelBesideMain panelWidth={280} />,
   interact: hoverRow('Phone: one Bots list', 'top', false, 'chats')
 })
+
+/** A window with too little room beside the panel for the card: it opens below its row. */
+export const automationRowBelow = defineFixture({
+  width: 480,
+  store: botPanelPage(true, null),
+  setup: stubBotPanel(ACTIVITY, fixtureCos, [], ITEMS),
+  render: () => <PanelBesideMain panelWidth={280} />,
+  interact: hoverRow('Label new Linear bugs', 'middle')
+})
