@@ -6,7 +6,7 @@ import {
   type BridgeConnectionSnapshot
 } from '../bridge/protocol/bridge-connection-snapshot'
 import { bridgePendingRequestCap } from '../bridge/protocol/bridge-caps'
-import { isPhoneOnlyNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
+import { isPhoneOnlyNativeVerb } from '../bridge/native-capabilities/bridge-native-verb-phone-only'
 import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
 import { BridgeCapExceededError, BridgeHostDisposedError } from './bridge-host-errors'
 
@@ -69,7 +69,7 @@ export function createBridgeVerdictHold(
         !isDesktopBound(message) ||
         passes() ||
         message.method === 'status.get' ||
-        isPhoneOnlyNativeVerb(message.method) ||
+        isPhoneOnlyNativeVerb(message.method, message.params) ||
         bypassesVerdict(message)
       ) {
         return true

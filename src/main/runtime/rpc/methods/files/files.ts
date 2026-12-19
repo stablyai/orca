@@ -169,7 +169,11 @@ export const FILE_METHODS = [
   defineMethod({
     name: 'files.readDocPreviewChunk',
     ...notShared('workspace'),
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      phoneTaskFiles: true,
+      teammate: { class: 'scoped', hostWindow: 'none' }
+    },
     params: DocPreviewFileReadChunk,
     handler: async (params, { runtime }) =>
       runtime.readDocPreviewChunk(

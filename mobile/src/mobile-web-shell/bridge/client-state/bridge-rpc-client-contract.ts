@@ -38,6 +38,7 @@ export type BridgeRpcClient = RpcClient &
     /** Whether that swipe's Back would only pop the page's stack off its top screen `scope`, so the stack may follow the finger. */
     backSwipePopsStack: (scope: string | null) => boolean
     getShellSession: () => BridgeShellSession | null
+    getConnectedEpoch: () => number | null
     // False without navigate lets tap handlers fall back safely instead of throwing into uncaught UI callbacks.
     notifyNavigate: (href: string, replace?: boolean) => boolean
     // The page owns no native history; ask the shell to pop. Missing grant returns false; older shells may also drop the new notify, so callers retain their router fallback.

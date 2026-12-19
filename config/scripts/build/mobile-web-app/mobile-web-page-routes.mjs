@@ -125,6 +125,7 @@ const DECLARED_PAGE_ROUTES = [
     // Match preview grants for in-document navigation; older shells render inert HTML links.
     optionalGrants: [
       'externalNavigation',
+      'native.doc.preview',
       'native.pdf.view',
       'native.document.view',
       'native.file.share',
@@ -139,6 +140,7 @@ const DECLARED_PAGE_ROUTES = [
     grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
     optionalGrants: [
       'externalNavigation',
+      'native.doc.preview',
       'native.pdf.view',
       'native.document.view',
       'native.file.share',
@@ -250,6 +252,7 @@ const DECLARED_PAGE_ROUTES = [
     // Optional media.name falls back to the file type; terminalKeyRail falls back to the page's row; the image viewer drops its actions without native.image.act; the docked Files has no Share without native.file.share; dictation uses the computer without native.speech.act; without native.a11y.announce only the page's live region speaks; without native.link.open a link counts as opened once the shell takes it.
     optionalGrants: [
       'externalNavigation',
+      'native.doc.preview',
       'native.media.name',
       'native.media.skipped',
       'native.pdf.view',

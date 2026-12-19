@@ -10,7 +10,7 @@ import Foundation
 //     ios/MobileWebShellBridge.swift ios/MobileWebShellAppliedProps.swift \
 //     ios/MobileWebShellNavigationPolicy.swift ios/MobileWebShellChatVisualFrame.swift \
 //     ios/MobileWebShellKeyboardWarmup.swift ios/MobileWebShellDocumentPreviewPolicy.swift \
-//     tests/MobileWebShellChecks.swift && /tmp/mobile-web-shell-checks
+//     ios/MobileWebShellDocPreviewPolicy.swift tests/MobileWebShellChecks.swift && /tmp/mobile-web-shell-checks
 @main struct MobileWebShellChecks {
   static func manifest(
     schemaVersion: Int = 1,
@@ -219,11 +219,43 @@ import Foundation
   }
 
 
+  static func checkDocPreviewBoundary() {
+    let grant = "0123456789abcdef0123456789abcdef"
+    let origin = "orca-mobile-preview://\(grant)"
+    let policy = MobileWebShellDocPreviewPolicy.self
+    let allowed = policy.target(URL(string: "\(origin)/reports/Q4%20report.htm?rev=1#chart")!, method: "HEAD")
+    precondition(allowed?.grantId == grant && allowed?.path == "reports/Q4 report.htm")
+    precondition(policy.path("/%F0%9F%91%A9%E2%80%8D%F0%9F%92%BB.html") == "👩‍💻.html")
+    for suffix in ["/../outside.js", "/%2e%2e/outside.js", "/dir%2f../outside.js",
+                   "/dir%5csecret.js", "/dir//script.js", "/C%3a/private.html", "/dir/%00.js", "/%FF.html"] {
+      precondition(policy.target(URL(string: origin + suffix)!) == nil)
+    }
+    for invalid in ["\(origin):443/main.html", "\(origin):/main.html", "orca-mobile-preview://x@\(grant)/main.html",
+                    "https://\(grant)/main.html", "orca-mobile-preview://not-a-grant/main.html"] {
+      precondition(policy.target(URL(string: invalid)!) == nil)
+    }
+    precondition(policy.target(URL(string: "\(origin)/main.html")!, method: "POST") == nil)
+    precondition(policy.navigationAllowed(targetGrant: grant, sourceGrant: nil, sourceIsShell: true, targetsSubframe: true))
+    precondition(!policy.navigationAllowed(targetGrant: grant, sourceGrant: grant, sourceIsShell: false, targetsSubframe: false))
+    precondition(!policy.navigationAllowed(targetGrant: grant, sourceGrant: String(repeating: "f", count: 32), sourceIsShell: false, targetsSubframe: true))
+    let shellOrigin = "orca-mobile-web://\(grant)"
+    let headers = policy.headers(shellOrigin: shellOrigin, grantId: grant)
+    let csp = headers["Content-Security-Policy"] ?? ""
+    precondition(csp.contains("sandbox allow-scripts"))
+    precondition(csp.contains("default-src 'none'"))
+    precondition(csp.contains("script-src \(origin) 'unsafe-inline'"))
+    precondition(csp.contains("frame-src 'none'"))
+    precondition(csp.contains("base-uri \(origin)"))
+    precondition(csp.contains("frame-ancestors \(shellOrigin)"))
+    precondition(headers["Referrer-Policy"] == "no-referrer")
+    precondition(headers["X-Content-Type-Options"] == "nosniff")
+  }
   static func main() {
     checkGenerationMap()
     checkLoadStateMachine()
     checkKeyboardWarmup()
     checkDocumentPreviewPolicy()
+    checkDocPreviewBoundary()
     print("mobile web shell checks OK")
   }
 }

@@ -8,6 +8,7 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink {
   let onExternalNavigation = EventDispatcher()
   let onBackEdgeSwipe = EventDispatcher()
   let onInteractiveKeyboardDragChange = EventDispatcher()
+  let onDocPreviewRequest = EventDispatcher()
 
   private let backEdgeSwipe = MobileWebShellBackEdgeSwipe()
   private let interactiveKeyboardDismiss = MobileWebShellInteractiveKeyboardDismiss()
@@ -105,6 +106,26 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink {
   func postBridgeMessage(_ json: String, promise: Promise) throws {
     guard let document else { throw MobileWebShellBridgeUnavailableException() }
     try document.postBridgeMessage(json, promise: promise)
+  }
+
+  func openDocPreview(_ grantId: String, entry: String) -> String? {
+    document?.docPreview.open(grantId, entry: entry)
+  }
+
+  func closeDocPreview(_ grantId: String) {
+    document?.docPreview.close(grantId)
+  }
+
+  func replyDocPreview(_ id: String, status: Int, type: String, count: Double, range: String?, body: String) {
+    document?.docPreview.reply(id, status: status, type: type, count: count, range: range, body: body)
+  }
+
+  func documentDocPreviewExternalLink(_ url: String) {
+    onExternalNavigation(["url": url, "confirm": true])
+  }
+
+  func documentDocPreviewRequest(_ payload: [String: Any]) {
+    onDocPreviewRequest(payload)
   }
 
   func documentLoadState(_ payload: [String: Any]) {
