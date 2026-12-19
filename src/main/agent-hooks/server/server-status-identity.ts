@@ -29,6 +29,10 @@ export function agentTypeToPromptSentAgentKind(agentType: AgentType | undefined)
     : 'other'
 }
 
+export function isOpenCodeFamilyKind(agentKind: AgentKind): boolean {
+  return agentKind === 'opencode' || agentKind === 'opencode2' || agentKind === 'mimo-code'
+}
+
 export function equivalentInterruptAgentType(
   actual: AgentType | undefined,
   baseline: AgentType | undefined

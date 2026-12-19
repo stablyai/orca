@@ -17,7 +17,7 @@ import { mainAgentState } from '../../../shared/agent-status/lifecycle/main-agen
 import { previousCodexTurnContext } from '../../../shared/agent-hook-listener/providers/codex/codex-session-start'
 import { admitLegacyAgentStatus } from '../../../shared/agent-hook-listener/listener-state'
 import type { EnrichedAgentHookEventPayload } from './server-types'
-import { agentTypeToPromptSentAgentKind } from './server-status-identity'
+import { agentTypeToPromptSentAgentKind, isOpenCodeFamilyKind } from './server-status-identity'
 import { AgentHookServerStatusDisposition } from './server-status-disposition'
 
 // Evicting remembered evidence makes later replay fall back to its arrival time.
@@ -262,7 +262,7 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
       previousDedupe?.agentKind === agentKind &&
       previousDedupe.promptInteractionKey !== undefined &&
       previousDedupe.promptInteractionKey === promptInteractionKey &&
-      (agentKind === 'opencode' || previousDedupe.promptHash === promptHash)
+      (isOpenCodeFamilyKind(agentKind) || previousDedupe.promptHash === promptHash)
     ) {
       return
     }
