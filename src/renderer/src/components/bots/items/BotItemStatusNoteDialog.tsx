@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   BOT_ITEM_LIMITS,
@@ -126,7 +127,7 @@ function BotItemStatusNoteDialog({
     // Words land only in a focused field, and Set Waiting takes focus when pressed.
     field.current?.focus()
     sendAfterWords(noting?.opening)
-    setPressed(true)
+    setPressed(isStopping(useAppStore.getState().dictationState))
   }
   return (
     <Dialog open={noting !== null} onOpenChange={(open) => !open && onClose()}>
@@ -164,6 +165,12 @@ function BotItemStatusNoteDialog({
             aria-label={prompt}
             placeholder={prompt}
             onChange={(event) => onChange(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter held through a wait that saved nothing must not save by itself.
+              if (event.key === 'Enter' && event.repeat) {
+                event.preventDefault()
+              }
+            }}
           />
           {noteError.hint}
         </form>
