@@ -34,7 +34,10 @@ declare module 'orca' {
   interface PluginRequests {
     tickets: { input: null; output: Board }
     'tickets-revision': { input: null; output: number }
-    'open-worktree': { input: { id: string; workspaceId?: string }; output: OpenWorktreeResult }
+    'open-worktree': {
+      input: { id: string; workspaceId?: string; reveal?: boolean }
+      output: OpenWorktreeResult
+    }
     'sample-data': { input: { on: boolean }; output: null }
   }
 }
