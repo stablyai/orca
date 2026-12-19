@@ -16,6 +16,7 @@ export function TabBarQuickCommandAddActions({
         <button
           key={host.hostId}
           type="button"
+          data-quick-command-add=""
           onClick={() => onAdd(host.hostId)}
           className="flex w-full cursor-pointer items-center gap-2 rounded-[5px] px-2 py-1.5 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
