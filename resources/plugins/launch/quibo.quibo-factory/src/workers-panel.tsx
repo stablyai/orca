@@ -157,10 +157,10 @@ function WorkerRow({
   return (
     <Stack gap="xs">
       <Row justify="between">
-        <Row gap="xs">
-          <Text tone={tone}>●</Text>
-          <Text truncate>{worker.name}</Text>
-        </Row>
+        {/* One Text, so a long name cannot squeeze the dot under its first letter. */}
+        <Text truncate>
+          <Text tone={tone}>●</Text> {worker.name}
+        </Text>
         <Badge>{worker.role}</Badge>
       </Row>
       <Text muted size="sm" truncate>
@@ -233,22 +233,22 @@ function ArchitectCard({
   return (
     <Card title="Architect" description={agent ? agent.status : 'Not running'}>
       <Stack gap="xs">
-        <Row justify="between">
+        <Row justify="between" gap="sm" wrap>
           <Text muted>Active workers</Text>
           <Text>{active}</Text>
         </Row>
-        <Row justify="between">
+        <Row justify="between" gap="sm" wrap>
           <Text muted>Queue depth</Text>
           <Text>{queued === null ? 'Unknown' : String(queued)}</Text>
         </Row>
-        <Row justify="between">
+        <Row justify="between" gap="sm" wrap>
           <Text muted>Last wake</Text>
           {lastWakeAt ? <RelativeTime at={lastWakeAt} /> : <Text>Unknown</Text>}
         </Row>
         {error ? <Text muted size="sm">{error}</Text> : null}
         {context ? <ContextMeter row={context} /> : null}
         <Button disabled={!agent} onPress={() => void focusArchitect()}>
-          Go to herdr pane
+          Go to pane
         </Button>
         {failed ? <Text tone="danger">{failed}</Text> : null}
       </Stack>
