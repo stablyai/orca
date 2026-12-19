@@ -5,7 +5,7 @@ import {
   type LayoutMapLike
 } from './detect-option-as-alt'
 import { classifyInputSourceId } from './input-source-id'
-import type { KeyboardLayoutSnapshot } from '../../../../shared/keybindings/keyboard-layout-snapshot'
+import { readSnapshot, subscribeLayoutRefresh, type ReadSnapshot } from './keyboard-layout-refresh'
 import type { KeyboardLayoutChangeEvent } from '../../../../shared/keybindings/keyboard-layout-events'
 
 type NavigatorWithKeyboard = Navigator & {
@@ -35,53 +35,16 @@ type CreateProbeOptions = {
   subscribeKeyboardLayoutChanged?: KeyboardLayoutChangeSubscriber
 }
 
-function defaultKeyboardLayoutChangeSubscriber(): KeyboardLayoutChangeSubscriber {
-  return (callback) =>
-    (
-      globalThis as {
-        window?: {
-          api?: { app?: { onKeyboardLayoutChanged?: KeyboardLayoutChangeSubscriber } }
-        }
-      }
-    ).window?.api?.app?.onKeyboardLayoutChanged?.(callback) ?? (() => undefined)
-}
-
-function defaultInputSourceIdReader(): InputSourceIdReader {
-  return async () => {
-    const api = (
-      globalThis as {
-        window?: {
-          api?: {
-            app?: {
-              getKeyboardInputSourceId?: () => Promise<string | null>
-              getKeyboardLayoutSnapshot?: () => Promise<KeyboardLayoutSnapshot | null>
-            }
-          }
-        }
-      }
-    ).window?.api
-    const snapshotReader = api?.app?.getKeyboardLayoutSnapshot
-    if (snapshotReader) {
-      try {
-        const snapshot = await snapshotReader()
-        if (snapshot?.inputSourceId) {
-          return snapshot.inputSourceId
-        }
-      } catch {
-        // Fall through to the preference-backed reader.
-      }
+async function defaultInputSourceIdReader(win: Window, read: ReadSnapshot): Promise<string | null> {
+  try {
+    const snapshot = await read()
+    if (snapshot?.inputSourceId) {
+      return snapshot.inputSourceId
     }
-    const reader = api?.app?.getKeyboardInputSourceId
-    if (!reader) {
-      return null
-    }
-    try {
-      return await reader()
-    } catch {
-      // Missing identity stays conservative on macOS, including during teardown.
-      return null
-    }
+  } catch {
+    // Fall through to the preference-backed reader.
   }
+  return win.api?.app?.getKeyboardInputSourceId?.() ?? null
 }
 
 export function createOptionAsAltProbe(
@@ -95,9 +58,7 @@ export function createOptionAsAltProbe(
   let layoutChangeGeneration = 0
   let layoutRefreshBlocked = false
   const isMac = win.navigator.userAgent.includes('Mac')
-  const readInputSourceId = options.readInputSourceId ?? defaultInputSourceIdReader()
-  const subscribeKeyboardLayoutChanged =
-    options.subscribeKeyboardLayoutChanged ?? defaultKeyboardLayoutChangeSubscriber()
+  const readInitialSnapshot = (): ReturnType<ReadSnapshot> => readSnapshot(win)
 
   const notify = (next: DetectedLayoutCategory): void => {
     if (next === current) {
@@ -113,7 +74,7 @@ export function createOptionAsAltProbe(
     }
   }
 
-  const probe = async (): Promise<void> => {
+  const probe = async (read: ReadSnapshot = readInitialSnapshot): Promise<void> => {
     if (disposed || layoutRefreshBlocked) {
       return
     }
@@ -124,7 +85,9 @@ export function createOptionAsAltProbe(
     // Read current-source identity before trusting a potentially IME-backed base layer.
     let inputSourceId: string | null = null
     try {
-      inputSourceId = await readInputSourceId()
+      inputSourceId = options.readInputSourceId
+        ? await options.readInputSourceId()
+        : await defaultInputSourceIdReader(win, read)
     } catch {
       // Missing identity stays conservative on macOS.
       inputSourceId = null
@@ -166,11 +129,7 @@ export function createOptionAsAltProbe(
     }
   }
 
-  const onFocus = (): void => {
-    void probe()
-  }
-
-  const onKeyboardLayoutChanged = (event?: KeyboardLayoutChangeEvent): void => {
+  const onKeyboardLayoutChanged = (read: ReadSnapshot, event?: KeyboardLayoutChangeEvent): void => {
     if (event && event.generation < layoutChangeGeneration) {
       return
     }
@@ -185,11 +144,19 @@ export function createOptionAsAltProbe(
       layoutChangeGeneration = event.generation
     }
     layoutRefreshBlocked = false
-    void probe()
+    void probe(read)
   }
 
-  win.addEventListener('focus', onFocus)
-  const unsubscribeKeyboardLayoutChanged = subscribeKeyboardLayoutChanged(onKeyboardLayoutChanged)
+  const unsubscribeRefresh = subscribeLayoutRefresh(win, (read, event) => {
+    if (!event) {
+      void probe(read)
+    } else if (!options.subscribeKeyboardLayoutChanged) {
+      onKeyboardLayoutChanged(read, event)
+    }
+  })
+  const unsubscribeKeyboardLayoutChanged = options.subscribeKeyboardLayoutChanged?.((event) =>
+    onKeyboardLayoutChanged(readInitialSnapshot, event)
+  )
 
   void probe()
 
@@ -201,11 +168,11 @@ export function createOptionAsAltProbe(
         listeners.delete(listener)
       }
     },
-    refresh: probe,
+    refresh: () => probe(),
     dispose: () => {
       disposed = true
-      win.removeEventListener('focus', onFocus)
-      unsubscribeKeyboardLayoutChanged()
+      unsubscribeRefresh()
+      unsubscribeKeyboardLayoutChanged?.()
       listeners.clear()
     }
   }

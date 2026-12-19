@@ -42,7 +42,11 @@ import { registerRendererShutdownCheckpointHandler } from './renderer-shutdown-c
 import type { RendererShutdownCheckpointService } from '../core-desktop/renderer-shutdown-checkpoint-service'
 import { registerMacKeyboardLayoutChangeNotifications } from './keyboard/macos-keyboard-layout-change-notifications'
 import { isProfileStateSaveDelayed } from '../startup/profile-startup/profile-state-save-delay'
-import { readCommandStdout } from './keyboard/macos-keyboard-input-source'
+import {
+  readCommandStdout,
+  readKeyboardInputSourceId
+} from './keyboard/macos-keyboard-input-source'
+import { readMacKeyboardLayoutSnapshot } from './keyboard/macos-keyboard-layout-snapshot'
 
 type RegisterAppHandlersOptions = {
   rendererCheckpoint: RendererShutdownCheckpointService
@@ -244,22 +248,15 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
       return null
     }
     try {
-      // Focus-in probes must not block the main loop.
-      const { readKeyboardInputSourceId } = await import('./keyboard/macos-keyboard-input-source')
-      const stdout = await readKeyboardInputSourceId()
-      const trimmed = stdout?.trim() ?? ''
-      return trimmed.length > 0 ? trimmed : null
+      const nativeId = readMacKeyboardLayoutSnapshot()?.inputSourceId?.trim()
+      return nativeId || (await readKeyboardInputSourceId())?.trim() || null
     } catch {
       // A failed probe must not promote an IME's backing layout into an Alt default.
       return null
     }
   })
 
-  ipcMain.handle('app:getKeyboardLayoutSnapshot', async () => {
-    const { readMacKeyboardLayoutSnapshot } =
-      await import('./keyboard/macos-keyboard-layout-snapshot')
-    return readMacKeyboardLayoutSnapshot()
-  })
+  ipcMain.handle('app:getKeyboardLayoutSnapshot', () => readMacKeyboardLayoutSnapshot())
 
   ipcMain.handle('app:setWindowMaterialSuppressed', (event, suppressed: unknown) => {
     const window = isFullTrustUIRenderer(event.sender) ? resolveSenderWindow(event.sender) : null
