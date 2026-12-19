@@ -1,5 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { passesBrowserExtensionEventFilter } from './browser-extension-event-filters'
+import {
+  MAX_COMPILED_PATTERNS,
+  MAX_PATTERN_LENGTH,
+  clearCompiledFilterPatterns,
+  getCompiledFilterPatternCount
+} from './browser-extension-filter-regex'
+
+beforeEach(() => {
+  clearCompiledFilterPatterns()
+})
 
 function passes(url: string, filter: Record<string, string>): boolean {
   return passesBrowserExtensionEventFilter('webNavigation', [{ url }], { url: [filter] })
@@ -52,33 +62,100 @@ describe('passesBrowserExtensionEventFilter regex conditions', () => {
     expect(passes('file:///tmp/app/42', { originAndPathMatches: '^file:///tmp/' })).toBe(true)
   })
 
-  it('applies a leading RE2 flag group as JS flags', () => {
+  it('applies a leading RE2 flag group', () => {
     const filter = { originAndPathMatches: '(?i)^https://example\\.com/APP/' }
     expect(passes('https://example.com/app/42', filter)).toBe(true)
     expect(passes('https://example.com/settings', filter)).toBe(false)
   })
 
-  it('does not throw on a pattern JS cannot compile', () => {
+  it('fails closed on an unparseable pattern for both urlMatches and originAndPathMatches', () => {
     expect(passes('https://example.com/', { urlMatches: '(' })).toBe(false)
-    expect(passes('https://example.com/', { originAndPathMatches: '(' })).toBe(true)
+    expect(passes('https://example.com/', { originAndPathMatches: '(' })).toBe(false)
   })
 })
 
-describe('passesBrowserExtensionEventFilter RE2-only syntax', () => {
-  it('does not filter on a pattern JS would misread, but filters a JS-compatible one', () => {
-    const re2Only = { originAndPathMatches: '^https://example\\.com/app\\z' }
-    expect(passes('https://example.com/app', re2Only)).toBe(true)
-    expect(passes('https://example.com/settings', re2Only)).toBe(true)
+describe('passesBrowserExtensionEventFilter RE2 syntax and bounds', () => {
+  it('reads RE2 syntax that a JS RegExp rejects or misreads', () => {
+    const re2Anchor = { originAndPathMatches: '^https://example\\.com/app\\z' }
+    expect(passes('https://example.com/app', re2Anchor)).toBe(true)
+    expect(passes('https://example.com/settings', re2Anchor)).toBe(false)
+
     expect(passes('https://example.com/', { urlMatches: '[[:alpha:]]+\\.com' })).toBe(true)
-    expect(passes('https://example.com/', { urlMatches: '(?P<host>example)' })).toBe(true)
+    expect(passes('https://123.com/', { urlMatches: '^https://[[:alpha:]]+\\.com/$' })).toBe(false)
     expect(passes('https://example.com/app', { originAndPathMatches: '/[^[:space:]]+$' })).toBe(
       true
     )
-    expect(passes('https://example.com/A', { originAndPathMatches: '/\\x{41}$' })).toBe(true)
 
-    const compatible = { originAndPathMatches: '^https://example\\.com/app$' }
-    expect(passes('https://example.com/app', compatible)).toBe(true)
-    expect(passes('https://example.com/settings', compatible)).toBe(false)
+    expect(passes('https://example.com/', { urlMatches: '(?P<host>example)' })).toBe(true)
+    expect(passes('https://other.com/', { urlMatches: '(?P<host>example)' })).toBe(false)
+
+    expect(passes('https://example.com/A', { originAndPathMatches: '/\\x{41}$' })).toBe(true)
+    expect(passes('https://example.com/B', { originAndPathMatches: '/\\x{41}$' })).toBe(false)
+
+    expect(passes('https://example.com/app', { urlMatches: '^https://\\pL+\\.com/' })).toBe(true)
+    expect(passes('https://123.com/app', { urlMatches: '^https://\\pL+\\.com/' })).toBe(false)
+
+    expect(passes('https://example.com/a.b', { urlMatches: '/\\Qa.b\\E$' })).toBe(true)
+    expect(passes('https://example.com/axb', { urlMatches: '/\\Qa.b\\E$' })).toBe(false)
+
+    expect(passes('https://example.com/APP', { urlMatches: 'example\\.com/(?i:app)$' })).toBe(true)
+    expect(passes('https://EXAMPLE.com/app', { urlMatches: 'example\\.com/(?i:app)$' })).toBe(false)
+    expect(passes('https://example.com/app', { originAndPathMatches: '(?m)\\Ahttps' })).toBe(true)
+  })
+
+  it('never matches a pattern RE2 rejects, for both conditions', () => {
+    const rejected = [
+      '(a)\\1',
+      '(?=https)https',
+      '(?<!x)https',
+      'a**',
+      'a*+',
+      '\\Z',
+      '\\C',
+      '\\E',
+      'a)'
+    ]
+    rejected.push('a{1001}', 'a'.repeat(MAX_PATTERN_LENGTH + 1))
+    for (const pattern of rejected) {
+      expect(passes('https://example.com/aa', { urlMatches: `${pattern}|https` })).toBe(false)
+      expect(passes('https://example.com/aa', { originAndPathMatches: `${pattern}|https` })).toBe(
+        false
+      )
+    }
+  })
+
+  it('bounds compile work on nested repeats of empty groups and folds negated POSIX classes', () => {
+    expect(
+      passes('https://example.com/', { urlMatches: '(?:(?:(?:(?:){1000}){1000}){1000}){1000}' })
+    ).toBe(true)
+    expect(passes('https://example.com/a', { urlMatches: '(?i)/[[:^lower:]]$' })).toBe(false)
+    expect(passes('https://example.com/1', { urlMatches: '(?i)/[[:^lower:]]$' })).toBe(true)
+  })
+
+  it('matches without backtracking, so nested and adjacent repeats stay linear', () => {
+    // Each of these takes a JS RegExp longer than the test timeout on this input.
+    const hostile = `https://example.com/${'a'.repeat(5000)}`
+    expect(passes(hostile, { originAndPathMatches: '(a+)+!$' })).toBe(false)
+    expect(passes(hostile, { urlMatches: '(a|aa)+!$' })).toBe(false)
+    expect(passes(hostile, { urlMatches: 'a*a*a*a*a*a*b$' })).toBe(false)
+    expect(passes(hostile, { originAndPathMatches: '(.*a){20}!' })).toBe(false)
+    expect(passes(`${hostile}!`, { urlMatches: '(a+)+!$' })).toBe(true)
+    expect(passes(`${hostile}!`, { urlMatches: '.*.*.*.*.*!' })).toBe(true)
+
+    const subdomains = { urlMatches: '^https://([a-z0-9-]+\\.)*example\\.com/(a|b)+$' }
+    expect(passes('https://www.cdn.example.com/abba', subdomains)).toBe(true)
+    expect(passes('https://example.com.evil.test/abba', subdomains)).toBe(false)
+    expect(passes('https://example.com/watch/42/', { urlMatches: '.*example.*watch.*42.*' })).toBe(
+      true
+    )
+  })
+
+  it('bounds the compiled pattern cache with LRU eviction', () => {
+    const total = MAX_COMPILED_PATTERNS + 64
+    for (let i = 0; i < total; i++) {
+      passes(`https://example.com/${i}`, { originAndPathMatches: `^https://example\\.com/${i}$` })
+    }
+    expect(getCompiledFilterPatternCount()).toBe(MAX_COMPILED_PATTERNS)
   })
 
   it('still compiles an escaped backslash before an RE2 escape letter', () => {

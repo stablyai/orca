@@ -22,6 +22,9 @@ import {
 import { noteBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
 import { noteBrowserExtensionNeedsCleanStart } from '../profile-sessions/browser-extension-idle-kept-state'
 
+const MAX_NOTIFICATION_BUTTONS = 2
+const MAX_ACCEPTED_NOTIFICATION_BUTTONS = 32
+
 const optionsSchema = lazyZodSchema(() =>
   z
     .object({
@@ -30,16 +33,25 @@ const optionsSchema = lazyZodSchema(() =>
       title: z.string(),
       message: z.string(),
       contextMessage: z.string(),
-      buttons: z.array(z.object({ title: z.string() }).loose()),
+      buttons: z.array(z.object({ title: z.string() })).max(MAX_ACCEPTED_NOTIFICATION_BUTTONS),
       requireInteraction: z.boolean(),
       silent: z.boolean(),
       priority: z.number().int()
     })
     .partial()
-    .loose()
 )
 
 type NotificationOptions = z.infer<typeof optionsSchema>
+
+export function sanitizeNotificationOptions(options: NotificationOptions): NotificationOptions {
+  if (!options.buttons) {
+    return options
+  }
+  return {
+    ...options,
+    buttons: options.buttons.slice(0, MAX_NOTIFICATION_BUTTONS).map(({ title }) => ({ title }))
+  }
+}
 
 type Shown = {
   options: NotificationOptions
@@ -135,7 +147,7 @@ function show(caller: BrowserExtensionCaller, id: string, entry: Shown): void {
     // Chrome shows the first two buttons and ignores the rest.
     ...(process.platform === 'darwin' && options.buttons?.length
       ? {
-          actions: options.buttons.slice(0, 2).map((button) => ({
+          actions: options.buttons.slice(0, MAX_NOTIFICATION_BUTTONS).map((button) => ({
             type: 'button' as const,
             text: button.title
           }))
@@ -177,7 +189,7 @@ function create(caller: BrowserExtensionCaller, id: string, options: Notificatio
   if (previous) {
     detach(previous)
   }
-  const entry: Shown = { options, notification: null }
+  const entry: Shown = { options: sanitizeNotificationOptions(options), notification: null }
   shown.set(notificationId, entry)
   show(caller, notificationId, entry)
   return notificationId
@@ -203,7 +215,7 @@ export function registerNotificationsNamespace(): void {
             return false
           }
           detach(entry)
-          entry.options = { ...entry.options, ...options }
+          entry.options = { ...entry.options, ...sanitizeNotificationOptions(options) }
           show(caller, id, entry)
           return true
         }

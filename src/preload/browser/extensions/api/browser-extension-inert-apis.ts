@@ -48,18 +48,62 @@ export function installBrowserExtensionInertApis(context: BrowserExtensionInertA
       // Frozen native object: leave it.
     }
   }
+  const callWithLastError = (message: string, callback: () => void): void => {
+    const target = isObject(chromeApi.runtime) ? chromeApi.runtime : null
+    let defined = false
+    if (target) {
+      try {
+        Object.defineProperty(target, 'lastError', { configurable: true, get: () => ({ message }) })
+        defined = true
+      } catch {
+        // Native lastError cannot be replaced here; the callback still runs.
+      }
+    }
+    try {
+      callback()
+    } finally {
+      if (defined && target) {
+        try {
+          delete target.lastError
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
   /** Chrome style: a trailing callback gets the result later; otherwise a promise. */
   const answer =
     (result: (...args: unknown[]) => unknown) =>
     (...args: unknown[]): unknown => {
       const last = args.findLast((arg) => arg !== undefined)
-      const value = result(...args)
+      let value: unknown
+      try {
+        value = result(...args)
+      } catch (error) {
+        const failure = error instanceof Error ? error : new Error(String(error))
+        if (isCallable(last)) {
+          void Promise.resolve().then(() => callWithLastError(failure.message, () => last()))
+          return undefined
+        }
+        return Promise.reject(failure)
+      }
       if (isCallable(last)) {
         void Promise.resolve().then(() => last(value))
         return undefined
       }
       return Promise.resolve(value)
     }
+  const cloneManagedDefaults = (keys: unknown): ApiObject => {
+    if (!isObject(keys) || Array.isArray(keys)) {
+      return {}
+    }
+    const serialized = JSON.stringify(keys)
+    if (typeof serialized !== 'string') {
+      return {}
+    }
+    const parsed: unknown = JSON.parse(serialized)
+    return isObject(parsed) && !Array.isArray(parsed) ? parsed : {}
+  }
   const inertEvent = (): ApiObject => {
     const listeners = new Set<unknown>()
     return {
@@ -106,9 +150,7 @@ export function installBrowserExtensionInertApis(context: BrowserExtensionInertA
   install(
     'storage.managed',
     {
-      get: answer((keys) =>
-        isObject(keys) && !Array.isArray(keys) ? JSON.parse(JSON.stringify(keys)) : {}
-      ),
+      get: answer((keys) => cloneManagedDefaults(keys)),
       getKeys: answer(() => []),
       getBytesInUse: answer(() => 0),
       onChanged: inertEvent()
