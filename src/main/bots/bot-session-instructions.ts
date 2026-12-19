@@ -57,7 +57,7 @@ export async function botSessionInstructions(
       provider: record.provider
     },
     fs,
-    (bot, files, agent, block) => {
+    (bot, files, agent, block, nativeMemoryOn) => {
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
       context.launched(
@@ -75,7 +75,8 @@ export async function botSessionInstructions(
           rebuilt: record.instructionsEachStart
         },
         record.providerHandleChain.length > 0,
-        record.botContextKeys
+        record.botContextKeys,
+        nativeMemoryOn
       )
     }
   )

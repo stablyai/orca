@@ -9,34 +9,35 @@ import type { BotRecentChatsSection } from './bot-recent-chats'
 import { type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
 import {
   type BotTurnLinkedSkills,
-  linkedProjectsKey,
   linkedSkillsUpdate as skillsUpdate,
   NO_BOT_TURN_LINKED_SKILLS,
   relinkedSkills
 } from './bot-turn-linked-skills'
-import type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
-import { botLaunchedInstructions } from './bot-turn-rules-update'
+import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
-  clearedBotTurnFiles,
   createBotTurnEndWait,
-  launchedBotTurnGiven,
   rewoundBotTurnFiles
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
-import { endBotTurnMemory } from './bot-turn-end-memory'
 import { readBotHomeFiles, type BotRulesOwner } from './bot-preamble'
 import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
 import { botNativeMemoryOn } from '../../shared/bot-types'
+import type { StructuredAgentSessionTurnContextPlan as BotTurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import {
   activateBotTurn,
   botTurnMemoryStartFields,
+  compactBotTurn,
+  launchBotTurn,
+  launchedBotInstructions,
   noteContextKeys,
   reconcileBotOrcaRules,
-  startBotTurnMemory
+  startBotTurnMemory,
+  trackBotTurnEnd,
+  trackBotTurnReplied
 } from './bot-turn-context-memory'
 
 export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-note'
@@ -73,7 +74,7 @@ export function createBotTurnContext(
   currentBot: (botId: string) => BotRulesOwner | null = () => null,
   turnEndWaitMs?: number
 ): BotTurnContext {
-  const nativeMemoryOn = (botId: string): boolean => botNativeMemoryOn(currentBot(botId))
+  const liveNativeMemoryOn = (botId: string): boolean => botNativeMemoryOn(currentBot(botId))
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
@@ -99,64 +100,56 @@ export function createBotTurnContext(
     }
     return given.get(sessionId) ?? entry
   }
+  const reconcileRules = (
+    sessionId: string,
+    entry: Pick<Given, 'botId' | 'orcaRules'>,
+    held: Held,
+    plan: BotTurnPlan | null,
+    effectiveNativeOn: boolean
+  ) => reconcileBotOrcaRules(currentBot, update, sessionId, entry, held, plan, effectiveNativeOn)
   return {
-    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {
-      if (!resumed) {
-        turnEnd.clear(sessionId)
-        firstRunEnd.clear(sessionId)
-      }
-      const nativeOn = nativeMemoryOn(botId)
-      if (nativeOn) {
-        record.started(botId, files.memory)
-      }
-      given.set(
-        sessionId,
-        launchedBotTurnGiven({
+    launched: (
+      sessionId,
+      botId,
+      folder,
+      files,
+      delivered,
+      orcaRules,
+      resumed,
+      recordedKeys,
+      nativeMemoryOn
+    ) =>
+      launchBotTurn(
+        {
+          sessionId,
           botId,
           folder,
-          nativeMemoryOn: nativeOn,
-          files: nativeOn ? files : { soul: files.soul, memory: null },
+          files,
           delivered,
-          memoryRecord: nativeOn ? record.version(botId) : 0,
-          skillProjects: linkedProjectsKey(
-            linkedSkills.launchScanned(sessionId),
-            linkedSkills.launchDisabledSkills?.(sessionId)
-          ),
           orcaRules,
-          prior: given.get(sessionId),
           resumed,
-          recordedKeys
-        })
-      )
-      // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.
-      // Otherwise what memory/ held at launch is what the agent can have read; a turn before this lands
-      // takes it.
-      if (!nativeOn || given.get(sessionId)?.topics) {
-        return
-      }
-      void readTopics(folder).then((topics) => {
-        if (given.get(sessionId)?.topics === null) {
-          update(sessionId, { topics })
+          recordedKeys,
+          nativeMemoryOn
+        },
+        {
+          liveNativeMemoryOn,
+          clearPendingEnds: (id) => {
+            turnEnd.clear(id)
+            firstRunEnd.clear(id)
+          },
+          record,
+          given,
+          update,
+          linkedSkills,
+          readTopics
         }
-      })
-    },
+      ),
     linkedSkillsLaunched: (sessionId, section, delivered) =>
       update(sessionId, { skillsNow: section, skills: delivered ? fingerprint(section) : null }),
     // A worker's report or an attachment starts turns too; outside changes to the bot's files and the
     // skills replacement must not wait for a person's words.
-    launchedInstructions: (sessionId) => {
-      const entry = given.get(sessionId)
-      return entry
-        ? { ...botLaunchedInstructions(entry.orcaRules), botContextKeys: entry.launchedHomeKeys }
-        : null
-    },
-    compacted: (sessionId) => {
-      compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)
-      const entry = given.get(sessionId)
-      if (entry) {
-        update(sessionId, clearedBotTurnFiles(entry))
-      }
-    },
+    launchedInstructions: (sessionId) => launchedBotInstructions(given, sessionId),
+    compacted: (sessionId) => compactBotTurn(given, update, compactions, sessionId),
     compactionGeneration,
     launchUpdate: async (sessionId, message, held) => {
       const stored = await storedAfterTurn(sessionId)
@@ -166,7 +159,7 @@ export function createBotTurnContext(
       const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
       const recorded = given.get(sessionId) ?? stored
-      const nativeOn = nativeMemoryOn(stored.botId)
+      const nativeOn = liveNativeMemoryOn(stored.botId)
       const receiptVersion = nativeOn ? record.version(stored.botId) : 0
       const [entry, files, topics, unanswered] = await Promise.all([
         relinked(sessionId, stored),
@@ -176,9 +169,19 @@ export function createBotTurnContext(
           () => null
         )
       ])
-      startBotTurnMemory(nativeOn, stored.nativeMemoryOn, record, stored.botId, files.memory)
-      update(sessionId, botTurnMemoryStartFields(nativeOn, files, topics, receiptVersion, entry))
-      const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false, nativeOn)
+      const effectiveNativeOn = nativeOn && liveNativeMemoryOn(stored.botId)
+      startBotTurnMemory(
+        effectiveNativeOn,
+        stored.nativeMemoryOn,
+        record,
+        stored.botId,
+        files.memory
+      )
+      update(
+        sessionId,
+        botTurnMemoryStartFields(effectiveNativeOn, files, topics, receiptVersion, entry)
+      )
+      const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false, effectiveNativeOn)
       const rules = carriesBotFirstRunRules(message)
         ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
         : null
@@ -209,7 +212,7 @@ export function createBotTurnContext(
               ...(botContextKeys ? { botContextKeys } : {}),
               given: taken
             }
-      return reconcileBotOrcaRules(currentBot, update, sessionId, entry, held, plan)
+      return reconcileRules(sessionId, entry, held, plan, effectiveNativeOn)
     },
     plan: async (sessionId, message, held, clientMessageId) => {
       const stored = await storedAfterTurn(sessionId)
@@ -219,7 +222,7 @@ export function createBotTurnContext(
       const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
       const recorded = given.get(sessionId) ?? stored
-      const nativeOn = nativeMemoryOn(stored.botId)
+      const nativeOn = liveNativeMemoryOn(stored.botId)
       const receiptVersion = nativeOn ? record.version(stored.botId) : 0
       const [entry, files, work, topics, recent, unanswered] = await Promise.all([
         relinked(sessionId, stored),
@@ -231,9 +234,19 @@ export function createBotTurnContext(
           () => null
         )
       ])
-      startBotTurnMemory(nativeOn, stored.nativeMemoryOn, record, stored.botId, files.memory)
-      update(sessionId, botTurnMemoryStartFields(nativeOn, files, topics, receiptVersion, entry))
-      const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true, nativeOn)
+      const effectiveNativeOn = nativeOn && liveNativeMemoryOn(stored.botId)
+      startBotTurnMemory(
+        effectiveNativeOn,
+        stored.nativeMemoryOn,
+        record,
+        stored.botId,
+        files.memory
+      )
+      update(
+        sessionId,
+        botTurnMemoryStartFields(effectiveNativeOn, files, topics, receiptVersion, entry)
+      )
+      const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true, effectiveNativeOn)
       const skillsNow = skillsUpdate(entry)
       const rules = carriesBotFirstRunRules(message)
         ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
@@ -250,25 +263,31 @@ export function createBotTurnContext(
       const workNotes = [work, unanswered?.text].filter(Boolean)
       const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
       if (updates.length === 0 && !rules && workNotes.length === 0 && !unanswered) {
-        return reconcileBotOrcaRules(currentBot, update, sessionId, entry, held, null)
+        return reconcileRules(sessionId, entry, held, null, effectiveNativeOn)
       }
-      return reconcileBotOrcaRules(currentBot, update, sessionId, entry, held, {
-        text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
-        ...(home.note ? { note: home.note } : {}),
-        ...(botContextKeys ? { botContextKeys } : {}),
-        given: withNoteGiven(unanswered, () => {
-          if ((compactions.get(sessionId) ?? 0) !== gen) {
-            return
-          }
-          update(sessionId, {
-            ...home.given(),
-            ...(rules ? { firstRunRulesGiven: true } : {}),
-            ...(recentKey ? { recentChats: recentKey } : {}),
-            ...(skillsNow ? { skills: skillsNow.skills } : {}),
-            ...noteKeys
+      return reconcileRules(
+        sessionId,
+        entry,
+        held,
+        {
+          text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
+          ...(home.note ? { note: home.note } : {}),
+          ...(botContextKeys ? { botContextKeys } : {}),
+          given: withNoteGiven(unanswered, () => {
+            if ((compactions.get(sessionId) ?? 0) !== gen) {
+              return
+            }
+            update(sessionId, {
+              ...home.given(),
+              ...(rules ? { firstRunRulesGiven: true } : {}),
+              ...(recentKey ? { recentChats: recentKey } : {}),
+              ...(skillsNow ? { skills: skillsNow.skills } : {}),
+              ...noteKeys
+            })
           })
-        })
-      })
+        },
+        effectiveNativeOn
+      )
     },
     handedOver: (sessionId) =>
       activateBotTurn(given, update, sessionId, {
@@ -277,37 +296,18 @@ export function createBotTurnContext(
         receiptAtStart: null
       }),
     turnRunning: (sessionId) => activateBotTurn(given, update, sessionId),
-    turnReplied: (sessionId, turnId, readItems) => {
-      const entry = given.get(sessionId)
-      const done = entry?.firstRunRulesGiven
-        ? firstRun.turnReplied(entry.botId, sessionId, turnId, readItems)
-        : null
-      if (done) {
-        firstRunEnd.track(sessionId, done)
-      }
-    },
-    turnEnded: (sessionId, turnId, readItems, writeNote, _ended, recordBotContextKeys) => {
-      const memory = {
-        fs,
-        chats,
-        record,
-        given,
-        update,
-        readTopics,
-        compactionGeneration,
-        isNativeMemoryEnabled: nativeMemoryOn
-      }
-      const done = endBotTurnMemory(
-        memory,
+    turnReplied: (sessionId, turnId, readItems) =>
+      trackBotTurnReplied(firstRun, given, firstRunEnd.track, sessionId, turnId, readItems),
+    turnEnded: (sessionId, turnId, readItems, writeNote, _ended, recordBotContextKeys) =>
+      trackBotTurnEnd(
+        { fs, chats, record, given, update, readTopics, compactionGeneration },
+        liveNativeMemoryOn,
+        turnEnd.track,
         sessionId,
         turnId,
         readItems,
         writeNote,
         recordBotContextKeys
       )
-      if (done) {
-        turnEnd.track(sessionId, done)
-      }
-    }
   }
 }

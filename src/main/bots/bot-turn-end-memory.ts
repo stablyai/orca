@@ -20,7 +20,7 @@ import {
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
 import type { BotTurnGiven as Given } from './bot-turn-given'
-import { writesHomeFile, writtenHomeFileText, wroteMemoryFacts } from './bot-turn-source'
+import { writtenHomeFileText, wroteMemoryFacts } from './bot-turn-source'
 import {
   besideTurn,
   type BotChatJournal,
@@ -101,10 +101,17 @@ export function endBotTurnMemory(
     return (async () => {
       const journal = await readItems(null)
       const rows = turnRows(journal, turnId, journal.items)
-      if (rows.some(({ body }) => writesHomeFile(body, entry.folder, 'SOUL.md'))) {
-        const soul = await fs.readText(join(entry.folder, 'SOUL.md'))
-        update(sessionId, { soul: fingerprint(soul) })
+      const soulEdit = writtenHomeFileText(rows, entry.folder, 'SOUL.md')
+      if (soulEdit?.text == null) {
+        return
       }
+      const now = given.get(sessionId) ?? entry
+      if (compactionGeneration(sessionId) !== compactionGen || now.soul === null) {
+        return
+      }
+      const soul = fingerprint(soulEdit.text)
+      update(sessionId, { soul })
+      recordBotContextKeys?.({ soul })
     })().catch(() => {})
   }
   return record

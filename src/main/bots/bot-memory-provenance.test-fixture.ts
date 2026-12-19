@@ -50,7 +50,7 @@ export function bot(
   memory: string,
   turnEndWaitMs?: number,
   nativeMemoryOn?: () => boolean,
-  options?: { chats?: BotChatJournal }
+  options?: { chats?: BotChatJournal; onRead?: (path: string) => void }
 ) {
   const files = new Map([
     [MEMORY, memory],
@@ -68,6 +68,7 @@ export function bot(
         racing = null
         await record.after('bot-1', async () => files.get(MEMORY) ?? null)
       }
+      options?.onRead?.(path)
       return text
     },
     listNames: async (folder: string) =>
@@ -169,7 +170,7 @@ export function bot(
   )
   const notes: string[] = []
   /** `delivered: false`: the agent resumed, so what it holds is unknown. */
-  const conversation = (sessionId: string, delivered = true) => {
+  const conversation = (sessionId: string, delivered = true, sampledNativeMemoryOn?: boolean) => {
     context.launched(
       sessionId,
       'bot-1',
@@ -177,7 +178,9 @@ export function bot(
       { soul: 'Be brief.', memory },
       delivered,
       HELD_BOT_RULES,
-      !delivered
+      !delivered,
+      undefined,
+      sampledNativeMemoryOn
     )
     const journal: AgentJournalRenderItem[] = []
     journals.set(sessionId, journal)
@@ -224,6 +227,7 @@ export function bot(
       },
       /** Rows of a turn still running. */
       running: show,
+      compacted: () => context.compacted?.(sessionId),
       /** A turn observed running without a handover (e.g. Claude/ACP wake-up turn). */
       woke: () => context.turnRunning?.(sessionId),
       /** A subagent row inside a running turn (non-root producer). */

@@ -166,6 +166,31 @@ it('moves a waiting run to the front when its bot is told to tidy now, with its 
   expect(prompts.at(-1)).toContain('my sister is called Ines')
 })
 
+it('rechecks native memory after waiting for a slot, before reading the bot home', async () => {
+  const { bots, states, ends, deps } = rig(3)
+  const reads: string[] = []
+  const memoryFiles: string[] = []
+  deps.fs = files(async (path) => (reads.push(path), ''))
+  deps.memoryFiles = async (folder) => (memoryFiles.push(folder), [])
+  const startedBots: string[] = []
+  const start = deps.sessions.startConversation
+  deps.sessions.startConversation = (bot, input) => (startedBots.push(bot.id), start(bot, input))
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+  expect(startedBots).toEqual(['bot-0', 'bot-1'])
+  bots[2]!.nativeMemory = { on: false }
+  const [sessionId, end] = [...ends.entries()][0]!
+  ends.delete(sessionId)
+  end({ outcome: 'failure', message: '' })
+  await settle()
+  await settle()
+  expect(startedBots).toEqual(['bot-0', 'bot-1'])
+  expect(reads.filter((path) => path.startsWith('/homes/bot-2/'))).toEqual([])
+  expect(memoryFiles).not.toContain('/homes/bot-2')
+  expect(tidyUpState(states.get('bot-2') ?? {}).runs).toEqual([])
+})
+
 it('ends runs whose reads hang past the limit before their slots go, and they never start late (#52673)', async () => {
   vi.useFakeTimers()
   try {

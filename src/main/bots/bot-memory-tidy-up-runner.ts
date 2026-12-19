@@ -216,6 +216,10 @@ export class BotTidyUpRunner {
       chatCount = chats.length
       // Tidy now goes ahead of scheduled runs still waiting; only the run itself holds a slot.
       releaseSlot = await this.slots.take(bot.id, waiting)
+      // The owner may have turned native memory off while this run waited for a slot.
+      if (!mayApply()) {
+        return
+      }
       // Every read with the slot held is cut off at the run's limit: one that never settles ends
       // the run, and only its end frees the slot, so no cut-off run can start late beside others.
       reads = new TidyUpReads(this.deps.power, TIDY_UP_RUN_LIMIT_MS)

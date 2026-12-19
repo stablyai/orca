@@ -249,12 +249,12 @@ export async function readBotPreamble(
   fs: Pick<BotHomeFilesystem, 'readText'>,
   bot: BotRulesOwner & Pick<Bot, 'agent'>,
   folder: string,
-  onRead?: (files: BotHomeFiles, block: string) => void
+  onRead?: (files: BotHomeFiles, block: string, nativeMemoryOn: boolean) => void
 ): Promise<string> {
   const nativeMemoryOn = botNativeMemoryOn(bot)
   const files = await readBotHomeFiles(fs, folder, { readMemory: nativeMemoryOn })
   const block = botRulesBlock(bot.agent, bot)
-  onRead?.(files, block)
+  onRead?.(files, block, nativeMemoryOn)
   return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files, nativeMemoryOn }, block)
 }
 
@@ -272,7 +272,13 @@ export async function botSessionPreamble<
   },
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
   /** `agent` is the one the preamble was rendered for. */
-  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, block: string) => void
+  onRead?: (
+    bot: B,
+    files: BotHomeFiles,
+    agent: BotAgent,
+    block: string,
+    nativeMemoryOn: boolean
+  ) => void
 ): Promise<string | null> {
   const bot = bots.find(
     (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId
@@ -281,7 +287,10 @@ export async function botSessionPreamble<
     return null
   }
   const agent = botSessionAgent(bot.agent, session.provider)
-  return readBotPreamble(fs, { ...bot, agent }, session.launchDirectory, (files, block) =>
-    onRead?.(bot, files, agent, block)
+  return readBotPreamble(
+    fs,
+    { ...bot, agent },
+    session.launchDirectory,
+    (files, block, nativeMemoryOn) => onRead?.(bot, files, agent, block, nativeMemoryOn)
   )
 }
