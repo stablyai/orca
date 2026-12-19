@@ -21,6 +21,9 @@ A banner at the top lists the Architect and any worker at 300k or more, includin
 A worker idle or done for over 20 minutes (last transcript write, or time watched without one) shows how
 long. **Close idle workers** lists them and, once confirmed, closes each pane only if a fresh read still
 finds it idle. The Architect is never closed. A background task running under an idle session is not seen.
+Each worker row also has **Pause** (running only; sends Esc), **Resume** (idle only; asks it to continue)
+and **Stop** (closes its pane), each behind a confirmation and re-checked against the live panes. The last
+100 attempts are kept as an audit log in the plugin's storage; the five newest are listed in the panel.
 The Projects panel (`src/projects-panel.tsx`, `worker/projects.mjs`) switches between hubs (folders with a
 `workspace.json`) without a restart: the selected hub's Postgres DSN then feeds the Kanban, Inbox and
 Workers panels, and only a choice of "Plugin settings" goes back to the env file or Keychain. Before any

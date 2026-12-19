@@ -252,6 +252,9 @@ export function createHerdrAdapter(options: HerdrAdapterOptions = {}): HostAdapt
       }
       return 'running'
     },
+    interrupt: async (target) => {
+      await run(['agent', 'send-keys', requireArgument('target', target), 'esc'])
+    },
     tell: async (target, text) => {
       requireArgument('target', target)
       if (!text) {
