@@ -96,11 +96,17 @@ export function useDeliverNativeChatHeldSends(
   // A send the composer refused waits for the next block-and-return, so a refusal cannot spin.
   const stalled = useRef(false)
   // A paste still saving in the composer refuses every send; its end is a return too.
-  const [waitingOnPaste, setWaitingOnPaste] = useState(false)
+  const pasteWait = useRef<(() => void) | null>(null)
+  const [pastesSettled, setPastesSettled] = useState(0)
+  const endPasteWait = useCallback(() => {
+    pasteWait.current?.()
+    pasteWait.current = null
+  }, [])
+  useEffect(() => endPasteWait, [endPasteWait, paneKey])
   useEffect(() => {
     if (blocked) {
       stalled.current = false
-      setWaitingOnPaste(false)
+      endPasteWait()
       return
     }
     if (held.length === 0 || stalled.current) {
@@ -110,25 +116,19 @@ export function useDeliverNativeChatHeldSends(
     const unsent = texts.filter((text) => !send({ text }))
     if (unsent.length > 0) {
       stalled.current = true
-      setWaitingOnPaste(nativeChatPastedTextAdmission(paneKey) === 'saving')
+      if (nativeChatPastedTextAdmission(paneKey) === 'saving') {
+        endPasteWait()
+        pasteWait.current = subscribeToNativeChatComposerDraft(paneKey, () => {
+          if (nativeChatPastedTextAdmission(paneKey) !== 'saving') {
+            endPasteWait()
+            stalled.current = false
+            setPastesSettled((count) => count + 1)
+          }
+        })
+      }
       heldByPane.set(paneKey, unsent)
       notify()
     }
-  }, [blocked, held, paneKey, send, waitingOnPaste])
-  useEffect(() => {
-    if (!waitingOnPaste) {
-      return undefined
-    }
-    const recheck = (): void => {
-      if (nativeChatPastedTextAdmission(paneKey) !== 'saving') {
-        stalled.current = false
-        setWaitingOnPaste(false)
-      }
-    }
-    const unsubscribe = subscribeToNativeChatComposerDraft(paneKey, recheck)
-    // The paste may have finished before this subscribed.
-    recheck()
-    return unsubscribe
-  }, [paneKey, waitingOnPaste])
+  }, [blocked, held, paneKey, send, pastesSettled, endPasteWait])
   return useCallback((draft: string) => holdNativeChatComposerDraft(paneKey, draft), [paneKey])
 }
