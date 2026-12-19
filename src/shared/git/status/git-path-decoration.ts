@@ -33,10 +33,9 @@ export function buildStatusMap(entries: readonly StatusPath[]): Map<string, GitF
 
   for (const entry of entries) {
     const existing = statusByPath.get(entry.path)
-    const resolved = existing
-      ? (getDominantStatus([existing, entry.status]) ?? entry.status)
-      : entry.status
-    statusByPath.set(entry.path, resolved)
+    if (!existing || STATUS_PRIORITY[entry.status] > STATUS_PRIORITY[existing]) {
+      statusByPath.set(entry.path, entry.status)
+    }
   }
 
   return statusByPath
@@ -45,36 +44,27 @@ export function buildStatusMap(entries: readonly StatusPath[]): Map<string, GitF
 export function buildFolderStatusMap(
   entries: readonly StatusPath[]
 ): Map<string, GitFileStatus | null> {
-  const folderStatuses = new Map<string, GitFileStatus[]>()
+  const folderStatuses = new Map<string, GitFileStatus>()
 
   for (const entry of entries) {
     if (!shouldPropagateStatus(entry.status)) {
       continue
     }
 
-    const segments = entry.path.split('/').filter(Boolean)
-    if (segments.length <= 1) {
-      continue
+    let path = entry.path
+    if (path.startsWith('/') || path.endsWith('/') || path.includes('//')) {
+      path = path.split('/').filter(Boolean).join('/')
     }
-
-    let currentPath = ''
-    for (const segment of segments.slice(0, -1)) {
-      currentPath = currentPath ? `${currentPath}/${segment}` : segment
-      const statuses = folderStatuses.get(currentPath)
-      if (statuses) {
-        statuses.push(entry.status)
-      } else {
-        folderStatuses.set(currentPath, [entry.status])
+    for (let slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
+      const currentPath = path.slice(0, slash)
+      const existing = folderStatuses.get(currentPath)
+      if (!existing || STATUS_PRIORITY[entry.status] > STATUS_PRIORITY[existing]) {
+        folderStatuses.set(currentPath, entry.status)
       }
     }
   }
 
-  return new Map(
-    Array.from(folderStatuses.entries()).map(([folderPath, statuses]) => [
-      folderPath,
-      getDominantStatus(statuses)
-    ])
-  )
+  return folderStatuses
 }
 
 export function shouldPropagateStatus(status: GitFileStatus): boolean {
@@ -167,29 +157,28 @@ export function countPathSpellings(
     counts.get(path) ?? counts.get(listedPathSpelling(path, isCounted, foldsUnicodeSpellings)) ?? 0
 }
 
-function hasPathOrComposed(paths: ReadonlySet<string>, relativePath: string): boolean {
-  if (paths.has(relativePath)) {
-    return true
-  }
-  const composed = composedVariant(relativePath)
-  return composed !== null && paths.has(composed)
-}
-
 export function isPathIgnored(ignored: Set<string>, relativePath: string): boolean {
   if (ignored.size === 0) {
     return false
   }
-  if (hasPathOrComposed(ignored, relativePath)) {
+  if (hasIgnoredAncestor(ignored, relativePath)) {
     return true
   }
-  let candidate = relativePath
+  const composed = composedVariant(relativePath)
+  return composed !== null && hasIgnoredAncestor(ignored, composed)
+}
+
+function hasIgnoredAncestor(ignored: ReadonlySet<string>, candidate: string): boolean {
+  if (ignored.has(candidate)) {
+    return true
+  }
   for (;;) {
     const idx = candidate.lastIndexOf('/')
     if (idx <= 0) {
       return false
     }
     candidate = candidate.slice(0, idx)
-    if (hasPathOrComposed(ignored, candidate)) {
+    if (ignored.has(candidate)) {
       return true
     }
   }
