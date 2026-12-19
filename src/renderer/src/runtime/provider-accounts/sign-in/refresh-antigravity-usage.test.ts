@@ -1,0 +1,119 @@
+// @vitest-environment happy-dom
+
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AntigravityAccountState } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+
+const mocks = vi.hoisted(() => ({
+  refreshProviderUsage: vi.fn().mockResolvedValue(undefined),
+  requestWsl: vi.fn().mockResolvedValue(undefined),
+  invalidateWsl: vi.fn(),
+  callRuntimeRpc: vi.fn().mockResolvedValue({ rateLimits: {} }),
+  isLiveDistro: vi.fn().mockReturnValue(false),
+  rateLimits: { antigravityTarget: { runtime: 'host', wslDistro: null } }
+}))
+
+vi.mock('@/store/actions', () => ({
+  appStoreActions: { refreshProviderUsage: mocks.refreshProviderUsage }
+}))
+vi.mock('@/store/index', () => ({
+  useAppStore: { getState: () => ({ rateLimits: mocks.rateLimits }) }
+}))
+vi.mock('@/components/status-bar/usage/use-wsl-antigravity-owner-usage', () => ({
+  isAntigravityDistroTarget: mocks.isLiveDistro
+}))
+vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: mocks.callRuntimeRpc,
+  callRuntimeRpcResponse: vi.fn()
+}))
+vi.mock('../observations/wsl-antigravity-owner-usage-store', () => ({
+  requestWslAntigravityOwnerUsage: mocks.requestWsl,
+  invalidateWslAntigravityOwnerUsage: mocks.invalidateWsl,
+  updateWslAntigravityAccountDisplayName: vi.fn()
+}))
+
+import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
+import { refreshAntigravityUsage } from './refresh-antigravity-usage'
+
+const LOCAL = { kind: 'local' } as const
+const REMOTE = { kind: 'environment', environmentId: 'env-1' } as const
+const HOST = { runtime: 'host' } as const
+const WSL = { runtime: 'wsl', wslDistro: 'Ubuntu' } as const
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.isLiveDistro.mockReturnValue(false)
+  mocks.callRuntimeRpc.mockResolvedValue({ accounts: [], resolvedWslDistro: 'Ubuntu' })
+})
+
+describe('refreshAntigravityUsage routing', () => {
+  it('refreshes the global provider lane for a local host section', () => {
+    refreshAntigravityUsage(LOCAL, HOST)
+    expect(mocks.refreshProviderUsage).toHaveBeenCalledWith('antigravity')
+    expect(mocks.requestWsl).not.toHaveBeenCalled()
+    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  it('forces the dedicated WSL distro lane for a local WSL section', () => {
+    refreshAntigravityUsage(LOCAL, WSL)
+    expect(mocks.requestWsl).toHaveBeenCalledWith('Ubuntu', true)
+    expect(mocks.refreshProviderUsage).not.toHaveBeenCalled()
+    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  it('refreshes the global lane when the WSL distro is already the live lane', () => {
+    mocks.isLiveDistro.mockReturnValue(true)
+    refreshAntigravityUsage(LOCAL, WSL)
+    expect(mocks.refreshProviderUsage).toHaveBeenCalledWith('antigravity')
+    expect(mocks.requestWsl).not.toHaveBeenCalled()
+  })
+
+  it('keeps the explicit accounts.list refreshProvider path for a remote owner', () => {
+    refreshAntigravityUsage(REMOTE, HOST)
+    refreshAntigravityUsage(REMOTE, WSL)
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2)
+    for (const call of mocks.callRuntimeRpc.mock.calls) {
+      expect(call[1]).toBe('accounts.list')
+      expect(call[2]).toMatchObject({ refreshUsage: true, refreshProvider: 'antigravity' })
+    }
+    expect(mocks.refreshProviderUsage).not.toHaveBeenCalled()
+    expect(mocks.requestWsl).not.toHaveBeenCalled()
+  })
+
+  it('never saves an account while refreshing any lane', () => {
+    refreshAntigravityUsage(LOCAL, HOST)
+    refreshAntigravityUsage(LOCAL, WSL)
+    refreshAntigravityUsage(REMOTE, WSL)
+    const methods = mocks.callRuntimeRpc.mock.calls.map((call) => call[1])
+    expect(methods.every((method) => method === 'accounts.list')).toBe(true)
+    expect(mocks.refreshProviderUsage.mock.calls.flat()).not.toContain('AddCurrent')
+    expect(mocks.requestWsl.mock.calls.flat()).not.toContain('AddCurrent')
+  })
+})
+
+describe('callAntigravityAccounts WSL cache invalidation', () => {
+  const listed = {
+    accounts: [],
+    activeAccountId: null,
+    selectedAccountId: null,
+    currentAccount: null,
+    resolvedWslDistro: 'Ubuntu'
+  } as unknown as AntigravityAccountState
+
+  it('invalidates the distro cache after a section List', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue(listed)
+    await callAntigravityAccounts(LOCAL, WSL, 'List')
+    expect(mocks.invalidateWsl).toHaveBeenCalledWith('Ubuntu')
+  })
+
+  it('does not invalidate the distro cache for a usage-menu List', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue(listed)
+    await callAntigravityAccounts(LOCAL, WSL, 'List', undefined, { usageMenu: true })
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+  })
+
+  it('does not invalidate any WSL cache for a local host List', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue(listed)
+    await callAntigravityAccounts(LOCAL, HOST, 'List')
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+  })
+})

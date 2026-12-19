@@ -87,7 +87,10 @@ export async function callAntigravityAccounts(
   if (
     owner.kind === 'local' &&
     target.runtime === 'wsl' &&
-    (action === 'Select' || action === 'AddCurrent' || action === 'Remove')
+    (action === 'Select' ||
+      action === 'AddCurrent' ||
+      action === 'Remove' ||
+      (action === 'List' && options?.usageMenu !== true))
   ) {
     invalidateWslAntigravityOwnerUsage(target.wslDistro ?? result.resolvedWslDistro ?? null)
   }

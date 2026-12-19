@@ -338,7 +338,7 @@ export function AntigravityAccountsSection({
                 onClick={() => {
                   void run('List')
                   chatAuth.retry()
-                  refreshAntigravityUsage(owner)
+                  refreshAntigravityUsage(owner, target)
                 }}
               >
                 {busy ? (

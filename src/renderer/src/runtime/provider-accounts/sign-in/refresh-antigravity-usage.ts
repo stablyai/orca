@@ -1,11 +1,25 @@
+import type { AntigravityAccountTarget } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { requestWslAntigravityOwnerUsage } from '../observations/wsl-antigravity-owner-usage-store'
+import { isAntigravityDistroTarget } from '@/components/status-bar/usage/use-wsl-antigravity-owner-usage'
 import type { ProviderAccountsSnapshot } from '../observations/runtime-provider-accounts-client'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
 
-/** Re-reads the host's live Antigravity quota, including the unsaved current agy login. */
-export function refreshAntigravityUsage(owner: RuntimeClientTarget): void {
+/** Re-reads quota for the section's own target, including the unsaved current agy login.
+ *  A local WSL section forces its dedicated distro lane unless that distro is already the
+ *  desktop's live lane; a remote host refreshes through accounts.list. Never saves an account. */
+export function refreshAntigravityUsage(
+  owner: RuntimeClientTarget,
+  target: AntigravityAccountTarget
+): void {
   if (owner.kind === 'local') {
+    const distro = target.runtime === 'wsl' ? target.wslDistro?.trim() : ''
+    if (distro && !isAntigravityDistroTarget(useAppStore.getState().rateLimits, distro)) {
+      void requestWslAntigravityOwnerUsage(distro, true).catch(() => {})
+      return
+    }
     void appStoreActions.refreshProviderUsage('antigravity')
     return
   }
