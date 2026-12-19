@@ -28,6 +28,47 @@ it("keeps a paired browser's UI zoom in the browser", async () => {
   expect(ui.getZoomLevel()).toBe(2)
 })
 
+it('replays a Show-both-quotas opt-in an older host rejected instead of letting false clobber it', async () => {
+  let hostAcceptsShowBothQuotas = false
+  callRuntimeResult.mockImplementation(async (method: string) => {
+    if (method === 'ui.get') {
+      return { ui: { statusBarShowBothQuotas: false } }
+    }
+    if (method === 'ui.set' && !hostAcceptsShowBothQuotas) {
+      throw new Error('unknown field')
+    }
+    return undefined
+  })
+  const ui = createWebUiApi()
+
+  await ui.set({ statusBarShowBothQuotas: true })
+  expect(window.localStorage.getItem('orca.web.pendingStatusBarShowBothQuotas.v1')).not.toBeNull()
+
+  hostAcceptsShowBothQuotas = true
+  callRuntimeResult.mockClear()
+  const got = await ui.get()
+  expect(got.statusBarShowBothQuotas).toBe(true)
+  expect(callRuntimeResult).toHaveBeenCalledWith(
+    'ui.set',
+    { statusBarShowBothQuotas: true },
+    15_000
+  )
+  expect(window.localStorage.getItem('orca.web.pendingStatusBarShowBothQuotas.v1')).toBeNull()
+})
+
+it('clears the pending Show-both-quotas write once the host acknowledges it', async () => {
+  callRuntimeResult.mockImplementation(async (method: string) =>
+    method === 'ui.get' ? { ui: { statusBarShowBothQuotas: false } } : undefined
+  )
+  const ui = createWebUiApi()
+
+  await ui.set({ statusBarShowBothQuotas: true })
+  expect(window.localStorage.getItem('orca.web.pendingStatusBarShowBothQuotas.v1')).toBeNull()
+
+  const got = await ui.get()
+  expect(got.statusBarShowBothQuotas).toBe(false)
+})
+
 it("reports a paired browser tab's focus changes as window activity", async () => {
   const ui = createWebUiApi()
   const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)

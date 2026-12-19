@@ -32,6 +32,12 @@ import {
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
+import {
+  acknowledgePendingShowBothQuotas,
+  applyPendingShowBothQuotas,
+  queuePendingShowBothQuotas,
+  replayPendingShowBothQuotas
+} from './web-pending-show-both-quotas'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
 import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 
@@ -52,12 +58,14 @@ export function createWebUiApi(): WebUiApi {
     const environmentId = requireActiveEnvironmentOrNull()?.id
     const hostUpdates = omitPairingLocalUiFields(updates)
     explorerRoots.prepare(environmentId, hostUpdates)
+    queuePendingShowBothQuotas(updates)
     return { environmentId, hostUpdates }
   }
   const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
     const { environmentId, hostUpdates } = prepareHostUpdates(updates)
     await callRuntimeResult('ui.set', hostUpdates, 15_000)
     explorerRoots.acknowledge(environmentId, hostUpdates)
+    acknowledgePendingShowBothQuotas(updates)
     if (
       updates.explorerDisplayRootByWorktree !== undefined &&
       hostUpdates.explorerDisplayRootByWorktree === undefined
@@ -86,6 +94,7 @@ export function createWebUiApi(): WebUiApi {
         incoming.contextualToursSeenIds
       )
     }
+    applyPendingShowBothQuotas(next, incoming)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
     return next
@@ -104,6 +113,7 @@ export function createWebUiApi(): WebUiApi {
         if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
           return readLocalWebUIState()
         }
+        await replayPendingShowBothQuotas(result.ui)
         return persistHostState(result.ui)
       } catch {
         return readLocalWebUIState()
@@ -117,6 +127,7 @@ export function createWebUiApi(): WebUiApi {
       try {
         await callRuntimeResult('ui.set', hostUpdates, 15_000)
         explorerRoots.acknowledge(environmentId, hostUpdates)
+        acknowledgePendingShowBothQuotas(updates)
       } catch {
         // Why: unpaired/offline web clients still need local UI persistence.
       }
