@@ -126,6 +126,14 @@ export function RebaseOperationRow({
         note,
         paused.continueState === 'unreadable' ? paused.inspectFailureMessage : null
       ]}
+      spokenNote={
+        conflict
+          ? t(
+              'auto.components.right.sidebar.SourceControl.unresolvedConflict',
+              'Unresolved conflict'
+            )
+          : null
+      }
       // While aborting, or without a Git owner, nothing can run; the primary waits rather than greying out.
       primary={busy ? null : primary}
       abort={abort}

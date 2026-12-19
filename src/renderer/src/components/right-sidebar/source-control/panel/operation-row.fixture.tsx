@@ -16,8 +16,8 @@ type Scenario = {
   continueState?: RebaseContinueState
   /** Which in-flight step to show, or an Abort the host can't run. */
   busy?: 'continue' | 'resolve' | 'abort' | 'host-unsupported'
-  /** Orca's own rebase: `starting` has nothing in Git to abort yet. */
-  running?: 'starting' | 'replaying'
+  /** Orca's own rebase, still running. */
+  running?: boolean
 }
 
 const LONG_BRANCH = 'feature/source-control-rebase-operation-banner-redesign-follow-up'
@@ -60,9 +60,7 @@ function Row({
         branch={branch}
         running
         primary={null}
-        abort={
-          running === 'replaying' ? { unavailable: false, busy: false, onAbort: () => {} } : null
-        }
+        abort={null}
         abortTargetKey={`fixture|${kind}`}
       />
     )
@@ -164,18 +162,12 @@ function at(width: number, scenario: Scenario) {
   return defineFixture({ width: width + 32, render: () => <Panel {...scenario} /> })
 }
 
-export const rebaseStarting320 = at(320, {
-  kind: 'rebase',
-  conflicts: 0,
-  long: true,
-  running: 'starting'
-})
-export const rebaseRunning320 = at(320, { kind: 'rebase', conflicts: 0, running: 'replaying' })
+export const rebaseRunning320 = at(320, { kind: 'rebase', conflicts: 0, running: true })
 export const rebaseRunning220 = at(220, {
   kind: 'rebase',
   conflicts: 0,
   long: true,
-  running: 'replaying'
+  running: true
 })
 export const rebaseReady320 = at(320, { kind: 'rebase', conflicts: 0, long: true })
 export const rebaseReady260 = at(260, { kind: 'rebase', conflicts: 0 })

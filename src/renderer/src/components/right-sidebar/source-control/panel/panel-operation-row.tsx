@@ -75,16 +75,8 @@ export function SourceControlOperationRow({
         notes={[detachedNote]}
         running
         primary={null}
-        abort={
-          operation === 'rebase'
-            ? {
-                unavailable: model.isAbortingOperation || blockedReason !== null,
-                busy: model.isAbortingOperation,
-                reason: blockedReason,
-                onAbort: () => void model.handleAbortRebase(abortOptions)
-              }
-            : null
-        }
+        // Abort would only wait for this run to end, so it is offered once Git stops.
+        abort={null}
         abortTargetKey={abortTargetKey}
       />
     )

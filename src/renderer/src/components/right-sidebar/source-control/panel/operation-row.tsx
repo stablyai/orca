@@ -27,10 +27,12 @@ export type OperationRowProps = {
   detail?: string | null
   /** Extra tooltip lines: the detached HEAD, why there is no primary. */
   notes?: (string | null)[]
+  /** Said after the status for screen readers, which can't see that the row now needs the user. */
+  spokenNote?: string | null
   /** Git is working now, rather than paused waiting for a next step. */
   running?: boolean
   primary: OperationRowPrimary | null
-  /** Null while there is nothing in Git to abort yet. */
+  /** Null while Git is running: there is nothing paused to abort. */
   abort: {
     unavailable: boolean
     busy: boolean
@@ -303,6 +305,7 @@ export function OperationRow({
   branch,
   detail = null,
   notes = NO_NOTES,
+  spokenNote = null,
   running = false,
   primary,
   abort,
@@ -327,7 +330,7 @@ export function OperationRow({
             {/* The row's one live copy, named by the status alone: the tooltip already describes the
                 trigger with every line, so repeating the notes here would read them twice. */}
             <span className="sr-only" role="status" aria-live="polite">
-              {statusText}
+              {spokenNote ? `${statusText}, ${spokenNote}` : statusText}
             </span>
           </span>
         </TooltipTrigger>
