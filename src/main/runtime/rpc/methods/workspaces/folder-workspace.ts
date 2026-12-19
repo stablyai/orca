@@ -1,3 +1,4 @@
+import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
 import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspaces/thread-home'
 import { defineMethod } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
@@ -40,7 +41,7 @@ export const FOLDER_WORKSPACE_METHODS = [
     share: 'not-shared',
     params: FolderWorkspaceCreate,
     handler: async (params, context) => {
-      if (context.clientKind === 'mobile' && isThreadHomeRequestOrGroup(params.projectGroupId)) {
+      if (isThreadHomeRequestOrGroup(params.projectGroupId) && !isConsentDesktop(context)) {
         throw new Error('folder_workspace_project_group_not_found')
       }
       const viewerSupported = terminalImageViewerSupported(context)

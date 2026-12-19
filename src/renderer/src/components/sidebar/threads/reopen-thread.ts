@@ -1,3 +1,4 @@
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -21,6 +22,15 @@ import {
 import { resolveAiVaultSessionLaunchTargetOrNotify } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { SavedThread } from './thread-history'
+
+function resumeHost(workspaceId: string, hostId?: SavedThread['host']) {
+  const route = resolveOwner(useAppStore.getState(), { workspaceId, hostId })
+  if (route.kind !== 'resolved') {
+    return null
+  }
+  const { endpoint, at } = route.owner
+  return endpoint.kind === 'environment' ? toRuntimeExecutionHostId(endpoint.environmentId) : at
+}
 
 export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
   const { workspace: worktreeId, host, chat, agent, provider } = row
@@ -86,14 +96,7 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
     }
     const resolveTarget = () => {
       const state = useAppStore.getState()
-      // The terminal launcher dispatches by workspace ID. Refuse an ambiguous or differently selected copy.
-      const owner = resolveOwner(state, { workspaceId: worktreeId })
-      const dispatchHost =
-        owner.kind !== 'resolved'
-          ? null
-          : owner.owner.endpoint.kind === 'environment'
-            ? toRuntimeExecutionHostId(owner.owner.endpoint.environmentId)
-            : owner.owner.at
+      const dispatchHost = resumeHost(worktreeId, host)
       const scope = parseWorkspaceKey(worktreeId)
       const folder =
         scope?.type === 'folder'
@@ -117,7 +120,7 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
       }
       const targetState = folder
         ? { ...state, folderWorkspaces: [{ ...folder, executionHostId: host }] }
-        : state
+        : { ...state, worktreesByRepo: { [workspace.repoId]: [{ ...workspace, hostId: host }] } }
       const target = resolveAiVaultSessionLaunchTargetOrNotify({
         sessionFilePath: session.filePath,
         sessionExecutionHostId: host,
@@ -145,6 +148,20 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
       session: prepared,
       commandOverride: current.settings?.agentCmdOverrides?.[session.agent]
     })
+    // Terminal creation dispatches by ID. Select the saved copy only when the default route differs.
+    if (resumeHost(worktreeId) !== host) {
+      const activated = intent.navigate(() =>
+        activateAndRevealWorkspace(worktreeId, {
+          executionHostId: host,
+          providesInitialSurface: true,
+          revealInSidebar: false,
+          clearSidebarFilters: false
+        })
+      )
+      if (activated === false || cancelled() || resumeHost(worktreeId) !== host) {
+        throw new Error(translate('threads.moved', 'Workspace host changed. Try again.'))
+      }
+    }
     await launchAiVaultSessionAndReveal(
       { agent: session.agent, worktreeId, ...startup, deferWorkspaceSelection: true },
       undefined,
