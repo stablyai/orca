@@ -202,7 +202,8 @@
         "portuguese": "Português (Brasil)",
         "russian": "Русский",
         "turkish": "Türkçe",
-        "german": "Deutsch"
+        "german": "Deutsch",
+        "italian": "Italiano"
       },
       "statusBar": {
         "claudeToggleDescription": "当前工作区的 Token 用量与费用。",
