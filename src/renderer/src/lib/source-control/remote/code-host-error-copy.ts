@@ -112,6 +112,12 @@ const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null
     detail === null
       ? null
       : translate('codeHost.errors.github.rerunFailed', EN['github.rerunFailed'], { detail }),
+  'github.reviewBodyRequired': () =>
+    translate('codeHost.errors.github.reviewBodyRequired', EN['github.reviewBodyRequired']),
+  'github.reviewOwnPullRequest': () =>
+    translate('codeHost.errors.github.reviewOwnPullRequest', EN['github.reviewOwnPullRequest']),
+  'github.reviewPendingElsewhere': () =>
+    translate('codeHost.errors.github.reviewPendingElsewhere', EN['github.reviewPendingElsewhere']),
   'gitlab.projectUnresolved': () =>
     translate('codeHost.errors.gitlab.projectUnresolved', EN['gitlab.projectUnresolved']),
   'gitlab.unexpectedResponse': () =>
