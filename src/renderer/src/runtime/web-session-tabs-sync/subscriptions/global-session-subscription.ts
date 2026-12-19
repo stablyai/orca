@@ -1,3 +1,8 @@
+import {
+  isRuntimeSubscriptionReplayResponse,
+  tagRuntimeSubscriptionReplayResponse
+} from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
+import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { clearWebSessionCloseIntentsForOwner } from '../closing/web-session-close-intent'
 import { clearWebSessionFocusIntentsForOwner } from '../navigation/web-session-focus-intent'
@@ -98,6 +103,7 @@ export function installGlobalSessionTabsSubscriptions({
     return undefined
   }
 
+  const awaitingWake = new Map<string, { worktreeId?: string }>()
   const subscriptionSpecs: WindowVisibilitySubscriptionSpec[] = []
   const environmentIdBySpec: string[] = []
   const coordinator = new VisibilityResumeCoordinator({
@@ -126,9 +132,16 @@ export function installGlobalSessionTabsSubscriptions({
     }
     let requestedInitialLoad = false
     const expectedTrackingGeneration = getWebSessionTabsTrackingGeneration(environmentId)
+    const specIndex = environmentIdBySpec.length
     environmentIdBySpec.push(environmentId)
     subscriptionSpecs.push({
-      subscribe: (isCurrent, { visibilityGeneration, background, wakeHiddenSinceMs, ended }) => {
+      subscribe: (
+        isCurrent,
+        { visibilityGeneration, background, wakeHiddenSinceMs, wakeWorktreeId, wakeReplay, ended }
+      ) => {
+        if (background) {
+          awaitingWake.set(environmentId, { worktreeId: wakeWorktreeId })
+        }
         const awaitingVisibilityResumeInventory = { value: visibilityGeneration > 0 }
         // A wake's stream answers with its own inventory; the bootstrap read would count as use.
         if (!requestedInitialLoad && !background) {
@@ -144,8 +157,8 @@ export function installGlobalSessionTabsSubscriptions({
         return subscribeRuntimeEnvironment(
           {
             selector: environmentId,
-            method: 'session.tabs.subscribeAll',
-            params: {},
+            method: wakeWorktreeId ? 'session.tabs.subscribe' : 'session.tabs.subscribeAll',
+            params: wakeWorktreeId ? { worktree: toRuntimeWorktreeSelector(wakeWorktreeId) } : {},
             timeoutMs: 15_000,
             expectedEnvironmentPairingRevision,
             // A wake's stream is not the user's: never use of an idle host, never a wake of one.
@@ -159,6 +172,19 @@ export function installGlobalSessionTabsSubscriptions({
               ) {
                 return
               }
+              // A reconnect may have missed the final notice in a different workspace.
+              if (wakeWorktreeId && isRuntimeSubscriptionReplayResponse(response)) {
+                dispose.wakeWhileHidden([specIndex], 'replay')
+                return
+              }
+              const pending = awaitingWake.get(environmentId)
+              const replay =
+                wakeReplay?.pending &&
+                response.ok &&
+                typeof response.result === 'object' &&
+                response.result !== null &&
+                'type' in response.result &&
+                response.result.type === 'snapshots'
               // Why: an end frame never reaches onClose, and an error response leaves the stream dead.
               if (!response.ok || isSessionTabsStreamEnd(response.result)) {
                 ended()
@@ -174,7 +200,23 @@ export function installGlobalSessionTabsSubscriptions({
                 event: response.ok
                   ? response.result
                   : ({ type: 'end' } satisfies SessionTabsStreamEvent),
-                response,
+                response: replay ? tagRuntimeSubscriptionReplayResponse(response) : response,
+                onProcessed: (worktreeId) => {
+                  if (!isCurrent()) {
+                    return
+                  }
+                  if (replay) {
+                    wakeReplay.pending = false
+                  }
+                  // Recovery can finish after another notice has already advanced the chain.
+                  if (
+                    pending &&
+                    pending === awaitingWake.get(environmentId) &&
+                    (worktreeId === undefined || pending.worktreeId === worktreeId)
+                  ) {
+                    awaitingWake.delete(environmentId)
+                  }
+                },
                 awaitingVisibilityResumeInventory,
                 coordinator
               })
@@ -213,12 +255,26 @@ export function installGlobalSessionTabsSubscriptions({
   })
   // Why: a remote agent's finish reaches this window only through these streams, so a hidden window
   // that parked them would hold the notification until it is shown again (#70636).
-  const unregisterAttentionWaker = registerSessionMirrorAttentionWaker((environmentId) => {
+  const lastNotice = new Map<string, string>()
+  const unregisterAttentionWaker = registerSessionMirrorAttentionWaker((environmentId, notice) => {
     const specIndexes = environmentIdBySpec.flatMap((id, index) =>
       id === environmentId ? [index] : []
     )
     if (specIndexes.length > 0) {
-      dispose.wakeWhileHidden(specIndexes, SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS)
+      const continuous =
+        !awaitingWake.has(environmentId) &&
+        notice?.previousNoticeId &&
+        notice.previousNoticeId === lastNotice.get(environmentId)
+      if (notice?.noticeId) {
+        lastNotice.set(environmentId, notice.noticeId)
+      } else {
+        lastNotice.delete(environmentId)
+      }
+      const worktreeId = continuous ? notice.worktreeId : undefined
+      awaitingWake.set(environmentId, { worktreeId })
+      dispose.wakeWhileHidden(specIndexes, SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS, worktreeId, () =>
+        awaitingWake.has(environmentId)
+      )
     }
   })
   return Object.assign(

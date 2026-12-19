@@ -7,6 +7,8 @@ export type SubscriptionEntry = {
   visibilityGeneration: number
   /** Started by a wake while hidden; its subscribe and cleanup are background traffic. */
   background: boolean
+  wakeWorktreeId?: string
+  wakeReplay?: { pending: boolean }
   /** With `background`: when the window was hidden at the wake. */
   wakeHiddenSinceMs: number
   pending: Promise<void> | null
@@ -64,4 +66,22 @@ export function unsubscribeSubscriptionEntry(
   } catch (error) {
     spec.onUnsubscribeError?.(error)
   }
+}
+
+export function stopSubscriptionEntry(
+  entry: SubscriptionEntry,
+  spec: WindowVisibilitySubscriptionSpec
+): void {
+  if (entry.wakeWorktreeId) {
+    // A pending scoped handle cleans itself up when it arrives, without delaying promotion.
+    entry.pending = null
+    entry.wakeWorktreeId = undefined
+  }
+  entry.wakeReplay = undefined
+  entry.desired = false
+  entry.generation += 1
+  entry.retryAttempt = 0
+  clearSubscriptionEntryStart(entry)
+  clearSubscriptionEntryRetry(entry)
+  unsubscribeSubscriptionEntry(entry, spec)
 }
