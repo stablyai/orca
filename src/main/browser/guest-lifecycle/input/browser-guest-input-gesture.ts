@@ -407,8 +407,12 @@ export function trackBrowserGuestInputGesture(
     guest.on('ipc-message', onGuestIpcMessage)
     guest.on('did-navigate', onDidNavigate)
     const releaseInput = stopInput
+    const releaseFramePointer = onFramePointer(guest, (type) => {
+      observeInput('mouse', { type, x: 0, y: 0 })?.()
+    })
     unsubscribe = () => {
       releaseInput()
+      releaseFramePointer()
       try {
         guest.off('ipc-message', onGuestIpcMessage)
         guest.off('did-navigate', onDidNavigate)

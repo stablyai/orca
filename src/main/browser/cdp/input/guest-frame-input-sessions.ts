@@ -1,6 +1,7 @@
 import type { WebContents } from 'electron'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { noteFramePointerInput } from '../../guest-lifecycle/input/browser-guest-frame-pointer'
 
 // Orca owns these frame-input sessions; hide their traffic from the agent's CDP client.
 
@@ -303,6 +304,7 @@ export async function sendFrameSessionInput(
   method: string,
   params: Record<string, unknown>
 ): Promise<unknown> {
+  noteFramePointerInput(webContents, method, params)
   await emulateFrameFocus(webContents, send, sessionId)
   return await send(method, params, sessionId)
 }
