@@ -71,9 +71,6 @@ export function useHomeHostTerminalTargets(args: {
     const stop = reads.map((id) => {
       const target = id === OWN_HOST ? client : scopeRpcClientToExecutionHost(client, id)
       return startRuntimeStatusProbe(target, (status) => {
-        if (!status) {
-          return
-        }
         setAnswers((current) => ({
           client,
           support: new Map(current.client === client ? current.support : EMPTY_SUPPORT).set(
