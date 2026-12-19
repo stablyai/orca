@@ -39,7 +39,7 @@ type AbsoluteTabPlacementArgs = {
  * A tab stays in the workspace it was opened in, even when another workspace holds its file:
  * moving it switched the user's workspace. Anyone who can open a tab can already run anything on
  * the host, so the holding workspace is no boundary. This computer reads the path directly; a
- * server reads it through a grant, and moves the tab only where it cannot grant an editable one.
+ * server reads it through a grant, and moves the tab only where a grant cannot show the file.
  */
 export async function placeAbsoluteTab(
   args: AbsoluteTabPlacementArgs
@@ -64,7 +64,7 @@ export async function placeAbsoluteTab(
     if (await hostOpensGrantedFilesInPlace(readTarget.environmentId)) {
       try {
         const granted = await grantHere(args.readTarget, worktreeId, tab.filePath)
-        if (grantServesInPlace(granted)) {
+        if (await grantServesInPlace(readTarget.environmentId, granted)) {
           return granted
         }
       } catch (error) {
