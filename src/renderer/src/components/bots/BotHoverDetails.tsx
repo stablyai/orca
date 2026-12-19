@@ -40,7 +40,15 @@ export function useBotRowDetails(
 ) {
   const skipHostReads = options?.skipHostReads === true
   const workspaceId = folderWorkspaceKey(home.id)
-  const activity = foldBotStatus(useBotHomeStatus(bot, workspaceId, { skipHostReads }), bot.paused)
+  const { line, limit, now, groupWorking } = useBotRowLine(bot, home, undefined, {
+    skipHostReads
+  })
+  const homeActivity = foldBotStatus(
+    useBotHomeStatus(bot, workspaceId, { skipHostReads }),
+    bot.paused
+  )
+  // A group room's working member session is the bot's live turn: its row's dot says so too.
+  const activity = groupWorking && homeActivity === 'active' ? 'working' : homeActivity
   // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
   const status = useBotPairedServerAsk(bot) && !bot.paused ? 'permission' : activity
   const hostLabel = useBotHostLabel(bot.hostId)
@@ -49,7 +57,6 @@ export function useBotRowDetails(
   const description = useBotSoulDescription(
     skipHostReads ? null : { bot, folderPath: home.folderPath }
   )
-  const { line, limit, now } = useBotRowLine(bot, home, undefined, { skipHostReads })
   return { workspaceId, status, hostLabel, down, offline, description, line, limit, now }
 }
 

@@ -46,6 +46,13 @@ export type BotRowLineLink = Pick<
 /** One of the bot's own side chats, as its host classed it (`bots.chats.own`): its pane and title. */
 export type BotRowLineChat = { paneKey: string; title: string }
 
+/** A group room whose member session works now: the line names the room and says what it is doing. */
+export type BotGroupWorkingRoom = {
+  roomName: string
+  text?: string | null
+  at?: number | null
+}
+
 /** How an app reads its own agent rows for the line. */
 export type BotRowLineReader<R> = {
   paneKey: (row: R) => string
@@ -79,6 +86,9 @@ export type BotRowLineInput<R> = {
   waits: readonly BotListWait[]
   /** Its workers' workspaces, live; older hosts and surfaces without them send none. */
   workers?: Pick<BotWorkspaceLiveCounts, 'permission' | 'working'>
+  /** Its group rooms whose own member session works now, newest first: the line names the first.
+   *  A room's session is the bot's work too, though the room, not the row, lists it. */
+  groupWorking?: readonly BotGroupWorkingRoom[]
   /** The bot's Needs you count (`botNeedsYouCount`), where it is read: the count the line falls back
    *  to, in place of its own rows', so it says what the Items tab badge says. */
   needsYou?: number
@@ -168,6 +178,14 @@ export function selectBotRowLine<R>(
       input.links.some((link) => starting.has(link.sessionId)))
   ) {
     return { kind: 'reading' }
+  }
+  // A group room's member session is the bot's own turn, though the room lists it instead of the row.
+  const group = input.groupWorking?.[0]
+  if (group) {
+    const place: BotRowPlace = { source: null, label: group.roomName }
+    return group.text
+      ? { kind: 'activity', place, text: group.text, at: group.at ?? null }
+      : { kind: 'replying', place }
   }
   const working = newestOf(read.live)
   if (working) {

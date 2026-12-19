@@ -31,6 +31,7 @@ import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-ro
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
+import { useBotGroupWorking } from './use-bot-group-working'
 import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
@@ -54,7 +55,13 @@ export function useBotRowLine(
   home: FolderWorkspace,
   needsYou?: number,
   options?: { readonly skipHostReads?: boolean }
-): { line: BotRowLine | null; limit: BotRowLimit | null; now: number; needsYou: boolean } {
+): {
+  line: BotRowLine | null
+  limit: BotRowLimit | null
+  now: number
+  needsYou: boolean
+  groupWorking: boolean
+} {
   const skipHostReads = options?.skipHostReads === true
   const t = useTranslate()
   const links = home.externalConversations ?? NO_LINKS
@@ -123,6 +130,8 @@ export function useBotRowLine(
   const waits = useBotWaits(bot)
   const pairedServerAsk = useBotPairedServerAsk(bot)
   const statusWorkers = useBotStatusWorkerWorkspaces(skipHostReads ? null : bot, home)
+  // The rooms list their member sessions, so the row reads their live turns here instead.
+  const groupWorking = useBotGroupWorking(skipHostReads ? null : bot)
   const workerIds = useMemo(
     () => (bot.paused ? [] : statusWorkers.map((worktree) => worktree.id)),
     [bot.paused, statusWorkers]
@@ -145,6 +154,7 @@ export function useBotRowLine(
   // Any of its own rows or workers working or waiting: the line is theirs, not the stop's.
   const busy = useMemo(
     () =>
+      groupWorking.length > 0 ||
       homeStatus === 'working' ||
       homeStatus === 'permission' ||
       workers.working > 0 ||
@@ -154,7 +164,7 @@ export function useBotRowLine(
           row.rowSource !== 'subagent' &&
           (row.state === 'working' || row.state === 'blocked' || row.state === 'waiting')
       ),
-    [homeStatus, rows, workers]
+    [groupWorking, homeStatus, rows, workers]
   )
   const hasNeedsYou = useMemo(
     () =>
@@ -177,6 +187,7 @@ export function useBotRowLine(
       chatStartedAt: bot.chatStartedAt,
       links,
       chats,
+      groupWorking,
       waits,
       workers,
       needsYou: needsYou ?? published ?? undefined,
@@ -186,7 +197,7 @@ export function useBotRowLine(
     t
   )
   const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
-  return { line, limit, now, needsYou: hasNeedsYou }
+  return { line, limit, now, needsYou: hasNeedsYou, groupWorking: groupWorking.length > 0 }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */
