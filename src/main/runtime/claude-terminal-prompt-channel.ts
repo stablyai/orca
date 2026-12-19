@@ -14,5 +14,5 @@ export function claudeTerminalPromptChannel(
   const paneKey =
     terminal.paneKeys.find((key) => mail.isLive(key)) ??
     mail.findLive((key) => current.has(agentHookServer.resolvePaneAuthorityOwner(key)))
-  return paneKey ? (text) => mail.submit(paneKey, text) : null
+  return paneKey ? (text, isCurrent) => mail.submit(paneKey, text, isCurrent) : null
 }

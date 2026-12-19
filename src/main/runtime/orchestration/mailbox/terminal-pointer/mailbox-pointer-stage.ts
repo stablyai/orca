@@ -167,7 +167,16 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
         state: args.state,
         getDb: args.deps.getDb,
         settle: args.settle,
-        redrive: args.redrive
+        redrive: args.redrive,
+        ownsMailbox: () => {
+          const target = args.deps.resolveSubmitTarget(ptyId)
+          return (
+            target?.terminal.handle === expectedTarget.terminal.handle &&
+            target.processIncarnation === expectedTarget.processIncarnation &&
+            args.deps.mailboxOwner.resolve(target.terminal, args.mailboxHandle) ===
+              args.mailboxHandle
+          )
+        }
       })
       return
     }

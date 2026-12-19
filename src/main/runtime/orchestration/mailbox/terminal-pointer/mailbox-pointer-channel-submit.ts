@@ -10,8 +10,12 @@ import type {
 
 /** `refused`: the prompt never reached the agent; `unverifiable`: it may have. */
 export type AgentPromptOutcome = 'submitted' | 'refused' | 'unverifiable'
-/** Submits a prompt as a turn of the agent's own, without typing into its terminal. */
-export type AgentPromptChannel = (text: string) => Promise<AgentPromptOutcome>
+/** Submits a prompt as a turn of the agent's own, without typing into its terminal; `isCurrent`
+ *  is asked when the agent takes it, and a stale prompt is refused instead. */
+export type AgentPromptChannel = (
+  text: string,
+  isCurrent: () => boolean
+) => Promise<AgentPromptOutcome>
 
 /** A prompt the agent declined is offered again only after this, so a refusing hook cannot spin. */
 export const REFUSED_PROMPT_RETRY_MS = 5000
@@ -36,6 +40,8 @@ export function submitPointerThroughChannel(args: {
     excludedMailbox?: string | null
   ) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
+  /** Whether this terminal still owns the mailbox, as the typed path rechecks before Enter. */
+  ownsMailbox: () => boolean
 }): void {
   const { ptyId, flight, mailboxHandle, newestSequence, state } = args
   const ids = flight.stagedMessageIds
@@ -84,6 +90,19 @@ export function submitPointerThroughChannel(args: {
       args.settle(ptyId, flight, excluded)
     }
   }
+  const unsentPhases = [MAILBOX_POINTER_WRITE_ATTEMPTED, MAILBOX_POINTER_ENTER_ATTEMPTED]
+  // The flight holds until the release lands: settled first, a working edge would mark the mail delivered.
+  const releaseUnsent = (): void => {
+    if (state.isCurrentFlight(ptyId, flight)) {
+      try {
+        args.getDb()?.releaseMailboxPointerEnter(ids, target, unsentPhases)
+      } catch {
+        setTimeout(releaseUnsent, REFUSED_PROMPT_RETRY_MS).unref?.()
+        return
+      }
+    }
+    settleWith('refused', unsentPhases)
+  }
   try {
     const db = args.getDb()
     // Recorded before the hand-off: a retirement mid-submission must not release mail that may have arrived.
@@ -98,10 +117,11 @@ export function submitPointerThroughChannel(args: {
     }
   } catch {
     // Unrecorded, the hand-off could never settle the reservation; nothing is sent, so release it.
-    settleWith('refused', [MAILBOX_POINTER_WRITE_ATTEMPTED, MAILBOX_POINTER_ENTER_ATTEMPTED])
+    releaseUnsent()
     return
   }
-  args.channel(args.text).then(
+  const isCurrent = (): boolean => state.isCurrentFlight(ptyId, flight) && args.ownsMailbox()
+  args.channel(args.text, isCurrent).then(
     (outcome) => settleWith(outcome),
     () => settleWith('unverifiable')
   )

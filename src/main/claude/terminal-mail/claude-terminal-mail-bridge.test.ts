@@ -44,6 +44,17 @@ describe('Claude terminal mail bridge', () => {
     await expect(taken).resolves.toBe('unverifiable')
     await expect(untaken).resolves.toBe('refused')
   })
+
+  it('refuses instead of handing out a submission whose pane lost the mailbox before the poll', async () => {
+    const bridge = new ClaudeTerminalMailBridge()
+    bridge.receive({ ...pane, action: 'poll' })
+    let owns = true
+    const outcome = bridge.submit(pane.paneKey, 'stale', () => owns)
+    owns = false
+
+    expect(bridge.receive({ ...pane, action: 'poll' }).submissions).toEqual([])
+    await expect(outcome).resolves.toBe('refused')
+  })
 })
 
 describe('Claude terminal mail bridge capacity', () => {

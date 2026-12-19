@@ -149,7 +149,9 @@ let announceAgain = false
         // A /clear or resume during an await starts another session; its mail is not this one's.
         let current = false
         try {
-          current = mailIdentity === session && (await $.session.id()) === session.sessionId
+          // Read first: an end during the await clears the identity this then sees.
+          const sessionIdNow = await $.session.id()
+          current = sessionIdNow === session.sessionId && mailIdentity === session
         } catch {}
         try {
           if (current) {
@@ -157,7 +159,10 @@ let announceAgain = false
             submitted = !result || !result.drop
           }
         } catch {}
-        await post($, 'ack', { id: String(item.id), submitted }, session, ${JSON.stringify(CLAUDE_TERMINAL_MAIL_PATH)})
+        // A failed ack must not skip the rest: Orca has marked them all taken.
+        try {
+          await post($, 'ack', { id: String(item.id), submitted }, session, ${JSON.stringify(CLAUDE_TERMINAL_MAIL_PATH)})
+        } catch {}
       }
     } catch {}
   }

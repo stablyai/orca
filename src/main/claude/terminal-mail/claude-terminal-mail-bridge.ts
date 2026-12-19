@@ -38,10 +38,24 @@ type Submission = {
   id: string
   text: string
   taken: boolean
+  isCurrent: () => boolean
   finish: (outcome: ClaudeTerminalMailOutcome) => void
 }
 
 type MailSession = z.infer<typeof Identity> & { seenAt: number; outbox: Submission[] }
+
+/** A submission gone stale before its plugin took it (its pane lost the mailbox) never reaches
+ *  Claude, so it is refused for a redrive to route again. */
+function isCurrent(submission: Submission): boolean {
+  let current = false
+  try {
+    current = submission.isCurrent()
+  } catch {}
+  if (!current) {
+    submission.finish('refused')
+  }
+  return current
+}
 
 /** Claude terminals whose Orca plugin takes prompts as turns of their own, keyed by pane, so
  *  orchestration mail reaches them without typing into the terminal. */
@@ -98,7 +112,9 @@ export class ClaudeTerminalMailBridge {
         return {}
       }
       session.seenAt = Date.now()
-      const fresh = session.outbox.filter((submission) => !submission.taken)
+      const fresh = session.outbox.filter(
+        (submission) => !submission.taken && isCurrent(submission)
+      )
       for (const submission of fresh) {
         submission.taken = true
       }
@@ -117,7 +133,11 @@ export class ClaudeTerminalMailBridge {
   }
 
   /** Hands `text` to the pane's plugin, which submits it as a turn of its own once Claude is idle. */
-  submit(paneKey: string, text: string): Promise<ClaudeTerminalMailOutcome> {
+  submit(
+    paneKey: string,
+    text: string,
+    isCurrent: () => boolean = () => true
+  ): Promise<ClaudeTerminalMailOutcome> {
     const session = this.sessions.get(paneKey)
     if (!session || !this.isLive(paneKey)) {
       return Promise.resolve('refused')
@@ -127,6 +147,7 @@ export class ClaudeTerminalMailBridge {
         id: randomUUID(),
         text,
         taken: false,
+        isCurrent,
         finish: (outcome) => {
           clearTimeout(untaken)
           clearTimeout(taken)
