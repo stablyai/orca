@@ -3,9 +3,9 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
-  handleRunningAntigravityTerminalsAfterSelect,
+  loadAntigravityAccountSwitchSessions,
   readAntigravityRunningSessionsPolicy
-} from '@/lib/provider-accounts/antigravity-account-switch-sessions'
+} from '@/lib/provider-accounts/antigravity-account-switch-prompt'
 import {
   announceAntigravityAccountSwitch,
   announceAntigravityAccountSwitchFailure
@@ -27,7 +27,7 @@ import {
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
-import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-panel'
+import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-labels'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
@@ -216,6 +216,11 @@ function AntigravitySwitcherForOwner({
         try {
           const previous = state
           const startedAt = captureSequence()
+          // Load in parallel with the switch RPC and contain chunk errors so a succeeded switch is never reported as failed.
+          const sessionsPromise = loadAntigravityAccountSwitchSessions().catch((error: unknown) => {
+            console.error('Failed to load Antigravity account switch session handler:', error)
+            return null
+          })
           const next = await selectAntigravityAccount(
             owner.target,
             runtimeTarget,
@@ -223,8 +228,10 @@ function AntigravitySwitcherForOwner({
             readAntigravityRunningSessionsPolicy()
           )
           apply(next, startedAt)
+          const sessions = await sessionsPromise
           if (
-            handleRunningAntigravityTerminalsAfterSelect({
+            !sessions ||
+            sessions.handleRunningAntigravityTerminalsAfterSelect({
               owner: owner.target,
               target: runtimeTarget,
               previous,
@@ -382,6 +389,12 @@ function AntigravitySwitcherForOwner({
               label={row.label}
               detail={row.detail}
               active={row.active}
+              paused={
+                owner.wslHostDistro === null &&
+                targetRuntime === 'host' &&
+                row.id !== null &&
+                ownerUsage.pausedAccounts?.antigravity?.has(row.id)
+              }
               disabled={isSwitching || row.current}
               onSelect={(event) => {
                 // Keep the menu open while switching so any running-terminal prompt stays in flow.

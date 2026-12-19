@@ -17,11 +17,15 @@ import {
   type WindowWriteAttribution
 } from '../observability/window-write-attribution'
 import type { Store } from '../persistence/loading-store/store'
-import { visibleSessionHostIds } from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
+import {
+  isHiddenRetainedSourceSessionHostId,
+  visibleSessionHostIds
+} from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { refusesWindowWrites } from '../persistence/window-session-write'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 
 export function isSessionPartitionFenced(
   store: Store,
@@ -161,7 +165,7 @@ export function registerSessionReadAndFlushHandlers(
 
       await runtime.remoteServerLayouts?.partitions.ready()
 
-      if (refusesWindowWrites(hostId)) {
+      if (refusesWindowWrites(hostId) || isHiddenRetainedSourceSessionHostId(store, hostId)) {
         return getDefaultWorkspaceSession()
       }
       const stored = store.getWorkspaceSession(hostId)
@@ -208,7 +212,7 @@ export function registerSessionReadAndFlushHandlers(
   })
   ipcMain.handle(
     'session:set-pure-client-frozen',
-    (event, environmentId: string, frozen: boolean): boolean => {
+    async (event, environmentId: string, frozen: boolean): Promise<boolean> => {
       if (typeof environmentId !== 'string' || !environmentId) {
         return false
       }
@@ -216,6 +220,7 @@ export function registerSessionReadAndFlushHandlers(
       if (!sender) {
         return false
       }
+      await runtime.remoteServerLayouts?.partitions.ready()
       const hostId = toRuntimeExecutionHostId(environmentId)
       return (
         runtime.remoteServerLayouts?.setHandoverSettled(
@@ -245,11 +250,14 @@ export function registerSessionReadAndFlushHandlers(
           return
         }
         await runtime.remoteServerLayouts?.partitions.ready()
-        runtime.remoteServerLayouts?.partitions.applyDesktopOverlayPatch(
-          environmentId,
-          sender.windowKey,
-          patch
-        )
+        if (runtime.remoteServerLayouts) {
+          applyRemoteDesktopOverlayPatch(
+            runtime.remoteServerLayouts,
+            environmentId,
+            sender.windowKey,
+            patch
+          )
+        }
       }
     }
   )

@@ -1,5 +1,5 @@
 import type { MarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
-import { isSafeUrlSlice } from './markdown-escaping'
+import { entityStartBefore, isSafeUrlSlice } from './markdown-escaping'
 import { isSpaceCode } from './markdown-emphasis-boundaries'
 
 const BARE_URL_BODY = /[^\s<>]*/y
@@ -109,31 +109,39 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
   }
 }
 
-function nextCharPos(text: string, ch: string, from: number, cursor: SearchCursor): number {
+function skipBracketBackslash(text: string, i: number): number {
+  const next = text.charCodeAt(i + 1)
+  return next === 92 || next === 91 || next === 93 ? i + 2 : i + 1
+}
+
+// Monotonic next unescaped `]`: caches the verified unescaped position so repeated `![` openers stay O(n).
+function nextUnescapedCloseBracket(text: string, from: number, cursor: SearchCursor): number {
   if (from >= cursor[1]) {
     return -1
   }
-  if (cursor[0] < from) {
-    const found = text.indexOf(ch, from)
-    if (found === -1) {
-      if (from < cursor[1]) {
-        cursor[1] = from
-      }
-      return -1
-    }
-    cursor[0] = found
+  if (cursor[0] >= from) {
+    return cursor[0]
   }
-  return cursor[0]
+  for (let pos = text.indexOf(']', from); pos !== -1; pos = text.indexOf(']', pos + 1)) {
+    if (!oddBackslashesBefore(text, from, pos)) {
+      cursor[0] = pos
+      return pos
+    }
+  }
+  if (from < cursor[1]) {
+    cursor[1] = from
+  }
+  return -1
 }
 
-// Image scanner for `![alt](target)`: a monotonic `]` cursor, then the destination's own `)`.
+// Image scanner for `![alt](target)`: a monotonic unescaped `]` cursor, then the destination's own `)`.
 export function scanImg(
   text: string,
   start: number,
   bracketCursor: SearchCursor,
   closeParenFor: ParenCloseLookup
 ): ScannedBracket | null {
-  const altEnd = nextCharPos(text, ']', start + 2, bracketCursor)
+  const altEnd = nextUnescapedCloseBracket(text, start + 2, bracketCursor)
   if (altEnd === -1 || text.charCodeAt(altEnd + 1) !== 40 /* ( */) {
     return null
   }
@@ -157,8 +165,7 @@ export function scanLink(
   while (i < len) {
     const code = text.charCodeAt(i)
     if (code === 92 /* \ */) {
-      const next = text.charCodeAt(i + 1)
-      i += next === 92 || next === 91 ? 2 : 1
+      i = skipBracketBackslash(text, i)
     } else if (code === 96 /* ` */) {
       if (failedCodeSpans?.has(i)) {
         return [null, crossed]
@@ -176,8 +183,8 @@ export function scanLink(
       let altEnd = i + 2
       while (altEnd < len) {
         const c = text.charCodeAt(altEnd)
-        if (c === 92 && text.charCodeAt(altEnd + 1) === 91) {
-          altEnd += 2
+        if (c === 92 /* \ */) {
+          altEnd = skipBracketBackslash(text, altEnd)
         } else if (c === 93 || c === 91) {
           break
         } else {
@@ -210,6 +217,64 @@ export function scanLink(
   return [null, crossed]
 }
 
+function oddBackslashesBefore(text: string, start: number, index: number): boolean {
+  let count = 0
+  while (index - 1 - count >= start && text.charCodeAt(index - 1 - count) === 92) {
+    count++
+  }
+  return count % 2 === 1
+}
+
+// What GFM leaves outside a bare URL's link when the URL ends with it.
+const SENTENCE_PUNCTUATION = '!"\'*,.:;?_~'
+
+/**
+ * Where the link of a bare URL ends, given the URL as the reader shows it: before trailing sentence punctuation
+ * and unmatched closing brackets, as GFM reads it. A URL left with no address, or one that cannot be saved bare, stays whole.
+ */
+export function bareUrlLinkEnd(url: string): number {
+  const schemeEnd = url.indexOf('//') + 2
+  let parens = 0
+  let brackets = 0
+  for (let i = schemeEnd; i < url.length; i++) {
+    const code = url.charCodeAt(i)
+    if (code === 40 || code === 41) {
+      parens += code === 40 ? 1 : -1
+    } else if (code === 91 || code === 93) {
+      brackets += code === 91 ? 1 : -1
+    }
+  }
+  let end = url.length
+  while (end > schemeEnd) {
+    const code = url.charCodeAt(end - 1)
+    if (code === 41 /* ) */) {
+      if (parens >= 0) {
+        break
+      }
+      parens++
+    } else if (code === 93 /* ] */) {
+      if (brackets >= 0) {
+        break
+      }
+      brackets++
+    } else if (
+      !SENTENCE_PUNCTUATION.includes(url[end - 1]!) ||
+      // A backslash-escaped `*` or `_` is the URL's own character, as it is to the scan that got here.
+      ((code === 42 || code === 95) && oddBackslashesBefore(url, schemeEnd, end - 1)) ||
+      // Text spelled like a reference stays whole, or `&amp` and `;` would save as one and read back as `&`.
+      entityStartBefore(url, end) !== -1
+    ) {
+      break
+    }
+    end--
+  }
+  // The page drops a NUL from text, so an address of nothing else counts as none.
+  const noAddress =
+    end === schemeEnd ||
+    (url.charCodeAt(schemeEnd) === 0 && /^\0*$/.test(url.slice(schemeEnd, end)))
+  return noAddress || (end < url.length && /[\s<]/.test(url)) ? url.length : end
+}
+
 // Fast native sticky regex when no emphasis is open; O(URL length) delimiter-aware loop when open.
 export function scanUrl(
   text: string,
@@ -227,15 +292,9 @@ export function scanUrl(
       return i
     }
     if (code === 42 || code === 95 || code === 126) {
-      if (code !== 126) {
-        let bs = 0
-        while (i - 1 - bs >= schemeEnd && text.charCodeAt(i - 1 - bs) === 92) {
-          bs++
-        }
-        if (bs % 2 === 1) {
-          i++
-          continue
-        }
+      if (code !== 126 && oddBackslashesBefore(text, schemeEnd, i)) {
+        i++
+        continue
       }
       let runEnd = i + 1
       while (text.charCodeAt(runEnd) === code) {

@@ -93,7 +93,8 @@ export function applyOverlayPatchToEntry(
   entry: PersistedServerOverlay,
   windowKey: string,
   patch: PureClientDesktopOverlayPatch,
-  isWindowLive?: (key: string) => boolean
+  isWindowLive?: (key: string) => boolean,
+  preserveRemovedBrowserTab?: (browserTabId: string) => boolean
 ): boolean {
   let changed = false
   const bucket = entry.byWindow[windowKey] ?? emptyOverlayBucket()
@@ -113,6 +114,26 @@ export function applyOverlayPatchToEntry(
         }
       }
     }
+  }
+  const handOffToMigrated = <K extends 'browserPages' | 'browserTabMeta'>(
+    kind: K,
+    wsId: string
+  ): void => {
+    const value = bucket[kind][wsId]
+    if (value === undefined) {
+      return
+    }
+    const ownedElsewhere = Object.entries(entry.byWindow).some(
+      ([otherKey, otherBucket]) =>
+        otherKey !== windowKey && otherKey !== MIGRATED_WINDOW_KEY && wsId in otherBucket[kind]
+    )
+    if (!ownedElsewhere) {
+      const migrated = entry.byWindow[MIGRATED_WINDOW_KEY] ?? emptyOverlayBucket()
+      migrated[kind][wsId] = value
+      entry.byWindow[MIGRATED_WINDOW_KEY] = migrated
+    }
+    delete bucket[kind][wsId]
+    changed = true
   }
   for (const [tabKey, file] of Object.entries(patch.draftsSet ?? {})) {
     if (file.dirtyDraftContent !== undefined) {
@@ -140,6 +161,10 @@ export function applyOverlayPatchToEntry(
     }
   }
   for (const wsId of patch.browserPagesRemove ?? []) {
+    if (preserveRemovedBrowserTab?.(wsId)) {
+      handOffToMigrated('browserPages', wsId)
+      continue
+    }
     if (wsId in bucket.browserPages) {
       delete bucket.browserPages[wsId]
       changed = true
@@ -154,6 +179,10 @@ export function applyOverlayPatchToEntry(
     clearStale('browserTabMeta', wsId)
   }
   for (const wsId of patch.browserTabMetaRemove ?? []) {
+    if (preserveRemovedBrowserTab?.(wsId)) {
+      handOffToMigrated('browserTabMeta', wsId)
+      continue
+    }
     if (wsId in bucket.browserTabMeta) {
       delete bucket.browserTabMeta[wsId]
       changed = true

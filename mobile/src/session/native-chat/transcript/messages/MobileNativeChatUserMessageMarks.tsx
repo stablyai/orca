@@ -269,12 +269,10 @@ export function MobileNativeChatConnectorNoAccessNote({
         onPress={() => setOpen(!open)}
       >
         <Text style={styles.toggleText}>{view.toggle}</Text>
-        <ChevronRight
-          size={ICON_SIZE}
-          color={colors.textMuted}
-          strokeWidth={2}
-          style={open ? styles.chevronOpen : undefined}
-        />
+        {/* Rotate a View around the icon: a style on the icon turns its path out of its own box. */}
+        <View style={open ? styles.chevronOpen : undefined}>
+          <ChevronRight size={ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
+        </View>
       </Pressable>
       {open
         ? view.lines.map((line) => (

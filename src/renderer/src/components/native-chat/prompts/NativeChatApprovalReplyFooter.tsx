@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
+import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-decline'
@@ -38,7 +39,7 @@ export function NativeChatApprovalReplyFooter({
       const modified = event.ctrlKey || event.metaKey || event.altKey || event.isComposing
       const inField = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement
       if (/^\S$/.test(event.key) && !modified && !inField) {
-        inputRef.current?.focus()
+        focusAtEnd(inputRef.current)
       }
     }
     card.addEventListener('keydown', onKeyDown)

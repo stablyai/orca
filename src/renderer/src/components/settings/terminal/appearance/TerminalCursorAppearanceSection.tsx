@@ -23,7 +23,7 @@ export function TerminalCursorAppearanceSection({
   const t = useTranslate()
   return (
     <SettingsGroupSubsection
-      title={t('auto.components.settings.TerminalAppearanceSection.abcb4dd019', 'Terminal Cursor')}
+      title={t('auto.components.settings.TerminalAppearanceSection.abcb4dd019', 'Terminal cursor')}
     >
       <SearchableSetting
         title={t('auto.components.settings.TerminalAppearanceSection.4adb9364f4', 'Cursor shape')}
@@ -77,11 +77,11 @@ export function TerminalCursorAppearanceSection({
       <SearchableSetting
         title={t(
           'auto.components.settings.TerminalAppearanceSection.74736cc9b1',
-          'Blinking Cursor'
+          'Blinking cursor'
         )}
         description={t(
           'auto.components.settings.TerminalAppearanceSection.2de6b5a699',
-          'Uses the blinking variant of the selected cursor shape.'
+          'Make the selected cursor shape blink.'
         )}
         keywords={searchKeywords(
           [
@@ -95,7 +95,7 @@ export function TerminalCursorAppearanceSection({
         <SettingsSwitchRow
           label={t(
             'auto.components.settings.TerminalAppearanceSection.74736cc9b1',
-            'Blinking Cursor'
+            'Blinking cursor'
           )}
           checked={settings.terminalCursorBlink}
           onChange={() => updateSettings({ terminalCursorBlink: !settings.terminalCursorBlink })}

@@ -177,20 +177,18 @@ export function formatProfileStateStartupFailure(
   }
 
   const failureClass = profileStateStartupFailureClass(error)
-  if (failureClass === 'publication-unavailable' && isRecord(error)) {
+  if (
+    (failureClass === 'publication-unavailable' || failureClass === 'wal-shm-unsupported') &&
+    isRecord(error)
+  ) {
     if (typeof error.directory === 'string') {
-      return profileStatePublicationFailureText(error.directory, translate)
+      return failureClass === 'wal-shm-unsupported'
+        ? profileStateWalFailureText(error.directory, translate)
+        : profileStatePublicationFailureText(error.directory, translate)
     }
     if (typeof error.message === 'string') {
       return error.message
     }
-  }
-  if (
-    failureClass === 'wal-shm-unsupported' &&
-    isRecord(error) &&
-    typeof error.message === 'string'
-  ) {
-    return error.message
   }
   if (failureClass === 'newer-schema') {
     return translate(
@@ -236,6 +234,32 @@ export function profileStatePublicationFailureText(
     translate(
       'profileState.startupFailure.publicationKeepFiles',
       'Keep the original directory and all recovery files.'
+    )
+  ].join('\n')
+}
+
+export function profileStateWalFailureText(
+  directory: string,
+  translate: ProfileStateDialogTranslate = english
+): string {
+  return [
+    translate(
+      'profileState.startupFailure.walSharedMemoryUnavailable',
+      'Orca could not use SQLite WAL shared memory in {{directory}}.',
+      { directory }
+    ),
+    translate(
+      'profileState.startupFailure.walUnsupportedMounts',
+      'This can happen on NFS, SMB, SSHFS or other FUSE mounts and does not imply database corruption.'
+    ),
+    translate(
+      'profileState.startupFailure.walLocalDirectory',
+      'Use a private, writable directory on a persistent local disk. An empty directory starts a new profile.'
+    ),
+    translate(
+      'profileState.startupFailure.walDirectorySettings',
+      'Set {{cliSetting}} for the Orca CLI or {{serverSetting}} when starting orcad directly.',
+      { cliSetting: 'ORCA_USER_DATA_PATH', serverSetting: 'ORCA_USER_DATA' }
     )
   ].join('\n')
 }

@@ -164,7 +164,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     const title =
       mainPane && leaf.parked && pty
         ? unshownPtyTitle(this, pty, processTitle, this.store)
-        : processTitle
+        : (mainPane?.manualTitle ?? processTitle)
     return {
       handle,
       ptyId: leaf.ptyId,

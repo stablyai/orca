@@ -1,11 +1,10 @@
 // Audit outcomes and URL origins only; request parameters can contain secrets.
 import {
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
-  DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL,
-  DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL,
   DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+  desktopBrowserBridgeUnroutedMessage,
   isDesktopBrowserBridgeMethod,
   type DesktopBrowserBridgeRequest
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
@@ -57,8 +56,15 @@ export type DesktopBrowserBridgeExecutorDeps = {
   audit(entry: DesktopBrowserBridgeAuditEntry): void
 }
 
-// Hosts cannot choose a new tab's desktop identity or group; --split only places it beside the caller.
-const TAB_CREATE_STRIPPED_PARAMS = ['page', 'placement', 'targetGroupId', 'navigation'] as const
+// Hosts cannot choose a tab's identity, group, or follow/join target; --split only places beside caller.
+const TAB_CREATE_STRIPPED_PARAMS = [
+  'page',
+  'placement',
+  'targetGroupId',
+  'navigation',
+  'browserTabId',
+  'afterTabId'
+] as const
 
 class BridgeRefusal extends Error {
   constructor(
@@ -106,7 +112,7 @@ export async function executeDesktopBrowserBridgeRequest(
       (webContentsId) =>
         deps.isHostBrowsingRouted() && deps.isGuestRoutedThroughHost(webContentsId),
       hostRevoked,
-      { targetId: deps.targetId, hostLabel: deps.hostLabel }
+      { targetId: deps.targetId, hostLabel: deps.hostLabel, environmentId: deps.environmentId }
     )
     if (!response.ok) {
       deps.audit({ ...audit, outcome: 'failed', code: response.error.code })
@@ -168,7 +174,7 @@ async function scopeRequest(
   if (!deps.isHostBrowsingRouted()) {
     throw new BridgeRefusal(
       DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
-      `This host's browser tabs browse from your desktop's own network, so its orca CLI cannot use them. Set ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} to "SSH host" and, if this host is listed under "${DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL}", click "Use SSH host".`
+      desktopBrowserBridgeUnroutedMessage()
     )
   }
   const params: Record<string, unknown> = { ...request.params }

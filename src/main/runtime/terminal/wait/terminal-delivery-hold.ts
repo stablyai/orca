@@ -51,7 +51,7 @@ export function deliveryRecheckDelayMs(
   return args.held() || quietRemainingMs <= 0 ? DIALOG_HOLD_RECHECK_MS : quietRemainingMs + 50
 }
 
-export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft'
+export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft' | 'open-subagent'
 
 export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: string): boolean {
   const lastTypedAt = facts.readLastTypedInputAt(ptyId)
@@ -83,7 +83,7 @@ function hasComposerDraft(
 export function evaluatePtyDeliveryHold(args: {
   ptyId: string
   awaitingUserInput?: boolean
-  screenHold?: AntigravityDeliveryScreenHold
+  screenHold?: Exclude<PtyDeliveryHold, 'draft'>
   facts: TerminalRunFactsRegister
   state: RuntimeHeadlessTerminal | null
   hydrationPending: boolean
