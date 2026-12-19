@@ -286,12 +286,6 @@ export class OpenCodeHookService {
     writeOpenCodeOverlayManifest(overlayDir, nextManifest)
   }
 
-  installCanonicalPlugin(dir = resolveOpenCodeConfigDirectory(), canWrite?: () => boolean) {
-    return this.writePluginToDirectory(dir, 'canonical', canWrite)
-      ? join(dir, 'plugins', this.pluginFileName)
-      : null
-  }
-
   private writePluginIntoOverlay(overlayDir: string): void {
     this.writePluginToDirectory(overlayDir, 'overlay')
   }
@@ -300,19 +294,14 @@ export class OpenCodeHookService {
     this.writePluginToDirectory(configDir, 'canonical')
   }
 
-  private writePluginToDirectory(
-    configDir: string,
-    ownership: 'canonical' | 'overlay',
-    shouldContinue?: () => boolean
-  ): boolean {
-    return writeOpenCodePluginConfig({
+  private writePluginToDirectory(configDir: string, ownership: 'canonical' | 'overlay'): void {
+    writeOpenCodePluginConfig({
       configDir,
       ownership,
       pluginFileName: this.pluginFileName,
       getSource: () => this.pluginSource(),
       installsTuiPlugin: this.installsTuiPlugin,
-      tuiOnlyDirectory: this.tuiOnlyDirectory,
-      shouldContinue
+      tuiOnlyDirectory: this.tuiOnlyDirectory
     })
   }
 
@@ -327,11 +316,9 @@ export class OpenCodeHookService {
   }
 }
 
-export const ORCA_OPENCODE2_PLUGIN_FILE = 'orca-opencode2-status.js'
-
 export const openCodeHookService = new OpenCodeHookService()
 export const openCode2HookService = new OpenCodeHookService({
-  pluginFileName: ORCA_OPENCODE2_PLUGIN_FILE,
+  pluginFileName: 'orca-opencode2-status.js',
   legacyHooksDir: OPENCODE2_LEGACY_HOOKS_DIR,
   overlayDir: 'opencode2-config-overlays',
   pluginSource: getOpenCode2PluginSource,
