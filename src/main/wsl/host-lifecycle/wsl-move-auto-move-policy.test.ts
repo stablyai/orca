@@ -22,11 +22,12 @@ describe('this run’s Stage 2 switch', () => {
   beforeEach(() => {
     userDataPath = mkdtempSync(join(tmpdir(), 'wsl-auto-move-'))
     vi.unstubAllEnvs()
-    resetWslMoveAutoMoveForTests()
   })
+  // Shared-worker files keep this module's state: leave it as the next file expects.
   afterEach(() => {
     rmSync(userDataPath, { recursive: true, force: true })
     vi.unstubAllEnvs()
+    resetWslMoveAutoMoveForTests()
   })
 
   const cachePolicy = (fields: Record<string, unknown>): void =>

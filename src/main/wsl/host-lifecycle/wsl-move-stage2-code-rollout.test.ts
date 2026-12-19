@@ -26,11 +26,12 @@ describe('Stage 2’s rollout in code', () => {
   beforeEach(() => {
     userDataPath = mkdtempSync(join(tmpdir(), 'wsl-stage2-code-'))
     vi.unstubAllEnvs()
-    resetWslMoveAutoMoveForTests()
   })
+  // Shared-worker files keep this module's state: leave it as the next file expects.
   afterEach(() => {
     rmSync(userDataPath, { recursive: true, force: true })
     vi.unstubAllEnvs()
+    resetWslMoveAutoMoveForTests()
   })
 
   const cachePolicy = (fields: Record<string, unknown>): void =>
