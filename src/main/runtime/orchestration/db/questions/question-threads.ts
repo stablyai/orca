@@ -3,6 +3,9 @@ import { OrchestrationError } from '../../orchestration-error'
 import { exposeQuestionTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
 import { generateId } from '../generated-id'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { structuredMailboxCustody } from '../../mailbox/routing/structured-session-mail-target'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { everyColumnOf } from '../row-column-lists'
 
@@ -92,6 +95,58 @@ export function getQuestionRaw(this: OrchestrationDb, messageId: string): Questi
     .get(messageId) as QuestionRow | undefined
 }
 
+// Only the answer to this question may follow its asking chat past Dispatch completion.
+function answerMailbox(
+  db: OrchestrationDb,
+  question: QuestionRow,
+  hasAnswerWaiter = false
+): string {
+  const id = question.dispatch_id
+  const mailbox = `dispatch:${id}`
+  const dispatch = db.getDispatchContextById(id)
+  if (dispatch?.status !== 'completed') {
+    return mailbox
+  }
+  const handle = dispatch.assignee_handle
+  const terminal =
+    db.getWorkerTerminalResourceByOwner(id) ?? db.getWorkerTerminalResourceFormerlyOwnedBy(id)
+  const superseded = handle && db.getLatestDispatchForTerminal(handle)?.id !== id
+  const resumed =
+    superseded &&
+    hasAnswerWaiter &&
+    handle === question.asker_handle &&
+    typeof structuredMailboxCustody(handle, db) === 'object'
+  if (
+    db.getWorkerDispatch(id)?.stage === 'released' ||
+    (terminal &&
+      terminal.release_state !== 'not_requested' &&
+      terminal.release_state !== 'retained') ||
+    (terminal && terminal.owner_dispatch_id !== id && !resumed)
+  ) {
+    throw new OrchestrationError('dispatch_inactive', `Dispatch ${id} no longer owns its terminal.`)
+  }
+  // A resumed ask takes its answer from the original Dispatch without mailing the new one.
+  if (
+    resumed ||
+    !handle ||
+    db.getFederatedDispatch(id) ||
+    (!parseOrcaSessionAddress(handle) && !isStructuredWorkerHandle(handle))
+  ) {
+    return mailbox
+  }
+  if (
+    handle !== question.asker_handle ||
+    superseded ||
+    typeof structuredMailboxCustody(handle, db) !== 'object'
+  ) {
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      `The chat that asked ${question.message_id} is no longer available.`
+    )
+  }
+  return handle
+}
+
 export function answerQuestion(
   this: OrchestrationDb,
   params: {
@@ -99,6 +154,7 @@ export function answerQuestion(
     runId: string
     body: string
     captureSender?: () => string | undefined
+    hasAnswerWaiter?: boolean
   } & (
     | { consumerGeneration: number }
     /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
@@ -158,7 +214,7 @@ export function answerQuestion(
 
     const message = this.insertMessage({
       from: byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`,
-      to: `dispatch:${question.dispatch_id}`,
+      to: answerMailbox(this, question, params.hasAnswerWaiter),
       subject: 'Re: Question',
       answerSenderSnapshot: params.captureSender?.(),
       body: params.body,
