@@ -44,6 +44,15 @@ describe('terminal http url parentheses', () => {
   })
 
   it.each([
+    ['see https://example.com; next', 'https://example.com/'],
+    ['curl https://example.com/a; echo done', 'https://example.com/a'],
+    ['export URL=https://example.com/a; curl $URL', 'https://example.com/a'],
+    ['https://example.com/a;b', 'https://example.com/a;b']
+  ])('trims only a trailing semicolon in %s', (line, url) => {
+    expect(extractTerminalHttpLinks(line).map((link) => link.url)).toEqual([url])
+  })
+
+  it.each([
     [2040, '!!!!!!!!!!'],
     [2048, '. next'],
     [2048, '!! next'],
