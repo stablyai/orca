@@ -27,6 +27,7 @@ import {
 import { noopUnsubscribe, getBrowserPlatform } from '../web-storage'
 import { handleWebNotificationClick } from './web-notification-click-routing'
 import {
+  createStructuredNotificationSettlement,
   dedupeKeyFor,
   getStoredNotificationSettings,
   isBrowserPageFocused,
@@ -66,11 +67,18 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
     return { dismissed }
   }
 
+  const structuredSettlement = createStructuredNotificationSettlement((predicate) =>
+    dismissMatching((entry) => predicate(entry.request))
+  )
+
   const dispatch = (
     raw: unknown
   ): NotificationDispatchResult | Promise<NotificationDispatchResult> => {
     if (!isValidDispatchRequest(raw)) {
       return { delivered: false, reason: 'invalid-request' }
+    }
+    if (structuredSettlement.promptWasSettled(raw)) {
+      return { delivered: false, reason: 'already-read' }
     }
     let args = raw
     const settings: NotificationSettings = getStoredNotificationSettings()
@@ -271,14 +279,8 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
         })
       )
     },
-    // The browser client relays nothing to phones, so there is nothing to settle.
-    settleStructuredPrompts: () => Promise.resolve(),
-    structuredChatClosed: (paneKey: string) => {
-      if (typeof paneKey === 'string' && paneKey) {
-        dismissMatching((entry) => entry.paneKey === paneKey && entry.request.viewedPrompt === true)
-      }
-      return Promise.resolve()
-    },
+    settleStructuredPrompts: structuredSettlement.settleStructuredPrompts,
+    structuredChatClosed: structuredSettlement.structuredChatClosed,
     openSystemSettings: () => Promise.resolve(),
     getPermissionStatus: () => {
       const notificationAvailable = typeof Notification !== 'undefined'

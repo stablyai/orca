@@ -3,7 +3,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { NotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
+import type {
+  NotificationDispatchRequest,
+  NotificationSettings
+} from '../../../../../shared/notifications/notification-settings-types'
 import { getStoredSettings, writeStoredSettings } from '../preferences/web-preferences-store'
 import { createWebUiApi } from '../preferences/web-ui-api'
 import { createNotificationsApi } from './web-notifications-api'
@@ -169,6 +172,9 @@ describe('web notifications capability', () => {
       delivered: false,
       reason: 'invalid-request'
     })
+    await expect(
+      Reflect.apply(api.dispatch, api, [{ source: 'test', structuredOrigin: {} }])
+    ).resolves.toEqual({ delivered: false, reason: 'invalid-request' })
 
     await expect(
       api.dispatch({
@@ -476,6 +482,234 @@ describe('web notification clicks and lifecycle', () => {
     await expect(dispatchViewedPrompt('viewed-2', 'p2')).resolves.toEqual({ delivered: true })
     await expect(api.structuredChatClosed(paneKey)).resolves.toBeUndefined()
     expect(StubNotification.instances[1]!.close).toHaveBeenCalledOnce()
+  })
+
+  it('settles matching prompt banners, suppresses late prompts, and keeps newer or unrelated ones', async () => {
+    setNotificationPreferences({ suppressWhenFocused: false })
+    const api = createNotificationsApi()
+    const scope = {
+      executionHostId: 'local' as const,
+      wslDistro: null,
+      workspaceId: 'ws-settle',
+      workspaceKind: 'folder' as const
+    }
+    const otherScope = { ...scope, workspaceId: 'ws-other' }
+    const dispatchPrompt = (
+      sessionId: string,
+      promptId: string,
+      journalCursor: { epoch: string; sequence: number },
+      options: {
+        scope?: typeof scope
+        executionHost?: NotificationDispatchRequest['executionHost']
+      } = {}
+    ) =>
+      api.dispatch({
+        source: 'agent-task-complete',
+        surface: 'agent-session',
+        notificationId: `${sessionId}:${promptId}`,
+        attentionKey: `${sessionId}:${promptId}`,
+        worktreeId: 'ws-settle',
+        paneKey: chatPaneKey(sessionId),
+        agentState: 'blocked',
+        viewedPrompt: true,
+        ...(options.executionHost ? { executionHost: options.executionHost } : {}),
+        structuredOrigin: {
+          scope: options.scope ?? scope,
+          sessionId,
+          cause: { kind: 'prompt', promptId },
+          journalCursor
+        }
+      })
+
+    await expect(dispatchPrompt('s1', 'p1', { epoch: 'e1', sequence: 5 })).resolves.toEqual({
+      delivered: true
+    })
+    await expect(dispatchPrompt('s1', 'p2', { epoch: 'e1', sequence: 6 })).resolves.toEqual({
+      delivered: true
+    })
+    await expect(dispatchPrompt('s2', 'p3', { epoch: 'e1', sequence: 5 })).resolves.toEqual({
+      delivered: true
+    })
+    await expect(
+      dispatchPrompt('s1', 'p4', { epoch: 'e1', sequence: 5 }, { scope: otherScope })
+    ).resolves.toEqual({ delivered: true })
+    await expect(
+      dispatchPrompt('s1', 'p5', { epoch: 'e1', sequence: 5 }, { executionHost: 'runtime:env-1' })
+    ).resolves.toEqual({ delivered: true })
+    await expect(
+      api.dispatch({
+        source: 'agent-task-complete',
+        surface: 'agent-session',
+        notificationId: 's1:turn',
+        attentionKey: 's1:turn',
+        worktreeId: 'ws-settle',
+        paneKey: chatPaneKey('s1'),
+        agentState: 'blocked',
+        structuredOrigin: {
+          scope,
+          sessionId: 's1',
+          cause: { kind: 'completion', requestId: 'turn-1' },
+          journalCursor: { epoch: 'e1', sequence: 5 }
+        }
+      })
+    ).resolves.toEqual({ delivered: true })
+
+    await expect(
+      api.settleStructuredPrompts(scope, 's1', undefined, { epoch: 'e1', sequence: 5 })
+    ).resolves.toBeUndefined()
+    expect(StubNotification.instances[0]!.close).toHaveBeenCalledOnce()
+    for (const kept of StubNotification.instances.slice(1)) {
+      expect(kept.close).not.toHaveBeenCalled()
+    }
+
+    await expect(
+      api.settleStructuredPrompts(scope, 's1', undefined, { epoch: 'e1', sequence: 6 })
+    ).resolves.toBeUndefined()
+    expect(StubNotification.instances[1]!.close).toHaveBeenCalledOnce()
+    for (const stillKept of StubNotification.instances.slice(2)) {
+      expect(stillKept.close).not.toHaveBeenCalled()
+    }
+
+    await expect(
+      api.settleStructuredPrompts(scope, 's1', undefined, { epoch: 'e1', sequence: 5 })
+    ).resolves.toBeUndefined()
+    await expect(dispatchPrompt('s1', 'late-6', { epoch: 'e1', sequence: 6 })).resolves.toEqual({
+      delivered: false,
+      reason: 'already-read'
+    })
+    await expect(dispatchPrompt('s1', 'newer-7', { epoch: 'e1', sequence: 7 })).resolves.toEqual({
+      delivered: true
+    })
+    expect(StubNotification.instances).toHaveLength(7)
+
+    await expect(
+      api.dispatch({
+        source: 'agent-task-complete',
+        surface: 'agent-session',
+        notificationId: 's1:turn-2',
+        attentionKey: 's1:turn-2',
+        worktreeId: 'ws-settle',
+        paneKey: chatPaneKey('s1'),
+        agentState: 'blocked',
+        structuredOrigin: {
+          scope,
+          sessionId: 's1',
+          cause: { kind: 'completion', requestId: 'turn-2' },
+          journalCursor: { epoch: 'e1', sequence: 5 }
+        }
+      })
+    ).resolves.toEqual({ delivered: true })
+    await expect(
+      dispatchPrompt('s1', 'p4-late', { epoch: 'e1', sequence: 5 }, { scope: otherScope })
+    ).resolves.toEqual({ delivered: true })
+    await expect(
+      dispatchPrompt(
+        's1',
+        'p5-late',
+        { epoch: 'e1', sequence: 5 },
+        { executionHost: 'runtime:env-1' }
+      )
+    ).resolves.toEqual({ delivered: true })
+
+    await expect(
+      api.settleStructuredPrompts(scope, 's1', 'runtime:env-1', { epoch: 'e1', sequence: 5 })
+    ).resolves.toBeUndefined()
+    await expect(
+      dispatchPrompt(
+        's1',
+        'host-late',
+        { epoch: 'e1', sequence: 5 },
+        { executionHost: 'runtime:env-1' }
+      )
+    ).resolves.toEqual({ delivered: false, reason: 'already-read' })
+    await expect(
+      dispatchPrompt(
+        's1',
+        'host-other',
+        { epoch: 'e1', sequence: 5 },
+        { executionHost: 'runtime:env-2' }
+      )
+    ).resolves.toEqual({ delivered: true })
+
+    await expect(api.structuredChatClosed(chatPaneKey('s1'))).resolves.toBeUndefined()
+    await expect(
+      dispatchPrompt('s1', 'after-close', { epoch: 'e1', sequence: 1 })
+    ).resolves.toEqual({ delivered: false, reason: 'already-read' })
+    await expect(dispatchPrompt('s1', 'new-epoch', { epoch: 'e2', sequence: 1 })).resolves.toEqual({
+      delivered: true
+    })
+  })
+
+  it('settles all matching prompts without a cursor and ignores malformed settlement input', async () => {
+    setNotificationPreferences({ suppressWhenFocused: false })
+    const api = createNotificationsApi()
+    const scope = {
+      executionHostId: 'local' as const,
+      wslDistro: null,
+      workspaceId: 'ws-nocursor',
+      workspaceKind: 'folder' as const
+    }
+    const otherScope = { ...scope, workspaceId: 'ws-nocursor-other' }
+    const dispatchPrompt = (
+      sessionId: string,
+      promptId: string,
+      options: {
+        scope?: typeof scope
+        executionHost?: NotificationDispatchRequest['executionHost']
+      } = {}
+    ) =>
+      api.dispatch({
+        source: 'agent-task-complete',
+        surface: 'agent-session',
+        notificationId: `${sessionId}:${promptId}`,
+        attentionKey: `${sessionId}:${promptId}`,
+        worktreeId: 'ws-nocursor',
+        paneKey: chatPaneKey(sessionId),
+        agentState: 'blocked',
+        viewedPrompt: true,
+        ...(options.executionHost ? { executionHost: options.executionHost } : {}),
+        structuredOrigin: {
+          scope: options.scope ?? scope,
+          sessionId,
+          cause: { kind: 'prompt', promptId },
+          journalCursor: { epoch: 'e1', sequence: 9 }
+        }
+      })
+
+    await expect(dispatchPrompt('s1', 'p1')).resolves.toEqual({ delivered: true })
+    await expect(dispatchPrompt('s1', 'p2', { executionHost: 'runtime:env-1' })).resolves.toEqual({
+      delivered: true
+    })
+    await expect(dispatchPrompt('s1', 'p3', { scope: otherScope })).resolves.toEqual({
+      delivered: true
+    })
+
+    await expect(
+      Reflect.apply(api.settleStructuredPrompts, api, [{ invalid: true }, 's1'])
+    ).resolves.toBeUndefined()
+    await expect(
+      Reflect.apply(api.settleStructuredPrompts, api, [scope, ''])
+    ).resolves.toBeUndefined()
+    for (const kept of StubNotification.instances) {
+      expect(kept.close).not.toHaveBeenCalled()
+    }
+
+    await expect(api.settleStructuredPrompts(scope, 's1')).resolves.toBeUndefined()
+    expect(StubNotification.instances[0]!.close).toHaveBeenCalledOnce()
+    expect(StubNotification.instances[1]!.close).not.toHaveBeenCalled()
+    expect(StubNotification.instances[2]!.close).not.toHaveBeenCalled()
+
+    await expect(dispatchPrompt('s1', 'p4')).resolves.toEqual({ delivered: true })
+    await expect(
+      Reflect.apply(api.settleStructuredPrompts, api, [scope, 's1', undefined, null])
+    ).resolves.toBeUndefined()
+    expect(StubNotification.instances[3]!.close).toHaveBeenCalledOnce()
+
+    await expect(
+      Reflect.apply(api.settleStructuredPrompts, api, [scope, 's1', 'runtime:env-1', undefined])
+    ).resolves.toBeUndefined()
+    expect(StubNotification.instances[1]!.close).toHaveBeenCalledOnce()
+    expect(StubNotification.instances[2]!.close).not.toHaveBeenCalled()
   })
 
   it('dismisses by id or pane key and acknowledges read structured notifications', async () => {
