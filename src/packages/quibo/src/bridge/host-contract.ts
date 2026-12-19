@@ -15,7 +15,11 @@ export type HostAgent = {
   status: HostAgentStatus
   /** False when the pane exists but its agent process has exited. */
   alive: boolean
+  /** The agent CLI's own conversation, when the host reports it. */
+  session?: HostAgentSession
 }
+
+export type HostAgentSession = { kind: 'id' | 'path'; value: string }
 
 /** A seat is one workspace of the multiplexer. */
 export type HostSeat = {

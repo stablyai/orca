@@ -26,7 +26,12 @@ const agentListSchema = z.looseObject({
         name: z.string().nullish(),
         cwd: z.string().nullish(),
         foreground_cwd: z.string().nullish(),
-        agent_status: statusSchema
+        agent_status: statusSchema,
+        agent_session: z
+          .looseObject({ kind: z.enum(['id', 'path']), value: z.string().min(1) })
+          .nullish()
+          // An unfamiliar reference must not hide the agent list.
+          .catch(null)
       })
     )
   })
@@ -111,7 +116,10 @@ export function parseHerdrAgents(stdout: string): HostAgent[] {
     cwd: agent.foreground_cwd ?? agent.cwd ?? null,
     status: agent.agent_status,
     // Why: herdr drops an agent from this list when its process exits.
-    alive: true
+    alive: true,
+    ...(agent.agent_session && {
+      session: { kind: agent.agent_session.kind, value: agent.agent_session.value }
+    })
   }))
 }
 

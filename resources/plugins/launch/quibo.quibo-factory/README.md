@@ -7,6 +7,11 @@ The Inbox groups messages into threads by ticket ID, or by agent pair when there
 The Workers panel lists herdr agents named `<role>[-<ticket>[-<suffix>]]`; `herdr` must be on `PATH`.
 Its top card is for the agent named `architect` (or `architect-*`): unread messages to `architect` are the
 queue depth, the newest `read_at` is the last wake, and the button focuses that pane in herdr.
+Each row also shows the session's context size, amber from 250k tokens and red from 300k. The worker
+takes the session id herdr reports (install the herdr agent integration) and reads the usage numbers
+from the end of that Claude Code or Codex transcript on the same machine, so the figure is as of the
+last response. Claude transcripts do not state the window size, so only Codex rows show a percent.
+**Compact** types `/compact` into that row's pane, only when clicked and only while it is idle or done.
 The Projects panel (`src/projects-panel.tsx`, `worker/projects.mjs`) switches between hubs (folders with a
 `workspace.json`) without a restart: the selected hub's Postgres DSN then feeds the Kanban, Inbox and
 Workers panels, and only a choice of "Plugin settings" goes back to the env file or Keychain. Before any

@@ -11,7 +11,17 @@ export type Worker = {
   status: WorkerStatus
 }
 
+export type ContextRow = {
+  text: string
+  tone: 'neutral' | 'warning' | 'danger'
+  level: 'ok' | 'warn' | 'alert' | null
+  target: { paneId: string; name: string; session: string | null }
+  /** Why Compact is unavailable right now. */
+  blocked: string | null
+}
+
 export type Architect = {
+  paneId: string | null
   agent: { name: string; status: string } | null
   queued: number | null
   lastWakeAt: number | null
@@ -22,6 +32,7 @@ export type Workers = {
   list: { groups: Record<WorkerStatus, Worker[]>; total: number; hidden: number } | null
   max: number
   architect: Architect | null
+  context: Record<string, ContextRow>
   error: string | null
 }
 
@@ -29,6 +40,7 @@ declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
   interface PluginRequests {
     workers: { input: null; output: Workers }
+    compact: { input: ContextRow['target']; output: { error: string | null } }
     focusArchitect: { input: null; output: { error: string | null } }
   }
 }
