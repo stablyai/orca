@@ -132,7 +132,9 @@ function runSpinnerStatus(run: MobileAutomationRun) {
   if (run.status === 'completed') {
     return 'done'
   }
-  return run.status === 'dispatch_failed' ? 'failed' : 'inactive'
+  return run.status === 'dispatch_failed' || run.status === 'precheck_failed'
+    ? 'failed'
+    : 'inactive'
 }
 
 const stylesSheet = themedStyleSheet(() => ({

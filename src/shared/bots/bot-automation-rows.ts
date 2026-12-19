@@ -7,6 +7,7 @@ import type {
 import type { Automation } from '../automations/automation-definition'
 import {
   getAutomationRunLastRunAt,
+  isFailedAutomationRunStatus,
   type AutomationRun,
   type AutomationRunStatus
 } from '../automations/history/automation-run'
@@ -156,7 +157,7 @@ export function buildBotAutomationRows<A extends BotAutomationRowFacts>(
     .map((automation): BotAutomationRow<A> => {
       const newest = latestRuns.get(automation.id)
       const latest = automation.enabled ? newest : undefined
-      const failing = latest?.status === 'dispatch_failed'
+      const failing = latest !== undefined && isFailedAutomationRunStatus(latest.status)
       const needsSignIn = latest?.status === 'skipped_needs_interactive_auth'
       return {
         key: automation.id,

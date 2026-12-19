@@ -21,7 +21,7 @@ import { getAutomationSourceDisplay } from './automation-source-display'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { AutomationPromptDisclosure } from './AutomationPromptDisclosure'
-import { automationRunErrorText } from '../runs/automation-run-error-copy'
+import { failedAutomationRunErrorText } from '../runs/failed-automation-run-error-text'
 import {
   automationAgentLabel,
   botRunsInChatLabel,
@@ -175,8 +175,7 @@ export function AutomationDetail({
   })
   const needsMigration = Boolean(hostEntry?.servedBy)
   const latestRun = indexLatestAutomationRuns(runs).get(automation.id)
-  const latestRunError =
-    latestRun?.status === 'dispatch_failed' ? automationRunErrorText(latestRun, agentLabel) : null
+  const latestRunError = latestRun ? failedAutomationRunErrorText(latestRun, agentLabel) : null
 
   const whenLabel = automationCadenceLabel(automation, t, intlLocale)
   const statusLabel = !automation.enabled

@@ -21649,6 +21649,7 @@
           "runStatusDispatched": "Launched",
           "runStatusCompleted": "Done",
           "runStatusSkippedPrecheck": "Precheck skipped",
+          "runStatusPrecheckFailed": "Precheck failed",
           "runStatusSkippedMissed": "Skipped",
           "runStatusSkippedUnavailable": "Unavailable",
           "runStatusSkippedNeedsInteractiveAuth": "Needs credentials",

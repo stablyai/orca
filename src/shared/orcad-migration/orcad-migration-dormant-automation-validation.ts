@@ -30,6 +30,7 @@ const FINAL_RUN_STATUSES = new Set<unknown>([
   'completed',
   'dispatch_failed',
   'skipped_precheck',
+  'precheck_failed',
   'skipped_missed',
   'skipped_unavailable',
   'skipped_needs_interactive_auth'

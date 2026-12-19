@@ -9383,6 +9383,7 @@
       "starting": "Starting",
       "dispatched": "Dispatched",
       "skippedPrecheck": "Skipped · precheck",
+      "precheckFailed": "Precheck failed",
       "skippedMissedSchedule": "Skipped · missed schedule",
       "skippedHostUnavailable": "Skipped · host unavailable",
       "skippedSignInNeeded": "Skipped · sign-in needed",

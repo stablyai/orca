@@ -104,6 +104,11 @@ export function getAutomationRunStatusLabel(
         'auto.components.automations.automationPageParts.runStatusSkippedPrecheck',
         'Precheck skipped'
       )
+    case 'precheck_failed':
+      return t(
+        'auto.components.automations.automationPageParts.runStatusPrecheckFailed',
+        'Precheck failed'
+      )
     case 'skipped_missed':
       return t('auto.components.automations.automationPageParts.runStatusSkippedMissed', 'Skipped')
     case 'skipped_unavailable':

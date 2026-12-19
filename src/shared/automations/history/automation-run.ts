@@ -10,6 +10,7 @@ export type AutomationRunStatus =
   | 'dispatched'
   | 'completed'
   | 'skipped_precheck'
+  | 'precheck_failed'
   | 'skipped_missed'
   | 'skipped_unavailable'
   | 'skipped_needs_interactive_auth'
@@ -49,10 +50,16 @@ export function isFinalAutomationRunStatus(status: AutomationRunStatus): boolean
     status === 'completed' ||
     status === 'dispatch_failed' ||
     status === 'skipped_precheck' ||
+    status === 'precheck_failed' ||
     status === 'skipped_missed' ||
     status === 'skipped_unavailable' ||
     status === 'skipped_needs_interactive_auth'
   )
+}
+
+/** The run failed: its launch broke, or its precheck crashed instead of choosing to skip. */
+export function isFailedAutomationRunStatus(status: AutomationRunStatus): boolean {
+  return status === 'dispatch_failed' || status === 'precheck_failed'
 }
 
 /** Folded runs keep their first occurrence's timestamps, so the latest occurrence is when it last ran. */
@@ -118,6 +125,8 @@ export type AutomationPrecheckResult = {
   stderr: string
   stdoutTruncated: boolean
   stderrTruncated: boolean
+  /** Set at run time when stderr printed an uncaught-exception line, even one its kept tail cut. */
+  uncaughtException?: true
   error: string | null
   startedAt: number
   completedAt: number

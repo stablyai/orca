@@ -59,7 +59,11 @@ export function onceRunAllowsRetryRow(
 
 /** A refused, missed, or transiently failed-before-start occurrence never starts the agent, so it doesn't spend the one run. */
 function claimsTheRun(run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>): boolean {
-  return !run.status.startsWith('skipped_') && !isRetryableStartFailure(run)
+  return (
+    !run.status.startsWith('skipped_') &&
+    run.status !== 'precheck_failed' &&
+    !isRetryableStartFailure(run)
+  )
 }
 
 /** Whether a one-time wait already recorded at least one retryable pre-start failure. */

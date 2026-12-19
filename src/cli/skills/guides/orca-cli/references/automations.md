@@ -17,7 +17,7 @@ ORCA automations remove <automationId> --json   # or: automations delete
 
 Schedules accept `hourly`, `daily`, `weekdays`, `weekly`, 5-field cron, or an RRULE built from FREQ=HOURLY|DAILY|WEEKLY, BYDAY (weekly only), BYHOUR (daily/weekly) and BYMINUTE. Use `--time <HH:MM>` with `daily`/`weekdays`/`weekly`, and `--day <0-6>` only with `weekly` where Sunday is `0`.
 
-Use `--precheck <command>` to run a shell command only before scheduled runs. Exit code `0` continues; any other exit, error, or timeout skips the run. Set the time limit with `--precheck-timeout <seconds>` (default `60`). Skips appear in Orca run history and `ORCA automations runs --id <automationId> --json` with status `skipped_precheck`.
+Use `--precheck <command>` to run a shell command only before scheduled runs. Exit code `0` continues; any other exit, error, or timeout skips the run. Set the time limit with `--precheck-timeout <seconds>` (default `60`). Skips appear in Orca run history and `ORCA automations runs --id <automationId> --json` with status `skipped_precheck`. A precheck that crashes instead of choosing to skip is recorded as `precheck_failed` and shown as a failed run: it printed a Python traceback or a Node.js uncaught exception, its command could not run (exit `126`, `127`, or `9009` from Windows `cmd.exe`), or it ended without an exit code. A timeout, or an error that kept the precheck from starting, is still a skip even without an exit code, as is any other non-zero exit, such as `exit 1` or `sys.exit(1)`.
 
 On `ORCA automations edit`, `--precheck <command>` keeps the saved timeout unless you also pass `--precheck-timeout`, and `--precheck-timeout <seconds>` alone retimes the saved command.
 
