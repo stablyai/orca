@@ -165,6 +165,7 @@ export async function prepareFederationAttachmentWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage:
       'A configured --agent is required when federated worker-start creates a terminal.'
   })

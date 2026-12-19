@@ -11,7 +11,12 @@ import {
   readUnattendedSetupTrustContext,
   resolveUnattendedSetupLaunch
 } from '../../../workspace-hooks/effective-hook-config'
-import { joinWorkerStartWarnings } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
+import {
+  joinWorkerStartWarnings,
+  reusedWorkerLaunchReceipt,
+  type OrchestrationWorkerLaunchReceipt
+} from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
+import { OrchestrationError } from '../orchestration-error'
 import { WORKER_START_VOCABULARY } from '../../rpc/methods/orchestration/structured-workers/orchestration-worker-start-mode'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import { resolveWorkerWorktreeName } from '../../rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
@@ -221,4 +226,48 @@ export async function launchFederatedWorkerAgent(args: {
     terminalCreation,
     ...(warning ? { warning } : {})
   }
+}
+
+/** Resolve the worktree a federated attachment reuses, and its live agent terminal when one is named. */
+export async function reuseFederatedAttachmentTerminal(args: {
+  runtime: OrcaRuntimeService
+  params: FederationAttachStartInput
+  terminalHandle: string | undefined
+  launch: { receipt: OrchestrationWorkerLaunchReceipt }
+  effects: FederationEffect[]
+}): Promise<{ id: string }> {
+  const { runtime, params, terminalHandle, launch, effects } = args
+  const worktree = await runtime.showManagedTerminalWorkspace(params.worktree).catch(() => {
+    throw new OrchestrationError(
+      'worktree_not_found_on_server',
+      `Worktree ${params.worktree} was not found on the selected worker server.`
+    )
+  })
+  effects.push(
+    { kind: 'worktree', action: 'reused', id: worktree.id },
+    { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
+  )
+  if (!terminalHandle) {
+    return worktree
+  }
+  const terminal = await runtime.showTerminal(terminalHandle)
+  if (terminal.worktreeId !== worktree.id) {
+    throw new OrchestrationError(
+      'terminal_worktree_mismatch',
+      `Terminal ${terminalHandle} does not belong to worktree ${worktree.id}.`
+    )
+  }
+  if (!(await runtime.isTerminalRunningAgent(terminalHandle))) {
+    throw new OrchestrationError(
+      'agent_unconfigured',
+      `Terminal ${terminalHandle} is not running a recognized agent.`
+    )
+  }
+  launch.receipt = reusedWorkerLaunchReceipt(runtime, launch.receipt, {
+    address: terminalHandle,
+    terminalHandle,
+    orcaSessionId: null
+  })
+  effects.push({ kind: 'terminal', role: 'agent', action: 'reused', id: terminalHandle })
+  return worktree
 }

@@ -13,7 +13,10 @@ import {
   workerStartTargetLabel
 } from '../../rpc/methods/orchestration/worker/start/worker-start-selector-refusal'
 import type { FederationEffect } from './federation-effects'
-import { launchFederatedWorkerAgent } from './federated-worker-agent-launch'
+import {
+  launchFederatedWorkerAgent,
+  reuseFederatedAttachmentTerminal
+} from './federated-worker-agent-launch'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import {
   beginFederatedReadinessStage,
@@ -23,7 +26,7 @@ import {
 import { FederationAttachStartParams } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import { failFederatedAttachmentWithReceipt } from './federation-start-receipt'
 import { prepareFederationWorkerLaunchOnHost } from '../../rpc/methods/orchestration/worker/start/launch/worker-opencode-model-preflight'
-import { reusedWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
+import { joinWorkerStartWarnings } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
   resolveWorkerStartReadinessTimeoutMs
@@ -121,7 +124,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
       let worktree
       let terminalHandle = params.terminal
       let terminalCreation: RuntimeTerminalCreate | undefined
-      let warning: string | undefined
+      let warning: string | undefined = launch.warning
       const setupSource = createsWorktree
         ? (params.setupSource ?? (params.setup ? 'explicit_request' : 'orchestration_default'))
         : 'existing_worktree'
@@ -146,50 +149,29 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               : { creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context) }),
             setupSource,
             effects,
-            onSetup: (created, setupWarning) => ((setup = created), (warning = setupWarning)),
+            onSetup: (created, setupWarning) => {
+              setup = created
+              warning = joinWorkerStartWarnings(warning, setupWarning)
+            },
             onStage: (stage) => void (failedStage = stage)
           })
         if (createsWorktree) {
-          ;({ worktree, terminalHandle, terminalCreation, warning } = await launchAgent())
+          const launched = await launchAgent()
+          ;({ worktree, terminalHandle, terminalCreation } = launched)
+          warning = joinWorkerStartWarnings(warning, launched.warning)
         } else {
-          worktree = await runtime.showManagedTerminalWorkspace(params.worktree).catch(() => {
-            throw new OrchestrationError(
-              'worktree_not_found_on_server',
-              `Worktree ${params.worktree} was not found on the selected worker server.`
-            )
+          worktree = await reuseFederatedAttachmentTerminal({
+            runtime,
+            params,
+            terminalHandle,
+            launch,
+            effects
           })
-          effects.push(
-            { kind: 'worktree', action: 'reused', id: worktree.id },
-            { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
-          )
-          if (terminalHandle) {
-            const terminal = await runtime.showTerminal(terminalHandle)
-            if (terminal.worktreeId !== worktree.id) {
-              throw new OrchestrationError(
-                'terminal_worktree_mismatch',
-                `Terminal ${terminalHandle} does not belong to worktree ${worktree.id}.`
-              )
-            }
-            if (!(await runtime.isTerminalRunningAgent(terminalHandle))) {
-              throw new OrchestrationError(
-                'agent_unconfigured',
-                `Terminal ${terminalHandle} is not running a recognized agent.`
-              )
-            }
-            launch.receipt = reusedWorkerLaunchReceipt(runtime, launch.receipt, {
-              address: terminalHandle,
-              terminalHandle,
-              orcaSessionId: null
-            })
-            effects.push({
-              kind: 'terminal',
-              role: 'agent',
-              action: 'reused',
-              id: terminalHandle
-            })
-          } else {
+          if (!terminalHandle) {
             failedStage = 'terminal_create'
-            ;({ terminalHandle, terminalCreation, warning } = await launchAgent(worktree))
+            const launched = await launchAgent(worktree)
+            ;({ terminalHandle, terminalCreation } = launched)
+            warning = joinWorkerStartWarnings(warning, launched.warning)
           }
         }
         if (!worktree || !terminalHandle) {

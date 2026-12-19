@@ -19,10 +19,14 @@ import {
   resolveWorkerLaunchPreferences,
   settleWorkerLaunchPreferencesForMode
 } from './launch/worker-launch-preferences'
-import { prepareFederationAttachmentWorkerStart } from './launch/worker-start-validation'
+import {
+  prepareFederationAttachmentWorkerStart,
+  prepareLocalWorkerStart
+} from './launch/worker-start-validation'
 import { withBotLaunchDefaults } from './worker-bot-launch-defaults'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { FederationAttachStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
+import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 
 const sessionId = createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
 const bot = {
@@ -45,6 +49,11 @@ const runtime = {
   resolveOrchestrationAgentLauncher: (selector: string) =>
     selector === 'cline-alias' ? 'cline' : selector
 }
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the receiver reads only the launcher validator from the runtime.
+const receiverRuntime = {
+  validateOrchestrationAgentLauncher: () => {}
+} as unknown as OrcaRuntimeService
 
 describe('withBotLaunchDefaults', () => {
   it('follows a bot chat with the bot launch model for the same agent', () => {
@@ -152,19 +161,21 @@ describe('withBotLaunchDefaults', () => {
     )
   })
 
-  it('drops an inherited Cline model before a remote-owned start and says why', () => {
+  it('keeps an inherited Cline model for the remote-owned host to settle by mode', () => {
     const result = resolveFederatedWorkerLaunchPreferences({
       params: {
         agent: 'cline',
         model: 'cline-pass/deepseek-v4-pro',
+        effort: 'high',
         inheritedLaunchPreferences: true
       },
       createsWorktree: false,
       capabilities: [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY],
       serverName: 'peer'
     })
-    expect(result.model).toBeUndefined()
-    expect(result.warning).toContain('does not support launch-time model selection')
+    expect(result.model).toBe('cline-pass/deepseek-v4-pro')
+    expect(result.effort).toBe('high')
+    expect(result.warning).toBeUndefined()
   })
 
   it('sends a compatible catalog model through terminal federation', async () => {
@@ -182,10 +193,6 @@ describe('withBotLaunchDefaults', () => {
     })
     expect(plan.warning).toBeUndefined()
 
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the receiver reads only the launcher validator from the runtime.
-    const runtime = {
-      validateOrchestrationAgentLauncher: () => {}
-    } as unknown as OrcaRuntimeService
     const params = FederationAttachStartParams.parse({
       dispatchId: 'ctx_dispatch0001',
       taskId: 'task_00000001',
@@ -195,15 +202,86 @@ describe('withBotLaunchDefaults', () => {
       agent: 'codex',
       model: plan.model,
       effort: plan.effort,
-      inheritedLaunchPreferences: true // Older peers can still send the marker with valid choices.
+      inheritedLaunchPreferences: true
     })
-    expect(params).not.toHaveProperty('inheritedLaunchPreferences')
+    expect(params.inheritedLaunchPreferences).toBe(true)
     const prepared = await prepareFederationAttachmentWorkerStart({
       params,
       createsWorktree: false,
-      runtime
+      runtime: receiverRuntime
     })
     expect(prepared.launch.preferences).toEqual({ model: 'gpt-5.2-codex', effort: 'high' })
+  })
+
+  it('settles an inherited Cline model on the federation receiver by terminal mode', async () => {
+    const params = FederationAttachStartParams.parse({
+      dispatchId: 'ctx_dispatch0001',
+      taskId: 'task_00000001',
+      taskSpec: 'work',
+      protocolVersion: 3,
+      worktree: 'id:repo::worktree',
+      agent: 'cline',
+      model: 'cline-pass/deepseek-v4-pro',
+      effort: 'high',
+      inheritedLaunchPreferences: true
+    })
+    expect(params.inheritedLaunchPreferences).toBe(true)
+    const prepared = await prepareFederationAttachmentWorkerStart({
+      params,
+      createsWorktree: false,
+      runtime: receiverRuntime
+    })
+    expect(prepared.agent).toBe('cline')
+    expect(prepared.launch.preferences).toBeUndefined()
+    expect(prepared.launch.warning).toContain('does not support launch-time model selection')
+    expect(prepared.launch.receipt).toEqual({
+      requested: { agent: 'cline', model: null, effort: null },
+      effective: { agent: 'cline', model: null, effort: null }
+    })
+  })
+
+  it('lets a structured remote-owned receiver keep the inherited Cline model under local mode rules', async () => {
+    const params = WorkerStartParams.parse({
+      task: 'task_00000001',
+      from: 'term_coord',
+      on: 'peer',
+      worktree: 'id:repo::worktree',
+      agent: 'cline',
+      model: 'cline-pass/deepseek-v4-pro',
+      effort: 'high',
+      inheritedLaunchPreferences: true
+    })
+    expect(params.inheritedLaunchPreferences).toBe(true)
+    const prepared = await prepareLocalWorkerStart({
+      params,
+      createsWorktree: false,
+      runtime: receiverRuntime
+    })
+    expect(prepared.launch.preferences).toEqual({
+      model: 'cline-pass/deepseek-v4-pro',
+      effort: 'high'
+    })
+    const structured = settleWorkerLaunchPreferencesForMode(
+      'cline',
+      'structured',
+      params.inheritedLaunchPreferences,
+      prepared.launch,
+      prepared.launch.warning
+    )
+    expect(structured.launch.preferences).toEqual({
+      model: 'cline-pass/deepseek-v4-pro',
+      effort: 'high'
+    })
+    expect(structured.warning).toBeUndefined()
+    const terminal = settleWorkerLaunchPreferencesForMode(
+      'cline',
+      'terminal',
+      params.inheritedLaunchPreferences,
+      prepared.launch,
+      prepared.launch.warning
+    )
+    expect(terminal.launch.preferences).toBeUndefined()
+    expect(terminal.warning).toContain('does not support launch-time model selection')
   })
 
   it('keeps the model in the structured seed Cline accepts', () => {

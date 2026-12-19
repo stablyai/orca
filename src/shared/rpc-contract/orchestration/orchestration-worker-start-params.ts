@@ -37,6 +37,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       agent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
+      /** A paired Orca carried this preference from a bot or retried worker; settle it for this
+       *  host's launch mode instead of treating it as an explicit --model. */
+      inheritedLaunchPreferences: z.boolean().optional(),
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),

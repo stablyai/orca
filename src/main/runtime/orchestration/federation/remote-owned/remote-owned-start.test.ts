@@ -52,7 +52,7 @@ describe('a chat-lineage start on a paired server', () => {
     expect(serverStartOptions(params)).toMatchObject({ spec: 'work' })
   })
 
-  it('forwards a supported model without forwarding its local inheritance marker', () => {
+  it('forwards a supported model with its local inheritance marker to the server', () => {
     const options = serverStartOptions({
       from: 'term_coord',
       spec: 'work',
@@ -62,16 +62,24 @@ describe('a chat-lineage start on a paired server', () => {
       effort: 'high',
       inheritedLaunchPreferences: true
     })
-    expect(options).toMatchObject({ agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' })
-    expect(options).not.toHaveProperty('inheritedLaunchPreferences')
+    expect(options).toMatchObject({
+      agent: 'codex',
+      model: 'gpt-5.2-codex',
+      effort: 'high',
+      inheritedLaunchPreferences: true
+    })
 
     const fromOlderPeer = WorkerStartParams.parse({
       ...options,
       from: 'term_coord',
       inheritedLaunchPreferences: true
     })
-    expect(fromOlderPeer).toMatchObject({ agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' })
-    expect(fromOlderPeer).not.toHaveProperty('inheritedLaunchPreferences')
+    expect(fromOlderPeer).toMatchObject({
+      agent: 'codex',
+      model: 'gpt-5.2-codex',
+      effort: 'high',
+      inheritedLaunchPreferences: true
+    })
   })
 
   it('is honoured on the server only from the paired Orca coordinating the Run', () => {

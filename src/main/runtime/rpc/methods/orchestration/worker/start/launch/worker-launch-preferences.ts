@@ -201,7 +201,8 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     model?: string
     effort?: string
     inheritedLaunchPreferences?: boolean
-    /** The surface the receiving host will open; federation attaches start terminals only. */
+    /** The surface the receiving host will open; checked for explicit choices, while inherited
+     *  choices are settled by the receiver for the mode it actually launches. */
     surface?: AgentLaunchSurface
   }
   createsWorktree: boolean
@@ -217,8 +218,13 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   let { model, effort } = params
   let warning: string | undefined
   const tuiAgent = isTuiAgent(params.agent) ? params.agent : null
-  if ((model || effort) && tuiAgent && (tuiAgent !== 'opencode' || createsWorktree)) {
-    // The receiving host validates these as ordinary launch choices, even when inherited here.
+  if (
+    (model || effort) &&
+    tuiAgent &&
+    !params.inheritedLaunchPreferences &&
+    (tuiAgent !== 'opencode' || createsWorktree)
+  ) {
+    // Inherited preferences are validated and settled by the destination for the mode it launches.
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
       createsWorktree,
@@ -227,12 +233,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
       effort
     })
     if ('refusal' in checked) {
-      if (!params.inheritedLaunchPreferences) {
-        throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
-      }
-      warning = formatDroppedInheritedLaunchWarning({ model, effort }, checked.refusal.message)
-      model = undefined
-      effort = undefined
+      throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
     }
   }
   if (
