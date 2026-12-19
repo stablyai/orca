@@ -160,11 +160,13 @@ describe('safeExecuteCommandPrefix & acpSessionAllowKey', () => {
     expect(safeExecuteCommandPrefix('git diff src/a.ts')).toEqual(['git', 'diff'])
     expect(safeExecuteCommandPrefix('git.exe status --short')).toEqual(['git.exe', 'status'])
     expect(safeExecuteCommandPrefix('GIT status')).toEqual(['GIT', 'status'])
-    expect(safeExecuteCommandPrefix('pnpm test src/a.test.ts')).toEqual(['pnpm', 'test'])
+    expect(safeExecuteCommandPrefix('go test ./...')).toEqual(['go', 'test'])
 
     for (const unsafe of [
       'constructor x',
       'toString x',
+      'npm test --workspace safe',
+      'pnpm test src/a.test.ts',
       'gh pr view 123 && rm -rf /',
       'gh pr view 123\nid',
       'gh pr view 123 | sh',
@@ -181,6 +183,8 @@ describe('safeExecuteCommandPrefix & acpSessionAllowKey', () => {
       'git grep -nOsh needle',
       'git -c core.fsmonitor=evil status',
       'go test -exec sh ./...',
+      'go test -test.cpuprofile /tmp/x ./...',
+      'go test --cpuprofile /tmp/x ./...',
       'go vet -vettool ./x ./...',
       'go vet --vettool ./x ./...',
       'python3.11 myscript',
@@ -236,6 +240,7 @@ describe('safeExecuteCommandPrefix & acpSessionAllowKey', () => {
     expect(
       acpSessionAllowKey(mcpRequest('MCP Tool', { name: 'call_mcp_tool', rawInput: {} }))
     ).toBeNull()
+    expect(acpSessionAllowKey(mcpRequest('Generic Tool Title', { rawInput: {} }))).toBeNull()
 
     // Blank warning metadata and missing cwd fail closed.
     expect(
