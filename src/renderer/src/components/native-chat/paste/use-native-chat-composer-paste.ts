@@ -10,6 +10,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   clipboardEventCopiedFilePaths,
   clipboardEventPastedText,
+  clipboardEventTableMarkdown,
   clipboardPasteHasImage,
   readClipboardPasteText,
   type ClipboardEventLike
@@ -19,7 +20,6 @@ import {
   nativeChatLocalAttachmentUnsupportedNotice,
   nativeChatWorktreeNotReadyNotice
 } from '../attachments/intake/native-chat-attachment-notices'
-
 import { ownerAcceptsClipboardImage } from './native-chat-clipboard-image-save'
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../drafts/native-chat-draft-scope'
 import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
@@ -108,8 +108,10 @@ export function useNativeChatComposerPaste({
       // Copied files attach themselves, never a picture or label pasted beside them.
       const copiedFilePaths = clipboardEventCopiedFilePaths(event)
       const copiesFiles = copiedFilePaths.length > 0
-      const imageFile = copiesFiles ? null : clipboardEventImageFile(event)
-      const text = copiesFiles ? '' : clipboardEventPastedText(event, imageFile !== null)
+      const image = copiesFiles ? null : clipboardEventImageFile(event)
+      const table = copiesFiles ? null : clipboardEventTableMarkdown(event, image !== null)
+      const text = table ?? (copiesFiles ? '' : clipboardEventPastedText(event, image !== null))
+      const imageFile = table ? null : image
       if (!copiesFiles && !imageFile && !text) {
         return
       }

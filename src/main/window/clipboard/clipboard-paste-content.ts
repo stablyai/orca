@@ -3,7 +3,10 @@ import { clipboardFormatSnapshot } from './clipboard-formats'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { readClipboardCopiedFilePaths } from './clipboard-copied-file-paths'
 import { readClipboardImageSource } from './clipboard-image-source'
-import { clipboardHtmlMayHaveLinks } from '../../../shared/clipboard/clipboard-link-html'
+import {
+  clipboardHtmlMayHaveLinks,
+  clipboardHtmlMayHaveTable
+} from '../../../shared/clipboard/clipboard-link-html'
 import { assertClipboardTextWithinLimitWithYield } from '../../../shared/clipboard/clipboard-text'
 import {
   shouldProbeClipboardPasteImage,
@@ -29,7 +32,9 @@ export async function readClipboardPasteContent(
   const linkHtml = options.linkHtml
     ? await reader
         .readHtml()
-        .then((html) => (clipboardHtmlMayHaveLinks(html) ? html : ''))
+        .then((html) =>
+          clipboardHtmlMayHaveLinks(html) || clipboardHtmlMayHaveTable(html) ? html : ''
+        )
         .catch(() => '')
     : ''
   if (!shouldProbeClipboardPasteImage(options.imageProbe, text, filePaths, process.platform)) {
