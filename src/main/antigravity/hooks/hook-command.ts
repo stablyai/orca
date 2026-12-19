@@ -2,7 +2,11 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { wrapPosixHookCommand } from '../../agent-hooks/installation/commands/posix-hook-command'
-import { wrapWindowsGuardedBatchHookCommand } from '../../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import {
+  isSafeUnicodeWindowsBatchHookPath,
+  wrapWindowsHookCommand
+} from '../../agent-hooks/installation/commands/windows-hook-command'
 import { HOOK_PARENT_CAPTURE } from '../../agent-hooks/installation/scripts/hook-process-capture'
 import { getSharedManagedScriptPath } from '../../agent-hooks/installation/scripts/managed-hook-script-path'
 import { getAntigravityNoOpStdout, type AntigravityEvent } from './hook-events'
@@ -35,10 +39,21 @@ export function getAntigravityPosixManagedCommand(
 
 export function getAntigravityManagedCommand(scriptPath: string, event: AntigravityEvent): string {
   if (process.platform === 'win32') {
-    return wrapWindowsGuardedBatchHookCommand(getAntigravityWindowsWrapperScriptPath(event), {
-      fallbackStdout: getAntigravityNoOpStdout(event.eventName),
-      stdinMayStayOpen: true
-    })
+    const wrapperPath = getAntigravityWindowsWrapperScriptPath(event)
+    // Direct-exec hosts like Android Studio's antigravity-acp pass `command` straight to
+    // subprocess exec with no shell or argument splitting, so cmd-safe paths must stay bare (#73791).
+    return (
+      wrapWindowsDirectCmdHookCommand(wrapperPath) ??
+      wrapWindowsHookCommand(
+        wrapperPath,
+        {},
+        {
+          useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(wrapperPath),
+          fallbackStdout: getAntigravityNoOpStdout(event.eventName),
+          stdinMayStayOpen: true
+        }
+      )
+    )
   }
   return getAntigravityPosixManagedCommand(scriptPath, event)
 }
