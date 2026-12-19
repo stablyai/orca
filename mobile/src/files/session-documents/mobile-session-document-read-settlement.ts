@@ -180,7 +180,8 @@ function sameDiffLines(
       line.kind === other?.kind &&
       line.text === other?.text &&
       line.oldLineNumber === other?.oldLineNumber &&
-      line.newLineNumber === other?.newLineNumber
+      line.newLineNumber === other?.newLineNumber &&
+      line.noNewline === other?.noNewline
     )
   })
 }

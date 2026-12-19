@@ -43,7 +43,20 @@ type Props = {
   variant?: 'diff' | 'file'
 }
 
+function withNoNewlineNote(label: string, line: MobileDiffLine): string {
+  return line.noNewline ? `${label}, ${NO_NEWLINE_NOTE}` : label
+}
+
 function accessibilityLabelForLine(
+  line: MobileDiffLine,
+  t: Translate,
+  variant: 'diff' | 'file',
+  displayLimit: number
+): string {
+  return withNoNewlineNote(baseAccessibilityLabelForLine(line, t, variant, displayLimit), line)
+}
+
+function baseAccessibilityLabelForLine(
   line: MobileDiffLine,
   t: Translate,
   variant: 'diff' | 'file',
@@ -160,9 +173,12 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
         accessibilityState={canComment ? { selected } : undefined}
         accessibilityLabel={
           canComment && line.newLineNumber !== undefined
-            ? t('components.diffReviewLine.selectLine', 'Select line {{number}}', {
-                number: line.newLineNumber
-              })
+            ? withNoNewlineNote(
+                t('components.diffReviewLine.selectLine', 'Select line {{number}}', {
+                  number: line.newLineNumber
+                }),
+                line
+              )
             : accessibilityLabelForLine(line, t, variant, displayLimit)
         }
       >

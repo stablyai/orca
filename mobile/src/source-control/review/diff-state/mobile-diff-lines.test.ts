@@ -29,7 +29,10 @@ describe('buildMobileDiffLines', () => {
       ...original.slice(300, 486)
     ]
 
-    const { lines, truncated } = buildMobileDiffLines(original.join('\n'), modified.join('\n'))
+    const { lines, truncated } = buildMobileDiffLines(
+      `${original.join('\n')}\n`,
+      `${modified.join('\n')}\n`
+    )
 
     expect(truncated).toBe(false)
     expect(lines.filter((line) => line.kind === 'add')).toHaveLength(267)
