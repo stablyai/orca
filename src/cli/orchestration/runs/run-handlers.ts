@@ -88,6 +88,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<{
       runs: { id: string; objective: string; legacy: number; coordinator_handle: string | null }[]
       nextCursor: string | null
+      coordinatorHandle?: string
     }>('orchestration.runList', {
       coordinatorHandle,
       // A 100-Run first page costs an agent thousands of tokens; --full keeps today's page.
@@ -96,13 +97,14 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
         (flags.has('full') ? ORCHESTRATION_RUN_PAGE_LIMIT : RUN_LIST_DEFAULT_LIMIT),
       cursor: getPresentStringFlag(flags, 'cursor')
     })
-    // Older runtimes silently strip unknown RPC parameters.
+    // An older runtime can ignore the filter yet return a matching first page with a global cursor.
     if (
-      coordinatorHandle &&
-      result.result.runs.some((r) => r.coordinator_handle !== coordinatorHandle)
+      coordinatorHandle !== undefined &&
+      (result.result.coordinatorHandle !== coordinatorHandle ||
+        result.result.runs.some((r) => r.coordinator_handle !== coordinatorHandle))
     ) {
       throw new RuntimeClientError(
-        'unsupported_operation',
+        'unsupported_capability',
         'Update Orca on the selected server to filter Runs by --coordinator.'
       )
     }
