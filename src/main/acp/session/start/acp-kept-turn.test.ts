@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../acp-dialects/antigravity-dialect'
+import { acpLaunchSpecFor } from '../../launch/acp-launch-registry'
+import { AcpTimelineTranslator } from '../../timeline/acp-timeline-translator'
+import { stopAcpChildren } from '../../turns/acp-structured-child-stop'
+import { acpChildRelayOpenWork } from '../acp-child-relay-open-work'
+import type { AcpStructuredSession } from '../acp-structured-session-contract'
+import { carryKeptAcpBackgroundWork } from './acp-kept-background-work'
 import { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { AcpKeptSession } from '../../process/acp-kept-session'
 import { AcpRelayTurns } from '../../process/acp-relay-turns'
@@ -25,7 +31,10 @@ function keptPrompt(whole: boolean): KeptAcpAdoptedPrompt {
   }
 }
 
-function keptSessionWithPrompts(wholeFlags: readonly boolean[]): AcpKeptSession {
+function keptSessionWithPrompts(
+  wholeFlags: readonly boolean[],
+  openWork?: Record<string, string[][]>
+): AcpKeptSession {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal relayed child stub for AcpKeptSession kept-state parsing.
   const child = {
     relayId: 'relay-1',
@@ -36,6 +45,7 @@ function keptSessionWithPrompts(wholeFlags: readonly boolean[]): AcpKeptSession 
     releaseOutput: () => {},
     replayAcked: () => false,
     attachResult: {
+      openWork,
       maxClientRequestId: wholeFlags.length + 1,
       kept: [{ seq: 1, name: `a:session/new:${PROVIDER_SESSION_ID}` }],
       outstanding: wholeFlags.map((whole, index) => ({
@@ -54,6 +64,54 @@ function keptSessionWithPrompts(wholeFlags: readonly boolean[]): AcpKeptSession 
     { sessionId: PROVIDER_SESSION_ID }
   )
 }
+
+it('keeps Stop available for a created-only OpenCode child after reconnect', async () => {
+  const spec = acpLaunchSpecFor('opencode2')!
+  const session = (kept?: AcpKeptSession) => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: PROVIDER_SESSION_ID,
+      dialect: spec.dialect
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the relay, translator and acknowledged session/close are needed.
+    return {
+      spec,
+      fence: 1,
+      childStops: { subagents: true, backgroundTasks: false },
+      connection: { kept, closeSession: async () => ({}) },
+      lane: { translator, apply: () => {} }
+    } as unknown as AcpStructuredSession
+  }
+  const method = 'opencode/session/child_update'
+  const report = (childSessionId: string, status: string) => ({
+    rootSessionId: PROVIDER_SESSION_ID,
+    parentSessionId: PROVIDER_SESSION_ID,
+    childSessionId,
+    type: 'status',
+    status
+  })
+  const before = session()
+  before.lane.translator.notification(method, report('waiting', 'created'), 1)
+  before.lane.translator.notification(method, report('busy', 'running'), 2)
+  const after = session(keptSessionWithPrompts([], acpChildRelayOpenWork(before)!))
+  await carryKeptAcpBackgroundWork(after, spec.agent)
+  expect(await stopAcpChildren(after, 1, ['waiting'])).toEqual({
+    cancelled: false,
+    stillRunning: true
+  })
+  expect(await stopAcpChildren(after, 1, ['busy'])).toEqual({ cancelled: true })
+  after.lane.translator.notification(
+    method,
+    {
+      rootSessionId: PROVIDER_SESSION_ID,
+      parentSessionId: PROVIDER_SESSION_ID,
+      childSessionId: 'waiting',
+      type: 'update',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Working' } }
+    },
+    3
+  )
+  expect(await stopAcpChildren(after, 1, ['waiting'])).toEqual({ cancelled: true })
+})
 
 async function carryReplayMessageId(options: {
   promptReplayedWhole?: boolean

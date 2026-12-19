@@ -58,12 +58,14 @@ export class AcpChildSessions {
     return this.executing.has(id)
   }
 
-  /** Children a kept agent still ran when the earlier app quit: a user's Stop ends them too. */
-  carryRunning(ids: readonly string[]): void {
+  /** Older relays only recorded liveness. Wait for execution evidence before trusting a close. */
+  carryLive(ids: readonly string[], executing: ReadonlySet<string>): void {
     if (this.dialect.childSessionStop) {
       for (const id of ids) {
         this.running.add(id)
-        this.executing.add(id)
+        if (executing.has(id)) {
+          this.executing.add(id)
+        }
       }
     }
   }

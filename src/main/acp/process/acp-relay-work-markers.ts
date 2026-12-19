@@ -131,19 +131,26 @@ const OPENCODE_CHILD_STATUS: [string, 'start' | 'end'][] = [
 ]
 /** Tasks settled by reactive wake rather than an end marker; never carried past reattach. */
 export const ACP_WAKE_TASK_WORK = 'wake-task'
+/** A created child keeps its parent alive, but only execution makes a close interrupt work. */
+export const ACP_EXECUTING_CHILD_WORK = 'executing-child'
 
 const OPENCODE_MARKERS: ProviderRelayWorkMarker[] = [
   ...both('opencode/session/child_update').flatMap((name) =>
-    OPENCODE_CHILD_STATUS.map(([status, effect]) => ({
-      group: 'subagent',
-      name,
-      effect,
-      when: [
-        { path: ['params', 'type'], is: 'status' },
-        { path: ['params', 'status'], is: status }
-      ],
-      key: [[['params', 'childSessionId']]]
-    }))
+    OPENCODE_CHILD_STATUS.flatMap(([status, effect]) => {
+      const marker = {
+        group: 'subagent',
+        name,
+        effect,
+        when: [
+          { path: ['params', 'type'], is: 'status' },
+          { path: ['params', 'status'], is: status }
+        ],
+        key: [[['params', 'childSessionId']]]
+      }
+      return status === 'created'
+        ? [marker]
+        : [marker, { ...marker, group: ACP_EXECUTING_CHILD_WORK }]
+    })
   ),
   // Keep wake-settled shells out of endable 'task' so reattach never leaks them in carried work.
   {
@@ -186,10 +193,14 @@ export function acpRelayOpenWork(open: {
   tasks: readonly string[]
   wakeTasks?: readonly string[]
   subagents: readonly string[]
+  executingChildren?: readonly string[]
 }): Record<string, string[][]> {
   return {
     task: open.tasks.map((id) => [id]),
     ...(open.wakeTasks?.length ? { [ACP_WAKE_TASK_WORK]: open.wakeTasks.map((id) => [id]) } : {}),
-    subagent: open.subagents.map((id) => [id])
+    subagent: open.subagents.map((id) => [id]),
+    ...(open.executingChildren?.length
+      ? { [ACP_EXECUTING_CHILD_WORK]: open.executingChildren.map((id) => [id]) }
+      : {})
   }
 }

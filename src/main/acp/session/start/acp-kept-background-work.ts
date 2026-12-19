@@ -5,7 +5,7 @@ import {
 } from '../../../native-chat/agent-session-timeline/provider-timeline-rows'
 import { backgroundTaskBlocks } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { ACP_WAKE_TASK_WORK } from '../../process/acp-relay-work-markers'
+import { ACP_EXECUTING_CHILD_WORK, ACP_WAKE_TASK_WORK } from '../../process/acp-relay-work-markers'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 
 /** Saved rows read at once; every carried task is read, in batches of this many. */
@@ -34,7 +34,10 @@ export async function carryKeptAcpBackgroundWork(
     const join = { thread: translator.providerSessionId }
     const working = subagentIds.map((id) => ({ id, state: 'working' as const }))
     child.lane?.apply(translator.subagents.translate(working, join, Date.now()))
-    translator.children.carryRunning(kept?.openWork('subagent') ?? [])
+    translator.children.carryLive(
+      kept?.openWork('subagent') ?? [],
+      new Set(kept?.openWork(ACP_EXECUTING_CHILD_WORK))
+    )
   }
   const history = child.events?.journalHistory?.()
   if (taskIds.length === 0 || !translator || !history) {

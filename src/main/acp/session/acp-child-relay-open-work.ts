@@ -33,6 +33,7 @@ export function acpChildRelayOpenWork(
   }
   const wakePinned = new Set(translator.backgroundTasks.wakePinnedIds)
   const boundSynthetic = session.spec?.dialect?.wakeSettlesBackgroundTasks === true
+  const subagents = translator.subagents.openIds
   const work = acpRelayOpenWork({
     tasks: [
       ...translator.backgroundTasks.runningIds.filter(
@@ -45,7 +46,8 @@ export function acpChildRelayOpenWork(
       ...(translator.agentTurnCalls()?.ids() ?? [])
     ],
     wakeTasks: [...wakePinned],
-    subagents: translator.subagents.openIds
+    subagents,
+    executingChildren: subagents.filter((id) => translator.children.started(id))
   })
   const droidUnknown =
     session.spec.agent === 'droid' &&
