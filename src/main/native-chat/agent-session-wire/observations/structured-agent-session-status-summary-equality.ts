@@ -45,6 +45,7 @@ export function structuredStatusSummariesEqual(
     a.fastMode === b.fastMode &&
     a.serviceTier === b.serviceTier &&
     a.interactionMode === b.interactionMode &&
+    a.reportedInteractionMode === b.reportedInteractionMode &&
     structuredTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
     a.toolName === b.toolName &&
     a.toolInput === b.toolInput &&

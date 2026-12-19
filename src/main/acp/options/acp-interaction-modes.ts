@@ -47,7 +47,7 @@ export function acpInteractionModeValue(
 }
 
 /** Every mode the agent's mode select lists, with the one it runs; null unless the dialect offers
- *  them and Build is among them. */
+ *  them and at least one is usable. */
 export function acpInteractionModes(
   dialect: ModeDialect,
   modeOption: SelectOption | null
@@ -66,8 +66,7 @@ export function acpInteractionModes(
       })
     }
   }
-  // A select without the dialect's Build is not the mode list Orca maps.
-  if (!choices.some((choice) => choice.value === 'default')) {
+  if (choices.length === 0) {
     return null
   }
   const current = orcaInteractionMode(dialect, modeOption.currentValue) ?? undefined

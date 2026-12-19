@@ -74,3 +74,18 @@ it('keeps Build and Plan only for a dialect that does not list its own modes', (
   expect(acpInteractionModeValue(COPILOT_ACP_DIALECT, select, 'plan')).toBe(plan)
   expect(acpInteractionModeValue(COPILOT_ACP_DIALECT, select, autopilot)).toBeNull()
 })
+
+it('keeps the modes an agent lists when it has no Build, with the one it runs', () => {
+  const select = modeSelect('goal', [
+    ['plan', 'Plan'],
+    ['goal', 'Goal']
+  ])
+  expect(acpInteractionModes(OPENCODE_ACP_DIALECT, select)).toEqual({
+    choices: [
+      { value: 'plan', label: 'Plan' },
+      { value: 'goal', label: 'Goal' }
+    ],
+    current: 'goal'
+  })
+  expect(acpInteractionModes(OPENCODE_ACP_DIALECT, modeSelect('', [['', 'Empty']]))).toBeNull()
+})

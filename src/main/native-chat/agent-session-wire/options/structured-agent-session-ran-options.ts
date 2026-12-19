@@ -36,6 +36,7 @@ const childRuns = new WeakMap<
     owed?: StructuredAgentSessionHandedOptions
     permission?: string | null
     fallbackModel?: string
+    interactionMode?: string
   }
 >()
 
@@ -49,6 +50,13 @@ export function structuredAgentSessionRuntimeFallbackModel(
   child: StructuredAgentSessionProviderChild
 ): string | undefined {
   return child.phase === 'ready' ? childRuns.get(child)?.fallbackModel : undefined
+}
+
+/** Moves the option stamp when the agent switches its own mode; display only, never send authority. */
+export function structuredAgentSessionRuntimeInteractionMode(
+  child: StructuredAgentSessionProviderChild
+): string | undefined {
+  return child.phase === 'ready' ? childRuns.get(child)?.interactionMode : undefined
 }
 
 /** The current child's startup report or applied evidence; never saved intent or send authority. */
@@ -67,6 +75,9 @@ export function noteStructuredAgentSessionRuntimeOptions(
   const previous = childRuns.get(child)
   if ('fallbackModel' in reported) {
     childRuns.set(child, { ...previous, fallbackModel: reported.fallbackModel })
+  }
+  if (previous?.interactionMode !== reported.interactionMode) {
+    childRuns.set(child, { ...childRuns.get(child), interactionMode: reported.interactionMode })
   }
   if (
     reported.reportedPermissionMode !== undefined &&

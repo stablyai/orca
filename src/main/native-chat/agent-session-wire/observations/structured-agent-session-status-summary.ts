@@ -1,6 +1,7 @@
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,
+  structuredAgentSessionRuntimeInteractionMode,
   structuredAgentSessionRuntimePermission
 } from '../options/structured-agent-session-ran-options'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -75,6 +76,9 @@ export function structuredAgentSessionStatusSummary({
   const fallbackModel = session.child
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
     : undefined
+  const reportedInteractionMode = session.child
+    ? structuredAgentSessionRuntimeInteractionMode(session.child)
+    : undefined
   const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
   return {
     sessionId,
@@ -112,6 +116,7 @@ export function structuredAgentSessionStatusSummary({
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
+    ...(reportedInteractionMode ? { reportedInteractionMode } : {}),
     ...(record?.stagedTargetSelection
       ? { stagedTargetSelection: record.stagedTargetSelection }
       : {}),
@@ -248,6 +253,7 @@ export function releasedStructuredStatusSummary(
     usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,
     fallbackModel: _fallbackModel,
+    reportedInteractionMode: _reportedInteractionMode,
     ...retained
   } = previous
   return { ...retained, runtimePermission: null }

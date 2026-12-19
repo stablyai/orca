@@ -249,6 +249,9 @@ export type AgentSessionStatusSummary = {
   serviceTier?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
   interactionMode?: 'default' | 'plan'
+  /** The mode the current child's agent reports running; moving it makes clients re-read options.
+   *  Absent from older hosts. */
+  reportedInteractionMode?: string
   /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. Absent from older hosts. */
   stagedTargetSelection?: StructuredAgentSessionTargetSelection
   /** The tool the running turn is inside, else the last one it used. Absent unless `status`
