@@ -222,7 +222,7 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command.startsWith('account ') && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, devin, or antigravity'
   }
-  if (command === 'chat rename' && flag === 'session') {
+  if ((command === 'chat rename' || command === 'chat focus') && flag === 'session') {
     return '--session <id>        Chat session id (defaults to the chat this runs in)'
   }
   if (command === 'chat rename' && flag === 'name') {

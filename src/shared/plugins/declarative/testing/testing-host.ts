@@ -69,6 +69,7 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
   'terminal.list': { terminals: [], truncated: false },
   'terminal.focus': { focused: true },
   'terminal.close': { closed: true },
+  'chat.focus': { focused: true },
   'automation.list': { automations: [], truncated: false },
   'agent.listSessions': { sessions: [], truncated: false },
   // Orca's default size: the editor follows a 14 px terminal font, unzoomed (the family is platform-specific).

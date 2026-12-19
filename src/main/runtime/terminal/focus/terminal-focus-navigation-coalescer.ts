@@ -1,4 +1,4 @@
-/** Only one host terminal can own focus; serialize navigation and collapse pending jobs to newest to avoid freezing large remote fleets.
+/** Only one host terminal or chat can own focus; serialize navigation and collapse pending jobs to newest to avoid freezing large remote fleets.
  * In-flight jobs recheck generation before claiming navigation; activation and reconnect bounds remain separate. */
 
 export type TerminalFocusNavigationContext = {
@@ -15,18 +15,16 @@ export type TerminalFocusNavigationJob<TResult> = {
   resolveSuperseded: (completed?: TResult) => TResult
 }
 
-type PendingJob<TResult> = {
+type PendingJob = {
   key: string
   generation: number
-  run: (ctx: TerminalFocusNavigationContext) => Promise<TResult>
-  resolve: (value: TResult) => void
-  reject: (error: unknown) => void
-  resolveSuperseded: (completed?: TResult) => TResult
+  execute: (ctx: TerminalFocusNavigationContext) => Promise<void>
+  supersede: () => void
 }
 
-export class TerminalFocusNavigationCoalescer<TResult> {
+export class TerminalFocusNavigationCoalescer {
   private running = false
-  private pending: PendingJob<TResult> | null = null
+  private pending: PendingJob | null = null
   private activeKey: string | null = null
   private generation = 0
 
@@ -44,23 +42,32 @@ export class TerminalFocusNavigationCoalescer<TResult> {
     }
   }
 
-  run(job: TerminalFocusNavigationJob<TResult>): Promise<TResult> {
+  run<TResult>(job: TerminalFocusNavigationJob<TResult>): Promise<TResult> {
     return new Promise<TResult>((resolve, reject) => {
-      if (this.pending) {
+      const supersede = (): void => {
         try {
-          this.pending.resolve(this.pending.resolveSuperseded())
+          resolve(job.resolveSuperseded())
         } catch (error) {
-          this.pending.reject(error)
+          reject(error)
         }
       }
-      const generation = ++this.generation
+      this.pending?.supersede()
       this.pending = {
         key: job.key,
-        generation,
-        run: job.run,
-        resolve,
-        reject,
-        resolveSuperseded: job.resolveSuperseded
+        generation: ++this.generation,
+        execute: async (ctx) => {
+          try {
+            const result = await job.run(ctx)
+            resolve(ctx.isCurrent() ? result : job.resolveSuperseded(result))
+          } catch (error) {
+            if (ctx.isCurrent()) {
+              reject(error)
+            } else {
+              supersede()
+            }
+          }
+        },
+        supersede
       }
       void this.pump()
     })
@@ -81,21 +88,10 @@ export class TerminalFocusNavigationCoalescer<TResult> {
         }
         try {
           if (!ctx.isCurrent()) {
-            job.resolve(job.resolveSuperseded())
+            job.supersede()
             continue
           }
-          const result = await job.run(ctx)
-          job.resolve(ctx.isCurrent() ? result : job.resolveSuperseded(result))
-        } catch (error) {
-          if (ctx.isCurrent()) {
-            job.reject(error)
-          } else {
-            try {
-              job.resolve(job.resolveSuperseded())
-            } catch (supersedeError) {
-              job.reject(supersedeError)
-            }
-          }
+          await job.execute(ctx)
         } finally {
           this.activeKey = null
         }

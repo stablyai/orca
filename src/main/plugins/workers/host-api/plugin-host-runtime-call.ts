@@ -39,7 +39,16 @@ const RUNTIME_FAILURES: ReadonlyMap<string, Failure> = new Map([
   ['renderer_unavailable', NO_WINDOW],
   ['client_disconnected', ['unavailable', 'the host that owns this is not connected']],
   ['runtime_unavailable', ['unavailable', 'this Orca host cannot run workspace actions now']],
-  ['Automation not found.', ['action_failed', 'no automation has this id']]
+  ['Automation not found.', ['action_failed', 'no automation has this id']],
+  ['agent_unknown', ['action_failed', 'no chat has this session id']],
+  [
+    'agent_provider_id',
+    ['action_failed', "this is the agent's own session id; pass the chat's Orca session id"]
+  ],
+  [
+    'agent_terminal_unsupported',
+    ['action_failed', 'this agent runs in a terminal; use terminal.focus']
+  ]
 ])
 const UNKNOWN_FAILURE: Failure = ['action_failed', 'Orca could not complete this action']
 

@@ -15,5 +15,19 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
       'orca chat rename --name "Migrate auth to OAuth"',
       'orca chat rename --session <sessionId> --name "Release notes" --json'
     ]
+  },
+  {
+    path: ['chat', 'focus'],
+    summary: 'Ask Orca to show a chat tab',
+    usage: 'orca chat focus [--session <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'session'],
+    notes: [
+      "--session takes a chat's Orca session id, the `orcaSessionId` `orca agent list` prints. Run inside a chat, it defaults to that chat; with --environment it is required.",
+      "It asks Orca's window to show the chat's workspace and tab; agents should run it only when the user asked to switch. `navigated: false` means the tab is not open, the window did not move to it, or a newer focus request won."
+    ],
+    examples: [
+      'orca chat focus --session <sessionId>',
+      'orca chat focus --session <sessionId> --json'
+    ]
   }
 ]

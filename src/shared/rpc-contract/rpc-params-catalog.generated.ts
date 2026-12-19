@@ -1089,6 +1089,7 @@ import {
   SetOptionParams,
   SetTargetSelectionParams
 } from './structured-agent-session/structured-agent-session-core-params'
+import { FocusParams } from './structured-agent-session/structured-agent-session-focus-params'
 import { ContinuationContextParams } from './structured-agent-session/structured-agent-session-identifiers'
 import {
   AgentSessionMcpAppCallToolParams,
@@ -1396,6 +1397,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.earlierOperations': EarlierOperationsParams,
   'agentSession.ensure': AttachParams,
   'agentSession.find': FindParams,
+  'agentSession.focus': FocusParams,
   'agentSession.handoffStatus': HandoffStatusParams,
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,
