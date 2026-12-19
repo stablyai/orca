@@ -4,6 +4,7 @@ import type { OpenInApplication } from '../../../../../shared/ui-chrome/ui-chrom
 import antigravityIconUrl from '../../../../../shared/agent-icons/antigravity.png?url'
 import cursorIconUrl from '../../../../../shared/agent-icons/cursor.png?url'
 import devinIconUrl from '../../../../../shared/agent-icons/devin.png?url'
+import intellijIdeaIconUrl from '@/assets/editor-brands/intellij-idea.svg?url'
 import vscodeIconUrl from '@/assets/editor-brands/vscode.png?url'
 import zedIconUrl from '@/assets/editor-brands/zed.png?url'
 import { cn } from '../../class-names'
@@ -51,6 +52,12 @@ export const getOpenInAppPresets = createLocalizedCatalog(() => [
     label: translate('settings.openInApp.preset.antigravityIde', 'Antigravity IDE'),
     command: BUILT_IN_EDITOR_COMMANDS['antigravity-ide'],
     iconUrl: antigravityIconUrl
+  },
+  {
+    id: 'intellij-idea',
+    label: translate('auto.lib.open.in.app.catalog.00451c5ef5', 'IntelliJ IDEA'),
+    command: BUILT_IN_EDITOR_COMMANDS['intellij-idea'],
+    iconUrl: intellijIdeaIconUrl
   }
 ])
 
