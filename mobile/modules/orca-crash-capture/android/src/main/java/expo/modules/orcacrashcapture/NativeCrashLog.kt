@@ -67,8 +67,12 @@ internal object NativeCrashLog {
       try {
         val entry = describe(thread, throwable).putBuild(build)
           .put("at", System.currentTimeMillis()).put("ack", JAVA_ACK)
-        if (isJsError(throwable)) entry.put("jsError", true)
-        file(context).writeText(JSONArray().put(entry).toString())
+        val jsError = isJsError(throwable)
+        if (jsError) entry.put("jsError", true)
+        // One slot: a crash still waiting to be read is not given up for a JS fatal that JS saves itself.
+        if (!jsError || !file(context).exists()) {
+          file(context).writeText(JSONArray().put(entry).toString())
+        }
       } catch (_: Throwable) {
         // Saving must never replace the crash being saved.
       }

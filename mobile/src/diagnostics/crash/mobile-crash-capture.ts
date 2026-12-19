@@ -187,7 +187,7 @@ function crashedBuild(entry: Record<string, unknown>): MobileCrashReportInput['c
 const IOS_ECHO_LEAD_MS = 24 * 60 * 60 * 1000
 const IOS_ECHO_LAG_MS = 5 * 60 * 1000
 // Android's Java handler runs right after the JS one, in the same dying process.
-const JAVA_ECHO_LEAD_MS = 60 * 1000
+const JAVA_ECHO_LEAD_MS = 10 * 1000
 const JAVA_ECHO_LAG_MS = 5 * 1000
 
 // The native record of a fatal JS error whose report the JS handler already saved, with JS frames.
