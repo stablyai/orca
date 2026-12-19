@@ -1,18 +1,20 @@
 import {
   nativeChatMessagesShareTranscriptRow,
-  nativeChatSemanticRowId,
   type NativeChatMessage
 } from '../../../../../shared/native-chat/native-chat-types'
 import { agentSessionHostStatusBody } from '../../../../../shared/agent-session/view/agent-session-host-status-rows'
-import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  nativeChatBoundedMessageId,
+  nativeChatBoundedSemanticRowId
+} from '../../../../../shared/native-chat/transcript/messages/native-chat-oversized-placeholder'
 import type { NativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 
-function oversizedRow(message: NativeChatMessage): NativeChatMessage {
+function oversizedRow(message: NativeChatMessage, inPlace = false): NativeChatMessage {
   const { text, presentation } = agentSessionHostStatusBody('history-item-too-large')
   return {
-    id: boundJournalKeyComponent(nativeChatSemanticRowId(message)),
-    role: 'system',
+    id: inPlace ? nativeChatBoundedMessageId(message) : nativeChatBoundedSemanticRowId(message),
+    role: inPlace ? message.role : 'system',
     blocks: [{ type: 'text', text, presentation }],
     timestamp: message.timestamp,
     source: message.source,
@@ -85,14 +87,21 @@ export function boundNativeChatRpcPageByBytes(
 
 export function nativeChatRpcAppendBatches(
   messages: readonly NativeChatMessage[],
-  budgetBytes: number
+  budgetBytes: number,
+  inPlaceOversizedRows = false
 ): NativeChatMessage[][] {
   const batches: NativeChatMessage[][] = []
   let batch: NativeChatMessage[] = []
   let bytes = 2
   for (const group of rowGroups(messages)) {
     const whole = groupBytes(group)
-    const bounded = 2 + whole > budgetBytes ? [oversizedRow(group[0])] : group
+    // An update cannot drop omitted siblings, so an in-place bound keeps one row per projected id.
+    const bounded =
+      2 + whole > budgetBytes
+        ? inPlaceOversizedRows
+          ? group.map((message) => oversizedRow(message, true))
+          : [oversizedRow(group[0])]
+        : group
     const size = bounded === group ? whole : groupBytes(bounded)
     if (batch.length > 0 && bytes + size > budgetBytes) {
       batches.push(batch)
@@ -106,4 +115,15 @@ export function nativeChatRpcAppendBatches(
     batches.push(batch)
   }
   return batches
+}
+
+/** Streamed rows as frame batches under the budget, or one frame when the stream is unbounded. */
+export function nativeChatRpcStreamBatches(
+  messages: NativeChatMessage[],
+  budgetBytes: number | undefined,
+  inPlaceOversizedRows = false
+): NativeChatMessage[][] {
+  return messages.length > 0 && budgetBytes !== undefined
+    ? nativeChatRpcAppendBatches(messages, budgetBytes, inPlaceOversizedRows)
+    : [messages]
 }

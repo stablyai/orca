@@ -1,4 +1,9 @@
 import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
+import {
+  isNativeChatOversizedPlaceholder,
+  nativeChatBoundedMessageId,
+  nativeChatRowMatchesOversizedPlaceholder
+} from '../../../../../../../shared/native-chat/transcript/messages/native-chat-oversized-placeholder'
 import { boundNativeChatWindow } from '../../../../../../../shared/native-chat/transcript/streaming/native-chat-merge'
 import type { ReadState } from './native-chat-live-session-contract'
 
@@ -33,29 +38,85 @@ export function mergeBoundedRowUpdates(
   current: ReadonlyMap<string, NativeChatMessage>,
   incoming: readonly NativeChatMessage[],
   baseMessages: readonly NativeChatMessage[],
-  liveIndexById: ReadonlyMap<string, number>
+  liveIndexById: ReadonlyMap<string, number>,
+  liveMessages: readonly NativeChatMessage[] = EMPTY_NATIVE_CHAT_MESSAGES
 ): ReadonlyMap<string, NativeChatMessage> {
   if (incoming.length === 0) {
     return current
   }
   const baseIds = new Set<string>()
+  const placeholders: NativeChatMessage[] = []
+  const boundedIds = new Map<string, NativeChatMessage>()
+  const rememberHeld = (message: NativeChatMessage): void => {
+    const boundedId = nativeChatBoundedMessageId(message)
+    if (boundedId !== message.id && !boundedIds.has(boundedId)) {
+      boundedIds.set(boundedId, message)
+    }
+  }
   for (const message of baseMessages) {
     baseIds.add(message.id)
+    rememberHeld(message)
+    if (isNativeChatOversizedPlaceholder(message)) {
+      placeholders.push(message)
+    }
   }
-  const isHeld = (id: string): boolean => liveIndexById.has(id) || baseIds.has(id)
+  for (const message of liveMessages) {
+    rememberHeld(message)
+    if (isNativeChatOversizedPlaceholder(message)) {
+      placeholders.push(message)
+    }
+  }
+  const resolveHeld = (
+    message: NativeChatMessage
+  ): { id: string; message: NativeChatMessage } | null => {
+    if (
+      liveIndexById.has(message.id) ||
+      baseIds.has(message.id) ||
+      placeholders.some((placeholder) =>
+        nativeChatRowMatchesOversizedPlaceholder(placeholder, message)
+      )
+    ) {
+      return { id: message.id, message }
+    }
+    const holder = boundedIds.get(message.id)
+    if (
+      holder &&
+      holder.role === message.role &&
+      (holder.transcriptOffset === undefined ||
+        message.transcriptOffset === undefined ||
+        holder.transcriptOffset === message.transcriptOffset)
+    ) {
+      return { id: holder.id, message: { ...message, id: holder.id } }
+    }
+    return null
+  }
   let changed = false
   const next = new Map<string, NativeChatMessage>()
+  const projectionIds = new Map<string, string>()
+  const put = (id: string, message: NativeChatMessage, incoming: boolean): void => {
+    const projection = `${message.role}\u0000${nativeChatBoundedMessageId(message)}`
+    const previousId = projectionIds.get(projection)
+    if (previousId !== undefined && previousId !== id) {
+      next.delete(previousId)
+      changed = true
+    }
+    next.set(id, message)
+    projectionIds.set(projection, id)
+    if (incoming) {
+      changed = true
+    }
+  }
   for (const [id, message] of current) {
-    if (isHeld(id)) {
-      next.set(id, message)
+    if (resolveHeld(message)) {
+      put(id, message, false)
     } else {
       changed = true
     }
   }
   for (const message of incoming) {
-    if (isHeld(message.id)) {
-      next.set(message.id, message)
-      changed = true
+    const resolved = resolveHeld(message)
+    if (resolved) {
+      put(resolved.id, resolved.message, true)
     }
   }
   if (!changed) {

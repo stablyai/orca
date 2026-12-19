@@ -203,8 +203,10 @@ export function useNativeChatLiveSession(
         }
         if (frame.type === 'updated') {
           const base = latestBaseMessages.current
-          const live = appendMergerRef.current.indexById
-          setUpdates((current) => mergeBoundedRowUpdates(current, frame.messages, base, live))
+          const live = appendMergerRef.current
+          setUpdates((current) =>
+            mergeBoundedRowUpdates(current, frame.messages, base, live.indexById, live.list)
+          )
           return
         }
         transcriptLifecycleControl.append(frame.lifecycle)

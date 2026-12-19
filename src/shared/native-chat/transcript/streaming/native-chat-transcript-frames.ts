@@ -21,4 +21,6 @@ export type NativeChatTranscriptFrame =
       })
   | (NativeChatTranscriptPage & { type: 'replacement'; lifecycle?: NativeChatTurnLifecycle })
   | { type: 'appended'; messages: NativeChatMessage[]; lifecycle?: NativeChatTurnLifecycle }
+  /** Already-shown rows rewritten in place: same ids, offsets and order. */
+  | { type: 'updated'; messages: NativeChatMessage[] }
   | { type: 'end' }
