@@ -29,8 +29,8 @@ import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
 import type { PhoneBot } from '../../../../bots/host-bots-operations'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { typography } from '../../../../theme/mobile-theme'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
@@ -47,7 +47,8 @@ import { botAgentLabel } from '../../../../bots/mobile-bot-sheet-copy'
 import {
   MobileBotCreateOfferActions,
   MobileBotOfferRunMetadata,
-  MobileRemoteBotOfferCard
+  MobileRemoteBotOfferCard,
+  offerCardStylesSheet
 } from './MobileBotOfferRunMetadata'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../src/shared/execution-host/execution-host'
 import {
@@ -91,7 +92,7 @@ function MobileInteractiveBotOfferCard({
   fontScale: number
 }): React.JSX.Element {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(offerCardStylesSheet)
   const t = useMobileTranslation()
   const say = mobileBotCreateOfferSay(t)
   const host = useMobileBotCardHost()
@@ -116,12 +117,16 @@ function MobileInteractiveBotOfferCard({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const answer = useMobileBotOfferAnswer(offer.botId, cardId)
+  const sourceOfferKey = proposer?.acceptedOffers
+    ?.map((entry) => `${entry.offerId}:${entry.botId}`)
+    .join(',')
   const remote = useMobileBotCreateOfferRemote({
     destination,
     client,
     hostKey: host?.hostKey ?? null,
     botId: offer.botId,
-    offerId: offer.offerId
+    offerId: offer.offerId,
+    sourceOfferKey
   })
   const state = !proposer
     ? null
@@ -130,7 +135,7 @@ function MobileInteractiveBotOfferCard({
         ? remote.result.state === 'deleted'
           ? ({ kind: 'deleted' } as const)
           : ({ kind: 'created', botId: remote.result.botId } as const)
-        : botCreateOfferState(offer, {}, bots)
+        : botCreateOfferState(offer, proposer, bots)
       : botCreateOfferState(offer, proposer, teammate ? [] : bots)
   const created =
     !teammate && state?.kind === 'created' ? bots.find((bot) => bot.id === state.botId) : undefined
@@ -186,6 +191,12 @@ function MobileInteractiveBotOfferCard({
         )
       : null
   const agent = runs?.create === 'ready' ? runs.agent : null
+  const onRemoteSettled = (next: Parameters<typeof remote.save>[0]) => {
+    remote.save(next)
+    if (next?.result?.state === 'created') {
+      resolvedDestination?.refreshListing?.()
+    }
+  }
   const edit = () =>
     host.editOffer({
       proposal,
@@ -201,7 +212,8 @@ function MobileInteractiveBotOfferCard({
             remoteDestination: {
               installationId: destination.installationId,
               destination: resolvedDestination,
-              onAccepted: remote.save
+              onAccepted: onRemoteSettled,
+              onFailed: remote.refresh
             }
           }
         : {})
@@ -228,7 +240,7 @@ function MobileInteractiveBotOfferCard({
           templatePackages: takesTemplates
         })
       )
-        .then(remote.save)
+        .then(onRemoteSettled)
         .catch((caught: unknown) => {
           remote.refresh()
           fail(caught)
@@ -238,7 +250,6 @@ function MobileInteractiveBotOfferCard({
     }
     setBusy(true)
     setError(null)
-    // The host makes one bot per card, however many devices press.
     void botCreate
       .request(
         client,
@@ -257,7 +268,7 @@ function MobileInteractiveBotOfferCard({
       setBusy(true)
       setError(null)
       void recoverMobileRemoteBotOffer(client, targetClient, remote.state)
-        .then(remote.save)
+        .then(onRemoteSettled)
         .catch(fail)
         .finally(() => setBusy(false))
       return
@@ -273,14 +284,14 @@ function MobileInteractiveBotOfferCard({
   const warningText = blockedHint ?? runs?.warning ?? null
 
   const Chevron = open ? ChevronUp : ChevronDown
-  const avatar = created ? (
-    <MobileBotAvatar avatar={mobileBotAvatarSource(created)} size={BOT_CARD_AVATAR_SIZE} />
-  ) : (
+  const avatar = (
     <MobileBotAvatar
       avatar={
-        proposal.mascot && isBotMascotId(proposal.mascot)
-          ? { kind: 'mascot', id: proposal.mascot }
-          : { kind: 'text', text: botInitial(proposal.name) }
+        created
+          ? mobileBotAvatarSource(created)
+          : proposal.mascot && isBotMascotId(proposal.mascot)
+            ? { kind: 'mascot', id: proposal.mascot }
+            : { kind: 'text', text: botInitial(proposal.name) }
       }
       size={BOT_CARD_AVATAR_SIZE}
     />
@@ -385,32 +396,12 @@ function MobileInteractiveBotOfferCard({
           if (!created) {
             return
           }
-          if (destination && resolvedDestination) {
-            resolvedDestination.openBotHome(created)
-          } else {
-            host.openBotHome(created)
-          }
+          const open =
+            destination && resolvedDestination ? resolvedDestination.openBotHome : host.openBotHome
+          open(created)
         }}
         say={say}
       />
     </MobileBotCardFrame>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  fallback: { color: colors.textMuted },
-  metaLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  chevron: { marginLeft: 'auto' },
-  details: {
-    gap: spacing.xs,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle
-  },
-  detail: { color: colors.textPrimary },
-  detailLabel: { color: colors.textMuted },
-  error: { color: colors.statusRed },
-  warning: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm - 2 },
-  warningDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.statusAmber },
-  warningText: { flex: 1, minWidth: 0 }
-}))

@@ -137,7 +137,7 @@ export async function acceptMobileRemoteBotOffer(
   destinationInstallationId: string,
   offer: BotOfferKey,
   params: BotCreateParams
-): Promise<BotOfferSourceState | null> {
+): Promise<BotOfferSourceState> {
   const create = toRemoteOfferCreateParams(params)
   const reserved = botOfferReserve.interpret(
     await botOfferReserve.request(sourceClient, {
@@ -155,7 +155,11 @@ export async function acceptMobileRemoteBotOffer(
       create
     })
   )
-  return botOfferSettle.interpret(await botOfferSettle.request(sourceClient, receipt))
+  const settled = botOfferSettle.interpret(await botOfferSettle.request(sourceClient, receipt))
+  if (settled === null) {
+    throw new Error('The remote bot creation attempt was abandoned. Please try again.')
+  }
+  return settled
 }
 
 /** Looks up an in-flight remote reservation on the destination host, abandoning it if never created, and settles it. */

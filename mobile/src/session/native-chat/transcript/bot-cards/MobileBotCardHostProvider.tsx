@@ -1,4 +1,5 @@
 import { useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect } from 'expo-router'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -13,6 +14,7 @@ import { useOpenMobileAutomations } from '../../../../automations/use-open-mobil
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { WorkspaceServerContext } from '../../../../worktree/execution-hosts/workspace-server-context'
 import { publishHostBot, useHostBotsEntry } from '../../../../bots/host-bot-store'
+import { refreshBotListing } from '../../../../bots/host-bot-listing-query'
 import { MobileNewBotSheet } from '../../../../bots/MobileNewBotSheet'
 import {
   MobileBotCardHostContext,
@@ -47,6 +49,7 @@ export function MobileBotCardHostProvider({
   children: ReactNode
 }): React.JSX.Element {
   const t = useMobileTranslation()
+  const queryClient = useQueryClient()
   const server = useContext(WorkspaceServerContext)
   const [editing, setEditing] = useState<MobileBotCardOfferEdit | null>(null)
   const openMobileSession = useOpenMobileSession()
@@ -70,7 +73,9 @@ export function MobileBotCardHostProvider({
           label,
           client: pairedHostClient,
           openBotHome: (bot: Parameters<typeof openBotHome>[1]) =>
-            openBotHome({ pairedHostId, executionHost: LOCAL_EXECUTION_HOST_ID }, bot)
+            openBotHome({ pairedHostId, executionHost: LOCAL_EXECUTION_HOST_ID }, bot),
+          refreshListing: () =>
+            refreshBotListing(queryClient, pairedHostId, LOCAL_EXECUTION_HOST_ID)
         }
       }
       const matches = (relayHosts ?? []).filter((entry) => entry.installationId === installationId)
@@ -88,7 +93,8 @@ export function MobileBotCardHostProvider({
         label: target.label,
         client: targetClient,
         openBotHome: (bot: Parameters<typeof openBotHome>[1]) =>
-          openBotHome({ pairedHostId, executionHost: target.hostId }, bot)
+          openBotHome({ pairedHostId, executionHost: target.hostId }, bot),
+        refreshListing: () => refreshBotListing(queryClient, pairedHostId, target.hostId)
       }
     },
     [
@@ -99,7 +105,8 @@ export function MobileBotCardHostProvider({
       t,
       relayHosts,
       hostCapabilities,
-      openBotHome
+      openBotHome,
+      queryClient
     ]
   )
   const chatOpener = useMemo(
@@ -163,15 +170,18 @@ export function MobileBotCardHostProvider({
     ]
   )
   const editRemote = editing?.remoteDestination
+  const liveRemoteDestination = editRemote
+    ? (resolveRemoteDestination(editRemote.installationId) ?? editRemote.destination)
+    : null
   const bots = useHostBotsEntry(
-    editing ? (editRemote ? editRemote.destination.hostKey : host.hostKey) : null
+    editing ? (liveRemoteDestination ? liveRemoteDestination.hostKey : host.hostKey) : null
   )?.bots
-  const hostId = editRemote
-    ? editRemote.destination.executionHost
+  const hostId = liveRemoteDestination
+    ? liveRemoteDestination.executionHost
     : (host.executionHost ?? LOCAL_EXECUTION_HOST_ID)
-  const editHostLabel = editRemote ? editRemote.destination.label : host.hostLabel
-  const editClient = editRemote ? editRemote.destination.client : host.client
-  const editHostKey = editRemote ? editRemote.destination.hostKey : host.hostKey
+  const editHostLabel = liveRemoteDestination ? liveRemoteDestination.label : host.hostLabel
+  const editClient = liveRemoteDestination ? liveRemoteDestination.client : host.client
+  const editHostKey = liveRemoteDestination ? liveRemoteDestination.hostKey : host.hostKey
   return (
     <MobileBotCardHostContext.Provider value={host}>
       {children}
@@ -192,17 +202,33 @@ export function MobileBotCardHostProvider({
           pairedClientFor={() => pairedHostClient ?? host.client}
           seed={editing}
           submitCreate={
-            editRemote && host.client && editRemote.destination.client
+            editRemote && host.client
               ? async (params) => {
-                  const settled = await acceptMobileRemoteBotOffer(
-                    host.client!,
-                    editRemote.destination.client!,
-                    editRemote.installationId,
-                    editing.fromOffer,
-                    params
-                  )
-                  editRemote.onAccepted(settled)
-                  return null
+                  const currentDest = resolveRemoteDestination(editRemote.installationId)
+                  if (!currentDest?.client) {
+                    throw new Error(
+                      t('bots.new.hostUnreachable', 'Can’t reach {{host}}', {
+                        host: currentDest?.label ?? editRemote.destination.label
+                      })
+                    )
+                  }
+                  try {
+                    const settled = await acceptMobileRemoteBotOffer(
+                      host.client!,
+                      currentDest.client,
+                      editRemote.installationId,
+                      editing.fromOffer,
+                      params
+                    )
+                    editRemote.onAccepted(settled)
+                    if (settled.result?.state === 'created') {
+                      currentDest.refreshListing?.()
+                    }
+                    return null
+                  } catch (caught) {
+                    editRemote.onFailed?.()
+                    throw caught
+                  }
                 }
               : undefined
           }

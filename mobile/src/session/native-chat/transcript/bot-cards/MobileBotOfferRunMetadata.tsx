@@ -225,3 +225,21 @@ const stylesSheet = themedStyleSheet((colors) => ({
     textAlign: 'center'
   }
 }))
+
+export const offerCardStylesSheet = themedStyleSheet((colors) => ({
+  fallback: { color: colors.textMuted },
+  metaLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  chevron: { marginLeft: 'auto' },
+  details: {
+    gap: spacing.xs,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSubtle
+  },
+  detail: { color: colors.textPrimary },
+  detailLabel: { color: colors.textMuted },
+  error: { color: colors.statusRed },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm - 2 },
+  warningDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.statusAmber },
+  warningText: { flex: 1, minWidth: 0 }
+}))

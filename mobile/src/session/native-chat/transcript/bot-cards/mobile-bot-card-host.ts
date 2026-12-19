@@ -16,6 +16,8 @@ export type MobileBotCardRemoteDestination = {
   client: RpcClient | null
   /** Opens a created bot's Home on this destination computer. */
   openBotHome: (bot: BotCardChatBot) => void
+  /** Refreshes the destination computer's bot listing so newly created remote bots appear immediately. */
+  refreshListing?: () => void
 }
 
 /** Where a chat's bot cards act: the chat's own execution host, which runs every bot they name. */
@@ -54,6 +56,7 @@ export type MobileBotCardOfferEdit = {
     installationId: string
     destination: MobileBotCardRemoteDestination
     onAccepted: (state: BotOfferSourceState | null) => void
+    onFailed?: () => void
   }
 }
 

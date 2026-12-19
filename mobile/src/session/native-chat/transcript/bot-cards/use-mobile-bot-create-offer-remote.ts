@@ -99,10 +99,14 @@ export function useMobileBotCreateOfferRemote(args: {
   hostKey: string | null
   botId: string
   offerId: string
+  /** Changes when the proposing bot's accepted offers update so stale `null` reads re-fetch. */
+  sourceOfferKey?: string
 }): MobileBotCreateOfferRemoteState {
-  const { destination, client, hostKey, botId, offerId } = args
+  const { destination, client, hostKey, botId, offerId, sourceOfferKey } = args
   const [revision, setRevision] = useState(0)
-  const key = destination ? JSON.stringify([hostKey, botId, offerId, revision]) : null
+  const key = destination
+    ? JSON.stringify([hostKey, botId, offerId, sourceOfferKey ?? '', revision])
+    : null
   const [answer, setAnswer] = useState<{
     key: string
     value?: BotOfferSourceState | null
