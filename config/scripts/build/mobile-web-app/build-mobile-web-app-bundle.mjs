@@ -308,7 +308,7 @@ export function mobileWebAppBuildOptions(
     mainFields: ['browser', 'module', 'main'],
     charset: 'utf8',
     legalComments: 'none',
-    // Omit maps carrying absolute checkout paths; keep unhashed/unwritten metafile for output/import classification.
+    // No maps here: the shipped build adds external ones (buildWithSourceMaps). Keep unhashed/unwritten metafile for output/import classification.
     sourcemap: false,
     metafile: true,
     logLevel: 'silent',
@@ -695,7 +695,10 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
   try {
     const { manifest, sourceMaps, outDir, routeKeys, entryStaticBytes, chunkCount } =
       await buildMobileWebAppBundle({ brotli: true })
-    await writeMobileWebSourceMaps({ outDir, sourceMaps, manifest, projectDir })
+    await writeMobileWebSourceMaps({ outDir, sourceMaps, manifest, projectDir }).catch((error) => {
+      // Maps are published for crash reports; the page ships without them.
+      console.warn(`[build-mobile-web-app-bundle] no source maps written: ${error.message}`)
+    })
     console.log(
       `[build-mobile-web-app-bundle] OK — ${String(routeKeys.length)} route(s), ` +
         `${String(chunkCount)} chunk(s), ${String(entryStaticBytes)} bytes before the first route, ` +

@@ -157,8 +157,8 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
   if (pageBuild && existsSync(indexPath)) {
     const { buildId } = JSON.parse(readFileSync(indexPath, 'utf8'))
     if (buildId !== pageBuild) {
+      // Maps are named by their script's content, so another build's resolve only what it shares.
       console.error(`These maps are for page build ${buildId}; the report is from ${pageBuild}.`)
-      process.exit(1)
     }
   }
   const symbolicated = symbolicateReport(report, findMaps(directory))

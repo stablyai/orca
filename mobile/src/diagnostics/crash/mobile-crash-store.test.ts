@@ -153,10 +153,17 @@ describe('mobile crash reports', () => {
     const offered: string[] = []
     store.subscribe((report) => offered.push(report.id))
     expect(store.pending()).toEqual([])
-    store.offerHeld()
+    store.settleHeld(true)
     expect(offered).toEqual([held!.id])
     expect(store.pending().map((report) => report.id)).toEqual([held!.id])
     store.dismiss(held!.id)
+    // One the page recovered from is forgotten at the next launch, and counts as new if it returns.
+    expect(store.record({ ...page, pageBuildId: 'build-recovered' }, { hold: true })).not.toBeNull()
+    store.settleHeld(false)
+    expect(offered).toHaveLength(1)
+    expect(store.pending()).toEqual([])
+    expect(store.record({ ...page, pageBuildId: 'build-recovered' }, { hold: true })).not.toBeNull()
+    store.settleHeld(false)
     // The same crash from a page the desktop rebuilt is a new one.
     expect(store.record({ ...page, pageBuildId: 'build-b' })).not.toBeNull()
   })
