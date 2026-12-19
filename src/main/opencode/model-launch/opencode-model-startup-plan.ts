@@ -53,6 +53,18 @@ export async function resolveOpenCodeModelLaunchRoute(
   options: Pick<StartupScope, 'inputs' | 'cwd' | 'hostIdentity'>
 ) {
   const { inputs } = options
+  const model = inputs.sessionOptions?.model
+  const effort = inputs.sessionOptions?.effort
+  if (
+    typeof model !== 'string' ||
+    model.trim().length === 0 ||
+    (effort !== undefined && (!isOpenCodeLaunchEffort(effort) || model.includes('#'))) ||
+    Object.entries(inputs.sessionOptions ?? {}).some(
+      ([key, value]) => key !== 'model' && key !== 'effort' && value !== undefined
+    )
+  ) {
+    refuseModel()
+  }
   const command =
     inputs.cmdOverrides.opencode ||
     getTuiAgentLaunchCommand(TUI_AGENT_CONFIG.opencode, inputs.platform)
@@ -94,29 +106,33 @@ export async function resolveOpenCodeModelLaunchRoute(
   if (!legacy && !isVerifiedOpenCodeConfigModelVersion(version)) {
     refuseModel(OPENCODE_MODEL_VERSION_REFUSAL)
   }
-  return { command, env, legacy }
+  if (!legacy) {
+    if (inputs.agentArgs?.trim()) {
+      refuseModel()
+    }
+    if (
+      resolveOpenCodeLaunchModelConfig({
+        configContent: env.OPENCODE_CONFIG_CONTENT,
+        model
+      }) === null
+    ) {
+      refuseModel(OPENCODE_MODEL_CONFIG_REFUSAL)
+    }
+  }
+  return { command, env, legacy, model, effort }
 }
 
 export async function prepareOpenCodeModelStartupInputs(
   options: StartupScope
 ): Promise<{ inputs: AgentStartupPlanInputs; launchConfig?: SleepingAgentLaunchConfig }> {
   const { inputs } = options
-  const model = inputs.sessionOptions?.model
   if (
     inputs.agent !== 'opencode' ||
     !Object.values(inputs.sessionOptions ?? {}).some((value) => value !== undefined)
   ) {
     return { inputs }
   }
-  if (typeof model !== 'string' || model.trim().length === 0) {
-    refuseModel()
-  }
-  const effort = inputs.sessionOptions?.effort
   if (
-    (effort !== undefined && (!isOpenCodeLaunchEffort(effort) || model.includes('#'))) ||
-    Object.entries(inputs.sessionOptions ?? {}).some(
-      ([key, value]) => key !== 'model' && key !== 'effort' && value !== undefined
-    ) ||
     inputs.isRemote ||
     options.isWsl ||
     inputs.platform !== process.platform ||
@@ -124,15 +140,12 @@ export async function prepareOpenCodeModelStartupInputs(
   ) {
     refuseModel()
   }
-  const { command, env, legacy } = await resolveOpenCodeModelLaunchRoute(options)
+  const { command, env, legacy, model, effort } = await resolveOpenCodeModelLaunchRoute(options)
   // 1.x takes the model as a bare -m flag with no variant route.
   if (legacy) {
     return effort === undefined || effort === 'default'
       ? { inputs }
       : refuseModel(OPENCODE_MODEL_VERSION_REFUSAL)
-  }
-  if (inputs.agentArgs?.trim()) {
-    refuseModel()
   }
   const executable = await resolveOpenCodeDirectModelExecutable({
     command,

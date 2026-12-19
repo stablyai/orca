@@ -1,18 +1,32 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import { BOT_AGENTS } from '../../bots/bot-record-schemas'
 import {
   CrossStoreParentRefSchema,
   WorkspaceBotOwnerSchema
 } from '../workspaces/cross-store-parent-params'
 
-export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
+export const WorkerLaunchPreferenceValue = lazyZodSchema(() =>
   z
     .string()
     .min(1)
     .max(512)
     .refine((value) => value === value.trim(), 'Surrounding whitespace is invalid')
-    .optional()
+)
+
+export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
+  WorkerLaunchPreferenceValue.optional()
+)
+
+export const BotWorkerLaunchFallbackSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: z.enum(BOT_AGENTS),
+      model: WorkerLaunchPreferenceValue,
+      effort: OptionalWorkerLaunchPreference
+    })
+    .strict()
 )
 
 export const WorkerStartParams = lazyZodSchema(() =>
@@ -54,7 +68,10 @@ export const WorkerStartParams = lazyZodSchema(() =>
       botOwner: WorkspaceBotOwnerSchema.optional(),
       /** Only from the paired Orca coordinating this Run: the start is in a chat lineage there, so it and
        *  the workers it starts start as chats here too. */
-      chatLineage: z.literal(true).optional()
+      chatLineage: z.literal(true).optional(),
+      /** Only from the paired Orca coordinating this Run: bot `workerLaunch` defaults to fall back to on a
+       *  remote retry when the retried Dispatch here recorded no model/effort of its own. */
+      botWorkerLaunchFallback: BotWorkerLaunchFallbackSchema.optional()
     })
     .superRefine((params, ctx) => {
       if (!params.task && !params.spec) {
