@@ -191,9 +191,7 @@ export async function scanNestedRepos(args: {
       foldersToTraverse.splice(0, nextFolderIndex)
       nextFolderIndex = 0
     }
-    if (currentFolder.depth > options.maxDepth) {
-      continue
-    }
+    const childDepth = currentFolder.depth + 1
 
     let entries: NestedRepoDirectoryEntry[]
     try {
@@ -245,7 +243,7 @@ export async function scanNestedRepos(args: {
         repos.push({
           path: childPath,
           displayName: filesystem.basename(childPath),
-          depth: currentFolder.depth + 1
+          depth: childDepth
         })
         emitProgress()
         // Hide submodule-style descendants until the group UI supports selecting them.
@@ -255,10 +253,10 @@ export async function scanNestedRepos(args: {
         continue
       }
       // Breadth-first traversal spends the bounded scan on nearby siblings before deep branches.
-      if (currentFolder.depth < options.maxDepth) {
+      if (childDepth < options.maxDepth) {
         foldersToTraverse.push({
           path: childPath,
-          depth: currentFolder.depth + 1,
+          depth: childDepth,
           segments: childSegments,
           ignoreRules: currentIgnoreRules
         })
