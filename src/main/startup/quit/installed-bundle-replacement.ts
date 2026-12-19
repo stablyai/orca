@@ -89,7 +89,7 @@ export function recordLaunchBundleIdentity(): void {
 const identityChanged = (a: IdentitySample | null, b: IdentitySample): boolean =>
   a?.status === 'present' && b.status === 'present' && b.identity !== a.identity
 
-/** Only reports a complete replacement: missing files or split disk versions cannot safely relaunch. */
+/** A missing bundle (install still in progress) is not reported: a restart could not relaunch. */
 export async function isInstalledBundleReplaced(): Promise<boolean> {
   if (!launchIdentity) {
     return false
@@ -98,10 +98,7 @@ export async function isInstalledBundleReplaced(): Promise<boolean> {
     launchIdentity,
     readPathIdentity(app.getAppPath())
   ])
-  return (
-    identityChanged(atLaunch, current) &&
-    (await inspectInstalledBundleForRecovery()).status === 'replaced'
-  )
+  return identityChanged(atLaunch, current)
 }
 
 export async function readInstalledBundleChange(): Promise<InstalledBundleChange> {

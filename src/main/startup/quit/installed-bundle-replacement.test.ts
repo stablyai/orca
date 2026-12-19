@@ -134,8 +134,12 @@ it('reports missing files (including missing at launch, missing HTML, or missing
   expect(await missingBoth.inspectInstalledBundleForRecovery()).toEqual(missing)
   const missingHtml = await launchFromBundle(v255, { indexHtml: false, unpackedVersion: '1.4.255' })
   expect(await missingHtml.inspectInstalledBundleForRecovery()).toEqual(missing)
+  // Preserve changed-identity signal so lazy-chunk recovery routes to app:restart (which rejects incomplete) instead of location.reload().
   swapAsar(missingHtml.dir, buildAsar({ extra: '456', 'package.json': '{"version":"1.4.255"}' }))
-  expect(await missingHtml.isInstalledBundleReplaced()).toBe(false)
+  expect([
+    await missingHtml.inspectInstalledBundleForRecovery(),
+    await missingHtml.isInstalledBundleReplaced()
+  ]).toEqual([missing, true])
   const intact = await launchFromBundle(v255, { unpackedVersion: '1.4.255' })
   expect(
     await intact.inspectInstalledBundleForRecovery({ execPath: join(intact.dir, 'missing.exe') })
@@ -164,7 +168,7 @@ it('classifies same-version rename, split disk versions, permanent mismatch, and
   expect([
     await split.inspectInstalledBundleForRecovery(),
     await split.isInstalledBundleReplaced()
-  ]).toEqual([mismatch, false])
+  ]).toEqual([mismatch, true])
   const check = async (buf: Buffer, opts: Parameters<typeof launchFromBundle>[1]) =>
     (await launchFromBundle(buf, opts)).inspectInstalledBundleForRecovery()
   expect(await check(v256, { runningVersion: '1.4.255', unpackedVersion: '1.4.256' })).toEqual({

@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => ({
   quitProcess: vi.fn(),
   inspectInstalledBundleForRecovery: vi.fn(async (): Promise<{ status: string }> => ({
     status: 'ok'
-  }))
+  })),
+  isInstalledBundleReplaced: vi.fn(async () => false)
 }))
 
 vi.mock('electron', () => ({
@@ -34,7 +35,7 @@ vi.mock('../startup/quit/app-relaunch', () => ({
 }))
 vi.mock('../startup/quit/process-quit-request', () => ({ quitProcess: mocks.quitProcess }))
 vi.mock('../startup/quit/installed-bundle-replacement', () => ({
-  isInstalledBundleReplaced: () => false,
+  isInstalledBundleReplaced: mocks.isInstalledBundleReplaced,
   inspectInstalledBundleForRecovery: mocks.inspectInstalledBundleForRecovery
 }))
 vi.mock('./renderer-requests/app-restart-request', () => ({
@@ -104,14 +105,14 @@ it('registers the restart before cleanup and quits after the paint delay', async
   await vi.advanceTimersByTimeAsync(150)
   expect(mocks.quitProcess).toHaveBeenCalledOnce()
 
-  // Refuses app:restart when the installed bundle on disk is incomplete.
+  // Partial install keeps app:isInstalledBundleReplaced true (blocking reload) while app:restart rejects before relaunch.
   vi.clearAllMocks()
+  mocks.isInstalledBundleReplaced.mockResolvedValueOnce(true)
   mocks.inspectInstalledBundleForRecovery.mockResolvedValueOnce({ status: 'incomplete' })
+  expect(await mocks.handlers.get('app:isInstalledBundleReplaced')!(event)).toBe(true)
   await expect(mocks.handlers.get('app:restart')!(event)).rejects.toThrow('incomplete')
   await vi.advanceTimersByTimeAsync(150)
-  expect([
-    mocks.relaunchApp.mock.calls.length,
-    onBeforeRelaunch.mock.calls.length,
-    mocks.quitProcess.mock.calls.length
-  ]).toEqual([0, 0, 0])
+  expect(
+    [mocks.relaunchApp, onBeforeRelaunch, mocks.quitProcess].map((f) => f.mock.calls.length)
+  ).toEqual([0, 0, 0])
 })
