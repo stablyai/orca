@@ -2,6 +2,7 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
 import type { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
+import { isObservedWorkerProcessCurrent } from './worker-observed-process'
 
 export function prepareStartingWorkerAuthority(
   this: OrchestrationDb,
@@ -237,11 +238,13 @@ export function recordCreatedWorkerTerminalCustody(
 export type WorkerDispatchAuthorityMethods = {
   prepareStartingWorkerAuthority: typeof prepareStartingWorkerAuthority
   recordCreatedWorkerTerminalCustody: typeof recordCreatedWorkerTerminalCustody
+  isObservedWorkerProcessCurrent: typeof isObservedWorkerProcessCurrent
 }
 
 export function attachWorkerDispatchAuthority(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     prepareStartingWorkerAuthority,
-    recordCreatedWorkerTerminalCustody
+    recordCreatedWorkerTerminalCustody,
+    isObservedWorkerProcessCurrent
   })
 }

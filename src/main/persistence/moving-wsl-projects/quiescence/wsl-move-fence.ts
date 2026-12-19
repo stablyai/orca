@@ -33,6 +33,8 @@ export type WslMoveFenceState = {
     repoIds: ReadonlyMap<string, string>
     folderWorkspaceIds: ReadonlyMap<string, string>
   }
+  /** Each hidden repo's move's mapped drives, so a `W:\x` worktree reads as the moved project's. */
+  hostMappedDrives: ReadonlyMap<string, readonly WslMappedDrive[]>
 }
 
 export type WslMoveFencedRoots = {
@@ -96,6 +98,7 @@ export function wslMoveFenceFromCutovers(
     repoIds: new Map<string, string>(),
     folderWorkspaceIds: new Map<string, string>()
   }
+  const hostMappedDrives = new Map<string, readonly WslMappedDrive[]>()
   const fencedRoots: WslMoveFencedRoots[] = []
   for (const cutover of cutovers) {
     const index = phaseIndex(cutover.phase)
@@ -111,13 +114,14 @@ export function wslMoveFenceFromCutovers(
       const { distro, scopeRepoIds, scopeFolderWorkspaceIds } = cutover.manifest.source
       scopeRepoIds.forEach((id) => hostDistro.repoIds.set(id, distro))
       scopeFolderWorkspaceIds.forEach((id) => hostDistro.folderWorkspaceIds.set(id, distro))
+      scopeRepoIds.forEach((id) => hostMappedDrives.set(id, cutover.mappedDrives ?? []))
     }
     // Keep retained sessions frozen even after the destination commits.
     if (index >= SESSION_FROZEN_FROM) {
       addScope(sessionFrozen, cutover)
     }
   }
-  return { fenced, hidden, sessionFrozen, hostDistro, fencedRoots }
+  return { fenced, hidden, sessionFrozen, hostDistro, hostMappedDrives, fencedRoots }
 }
 
 function fencedRootsOf(cutover: Readonly<WslMoveCutover>): WslMoveFencedRoots {
