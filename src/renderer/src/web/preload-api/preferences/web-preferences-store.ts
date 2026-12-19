@@ -18,6 +18,7 @@ import {
   webRuntimeState
 } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
+import { writeHostVoiceEnabled } from './web-host-voice-state'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
 import { seedBrowserCohortDefaults } from './web-defaults-cohort'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
@@ -122,8 +123,12 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
   try {
     // A reply after the host changed still merges; publish keeps consent to the pairing that answered.
     const result = await callRuntimeResult<SettingsResult>('settings.get', undefined, 15_000)
-    const runtimeSettings = followHostVoiceSettings(local, result.settings)
     const currentEnvironment = requireActiveEnvironmentOrNull()
+    const sameEnv = prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
+    const runtimeSettings = sameEnv ? followHostVoiceSettings(local, result.settings) : {}
+    if (runtimeSettings.voice) {
+      writeHostVoiceEnabled(requestedSiteOwner, runtimeSettings.voice.enabled === true)
+    }
     if (currentEnvironment?.id === requestedEnvironment.id) {
       const visibilityDefaults = normalizeWorktreeVisibilityDefaults(
         result.settings.worktreeVisibilityDefaults
@@ -167,9 +172,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
     Object.assign(
       runtimeSettings,
       prefNorm.runtimeChatPermissionSetting(result.settings),
-      prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
-        ? prefNorm.runtimeWorkspaceDirectorySettings(result.settings)
-        : {}
+      sameEnv ? prefNorm.runtimeWorkspaceDirectorySettings(result.settings) : {}
     )
     chatSettings.publish(requestedEnvironment, result.settings)
     // Read-only host capability; a host without a sharing service omits it, which must not keep a stale local grant.

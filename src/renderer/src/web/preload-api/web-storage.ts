@@ -1,5 +1,7 @@
 export const SETTINGS_STORAGE_KEY = 'orca.web.settings.v1'
 
+export const HOST_VOICE_STORAGE_KEY = 'orca.web.hostVoiceEnabled.v1'
+
 export const UI_STORAGE_KEY = 'orca.web.ui.v1'
 
 export const SESSION_STORAGE_KEY = 'orca.web.workspaceSession.v1'
