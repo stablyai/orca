@@ -25,7 +25,7 @@ import {
   refusedRecipient as refused,
   type LegacyAttachmentRefusal
 } from './legacy-attachment-recipient-refusal'
-import type { SendRecipientWarning } from './send-recipient-warning'
+import type { SendRecipientWarning as ExistingSendRecipientWarning } from './send-recipient-warning'
 
 const ACTIVE_DISPATCH_STATUSES: readonly DispatchStatus[] = ['pending', 'dispatched']
 
@@ -207,7 +207,13 @@ export function resolveReplyRecipient(params: {
   }
 }
 
-export type { SendRecipientWarning }
+export type SendRecipientWarning =
+  | ExistingSendRecipientWarning
+  | {
+      code: 'pending_ask'
+      recipient: string
+      message: string
+    }
 
 export type BareRecipientResolution =
   | {
