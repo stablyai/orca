@@ -74,11 +74,11 @@ export type AcpReadSessionModelsResult = {
   openCodeAgents?: ReturnType<AcpStructuredOptions['read']>['current']['openCodeAgents']
   models: AgentSessionModelOption[]
   attemptedModels: string[]
-  /** What the agent's new chats start on, from its settings or a listing that names its configured model; `{}` when unknown. */
+  /** What new chats start on when agent settings or the listing identify a configured model. */
   configured?: { model?: string; effort?: string }
 }
 
-/** Lists models from a disposable session, learning menus for the models it starts on or switches to. */
+/** Lists models from a disposable session, learning menus for its initial and selected models. */
 export async function readSessionModels(
   spec: AcpLaunchSpec,
   listing: AcpSessionModelDiscovery,
@@ -87,13 +87,10 @@ export async function readSessionModels(
   operation?: StructuredAgentResolutionOperation,
   selectedModels?: readonly string[],
   launchedModel?: string,
-  ready?: AgentModelCatalogReady<{ models: AgentSessionModelOption[]; attemptedModels: string[] }>,
-  publish?: (result: { models: AgentSessionModelOption[]; attemptedModels: string[] }) => void,
+  ready?: AgentModelCatalogReady<AcpReadSessionModelsResult>,
+  publish?: (result: AcpReadSessionModelsResult) => void,
   deferred?: {
-    defer: (
-      read: () => { models: AgentSessionModelOption[]; attemptedModels: string[] },
-      known: (model: string) => boolean
-    ) => void
+    defer: (read: () => AcpReadSessionModelsResult, known: (model: string) => boolean) => void
     demanded: NonNullable<AgentModelCatalogProgress['demanded']>
   },
   onSessionStarted?: (sessionId: string) => void,
@@ -141,19 +138,21 @@ export async function readSessionModels(
   }
   const options = new AcpStructuredOptions(spec.dialect)
   options.adoptSession(started.response, 'new')
-  // Read before probing moves the session: a chat its settings do not move starts here.
+  // Read before probing moves the session: some agents start chat outside their settings model.
   const openedOn =
     (spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
       ? options.configuredDefault()
       : undefined
   const menu = options.read()
+  const { openCodeAgents } = menu.current
   let models = applyConfigModelEfforts(menu.models, configEfforts, 'unknown-only')
   const attemptedModels: string[] = []
-  const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
-  const partial = () => {
-    stopped = true
-    return snapshot()
-  }
+  const snapshot = () => ({
+    models: [...models],
+    attemptedModels: [...attemptedModels],
+    openCodeAgents
+  })
+  const partial = () => ((stopped = true), snapshot())
   ready?.(cleanup, models.length > 0 ? partial : undefined)
   const progress = () => publish?.(snapshot())
   try {
@@ -287,11 +286,9 @@ export async function readSessionModels(
       stopped = true
     }
     if ((!authContext || !spec.configuredModel) && !listing.listingNamesConfiguredModel) {
-      return { models, attemptedModels, openCodeAgents: menu.current.openCodeAgents }
+      return { models, attemptedModels, openCodeAgents }
     }
-    // Chats start on the settings model when the session lists it, else where the session opened
-    // (the built-in default, or the configured model for listings that name it), so a removed
-    // model cannot stay the default.
+    // Chats start on listed settings when possible, else where the session opened.
     const settings =
       authContext && spec.configuredModel
         ? acpConfiguredSelection(
