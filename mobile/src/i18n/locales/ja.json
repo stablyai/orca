@@ -607,7 +607,10 @@
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
       "verifyGoogleAccount": "Google アカウントを確認",
       "googleVerificationHelp": "Google 確認のヘルプ",
-      "harnessSwitched": "{{from}} から {{to}} に切り替えました"
+      "harnessSwitched": "{{from}} から {{to}} に切り替えました",
+      "changedFromCli": "コマンドラインから変更 · {{when}}",
+      "changedInChat": "このチャットで変更 · {{when}}",
+      "changedAt": "変更 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -1631,6 +1634,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
+      "viaCli": "CLI 経由",
       "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
       "currentAgent": "現在",
       "pillLabelWithModel": "次のメッセージで {{agent}} に切り替わります、{{model}}",

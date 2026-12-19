@@ -4320,7 +4320,10 @@
       "compactionTokens": "{{before}} → {{after}} tokens",
       "compactionTokensBefore": "from {{before}} tokens",
       "compactionTokensAfter": "now {{after}} tokens",
-      "harnessSwitched": "Switched from {{from}} to {{to}}"
+      "harnessSwitched": "Switched from {{from}} to {{to}}",
+      "changedFromCli": "Changed from the command line · {{when}}",
+      "changedInChat": "Changed in this chat · {{when}}",
+      "changedAt": "Changed · {{when}}"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -5252,6 +5255,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Switches to {{agent}} for your next message",
+      "viaCli": "via CLI",
       "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
       "currentAgent": "Current",
       "pillLabelWithModel": "Switches to {{agent}} for your next message, {{model}}",
