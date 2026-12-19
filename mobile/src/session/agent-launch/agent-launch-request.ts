@@ -4,6 +4,7 @@
 import {
   isAgentLaunchChatFallback,
   isAgentLaunchModeReceipt,
+  isAgentLaunchOutcome,
   withoutReservedAgentCreateFields,
   type AgentLaunchPlacement,
   type AgentLaunchPrompt,
@@ -128,28 +129,11 @@ function readStructuredLaunchTabId(source: unknown): string | undefined {
     return undefined
   }
   const { outcome } = source
-  if (
-    !outcome ||
-    typeof outcome !== 'object' ||
-    !('kind' in outcome) ||
-    outcome.kind !== 'structured'
-  ) {
+  if (!isAgentLaunchOutcome(outcome) || outcome.kind !== 'structured') {
     return undefined
   }
-  const tabId =
-    'tabId' in outcome && typeof outcome.tabId === 'string' && outcome.tabId.trim()
-      ? outcome.tabId
-      : undefined
   // The reply names the desktop's tab; the phone's session tabs name a chat by its session.
-  if ('sessionId' in outcome && typeof outcome.sessionId === 'string' && outcome.sessionId.trim()) {
-    return agentSessionRowId(outcome.sessionId, tabId)
-  }
-  if (tabId) {
-    return tabId
-  }
-  return 'handle' in outcome && typeof outcome.handle === 'string' && outcome.handle.trim()
-    ? outcome.handle
-    : undefined
+  return agentSessionRowId(outcome.sessionId, outcome.tabId)
 }
 
 /** The launch reply's warning plus, when a chat-capable agent fell back to a terminal, the host's reason. */
