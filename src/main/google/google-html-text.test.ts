@@ -84,6 +84,19 @@ describe('htmlToText tag boundaries', () => {
     expect(htmlToText(`${' '.repeat(200_000)}x`)).toBe('x')
   })
 
+  it('separates list items from introductory text and each other even with omitted li end tags', () => {
+    expect(htmlToText('<div>Bring:<ul><li>ID<li>Tickets</ul>See you there!</div>')).toBe(
+      'Bring:\n- ID\n- Tickets\nSee you there!'
+    )
+    expect(htmlToText('Bring:<ul> <li>ID</li> <li>Tickets</li> </ul>')).toBe(
+      'Bring:\n- ID\n - Tickets'
+    )
+    expect(htmlToText('<table><tr>A</tr><tr><td>&nbsp;&#32;<ul><li>B<li>C</ul></table>')).toBe(
+      'A\n  - B\n- C'
+    )
+    expect(htmlToText('<ul><li>A<ul><li>B</li></ul></li><li>C</li></ul>')).toBe('- A\n- B\n- C')
+  })
+
   it('keeps list markers, block breaks and decoded entities', () => {
     expect(
       htmlToText(
