@@ -9,6 +9,7 @@ import {
   getSystemCodexHomePath
 } from '../../../codex/configuration/homes/codex-home-paths'
 import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -19,6 +20,7 @@ export type StructuredClaudeAccountHomeDeps = {
   wslDistro: string | null
   /** `identity` names the selected account before its folder exists; the default checks availability. */
   purpose?: 'identity'
+  platform?: NodeJS.Platform
   getClaudeConfigDirectory: (
     target: { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
   ) => string | null | undefined
@@ -36,7 +38,7 @@ export async function resolveStructuredClaudeAccountHomePath(
     return accountHome
   }
   return (
-    deps.launchEnv.CLAUDE_CONFIG_DIR?.trim() ||
+    readEnvironmentVariable(deps.launchEnv, 'CLAUDE_CONFIG_DIR', deps.platform)?.trim() ||
     deps
       .getClaudeConfigDirectory(
         deps.wslDistro ? { runtime: 'wsl', wslDistro: deps.wslDistro } : { runtime: 'host' }
@@ -48,6 +50,7 @@ export async function resolveStructuredClaudeAccountHomePath(
 
 export type StructuredCodexAccountHomeDeps = {
   launchEnv: NodeJS.ProcessEnv
+  platform?: NodeJS.Platform
   /** Resolve create-prepared or side-effect-free read homes identically; null selects env/system defaults. Reads must not sync homes or clear selections. */
   resolveLaunchHome:
     | ((input: { launchEnv: NodeJS.ProcessEnv }) => string | null | Promise<string | null>)
@@ -59,7 +62,7 @@ export async function resolveStructuredCodexAccountHomePath(
 ): Promise<string> {
   // A create has no process yet, so the current selection is what it must follow.
   const resolvedHome = await deps.resolveLaunchHome?.({ launchEnv: deps.launchEnv })
-  const configuredHome = deps.launchEnv.CODEX_HOME
+  const configuredHome = readEnvironmentVariable(deps.launchEnv, 'CODEX_HOME', deps.platform)
   return (
     resolvedHome?.trim() ||
     (deps.resolveLaunchHome ? getSystemCodexHomePath() : configuredHome?.trim()) ||
@@ -103,10 +106,14 @@ export function resolveStructuredEnvAccountHomePath(input: {
   /** `env` has the runtime env as its prototype: spreading it or Object.keys drops host values. */
   defaultPath: (homePath: string, env: NodeJS.ProcessEnv) => string
   homePath?: string
+  platform?: NodeJS.Platform
 }): string {
+  const platform = input.platform ?? process.platform
   const env: NodeJS.ProcessEnv = Object.assign(Object.create(process.env), input.launchEnv)
+  const override = readEnvironmentVariable(input.launchEnv, input.variable, platform)
   return resolveAbsoluteDirOverride(
-    env[input.variable],
-    input.defaultPath(input.homePath ?? homedir(), env)
+    override !== undefined ? override : env[input.variable],
+    input.defaultPath(input.homePath ?? homedir(), env),
+    platform
   )
 }
