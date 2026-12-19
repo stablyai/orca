@@ -912,6 +912,13 @@ function usageCsv(rollup, usdToEur) {
 }
 
 // src/main/quibo-usage/usage-budget.ts
+function parseTiers(text) {
+  return text.split(/;|,(?!\d{3}(?!\d))/).map((entry) => {
+    const [first, second] = entry.split("=");
+    const at = Number((second ?? first).replace(/[$,_\s]/g, ""));
+    return { name: (second === void 0 ? "" : first.trim()) || "budget", at };
+  }).filter((tier) => Number.isFinite(tier.at) && tier.at > 0).sort((a, b) => a.at - b.at);
+}
 function budgetAlerts(rollup, limits, today = localDay(Date.now())) {
   const groups = [
     {
@@ -932,9 +939,25 @@ function budgetAlerts(rollup, limits, today = localDay(Date.now())) {
       (row) => [
         ["usd", row.costUsd, usd],
         ["tokens", row.total, tokens]
-      ].filter(([, value, limit]) => limit > 0 && value >= limit).map(([metric, value, limit]) => ({ scope, key: row.key, metric, value, limit }))
+      ].flatMap(([metric, value, tiers]) => {
+        const tier = tiers.findLast((candidate) => value >= candidate.at);
+        return tier ? [{ scope, key: row.key, metric, value, tier }] : [];
+      })
     )
   );
+}
+function modelAdvice(alerts, flows, routes) {
+  const models = new Map(
+    routes.split(/[,;]/).map((entry) => entry.split("=").map((part) => part.trim())).filter(([flow, model]) => flow && model).map(([flow, model]) => [flow.toLowerCase(), model])
+  );
+  const advice = alerts.flatMap(({ scope, key }) => {
+    if (scope === "day") {
+      return [...models].map(([flow, model2]) => `Next ${flow} tasks: consider ${model2}`);
+    }
+    const model = models.get(flows[key]?.toLowerCase() ?? "");
+    return model ? [`Ticket ${key} (${flows[key]}): consider ${model}`] : [];
+  });
+  return [...new Set(advice)];
 }
 
 // src/main/quibo-usage/usage-scan.ts
@@ -1060,6 +1083,8 @@ export {
   budgetAlerts,
   createUsageScanner,
   localDay,
+  modelAdvice,
+  parseTiers,
   rollUp,
   ticketMatcher,
   usageAccounts,

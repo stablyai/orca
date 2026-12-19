@@ -213,29 +213,36 @@
       },
       {
         "key": "budgetDailyUsd",
-        "title": "Daily cost budget (USD)",
-        "description": "Warns when today's estimated cost reaches it. Empty is off.",
+        "title": "Daily cost tiers (USD)",
+        "description": "Warns as today's estimated cost crosses each tier. One amount, or tiers such as notice=5, high=10. Empty is off.",
         "type": "string",
         "default": ""
       },
       {
         "key": "budgetDailyTokens",
-        "title": "Daily token budget",
-        "description": "Warns when today's tokens, cached included, reach it. Empty is off.",
+        "title": "Daily token tiers",
+        "description": "Warns as today's tokens, cached included, cross each tier. One amount, or tiers such as notice=5, high=10. Empty is off.",
         "type": "string",
         "default": ""
       },
       {
         "key": "budgetTicketUsd",
-        "title": "Ticket cost budget (USD)",
-        "description": "Warns per ticket, over the usage window. Empty is off.",
+        "title": "Ticket cost tiers (USD)",
+        "description": "Warns per ticket, over the usage window. One amount, or tiers such as notice=5, high=10. Empty is off.",
         "type": "string",
         "default": ""
       },
       {
         "key": "budgetTicketTokens",
-        "title": "Ticket token budget",
-        "description": "Warns per ticket, cached tokens included. Empty is off.",
+        "title": "Ticket token tiers",
+        "description": "Warns per ticket, cached tokens included. One amount, or tiers such as notice=5, high=10. Empty is off.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "budgetCheaperModels",
+        "title": "Cheaper model by task type",
+        "description": "Ticket flow to model, such as docs=haiku, fix=sonnet. Suggested when a tier is crossed; nothing is switched for you.",
         "type": "string",
         "default": ""
       },

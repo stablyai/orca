@@ -15,7 +15,7 @@ const positive = (value, fallback) => (Number(value) > 0 ? Number(value) : fallb
 function reportedTicket(row) {
   const body = isRecord(row.body) ? row.body : {}
   const number = (value) => (Number.isFinite(value) && value > 0 ? value : null)
-  return { id: String(row.id), tokens: number(body.tokens), costUsd: number(body.costUsd) }
+  return { id: String(row.id), flow: row.flow || null, tokens: number(body.tokens), costUsd: number(body.costUsd) }
 }
 
 function sampleEntries(now) {
@@ -74,6 +74,8 @@ export function createUsage(orca) {
       rollup: rollUp(scanned.entries, known.rows),
       failed: scanned.failed,
       ticketError: known.error,
+      // Task type per ticket, for model routing advice.
+      flows: Object.fromEntries(known.rows.filter((r) => r.flow).map((r) => [r.id, String(r.flow)])),
       sample,
       days,
       eurPerUsd: positive(await setting('eurPerUsd'), DEFAULT_EUR_PER_USD)
@@ -87,7 +89,7 @@ export function createUsage(orca) {
  */
 export function registerUsage(orca, collect) {
   orca.panels.handle('usage', async () => {
-    const { rollup, eurPerUsd, ...rest } = await collect()
+    const { rollup, eurPerUsd, flows: _flows, ...rest } = await collect()
     const rows = (group) =>
       group.slice(0, ROW_LIMIT).map((row) => ({ ...row, costEur: row.costUsd * eurPerUsd }))
     return {

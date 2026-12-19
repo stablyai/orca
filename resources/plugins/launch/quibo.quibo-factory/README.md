@@ -110,6 +110,8 @@ to a ticket when its folder or branch names the ticket ID. Tickets without a loc
 hosts, other machines) show the totals the engine reported. Accounts managed by the app are not
 listed separately.
 
-Budgets are soft: set a daily or per-ticket USD or token limit and crossing it shows a warning in
-the Inbox and the status bar, optionally recommending a dispatcher pause. Nothing is stopped.
+Budgets are soft: set daily or per-ticket USD or token tiers (`10`, or `notice=5, high=10`) and
+crossing one shows a warning naming the highest tier reached in the Inbox and the status bar.
+It can suggest a cheaper model by task type (the ticket's flow, e.g. `docs=haiku`) and a dispatcher
+pause. These are recommendations only: nothing is stopped or switched.
 Spend is rechecked every five minutes and counts only what the Costs panel can see.
