@@ -121,8 +121,9 @@ describe('TerminalPromptQueueEngine', () => {
     expect(agent.sent).toEqual(['A'])
 
     // Only a subscribed client takes an edit, and only the hold it took can save.
+    const published: number[] = []
     engine.subscribe(() => {}, 'window-1')
-    engine.subscribe(() => {}, 'window-2')
+    engine.subscribe((event) => published.push(...event.queues.map((q) => q.revision)), 'window-2')
     expect(
       engine.update(PANE, { kind: 'begin-edit', itemId: b!.id, subscriberId: 'gone' }).ok
     ).toBe(false)
@@ -154,6 +155,9 @@ describe('TerminalPromptQueueEngine', () => {
     await settle()
     expect(agent.sent).toEqual(['A', 'C', 'B2'])
     expect(engine.snapshot(PANE)).toBeNull()
+    // A pane's next queue outranks every frame of its last, so a late stale one cannot hide it.
+    const next = engine.update(PANE, { kind: 'enqueue', text: 'D' }).snapshot!
+    expect(next.revision).toBeGreaterThan(Math.max(...published))
   })
 
   it('never resends an unconfirmed prompt and never sends to a replaced session', async () => {
