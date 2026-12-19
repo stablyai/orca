@@ -19,6 +19,59 @@ describe('isMemoryUnderPressure', () => {
     expect(isMemoryUnderPressure(memory({ totalBytes: 0, availableBytes: 0 }))).toBe(false)
     expect(isMemoryUnderPressure(memory({ availableBytes: Number.NaN }))).toBe(false)
     expect(isMemoryUnderPressure(memory({ availableBytes: -1 }))).toBe(false)
+    expect(isMemoryUnderPressure(memory({ availableBytes: null, totalBytes: null }))).toBe(false)
+  })
+
+  it('never counts an infinite or NaN total in that branch', () => {
+    // Infinite physical total: the physical branch cannot count, whatever is available.
+    expect(
+      isMemoryUnderPressure(memory({ totalBytes: Number.POSITIVE_INFINITY, availableBytes: 0 }))
+    ).toBe(false)
+    expect(isMemoryUnderPressure(memory({ totalBytes: Number.NaN, availableBytes: 0 }))).toBe(false)
+    // Infinite swap total: the swap branch cannot count either.
+    expect(
+      isMemoryUnderPressure(
+        memory({
+          availableBytes: 8 * GB,
+          swapTotalBytes: Number.POSITIVE_INFINITY,
+          swapFreeBytes: 0
+        })
+      )
+    ).toBe(false)
+    expect(
+      isMemoryUnderPressure(
+        memory({ availableBytes: 8 * GB, swapTotalBytes: Number.NaN, swapFreeBytes: 0 })
+      )
+    ).toBe(false)
+    expect(
+      isMemoryUnderPressure(
+        memory({ availableBytes: 8 * GB, swapTotalBytes: 8 * GB, swapFreeBytes: Number.NaN })
+      )
+    ).toBe(false)
+  })
+
+  it('counts valid swap when the physical reading is unavailable', () => {
+    expect(
+      isMemoryUnderPressure(
+        memory({
+          availableBytes: null,
+          totalBytes: null,
+          swapTotalBytes: 8 * GB,
+          swapFreeBytes: 100 * 1024 ** 2
+        })
+      )
+    ).toBe(true)
+    // An infinite physical total blocks only the physical branch, not swap.
+    expect(
+      isMemoryUnderPressure(
+        memory({
+          availableBytes: 0,
+          totalBytes: Number.POSITIVE_INFINITY,
+          swapTotalBytes: 8 * GB,
+          swapFreeBytes: 100 * 1024 ** 2
+        })
+      )
+    ).toBe(true)
   })
 
   it('counts available memory below the threshold, at the 5%-capped-by-1GB boundary', () => {

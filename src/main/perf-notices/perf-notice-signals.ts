@@ -71,16 +71,19 @@ function readMemorySignal(): PerfNoticeMemory | null {
   try {
     const info = process.getSystemMemoryInfo()
     const availableKB = availablePhysicalKB(process.platform, info)
-    if (availableKB === null || !Number.isFinite(info.total) || info.total <= 0) {
-      return null
-    }
+    const totalKB = Number.isFinite(info.total) && info.total > 0 ? info.total : null
     // Windows swapFree is commit headroom; elsewhere it is swap free (system-memory-pressure).
     const swapFreeKB = windowsCommitHeadroomKB(info)
     const swapTotalKB =
       Number.isFinite(info.swapTotal) && info.swapTotal > 0 ? info.swapTotal : null
+    // Physical unavailable must not drop a valid swap/commit reading: the predicate
+    // can still count swap-only pressure from those fields alone.
+    if ((availableKB === null || totalKB === null) && swapFreeKB === null) {
+      return null
+    }
     return {
-      availableBytes: availableKB * 1024,
-      totalBytes: info.total * 1024,
+      availableBytes: availableKB === null ? null : availableKB * 1024,
+      totalBytes: totalKB === null ? null : totalKB * 1024,
       swapTotalBytes: swapTotalKB === null ? null : swapTotalKB * 1024,
       swapFreeBytes: swapFreeKB === null ? null : swapFreeKB * 1024
     }
