@@ -2,6 +2,20 @@ import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from
 import { cn } from '@/lib/class-names'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNativeChatFileOpen } from '../actions/native-chat-link-click-context'
+import type { NativeChatFileOpener } from '../actions/use-native-chat-file-link-click'
+import {
+  getTerminalFileContext,
+  mapTerminalFilePath,
+  terminalLinkWslDistro
+} from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
+import { terminalFileSourceHost } from '@/components/terminal-pane/links/files/terminal-worktree-path-link'
+import {
+  getConnectionExecutionHostId,
+  isUnresolvedOwnerHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStore } from '@/store'
 import { PreviewLink, PreviewLinkBinding, type PreviewAnchor } from './PreviewLink'
 import { NativeChatGitHubPeekBody, githubPeekTarget } from './NativeChatGitHubLinkPeek'
 import { NativeChatWebPeekBody } from './NativeChatWebLinkPeek'
@@ -47,7 +61,12 @@ export function NativeChatLinkPeek({
 }): ReactNode {
   const imageFile = useNativeChatImageLinkFile(imageShown ? undefined : href)
   const peek = useContext(NativeChatLinkPeekContext)
+  const opener = useNativeChatFileOpen()
   const body = useMemo(() => {
+    const filePath = href && opener?.resolvePath(href)
+    if (opener && filePath) {
+      return <FileDestinationBody opener={opener} filePath={filePath} />
+    }
     const { webPreviews } = peek
     const webUrl = webPreviews ? previewableWebUrl(href) : null
     const webBody = webUrl ? (
@@ -73,7 +92,7 @@ export function NativeChatLinkPeek({
       )
     }
     return webBody
-  }, [githubFailedFallback, githubFallback, href, peek])
+  }, [githubFailedFallback, githubFallback, href, opener, peek])
   if (!body && !imageFile) {
     return children
   }
@@ -81,6 +100,38 @@ export function NativeChatLinkPeek({
     <LinkPeekCard body={body} imageFile={imageFile} side={side} retryKey={retryKey}>
       {children}
     </LinkPeekCard>
+  )
+}
+
+function FileDestinationBody({
+  opener,
+  filePath
+}: {
+  opener: NativeChatFileOpener
+  filePath: string
+}) {
+  const { worktreeId, worktreePath, runtimeEnvironmentId } = opener
+  const t = useTranslate()
+  const host = useAppStore((state) => {
+    const context = getTerminalFileContext(worktreeId, worktreePath, runtimeEnvironmentId)
+    const id =
+      terminalFileSourceHost(state, context) ?? getConnectionExecutionHostId(context.connectionId)
+    return context.sourceHostResolved && !isUnresolvedOwnerHostId(id)
+      ? selectExecutionHostDisplayLabel(state, id, { sshEnvironmentId: runtimeEnvironmentId, t })
+      : null
+  })
+  const path = mapTerminalFilePath(
+    filePath,
+    worktreePath,
+    terminalLinkWslDistro(undefined, runtimeEnvironmentId)
+  )
+  return (
+    <div className="flex flex-col gap-1.5" role="status">
+      {host ? <span className="text-xs text-muted-foreground">{host}</span> : null}
+      <code dir="ltr" className="text-xs [overflow-wrap:anywhere]">
+        {path}
+      </code>
+    </div>
   )
 }
 

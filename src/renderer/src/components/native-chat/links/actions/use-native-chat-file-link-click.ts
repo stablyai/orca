@@ -34,6 +34,7 @@ import {
 /** An explicit open button's actions on chat file hrefs; undefined where the chat cannot open files. */
 export type NativeChatFileOpener = {
   worktreeId: string
+  runtimeEnvironmentId?: string | null
   /** The chat's working directory, which file names are shown relative to. */
   worktreePath: string
   /** The href's absolute path in this chat's workspace, or null when it does not resolve. */
@@ -66,6 +67,7 @@ function createNativeChatExplicitFileOpener(
   return {
     worktreeId: context.worktreeId,
     worktreePath: context.worktreePath,
+    runtimeEnvironmentId: context.runtimeEnvironmentId,
     resolvePath: (href) => resolveNativeChatFileLink(href, context)?.absolutePath ?? null,
     destinationFor: (href) => {
       const target = resolveNativeChatFileLink(href, context)
