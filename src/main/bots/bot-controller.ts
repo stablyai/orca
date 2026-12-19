@@ -1,6 +1,7 @@
 import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
+  assertBotHomeOwnership,
   type BotAllocationCheckpoint,
   type BotEdit,
   type BotHomeAgentUpdate,
@@ -318,6 +319,11 @@ export class BotController {
         this.deps.notifyBotsWritten(false)
       }
     })
+  }
+
+  /** Refuses a home whose bot.json names another bot, before callers clean up its tools. */
+  assertHomeOwnership(botId: string): Promise<void> {
+    return this.serialize(() => assertBotHomeOwnership(this.deps, botId))
   }
 
   delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {

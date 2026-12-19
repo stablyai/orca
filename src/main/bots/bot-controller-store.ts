@@ -13,7 +13,7 @@ import {
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from './bot-avatar-revision'
-import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
@@ -225,6 +225,19 @@ export function requireStoredBot(store: BotStore, botId: string, includePending 
     throw new Error('bot_not_found')
   }
   return bot
+}
+
+/** Refuses a home whose bot.json names another bot, before callers clean up its tools. */
+export async function assertBotHomeOwnership(
+  deps: {
+    getStore: () => RuntimeStore | null
+    botsRoot: () => string
+    filesystem: BotHomeFilesystem
+  },
+  botId: string
+): Promise<void> {
+  const bot = requireStoredBot(requireBotStore(deps.getStore()), botId)
+  await assertBotOwnsHome(deps.filesystem, botHomeFolder(bot, deps.botsRoot()), botId)
 }
 
 export function findBotDeleteWorkspace(
