@@ -69,6 +69,18 @@ describe('tsconfig-paths-resolver & path security', () => {
     expect(normalizePosixUnderRoot('src/a\0b.ts')).toBeNull()
     expect(buildRelativeImportCandidates('a.py', './etc/passwd', 'python')).toEqual([])
 
+    const overlapping = parseTsconfigPathsJson(`{
+      "compilerOptions": {
+        "paths": {
+          "@/*": ["./src/*"],
+          "@/generated/*": ["./generated/*"]
+        }
+      }
+    }`)
+    const specificOnly = buildTsconfigAliasCandidates('@/generated/missing', overlapping.config)
+    expect(specificOnly[0]).toBe('generated/missing.ts')
+    expect(specificOnly.every((candidate) => candidate.startsWith('generated/'))).toBe(true)
+
     const badBase = parseTsconfigPathsJson(
       `{ "compilerOptions": { "baseUrl": "../../outside", "paths": { "@/*": ["./src/*"] } } }`
     )

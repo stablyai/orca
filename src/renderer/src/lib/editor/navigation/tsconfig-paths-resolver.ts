@@ -200,30 +200,34 @@ export function buildTsconfigAliasCandidates(
     }
   }
 
-  let matchedRule = false
-  for (const rule of config.rules) {
-    const ruleBase = rule.baseUrl ?? config.baseUrl
-    if (
-      !rule.hasWildcard ||
-      specifier.length < rule.prefix.length + rule.suffix.length ||
-      !specifier.startsWith(rule.prefix) ||
-      !specifier.endsWith(rule.suffix)
-    ) {
-      if (!rule.hasWildcard && specifier === rule.prefix) {
-        matchedRule = true
-        for (const target of rule.targets) {
-          addBase(resolveTsconfigRuleTarget(ruleBase, rule.configDir, target))
-        }
-      }
-      continue
-    }
-    matchedRule = true
-    const matched = specifier.slice(
-      rule.prefix.length,
-      rule.suffix.length > 0 ? specifier.length - rule.suffix.length : specifier.length
-    )
-    for (const target of rule.targets) {
-      addBase(resolveTsconfigRuleTarget(ruleBase, rule.configDir, target, matched))
+  const matchedRule = config.rules.find(
+    (rule) =>
+      (!rule.hasWildcard && specifier === rule.prefix) ||
+      (rule.hasWildcard &&
+        specifier.length >= rule.prefix.length + rule.suffix.length &&
+        specifier.startsWith(rule.prefix) &&
+        specifier.endsWith(rule.suffix))
+  )
+  const matched = matchedRule?.hasWildcard
+    ? specifier.slice(
+        matchedRule.prefix.length,
+        matchedRule.suffix.length > 0
+          ? specifier.length - matchedRule.suffix.length
+          : specifier.length
+      )
+    : ''
+
+  if (matchedRule) {
+    const ruleBase = matchedRule.baseUrl ?? config.baseUrl
+    for (const target of matchedRule.targets) {
+      addBase(
+        resolveTsconfigRuleTarget(
+          ruleBase,
+          matchedRule.configDir,
+          target,
+          matchedRule.hasWildcard ? matched : undefined
+        )
+      )
     }
   }
 
