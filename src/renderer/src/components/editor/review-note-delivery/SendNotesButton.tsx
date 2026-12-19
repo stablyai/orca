@@ -189,6 +189,8 @@ export type SendNotesButtonProps = Omit<
   chevron?: boolean
   /** In a row sized by 24px controls, lay out as 24px so the row keeps its height. */
   flush?: boolean
+  /** Shown in the tooltip while disabled, in place of the button's action label. */
+  disabledReason?: string
 }
 
 export const SendNotesButton = React.forwardRef<HTMLButtonElement, SendNotesButtonProps>(
@@ -202,6 +204,7 @@ export const SendNotesButton = React.forwardRef<HTMLButtonElement, SendNotesButt
       chevron = true,
       flush = false,
       disabled,
+      disabledReason,
       ...props
     },
     ref
@@ -234,12 +237,15 @@ export const SendNotesButton = React.forwardRef<HTMLButtonElement, SendNotesButt
         <SendNotesFaceContent face={{ count, noun, size, sending, chevron }} tier={tier} />
       </Button>
     )
+    const showDisabledReason = isDisabled && Boolean(disabledReason)
     return (
       <Tooltip>
-        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipTrigger asChild>
+          {showDisabledReason ? <span className="inline-flex">{button}</span> : button}
+        </TooltipTrigger>
         {!sending ? (
           <TooltipContent side="bottom" sideOffset={6}>
-            {name}
+            {showDisabledReason ? disabledReason : name}
           </TooltipContent>
         ) : null}
       </Tooltip>
