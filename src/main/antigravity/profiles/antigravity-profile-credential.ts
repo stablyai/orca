@@ -128,10 +128,7 @@ export async function publishProfileCredential(
       parse,
       live.assertLocation
     ).catch((error: unknown) => {
-      if (
-        !(error instanceof Error && 'published' in error && error.published === true) ||
-        error.message === stage.ANTIGRAVITY_CREDENTIAL_CONFLICT
-      ) {
+      if (!(error instanceof Error && 'cleanupOnly' in error && error.cleanupOnly === true)) {
         throw error
       }
       console.warn('[antigravity] Could not clean up the previous credential.')

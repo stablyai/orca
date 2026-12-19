@@ -1,6 +1,6 @@
 import { open, opendir } from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { parseJsonWithoutByteOrderMark as parseJson } from '../../../shared/text/byte-order-mark'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { AGY_HOME_SKILL_FOLDERS } from '../antigravity-chat-user-skills'
 import { openPinnedSubdirectory, readBoundedUserFile } from '../antigravity-orca-home-config-sync'
@@ -15,26 +15,39 @@ const configFiles = ['skills.json', 'mcp_config.json', 'config.json', 'hooks.jso
 const privateFile =
   /^\.|secret|credential|password|token|service[-_]?account|id_rsa|id_ed25519|\.(pem|key|p12|pfx)$/i
 const selectors =
-  /^(auth|authentication|modelProvider|gateway|selectedAuthType|authType|authMethod|apiKey|credentials|authorization|env)$|(?:headers|token|secret|password|privatekey)$/i
+  /^(auth|authentication|modelProvider|gateway|selectedAuthType|authType|authMethod|apiKey|credentials|authorization|cookie|env)$|(?:headers|token|secret|password|privatekey)$/i
 
-const sensitiveContent =
-  /bearer|:\/\/[^/\s]+@|token|secret|auth(?:orization)?\b|password|credential|(?:private|api)[-_]?key/i
-const secret = /bearer\s|:\/\/[^/\s]+@/i
+const secret =
+  /bearer\s|:\/\/[^/\s]+@|[?&](?:access_token|api_key|token|secret|auth|key)=|(?:cookie|authorization)\s*:/i
+const sensitive =
+  /bearer|cookie|token|secret|auth(?:orization)?\b|password|credential|(?:private|api)[-_]?key/i
+
+function scrub(value: unknown, strict = false, mcp = false): boolean {
+  if (!value || typeof value !== 'object') {
+    return typeof value === 'string' && (secret.test(value) || (strict && sensitive.test(value)))
+  }
+  for (const [key, child] of Object.entries(value)) {
+    if (
+      selectors.test(key.replace(/[-_]/g, '')) ||
+      (strict && sensitive.test(key)) ||
+      scrub(child, strict || (mcp && /^args$/i.test(key)), mcp)
+    ) {
+      if (strict) {
+        return true
+      }
+      Reflect.deleteProperty(value, key)
+    }
+  }
+  return false
+}
 
 function settings(bytes: Buffer, mcp: boolean) {
-  const parsed = parseJsonWithoutByteOrderMark(bytes.toString())
+  const parsed = parseJson(bytes.toString())
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Invalid Antigravity configuration')
   }
-  return Buffer.from(
-    JSON.stringify(parsed, (key, value) =>
-      selectors.test(key.replace(/[-_]/g, '')) ||
-      (mcp && /^args$/i.test(key) && sensitiveContent.test(JSON.stringify(value))) ||
-      (typeof value === 'string' && secret.test(value))
-        ? undefined
-        : value
-    )
-  )
+  scrub(parsed, false, mcp)
+  return Buffer.from(JSON.stringify(parsed))
 }
 
 async function sourceEntry(root: string, path: string) {
@@ -90,9 +103,7 @@ export async function seedAntigravityProfile(
       bytes = settings(bytes, basename(path) === 'mcp_config.json')
     } else if (/\.json$/i.test(path)) {
       try {
-        const raw = bytes.toString()
-        const decoded = JSON.stringify(parseJsonWithoutByteOrderMark(raw))
-        if (sensitiveContent.test(raw) || sensitiveContent.test(decoded)) {
+        if (sensitive.test(bytes.toString()) || scrub(parseJson(bytes.toString()), true)) {
           return
         }
       } catch {
