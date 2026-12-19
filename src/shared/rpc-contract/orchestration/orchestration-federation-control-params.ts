@@ -36,3 +36,12 @@ export const FederationFleetSnapshotParams = lazyZodSchema(() =>
     includeModelWait: z.boolean().optional()
   })
 )
+
+/** The window of a settled Dispatch whose worker ran here, so this host reads its usage logs. */
+export const FederationWorkerUsageParams = lazyZodSchema(() =>
+  FederationDispatchParams.extend({
+    agent: requiredString('Missing agent'),
+    startedAt: z.number().finite().nullable(),
+    completedAt: z.number().finite().nullable()
+  })
+)
