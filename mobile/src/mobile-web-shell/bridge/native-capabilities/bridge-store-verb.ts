@@ -2,10 +2,12 @@ import * as z from 'zod'
 import { BRIDGE_MAX_REPLY_BYTES } from '../protocol/bridge-caps'
 
 // The page's device store: one verb whose action picks read or write, so each route spends one grant.
-// The shell binds the host; keys are the page's own strings and the shell gives them no meaning.
+// The shell binds the host; only conditional outcome claims can reserve non-expiring draft space.
 export const BRIDGE_STORE_VERB = 'native.store.rows'
 
 export const BRIDGE_STORE_MAX_KEYS = 64
+// Older markers must remain comparable for conditional cleanup.
+const MAX_EXPECTED_LENGTH = 8 * 1024
 
 // 64 values at the store's 512 KiB cap would pass the reply cap, which refuses a reply whole. The shell
 // stops filling values here, leaving room for the envelope, and lists the rest as deferred to read again.
@@ -30,7 +32,14 @@ export const storeParamsSchema = z.discriminatedUnion('action', [
     action: z.literal('write'),
     table: tableSchema,
     ops: z
-      .array(z.strictObject({ key: keySchema, value: z.string().nullable() }))
+      .array(
+        z.strictObject({
+          key: keySchema,
+          value: z.string().nullable(),
+          expectedValue: z.string().max(MAX_EXPECTED_LENGTH).nullable().optional(),
+          claim: z.enum(['hold', 'settle']).optional()
+        })
+      )
       .min(1)
       .max(BRIDGE_STORE_MAX_KEYS)
   })

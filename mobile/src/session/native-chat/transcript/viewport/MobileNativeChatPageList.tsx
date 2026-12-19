@@ -1,7 +1,6 @@
 import type { MobileNativeChatItemJump } from './use-mobile-native-chat-item-navigation'
 import { useMobileNativeChatPageItemJump } from './use-mobile-native-chat-page-item-jump'
 import {
-  Fragment,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -26,6 +25,7 @@ import {
   mobileNativeChatRowBoxProps,
   type MobileNativeChatScrollNode
 } from './mobile-native-chat-reading-place'
+import { PinnableRow, usePinnedWindow } from './mobile-native-chat-row-pin'
 import * as chatWindow from './mobile-native-chat-windowing'
 import type { MobileNativeChatListHandle } from './use-mobile-native-chat-tail-follow'
 import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
@@ -148,7 +148,7 @@ export function MobileNativeChatPageList({
   )
   const kept = drawn.scope === rowKeys.scope ? drawn : savedMobileNativeChatDrawn(rowKeys.scope)
   const opening = Math.max(0, n - chatWindow.FIRST_ROWS)
-  const { first, last } = chatWindow.resolveMobileNativeChatWindow(
+  const { first, last, pin, paused } = usePinnedWindow(
     n,
     opening,
     kept,
@@ -170,9 +170,9 @@ export function MobileNativeChatPageList({
   // Read latest committed geometry from event handlers between renders.
   const { heights } = rowHeights
   const commit = { first, last, opening, n, rows, keys, indexOf, layoutKey, rowKeys, heights }
-  const latest = useRef({ ...commit, rowHeights, resolveRow: resolve })
+  const latest = useRef({ ...commit, paused, rowHeights, resolveRow: resolve })
   useLayoutEffect(() => {
-    latest.current = { ...commit, rowHeights, resolveRow: resolve }
+    latest.current = { ...commit, paused, rowHeights, resolveRow: resolve }
     ask.current = onNearTop
   })
 
@@ -197,6 +197,9 @@ export function MobileNativeChatPageList({
 
   const drawAndFetch = useCallback(
     (s: Scroller, freshTail = false, fromLayout = false) => {
+      if (latest.current.paused) {
+        return
+      }
       const cur = latest.current
       const box = rowBox()
       const step = chatWindow.stepMobileNativeChatWindow(
@@ -367,14 +370,14 @@ export function MobileNativeChatPageList({
       rows.slice(first, last).map((item, at) => {
         const index = first + at
         return (
-          <Fragment key={keys[index]}>
+          <PinnableRow key={keys[index]} rowKey={keys[index]} pin={pin}>
             {heldRenderItem && index >= heldFrom
               ? heldRenderItem({ item, index: index - heldAt })
               : liveRenderInWindow!({ item, index })}
-          </Fragment>
+          </PinnableRow>
         )
       }),
-    [rows, first, last, keys, heldRenderItem, heldFrom, heldAt, liveRenderInWindow]
+    [rows, first, last, keys, pin, heldRenderItem, heldFrom, heldAt, liveRenderInWindow]
   )
 
   return (

@@ -26,7 +26,7 @@ export async function steerCodexTurn(
     isCurrent?: () => boolean
     onReply?: () => void
     admitFreshInput?: StructuredAgentSessionAdmitFreshInput
-    mcpAppContext?: string
+    mcpAppContext?: () => string
   }
 ): Promise<{ turnId: string | null; via: 'steer' } | null> {
   try {
@@ -43,6 +43,7 @@ export async function steerCodexTurn(
       ) {
         refuseLiveInput()
       }
+      const appContext = input.mcpAppContext?.()
       host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
       return {
         kind: 'sent' as const,
@@ -52,7 +53,7 @@ export async function steerCodexTurn(
             threadId: host.threadId,
             expectedTurnId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, input.body, input.mcpAppContext)
+            input: turnInputFor(host, input.body, appContext)
           },
           { timeoutMs: input.timeoutMs, onReply: input.onReply }
         )
@@ -62,7 +63,6 @@ export async function steerCodexTurn(
       ? await input.admitFreshInput(enqueue, input.signal, 'steer')
       : enqueue(host.permissions?.appliedMode ?? host.permissions?.acquiredMode ?? 'ask')
     if (admission.kind !== 'sent') {
-      host.dispatchEchoes.disarm(input.clientMessageId)
       throw new StructuredAgentSessionInputNotAdmitted(
         undefined,
         admission.kind === 'acquire' ? admission.reason : 'permission'
@@ -71,10 +71,11 @@ export async function steerCodexTurn(
     const answer = await admission.response
     return { turnId: readCodexTurnId(answer), via: 'steer' }
   } catch (error) {
+    if (error instanceof StructuredAgentSessionInputNotAdmitted) {
+      host.dispatchEchoes.disarm(input.clientMessageId)
+      throw error
+    }
     if (input.liveTurnId !== undefined) {
-      if (error instanceof StructuredAgentSessionInputNotAdmitted) {
-        host.dispatchEchoes.disarm(input.clientMessageId)
-      }
       throw error
     }
     if (isCodexAppServerRequestError(error)) {

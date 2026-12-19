@@ -64,6 +64,7 @@ export type CodexSharedLeaseHost = {
 export type CodexSharedLeaseRelay = {
   /** Daemon relay id of the shared app-server process, preserved across Orca restarts. */
   readonly relayId?: string
+  readonly missingMcpApps?: boolean
   /** Quit: this chat's part goes on under the daemon; nothing of it is stopped. */
   detachForQuit: (lease: CodexSharedServerLease) => Promise<void>
   /** The chat left stopping nothing: its threads go unclaimed, and the requests it was handed but
@@ -86,6 +87,13 @@ export function codexSharedLeaseRelayView(
     ...(lease.host.relay.relayId ? { relayId: lease.host.relay.relayId } : {}),
     reattached: false,
     rebuilt: lease.restored,
+    ...(lease.host.relay.missingMcpApps
+      ? {
+          missingMcpApps: true,
+          launchOutgrown: async (_outdated: boolean, owes: () => Promise<boolean>) =>
+            !(await owes())
+        }
+      : {}),
     ownServer: false,
     releaseOutput: () => {},
     endedWork: () => undefined,

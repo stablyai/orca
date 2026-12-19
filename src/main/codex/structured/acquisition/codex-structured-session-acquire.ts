@@ -131,7 +131,8 @@ export async function acquireCodexStructuredSession(input: {
     acquisitions.assertCurrent(sessionId, attempt)
     const launch = await prepareCodexConnectionLaunch(deps.resolveLaunch, acquireInput, start)
     acquisitions.assertCurrent(sessionId, attempt)
-    const startup = { attempt, signal: acquireInput.signal, start }
+    const mcpApps = !!translator && !launch.readOnly
+    const startup = { attempt, signal: acquireInput.signal, start, mcpApps }
     const open = codexConnectionOpener(deps, sessionId, launch, startup)
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
     sharedServer = () => opensSharedCodexServer(open)

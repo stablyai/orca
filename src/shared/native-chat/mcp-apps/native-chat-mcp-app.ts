@@ -5,7 +5,8 @@ export const MCP_APP_MIME_TYPE = 'text/html;profile=mcp-app'
 export const MCP_APP_RESOURCE_SCHEME = 'ui://'
 /** Frame names carry this prefix so the main process contains their navigation from creation. */
 export const MCP_APP_FRAME_NAME_PREFIX = 'orca-mcp-app:'
-/** A snapshot travels in one remote reply, whose JSON is capped at 4 MiB. */
+export const MCP_APP_MAX_HTML_BYTES = 4 * 1024 * 1024
+// Leave room for an escaped HTML page and the RPC envelope under the 4 MiB wire cap.
 export const MCP_APP_MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024
 
 const MAX_RESOURCE_URI_LENGTH = 4096
@@ -38,6 +39,9 @@ export type McpAppToolResult = {
 
 /** Everything an app needs after its agent is gone; stored once on the chat's host. */
 export type McpAppSnapshot = {
+  /** The reader verified a legacy document but the host cannot bind actions to its row. */
+  requiresHostUpgrade?: boolean
+  toolsDisabled?: boolean
   html: string
   csp?: McpAppCsp
   permissions?: McpAppPermission[]
@@ -45,6 +49,11 @@ export type McpAppSnapshot = {
   tool?: Record<string, unknown>
   input: unknown
   result: McpAppToolResult | null
+  cancelled?: string
+  preview?: boolean
+  unavailable?: boolean
+  /** Host verified this recovered document against an earlier successful result. */
+  verifiedResources?: boolean
 }
 
 /** On the journal's tool row: the raw names the agent routes by, and where the snapshot lives. */
@@ -53,14 +62,34 @@ export type AgentJournalMcpApp = {
   tool: string
   resourceUri: string
   /** The call's input, result and the app's policy; the document lives apart, once per content. */
+  viewId?: string
+  revision?: string
+  cancelled?: boolean
+  previewState?: 'running' | 'unavailable'
   snapshotPath: string
   documentPath: string
   prefersBorder?: boolean
 }
 
+// Older hosts look only at mcpApp and cannot enforce view identity or completion.
+export function journalMcpApp<T extends { viewId?: string }>(body: {
+  mcpAppView?: T
+  mcpApp?: T
+}): T | undefined {
+  if (body.mcpAppView !== undefined) {
+    return body.mcpAppView.viewId ? body.mcpAppView : undefined
+  }
+  return body.mcpApp
+}
+
 /** On a tool-call block: the row to ask the chat's host about; its storage stays on the host. */
 export type NativeChatMcpAppRef = Omit<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'> & {
   itemId: string
+  legacyRow?: string
+}
+
+export function mcpAppLegacyRow(item: { sequence: number; revision: number }): string {
+  return JSON.stringify([item.sequence, item.revision])
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -171,7 +200,14 @@ export function readMcpAppToolResult(value: unknown): McpAppToolResult | null {
   if (typeof value === 'string' || Array.isArray(value)) {
     return readMcpAppToolResult({ content: value })
   }
-  if (!isRecord(value)) {
+  if (
+    !isRecord(value) ||
+    (typeof value.content !== 'string' &&
+      !Array.isArray(value.content) &&
+      (value.content !== undefined || !isRecord(value.structuredContent))) ||
+    (value.isError !== undefined && typeof value.isError !== 'boolean') ||
+    (value.structuredContent !== undefined && !isRecord(value.structuredContent))
+  ) {
     return null
   }
   const content =
@@ -180,6 +216,14 @@ export function readMcpAppToolResult(value: unknown): McpAppToolResult | null {
       : Array.isArray(value.content)
         ? value.content.filter(isMcpContentBlock)
         : []
+  if (
+    Array.isArray(value.content) &&
+    value.content.length &&
+    !content.length &&
+    !isRecord(value.structuredContent)
+  ) {
+    return null
+  }
   return {
     content,
     ...(isRecord(value.structuredContent) ? { structuredContent: value.structuredContent } : {}),

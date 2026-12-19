@@ -3,6 +3,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import {
   ConfirmationDialogContext,
+  ConfirmationDialogOpenContext,
   type ConfirmationDialogContextValue
 } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import type { ConfirmationDialogRequest } from './ConfirmationDialogSurface'
@@ -93,7 +94,9 @@ export function ConfirmationDialogProvider({
 
   return (
     <ConfirmationDialogContext.Provider value={confirm}>
-      {children}
+      <ConfirmationDialogOpenContext.Provider value={activeRequest !== null}>
+        {children}
+      </ConfirmationDialogOpenContext.Provider>
       {hasOpened ? (
         <Suspense fallback={null}>
           <LazyConfirmationDialogSurface activeRequest={activeRequest} onSettle={settleRequest} />

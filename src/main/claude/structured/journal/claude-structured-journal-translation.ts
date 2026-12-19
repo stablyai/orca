@@ -3,16 +3,9 @@ import { adoptKeptClaudeWork } from '../../relay/claude-kept-turn'
 import { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
 import { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
 import type * as contract from './claude-journal-translator-contract'
-import {
-  claudeStreamingMessageBody,
-  type ClaudeToolUse
-} from './claude-structured-item-translation'
+import * as items from './claude-structured-item-translation'
 import { createClaudeTurnActivityPublisher } from '../turns/claude-turn-activity'
-import {
-  claudeProviderFrameKind,
-  createClaudeProviderFrameFallback,
-  isClaudeProgressFrame
-} from '../launch/claude-structured-provider-fallback'
+import * as frames from '../launch/claude-structured-provider-fallback'
 import { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
 import { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import { createClaudeStreamedThinking } from './claude-streamed-thinking'
@@ -47,7 +40,7 @@ export function createClaudeJournalTranslator(
   const coverage = createClaudeFinalOutputCoverage(deps.sink)
   deps = { ...deps, sink: coverage.sink }
   const delivery = deps.delivery ?? new ClaudeJournalBoundDelivery(deps.sink)
-  const tools = new Map<string, ClaudeToolUse>()
+  const tools = new Map<string, items.ClaudeToolUse>()
   const turnScope = () => turn.turnScope
   const prompts = new ClaudeJournalPrompts({
     ...deps,
@@ -62,7 +55,12 @@ export function createClaudeJournalTranslator(
     sink: deps.sink,
     // Keep existing stamps when superseding a turn ends pending attribution corrections.
     turnSuperseded: () => corrections.abandon(),
-    endOpenWork: (...e) => endClaudeStreams(streamedThinking, streamedText, streamedBlocks, ...e),
+    endOpenWork: (session, at, settles) => {
+      if (settles) {
+        deps.mcpApps?.cancelPreviews('root')
+      }
+      endClaudeStreams(streamedThinking, streamedText, streamedBlocks, session, at, settles)
+    },
     onOpen: (opened) => {
       usageLimits.adoptAttempt(opened, opened.userItemId)
       context.markActivity()
@@ -75,7 +73,7 @@ export function createClaudeJournalTranslator(
   const turnActivity = createClaudeTurnActivityPublisher(turn, deps.sink)
   const promptCache = new ClaudePromptCacheClock()
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
-  const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
+  const fallback = frames.createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
   const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
   const taskInvocations = new ClaudeTaskInvocations(journaled, isMonitorCall)
   const subagents = new ClaudeSubagentIdentities({
@@ -108,10 +106,10 @@ export function createClaudeJournalTranslator(
     ...(deps.schedule ? { schedule: deps.schedule } : {}),
     producer: subagents.linkage,
     sink: deps.sink,
-    liveBody: (text) => claudeStreamingMessageBody(text),
+    liveBody: items.claudeStreamingMessageBody,
     persist: (identity, text, options, ended, onCommitted) => {
       const scoped = { ...options, turnScope: turnScope(), ...(ended ? { lifecycle: true } : {}) }
-      deps.sink.appendItem(identity, claudeStreamingMessageBody(text), scoped, onCommitted)
+      deps.sink.appendItem(identity, items.claudeStreamingMessageBody(text), scoped, onCommitted)
       deps.sink.publish()
     }
   })
@@ -134,7 +132,7 @@ export function createClaudeJournalTranslator(
     toolOrigins,
     isMonitorCall,
     backgroundTasks,
-    providerFallback,
+    providerFallback: fallback,
     corrections,
     turn,
     assistantFailures: new ClaudeAssistantFailures(deps.account, deps.model, deps.externalAuth),
@@ -159,6 +157,7 @@ export function createClaudeJournalTranslator(
     prompts.retryPendingCancellations()
     flush()
     corrections.abandon()
+    deps.mcpApps?.cancelPreviews('session')
     usageLimits.clearPending()
     backgroundTasks.settleSession()
     turnActivity.reset()
@@ -187,7 +186,7 @@ export function createClaudeJournalTranslator(
     // Observe announcements before flushing so buffered rows receive their resolved producer stamp.
     const announced = event.type === 'message' && subagents.observeFrame(event.message)
     // Only ahead of a frame that can write a row: one per thinking token rewrote the whole row.
-    if (!(event.type === 'message' && isClaudeProgressFrame(event.message))) {
+    if (!(event.type === 'message' && frames.isClaudeProgressFrame(event.message))) {
       flush()
     }
     if (announced) {
@@ -217,8 +216,8 @@ export function createClaudeJournalTranslator(
           event.clientMessageId
         )
       ) {
-        providerFallback.append(
-          claudeProviderFrameKind(event.message),
+        fallback.append(
+          frames.claudeProviderFrameKind(event.message),
           event.message,
           undefined,
           undefined,
@@ -235,7 +234,7 @@ export function createClaudeJournalTranslator(
         claudeResults.settleClaudeIdle(messageContext, at)
       }
     } else if (event.type === 'provider-frame') {
-      providerFallback.append(event.kind, event.payload)
+      fallback.append(event.kind, event.payload)
       turnActivity.publish(event)
     }
   })
@@ -289,6 +288,7 @@ export function createClaudeJournalTranslator(
       adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents, toolOrigins)
     },
     dispose: () => {
+      deps.mcpApps?.cancelPreviews('session')
       delivery.dispose()
       flush()
       context.dispose()

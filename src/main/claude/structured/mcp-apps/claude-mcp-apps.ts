@@ -1,7 +1,9 @@
+import { McpAppPreviews } from '../../../native-chat/mcp-apps/mcp-app-previews'
 import {
   readMcpAppToolResult,
   type AgentJournalMcpApp
 } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { McpAppCaptureQueue } from '../../../native-chat/mcp-apps/mcp-app-capture-queue'
 import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { StructuredAgentSessionMcpApps } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeMcpControls } from '../../sdk-transport/claude-agent-sdk-control-requests'
@@ -19,11 +21,20 @@ export type ClaudeMcpAppSource = { mcp: ClaudeMcpControls; capabilities: readonl
 
 // Captures already made or under way, by tool use: a kept agent replays results it sent before.
 const MAX_REMEMBERED_CAPTURES = 256
-const MAX_QUEUED_CAPTURES = 4
 const captures = new Map<string, Promise<AgentJournalMcpApp | null>>()
 
-function rememberCapture(toolUseId: string, capture: Promise<AgentJournalMcpApp | null>): void {
-  captures.set(toolUseId, capture)
+function rememberCapture(key: string, capture: Promise<AgentJournalMcpApp | null>): void {
+  captures.set(key, capture)
+  const forget = () => {
+    if (captures.get(key) === capture) {
+      captures.delete(key)
+    }
+  }
+  void capture.then((app) => {
+    if (!app) {
+      forget()
+    }
+  }, forget)
   for (const oldest of captures.keys()) {
     if (captures.size <= MAX_REMEMBERED_CAPTURES) {
       break
@@ -41,11 +52,45 @@ export function claudeSupportsMcpApps(
 
 /** Snapshots the app an MCP tool call rendered; any failure leaves the plain tool row. */
 export class ClaudeMcpAppCapture {
-  // One capture at a time, so a burst of results holds one document in memory, not one each.
-  private queue: Promise<unknown> = Promise.resolve()
-  private queued = 0
+  private readonly queue = new McpAppCaptureQueue()
 
-  constructor(private readonly source: () => ClaudeMcpAppSource | null) {}
+  constructor(
+    private readonly source: () => ClaudeMcpAppSource | null,
+    private readonly sessionId: string
+  ) {}
+
+  private captureKey(toolUseId: string): string {
+    return JSON.stringify([this.sessionId, toolUseId])
+  }
+
+  private readonly previews = new McpAppPreviews()
+  cancelPreviews(scope: 'root' | 'session'): void {
+    this.previews.cancelAll(scope)
+  }
+  completing(id: string): AgentJournalMcpApp | undefined {
+    return this.previews.completing(id)
+  }
+  preview(id: string): AgentJournalMcpApp | undefined {
+    return this.previews.current(id)
+  }
+  start(
+    call: { id: string; name: string; input: unknown },
+    parent: string | null,
+    attach: (app: AgentJournalMcpApp, previous?: string) => void
+  ): void {
+    if (!call.name.startsWith('mcp__') || captures.has(this.captureKey(call.id))) {
+      return
+    }
+    const source = this.source()
+    if (source && claudeSupportsMcpApps(source.capabilities)) {
+      this.previews.start(
+        call.id,
+        (current) => this.capture(source, call, null, undefined, current),
+        attach,
+        parent !== null
+      )
+    }
+  }
 
   observe(
     call: { id: string; name: string; input: unknown },
@@ -54,16 +99,21 @@ export class ClaudeMcpAppCapture {
     attach: (mcpApp: AgentJournalMcpApp) => void
   ): void {
     const source = this.source()
-    if (failed || !call.name.startsWith('mcp__') || !source) {
+    if (!call.name.startsWith('mcp__') && !this.preview(call.id)) {
       return
     }
-    if (!claudeSupportsMcpApps(source.capabilities)) {
-      return
-    }
-    let capture = captures.get(call.id)
+    const key = this.captureKey(call.id)
+    let capture = captures.get(key)
     if (!capture) {
-      capture = this.capture(source, call, toolUseResult)
-      rememberCapture(call.id, capture)
+      const value = readMcpAppToolResult(toolUseResult)
+      const result = failed ? { ...value, content: value?.content ?? [], isError: true } : value
+      const cancelled = result ? undefined : 'The tool ended without a result.'
+      capture = this.previews.finish(call.id, result, cancelled, () =>
+        source && claudeSupportsMcpApps(source.capabilities)
+          ? this.capture(source, call, result, cancelled)
+          : Promise.resolve(null)
+      )
+      rememberCapture(key, capture)
     }
     // A plain tool row is the fallback for any failure, the row's own rewrite included.
     void capture.then((mcpApp) => mcpApp && attach(mcpApp)).catch(() => {})
@@ -72,7 +122,9 @@ export class ClaudeMcpAppCapture {
   private async capture(
     source: ClaudeMcpAppSource,
     call: { id: string; name: string; input: unknown },
-    toolUseResult: unknown
+    result: ReturnType<typeof readMcpAppToolResult>,
+    cancelled?: string,
+    current?: () => boolean
   ): Promise<AgentJournalMcpApp | null> {
     // Only app tools wait their turn; a result from any other tool is let go here.
     const entry = await claudeMcpToolIndex(source.mcp).lookup(call.name)
@@ -81,41 +133,51 @@ export class ClaudeMcpAppCapture {
     if (!entry || !app) {
       return null
     }
-    if (this.queued >= MAX_QUEUED_CAPTURES) {
-      // Not remembered: a replay of this result may capture it once the queue drains.
-      captures.delete(call.id)
-      return null
-    }
-    this.queued++
-    const result = readMcpAppToolResult(toolUseResult)
-    const run = this.queue.then(() =>
-      captureMcpAppSnapshot(
-        {
-          server: entry.server,
-          tool: entry.tool,
-          resourceUri: app.resourceUri,
-          toolDefinition: app.definition,
-          input: call.input,
-          result
-        },
-        (server, uri) => source.mcp.readResource(server, uri)
-      )
+    const lane = result || cancelled ? this.queue.completion : this.queue.preview
+    return lane.schedule(
+      () =>
+        captureMcpAppSnapshot(
+          {
+            server: entry.server,
+            tool: entry.tool,
+            resourceUri: app.resourceUri,
+            toolDefinition: app.definition,
+            input: call.input,
+            result,
+            cancelled
+          },
+          (server, uri) => source.mcp.readResource(server, uri)
+        ),
+      current
     )
-    this.queue = run.catch(() => null).finally(() => this.queued--)
-    return run
   }
 }
 
 function liveMcp(
   sessions: ReadonlyMap<string, ClaudeSession>,
   sessionId: string
-): ClaudeMcpAppSource {
+): ClaudeMcpAppSource & { check: () => void } {
   const session = sessions.get(sessionId)
   const mcp = session?.connection.closed ? undefined : session?.connection.mcp
   if (!session || !mcp) {
     throw new Error('Claude is not running in this chat. Send a message to start it again.')
   }
-  return { mcp, capabilities: session.capabilities }
+  const { connection } = session
+  return {
+    mcp,
+    capabilities: session.capabilities,
+    check: () => {
+      if (
+        sessions.get(sessionId) !== session ||
+        session.connection !== connection ||
+        connection.closed ||
+        connection.mcp !== mcp ||
+        !claudeSupportsMcpApps(session.capabilities, CLAUDE_MCP_APP_CALL_CAPABILITIES)
+      ) {
+        throw new Error('The Claude session has changed.')
+      }
+    }
+  }
 }
 
 /** An app reaches only its own server, through the Claude process that ran its tool. */
@@ -123,8 +185,8 @@ export function createClaudeMcpApps(
   sessions: ReadonlyMap<string, ClaudeSession>
 ): StructuredAgentSessionMcpApps {
   return {
-    callTool: async (sessionId, call) => {
-      const { mcp, capabilities } = liveMcp(sessions, sessionId)
+    prepareToolCall: async (sessionId, call) => {
+      const { mcp, capabilities, check } = liveMcp(sessions, sessionId)
       if (!claudeSupportsMcpApps(capabilities, CLAUDE_MCP_APP_CALL_CAPABILITIES)) {
         throw new Error(
           'This Claude Code version cannot run tools for apps. Update it to use this.'
@@ -136,11 +198,7 @@ export function createClaudeMcpApps(
       if (entry?.server !== call.server || entry.tool !== call.tool || !entry.callableByApp) {
         throw new Error(`The app cannot call ${call.tool}.`)
       }
-      const result = readMcpAppToolResult(await mcp.callTool(qualified, call.arguments))
-      if (!result) {
-        throw new Error(`${call.tool} returned no result.`)
-      }
-      return result
+      return { check, invoke: () => mcp.callTool(qualified, call.arguments) }
     },
     readResource: (sessionId, read) =>
       liveMcp(sessions, sessionId).mcp.readResource(read.server, read.uri)

@@ -25,10 +25,8 @@ import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
 import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
 import { useNativeHostFileVerbs } from '../platform/host-file-handoff/use-native-host-file-verbs'
 import { useNativeImageActions } from '../platform/image-actions/native-image-actions'
-import { processDeviceStore } from '../device-store/device-store'
-import { serveDeviceStoreVerb } from './native-capabilities/device-store-verb-server'
+import { useDeviceStorePage } from './native-capabilities/use-device-store-page'
 import { keepPairConfirmServerName } from '../pairing/pair-confirm-server-name'
-import { BRIDGE_STORE_VERB } from './bridge/native-capabilities/bridge-store-verb'
 import { useShellPageBack } from './routing/use-shell-page-back'
 import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
@@ -153,6 +151,7 @@ export function MobileWebShellScreen({
     topCovered: noticeShown
   })
   const readySessionId = state.kind === 'ready' ? state.sessionId : null
+  const storePage = useDeviceStorePage(hostId, readySessionId)
   const keyRail = useShellKeyRail({ sessionId: readySessionId, overlay, routeGrants })
   const connectorReturn = useShellConnectorReturnOwner(!overlay, readySessionId)
   const {
@@ -180,8 +179,8 @@ export function MobileWebShellScreen({
         ? serveHostFile(verb, params)
         : verb === 'native.image.act'
           ? serveImageAction(params)
-          : verb === BRIDGE_STORE_VERB
-            ? serveDeviceStoreVerb(processDeviceStore(), hostId, params)
+          : verb === storePage.verb
+            ? storePage.serve(params)
             : serveDeviceVerb(verb, params)
   // Both externalLink and cancelled navigation use this filtered opener. Report device-handler failure without throwing from a native frame callback; neither path has a reply.
   const openUrlForPage = (url: string) => {
@@ -314,6 +313,7 @@ export function MobileWebShellScreen({
       })
     },
     onNavigate: (href, replace) => openPageRoute(keepPairConfirmServerName(href), replace),
+    onPageClose: storePage.close,
     serveNativeVerb,
     onExternalLink: openUrlForPage,
     // Reuse the app’s platform haptics mapping; device failures are already swallowed there.

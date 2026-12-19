@@ -253,8 +253,9 @@ export function isStructuredAgentSessionThinking({ items, latestTurn }: HostTurn
 export function statusStructuredAgentSessionToolCall(
   items: readonly AgentJournalRenderItem[]
 ): NativeChatToolCallBlock | null {
-  let newest: { action: StructuredAgentSessionToolAction; itemId: string } | null = null
-  let running: { action: StructuredAgentSessionToolAction; itemId: string } | null = null
+  type Candidate = { action: StructuredAgentSessionToolAction; row: AgentJournalRenderItem }
+  let newest: Candidate | null = null
+  let running: Candidate | null = null
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     if (!item) {
@@ -268,14 +269,16 @@ export function statusStructuredAgentSessionToolCall(
     if (turn) {
       const named = turn.state === 'running' ? (running ?? newest) : null
       // Project only the winning tool; the host repeats this read on every journal change.
-      return named ? structuredAgentSessionToolCallBlock(named.action, named.itemId) : null
+      return named
+        ? structuredAgentSessionToolCallBlock(named.action, named.row.itemId, named.row)
+        : null
     }
     if (running || !isStructuredAgentSessionToolAction(body) || !isRootAgentJournalItem(item)) {
       continue
     }
-    newest ??= { action: body, itemId: item.itemId }
+    newest ??= { action: body, row: item }
     if (isRunningStructuredAgentSessionToolAction(body)) {
-      running = { action: body, itemId: item.itemId }
+      running = { action: body, row: item }
     }
   }
   return null

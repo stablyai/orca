@@ -5,7 +5,12 @@ import type {
   GenerationFileSystem
 } from '../mobile-web-shell/generations/generation-store-file-system'
 import { deriveHostCacheKey } from '../mobile-web-shell/generations/host-cache-key'
-import { DEVICE_STORE_BUCKETS, DRAFT_TMP_SUFFIX, promoteLoneDraftTmp } from './device-store-files'
+import {
+  DEVICE_STORE_BUCKETS,
+  DRAFT_TMP_SUFFIX,
+  RETAINED_DRAFT_SUFFIX,
+  promoteLoneDraftTmp
+} from './device-store-files'
 import type { DeviceStoreTable } from './device-store-seal'
 
 const MIB = 1024 * 1024
@@ -23,7 +28,7 @@ function chargedBytes(size: number): number {
   return Math.max(size, MIN_CHARGED_BYTES)
 }
 
-type IndexEntry = { bytes: number; usedAt: number }
+type IndexEntry = { bytes: number; usedAt: number; retainFor?: string }
 
 // Per-root byte total kept in memory. Caps apply once the launch seed has walked the root; until then writes
 // are bounded by the value cap. Without `exact`, files not touched this session are counted in `total` as a
@@ -91,8 +96,17 @@ export function keepOnlyIndexedFiles(index: RootIndex): void {
 export function wouldExceedCap(
   index: RootIndex,
   cap: number,
-  changes: readonly { uri: string; size: number | null }[]
+  changes: readonly { uri: string; size: number | null }[],
+  matchedBytes?: number
 ): boolean {
+  // A conditional replacement can spend the row's existing block even if launch indexing found excess drafts.
+  if (
+    matchedBytes !== undefined &&
+    changes.length === 1 &&
+    (changes[0]!.size ?? 0) <= chargedBytes(matchedBytes)
+  ) {
+    return false
+  }
   if (!index.exact) {
     return false
   }
@@ -105,6 +119,30 @@ export function wouldExceedCap(
     changed.set(uri, bytes)
   }
   return projected > cap
+}
+
+// Even well-formed claims come from pages. One paired host can retain at most 1 MiB and
+// all hosts together at most a quarter of the draft root. Never block an existing row's cleanup.
+export function canReserveOutcome(index: RootIndex, hostUri: string, size = 0, replacing?: string) {
+  const prior = replacing ? (index.entries.get(replacing)?.bytes ?? 0) : 0
+  const increase = chargedBytes(size) - prior
+  if (increase <= 0) {
+    return true
+  }
+  if (!index.exact || !index.complete) {
+    return false
+  }
+  let shared = DEVICE_STORE_CAPS.draft / 4
+  let host = MIB
+  for (const [uri, entry] of index.entries) {
+    if (uri.endsWith(RETAINED_DRAFT_SUFFIX)) {
+      shared -= entry.bytes
+      if (uri.startsWith(`${hostUri}/`)) {
+        host -= entry.bytes
+      }
+    }
+  }
+  return Math.min(host, shared) >= increase
 }
 
 // Reads stamp usedAt in memory; across launches the file mtime stands in for it.
@@ -250,6 +288,7 @@ async function seedFile(
   // A .tmp beside the target is a newer edit; only the reader, which can check its tag, settles that pair.
   if (
     seed.table === 'draft' &&
+    !file.name.endsWith(RETAINED_DRAFT_SUFFIX) &&
     !names.has(file.name + DRAFT_TMP_SUFFIX) &&
     file.modificationTime !== null &&
     seed.now - file.modificationTime > DRAFT_TTL_MS

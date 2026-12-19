@@ -1,3 +1,7 @@
+// @protected-copy: keep app controls protected alongside the extracted tool approval prompt.
+import { trackMcpAppScroll } from './mcp-app-wheel'
+import { McpAppPresentation } from './McpAppPresentation'
+import { NativeChatForwardedGestureContext } from '../viewport/scroll/native-chat-reader-scroll-input'
 import {
   useCallback,
   useContext,
@@ -8,13 +12,13 @@ import {
   type RefObject
 } from 'react'
 import { flushSync } from 'react-dom'
-import { Minimize2 } from 'lucide-react'
-import { hasCustomTitleBar, hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
-import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import {
+  ConfirmationDialogContext,
+  ConfirmationDialogOpenContext
+} from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
-import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { createMcpAppLinkOpener } from './mcp-app-open-link'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { cn } from '@/lib/class-names'
 import { buildMcpAppDocument } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app-document'
@@ -27,7 +31,7 @@ import { useNativeChatVisualTheme } from '../media/visuals/use-native-chat-visua
 import { useWebviewDragPassthroughActive } from '../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
 import { useNativeChatPaneVisible } from '../pane/ownership/native-chat-pane-lifetime'
 import { attachMcpAppDocumentLink } from './mcp-app-document-link'
-import { askWithPromptSignal } from './mcp-app-prompt-signal'
+import { askWithPromptSignal, mcpAppToolPrompt } from './mcp-app-prompt-signal'
 import { createMcpAppHost, type McpAppHost, type McpAppHostContext } from './mcp-app-host'
 import { mcpAppStyleVariables } from './mcp-app-style-variables'
 import { callMcpAppTool, readMcpAppResource, type McpAppRow } from './mcp-app-requests'
@@ -61,6 +65,8 @@ export function NativeChatMcpAppFrame({
   appVersion,
   themeScope,
   onRetired,
+  onCollapse,
+  onContextChanged,
   onReopen
 }: {
   row: McpAppRow
@@ -71,26 +77,29 @@ export function NativeChatMcpAppFrame({
   /** Once its document has wrapped up, after the chat hid or the frame went; a new one shows next. */
   onRetired: () => void
   /** Mounts a fresh frame, which runs a new document. */
+  onCollapse: () => void
+  onContextChanged: () => void
   onReopen: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const confirmDialog = useContext(ConfirmationDialogContext)
+  const confirming = useContext(ConfirmationDialogOpenContext)
   const chat = useContext(NativeChatMcpAppChatContext)
-  const windowFullScreen = useAppStoreKey('isFullScreen')
   const theme = useNativeChatVisualTheme(themeScope)
   const dragPassthrough = useWebviewDragPassthroughActive()
   const boxRef = useRef<HTMLDivElement | null>(null)
-  const frameRef = useRef<HTMLIFrameElement | null>(null)
   const hostRef = useRef<McpAppHost | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [height, setHeight] = useState(MCP_APP_RESERVED_HEIGHT)
   const [stopped, setStopped] = useState<Stopped | null>(null)
   const [displayMode, setDisplayMode] = useState<McpAppDisplayMode>('inline')
-  const fullscreen = displayMode === 'fullscreen'
+  const forwardGesture = useContext(NativeChatForwardedGestureContext)
+  const lifted = displayMode !== 'inline'
   const paneVisible = useNativeChatPaneVisible()
   // The host reads these live, so the app's session survives theme and size changes.
   const current = {
     theme,
+    forwardGesture,
     size,
     row,
     app,
@@ -100,14 +109,15 @@ export function NativeChatMcpAppFrame({
     t,
     chat,
     displayMode,
-    onRetired
+    onRetired,
+    onContextChanged
   }
   const live = useRef(current)
   useLayoutEffect(() => {
     live.current = current
   })
   // An answer the chat waits on would sit under the full-screen app, as would another chat.
-  if (fullscreen && (chat?.awaitingUser || !paneVisible)) {
+  if (lifted && (stopped || chat?.awaitingUser || !paneVisible)) {
     setDisplayMode('inline')
   }
 
@@ -115,6 +125,7 @@ export function NativeChatMcpAppFrame({
   const [built] = useState(() => {
     const proof = newProof()
     return {
+      frameId: newProof(),
       proof,
       srcDoc: buildMcpAppDocument({
         html: snapshot.html,
@@ -141,21 +152,6 @@ export function NativeChatMcpAppFrame({
     return () => observer.disconnect()
   }, [stopped])
 
-  // The box joins the top layer for full screen, so the frame keeps its parent and never reloads.
-  useLayoutEffect(() => {
-    const box = boxRef.current
-    if (!box || !MCP_APP_FULLSCREEN_SUPPORTED) {
-      return
-    }
-    if (fullscreen !== box.matches(':popover-open')) {
-      if (fullscreen) {
-        box.showPopover()
-      } else {
-        box.hidePopover()
-      }
-    }
-  }, [fullscreen])
-
   // Attached at commit, before the frame's document can post its handshake.
   const attachFrame = useCallback(
     (frame: HTMLIFrameElement | null): (() => void) | undefined => {
@@ -167,15 +163,16 @@ export function NativeChatMcpAppFrame({
         live.current.onRetired()
         return
       }
-      frameRef.current = frame
       const { row, snapshot, appVersion } = live.current
       const hostContext = (): McpAppHostContext => ({
         theme: live.current.theme.colorScheme,
         styles: { variables: mcpAppStyleVariables(live.current.theme.tokens) },
         displayMode: live.current.displayMode,
-        availableDisplayModes: MCP_APP_FULLSCREEN_SUPPORTED ? ['inline', 'fullscreen'] : ['inline'],
+        availableDisplayModes: MCP_APP_FULLSCREEN_SUPPORTED
+          ? ['inline', 'fullscreen', 'pip']
+          : ['inline'],
         containerDimensions:
-          live.current.displayMode === 'fullscreen'
+          live.current.displayMode !== 'inline'
             ? { width: frame.clientWidth, height: frame.clientHeight }
             : { width: live.current.size.width, maxHeight: MAX_HEIGHT },
         platform: isWebClientLocation() ? 'web' : 'desktop',
@@ -188,11 +185,60 @@ export function NativeChatMcpAppFrame({
         },
         ...(snapshot.tool ? { toolInfo: { tool: snapshot.tool } } : {})
       })
-      const link = attachMcpAppDocumentLink(
+      const scroll = trackMcpAppScroll(frame, (deltaY) => {
+        if (hostRef.current === host && live.current.displayMode === 'inline') {
+          live.current.forwardGesture?.({ kind: 'wheel', deltaY, zoom: false })
+        }
+      })
+      const openLink = createMcpAppLinkOpener(
+        frame,
+        () => hostRef.current === host,
+        () => link
+      )
+      const link: ReturnType<typeof attachMcpAppDocumentLink> = attachMcpAppDocumentLink(
         frame,
         built.proof,
-        (data) => host.receive(data),
+        (data, trackOpen) => {
+          if (
+            typeof data === 'object' &&
+            data &&
+            'reader' in data &&
+            'proof' in data &&
+            data.proof === built.proof
+          ) {
+            if (data.reader === 'escape') {
+              setDisplayMode('inline')
+            } else if (
+              typeof data.reader === 'string' &&
+              /^https?:\/\//i.test(data.reader) &&
+              document.activeElement === frame &&
+              navigator.userActivation?.isActive === true
+            ) {
+              // The system opener already reports launch failures.
+              void openLink(data.reader).catch(() => {})
+            } else if (
+              typeof data.reader === 'number' &&
+              Number.isFinite(data.reader) &&
+              'at' in data &&
+              typeof data.at === 'number' &&
+              Number.isFinite(data.at) &&
+              live.current.displayMode === 'inline'
+            ) {
+              if ('touch' in data && data.touch === true) {
+                live.current.forwardGesture?.({
+                  kind: 'touch-drag',
+                  nested: 'nested' in data && data.nested === true
+                })
+              } else {
+                scroll.report(data.reader, data.at, 'edge' in data && data.edge === true)
+              }
+            }
+            return
+          }
+          host.receive(data, trackOpen)
+        },
         (reason) => {
+          scroll.dispose()
           hostRef.current = null
           host.dispose()
           setStopped(reason)
@@ -200,7 +246,6 @@ export function NativeChatMcpAppFrame({
       )
       // A prompt still showing when the frame goes is withdrawn.
       const prompts = new AbortController()
-      // The prompt shows over the chat, so the app steps out of full screen first.
       const confirm = (
         options: Parameters<NonNullable<typeof confirmDialog>>[0],
         requestSignal?: AbortSignal
@@ -208,7 +253,6 @@ export function NativeChatMcpAppFrame({
         if (prompts.signal.aborted || requestSignal?.aborted) {
           return Promise.resolve(false)
         }
-        flushSync(() => setDisplayMode('inline'))
         const ask = live.current.confirmDialog
         if (!ask) {
           return Promise.resolve(false)
@@ -218,49 +262,29 @@ export function NativeChatMcpAppFrame({
           : prompts.signal
         return askWithPromptSignal(combined, (signal) => ask({ ...options, signal }))
       }
-      const confirmTool = async (
-        tool: string,
-        args: Record<string, unknown>,
-        requestSignal?: AbortSignal
-      ): Promise<boolean> => {
-        const { t } = live.current
-        return confirm(
-          {
-            title: t(
-              'components.native-chat.mcpApp.confirmTitle',
-              'Let the {{server}} app run {{tool}}?',
-              { server: live.current.app.server, tool }
-            ),
-            subtitle: t(
-              'components.native-chat.mcpApp.confirmSubtitle',
-              "Your agent doesn't ask before running tools an app calls."
-            ),
-            // Every argument the call sends stays readable, a long one scrolling in place.
-            description: JSON.stringify(args, null, 2),
-            descriptionClassName:
-              'max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-mono text-xs',
-            confirmLabel: t('components.native-chat.mcpApp.confirmRun', 'Run'),
-            surface: 'security'
-          },
-          requestSignal
-        )
-      }
       const host = createMcpAppHost({
         appVersion,
         csp: snapshot.csp,
         post: link.post,
         hostContext,
-        callTool: (name, args, signal) =>
-          callMcpAppTool(row, name, args, (tool) => confirmTool(tool, args, signal)),
-        readResource: (uri) => readMcpAppResource(row, uri),
-        openLink: async (url) => {
-          // A click in the app, not a page that opens links as it loads.
-          if (document.activeElement !== frame || navigator.userActivation?.isActive !== true) {
-            throw new Error('Links open only from a click in the app.')
-          }
-          // The app's server is no workspace's host; the link always leaves Orca for the browser.
-          openOwnedHttpLink(url, { sourceOwner: { kind: 'local' }, forceSystemBrowser: true })
-        },
+        callTool: (name, args, signal, afterDelivery) =>
+          callMcpAppTool(
+            row,
+            name,
+            args,
+            (tool, checkOutcome) =>
+              confirm(
+                mcpAppToolPrompt(live.current.t, live.current.app.server, tool, args, checkOutcome),
+                signal
+              ),
+            afterDelivery,
+            signal
+          ),
+        readResource: (uri, signal) => readMcpAppResource(row, uri, signal),
+        resourcesOnly: snapshot.verifiedResources,
+        readOnly: snapshot.requiresHostUpgrade,
+        toolsDisabled: snapshot.toolsDisabled,
+        openLink,
         // Full screen fills the window; the inline height waits for the app's return.
         onSizeChanged: (reported) => {
           if (live.current.displayMode === 'inline') {
@@ -276,10 +300,15 @@ export function NativeChatMcpAppFrame({
           t: () => live.current.t,
           displayMode: () => live.current.displayMode,
           setDisplayMode: (mode) => flushSync(() => setDisplayMode(mode)),
+          contextChanged: () => live.current.onContextChanged(),
+          canMessage: () => {
+            const { result, cancelled, unavailable } = live.current.snapshot
+            return !!result && !result.isError && !cancelled && !unavailable
+          },
           isCurrent: () => hostRef.current === host
         }),
         onRequestTeardown: () => {
-          if (live.current.displayMode === 'fullscreen') {
+          if (live.current.displayMode !== 'inline') {
             setDisplayMode('inline')
             return
           }
@@ -292,10 +321,10 @@ export function NativeChatMcpAppFrame({
         }
       })
       hostRef.current = host
-      host.setToolCall({ input: snapshot.input, result: snapshot.result })
+      host.setToolCall(snapshot)
       return () => {
+        scroll.dispose()
         prompts.abort()
-        frameRef.current = null
         // A stopped or closed app already wrapped up, and its banner stays.
         const running = hostRef.current === host
         hostRef.current = null
@@ -317,6 +346,9 @@ export function NativeChatMcpAppFrame({
     [built]
   )
 
+  useEffect(() => {
+    hostRef.current?.setToolCall(snapshot)
+  }, [snapshot])
   useEffect(() => {
     hostRef.current?.updateHostContext()
   }, [theme, size, displayMode])
@@ -340,76 +372,46 @@ export function NativeChatMcpAppFrame({
     )
   }
 
-  const reserveMacTrafficLights = hasMacTrafficLights && !windowFullScreen
-  const exitLabel = t('components.native-chat.mcpApp.exitFullscreen', 'Exit full screen')
   return (
-    <div
-      // Holds the inline height while the app is full screen, so the transcript doesn't jump.
-      // Content-box keeps the frame at the height the app reported.
-      className={cn(
-        'w-full overflow-hidden',
-        app.prefersBorder === true && 'box-content rounded-lg border border-border'
-      )}
-      style={{ height }}
+    <McpAppPresentation
+      app={app}
+      notice={
+        snapshot.requiresHostUpgrade
+          ? t(
+              'components.native-chat.mcpApp.readOnly',
+              'Update the Orca host to use tools, linked resources and app context.'
+            )
+          : snapshot.toolsDisabled
+            ? t(
+                'components.native-chat.mcpApp.newView',
+                'Tool calls are disabled on this older card. Ask the agent for a new app view.'
+              )
+            : undefined
+      }
+      height={height}
+      displayMode={displayMode}
+      confirming={confirming}
+      setDisplayMode={setDisplayMode}
+      boxRef={boxRef}
+      themeScope={themeScope}
+      onCollapse={onCollapse}
     >
-      <div
-        ref={boxRef}
-        {...(MCP_APP_FULLSCREEN_SUPPORTED
-          ? {
-              popover: 'auto' as const,
-              // Escape and a press outside close the popover without React.
-              onToggle: (event: React.ToggleEvent<HTMLDivElement>) => {
-                if (event.newState === 'closed') {
-                  setDisplayMode('inline')
-                }
-              }
-            }
-          : {})}
-        className={cn(
-          'size-full overflow-hidden',
-          fullscreen
-            ? 'fixed inset-0 m-0 flex h-dvh max-h-none w-dvw max-w-none flex-col border-0 bg-background p-0'
-            : 'static! block! m-0 border-0 bg-transparent p-0 text-inherit'
-        )}
-      >
-        {fullscreen ? (
-          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border pr-2 pl-3 text-sm">
-            {reserveMacTrafficLights ? (
-              <div className="titlebar-traffic-light-pad" aria-hidden />
-            ) : null}
-            <span className="min-w-0 flex-1 truncate text-foreground">{app.server}</span>
-            <Button
-              aria-label={exitLabel}
-              title={exitLabel}
-              size="icon-sm"
-              variant="ghost"
-              onClick={() => setDisplayMode('inline')}
-            >
-              <Minimize2 className="size-4" />
-            </Button>
-            {hasCustomTitleBar ? (
-              <div className="window-controls-titlebar-spacer" aria-hidden />
-            ) : null}
-          </div>
-        ) : null}
-        <iframe
-          ref={attachFrame}
-          name={`${MCP_APP_FRAME_NAME_PREFIX}${built.proof}`}
-          title={t('components.native-chat.mcpApp.title', '{{server}} app', { server: app.server })}
-          srcDoc={built.srcDoc}
-          // Never allow-same-origin: the opaque origin keeps the app away from Orca's own.
-          sandbox="allow-scripts allow-forms"
-          referrerPolicy="no-referrer"
-          className={cn(
-            'block w-full border-0 bg-transparent',
-            fullscreen ? 'min-h-0 flex-1' : 'h-full'
-          )}
-          style={{
-            colorScheme: theme.colorScheme,
-            pointerEvents: dragPassthrough ? 'none' : undefined
-          }}
-        />
-      </div>
-    </div>
+      <iframe
+        ref={attachFrame}
+        name={`${MCP_APP_FRAME_NAME_PREFIX}${built.frameId}`}
+        title={t('components.native-chat.mcpApp.title', '{{server}} app', {
+          server: app.server
+        })}
+        srcDoc={built.srcDoc}
+        // Never allow-same-origin: the opaque origin keeps the app away from Orca's own.
+        sandbox="allow-scripts allow-forms"
+        referrerPolicy="no-referrer"
+        className={cn('block w-full border-0 bg-transparent', lifted ? 'min-h-0 flex-1' : 'h-full')}
+        style={{
+          colorScheme: theme.colorScheme,
+          pointerEvents: dragPassthrough ? 'none' : undefined
+        }}
+      />
+    </McpAppPresentation>
   )
 }

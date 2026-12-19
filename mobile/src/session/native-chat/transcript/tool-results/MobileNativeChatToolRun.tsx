@@ -55,6 +55,7 @@ import type {
   MobileNativeChatToolRunProps
 } from './mobile-native-chat-tool-run-props'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { MobileNativeChatMcpAppViews } from '../../mcp-apps/MobileNativeChatMcpAppViews'
 
 /** Desktop's 18rem: an opened run lists this much before it scrolls in place. */
 const MEMBERS_MIN_HEIGHT = 288
@@ -236,6 +237,7 @@ export const ToolRun = memo(function ToolRun({
     return (
       <View testID={mobileNativeChatMemberId('run')}>
         {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
+        <MobileNativeChatMcpAppViews key="mcp-apps" blocks={blocks} />
         {members}
         {interruptedCopy ? (
           <Text
@@ -298,6 +300,7 @@ export const ToolRun = memo(function ToolRun({
       </Pressable>
       {/* A read's result is the image the agent saw, so it shows without opening the run. */}
       {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
+      <MobileNativeChatMcpAppViews key="mcp-apps" blocks={blocks} />
       {open ? (
         <ToolRunMembers
           followKey={blocks.length + asideCount}

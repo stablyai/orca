@@ -48,6 +48,8 @@ export const BRIDGE_SESSION_PANE_RETURN_GRANT = 'sessionPaneReturn'
 
 // This shell serves the chat visual frame, so visuals run their scripts in it; older shells keep them sealed.
 export const BRIDGE_CHAT_VISUAL_FRAME_GRANT = 'chatVisualFrame'
+// Only shells that relay the nested document's private port grant this.
+export const BRIDGE_MCP_APP_VIEW_FRAME_GRANT = 'mcpAppViewFrame'
 
 // This shell forwards executionHost on /h/[hostId]/group/[groupId]; older shells drop it and would open the paired computer.
 export const BRIDGE_RELAYED_GROUP_ROUTE_GRANT = 'relayedGroupRoute'
@@ -62,6 +64,7 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_HOST_CATALOGS_GRANT,
   BRIDGE_SESSION_PANE_RETURN_GRANT,
   BRIDGE_CHAT_VISUAL_FRAME_GRANT,
+  BRIDGE_MCP_APP_VIEW_FRAME_GRANT,
   BRIDGE_LONG_EXTERNAL_LINK_GRANT,
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
   BRIDGE_CONNECTOR_RETURN_GRANT

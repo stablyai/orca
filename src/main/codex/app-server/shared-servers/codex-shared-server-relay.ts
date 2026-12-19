@@ -69,6 +69,7 @@ export function codexSharedRelayAs(
     markers,
     durable: acks.durable,
     servesManyFolders: true,
+    mcpApps: true,
     ...(attach ? { attach } : {})
   }
 }

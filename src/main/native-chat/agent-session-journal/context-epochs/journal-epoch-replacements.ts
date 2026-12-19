@@ -1,18 +1,22 @@
+import type { JournalWriterCommit } from '../journal-writer-changes'
+
+export type JournalEpochCommit = Pick<JournalWriterCommit, 'inputChanged' | 'forkInstalled'>
+
 /** One listener, told in the tick each epoch replacement reaches the writer. */
 export class JournalEpochReplacements {
-  private listener: ((replaced: Promise<unknown>) => void) | null = null
+  private listener: ((replaced: Promise<JournalEpochCommit>) => void) | null = null
 
-  notify = (replaced: Promise<unknown>): void => this.listener?.(replaced)
+  notify = (replaced: Promise<JournalEpochCommit>): void => this.listener?.(replaced)
 
   /** Writer commands that replace the epoch announce themselves; others pass through. */
-  notifyFor = <T>(kind: string, written: Promise<T>): Promise<T> => {
+  notifyFor = <T extends JournalEpochCommit>(kind: string, written: Promise<T>): Promise<T> => {
     if (kind === 'epoch-replace' || kind === 'context-rewind' || kind === 'rewind-cut') {
       this.notify(written)
     }
     return written
   }
 
-  observe = (listener: (replaced: Promise<unknown>) => void): (() => void) => {
+  observe = (listener: (replaced: Promise<JournalEpochCommit>) => void): (() => void) => {
     const registered: typeof listener = (replaced) => listener(replaced)
     this.listener = registered
     return () => {

@@ -81,7 +81,7 @@ export function MobileNativeChatRowOverlaysHost({
   }, [linkOpenMode, onOpenUrlInOrca])
   const routeLink = useCallback((url: string, ask: (url: string) => void) => {
     const route = linkRouteRef.current
-    openMobileWebLink(url, route.linkOpenMode, route.onOpenUrlInOrca, ask)
+    return openMobileWebLink(url, route.linkOpenMode, route.onOpenUrlInOrca, ask)
   }, [])
   const overlays = useMemo(
     () => ({

@@ -1,3 +1,4 @@
+import { resolveAppRow, type AppRowRevision } from '../../mcp-apps/mcp-app-row-revision'
 import { isDeepStrictEqual } from 'node:util'
 import {
   agentJournalItemKey,
@@ -55,7 +56,7 @@ type TimelineItemResolution =
     }
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only over its own row still there: a late addition that a rewind since may have cut. */
-  | { kind: 'literal-if-present'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
+  | AppRowRevision
   /** Written only where row `absentItemId` doesn't show: a repeat of what that row reports. */
   | {
       kind: 'literal-if-absent'
@@ -158,7 +159,7 @@ function resolveTimelineItem(
     case 'literal':
       return resolved({ identity: resolution.identity, body: resolution.body })
     case 'literal-if-present':
-      return resolved(view.item(agentJournalItemKey(resolution.identity)) ? resolution : null)
+      return resolved(resolveAppRow(view, resolution))
     case 'literal-if-absent':
       return view.item(resolution.absentItemId)
         ? nothing
@@ -269,6 +270,7 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
   // Its name is a fallback, but a given input stands.
   const input = body.input ?? saved.input
   const images = body.outputImagePaths ?? saved.outputImagePaths
+  const mcpAppView = body.mcpAppView ?? saved.mcpAppView
   const mcpApp = body.mcpApp ?? saved.mcpApp
   const merged = {
     ...body,
@@ -276,7 +278,7 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
     input,
     ...(output ? { output } : {}),
     ...(images ? { outputImagePaths: images } : {}),
-    ...(mcpApp ? { mcpApp } : {})
+    ...(mcpAppView ? { mcpAppView, mcpApp: undefined } : mcpApp ? { mcpApp } : {})
   }
   return { ...resolution, body: merged }
 }

@@ -1,3 +1,4 @@
+import { isOutcome } from './device-store-outcomes'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import type { AESEncryptionKey } from 'expo-crypto'
@@ -14,9 +15,13 @@ import {
 export type DeviceStoreRoots = Readonly<Record<DeviceStoreTable, string>>
 
 export const DEVICE_STORE_TABLES: readonly DeviceStoreTable[] = ['cache', 'draft']
+export const RETAINED_DRAFT_SUFFIX = '.held'
 export const DRAFT_TMP_SUFFIX = '.tmp'
 
-export type DeviceStoreRow = DeviceStoreValueBinding & { readonly uri: string }
+export type DeviceStoreRow = DeviceStoreValueBinding & {
+  readonly uri: string
+  readonly legacyUri?: string
+}
 
 // Disk shows only hashes: no host id, worktree or key ever lands in a path.
 export function hostDirectoryUri(
@@ -44,17 +49,26 @@ export function deviceStoreRows(
   const hostUri = hostDirectoryUri(roots, table, hostId)
   return keys.map((key) => {
     const name = bytesToHex(sha256(key))
-    return { hostId, table, key, uri: joinUri(hostUri, name.slice(0, BUCKET_HEX_CHARS), name) }
+    const uri = joinUri(hostUri, name.slice(0, BUCKET_HEX_CHARS), name)
+    // The sweep cannot recover a key from its hash. Mark retention without exposing the key.
+    return isOutcome(table, key)
+      ? { hostId, table, key, uri: uri + RETAINED_DRAFT_SUFFIX, legacyUri: uri }
+      : { hostId, table, key, uri }
   })
 }
 
-// Null for absence; a file that fails its tag is torn or moved, so it is deleted and reads as a miss.
+// A damaged outcome still needs acknowledgement. Its opaque nonce changes if the file changes.
+function unreadableOutcome(bytes: Uint8Array) {
+  return { value: bytesToHex(sha256(bytes)), bytes: bytes.byteLength }
+}
+
+// Ordinary rows with failed tags are deleted and read as misses.
 // Drafts prefer a decrypting .tmp: it is always newer, since a crash fell between its write and the move.
 export async function readDeviceStoreRow(
   fs: GenerationFileSystem,
   cryptoKey: AESEncryptionKey,
   row: DeviceStoreRow
-): Promise<{ value: string; bytes: number } | null> {
+): Promise<{ value: string; bytes: number; legacy?: boolean } | null> {
   if (row.table === 'draft') {
     const tmpUri = row.uri + DRAFT_TMP_SUFFIX
     const tmpBytes = await fs.readBytes(tmpUri)
@@ -63,21 +77,41 @@ export async function readDeviceStoreRow(
       if (value !== null) {
         await fs.delete(row.uri)
         await fs.moveFile(tmpUri, row.uri)
-        return { value, bytes: tmpBytes.byteLength }
+        return storedValue(row, value, tmpBytes)
+      }
+      if (isOutcome(row.table, row.key) && !(await fs.fileExists(row.uri))) {
+        await fs.moveFile(tmpUri, row.uri)
+        return unreadableOutcome(tmpBytes)
       }
       await fs.delete(tmpUri)
     }
   }
   const bytes = await fs.readBytes(row.uri)
   if (!bytes) {
+    if (row.legacyUri) {
+      const { legacyUri, ...binding } = row
+      const prior = await readDeviceStoreRow(fs, cryptoKey, { ...binding, uri: legacyUri })
+      // Promotion needs the complete retention index, after all parallel reads finish.
+      return prior && { ...prior, legacy: true }
+    }
     return null
   }
   const value = await openDeviceStoreValue(cryptoKey, row, bytes)
   if (value === null) {
+    if (isOutcome(row.table, row.key)) {
+      return unreadableOutcome(bytes)
+    }
     await fs.delete(row.uri)
     return null
   }
-  return { value, bytes: bytes.byteLength }
+  return storedValue(row, value, bytes)
+}
+
+// A value too large for the conditional-write protocol still needs a usable cleanup token.
+function storedValue(row: DeviceStoreRow, value: string, bytes: Uint8Array) {
+  return isOutcome(row.table, row.key) && value.length > 8192
+    ? unreadableOutcome(bytes)
+    : { value, bytes: bytes.byteLength }
 }
 
 // Cache rows are written in place (a torn write reads as a miss). Draft rows must never come back as
@@ -85,16 +119,18 @@ export async function readDeviceStoreRow(
 export async function writeDeviceStoreRow(
   fs: GenerationFileSystem,
   row: DeviceStoreRow,
-  sealed: Uint8Array | null
+  sealed: Uint8Array | null,
+  sourceUri = row.uri
 ): Promise<void> {
   if (row.table === 'cache') {
     await (sealed ? fs.writeBytes(row.uri, sealed) : fs.delete(row.uri))
     return
   }
-  const tmpUri = row.uri + DRAFT_TMP_SUFFIX
+  // Keep the temporary file beside the original until the replacement is complete.
+  const tmpUri = sourceUri + DRAFT_TMP_SUFFIX
   if (!sealed) {
     await fs.delete(tmpUri)
-    await fs.delete(row.uri)
+    await fs.delete(sourceUri)
     return
   }
   // A lone .tmp left by a crash is the only copy until upkeep promotes it; keep it before reusing the name.
@@ -102,7 +138,7 @@ export async function writeDeviceStoreRow(
     await promoteLoneDraftTmp(fs, tmpUri)
   }
   await fs.writeBytes(tmpUri, sealed)
-  await fs.delete(row.uri)
+  await fs.delete(sourceUri)
   await fs.moveFile(tmpUri, row.uri)
 }
 

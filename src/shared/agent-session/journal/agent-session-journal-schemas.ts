@@ -195,6 +195,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
     output: BoundedPayload.optional(),
+    mcpAppView: JournalMcpApp.optional(),
     mcpApp: JournalMcpApp.optional()
   }),
   z.object({

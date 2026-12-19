@@ -50,7 +50,12 @@ const READ_UNAVAILABLE = { status: 'unavailable' } as const
 const WRITE_UNAVAILABLE = { written: false, refusal: 'unavailable' } as const
 
 function opChars(op: PageDeviceStoreWriteOp): number {
-  return OP_ENVELOPE_CHARS + op.key.length * 6 + (op.value?.length ?? 0)
+  return (
+    OP_ENVELOPE_CHARS +
+    op.key.length * 6 +
+    (op.value?.length ?? 0) +
+    (op.expectedValue?.length ?? 0) * 6
+  )
 }
 
 function writeBatches(ops: readonly PageDeviceStoreWriteOp[]): PageDeviceStoreWriteOp[][] {
@@ -175,6 +180,9 @@ export function createPageDeviceStore(
     },
     async write(table, ops) {
       if (!available()) {
+        return WRITE_UNAVAILABLE
+      }
+      if (ops.length > 1 && ops.some((op) => op.expectedValue !== undefined)) {
         return WRITE_UNAVAILABLE
       }
       if (ops.some((op) => !isBridgeStoreKey(op.key))) {

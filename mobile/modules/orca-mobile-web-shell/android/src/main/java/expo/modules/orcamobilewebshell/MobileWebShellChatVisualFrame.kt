@@ -40,6 +40,11 @@ internal val MOBILE_WEB_SHELL_CHAT_VISUAL_FRAME_DOCUMENT = """
   var host = window.parent
   var frame = null
   window.addEventListener('message', function (event) {
+    // An MCP App view talks to the page through here; only the nested document is relayed up.
+    if (frame && event.source === frame.contentWindow) {
+      host.postMessage(event.data, '*', Array.from(event.ports))
+      return
+    }
     if (event.source !== host) return
     if (frame) {
       if (frame.contentWindow) frame.contentWindow.postMessage(event.data, '*')

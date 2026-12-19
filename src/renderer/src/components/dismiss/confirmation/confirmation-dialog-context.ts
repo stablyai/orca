@@ -52,6 +52,7 @@ export type ConfirmationDialogContextValue = (
   options: ConfirmationDialogOptions
 ) => Promise<boolean>
 
+export const ConfirmationDialogOpenContext = createContext(false)
 export const ConfirmationDialogContext = createContext<ConfirmationDialogContextValue | null>(null)
 
 export function useConfirmationDialog(): ConfirmationDialogContextValue {

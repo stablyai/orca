@@ -1,3 +1,4 @@
+import { NativeChatMcpAppViewsSetting } from './NativeChatMcpAppViewsSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatSection } from '../appearance/chat/AppearanceChatSection'
 import { ChatBehaviorSetting } from './ChatBehaviorSetting'
@@ -109,11 +110,18 @@ export function ChatSettingsSection({
             ])}
           />
           {showDesktopOnlySettings ? (
-            <NativeChatInlineVisualsSetting
-              settings={settings}
-              updateSettings={updateSettings}
-              forceVisible={matchesSettingsSearch(query, [{ title }])}
-            />
+            <>
+              <NativeChatInlineVisualsSetting
+                settings={settings}
+                updateSettings={updateSettings}
+                forceVisible={matchesSettingsSearch(query, [{ title }])}
+              />
+              <NativeChatMcpAppViewsSetting
+                settings={settings}
+                updateSettings={updateSettings}
+                forceVisible={matchesSettingsSearch(query, [{ title }])}
+              />
+            </>
           ) : null}
           <ChatBehaviorSetting
             settings={settings}

@@ -15,6 +15,7 @@ import {
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { areKeptSharedToolCallersReady } from './kept-shared-tool-callers-ready'
 import { createAgentHomeSessionFileEntry } from '../../../native-chat/chat-files/agent-home-session-file-cleanup'
+import { bindMcpAppOutcomeStore } from '../../../native-chat/mcp-apps/mcp-app-call-record'
 import {
   bindHostChatFileCleanup,
   createChatFileCleanup,
@@ -258,6 +259,7 @@ export async function installOnJournal(
       logger: deps.logger
     })
     bindHostChatFileCleanup(installedHost, chatFileCleanup)
+    bindMcpAppOutcomeStore(installedHost, deps.stateDirectory)
     stopChatFileSweep = chatFileCleanup.start()
     stopCommands = bindAtRestCommandContexts(
       registrations.map(({ adapter }) => adapter.atRestCommands)

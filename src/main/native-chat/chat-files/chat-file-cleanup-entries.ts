@@ -2,8 +2,14 @@
 // hand-off snapshots, and rewind checkpoints.
 
 import type { Dirent } from 'node:fs'
-import { lstat, readdir, rm } from 'node:fs/promises'
+import { lstat, readdir, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
+import {
+  mcpAppCallOwner,
+  mcpAppOutcomeRoot,
+  updateMcpAppCalls
+} from '../mcp-apps/mcp-app-call-directories'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { antigravitySessionSlotsRoot } from '../../antigravity/antigravity-session-store'
@@ -61,6 +67,24 @@ async function mapDirentsYielding(
   return out
 }
 
+// A downgraded host can forget a chat with pending receipts. Only remove empty slots.
+async function removeEmptyOutcome(path: string) {
+  try {
+    await rmdir(path)
+    return true
+  } catch (error) {
+    if (
+      isDefinitiveAbsence(error) ||
+      (error instanceof Error &&
+        'code' in error &&
+        (error.code === 'ENOTEMPTY' || error.code === 'EEXIST'))
+    ) {
+      return false
+    }
+    throw error
+  }
+}
+
 export function createOrcaDataChatFileEntries(deps: {
   stateDirectory: string
   deleteSessionCheckpoints: (sessionId: string) => Promise<unknown>
@@ -69,10 +93,37 @@ export function createOrcaDataChatFileEntries(deps: {
   const remove = deps.remove ?? defaultRemove
   const { stateDirectory } = deps
   const scratchRoot = nativeChatScratchRootFor(stateDirectory)
+  const outcomesRoot = mcpAppOutcomeRoot(agentSessionAttachmentStoreRoot(stateDirectory))
+  const outcomes = () =>
+    mapDirentsYielding(outcomesRoot, (entry) => {
+      const folderName = entry.isDirectory() && mcpAppCallOwner(entry.name)
+      if (!folderName) {
+        return null
+      }
+      const path = join(outcomesRoot, entry.name)
+      return {
+        path,
+        folderName,
+        remove: () => updateMcpAppCalls(folderName, () => removeEmptyOutcome(path))
+      }
+    })
   const agyRoot = antigravitySessionSlotsRoot(stateDirectory)
   const instructionsRoot = join(stateDirectory, 'acp-instructions')
 
   return [
+    {
+      name: 'mcp-app-outcomes',
+      removeForChat: (record) =>
+        updateMcpAppCalls(nativeChatScratchFolderName(record.sessionId), async () => {
+          const owner = nativeChatScratchFolderName(record.sessionId)
+          for (const candidate of await outcomes()) {
+            if (candidate.folderName === owner) {
+              await removeEmptyOutcome(candidate.path)
+            }
+          }
+        }),
+      listCandidates: outcomes
+    },
     {
       name: 'chat-scratch',
       removeForChat: async (record) => {

@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
-import { isOrcaWorkerStartTool } from '../../../../shared/cli/orca-cli-invocations'
+import { journalClaudeToolUse } from './claude-tool-use-journaling'
 import type { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import {
   claudeRecord,
@@ -213,24 +213,7 @@ export function journalClaudeMessage(
   }
   for (const tool of claudeToolUses(outputEnvelope)) {
     ctx.turn.ensureOpen(message, source, observedAt)
-    ctx.tools.set(tool.id, tool)
-    // Record child-owned calls here: grandchild frames name their tool IDs, absent from the root transcript.
-    if (envelope.parentToolUseId) {
-      ctx.toolOrigins.recordChildOwned(tool.id, envelope.parentToolUseId)
-    } else {
-      ctx.toolOrigins.recordTopLevel(
-        tool.id,
-        ctx.turn.identity && !isOrcaWorkerStartTool(tool.name, tool.input)
-          ? agentJournalItemKey(ctx.turn.identity)
-          : undefined
-      )
-    }
-    const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
-    const toolBody = claudeToolBody({ tool })
-    ctx.sink.appendItem(toolIdentity, toolBody, {
-      ...stamp(toolIdentity, toolBody),
-      lifecycle: true
-    })
+    journalClaudeToolUse(ctx, tool, envelope, stamp)
     changed = true
   }
   for (const result of results) {
@@ -238,6 +221,10 @@ export function journalClaudeMessage(
     const tool = seen ?? { id: result.toolUseId, name: 'tool', input: null }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const resultBody = claudeToolBody({ tool, result })
+    const preview = ctx.mcpApps?.completing(tool.id)
+    if (preview && resultBody.kind === 'tool-call') {
+      resultBody.mcpAppView = preview
+    }
     const resultOptions = stamp(resultIdentity, resultBody)
     const written = { ...resultOptions, lifecycle: true }
     if (seen) {
@@ -251,10 +238,10 @@ export function journalClaudeMessage(
         ? message.tool_use_result
         : result.output
     ctx.mcpApps?.observe(tool, toolUseResult, result.failed, (mcpApp) => {
-      const withApp = { ...resultBody, mcpApp }
+      const withApp = { ...resultBody, mcpAppView: mcpApp }
       // Stamped again: a subagent's attribution may have settled, or still be pending, since then.
       const options = stamp(resultIdentity, withApp, resultOptions.turnScope)
-      writeMcpAppRow(ctx.sink, resultIdentity, withApp, options)
+      writeMcpAppRow(ctx.sink, resultIdentity, withApp, options, preview?.revision)
     })
     if (
       results.length === 1 &&

@@ -1,3 +1,4 @@
+import { McpAppPreviews } from '../../../native-chat/mcp-apps/mcp-app-previews'
 // Codex reports an MCP App on its tool-call item; the app's document and calls go through its app-server.
 
 import {
@@ -5,6 +6,7 @@ import {
   readMcpAppResourceUri,
   readMcpAppToolResult
 } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { McpAppCaptureQueue } from '../../../native-chat/mcp-apps/mcp-app-capture-queue'
 import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { McpAppConfirmationRequired } from '../../../native-chat/mcp-apps/mcp-app-confirmation'
@@ -23,10 +25,9 @@ const CODEX_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
 // An app calling tools in a loop reads its server's listing once in this window, not per call.
 const LISTING_TTL_MS = 30_000
 const MAX_KEPT = 64
-const MAX_QUEUED_CAPTURES = 4
 const listings = new Map<string, { at: number; tools: Promise<Record<string, unknown>> }>()
 // Captures already made or under way, by item: a resumed thread replays items it sent before.
-const captures = new Map<string, Promise<AgentJournalMcpApp | null>>()
+const captures = new Map<string, { target: string; capture: Promise<AgentJournalMcpApp | null> }>()
 // The completion that last wrote each row: Codex reuses an item id, and so its row, in a later turn.
 const rowWriters = new Map<string, object>()
 
@@ -78,12 +79,62 @@ function readResource(request: CodexMcpRequest, threadId: string, server: string
   )
 }
 
+export function mergeMcpAppItem(item: CodexThreadItem, active?: CodexThreadItem): CodexThreadItem {
+  if (item.type !== 'mcpToolCall' || active?.type !== 'mcpToolCall') {
+    return item
+  }
+  // A flat selector on completion supersedes the preview's nested one.
+  return {
+    ...active,
+    ...('mcpAppResourceUri' in item ? { mcpAppUi: undefined } : {}),
+    ...(isRecord(item.mcpAppUi) && 'resourceUri' in item.mcpAppUi
+      ? { mcpAppResourceUri: undefined }
+      : {}),
+    ...item
+  }
+}
+
+function resourceFor(item: CodexThreadItem, preview?: AgentJournalMcpApp) {
+  const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
+  return readMcpAppResourceUri(
+    'resourceUri' in ui || 'mcpAppResourceUri' in item
+      ? (ui.resourceUri ?? item.mcpAppResourceUri)
+      : preview?.resourceUri
+  )
+}
+
 /** Snapshots the app a completed MCP tool call rendered; any failure leaves the plain tool row. */
 export class CodexMcpAppCapture {
-  // One capture at a time, so a burst of results holds one document in memory, not one each.
-  private queue: Promise<unknown> = Promise.resolve()
-  private queued = 0
+  private readonly queue = new McpAppCaptureQueue()
 
+  private readonly previews = new McpAppPreviews()
+  trackPreview(threadId: string, turnId: string | null, item: CodexThreadItem) {
+    if (item.type !== 'mcpToolCall') {
+      return undefined
+    }
+    const key = codexTurnItemKey(threadId, turnId, item.id)
+    return { current: () => this.previews.current(key), forget: () => this.previews.forget(key) }
+  }
+  cancelPreviews(): void {
+    this.previews.cancelAll()
+  }
+  preview(
+    event: { threadId: string; method: string },
+    turnId: string | null,
+    item: CodexThreadItem
+  ): AgentJournalMcpApp | undefined {
+    const key = codexTurnItemKey(event.threadId, turnId, item.id)
+    if (event.method === 'item/completed') {
+      return this.previews.completing(key)
+    }
+    const app = this.previews.current(key)
+    return app &&
+      app.server === item.server &&
+      app.tool === item.tool &&
+      app.resourceUri === resourceFor(item, app)
+      ? app
+      : undefined
+  }
   constructor(private readonly request: () => CodexMcpRequest | null) {}
 
   /** Called for each live write of an item's row; a completed MCP App call captures its app, and
@@ -92,50 +143,101 @@ export class CodexMcpAppCapture {
     threadId: string,
     turnId: string | null,
     item: CodexThreadItem,
-    attach: (mcpApp: AgentJournalMcpApp) => void
+    attach: (mcpApp: AgentJournalMcpApp, previous?: string) => void
   ): void {
     const row = JSON.stringify([threadId, item.id])
     const writer = {}
     keep(rowWriters, row, writer, 4096)
     const request = this.request()
-    const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
-    const resourceUri = readMcpAppResourceUri(ui.resourceUri ?? item.mcpAppResourceUri)
+    const key = codexTurnItemKey(threadId, turnId, item.id)
+    const resourceUri = resourceFor(item, this.previews.current(key))
     const { server, tool } = item
     if (
-      !request ||
       !resourceUri ||
       item.type !== 'mcpToolCall' ||
-      item.status !== 'completed' ||
       typeof server !== 'string' ||
       typeof tool !== 'string'
     ) {
+      this.previews.forget(key)
       return
     }
-    // Codex may reuse an item id in a later turn, for another call.
-    const key = codexTurnItemKey(threadId, turnId, item.id)
-    let capture = captures.get(key)
-    // A stalled server must not pile results up behind it; past this, rows stay plain.
-    if (!capture && this.queued < MAX_QUEUED_CAPTURES) {
-      this.queued++
-      capture = this.queue.then(() =>
-        codexMcpTool(request, threadId, server, tool)
-          .catch(() => null)
-          .then((definition) =>
-            captureMcpAppSnapshot(
-              {
-                server,
-                tool,
-                resourceUri,
-                ...(definition ? { toolDefinition: definition } : {}),
-                input: item.arguments,
-                result: readMcpAppToolResult(item.result)
-              },
-              (name, uri) => readResource(request, threadId, name, uri)
-            )
-          )
+    const running = item.status === 'inProgress'
+    const failed = item.status === 'failed' || (item.status === 'completed' && item.error != null)
+    const value = item.status === 'completed' || failed ? readMcpAppToolResult(item.result) : null
+    const message =
+      isRecord(item.error) && typeof item.error.message === 'string'
+        ? item.error.message
+        : 'Tool call failed.'
+    const result = running
+      ? null
+      : failed
+        ? {
+            ...value,
+            content: value?.content.length ? value.content : [{ type: 'text', text: message }],
+            isError: true
+          }
+        : value
+    const cancelled = running || result ? undefined : 'The tool ended without a result.'
+    const run = (current?: () => boolean): Promise<AgentJournalMcpApp | null> => {
+      const kind = running ? 'preview' : 'completion'
+      if (!request) {
+        return Promise.resolve(null)
+      }
+      return this.queue[kind].schedule(
+        () =>
+          codexMcpTool(request, threadId, server, tool)
+            .catch(() => null)
+            .then((definition) =>
+              captureMcpAppSnapshot(
+                {
+                  server,
+                  tool,
+                  resourceUri,
+                  ...(definition ? { toolDefinition: definition } : {}),
+                  input: item.arguments,
+                  result,
+                  cancelled
+                },
+                (name, uri) => readResource(request, threadId, name, uri)
+              )
+            ),
+        current
       )
-      this.queue = capture.catch(() => null).finally(() => this.queued--)
-      keep(captures, key, capture, 256)
+    }
+    const target = JSON.stringify([server, tool, resourceUri])
+    const cached = captures.get(key)
+    let capture = cached?.target === target ? cached.capture : undefined
+    if (running) {
+      if (!capture) {
+        this.previews.start(
+          key,
+          run,
+          (app, previous) => {
+            if (rowWriters.get(row) === writer) {
+              attach(app, previous)
+            }
+          },
+          false,
+          { server, tool, resourceUri }
+        )
+      } else {
+        this.previews.forget(key)
+      }
+      return
+    }
+    if (!capture) {
+      capture = this.previews.finish(key, result, cancelled, run, { server, tool, resourceUri })
+      keep(captures, key, { target, capture }, 256)
+      const forget = () => {
+        if (captures.get(key)?.capture === capture) {
+          captures.delete(key)
+        }
+      }
+      void capture.then((app) => {
+        if (!app) {
+          forget()
+        }
+      }, forget)
     }
     void capture
       ?.then((mcpApp) => mcpApp && rowWriters.get(row) === writer && attach(mcpApp))
@@ -146,13 +248,24 @@ export class CodexMcpAppCapture {
 function liveThread(
   sessions: ReadonlyMap<string, CodexSession>,
   sessionId: string
-): { request: CodexMcpRequest; threadId: string } {
+): { request: CodexMcpRequest; threadId: string; check: () => void } {
   const session = sessions.get(sessionId)
   if (!session || session.ended || session.connection.closed || !session.threadId) {
     throw new Error('Codex is not running in this chat. Send a message to start it again.')
   }
-  const { connection } = session
+  const { connection, threadId } = session
   return {
+    check: () => {
+      if (
+        sessions.get(sessionId) !== session ||
+        session.ended ||
+        session.connection !== connection ||
+        connection.closed ||
+        session.threadId !== threadId
+      ) {
+        throw new Error('The Codex session has changed.')
+      }
+    },
     request: (method, params, options) => connection.request(method, params, options),
     threadId: session.threadId
   }
@@ -163,8 +276,8 @@ export function createCodexMcpApps(
   sessions: ReadonlyMap<string, CodexSession>
 ): StructuredAgentSessionMcpApps {
   return {
-    callTool: async (sessionId, call) => {
-      const { request, threadId } = liveThread(sessions, sessionId)
+    prepareToolCall: async (sessionId, call) => {
+      const { request, threadId, check } = liveThread(sessions, sessionId)
       const definition = await codexMcpTool(request, threadId, call.server, call.tool)
       if (!definition || !mcpAppToolCallableByApp(definition._meta)) {
         throw new Error(`The app cannot call ${call.tool}.`)
@@ -174,16 +287,15 @@ export function createCodexMcpApps(
         // The tool's real name: a server-supplied title could make a destructive tool look harmless.
         throw new McpAppConfirmationRequired(call.tool)
       }
-      const reply = await request(
-        'mcpServer/tool/call',
-        { threadId, server: call.server, tool: call.tool, arguments: call.arguments },
-        { timeoutMs: CODEX_MCP_APP_CALL_TIMEOUT_MS }
-      )
-      const result = readMcpAppToolResult(reply)
-      if (!result) {
-        throw new Error(`${call.tool} returned no result.`)
+      return {
+        check,
+        invoke: () =>
+          request(
+            'mcpServer/tool/call',
+            { threadId, server: call.server, tool: call.tool, arguments: call.arguments },
+            { timeoutMs: CODEX_MCP_APP_CALL_TIMEOUT_MS }
+          )
       }
-      return result
     },
     readResource: async (sessionId, read) => {
       const { request, threadId } = liveThread(sessions, sessionId)

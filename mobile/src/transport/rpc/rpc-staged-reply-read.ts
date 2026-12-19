@@ -5,6 +5,7 @@ import {
   RUNTIME_RPC_REPLY_STAGED_CODE,
   type RuntimeRpcStagedReplyPart
 } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import { markRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
 import type { RpcFailure, RpcResponse } from './rpc-wire-types'
 import type { SendRequestOptions, UnvalidatedRpcRequestPort } from './unvalidated-rpc-request-port'
 
@@ -26,7 +27,10 @@ export function readMobileStagedReply(
   if (response.ok || response.error.code !== code) {
     return response
   }
-  return readStagedParts(response, session, options, code)
+  return readStagedParts(response, session, options, code).catch((error: unknown) => {
+    // Even an unsent part request follows a completed original request.
+    throw markRpcDeliveryUnknown(error instanceof Error ? error : new Error(String(error)))
+  })
 }
 
 async function readStagedParts(

@@ -2,7 +2,11 @@ import { expect, it, vi } from 'vitest'
 import type { McpAppToolResult } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { createMcpAppHost, type McpAppHostOptions } from './mcp-app-host'
 
-function fixture(callTool: McpAppHostOptions['callTool']) {
+function fixture(
+  callTool: McpAppHostOptions['callTool'],
+  readResource: McpAppHostOptions['readResource'] = vi.fn(),
+  extras?: McpAppHostOptions['extras']
+) {
   const replies: unknown[] = []
   const host = createMcpAppHost({
     appVersion: 'test',
@@ -10,7 +14,8 @@ function fixture(callTool: McpAppHostOptions['callTool']) {
     post: (message) => replies.push(message),
     hostContext: vi.fn(),
     callTool,
-    readResource: vi.fn(),
+    readResource,
+    extras,
     openLink: vi.fn(),
     onSizeChanged: vi.fn(),
     onRequestTeardown: vi.fn()
@@ -24,6 +29,78 @@ function fixture(callTool: McpAppHostOptions['callTool']) {
       host.receive({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId } })
   }
 }
+
+it('defers preview reads until success and drops cancelled readers before dispatch', async () => {
+  const reads: string[] = []
+  const { host, cancel } = fixture(vi.fn(), async (uri) => reads.push(uri))
+  host.setToolCall({ input: {}, result: null })
+  for (const id of [1, 2]) {
+    host.receive({
+      jsonrpc: '2.0',
+      id,
+      method: 'resources/read',
+      params: { uri: `ui://app/${id}` }
+    })
+  }
+  expect(reads).toEqual([])
+  cancel(1)
+  host.setToolCall({ input: {}, result: { content: [] } })
+  await vi.waitFor(() => expect(reads).toEqual(['ui://app/2']))
+  host.dispose()
+})
+
+it('keeps failed and cancelled previews closed to early and late resource requests', async () => {
+  for (const end of [
+    { result: { content: [], isError: true } },
+    { result: null, cancelled: 'stopped' }
+  ]) {
+    const reads: string[] = []
+    const { host, replies } = fixture(vi.fn(), async (uri) => reads.push(uri))
+    const read = (id: number) =>
+      host.receive({
+        jsonrpc: '2.0',
+        id,
+        method: 'resources/read',
+        params: { uri: 'ui://app/data' }
+      })
+    host.setToolCall({ input: null, result: null })
+    read(1)
+    host.setToolCall({ input: null, ...end })
+    read(2)
+    await vi.waitFor(() => expect(replies).toHaveLength(2))
+    expect(replies).toEqual([
+      expect.objectContaining({ error: expect.anything() }),
+      expect.objectContaining({ error: expect.anything() })
+    ])
+    expect(reads).toEqual([])
+    host.dispose()
+  }
+})
+
+it('releases linked downloads only after successful settlement and while still requested', async () => {
+  const reads: string[] = []
+  const { host, cancel } = fixture(vi.fn(), async (uri) => reads.push(uri), {
+    downloadFile: async ([file], read) => {
+      if (file?.kind === 'link') {
+        await read(file.uri)
+      }
+    }
+  })
+  host.setToolCall({ input: null, result: null })
+  for (const id of [1, 2]) {
+    host.receive({
+      jsonrpc: '2.0',
+      id,
+      method: 'ui/download-file',
+      params: { contents: [{ type: 'resource_link', uri: `ui://app/${id}` }] }
+    })
+  }
+  expect(reads).toEqual([])
+  cancel(1)
+  host.setToolCall({ input: {}, result: { content: [] } })
+  await vi.waitFor(() => expect(reads).toEqual(['ui://app/2']))
+  host.dispose()
+})
 
 it('suppresses late results and errors for cancelled ids, aborts their signal, and keeps other ids live', async () => {
   const signals = new Map<string, AbortSignal | undefined>()

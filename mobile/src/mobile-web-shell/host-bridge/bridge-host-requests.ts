@@ -42,7 +42,7 @@ export class BridgeHostRequests {
     return this.pending.has(id)
   }
 
-  // sendRequest cannot cancel desktop execution; only suppress its now-unwanted reply.
+  // A cancellation can stop a queued read, never an operation already sent to the desktop.
   cancel(id: string): void {
     const record = this.pending.get(id)
     if (record !== undefined) {
@@ -81,6 +81,19 @@ export class BridgeHostRequests {
     }
     if (message.method === 'status.get' && params === undefined && message.envelope === undefined) {
       return sendHostStatusRead(client, options)
+    }
+    if (message.method === 'agentSession.mcpAppReadResource') {
+      const controller = new AbortController()
+      record.retire = () => controller.abort()
+      return client.sendRequest(message.method, params, {
+        ...options,
+        signal: controller.signal,
+        beforeSend: () => {
+          controller.signal.throwIfAborted()
+          // Keep the in-flight slot until an already sent read settles.
+          record.retire = undefined
+        }
+      })
     }
     if (options !== undefined) {
       return client.sendRequest(message.method, params, options)

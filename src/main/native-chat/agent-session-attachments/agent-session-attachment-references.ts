@@ -1,3 +1,4 @@
+import { journalMcpApp } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import {
   AGENT_SESSION_ATTACHMENTS_DIR_NAME,
@@ -22,13 +23,11 @@ function referenceBlocks(body: AgentSessionAttachmentReferrer): readonly Referen
   if (body.kind === 'message') {
     return body.blocks
   }
+  const app = body.kind === 'tool-call' ? journalMcpApp(body) : undefined
   const paths =
     body.kind === 'question'
       ? (body.resolution.answers ?? []).flatMap((answer) => answer.attachments ?? [])
-      : [
-          ...(body.outputImagePaths ?? []),
-          ...(body.mcpApp ? [body.mcpApp.snapshotPath, body.mcpApp.documentPath] : [])
-        ]
+      : [...(body.outputImagePaths ?? []), ...(app ? [app.snapshotPath, app.documentPath] : [])]
   return paths.map((path): ReferenceBlock => ({ type: 'image-ref', path }))
 }
 

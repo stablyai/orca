@@ -27,7 +27,7 @@ function readGzipIsize(bytes: Uint8Array): number | null {
 }
 
 /** Undefined when the value fails to decode or parse; such a value is never shown. */
-export function decodeDeviceStoreValue(raw: string): unknown {
+export function decodeDeviceStoreValue(raw: string, maxBytes?: number): unknown {
   try {
     const native = pairedE2EENativeCodec()
     const bytes = native ? native.decodeBase64(raw) : decodeBase64Bytes(raw)
@@ -35,6 +35,9 @@ export function decodeDeviceStoreValue(raw: string): unknown {
       return undefined
     }
     const isize = readGzipIsize(bytes)
+    if (maxBytes !== undefined && (isize === null || isize > maxBytes)) {
+      return undefined
+    }
     let output: Uint8Array | null = null
     if (isize !== null) {
       const candidate = native
@@ -43,6 +46,9 @@ export function decodeDeviceStoreValue(raw: string): unknown {
       if (candidate.byteLength <= isize) {
         output = candidate
       }
+    }
+    if (maxBytes !== undefined && output?.byteLength !== isize) {
+      return undefined
     }
     // Fall back to unbounded inflate when ISIZE exceeds the fast-path cap or under-reports actual length.
     output ??= gunzipSync(bytes)

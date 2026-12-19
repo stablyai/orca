@@ -6,6 +6,9 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.create',
   'agentSession.ensure',
   'agentSession.reveal',
+  'agentSession.mcpAppDocument',
+  'agentSession.mcpAppReadResource',
+  'agentSession.mcpAppCallTool',
   'agentSession.send',
   'agentSession.cancel',
   // Continue a turn Orca's own stop cut off; phones gate on agent-session.continue-interrupted.phone.v1.

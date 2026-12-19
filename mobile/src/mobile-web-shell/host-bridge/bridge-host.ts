@@ -274,6 +274,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
         return
       case 'close':
         // Close is not host disposal; the next document sends ready over this same view.
+        options.onPageClose?.()
         settleAll(false)
         serving = false
         back.drop()

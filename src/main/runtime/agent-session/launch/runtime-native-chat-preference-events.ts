@@ -8,6 +8,7 @@ type ChatPreferences = {
   readonly botFollowUps?: 'queue' | 'steer'
   readonly nativeChatQueueFollowUps?: unknown
   readonly nativeChatCiResultLines?: unknown
+  readonly nativeChatMcpAppViews?: 'expanded' | 'collapsed' | 'disabled'
 }
 
 // Resolve defaults so paired clients can distinguish an older host from a reported preference.
@@ -15,7 +16,8 @@ export function projectChatPreferences(settings: ChatPreferences) {
   return {
     botFollowUps: botQueueFollowUps(settings) ? ('queue' as const) : ('steer' as const),
     nativeChatQueueFollowUps: nativeChatQueueFollowUps(settings),
-    nativeChatCiResultLines: nativeChatShowsCiResultLines(settings)
+    nativeChatCiResultLines: nativeChatShowsCiResultLines(settings),
+    nativeChatMcpAppViews: settings.nativeChatMcpAppViews ?? 'expanded'
   }
 }
 

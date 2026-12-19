@@ -117,7 +117,9 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
    *  both through `agentJournalToolCallLifecycle`. */
   endedAs?: AgentJournalToolCallEnding
   output?: AgentJournalBoundedPayload
-  /** The MCP App this call rendered, captured once it completed. */
+  /** New captures must be invisible to hosts that dispatch by row alone. */
+  mcpAppView?: AgentJournalMcpApp
+  /** Legacy captures only. */
   mcpApp?: AgentJournalMcpApp
 }
 

@@ -62,7 +62,7 @@ export function createClaudeSessionJournalTranslator(
           const session = currentSession()
           const mcp = session?.connection.closed ? undefined : session?.connection.mcp
           return session && mcp ? { mcp, capabilities: session.capabilities } : null
-        })
+        }, failure.sessionId)
       })
     : null
 }

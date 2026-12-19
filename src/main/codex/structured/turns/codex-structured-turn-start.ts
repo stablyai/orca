@@ -1,5 +1,5 @@
 import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
-import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
+import { reserveMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import {
@@ -92,6 +92,7 @@ export async function startCodexTurn(
     ) {
       throw new StructuredAgentSessionInputNotAdmitted(undefined, 'permission')
     }
+    const appContext = input.mcpAppContext?.()
     previousApplied = host.appliedTurnOptions
     previousInput = host.appliedTurnInputOptions
     inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
@@ -161,7 +162,7 @@ export async function startCodexTurn(
           {
             threadId: host.threadId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, body, input.mcpAppContext),
+            input: turnInputFor(host, body, appContext),
             ...permission,
             ...nativeOptions,
             collaborationMode
@@ -248,11 +249,18 @@ export async function dispatchCodexTurn(
     answeredAt = session.dispatchEchoes.tick()
   }
   // Taken only once the write may have reached Codex; a send admitted again carries it then.
-  const context = peekMcpAppModelContext(input.sessionId)
+  using context = await reserveMcpAppModelContext(input.sessionId)
   try {
     answer = await startCodexTurn(session, {
       ...input,
-      ...(context ? { mcpAppContext: context.text } : {}),
+      ...(context
+        ? {
+            mcpAppContext: () => {
+              context.checkAdmission()
+              return context.text
+            }
+          }
+        : {}),
       timeoutMs,
       onReply
     })

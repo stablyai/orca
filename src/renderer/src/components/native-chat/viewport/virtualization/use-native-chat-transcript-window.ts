@@ -74,13 +74,11 @@ export function useNativeChatTranscriptWindow({
     slots.length,
     revealIndex,
     newRowsMarkerIndex,
-    transcriptKey
+    transcriptKey,
+    { scrollRef, itemKeys }
   )
   const scaledGapPx = NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale
-  const [jumpDrawnAboveState, setJumpDrawnAboveState] = useState<{
-    key: string | undefined
-    value: number
-  }>({ key: transcriptKey, value: 0 })
+  const [jumpDrawnAboveState, setJumpDrawnAboveState] = useState({ key: transcriptKey, value: 0 })
   const jumpDrawnAbovePx = jumpDrawnAboveState.key === transcriptKey ? jumpDrawnAboveState.value : 0
   const setJumpDrawnAbovePx = useCallback(
     (px: number) =>

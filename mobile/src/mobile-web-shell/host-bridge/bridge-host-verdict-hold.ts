@@ -74,6 +74,14 @@ export function createBridgeVerdictHold(
       ) {
         return true
       }
+      if (
+        message.type === 'request' &&
+        message.options?.failWhenDisconnected &&
+        message.method === 'agentSession.mcpAppCallTool'
+      ) {
+        sendError(message.id, new Error('The host is reconnecting.'))
+        return false
+      }
       if (parked.length >= bridgePendingRequestCap(false)) {
         sendError(message.id, new BridgeCapExceededError('handshaking'))
       } else {
