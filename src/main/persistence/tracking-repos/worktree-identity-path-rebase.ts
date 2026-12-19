@@ -36,7 +36,8 @@ export function rebaseWorkspaceSessionPathsForWorktree(
   session: WorkspaceSessionState,
   worktreeId: string,
   oldRoot: string,
-  newRoot: string
+  newRoot: string,
+  oldWorktreeId: string
 ): WorkspaceSessionState | null {
   const keys = [worktreeId, worktreeWorkspaceKey(worktreeId)]
   let next: WorkspaceSessionState | null = null
@@ -61,7 +62,10 @@ export function rebaseWorkspaceSessionPathsForWorktree(
     }
   }
 
-  rebaseOpenFileSessionPaths(session, keys, oldRoot, newRoot, edit)
+  rebaseOpenFileSessionPaths(session, keys, oldRoot, newRoot, edit, {
+    from: oldWorktreeId,
+    to: worktreeId
+  })
 
   if (session.browserTabsByWorktree) {
     let browserTabsChanged = false

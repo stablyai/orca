@@ -61,7 +61,8 @@ async function rekeyRelocatedProjectChats(
   store: RelocateProjectPathStore,
   oldRepo: Repo,
   destinationPath: string,
-  movedPairs: readonly RelocatedWorktreePair[]
+  movedPairs: readonly RelocatedWorktreePair[],
+  persistDiscoveredPairs: (pairs: RelocatedWorktreePair[]) => Promise<void>
 ): Promise<readonly RelocatedWorktreePair[]> {
   const chatStore = peekActiveAgentSessionRecordStore()
   if (!chatStore) {
@@ -93,6 +94,10 @@ async function rekeyRelocatedProjectChats(
   if (rekeyMap.size === 0) {
     return movedPairs
   }
+  const discoveredPairs = extraPairs.length > 0 ? [...movedPairs, ...extraPairs] : null
+  if (discoveredPairs) {
+    await persistDiscoveredPairs(discoveredPairs)
+  }
   const wslDistro =
     getLocalProjectWorktreeGitOptions(store, { ...oldRepo, path: destinationPath }).wslDistro ??
     null
@@ -110,7 +115,7 @@ async function rekeyRelocatedProjectChats(
   if (incomplete) {
     throw new Error('Some native chat locations could not be updated.')
   }
-  return extraPairs.length > 0 ? [...movedPairs, ...extraPairs] : movedPairs
+  return discoveredPairs ?? movedPairs
 }
 
 export type NotifyRename = (repoId: string, oldId: string, newId: string) => void
@@ -124,20 +129,28 @@ export async function finishProjectChatRelocation(
   if (!store.flushPendingOrThrowAsync || !store.setPendingProjectChatRelocation) {
     throw new Error('runtime_unavailable')
   }
+  const flush = store.flushPendingOrThrowAsync.bind(store)
+  const setPending = store.setPendingProjectChatRelocation.bind(store)
   const flushOptions = { drainToStableGeneration: false, trackedOnly: true }
+  let recovery = pending
   // The catalog and its recovery marker must be durable before committing chat changes.
-  await store.flushPendingOrThrowAsync(flushOptions)
+  await flush(flushOptions)
   const pairs = await rekeyRelocatedProjectChats(
     store,
     { ...repo, path: pending.fromRoot },
     pending.toRoot,
-    pending.pairs
+    pending.pairs,
+    async (discoveredPairs) => {
+      recovery = { ...pending, pairs: discoveredPairs }
+      setPending(repo, recovery)
+      await flush(flushOptions)
+    }
   )
-  store.setPendingProjectChatRelocation(repo, undefined)
+  setPending(repo, undefined)
   try {
-    await store.flushPendingOrThrowAsync(flushOptions)
+    await flush(flushOptions)
   } catch (error) {
-    store.setPendingProjectChatRelocation(repo, pending)
+    setPending(repo, recovery)
     throw error
   }
   for (const { oldId, newId } of pairs) {

@@ -91,26 +91,30 @@ export function useLocateMovedProject(
     if (!repoPath) {
       return
     }
-    let cancelled = false
-    void window.api.folderWorkspaces
-      .getPathStatus({ scope: 'path', path: repoPath })
-      .then((status) => {
-        if (!cancelled) {
-          setStatusRecord({ path: repoPath, status })
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setStatusRecord({
-            path: repoPath,
-            status: { path: repoPath, exists: false, reason: 'unavailable' }
-          })
-        }
-      })
-    return () => {
-      cancelled = true
+    let requestId = 0
+    const refresh = async (): Promise<void> => {
+      const id = ++requestId
+      const status = await window.api.folderWorkspaces
+        .getPathStatus({ scope: 'path', path: repoPath })
+        .catch((): FolderWorkspacePathStatus => ({
+          path: repoPath,
+          exists: false,
+          reason: 'unavailable'
+        }))
+      if (requestId === id) {
+        setStatusRecord({ path: repoPath, status })
+      }
     }
-  }, [repoPath])
+    const onFocus = (): void => {
+      void refresh()
+    }
+    onFocus()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      requestId += 1
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [repoPath, repo])
 
   const pathStatus =
     repoPath !== null && statusRecord?.path === repoPath ? statusRecord.status : null

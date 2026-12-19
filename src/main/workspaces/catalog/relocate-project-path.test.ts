@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ownedEditorFileId } from '../../../shared/workspace-session/workspace-session-pane-ownership'
+import { rebaseWorkspaceSessionPathsForWorktree } from '../../persistence/tracking-repos/worktree-identity-path-rebase'
 import { filesystemPathToFileUri } from '../../../shared/file-links/file-uri-path'
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -127,6 +129,7 @@ describe('relocateProjectPath', () => {
 
     const oldFile = join(oldDir, 'docs', 'plan.md')
     const siblingFile = join(siblingDir, 'keep.md')
+    const oldEditorId = ownedEditorFileId(oldFile, oldRootId, 'local')
     const session: WorkspaceSessionState = {
       activeRepoId: repo.id,
       activeWorktreeId: oldRootId,
@@ -163,13 +166,13 @@ describe('relocateProjectPath', () => {
           }
         ]
       },
-      activeFileIdByWorktree: { [oldRootId]: `editor::${oldFile}` },
+      activeFileIdByWorktree: { [oldRootId]: oldEditorId },
       markdownFrontmatterVisible: { [oldFile]: true },
       unifiedTabs: {
         [oldRootId]: [
           {
-            id: `editor::${oldFile}`,
-            entityId: oldFile,
+            id: oldEditorId,
+            entityId: oldEditorId,
             groupId: 'g-1',
             worktreeId: oldRootId,
             contentType: 'editor',
@@ -186,8 +189,9 @@ describe('relocateProjectPath', () => {
           {
             id: 'g-1',
             worktreeId: oldRootId,
-            activeTabId: `editor::${oldFile}`,
-            tabOrder: [`editor::${oldFile}`]
+            activeTabId: oldEditorId,
+            tabOrder: [oldEditorId],
+            recentTabIds: [oldEditorId]
           }
         ]
       },
@@ -289,16 +293,24 @@ describe('relocateProjectPath', () => {
 
     const movedSession = store.getWorkspaceSession()
     const newFile = join(newDir, 'docs', 'plan.md')
+    const newEditorId = ownedEditorFileId(newFile, newRootId, 'local')
     expect(movedSession.activeWorktreeId).toBe(newRootId)
     expect(movedSession.tabsByWorktree[newRootId]?.[0]?.startupCwd).toBe(join(newDir, 'docs'))
     expect(movedSession.openFilesByWorktree?.[newRootId]?.map((entry) => entry.filePath)).toEqual([
       newFile,
       siblingFile
     ])
-    expect(movedSession.activeFileIdByWorktree?.[newRootId]).toBe(`editor::${newFile}`)
+    expect(movedSession.activeFileIdByWorktree?.[newRootId]).toBe(newEditorId)
     expect(movedSession.markdownFrontmatterVisible).toEqual({ [newFile]: true })
-    expect(movedSession.unifiedTabs?.[newRootId]?.[0]?.id).toBe(`editor::${newFile}`)
-    expect(movedSession.tabGroups?.[newRootId]?.[0]?.activeTabId).toBe(`editor::${newFile}`)
+    expect(movedSession.unifiedTabs?.[newRootId]?.[0]).toMatchObject({
+      id: newEditorId,
+      entityId: newEditorId
+    })
+    expect(movedSession.tabGroups?.[newRootId]?.[0]).toMatchObject({
+      activeTabId: newEditorId,
+      tabOrder: [newEditorId],
+      recentTabIds: [newEditorId]
+    })
     expect(movedSession.browserTabsByWorktree?.[newRootId]?.map((entry) => entry.url)).toEqual([
       `${filesystemPathToFileUri(newFile)}#top`,
       'https://example.com'
@@ -317,6 +329,42 @@ describe('relocateProjectPath', () => {
     ])
     expect(notifiedRenames).toContainEqual([repo.id, oldRootId, newRootId])
     expect(notifiedRenames).toContainEqual([repo.id, oldExtraId, newExtraId])
+  })
+
+  it('keeps all editor drafts when a blocked file would cause a second collision', () => {
+    const from = 'repo::/base/old'
+    const to = 'repo::/base'
+    const paths = ['/base/old/old/a.ts', '/base/old/a.ts', '/base/a.ts', '/base/old/b.ts']
+    const original: WorkspaceSessionState = {
+      activeRepoId: 'repo',
+      activeWorktreeId: to,
+      activeTabId: null,
+      terminalLayoutsByTabId: {},
+      tabsByWorktree: {},
+      openFilesByWorktree: {
+        [to]: paths.map((filePath, i) => ({
+          filePath,
+          relativePath: filePath,
+          worktreeId: to,
+          language: 'typescript',
+          dirtyDraftContent: `draft-${i}`
+        }))
+      },
+      activeFileIdByWorktree: { [to]: 'editor::/base/old/b.ts' }
+    }
+    const result = rebaseWorkspaceSessionPathsForWorktree(original, to, '/base/old', '/base', from)
+    expect(
+      result?.openFilesByWorktree?.[to]?.map(({ filePath, dirtyDraftContent }) => [
+        filePath,
+        dirtyDraftContent
+      ])
+    ).toEqual([
+      ['/base/old/old/a.ts', 'draft-0'],
+      ['/base/old/a.ts', 'draft-1'],
+      ['/base/a.ts', 'draft-2'],
+      ['/base/b.ts', 'draft-3']
+    ])
+    expect(result?.activeFileIdByWorktree?.[to]).toBe('editor::/base/b.ts')
   })
 
   it('validates Git repository identity and relocates a moved Git repository with its chats', async () => {
@@ -430,6 +478,8 @@ describe('relocateProjectPath', () => {
     store.addRepo(repo)
     const setup = store.getProjectHostSetups().find((entry) => entry.repoId === repo.id)!
     const priorWorkspace = `retry::${oldDir}`
+    const oldChatOnlyWorkspace = `retry::${join(oldDir, 'sub')}`
+    const newChatOnlyWorkspace = `retry::${join(newDir, 'sub')}`
     const chatStore = await openTestAgentSessionRecordStore(chatsPath, { hostId: 'local' })
     const location: AgentSessionExecutionLocation = {
       executionHostId: 'local',
@@ -439,6 +489,7 @@ describe('relocateProjectPath', () => {
     }
     await seedChat(chatStore, 'chat-move-me', location, join(oldDir, 'sub'))
     await seedChat(chatStore, 'outside-pin', location, sandbox)
+    await seedChat(chatStore, 'chat-only', { ...location, workspaceId: oldChatOnlyWorkspace })
     await rename(oldDir, newDir)
     let activeChats = chatStore
     const notifications: [string, string][] = []
@@ -489,10 +540,28 @@ describe('relocateProjectPath', () => {
     const reopenedChats = await openTestAgentSessionRecordStore(chatsPath, { hostId: 'local' })
     activeChats = reopenedChats
 
+    const flush = store.flushPendingOrThrowAsync.bind(store)
+    const catalogFailure = vi.spyOn(store, 'flushPendingOrThrowAsync')
+    catalogFailure.mockImplementation(async (options) => {
+      if (!store.getRepo(repo.id)?.pendingChatRelocation) {
+        throw new Error('clearing the recovery marker failed')
+      }
+      await flush(options)
+    })
+    await expect(relocate()).rejects.toThrow(/chat migration is incomplete/)
+    catalogFailure.mockRestore()
+    expect(reopenedChats.getRecord('chat-only')?.location.workspaceId).toBe(newChatOnlyWorkspace)
+    expect(store.getRepo(repo.id)?.pendingChatRelocation?.pairs).toContainEqual({
+      oldId: oldChatOnlyWorkspace,
+      newId: newChatOnlyWorkspace
+    })
+    expect(notifications).toEqual([])
+
     await expect(relocate()).resolves.toMatchObject({ repo: { path: newDir } })
     expect(reopenedChats.getRecord('chat-move-me')?.location.workspaceId).toBe(`retry::${newDir}`)
     expect(reopenedChats.getRecord('chat-move-me')?.launchDirectory).toBe(join(newDir, 'sub'))
     expect(reopenedChats.getRecord('outside-pin')?.launchDirectory).toBe(sandbox)
+    expect(notifications).toContainEqual([oldChatOnlyWorkspace, newChatOnlyWorkspace])
     await closeTestStores()
     store = createSqliteTestStore(Store, { dataFile })
     expect(store.getRepo(repo.id)?.pendingChatRelocation).toBeUndefined()

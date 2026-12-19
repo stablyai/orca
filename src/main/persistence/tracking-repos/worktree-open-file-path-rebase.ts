@@ -6,6 +6,10 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
+import {
+  ownedEditorFileId,
+  parseOwnedEditorFileId
+} from '../../../shared/workspace-session/workspace-session-pane-ownership'
 import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
 
 function rebaseOpenFiles(
@@ -17,33 +21,60 @@ function rebaseOpenFiles(
     const nextPath = rebasePathInsideRoot(file.filePath, oldRoot, newRoot)
     return nextPath && nextPath !== file.filePath ? nextPath : null
   })
-  // Reserve unchanged paths first so a moving file cannot collide with a file staying in place.
-  const occupied = new Set<string>()
-  for (let i = 0; i < files.length; i += 1) {
-    if (proposed[i] === null) {
-      occupied.add(normalizeRuntimePathForComparison(files[i]!.filePath))
+  const candidates = new Map<string, number>()
+  const blocked: string[] = []
+  for (const [index, file] of files.entries()) {
+    const nextPath = proposed[index]
+    const key = nextPath ? normalizeRuntimePathForComparison(nextPath) : null
+    if (key === null || candidates.has(key)) {
+      proposed[index] = null
+      blocked.push(normalizeRuntimePathForComparison(file.filePath))
+    } else {
+      candidates.set(key, index)
+    }
+  }
+  // A rejected move retains its source; propagate that collision before writing any row.
+  for (const retainedSource of blocked) {
+    const index = candidates.get(retainedSource)
+    if (index !== undefined) {
+      candidates.delete(retainedSource)
+      proposed[index] = null
+      blocked.push(normalizeRuntimePathForComparison(files[index]!.filePath))
     }
   }
   const pathMap = new Map<string, string>()
-  let changed = false
   const nextFiles = files.map((file, index) => {
     const nextPath = proposed[index]
     if (!nextPath) {
       return file
     }
-    const nextKey = normalizeRuntimePathForComparison(nextPath)
-    if (occupied.has(nextKey)) {
-      return file
-    }
-    occupied.add(nextKey)
     pathMap.set(file.filePath, nextPath)
-    changed = true
     return { ...file, filePath: nextPath }
   })
-  return changed ? { files: nextFiles, pathMap } : null
+  return pathMap.size ? { files: nextFiles, pathMap } : null
 }
 
-function remapEditorId(id: string, pathMap: ReadonlyMap<string, string>): string {
+type WorktreeMove = { from: string; to: string }
+
+function remapEditorId(
+  id: string,
+  pathMap: ReadonlyMap<string, string> | undefined,
+  worktree: WorktreeMove
+): string {
+  const owned = parseOwnedEditorFileId(id)
+  if (owned) {
+    if (owned.worktreeId !== worktree.from && owned.worktreeId !== worktree.to) {
+      return id
+    }
+    return ownedEditorFileId(
+      pathMap?.get(owned.filePath) ?? owned.filePath,
+      worktree.to,
+      owned.runtimeKey
+    )
+  }
+  if (!pathMap) {
+    return id
+  }
   const direct = pathMap.get(id)
   if (direct) {
     return direct
@@ -59,10 +90,11 @@ function remapEditorId(id: string, pathMap: ReadonlyMap<string, string>): string
 function rebaseUnifiedTabsAndGroups(
   session: WorkspaceSessionState,
   keys: readonly string[],
-  pathMap: ReadonlyMap<string, string>,
-  edit: () => WorkspaceSessionState
+  pathsByKey: ReadonlyMap<string, ReadonlyMap<string, string>>,
+  edit: () => WorkspaceSessionState,
+  worktree: WorktreeMove
 ): void {
-  const tabIdMap = new Map<string, string>()
+  const tabIdsByKey = new Map<string, Map<string, string>>()
   if (session.unifiedTabs) {
     let tabsChanged = false
     const nextUnified: Record<string, Tab[]> = { ...session.unifiedTabs }
@@ -72,12 +104,14 @@ function rebaseUnifiedTabsAndGroups(
         continue
       }
       let bucketChanged = false
+      const paths = pathsByKey.get(key)
+      const tabIdMap = new Map<string, string>()
       const nextList = list.map((tab) => {
         if (tab.contentType !== 'editor') {
           return tab
         }
-        const nextId = remapEditorId(tab.id, pathMap)
-        const nextEntityId = remapEditorId(tab.entityId, pathMap)
+        const nextId = remapEditorId(tab.id, paths, worktree)
+        const nextEntityId = remapEditorId(tab.entityId, paths, worktree)
         if (nextId === tab.id && nextEntityId === tab.entityId) {
           return tab
         }
@@ -87,6 +121,9 @@ function rebaseUnifiedTabsAndGroups(
         bucketChanged = true
         return { ...tab, id: nextId, entityId: nextEntityId }
       })
+      if (tabIdMap.size > 0) {
+        tabIdsByKey.set(key, tabIdMap)
+      }
       if (bucketChanged) {
         nextUnified[key] = nextList
         tabsChanged = true
@@ -96,12 +133,13 @@ function rebaseUnifiedTabsAndGroups(
       edit().unifiedTabs = nextUnified
     }
   }
-  if (tabIdMap.size > 0 && session.tabGroups) {
+  if (tabIdsByKey.size > 0 && session.tabGroups) {
     let groupsChanged = false
     const nextGroups: Record<string, TabGroup[]> = { ...session.tabGroups }
     for (const key of keys) {
       const groups = session.tabGroups[key]
-      if (!groups) {
+      const tabIdMap = tabIdsByKey.get(key)
+      if (!groups || !tabIdMap) {
         continue
       }
       let bucketChanged = false
@@ -143,8 +181,10 @@ export function rebaseOpenFileSessionPaths(
   keys: readonly string[],
   oldRoot: string,
   newRoot: string,
-  edit: () => WorkspaceSessionState
+  edit: () => WorkspaceSessionState,
+  worktree: WorktreeMove
 ): void {
+  const pathsByKey = new Map<string, ReadonlyMap<string, string>>()
   const allMovedFiles = new Map<string, string>()
   if (session.openFilesByWorktree) {
     let filesChanged = false
@@ -156,6 +196,7 @@ export function rebaseOpenFileSessionPaths(
       }
       const rebased = rebaseOpenFiles(list, oldRoot, newRoot)
       if (rebased) {
+        pathsByKey.set(key, rebased.pathMap)
         nextOpenFiles[key] = rebased.files
         filesChanged = true
         for (const [fromPath, toPath] of rebased.pathMap) {
@@ -167,16 +208,13 @@ export function rebaseOpenFileSessionPaths(
       edit().openFilesByWorktree = nextOpenFiles
     }
   }
-  if (allMovedFiles.size === 0) {
-    return
-  }
   if (session.activeFileIdByWorktree) {
     let activeChanged = false
     const nextActive = { ...session.activeFileIdByWorktree }
     for (const key of keys) {
       const activeId = session.activeFileIdByWorktree[key]
       if (activeId) {
-        const remapped = remapEditorId(activeId, allMovedFiles)
+        const remapped = remapEditorId(activeId, pathsByKey.get(key), worktree)
         if (remapped !== activeId) {
           nextActive[key] = remapped
           activeChanged = true
@@ -201,5 +239,5 @@ export function rebaseOpenFileSessionPaths(
       edit().markdownFrontmatterVisible = nextFm
     }
   }
-  rebaseUnifiedTabsAndGroups(session, keys, allMovedFiles, edit)
+  rebaseUnifiedTabsAndGroups(session, keys, pathsByKey, edit, worktree)
 }

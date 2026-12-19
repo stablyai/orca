@@ -88,7 +88,7 @@ function rebaseMovedWorktreeMetadata(
 
 function rebaseMovedSessions(
   state: PersistedState,
-  newId: string,
+  { oldId, newId }: RelocatedWorktreePair,
   hostId: ExecutionHostId,
   oldRoot: string,
   newRoot: string
@@ -99,7 +99,8 @@ function rebaseMovedSessions(
       state.workspaceSession,
       newId,
       oldRoot,
-      newRoot
+      newRoot,
+      oldId
     )
     if (rebased) {
       state.workspaceSession = rebased
@@ -109,7 +110,7 @@ function rebaseMovedSessions(
     state.workspaceSessionsByHostId,
     (session, partitionHostId) =>
       ownedHosts.has(workspaceSessionPartitionHostId(partitionHostId))
-        ? rebaseWorkspaceSessionPathsForWorktree(session, newId, oldRoot, newRoot)
+        ? rebaseWorkspaceSessionPathsForWorktree(session, newId, oldRoot, newRoot, oldId)
         : null
   )
   if (partitions !== state.workspaceSessionsByHostId) {
@@ -180,7 +181,7 @@ export function relocateProjectPathRecord(
     migrateWorktreeIdentity(state, oldId, newId, false, hostId)
     migrateWorktreeMetadataLocator(state, oldId, newId, hostId)
     rebaseMovedWorktreeMetadata(state, newId, hostId, oldPath, destinationPath)
-    rebaseMovedSessions(state, newId, hostId, oldPath, destinationPath)
+    rebaseMovedSessions(state, { oldId, newId }, hostId, oldPath, destinationPath)
   }
 
   applyProjectHostSetupCompatibilityState(state, state.repos)
