@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getBashShellReadyRcfileContent } from './local-pty-shell-ready-bash-rcfile'
+import { getShellLaunchConfig } from './local-pty-shell-ready'
 
 const MARKER = '\x1b]777;orca-shell-ready\x07'
 const BASHES = ['bash', '/bin/bash'].filter(
@@ -71,6 +72,36 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
     expect(markerCount(output)).toBe(1)
     expect(output.indexOf(MARKER)).toBeLessThan(output.indexOf('ZSH-STARTED'))
     expect(output).toContain('RAN:claude')
+  })
+
+  it('runs the system bashrc once when bash starts with PS1 empty', () => {
+    writeFileSync(join(home, 'system-bashrc'), 'echo SYSTEM-RC-RAN\nPS1="fancy> "\n')
+    writeFileSync(join(home, 'etc-profile'), '[ -n "${PS1-}" ] && . "$HOME/system-bashrc"\n')
+    const output = run(
+      'case "$PS1" in "") echo PS1-EMPTY;; *) echo PS1-SET;; esac\n',
+      'exit 0\n',
+      { PS1: '' },
+      '.bash_profile',
+      (rc) => rc.replaceAll('/etc/profile', join(home, 'etc-profile'))
+    )
+    expect(output.split('SYSTEM-RC-RAN').length - 1).toBe(1)
+    expect(output).toContain('PS1-SET')
+  })
+
+  it('passes an empty PS1 so a wrapped pane skips the automatic system bashrc', () => {
+    const previousUserDataPath = process.env.ORCA_USER_DATA_PATH
+    process.env.ORCA_USER_DATA_PATH = home
+    try {
+      const config = getShellLaunchConfig('/bin/bash', ['ready'])
+      expect(config.args?.[0]).toBe('--rcfile')
+      expect(config.env.PS1).toBe('')
+    } finally {
+      if (previousUserDataPath === undefined) {
+        delete process.env.ORCA_USER_DATA_PATH
+      } else {
+        process.env.ORCA_USER_DATA_PATH = previousUserDataPath
+      }
+    }
   })
 
   it('marks readiness once at the first prompt, not at every prompt', () => {

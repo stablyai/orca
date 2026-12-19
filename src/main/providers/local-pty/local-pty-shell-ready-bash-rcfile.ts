@@ -126,6 +126,12 @@ if [[ -n "$__orca_ready_marker" && -n "\${WSL_DISTRO_NAME:-}" ]]; then
   unset __orca_login_file
 fi
 unset -f __orca_startup_file_mentions_exec
+# bash runs the system bashrc before this --rcfile. PS1 is passed empty so the login startup below
+# runs it once from /etc/profile instead of twice (duplicate prompt hooks, sudo hints, PATH edits).
+if [[ -z "\${PS1-}" ]]; then
+  PS1='\\s-\\v\\$ '
+  export -n PS1
+fi
 [[ -f /etc/profile ]] && source /etc/profile
 if [[ -f "$HOME/.bash_profile" ]]; then
   source "$HOME/.bash_profile"
