@@ -273,10 +273,17 @@ export async function listGoPackageSiblingFiles(
   }
 
   const symLower = symbolName.toLowerCase()
+  const symCompact = symLower.replace(/[-_]/g, '')
   const scoreName = (name: string): number => {
     const stem = name.slice(0, -3).toLowerCase()
+    const stemCompact = stem.replace(/[-_]/g, '')
     const testPenalty = name.endsWith('_test.go') ? -50 : 0
-    const tokenBonus = symLower.includes(stem) || stem.includes(symLower) ? 25 : 0
+    const tokenBonus =
+      symLower.includes(stem) ||
+      stem.includes(symLower) ||
+      (stemCompact.length > 0 && stemCompact === symCompact)
+        ? 25
+        : 0
     return tokenBonus + testPenalty
   }
 
