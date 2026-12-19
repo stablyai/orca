@@ -4,6 +4,10 @@ import { agentJournalSubmissionKey } from '../../../../../../shared/agent-sessio
 import { MessageRow } from './NativeChatMessageRow'
 import { useStructuredAgentSessionDeliveryNotices } from '../../session/structured/delivery/use-structured-agent-session-delivery-notices'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
+import {
+  NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+  nativeChatAppearanceStyle
+} from '../../appearance/native-chat-appearance-style'
 
 const signInView = { signIn: { signingIn: false, signIn: () => {} }, install: null }
 
@@ -161,6 +165,47 @@ export const dollars = defineFixture({
       />
     </div>
   )
+})
+
+export const inlineCodeSelection = defineFixture({
+  width: 440,
+  render: () => {
+    const dark = document.documentElement.classList.contains('dark')
+    return (
+      <div
+        className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} ${dark ? 'nc-d' : 'nc-l'} p-4`}
+        style={nativeChatAppearanceStyle({ theme: dark ? 'dark' : 'light' })}
+      >
+        <MessageRow
+          message={{
+            id: 'inline-code-selection',
+            role: 'assistant',
+            timestamp: 0,
+            source: 'transcript',
+            blocks: [
+              {
+                type: 'text',
+                text: [
+                  '1. Run `echo alpha` then `echo beta` and check the output.',
+                  '2. Keep `sample.txt` for the next step.',
+                  '',
+                  '| Step | Details |',
+                  '| --- | --- |',
+                  '| Sample | Copy the sample into `examples/long-inline-code-filename.txt` and verify the result with `echo done`. |',
+                  '',
+                  '```text',
+                  'fenced code',
+                  '```'
+                ].join('\n')
+              }
+            ]
+          }}
+          expandSignal={false}
+          onScrollMessageToTop={() => {}}
+        />
+      </div>
+    )
+  }
 })
 
 export const advisor = defineFixture({
