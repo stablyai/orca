@@ -5,13 +5,14 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
   type HostInstance,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewInstance
 } from 'react-native'
 import { MotionView } from '../../components/motion/css-transition'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus } from 'lucide-react-native'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { StatusDot } from '../../components/feedback/StatusDot'
@@ -38,10 +39,15 @@ import {
   type MobileSessionTabStop
 } from './MobileSessionTabStopConfirm'
 import {
+  SIDEBAR_PEEK,
+  type MobileSessionSidebar as SidebarState
+} from './use-mobile-session-sidebar'
+import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
+import { sessionSidebarSidePadding } from './session-sidebar-side-inset'
+import {
   computeSidebarRevealScrollY,
   isSidebarHeaderScrolled
 } from './mobile-session-sidebar-scroll'
-import type { MobileSessionSidebar as SidebarState } from './use-mobile-session-sidebar'
 
 const PILL_HEIGHT = 48
 
@@ -65,6 +71,16 @@ export function MobileSessionSidebar({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
+  const windowInsets = useWindowSafeAreaInsets()
+  const safeFrame = useSafeAreaFrame()
+  const { width: windowWidth } = useWindowDimensions()
+  const sidePadding = sessionSidebarSidePadding({
+    windowInsets,
+    windowWidth,
+    frameWidth: safeFrame.width,
+    docked: sidebar.docked,
+    sidebarPeek: SIDEBAR_PEEK
+  })
   const tabs = useTabSummaries(summaries)
   // The sidebar's one clock: the Older fold and the other workspaces' times read it.
   const now = useNow(60_000)
@@ -163,7 +179,7 @@ export function MobileSessionSidebar({
     [syncScrolled]
   )
   return (
-    <View style={styles.panel}>
+    <View style={[styles.panel, sidePadding]}>
       <View
         style={[
           styles.header,

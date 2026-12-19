@@ -44,9 +44,11 @@ import { useMobileNativeChatComposerCollapse } from './field/use-mobile-native-c
 import { useMobileNativeChatSteerChordPreview } from './field/use-mobile-native-chat-steer-chord-preview'
 import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
-import type { MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
+// prettier-ignore
+import { composerPlaceholder, type MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
+import { composerCornerStyles } from './MobileNativeChatWidthToggle'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -102,10 +104,16 @@ export function MobileNativeChatComposer({
   onNeedSkills,
   stop = null,
   sendFollowUp = null,
-  steerHead
+  steerHead,
+  ...corner
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
+  const styles = composerCornerStyles(useThemedStyles(stylesSheet), corner.fitScreenCorners)
+  const gap = {
+    agent: editSession ? null : (agent ?? null),
+    ring: null,
+    toggle: corner.widthToggle ?? null
+  }
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
   const fieldRef = inputRef ?? fallbackInputRef
@@ -267,8 +275,9 @@ export function MobileNativeChatComposer({
     pickerState[0] == null &&
     !mobileNativeChatContextNearLimit(modes.context.usage)
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
-  const fieldPlaceholder =
-    goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
+  const fieldPlaceholder = collapsed
+    ? (goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything'))
+    : composerPlaceholder(goal.placeholder, placeholder, mentionBots, t)
   const followUp = goal.sendFollowUp(sendFollowUp)
   const headChord = goal.holdsFollowUp ? undefined : steerHead
   const queuesAlt = !editSession && followUp?.offersChoice === true && followUp.action === 'steer'
@@ -312,15 +321,11 @@ export function MobileNativeChatComposer({
             />
             <Animated.View style={[collapse.field, collapse.fade]}>
               <MobileNativeChatComposerPromptSuggestionSurface
-                ref={fieldRef}
-                collapsed={collapsed}
-                fieldPlaceholder={fieldPlaceholder}
+                {...{ ref: fieldRef, collapsed, fieldPlaceholder, mentionBots, draftScopeKey }}
                 promptSuggestion={composerPromptSuggestion}
                 onAcceptSuggestion={menu.acceptSuggestion}
                 value={menu.display.text}
                 skillToken={menu.skillToken}
-                mentionBots={mentionBots}
-                draftScopeKey={draftScopeKey}
                 onChangeText={menu.onFieldChange}
                 onKeyboardSubmit={() => {
                   if (menu.submit()) {
@@ -355,29 +360,24 @@ export function MobileNativeChatComposer({
               testID="native-chat-composer-actions"
             >
               <MobileNativeChatDictationLeading
-                {...{ micActive, micStarting, micProcessing, cancelRef }}
+                {...{ micActive, micStarting, micProcessing, cancelRef, gap }}
               >
                 <MobileNativeChatComposerAttachButton
-                  onAttachImage={onAttachImage}
+                  {...{ onAttachImage, isAttaching, menu }}
                   onAttachFiles={structured?.onAttachFiles}
                   structured={structured !== null}
-                  isAttaching={isAttaching}
                   disabled={disabled || offline}
-                  menu={menu}
                   plan={modes.plan}
                   onGoal={modes.onGoal}
                 />
                 {collapsed ? null : (
                   <MobileNativeChatComposerModeRow
+                    {...{ roomReplies, sessionOptions, focused, fieldRef }}
                     fade={collapse.fade}
-                    roomReplies={roomReplies}
-                    sessionOptions={sessionOptions}
                     title={tuiAgentDisplayName(agent ?? '') ?? undefined}
                     context={modes.context}
                     sendInFlight={sending || isAttaching}
                     picker={pickerState}
-                    focused={focused}
-                    fieldRef={fieldRef}
                     goalChip={goal.chip}
                   />
                 )}
@@ -408,9 +408,7 @@ export function MobileNativeChatComposer({
   )
   return (
     <MobileNativeChatComposerAllocation
-      anchorRef={groupRef}
-      fieldRef={fieldRef}
-      hasMenu={menu.rows.length > 0}
+      {...{ anchorRef: groupRef, fieldRef, hasMenu: menu.rows.length > 0 }}
     >
       {content}
     </MobileNativeChatComposerAllocation>

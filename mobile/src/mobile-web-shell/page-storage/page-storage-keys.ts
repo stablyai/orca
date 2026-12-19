@@ -23,6 +23,7 @@ export const TERMINAL_SHORTCUT_STORAGE_KEYS = [
   'orca:custom-accessory-keys'
 ] as const
 
+// Terminal settings and the device-wide Duo chat width. A later storage frame copies these into a page that is already open.
 export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   ...TERMINAL_SHORTCUT_STORAGE_KEYS,
   'orca:defaultSessionView',
@@ -30,11 +31,20 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:terminalTextScale',
   'orca:terminalFontStyle',
   'orca:terminalAutocompleteEnabled',
+  /** Deduplicated multi-host bots snapshot for the Duo rail Back-button quick-switcher. */
+  'orca:backSwitcherBotsSnapshot',
   'orca:terminalLinkOpenMode',
+  /** Whether every Duo chat runs across the status column. */
+  'orca:duoChatExpanded',
   /** Chat text size, font and spacing, so an open chat follows Settings too. */
   'orca:nativeChatText',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'orca:usagePercentageDisplay',
+  /** The composer meter's window and display, so an open chat follows Settings. */
+  'orca:composerUsageWindow',
+  'orca:composerUsageDisplay',
+  /** Green and yellow over-pace cutoffs, so an open chat follows Settings. */
+  'orca:usagePaceColorThresholds',
   'orca:fileExplorerCompactFolders',
   /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
   'orca:terminal-input-history',
@@ -42,11 +52,15 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
   /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
-  'orca:browserViewModes'
+  'orca:browserViewModes',
+  /** Hold delay for the Duo rail Back-button quick-switcher, so open sessions follow Settings. */
+  'orca:duoRailBackHoldMs'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:last-visited-worktree',
+  /** Deduplicated multi-host bots snapshot for the Duo rail Back-button quick-switcher. */
+  'orca:backSwitcherBotsSnapshot',
   'orca:hostSidebarWidth',
   'orca:hostDockWidth',
   'orca:terminal-accessory-layout',
@@ -60,6 +74,14 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminalLinkOpenMode',
   /** The split terminal's chosen direction. */
   'orca:terminalSplitLayout',
+  /** Whether every Duo chat runs across the status column. */
+  'orca:duoChatExpanded',
+  /** Which usage window the composer meter and the side-rail rings show. */
+  'orca:composerUsageWindow',
+  /** Pace color thresholds shared by the side-rail rings and the composer meter. */
+  'orca:usagePaceColorThresholds',
+  /** Whether that meter shows percent used or percent left. */
+  'orca:composerUsageDisplay',
   /** Terminal font, line spacing and weight. */
   'orca:terminalFontStyle',
   /** Chat text size, font and spacing; a pinch in a chat saves here. */
@@ -79,7 +101,9 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
   'orca:browserViewModes',
   /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
-  'orca:nativeChat:recentMentions'
+  'orca:nativeChat:recentMentions',
+  /** Hold delay in ms (or 'off') for the Duo rail Back-button quick-switcher. */
+  'orca:duoRailBackHoldMs'
 ] as const
 
 /**
@@ -89,6 +113,11 @@ export const PAGE_STORAGE_EXACT_KEYS = [
  */
 export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalSplitLayout',
+  'orca:backSwitcherBotsSnapshot',
+  'orca:duoChatExpanded',
+  'orca:composerUsageWindow',
+  'orca:usagePaceColorThresholds',
+  'orca:composerUsageDisplay',
   'orca:terminalFontStyle',
   'orca:nativeChatText',
   'orca:newAgentSurface',
@@ -100,6 +129,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoStyle',
   'orca:browserViewModes',
   'orca:nativeChat:recentMentions',
+  'orca:duoRailBackHoldMs',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 
