@@ -26996,6 +26996,11 @@
     },
     "updates": {
       "localBuild": "Local build (manual updates)"
+    },
+    "titlebarAccountLaunch": {
+      "title": "New Claude session on account",
+      "current": "Current",
+      "note": "The chosen account becomes the current one."
     }
   },
   "dashboardPopout": {
