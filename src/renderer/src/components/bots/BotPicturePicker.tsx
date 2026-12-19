@@ -84,7 +84,7 @@ export function BotPicturePicker({
   onOutfitChange,
   intake: sharedIntake,
   footer,
-  generate: face,
+  generate,
   onIntakeStart,
   onOpenSignIn,
   onDone
@@ -124,10 +124,11 @@ export function BotPicturePicker({
   const showingCustom = value.kind === 'custom' && custom !== null
   const mascotIndex = pictureMascotIndex(value, custom)
   const carouselRef = useRef<HTMLDivElement>(null)
-  const running = face.run.kind === 'running'
-  const madeSrc = face.waiting && `data:image/png;base64,${face.waiting.png}`
+  const madeSrc = generate.waiting && `data:image/png;base64,${generate.waiting.png}`
   // Once used, it is the custom picture while it saves; refused, that is put back and this waits again.
-  const preview = running || madeSrc === custom?.src ? null : face.waiting
+  const face = madeSrc === custom?.src ? { ...generate, waiting: null } : generate
+  const running = face.run.kind === 'running'
+  const preview = running ? null : face.waiting
   // A picture being made or waiting is the only face, so nothing else can be picked unseen.
   const undecided = running || preview !== null
   // The description field shows in the swatches' place, always with an undecided picture. Reopened
