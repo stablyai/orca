@@ -5,10 +5,11 @@ import {
   type PullRequestPrimaryAiAction
 } from '../../hosted-review/provider-actions/HostedReviewActions'
 import { usePullRequestHeaderActions } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
+import type { PullRequestHeaderAccess } from '../../hosted-review/provider-actions/use-pull-request-header-status-items'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
 
-/** One action owner per review, so the header and Status row share pending writes and errors. */
+/** One action owner per review, so every header action shares pending writes and errors. */
 export function PullRequestActionScope({
   model,
   children
@@ -35,6 +36,7 @@ export function PullRequestHeaderWithActions({
   onBack,
   hideLinkActions,
   hideDeleteWorkspace,
+  access,
   author,
   authorAvatarUrl,
   createdAt
@@ -47,19 +49,21 @@ export function PullRequestHeaderWithActions({
   onBack?: () => void
   hideLinkActions?: boolean
   hideDeleteWorkspace?: boolean
+  access: PullRequestHeaderAccess
   author?: string | null
   authorAvatarUrl?: string | null
   createdAt?: string | null
 }) {
   const review = model.activeReview!
   const worktree = model.activeWorktree!
-  const { inlineActions, overflowAction, actionError } = usePullRequestHeaderActions({
+  const { inlineActions, overflow, actionError } = usePullRequestHeaderActions({
     review,
     worktree,
     actions,
     aiBlocker,
     hasPendingChecks,
-    hideDeleteWorkspace
+    hideDeleteWorkspace,
+    access
   })
   return (
     <PullRequestSidebarHeader
@@ -70,7 +74,7 @@ export function PullRequestHeaderWithActions({
         onBack,
         hideLinkActions,
         inlineActions,
-        overflowAction,
+        overflow,
         actionError,
         author,
         authorAvatarUrl,

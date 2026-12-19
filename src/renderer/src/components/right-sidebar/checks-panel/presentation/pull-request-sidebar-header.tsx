@@ -37,7 +37,7 @@ import {
   getTerminalUrlSystemBrowserHint
 } from '../../../terminal-pane/links/terminal-link-open-hints'
 import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
-import type { PullRequestHeaderOverflowAction } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
+import type { PullRequestHeaderOverflow } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
 import { HostedReviewActionError } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import { useHeaderRefreshFit } from '../../hosted-review/provider-actions/header-action-fit'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
@@ -104,7 +104,7 @@ export function PullRequestSidebarHeader(props: {
   onBack?: () => void
   hideLinkActions?: boolean
   inlineActions?: React.ReactNode
-  overflowAction?: PullRequestHeaderOverflowAction | null
+  overflow?: PullRequestHeaderOverflow | null
   actionError?: string | null
 }): React.JSX.Element {
   const { review, model, titleInputRef } = props
@@ -144,7 +144,10 @@ export function PullRequestSidebarHeader(props: {
     ? uiDateTimeFormat(FULL_DATE_OPTIONS, intlLocale).format(new Date(createdTs))
     : null
   const refreshLabel = t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')
-  const hasLinkItems = Boolean(props.overflowAction || review.url || !props.hideLinkActions)
+  const leading = props.overflow?.leading
+  const trailing = props.overflow?.trailing
+  const hasLinkItems = Boolean(leading || trailing || review.url || !props.hideLinkActions)
+  const MoreIcon = props.overflow?.busy ? LoaderCircle : Ellipsis
   const editTitleLabel = t('pullRequestSidebar.editTitle', 'Click to edit title')
   const iconBtn = { type: 'button', size: 'icon-xs' } as const
   const SaveIcon = model.titleSaving ? LoaderCircle : Check
@@ -284,7 +287,7 @@ export function PullRequestSidebarHeader(props: {
               aria-label={moreLabel}
               title={moreLabel}
             >
-              <Ellipsis className="size-3.5" />
+              <MoreIcon className={cn('size-3.5', props.overflow?.busy && SPIN)} />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52 [&_svg]:size-3.5">
@@ -299,17 +302,10 @@ export function PullRequestSidebarHeader(props: {
                 {hasLinkItems && <DropdownMenuSeparator />}
               </>
             )}
-            {props.overflowAction && (
+            {leading && (
               <>
-                <DropdownMenuItem
-                  disabled={props.overflowAction.disabled}
-                  onSelect={props.overflowAction.onSelect}
-                >
-                  {props.overflowAction.icon}
-                  {props.overflowAction.label}
-                </DropdownMenuItem>
-                {props.overflowAction.extraItems}
-                {review.url && <DropdownMenuSeparator />}
+                {leading}
+                {(review.url || !props.hideLinkActions || trailing) && <DropdownMenuSeparator />}
               </>
             )}
             {review.url && (
@@ -324,7 +320,7 @@ export function PullRequestSidebarHeader(props: {
             )}
             {!props.hideLinkActions && (
               <>
-                {(props.overflowAction || review.url) && <DropdownMenuSeparator />}
+                {review.url && <DropdownMenuSeparator />}
                 <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
                   <Link />
                   {isGitLab
@@ -341,6 +337,12 @@ export function PullRequestSidebarHeader(props: {
                   disabled={review.provider !== 'github' && model.linkedGitLabMR === null}
                   onSelect={model.handleUnlinkReview}
                 />
+              </>
+            )}
+            {trailing && (
+              <>
+                {(review.url || !props.hideLinkActions) && <DropdownMenuSeparator />}
+                {trailing}
               </>
             )}
           </DropdownMenuContent>

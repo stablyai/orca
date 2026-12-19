@@ -106,7 +106,7 @@ async function writeHostedReviewStatus(
   }
 }
 
-/** The Status row's single command: no confirmation, a pending target until the confirmed read lands. */
+/** The status change command: no confirmation, a pending target until the confirmed read lands. */
 export function useHostedReviewStatusAction({
   review,
   githubPR,

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  pullRequestHeaderStatusItems,
   pullRequestStatusMenuItems,
   runPullRequestStatusChange
 } from './pull-request-status-change'
@@ -75,5 +76,21 @@ describe('pullRequestStatusMenuItems', () => {
     expect(pullRequestStatusMenuItems('open', 'legacy')).toEqual(['close'])
     expect(pullRequestStatusMenuItems('draft', 'legacy')).toEqual(['draft', 'ready', 'close'])
     expect(pullRequestStatusMenuItems('closed', 'legacy')).toEqual(['reopen'])
+  })
+})
+
+describe('pullRequestHeaderStatusItems', () => {
+  const all = { canClose: true, canReopen: true, canChangeDraft: true }
+  it('leaves the current state and the draft primary out of the PR button menus', () => {
+    expect(pullRequestHeaderStatusItems('open', all)).toEqual(['draft', 'close'])
+    expect(pullRequestHeaderStatusItems('draft', all)).toEqual(['close'])
+    expect(pullRequestHeaderStatusItems('closed', all)).toEqual(['reopen'])
+    expect(pullRequestHeaderStatusItems('merged', all)).toEqual([])
+    expect(pullRequestHeaderStatusItems('open', { ...all, canChangeDraft: false })).toEqual([
+      'close'
+    ])
+    expect(pullRequestHeaderStatusItems('open', 'legacy')).toEqual(['close'])
+    expect(pullRequestHeaderStatusItems('draft', 'legacy')).toEqual(['close'])
+    expect(pullRequestHeaderStatusItems('open', null)).toEqual([])
   })
 })
