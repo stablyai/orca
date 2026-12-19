@@ -247,11 +247,7 @@ function dispatchStructuredAttention(
           workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),
           ...(executionHost ? { executionHost } : {}),
           paneKey: request.subjectKey ?? undefined,
-          ...getNotificationWorkspaceLabels(
-            state,
-            request.workspaceId,
-            matchedBot?.name || tabLabel
-          ),
+          ...getNotificationWorkspaceLabels(state, request.workspaceId, tabLabel),
           notificationSourceId: notificationSourceForOwner(owner, state),
           terminalTitle: tabLabel,
           isActiveWorktree: request.workspaceIsActive,

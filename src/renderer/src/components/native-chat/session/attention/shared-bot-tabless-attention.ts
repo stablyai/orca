@@ -42,6 +42,9 @@ function watchSharedBotTablessHost(environmentId: string): () => void {
       return
     }
     const id = structuredAgentSessionTabId(sessionId)
+    const agent =
+      getStructuredAgentSessionStatusFeed(target).getSnapshot().get(sessionId)?.agent ??
+      findBotByWorkspace(readBots(), worktreeId, hostId)?.agent
     const standIn: StructuredTab = {
       id,
       entityId: sessionId,
@@ -49,10 +52,7 @@ function watchSharedBotTablessHost(environmentId: string): () => void {
       worktreeId,
       executionHostId: hostId,
       contentType: 'agent-session',
-      agentSessionAgent:
-        getStructuredAgentSessionStatusFeed(target).getSnapshot().get(sessionId)?.agent ??
-        findBotByWorkspace(readBots(), worktreeId, hostId)?.agent ??
-        'claude',
+      ...(agent ? { agentSessionAgent: agent } : {}),
       label: '',
       customLabel: null,
       color: null,

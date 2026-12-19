@@ -48,7 +48,10 @@ export type BotShareScopedView = EveryScopedMethod<{
   /** By session id: any chat of the shared agent. */
   'agentSession.subscribeStatus': (sessionId: string) => boolean
   /** By session id: the teammate's own chats on the shared agent, never on a view of someone else's. */
-  'agentSession.subscribeTurnCompletions': (sessionId: string) => boolean
+  'agentSession.subscribeTurnCompletions': (
+    sessionId: string,
+    inScope?: (sessionId: string) => boolean
+  ) => boolean
   /** The protocol and capabilities a teammate's Orca checks; nothing of the owner's computer. */
   'status.get': (status: RuntimeStatus) => RuntimeStatus
   /** The host account's Linear and GitHub links, without install links or other agents' ids. */
@@ -101,10 +104,10 @@ export function botShareScopedView(
     'bots.agentChoices': ({ newChatAgents }) => ({ newChatAgents }),
     'agentSession.subscribeStatus': (sessionId) =>
       botShareReachesSession(runtime, scope, sessionId),
-    'agentSession.subscribeTurnCompletions': (sessionId) =>
+    'agentSession.subscribeTurnCompletions': (sessionId, inScope) =>
       !scope.viewedBy &&
       !scope.viewsOwnerList &&
-      botShareReachesSession(runtime, scope, sessionId) &&
+      (inScope ? inScope(sessionId) : botShareReachesSession(runtime, scope, sessionId)) &&
       isWorkOf(workPersonOfSession(runtime, sessionId), { accountId: scope.accountId }),
     'status.get': botShareStatus,
     'bots.linear.state': (state) => botShareLinearState(state, scope.botId),

@@ -414,6 +414,19 @@ describe('teammate shared-agent desktop attention', () => {
     expect(useAppStore.getState().folderWorkspaces[0].isUnread).toBe(false)
     expect(mocks.rpcCalls).toEqual([])
 
+    // 4. Explicit unread toggles route through the folder writer locally with zero host RPCs.
+    const markResult = await useAppStore
+      .getState()
+      .updateWorktreeMeta(SHARED_HOME, { isUnread: true }, { executionHostId: SHARE_HOST })
+    expect(markResult).toEqual({ ok: true })
+    expect(useAppStore.getState().folderWorkspaces[0].isUnread).toBe(true)
+    const clearResult = await useAppStore
+      .getState()
+      .updateWorktreeMeta(SHARED_HOME, { isUnread: false }, { executionHostId: SHARE_HOST })
+    expect(clearResult).toEqual({ ok: true })
+    expect(useAppStore.getState().folderWorkspaces[0].isUnread).toBe(false)
+    expect(mocks.rpcCalls).toEqual([])
+
     view.unmount()
   })
 

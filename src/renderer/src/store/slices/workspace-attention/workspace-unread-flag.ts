@@ -6,8 +6,11 @@ import {
   parseWorktreeHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
-import { patchWorktreeUnreadState } from './shared-workspace-unread'
+import { applyWorktreeUpdates } from '../worktrees/metadata/worktree-meta-update-application'
+import {
+  applyDetectedWorktreeUpdates,
+  findKnownWorktreeById
+} from '../worktrees/listing/detected-worktree-meta'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
@@ -17,7 +20,6 @@ import type { WorkspaceAttentionGet, WorkspaceAttentionSet } from './workspace-a
 import { workspaceHasLiveMarkerForHost } from './workspace-marker-host'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ownerHostOwnsSidebarInputs } from '../worktrees/listing/owner-host-sidebar-inputs'
-import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { folderRowOnHost, folderRowToMark, isWorkspaceFlagSet } from './workspace-unread-flag-reads'
 
 // The persisted workspace flag `isUnread`. Only the workspace-attention module writes it.
@@ -162,44 +164,52 @@ function raiseWorkspaceUnreadFlag(
     if (!marked || marked.isUnread) {
       return
     }
-    const hostId = getFolderWorkspaceHostId(marked, state.projectGroups)
     set((s) => ({
       folderWorkspaces: s.folderWorkspaces.map((workspace) =>
         workspace === marked ? { ...workspace, isUnread: true, ...stamp } : workspace
       ),
       sortEpoch: s.sortEpoch + 1
     }))
-    // Shared bot read marks stay local; the owner's host refuses folder writes and owns its own marks.
-    if (isSharedBotHost(hostId)) {
-      return
-    }
     // Why the row's own host: the row flipped here is the owner updateFolderWorkspace writes.
     void get().updateFolderWorkspace(
       folderWorkspaceId,
       { isUnread: true, ...stamp },
       {
-        executionHostId: hostId
+        executionHostId: getFolderWorkspaceHostId(marked, state.projectGroups)
       }
     )
     return
   }
   let shouldPersist = false
-  let worktreeHostId: ExecutionHostId | undefined
   set((s) => {
     const worktree = findKnownWorktreeById(s, worktreeId)
     if (!worktree || worktree.isUnread) {
       return s
     }
     shouldPersist = true
-    worktreeHostId = worktree.hostId
-    return patchWorktreeUnreadState(s, worktreeId, { isUnread: true, ...stamp }, undefined, true)
+    const nextWorktrees = applyWorktreeUpdates(s.worktreesByRepo, worktreeId, {
+      isUnread: true,
+      ...stamp
+    })
+    const nextDetectedWorktrees = applyDetectedWorktreeUpdates(
+      s.detectedWorktreesByRepo,
+      worktreeId,
+      {
+        isUnread: true,
+        ...stamp
+      }
+    )
+    return {
+      ...(nextWorktrees !== s.worktreesByRepo
+        ? { worktreesByRepo: nextWorktrees, sortEpoch: s.sortEpoch + 1 }
+        : {}),
+      ...(nextDetectedWorktrees !== s.detectedWorktreesByRepo
+        ? { detectedWorktreesByRepo: nextDetectedWorktrees }
+        : {})
+    }
   })
 
   if (!shouldPersist) {
-    return
-  }
-  const resolvedHost = worktreeHostId ?? getResolvedExecutionHostIdForWorktree(get(), worktreeId)
-  if (resolvedHost && isSharedBotHost(resolvedHost)) {
     return
   }
 
@@ -251,14 +261,10 @@ function lowerWorkspaceUnreadFlag(
       )
     }))
     for (const workspace of cleared) {
-      const hostId = hostOf(workspace)
-      if (isSharedBotHost(hostId)) {
-        continue
-      }
       void get().updateFolderWorkspace(
         folderWorkspaceId,
         { isUnread: false },
-        { executionHostId: hostId }
+        { executionHostId: hostOf(workspace) }
       )
     }
     return
@@ -266,7 +272,6 @@ function lowerWorkspaceUnreadFlag(
   const host = executionHostId ?? undefined
   const updates = { isUnread: false }
   let shouldPersist = false
-  let worktreeHostId: ExecutionHostId | undefined
   set((s) => {
     const worktree = findKnownWorktreeById(s, worktreeId, host)
     if (!worktree || !worktree.isUnread) {
@@ -274,16 +279,22 @@ function lowerWorkspaceUnreadFlag(
       return s
     }
     shouldPersist = true
-    worktreeHostId = worktree.hostId
-    return patchWorktreeUnreadState(s, worktreeId, updates, host)
+    const nextWorktrees = applyWorktreeUpdates(s.worktreesByRepo, worktreeId, updates, host)
+    const nextDetectedWorktrees = applyDetectedWorktreeUpdates(
+      s.detectedWorktreesByRepo,
+      worktreeId,
+      updates,
+      host
+    )
+    return {
+      ...(nextWorktrees !== s.worktreesByRepo ? { worktreesByRepo: nextWorktrees } : {}),
+      ...(nextDetectedWorktrees !== s.detectedWorktreesByRepo
+        ? { detectedWorktreesByRepo: nextDetectedWorktrees }
+        : {})
+    }
   })
 
   if (!shouldPersist) {
-    return
-  }
-  const resolvedHost =
-    host ?? worktreeHostId ?? getResolvedExecutionHostIdForWorktree(get(), worktreeId)
-  if (resolvedHost && isSharedBotHost(resolvedHost)) {
     return
   }
 

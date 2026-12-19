@@ -16,14 +16,9 @@ import '../../../../../../shared/rpc-contract/structured-agent-session/structure
 import { structuredAgentSessionTurnCompletionSubscriptionId } from './structured-agent-session-subscription-id'
 import { bindStructuredAgentSessionStream } from './structured-agent-session-status-stream'
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
-import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
-import {
-  isOwnerWorkSession,
-  isWorkOf,
-  workPersonOfSession
-} from '../../../../../bots/team-share/work-person'
+import { isOwnerWorkSession } from '../../../../../bots/team-share/work-person'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
@@ -68,29 +63,15 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
       if (stream.isClosed()) {
         return
       }
-      const scope = botShareScopeOf(ctx)
-      // A view of another person's workspace stays open and quiet.
-      if (scope && (scope.viewedBy !== undefined || scope.viewsOwnerList)) {
-        return
-      }
       const teammate = await openTeammateChatFilter(ctx)
       if (stream.isClosed()) {
         teammate?.dispose()
         return
       }
       const scoped = botShareScopedView(ctx)?.['agentSession.subscribeTurnCompletions']
-      const ownsSession = (sessionId: string): boolean => {
-        if (!scope) {
-          return isOwnerWorkSession(ctx.runtime, sessionId)
-        }
-        if (teammate) {
-          return (
-            teammate.listed(sessionId) &&
-            isWorkOf(workPersonOfSession(ctx.runtime, sessionId), { accountId: scope.accountId })
-          )
-        }
-        return scoped ? scoped(sessionId) : false
-      }
+      const ownsSession = scoped
+        ? (sessionId: string) => scoped(sessionId, teammate?.listed)
+        : (sessionId: string) => isOwnerWorkSession(ctx.runtime, sessionId)
       const stopCompletions = host.subscribeTurnCompletions({
         id: subscriptionId,
         // A client that cannot read an agent's rows is not told that agent's edges either.
