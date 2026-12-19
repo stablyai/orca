@@ -433,7 +433,10 @@ it('should say it may have been sent when the computer could not confirm it', as
   expect(finished).toEqual(['hello: maybe-sent'])
 })
 
-it('should not send when the computer is unpaired just before the message goes', async () => {
+it.each([
+  ['unpaired', []],
+  ['unpaired and paired again', [{ ...paired, pairingId: 'again' }]]
+])('should not send when the computer is %s just before the message goes', async (_when, after) => {
   const host = computer()
   const connection = Promise.withResolvers<void>()
   const sendRequest = host.client.sendRequest
@@ -448,6 +451,7 @@ it('should not send when the computer is unpaired just before the message goes',
   queue('ada', 'hello')
   await vi.advanceTimersByTimeAsync(0)
   await mutateStoredHosts(() => [])
+  await mutateStoredHosts(() => after)
   connection.resolve()
   await vi.advanceTimersByTimeAsync(0)
   expect(host.received).toEqual([])
