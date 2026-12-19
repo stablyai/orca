@@ -62,6 +62,8 @@ export type PRInfo = {
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  /** True when the PR is currently queued in a merge queue (e.g. GitHub merge queue). */
+  inMergeQueue?: boolean
   /** False only when GitHub reports the viewer lacks write access to the PR's repository. */
   viewerCanMerge?: boolean | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings

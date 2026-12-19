@@ -29,7 +29,7 @@ export function ReviewIcon({
 }): React.JSX.Element {
   const providerIcon =
     variant === 'provider' && review.provider === 'gitlab' ? GitMerge : PullRequestIcon
-  const Icon = getReviewStateIcon(review.state) ?? providerIcon
+  const Icon = getReviewStateIcon(review.state, review.inMergeQueue) ?? providerIcon
   return createElement(Icon, {
     className: cn(className, getReviewIconTone(review, { showChecks })),
     ...(ariaHidden !== undefined ? { 'aria-hidden': ariaHidden } : {})
