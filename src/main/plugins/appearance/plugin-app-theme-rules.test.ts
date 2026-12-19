@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -26,7 +26,8 @@ function rulesFixture(folder: string) {
       contributes: {
         themes: [
           { id: 'anchor', path: 'theme.json', title: 'Anchor' },
-          { id: 'runtime-dark', path: 'runtime.json', title: 'Runtime' }
+          { id: 'runtime-dark', path: 'runtime-dark.json', title: 'Runtime dark' },
+          { id: 'runtime-light', path: 'runtime-light.json', title: 'Runtime light' }
         ]
       }
     }),
@@ -174,43 +175,17 @@ it('reloads saved rules on the next reconcile after a failed read', async () => 
   }
 })
 
-it('keeps the anchor rules on the runtime registration that replaces its declared theme', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'orca-app-theme-overlay-'))
-  const { plugin, theme, newService } = rulesFixture(folder)
+it('rejects an anchor that the plugin can select without the user', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'orca-app-theme-runtime-anchor-'))
+  const { plugin, newService } = rulesFixture(folder)
   try {
-    let settings = getDefaultPersistedState(folder).settings
-    const service = newService({
-      settings: {
-        getSettings: () => settings,
-        updateSettings: (updates) => {
-          settings = { ...settings, ...updates }
-        }
-      }
-    })
-    service.apply(
-      plugin.pluginKey,
-      {
-        expectedRevision: service.read().revision,
-        app: JSON.stringify({
-          base: 'dark',
-          tokens: { '--background': '#202020', '--foreground': '#eeeeee' }
-        }),
-        terminal: JSON.stringify({
-          schemaVersion: 1,
-          mode: 'dark',
-          terminal: { background: '#202020', foreground: '#eeeeee', red: '#ee2222' }
-        })
-      },
-      UNSCOPED_PLUGIN_HOST_CALL
-    )
-    const rules = { anchor: 'runtime-dark', fallback: 'anchor', rules: [] }
-    await service.setAppThemeRules(plugin.pluginKey, rules, UNSCOPED_PLUGIN_HOST_CALL)
-    const registered = service
-      .overlayAppThemes([theme, { ...theme, id: 'plugin:samples.colors/runtime-dark' }])
-      .filter((entry) => entry.id === 'plugin:samples.colors/runtime-dark')
-    expect(registered).toHaveLength(1)
-    expect(registered[0]?.tokens['--background']).toBe('#202020')
-    expect(registered[0]?.contextRules).toEqual(rules)
+    const service = newService()
+    for (const anchor of ['runtime-dark', 'runtime-light']) {
+      await expect(
+        service.setAppThemeRules(plugin.pluginKey, { anchor, rules: [] }, UNSCOPED_PLUGIN_HOST_CALL)
+      ).rejects.toThrow('must be a theme the user selects')
+    }
+    expect(existsSync(join(folder, plugin.pluginKey, 'app-theme-rules.json'))).toBe(false)
   } finally {
     rmSync(folder, { force: true, recursive: true })
   }

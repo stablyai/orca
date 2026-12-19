@@ -57,6 +57,13 @@ export class PluginAppThemeRulesStore {
       throw new PluginHostCallError('consent_required', 'appearance owner is not enabled')
     }
     if (configuration) {
+      // Why: `appearance.apply` selects these itself, so the user never opted in to rules on them.
+      if (configuration.anchor === 'runtime-dark' || configuration.anchor === 'runtime-light') {
+        throw new PluginHostCallError(
+          'invalid_params',
+          'the anchor must be a theme the user selects, not a runtime theme'
+        )
+      }
       const declared = new Set(plugin.manifest.contributes.themes.map(({ id }) => id))
       const requested = [configuration.anchor, ...configuration.rules.map(({ theme }) => theme)]
       if (configuration.fallback) {

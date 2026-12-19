@@ -164,8 +164,9 @@ An app theme may add one image painted behind the window's translucent surfaces:
 An approved worker with `appearance:write` can register rules with
 `appearance.setAppThemeRules` (host API 1.11). All theme IDs are contribution
 IDs from the same plugin. The user opts in by selecting the anchor in the
-corresponding light or dark Theme picker. Choosing a different theme stops
-the rules immediately. The configured fallback or the anchor paints when no
+corresponding light or dark Theme picker. The anchor cannot be `runtime-dark`
+or `runtime-light`, which `appearance.apply` selects without the user.
+Choosing a different theme stops the rules immediately. The configured fallback or the anchor paints when no
 rule matches.
 
 Each rule names a `bot` or native `chat` by its Orca ID and execution host ID
