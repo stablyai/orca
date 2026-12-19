@@ -1,4 +1,5 @@
 import { expect, expectTypeOf, it } from 'vitest'
+import { AGENT_HOOK_TARGETS } from './agent-hook-types'
 import {
   agentHookSettingsForOtherHost,
   isAgentHookInstallAllowed,
@@ -38,18 +39,23 @@ it('ignores every answer and birth record while consent is off', () => {
 it('installs for a new profile only after Install or Install for all', () => {
   const allowed = (answer: AgentHookConsentGlobalSettings, agent = 'claude') =>
     isAgentHookInstallAllowed({ ...answer, agentHookAdmission: born }, agent, true)
-  expect(allowed({})).toBe(false)
-  expect(allowed({}, 'gemini')).toBe(false)
-  expect(allowed({ agentHookPrompt: 'never' })).toBe(false)
-  expect(allowed({ agentHookConsent: { claude: 'declined' } })).toBe(false)
-  expect(allowed({ agentHookConsent: { claude: 'granted' } })).toBe(true)
+  for (const agent of AGENT_HOOK_TARGETS) {
+    expect(allowed({}, agent)).toBe(false)
+    expect(allowed({ agentHookPrompt: 'never' }, agent)).toBe(false)
+    expect(allowed({ agentHookConsent: { [agent]: 'declined' } }, agent)).toBe(false)
+    expect(allowed({ agentHookConsent: { [agent]: 'granted' } }, agent)).toBe(true)
+    expect(
+      allowed({ agentHookPrompt: 'never', agentHookConsent: { [agent]: 'granted' } }, agent)
+    ).toBe(true)
+    expect(allowed({ agentHookPrompt: 'all' }, agent)).toBe(true)
+    expect(
+      allowed({ agentHookPrompt: 'all', agentHookConsent: { [agent]: 'declined' } }, agent)
+    ).toBe(false)
+  }
   expect(allowed({ agentHookConsent: { claude: 'granted' } }, 'codex')).toBe(false)
-  // Install for all covers an agent added later, but never one the user removed.
-  expect(allowed({ agentHookPrompt: 'all' }, 'codex')).toBe(true)
-  expect(allowed({ agentHookPrompt: 'all' }, 'gemini')).toBe(true)
-  expect(allowed({ agentHookPrompt: 'all', agentHookConsent: { claude: 'declined' } })).toBe(false)
-  // Per-launch plugins write no user config, so they need no answer.
+  // Targets outside the 23 managed hook targets pass through until 1d-2 extends consent targets.
   expect(allowed({}, 'opencode')).toBe(true)
+  expect(allowed({}, 'unknown-agent')).toBe(true)
 })
 
 it('keeps only well-formed consent fields from disk', () => {

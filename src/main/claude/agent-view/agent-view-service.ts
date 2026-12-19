@@ -2,6 +2,10 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import {
+  isAgentHookInstallAllowed,
+  type AgentHookConsentGlobalSettings
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
@@ -23,7 +27,8 @@ type NavigationSettings = Partial<
     | 'agentDefaultEnv'
     | 'agentCmdOverrides'
   >
->
+> &
+  AgentHookConsentGlobalSettings
 
 type ServiceDeps = {
   reconcileConfig: typeof reconcileClaudeAgentViewConfig
@@ -67,6 +72,14 @@ export class ClaudeAgentViewService {
   ) {}
 
   reconcile(settings: NavigationSettings): Promise<void> {
+    if (!isAgentHookInstallAllowed(settings, 'claude')) {
+      this.key = undefined
+      this.enabled = false
+      this.writesConfig = false
+      this.pluginRoot = undefined
+      ++this.generation
+      return this.tail
+    }
     const enabled =
       settings.claudeSubagentNavigationEnabled !== false &&
       isAgentStatusHooksEnabledForAgent(settings, 'claude')
@@ -140,6 +153,7 @@ export class ClaudeAgentViewService {
     if (
       args.settings?.claudeSubagentNavigationEnabled === false ||
       !isAgentStatusHooksEnabledForAgent(args.settings, 'claude') ||
+      !isAgentHookInstallAllowed(args.settings, 'claude') ||
       args.isWsl ||
       (args.launchAgent
         ? args.launchAgent !== 'claude'

@@ -1,5 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import {
+  isAgentHookConsentProfile,
+  parseAgentHookConsent,
+  parseAgentHookRoute,
+  type AgentHookConsentGlobalSettings
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
@@ -42,7 +48,8 @@ export type AgentHookSettings = Pick<
 >
 
 export type AgentHookSettingsUpdate = {
-  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>
+  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'> &
+    AgentHookConsentGlobalSettings
   settingsPath: string
 }
 
@@ -202,7 +209,7 @@ export function assertOfflineProfileStateMutationRuntime(): void {
 function projectAgentHookSettings(
   settings: AgentHookSettingsUpdate['settings']
 ): AgentHookSettingsUpdate['settings'] {
-  return {
+  const projected: AgentHookSettingsUpdate['settings'] = {
     agentCmdOverrides: isRecord(settings.agentCmdOverrides)
       ? Object.fromEntries(
           Object.entries(settings.agentCmdOverrides).filter(
@@ -213,6 +220,15 @@ function projectAgentHookSettings(
     disabledTuiAgents: Array.isArray(settings.disabledTuiAgents)
       ? settings.disabledTuiAgents.filter((value) => typeof value === 'string')
       : []
+  }
+  if (!isAgentHookConsentProfile(settings)) {
+    return projected
+  }
+  const consent = parseAgentHookConsent(settings.agentHookConsent)
+  return {
+    ...projected,
+    ...parseAgentHookRoute(settings),
+    ...(Object.keys(consent).length > 0 ? { agentHookConsent: consent } : {})
   }
 }
 
