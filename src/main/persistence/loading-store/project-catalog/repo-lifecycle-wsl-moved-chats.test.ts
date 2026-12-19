@@ -16,7 +16,10 @@ import {
   loadWslMovedChatRecord,
   WSL_MOVED_CHAT_RECORD_FILE
 } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record'
-import { rememberWslMovedChatRecord } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import {
+  markWslMovedChatRecordUnreadable,
+  rememberWslMovedChatRecord
+} from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import {
   closeTrackedTopologyStores,
   emptyTerminalSessionProfile,
@@ -119,4 +122,12 @@ it("keeps a moved project's chats through the load sweep while the moved-chat re
 
   expect(store.getWorktreeMeta(MOVED_REPO_WORKTREE_ID)?.displayName).toBe('moved')
   expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
+})
+
+it('keeps the load-time valid repo ids after a later read of the moved-chat record fails', async () => {
+  const store = await openTopologyStore(await setUp(), profile(true))
+
+  markWslMovedChatRecordUnreadable()
+
+  expect(store.getLoadValidRepoIds()?.has('repo-1')).toBe(true)
 })

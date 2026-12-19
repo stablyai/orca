@@ -24,9 +24,10 @@ export function loadValidRepoIds(
     }[]
     worktreeMeta: Readonly<Record<string, { hostId?: string | null }>>
     workspaceSessionsByHostId?: Readonly<Record<string, WorkspaceSessionState | undefined>>
-  }
+  },
+  provable = canProveRepoIdsNotWslMoved()
 ): Set<string> | null {
-  if (!canProveRepoIdsNotWslMoved()) {
+  if (!provable) {
     return null
   }
   const repoIds = new Set(repos.map((repo) => repo.id))
