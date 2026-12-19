@@ -50,3 +50,36 @@ it('records and matches macOS Shift+digit chords whose key is the shifted symbol
     false
   )
 })
+
+it('records bare and Shift function keys for voice.dictation and rejects other bare keys', () => {
+  const platforms: readonly NodeJS.Platform[] = ['linux', 'darwin', 'win32']
+  for (const platform of platforms) {
+    expect(
+      keybindingFromInputForAction('voice.dictation', { key: 'F20', code: 'F20' }, platform)
+    ).toEqual({ ok: true, value: 'F20' })
+  }
+
+  expect(
+    keybindingFromInputForAction('voice.dictation', { key: 'Unidentified', code: 'F20' }, 'linux')
+  ).toEqual({ ok: true, value: 'F20' })
+
+  expect(
+    keybindingFromInputForAction(
+      'voice.dictation',
+      { key: 'F20', code: 'F20', shift: true },
+      'linux'
+    )
+  ).toEqual({ ok: true, value: 'Shift+F20' })
+
+  for (const rejected of [
+    { key: 'Enter', code: 'Enter' },
+    { key: 'Backspace', code: 'Backspace' },
+    { key: 'Tab', code: 'Tab' },
+    { key: 'a', code: 'KeyA' }
+  ]) {
+    expect(keybindingFromInputForAction('voice.dictation', rejected, 'linux')).toMatchObject({
+      ok: false,
+      errorCode: 'modifierRequired'
+    })
+  }
+})

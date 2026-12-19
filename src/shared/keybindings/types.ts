@@ -176,6 +176,8 @@ export type PlatformBindings = {
   win32: readonly string[]
 }
 
+export type BareKeybindingPolicy = boolean | 'function-keys'
+
 export type KeybindingDefinition = {
   id: KeybindingActionId
   title: string
@@ -188,7 +190,7 @@ export type KeybindingDefinition = {
   allowInTextField?: 'non-default-chords'
   // The chat prompt mirrors the terminal, so it yields even the default chords.
   runsInChatPrompt?: boolean
-  allowBareKeybindings?: boolean
+  allowBareKeybindings?: BareKeybindingPolicy
   allowShiftOnlyKeybindings?: boolean
   conflictGroup?: string
   conflictGroups?: readonly KeybindingScope[]
@@ -226,7 +228,7 @@ export type ParsedKeybinding = {
 }
 
 export type NormalizeKeybindingOptions = {
-  allowBareKeybindings?: boolean
+  allowBareKeybindings?: BareKeybindingPolicy
   allowShiftOnlyKeybindings?: boolean
 }
 

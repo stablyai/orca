@@ -266,28 +266,31 @@ export function canonicalizeParsedKeybinding(parsed: ParsedKeybinding): string {
   return parts.join('+')
 }
 
+// Function keys produce no text, so they're safe bare or with Shift (Shift+letter stays unsafe).
+export function isSafeBareFunctionKey(parsed: ParsedKeybinding): boolean {
+  return (
+    !parsed.mod && !parsed.meta && !parsed.control && !parsed.alt && isFunctionKeyToken(parsed.key)
+  )
+}
+
 export function isSafeBareKey(parsed: ParsedKeybinding): boolean {
-  if (parsed.mod || parsed.meta || parsed.control || parsed.alt) {
+  if (isSafeBareFunctionKey(parsed)) {
+    return true
+  }
+  if (parsed.mod || parsed.meta || parsed.control || parsed.alt || parsed.shift) {
     return false
   }
-  // Function keys produce no text, so they're safe bare or with Shift (Shift+letter stays unsafe).
-  if (parsed.shift) {
-    return isFunctionKeyToken(parsed.key)
-  }
-  return (
-    isFunctionKeyToken(parsed.key) ||
-    [
-      'Backspace',
-      'Delete',
-      'Enter',
-      'Escape',
-      'Tab',
-      'ArrowLeft',
-      'ArrowRight',
-      'ArrowUp',
-      'ArrowDown',
-      'PageUp',
-      'PageDown'
-    ].includes(parsed.key)
-  )
+  return [
+    'Backspace',
+    'Delete',
+    'Enter',
+    'Escape',
+    'Tab',
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+    'PageUp',
+    'PageDown'
+  ].includes(parsed.key)
 }

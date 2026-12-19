@@ -1,4 +1,5 @@
 import type {
+  BareKeybindingPolicy,
   KeybindingActionId,
   KeybindingDefinition,
   KeybindingMatchOptions,
@@ -23,7 +24,7 @@ const defaultBindingsCache = new WeakMap<
   readonly string[],
   {
     source: readonly string[]
-    allowBareKeybindings: boolean
+    allowBareKeybindings: BareKeybindingPolicy
     allowShiftOnlyKeybindings: boolean
     normalized: readonly string[]
   }
@@ -37,7 +38,7 @@ export function getDefaultBindings(
   if (bindings.length === 0) {
     return []
   }
-  const allowBareKeybindings = definition.allowBareKeybindings === true
+  const allowBareKeybindings: BareKeybindingPolicy = definition.allowBareKeybindings ?? false
   const allowShiftOnlyKeybindings = definition.allowShiftOnlyKeybindings === true
   const cached = defaultBindingsCache.get(bindings)
   if (
