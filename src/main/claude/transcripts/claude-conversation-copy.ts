@@ -7,6 +7,7 @@ import type { StructuredAgentSessionConversationCopyInput } from '../../native-c
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import {
   claudeLaunchAccountHome,
+  claudeLaunchPinTarget,
   followsDesktopClaudeSelection
 } from '../structured/launch/claude-launch-account'
 import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
@@ -39,7 +40,9 @@ export async function copyClaudeConversation(
     router,
     launchEnv,
     recordHome,
-    await followsDesktopClaudeSelection(launchEnv)
+    await followsDesktopClaudeSelection(launchEnv),
+    // A fork launches in its source chat's workspace, under that workspace's pin.
+    claudeLaunchPinTarget(router, input.identity.workspaceId)
   )
   const lastLaunchedHome = input.record && claudeLastLaunchedHome(input.record)
   const homes = new Set([

@@ -1,3 +1,4 @@
+import { withLaunchAccountPin } from '../../../providers/accounts/workspace-account-pin'
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -116,7 +117,8 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
   ctx.expectedWslDistro = target.expectedWslDistro
   ctx.gitBashAvailable = target.gitBashAvailable
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
-  ctx.codexSelectionTarget = target.codexSelectionTarget
+  // A workspace, its project or the launch itself can pin the Claude or Codex account.
+  ctx.codexSelectionTarget = withLaunchAccountPin(target.codexSelectionTarget, args)
   ctx.spawnTiming.mark('preflight')
   args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
   ctx.claudeAuth =

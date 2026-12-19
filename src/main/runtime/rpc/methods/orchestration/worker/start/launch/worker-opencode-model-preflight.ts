@@ -12,6 +12,7 @@ import {
   type WorkerStartSelectorLabel
 } from '../worker-start-selector-refusal'
 import type { WorkerStartInput } from '../worker-start-input'
+import { assertWorkerAccountPinForAgent } from '../placement/worker-workspace-account-pin'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -79,6 +80,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
     runtime,
     openCodeModelLaunchSupported
   })
+  assertWorkerAccountPinForAgent(args.params, prepared.agent)
   const warning = probeDropWarning ?? prepared.launch.warning
   return { ...prepared, ...(warning ? { warning } : {}) }
 }

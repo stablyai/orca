@@ -1,3 +1,4 @@
+import { takeAgentAccountPinClears } from '../../../shared/agent-accounts/agent-account-pin'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -129,6 +130,8 @@ export class RepoUpdatePersistenceOperations {
       externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
       hiddenAt?: Repo['hiddenAt'] | null
       ghAccount?: GhAccountBinding | null
+      claudeAccountId?: string | null
+      codexAccountId?: string | null
       browserProfileId?: string | null
     }
   ): Repo | null {
@@ -218,6 +221,8 @@ export class RepoUpdatePersistenceOperations {
       delete repo.ghAccount
       delete sanitizedUpdates.ghAccount
     }
+    // Null clears a pin; undefined leaves it, so it must not reach the assign below either.
+    takeAgentAccountPinClears(repo, sanitizedUpdates)
     if ('worktreeBasePath' in sanitizedUpdates && sanitizedUpdates.worktreeBasePath === undefined) {
       delete repo.worktreeBasePath
       delete sanitizedUpdates.worktreeBasePath

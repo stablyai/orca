@@ -36,7 +36,8 @@ export const AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS = [
   'all-paused',
   'not-signed-in',
   'could-not-check',
-  'history-cannot-move'
+  'history-cannot-move',
+  'workspace-pinned'
 ] as const
 export const automaticAccountSwitchSkipReasonSchema = lazyZodSchema(() =>
   z.enum(AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS)

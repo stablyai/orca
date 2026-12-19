@@ -1,4 +1,5 @@
 import {
+  isRecord,
   readAgentSwitchFailure,
   readAgentUpdate,
   readAttachmentProblem,
@@ -51,6 +52,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'claudeAccountSetupFailed',
   /** Codex's System Default ~/.codex was missing when a shared server would start in it. */
   'codexSystemHomeMissing',
+  /** The workspace's or project's pinned account was removed or its folder is gone. */
+  'pinnedAccountUnavailable',
   'agentCommandNotRunnable',
   'runtimeNotInstalled',
   /** AGY lists its available permission modes and omits Auto on this host or account. */
@@ -266,10 +269,6 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
       ? { predictionPermissionDenied: true as const }
       : {})
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function isProviderDiagnostic(value: unknown): value is ProviderDiagnostic {

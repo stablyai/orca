@@ -9,8 +9,8 @@ import {
 import { isEligibleSwitchChain, nextManagedSwitchState } from './automatic-switch-source-recording'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import { markAntigravityVaultAccountSignedOut } from './antigravity-vault-signed-out'
 import {
-  markAntigravityVaultAccountSignedOut,
   restoreAutomaticSwitchStatePatch,
   stopOnwardSwitchCuts,
   type AccountSwitchSettings,

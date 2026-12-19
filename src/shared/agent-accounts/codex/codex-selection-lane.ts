@@ -1,4 +1,6 @@
-export type CodexAccountSelectionTarget = {
+import type { AccountPinTarget } from '../agent-account-pin'
+
+export type CodexAccountSelectionTarget = AccountPinTarget & {
   runtime?: 'host' | 'wsl'
   wslDistro?: string | null
 }

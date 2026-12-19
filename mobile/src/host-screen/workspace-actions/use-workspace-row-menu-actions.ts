@@ -9,8 +9,10 @@ import {
   Moon,
   Pin,
   PinOff,
-  Smartphone
+  Smartphone,
+  UserRound
 } from 'lucide-react-native'
+import { PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 import { DELEGATED_PHONE_SERVER_OFFER_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
 import { useServerOwnPairingRequest } from './server-own-pairing'
 import { BRIDGE_MAX_ROUTE_HREF_CHARS } from '../../mobile-web-shell/bridge/protocol/bridge-caps'
@@ -38,12 +40,22 @@ export function useWorkspaceRowMenuActions(args: {
   server: ReturnType<typeof useWorkspaceServer>
   onRename: (row: Worktree) => void
   onMoveToStatus: (row: Worktree) => void
+  onChooseAccount: (row: Worktree) => void
   /** Absent while this computer's Bots are off or unread. */
   onHandToBot: ((row: Worktree) => void) | null
   /** Both hand-offs are offered: the one Hand off row asks which. */
   onChooseHandOff: (choices: ActionSheetAction[]) => void
 }): ActionSheetAction[] {
-  const { controller, row, server, onRename, onMoveToStatus, onHandToBot, onChooseHandOff } = args
+  const {
+    controller,
+    row,
+    server,
+    onRename,
+    onMoveToStatus,
+    onChooseAccount,
+    onHandToBot,
+    onChooseHandOff
+  } = args
   const { actions, client, connState, hostCapabilities, hostId, state } = controller
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -184,6 +196,20 @@ export function useWorkspaceRowMenuActions(args: {
       onPress: () => onRename(row)
     },
     ...serverOwnPairing,
+    // The desktop's own rows only: a server row's account lives on that server.
+    ...(!server.server && hostCapabilities.includes(PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY)
+      ? [
+          {
+            id: 'account',
+            group: 'change',
+            label: t('hostScreen.workspaceAccount.title', 'Account'),
+            icon: UserRound,
+            navigates: true,
+            skipAutoClose: true,
+            onPress: () => onChooseAccount(row)
+          }
+        ]
+      : []),
     // A server row's columns are that server's own, which the desktop does not relay to the phone yet.
     ...(status === null
       ? []

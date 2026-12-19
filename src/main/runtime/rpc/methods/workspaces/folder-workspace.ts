@@ -1,6 +1,7 @@
 import { defineMethod } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
+import { assertHostAccountPinUpdates } from '../../../../providers/accounts/workspace-account-pin'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/bot-group-runtime'
 import {
   removeAnsweringCallerFirst,
@@ -53,13 +54,16 @@ export const FOLDER_WORKSPACE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: FolderWorkspaceUpdate,
-    handler: async (params, { runtime }) => ({
-      folderWorkspace: await runtime.updateFolderWorkspace(
-        params.folderWorkspaceId,
-        params.updates,
-        { requireUniqueId: params.requireUniqueId }
-      )
-    })
+    handler: async (params, { runtime }) => {
+      assertHostAccountPinUpdates(params.updates)
+      return {
+        folderWorkspace: await runtime.updateFolderWorkspace(
+          params.folderWorkspaceId,
+          params.updates,
+          { requireUniqueId: params.requireUniqueId }
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'folderWorkspace.delete',

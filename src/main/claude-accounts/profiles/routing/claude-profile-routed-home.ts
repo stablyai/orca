@@ -6,16 +6,18 @@ import {
   readClaudeFolderLoginAsync
 } from '../../sign-in/claude-account-folder'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
+import { pinnedAccountUnavailable } from '../../../providers/accounts/workspace-account-pin'
 
 /** `routedHome` without blocking main: chat reads run once per options read and send. */
 export async function claudeRoutedHomeAsync(
   router: Pick<
     ClaudeProfileRouter,
-    'selectedProfile' | 'savedAccount' | 'userConfigDir' | 'userHome'
+    'launchProfile' | 'savedAccount' | 'userConfigDir' | 'userHome'
   >,
-  availability: 'checked' | 'identity' = 'checked'
+  availability: 'checked' | 'identity' = 'checked',
+  pinnedAccountId?: string | null
 ): Promise<string | null> {
-  const profile = router.selectedProfile()
+  const profile = router.launchProfile(pinnedAccountId)
   if (!profile) {
     return null
   }
@@ -30,7 +32,7 @@ export async function claudeRoutedHomeAsync(
     }
   }
   if (availability === 'checked' && !(await lstat(profile.home).catch(() => null))?.isDirectory()) {
-    throw claudeProfileMissing()
+    throw pinnedAccountId ? pinnedAccountUnavailable('claude') : claudeProfileMissing()
   }
   return profile.home
 }

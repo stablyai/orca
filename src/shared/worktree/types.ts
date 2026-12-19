@@ -164,6 +164,10 @@ export type Worktree = {
   /** Path-derived worktree ids this worktree had before folder renames. */
   priorWorktreeIds?: string[]
   workspaceStatus?: WorkspaceStatus
+  /** Saved Claude account this workspace's sessions launch under, over its project's. */
+  claudeAccountId?: string
+  /** Saved Codex account this workspace's sessions launch under, over its project's. */
+  codexAccountId?: string
   diffComments?: DiffComment[]
   mobileDiffReview?: MobileDiffReviewState
   automationProvenance?: AutomationWorkspaceProvenance

@@ -1,3 +1,4 @@
+import { AGENT_ACCOUNT_ID_PATTERN } from '../../agent-accounts/agent-account-pin'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WorkspaceLinkedItemSchema } from '../../workspace-attachments/workspace-linked-item-schema'
@@ -105,6 +106,9 @@ export const FolderWorkspaceUpdate = lazyZodSchema(() =>
         sortOrder: OptionalFiniteNumber,
         manualOrder: OptionalFiniteNumber,
         workspaceStatus: OptionalString,
+        // Refused, not dropped: a present undefined pin clears it downstream.
+        claudeAccountId: z.string().regex(AGENT_ACCOUNT_ID_PATTERN).nullable().optional(),
+        codexAccountId: z.string().regex(AGENT_ACCOUNT_ID_PATTERN).nullable().optional(),
         createdWithAgent: z.string().refine(isTuiAgent).optional(),
         pendingFirstAgentMessageRename: z.boolean().optional(),
         firstAgentMessageRenameError: z.string().nullable().optional(),

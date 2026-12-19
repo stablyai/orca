@@ -1,3 +1,7 @@
+import {
+  normalizeRepoAgentAccountId,
+  REPO_AGENT_ACCOUNT_FIELDS
+} from '../../../shared/agent-accounts/agent-account-pin'
 import type { RepoProjectHostSetupMethod } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { editorFormatterSchema } from '../../../shared/editor/formatting/editor-formatter'
@@ -88,6 +92,8 @@ export function sanitizeRepoUpdatesForPersistence<
     >
   > & {
     ghAccount?: GhAccountBinding | null
+    claudeAccountId?: string | null
+    codexAccountId?: string | null
     browserProfileId?: string | null
   }
 >(updates: T): T {
@@ -173,6 +179,11 @@ export function sanitizeRepoUpdatesForPersistence<
     (typeof sanitized.browserProfileId !== 'string' || !sanitized.browserProfileId.trim())
   ) {
     delete sanitized.browserProfileId
+  }
+  for (const field of REPO_AGENT_ACCOUNT_FIELDS) {
+    if (field in sanitized && normalizeRepoAgentAccountId(sanitized[field]) === undefined) {
+      delete sanitized[field]
+    }
   }
   // Null explicitly clears ghAccount; only malformed shapes are discarded.
   if ('ghAccount' in sanitized && sanitized.ghAccount != null) {

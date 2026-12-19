@@ -1,3 +1,4 @@
+import { normalizeRepoAgentAccountId } from '../../agent-accounts/agent-account-pin'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { normalizeRepoSourceControlAiOverrides } from '../../source-control/ai/settings/source-control-ai-repo-settings'
@@ -84,6 +85,8 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
           // Why: malformed bindings must omit the key (IPC deletes); never clear via undefined.
           return normalizeGhAccountBinding(value) ?? undefined
         }),
+      claudeAccountId: z.unknown().optional().transform(normalizeRepoAgentAccountId),
+      codexAccountId: z.unknown().optional().transform(normalizeRepoAgentAccountId),
       forkSyncMode: z.enum(['ask', 'safe-auto', 'off']).optional(),
       agentWorkspaceTrust: z.enum(['pre-trust', 'agent-asks']).optional(),
       externalWorktreeVisibility: z.enum(['hide', 'show']).nullable().optional(),

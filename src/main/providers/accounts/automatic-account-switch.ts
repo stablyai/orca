@@ -59,6 +59,8 @@ export type AutomaticAccountSwitchRequest = {
   provider: OrderedAccountProvider
   cuts: readonly AutomaticAccountSwitchCut[]
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
+  /** Cuts whose source limit is recorded but which never move the selection (pinned workspaces). */
+  sourceOnlyCuts?: readonly AutomaticAccountSwitchCut[]
   commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
 }
 export type AccountSwitchStatePatch = Pick<
@@ -92,7 +94,7 @@ export const automaticSwitchCutIdentity = (
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
 export async function switchAccountAfterLimit(
-  { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
+  { provider, cuts, isCurrent, sourceOnlyCuts = [], commitAtCut }: AutomaticAccountSwitchRequest,
   deps: Deps
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
@@ -114,12 +116,13 @@ export async function switchAccountAfterLimit(
     provider === 'claude'
       ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)).then((r) => !r.ok || r.value)
       : undefined
-  settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
+  const seen = [...cuts, ...sourceOnlyCuts]
+  settings = await recordManagedSourceCooldowns(provider, seen, after, now, accounts, isCurrent, {
     ...deps,
     skipHome
   })
   after = automaticAccountSwitchAfter(settings, provider)
-  if (after >= now || !deps.canPrepare()) {
+  if (cuts.length === 0 || after >= now || !deps.canPrepare()) {
     return
   }
   const id = deps.lane.hostId(settings)

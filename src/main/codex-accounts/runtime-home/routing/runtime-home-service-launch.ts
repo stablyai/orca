@@ -18,6 +18,12 @@ import {
 } from '../../../codex/history/backfill/codex-session-backfill-marker'
 import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill-paths'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
+import {
+  pinnedAccountIdForLaunch,
+  pinnedAccountUnavailable
+} from '../../../providers/accounts/workspace-account-pin'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
+import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
@@ -36,6 +42,62 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       : normalizeCodexRuntimeSelection(settings).host
   }
 
+  /** The saved host account a launch's workspace, project or `--account` pins; a WSL one pins
+   *  nothing, so the launch follows the selection, and a removed one refuses it. */
+  getPinnedHostAccount(target?: CodexAccountSelectionTarget): CodexManagedAccount | null {
+    if (target?.runtime === 'wsl') {
+      return null
+    }
+    const accountId = this.pinnedAccountId(target)
+    const account = this.store
+      .getSettings()
+      .codexManagedAccounts.find((saved) => saved.id === accountId)
+    return account && !this.getWslManagedHomePath(account) ? account : null
+  }
+
+  private pinnedAccountId(target?: CodexAccountSelectionTarget): string | null {
+    const accounts = this.store.getSettings().codexManagedAccounts
+    return pinnedAccountIdForLaunch('codex', target, (id) => accounts.some((a) => a.id === id))
+  }
+
+  /** A host launch whose workspace or project pins System default, whatever the selection. */
+  pinsHostSystemDefault(target?: CodexAccountSelectionTarget): boolean {
+    return target?.runtime !== 'wsl' && this.pinnedAccountId(target) === SYSTEM_DEFAULT_ACCOUNT_PIN
+  }
+
+  /** True when a pin saved on this host decides the launch's home, not a selection. */
+  hasHostAccountPin(target?: CodexAccountSelectionTarget): boolean {
+    return this.getPinnedHostAccount(target) !== null || this.pinsHostSystemDefault(target)
+  }
+
+  /** A pinned home. Unlike a selected account it never moves or clears the selection, and it
+   *  refuses rather than run the launch under another account. */
+  private resolvePinnedManagedHome(account: CodexManagedAccount): string {
+    const resolved = this.resolveSelfContainedManagedHome(account)
+    if (resolved.kind === 'indeterminate') {
+      throw new ManagedCodexHomeTemporarilyUnavailableError()
+    }
+    if (resolved.kind === 'untrusted') {
+      throw pinnedAccountUnavailable('codex')
+    }
+    return resolved.homePath
+  }
+
+  private preparePinnedManagedHomeForLaunch(
+    account: CodexManagedAccount,
+    options?: CodexHomeLaunchOptions
+  ): string {
+    const homePath = this.resolvePinnedManagedHome(account)
+    syncSystemCodexResourcesIntoManagedHome(homePath)
+    const mirrorHomes = { runtimeHomePath: homePath, systemHomePath: getSystemCodexHomePath() }
+    if (options?.deferConfigSync) {
+      options.deferConfigSync(mirrorHomes)
+    } else {
+      syncSystemConfigIntoManagedCodexHome(mirrorHomes)
+    }
+    return homePath
+  }
+
   /** Prepare the launch home without waiting for background history bridging. */
   prepareForCodexLaunch(
     target?: CodexAccountSelectionTarget,
@@ -50,6 +112,14 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       void this.syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath)
       void this.prepareWslAccountHistory(wslTarget, homePath)
       return homePath
+    }
+    const pinned = this.getPinnedHostAccount(target)
+    if (pinned) {
+      return this.preparePinnedManagedHomeForLaunch(pinned, options)
+    }
+    if (this.pinsHostSystemDefault(target)) {
+      // Null leaves CODEX_HOME uninjected, as an unpinned System default launch does.
+      return null
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
@@ -93,7 +163,17 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   /** Resolve the launch home without side effects for catalog reads; null means real ~/.codex. */
-  resolveHostCodexHomePathForLaunchReadOnly(launchEnv?: NodeJS.ProcessEnv): string | null {
+  resolveHostCodexHomePathForLaunchReadOnly(
+    launchEnv?: NodeJS.ProcessEnv,
+    pinTarget?: CodexAccountSelectionTarget
+  ): string | null {
+    const pinned = this.getPinnedHostAccount(pinTarget)
+    if (pinned) {
+      return this.resolvePinnedManagedHome(pinned)
+    }
+    if (this.pinsHostSystemDefault(pinTarget)) {
+      return null
+    }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
       const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
@@ -120,6 +200,29 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
+    const pinned = this.getPinnedHostAccount(target)
+    if (pinned) {
+      const pinnedHome = this.resolvePinnedManagedHome(pinned)
+      // The sharing setting may change during a pass, so prepare until it held still.
+      let shared: boolean | null = null
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const sharedNow = isCodexHistorySharedAcrossAccounts(this.store.getSettings())
+        if (sharedNow === shared) {
+          break
+        }
+        await this.prepareAccountHistory(pinnedHome, { forLaunch: true })
+        shared = sharedNow
+      }
+      // The home whose history just finished, even if the pin changed during that pass; an account
+      // removed meanwhile may keep its folder when deletion fails, so check it is still saved.
+      if (!this.store.getSettings().codexManagedAccounts.some((saved) => saved.id === pinned.id)) {
+        throw pinnedAccountUnavailable('codex')
+      }
+      return this.preparePinnedManagedHomeForLaunch(pinned, options)
+    }
+    if (this.pinsHostSystemDefault(target)) {
+      return this.prepareForCodexLaunch(target, launchEnv, options)
+    }
     if (target?.runtime !== 'wsl') {
       // Codex must start on linked history, so the launched home's pass finishes first; the
       // selection or the setting may change while it runs, so prepare until both held still.
@@ -133,6 +236,10 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         }
         await this.prepareAccountHistory(accountHome, { forLaunch: true })
         prepared = `${accountHome}\0${shared}`
+      }
+      if (this.getPinnedHostAccount(target)) {
+        // Pinned during the pass: that account's history must finish before its home launches.
+        return this.prepareForCodexLaunchAsync(target, launchEnv, options)
       }
       this.prepareAllAccountHistoryInBackground()
       this.importCodexHistoryInBackground()

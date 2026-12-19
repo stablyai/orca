@@ -1,3 +1,4 @@
+import { normalizeAgentAccountPinUpdates } from '../../../shared/agent-accounts/agent-account-pin'
 import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
@@ -79,6 +80,8 @@ export function registerRepoUpdateHandler(
             | null
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
+          claudeAccountId?: string | null
+          codexAccountId?: string | null
           browserProfileId?: string | null
         }
       }
@@ -119,6 +122,7 @@ export function registerRepoUpdateHandler(
           }
         }
       }
+      normalizeAgentAccountPinUpdates(updates)
       // Worktree materialization trims each path; reject malformed arrays at the IPC boundary.
       if ('symlinkPaths' in updates && updates.symlinkPaths !== undefined) {
         const v = updates.symlinkPaths as unknown

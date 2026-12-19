@@ -1,3 +1,4 @@
+import { readWorkspaceAccountPinFlag } from '../accounts/workspace-account-pin-flag'
 import { withFolderSetupSupportWarning } from './folder-setup-support-warning'
 import { withWorktreeSelectorRecovery } from './worktree-selector-recovery'
 import { cliCaller } from '../automations/automation-caller-chat'
@@ -32,8 +33,8 @@ import {
   resolveWorktreeCreateCwdContext,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { parseCliAgent, readCliAgentLaunch } from '../agents/agent-launch-request'
+import { readCliAgentLaunch } from '../agents/agent-launch-request'
+import { getOptionalStartupAgent } from './worktree-startup-agent'
 import { createWorktreeWithAgent } from './worktree-create-agent-launch'
 import { printLineageSummary, printSetParentLine } from './worktree-lineage-summary'
 import { resolveCreateParentFields, resolveSetParentFields } from './worktree-parent-fields'
@@ -67,20 +68,6 @@ import {
   getCreateReferenceInputs,
   resolveReferenceInputs
 } from '../references/reference-input'
-
-function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent | undefined {
-  const agent = getPresentStringFlag(flags, 'agent')
-  if (agent === undefined) {
-    const needsAgent = ['prompt', 'model', 'effort', 'surface', 'retry-launch'].find((name) =>
-      flags.has(name)
-    )
-    if (needsAgent) {
-      throw new RuntimeClientError('invalid_argument', `--${needsAgent} requires --agent`)
-    }
-    return undefined
-  }
-  return parseCliAgent(agent)
-}
 
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
@@ -126,6 +113,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const agentLaunch = startupAgent
       ? readCliAgentLaunch(flags, startupAgent, { createsWorktree: true })
       : undefined
+    const accountPin = await readWorkspaceAccountPinFlag(context, startupAgent)
     const setupDecision = getOptionalSetupDecision(flags)
     const noParent = flags.get('no-parent') === true
     const inferParent = !explicitParentWorktree && !explicitParentWorkspace && !noParent
@@ -177,6 +165,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       ...linearIssueLink,
       ...(linkedItems ? { linkedItems } : {}),
       comment: getOptionalStringFlag(flags, 'comment'),
+      ...accountPin,
       runHooks: flags.get('run-hooks') === true,
       activate,
       // CLI activation targets its runtime's desktop, never unrelated paired viewers.
@@ -215,7 +204,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     printLineageSummary(created.result, json)
     printResult(created, json, formatWorktreeShow)
   },
-  'worktree set': async ({ flags, client, cwd, json }) => {
+  'worktree set': async (ctx) => {
+    const { flags, client, cwd, json } = ctx
     assertWorktreeParentFlagsCompatible(
       flags,
       'Choose either --parent-worktree or --no-parent, not both.'
@@ -227,7 +217,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       allowNull: true
     })
     const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-    if (await setIfFolderWorkspace(client, flags, worktree, json)) {
+    const accountPin = await readWorkspaceAccountPinFlag(ctx, getOptionalStringFlag(flags, 'agent'))
+    if (await setIfFolderWorkspace(client, flags, worktree, json, accountPin)) {
       return
     }
     await assertGitLabLinkFlagProjectsMatch(flags, client, { worktree })
@@ -240,6 +231,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       // An explicit empty value clears the stored comment.
       comment: getOptionalStringFlagAllowingEmpty(flags, 'comment'),
       workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
+      ...accountPin,
       ...readFlags,
       ...parentFields,
       noParent: flags.get('no-parent') === true

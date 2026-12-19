@@ -3,6 +3,7 @@ import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeou
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { runTrackedTerminalAccountSwitch } from '../../../telemetry/automatic-account-switch-telemetry'
+import { workspaceRunsOwnAccount } from '../../../providers/accounts/workspace-account-pin'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
@@ -255,8 +256,11 @@ export async function runTerminalSwitch(args: {
   hostLaunchHome: TerminalUsageLimitDeps['hostLaunchHome']
   isCurrent: () => boolean
 }): Promise<AutomaticAccountSwitchResult | undefined> {
+  // A workspace pinned while the switch prepares must not move the selection under its pane.
+  const isCurrent = () =>
+    args.isCurrent() && !workspaceRunsOwnAccount(args.adapter.provider, args.pane.pty)
   const home = await args.hostLaunchHome(args.adapter.provider)
-  if (!home || !args.isCurrent()) {
+  if (!home || !isCurrent()) {
     return undefined
   }
   const base = buildTerminalSwitchCut({ ...args, terminal: args.adapter.terminal!, home })
@@ -271,8 +275,8 @@ export async function runTerminalSwitch(args: {
       provider: args.adapter.provider,
       hostId: LOCAL_EXECUTION_HOST_ID,
       cuts: [cut],
-      isCurrent: args.isCurrent,
-      commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
+      isCurrent,
+      commitAtCut: async (_trigger, run) => (isCurrent() ? run() : undefined)
     })
   )
   return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer

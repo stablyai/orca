@@ -2,6 +2,7 @@ import { WorktreeSet } from '../../../../../shared/rpc-contract/workspaces/workt
 import { displayNameUpdatePinsLabel } from '../../../../../shared/worktree/metadata/display-name-provenance'
 import { getWorkspaceStatusWarning } from '../../../../../shared/workspace/status/workspace-status-warning'
 import { defineMethod } from '../../core'
+import { assertHostAccountPinUpdates } from '../../../../providers/accounts/workspace-account-pin'
 
 export const WORKTREE_SET_METHOD = defineMethod({
   name: 'worktree.set',
@@ -9,6 +10,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
   share: 'not-shared',
   params: WorktreeSet,
   handler: async (params, { runtime, callerScope, pairedDeviceId }) => {
+    assertHostAccountPinUpdates(params)
     const acknowledgement =
       params.acknowledgeAttention === true && params.isUnread === false
         ? await runtime
@@ -70,6 +72,8 @@ export const WORKTREE_SET_METHOD = defineMethod({
           sparsePresetId: params.sparsePresetId,
           baseRef: params.baseRef,
           workspaceStatus: params.workspaceStatus,
+          claudeAccountId: params.claudeAccountId,
+          codexAccountId: params.codexAccountId,
           pushTarget: params.pushTarget,
           diffComments: params.diffComments,
           ...(params.diffCommentsBase !== undefined
