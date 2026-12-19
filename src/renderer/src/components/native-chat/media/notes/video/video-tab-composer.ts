@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import type { NativeChatMediaNote } from '../native-chat-media-notes'
 import { videoNotesText } from './video-tab-notes-text'
 import { isStructuredTab } from '../../../../../../../shared/agent-session/view/structured-agent-session-tab'
@@ -99,7 +99,8 @@ function saveVideoTabToComposer(
 export function useVideoTabSave(
   videoTab: VideoTab | undefined,
   notes: readonly NativeChatMediaNote[],
-  opener: RefObject<Element | null>
+  opener: RefObject<Element | null>,
+  t: Translate
 ): (() => void) | null {
   const [destination] = useState(() => (videoTab ? videoTabDestination(videoTab) : null))
   // A refresh or rename can remount the tab without going through Close.
@@ -110,9 +111,7 @@ export function useVideoTabSave(
   return () => {
     const quote = videoNotesText(videoTab.filePath, notes)
     if (saveVideoTabToComposer(videoTab, destination, quote, opener.current)) {
-      toast.success(
-        translate('components.native-chat.notes.savedToDraft', 'Video notes saved to draft')
-      )
+      toast.success(t('components.native-chat.notes.savedToDraft', 'Video notes saved to draft'))
     }
   }
 }

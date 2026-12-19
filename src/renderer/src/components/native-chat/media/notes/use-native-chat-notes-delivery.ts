@@ -76,7 +76,7 @@ export function useNativeChatNotesDelivery({
 }) {
   const t = useTranslate()
   const notes = useMemo(() => nativeChatNotesWithUnadded(editor), [editor])
-  const saveTabNotes = useVideoTabSave(videoTab, notes, opener)
+  const saveTabNotes = useVideoTabSave(videoTab, notes, opener, t)
   // One hand-off at a time: Esc or × while Close is still preparing must not start a second one.
   const busyRef = useRef(false)
   // One remembered chat root + original draft scope for the viewer's whole lifetime: captured from
