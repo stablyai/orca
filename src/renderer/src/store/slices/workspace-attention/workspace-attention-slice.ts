@@ -16,6 +16,8 @@ import {
   noteWorkspaceRead,
   forgetMarkerRaise
 } from './workspace-unread-flag'
+import { setSharedWorkspaceUnreadLocal } from './shared-workspace-unread'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isWorkspaceFlagSet, onScreenHostId } from './workspace-unread-flag-reads'
 import { paneKeyTabId } from './workspace-live-markers'
 import { workspaceAgentPaneKeys } from './workspace-agent-pane-index'
@@ -227,7 +229,11 @@ export const createWorkspaceAttentionSlice: StateCreator<
       // The user owns the flag now: a later marker's removal must not lower their mark.
       forgetMarkerRaise(set, get, worktreeId, { evenIfFlagged: true, executionHostId })
       if (isUnread) {
-        void get().updateWorktreeMeta(worktreeId, { isUnread }, { executionHostId })
+        if (isSharedBotHost(executionHostId)) {
+          setSharedWorkspaceUnreadLocal(set, worktreeId, executionHostId, true)
+        } else {
+          void get().updateWorktreeMeta(worktreeId, { isUnread }, { executionHostId })
+        }
         return
       }
       noteWorkspaceRead(worktreeId)
@@ -241,7 +247,11 @@ export const createWorkspaceAttentionSlice: StateCreator<
         },
         hostPanes
       )
-      void get().updateWorktreeMeta(worktreeId, { isUnread }, { executionHostId })
+      if (isSharedBotHost(executionHostId)) {
+        setSharedWorkspaceUnreadLocal(set, worktreeId, executionHostId, false)
+      } else {
+        void get().updateWorktreeMeta(worktreeId, { isUnread }, { executionHostId })
+      }
       // Mark read reads the agents too, or their lines keep the dot the user just cleared.
       // Journal-positioned chat alerts retire only with this explicit read that bounds them.
       const paneKeys = new Set([
