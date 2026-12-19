@@ -1,6 +1,7 @@
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { revokeRuntimePanelOwner } from '../methods/plugins/plugin-rpc-slots'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { AuthenticatedSourceRecorder } from './network-source-policy-store'
 import type { AccountPhoneSessions } from './pairing/account-phone-sessions'
@@ -76,6 +77,7 @@ export class ClientSocketEvents {
     host.binaryStreams.closeChannels(socket.connectionId)
     // Stream cleanup is socket-scoped; disconnect state spans all transports for that device.
     host.runtime.cleanupSubscriptionsForConnection(socket.connectionId)
+    revokeRuntimePanelOwner(socket.connectionId)
     // Optional: runtime stand-ins without staged saves must still close cleanly.
     void host.runtime.stagedFileSaves?.abortConnection(socket.connectionId)
     host.binaryStreams.dropHandlers(socket.connectionId)
