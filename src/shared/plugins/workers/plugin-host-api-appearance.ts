@@ -17,7 +17,9 @@ export const pluginAppearanceApplyParams = lazyZodSchema(() =>
   z.strictObject({
     expectedRevision: revision,
     app: artifact,
-    terminal: artifact
+    terminal: artifact,
+    /** False keeps the user's light/dark/system mode; the colors show when it matches their base. */
+    selectMode: z.boolean().optional()
   })
 )
 
@@ -35,8 +37,9 @@ export const PLUGIN_APPEARANCE_API = {
   }),
   'appearance.apply': spec({
     summary:
-      'Publishes owned app/editor and terminal colors and selects them in the desktop. Returns publication, not renderer acknowledgement.',
+      "Publishes owned app/editor and terminal colors and selects them for their base mode, also switching the user's light/dark mode unless `selectMode` is false. Returns publication, not renderer acknowledgement.",
     since: 4,
+    paramsSince: { selectMode: 11 },
     scope: 'desktop',
     capability: 'appearance:write',
     mutation: true,

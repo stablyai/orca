@@ -12,7 +12,7 @@ import {
 } from '../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
-export type PluginAppearanceColors = { app: string; terminal: string }
+export type PluginAppearanceColors = { app: string; terminal: string; selectMode?: boolean }
 export type PreparedPluginAppearance = {
   app: PluginThemeRegistration
   terminal: PluginTerminalThemeRegistration
@@ -64,7 +64,7 @@ export function preparePluginAppearanceColors(
     },
     terminal: { ...terminal, ...registration },
     settings: {
-      theme: app.base,
+      ...(input.selectMode === false ? {} : { theme: app.base }),
       [`pluginAppTheme${slot}`]: id,
       [`editorTheme${slot}`]: id,
       [`terminalTheme${slot}`]: id,
