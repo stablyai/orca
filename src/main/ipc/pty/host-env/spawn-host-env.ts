@@ -23,6 +23,7 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { runSyncOrAfterAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { buildPtyHostEnv } from './assembly'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -126,7 +127,7 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
       passiveRestore: args.wslPassiveRestore === true,
       distro: args.expectedWslDistro || target.wslDistro?.trim() || null
     },
-    () => resolvePtySpawnHostEnvForAct(args)
+    () => runSyncOrAfterAgentHookBirthProof(() => resolvePtySpawnHostEnvForAct(args))
   )
 }
 
@@ -149,8 +150,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     : deps.noCodexResumeLaunch(args.preAdopted ? undefined : args.command)
   // Time provenance/hook repair, auth selection and env assembly separately to attribute their different costs.
   args.mark?.('codex_resume')
-  const codexResumeHome = codexResumeLaunch.codexResumeHome
-  const launchCommand = codexResumeLaunch.command
+  const { codexResumeHome, command: launchCommand } = codexResumeLaunch
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>

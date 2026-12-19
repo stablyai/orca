@@ -1,5 +1,9 @@
 import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
 import {
+  agentHookSettingsForOtherHost,
+  type AgentHookConsentGlobalSettings
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -19,7 +23,7 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
   codexHomePath?: string | null
   launchAgent?: TuiAgent
   launchCommand?: string
-  settings?: AgentStatusHooksSettings & ClaudeAgentViewSettings
+  settings?: AgentStatusHooksSettings & ClaudeAgentViewSettings & AgentHookConsentGlobalSettings
   timeoutMs?: number
   manager?: Pick<
     WslHookRelayManager,
@@ -35,7 +39,8 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
     : detectExplicitPiAgentKindFromCommand(args.launchCommand)
   const claude =
     args.settings?.claudeSubagentNavigationEnabled !== false &&
-    isAgentStatusHooksEnabledForAgent(args.settings, 'claude') &&
+    // The guest's hooks follow the guest's own default, never this Windows profile's new-profile record.
+    isAgentStatusHooksEnabledForAgent(agentHookSettingsForOtherHost(args.settings), 'claude') &&
     (args.launchAgent === 'claude' ||
       (!args.launchAgent && getAgentLaunchExecutableName(args.launchCommand) === 'claude'))
   if (kind !== 'pi' && kind !== 'omp' && !claude) {
