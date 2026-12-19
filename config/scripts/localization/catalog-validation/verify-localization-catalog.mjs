@@ -1,3 +1,4 @@
+import { collectConstantFallbacks } from './localization-constant-fallbacks.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -18,13 +19,7 @@ import {
   resolveLocaleSourceKey,
   syncLocalePluralForms
 } from '../../locale-catalog/locale-plural-forms.mjs'
-import {
-  collectSearchKeywordFromCall,
-  createSearchKeywordImportTracker,
-  expressionNameText,
-  recordSearchKeywordImport,
-  reportSearchKeywordTranslatorAliases
-} from './verify-localization-catalog-search-keywords.mjs'
+import * as searchKeywords from './verify-localization-catalog-search-keywords.mjs'
 import * as rawElements from './verify-localization-catalog-raw-elements.mjs'
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
@@ -106,17 +101,23 @@ function reportAt(root, filePath, sourceFile, node, key, fallback) {
 
 export { reportRawElementTranslationViolations } from './verify-localization-catalog-raw-elements.mjs'
 
-function scanLocalizationFile(filePath, sourceText, root = process.cwd(), rawElementViolations) {
+function scanLocalizationFile(
+  filePath,
+  sourceText,
+  root = process.cwd(),
+  rawElementViolations,
+  constantFallbacks = new Map()
+) {
   const references = []
   const diagnostics = { translatorAliases: [], keywordSpecs: [] }
-  const tracker = createSearchKeywordImportTracker()
+  const tracker = searchKeywords.createSearchKeywordImportTracker()
 
   rawElements.scanSourceFileWithRawElementGuard(ts, filePath, sourceText, root, {
     localizationFunctionNames: LOCALIZATION_FUNCTION_NAMES,
     violations: rawElementViolations,
-    onNode: (node) => recordSearchKeywordImport(node, tracker),
+    onNode: (node) => searchKeywords.recordSearchKeywordImport(node, tracker),
     onCall(node, sourceFile) {
-      const name = expressionNameText(node.expression)
+      const name = searchKeywords.expressionNameText(node.expression)
       const functionName = name?.split('.').at(-1)
       const firstArg = node.arguments[0]
       if (
@@ -126,7 +127,14 @@ function scanLocalizationFile(filePath, sourceText, root = process.cwd(), rawEle
         ts.isStringLiteralLike(firstArg)
       ) {
         const secondArg = node.arguments[1]
-        const fallback = secondArg && ts.isStringLiteralLike(secondArg) ? secondArg.text : undefined
+        const fallback =
+          secondArg && ts.isStringLiteralLike(secondArg)
+            ? secondArg.text
+            : secondArg &&
+                ts.isPropertyAccessExpression(secondArg) &&
+                ts.isIdentifier(secondArg.expression)
+              ? constantFallbacks.get(`${secondArg.expression.text}.${secondArg.name.text}`)
+              : undefined
         const keys = pluralFamilyDefaults(ts, firstArg.text, fallback, node.arguments[2]) ?? [
           [firstArg.text, fallback]
         ]
@@ -135,7 +143,7 @@ function scanLocalizationFile(filePath, sourceText, root = process.cwd(), rawEle
         }
       } else {
         const startLength = diagnostics.keywordSpecs.length
-        collectSearchKeywordFromCall(
+        searchKeywords.collectSearchKeywordFromCall(
           node,
           functionName,
           tracker,
@@ -504,17 +512,15 @@ export async function collectLocalizationSourceScan(root, roots = LOCALIZATION_S
   const sourceRoots = roots.map((sourceRoot) => path.join(root, sourceRoot))
   const references = []
   const translatorAliases = []
+  const constantCache = new Map()
   const rawElementViolations = []
 
   for (const sourceRoot of sourceRoots) {
     const files = await collectSourceFiles(root, sourceRoot)
     for (const filePath of files) {
-      const scan = scanLocalizationFile(
-        filePath,
-        await fs.readFile(filePath, 'utf8'),
-        root,
-        rawElementViolations
-      )
+      const text = await fs.readFile(filePath, 'utf8')
+      const constants = await collectConstantFallbacks(filePath, text, constantCache)
+      const scan = scanLocalizationFile(filePath, text, root, rawElementViolations, constants)
       references.push(...scan.references)
       translatorAliases.push(...scan.translatorAliases)
     }
@@ -569,7 +575,7 @@ export async function main(
   }
 
   if (
-    reportSearchKeywordTranslatorAliases(translatorAliases) ||
+    searchKeywords.reportSearchKeywordTranslatorAliases(translatorAliases) ||
     rawElements.reportRawElementTranslationViolations(references)
   ) {
     return 1
