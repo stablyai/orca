@@ -17,6 +17,7 @@ import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { StatusDot } from '../../components/feedback/StatusDot'
 import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useReleasedSideInset } from '../../layout/released-side-inset'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
@@ -41,7 +42,11 @@ import {
   computeSidebarRevealScrollY,
   isSidebarHeaderScrolled
 } from './mobile-session-sidebar-scroll'
-import type { MobileSessionSidebar as SidebarState } from './use-mobile-session-sidebar'
+import {
+  SIDEBAR_PEEK,
+  type MobileSessionSidebar as SidebarState
+} from './use-mobile-session-sidebar'
+import { sessionSidebarSidePadding } from './session-sidebar-side-inset'
 
 const PILL_HEIGHT = 48
 
@@ -65,6 +70,12 @@ export function MobileSessionSidebar({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
+  const releasedSideInset = useReleasedSideInset()
+  const sidePadding = sessionSidebarSidePadding({
+    releasedSideInset,
+    docked: sidebar.docked,
+    sidebarPeek: SIDEBAR_PEEK
+  })
   const tabs = useTabSummaries(summaries)
   // The sidebar's one clock: the Older fold and the other workspaces' times read it.
   const now = useNow(60_000)
@@ -163,93 +174,95 @@ export function MobileSessionSidebar({
     [syncScrolled]
   )
   return (
-    <View style={styles.panel}>
-      <View
-        style={[
-          styles.header,
-          scrolled && styles.headerScrolled,
-          { paddingTop: insets.top + spacing.md }
-        ]}
-      >
-        <Text style={styles.titleText} numberOfLines={2} accessibilityRole="header">
-          {worktreeName || t('session.header.terminalTitle', 'Terminal')}
-        </Text>
-        <View style={styles.placeRow}>
-          {connectionIssue ? (
-            <StatusDot state={statusDot.state} verdict={statusDot.verdict} />
-          ) : null}
-          <Text style={styles.placeText} numberOfLines={1}>
-            {place}
+    <View style={[styles.panel, sidePadding]}>
+      <View style={styles.inner}>
+        <View
+          style={[
+            styles.header,
+            scrolled && styles.headerScrolled,
+            { paddingTop: insets.top + spacing.md }
+          ]}
+        >
+          <Text style={styles.titleText} numberOfLines={2} accessibilityRole="header">
+            {worktreeName || t('session.header.terminalTitle', 'Terminal')}
           </Text>
+          <View style={styles.placeRow}>
+            {connectionIssue ? (
+              <StatusDot state={statusDot.state} verdict={statusDot.verdict} />
+            ) : null}
+            <Text style={styles.placeText} numberOfLines={1}>
+              {place}
+            </Text>
+          </View>
         </View>
+        <ScrollView
+          ref={scrollRef}
+          onLayout={(event) => {
+            frame.current.height = event.nativeEvent.layout.height
+          }}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={[
+            styles.content,
+            {
+              paddingBottom: pillBottom + PILL_HEIGHT + spacing.lg
+            }
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          <View ref={contentRef}>
+            <MobileSessionSidebarPlaces controller={controller} sidebar={sidebar} />
+            <MobileSessionSidebarTabs
+              activeSessionTabId={activeSessionTabId}
+              handleCloseSessionTab={closeTab}
+              tabs={tabs}
+              now={now}
+              frozen={!sidebar.docked}
+              onPick={onPick}
+              onStopTabs={onStopTabs}
+              keepsRunningOnClose={keepsRunningOnClose}
+              onCurrentLayout={revealCurrent}
+            />
+            <MobileSessionOtherWorkspaces
+              hostId={hostId}
+              worktreeId={worktreeId}
+              now={now}
+              sidebar={sidebar}
+            />
+          </View>
+        </ScrollView>
+        <SidebarFade height={pillBottom + PILL_HEIGHT + spacing.xl} />
+        <Pressable
+          style={[styles.pillAnchor, { bottom: pillBottom }]}
+          disabled={createDisabled}
+          onPress={() => {
+            // The New tab sheet covers everything; the new tab opens onto the session, not the sidebar.
+            if (!sidebar.docked) {
+              sidebar.close()
+            }
+            handleOpenNewTab()
+          }}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: createDisabled }}
+        >
+          {({ pressed }) => (
+            <MotionView
+              style={[
+                styles.pill,
+                pressFeedbackStyle('surface', pressed, {
+                  fill: colors.translucentFill,
+                  reduceMotion
+                }),
+                createDisabled && styles.pillDisabled
+              ]}
+            >
+              <Plus size={18} color={colors.onCreateActionFill} strokeWidth={2.4} />
+              <Text style={styles.pillText}>{t('session.sheets.newTab', 'New tab')}</Text>
+            </MotionView>
+          )}
+        </Pressable>
+        {stopConfirm.confirm}
       </View>
-      <ScrollView
-        ref={scrollRef}
-        onLayout={(event) => {
-          frame.current.height = event.nativeEvent.layout.height
-        }}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        contentContainerStyle={[
-          styles.content,
-          {
-            paddingBottom: pillBottom + PILL_HEIGHT + spacing.lg
-          }
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <View ref={contentRef}>
-          <MobileSessionSidebarPlaces controller={controller} sidebar={sidebar} />
-          <MobileSessionSidebarTabs
-            activeSessionTabId={activeSessionTabId}
-            handleCloseSessionTab={closeTab}
-            tabs={tabs}
-            now={now}
-            frozen={!sidebar.docked}
-            onPick={onPick}
-            onStopTabs={onStopTabs}
-            keepsRunningOnClose={keepsRunningOnClose}
-            onCurrentLayout={revealCurrent}
-          />
-          <MobileSessionOtherWorkspaces
-            hostId={hostId}
-            worktreeId={worktreeId}
-            now={now}
-            sidebar={sidebar}
-          />
-        </View>
-      </ScrollView>
-      <SidebarFade height={pillBottom + PILL_HEIGHT + spacing.xl} />
-      <Pressable
-        style={[styles.pillAnchor, { bottom: pillBottom }]}
-        disabled={createDisabled}
-        onPress={() => {
-          // The New tab sheet covers everything; the new tab opens onto the session, not the sidebar.
-          if (!sidebar.docked) {
-            sidebar.close()
-          }
-          handleOpenNewTab()
-        }}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: createDisabled }}
-      >
-        {({ pressed }) => (
-          <MotionView
-            style={[
-              styles.pill,
-              pressFeedbackStyle('surface', pressed, {
-                fill: colors.translucentFill,
-                reduceMotion
-              }),
-              createDisabled && styles.pillDisabled
-            ]}
-          >
-            <Plus size={18} color={colors.onCreateActionFill} strokeWidth={2.4} />
-            <Text style={styles.pillText}>{t('session.sheets.newTab', 'New tab')}</Text>
-          </MotionView>
-        )}
-      </Pressable>
-      {stopConfirm.confirm}
     </View>
   )
 }
@@ -258,6 +271,9 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   panel: {
     flex: 1,
     backgroundColor: scheme === 'dark' ? colors.bgPanel : colors.bgRaised
+  },
+  inner: {
+    flex: 1
   },
   // Row fills run 8 pt in from the panel's left and 4 from its right, so marks sit 20 pt in.
   content: { paddingLeft: spacing.sm, paddingRight: spacing.xs },
