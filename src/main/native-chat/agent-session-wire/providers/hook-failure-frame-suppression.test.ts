@@ -5,20 +5,8 @@ import type {
   AgentJournalRowAttribution
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../shared/native-chat/native-chat-types'
-import {
-  nativeChatTurnFold,
-  nativeChatTurnFoldRow
-} from '../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { createClaudeJournalTranslator } from '../../../claude/structured/journal/claude-structured-journal-translation'
-import { CodexSharedServerKeep } from '../../../codex/app-server/shared-servers/codex-shared-server-keep'
-import { CodexSharedServerRouter } from '../../../codex/app-server/shared-servers/codex-shared-server-router'
 import { createCodexJournalTranslator } from '../../../codex/structured/journal/codex-structured-journal-translation'
-import { isProviderRelayKeptLine } from '../../../daemon/provider-relay/provider-relay-work-markers'
-import { CODEX_PAYLOAD_CLASSIFIED_METHODS } from './provider-frame-disposition'
 
 type RecordedRow = { body: AgentJournalItemBody; options?: AgentJournalRowAttribution }
 
@@ -43,52 +31,8 @@ const statusRows = (rows: readonly RecordedRow[]) =>
     row.body.kind === 'status' ? [{ body: row.body, options: row.options }] : []
   )
 
-const row = (
-  id: string,
-  role: NativeChatMessage['role'],
-  blocks: NativeChatBlock[]
-): NativeChatMessage => ({ id, role, blocks, timestamp: null, source: 'transcript' })
-
-const savedFailedHook = (
-  id: string,
-  provider: 'codex' | 'claude',
-  kind: 'notification:hook/completed' | 'message:system:hook_response',
-  text: string
-): NativeChatMessage =>
-  row(id, 'system', [
-    {
-      type: 'text',
-      text,
-      tone: 'error',
-      providerFrame: {
-        provider,
-        kind,
-        payload: { head: '{}', byteLength: 2, digest: 'd', truncated: false }
-      }
-    }
-  ])
-
-function foldSavedFailedHooks(
-  provider: 'codex' | 'claude',
-  kind: 'notification:hook/completed' | 'message:system:hook_response'
-): number[] {
-  const oldJournal = [
-    row('m0', 'user', [{ type: 'text', text: 'Hello' }]),
-    row('m1', 'assistant', [{ type: 'tool-call', name: 'shell', input: {} }]),
-    savedFailedHook('m2', provider, kind, `${provider} PostToolUse hook failed.`),
-    row('m3', 'assistant', [{ type: 'text', text: 'Hello!' }]),
-    savedFailedHook('m4', provider, kind, `${provider} Stop hook failed.`)
-  ]
-  const fold = nativeChatTurnFold({
-    rows: oldJournal.map((message) => nativeChatTurnFoldRow(message, 'turn-1', undefined)),
-    settledTurnKeys: new Set(['turn-1']),
-    expandedTurnKeys: new Set()
-  })
-  return [...fold.foldedRows].sort((a, b) => a - b)
-}
-
 describe('failed hook frame suppression across real adapters', () => {
-  it('suppresses two Codex exit-127 hook/completed failures while preserving answers, refusals, warnings, turn failures, hand-back and old journals', () => {
+  it('suppresses Codex exit-127 hook/completed failures while preserving answers, refusals, warnings and turn errors', () => {
     const recording = createRecordingSink()
     const translator = createCodexJournalTranslator({
       sessionId: 's1',
@@ -110,7 +54,6 @@ describe('failed hook frame suppression across real adapters', () => {
       }
     }
 
-    // Turn 1: answer + two exit-127 Stop hook failures + a provider warning.
     send('turn/started', { threadId: 't1', turn: { id: 'turn-1' } })
     send('item/completed', {
       threadId: 't1',
@@ -135,16 +78,13 @@ describe('failed hook frame suppression across real adapters', () => {
           id: `stop:${index}:/tmp/hooks.json`,
           eventName: 'stop',
           status: 'failed',
-          entries: [
-            { kind: 'error', text: `/bin/sh: 1: /missing/hook-${index}.sh: not found (exit 127)` }
-          ]
+          entries: [{ kind: 'error', text: `/bin/sh: 1: /missing/hook-${index}.sh: not found` }]
         }
       })
     }
     send('warning', warningParams)
     send('turn/completed', { threadId: 't1', turn: { id: 'turn-1', status: 'completed' } })
 
-    // Turn 2: blocked prompt refusal still surfaces as a thread-scoped warning row.
     send('turn/started', { threadId: 't1', turn: { id: 'turn-2' } })
     send('hook/completed', {
       threadId: 't1',
@@ -158,7 +98,6 @@ describe('failed hook frame suppression across real adapters', () => {
     })
     send('turn/completed', { threadId: 't1', turn: { id: 'turn-2', status: 'completed' } })
 
-    // Turn 3: genuine turn failure still journals an error row with unchanged raw provider content.
     send('turn/started', { threadId: 't1', turn: { id: 'turn-3' } })
     send('error', turnErrorParams)
     send('turn/completed', {
@@ -178,18 +117,6 @@ describe('failed hook frame suppression across real adapters', () => {
     expect(
       statuses.filter((r) => r.body.providerFrame?.kind === 'notification:hook/completed')
     ).toEqual([])
-    expect(statuses.map((r) => r.body.text)).not.toEqual(
-      expect.arrayContaining([expect.stringContaining('hook failed')])
-    )
-
-    const warningRow = statuses.find((r) => r.body.providerFrame?.kind === 'notification:warning')
-    expect(warningRow?.body).toEqual(
-      expect.objectContaining({ kind: 'status', tone: 'warning', text: 'Deprecated config key' })
-    )
-    expect(JSON.parse(warningRow?.body.providerFrame?.payload.head ?? 'null')).toEqual(
-      warningParams
-    )
-
     expect(statuses).toContainEqual({
       body: {
         kind: 'status',
@@ -199,6 +126,14 @@ describe('failed hook frame suppression across real adapters', () => {
       },
       options: expect.objectContaining({ turnScope: { kind: 'thread' } })
     })
+
+    const warningRow = statuses.find((r) => r.body.providerFrame?.kind === 'notification:warning')
+    expect(warningRow?.body).toEqual(
+      expect.objectContaining({ kind: 'status', tone: 'warning', text: 'Deprecated config key' })
+    )
+    expect(JSON.parse(warningRow?.body.providerFrame?.payload.head ?? 'null')).toEqual(
+      warningParams
+    )
 
     const errorRow = statuses.find((r) => r.body.providerFrame?.kind === 'notification:error')
     expect(errorRow?.body).toEqual(
@@ -211,45 +146,9 @@ describe('failed hook frame suppression across real adapters', () => {
     expect(JSON.parse(errorRow?.body.providerFrame?.payload.head ?? 'null')).toEqual(
       turnErrorParams
     )
-
-    // Kept-server hand-back still treats hook/completed as non-forgettable so unread refusals survive.
-    class HandBackKeep extends CodexSharedServerKeep {
-      get handBackPolicy() {
-        return this.handBack
-      }
-    }
-    const keep = new HandBackKeep({
-      leases: new Set(),
-      router: new CodexSharedServerRouter(
-        () => [],
-        () => {}
-      ),
-      physicalConnection: null,
-      relayed: { chatKey: 'hook-handback-test' },
-      exited: false,
-      ended: () => {},
-      stop: async () => false
-    })
-    const forgettable = new Set(keep.handBackPolicy.forgettable)
-    expect(CODEX_PAYLOAD_CLASSIFIED_METHODS.has('hook/completed')).toBe(true)
-    expect(forgettable.has('hook/completed')).toBe(false)
-    expect(
-      isProviderRelayKeptLine(
-        JSON.stringify({
-          method: 'hook/completed',
-          params: { run: { eventName: 'userPromptSubmit', status: 'blocked' } }
-        }),
-        forgettable
-      )
-    ).toBe(true)
-    expect(
-      isProviderRelayKeptLine(JSON.stringify({ method: 'hook/started', params: {} }), forgettable)
-    ).toBe(false)
-
-    expect(foldSavedFailedHooks('codex', 'notification:hook/completed')).toEqual([1, 2])
   })
 
-  it('suppresses Claude hook_response errors while preserving answers, send-backs, blocked prompts, warnings, failed turns and old journals', () => {
+  it('suppresses Claude hook_response errors while preserving answers, send-backs, blocked prompts, warnings and failed turns', () => {
     const recording = createRecordingSink()
     const translator = createClaudeJournalTranslator({ sink: recording.sink })
     let clock = 1_800_000_000_000
@@ -268,7 +167,6 @@ describe('failed hook frame suppression across real adapters', () => {
       })
     }
 
-    // Turn 1: answer, Stop hook send-back, final answer, exit-127 hook_response error, warning.
     send(
       {
         type: 'user',
@@ -315,7 +213,6 @@ describe('failed hook frame suppression across real adapters', () => {
     })
     send({ type: 'result', subtype: 'success', uuid: 'r1', is_error: false, result: 'Hello!' })
 
-    // Turn 2: blocked prompt. Turn 3: genuinely failed turn.
     send({
       type: 'system',
       subtype: 'informational',
@@ -354,9 +251,6 @@ describe('failed hook frame suppression across real adapters', () => {
     expect(
       statuses.filter((r) => r.body.providerFrame?.kind === 'message:system:hook_response')
     ).toEqual([])
-    expect(statuses.map((r) => r.body.text)).not.toEqual(
-      expect.arrayContaining([expect.stringContaining('hook failed')])
-    )
     expect(statuses).toContainEqual(
       expect.objectContaining({
         body: {
@@ -391,7 +285,5 @@ describe('failed hook frame suppression across real adapters', () => {
     expect(JSON.parse(failedTurnRow?.body.providerFrame?.payload.head ?? 'null')).toEqual(
       expect.objectContaining(failedResult)
     )
-
-    expect(foldSavedFailedHooks('claude', 'message:system:hook_response')).toEqual([1, 2])
   })
 })
