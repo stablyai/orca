@@ -28,7 +28,6 @@ if (process.env.ORCA_REUSE_MACOS_NATIVE_HELPERS === '1') {
   const cachedOutputs = [
     'native/computer-use-macos/.build/release/orca-computer-use-macos',
     'native/computer-use-macos/.build/release/Orca Computer Use.app/Contents/MacOS/orca-computer-use-macos',
-    'native/keyboard-layout-macos/.build/release/orca-keyboard-layout',
     'native/menu-bar-macos/.build/release/Orca Menu Bar.app/Contents/MacOS/orca-menu-bar',
     'native/notification-status-macos/.build/release/orca-notification-status',
     'native/process-footprint-macos/.build/release/orca-process-footprint',
@@ -66,7 +65,6 @@ for (const target of [process.stdout, process.stderr]) {
 const exitCodes = await Promise.all(
   [
     'build:computer-macos',
-    'build:keyboard-layout-macos',
     'build:notification-status-macos',
     'build:process-footprint-macos',
     'build:menu-bar-macos',

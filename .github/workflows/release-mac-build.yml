@@ -202,7 +202,6 @@ jobs:
         with:
           path: |
             native/computer-use-macos/.build/release
-            native/keyboard-layout-macos/.build/release
             native/menu-bar-macos/.build/release
             native/notification-status-macos/.build/release
             native/process-footprint-macos/.build/release

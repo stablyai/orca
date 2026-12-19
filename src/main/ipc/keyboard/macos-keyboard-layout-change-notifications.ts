@@ -3,7 +3,6 @@ import {
   KEYBOARD_LAYOUT_CHANGED_CHANNEL,
   type KeyboardLayoutChangeEvent
 } from '../../../shared/keybindings/keyboard-layout-events'
-import { waitForMacKeyboardLayoutSnapshotIdle } from './macos-keyboard-layout-snapshot'
 
 const INPUT_SOURCE_CHANGED_NOTIFICATION =
   'com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged'
@@ -27,12 +26,6 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
       }
     }
   }
-  const refreshAfterCurrentRead = async (nextGeneration: number): Promise<void> => {
-    await waitForMacKeyboardLayoutSnapshotIdle()
-    if (!disposed && nextGeneration === generation) {
-      broadcast({ phase: 'refresh', generation: nextGeneration })
-    }
-  }
 
   try {
     subscriptionId = systemPreferences.subscribeNotification(
@@ -43,7 +36,11 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
         }
         const nextGeneration = ++generation
         broadcast({ phase: 'invalidated', generation: nextGeneration })
-        void refreshAfterCurrentRead(nextGeneration)
+        queueMicrotask(() => {
+          if (!disposed && nextGeneration === generation) {
+            broadcast({ phase: 'refresh', generation: nextGeneration })
+          }
+        })
       }
     )
   } catch {

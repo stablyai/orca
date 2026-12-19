@@ -207,7 +207,9 @@ export class SimulatorHardwareKeyboardSync {
   }
 
   private async syncNow(udid: string): Promise<boolean> {
-    const macLayoutId = (await readCurrentKeyboardLayoutSourceId()).trim()
+    const snapshot = readMacKeyboardLayoutSnapshot()
+    const macLayoutId =
+      snapshot?.layoutSourceId?.trim() || (await readCurrentKeyboardLayoutSourceId()).trim()
     const known = this.devices.get(udid)
     if (known?.macLayoutId === macLayoutId && !known.synced) {
       return false
@@ -247,7 +249,7 @@ export class SimulatorHardwareKeyboardSync {
     // Back on the user's own layouts, so a later change of theirs is no longer Orca's to undo.
     state.rewritten = state.rewritten && hardwareLayout !== null
     state.synced = hardwareLayout !== null
-    state.pasteKeyCode = state.synced ? await macKeyCodeTypingV(macLayoutId) : 'KeyV'
+    state.pasteKeyCode = state.synced ? macKeyCodeTypingV(macLayoutId) : 'KeyV'
     state.macLayoutId = macLayoutId
     return state.synced
   }
@@ -281,9 +283,9 @@ export class SimulatorHardwareKeyboardSync {
   }
 }
 
-async function macKeyCodeTypingV(macLayoutId: string): Promise<string> {
-  const snapshot = await readMacKeyboardLayoutSnapshot()
-  if (snapshot?.layoutSourceId !== macLayoutId) {
+function macKeyCodeTypingV(macLayoutId: string): string {
+  const snapshot = readMacKeyboardLayoutSnapshot()
+  if (snapshot?.layoutSourceId?.trim() !== macLayoutId) {
     return 'KeyV'
   }
   const entry = Object.entries(snapshot.keyCharacters).find(

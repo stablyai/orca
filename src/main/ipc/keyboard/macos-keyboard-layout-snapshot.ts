@@ -1,92 +1,104 @@
-import { execFile } from 'node:child_process'
-import { access } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import type {
-  KeyboardLayoutKeyCharacters,
-  KeyboardLayoutSnapshot
-} from '../../../shared/keybindings/keyboard-layout-snapshot'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import type { KeyboardLayoutSnapshot } from '../../../shared/keybindings/keyboard-layout-snapshot'
 
-const HELPER_EXECUTABLE = 'orca-keyboard-layout'
-const HELPER_TIMEOUT_MS = 1000
-const MAX_HELPER_OUTPUT_BYTES = 64 * 1024
+const ADDON_NAME = 'orca_keyboard_layout.node'
+const requireNative = createRequire(import.meta.url)
 
-let cachedHelperPath: Promise<string | null> | undefined
-let readInFlight: Promise<KeyboardLayoutSnapshot | null> | null = null
+type NativeKeyboardLayoutAddon = {
+  readSnapshot: () => unknown
+}
 
-function resolveHelperPath(): Promise<string | null> {
-  if (cachedHelperPath === undefined) {
-    const candidate = join(dirname(process.execPath), HELPER_EXECUTABLE)
-    cachedHelperPath =
-      process.platform === 'darwin'
-        ? access(candidate).then(
-            () => candidate,
-            () => null
-          )
-        : Promise.resolve(null)
+let loadAttempted = false
+let addon: NativeKeyboardLayoutAddon | null = null
+let readFailed = false
+
+function isModuleNotFound(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'MODULE_NOT_FOUND'
+  )
+}
+
+function requireAddon(): unknown {
+  const app = getAppEnvironment()
+  if (app.isPackaged()) {
+    const resources = process.resourcesPath ?? join(app.getPath('exe'), '..', '..', 'Resources')
+    return requireNative(join(resources, ADDON_NAME))
   }
-  return cachedHelperPath
-}
-
-function optionalString(value: unknown): string | null {
-  return typeof value === 'string' ? value : null
-}
-
-export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnapshot | null {
-  let parsed: unknown
+  const appPath = app.getAppPath()
   try {
-    parsed = JSON.parse(stdout)
-  } catch {
-    return null
-  }
-  if (!parsed || typeof parsed !== 'object') {
-    return null
-  }
-  const record = parsed as Record<string, unknown>
-  if (!record.keyCharacters || typeof record.keyCharacters !== 'object') {
-    return null
-  }
-  const keyCharacters: Record<string, KeyboardLayoutKeyCharacters> = {}
-  for (const [code, value] of Object.entries(record.keyCharacters)) {
-    if (!value || typeof value !== 'object') {
-      continue
+    return requireNative(join(appPath, 'out/native', ADDON_NAME))
+  } catch (error) {
+    if (!isModuleNotFound(error)) {
+      throw error
     }
-    const characters = value as Record<string, unknown>
-    keyCharacters[code] = {
-      unmodified: optionalString(characters.unmodified),
-      shifted: optionalString(characters.shifted)
+    // Unpackaged `out/main` E2E launches resolve appPath to `out/main` instead of the repo root.
+    return requireNative(resolve(appPath, '..', 'native', ADDON_NAME))
+  }
+}
+
+function isAddon(value: unknown): value is NativeKeyboardLayoutAddon {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'readSnapshot' in value &&
+    typeof value.readSnapshot === 'function'
+  )
+}
+
+function loadAddon(): NativeKeyboardLayoutAddon | null {
+  if (loadAttempted) {
+    return addon
+  }
+  loadAttempted = true
+  try {
+    const loaded: unknown = requireAddon()
+    if (!isAddon(loaded)) {
+      throw new Error('Unsupported macOS keyboard layout addon')
     }
+    addon = loaded
+  } catch (error) {
+    console.warn('[keyboard-layout] Could not load macOS keyboard layout addon:', error)
   }
-  return {
-    inputSourceId: optionalString(record.inputSourceId),
-    layoutSourceId: optionalString(record.layoutSourceId),
-    keyCharacters
-  }
+  return addon
 }
 
-export function readMacKeyboardLayoutSnapshot(): Promise<KeyboardLayoutSnapshot | null> {
-  readInFlight ??= resolveHelperPath()
-    .then((helperPath) => (helperPath ? runHelper(helperPath) : null))
-    .finally(() => {
-      readInFlight = null
-    })
-  return readInFlight
+function isKeyboardLayoutSnapshot(record: unknown): record is KeyboardLayoutSnapshot {
+  return (
+    typeof record === 'object' &&
+    record !== null &&
+    'inputSourceId' in record &&
+    'keyCharacters' in record &&
+    (record.inputSourceId === null || typeof record.inputSourceId === 'string') &&
+    (!('layoutSourceId' in record) ||
+      record.layoutSourceId === null ||
+      typeof record.layoutSourceId === 'string') &&
+    typeof record.keyCharacters === 'object' &&
+    record.keyCharacters !== null &&
+    !Array.isArray(record.keyCharacters)
+  )
 }
 
-export async function waitForMacKeyboardLayoutSnapshotIdle(): Promise<void> {
-  while (readInFlight) {
-    await readInFlight
+export function readMacKeyboardLayoutSnapshot(): KeyboardLayoutSnapshot | null {
+  if (process.platform !== 'darwin') {
+    return null
   }
-}
-
-function runHelper(helperPath: string): Promise<KeyboardLayoutSnapshot | null> {
-  return new Promise((resolve) => {
-    execFile(
-      helperPath,
-      [],
-      { timeout: HELPER_TIMEOUT_MS, maxBuffer: MAX_HELPER_OUTPUT_BYTES },
-      (error, stdout) => {
-        resolve(error ? null : parseKeyboardLayoutSnapshot(String(stdout).trim()))
-      }
-    )
-  })
+  const nativeAddon = loadAddon()
+  if (!nativeAddon) {
+    return null
+  }
+  try {
+    const snapshot = nativeAddon.readSnapshot()
+    return isKeyboardLayoutSnapshot(snapshot) ? snapshot : null
+  } catch (error) {
+    if (!readFailed) {
+      readFailed = true
+      console.warn('[keyboard-layout] Could not read macOS keyboard layout snapshot:', error)
+    }
+    return null
+  }
 }
