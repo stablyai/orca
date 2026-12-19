@@ -228,8 +228,12 @@ for (const contentHeight of [400, 560]) {
 
     const before = await readPanelState(orcaPage)
     for (const prefer of [1, -1] as const) {
+      const shareBefore = (await readPanelState(orcaPage)).share
       const result = await dragStackedWithRoom(orcaPage, 60, prefer)
-      if (!result.moved) {
+      if (result.moved) {
+        expect(result.after).not.toBe(result.before)
+        expect((await readPanelState(orcaPage)).share).not.toBe(shareBefore)
+      } else {
         expect(range[0]).toBe(range[1])
       }
     }

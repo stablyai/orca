@@ -15,6 +15,8 @@ type PluginViewCaptureState = {
   editorLoads: Readonly<Record<string, number>>
   /** The shot whose overrides are on screen; only its `end` puts them back. */
   owner: string | null
+  /** Counts `begin` calls, so a shot that starts before the last one ended is told apart from it. */
+  shots: number
   begin: (overrides: {
     owner?: string
     panelWidth: number | null
@@ -35,6 +37,7 @@ export const usePluginViewCaptureStore = create<PluginViewCaptureState>()((set) 
   editorSize: null,
   editorLoads: {},
   owner: null,
+  shots: 0,
   begin: ({ owner, ...overrides }) =>
     set((state) => ({
       editorFileId: null,
@@ -42,6 +45,7 @@ export const usePluginViewCaptureStore = create<PluginViewCaptureState>()((set) 
       ...overrides,
       owner: owner ?? null,
       capturing: true,
+      shots: state.shots + 1,
       editorLoads: overrides.editorFileId
         ? {
             ...state.editorLoads,

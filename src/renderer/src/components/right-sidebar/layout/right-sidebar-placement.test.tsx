@@ -45,3 +45,12 @@ it('keeps the panel where it was measured while a shot runs, then follows the pl
   act(() => usePluginViewCaptureStore.getState().end())
   expect(result.current).toBe(false)
 })
+
+it('pins afresh when a new shot begins before the previous one ended', () => {
+  const { result } = renderHook(() => useRightSidebarOnTop())
+  act(() => usePluginViewCaptureStore.getState().begin({ panelWidth: null, dark: null }))
+  expect(result.current).toBe(true)
+  setPlacement('right')
+  act(() => usePluginViewCaptureStore.getState().begin({ panelWidth: null, dark: null }))
+  expect(result.current).toBe(false)
+})
