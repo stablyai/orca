@@ -11,7 +11,7 @@ const UNAVAILABLE_PIN_NOTE =
 /**
  * A terminal that does not launch Codex still opens when its workspace's Codex pin cannot run, but
  * its CODEX_HOME names a file, so a typed `codex` refuses instead of running another login. Codex
- * launches, and a placeholder that cannot be written, still refuse with the pin error.
+ * launches still refuse with the pin error.
  */
 export async function selectTerminalCodexHome(
   select: GetSelectedCodexHomePath | undefined,
@@ -30,11 +30,11 @@ export async function selectTerminalCodexHome(
     ) {
       throw error
     }
-    try {
-      return await writeUnavailablePinHome(userDataPath())
-    } catch {
-      throw error
-    }
+    // An unwritable note must not stop the shell: a path under the app's executable file is one
+    // no folder can ever be made at, so Codex still refuses there.
+    return Promise.resolve()
+      .then(() => writeUnavailablePinHome(userDataPath()))
+      .catch(() => join(process.execPath, 'codex-pinned-unavailable'))
   }
 }
 

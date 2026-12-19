@@ -137,7 +137,13 @@ export async function refreshPinnedClaudePointers(
   return complete
 }
 
-const reconciledRouters = new WeakSet<ClaudeProjectPinRouter>()
+// Bumped when a failed removal could not restore its pointer, so the next publication reconciles again.
+let reconcileGeneration = 0
+const reconciledRouters = new WeakMap<ClaudeProjectPinRouter, number>()
+
+export function reconcileRetiredPointersAgain(): void {
+  reconcileGeneration += 1
+}
 
 /** Writes the selection pointer, then refreshes pinned ones, which panes read instead, even when
  *  the selection write fails. The first refresh once the login shell resolves also restores
@@ -147,9 +153,9 @@ export function publishClaudePointers(
   removals: { wait(accountId: string): unknown; removed(accountId: string): boolean },
   writeSelection: () => void
 ): Promise<void> {
-  const reconcile = router.shellEnvResolved && !reconciledRouters.has(router)
+  const reconcile = router.shellEnvResolved && reconciledRouters.get(router) !== reconcileGeneration
   if (reconcile) {
-    reconciledRouters.add(router)
+    reconciledRouters.set(router, reconcileGeneration)
   }
   const refreshPinned = async (): Promise<void> => {
     const complete = await refreshPinnedClaudePointers(

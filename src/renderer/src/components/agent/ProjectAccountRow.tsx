@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -23,30 +23,44 @@ import {
 } from '../../../../shared/agent-accounts/agent-account-pin'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 const FOLLOW_SELECTION = '__selection__'
 
-/** A project's Claude or Codex account; the panel owns `save` to hold launches until it saves. */
+// The tab bar's picker names only the workspace; its id carries the project's.
+function draftRepoId(entry: AgentPickerEntry): string | undefined {
+  const worktreeId = entry.draftTarget?.worktreeId
+  return entry.draftTarget?.repoId ?? (worktreeId ? getRepoIdFromWorktreeId(worktreeId) : undefined)
+}
+
+/** The store key of this entry's project account save, which holds its launches until it lands. */
+export function projectAccountSaveKey(entry: AgentPickerEntry): string | null {
+  const repoId = draftRepoId(entry)
+  const hostId = entry.draftTarget?.executionHostId
+  return repoId && hostId ? getRepoHostIdentityForParts(repoId, hostId) : null
+}
+
+/** A project's Claude or Codex account. */
 export function ProjectAccountRow({
   entry,
-  disabled,
-  save: [saving, onSavingChange]
+  disabled
 }: {
   entry: AgentPickerEntry
   disabled?: boolean
-  save: [saving: boolean, setSaving: (saving: boolean) => void]
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const saveKey = projectAccountSaveKey(entry)
+  const save = useAppStoreEntry('projectAccountPinSaves', saveKey)
+  const saving = save === 'saving'
+  const failed = save === 'failed'
+  const setSave = (next: 'saving' | 'failed' | null) =>
+    saveKey && appStoreActions.setProjectAccountPinSave(saveKey, next)
   const agent: AgentAccountPinAgent | null =
     entry.agent === 'claude' || entry.agent === 'codex' ? entry.agent : null
-  // The tab bar's picker names only the workspace; its id carries the project's.
   const draftWorktreeId = entry.draftTarget?.worktreeId
-  const repoId =
-    entry.draftTarget?.repoId ??
-    (draftWorktreeId ? getRepoIdFromWorktreeId(draftWorktreeId) : undefined)
+  const repoId = draftRepoId(entry)
   const repoHostId = entry.draftTarget?.executionHostId
   // The draft names its project's host; route by that owner, never by the focused host.
   const repo = useAppStoreKey('repos', (repos) =>
@@ -110,7 +124,10 @@ export function ProjectAccountRow({
         open={open}
         onOpenChange={(next) => {
           setOpen(next)
-          setFailed(false)
+          // A failure from a picker closed meanwhile shows once the menu reopens.
+          if (!next && failed) {
+            setSave(null)
+          }
         }}
       >
         <DropdownMenuTrigger asChild disabled={disabled}>
@@ -137,8 +154,7 @@ export function ProjectAccountRow({
               if (saving || value === selected) {
                 return
               }
-              setFailed(false)
-              onSavingChange(true)
+              setSave('saving')
               void updateRepo(
                 repo.id,
                 { [field]: value === FOLLOW_SELECTION ? null : value },
@@ -146,9 +162,8 @@ export function ProjectAccountRow({
               )
                 .catch(() => false)
                 .then((saved) => {
-                  onSavingChange(false)
+                  setSave(saved ? null : 'failed')
                   setOpen(!saved)
-                  setFailed(!saved)
                 })
             }}
           >

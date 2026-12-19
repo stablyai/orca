@@ -1,4 +1,4 @@
-import { ProjectAccountRow } from './ProjectAccountRow'
+import { ProjectAccountRow, projectAccountSaveKey } from './ProjectAccountRow'
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
@@ -26,6 +26,7 @@ import {
 } from './agent-picker-search-rows'
 import { Command, CommandList, CommandGroup } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
@@ -155,14 +156,15 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     models.length,
     searching
   )
-  const accountSave = useState(false)
+  const accountSaving =
+    useAppStoreEntry('projectAccountPinSaves', projectAccountSaveKey(entry)) === 'saving'
   const handleUse = (surface: AgentPickerSurface, prompt?: string) => {
     const current = getDraft()
     const accepted = current && { ...acceptAgentPickerArguments(entry, current), surface }
     return accepted ? props.onUse(prompt ? { ...accepted, prompt } : accepted) : false
   }
   const use = (surface: AgentPickerSurface) =>
-    !accountSave[0] && (mode === 'select' ? handleUse(surface) : footer.current?.launch(surface))
+    !accountSaving && (mode === 'select' ? handleUse(surface) : footer.current?.launch(surface))
   // Enter opens the surface switched on under Open in; the launch card's filled button is its default.
   const enterSurface = offeredSurface(entry, mode === 'select' ? draft.surface : undefined)
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
@@ -396,12 +398,12 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
               />
             </div>
           ) : null}
-          {!searching ? <ProjectAccountRow {...{ entry, disabled }} save={accountSave} /> : null}
+          {!searching ? <ProjectAccountRow {...{ entry, disabled }} /> : null}
           <AgentLaunchSetupFooter
             ref={footer}
             {...{ entry, disabled }}
             terminalBlocked={props.terminalBlocked}
-            launchBlocked={accountSave[0]}
+            launchBlocked={accountSaving}
             onLaunch={handleUse}
           />
         </>

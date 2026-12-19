@@ -119,7 +119,7 @@ export async function withClaudeLaunchAccountPin(
 }
 
 /** The home a launch runs under now: its workspace's or project's pin, else the current selection,
- *  not the record's old home. */
+ *  not the record's old home. A pinned account's missing folder refuses: writing there recreates it. */
 export async function claudeLaunchAccountHome(
   router: Pick<ClaudeProfileRouter, 'systemDefaultHome' | 'savedAccount'> | undefined,
   env: Record<string, string>,
@@ -128,7 +128,14 @@ export async function claudeLaunchAccountHome(
   pinTarget: ClaudeLaunchPinTarget = {}
 ): Promise<string> {
   return (
-    await resolveClaudeLaunchAccount(router, env, recordHome, followDesktopSelection, pinTarget)
+    await resolveClaudeLaunchAccount(
+      router,
+      env,
+      recordHome,
+      followDesktopSelection,
+      pinTarget,
+      true
+    )
   ).home
 }
 
@@ -137,7 +144,8 @@ async function resolveClaudeLaunchAccount(
   env: Record<string, string>,
   recordHome: string,
   followDesktopSelection: boolean,
-  pinTarget: ClaudeLaunchPinTarget
+  pinTarget: ClaudeLaunchPinTarget,
+  checkPinnedFolder = false
 ): Promise<{ home: string; pinnedSystemDefault: boolean }> {
   if (!router) {
     const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
@@ -151,7 +159,7 @@ async function resolveClaudeLaunchAccount(
   const home = await resolveStructuredClaudeAccountHomePath({
     launchEnv: env,
     wslDistro: null,
-    purpose: 'identity',
+    ...(checkPinnedFolder && pin ? {} : { purpose: 'identity' as const }),
     ...(pinTarget.worktreeId ? { worktreeId: pinTarget.worktreeId } : {}),
     pin,
     getClaudeConfigDirectory: () => systemDefaultHome

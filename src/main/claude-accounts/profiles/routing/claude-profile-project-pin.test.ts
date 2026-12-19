@@ -5,7 +5,10 @@ import { afterEach, expect, it } from 'vitest'
 import { installWorkspaceAccountPinStore } from '../../../providers/accounts/workspace-account-pin'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { pinnedClaudePointer } from './claude-profile-project-pin'
-import { refreshPinnedClaudePointers } from './claude-profile-pointer-refresh'
+import {
+  reconcileRetiredPointersAgain,
+  refreshPinnedClaudePointers
+} from './claude-profile-pointer-refresh'
 import { claudeHostLaunchPreparation } from './claude-account-usage-preparation'
 import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
 
@@ -129,6 +132,11 @@ it('restores at start a pointer a removal retired but never finished, and only t
   writeFileSync(pointer, 'unavailable')
   await router.writePointer()
   expect(readFileSync(pointer, 'utf8')).toBe('unavailable')
+
+  // A failed removal that could not restore its pointer asks for one more reconciliation.
+  reconcileRetiredPointersAgain()
+  await router.writePointer()
+  expect(readFileSync(pointer, 'utf8')).toBe(router.accountHome('acct-a'))
 })
 
 it.skipIf(process.platform === 'win32')(

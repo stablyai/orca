@@ -5,6 +5,7 @@ import { AgentConversationCopyError } from '../../native-chat/conversation-adopt
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionConversationCopyInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-conversation-copy-input'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
+import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   claudeLaunchAccountHome,
   claudeLaunchPinTarget,
@@ -43,7 +44,10 @@ export async function copyClaudeConversation(
     await followsDesktopClaudeSelection(launchEnv),
     // A fork launches in its source chat's workspace, under that workspace's pin.
     claudeLaunchPinTarget(router, input.identity.workspaceId)
-  )
+  ).catch((error: unknown) => {
+    // A pin that cannot run must say why rather than fail as a generic copy error.
+    throw isAgentSessionPreSpawnError(error) ? new AgentConversationCopyError(error.message) : error
+  })
   const lastLaunchedHome = input.record && claudeLastLaunchedHome(input.record)
   const homes = new Set([
     destinationHome,

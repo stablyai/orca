@@ -36,11 +36,11 @@ describe('selectTerminalCodexHome', () => {
     })
   })
 
-  it('refuses rather than hand out a directory Codex could run in', async () => {
+  it('opens on a CODEX_HOME no folder can be made at when the placeholder cannot be written', async () => {
     const dir = userData()
     mkdirSync(join(dir, 'codex-pinned-unavailable'))
-    await expect(select(false, dir)).rejects.toMatchObject({
-      reason: 'pinnedAccountUnavailable'
-    })
+    const home = await select(false, dir)
+    expect(home).not.toBe(join(dir, 'codex-pinned-unavailable'))
+    expect(() => mkdirSync(home!, { recursive: true })).toThrow()
   })
 })
