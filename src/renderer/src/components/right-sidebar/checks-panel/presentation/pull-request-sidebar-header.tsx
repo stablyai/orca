@@ -42,6 +42,7 @@ import { HostedReviewActionError } from '../../hosted-review/provider-actions/Ho
 import { useHeaderRefreshFit } from '../../hosted-review/provider-actions/header-action-fit'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { MetaDivider } from './meta-divider'
+import { usePullRequestActionTracker } from '../pull-request-sidebar-telemetry'
 
 const MIN_REFRESH_SPIN_MS = 500
 
@@ -109,6 +110,7 @@ export function PullRequestSidebarHeader(props: {
 }): React.JSX.Element {
   const { review, model, titleInputRef } = props
   const t = useTranslate()
+  const trackAction = usePullRequestActionTracker(review.provider)
   const { rowRef, refreshInMenu } = useHeaderRefreshFit()
   const intlLocale = useIntlLocale()
   const now = useNow(60_000)
@@ -151,11 +153,22 @@ export function PullRequestSidebarHeader(props: {
   const editTitleLabel = t('pullRequestSidebar.editTitle', 'Click to edit title')
   const iconBtn = { type: 'button', size: 'icon-xs' } as const
   const SaveIcon = model.titleSaving ? LoaderCircle : Check
-  const copyLink = () =>
+  const copyLink = () => {
+    trackAction('copy_link', 'overflow_menu')
     void window.api.ui.writeClipboardText(review.url!).then(
       () => toast.success(t('pullRequestSidebar.linkCopied', 'Link copied')),
       () => toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link'))
     )
+  }
+  const saveTitle = () => {
+    const nextTitle = model.titleDraft.trim()
+    if (!model.titleSaving && nextTitle && nextTitle !== review.title) {
+      trackAction('edit_title', 'header')
+    }
+    void model.handleSaveTitle()
+  }
+  const onTitleKeyDown = (e: React.KeyboardEvent) =>
+    e.key === 'Enter' ? (e.preventDefault(), saveTitle()) : model.handleTitleKeyDown(e)
   const headerLinkTooltip = [
     repoSlug ? `${repoSlug} ${numberLabel}` : numberLabel,
     hint ? `${openLabel}. ${hint}` : openLabel
@@ -170,14 +183,14 @@ export function PullRequestSidebarHeader(props: {
             className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[13px] font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
             value={model.titleDraft}
             onChange={(e) => model.setTitleDraft(e.target.value)}
-            onKeyDown={model.handleTitleKeyDown}
+            onKeyDown={onTitleKeyDown}
             disabled={model.titleSaving}
           />
           <Button
             {...iconBtn}
             variant="ghost"
             aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
-            onClick={() => void model.handleSaveTitle()}
+            onClick={saveTitle}
             disabled={model.titleSaving}
           >
             <SaveIcon
@@ -241,7 +254,7 @@ export function PullRequestSidebarHeader(props: {
                   type="button"
                   className="shrink-0 cursor-pointer rounded-[4px] tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   aria-label={headerLinkTooltip}
-                  onClick={model.handleOpenPR}
+                  onClick={(e) => (trackAction('open_external', 'header'), model.handleOpenPR(e))}
                 >
                   {numberLabel}
                 </button>
@@ -310,7 +323,12 @@ export function PullRequestSidebarHeader(props: {
             )}
             {review.url && (
               <>
-                <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
+                <DropdownMenuItem
+                  onSelect={() => (
+                    trackAction('open_external', 'overflow_menu'),
+                    model.handleOpenPR()
+                  )}
+                >
                   <ExternalLink /> {openLabel}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={copyLink}>
@@ -321,7 +339,12 @@ export function PullRequestSidebarHeader(props: {
             {!props.hideLinkActions && (
               <>
                 {review.url && <DropdownMenuSeparator />}
-                <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
+                <DropdownMenuItem
+                  onSelect={() => (
+                    trackAction('link_review', 'overflow_menu'),
+                    model.handleLinkAnotherReview()
+                  )}
+                >
                   <Link />
                   {isGitLab
                     ? t(
@@ -335,7 +358,10 @@ export function PullRequestSidebarHeader(props: {
                   reviewIdentifier={numberLabel}
                   providerLabel={hostLabel}
                   disabled={review.provider !== 'github' && model.linkedGitLabMR === null}
-                  onSelect={model.handleUnlinkReview}
+                  onSelect={() => (
+                    trackAction('unlink_review', 'overflow_menu'),
+                    void model.handleUnlinkReview()
+                  )}
                 />
               </>
             )}

@@ -30,6 +30,7 @@ export function ChecksList(
     loadingSkeleton?: boolean
     /** False until a read settles: an unread list must not claim no checks are configured. */
     checksRead?: boolean
+    onCheckLogExpanded?: () => void
   }
 ): React.JSX.Element {
   const t = useTranslate()
@@ -40,6 +41,7 @@ export function ChecksList(
     checksLoading,
     loadingSkeleton,
     checksRead = true,
+    onCheckLogExpanded,
     checkDetailsContextKey,
     detailsStickySurface = 'sidebar',
     getGitLabProjectRef,
@@ -169,7 +171,12 @@ export function ChecksList(
                       'group/check-row @container flex min-w-0 cursor-pointer items-center gap-2 px-3 py-1.5 transition-colors hover:bg-accent/40',
                       expanded && 'bg-accent/25'
                     )}
-                    onClick={() => toggleCheckExpanded(row)}
+                    onClick={() => {
+                      if (!expanded) {
+                        onCheckLogExpanded?.()
+                      }
+                      toggleCheckExpanded(row)
+                    }}
                   >
                     <CheckStatusIcon check={check} />
                     <span className="flex-1 truncate @[19rem]:min-w-9 text-[12px] text-foreground">

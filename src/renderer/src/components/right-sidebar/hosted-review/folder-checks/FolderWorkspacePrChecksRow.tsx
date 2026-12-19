@@ -15,6 +15,7 @@ import {
   PullRequestIcon
 } from '../../checks-panel/presentation/check-presentation'
 import { ChecksList } from '../../checks-panel/presentation/checks-list'
+import { trackPullRequestPageAction } from '../../checks-panel/pull-request-sidebar-telemetry'
 import type { ParentPrChecksRow } from './parent-pr-checks-row-types'
 
 type FolderWorkspacePrChecksRowProps = {
@@ -52,6 +53,17 @@ export function FolderWorkspacePrChecksRow({
     'Open {{value0}} externally',
     { value0: reviewProviderLabel }
   )
+  const handleToggle = () => {
+    if (!expanded) {
+      trackPullRequestPageAction({
+        surface: 'folder_sidebar',
+        provider: row.provider,
+        action: 'checks_list_expanded',
+        placement: 'checks_drawer'
+      })
+    }
+    onToggle()
+  }
   return (
     <div
       className={cn(
@@ -71,13 +83,13 @@ export function FolderWorkspacePrChecksRow({
           role="button"
           tabIndex={0}
           className="col-span-full row-start-1 grid min-w-0 grid-cols-subgrid items-start rounded-md px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          onClick={onToggle}
+          onClick={handleToggle}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' && event.key !== ' ') {
               return
             }
             event.preventDefault()
-            onToggle()
+            handleToggle()
           }}
           aria-expanded={expanded}
           aria-label={toggleDetailsLabel}
@@ -120,6 +132,12 @@ export function FolderWorkspacePrChecksRow({
                 aria-label={openExternalLabel}
                 onClick={(event) => {
                   event.stopPropagation()
+                  trackPullRequestPageAction({
+                    surface: 'folder_sidebar',
+                    provider: row.provider,
+                    action: 'open_external',
+                    placement: 'header'
+                  })
                   openAppHttpLink(row.reviewUrl!, { event })
                 }}
                 onKeyDown={(event) => event.stopPropagation()}
@@ -141,6 +159,14 @@ export function FolderWorkspacePrChecksRow({
             githubRepository={row.githubRepository ?? null}
             worktreeId={row.worktree.id}
             detailsStickySurface="card"
+            onCheckLogExpanded={() =>
+              trackPullRequestPageAction({
+                surface: 'folder_sidebar',
+                provider: row.provider,
+                action: 'check_log_expanded',
+                placement: 'checks_drawer'
+              })
+            }
           />
         </div>
       ) : null}

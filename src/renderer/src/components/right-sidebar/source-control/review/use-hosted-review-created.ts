@@ -16,6 +16,10 @@ import type {
   HostedReviewCreatedContext
 } from './hosted-review-creation-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import {
+  toPullRequestOpenProvider,
+  trackPullRequestPageOpened
+} from '../../checks-panel/pull-request-sidebar-telemetry'
 
 export function useSourceControlHostedReviewCreated({
   activeRepo,
@@ -66,6 +70,12 @@ export function useSourceControlHostedReviewCreated({
         resolveSupportedHostedReviewCopyProvider(result.provider)
       )
       if (openChecks) {
+        trackPullRequestPageOpened({
+          surface: checksTab === 'pr-checks' ? 'folder_sidebar' : 'sidebar',
+          source: 'pr_created',
+          has_review: true,
+          provider: toPullRequestOpenProvider(result.provider)
+        })
         setRightSidebarOpen(true)
         setRightSidebarTab(checksTab)
       }

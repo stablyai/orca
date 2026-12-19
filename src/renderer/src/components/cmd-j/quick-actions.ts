@@ -102,7 +102,7 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       if (!ctx.activeWorktreeId || pullRequestTabScope(ctx.activeWorktreeId) === null) {
         return { status: 'unavailable', reason: 'no-active-workspace' }
       }
-      openPullRequestTab(ctx.activeWorktreeId)
+      openPullRequestTab(ctx.activeWorktreeId, { telemetrySource: 'cmd_j' })
       return { status: 'ok' }
     }
   },

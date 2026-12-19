@@ -15,6 +15,11 @@ import {
   pullRequestStatusMenuTarget,
   type PullRequestStatusMenuItem
 } from './pull-request-status-change'
+import {
+  trackPullRequestPageAction,
+  usePullRequestSurface,
+  type PullRequestPageAction
+} from '../../checks-panel/pull-request-sidebar-telemetry'
 
 export type PullRequestHeaderAccess = {
   access: HostedReviewAccess | null
@@ -29,13 +34,22 @@ const ICONS = {
   ready: GitPullRequestArrow
 } as const
 
+const ACTION_BY_STATUS_ITEM: Record<PullRequestStatusMenuItem, PullRequestPageAction> = {
+  draft: 'convert_to_draft',
+  close: 'close',
+  reopen: 'reopen',
+  ready: 'mark_ready'
+}
+
 /** Draft, close and reopen as menu items for the PR button's menus; Retry stands in when access failed. */
 export function usePullRequestHeaderStatusItems(
-  review: Pick<HostedReviewActionInfo, 'state'>,
+  review: Pick<HostedReviewActionInfo, 'state' | 'provider'>,
   actions: HostedReviewActionModel,
-  access: PullRequestHeaderAccess | null
+  access: PullRequestHeaderAccess | null,
+  placement: 'header' | 'overflow_menu' = 'header'
 ): React.ReactNode[] {
   const t = useTranslate()
+  const surface = usePullRequestSurface()
   const items = pullRequestHeaderStatusItems(review.state, access?.access ?? null)
   // A toast's Retry runs after later renders, so it checks the live state, not this render's.
   const liveRef = useRef({ items, state: review.state })
@@ -57,6 +71,12 @@ export function usePullRequestHeaderStatusItems(
         ? t('pullRequestSidebar.reopenReview', 'Reopen {{review}}', { review: actions.reviewLabel })
         : t('pullRequestSidebar.convertToDraft', 'Convert to draft')
   const select = (item: PullRequestStatusMenuItem) => {
+    trackPullRequestPageAction({
+      surface,
+      provider: review.provider,
+      action: ACTION_BY_STATUS_ITEM[item],
+      placement
+    })
     const target = pullRequestStatusMenuTarget(item)
     const stillAllowed = () =>
       liveRef.current.items.includes(item) && liveRef.current.state !== target

@@ -149,6 +149,7 @@ import {
   appRailAutoHideToggledSchema,
   appRailIntroActionSchema
 } from './schemas/telemetry-app-rail-event-schemas'
+import { pullRequestSidebarEventSchemas } from './schemas/telemetry-pull-request-sidebar-event-schemas'
 import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
@@ -222,6 +223,7 @@ export const eventSchemas = {
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
   app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
   app_rail_intro_action: appRailIntroActionSchema,
+  ...pullRequestSidebarEventSchemas,
 
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,

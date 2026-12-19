@@ -14,6 +14,10 @@ import type {
 } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
 import { useInlineReviewers } from '../review-data/use-inline-reviewers'
 import { ReviewersPropertyRow } from './pull-request-reviewers-row'
+import {
+  trackPullRequestPageAction,
+  usePullRequestSurface
+} from '../pull-request-sidebar-telemetry'
 
 function rowOf(reviewer: HostedReviewReviewer, teamLabel: string): GitHubAssignableUser {
   return reviewer.kind === 'team'
@@ -166,6 +170,7 @@ export function InlineReviewersPropertyRow({
   allowsMultiple: boolean
   onReloadAccess: () => void
 }): React.JSX.Element {
+  const surface = usePullRequestSurface()
   // GitHub lists the author's own replies as reviews; they aren't a reviewer of their own change.
   const authorKey = author?.toLowerCase()
   const confirmed = reviewers.filter(
@@ -197,7 +202,15 @@ export function InlineReviewersPropertyRow({
             allowsMultiple={allowsMultiple}
             busy={inline.busy}
             sendingLogins={inline.sendingLogins}
-            onToggle={inline.toggle}
+            onToggle={(reviewer) => {
+              trackPullRequestPageAction({
+                surface,
+                provider: row.review.provider,
+                action: 'edit_reviewers',
+                placement: 'properties'
+              })
+              inline.toggle(reviewer)
+            }}
             onClose={close}
           />
         )

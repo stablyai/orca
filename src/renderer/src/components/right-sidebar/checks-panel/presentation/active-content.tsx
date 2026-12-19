@@ -32,6 +32,7 @@ import { selectPullRequestAiActions } from '../../hosted-review/provider-actions
 import type { HostedReviewActionModel } from '../../hosted-review/provider-actions/HostedReviewActions'
 import { useHostedReviewAccess } from '../review-data/use-hosted-review-access'
 import { PullRequestActionScope, PullRequestHeaderWithActions } from './pull-request-action-scope'
+import { trackOnOk, usePullRequestActionTracker } from '../pull-request-sidebar-telemetry'
 
 export function ChecksPanelActiveContent({
   model,
@@ -53,6 +54,7 @@ export function ChecksPanelActiveContent({
   hideDeleteWorkspace?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const trackAction = usePullRequestActionTracker(model.activeReview?.provider)
   const {
     activeConnectionId,
     activeConflictReview,
@@ -153,7 +155,10 @@ export function ChecksPanelActiveContent({
           busy: isResolvingConflictsWithAI,
           disabled: isResolvingConflictsWithAI || Boolean(aiActionDisabledReason),
           disabledReason: aiActionDisabledReason,
-          onClick: () => void handleResolveConflictsWithAI()
+          onClick: () => (
+            trackAction('ai_resolve_conflicts', 'header'),
+            void handleResolveConflictsWithAI()
+          )
         },
         hasBrokenChecks && {
           label: t('pullRequestSidebar.fixChecks', 'Fix checks'),
@@ -163,7 +168,7 @@ export function ChecksPanelActiveContent({
             Boolean(fixChecksDisabledReason) ||
             (brokenCheckCount === 0 && !pipelineFailed),
           disabledReason: fixChecksDisabledReason,
-          onClick: () => void handleFixChecksWithAI()
+          onClick: () => (trackAction('ai_fix_checks', 'header'), void handleFixChecksWithAI())
         },
         activeReview.reviewDecision === 'CHANGES_REQUESTED' &&
           unresolvedCommentGroups.length > 0 && {
@@ -171,7 +176,10 @@ export function ChecksPanelActiveContent({
             busy: false,
             disabled: Boolean(resolveCommentsWithAIDisabledReason),
             disabledReason: resolveCommentsWithAIDisabledReason,
-            onClick: () => handleResolveCommentsWithAI(unresolvedCommentGroups)
+            onClick: () => (
+              trackAction('ai_resolve_comments', 'header'),
+              handleResolveCommentsWithAI(unresolvedCommentGroups)
+            )
           }
       )
     : null
@@ -228,6 +236,7 @@ export function ChecksPanelActiveContent({
           reloadDetails()
         }}
         onLabelsSaved={(labels) => {
+          trackAction('edit_labels', 'properties')
           access.setLabels(labels)
           access.reload()
         }}
@@ -257,7 +266,10 @@ export function ChecksPanelActiveContent({
         pr={githubPr}
         descriptionState={detailStates.description}
         onRetry={reloadDetails}
-        onBodySaved={setBody}
+        onBodySaved={(nextBody, nextImageUrls) => {
+          trackAction('edit_description', 'description')
+          setBody(nextBody, nextImageUrls)
+        }}
       />
       <PullRequestActivitySection
         key={`act:${stableReviewKey}`}
@@ -308,12 +320,36 @@ export function ChecksPanelActiveContent({
         selectionClearRequest={commentsSelectionClearRequest}
         resolveCommentsWithAIDisabled={Boolean(resolveCommentsWithAIDisabledReason)}
         resolveCommentsWithAIDisabledReason={resolveCommentsWithAIDisabledReason}
-        onAddComment={githubPr ? handleAddPRComment : undefined}
-        onResolveSelectedCommentsWithAI={
-          sourceControlAiActionsVisible ? handleResolveCommentsWithAI : undefined
+        onAddComment={
+          githubPr
+            ? (body) =>
+                trackOnOk(handleAddPRComment(body), () => trackAction('post_comment', 'activity'))
+            : undefined
         }
-        onReply={githubPr ? handleReplyToComment : undefined}
-        onResolve={githubPr || activeGitLabReview ? handleResolve : undefined}
+        onResolveSelectedCommentsWithAI={
+          sourceControlAiActionsVisible
+            ? (groups) => (
+                trackAction('ai_queue_comments_send', 'activity'),
+                handleResolveCommentsWithAI(groups)
+              )
+            : undefined
+        }
+        onReply={
+          githubPr
+            ? (comment, body) =>
+                trackOnOk(handleReplyToComment(comment, body), () =>
+                  trackAction('reply_comment', 'activity')
+                )
+            : undefined
+        }
+        onResolve={
+          githubPr || activeGitLabReview
+            ? (id, resolve) => (
+                trackAction(resolve ? 'resolve_thread' : 'unresolve_thread', 'activity'),
+                handleResolve(id, resolve)
+              )
+            : undefined
+        }
         onEditComment={githubPr ? handleEditComment : undefined}
         onDeleteComment={githubPr ? handleDeleteComment : undefined}
         onSetReaction={canTargetPRComments ? handleSetReaction : undefined}

@@ -21,6 +21,10 @@ import {
   type ChecksPanelCreatedReviewInput
 } from './use-checks-panel-created-review'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import {
+  trackPullRequestPageAction,
+  type PullRequestPageSurface
+} from '../pull-request-sidebar-telemetry'
 
 type ChecksPanelCreateReviewInput = ChecksPanelCreatedReviewInput &
   Pick<
@@ -58,7 +62,10 @@ type ChecksPanelCreateReviewInput = ChecksPanelCreatedReviewInput &
   > &
   Pick<ChecksPanelBranchActionsState, 'pushBeforeCreatePullRequest'>
 
-export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) {
+export function useChecksPanelCreateReview(
+  model: ChecksPanelCreateReviewInput,
+  surface: PullRequestPageSurface = 'sidebar'
+) {
   const {
     activePullRequestGenerationKey,
     activeWorktreeId,
@@ -183,6 +190,13 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
         if (prImageUploadPendingRef.current) {
           return
         }
+        trackPullRequestPageAction({
+          surface,
+          provider: hostedReviewCreateProvider,
+          action: 'create_review',
+          placement: 'empty_state',
+          detail: createInput.draft ? 'draft' : 'ready'
+        })
         const result = stacked
           ? await createStackedHostedReview(repo.path, createInput)
           : await createHostedReview(repo.path, createInput)
@@ -301,6 +315,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
       prTitle,
       pushBeforeCreatePullRequest,
       repo,
+      surface,
       updatePullRequestGenerationRecord,
       setIsCreatingPr,
       setGitStatusRefreshNonce,

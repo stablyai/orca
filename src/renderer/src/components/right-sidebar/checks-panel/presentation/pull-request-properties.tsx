@@ -17,6 +17,10 @@ import type {
 import { PropertyGrid, PropertyRow } from './pull-request-property-grid'
 import { copyText } from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
+import {
+  trackPullRequestPageAction,
+  usePullRequestSurface
+} from '../pull-request-sidebar-telemetry'
 
 type Model = Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
 type Props = {
@@ -37,6 +41,7 @@ const BRANCH_TEXT = 'font-mono text-xs text-foreground tabular-nums'
 
 function BranchRow({ model, details, detailsLoading }: Props) {
   const t = useTranslate()
+  const surface = usePullRequestSurface()
   const head = details?.item.branchName ?? model.pr?.headRefName ?? model.branch
   const base =
     details?.item.baseRefName ?? model.pr?.baseRefName ?? model.activeReview?.baseRefName ?? null
@@ -44,7 +49,15 @@ function BranchRow({ model, details, detailsLoading }: Props) {
   if (!head) {
     return null
   }
-  const onCopy = () => copyText(head, t('pullRequestSidebar.branchCopied', 'Branch copied'))
+  const onCopy = () => {
+    trackPullRequestPageAction({
+      surface,
+      provider: model.activeReview?.provider,
+      action: 'copy_branch',
+      placement: 'properties'
+    })
+    copyText(head, t('pullRequestSidebar.branchCopied', 'Branch copied'))
+  }
   return (
     <PropertyRow icon={<GitBranch />} label={t('pullRequestSidebar.branchLabel', 'Branch')}>
       {/* One line: the head truncates first; the base truncates past 45% so the head keeps room. */}
@@ -126,7 +139,8 @@ function reviewTarget(model: Model): HostedReviewPropertiesParams['target'] | nu
     : null
 }
 
-function reviewersRow(p: Props): React.JSX.Element | null {
+function ReviewersRowSection(p: Props): React.JSX.Element | null {
+  const surface = usePullRequestSurface()
   const { model } = p
   const review = model.activeReview
   if (!review) {
@@ -138,7 +152,15 @@ function reviewersRow(p: Props): React.JSX.Element | null {
     detailsLoading: p.detailsLoading,
     detailsError: p.detailsError,
     onRetry: p.onReloadDetails,
-    onReviewersChanged: p.onReloadDetails
+    onReviewersChanged: () => {
+      trackPullRequestPageAction({
+        surface,
+        provider: review.provider,
+        action: 'edit_reviewers',
+        placement: 'properties'
+      })
+      p.onReloadDetails()
+    }
   }
   const access = p.access && p.access !== 'legacy' ? p.access : null
   const target = reviewTarget(model)
@@ -179,7 +201,7 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
     <PropertyGrid>
       <BranchRow {...p} />
       {showChecks && <ChecksPropertyRow {...{ model, coldChecks }} />}
-      {model.activeReview && reviewersRow(p)}
+      {model.activeReview && <ReviewersRowSection {...p} />}
       {model.activeReview && (
         <LabelsPropertyRow
           key={labelsOwnerKey(model)}

@@ -30,8 +30,15 @@ import { ChecksPanelActiveContent } from './presentation/active-content'
 import { ChecksPanelLoadingAnnouncement } from './presentation/checks-panel-loading-announcement'
 import { getChecksPanelRefreshErrorBannerLine } from '../hosted-review/provider-actions/github-refresh-error-copy'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  PullRequestSurfaceProvider,
+  type PullRequestPageSurface
+} from './pull-request-sidebar-telemetry'
 
-export function useChecksPanelModel(target: ChecksPanelHostTarget) {
+export function useChecksPanelModel(
+  target: ChecksPanelHostTarget,
+  surface: PullRequestPageSurface = 'sidebar'
+) {
   const baseModel = useChecksPanelControllerState(target)
   const contextModel = Object.assign(baseModel, useChecksPanelContextState(baseModel))
   const reviewModel = Object.assign(contextModel, useChecksPanelReviewState(contextModel))
@@ -68,7 +75,7 @@ export function useChecksPanelModel(target: ChecksPanelHostTarget) {
     reviewActionsModel,
     useChecksPanelBranchActions(reviewActionsModel)
   )
-  return Object.assign(branchActionsModel, useChecksPanelCreateReview(branchActionsModel))
+  return Object.assign(branchActionsModel, useChecksPanelCreateReview(branchActionsModel, surface))
 }
 
 export type ChecksPanelModel = ReturnType<typeof useChecksPanelModel>
@@ -125,18 +132,24 @@ export function PullRequestTab({
   isVisible: boolean
 }): React.JSX.Element {
   const target = usePinnedChecksPanelHostTarget({ worktreeId, hostVisible: isVisible })
-  const model = useChecksPanelModel(target)
+  const model = useChecksPanelModel(target, 'editor_tab')
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
-      <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
-        <ChecksPanelBody model={model} />
+    <PullRequestSurfaceProvider surface="editor_tab">
+      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
+        <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
+          <ChecksPanelBody model={model} />
+        </div>
       </div>
-    </div>
+    </PullRequestSurfaceProvider>
   )
 }
 
 export default function ChecksPanel(): React.JSX.Element {
   const target = useSidebarChecksPanelHostTarget()
-  const model = useChecksPanelModel(target)
-  return <ChecksPanelBody model={model} />
+  const model = useChecksPanelModel(target, 'sidebar')
+  return (
+    <PullRequestSurfaceProvider surface="sidebar">
+      <ChecksPanelBody model={model} />
+    </PullRequestSurfaceProvider>
+  )
 }
