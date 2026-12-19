@@ -114,13 +114,17 @@ export class SelectedAccountChats {
     return chats
   }
 
-  // Unread chats stay pending until the normal bounded sweep reaches them.
   take(id: string, cut: chain.HostUsageLimitCut | null) {
     const selection = this.pending.get(id)
     if (!selection) {
       return
     }
     const { provider, switchedAt, current, cutIds, usable, worker } = selection
+    const finish = () => {
+      if (this.pending.get(id) === selection) {
+        this.pending.delete(id)
+      }
+    }
     const eligible: Send['eligible'] = (key, read): read is send.UsageLimitContinueSendCut => {
       const row = current() && this.row(key, read, provider, switchedAt)
       return (
@@ -128,29 +132,31 @@ export class SelectedAccountChats {
       )
     }
     if (!cut || !eligible(id, cut)) {
-      this.pending.delete(id)
+      if (!cut || !current() || this.context.available(id)) {
+        finish()
+      }
       return
     }
     return {
       id,
       cut,
       at: 0,
-      send: async () => {
-        if (this.pending.get(id) !== selection) {
-          return
-        }
-        this.pending.delete(id)
-        if (eligible(id, cut)) {
-          await send.sendUsageLimitContinue({
-            ...this.context,
-            id,
-            cut,
-            eligible,
-            selected: () => eligible(id, cut) && !worker?.(chatPaneKey(id)),
-            switched: true
-          })
-        }
-      }
+      send: () =>
+        send.sendUsageLimitContinue({
+          ...this.context,
+          id,
+          cut,
+          eligible,
+          selected: () => {
+            if (worker?.(chatPaneKey(id))) {
+              finish()
+            }
+            return this.pending.get(id) === selection && eligible(id, cut)
+          },
+          switched: true,
+          onAccepted: finish,
+          onTerminalFailure: finish
+        })
     }
   }
 }

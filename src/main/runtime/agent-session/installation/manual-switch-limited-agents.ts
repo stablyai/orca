@@ -195,7 +195,7 @@ export async function usageLimitedAgents(
   if (stale || !current() || !adapter?.terminal || !service) {
     return result
   }
-  const hasRoom = await selectedAccountRoom(service, provider, accountId, current)
+  const hasRoom = await selectedAccountRoom(service, selection, current, adapter.targetHold)
   const usable = (source: string | null, model?: string, group?: string) => {
     const demand = deriveAccountQuotaDemand({ provider, model, group })
     const now = Date.now()

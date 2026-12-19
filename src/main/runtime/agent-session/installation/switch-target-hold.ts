@@ -1,3 +1,4 @@
+import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
   ProviderRateLimits,
@@ -11,30 +12,15 @@ import type { AccountSwitchSettings } from '../../../providers/accounts/automati
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 
-type Service = Pick<
-  RateLimitService,
-  'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
->
-type Observations = ReturnType<Service['cachedAccountUsage']>
-const usage = new WeakMap<
-  Service,
-  { revision: number; claude?: Observations; codex?: Observations }
->()
-
-function switchUsage(service: Service, provider: 'claude' | 'codex') {
-  const revision = service.cachedUsageRevision()
-  let cached = usage.get(service)
-  if (!cached || cached.revision !== revision) {
-    cached = { revision }
-    usage.set(service, cached)
-  }
-  return (cached[provider] ??= service.cachedAccountUsage(provider, true))
-}
-
+type Observations = ReturnType<RateLimitService['cachedAccountUsage']>
+const readers = new WeakMap<object, (service: RateLimitService) => Observations | undefined>()
 export function switchTargetHold(
   provider: 'claude' | 'codex' | 'antigravity',
   settings: () => Partial<AccountSwitchSettings>,
-  rateLimits: () => Service | null,
+  rateLimits: () => Pick<
+    RateLimitService,
+    'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
+  > | null,
   launchAccount?: () => string | null
 ) {
   let agy:
@@ -44,12 +30,28 @@ export function switchTargetHold(
         reading: ProviderRateLimits | null
       }
     | undefined
+  let cached:
+    | {
+        service: ReturnType<typeof rateLimits>
+        revision: number
+        observations: ReturnType<RateLimitService['cachedAccountUsage']>
+      }
+    | undefined
   let authById: Map<string, { lastAuthenticatedAt: number }> | undefined
   let previousRoster: unknown
   type CM = codec.CooldownMap
   type Grp = string | dE.AccountQuotaDemand | undefined
   let eff: { raw?: CM; fb?: CM; obs?: unknown; cd?: CM } | undefined
-  return (account: string | null | undefined, group: Grp, now: number) => {
+  const observations = (service: ReturnType<typeof rateLimits>) => {
+    if (service && provider !== 'antigravity') {
+      const revision = service.cachedUsageRevision()
+      if (cached?.service !== service || cached.revision !== revision) {
+        cached = { service, revision, observations: service.cachedAccountUsage(provider, true) }
+      }
+    }
+    return service ? cached?.observations : undefined
+  }
+  const hold = (account: string | null | undefined, group: Grp, now: number) => {
     const [service, s] = [rateLimits(), settings()]
     const [raw, fb] = [s.accountCooldowns?.[provider], s.accountFallbackCooldowns?.[provider]]
     const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
@@ -86,7 +88,7 @@ export function switchTargetHold(
       return evalHold(account, agy.reading)
     }
     const selected = account === undefined ? (launchAccount?.() ?? null) : account
-    const obs = service ? switchUsage(service, provider) : undefined
+    const obs = observations(service)
     const reading = obs
       ? getObservedAccountUsage(obs, { accountId: selected, runtime: 'host', wslDistro: null })
       : null
@@ -105,22 +107,24 @@ export function switchTargetHold(
     const auth = selected ? authById?.get(selected) : undefined
     return evalHold(selected, reading, eff.cd, auth)
   }
+  readers.set(hold, observations)
+  return hold
 }
 
 export async function selectedAccountRoom(
   service: RateLimitService,
-  provider: 'claude' | 'codex' | 'antigravity',
-  accountId: string | null,
-  current: () => boolean
+  { provider, accountId }: { provider: SwitchProvider; accountId: string | null },
+  current: () => boolean,
+  hold?: object
 ) {
+  const account = { accountId, runtime: 'host' as const, wslDistro: null }
   const read = () =>
     provider === 'antigravity'
       ? service.cachedAntigravityAccounts()?.find((a) => a.accountId === accountId)?.rateLimits
-      : getObservedAccountUsage(switchUsage(service, provider), {
-          accountId,
-          runtime: 'host',
-          wslDistro: null
-        })
+      : getObservedAccountUsage(
+          (hold && readers.get(hold)?.(service)) ?? service.cachedAccountUsage(provider, true),
+          account
+        )
   let revision = service.cachedUsageRevision()
   let reading = read()
   const fresh = () => {

@@ -25,7 +25,7 @@ import {
 import { appendUsageLimitedTurn } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import * as registry from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { indexAccountUsageObservations } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
@@ -36,6 +36,13 @@ import { makePty, makeRow } from '../../terminal/recovery/terminal-usage-limit.t
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { usageLimitedAgents } from './manual-switch-limited-agents'
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  return () => {
+    vi.useRealTimers()
+  }
+})
+
 const query = { provider: 'codex' as const, accountId: 'b' }
 const choice = { provider: 'codex', switchedAt: NOW, usable: () => true, current: () => true }
 
@@ -44,10 +51,7 @@ const healthy = { status: 'ok' as const, error: null, weekly: null, session: win
 function observations(provider: 'claude' | 'codex') {
   const readingAccount = { accountId: 'b', runtime: 'host' as const, wslDistro: null }
   const usageMetadata = { readingAccount }
-  return indexAccountUsageObservations(
-    { ...healthy, provider, updatedAt: Date.now(), usageMetadata },
-    []
-  )
+  return indexAccountUsageObservations({ ...healthy, provider, updatedAt: NOW, usageMetadata }, [])
 }
 function setup(auto: boolean) {
   installFakeAppEnvironment({ getPath: () => '/tmp/orca-limited-agent-fixture' })
@@ -314,13 +318,13 @@ it('waits for a refreshed successful reading before offering a stale destination
   const { runtime, usage } = setup(false)
   const read = usage.cachedAccountUsage('codex', true)
   const entry = [...read.values()][0]
-  entry.updatedAt = Date.now() - STALE_THRESHOLD_MS - 1
+  entry.updatedAt = NOW - STALE_THRESHOLD_MS - 1
   let revision = 0
   vi.spyOn(usage, 'cachedUsageRevision').mockImplementation(() => revision)
   const subscribed = vi.spyOn(usage, 'onUsageRevision')
   const offer = usageLimitedAgents(runtime, query)
   expect(subscribed.mock.calls).toHaveLength(1)
-  entry.updatedAt = Date.now()
+  entry.updatedAt = NOW
   revision++
   subscribed.mock.calls[0][0]()
   expect((await offer).action).toBe('offer')
@@ -380,7 +384,7 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
         mainAgent: {
           state: 'done',
           outcome: 'failure',
-          stateStartedAt: Date.now() - 1000,
+          stateStartedAt: NOW - 1000,
           failure: { error: 'error', message: 'Individual quota reached. Resets in 2h30m0s.' }
         }
       })
@@ -421,7 +425,7 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
           runtime
         )
         expect(restart.mock.calls.map(([pty]) => pty)).toEqual(['ordinary', 'inferred'])
-        reading.updatedAt = Date.now()
+        reading.updatedAt = NOW
         revision++
         subscribed.mock.calls[0][0]()
         await vi.waitFor(() => expect(restart).toHaveBeenCalledTimes(3))
@@ -520,7 +524,7 @@ it.each([100, 1000])(
   }
 )
 
-function chatBatch(ids: string[]) {
+function chatBatch(ids: string[], defer?: string) {
   const sends: string[] = []
   const active = new Set<string>()
   const record = (id: string) => ({
@@ -567,8 +571,12 @@ function chatBatch(ids: string[]) {
       }
     },
     send: async ({ envelope, beforeRun }) => {
-      await beforeRun?.()
       const id = envelope.sessionId
+      if (id === defer) {
+        active.add(id)
+        defer = undefined
+      }
+      await beforeRun?.()
       sends.push(id)
       active.add(id)
       return {
@@ -583,9 +591,9 @@ function chatBatch(ids: string[]) {
   return { controller, active, sends, readCount: () => reads }
 }
 
-it('drains disjoint selections for one switch exactly once, two per pass', async () => {
+it('drains disjoint selections once, retrying a chat that became busy before dispatch', async () => {
   const ids = ['one', 'two', 'three', 'four']
-  const { controller, sends } = chatBatch(ids)
+  const { controller, sends, active } = chatBatch(ids, 'one')
   try {
     const selected = controller.selected
     const list = () => selected.list('codex', NOW, choice.current)
@@ -594,9 +602,10 @@ it('drains disjoint selections for one switch exactly once, two per pass', async
     expect(cuts).toHaveLength(4)
     const pick = (values: string[]) => selected.enqueue({ ...choice, cutIds: new Set(values) })
     await pick(cuts.slice(0, 3))
-    expect(sends).toHaveLength(2)
+    expect(sends).toEqual(['two'])
     await pick(cuts.slice(3))
-    expect(sends).toHaveLength(4)
+    expect(sends).toEqual(['two', 'three', 'four'])
+    active.clear()
     await controller.tick()
     expect(sends.sort()).toEqual(ids.sort())
   } finally {
