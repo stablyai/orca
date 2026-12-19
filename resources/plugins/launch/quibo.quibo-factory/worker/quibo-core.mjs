@@ -40244,6 +40244,45 @@ function findHubRoot(options = {}) {
   return pointer && requireHub(resolveHubPath(home, pointer), pointerFile);
 }
 
+// src/packages/quibo/src/bridge/reconnect.ts
+function createReconnectMonitor(options) {
+  const { probe, offline, onResult, steadyMs = 15e3, minMs = 1e3, maxMs = 6e3 } = options;
+  let down = [];
+  let failures = 0;
+  let timer;
+  let running;
+  let stopped = false;
+  async function run() {
+    clearTimeout(timer);
+    try {
+      const result = await probe();
+      down = offline(result);
+      await onResult?.(result);
+    } catch {
+    }
+    failures = down.length > 0 ? failures + 1 : 0;
+    if (!stopped) {
+      const delay2 = failures > 0 ? Math.min(minMs * 2 ** (failures - 1), maxMs) : steadyMs;
+      timer = setTimeout(() => void check2(), delay2);
+      timer.unref?.();
+    }
+  }
+  function check2() {
+    running ??= run().finally(() => {
+      running = void 0;
+    });
+    return running;
+  }
+  return {
+    check: check2,
+    offline: () => down,
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+    }
+  };
+}
+
 // src/packages/quibo/src/bridge/health.ts
 import { stat as stat2 } from "node:fs/promises";
 import path from "node:path";
@@ -40458,7 +40497,7 @@ function openSession(config2, env) {
     tickets: engine === void 0 ? void 0 : createTicketCli({ engineRoot: engine, env }),
     postgres: reader?.get,
     mcp: messages?.get,
-    health: () => probeHealth({ root, mcp, postgres, heartbeats })
+    health: (probe) => probeHealth({ root, mcp, postgres, heartbeats, ...probe })
   };
   return {
     session,
@@ -40493,6 +40532,7 @@ export {
   connectMessagesClient,
   createPgReader,
   createProjectSwitcher,
+  createReconnectMonitor,
   findHubRoot,
   loadHubConfig,
   resolveHubPath

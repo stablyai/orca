@@ -22,6 +22,7 @@ import { createMatcher, NO_FILTERS, options, STATUSES, type Filters } from './fi
 import type { Board, TicketCard } from './protocol'
 import { SampleNotice } from './sample-notice'
 import { openTicket, openTicketId, TicketDrawer } from './ticket-detail'
+import { OutageBanner, watchOutage } from './outage-banner'
 
 // Keeps the rendered tree small; a column says how many it left out.
 const VISIBLE_CARDS = 25
@@ -42,6 +43,7 @@ async function load(): Promise<void> {
 }
 
 export function setup(): void {
+  watchOutage(load)
   void load()
 }
 
@@ -201,6 +203,7 @@ export default function Panel() {
         <Heading>Kanban</Heading>
         <Button onPress={() => void load()}>Refresh</Button>
       </Row>
+      <OutageBanner />
       {current === null ? <Text muted>Loading tickets</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
       <SampleNotice sample={current?.sample} error={current?.error} reload={load} />

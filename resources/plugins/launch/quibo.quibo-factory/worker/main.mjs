@@ -24,7 +24,7 @@ export default async function activate(orca) {
   registerCompose(orca, projects.session)
   registerDetail(orca)
   registerSampleMode(orca)
-  startHealthStatus(orca, projects.health)
+  const monitor = startHealthStatus(orca, projects.health)
 
   async function readTickets(envFile, sample) {
     // One reader per load: loads are user-driven, and a changed DSN applies at once.
@@ -65,6 +65,10 @@ export default async function activate(orca) {
       }
       return { columns, unmapped, error: null, statusLabels, sample }
     } catch (error) {
+      if (error instanceof PgReaderError) {
+        // Notice the outage now rather than at the next steady probe.
+        void monitor.check()
+      }
       // Other errors may quote the connection string.
       const safe = error instanceof PgReaderError || error instanceof MissingDsnError
       const message = safe ? error.message : 'Cannot connect to the factory database'

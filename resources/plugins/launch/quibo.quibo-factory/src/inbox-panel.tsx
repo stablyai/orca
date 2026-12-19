@@ -19,6 +19,7 @@ import type { NeedsOmar } from './needs-omar-protocol'
 import { NeedsOmarQueue } from './needs-omar-queue'
 import { SampleNotice } from './sample-notice'
 import { groupThreads } from './thread-grouping'
+import { OutageBanner, watchOutage } from './outage-banner'
 
 const ALL = 'all'
 
@@ -46,6 +47,7 @@ async function load(): Promise<void> {
 }
 
 export function setup(): void {
+  watchOutage(load)
   void load()
 }
 
@@ -77,6 +79,7 @@ export default function InboxPanel() {
         </Row>
         <Button onPress={() => void load()}>Refresh</Button>
       </Row>
+      <OutageBanner />
       <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
       <Switch label="Needs Omar only" checked={onlyQueue} onChange={(on) => set(queueOnly, on)} />
       {needs ? (
