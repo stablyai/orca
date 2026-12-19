@@ -8,14 +8,11 @@ import type { WorkspaceRunContext } from '../../shared/work-items/task-source-co
 import type { AutomationDestination } from '../../shared/automations/ownership/automation-owner-precondition'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
-  formatAutomationList,
-  formatAutomationRemoved,
   formatAutomationRun,
   formatAutomationRuns,
   formatAutomationRunsPage,
   formatAutomationShow,
   printAutomationResult,
-  type AutomationListPayload,
   type AutomationShowPayload
 } from './automation-format'
 import { printResult } from '../output/command-result-output'
@@ -54,6 +51,7 @@ import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { AUTOMATION_RUN_CANCEL_HANDLERS } from './automation-run-cancel-cli'
+import { AUTOMATION_LIST_REMOVE_HANDLERS } from './automation-list-remove-cli'
 import {
   createBotAutomation,
   editedBotTarget,
@@ -68,8 +66,7 @@ import { printSavedAutomation } from '../webhooks/webhooks'
 import {
   AUTOMATION_EVENT_TRIGGER_HANDLERS,
   getCreateScheduleFlag,
-  getEventTriggersFlag,
-  withWontFire
+  getEventTriggersFlag
 } from './automation-event-triggers-cli'
 import { callerChat } from './automation-caller-chat'
 import { getOnceFlags } from './automation-once-flag'
@@ -118,10 +115,7 @@ async function resolveAutomationMutationState(
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
   ...AUTOMATION_RUN_CANCEL_HANDLERS,
-  'automations list': async ({ client, json }) => {
-    const listed = await client.call<AutomationListPayload>('automation.list')
-    printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
-  },
+  ...AUTOMATION_LIST_REMOVE_HANDLERS,
   'automations show': async ({ flags, client, json }) => {
     const result = await client.call<AutomationShowPayload>('automation.show', {
       id: getRequiredStringFlag(flags, 'id')
@@ -261,15 +255,6 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
         `Pinned to ${liveBot.name}'s current agent (${pinned.agent}): this automation keeps it when ${liveBot.name} switches agents; --agent bot follows ${liveBot.name} again.`
       )
     }
-  },
-  'automations remove': async ({ flags, client, json }) => {
-    const id = getRequiredStringFlag(flags, 'id')
-    const { owner: expectedOwner } = await resolveAutomationMutationState(client, id)
-    const result = await client.call<{ removed: boolean; id: string }>('automation.delete', {
-      id,
-      ...(expectedOwner ? { expectedOwner } : {})
-    })
-    printResult(result, json, formatAutomationRemoved)
   },
   'automations run': async ({ flags, client, json }) => {
     const id = getRequiredStringFlag(flags, 'id')
