@@ -39,7 +39,8 @@ import {
 import {
   syncClaudeExternalAuth,
   verifyClaudeStartupAuth,
-  type ClaudeExternalAuthSettingsSnapshot
+  type ClaudeExternalAuthSettingsSnapshot,
+  type ClaudeLaunchExternalAuth
 } from './claude-external-auth'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {
@@ -81,15 +82,15 @@ export async function readClaudeStartupFacts(input: {
   resumesTranscript: boolean
   account?: AgentSessionAccountKind
   launchSendsCustomAuthHeader: boolean
+  launchExternalAuth?: ClaudeLaunchExternalAuth
   requestTimeoutMs: number | undefined
   emit: (event: ClaudeStructuredSessionEvent) => void
 }): Promise<ClaudeInitializeFacts> {
   let settingsAuthSnapshot: ClaudeExternalAuthSettingsSnapshot | null | undefined
   const control = input.connection.initializationResult().then(async (result) => {
     settingsAuthSnapshot = await verifyClaudeStartupAuth({
+      ...input,
       result,
-      account: input.account,
-      launchSendsCustomAuthHeader: input.launchSendsCustomAuthHeader,
       readSettings: () =>
         readClaudeStructuredSessionSettings(input.connection, input.requestTimeoutMs)
     })

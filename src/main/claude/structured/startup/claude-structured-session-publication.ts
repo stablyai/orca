@@ -53,6 +53,7 @@ export function claudeSessionInitialization(input: {
         resumesTranscript: launch.resumesTranscript,
         account: launch.account,
         launchSendsCustomAuthHeader,
+        launchExternalAuth,
         emit: input.emit,
         requestTimeoutMs: input.requestTimeoutMs
       })

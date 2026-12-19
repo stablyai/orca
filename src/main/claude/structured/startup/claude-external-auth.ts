@@ -177,6 +177,7 @@ export async function verifyClaudeStartupAuth(input: {
   result: unknown
   account?: AgentSessionAccountKind
   launchSendsCustomAuthHeader: boolean
+  launchExternalAuth?: ClaudeLaunchExternalAuth
   readSettings: () => Promise<unknown>
 }): Promise<ClaudeExternalAuthSettingsSnapshot | null | undefined> {
   const authError = claudeInitializationAuthError(input.result, input.account)
@@ -184,7 +185,24 @@ export async function verifyClaudeStartupAuth(input: {
     return undefined
   }
   const settings = await input.readSettings()
-  if (!claudeSendsCustomAuthHeader(settings, input.launchSendsCustomAuthHeader)) {
+  const { customBaseUrl, bedrockEnv, vertexEnv, foundryEnv } = input.launchExternalAuth ?? {}
+  // A gateway or non-first-party provider takes no first-party login, so the init answer is not a sign-out.
+  // Settings API and token keys are not endpoint evidence without a resolved key source.
+  const endpointSettings = {
+    ...claudeSettingsExternalAuthSnapshot(settings),
+    apiKeyEnv: false,
+    authTokenEnv: false,
+    oauthTokenEnv: false
+  }
+  const reachesCustomEndpoint = claudeUsesExternalAuth({
+    launch: { customBaseUrl, bedrockEnv, vertexEnv, foundryEnv },
+    initialization: input.result,
+    settingsSnapshot: endpointSettings
+  })
+  if (
+    !reachesCustomEndpoint &&
+    !claudeSendsCustomAuthHeader(settings, input.launchSendsCustomAuthHeader)
+  ) {
     throw claudeNoLoginStartFailure(authError)
   }
   return claudeSettingsExternalAuthSnapshot(settings)
