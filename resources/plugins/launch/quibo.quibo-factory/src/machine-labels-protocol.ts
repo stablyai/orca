@@ -1,5 +1,9 @@
-/** Keyed by card id or worker name. */
-export type MachineLabels = { labels: Record<string, string> }
+export type MachineLabels = {
+  /** Keyed by card id; null when the engine did not answer. */
+  labels: Record<string, string> | null
+  /** This machine, where local workers run. */
+  here: string
+}
 
 declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
