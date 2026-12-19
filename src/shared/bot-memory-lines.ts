@@ -81,9 +81,7 @@ function lineFacts(lines: readonly string[]): (FactParts | null)[] {
 export function parseBotMemoryFacts(text: string): BotMemoryFact[] {
   const facts: BotMemoryFact[] = []
   const { lines } = splitLines(text)
-  const parts = lineFacts(lines)
-  lines.forEach((_raw, line) => {
-    const fact = parts[line]
+  lineFacts(lines).forEach((fact, line) => {
     if (fact) {
       const { prefix: _prefix, ...read } = fact
       facts.push({ line, ...read })
@@ -115,12 +113,14 @@ function factParts(raw: string): FactParts | null {
   }
 }
 
+export type BotMemoryMark = string | null | ((key: string) => string)
+
 /**
  * Orca's marks on the lines `after` has that `before` didn't. A fact `before` already had, however
  * the line was rewritten, keeps its old mark or none; a new one gets `label` (null: the owner's).
  * Whatever source a changed line claims is dropped either way.
  */
-export function tagBotMemoryChanges(before: string, after: string, label: string | null): string {
+export function tagBotMemoryChanges(before: string, after: string, label: BotMemoryMark): string {
   const earlier = new Map<string, number>()
   const known = new Map<string, string | null>()
   const was = splitLines(before).lines
@@ -145,8 +145,9 @@ export function tagBotMemoryChanges(before: string, after: string, label: string
       if (!fact || !text) {
         return raw
       }
-      const kept = known.get(factKey(fact.text))
-      return factLine(fact.prefix, fact.date, text, kept === undefined ? label : kept)
+      const key = factKey(fact.text)
+      const mark = typeof label === 'function' ? label(key) : label
+      return factLine(fact.prefix, fact.date, text, known.has(key) ? known.get(key) : mark)
     })
     .join(eol)
 }

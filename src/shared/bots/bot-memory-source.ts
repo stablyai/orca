@@ -4,6 +4,7 @@ import type { AgentJournalItemBody } from '../agent-session/journal/agent-sessio
 import { isOwnerSourcedBotItemMail } from './bot-item-owner'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
+import { fingerprintString } from '../text/string-fingerprint'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 const MAX_LABEL_LENGTH = 200
@@ -48,8 +49,9 @@ function shown(raw: string): string {
   return text
 }
 
-/** A link longer than a label carries is never shown; one character over still tells it apart. */
-const shownUrl = (url: string): string => url.slice(0, MAX_URL_LENGTH + 1)
+/** Long links are never displayed. Keep a bounded, non-URL key for deduplication across journals. */
+const urlKey = (url: string): string =>
+  url.length <= MAX_URL_LENGTH ? url : fingerprintString(url)
 
 function askerSource(asker: ConnectorMessageAsker): OutsideSource {
   const app = CONNECTOR_SOURCE_NAMES[asker.source]
@@ -64,7 +66,7 @@ function outsideSource(body: AgentJournalItemBody): OutsideSource | null {
     ? {
         place: shown(source.place),
         ...(source.person ? { person: shown(source.person) } : {}),
-        ...(source.url ? { url: shownUrl(source.url) } : {})
+        ...(source.url ? { url: urlKey(source.url) } : {})
       }
     : null
 }

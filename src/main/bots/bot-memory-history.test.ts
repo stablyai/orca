@@ -102,7 +102,7 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
     record,
     later: (ms: number) => (now += ms),
     /** A chat turn that wrote MEMORY.md, ended; `memorySource` names who outside asked. */
-    turnEnded: async (memorySource?: string) => {
+    turnEnded: async (memorySource?: string, inserted = '') => {
       journal.push({
         itemId: `i${journal.length}`,
         revision: 1,
@@ -123,7 +123,7 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
         body: {
           kind: 'tool-call',
           name: 'Edit',
-          input: { file_path: MEMORY, new_string: '' },
+          input: { file_path: MEMORY, new_string: inserted },
           state: 'completed'
         }
       })
@@ -260,9 +260,11 @@ describe("a bot's memory history", () => {
     expect(read()).toBe(written)
     expect(await rows()).toEqual([])
     // The turn end records it as the chat's, as without the add.
-    await turnEnded('Slack, Dana')
+    await turnEnded('Slack, Dana', written.slice(mixed.length))
     expect(read()).toContain('- 2026-11-06 releases go out Tuesdays · from: Slack, Dana')
-    expect((await rows()).map(({ by }) => by.kind)).toEqual(['chat'])
+    expect((await rows()).map(({ by }) => by)).toEqual([
+      { kind: 'chat', sessionId: 'chat', source: 'Slack, Dana' }
+    ])
   })
 
   it('rejects a Quick add that is only a bullet or separator, and keeps any with words', async () => {

@@ -7,6 +7,7 @@ import {
   type BotMemoryChange,
   botMemoryChange,
   type BotMemoryLine,
+  type BotMemoryMark,
   botMemoryFactKeys,
   botMemoryLineKey,
   dropBotMemoryFact,
@@ -302,7 +303,7 @@ export async function tagBotMemoryFile(
   attribute: (
     text: string,
     change: BotMemoryChange
-  ) => Promise<{ writer: string; label: string | null }>,
+  ) => Promise<{ writer: string; label: string | null; partial: ReadonlySet<string> | null }>,
   /** Of the lines the file has that `before` lacks, those to take back out (see readdGuard);
    *  absent while the record doesn't know the file, when every line reads as new. */
   keepOut?: (added: string[]) => Promise<string[]>
@@ -328,7 +329,11 @@ export async function tagBotMemoryFile(
             out.length ? botMemoryChange(before, kept) : { added: fresh, removed: [] }
           )
         : null
-    const tagged = tagBotMemoryChanges(before, kept, attribution?.label ?? null)
+    const label = attribution?.label ?? null
+    const partial = attribution?.partial
+    const mark: BotMemoryMark =
+      label && partial ? (key) => (partial.has(key) ? label : 'unknown') : label
+    const tagged = tagBotMemoryChanges(before, kept, mark)
     if (tagged === current || (await fs.replaceText(path, current, tagged))) {
       return { text: tagged, kept: botMemoryChange(current, kept), writer: attribution?.writer }
     }

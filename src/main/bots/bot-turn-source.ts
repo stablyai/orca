@@ -1,6 +1,8 @@
 // Labels a bot's automation runs carry, and which of its home files a turn's edits wrote.
 
 import { resolve, win32 } from 'node:path'
+import { journalItemHasSideEffects } from '../../shared/agent-session/requests/tool-call-side-effects'
+import { isUntaggedUserMessage } from './bot-turn-rows'
 import {
   botMemoryFactKeys,
   botMemoryLineKey,
@@ -136,6 +138,22 @@ function editedPaths(body: AgentJournalItemBody): string[] {
   return body.kind === 'tool-call' ? filePaths(landedEditFiles(body)) : []
 }
 
+/** An opaque command or incomplete patch cannot rule out an owner write to MEMORY.md. */
+export function hasOwnerEdit(rows: readonly AgentJournalRenderItem[], folder: string): boolean {
+  const target = homeTarget(folder, 'MEMORY.md')
+  let owner = false
+  return rows.some(({ body }) => {
+    if (body.kind === 'message' && body.role === 'user') {
+      owner = isUntaggedUserMessage(body)
+    }
+    if (!owner || !journalItemHasSideEffects(body)) {
+      return false
+    }
+    const paths = body.kind === 'diff' && body.patch.truncated ? [] : editedPaths(body)
+    return paths.length === 0 || paths.some((path) => matchesHomeTarget(folder, path, target))
+  })
+}
+
 function landedEditFiles(body: AgentJournalItemBody) {
   if (body.kind === 'diff') {
     return body.patch.truncated
@@ -173,13 +191,13 @@ const wholeFileDiffRewrite = (
 
 const factKey = (text: string) => botMemoryLineKey({ line: text, after: null })
 
-/** Whether a turn's completed edits proved every added fact, had a truncated MEMORY.md diff, or neither. */
+/** Preserve partial evidence when an overlapping save added lines the turn did not write. */
 export function memoryFactProof(
   turn: readonly AgentJournalRenderItem[],
   folder: string,
   change: BotMemoryChange,
   before = ''
-): 'wrote' | 'truncated' | 'none' {
+): 'wrote' | 'truncated' | 'none' | { partial: ReadonlySet<string> } {
   if (change.removed.length || !change.added.length) {
     return 'none'
   }
@@ -250,7 +268,10 @@ export function memoryFactProof(
       }
     }
   }
-  return change.added.every((line) => added.has(botMemoryLineKey(line) ?? '')) ? 'wrote' : 'none'
+  if (change.added.every((line) => added.has(botMemoryLineKey(line) ?? ''))) {
+    return 'wrote'
+  }
+  return added.size ? { partial: added } : 'none'
 }
 
 /** An overlapping turn can claim only facts its completed edits actually added to this bot's file. */

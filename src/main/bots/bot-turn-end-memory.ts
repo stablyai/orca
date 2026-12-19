@@ -21,13 +21,17 @@ import {
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
 import type { BotTurnGiven as Given } from './bot-turn-given'
-import { memoryFactProof, writtenHomeFileText, wroteMemoryFacts } from './bot-turn-source'
+import {
+  hasOwnerEdit,
+  memoryFactProof,
+  writtenHomeFileText,
+  wroteMemoryFacts
+} from './bot-turn-source'
 import {
   besideTurn,
   type BotChatJournal,
   type BotTurnBeside,
   eligibleTurnPeers,
-  isUntaggedUserMessage,
   peerTurnRows,
   turnOpenedAt,
   turnRows,
@@ -60,17 +64,6 @@ const isEditRow = ({ body }: AgentJournalRenderItem): boolean =>
   body.kind === 'diff' ||
   (body.kind === 'tool-call' && toolCallHasSideEffects(body.name, body.input))
 
-// The owner may also have written in a queued window with a single outside sender.
-function hasOwnerEdit(rows: readonly AgentJournalRenderItem[]): boolean {
-  let owner = false
-  return rows.some((row) => {
-    if (row.body.kind === 'message' && row.body.role === 'user') {
-      owner = isUntaggedUserMessage(row.body)
-    }
-    return owner && isEditRow(row)
-  })
-}
-
 async function memoryWriter(
   chats: BotChatJournal,
   alongside: () => Promise<readonly BotTurnBeside[]>,
@@ -82,7 +75,7 @@ async function memoryWriter(
   after: string,
   change: BotMemoryChange,
   opened: number | null,
-  includePrompt: boolean
+  window: { history: string | null; checkPeerSource: boolean }
 ) {
   const onlyFacts = onlyBotMemoryFactsChanged(before, after)
   if (!onlyFacts && !windowEdited) {
@@ -90,19 +83,22 @@ async function memoryWriter(
   }
   const peers = await alongside()
   const own = { sessionId, rows: ownRows }
-  if (peers.length === 0) {
+  if (peers.length === 0 && window.history === null) {
     return windowEdited ? own : null
   }
-  if (peers.length > MAX_CONCURRENT_WRITER_PEERS || !onlyFacts) {
+  if (peers.length > MAX_CONCURRENT_WRITER_PEERS || (peers.length > 0 && !onlyFacts)) {
     return null
   }
   const ownProof = windowEdited ? memoryFactProof(ownRows, folder, change, before) : 'none'
+  if (peers.length === 0 && typeof ownProof === 'object') {
+    return { sessionId: '', rows: ownRows, partial: ownProof.partial }
+  }
   if (ownProof === 'truncated') {
     return null
   }
   let writer = ownProof === 'wrote' ? own : null
   const peerRowsList = await Promise.all(
-    peers.map((peer) => chats.latestTurn(peer.sessionId, includePrompt).catch(() => null))
+    peers.map((peer) => chats.latestTurn(peer.sessionId, window.checkPeerSource).catch(() => null))
   )
   // A failed or truncated peer read is missing evidence, not proof that the peer wrote nothing.
   if (peerRowsList.some((rows) => rows === null)) {
@@ -200,11 +196,15 @@ export function endBotTurnMemory(
             after,
             change,
             opened,
-            window.checkPeerSource
+            window
           )
           const evidence =
-            writer && window.history && hasOwnerEdit(writer.rows) ? undefined : writer?.rows
-          return { writer: writer?.sessionId ?? '', label: window.inline(evidence) }
+            writer && window.history && hasOwnerEdit(writer.rows, entry.folder)
+              ? undefined
+              : writer?.rows
+          const label = window.inline(evidence)
+          const partial = writer && 'partial' in writer ? writer.partial : null
+          return { writer: writer?.sessionId ?? '', label, partial }
         }
         const tagged = await tagBotMemoryFile(fs, entry.folder, before, attribute, keepOut)
         await writeBotTurnMemoryReceipt(

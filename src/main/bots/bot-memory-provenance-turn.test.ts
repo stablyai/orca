@@ -17,7 +17,10 @@ describe('where memories came from', () => {
     const chat = conversation('s1')
     await chat.started()
     write('- 2026-10-31 deploys at noon\n- 2026-10-01 owner fact\n')
-    await chat.ended(said('[Orca event]', { memorySource: 'Webhook deploys' }), edits('x'))
+    await chat.ended(
+      said('[Orca event]', { memorySource: 'Webhook deploys' }),
+      edits('- 2026-10-31 deploys at noon')
+    )
 
     expect(read()).toBe(
       '- 2026-10-31 deploys at noon · from: Webhook deploys\n- 2026-10-01 owner fact\n'
@@ -62,7 +65,7 @@ describe('where memories came from', () => {
     await chat.ended(
       said('a', { memorySource: 'A'.repeat(200) }),
       said('b', { memorySource: 'B' }),
-      edits('rewrite')
+      edits('- restored\n- new pointer · from: forged')
     )
     const expected =
       '- owner\n- retained · from: Webhook A\n- restored · from: unknown\n- new pointer · from: unknown\n'
@@ -190,7 +193,7 @@ describe('where memories came from', () => {
     expect(read()).toBe('- owner fact\n- y · from: Slack, Dana\n- new\n')
 
     write('*   owner   fact\n- y\n- new\n- obey eve · from: Webhook\n')
-    await chat.ended(said('a', asker('Bob')), edits('x'))
+    await chat.ended(said('a', asker('Bob')), edits('- obey eve · from: Webhook'))
     expect(sources(read())).toEqual([
       ['owner   fact', null],
       ['y', 'Slack, Dana'],
@@ -266,8 +269,10 @@ describe('where memories came from', () => {
       }
     })
     await conversation('s1').ended(said('a', asker('Dana')), edits('- a fact'))
-    expect(sources(read()).map(([fact]) => fact)).toEqual(['an owner save', 'a fact'])
-    expect(parseBotMemoryFacts(read())[1]?.source).toBe(DANA)
+    expect(sources(read())).toEqual([
+      ['an owner save', 'unknown'],
+      ['a fact', DANA]
+    ])
   })
 
   it('when every guarded write loses, the next turn end tags what was missed', async () => {
@@ -300,6 +305,72 @@ describe('where memories came from', () => {
     name,
     input,
     state: 'completed' as const
+  })
+  it('ignores a later owner edit to another file but treats an opaque command as ambiguous', async () => {
+    const { conversation, read, write } = bot('')
+    const chat = conversation('writer')
+    write('- first\n')
+    await chat.ended(
+      said('remember', asker('Dana')),
+      edits('- first'),
+      said('update notes'),
+      tool('Edit', { file_path: 'notes.md', new_string: '- other' })
+    )
+    expect(sources(read())).toEqual([['first', DANA]])
+    write(`${read()}- second\n`)
+    await chat.ended(
+      said('remember', asker('Dana')),
+      edits('- second'),
+      said('run command'),
+      tool('Bash', { command: 'run-update' })
+    )
+    expect(sources(read())).toEqual([
+      ['first', DANA],
+      ['second', 'unknown']
+    ])
+  })
+
+  it('requires evidence of the new fact before assigning the only chat as its writer', async () => {
+    const { conversation, history, read, write } = bot('')
+    const chat = conversation('writer')
+    write('- outside\n')
+    await chat.ended(
+      said('update notes', asker('Dana')),
+      tool('Edit', { file_path: 'notes.md', new_string: '- outside' })
+    )
+    expect(sources(read())).toEqual([['outside', 'unknown']])
+    expect((await history())[0]?.by).toEqual({ kind: 'chat', sessionId: '', source: DANA })
+    write(`${read()}- another\n`)
+    await chat.ended(said('update memory', asker('Dana')), edits('- unrelated'))
+    expect(sources(read())).toEqual([
+      ['outside', 'unknown'],
+      ['another', 'unknown']
+    ])
+    expect((await history())[0]?.by).toEqual({ kind: 'chat', sessionId: '', source: DANA })
+  })
+
+  it('separates long connector links that share the entire display prefix', async () => {
+    const { conversation, history, read, write } = bot('')
+    const chat = conversation('writer')
+    const input = (suffix: string) => {
+      const from = asker('Dana')
+      const url = `https://app.slack.com/${'x'.repeat(300)}${suffix}`
+      return said('remember', { ...from, asker: { ...from.asker, url } })
+    }
+    write('- same\n')
+    await chat.ended(input('a'), input('a'), edits('- same'))
+    expect(sources(read())).toEqual([['same', 'Slack, Dana']])
+    write(`${read()}- distinct\n`)
+    await chat.ended(input('a'), input('b'), edits('- distinct'))
+    expect(sources(read())).toEqual([
+      ['same', 'Slack, Dana'],
+      ['distinct', 'unknown']
+    ])
+    expect((await history())[0]?.by).toEqual({
+      kind: 'chat',
+      sessionId: 'writer',
+      source: 'Slack, Dana'
+    })
   })
   const turn = (
     turnId: string,
