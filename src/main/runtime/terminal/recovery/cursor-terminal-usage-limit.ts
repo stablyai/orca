@@ -51,7 +51,10 @@ function recentScreenText(screen: CursorTerminalScreen): string | undefined {
   if (logical.length === 0) {
     return undefined
   }
-  return logical.slice(-CURSOR_SCREEN_NOTICE_LINES).join('\n')
+  const recent = logical.slice(-CURSOR_SCREEN_NOTICE_LINES)
+  // Only the final Cursor error region is a stop notice; earlier lines may be tool output.
+  const lastError = recent.findLastIndex((line) => /^\s*Error:/i.test(line))
+  return (lastError === -1 ? recent : recent.slice(lastError)).join('\n')
 }
 
 function lastNoticeMatch(text: string): RegExpExecArray | null {

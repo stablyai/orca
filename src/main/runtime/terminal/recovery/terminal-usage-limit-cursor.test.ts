@@ -184,6 +184,47 @@ describe('Cursor terminal usage limits', () => {
     })
   })
 
+  it('ignores a tool-printed quota notice followed by an unrelated error', () => {
+    const row = cursorRow({
+      lastAssistantMessage: 'connection reset by peer',
+      lastAssistantMessageIsToolOutput: true,
+      mainAgent: {
+        state: 'done',
+        outcome: 'failure',
+        stateStartedAt: NOW,
+        failure: { error: 'connection_reset', message: 'connection reset by peer' }
+      }
+    })
+    const screen = projectRows([
+      '  Cursor Agent',
+      '  Working on task',
+      '  $ cat saved-error.txt',
+      '  Weekly usage limit reached. It resets in 1 day.',
+      '  Error: connection reset by peer',
+      '  → Plan, search, build anything'
+    ])
+    expect(detectCursorTerminalUsageLimit(row, NOW, screen)).toBeNull()
+    expect(terminalRequestError(row, { screen })).toBeNull()
+  })
+
+  it('keeps detecting a genuine final screen limit when the row is marked as tool output', () => {
+    const row = cursorRow({
+      lastAssistantMessage: 'quoted tool output',
+      lastAssistantMessageIsToolOutput: true
+    })
+    const screen = projectRows([
+      '  Cursor Agent',
+      '  $ cat saved-error.txt',
+      '  Weekly usage limit reached. It resets in 5 days.',
+      '  → Plan, search, build anything',
+      '  Error: Weekly usage limit reached. It resets in 1 day.'
+    ])
+    expect(detectCursorTerminalUsageLimit(row, NOW, screen)).toEqual({
+      limit: { window: 'weekly', resetsAt: NOW + DAY_MS },
+      detail: 'Error: Weekly usage limit reached. It resets in 1 day.'
+    })
+  })
+
   it('ignores non-quota rows and stale or tool-quoted screen notices above the bottom lines', () => {
     const unrelated = cursorRow({ lastAssistantMessage: 'Finished the task.' })
     expect(detectCursorTerminalUsageLimit(unrelated, NOW)).toBeNull()
