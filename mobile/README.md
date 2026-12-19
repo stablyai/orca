@@ -233,7 +233,7 @@ GitHub for `android-v` releases. The retired `com.stably.orca.mobile` app checks
 
 The app saves a report when its JS dies (`src/diagnostics/crash`), when a screen's error boundary or a desktop-served page faults, and when native code crashes (`modules/orca-crash-capture`). The user is asked about each crash, once for one that repeats on the same build; **Send report** posts the text to `orca.dev/v1/feedback` as a `crash`, which lands in the crashes Slack channel.
 
-Frames in a report name minified scripts. To read them:
+Frames in a report name minified scripts. To read them, run from the repository root (the script lives in the root package, not `mobile/`):
 
 ```bash
 pnpm mobile:symbolicate report.txt                 # downloads the maps for the report's build with gh

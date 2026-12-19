@@ -197,7 +197,7 @@ For a direct LAN or Tailscale connection, allow the paired desktop's listening p
 
 When Orca Mobile closes unexpectedly, or a screen fails to draw, it saves a report on the phone and asks whether to send it. Nothing is sent unless you tap **Send report**, and a crash that repeats on the same build is asked about once.
 
-A report holds the error's name and first line, its stack frames, the kind of screen that failed (never a host, workspace or file name), the app version, Android or iOS version and phone model. For a screen your desktop serves, it also holds the desktop's version. Paths, tokens and credentials are redacted before the report is saved, and an error message that might name one of your computers, such as a connection error, is left out. **Details** shows the exact text before you send it. Reports go to `orca.dev` over HTTPS.
+A report holds the error's name and first line, its stack frames, the kind of screen that failed (never a host, workspace or file name), the app version, Android or iOS version and phone model. For a screen your desktop serves, it also holds the desktop's version. Paths, tokens and credentials are redacted before the report is saved, and an error message that might name one of your computers, such as a connection error, is left out. Redaction works by pattern and can miss a secret written in plain words, so check **Details**, which shows the exact text, before you send it. Reports go to `orca.dev` over HTTPS.
 
 ### Common issues
 
