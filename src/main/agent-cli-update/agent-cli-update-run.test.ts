@@ -362,6 +362,7 @@ describe('runAgentCliUpdate', () => {
   it('does not report an unchanged Antigravity install as updated when its manifest is unavailable', async () => {
     found = '/bin/agy'
     onDisk = new Map([[found, '1.5.32']])
+    update = () => {}
     latestAgentCliRelease.mockResolvedValue(null)
 
     const result = await runAgentCliUpdate('antigravity', {})
