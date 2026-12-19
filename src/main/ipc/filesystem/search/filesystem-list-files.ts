@@ -7,15 +7,13 @@ import { RipgrepFilenameDecoder } from '../../../../shared/ripgrep/ripgrep-filen
 import { sep } from 'node:path'
 import type { RuntimeStore as Store } from '../../../runtime/construction/runtime-store-contract'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
-import { resolveBundledRipgrepWslRouting } from '../../../ripgrep/bundled-ripgrep-wsl-routing'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import { buildRgArgsForQuickOpen } from '../../../../shared/quick-open/quick-open-filter'
 import {
   limitQuickOpenFilesBySerializedBytes,
   serializedQuickOpenPathBytes
 } from '../../../../shared/quick-open/quick-open-transport-budget'
 import { bundledRipgrepUnavailableError } from '../../../ripgrep/bundled-ripgrep-path'
-import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
+import { bundledRipgrepHostRoot, spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
 import {
   isDroppableIgnoredPassFailure,
   quickOpenListingExcludePrefixes,
@@ -26,7 +24,6 @@ import {
   absorbPendingRipgrepSpawnError,
   isRipgrepUnavailableExit,
   classifySynchronousRipgrepSpawnFailure,
-  isRipgrepMissingCwdExit,
   isRipgrepSpawnCwdUsable,
   isTransientRipgrepSpawnError,
   killSpawnedRipgrepProcess,
@@ -56,13 +53,10 @@ export async function listQuickOpenFiles(
   options: { includeIgnored?: boolean; followSymlinks?: boolean; candidatePaths?: string[] } = {}
 ): Promise<string[]> {
   listingCancellation.throwIfFileListingCancelled(signal)
-  await assertBundledRipgrepRootDistroRunning(rootPath, store, options)
+  await assertBundledRipgrepRootDistroRunning(rootPath)
   const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
-  const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
-    authorizedRootPath,
-    getLocalGitOptionsForRegisteredWorktree(store, rootPath, authorizedRootPath).wslDistro,
-    { followSymlinks: options.followSymlinks }
-  )
+  // A mapped drive can realpath to its share: refuse it as offline here, before any probe.
+  const hostRootPath = bundledRipgrepHostRoot(authorizedRootPath)
 
   // Exclude nested linked worktrees so listing the main repo root cannot traverse every checkout.
   const excludePathPrefixes = quickOpenListingExcludePrefixes(
@@ -78,7 +72,6 @@ export async function listQuickOpenFiles(
   const files = new Set<string>()
   let serializedBytes = 2
   const children: FilesystemListingProcess[] = []
-  // WSL rg may emit absolute Linux paths; distro identity comes from UNC paths or project runtime.
   const { primary, ignoredPass } = buildRgArgsForQuickOpen({
     // Use a relative search root so root-relative exclusion globs prune traversal instead of only filtering output.
     searchRoot: '.',
@@ -94,7 +87,7 @@ export async function listQuickOpenFiles(
       const filenameDecoder = new RipgrepFilenameDecoder((error) => {
         killSpawnedRipgrepProcess(child)
         finish(error)
-      }, Boolean(wslDistroForOutput))
+      })
       let done = false
       let parseablePathCount = 0
       let processErrorObserved = false
@@ -105,7 +98,7 @@ export async function listQuickOpenFiles(
         chunkIsLowercase = false,
         chunkIsComposed = false
       ): boolean => {
-        const relPath = resolveListingRelativePath(rawLine, authorizedRootPath, wslDistroForOutput)
+        const relPath = resolveListingRelativePath(rawLine, authorizedRootPath)
         if (relPath === null) {
           return false
         }
@@ -147,13 +140,11 @@ export async function listQuickOpenFiles(
       let child: ReturnType<typeof spawnBundledRipgrep>
       try {
         child = spawnBundledRipgrep(args, {
-          cwd: authorizedRootPath,
-          wslDistro,
-          wslDistroForOutput,
+          cwd: hostRootPath,
           stdio: ['ignore', 'pipe', 'pipe']
         })
       } catch (error) {
-        void classifySynchronousRipgrepSpawnFailure(error, authorizedRootPath).then(reject, reject)
+        void classifySynchronousRipgrepSpawnFailure(error, hostRootPath).then(reject, reject)
         return
       }
       let timer: ReturnType<typeof setTimeout>
@@ -180,23 +171,16 @@ export async function listQuickOpenFiles(
           // ENOENT may mean missing cwd; detach close first so its synchronous failure cannot race the async probe.
           child.off('close', handleClose)
           // A failed cwd probe must not strand the listing; preserve the prior classification.
-          void isRipgrepSpawnCwdUsable(authorizedRootPath)
+          void isRipgrepSpawnCwdUsable(hostRootPath)
             .catch(() => true)
             .then((usable) => {
-              finish(
-                usable ? new RipgrepUnavailableError() : ripgrepMissingCwdError(authorizedRootPath)
-              )
+              finish(usable ? new RipgrepUnavailableError() : ripgrepMissingCwdError(hostRootPath))
             })
           return
         }
         finish(new Error('rg failed to start'))
       }
       const handleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
-        // WSL missing-cwd codes exceed rg's 0/1/2; classify before the generic unavailable branch.
-        if (isRipgrepMissingCwdExit(code)) {
-          finish(ripgrepMissingCwdError(authorizedRootPath))
-          return
-        }
         if (
           isRipgrepUnavailableExit(child, code, signal, {
             classifyNativeLauncherExit: true

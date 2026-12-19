@@ -1,18 +1,54 @@
 import { wslAwareSpawn } from '../git/command-runner/host-routing/wsl-aware-spawn'
-import { bundledRipgrepCommand, bundledRipgrepWslSpawnOptions } from './bundled-ripgrep-path'
-import { RIPGREP_MISSING_CWD_EXIT_CODE } from '../../shared/ripgrep/ripgrep-process-availability'
+import { parseWslPath } from '../wsl/filesystem/unc-path-access'
+import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
+import {
+  WslBridgeOfflineError,
+  wslBridgeDistroOfPath
+} from '../wsl/host-lifecycle/wsl-bridge-offline'
+import { bundledRipgrepCommand } from './bundled-ripgrep-path'
 
 type WslAwareSpawnOptions = Parameters<typeof wslAwareSpawn>[2]
 
 export type BundledRipgrepSpawnOptions = Omit<
   WslAwareSpawnOptions,
-  'wslDistro' | 'wslShellCommand' | 'useWslLoginShell'
+  'wslDistro' | 'wslShellCommand' | 'useWslLoginShell' | 'cwdFailureExitCode'
 > & {
   cwd: string
-  /** Distro whose git options own this workspace; routes the spawn through wsl.exe. */
-  wslDistro?: string
-  /** Set when rg runs inside WSL, so it emits Linux paths the caller translates back. */
-  wslDistroForOutput?: string
+}
+
+/**
+ * The folder host rg reads for `rootPath`. rg never runs in a WSL distro: a project opened through
+ * the retired bridge (a `\\wsl.localhost` folder, or a drive letter mapped to one) is offline, and
+ * is refused before any probe of its share, which over 9P boots a stopped distro. A distro's drive
+ * mount (`\\wsl.localhost\<d>\mnt\c\x`) is a Windows folder: host rg reads it as `C:\x`.
+ * rg runs with a relative search root, so its output keeps the caller's spelling.
+ */
+export function bundledRipgrepHostRoot(rootPath: string): string {
+  if (process.platform !== 'win32') {
+    return rootPath
+  }
+  const bridgeDistro = wslBridgeDistroOfPath(rootPath)
+  if (bridgeDistro) {
+    throw new WslBridgeOfflineError(bridgeDistro)
+  }
+  const hostRoot = windowsFsPath(driveMountLetterFolded(rootPath))
+  // A share path no drive maps would still route rg into the distro.
+  const unmapped = parseWslPath(hostRoot)?.distro
+  if (unmapped) {
+    throw new WslBridgeOfflineError(unmapped)
+  }
+  return hostRoot
+}
+
+/**
+ * The bridge's movable test treats `\\mnt\\C` as a drive mount like `\\mnt\\c` (case-insensitive),
+ * but the drive mapping reads only a lowercase letter: fold it here so both agree.
+ */
+function driveMountLetterFolded(rootPath: string): string {
+  return rootPath.replace(
+    /^([\\/]{2}(?:wsl\.localhost|wsl\$)[\\/][^\\/]+[\\/]mnt[\\/])([A-Z])(?=[\\/]|$)/i,
+    (_match, prefix: string, letter: string) => `${prefix}${letter.toLowerCase()}`
+  )
 }
 
 /** Centralize bundled rg spawning; bare names let Windows execute binaries from the workspace before PATH. */
@@ -20,15 +56,9 @@ export function spawnBundledRipgrep(
   args: string[],
   options: BundledRipgrepSpawnOptions
 ): ReturnType<typeof wslAwareSpawn> {
-  const { wslDistro, wslDistroForOutput, ...spawnOptions } = options
-  const command = bundledRipgrepCommand({ wsl: Boolean(wslDistroForOutput) })
-  return wslAwareSpawn(command, args, {
-    ...spawnOptions,
-    ...(wslDistro ? { wslDistro } : {}),
-    // Shell cd failure is exit 1 like rg no-match; WSL needs a distinct cwd verdict.
-    ...(wslDistro || wslDistroForOutput
-      ? { cwdFailureExitCode: RIPGREP_MISSING_CWD_EXIT_CODE }
-      : {}),
-    ...(wslDistroForOutput ? bundledRipgrepWslSpawnOptions(command) : {})
+  // Callers resolve the host root first; this is the backstop against routing into a distro.
+  return wslAwareSpawn(bundledRipgrepCommand(), args, {
+    ...options,
+    cwd: bundledRipgrepHostRoot(options.cwd)
   })
 }
