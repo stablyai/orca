@@ -345,10 +345,9 @@ function groupRow(
     ),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
-      // The room's open resolves with nothing: fulfilled means opened, a rejection means it didn't.
       openBotGroup(group).then(
-        () => {
-          const tabId = roomTabOf(group)
+        (opened) => {
+          const tabId = opened ? roomTabOf(group) : null
           if (generation !== currentBotPaletteGeneration() || !tabId) {
             return
           }

@@ -24,7 +24,7 @@ import {
 } from './activate-ai-vault-structured-session'
 import { resumeAiVaultSessionHere } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-here'
 import { readBotGroupsForOpen, refreshBotHostGroups } from '../../bot-group-list'
-import { openBotGroup, startBotGroupThread } from '../../bot-group-catalog'
+import { openBotGroup, openBotGroupRoom, startBotGroupThread } from '../../bot-group-catalog'
 import { publishBotGroups } from '../../bot-group-catalog-snapshot'
 
 const rpc = vi.hoisted(() => vi.fn<(method: string) => Promise<unknown>>())
@@ -345,6 +345,56 @@ it('opens a known room while an unrelated group refresh is still pending', async
   }
 })
 
+it('keeps a reselected group when a previous group finishes loading later', async () => {
+  await openBotGroup(room)
+  await main!.settle()
+  const delayed = Promise.withResolvers<void>()
+  useAppStore.setState({ fetchFolderWorkspaces: () => delayed.promise })
+  const older = openBotGroup({ ...room, id: 'other', folderWorkspaceId: 'other-home' })
+  useAppStore.setState({ fetchFolderWorkspaces: async () => {} })
+  await openBotGroup(room)
+  delayed.resolve()
+  await older
+  await main!.settle()
+  expect(useAppStore.getState().activeWorktreeId).toBe('folder:research-home')
+})
+
+it('keeps a newer room pick when the earlier thread tab arrives', async () => {
+  const group = { ...room, threads: [{ id: 'delayed', createdAt: 1, members: room.members }] }
+  await openBotGroup(group)
+  await main!.settle()
+  layoutApplyTestTransport.answerWith('pending')
+  const older = openBotGroup(group, 'delayed')
+  await vi.waitFor(() => expect(layoutApplyTestTransport.pendingCount).toBe(1))
+  await openBotGroup(group, group.id)
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.answerPending()
+  await expect(older).resolves.toBe(false)
+  await main!.settle()
+  const state = useAppStore.getState()
+  expect(state.unifiedTabsByWorktree['folder:research-home'].map((tab) => tab.entityId)).toEqual([
+    'research-room',
+    'delayed'
+  ])
+  expect(state.getActiveTab('folder:research-home')?.entityId).toBe('research-room')
+})
+
+it('does not confirm or focus a canceled room when its layout arrives', async () => {
+  await openBotGroup(room)
+  const controller = new AbortController()
+  layoutApplyTestTransport.answerWith('pending')
+  const opening = openBotGroupRoom(room, 'late', 'Late', () => true, controller.signal, 'shown')
+  await vi.waitFor(() => expect(layoutApplyTestTransport.pendingCount).toBe(1))
+  controller.abort()
+  await expect(opening).rejects.toBe(controller.signal.reason)
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.answerPending()
+  await main!.settle()
+  expect(useAppStore.getState().getActiveTab('folder:research-home')?.entityId).toBe(
+    'research-room'
+  )
+})
+
 it('opens a saved thread by its id, keeps same-titled threads apart, and reuses their tabs', async () => {
   const saved: BotGroup = {
     ...room,
@@ -363,7 +413,10 @@ it('opens a saved thread by its id, keeps same-titled threads apart, and reuses 
   expect(first?.entityId).toBe('b')
   await openBotGroup(saved, 'a')
   expect(front()?.entityId).toBe('a')
+  selectWorkspace(WT)
   await openBotGroup(saved)
+  expect(front()?.entityId).toBe('a')
+  await openBotGroup(saved, saved.id)
   expect(front()?.entityId).toBe('research-room')
   await openBotGroup(saved, 'b')
   expect(front()?.id).toBe(first?.id)
@@ -402,7 +455,7 @@ it('adds and focuses one fresh thread per request without bringing back closed r
   await answered('thread-1')
   useAppStore.getState().closeUnifiedTab(original.id)
   await answered('research-room')
-  await openBotGroup(group)
+  await openBotGroup(group, group.id)
   await answered('research-room')
   useAppStore.getState().closeOtherTabs(front().id)
   await answered('thread-1')
@@ -439,9 +492,11 @@ it('reuses a new thread opened from the group before its first layout frame arri
 
   layoutApplyTestTransport.answerWith('pending')
   await startBotGroupThread(room)
-  await openBotGroup(saved, 'fresh')
+  const opening = openBotGroup(saved, 'fresh')
+  await vi.waitFor(() => expect(layoutApplyTestTransport.pendingCount).toBe(2))
   layoutApplyTestTransport.answerWith('apply')
   layoutApplyTestTransport.answerPending()
+  await expect(opening).resolves.toBe(true)
   await main!.settle()
 
   const state = useAppStore.getState()

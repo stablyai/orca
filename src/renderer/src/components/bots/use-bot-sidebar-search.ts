@@ -200,8 +200,8 @@ export function useBotSidebarSearch({
         return
       }
       void openBotGroup(entry.group).then(
-        () => {
-          if (session === generation.current) {
+        (opened) => {
+          if (opened && session === generation.current) {
             onOpenBot()
             complete(entry.id)
           }
