@@ -1,3 +1,4 @@
+import type { NativeChatNotesStatus } from './use-native-chat-notes-editor'
 import type { Translate } from '@/i18n/use-translate'
 
 /** Sources above this many pixels are view-only: drawing notes on them would hold too large a
@@ -26,6 +27,8 @@ export function nativeChatAnnotateReason(
 }
 
 export const notePlacement = {
+  stepBlocked: (t: Translate) =>
+    t('components.native-chat.notes.stepBlocked', 'Close or clear notes to move between images'),
   label: (t: Translate) =>
     t(
       'components.native-chat.notes.mediaLabel',
@@ -79,4 +82,31 @@ export function nativeChatNotesCloseBlockedText(
     case 'command':
       return t('components.native-chat.notes.closeCommand', 'Message box has a command.')
   }
+}
+
+export function notesStatusText(
+  t: Translate,
+  status: NativeChatNotesStatus | null,
+  count: number,
+  inTab = false
+): string {
+  return status?.kind === 'error'
+    ? status.message
+    : status?.kind === 'frame-limit'
+      ? inTab
+        ? t('mediaPreview.frameLimit', 'Up to 8 frames. Remove notes from a frame to mark another.')
+        : t(
+            'components.native-chat.notes.frameLimit',
+            'Up to 8 video frames per message. Close to add these notes first, or add this note at a time that already has notes.'
+          )
+      : t('components.native-chat.notes.removed', '{{count}} removed', { count })
+}
+
+export function notesCloseHint(t: Translate, videoContext?: 'tab' | 'chat'): string {
+  if (videoContext === 'chat') {
+    return t('components.native-chat.notes.draftOnly', 'Notes go to your draft. Nothing is sent.')
+  }
+  return videoContext === 'tab'
+    ? t('mediaPreview.tabNotes', 'Notes stay in this tab until you close it.')
+    : t('components.native-chat.notes.closeAdds', 'Added to your message when you close')
 }

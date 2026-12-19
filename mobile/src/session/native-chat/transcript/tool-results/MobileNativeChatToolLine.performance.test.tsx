@@ -265,11 +265,11 @@ it('mounts zero hidden tool sheets and subagent sheets while steps are closed (S
 
   expect(renderer!.root.findAllByType(MobileNativeChatToolLineSheet)).toHaveLength(0)
   expect(renderer!.root.findAllByType(MobileNativeChatSubagentSheet)).toHaveLength(0)
-  // 20 closed tool lines * 3 (styles + colors + locale) + ToolRun (3) + SubagentGroup (3) +
-  // SubagentRow (2) + EventRow (3) = 71; before fix, 20 hidden tool sheets + 1 hidden subagent sheet
-  // added ~65 extra store subscriptions on top.
+  // 20 closed tool lines * 4 (styles + colors + locale + launched task) + ToolRun/Subagent rows
+  // (~98 total, +20 over the original 80 cap for per-callId task subscriptions); before fix, 20
+  // hidden tool sheets + 1 hidden subagent sheet added ~65 extra store subscriptions on top (~163).
   const closedListeners = activeStoreListeners
-  expect(closedListeners).toBeLessThanOrEqual(80)
+  expect(closedListeners).toBeLessThanOrEqual(100)
 
   // Opening one step mounts only its sheet; closing tears it and its listeners back down to baseline.
   const firstStep = renderer!.root.findAll(

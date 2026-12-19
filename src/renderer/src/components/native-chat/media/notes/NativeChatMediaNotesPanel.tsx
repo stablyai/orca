@@ -8,6 +8,7 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 export const NATIVE_CHAT_NOTES_ERROR_ID = 'native-chat-notes-error'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
+import { notesCloseHint, notesStatusText } from './native-chat-notes-reasons'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   formatNativeChatNoteTime,
@@ -25,6 +26,7 @@ export function NativeChatMediaNotesPanel({
   editor,
   timeDigits,
   narrow,
+  videoContext,
   compact = false,
   keepRemovalNotice = false,
   placementReason,
@@ -36,6 +38,7 @@ export function NativeChatMediaNotesPanel({
   /** Digits after the second that keep every noted frame's time apart. */
   timeDigits: NativeChatNoteTimeDigits
   narrow: boolean
+  videoContext?: 'chat' | 'tab'
   /** Slimmer, beside a video in a mid-width window. */
   compact?: boolean
   keepRemovalNotice?: boolean
@@ -139,14 +142,7 @@ export function NativeChatMediaNotesPanel({
           )}
         >
           <span className="grow basis-40">
-            {status?.kind === 'error'
-              ? status.message
-              : status?.kind === 'frame-limit'
-                ? t(
-                    'components.native-chat.notes.frameLimit',
-                    'Up to 8 video frames per message. Close to add these notes first, or add this note at a time that already has notes.'
-                  )
-                : t('components.native-chat.notes.removed', '{{count}} removed', { count })}
+            {notesStatusText(t, status, count, videoContext === 'tab')}
           </span>
           {showUndo ? (
             <Button type="button" variant="media-paper-ghost" size="xs" onClick={editor.undo}>
@@ -179,11 +175,8 @@ export function NativeChatMediaNotesPanel({
       {placementReason || notes.length > 0 || (pending && !narrow) ? (
         <p className="shrink-0 border-t border-media-paper-border px-3.5 py-2 text-xs text-media-paper-muted">
           {placementReason ? <span role="status">{placementReason}</span> : hint}
-          {/* Close is where the notes go to the message: said here, where they are. */}
           {notes.length > 0 ? (
-            <span className="block">
-              {t('components.native-chat.notes.closeAdds', 'Added to your message when you close')}
-            </span>
+            <span className="block">{notesCloseHint(t, videoContext)}</span>
           ) : null}
         </p>
       ) : null}

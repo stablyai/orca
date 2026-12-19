@@ -76,20 +76,41 @@ export function encodeLiteralEntitiesOutsideCode(value: string): string {
 }
 
 const numericReference = (char: string) => `&#${char.charCodeAt(0)};`
+const encodeReferenceRun = (run: string) => Array.from(run, numericReference).join('')
+
+function hasOddBackslashesBefore(text: string, index: number): boolean {
+  let bs = 0
+  while (text.charCodeAt(index - 1 - bs) === 92 /* \ */) {
+    bs++
+  }
+  return bs % 2 === 1
+}
 
 /**
- * Spells out the brackets that would end or nest a link label on the next read. A code span in the text stays as
- * written; any other backtick is spelled out too, so it cannot pair with one further on and show the references.
+ * Spells out punctuation in inline text: mode 0 keeps literal entities outside code spans;
+ * bit 1 encodes literal emphasis punctuation, bit 2 encodes link-label brackets and backticks.
  */
-export function encodeLinkLabelText(value: string): string {
+export function encodeInlineText(value: string, flags: number): string {
+  const mode = flags & 3
+  if (mode === 0) {
+    return encodeLiteralEntitiesOutsideCode(value)
+  }
+  const brackets = (mode & 2) !== 0
+  const emphasis = (mode & 1) !== 0
+  const pattern = brackets && emphasis ? /[[\]`*_]|~~+/g : brackets ? /[[\]`]/g : /[*_]|~~+/g
   const encode = (plain: string) =>
-    encodeLiteralEntities(plain).replace(/[[\]`]/g, numericReference)
+    encodeLiteralEntities(plain).replace(pattern, encodeReferenceRun)
   return value.includes('`') ? encodeOutsideCode(value, encode) : encode(value)
 }
 
-/** An image alt ends at its first `]`, so that is kept as a reference; inside a link label a `[` can end it too. */
+/** An image alt ends at its first unescaped `]`; inside a link label an unescaped `[` breaks it too, and a trailing odd `\` escapes the closing `]`. */
 export function encodeImageAltText(value: string, openingToo: boolean): string {
-  return encodeLiteralEntities(value).replace(openingToo ? /[[\]]/g : /\]/g, numericReference)
+  const encoded = encodeLiteralEntities(value).replace(
+    openingToo ? /[[\]]/g : /\]/g,
+    (char, offset: number, source: string) =>
+      hasOddBackslashesBefore(source, offset) ? char : numericReference(char)
+  )
+  return hasOddBackslashesBefore(encoded, encoded.length) ? `${encoded.slice(0, -1)}&#92;` : encoded
 }
 
 export function escapeLiteralHtml(value: string): string {
