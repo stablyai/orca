@@ -93,6 +93,17 @@ export async function listSimulatorDevices(): Promise<SimulatorDevice[]> {
   })
 }
 
+export async function simctlShake(udid: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'xcrun',
+      ['simctl', 'notify_post', udid, 'com.apple.UIKit.SimulatorShake'],
+      { timeout: 15_000 },
+      (error, _stdout, stderr) => (error ? reject(mapSimctlError(error, stderr)) : resolve())
+    )
+  })
+}
+
 export async function resolveSimulatorUdid(
   deviceOrName: string,
   serveSimExecutable: ServeSimExecutable

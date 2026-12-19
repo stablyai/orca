@@ -53,7 +53,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['emulator', 'button'],
-    summary: 'Hardware button (home, side_button, etc.)',
+    summary: 'Hardware button (home, side_button, etc.) or shake',
     usage: 'orca emulator button <name> [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'name'],
     positionalArgs: ['name']

@@ -5,6 +5,7 @@ import type { EmulatorSessionInfo } from '../emulator-types'
 import {
   listSimulatorDevices,
   resolveSimulatorUdid,
+  simctlShake,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
 import { SimulatorBootOwnership } from '../simulator-boot-ownership'
@@ -89,8 +90,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async listDevices(): Promise<EmulatorDevice[]> {
-    const devices = await listSimulatorDevices()
-    return devices.map((device) => toEmulatorDevice(device))
+    return (await listSimulatorDevices()).map(toEmulatorDevice)
   }
 
   async listSimulators(): Promise<SimulatorDevice[]> {
@@ -179,7 +179,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
 
   async button(deviceId: string, name: string): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
-    await this.execServeSim(['button', name, '-d', udid])
+    await (name === 'shake' ? simctlShake(udid) : this.execServeSim(['button', name, '-d', udid]))
   }
 
   async rotate(deviceId: string, orientation: string): Promise<void> {

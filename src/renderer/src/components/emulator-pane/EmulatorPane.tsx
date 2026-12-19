@@ -8,7 +8,8 @@ import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { emulatorErrorText } from '@/lib/simulator/launch/emulator-error-copy'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
 
@@ -53,7 +54,29 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
-  const visibleError = error ?? inputError
+  const [shaking, setShaking] = useState(false)
+  // Kept per device so a failure does not linger after switching devices.
+  const [shakeError, setShakeError] = useState<{ deviceId: string; message: string } | null>(null)
+  const shake = (): void => {
+    const target = deviceId ?? ''
+    const fallback = t('emulator.pane.shakeFailed', 'Could not shake the device.')
+    setShaking(true)
+    setShakeError(null)
+    // Named so a device switched from the CLI meanwhile is not the one shaken.
+    void sendButton('shake', deviceId).then(
+      () => setShaking(false),
+      (shakeFailure: unknown) => {
+        setShaking(false)
+        setShakeError({ deviceId: target, message: emulatorErrorText(shakeFailure, fallback) })
+      }
+    )
+  }
+  // Physical Android phones have no emulator console to fake the accelerometer with.
+  const canShake =
+    devices.find((device) => device.udid === deviceId)?.backend !== 'android' ||
+    Boolean(deviceId?.startsWith('emulator-'))
+  const visibleError =
+    error ?? inputError ?? (shakeError?.deviceId === (deviceId ?? '') ? shakeError.message : null)
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
   useEffect(() => {
@@ -86,6 +109,9 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
         onHome={() => void sendButton('home')}
         onRotate={() => void sendRotate()}
+        shaking={shaking}
+        canShake={canShake}
+        onShake={shake}
       />
 
       {selectionRequired && (
