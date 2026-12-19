@@ -53,10 +53,15 @@ function handBackReport(output: string): string {
         .trim()
 }
 
+function textField(input: unknown, key: string): string | null {
+  const value = typeof input === 'object' && input !== null ? Reflect.get(input, key) : null
+  return typeof value === 'string' && value.trim() ? value : null
+}
+
+/** Claude and Codex name it `prompt`; Pi's `subagent` call names it `task`, which some models nest under `args`. */
 function promptOf(input: unknown): string | null {
-  const prompt =
-    typeof input === 'object' && input !== null && 'prompt' in input ? input.prompt : null
-  return typeof prompt === 'string' && prompt.trim() ? prompt : null
+  const nested = typeof input === 'object' && input !== null ? Reflect.get(input, 'args') : null
+  return textField(input, 'prompt') ?? textField(input, 'task') ?? textField(nested, 'task')
 }
 
 /** A pre-2.1.77 Claude `Agent({ resume, prompt })` carries the follow-up, not the assignment. */
