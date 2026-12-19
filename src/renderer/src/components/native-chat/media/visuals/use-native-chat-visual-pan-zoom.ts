@@ -52,10 +52,11 @@ export function useNativeChatVisualPanZoom({
   const [focus, setFocus] = useState<Point | null>(null)
   const [dragState, setDragging] = useState(false)
   const overlayActive = zoom > 1
-  // The overlay that owns the release handler unmounts at zoom <= 1, so a drag cannot outlive it.
   const dragging = dragState && overlayActive
   const offset = offsetFor(focus, zoom, width, height)
-  const dragRef = useRef<{ pointerId: number; start: Point; offset: Point } | null>(null)
+  const dragRef = useRef<{ pointerId: number; start: Point; last: Point; offset: Point } | null>(
+    null
+  )
   const latestRef = useRef({ zoom, offset, width, height, onZoomChange })
   useLayoutEffect(() => {
     latestRef.current = { zoom, offset, width, height, onZoomChange }
@@ -87,25 +88,24 @@ export function useNativeChatVisualPanZoom({
   }, [])
 
   // Zoom keeping `page` (unscaled page coordinates) under the same viewport point. Stable: reads only refs.
-  const zoomAtPagePoint = useCallback(
-    (deltaY: number, deltaMode: number, page: Point): { zoom: number; focus: Point } => {
-      const latest = latestRef.current
-      const next = clampArtifactZoom(
-        latest.zoom * getPinchZoomFactor(deltaY, deltaMode),
-        latest.zoom
-      )
-      const anchor = {
-        x: latest.offset.x + page.x * latest.zoom,
-        y: latest.offset.y + page.y * latest.zoom
-      }
-      const nextOffset = { x: anchor.x - page.x * next, y: anchor.y - page.y * next }
-      const nextFocus = focusFor(nextOffset, next, latest.width, latest.height)
-      setFocus(nextFocus)
-      latest.onZoomChange?.(next)
-      return { zoom: next, focus: nextFocus }
-    },
-    []
-  )
+  const zoomAtPagePoint = useCallback((deltaY: number, deltaMode: number, page: Point): void => {
+    const latest = latestRef.current
+    const next = clampArtifactZoom(latest.zoom * getPinchZoomFactor(deltaY, deltaMode), latest.zoom)
+    const anchor = {
+      x: latest.offset.x + page.x * latest.zoom,
+      y: latest.offset.y + page.y * latest.zoom
+    }
+    const nextOffset = { x: anchor.x - page.x * next, y: anchor.y - page.y * next }
+    const nextFocus = focusFor(nextOffset, next, latest.width, latest.height)
+    // Rebase an active drag so its next move starts from the zoomed offset, not the old one.
+    const drag = dragRef.current
+    if (drag) {
+      drag.start = drag.last
+      drag.offset = offsetFor(nextFocus, next, latest.width, latest.height)
+    }
+    setFocus(nextFocus)
+    latest.onZoomChange?.(next)
+  }, [])
 
   // Non-passive so Ctrl+wheel zooms the visual instead of the whole window.
   useEffect(() => {
@@ -124,16 +124,15 @@ export function useNativeChatVisualPanZoom({
         x: (event.clientX - rect.left - latest.offset.x) / latest.zoom,
         y: (event.clientY - rect.top - latest.offset.y) / latest.zoom
       }
-      const zoomed = zoomAtPagePoint(event.deltaY, event.deltaMode, page)
-      // Rebase an active drag so its next move starts from the zoomed offset, not the old one.
-      const drag = dragRef.current
-      if (drag) {
-        drag.start = { x: event.clientX, y: event.clientY }
-        drag.offset = offsetFor(zoomed.focus, zoomed.zoom, latest.width, latest.height)
-      }
+      zoomAtPagePoint(event.deltaY, event.deltaMode, page)
     }
     overlay.addEventListener('wheel', onWheel, { passive: false })
-    return () => overlay.removeEventListener('wheel', onWheel)
+    return () => {
+      overlay.removeEventListener('wheel', onWheel)
+      // The overlay that owns the release handler is gone; drop any drag it started.
+      dragRef.current = null
+      setDragging(false)
+    }
   }, [overlayActive, zoomAtPagePoint])
 
   // A visual's scripts can post zoom requests at will; honor them only under the real pointer.
@@ -142,13 +141,12 @@ export function useNativeChatVisualPanZoom({
       if (!wheelOwnerRef.current?.owns()) {
         return
       }
-      // Untrusted: clamp to the frame box (finite but unbounded values would poison the transform), then to page space.
-      const latest = latestRef.current
-      const x = Math.min(latest.width, Math.max(0, point.x))
-      const y = Math.min(latest.height, Math.max(0, point.y))
+      // Frame coordinates ignore the host transform, so they already are page points.
+      // Untrusted: clamp, since finite but unbounded values would poison the transform.
+      const { width: pageWidth, height: pageHeight } = latestRef.current
       zoomAtPagePoint(deltaY, deltaMode, {
-        x: (x - latest.offset.x) / latest.zoom,
-        y: (y - latest.offset.y) / latest.zoom
+        x: Math.min(pageWidth, Math.max(0, point.x)),
+        y: Math.min(pageHeight, Math.max(0, point.y))
       })
     },
     [zoomAtPagePoint]
@@ -165,11 +163,8 @@ export function useNativeChatVisualPanZoom({
         return
       }
       event.currentTarget.setPointerCapture(event.pointerId)
-      dragRef.current = {
-        pointerId: event.pointerId,
-        start: { x: event.clientX, y: event.clientY },
-        offset
-      }
+      const start = { x: event.clientX, y: event.clientY }
+      dragRef.current = { pointerId: event.pointerId, start, last: start, offset }
       setDragging(true)
     },
     onPointerMove: (event) => {
@@ -195,6 +190,7 @@ export function useNativeChatVisualPanZoom({
       } else {
         wheelOwnerRef.current?.leave()
       }
+      drag.last = { x: event.clientX, y: event.clientY }
       const moved = {
         x: drag.offset.x + event.clientX - drag.start.x,
         y: drag.offset.y + event.clientY - drag.start.y
