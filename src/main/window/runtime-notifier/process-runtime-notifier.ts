@@ -12,13 +12,13 @@ import {
   type RuntimeTrackedWindowSet
 } from '../runtime-tracked-windows'
 import { agentLaunchWindowNotices } from '../renderer-relays/agent-launch-tab-publish-relay'
-import { requestAgentPaneActivityFromRenderer } from '../renderer-relays/agent-pane-activity-relay'
 import { requestSessionTabCloseFromRenderer } from '../renderer-relays/session-tab-close-request-relay'
 import { resumeSleepingAgentsInWindow } from '../renderer-relays/sleeping-mail-window-relay'
 import { requestTerminalPaneMoveFromRenderer } from '../renderer-relays/terminal-pane-move-request-relay'
 import { revealTerminalPaneInWindow } from '../renderer-relays/terminal-pane-reveal-relay'
 import { revealTerminalSessionInHoldingWindow } from '../renderer-relays/terminal-session-reveal-relay'
 import { requestTerminalTabCloseFromRenderer } from '../renderer-relays/terminal-tab-close-request-relay'
+import { chatWindowRequests } from './chat-window-requests'
 import {
   createRuntimeNotifierTargets,
   type ProcessRuntimeNotifierState
@@ -277,12 +277,7 @@ export function ensureProcessRuntimeNotifier(
         deviceUdid,
         deviceStopped
       }),
-    applyAgentPaneActivity: (change) => {
-      const mainWin = targets.resolveLiveWindow(MAIN_WINDOW_KEY)
-      return mainWin
-        ? requestAgentPaneActivityFromRenderer(mainWin, change)
-        : Promise.reject(new Error('renderer_unavailable'))
-    }
+    ...chatWindowRequests(targets)
   })
 
   state.detachClientEvents = runtime.onClientEvent(

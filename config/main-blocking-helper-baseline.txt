@@ -857,6 +857,8 @@
 1 src/main/persistence/atomic-snapshot-writer.ts # quit-time writeSync: renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 7 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
 2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
+1 src/main/persistence/loading-store/profile-preferences/mobile-exposure-marker.ts # synchronous by design: the marker must be on disk before a first exposure is shown; not one-shot, see the PR text
+4 src/main/persistence/loading-store/profile-preferences/mobile-tab-selection-persistence.ts # synchronous by design: the marker must be on disk before a first exposure is shown; not one-shot, see the PR text
 1 src/main/persistence/loading-store/project-catalog/repo-lifecycle-operations.ts
 1 src/main/persistence/loading-store/store-runtime-state.ts
 1 src/main/persistence/loading-store/user-data-path.ts

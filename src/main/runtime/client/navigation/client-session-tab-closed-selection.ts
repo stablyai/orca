@@ -204,18 +204,19 @@ export function forgetClosedClientSessionTabsByWorktree(
   }
   return persistedSelectionChanged
 }
-/** Unhides `tabId` across matching clients of a workspace's list when the host republishes it. */
+/** Unhides `tabId` across matching clients of a workspace's list when the host republishes it; true if any hid it. */
 export function reopenClosedTabForAllClients(
   statesByClient: ReadonlyMap<string, Map<string, StoredClientSessionTabSelection>>,
   index: ClosedClientWorktreeIndex,
   worktreeId: string,
   tabId: string,
   sees: (clientNavigationId: string) => boolean = () => true
-): void {
+): boolean {
   const byClient = index.byIdentity.get(worktreeIdentityKey(worktreeId))
   if (!byClient) {
-    return
+    return false
   }
+  let reopened = false
   for (const [clientNavigationId, keys] of byClient) {
     if (!sees(clientNavigationId)) {
       continue
@@ -241,8 +242,10 @@ export function reopenClosedTabForAllClients(
       closedTabIds.delete(tabId)
       statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
       syncClosedClientWorktreeIndex(index, clientNavigationId, key, closedTabIds.size > 0)
+      reopened = true
     }
   }
+  return reopened
 }
 
 /** Batch variant for startup/crash recovery: indexes recovered worktrees once and skips empty hidden sets. */
@@ -251,10 +254,11 @@ export function reopenManyClosedTabsForAllClients(
   index: ClosedClientWorktreeIndex,
   tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>,
   sees: (worktreeId: string, clientNavigationId: string) => boolean = () => true
-): void {
+): boolean {
   if (tabIdsByWorktree.size === 0 || index.byIdentity.size === 0) {
-    return
+    return false
   }
+  let reopened = false
   const byIdentity = new Map<string, Set<string>>()
   for (const [worktreeId, tabIds] of tabIdsByWorktree) {
     const identity = worktreeIdentityKey(worktreeId)
@@ -300,8 +304,10 @@ export function reopenManyClosedTabsForAllClients(
         if (closedTabIds) {
           statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
           syncClosedClientWorktreeIndex(index, clientNavigationId, key, closedTabIds.size > 0)
+          reopened = true
         }
       }
     }
   }
+  return reopened
 }

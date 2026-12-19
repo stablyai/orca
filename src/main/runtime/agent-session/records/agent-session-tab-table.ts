@@ -8,6 +8,7 @@ import {
   listAgentSessionConversations,
   type AgentSessionStoreState
 } from './agent-session-store-state'
+import type { AgentSessionTabVisibilityOptions } from './agent-session-tab-visibility'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 
 /** Tab membership defines visibility; tab and session ids form a one-to-one mapping. */
@@ -151,15 +152,6 @@ export function backfillAgentSessionBackground(
   }
   tabs.backgroundBackfilled = true
   return added
-}
-
-export type AgentSessionTabVisibilityOptions = {
-  writerFence?: Int32Array
-  check?: () => void
-  capture?: (tabId: string | null) => void
-  /** Hide the tab but keep the chat open (see `isSessionInBackground`). */
-  background?: boolean
-  now?: number
 }
 
 /** Derive the complete legacy selection only at a real ownership/visibility boundary. */
@@ -342,6 +334,7 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
         tabId,
         legacyTabIds: this.transactions.legacySessionTabIds,
         ...(options.writerFence ? { writerFence: options.writerFence } : {}),
+        ...(options.expected ? { expected: options.expected } : {}),
         ...(options.background ? { background: true } : {}),
         ...(visible ? { now: options.now ?? Date.now() } : {})
       },

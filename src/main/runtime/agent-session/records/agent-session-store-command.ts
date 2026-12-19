@@ -40,6 +40,10 @@ import {
   setAgentSessionTabVisibility,
   showAgentSessionTabs
 } from './agent-session-tab-table'
+import {
+  assertExpectedAgentSessionTab,
+  type ExpectedAgentSessionTab
+} from './agent-session-tab-visibility'
 import { commitAgentSessionFounding } from './agent-session-founding-admission'
 import {
   forgetAgentSessionChat,
@@ -83,6 +87,7 @@ export type AgentSessionStoreCommand =
   | {
       kind: 'tab-visibility'
       writerFence?: Int32Array
+      expected?: ExpectedAgentSessionTab
       sessionId: string
       visible: boolean
       tabId?: string
@@ -264,6 +269,9 @@ export function applyAgentSessionStoreCommand(
     case 'tab-visibility': {
       const retired =
         effectiveAgentSessionTabs(state, command.legacyTabIds).tabIdFor(command.sessionId) ?? null
+      if (command.expected) {
+        assertExpectedAgentSessionTab(state, command.sessionId, retired, command.expected)
+      }
       setAgentSessionTabVisibility(
         state,
         command.sessionId,
