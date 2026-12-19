@@ -9,11 +9,16 @@ import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import type { AgentSessionUsageLimitContinue } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
-import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
+import {
+  usageLimitContinueIdentity,
+  type HostUsageLimitCut
+} from './structured-agent-session-usage-limit-chain'
 import {
   usageLimitAttributionBindingHolds,
   usageLimitCutLaunch
 } from './structured-agent-session-usage-limit-relaunch'
+
+export type RefillSample = { cut: string; account: string; updatedAt: number }
 
 export function withManualRetry(
   published: AgentSessionUsageLimitContinue | undefined,
@@ -41,16 +46,26 @@ export function withManualRetry(
     return published
   }
   const record = host.store.getRecord(id)
-  const reading = holds.accountReading(id)
-  return record &&
-    reading &&
-    reading.updatedAt === holds.latestReadingAt(id) &&
-    hasRefilledUsageLimit(cut, record, reading, now)
+  const account = holds.readingAccount(id)
+  const reading = account?.read()
+  if (!record || !account || !reading || !matchesLaunch(cut, record, reading, now)) {
+    return published
+  }
+
+  // A temporary move replaces the scheduling hold but must not forget the original account's sample.
+  const key = usageLimitContinueIdentity(cut)
+  const last = holds.refills.get(id)
+  if (last?.cut !== key || last.account !== account.key || reading.updatedAt > last.updatedAt) {
+    holds.refills.set(id, { cut: key, account: account.key, updatedAt: reading.updatedAt })
+  } else if (reading.updatedAt < last.updatedAt) {
+    return published
+  }
+  return hasRefilledUsageLimit(cut, record, reading, now)
     ? { ...published, manualReady: true }
     : published
 }
 
-function hasRefilledUsageLimit(
+function matchesLaunch(
   cut: HostUsageLimitCut & { turnEndedAt: number },
   record: AgentSessionRecord,
   reading: ProviderRateLimits,
@@ -62,25 +77,31 @@ function hasRefilledUsageLimit(
     reading.provider !== record.provider ||
     reading.status !== 'ok' ||
     reading.error !== null ||
-    meta?.source === 'live-session' ||
     meta?.apiKeyBilling ||
     meta?.failureKind ||
     (meta?.retryAtMs ?? 0) > now ||
     slot?.runtime !== 'host' ||
-    reading.updatedAt <= cut.turnEndedAt ||
-    reading.updatedAt > now ||
+    !(reading.updatedAt > cut.turnEndedAt && reading.updatedAt <= now) ||
     now - reading.updatedAt > STALE_THRESHOLD_MS
   ) {
     return false
   }
   const launch = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
   const accountId = launch.route === 'system' ? null : launch.accountId
-  if (launch.route === 'unknown' || !launch.route || accountId !== slot.accountId) {
-    return false
-  }
+  return (launch.route === 'managed' || launch.route === 'system') && accountId === slot.accountId
+}
 
+function hasRefilledUsageLimit(
+  cut: HostUsageLimitCut,
+  record: AgentSessionRecord,
+  reading: ProviderRateLimits,
+  now: number
+): boolean {
   const windows = [reading.session, reading.weekly, reading.monthly]
-  if (windows.some((w) => w && w.usedPercent >= 100)) {
+  if (
+    reading.usageMetadata?.source === 'live-session' ||
+    windows.some((w) => w && w.usedPercent >= 100)
+  ) {
     return false
   }
   if (reading.provider === 'claude') {

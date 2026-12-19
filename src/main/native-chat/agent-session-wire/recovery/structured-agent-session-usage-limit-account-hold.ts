@@ -1,3 +1,4 @@
+import type { RefillSample } from './structured-agent-session-usage-limit-refill'
 import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
 import {
   isSignedOutReSignInMove,
@@ -55,6 +56,7 @@ type AttributionHost = Pick<
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
 export class UsageLimitAccountHolds {
+  readonly refills = new Map<string, RefillSample>()
   private readonly holds = new Map<string, UsageLimitAccountHold>()
   private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
   private readonly bindings = new Map<string, UsageLimitAttributionBinding>()
@@ -208,7 +210,7 @@ export class UsageLimitAccountHolds {
   }
   private caches(): Map<string, unknown>[] {
     const { holds, scopes, bindings, providers, demands, movedSince } = this
-    return [holds, scopes, bindings, providers, demands, movedSince]
+    return [holds, scopes, bindings, providers, demands, movedSince, this.refills]
   }
   retain(shown: ReadonlySet<string>): void {
     this.caches().forEach((c) => [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id)))
@@ -283,8 +285,7 @@ export class UsageLimitAccountHolds {
   ): cut is NativeChatUsageLimitCut & { resetsAt: number; turnEndedAt: number } =>
     isMoveSchedulable(cut, now, this.movedSince.get(id), (l) => this.verdict(id, l, now))
 
-  accountReading = (id: string) => this.scopes.get(id)?.account?.read()
-  latestReadingAt = (id: string) => this.holds.get(id)?.latestReadingAt
+  readingAccount = (id: string) => this.scopes.get(id)?.account
 
   movedAndDue(id: string, read: HostUsageLimitCut, now: number): boolean {
     const cut = this.withSwitchReset(id, read)
