@@ -9,8 +9,7 @@ import {
   subscribeToNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../drafts/native-chat-composer-draft-store'
-import type { RefObject } from 'react'
-import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
+import { captureNativeChatComposerVimSend } from '../focus/native-chat-composer-mount'
 
 export function applyNativeChatStructuredDraftHandoff(
   left: NativeChatComposerDraft,
@@ -54,12 +53,9 @@ export function applyNativeChatStructuredDraftHandoff(
 export function trackNativeChatStructuredDraftHandoff(
   draftScopeKey: string,
   submission: DraftSubmission,
-  consume: () => void,
-  isComposing: () => boolean,
-  inputRef?: RefObject<NativeChatComposerInput | null>
+  consume: () => void
 ) {
-  const input = inputRef?.current
-  const vimRevision = input?.vimRevision
+  const enterVimInsert = captureNativeChatComposerVimSend(draftScopeKey)
   let editedAfterClear = false
   return {
     onPending() {
@@ -83,16 +79,8 @@ export function trackNativeChatStructuredDraftHandoff(
     },
     accept() {
       consume()
-      if (
-        submission.draft &&
-        submission.clearedDraft &&
-        !editedAfterClear &&
-        input &&
-        inputRef?.current === input &&
-        input.vimRevision === vimRevision &&
-        !isComposing()
-      ) {
-        input.resetVim?.()
+      if (submission.draft && submission.clearedDraft && !editedAfterClear) {
+        enterVimInsert()
       }
     }
   }

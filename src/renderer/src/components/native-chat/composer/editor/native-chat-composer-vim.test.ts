@@ -2,7 +2,7 @@
 import { Editor } from '@tiptap/core'
 import { fireEvent, render, renderHook } from '@testing-library/react'
 import { createElement } from 'react'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { useNativeChatComposerKeyDown } from './use-native-chat-composer-keydown'
 import {
   readNativeChatReplyTarget,
@@ -10,6 +10,8 @@ import {
   setNativeChatReplyTarget
 } from '../reply/native-chat-reply-target'
 import { useNativeChatStructuredComposerSend } from '../submit/use-native-chat-structured-composer-send'
+import { useNativeChatPtyComposerSend } from '../submit/use-native-chat-pty-composer-send'
+import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
 import { nativeChatComposerDraftWriteSettled } from '../../drafts/native-chat-composer-draft-persistence'
 import {
   createMemoryNativeChatComposerDraftStorage,
@@ -26,6 +28,11 @@ import { promptTextContent } from './native-chat-prompt-document-text'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 import { createPromptTextPositionTracking } from './native-chat-prompt-text-position'
 import type { ComposerVimMode } from './native-chat-composer-vim'
+
+vi.mock('../../session/terminal/send/native-chat-runtime-send', async (load) => ({
+  ...(await load<object>()),
+  sendNativeChatMessage: () => ({ outcome: Promise.resolve('submitted') })
+}))
 
 function composer(text: string, scopeKey?: string) {
   const editor = new Editor({
@@ -56,6 +63,45 @@ function composer(text: string, scopeKey?: string) {
 
 const scope = 'agent-session:vim'
 const noop = () => {}
+
+it('keeps a deleted line available after a PTY send clears the next draft', () => {
+  const ptyScope = 'pane:vim'
+  const { input, keys, mode } = composer('keep\nsend', ptyScope)
+  keys('Escape', '0', 'd', 'd')
+  expect(input.value).toBe('send')
+  let draft = input.value
+  const hook = renderHook(() => {
+    useNativeChatComposerMount(ptyScope, input, () => false, false)
+    return useNativeChatPtyComposerSend({
+      agent: 'codex',
+      draft,
+      draftScopeKey: ptyScope,
+      imageAttachments: [],
+      disabled: false,
+      isDispatchingSessionOption: false,
+      launchDraftResolved: true,
+      resolveTarget: () => ({ ptyId: 'pty-vim' }),
+      classifySend: () => 'chat',
+      sessionOptionsSurface: null,
+      terminalTabId: 'tab-vim',
+      trackPendingSend: noop,
+      setDraft: (value) => {
+        draft = value
+      },
+      setCaret: noop,
+      clearSkillOrigin: noop,
+      clearImageAttachments: noop,
+      setNotice: noop
+    })
+  })
+  onTestFinished(hook.unmount)
+  expect(hook.result.current()).toBe(true)
+  expect(draft).toBe('')
+  input.value = draft
+  expect(mode()).toBe('INSERT')
+  keys('Escape', 'p')
+  expect(input.value).toBe('keep')
+})
 
 it('routes Escape through IME, picker, Vim and local cancellation before allowing a stop', () => {
   const { input, mode } = composer('draft')
@@ -258,7 +304,8 @@ it('restores a Normal cursor instead of a Visual range across history', () => {
 })
 
 it.each([
-  { name: 'accepted', accepted: true },
+  { name: 'accepted', accepted: true, peer: 'unchanged' },
+  { name: 'accepted after a peer starts a Vim command', accepted: true, peer: 'edited' },
   { name: 'accepted after a draft storage removal fails', accepted: true, refuseRemoval: true },
   { name: 'refused', accepted: false },
   { name: 'accepted with new text', accepted: true, newText: true },
@@ -266,6 +313,7 @@ it.each([
   { name: 'accepted with a new image', accepted: true, newImage: true },
   { name: 'refused with original text', accepted: false, text: 'old' },
   { name: 'accepted with original text', accepted: true, text: 'old' },
+  { name: 'accepted before editor sync', accepted: true, text: 'old', deferEditorSync: true },
   {
     name: 'command accepted after entering Normal',
     accepted: true,
@@ -275,13 +323,23 @@ it.each([
   { name: 'command accepted with a pending delete', accepted: true, text: '/compact', vimKey: 'd' }
 ])(
   'settles a pending structured send and preserves unrelated Vim state ($name)',
-  async ({ accepted, newText, newImage, refuseRemoval, text = '', vimKey }) => {
+  async ({
+    accepted,
+    newText,
+    newImage,
+    refuseRemoval,
+    text = '',
+    vimKey,
+    deferEditorSync,
+    peer
+  }) => {
     const { input, keys, mode, press } = composer(text || 'old', scope)
+    const sibling = peer ? composer('other', scope) : undefined
+    sibling?.keys('Escape', 'd', 'd')
     keys('Escape', '0', ...(text ? ['y', 'y'] : ['d', 'd']))
     if (vimKey === 'Escape') {
       keys('i')
     }
-    const inputRef = { current: input }
     const image = { id: 'old', path: '/old.png' }
     const images = text ? [] : [image]
     const admission = Promise.withResolvers<boolean>()
@@ -294,8 +352,9 @@ it.each([
     openNativeChatEditDraft(scope, { text: input.value, images })
     onTestFinished(clearNativeChatComposerDraftsForTests)
     const hook = renderHook(() => {
+      useNativeChatComposerMount(scope, input, () => false, false)
+      useNativeChatComposerMount(scope, sibling?.input ?? null, () => false, false)
       return useNativeChatStructuredComposerSend({
-        inputRef,
         agent: 'codex',
         draftScopeKey: scope,
         imageAttachments: images,
@@ -330,7 +389,7 @@ it.each([
         clearSkillOrigin: noop,
         setDraft: (text) => {
           updateNativeChatComposerDraft(scope, { text }, 'immediate')
-          if (input.value !== text) {
+          if (!deferEditorSync && input.value !== text) {
             input.value = text
           }
         },
@@ -345,6 +404,9 @@ it.each([
     if (vimKey) {
       keys(vimKey)
       expect(input.value).toBe('')
+    }
+    if (peer === 'edited') {
+      sibling?.keys('d')
     }
 
     if (refuseRemoval) {
@@ -368,14 +430,22 @@ it.each([
       text: newText ? 'next' : accepted ? '' : text,
       images: newImage ? [nextImage] : accepted ? [] : images
     })
+    if (sibling) {
+      expect(sibling.mode()).toBe(peer === 'edited' ? 'NORMAL' : 'INSERT')
+      sibling.keys('Escape', 'p')
+      expect(sibling.input.value).toBe('other')
+    }
 
     if (vimKey) {
       expect(mode()).toBe('NORMAL')
       expect(press('Escape')).toBe(vimKey === 'd')
     } else if (accepted && !newText && !newImage) {
       expect(mode()).toBe('INSERT')
+      if (deferEditorSync) {
+        input.value = readNativeChatComposerDraft(scope).text
+      }
       keys('Escape', 'p')
-      expect(input.value).toBe('')
+      expect(input.value).toBe('old')
     } else {
       expect(mode()).toBe('NORMAL')
       if (text) {

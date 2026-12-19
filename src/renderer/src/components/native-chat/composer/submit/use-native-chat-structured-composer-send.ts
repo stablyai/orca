@@ -22,8 +22,7 @@ import {
   promptHasInteractionModeSkill,
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
-import { useCallback, useRef, type RefObject } from 'react'
-import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
+import { useCallback, useRef } from 'react'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
@@ -59,7 +58,6 @@ export type UseNativeChatStructuredComposerSendArgs = {
   agent: AgentType
   draftScopeKey: string
   imageAttachments: readonly NativeChatComposerImageAttachment[]
-  inputRef?: RefObject<NativeChatComposerInput | null>
   structuredTransport?: NativeChatStructuredComposerTransport
   isComposing: () => boolean
   /** The picker's reading of the text: a command, the chat's or the agent's, never carries a reply. */
@@ -80,7 +78,6 @@ export function useNativeChatStructuredComposerSend({
   agent,
   draftScopeKey,
   imageAttachments,
-  inputRef,
   structuredTransport,
   isComposing,
   classifySend,
@@ -222,7 +219,7 @@ export function useNativeChatStructuredComposerSend({
           clearSkillOrigin
         })
       }
-      const handoff = trackDraftHandoff(draftScopeKey, submission, consume, isComposing, inputRef)
+      const handoff = trackDraftHandoff(draftScopeKey, submission, consume)
       // A refused command returns only to an empty composer; a lone command typed since would be replaced.
       const recoversDraft = () => {
         const current = readNativeChatComposerDraft(draftScopeKey)
@@ -304,7 +301,6 @@ export function useNativeChatStructuredComposerSend({
       clearSkillOrigin,
       draftScopeKey,
       imageAttachments,
-      inputRef,
       isComposing,
       setCaret,
       setDraft,

@@ -63,10 +63,26 @@ export function useNativeChatComposerMount(
 }
 
 // An image-only send can consume the draft without changing the editor's text.
-export function resetNativeChatComposerVim(scopeKey: string): void {
+export function enterNativeChatComposerVimInsertAfterSend(scopeKey: string): void {
   for (const { input, isComposing } of inputs.get(scopeKey) ?? []) {
-    if (input.resetVim && !isComposing()) {
-      input.resetVim()
+    if (input.enterVimInsertAfterSend && !isComposing()) {
+      input.enterVimInsertAfterSend()
+    }
+  }
+}
+
+export function captureNativeChatComposerVimSend(scopeKey: string): () => void {
+  const revisions = new Map<NativeChatComposerInput, number>()
+  for (const { input } of inputs.get(scopeKey) ?? []) {
+    if (input.vimRevision !== undefined) {
+      revisions.set(input, input.vimRevision)
+    }
+  }
+  return () => {
+    for (const { input, isComposing } of inputs.get(scopeKey) ?? []) {
+      if (revisions.has(input) && input.vimRevision === revisions.get(input) && !isComposing()) {
+        input.enterVimInsertAfterSend?.()
+      }
     }
   }
 }

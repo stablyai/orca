@@ -228,7 +228,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     // What every send does to the box once it takes the draft.
     const draftEdits = { setDraft, setCaret, clearSkillOrigin: picker.clearSkillOrigin }
     const sendStructured = useNativeChatStructuredComposerSend({
-      inputRef: textareaRef,
       agent,
       draftScopeKey,
       imageAttachments,

@@ -135,6 +135,7 @@ export class NativeChatComposerVim {
   private column: number | undefined
   private register: Register | undefined
   private visualBreakEnd: number | undefined
+  private sentDocument: Node | undefined
 
   constructor(private readonly onMode: (mode: ComposerVimMode) => void) {}
 
@@ -149,10 +150,25 @@ export class NativeChatComposerVim {
   }
 
   reset(): void {
+    this.register = undefined
+    this.enterInsert()
+  }
+
+  enterInsertAfterSend(document: Node | undefined): void {
+    this.sentDocument = document
+    this.enterInsert()
+  }
+
+  takeSentDocument(document: Node): boolean {
+    const matches = document === this.sentDocument
+    this.sentDocument = undefined
+    return matches
+  }
+
+  private enterInsert(): void {
     this.stateRevision++
     this.pending = undefined
     this.column = undefined
-    this.register = undefined
     this.change('INSERT')
   }
 

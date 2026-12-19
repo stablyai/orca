@@ -133,7 +133,8 @@ export function createNativeChatPromptInput({
     get vimRevision() {
       return vim?.revision
     },
-    resetVim: vim ? whenLive(() => vim.reset()) : undefined,
+    enterVimInsertAfterSend:
+      vim && whenLive(() => vim.enterInsertAfterSend(input.value ? editor.state.doc : undefined)),
     handleVimKey: vim
       ? (event) => {
           const view = mountedEditorView(editor)
@@ -167,13 +168,15 @@ export function createNativeChatPromptInput({
         return
       }
       const { doc } = editor.state
+      // The store can publish a send clear before React has synchronized the editor.
+      const clearingSentDocument = vim?.takeSentDocument(doc)
       if (
-        vim &&
+        !clearingSentDocument &&
         !value &&
         !readNativeChatDraftSnapshot(scopeKey, value)?.images.length &&
         (scopeKey === undefined || !hasPendingNativeChatComposerClear(scopeKey))
       ) {
-        vim.reset()
+        vim?.reset()
       }
       const old = promptText(doc)
       if (old === value) {
