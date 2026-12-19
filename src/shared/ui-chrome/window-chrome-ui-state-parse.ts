@@ -110,6 +110,13 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   if (rightSidebarWidth !== undefined) {
     out.rightSidebarWidth = rightSidebarWidth
   }
+  if (
+    typeof raw.rightSidebarTopShare === 'number' &&
+    raw.rightSidebarTopShare > 0 &&
+    raw.rightSidebarTopShare < 1
+  ) {
+    out.rightSidebarTopShare = raw.rightSidebarTopShare
+  }
   const rightSidebarTab = parseRightSidebarTab(raw.rightSidebarTab)
   if (rightSidebarTab !== undefined) {
     out.rightSidebarTab = rightSidebarTab

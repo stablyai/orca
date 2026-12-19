@@ -78,6 +78,8 @@ export function mergeHostWebUIState(
     uiZoomLevel: local.uiZoomLevel,
     nativeChatFontSize: undefined,
     activityBarPosition: local.activityBarPosition,
+    rightSidebarPlacement: local.rightSidebarPlacement,
+    rightSidebarTopShare: local.rightSidebarTopShare,
     activityBarOrder: local.activityBarOrder,
     activityBarBotOrder: local.activityBarBotOrder,
     activityBarHidden: local.activityBarHidden,

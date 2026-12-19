@@ -2064,6 +2064,58 @@ body[data-modal-overlay-open]
   margin-right: calc(-1 * var(--shell-card-inset));
 }
 
+/* Right sidebar above the workspace: the shell lays the left column, panel and workspace card out as a grid. */
+[data-shell-card][data-right-sidebar-stacked] {
+  display: grid;
+  position: relative;
+  grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
+  padding-right: 0;
+}
+
+[data-shell-card][data-right-sidebar-stacked] :is([data-app-left-column], .sidebar-column) {
+  grid-area: 1 / 1 / -1 / 2;
+}
+
+[data-shell-card][data-right-sidebar-stacked] [data-right-sidebar-open] {
+  grid-area: 1 / 2;
+  margin-right: 0;
+}
+
+[data-shell-card][data-right-sidebar-stacked] [data-right-sidebar-open] > :first-child {
+  border-bottom: 1px solid var(--worktree-sidebar-section-divider);
+}
+
+/* With no left column the window header floats over the panel's own header, as the collapsed left controls do. */
+[data-shell-card][data-right-sidebar-stacked] .titlebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  width: max-content;
+}
+
+[data-shell-card][data-right-sidebar-stacked] .titlebar > .window-controls-titlebar-spacer {
+  display: none;
+}
+
+[data-shell-card][data-right-sidebar-stacked] .titlebar + * > [data-app-left-column] {
+  margin-top: var(--app-header-height);
+}
+
+/* The card's tab row is below the window header here, so it keeps no room for the collapsed left controls. */
+[data-shell-card][data-right-sidebar-stacked] [data-workspace-shell-content] {
+  --collapsed-sidebar-header-width: 0px;
+  grid-area: 2 / 2;
+  border-right: none;
+  border-radius: 0;
+}
+
+/* Why margin: app regions apply in DOM order, so the panel's drag header must not run under the floating controls. */
+[data-shell-card][data-right-sidebar-stacked][data-left-header-floating]
+  .right-sidebar-header-drag {
+  margin-left: var(--collapsed-sidebar-header-width);
+}
+
 /* Settings: the nav sidebar sits on the frame and the page body is the floating rounded card, so unframe the
    outer wrapper around the sidebar and give [data-settings-card] the matching hairline border and radius. */
 [data-shell-card] [data-workspace-shell-content][data-shell-card-settings] {
@@ -2480,6 +2532,10 @@ html.native-shell body > .status-bar-change-notice-card {
   transform: translateX(-50%);
 }
 
+.panel-drag-handle.is-horizontal.is-edge-bottom > .panel-drag-handle-band {
+  top: 100%;
+}
+
 .panel-drag-handle.is-horizontal > .panel-drag-handle-band::before {
   left: 0;
   right: 0;
@@ -2503,7 +2559,7 @@ html.native-shell body > .status-bar-change-notice-card {
   }
 }
 
-.panel-drag-handle.is-edge-left > .panel-drag-handle-band::before {
+.panel-drag-handle:is(.is-edge-left, .is-edge-bottom) > .panel-drag-handle-band::before {
   opacity: 0;
 }
 
@@ -2798,9 +2854,9 @@ html.native-shell body > .status-bar-change-notice-card {
   padding-right: var(--window-controls-width, 0px);
 }
 
-/* Offset the side activity strip below the fixed window controls. */
+/* Offset the side activity strip below the fixed window controls. A border, since scrolled icons pass under padding. */
 .side-activity-bar-windows-inset {
-  padding-top: var(--window-controls-height, 0px);
+  border-top: var(--window-controls-height, 0px) solid transparent;
 }
 
 /* The 40px side strip already offsets the panel; reserve only the remaining control width, clamped at zero. */

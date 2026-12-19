@@ -136,6 +136,7 @@ function createFakeStore(initial: Partial<PersistedUIState> = {}): Store {
     sidebarWidth: 280,
     rightSidebarOpen: true,
     rightSidebarWidth: 350,
+    rightSidebarTopShare: 0.5,
     rightSidebarTab: 'explorer',
     rightSidebarExplorerView: 'files',
     activityBarPosition: 'top',
@@ -253,6 +254,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
   }[] = [
     { key: 'rightSidebarOpen', initialValue: true, nextValue: false },
     { key: 'rightSidebarWidth', initialValue: 350, nextValue: 460 },
+    { key: 'rightSidebarTopShare', initialValue: 0.5, nextValue: 0.7 },
     { key: 'rightSidebarTab', initialValue: 'explorer', nextValue: 'source-control' },
     { key: 'rightSidebarExplorerView', initialValue: 'files', nextValue: 'search' },
     { key: 'activityBarPosition', initialValue: 'top', nextValue: 'side' },

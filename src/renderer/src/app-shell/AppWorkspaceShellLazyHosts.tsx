@@ -1,4 +1,4 @@
-import { memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
@@ -14,7 +14,6 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
-import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
@@ -24,17 +23,10 @@ import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
 import { LazyBotNowProbe } from '@/components/bots/LazyBotNowProbe'
-import {
-  clampRightSidebarPanelWidth,
-  computeMaxRightSidebarPanelWidth,
-  RIGHT_SIDEBAR_MIN_WIDTH,
-  selectRightSidebarActivityBarWidth
-} from '@/components/right-sidebar/layout/right-sidebar-width'
+import { selectRightSidebarActivityBarWidth } from '@/components/right-sidebar/layout/right-sidebar-width'
 import { RightSidebarPanelCard } from '@/components/right-sidebar/layout/right-sidebar-panel-card'
-import {
-  RightSidebarResizeHandle,
-  useWidthReadout
-} from '@/components/right-sidebar/layout/right-sidebar-resize-handle'
+import { RightSidebarResizeHandle } from '@/components/right-sidebar/layout/right-sidebar-resize-handle'
+import { useRightSidebarPanelResize } from '@/components/right-sidebar/layout/use-right-sidebar-panel-resize'
 import {
   getRightSidebarTabLabel,
   RightSidebarPanelLoadingState
@@ -100,12 +92,13 @@ export function RightSidebarLoadingFallback({
   onResizingChange,
   onRetry
 }: {
-  layout: Pick<AppChromeLayout, 'appRailWidth' | 'showSidebar' | 'sidebarOpen' | 'sidebarWidth'>
+  layout: Pick<AppChromeLayout, 'appRailWidth' | 'showSidebar' | 'sidebarOpen' | 'sidebarWidth'> & {
+    rightSidebarStacked?: boolean
+  }
   onResizingChange?: (resizing: boolean) => void
   onRetry?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const savedWidth = useAppStoreKey('rightSidebarWidth')
   const bot = useRightSidebarActivityBot(true)
   const items = useRightSidebarActivityItems({ rightSidebarOpen: true, bot })
   const { effectiveTab } = useRightSidebarTabSelection(items)
@@ -123,29 +116,18 @@ export function RightSidebarLoadingFallback({
     }
   }, [hasWorkspace, isFolderWorkspace, onRetry, panel])
   const activityBarPosition = useAppStoreKey('activityBarPosition')
-  const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
   const activityBarWidth = selectRightSidebarActivityBarWidth({ activityBarPosition })
-  const leftColumnWidth =
-    layout.appRailWidth + (layout.showSidebar && layout.sidebarOpen ? layout.sidebarWidth : 0)
-  const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : null
-  const reservedWidth = activityBarWidth + leftColumnWidth
-  const maxWidth = computeMaxRightSidebarPanelWidth(viewportWidth, reservedWidth)
-  const panelWidth = clampRightSidebarPanelWidth(savedWidth, viewportWidth, reservedWidth)
-  const resizeHandleRef = useRef<HTMLDivElement | null>(null)
-  const announceDraftWidth = useWidthReadout(resizeHandleRef)
-  const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
+  // Same sizing as the loaded panel, so stacking above the workspace keeps its height and bottom handle.
+  const { containerRef, handleProps } = useRightSidebarPanelResize({
     isOpen: true,
-    width: panelWidth,
-    minWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-    maxWidth,
-    deltaSign: -1,
-    renderedExtraWidth: activityBarWidth,
-    setWidth: setRightSidebarWidth,
-    onDraftWidthChange: announceDraftWidth,
+    stacked: layout.rightSidebarStacked === true,
+    activityBarSideWidth: activityBarWidth,
     onResizeEnd: () => onResizingChange?.(false)
   })
-  useEffect(() => () => onResizingChange?.(false), [onResizingChange])
+  // A placement change turns the axis and drops the drag without onResizeEnd, so release the parent's resizing flag.
+  const stacked = layout.rightSidebarStacked === true
+  useEffect(() => () => onResizingChange?.(false), [stacked, onResizingChange])
   const tabTitle = panel
     ? (items.visibleItems.find((item) => item.id === panel)?.title ??
       getRightSidebarTabLabel(panel, t))
@@ -214,15 +196,11 @@ export function RightSidebarLoadingFallback({
         </RightSidebarPanelCard>
       </div>
       <RightSidebarResizeHandle
-        handleRef={resizeHandleRef}
-        isResizing={isResizing}
-        width={panelWidth}
-        maxWidth={maxWidth}
+        {...handleProps}
         onResizeStart={(event) => {
           onResizingChange?.(true)
-          onResizeStart(event)
+          handleProps.onResizeStart(event)
         }}
-        onWidthChange={setRightSidebarWidth}
       />
       {activityBarPosition === 'side' ? (
         <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset" />
@@ -240,7 +218,12 @@ export function RightSidebarLazyHost({
 }: {
   layout: Pick<
     AppChromeLayout,
-    'appRailWidth' | 'showSidebar' | 'sidebarOpen' | 'sidebarWidth' | 'rightSidebarOpen'
+    | 'appRailWidth'
+    | 'showSidebar'
+    | 'sidebarOpen'
+    | 'sidebarWidth'
+    | 'rightSidebarOpen'
+    | 'rightSidebarStacked'
   >
   children: React.ReactNode
 }): React.JSX.Element | null {

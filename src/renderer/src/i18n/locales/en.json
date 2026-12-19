@@ -12971,6 +12971,12 @@
                 "github": "github",
                 "aic": "ai credits"
               }
+            },
+            "rightSidebarPlacement": {
+              "title": "Right sidebar placement",
+              "description": "Auto moves the right sidebar above the workspace when the window is taller than it is wide.",
+              "portrait": "portrait",
+              "layout": "layout"
             }
           }
         },
@@ -16914,6 +16920,11 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "RightSidebarPlacementSetting": {
+          "auto": "Auto",
+          "right": "Right",
+          "top": "Top"
         }
       },
       "right": {

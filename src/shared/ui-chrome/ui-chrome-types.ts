@@ -117,6 +117,8 @@ export type RightSidebarTab =
 export type ActiveRightSidebarTab = Exclude<RightSidebarTab, 'search'>
 export type RightSidebarExplorerView = 'files' | 'search'
 export type ActivityBarPosition = 'top' | 'side'
+/** Auto puts the right sidebar above the workspace while the window is taller than it is wide. */
+export type RightSidebarPlacement = 'auto' | 'right' | 'top'
 
 export type ProjectOrderBy = 'manual' | 'recent'
 export type WorkspaceHostScope = 'all' | 'local' | `ssh:${string}` | `runtime:${string}`
