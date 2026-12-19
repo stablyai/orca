@@ -272,7 +272,8 @@ async function callPairedRuntimeEnvironmentInner(
               responseTimeoutMs: options?.responseTimeoutMs,
               expectedPairingRevision: expected.pairingRevision,
               expectedRuntimeId: expected.runtimeId,
-              envelope: sharedControlEnvelope
+              envelope: sharedControlEnvelope,
+              ...(options?.preparation?.exactId ? { exactId: true } : {})
             })
           }
           // One-shot startup/control RPCs keep repo hydration independent of stale terminal-control sockets.
