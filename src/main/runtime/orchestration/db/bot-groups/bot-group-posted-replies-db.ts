@@ -83,6 +83,8 @@ export function ensureBotGroupReplyTables({ db }: OrchestrationDbConnection): vo
       db.exec(`ALTER TABLE bot_group_posted_replies ADD COLUMN ${name} ${type}`)
     }
   }
+  db.exec(`CREATE INDEX IF NOT EXISTS bot_group_posted_replies_tie
+    ON bot_group_posted_replies(reply_tie) WHERE reply_tie IS NOT NULL`)
 }
 
 export function postBotGroupReply(

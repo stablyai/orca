@@ -28,6 +28,7 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
+import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
 
 export type MobileNotificationDispatchEvent = {
   type: 'notification'
@@ -265,9 +266,14 @@ export class RuntimeMobileNotificationController {
   }
 
   reconcileStructuredPromptAttention(state: StructuredAttentionState): void {
+    const workspaceId = unscopeSharedFolderWorkspaceKey(state.scope.workspaceId)
+    const next =
+      workspaceId === state.scope.workspaceId
+        ? state
+        : { ...state, scope: { ...state.scope, workspaceId } }
     for (const delivery of this.dismissalStore?.liveDeliveries() ?? []) {
       if (
-        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, state)
+        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, next)
       ) {
         this.retireDelivery(delivery)
       }

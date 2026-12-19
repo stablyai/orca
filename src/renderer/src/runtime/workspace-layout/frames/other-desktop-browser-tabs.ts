@@ -132,3 +132,17 @@ export function translateLocalGroupRatios<
     ownHostClientId: readBrowserClientHostId()
   })
 }
+
+function isSetGroupRatiosCommand<C extends { type: string }>(
+  command: C
+): command is C & { type: 'setGroupRatios'; ratios: SplitRatioIntent[] } {
+  return command.type === 'setGroupRatios'
+}
+
+/** Translate local `setGroupRatios`; every other layout command is sent unchanged. */
+export function translateLocalLayoutApplyCommand<C extends { type: string }>(
+  worktreeId: string,
+  command: C
+): C {
+  return isSetGroupRatiosCommand(command) ? translateLocalGroupRatios(worktreeId, command) : command
+}

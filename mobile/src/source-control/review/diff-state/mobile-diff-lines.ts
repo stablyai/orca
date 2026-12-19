@@ -99,7 +99,8 @@ function* buildLcsDiffChanges(
   modifiedKeys: string[]
 ): Generator<MobileDiffChange> {
   const rowWidth = modifiedKeys.length + 1
-  const dp = new Uint32Array((originalKeys.length + 1) * rowWidth)
+  // MAX_DIFF_CELLS bounds the shorter side and thus every LCS score to 446.
+  const dp = new Uint16Array((originalKeys.length + 1) * rowWidth)
   for (let i = originalKeys.length - 1; i >= 0; i -= 1) {
     for (let j = modifiedKeys.length - 1; j >= 0; j -= 1) {
       dp[i * rowWidth + j] =

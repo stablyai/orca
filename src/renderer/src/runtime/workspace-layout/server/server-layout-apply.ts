@@ -28,7 +28,7 @@ import {
 
 export { SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS }
 
-/** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks, editor opens, a desktop's own browser tabs (open, pages, close) and closes of tabs session.tabs cannot name. Never send other close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
+/** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks, editor opens/preview promotions, a desktop's own browser tabs (open, pages, close) and closes of tabs session.tabs cannot name. Never send other close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
 export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'moveTab',
   'splitGroup',
@@ -44,10 +44,12 @@ export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'movePaneToNewTab',
   'setDefaultTabsApplied',
   'openEditorTab',
+  'promotePreviewTab',
   'clearEditorFileUntitled',
   'openBrowserTab',
   'openBrowserPage',
   'closeBrowserPage',
+  'openRoomTab',
   'closeTabs'
 ] as const satisfies readonly WindowLayoutCommand['type'][]
 
@@ -150,14 +152,18 @@ export function serverLayoutApplyFor(
     command.type === 'setDefaultTabsApplied' ||
     command.type === 'openBrowserTab' ||
     command.type === 'openBrowserPage' ||
-    command.type === 'closeBrowserPage'
+    command.type === 'closeBrowserPage' ||
+    command.type === 'openRoomTab'
   ) {
     // Group ids are the server's own: frames carry them unchanged; the mark names no tab; a browser tab keeps its ids.
     return { route, command }
   }
   if (command.type === 'openEditorTab') {
     // A new tab has no server id yet: editor tab ids are kept, so the proposed one is the server's.
-    return { route, command: serverEditorOpen(worktreeId, command) }
+    const opened = serverEditorOpen(worktreeId, command)
+    // Draft-holding tabs under the server's ids; one it never held is no preview it could replace.
+    const dirtyTabIds = command.dirtyTabIds?.flatMap((id) => route.serverTabId(id) ?? [])
+    return { route, command: dirtyTabIds ? { ...opened, dirtyTabIds } : opened }
   }
   if (command.type === 'clearEditorFileUntitled') {
     // Translate desktop's server-owned file id to the server's own (unowned) file id.

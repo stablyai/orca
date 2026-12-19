@@ -12,6 +12,7 @@ import {
 } from '../timeline/acp-session-title'
 import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
+import { stoppedSteerMarker } from './acp-steer-group'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
 import {
   interruptAcpUnpromptedTurn,
@@ -303,11 +304,12 @@ export class AcpStructuredTurns {
   /** Teardown rejects held steers; unconfirmed in-flight sends remain unknown. */
   end(reason: string, cause?: Error): void {
     this.ended = true
+    const steerStop = stoppedSteerMarker(this.stopCancel, this.flight)
     this.flight.queueBoundary.clear()
     this.compaction.abort()
     this.flight.cancelPromoted = null
     this.steers.end(reason, this.steerCancel.end())
-    const inFlight = { active: this.flight.active, steering: this.flight.waiting.take() }
+    const inFlight = { active: this.flight.active, steering: this.flight.waiting.take(), steerStop }
     this.flight.active = null
     this.flight.joined = []
     this.stopAt = null

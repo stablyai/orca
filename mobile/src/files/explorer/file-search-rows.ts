@@ -28,14 +28,21 @@ export function listedPathMatches(
   const composedQuery = toComposedSearchQuery(query.trim())
   const found: string[] = []
   const visit = (relativePath: string): void => {
-    const entries = getDirectoryCacheState(cache, relativePath)?.entries ?? []
+    const entries = getDirectoryCacheState(cache, relativePath)?.entries
+    if (!entries || found.length >= limit) {
+      return
+    }
     for (const entry of visibleDirectoryEntries(entries)) {
       if (found.length >= limit) {
+        return
+      }
+      const matches = includesComposedSearchText(entry.name.toLowerCase(), composedQuery)
+      if (!matches && !entry.isDirectory) {
         continue
       }
       const childPath = joinRelativePath(relativePath, entry.name)
       const path = entry.isDirectory ? `${childPath}/` : childPath
-      if (includesComposedSearchText(entry.name.toLowerCase(), composedQuery) && !skip.has(path)) {
+      if (matches && !skip.has(path)) {
         found.push(path)
       }
       if (entry.isDirectory) {
@@ -49,32 +56,39 @@ export function listedPathMatches(
   return found
 }
 
+function searchResultRow(path: string, cache?: DirectoryCache): TreeNode | undefined {
+  const isDirectory = path.endsWith('/')
+  const relativePath = isDirectory ? path.slice(0, -1) : path
+  const slash = relativePath.lastIndexOf('/')
+  const name = relativePath.slice(slash + 1)
+  if (!shouldIncludeMobileFileExplorerEntry({ name, isDirectory })) {
+    return undefined
+  }
+  const folder = slash === -1 ? '' : relativePath.slice(0, slash)
+  const cachedEntry = cache
+    ? getDirectoryCacheState(cache, folder)?.entries.find((entry) => entry.name === name)
+    : undefined
+  return {
+    id: `${isDirectory ? 'dir' : 'file'}:${relativePath}`,
+    name,
+    relativePath,
+    depth: 0,
+    kind: isDirectory ? 'directory' : getMobileFileKind(name),
+    ...(cachedEntry?.isSymlink ? { isSymlink: true } : {}),
+    folder
+  }
+}
+
 /** A workspace search's paths as rows, each naming its folder; `dir/` paths are folders. */
 export function searchResultRows(paths: readonly string[], cache?: DirectoryCache): TreeNode[] {
-  return paths.flatMap((path) => {
-    const isDirectory = path.endsWith('/')
-    const relativePath = isDirectory ? path.slice(0, -1) : path
-    const slash = relativePath.lastIndexOf('/')
-    const name = relativePath.slice(slash + 1)
-    if (!shouldIncludeMobileFileExplorerEntry({ name, isDirectory })) {
-      return []
+  const rows: TreeNode[] = []
+  for (const path of paths) {
+    const row = searchResultRow(path, cache)
+    if (row) {
+      rows.push(row)
     }
-    const folder = slash === -1 ? '' : relativePath.slice(0, slash)
-    const cachedEntry = cache
-      ? getDirectoryCacheState(cache, folder)?.entries.find((entry) => entry.name === name)
-      : undefined
-    return [
-      {
-        id: `${isDirectory ? 'dir' : 'file'}:${relativePath}`,
-        name,
-        relativePath,
-        depth: 0,
-        kind: isDirectory ? 'directory' : getMobileFileKind(relativePath),
-        ...(cachedEntry?.isSymlink ? { isSymlink: true } : {}),
-        folder
-      }
-    ]
-  })
+  }
+  return rows
 }
 
 /** Content search answer as rows: each file as a result row, then its matched lines. */
@@ -84,19 +98,27 @@ export function contentSearchRows(
     matches: readonly Omit<ContentHitNode, 'id' | 'relativePath' | 'name' | 'depth' | 'kind'>[]
   }[]
 ): FileExplorerRow[] {
-  return files.flatMap((file) => {
-    const [fileRow] = searchResultRows([file.relativePath])
-    if (!fileRow || file.matches.length === 0) {
-      return []
+  const rows: FileExplorerRow[] = []
+  for (const file of files) {
+    if (file.matches.length === 0) {
+      continue
     }
-    const hits = file.matches.map((match): ContentHitNode => ({
-      ...match,
-      id: `hit:${file.relativePath}:${match.line}:${match.column}`,
-      relativePath: file.relativePath,
-      name: fileRow.name,
-      depth: 0,
-      kind: 'contentHit'
-    }))
-    return [{ ...fileRow, id: `hit-file:${file.relativePath}` }, ...hits]
-  })
+    const fileRow = searchResultRow(file.relativePath)
+    if (!fileRow) {
+      continue
+    }
+    fileRow.id = `hit-file:${file.relativePath}`
+    rows.push(fileRow)
+    for (const match of file.matches) {
+      rows.push({
+        ...match,
+        id: `hit:${file.relativePath}:${match.line}:${match.column}`,
+        relativePath: file.relativePath,
+        name: fileRow.name,
+        depth: 0,
+        kind: 'contentHit'
+      })
+    }
+  }
+  return rows
 }

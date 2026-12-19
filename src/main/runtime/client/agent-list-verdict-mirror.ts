@@ -6,8 +6,8 @@ import type {
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import { notifyRuntimeListeners } from '../events/runtime-listener-delivery'
 
-/** A read or clear this host applied to a pane's marks without the window, by host-clock stamp. */
-export type AgentListFallbackMarks = { read?: number; cleared?: number }
+/** A read, manual-unread turn, or clear this host applied to a pane's marks without the window. */
+export type AgentListFallbackMarks = { read?: number; unread?: number; cleared?: number }
 
 /** Changed pane keys; null when any pane may have changed. */
 export type AgentListChangeListener = (paneKeys: ReadonlySet<string> | null) => void
@@ -27,11 +27,16 @@ export class AgentListVerdictMirror {
     return this.withheld ? null : this.publication
   }
 
+  /** True whenever a desktop window still owns a publication, even while temporarily withheld during reload. */
+  hasPublication(): boolean {
+    return this.publication !== null
+  }
+
   readFallbacks(): ReadonlyMap<string, AgentListFallbackMarks> {
     return this.fallbacks
   }
 
-  /** Keeps a read or clear the host's marks took while the window didn't answer; listed clients hear of it. */
+  /** Keeps a read, unread or clear the host's marks took while the window didn't answer; listed clients hear of it. */
   noteFallback(patch: ActivityMarkPatch): void {
     // Only panes the window listed: a host with no window keeps none, and republishing or removing a pane drops it.
     const verdicts = this.publication?.verdicts
@@ -40,14 +45,40 @@ export class AgentListVerdictMirror {
     }
     const paneKeys = new Set<string>()
     const note = (paneKey: string, field: keyof AgentListFallbackMarks, at: number | null) => {
-      const marks = this.fallbacks.get(paneKey) ?? {}
-      if (Object.hasOwn(verdicts, paneKey) && at !== null && at > (marks[field] ?? 0)) {
-        this.fallbacks.set(paneKey, { ...marks, [field]: at })
-        paneKeys.add(paneKey)
+      if (!Object.hasOwn(verdicts, paneKey)) {
+        return
       }
+      const marks = this.fallbacks.get(paneKey) ?? {}
+      if (at === null) {
+        if (field === 'cleared' || marks[field] === undefined) {
+          return
+        }
+        const next = { ...marks }
+        delete next[field]
+        if (Object.keys(next).length === 0) {
+          this.fallbacks.delete(paneKey)
+        } else {
+          this.fallbacks.set(paneKey, next)
+        }
+        paneKeys.add(paneKey)
+        return
+      }
+      const clearsUnread = field === 'read' && marks.unread !== undefined && marks.unread <= at
+      if (at <= (marks[field] ?? 0) && !clearsUnread) {
+        return
+      }
+      const next: AgentListFallbackMarks = { ...marks, [field]: Math.max(marks[field] ?? 0, at) }
+      if (clearsUnread) {
+        delete next.unread
+      }
+      this.fallbacks.set(paneKey, next)
+      paneKeys.add(paneKey)
     }
     for (const [paneKey, at] of Object.entries(patch.acknowledgedAgentsByPaneKey ?? {})) {
       note(paneKey, 'read', at)
+    }
+    for (const [paneKey, turn] of Object.entries(patch.manuallyUnreadTurnsByPaneKey ?? {})) {
+      note(paneKey, 'unread', turn)
     }
     for (const [paneKey, at] of Object.entries(patch.activityClearedAtByPaneKey ?? {})) {
       note(paneKey, 'cleared', at)
@@ -64,9 +95,11 @@ export class AgentListVerdictMirror {
 
   /** The whole list, or null with no window to publish it. */
   set(next: AgentListPublication | null): void {
-    // Dropping fallbacks can change what worktree.ps shows even when the verdicts are the same.
+    // Dropping fallbacks or ending a withheld reload into headless mode changes what readers see.
     const changed =
-      this.fallbacks.size > 0 || !isDeepStrictEqual(this.read()?.verdicts, next?.verdicts)
+      this.fallbacks.size > 0 ||
+      (this.withheld && this.publication !== null && next === null) ||
+      !isDeepStrictEqual(this.read()?.verdicts, next?.verdicts)
     this.fallbacks.clear()
     this.publication = next
     this.withheld = false
@@ -99,6 +132,13 @@ export class AgentListVerdictMirror {
     }
     this.publication.publishedAt = update.publishedAt
     if (paneKeys.size > 0 && !this.withheld) {
+      this.emit(paneKeys)
+    }
+  }
+
+  /** Notifies list readers when the host's own marks move while no desktop window owns a publication. */
+  noteMarksChanged(paneKeys: ReadonlySet<string> | null = null): void {
+    if (!this.hasPublication()) {
       this.emit(paneKeys)
     }
   }

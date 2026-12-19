@@ -90,6 +90,8 @@ const FILESYSTEM_GIT_INDEX_CHANNELS = [
   'git:bulkStage',
   'git:bulkUnstage'
 ] as const
+const FILE_WATCH_CHANNELS = ['fs:watchFile', 'fs:unwatchFile'] as const
+
 const LOCAL_LOG_TAIL_CHANNELS = [
   'fs:readLocalLogTail',
   'fs:startLocalLogTail',
@@ -202,6 +204,12 @@ export function registerFilesystemHandlers(
   })
 
   registerLazyFilesystemSecondaryHandlers(context)
+
+  clearChannels(FILE_WATCH_CHANNELS)
+  registerLazyIpcHandleGroup(FILE_WATCH_CHANNELS, async (ipc) => {
+    const { registerFileWatchHandlers } = await import('./watchers/filesystem-file-watch')
+    registerFileWatchHandlers(store, ipc)
+  })
 
   clearChannels(LOCAL_LOG_TAIL_CHANNELS)
   registerLazyIpcHandleGroup(LOCAL_LOG_TAIL_CHANNELS, async (ipc) => {

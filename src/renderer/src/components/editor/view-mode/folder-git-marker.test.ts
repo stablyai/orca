@@ -87,15 +87,15 @@ describe('folder Git marker', () => {
     await act(async () => {})
     expect(result.current).toBe(true)
 
-    act(() => useAppStore.setState({ folderWorkspacePathStatuses: {} }))
+    readStatus.mockResolvedValueOnce({ path: '/linked/.git', exists: false, reason: 'unavailable' })
+    await act(async () => useAppStore.setState({ folderWorkspacePathStatuses: {} }))
     rerender({ visible: false })
     rerender({ visible: true })
 
     expect(result.current).toBe(true)
-    expect(readStatus).toHaveBeenCalledTimes(1)
   })
 
-  it('rechecks a missing marker on reveal and keeps it when the recheck is inconclusive', async () => {
+  it('rechecks a missing marker on focus and keeps it when the recheck is inconclusive', async () => {
     const file = folderFile('/recheck')
     readStatus.mockResolvedValueOnce({ path: '/recheck/.git', exists: false, reason: 'missing' })
     const { result, rerender } = renderMarker(file)
@@ -111,32 +111,28 @@ describe('folder Git marker', () => {
     rerender({ visible: true })
     await act(async () => {})
 
-    expect(readStatus).toHaveBeenLastCalledWith({ scope: 'path', path: '/recheck/.git' }, null)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
     expect(result.current).toBe(false)
   })
 
-  it('rechecks a missing marker on every reveal without writing shared path statuses', async () => {
-    readStatus.mockResolvedValue({ path: '/no-git/.git', exists: false, reason: 'missing' })
-    let pathStatusWrites = 0
-    const unsubscribe = useAppStore.subscribe((state, previous) => {
-      if (state.folderWorkspacePathStatuses !== previous.folderWorkspacePathStatuses) {
-        pathStatusWrites += 1
-      }
+  it('discards a delayed missing result across Git initialization and removal', async () => {
+    const path = '/changed/.git'
+    const stale = Promise.withResolvers<FolderWorkspacePathStatus>()
+    readStatus
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValueOnce({ path, exists: true })
+      .mockResolvedValueOnce({ path, exists: false, reason: 'missing' })
+    const { result } = renderMarker(folderFile('/changed'))
+    await act(async () => useAppStore.setState({ folderWorkspacePathStatuses: {} }))
+    expect(result.current).toBe(true)
+    await act(async () => stale.resolve({ path, exists: false, reason: 'missing' }))
+    expect(result.current).toBe(true)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
     })
-    const { result, rerender } = renderMarker(folderFile('/no-git'))
-    await act(async () => {})
-
-    const reveals = 10
-    for (let reveal = 0; reveal < reveals; reveal += 1) {
-      rerender({ visible: false })
-      rerender({ visible: true })
-      await act(async () => {})
-    }
-    unsubscribe()
-
     expect(result.current).toBe(false)
-    expect(readStatus).toHaveBeenCalledTimes(reveals + 1)
-    expect(pathStatusWrites).toBe(0)
   })
 
   it('shares one pending probe per marker across panels and quick reveals', async () => {

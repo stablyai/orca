@@ -10,7 +10,7 @@ import type {
   ProviderRateLimits
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AntigravityUnreadUsage } from '../../../status-bar/accounts/AntigravityUnreadUsage'
-import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-panel'
+import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-labels'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
@@ -126,6 +126,7 @@ export function AntigravitySavedAccountCard({
     ) : null
   return (
     <AccountCard
+      accountId={account.id}
       orderHandle={orderHandle}
       stackActions={expired}
       title={
