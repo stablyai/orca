@@ -35,7 +35,7 @@ async function resolveRemoteHostMetadata(
     ? await resolveSavedEnvironment(client.userDataPath, selector).catch(() => null)
     : null
   const status = await client
-    .call<{ hostDescriptor?: { installationId?: string } }>('runtime.status')
+    .call<{ hostDescriptor?: { installationId?: string } }>('status.get')
     .then((response) => response.result)
     .catch(() => null)
   const installationId = status?.hostDescriptor?.installationId?.trim() || undefined

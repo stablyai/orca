@@ -32,9 +32,7 @@ describe('recordRemoteAutomationSavedCard', () => {
           id: 'rpc-1',
           ok: true as const,
           result:
-            method === 'runtime.status'
-              ? { hostDescriptor: { installationId: 'inst-orca-ha' } }
-              : {}
+            method === 'status.get' ? { hostDescriptor: { installationId: 'inst-orca-ha' } } : {}
         })) as never
       },
       'created',

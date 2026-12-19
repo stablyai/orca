@@ -11,7 +11,10 @@ import {
 } from '../../../../host-descriptors/direct-pairing-installations'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { rpcClientForExecutionHost } from '../../../../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { useRelayHosts } from '../../../../worktree/execution-hosts/relay-hosts-feed'
+import {
+  useRelayHosts,
+  useRelayHostsInitialReadFailed
+} from '../../../../worktree/execution-hosts/relay-hosts-feed'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 
 export type MobileWebhookTarget = {
@@ -29,7 +32,9 @@ export function resolveMobileWebhookRemoteTarget(args: {
   pairedHostClient: RpcClient | null
   hostCapabilities: readonly string[]
   directPairings: ReadonlyMap<string, DirectPairing>
+  directClients?: readonly { hostId: string; client: RpcClient }[]
   relayHosts: readonly MobileRelayHost[] | null
+  relayDiscoveryFailed?: boolean
   chatBotName: string
 }): MobileWebhookTarget {
   const {
@@ -38,23 +43,46 @@ export function resolveMobileWebhookRemoteTarget(args: {
     pairedHostClient,
     hostCapabilities,
     directPairings,
+    directClients,
     relayHosts,
+    relayDiscoveryFailed = false,
     chatBotName
   } = args
   const botName = remoteHost.botName ?? remoteHost.label ?? chatBotName
+  if (remoteHost.installationId) {
+    const pairedInstallationId = directPairings.get(pairedHostId)?.installationId
+    if (pairedHostClient && pairedInstallationId === remoteHost.installationId) {
+      return {
+        client: pairedHostClient,
+        botName,
+        offline: pairedHostClient.getState() !== 'connected',
+        loading: false
+      }
+    }
+    if (directClients) {
+      for (const [hostId, pairing] of directPairings) {
+        if (pairing.installationId !== remoteHost.installationId) {
+          continue
+        }
+        const match = directClients.find((entry) => entry.hostId === hostId)
+        if (match) {
+          return {
+            client: match.client,
+            botName,
+            offline: match.client.getState() !== 'connected',
+            loading: false
+          }
+        }
+      }
+    }
+  }
   if (!pairedHostClient) {
     return { client: null, botName, offline: true, loading: false }
   }
-  const pairedInstallationId = directPairings.get(pairedHostId)?.installationId
-  if (
-    remoteHost.installationId &&
-    pairedInstallationId &&
-    pairedInstallationId === remoteHost.installationId
-  ) {
-    return { client: pairedHostClient, botName, offline: false, loading: false }
-  }
   if (relayHosts === null) {
-    return { client: null, botName, offline: false, loading: true }
+    return relayDiscoveryFailed
+      ? { client: null, botName, offline: true, loading: false }
+      : { client: null, botName, offline: false, loading: true }
   }
   const byInstallation = remoteHost.installationId
     ? relayHosts.filter((entry) => entry.installationId === remoteHost.installationId)
@@ -91,6 +119,10 @@ export function useMobileWebhookTarget(
     cardHost?.pairedHostClient ?? (cardHost?.executionHost ? null : (cardHost?.client ?? null))
   const hostCapabilities = useOptionalHostProtocolGates()?.hostCapabilities ?? []
   const relayHosts = useRelayHosts(remoteHost ? pairedHostClient : null, hostCapabilities, 'all')
+  const relayDiscoveryFailed = useRelayHostsInitialReadFailed(
+    remoteHost ? pairedHostClient : null,
+    hostCapabilities
+  )
   const directPairings = useDirectPairingInstallations()
   return useMemo(() => {
     if (!remoteHost) {
@@ -107,17 +139,19 @@ export function useMobileWebhookTarget(
       pairedHostClient,
       hostCapabilities,
       directPairings,
+      directClients: cardHost?.getAllClients?.(),
       relayHosts,
+      relayDiscoveryFailed,
       chatBotName
     })
   }, [
     remoteHost,
-    cardHost?.client,
-    cardHost?.pairedHostId,
+    cardHost,
     chatBotName,
     pairedHostClient,
     hostCapabilities,
     directPairings,
-    relayHosts
+    relayHosts,
+    relayDiscoveryFailed
   ])
 }

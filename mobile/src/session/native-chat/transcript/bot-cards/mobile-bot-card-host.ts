@@ -10,6 +10,8 @@ export type MobileBotCardHost = {
   client: RpcClient | null
   /** The paired desktop's RPC client, used to reach relayed hosts from a remote chat. */
   pairedHostClient?: RpcClient | null
+  /** All directly paired host clients on this device, for resolving cross-host targets directly before relaying. */
+  getAllClients?: () => readonly { hostId: string; client: RpcClient }[]
   /** `hostBotsKey` for the chat's execution host, so a card's edit reaches every screen at once. */
   hostKey: string
   pairedHostId: string

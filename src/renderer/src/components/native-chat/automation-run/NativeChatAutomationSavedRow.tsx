@@ -130,25 +130,37 @@ export function NativeChatAutomationSavedRow({
         <>
           <p className={ROW_NOTE}>{facts.join(' · ')}</p>
           {open ? (
-            <NativeChatAutomationCardDetails
-              automationId={automation.id}
-              environmentId={
-                resolved.target?.kind === 'environment' ? resolved.target.environmentId : null
-              }
-              onEditInChat={owner ? () => draftChangeInChat(owner, automation.name) : null}
-            />
+            saved.host && !resolved.target ? (
+              <p className={ROW_NOTE}>
+                {t(
+                  'nativeChat.automationSaved.hostUnavailable',
+                  '{{host}} isn’t available from this device.',
+                  { host: saved.host.label ?? resolved.botName }
+                )}
+              </p>
+            ) : (
+              <NativeChatAutomationCardDetails
+                automationId={automation.id}
+                environmentId={
+                  resolved.target?.kind === 'environment' ? resolved.target.environmentId : null
+                }
+                onEditInChat={owner ? () => draftChangeInChat(owner, automation.name) : null}
+              />
+            )
           ) : null}
-          <div className="mt-2">
-            <button
-              type="button"
-              className={RUN_LINK_BUTTON}
-              onClick={() =>
-                openBotAutomation(resolved.hostId ?? LOCAL_EXECUTION_HOST_ID, automation.id, null)
-              }
-            >
-              {wording.say('openAutomation')}
-            </button>
-          </div>
+          {!saved.host || resolved.hostId ? (
+            <div className="mt-2">
+              <button
+                type="button"
+                className={RUN_LINK_BUTTON}
+                onClick={() =>
+                  openBotAutomation(resolved.hostId ?? LOCAL_EXECUTION_HOST_ID, automation.id, null)
+                }
+              >
+                {wording.say('openAutomation')}
+              </button>
+            </div>
+          ) : null}
         </>
       </NativeChatAutomationRowFrame>
     </div>

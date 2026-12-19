@@ -29,6 +29,8 @@ export type RelayHostsFeed = {
   getAllSnapshot: () => readonly MobileRelayHost[] | null
   /** `getAllSnapshot`, but kept while the paired computer is away, until a new list is read. */
   getLastReadSnapshot: () => readonly MobileRelayHost[] | null
+  /** True when the initial relay-host read failed or was refused before any snapshot landed. */
+  hasInitialReadFailed: () => boolean
   /** How often, and when last, a server turned ready since an earlier list. */
   getServerReturns: (hostId: string) => { count: number; at: number } | undefined
   /** Answers from the snapshot while the desktop's notices keep it current; reads otherwise. */
@@ -164,9 +166,15 @@ function createFeed(client: RpcClient): RelayHostsFeed {
     inFlight = fetchHosts(readGeneration).then((hosts) => {
       if (readGeneration === generation) {
         inFlight = null
+        const initialFailed = snapshot === null && hosts === null && !lastReadDoubtful
         lastReadDoubtful = hosts === null || changedDuringRead
         // Schedule after completion so reads slower than the interval still get a next poll.
         lastReadAt = changedDuringRead ? Number.NEGATIVE_INFINITY : Date.now()
+        if (initialFailed) {
+          for (const listener of listeners.keys()) {
+            listener()
+          }
+        }
         schedule()
       }
       return hosts
@@ -245,6 +253,7 @@ function createFeed(client: RpcClient): RelayHostsFeed {
     getSnapshot: () => listed,
     getAllSnapshot: () => snapshot,
     getLastReadSnapshot: () => lastRead,
+    hasInitialReadFailed: () => snapshot === null && lastReadDoubtful,
     getServerReturns: (hostId) => returns.get(hostId),
     read,
     // A failed read answers null, never the previous list.
@@ -279,4 +288,19 @@ export function useRelayHosts(
   )
   const readHosts = () => (scope === 'all' ? feed?.getAllSnapshot() : feed?.getSnapshot()) ?? null
   return useSyncExternalStore(subscribe, readHosts, readHosts)
+}
+
+/** Whether the initial relay-host discovery failed before any snapshot arrived. */
+export function useRelayHostsInitialReadFailed(
+  client: RpcClient | null,
+  hostCapabilities: readonly string[]
+): boolean {
+  const feed = client ? relayHostsFeed(client) : null
+  const pushed = hostCapabilities.includes(MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY)
+  const subscribe = useCallback(
+    (listener: () => void) => (feed ? feed.subscribe(listener, pushed) : noSubscription()),
+    [feed, pushed]
+  )
+  const readFailed = () => feed?.hasInitialReadFailed() ?? false
+  return useSyncExternalStore(subscribe, readFailed, readFailed)
 }

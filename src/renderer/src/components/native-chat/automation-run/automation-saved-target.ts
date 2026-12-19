@@ -56,7 +56,15 @@ export function resolveAutomationSavedHostTarget(args: {
   if (host.environmentId) {
     const byId = environments.find((environment) => environment.id === host.environmentId)
     if (byId) {
-      return botHostTarget(toRuntimeExecutionHostId(byId.id))
+      const verifiedInstallationId = lastVerifiedRuntimeStatus(statuses.get(byId.id))
+        ?.hostDescriptor?.installationId
+      if (
+        !host.installationId ||
+        !verifiedInstallationId ||
+        verifiedInstallationId === host.installationId
+      ) {
+        return botHostTarget(toRuntimeExecutionHostId(byId.id))
+      }
     }
     // Same-host local chat before the environment list hydrates (or in isolated tests).
     if (ownerTarget.kind === 'local' && environments.length === 0) {

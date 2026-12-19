@@ -10,6 +10,7 @@ import { useOpenBotHome } from '../../../../bots/use-open-bot-home'
 import { openMobileStructuredSession } from '../../agent-session/open-mobile-structured-session'
 import { useOpenMobileSession } from '../../../use-open-mobile-session'
 import { useOpenMobileAutomations } from '../../../../automations/use-open-mobile-automations'
+import { useRpcClientContext } from '../../../../transport/connection/client-context'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { WorkspaceServerContext } from '../../../../worktree/execution-hosts/workspace-server-context'
 import { useWorkspaceClient } from '../../../../worktree/execution-hosts/use-workspace-client'
@@ -47,6 +48,7 @@ export function MobileBotCardHostProvider({
   const openMobileAutomations = useOpenMobileAutomations()
   const openBotHome = useOpenBotHome()
   const { pairedHostClient } = useWorkspaceClient(pairedHostId)
+  const rpcClients = useRpcClientContext()
   const chatOpener = useMemo(
     () =>
       botCardChatOpener({
@@ -87,6 +89,7 @@ export function MobileBotCardHostProvider({
       openBotHome: chatOpener.home,
       client,
       pairedHostClient,
+      getAllClients: rpcClients.getAllClients,
       hostKey: hostBotsKey(pairedHostId, executionHost),
       pairedHostId,
       ...(executionHost ? { executionHost } : {}),
@@ -98,6 +101,7 @@ export function MobileBotCardHostProvider({
     [
       client,
       pairedHostClient,
+      rpcClients.getAllClients,
       pairedHostId,
       executionHost,
       server,

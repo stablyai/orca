@@ -139,12 +139,13 @@ export function MobileWebhookSetupCard({
     setBusy(true)
     setNote(null)
     void work
-      .then(setNote, () =>
-        setNote({
-          text: webhookErrorMessage('failed', botName, t, ''),
-          failed: true
-        })
-      )
+      .then(setNote, (caught: unknown) => {
+        const message = caught instanceof Error ? caught.message : String(caught)
+        const disconnected =
+          client?.getState() !== 'connected' ||
+          /\b(not connected|disconnected|offline|unreachable)\b/i.test(message)
+        setNote(refusalNote(disconnected ? 'host_offline' : 'failed'))
+      })
       .finally(() => setBusy(false))
   }
   const copy = (what: 'url' | 'key'): void => {
