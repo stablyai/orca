@@ -39,6 +39,8 @@ export type JournalDomainSubmissionAdmission = WriterRetryFacts & {
   scope: AgentJournalTurnScope | null
   familyId: string | null
   batchMessageIds?: readonly string[]
+  /** Indexed by batchMessageIds. Null preserves the position of an unbound card. */
+  batchWriterTargets?: readonly (string | null)[]
   origin: 'client' | 'host' | null
   sourceKind: string | null
   options: AgentSessionExecutionOptions | null

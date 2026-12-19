@@ -120,7 +120,24 @@ export function assertBotWriterRetry(
     const send: AgentJournalSubmission = JSON.parse(String(row.payload_json))
     const facts: JournalDomainSubmissionStoredFacts = JSON.parse(String(row.facts_json))
     const source = facts.admission?.providerHandle
-    const sameTarget = !!writerTarget && facts.admission?.writerTarget === writerTarget
+    const batch = facts.admission?.batchMessageIds
+    const targets = facts.admission?.batchWriterTargets
+    const member = Array.isArray(batch) ? batch.indexOf(card.messageId) : -1
+    // A legacy batch proves membership only. Never borrow a sibling's binding across leases.
+    if (
+      targets !== undefined &&
+      (!Array.isArray(targets) ||
+        !batch ||
+        batch.length < 2 ||
+        targets.length !== batch.length ||
+        member < 0 ||
+        batch.lastIndexOf(card.messageId) !== member ||
+        targets[member] !== writerTarget)
+    ) {
+      refuseRetry(uncertain)
+    }
+    const recordedTarget = batch ? targets?.[member] : facts.admission?.writerTarget
+    const sameTarget = !!writerTarget && recordedTarget === writerTarget
     // A pending marker alone never proves non-delivery, even for an identical provider error.
     const ownerBlocked =
       sameTarget &&
@@ -146,7 +163,6 @@ export function assertBotWriterRetry(
     ) {
       refuseRetry(wrongThread)
     }
-    const batch = facts.admission.batchMessageIds
     if (evidence && !batch) {
       const old = facts.admission.attachmentEvidence
       if (
@@ -161,7 +177,7 @@ export function assertBotWriterRetry(
       }
     }
     const linked = batch
-      ? batch.includes(card.messageId) &&
+      ? member >= 0 &&
         send.queuedMessageId === row.admission_family_id &&
         send.queuedMessageId === `queue-batch:${send.clientMessageId}`
       : row.admission_family_id === null
