@@ -12,12 +12,16 @@ import {
   AutomationCreate,
   AutomationId,
   AutomationList,
+  AutomationRecordSavedCard,
   AutomationRunCancel,
   AutomationRunNow,
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
-import { recordAutomationSavedCard } from '../../../automation-saved-card'
+import {
+  recordAutomationSavedCard,
+  recordAutomationSavedCardItem
+} from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, readsGoogleRules } from '../../google-rules-for-client'
@@ -159,6 +163,35 @@ export const AUTOMATION_METHODS = [
         automation: automationForClient(automation, context),
         ...(await triggerOmissions(context, [automation]))
       }
+    }
+  }),
+  defineMethod({
+    name: 'automation.recordSavedCard',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AutomationRecordSavedCard,
+    handler: ({ callerSessionId, change, automation, resultsTo, agentSetup, host }, context) => {
+      const caller = chatOfCaller(callerSessionId, context)
+      if (!caller) {
+        return { recorded: false }
+      }
+      recordAutomationSavedCardItem(caller, {
+        kind: 'automation-saved',
+        change,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated by AutomationRecordSavedCard.
+        automation: automation as Parameters<typeof recordAutomationSavedCardItem>[1]['automation'],
+        ...(resultsTo !== undefined ? { resultsTo } : {}),
+        ...(agentSetup !== undefined
+          ? {
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated by AutomationRecordSavedCard.
+              agentSetup: agentSetup as Parameters<
+                typeof recordAutomationSavedCardItem
+              >[1]['agentSetup']
+            }
+          : {}),
+        host
+      })
+      return { recorded: true }
     }
   }),
   defineMethod({

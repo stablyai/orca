@@ -133,10 +133,14 @@ function hostReads<T>(
   readStores.add({ changed })
 
   return function useHostRead(key, read) {
-    return useSyncExternalStore(
+    const sub = useCallback(
+      (listener: () => void) =>
+        key === '__offline__' ? NOOP_SUBSCRIBE() : subscribe(key, read, listener),
       // oxlint-disable-next-line react-hooks/exhaustive-deps -- SAFETY: the key names everything `read` reads, so a new key alone resubscribes.
-      useCallback((listener: () => void) => subscribe(key, read, listener), [key]),
-      () => entries.get(key)?.read ?? LOADING
+      [key]
+    )
+    return useSyncExternalStore(sub, () =>
+      key === '__offline__' ? HOST_OFFLINE : (entries.get(key)?.read ?? LOADING)
     )
   }
 }
@@ -161,15 +165,22 @@ export function useWebhookSummary(
   )
 }
 
+const HOST_OFFLINE: WebhookRead<never> = { status: 'failed', error: 'host_offline' }
+const NOOP_SUBSCRIBE = () => () => {}
+
 /** One hook, read again only while Orca Cloud hasn't taken it yet (or on a change); for a card
  *  that waits for the URL. */
 export function usePendingWebhookSummary(
-  target: RuntimeClientTarget,
+  target: RuntimeClientTarget | null,
   hookId: string
 ): WebhookRead<WebhookSummary> {
-  return usePendingSummaryRead(`${targetKey(target)}|pending|${hookId}`, () =>
-    callWebhookHost(target, 'webhooks.card', { hookId })
+  const key = target ? `${targetKey(target)}|pending|${hookId}` : null
+  const live = usePendingSummaryRead(key ?? '__offline__', () =>
+    target
+      ? callWebhookHost(target, 'webhooks.card', { hookId })
+      : Promise.reject(new Error('host_offline'))
   )
+  return target ? live : HOST_OFFLINE
 }
 
 /** A bot's hooks, for its Webhooks row. */

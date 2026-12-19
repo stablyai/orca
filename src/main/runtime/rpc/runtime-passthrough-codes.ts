@@ -5,6 +5,7 @@ import { AGENT_LAUNCH_TAB_CLOSED_CODE } from '../../../shared/agent-launch/contr
 import { AGENT_LAUNCH_TARGET_FORBIDDEN_CODE } from '../../../shared/agent-launch/contracts/agent-launch-target-forbidden'
 import { CONNECTOR_REPLY_ERROR_CODES } from '../../../shared/rpc-contract/connectors/connector-params'
 import { BOT_ERROR_CODES } from '../../../shared/rpc-contract/bots-params'
+import { WEBHOOK_ERROR_CODES } from '../../../shared/rpc-contract/webhooks-params'
 import { AGENT_SESSION_RPC_ERROR_CODES } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { BOT_TELEGRAM_OFF } from '../../../shared/connector-bot-telegram-contract'
 
@@ -46,5 +47,6 @@ export const RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'external_conversation_not_found',
   ...CONNECTOR_REPLY_ERROR_CODES,
   ...BOT_ERROR_CODES,
+  ...WEBHOOK_ERROR_CODES,
   ...AGENT_SESSION_RPC_ERROR_CODES
 ])

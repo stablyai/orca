@@ -17,13 +17,41 @@ import type { PhoneWebhook, PhoneWebhookCall } from './mobile-webhook-operations
 
 export type WebhookErrorCode = (typeof WEBHOOK_ERROR_CODES)[number] | 'failed'
 
+const OFFLINE_REPLY_CODES = new Set([
+  'host_offline',
+  'remote_runtime_unavailable',
+  'runtime_unavailable',
+  'environment_not_found',
+  'disconnected',
+  'socket-closed',
+  'timeout',
+  'request_failed'
+])
+
 /** A refused webhooks.* reply in the host's codes, or null when no reply came back. A host without
  *  the methods needs an update. */
-export function webhookReplyErrorCode(code: string | null): WebhookErrorCode {
+export function webhookReplyErrorCode(
+  code: string | null,
+  message?: string | null
+): WebhookErrorCode {
   if (code === 'method_not_found') {
     return 'host_needs_update'
   }
-  return WEBHOOK_ERROR_CODES.find((known) => known === code) ?? 'failed'
+  if (code !== null && OFFLINE_REPLY_CODES.has(code)) {
+    return 'host_offline'
+  }
+  const byCode = WEBHOOK_ERROR_CODES.find((known) => known === code)
+  if (byCode) {
+    return byCode
+  }
+  // Older hosts wrap plain Error('webhook_not_found' | 'webhooks_unavailable') as runtime_error.
+  if (code === 'runtime_error' && message) {
+    const byMessage = WEBHOOK_ERROR_CODES.find((known) => known === message)
+    if (byMessage) {
+      return byMessage
+    }
+  }
+  return 'failed'
 }
 
 /** "5m ago", in the words the chat card uses for its last call. */

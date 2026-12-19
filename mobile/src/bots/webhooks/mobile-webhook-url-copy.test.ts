@@ -46,4 +46,26 @@ describe('copyPhoneWebhookUrl', () => {
     const dropped = await answered('url', key, () => false)
     expect(dropped).toMatchObject({ result: { kind: 'dropped' }, written: [] })
   })
+
+  it('maps unreachable paired-host and legacy runtime_error replies instead of generic failed', async () => {
+    const offline = await answered('url', {
+      id: 'rpc-1',
+      ok: false,
+      error: { code: 'remote_runtime_unavailable', message: 'host unreachable' }
+    })
+    expect(offline).toMatchObject({
+      result: { kind: 'refused', code: 'host_offline' },
+      written: []
+    })
+
+    const legacyNotFound = await answered('url', {
+      id: 'rpc-1',
+      ok: false,
+      error: { code: 'runtime_error', message: 'webhook_not_found' }
+    })
+    expect(legacyNotFound).toMatchObject({
+      result: { kind: 'refused', code: 'webhook_not_found' },
+      written: []
+    })
+  })
 })
