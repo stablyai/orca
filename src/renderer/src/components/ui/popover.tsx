@@ -18,7 +18,7 @@ import { PopoverLayerContext } from './popover-layer-context'
 // React delegates wheel passively, so native defaultPrevented may not reflect synthetic cancellation.
 const consumerPreventedWheelEvents = new WeakSet<WheelEvent>()
 
-type PopoverTone = 'default' | 'inverted' | 'menu' | 'panel'
+type PopoverTone = 'default' | 'inverted' | 'menu' | 'panel' | 'toolbar'
 
 const FLOATING_SHADOW =
   'shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]'
@@ -37,7 +37,10 @@ const popoverToneVariants = cva('', {
       // Opaque floating panel with solid lift and no inner padding, for rich content with sticky headers and scroll fades.
       // Why --foreground: the fill follows a theme's --popover, so text-foreground labels inside must follow its pair.
       panel:
-        'overflow-hidden rounded-[10px] border border-panel-border bg-panel-surface p-0 text-popover-foreground [--foreground:var(--popover-foreground)] shadow-[0_22px_52px_rgba(0,0,0,0.16),0_5px_14px_rgba(0,0,0,0.08)] dark:shadow-[0_22px_52px_rgba(0,0,0,0.62),0_5px_14px_rgba(0,0,0,0.38)]'
+        'overflow-hidden rounded-[10px] border border-panel-border bg-panel-surface p-0 text-popover-foreground [--foreground:var(--popover-foreground)] shadow-[0_22px_52px_rgba(0,0,0,0.16),0_5px_14px_rgba(0,0,0,0.08)] dark:shadow-[0_22px_52px_rgba(0,0,0,0.62),0_5px_14px_rgba(0,0,0,0.38)]',
+      // Opaque lifted chip over text (no blur), so it never darkens or smears what it sits on.
+      toolbar:
+        'overflow-hidden rounded-md border border-foreground/10 bg-panel-surface text-popover-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06),0_4px_12px_rgba(0,0,0,0.08),0_12px_28px_rgba(0,0,0,0.08)] dark:border-foreground/12 dark:bg-[color-mix(in_srgb,var(--panel-surface),var(--foreground)_5%)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.5),0_8px_24px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]'
     }
   }
 })
