@@ -57,7 +57,8 @@ eval "$(orca completion zsh)"
 fish, run once:
 
 ```fish
-orca completion fish > ~/.config/fish/completions/orca.fish
+mkdir -p $__fish_config_dir/completions
+orca completion fish > $__fish_config_dir/completions/orca.fish
 ```
 
 PowerShell, in `$PROFILE`:
