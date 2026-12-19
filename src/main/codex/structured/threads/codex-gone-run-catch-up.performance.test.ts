@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
 import { ForeignSqliteReaderClient } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-client'
 import { handleForeignSqliteReaderRequest } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-dispatch'
 import * as foreignReads from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
@@ -101,12 +102,14 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
       if (home === system) {
         db.exec('BEGIN')
         const insert = db.prepare('INSERT INTO threads VALUES (?, ?)')
-        for (let n = 1; n <= 5_010; n++) {
-          const physical = suffix(n)
-          insert.run(id(n), join(temp, 'previous-home', 'sessions', physical))
-          fs.writeFileSync(join(home, 'sessions', physical), n > 5_000 ? rollout(`turn-${n}`) : '')
+        const rollouts = Array.from({ length: 5_010 }, (_, i) => i + 1)
+        for (const n of rollouts) {
+          insert.run(id(n), join(temp, 'previous-home', 'sessions', suffix(n)))
         }
         db.exec('COMMIT')
+        await mapWithConcurrencyUntilFailure(rollouts, 8, (n) =>
+          files.writeFile(join(home, 'sessions', suffix(n)), n > 5_000 ? rollout(`turn-${n}`) : '')
+        )
         const plan = db
           .prepare('EXPLAIN QUERY PLAN SELECT rollout_path FROM threads WHERE id = ? LIMIT 1')
           .all(id(5_001))
