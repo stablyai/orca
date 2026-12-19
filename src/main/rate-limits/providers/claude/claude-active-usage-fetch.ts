@@ -8,6 +8,7 @@ import {
   type ClaudeOAuthCredentialReadResult,
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
+import { readClaudeProfilePlanType } from './claude-oauth-profile-plan'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
 import { fetchClaudeResetGrants } from './claude-reset-grants'
 import { summarizeClaudeResetCredits } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
@@ -165,9 +166,16 @@ async function readActiveClaudeRateLimits(
     if (options?.signal?.aborted) {
       return abortedClaudeRateLimitResult()
     }
+    const planType =
+      readClaudeProfilePlanType(
+        credentials.token,
+        proxyAccount,
+        credentials.planType,
+        options?.signal
+      ) ?? credentials.planType
     return {
       ...usage,
-      ...(credentials.planType ? { planType: credentials.planType } : {}),
+      ...(planType ? { planType } : {}),
       ...(claudeResetGrants
         ? {
             claudeResetGrants,

@@ -6,7 +6,11 @@ import { setMainHttpClient } from '../../../network/http-client'
 import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
+import { requestClaudeOAuthEndpoint } from './claude-oauth-usage-request'
 
+vi.mock('./claude-oauth-profile-plan', () => ({
+  readClaudeProfilePlanType: () => undefined
+}))
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
   resolveClaudeOAuthCredentialReadOptions: () => undefined
@@ -173,6 +177,44 @@ it('fails closed without calling the app-wide route when the settings proxy is d
     })
     expect(headless.status).toBe('error')
     expect(directFetch).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('leaves the proxy backoff untouched for a request that skips it', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.setSystemTime(Date.parse('2026-12-08T00:00:00Z'))
+    writeSettings(join(configDir, 'settings.json'), { HTTPS_PROXY: 'http://127.0.0.1:7892' })
+    let proxyUp = false
+    const proxiedFetch = vi.fn(async () => {
+      if (!proxyUp) {
+        throw new TypeError('net::ERR_PROXY_CONNECTION_FAILED')
+      }
+      return Response.json({})
+    })
+    setMainHttpClient({ fetch: vi.fn(), fetchThroughProxy: proxiedFetch, proxySession: () => null })
+    const account = { configDir }
+    const url = 'https://api.anthropic.com/api/oauth/usage'
+    await expect(requestClaudeOAuthEndpoint(url, 't', {}, undefined, account)).rejects.toThrow()
+    proxyUp = true
+    const skipped = await requestClaudeOAuthEndpoint(
+      url,
+      't',
+      { skipProxyBackoff: true },
+      undefined,
+      account
+    )
+    expect(skipped.ok).toBe(true)
+    // The skipped request reached the proxy but did not clear the backoff the earlier failure set.
+    await expect(requestClaudeOAuthEndpoint(url, 't', {}, undefined, account)).rejects.toThrow(
+      'ERR_PROXY_CONNECTION_FAILED'
+    )
+    expect(proxiedFetch).toHaveBeenCalledTimes(2)
+    // Any other successful request, such as a reset POST, still clears the hold.
+    await requestClaudeOAuthEndpoint(url, 't', { method: 'POST', body: '{}' }, undefined, account)
+    expect((await requestClaudeOAuthEndpoint(url, 't', {}, undefined, account)).ok).toBe(true)
   } finally {
     vi.useRealTimers()
   }
