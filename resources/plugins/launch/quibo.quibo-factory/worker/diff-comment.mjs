@@ -1,8 +1,8 @@
 import { findArchitect } from './architect.mjs'
 import { failure, MESSAGE_MAX_LENGTH, required, SendRefused, withMessages } from './compose.mjs'
+import { factoryHost } from './factory-host.mjs'
 import { openReader } from './reader.mjs'
-import { isFixtureMode } from './quibo-core.mjs'
-import { createFixtureHost, createHerdrAdapter, parseWorkerName } from './quibo-herdr.mjs'
+import { parseWorkerName } from './quibo-herdr.mjs'
 import { sendBlocked } from './sample-mode.mjs'
 import { matchWorkspaces } from './worktree.mjs'
 
@@ -110,13 +110,10 @@ export function diffCommentTargets(workspace, tickets, agents) {
 /** @param {import('orca/worker').OrcaWorker} orca */
 async function listAgents(orca) {
   try {
-    const session = String((await orca.settings.get('herdrSession')) ?? '').trim()
-    const host = isFixtureMode()
-      ? createFixtureHost()
-      : createHerdrAdapter({ session: session || undefined })
+    const host = await factoryHost(orca)
     return await host.agents()
   } catch {
-    // Without herdr the architect can still be addressed through the hub.
+    // Without a factory host the architect can still be addressed through the hub.
     return []
   }
 }

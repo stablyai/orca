@@ -1,5 +1,6 @@
 import { createArchitectInbox, findArchitect } from './architect.mjs'
 import { createContextMeter } from './context-meter.mjs'
+import { factoryHost } from './factory-host.mjs'
 import { createOrphanReaper } from './reaper.mjs'
 import { createWorkerActions } from './worker-actions.mjs'
 import {
@@ -7,10 +8,8 @@ import {
   contextThresholds,
   createContextReader,
   createFixtureContextReader,
-  createFixtureHost,
-  createHerdrAdapter,
   createIdleTracker,
-  HerdrError,
+  HostError,
   MAX_WORKERS,
   parseWorkerName
 } from './quibo-herdr.mjs'
@@ -27,19 +26,11 @@ export function registerWorkerHandlers(orca, selectedProject) {
   const actions = createWorkerActions(orca)
   const reaper = createOrphanReaper(orca, selectedProject)
 
-  async function herdr() {
-    if (fixtures) {
-      return createFixtureHost()
-    }
-    const session = String((await orca.settings.get('herdrSession')) ?? '').trim()
-    return createHerdrAdapter({ session: session || undefined })
-  }
-
   orca.panels.handle('workers', async () => {
     const inbox = await architectInbox()
     const audit = await actions.recent()
     try {
-      const agents = await (await herdr()).agents()
+      const agents = await (await factoryHost(orca)).agents()
       const found = findArchitect(agents)
       const architect = { agent: found && { name: found.name, status: found.status }, ...inbox }
       const list = buildWorkerList(agents)
@@ -58,7 +49,7 @@ export function registerWorkerHandlers(orca, selectedProject) {
       const shown = { list, architect: shownArchitect, context, idle, stale, ...state, audit }
       return { ...shown, max: MAX_WORKERS, error: null }
     } catch (error) {
-      const message = error instanceof HerdrError ? error.message : 'Cannot read agents from herdr'
+      const message = error instanceof HostError ? error.message : 'Cannot read agents'
       const offline = { agent: null, paneId: null, ...inbox }
       const empty = { list: null, context: {}, idle: [], stale: [], targets: {}, paused: [], audit }
       return { ...empty, max: MAX_WORKERS, architect: offline, error: message }
@@ -68,7 +59,7 @@ export function registerWorkerHandlers(orca, selectedProject) {
   // The target is looked up here, so a panel cannot focus an arbitrary pane.
   orca.panels.handle('focusArchitect', async () => {
     try {
-      const adapter = await herdr()
+      const adapter = await factoryHost(orca)
       const found = findArchitect(await adapter.agents())
       if (!found) {
         return { error: 'No architect pane is running' }
@@ -76,14 +67,14 @@ export function registerWorkerHandlers(orca, selectedProject) {
       await adapter.focus(found.paneId)
       return { error: null }
     } catch (error) {
-      return { error: error instanceof HerdrError ? error.message : 'Cannot focus the pane' }
+      return { error: error instanceof HostError ? error.message : 'Cannot focus the pane' }
     }
   })
 
   // The panel passes a name, never a pane.
   orca.panels.handle('focusAgent', async (input) => {
     try {
-      const adapter = await herdr()
+      const adapter = await factoryHost(orca)
       const found = (await adapter.agents()).find(
         (agent) => agent.alive && agent.name === input?.name
       )
@@ -93,34 +84,34 @@ export function registerWorkerHandlers(orca, selectedProject) {
       await adapter.focus(found.paneId)
       return { error: null }
     } catch (error) {
-      return { error: error instanceof HerdrError ? error.message : 'Cannot focus the pane' }
+      return { error: error instanceof HostError ? error.message : 'Cannot focus the pane' }
     }
   })
 
   // Only a click in the panel reaches this; the live agents are checked again here.
   orca.panels.handle('compact', async (input) => {
     try {
-      return await contextMeter.compact(await herdr(), input)
+      return await contextMeter.compact(await factoryHost(orca), input)
     } catch (error) {
-      return { error: error instanceof HerdrError ? error.message : 'Cannot send compact' }
+      return { error: error instanceof HostError ? error.message : 'Cannot send compact' }
     }
   })
 
   // Only a confirm button reaches this; the live agent is checked again before acting.
   orca.panels.handle('workerAction', async (input) => {
     try {
-      return await actions.run(await herdr(), input)
+      return await actions.run(await factoryHost(orca), input)
     } catch (error) {
-      return { error: error instanceof HerdrError ? error.message : 'Cannot run that action' }
+      return { error: error instanceof HostError ? error.message : 'Cannot run that action' }
     }
   })
 
   // Only the confirm button reaches this; each target is checked again before it closes.
   orca.panels.handle('closeIdle', async (targets) => {
     try {
-      return { ...(await idleTracker.closeIdle(await herdr(), targets)), error: null }
+      return { ...(await idleTracker.closeIdle(await factoryHost(orca), targets)), error: null }
     } catch (error) {
-      const message = error instanceof HerdrError ? error.message : 'Cannot close idle workers'
+      const message = error instanceof HostError ? error.message : 'Cannot close idle workers'
       return { closed: [], skipped: [], error: message }
     }
   })
@@ -128,9 +119,9 @@ export function registerWorkerHandlers(orca, selectedProject) {
   // Only the confirm button reaches this; the session and its ticket are read again before each close.
   orca.panels.handle('closeStale', async (targets) => {
     try {
-      return { ...(await reaper.close(await herdr(), targets)), error: null }
+      return { ...(await reaper.close(await factoryHost(orca), targets)), error: null }
     } catch (error) {
-      const message = error instanceof HerdrError ? error.message : 'Cannot clean up sessions'
+      const message = error instanceof HostError ? error.message : 'Cannot clean up sessions'
       return { closed: [], skipped: [], error: message }
     }
   })
