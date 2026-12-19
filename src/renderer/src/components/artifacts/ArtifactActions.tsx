@@ -52,34 +52,36 @@ export function ArtifactActions({
           {t('auto.components.artifacts.openInBrowser', 'Open in browser')}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground hover:text-foreground"
-            // Not disabled while deleting: disabling the focused button would drop focus to body.
-            aria-busy={deleting || undefined}
-            aria-label={t(
-              'auto.components.artifacts.ArtifactActions.more',
-              'More artifact actions'
-            )}
-          >
-            {deleting ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={deleteDisabled}
-            onSelect={() => onDelete(item)}
-          >
-            <Trash2 className="size-3.5" />
-            {t('auto.components.artifacts.ArtifactsPage.deleteArtifact', 'Delete artifact')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {item.artifact.source === 'external' ? null : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-foreground"
+              // Not disabled while deleting: disabling the focused button would drop focus to body.
+              aria-busy={deleting || undefined}
+              aria-label={t(
+                'auto.components.artifacts.ArtifactActions.more',
+                'More artifact actions'
+              )}
+            >
+              {deleting ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={deleteDisabled}
+              onSelect={() => onDelete(item)}
+            >
+              <Trash2 className="size-3.5" />
+              {t('auto.components.artifacts.ArtifactsPage.deleteArtifact', 'Delete artifact')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   )
 }
