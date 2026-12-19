@@ -270,7 +270,7 @@ const DOT_COLUMN_SUFFIX_REGEX = /\.(\d+)(?!\w)/y
 const DOT_COLUMN_PATH_REGEX = /\.(?:vala|ypp|yy|y|sml|sig|fun)$/
 
 // Dart Sass ends with `path 12:3  root stylesheet`; its column counts from 1, unlike webpack's 0-based range.
-const STYLESHEET_PATH_REGEX = /\.(?:s[ac]ss|css)$/
+const STYLESHEET_PATH_REGEX = /\.(?:s[ac]ss|css)$/i
 const STYLESHEET_COLUMN_SUFFIX_REGEX = / \d+:(\d+)(?=  +\S)/y
 
 // gfortran before 5.0 prints `path:12.4:` (a second locus on the line adds `-15`) with the column counted

@@ -325,4 +325,17 @@ describe('terminal file-link line suffix', () => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
   )
+
+  it.each([
+    ['styles/main.scss 12:3  root stylesheet', 5, 'styles/main.scss', 12, 3],
+    ['styles/main.SCSS 12:3  root stylesheet', 5, 'styles/main.SCSS', 12, 3],
+    ['styles/main.SASS 12:3  root stylesheet', 5, 'styles/main.SASS', 12, 3],
+    ['styles/main.CSS 12:3  root stylesheet', 5, 'styles/main.CSS', 12, 3],
+    ['styles/main.txt 12:3  root stylesheet', 5, 'styles/main.txt', 12, null]
+  ])(
+    'reads the column Dart Sass prints for stylesheet extensions regardless of case in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
 })
