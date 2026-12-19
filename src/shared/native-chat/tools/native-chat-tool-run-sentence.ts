@@ -126,7 +126,11 @@ export function nativeChatToolRunSentence(
   }
   // Settled lone shell calls show their command instead of Ran 1 command. While live, commands stay in the adjacent preview;
   // keep header shape stable when another call arrives.
-  if (calls.length === 1 && !live) {
+  if (
+    calls.length === 1 &&
+    !live &&
+    nativeChatToolCategory(calls[0].name, calls[0].mcpIdentity, calls[0].input) === 'unknown'
+  ) {
     const command = toolInputCommand(calls[0].input)
     if (command !== null && command.length > 0) {
       return command
