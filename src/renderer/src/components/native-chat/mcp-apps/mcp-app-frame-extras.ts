@@ -27,7 +27,7 @@ export type McpAppFrameExtrasDeps = {
   row: McpAppRow
   app: () => NativeChatMcpAppRef
   chat: () => NativeChatMcpAppChat | null
-  confirm: (options: ConfirmationDialogOptions) => Promise<boolean>
+  confirm: (options: ConfirmationDialogOptions, signal?: AbortSignal) => Promise<boolean>
   t: () => Translate
   displayMode: () => McpAppDisplayMode
   /** Commits at once, so a prompt that follows is not hidden under the full-screen app. */
@@ -89,7 +89,8 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
     }
   }
   return {
-    sendMessage: async (text) => {
+    sendMessage: async (text, signal) => {
+      signal.throwIfAborted()
       requireCurrent()
       const chat = deps.chat()
       if (!chat) {
@@ -112,44 +113,51 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
       if (!trustedMessageApps.has(trustKey)) {
         const t = deps.t()
         let edit = false
-        const approved = await deps.confirm({
-          title: t(
-            'components.native-chat.mcpApp.messageTitle',
-            'Send this message from the {{server}} app?',
-            {
-              server
-            }
-          ),
-          // All of what would be sent stays readable, a long message scrolling in place.
-          description: text,
-          details: deps.row.tabId
-            ? createElement(
-                'label',
-                { key: ++nextConfirmationId, className: 'flex items-center gap-2 text-sm' },
-                createElement('input', {
-                  type: 'checkbox',
-                  onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
-                    edit = event.currentTarget.checked
-                  }
-                }),
-                t('components.native-chat.mcpApp.editDraft', 'Edit in composer instead of sending')
-              )
-            : undefined,
-          descriptionClassName: 'max-h-48 overflow-y-auto whitespace-pre-wrap break-words',
-          confirmLabel: t('components.native-chat.mcpApp.messageSend', 'Send'),
-          surface: 'security',
-          dontAskAgain: {
-            label: t(
-              'components.native-chat.mcpApp.messageTrust',
-              "Don't ask again for this app in this chat"
+        const approved = await deps.confirm(
+          {
+            title: t(
+              'components.native-chat.mcpApp.messageTitle',
+              'Send this message from the {{server}} app?',
+              {
+                server
+              }
             ),
-            onConfirmed: () => {
-              if (!edit && deps.isCurrent() && !pairingChanged(deps.row)) {
-                trustedMessageApps.add(trustKey)
+            // All of what would be sent stays readable, a long message scrolling in place.
+            description: text,
+            details: deps.row.tabId
+              ? createElement(
+                  'label',
+                  { key: ++nextConfirmationId, className: 'flex items-center gap-2 text-sm' },
+                  createElement('input', {
+                    type: 'checkbox',
+                    onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                      edit = event.currentTarget.checked
+                    }
+                  }),
+                  t(
+                    'components.native-chat.mcpApp.editDraft',
+                    'Edit in composer instead of sending'
+                  )
+                )
+              : undefined,
+            descriptionClassName: 'max-h-48 overflow-y-auto whitespace-pre-wrap break-words',
+            confirmLabel: t('components.native-chat.mcpApp.messageSend', 'Send'),
+            surface: 'security',
+            dontAskAgain: {
+              label: t(
+                'components.native-chat.mcpApp.messageTrust',
+                "Don't ask again for this app in this chat"
+              ),
+              onConfirmed: () => {
+                if (!signal.aborted && !edit && deps.isCurrent() && !pairingChanged(deps.row)) {
+                  trustedMessageApps.add(trustKey)
+                }
               }
             }
-          }
-        })
+          },
+          signal
+        )
+        signal.throwIfAborted()
         if (!approved) {
           throw new Error('Declined by the user.')
         }

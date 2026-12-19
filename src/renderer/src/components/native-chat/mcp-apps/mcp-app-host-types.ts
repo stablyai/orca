@@ -29,7 +29,7 @@ export type McpAppHostOptions = {
   hostContext: () => McpAppHostContext
   callTool: (name: string, args: Params, signal?: AbortSignal) => Promise<McpAppToolResult>
   readResource: (uri: string) => Promise<unknown>
-  openLink: (url: string) => Promise<void>
+  openLink: (url: string, signal: AbortSignal) => Promise<void>
   onSizeChanged: (height: number) => void
   onRequestTeardown: () => void
   extras?: McpAppHostExtras

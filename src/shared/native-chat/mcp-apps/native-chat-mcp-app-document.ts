@@ -86,11 +86,13 @@ Element.prototype.attachShadow=function(options){
 function reader(value,at,touch,edge){if(live)post({reader:value,at:at,touch:touch,edge:edge,proof:${JSON.stringify(proof)}})}
 var blockedPan=new WeakSet();
 function checkTouch(event){
-  blockedPan.delete(event);
+  var wheel=wheels.get(event);
+  if(!wheel)return;
+  wheel.chain=wheel.chain&&canChainScroll(event,wheel.delta);
   for(var node of event.composedPath()){
     if(node.nodeType!==1)continue;
     var style=window.getComputedStyle(node);
-    if(!/(auto|manipulation|pan-y|pan-up|pan-down)/.test(style.touchAction)){
+    if(!/(auto|manipulation|pan-y)/.test(style.touchAction)&&!style.touchAction.includes(panDirection)){
       blockedPan.add(event);
       break;
     }
@@ -107,12 +109,12 @@ function checkWheel(event){
 }
 function scrollInput(event,delta,touch){
   if(!delta)return;
-  var wheel={chain:true,edge:false};
+  var wheel={chain:true,edge:false,delta:delta};
+  wheels.set(event,wheel);
   if(touch){
     checkTouch(event);
     wheel.edge=!event.composedPath().some(function(node){return closedRoots.has(node);});
   }else{
-    wheels.set(event,wheel);
     checkWheel(event);
   }
   var at=performance.timeOrigin+event.timeStamp;
@@ -128,7 +130,9 @@ if(!event.isTrusted||event.key!=='Escape'||event.isComposing)return;
 afterInput(function(){if(!event.defaultPrevented)reader('escape')},0)
 },true);
 var finger;
+var panDirection;
 window.addEventListener('touchstart',function(event){
+  panDirection=undefined;
   if(event.isTrusted)finger=event.touches.length===1?event.touches[0]:null;
 },{passive:true,capture:true});
 window.addEventListener('touchmove',function(event){
@@ -137,7 +141,10 @@ window.addEventListener('touchmove',function(event){
   finger=event.touches.length===1?event.touches[0]:null;
   if(!finger||!previous||previous.identifier!==finger.identifier)return;
   var delta=previous.clientY-finger.clientY;
-  if(Math.abs(delta)>Math.abs(previous.clientX-finger.clientX))scrollInput(event,delta,true);
+  if(Math.abs(delta)>Math.abs(previous.clientX-finger.clientX)){
+    if(!panDirection)panDirection=delta>0?'pan-down':'pan-up';
+    scrollInput(event,delta,true);
+  }
 },{passive:true,capture:true});
 ${mcpAppDocumentClickScript(proof)}
 var marker=${JSON.stringify(marker)};
@@ -202,7 +209,11 @@ function markClosedTemplates(html: string, marker: string): string {
         continue
       }
       const start = template.getAttribute(`data-${marker}`)
-      if (start !== null && template.getAttribute('shadowrootmode')?.toLowerCase() === 'closed') {
+      if (
+        (template.parentElement || root === fragment.content) &&
+        start !== null &&
+        template.getAttribute('shadowrootmode')?.toLowerCase() === 'closed'
+      ) {
         // Only a quote at the start of an attribute value opens a quoted string.
         const token = /=[\t\n\f\r ]*(?:"[^"]*"|'[^']*'|[^\t\n\f\r >]*)|>/g
         token.lastIndex = Number(start)

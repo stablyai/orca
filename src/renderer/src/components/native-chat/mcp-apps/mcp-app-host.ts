@@ -157,8 +157,8 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           fail(id, -32602, 'Only http(s) links can be opened.')
           return
         }
-        answer(id, async () => {
-          const opening = options.openLink(url)
+        answer(id, async (signal) => {
+          const opening = options.openLink(url, signal)
           trackOpen?.(opening)
           await opening
           return {}

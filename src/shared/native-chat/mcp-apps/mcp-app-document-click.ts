@@ -174,8 +174,8 @@ listen.call(window,'click',function(event){
     image=targets[0] instanceof HTMLImageElement?targets[0]:null;
     if(image){
       var rect=image.getBoundingClientRect();
-      var x=event.detail?Math.max(0,Math.round(event.clientX-rect.left-image.clientLeft)):0;
-      var y=event.detail?Math.max(0,Math.round(event.clientY-rect.top-image.clientTop)):0;
+      var x=event.detail?Math.max(0,Math.round((event.clientX-rect.left)*(rect.width?image.offsetWidth/rect.width:1)-image.clientLeft)):0;
+      var y=event.detail?Math.max(0,Math.round((event.clientY-rect.top)*(rect.height?image.offsetHeight/rect.height:1)-image.clientTop)):0;
       coordinates='?'+x+','+y;
     }
     var control=targets.slice(0,targets.indexOf(link)).some(function(node){
