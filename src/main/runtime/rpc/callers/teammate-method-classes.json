@@ -1210,6 +1210,7 @@
     "plugins.panelAction",
     "plugins.readPanelEntry",
     "plugins.refresh",
+    "plugins.request",
     "plugins.restart",
     "plugins.setEnabled",
     "plugins.setSystemEnabled",

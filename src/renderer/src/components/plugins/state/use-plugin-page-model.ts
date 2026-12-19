@@ -3,6 +3,7 @@ import type {
   PluginMarketplaceHostInstallPreview,
   PluginMarketplaceHostListing
 } from '../../../../../preload/api/plugins/plugin-host-api'
+import { describePluginCapability } from '../../../../../shared/plugins/capabilities/plugin-capabilities'
 import { pluginExecutionProfile } from '../../../../../shared/plugins/contributions/plugin-execution-profile'
 import { PLUGIN_CONTRIBUTION_SUMMARY_LIMIT } from '../../../../../shared/plugins/contributions/plugin-contribution-summary'
 import {
@@ -171,14 +172,14 @@ export function usePluginPageModel({
     })
   }
 
-  // Why the summary first: install refuses a manifest that asks for anything else.
+  // Why the manifest first: the catalog lists kinds only, and the manifest names each CLI handler.
   const capabilities = plugin
     ? plugin.capabilities
-    : (listing?.release?.capabilities?.map((kind) => ({ kind, description: kind })) ??
-      shownPreview?.manifest.capabilities.map((capability) => ({
+    : (shownPreview?.manifest.capabilities.map((capability) => ({
         kind: capability.kind,
-        description: capability.kind
+        description: describePluginCapability(capability)
       })) ??
+      listing?.release?.capabilities?.map((kind) => ({ kind, description: kind })) ??
       null)
 
   let shortcuts: PluginPageShortcut[] | null
