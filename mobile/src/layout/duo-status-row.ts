@@ -2,8 +2,22 @@ import type { ReservedRect } from '../../modules/orca-reserved-regions/src'
 import { spacing } from '../theme/mobile-theme'
 import type { SideRailStrip } from './side-rail-strip'
 
-/** iOS minimum control. The header's 36pt buttons grow to this with hit slop; the rail draws it outright. */
+/** iOS minimum control. Jump arrows draw it outright; the rail back button uses 36pt with hitSlop. */
 export const DUO_RAIL_CONTROL_SIZE = 44
+/** Compact rail back button, matching the 36pt header button (NavBarButton adds 4pt hitSlop for a 44pt target). */
+export const DUO_RAIL_BACK_SIZE = 36
+
+/**
+ * How far the reported status column runs below the Wi-Fi ring's page dots (iOS 27.1 simulator).
+ * iOS reports no frame for what the column draws, so these are calibrated, not measured.
+ */
+export const DUO_STATUS_COLUMN_SLACK_FOLDED = 23
+export const DUO_STATUS_COLUMN_SLACK_UNFOLDED = 26
+/**
+ * Kept below the dots on top of the column gap: a Focus or Location icon above the clock pushes
+ * the dots ~10pt into the slack, leaving clear space above the first rail control.
+ */
+export const DUO_STATUS_FOCUS_ROW_MARGIN = 13
 
 /**
  * The Duo cover's status glyph, measured on iOS 27.1: a 37pt mark 29.33pt from the screen edge.
@@ -73,23 +87,47 @@ function statusGlyph(
   return mark
 }
 
+function glyphCenter(column: ReservedRect, occlusions: readonly ReservedRect[]): number | null {
+  const mark = statusGlyph(column, occlusions)
+  return mark === null ? null : mark.y + mark.height / 2
+}
+
+/** Vertical center of the battery, wifi and Control Center row, in window points. */
+export function duoStatusRowCenter(args: DuoStatusRowArgs): number {
+  const column = statusColumn(args)
+  const measured = column === null ? null : glyphCenter(column, args.occlusions)
+  if (measured !== null) {
+    return measured
+  }
+  const fromTop = column !== null ? column.y <= 1 : args.strip.top > 1
+  return fromTop ? STATUS_ROW_CENTER_FROM_EDGE : args.windowHeight - STATUS_ROW_CENTER_FROM_EDGE
+}
+
 /** Horizontal center of the status glyph (the Wi-Fi and battery ring), in window points. */
 export function duoStatusGlyphMidX(args: DuoStatusRowArgs): number {
   return clusterMidX(args, statusColumn(args))
 }
 
 /**
- * Below the reported status occlusion, on the status cluster's midX.
- * The full control stays inside the column. A bottom column clears upward.
+ * Below the status glyph's dots, on the status cluster's midX, pulled into the reported column's
+ * empty bottom slack so usage rings below have room. A bottom column clears upward.
  */
 export function duoRailBackFrame(args: DuoStatusRowArgs): DuoRailControlFrame {
-  const size = DUO_RAIL_CONTROL_SIZE
+  const size = DUO_RAIL_BACK_SIZE
   const column = statusColumn(args)
   const span = columnSpan(args, column)
   const left = controlLeft(clusterMidX(args, column), span, size)
   const fromTop = column !== null ? column.y <= 1 : args.strip.top > 1
   const occludedEdge = statusOcclusionEdge(args, column, fromTop)
-  const top = fromTop ? occludedEdge + spacing.sm : occludedEdge - spacing.sm - size
+  const lift =
+    column !== null
+      ? (statusGlyph(column, args.occlusions) !== null
+          ? DUO_STATUS_COLUMN_SLACK_FOLDED
+          : DUO_STATUS_COLUMN_SLACK_UNFOLDED) -
+        DUO_STATUS_FOCUS_ROW_MARGIN -
+        spacing.xs
+      : -spacing.xs
+  const top = fromTop ? occludedEdge - lift : occludedEdge + lift - size
   return { top, left, size }
 }
 
@@ -99,7 +137,7 @@ export type DuoRailJumpFrames = {
 }
 
 /**
- * ↑ above ↓, on the back button's midX, with a gap above the composer.
+ * ↑ above ↓, on the status cluster's midX, with a gap above the composer.
  * Null when that stack would meet the back button or the status occlusion.
  * While the keyboard is up the back button is hidden, so the stack may use that slot.
  */
@@ -110,17 +148,19 @@ export function duoRailJumpFrames(
     return null
   }
   const back = duoRailBackFrame(args)
-  const size = back.size
+  const column = statusColumn(args)
+  const span = columnSpan(args, column)
+  const size = DUO_RAIL_CONTROL_SIZE
+  const left = controlLeft(clusterMidX(args, column), span, size)
   const gap = spacing.sm
   const latestTop = args.composerTop - gap - size
   const previousTop = latestTop - gap - size
   if (previousTop < args.strip.top || latestTop + size > args.composerTop - gap) {
     return null
   }
-  const column = statusColumn(args)
   const fromTop = column !== null ? column.y <= 1 : args.strip.top > 1
   if (fromTop) {
-    const floor = args.keyboardUp ? args.strip.top : back.top + size + gap
+    const floor = args.keyboardUp ? args.strip.top : back.top + back.size + gap
     if (previousTop < floor) {
       return null
     }
@@ -132,8 +172,8 @@ export function duoRailJumpFrames(
     }
   }
   return {
-    previous: { top: previousTop, left: back.left, size },
-    latest: { top: latestTop, left: back.left, size }
+    previous: { top: previousTop, left, size },
+    latest: { top: latestTop, left, size }
   }
 }
 
@@ -153,7 +193,7 @@ export function duoRailFreeBand(
   const top = args.backShown ? back.top + back.size : 0
   // Reserve only for jump buttons actually shown. Hiding them frees the column down to the composer.
   const jumps = Math.max(0, Math.min(2, Math.trunc(args.visibleJumpButtons ?? 0)))
-  const bottom = args.composerTop - (jumps + 1) * gap - jumps * back.size
+  const bottom = args.composerTop - (jumps + 1) * gap - jumps * DUO_RAIL_CONTROL_SIZE
   return bottom > top ? { top, bottom } : null
 }
 

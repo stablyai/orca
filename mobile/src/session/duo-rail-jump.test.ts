@@ -64,7 +64,7 @@ describe('Duo rail jump placement', () => {
     )
     expect(frames!.previous.top).toBe(frames!.latest.top - spacing.sm - DUO_RAIL_CONTROL_SIZE)
     expect(frames!.previous.top).toBeGreaterThanOrEqual(back.top + back.size + spacing.sm)
-    expect(frames!.latest.left).toBe(back.left)
+    expect(frames!.latest.left + frames!.latest.size / 2).toBe(back.left + back.size / 2)
     expect(frames!.latest.size).toBe(DUO_RAIL_CONTROL_SIZE)
     expect(frames!.latest.left).toBeGreaterThanOrEqual(column.x)
     expect(frames!.latest.left + frames!.latest.size).toBeLessThanOrEqual(column.x + column.width)

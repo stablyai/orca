@@ -1,5 +1,11 @@
 import { useContext, useMemo, useState, useSyncExternalStore } from 'react'
-import { ScrollView, View, useWindowDimensions } from 'react-native'
+import {
+  ScrollView,
+  View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent
+} from 'react-native'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { MobileEdgeFade } from '../components/list/MobileEdgeFade'
@@ -12,6 +18,9 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useHostClient } from '../transport/connection/host-client-hooks'
 import {
   DUO_RAIL_CONTROL_SIZE,
+  DUO_STATUS_COLUMN_SLACK_FOLDED,
+  DUO_STATUS_COLUMN_SLACK_UNFOLDED,
+  DUO_STATUS_FOCUS_ROW_MARGIN,
   DUO_STATUS_RING_DIAMETER,
   duoStatusGlyphMidX
 } from '../layout/duo-status-row'
@@ -25,7 +34,11 @@ import type { RailBotsSource } from './rail-bot-targets'
 import { useHostRailBotsSource } from './use-host-rail-bots'
 import { listRailUsage, railRingCenter } from './rail-usage-model'
 import { RailUsageRing } from './RailUsageRing'
-import { RailBandAtStripTopContext, RailUsageSpan } from './RailUsageSpan'
+import {
+  RailBandAtStripTopContext,
+  RailUsageFadeColorContext,
+  RailUsageSpan
+} from './RailUsageSpan'
 import { railRingStackFit } from './rail-ring-stack-fit'
 
 /** The percent label below a ring hangs this far past its bottom edge (4.25pt, rounded up). */
@@ -34,18 +47,7 @@ const RING_LABEL_OVERHANG = 5
 const LEADING_VISUAL_SLACK = 3
 // Tighter than the resting gap so five rings still fit above one jump arrow in the Duo column.
 const MIN_RING_GAP = 6
-const CUT_FADE = spacing.md
-/**
- * How far the reported status column runs below the Wi-Fi ring's page dots (iOS 27.1 simulator).
- * iOS reports no frame for what the column draws, so these are calibrated, not measured.
- */
-const STATUS_COLUMN_SLACK_FOLDED = 23
-const STATUS_COLUMN_SLACK_UNFOLDED = 26
-/**
- * Kept below the dots on top of the column gap: a Focus icon above the clock pushes the
- * dots ~10pt into the slack, leaving the same gap as between rings.
- */
-const FOCUS_ROW_MARGIN = 13
+const CUT_FADE = spacing.sm
 
 /** The rings in a rail of their own (a tablet's), sized for its larger screen. */
 export const STANDALONE_RING_DIAMETER = 60
@@ -221,8 +223,8 @@ function useStatusColumnLift(atStripTop: boolean): number {
   if (!atStripTop) {
     return 0
   }
-  const slack = hasFoldDivision ? STATUS_COLUMN_SLACK_UNFOLDED : STATUS_COLUMN_SLACK_FOLDED
-  return slack - FOCUS_ROW_MARGIN
+  const slack = hasFoldDivision ? DUO_STATUS_COLUMN_SLACK_UNFOLDED : DUO_STATUS_COLUMN_SLACK_FOLDED
+  return slack - DUO_STATUS_FOCUS_ROW_MARGIN
 }
 
 /** A scrolling column of usage rings with an optional Items button above them; a tap opens that provider. */
@@ -241,6 +243,7 @@ export function RailUsageStack({
   overlay?: RailOverlayStore | null
 }): React.JSX.Element | null {
   const colors = useMobileColors()
+  const fadeColor = useContext(RailUsageFadeColorContext) ?? colors.bgBase
   const styles = useThemedStyles(stylesSheet)
   const usages = listRailUsage(snapshot)
   // Ticks at each ring's next label change, like the composer bar, so the two flip together.
@@ -251,6 +254,7 @@ export function RailUsageStack({
   // Kept after close so the sheet slides out still showing what it showed.
   const [localShown, setLocalShown] = useState<string | null>(null)
   const [localItemsOpen, setLocalItemsOpen] = useState(false)
+  const [scrollFade, setScrollFade] = useState({ key: '', atBottom: false })
   const overlayState = useRailOverlay(overlay)
   const selected = overlayState ? overlayState.selected : localSelected
   const shown = overlayState ? overlayState.shown : localShown
@@ -293,6 +297,17 @@ export function RailUsageStack({
     setLocalShown(provider)
     setLocalSelected(provider)
   }
+  const fadeKey = `${fit.scrollable}:${usages.length}:${room ?? ''}`
+  const showBottomFade = fit.scrollable && !(scrollFade.key === fadeKey && scrollFade.atBottom)
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>): void => {
+    const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent
+    const atBottom =
+      contentSize.height <= layoutMeasurement.height + 2 ||
+      contentOffset.y + layoutMeasurement.height >= contentSize.height - 2
+    setScrollFade((prev) =>
+      prev.key === fadeKey && prev.atBottom === atBottom ? prev : { key: fadeKey, atBottom }
+    )
+  }
   return (
     <>
       <View
@@ -322,7 +337,7 @@ export function RailUsageStack({
         ) : null}
         <View style={styles.ringsWrap}>
           <ScrollView
-            style={fit.height === null ? styles.scroll : { flexGrow: 0, height: fit.height }}
+            style={styles.scroll}
             contentContainerStyle={[
               styles.column,
               standalone
@@ -336,9 +351,8 @@ export function RailUsageStack({
               hasItems && styles.columnAfterLeading
             ]}
             showsVerticalScrollIndicator={false}
-            // Shown in part, the stack rests on whole rings.
-            snapToInterval={fit.height === null ? undefined : fit.pitch}
-            decelerationRate={fit.height === null ? undefined : 'fast'}
+            onScroll={fit.scrollable ? onScroll : undefined}
+            scrollEventThrottle={16}
             testID="rail-usage-stack"
           >
             {usages.map((usage) => (
@@ -351,11 +365,11 @@ export function RailUsageStack({
               />
             ))}
           </ScrollView>
-          {fit.height === null ? null : (
-            <View style={[styles.cut, { top: fit.height - CUT_FADE }]} pointerEvents="none">
-              <MobileEdgeFade edge="bottom" size={CUT_FADE} color={colors.bgBase} />
+          {showBottomFade ? (
+            <View style={styles.cut} pointerEvents="none">
+              <MobileEdgeFade edge="bottom" size={CUT_FADE} color={fadeColor} />
             </View>
-          )}
+          ) : null}
         </View>
       </View>
       {overlay ? null : (
@@ -415,6 +429,7 @@ const stylesSheet = themedStyleSheet(() => ({
     position: 'absolute',
     left: 0,
     right: 0,
+    bottom: 0,
     height: CUT_FADE
   }
 }))
