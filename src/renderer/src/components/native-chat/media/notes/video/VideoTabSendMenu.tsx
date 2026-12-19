@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import { ChevronDown } from 'lucide-react'
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -33,8 +35,10 @@ export type VideoTabSendProps = {
 
 function sendTargets({ videoTab, notes }: VideoTabSendProps, close: () => void) {
   const { owner, filePath } = videoTab
-  const { unifiedTabsByWorktree } = useAppStore.getState()
-  const worktreeId = editorTabWorkspace(unifiedTabsByWorktree, owner.tabId) ?? videoTab.worktreeId
+  const state = useAppStore.getState()
+  const { unifiedTabsByWorktree } = state
+  const placement = editorTabWorkspace(unifiedTabsByWorktree, owner.tabId)
+  const worktreeId = placement ?? videoTab.worktreeId
   const groupId = unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === owner.tabId)?.groupId
   const { text, removed } = stripHiddenPromptCharacters(videoNotesText(filePath, notes))
   const delivery = prepareVideoTabSend(owner, notes, close)
@@ -43,11 +47,24 @@ function sendTargets({ videoTab, notes }: VideoTabSendProps, close: () => void) 
     props: {
       ...delivery,
       worktreeId,
-      groupId: groupId ?? '',
+      groupId: groupId ?? state.activeGroupIdByWorktree[worktreeId] ?? '',
       prompt: text,
-      canSendPrompt: () =>
-        delivery.canSendPrompt() &&
-        editorTabWorkspace(useAppStore.getState().unifiedTabsByWorktree, owner.tabId) === worktreeId
+      canSendPrompt: () => {
+        const current = useAppStore.getState()
+        const now = editorTabWorkspace(current.unifiedTabsByWorktree, owner.tabId)
+        if (!delivery.canSendPrompt() || now !== placement) {
+          return false
+        }
+        return (
+          !!now ||
+          current.openFiles.some(
+            (file) =>
+              file.id === owner.fileId &&
+              file.worktreeId === worktreeId &&
+              file.filePath === filePath
+          )
+        )
+      }
     }
   }
 }
@@ -84,7 +101,18 @@ export function VideoTabSendMenu({
             </p>
           )}
           <Suspense fallback={null}>
-            <ReviewNotesSendMenuContent {...menu.props} />
+            <ReviewNotesSendMenuContent
+              {...menu.props}
+              onUnconfirmed={(id) =>
+                toast.warning(
+                  t(
+                    'components.native-chat.writeNotice.sendOutcomeLost',
+                    AGENT_SESSION_WRITE_NOTICE_COPY.sendOutcomeLost
+                  ),
+                  { id }
+                )
+              }
+            />
           </Suspense>
         </DropdownMenuContent>
       )}

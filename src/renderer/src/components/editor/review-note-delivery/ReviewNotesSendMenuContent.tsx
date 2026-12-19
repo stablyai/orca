@@ -68,6 +68,7 @@ export function ReviewNotesSendMenuContent({
   canSendPrompt,
   onPromptDelivered,
   onPromptHandedOff,
+  onUnconfirmed = toast.dismiss,
   mode = 'send'
 }: {
   worktreeId: string
@@ -81,6 +82,7 @@ export function ReviewNotesSendMenuContent({
   onPromptDelivered?: () => void
   /** Given each send's own result the moment its prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
+  onUnconfirmed?: (toastId: string | number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hasPrompt = prompt.trim().length > 0
@@ -180,7 +182,7 @@ export function ReviewNotesSendMenuContent({
           }
 
           if (options.structured && result.status === 'unconfirmed') {
-            toast.dismiss(pending)
+            onUnconfirmed(pending)
             return
           }
 
@@ -205,7 +207,7 @@ export function ReviewNotesSendMenuContent({
         })
       onPromptHandedOff?.(sending)
     },
-    [onPromptHandedOff]
+    [onPromptHandedOff, onUnconfirmed]
   )
 
   const sendToAgentTarget = (target: NotesSendAgentTarget): void => {
