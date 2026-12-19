@@ -7,7 +7,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotFolders } from './bot-folder-storage'
 import { arrangeFolders } from './bot-sidebar-folders'
 import { botSidebarEntryKey, poppedOutBotEntryKeys } from './bot-sidebar-entry-keys'
-import { botPreviewSignal } from '../../../../shared/bots/bot-collapsed-preview'
+import {
+  botPreviewSignal,
+  type BotPreviewSignal
+} from '../../../../shared/bots/bot-collapsed-preview'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
@@ -35,18 +38,29 @@ export function useBotSidebarList(
   )
   const savedRows = savedEntries.filter((e) => e.kind === 'bot')
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
-  const sortSignals = new Map(savedFacts.map((f) => [botSidebarEntryKey(f.bot), f.sortSignal]))
-  // Hide sleeping bots keeps the open bot and any popped-out bot (it is open in another window, §4.1).
+  const sortSignals = new Map<string, BotPreviewSignal>()
+  const factById = new Map<string, (typeof savedFacts)[number]>()
   const layout = useBotFolders(foldersEnabled)
-  const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots)
-  const pending = usePublishedPendingBots(hideSleeping && !tabScoped)
-  const permissions = new Set<string>()
+  const sortBy = useAppStoreKey('botSidebarView', (s) => s.sortBy)
+  const manual = sortBy === 'manual'
+  const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots) && !tabScoped
+  const pending = usePublishedPendingBots(hideSleeping)
+  const hasFolded = useMemo(() => layout.folders.some((f) => f.folded), [layout.folders])
+  const permissions = hasFolded ? new Set<string>() : null
   const asleepIds = new Set<string>()
   for (const fact of savedFacts) {
     const key = botSidebarEntryKey(fact.bot)
-    if (fact.status === 'permission') {
+    if (sortBy === 'smart') {
+      sortSignals.set(key, fact.sortSignal)
+    }
+    factById.set(key, fact)
+    if (permissions && fact.status === 'permission') {
       permissions.add(botRefKey(fact.bot))
     }
+    if (!hideSleeping) {
+      continue
+    }
+    // Keep the open bot and any popped-out bot visible.
     const home = getFolderWorkspaceHostIdentity(fact.home)
     const sleeping =
       fact.sortSignal !== 'attention' &&
@@ -67,7 +81,6 @@ export function useBotSidebarList(
     poppedOutEntryKeys,
     { ignoreFilters: tabScoped }
   )
-  const manual = useAppStoreKey('botSidebarView', (s) => s.sortBy === 'manual')
   const grouped = useMemo(
     () =>
       layout.folders.length || (manual && layout.loose.length)
@@ -78,7 +91,6 @@ export function useBotSidebarList(
   const all = grouped?.all ?? arranged
   const entries = grouped?.visible ?? arranged
   const rows = grouped?.rows ?? entries
-  const factById = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
   const facts = all.flatMap((entry) => factById.get(entry.id) ?? [])
   const savedIds = useMemo(
     () => (layout.folders.length ? new Set(savedEntries.map((e) => e.id)) : emptyIds),
@@ -93,7 +105,7 @@ export function useBotSidebarList(
     grouped,
     manual,
     facts,
-    permissions: useShallow((keys: Set<string>) => keys)(permissions),
+    permissions: useShallow((keys: ReadonlySet<string>) => keys)(permissions ?? emptyIds),
     savedIds
   }
 }
