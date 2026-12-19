@@ -34,8 +34,17 @@ export function deliveringKeg(
   return delivery.since && compareAppVersions(installed, delivery.since) < 0 ? null : owner
 }
 
-export const homebrewUpgradeCommand = ({ keg, cask }: HomebrewKeg): string =>
-  `brew upgrade ${cask ? '--cask ' : ''}${keg}`
+export const homebrewUpgradeArgs = ({ keg, cask }: HomebrewKeg): string[] =>
+  cask ? ['upgrade', '--cask', keg] : ['upgrade', keg]
+
+export const homebrewUpgradeCommand = (keg: HomebrewKeg): string =>
+  ['brew', ...homebrewUpgradeArgs(keg)].join(' ')
+
+/** The brew of the prefix holding `realPath` (`/opt/homebrew`, `/usr/local`, Linuxbrew's) and the keg folder it writes. */
+export function homebrewPathsFor(realPath: string): { brew: string; kegFolder: string } | null {
+  const found = /^(.*?)(\/(?:Caskroom|Cellar)\/[^/]+)\//.exec(realPath.replaceAll('\\', '/'))
+  return found ? { brew: `${found[1]}/bin/brew`, kegFolder: `${found[1]}${found[2]}` } : null
+}
 
 export const homebrewReleaseSource = ({ keg, cask }: HomebrewKeg): AgentCliReleaseSource =>
   cask ? { kind: 'homebrew-cask', cask: keg } : { kind: 'homebrew-formula', formula: keg }

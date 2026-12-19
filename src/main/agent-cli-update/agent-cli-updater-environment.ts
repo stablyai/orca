@@ -100,6 +100,9 @@ export function agentCliUpdateCommand(
   plan: AgentCliUpdatePlan
 ): string {
   const manager = cli.packageManager
+  if (plan.runnable && plan.program) {
+    return [basename(plan.program), ...plan.args].join(' ')
+  }
   if (!manager) {
     return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
   }

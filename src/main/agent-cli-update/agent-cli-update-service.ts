@@ -55,6 +55,8 @@ export {
 // Each update installs a whole CLI (often through npm); the host's own bound, since a desktop and phones
 // each start up to AGENT_CLI_UPDATES_AT_ONCE.
 const installers = new PrioritySemaphore(AGENT_CLI_UPDATES_AT_ONCE)
+// brew refuses to start while another brew holds its update lock.
+const homebrewRuns = new PrioritySemaphore(1)
 
 const checks = new Map<AgentCliUpdateAgent, Promise<AgentCliCheck>>()
 type AutoUpdate = {
@@ -232,14 +234,21 @@ async function updateAgentCli(
   const npm: NpmRunLogs = {}
   try {
     let result: UpdaterRun
-    const release = await installers.acquire(() => (run.manual ? 0 : 1), run.auto?.signal)
+    const priority = () => (run.manual ? 0 : 1)
+    const release = await installers.acquire(priority, run.auto?.signal)
+    let releaseBrew: (() => void) | undefined
     try {
+      releaseBrew = plan.program
+        ? await homebrewRuns.acquire(priority, run.auto?.signal)
+        : undefined
       const { auto } = run
       const valid = () => !auto || (run.auto === auto && auto.valid() && !auto.signal.aborted)
       if (auto && (!version || !valid() || !(await auto.admit(cli, version)) || !valid())) {
         return { ok: false, output: 'Update deferred' }
       }
-      const launch = await agentCliUpdaterLaunch(agent, cli)
+      const launch = plan.program
+        ? { program: plan.program, env: cli.env }
+        : await agentCliUpdaterLaunch(agent, cli)
       result = await runAgentCliUpdater({
         valid,
         onStart: () => {
@@ -254,6 +263,7 @@ async function updateAgentCli(
     } catch (error) {
       return { ok: false, output: error instanceof Error ? error.message : String(error), command }
     } finally {
+      releaseBrew?.()
       release()
       if (run.started) {
         agentModelCatalogStore.expireLaunchScopes((catalogAgent) => catalogAgent === agent)
