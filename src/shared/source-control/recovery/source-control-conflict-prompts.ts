@@ -21,8 +21,8 @@ function getConflictOperationPromptLabel(conflictOperation: GitConflictOperation
   if (conflictOperation === 'rebase') {
     return 'rebase'
   }
-  if (conflictOperation === 'cherry-pick') {
-    return 'cherry-pick'
+  if (conflictOperation === 'cherry-pick' || conflictOperation === 'revert') {
+    return conflictOperation
   }
   return 'git'
 }
@@ -34,8 +34,8 @@ function getConflictOperationContinueCommand(conflictOperation: GitConflictOpera
   if (conflictOperation === 'rebase') {
     return 'git rebase --continue'
   }
-  if (conflictOperation === 'cherry-pick') {
-    return 'git cherry-pick --continue'
+  if (conflictOperation === 'cherry-pick' || conflictOperation === 'revert') {
+    return `git ${conflictOperation} --continue`
   }
   return 'the appropriate git --continue command for the active operation'
 }
@@ -58,6 +58,9 @@ function getConflictOperationPatchInspectionHint(
   }
   if (conflictOperation === 'cherry-pick') {
     return 'For cherry-pick, inspect the commit being replayed if available, for example git show --stat --patch CHERRY_PICK_HEAD.'
+  }
+  if (conflictOperation === 'revert') {
+    return 'For revert, inspect the commit being undone if available, for example git show --stat --patch REVERT_HEAD.'
   }
   return null
 }
