@@ -4,6 +4,7 @@ import { renderItemInline, renderListItems } from './markdown-list-render'
 import { isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
+import { readQuoteLines } from './markdown-quote-lines'
 import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
@@ -233,11 +234,8 @@ export function markdownToHtml(
       continue
     }
     if (/^ {0,3}>/.test(line)) {
-      const quote: string[] = []
-      while (index < lines.length && /^ {0,3}>/.test(lines[index] ?? '')) {
-        quote.push((lines[index] ?? '').replace(/^ {0,3}>\s?/, ''))
-        index += 1
-      }
+      const { lines: quote, end } = readQuoteLines(lines, index)
+      index = end
       parents.push({ lines, html, entries: quoteEntries, start: blockStart, index, listContinues })
       listContinues = false
       lines = quote
