@@ -25,18 +25,18 @@ export function ThreadList({
   const [expanded, setExpanded] = useState(false)
   const savedTop = useRef<number | null>(null)
   const hasDone = doneThreads.length > 0
+  if (!hasDone && expanded) {
+    setExpanded(false)
+  }
   useLayoutEffect(() => {
     if (!scroller || !active.current) {
       return
     }
     if (expanded && hasDone) {
-      scroller.scrollTop = active.current.offsetHeight
+      scroller.scrollTo({ top: active.current.offsetHeight })
     } else if (savedTop.current !== null) {
-      scroller.scrollTop = savedTop.current
+      scroller.scrollTo({ top: savedTop.current })
       savedTop.current = null
-      if (expanded) {
-        setExpanded(false)
-      }
     }
   }, [expanded, hasDone, scroller])
 
