@@ -1,3 +1,4 @@
+import { normalizeWorktreeSelectorInput } from '../../../../../shared/worktree/paths/worktree-selector-input'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { isEphemeralSetupTerminalWorktreeId } from '../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 
@@ -5,7 +6,7 @@ const RUNTIME_WORKTREE_ID_SELECTOR_PREFIX = 'id:'
 
 /** Address a raw worktree id as a runtime `id:` selector; passes through empty or already-prefixed values. */
 export function toRuntimeWorktreeSelector(worktreeId: string): string {
-  const trimmed = worktreeId.trim()
+  const trimmed = normalizeWorktreeSelectorInput(worktreeId)
   if (!trimmed || trimmed.startsWith(RUNTIME_WORKTREE_ID_SELECTOR_PREFIX)) {
     return trimmed
   }
@@ -14,7 +15,7 @@ export function toRuntimeWorktreeSelector(worktreeId: string): string {
 
 /** The raw worktree id an `id:` selector addresses; null for any other selector. */
 export function worktreeIdFromRuntimeSelector(selector: string): string | null {
-  const trimmed = selector.trim()
+  const trimmed = normalizeWorktreeSelectorInput(selector)
   return trimmed.startsWith(RUNTIME_WORKTREE_ID_SELECTOR_PREFIX)
     ? trimmed.slice(RUNTIME_WORKTREE_ID_SELECTOR_PREFIX.length) || null
     : null

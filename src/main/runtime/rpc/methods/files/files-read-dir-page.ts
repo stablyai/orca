@@ -1,3 +1,4 @@
+import { normalizeWorktreeSelectorInput } from '../../../../../shared/worktree/paths/worktree-selector-input'
 import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
 import {
   dirEntryPageAfter,
@@ -31,7 +32,7 @@ type CachedListing = {
 
 /** `id:X` and `X` name one workspace; the desktop's watch and reads both send `id:`. */
 function workspaceKey(worktree: string): string {
-  const trimmed = worktree.trim()
+  const trimmed = normalizeWorktreeSelectorInput(worktree)
   return trimmed.startsWith('id:') ? trimmed.slice(3) : trimmed
 }
 

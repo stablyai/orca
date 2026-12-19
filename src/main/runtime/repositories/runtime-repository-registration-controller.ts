@@ -165,7 +165,7 @@ export class RuntimeRepositoryRegistrationController {
     const { repoCreateFailure } =
       await import('../../../shared/repository/creation/repo-create-failure-copy')
     const trimmedName = name.trim()
-    const trimmedParentPath = parentPath.trim()
+    let trimmedParentPath = parentPath.trimStart()
     const repoKind: 'git' | 'folder' = kind === 'folder' ? 'folder' : 'git'
     if (!trimmedName) {
       return repoCreateFailure('nameEmpty')
@@ -187,8 +187,19 @@ export class RuntimeRepositoryRegistrationController {
         ? { error: error.message, windowsDriveRefusal: error.data }
         : { error: error instanceof Error ? error.message : String(error) }
     }
-    const { ensureCloneDestination, getClonePathComparisonKey, getSavedProjectPathKeys } =
-      await import('../../git/repositories/cloning/repo-clone-path')
+    const {
+      resolveCreateParentPath,
+      ensureCloneDestination,
+      getClonePathComparisonKey,
+      getSavedProjectPathKeys
+    } = await import('../../git/repositories/cloning/repo-clone-path')
+    try {
+      trimmedParentPath = await resolveCreateParentPath(trimmedParentPath)
+    } catch (error) {
+      return repoCreateFailure('targetInaccessible', {
+        detail: error instanceof Error ? error.message : String(error)
+      })
+    }
     const targetPath = join(trimmedParentPath, trimmedName)
     let targetPathKeys = await getSavedProjectPathKeys(targetPath)
     // Qualify by host: identical SSH paths name another machine's directory.

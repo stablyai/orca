@@ -100,7 +100,7 @@ export function useAddRepoServerPathFlow({
 
   const handleAddServerPath = useCallback(
     async (kind: 'git' | 'folder'): Promise<void> => {
-      const path = serverPath.trim()
+      const path = serverPath.trimStart()
       if (!path) {
         return
       }

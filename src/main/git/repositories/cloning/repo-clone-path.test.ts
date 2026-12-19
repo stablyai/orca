@@ -8,7 +8,8 @@ import {
   cleanupClaimedCloneTarget,
   deriveCloneOwnerFromUrl,
   deriveCloneRepoNameFromUrl,
-  ensureCloneDestination
+  ensureCloneDestination,
+  resolveCreateParentPath
 } from './repo-clone-path'
 
 vi.mock('node:fs/promises', () => ({
@@ -21,6 +22,11 @@ vi.mock('node:fs/promises', () => ({
 function fsError(code: string): NodeJS.ErrnoException {
   return Object.assign(new Error(code), { code })
 }
+
+it('does not redirect project creation to a sibling when the chosen parent is inaccessible', async () => {
+  vi.mocked(stat).mockRejectedValueOnce(fsError('EACCES'))
+  await expect(resolveCreateParentPath('/repos/foo ')).rejects.toMatchObject({ code: 'EACCES' })
+})
 
 describe('ensureCloneDestination', () => {
   afterEach(() => {

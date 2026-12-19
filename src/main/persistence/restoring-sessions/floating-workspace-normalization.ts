@@ -11,7 +11,7 @@ export function canonicalizePersistedFloatingWorkspaceDirectory(
   input: string,
   home: string
 ): string | null {
-  const trimmed = input.trim()
+  const trimmed = input.trimStart()
   if (!trimmed) {
     return null
   }
@@ -30,7 +30,7 @@ export function canonicalTrustedFloatingTerminalCwd(
   trustedCwds: readonly string[],
   home: string
 ): string {
-  if (cwd.trim() === '~') {
+  if (cwd.trimStart() === '~') {
     return cwd
   }
   const canonicalCwd = canonicalizePersistedFloatingWorkspaceDirectory(cwd, home)
@@ -51,14 +51,13 @@ export function normalizeFloatingWorkspaceTrustedCwds(
       changed = true
       continue
     }
-    const trimmedTrustedCwd = rawTrustedCwd.trim()
-    if (!trimmedTrustedCwd) {
+    if (!rawTrustedCwd.trim()) {
       changed = true
       continue
     }
     // Spelling only, never through links: the approval-time realpath is the trusted root's identity,
     // so a trusted folder later swapped for a link must not re-point its trust at the link's target.
-    const normalizedPath = resolveFloatingWorkspacePath(trimmedTrustedCwd, home)
+    const normalizedPath = resolveFloatingWorkspacePath(rawTrustedCwd, home)
     if (!normalizedPath) {
       changed = true
       continue

@@ -15,6 +15,7 @@ import { probeGitAvailability } from '../../git/command-runner/host-routing/git-
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
 import {
+  resolveCreateParentPath,
   ensureCloneDestination,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
@@ -84,7 +85,7 @@ export function registerRepoCreationHandlers(
       args: { parentPath: string; name: string; kind: 'git' | 'folder' }
     ): Promise<{ repo: Repo } | RepoCreateFailure> => {
       const name = args.name?.trim() ?? ''
-      const parentPath = args.parentPath?.trim() ?? ''
+      let parentPath = args.parentPath?.trimStart() ?? ''
       // Untrusted IPC kinds must not skip Git initialization yet persist as Git projects.
       const repoKind: 'git' | 'folder' = args.kind === 'folder' ? 'folder' : 'git'
 
@@ -103,6 +104,13 @@ export function registerRepoCreationHandlers(
         return repoCreateFailure('parentNotAbsolute')
       }
 
+      try {
+        parentPath = await resolveCreateParentPath(parentPath)
+      } catch (error) {
+        return repoCreateFailure('targetInaccessible', {
+          detail: error instanceof Error ? error.message : String(error)
+        })
+      }
       const targetPath = join(parentPath, name)
       let targetPathKeys = await getSavedProjectPathKeys(targetPath)
       // This creates a folder on this machine, so a remote project at the same path is not it.
