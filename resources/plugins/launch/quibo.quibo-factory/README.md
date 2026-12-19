@@ -18,6 +18,12 @@ Cards show the ticket's `id`, `title` and `flow`, plus whatever its `body` JSON 
 `assignee`, `owner`), `prs` (URL strings or `{url, repo, number}`), `tokens` and `costUsd`. Absent
 fields are left out.
 
+Pressing a card opens its detail view in place of the board (`src/ticket-detail.tsx`, `worker/detail.mjs`): the
+spec summary (`body.spec` as text or `{summary}`, else `body.summary` or `body.description`), every PR
+with its `status`, `state` or `merged` field, the assigned agent, and the ticket's latest 200 rows
+from the `events` table in chronological order. PR status is what the database records; GitHub is not
+queried.
+
 The panel searches ID, title, workflow and owner, and filters by workflow, owner and status. Active
 excludes the done column. A ticket needs a human when `body.humanGates` is not empty or
 `body.waitsOn` names one of the configured waiters. The canary filter appears once an ID pattern is set.

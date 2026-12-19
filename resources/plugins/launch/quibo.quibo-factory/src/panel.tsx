@@ -7,6 +7,8 @@ import {
   Heading,
   Input,
   Link,
+  List,
+  ListItem,
   plugin,
   read,
   Row,
@@ -18,6 +20,7 @@ import {
 import { COLUMNS } from './columns'
 import { createMatcher, NO_FILTERS, options, STATUSES, type Filters } from './filters'
 import type { Board, TicketCard } from './protocol'
+import { openTicket, openTicketId, TicketDrawer } from './ticket-detail'
 
 // Keeps the rendered tree small; a column says how many it left out.
 const VISIBLE_CARDS = 25
@@ -44,30 +47,38 @@ export function setup(): void {
 function Card({ card, showPhase }: { card: TicketCard; showPhase?: boolean }) {
   const { pr } = card
   return (
-    <Box border radius="md" padding="sm" gap="xs" background="card">
-      <Row justify="between" wrap gap="xs">
-        <Text size="sm" weight="semibold">
-          {card.id}
-        </Text>
-        {card.workflow ? <Badge>{card.workflow}</Badge> : null}
-      </Row>
-      {card.title ? <Text size="sm">{card.title}</Text> : null}
-      {showPhase && card.phase ? <Text size="xs" muted>{`Phase: ${card.phase}`}</Text> : null}
-      {card.worker || pr || card.usage ? (
-        <Row wrap gap="sm">
-          {card.worker ? (
-            <Text size="xs" muted>
-              {card.worker}
+    <Box border radius="md" padding="xs" gap="xs" background="card">
+      <List label={card.id}>
+        <ListItem onPress={() => void openTicket(card.id)}>
+          <Row justify="between" wrap gap="xs">
+            <Text size="sm" weight="semibold">
+              {card.id}
             </Text>
+            {card.workflow ? <Badge>{card.workflow}</Badge> : null}
+          </Row>
+          {card.title ? <Text size="sm">{card.title}</Text> : null}
+          {showPhase && card.phase ? <Text size="xs" muted>{`Phase: ${card.phase}`}</Text> : null}
+          {card.worker || (pr && !pr.href) || card.usage ? (
+            <Row wrap gap="sm">
+              {card.worker ? (
+                <Text size="xs" muted>
+                  {card.worker}
+                </Text>
+              ) : null}
+              {pr && !pr.href ? (
+                <Text size="xs" muted>
+                  {pr.label}
+                </Text>
+              ) : null}
+              {card.usage ? <Badge>{card.usage}</Badge> : null}
+            </Row>
           ) : null}
+        </ListItem>
+      </List>
+      {pr?.href || card.morePrs > 0 ? (
+        <Row wrap gap="sm" justify="start">
           {pr?.href ? <Link href={pr.href}>{pr.label}</Link> : null}
-          {pr && !pr.href ? (
-            <Text size="xs" muted>
-              {pr.label}
-            </Text>
-          ) : null}
           {card.morePrs > 0 ? <Text size="xs" muted>{`+${card.morePrs}`}</Text> : null}
-          {card.usage ? <Badge>{card.usage}</Badge> : null}
         </Row>
       ) : null}
     </Box>
@@ -180,6 +191,9 @@ function Columns({ columns, unmapped, labels }: ColumnsProps) {
 
 export default function Panel() {
   const current = read(board)
+  if (openTicketId() !== null) {
+    return <TicketDrawer />
+  }
   return (
     <Stack gap="md">
       <Row justify="between">
