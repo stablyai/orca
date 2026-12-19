@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { expectElementWraps } from '../../../component-fixtures/expect-element-wraps'
 import CodexRestartChip from './CodexRestartChip'
 
 const LEAF_1 = '11111111-1111-4111-8111-111111111111'
@@ -105,6 +106,19 @@ export const multiSessionNarrow360 = defineFixture({
   width: 360,
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture seeds only the slice fields CodexRestartChip reads.
   store: multiStore as never,
+  interact: async (frame) => {
+    const findRow = (): Element | null | undefined =>
+      frame.querySelector('[role="dialog"] button')?.parentElement
+    await expectElementWraps(findRow, 'Codex restart actions')
+    const [, restartAll, restart] = Array.from(
+      frame.querySelectorAll('[role="dialog"] button'),
+      (button) => button.getBoundingClientRect()
+    )
+    const rowLeft = findRow()?.getBoundingClientRect().left ?? Number.NaN
+    if (restartAll?.top !== restart?.top || Math.abs((restartAll?.left ?? 0) - rowLeft) > 0.5) {
+      throw new Error('Codex restart pair must wrap together onto the left edge')
+    }
+  },
   render: () => (
     <PaneStage>
       <CodexRestartChip ptyId="pty-1" onReturnFocus={() => {}} />
