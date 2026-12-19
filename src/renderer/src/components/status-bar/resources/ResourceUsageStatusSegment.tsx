@@ -40,6 +40,8 @@ export const ResourceUsageStatusSegment = React.memo(
       orphanCount,
       triggerSessionCount,
       commitToneClass,
+      terminalMemoryLabel,
+      ramOverWarning,
       daemonUnreachable,
       resourceManagerTooltipLines,
       resourceManagerAriaLabel,
@@ -72,6 +74,8 @@ export const ResourceUsageStatusSegment = React.memo(
             commitToneClass,
             triggerSessionCount,
             orphanCount,
+            terminalMemoryLabel,
+            ramOverWarning,
             resourceManagerTooltipLines,
             onIntent: preloadPanel
           },

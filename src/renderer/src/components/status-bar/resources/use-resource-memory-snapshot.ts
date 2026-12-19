@@ -3,7 +3,7 @@ import { useAppStore } from '../../../store/index'
 import { isResourceViewInactive } from '../../../../../shared/diagnostics/resource-view-admission'
 import { MEMORY_SNAPSHOT_UNAVAILABLE_ERROR } from './resource-sessions-error-state'
 
-export function useResourceMemorySnapshot(active: boolean): () => Promise<void> {
+export function useResourceMemorySnapshot(active: boolean, pollMs = 2_000): () => Promise<void> {
   const lifetime = useRef<{
     active: boolean
     epoch: number
@@ -62,7 +62,7 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
     void refresh()
     const timer = window.setInterval(() => {
       void refresh()
-    }, 2_000)
+    }, pollMs)
     return () => {
       current.active = false
       current.epoch++
@@ -71,6 +71,6 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
         useAppStore.setState({ memorySnapshotError: null })
       }
     }
-  }, [active, refresh])
+  }, [active, pollMs, refresh])
   return refresh
 }
