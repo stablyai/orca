@@ -563,6 +563,10 @@ describe('window-ownership pure model', () => {
       desiredOwners(claims, [{ ...rows[0], isArchived: true }, rows[1]], roots, applied),
       { [id1]: 'main', [id2]: 'win-proj-a' }
     )
+    // A confirmed-gone workspace is not retained when the listing omits its row.
+    expectOwners(desiredOwners(claims, [], roots, applied, new Set([id1])), {
+      [id2]: 'win-proj-a'
+    })
     expect(desiredOwners(claims, [], roots).size).toBe(0)
   })
 

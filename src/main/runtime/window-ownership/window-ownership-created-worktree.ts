@@ -1,5 +1,8 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { claimItemIdentity } from '../../../shared/window-ownership/window-claims'
+import {
+  claimItemIdentity,
+  workspaceIdentityOf
+} from '../../../shared/window-ownership/window-claims'
 import {
   reconcileNewProjectWorkspacesSync,
   runMembershipReconcile
@@ -47,6 +50,7 @@ export class WindowMembershipReconciler {
     workspaceKey: string,
     instanceId?: string
   ): Promise<void> {
+    this.state.confirmedGoneWorkspaces.delete(workspaceIdentityOf(hostId, workspaceKey))
     if (this.state.claimsByWindow.size === 0) {
       return
     }

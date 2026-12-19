@@ -536,4 +536,46 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     expect(h.service.ownerOf(ID_1)).toBe(projectWin)
     expect(h.service.ownerOf(ID_2)).toBe(projectWin)
   })
+
+  it('releases a confirmed-gone workspace from its project window without dropping the project claim', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const projectRes = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    h.rows.splice(0, 1)
+    h.service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    await h.service.waitForOwnershipSettled()
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+    const projectClaims = h.service
+      .claimsSnapshot()
+      .claims.find((entry) => entry.windowKey === projectWin)
+    expect(projectClaims?.claims).toContainEqual({
+      kind: 'project',
+      hostId: HOST,
+      repoId: REPO_A
+    })
+
+    // Repeated refreshes must not resurrect the deleted workspace under its old project window.
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    // Re-creating the same workspace identity clears the gone mark, so transient omissions retain again.
+    h.rows.push(row(WS_1, REPO_A, { instanceId: `${WS_1}-recreated` }))
+    await h.service.reconcileCreatedWorktree(HOST, WS_1, `${WS_1}-recreated`)
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    h.rows.splice(0)
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+  })
 })

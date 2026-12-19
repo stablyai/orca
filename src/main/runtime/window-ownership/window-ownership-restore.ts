@@ -50,7 +50,13 @@ async function refreshRestoreMembershipToState(
     const roots = hasMembershipClaim(windowClaims)
       ? resolveWindowClaimMembershipRoots(membershipInput, windowClaims)
       : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-    const desired = desiredOwners(windowClaims, rows, roots, state.applied)
+    const desired = desiredOwners(
+      windowClaims,
+      rows,
+      roots,
+      state.applied,
+      state.confirmedGoneWorkspaces
+    )
     const diff = diffWorkspaceOwners(state.applied, desired)
     const transferring = diff.changes
       .filter((change) => state.isTransferring(change.workspace))

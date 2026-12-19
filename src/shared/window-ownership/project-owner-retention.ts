@@ -7,12 +7,13 @@ const FLOATING_TERMINAL_IDENTITY = workspaceIdentityOf(
   FLOATING_TERMINAL_WORKTREE_ID
 )
 
-/** Keep project-window ownership while a row is missing from a transient refresh; the floating terminal keeps only its explicit claim. */
+/** Keep project-window ownership while a row is missing from a transient refresh; the floating terminal keeps only its explicit claim, and confirmed removals are not retained. */
 export function retainMissingProjectOwners(
   desired: Map<WorkspaceIdentity, string>,
   previousOwners: ReadonlyMap<WorkspaceIdentity, string> | undefined,
   seenIdentities: ReadonlySet<WorkspaceIdentity>,
-  projectOwnerByIdentity: ReadonlyMap<ProjectIdentity, string>
+  projectOwnerByIdentity: ReadonlyMap<ProjectIdentity, string>,
+  confirmedGone?: ReadonlySet<WorkspaceIdentity>
 ): void {
   const projectWindowKeys = new Set(projectOwnerByIdentity.values())
   for (const [identity, windowKey] of previousOwners ?? []) {
@@ -20,6 +21,7 @@ export function retainMissingProjectOwners(
       identity !== FLOATING_TERMINAL_IDENTITY &&
       !seenIdentities.has(identity) &&
       !desired.has(identity) &&
+      !confirmedGone?.has(identity) &&
       projectWindowKeys.has(windowKey)
     ) {
       desired.set(identity, windowKey)

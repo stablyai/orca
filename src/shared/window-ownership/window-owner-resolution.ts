@@ -71,13 +71,14 @@ export function ownerByWorkspaceRecord(
  *
  * When `previousOwners` is supplied, a workspace previously owned by a window that still holds a
  * project claim keeps that owner while its row is absent from the listing; archived rows still drop,
- * and the floating terminal keeps only its explicit claim.
+ * confirmed-gone identities drop, and the floating terminal keeps only its explicit claim.
  */
 export function desiredOwners(
   windowClaims: readonly WindowClaims[],
   workspaces: Iterable<OwnershipWorkspaceRow>,
   membershipRoots: WorkspaceMembershipRoots,
-  previousOwners?: ReadonlyMap<WorkspaceIdentity, string>
+  previousOwners?: ReadonlyMap<WorkspaceIdentity, string>,
+  confirmedGone?: ReadonlySet<WorkspaceIdentity>
 ): Map<WorkspaceIdentity, string> {
   const workspaceClaimsByIdentity = new Map<
     WorkspaceIdentity,
@@ -200,7 +201,13 @@ export function desiredOwners(
       desired.set(homeIdentity, windowKey)
     }
   }
-  retainMissingProjectOwners(desired, previousOwners, seenIdentities, projectOwnerByIdentity)
+  retainMissingProjectOwners(
+    desired,
+    previousOwners,
+    seenIdentities,
+    projectOwnerByIdentity,
+    confirmedGone
+  )
 
   return desired
 }
