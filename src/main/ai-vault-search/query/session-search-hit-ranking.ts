@@ -71,7 +71,7 @@ export function rankSessionHits(
   scored.sort(
     (left, right) =>
       (sort === 'newest' ? 0 : relevance(left, right)) ||
-      (right.session.updated_at ?? '').localeCompare(left.session.updated_at ?? '') ||
+      compareUpdatedAt(right.session.updated_at, left.session.updated_at) ||
       left.session.id - right.session.id
   )
   return scored
@@ -105,14 +105,32 @@ function collapseDuplicates(scored: Candidate[]): Candidate[] {
       collapsed.push(group[0]!)
       continue
     }
-    const winner = group.reduce((best, entry) => (isNewer(entry, best) ? entry : best))
+    let winner = group[0]!
+    let titleFit = winner.titleFit
+    for (let index = 1; index < group.length; index++) {
+      const entry = group[index]!
+      if (isNewer(entry, winner)) {
+        winner = entry
+      }
+      titleFit = closerAiVaultTitleFit(titleFit, entry.titleFit)
+    }
     collapsed.push({
       ...winner,
       duplicateCount: group.length,
-      titleFit: group.map((entry) => entry.titleFit).reduce(closerAiVaultTitleFit)
+      titleFit
     })
   }
   return collapsed
+}
+
+// Code-unit order avoids ICU locale collation inside O(N log N) sorts over ISO timestamps.
+function compareUpdatedAt(left: string | null, right: string | null): number {
+  const a = left ?? ''
+  const b = right ?? ''
+  if (a === b) {
+    return 0
+  }
+  return a < b ? -1 : 1
 }
 
 function isNewer(entry: RankedSession, best: RankedSession): boolean {
@@ -120,6 +138,6 @@ function isNewer(entry: RankedSession, best: RankedSession): boolean {
   if ((entry.message === null) !== (best.message === null)) {
     return best.message === null
   }
-  const order = (entry.session.updated_at ?? '').localeCompare(best.session.updated_at ?? '')
+  const order = compareUpdatedAt(entry.session.updated_at, best.session.updated_at)
   return order === 0 ? entry.score > best.score : order > 0
 }
