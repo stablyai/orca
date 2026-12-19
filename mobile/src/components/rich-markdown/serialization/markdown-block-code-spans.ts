@@ -187,9 +187,9 @@ export function protectWithOffsets(
   entityOffsets: number[],
   allowLineBreaks: boolean,
   insideLink: boolean,
-  encodeUnmatched = false
+  mode: 'offsets' | 'unmatched' | 'line-safe' = 'offsets'
 ): [string, number[]] {
-  if ((!encodeUnmatched && entityOffsets.length === 0) || !text.includes('`')) {
+  if ((mode === 'offsets' && entityOffsets.length === 0) || !text.includes('`')) {
     return [text, entityOffsets]
   }
   let current = text
@@ -220,19 +220,13 @@ export function protectWithOffsets(
           oi++
         }
         const label = current.slice(j + 1, labelEnd)
-        if (labelOffsets.length === 0 && !(encodeUnmatched && label.includes('`'))) {
+        if (labelOffsets.length === 0 && (mode === 'offsets' || !label.includes('`'))) {
           return
         }
-        const [l1, o1] = protectWithOffsets(
-          label,
-          labelOffsets,
-          allowLineBreaks,
-          true,
-          encodeUnmatched
-        )
+        const [l1, o1] = protectWithOffsets(label, labelOffsets, allowLineBreaks, true, mode)
         const [safeLabel, safeOffsets] =
-          !encodeUnmatched && pass === 3 && l1 !== label && l1.includes('`')
-            ? protectWithOffsets(l1, o1, allowLineBreaks, true, true)
+          mode === 'offsets' && pass === 3 && l1 !== label && l1.includes('`')
+            ? protectWithOffsets(l1, o1, allowLineBreaks, true, 'unmatched')
             : [l1, o1]
         const finalLabel =
           safeLabel === label || isWholeLinkLabel(safeLabel)
@@ -250,8 +244,8 @@ export function protectWithOffsets(
       },
       (j, end, spanEnd) => {
         const runLen = end - j
-        if (encodeUnmatched || spanEnd === null) {
-          if (encodeUnmatched && spanEnd === null) {
+        if (spanEnd === null) {
+          if (mode !== 'offsets') {
             pushOffsets(j)
             nextOffsets.push(j + delta)
             out += current.slice(pos, j) + '&#96;'.repeat(runLen)
@@ -261,8 +255,12 @@ export function protectWithOffsets(
           }
           return
         }
+        if (mode === 'unmatched') {
+          return
+        }
         pushOffsets(j)
-        if (oi >= offsets.length || offsets[oi]! >= spanEnd) {
+        const encloses = oi < offsets.length && offsets[oi]! < spanEnd
+        if (!encloses && (mode !== 'line-safe' || !/[\r\n]/.test(current.slice(j, spanEnd)))) {
           return
         }
         const runEnd = j + runLen
@@ -298,7 +296,7 @@ export function protectWithOffsets(
     pushOffsets(current.length)
     current = out + current.slice(pos)
     offsets = nextOffsets
-    if (encodeUnmatched) {
+    if (mode === 'unmatched') {
       break
     }
   }

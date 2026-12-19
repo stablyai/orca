@@ -7,31 +7,25 @@ import {
   trailingLineBreaks
 } from './html-inline-markdown'
 import { holdsUnownedList, listMarkdown } from './html-list-markdown'
-import {
-  escapeParagraphLinesWithOffsets,
-  hasQuoteLiteralTrigger,
-  protectQuoteRun,
-  unshieldedFenceEntityOffsets
-} from './markdown-paragraph-escape'
+import { escapeParagraphLines } from './markdown-paragraph-escape'
 
 // A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
-function paragraphMarkdownWithOffsets(
-  nodes: Iterable<Node>,
-  escapeBlockStarts = true
-): [string, number[]] {
-  return escapeParagraphLinesWithOffsets(
-    inlineNodesMarkdown(nodes)
-      .trim()
-      .replace(/\n[ \t]+(?=\n)/g, '\n')
-      .replace(/(\n\n)([ \t])/g, (_, gap: string, indent: string) =>
-        indent === '\t' ? `${gap}&#9;` : `${gap}&#32;`
-      ),
-    escapeBlockStarts
-  )
-}
-
 function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): string {
-  return paragraphMarkdownWithOffsets(nodes, escapeBlockStarts)[0]
+  const indentOffsets: number[] = []
+  let shift = 0
+  const text = inlineNodesMarkdown(nodes)
+    .trim()
+    .replace(/(\r\n|\r(?!\n)|\n)[ \t]+(?=\r|\n)/g, '$1')
+    .replace(
+      /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t])(?=[^\r\n]*\S)/g,
+      (_, gap: string, indent: string, offset: number) => {
+        const entity = indent === '\t' ? '&#9;' : '&#32;'
+        indentOffsets.push(offset + shift + gap.length)
+        shift += entity.length - 1
+        return `${gap}${entity}`
+      }
+    )
+  return escapeParagraphLines(text, escapeBlockStarts, indentOffsets)
 }
 
 function* paragraphCodeNodes(element: Element): Generator<Node | null> {
@@ -70,23 +64,15 @@ function hasParagraphCodeBlock(element: Element): boolean {
 function blocksAroundLists(
   element: Element,
   preserveCode = false,
-  escapeBlockStarts = true,
-  onBlock?: (markdown: string, isCode: boolean, isParagraph: boolean) => void
+  escapeBlockStarts = true
 ): string {
   const blocks: string[] = []
-  const emit = (markdown: string, isCode: boolean, isParagraph: boolean) => {
-    if (!markdown) {
-      return
-    }
-    if (onBlock) {
-      onBlock(markdown, isCode, isParagraph)
-    } else {
-      blocks.push(markdown)
-    }
-  }
   let inline: Node[] = []
   const flushInline = () => {
-    emit(paragraphMarkdown(inline, escapeBlockStarts), false, true)
+    const markdown = paragraphMarkdown(inline, escapeBlockStarts)
+    if (markdown) {
+      blocks.push(markdown)
+    }
     inline = []
   }
   const containsLists = !preserveCode || holdsUnownedList(element)
@@ -103,46 +89,32 @@ function blocksAroundLists(
     const tag = child.tagName.toLowerCase()
     if (preserveCode && tag === 'pre') {
       flushInline()
-      emit(blockMarkdown(child), true, false)
+      blocks.push(blockMarkdown(child))
       continue
     }
     if (tag === 'ul' || tag === 'ol') {
       flushInline()
-      emit(listMarkdown(child), Boolean(child.querySelector('pre')), false)
+      blocks.push(listMarkdown(child))
       continue
     }
     if (containsLists && holdsUnownedList(child)) {
       flushInline()
-      if (onBlock) {
-        blocksAroundLists(child, false, escapeBlockStarts, onBlock)
-      } else {
-        emit(blocksAroundLists(child, false, escapeBlockStarts), false, false)
-      }
+      blocks.push(blocksAroundLists(child, false, escapeBlockStarts))
       continue
     }
     inline.push(child)
   }
   flushInline()
-  return blocks.join('\n\n')
+  return blocks.filter(Boolean).join('\n\n')
 }
 
 function quoteMarkdown(element: Element, legacyChildIndent: boolean): string {
   const blocks: string[] = []
-  let run: [string, number[]][] = []
-  let runMayFallback = false
   let inline: Node[] = []
-  const flushRun = () => {
-    if (run.length > 0) {
-      blocks.push(...(runMayFallback ? protectQuoteRun(run) : run.map(([text]) => text)))
-      run = []
-      runMayFallback = false
-    }
-  }
   const flushInline = () => {
-    const [markdown, offsets] = paragraphMarkdownWithOffsets(inline, false)
+    const markdown = paragraphMarkdown(inline, false)
     if (markdown) {
-      run.push([markdown, offsets])
-      runMayFallback ||= hasQuoteLiteralTrigger(markdown)
+      blocks.push(markdown)
     }
     inline = []
   }
@@ -152,47 +124,15 @@ function quoteMarkdown(element: Element, legacyChildIndent: boolean): string {
       /^(p|div|h[1-6]|blockquote|pre|ul|ol|table|hr)$/.test(child.tagName.toLowerCase())
     ) {
       flushInline()
-      const tag = child.tagName.toLowerCase()
-      const preserveCode =
-        (tag === 'p' || tag === 'div') &&
-        Boolean(child.querySelector('pre')) &&
-        hasParagraphCodeBlock(child)
-      if (preserveCode || ((tag === 'p' || tag === 'div') && holdsUnownedList(child))) {
-        blocksAroundLists(child, preserveCode, false, (md, isCode, isParagraph) => {
-          if (isCode) {
-            flushRun()
-            blocks.push(md)
-          } else {
-            run.push([md, unshieldedFenceEntityOffsets(md)])
-            if (isParagraph) {
-              runMayFallback ||= hasQuoteLiteralTrigger(md)
-            }
-          }
-        })
-      } else if (tag === 'pre' || child.querySelector('pre')) {
-        flushRun()
-        const markdown = blockMarkdown(child, legacyChildIndent, false)
-        if (markdown.trim()) {
-          blocks.push(markdown)
-        }
-      } else if (tag === 'p' || tag === 'div') {
-        const entry = paragraphMarkdownWithOffsets(child.childNodes, false)
-        if (entry[0].trim()) {
-          run.push(entry)
-          runMayFallback ||= hasQuoteLiteralTrigger(entry[0])
-        }
-      } else {
-        const md = blockMarkdown(child, legacyChildIndent, false)
-        if (md.trim()) {
-          run.push([md, unshieldedFenceEntityOffsets(md)])
-        }
+      const markdown = blockMarkdown(child, legacyChildIndent, false)
+      if (markdown.trim()) {
+        blocks.push(markdown)
       }
     } else {
       inline.push(child)
     }
   }
   flushInline()
-  flushRun()
   return blocks
     .join('\n\n')
     .split('\n')

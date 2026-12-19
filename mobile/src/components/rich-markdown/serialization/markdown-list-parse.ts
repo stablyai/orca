@@ -28,12 +28,14 @@ export function isThematicBreak(line: string): boolean {
   return /^\s*([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(line)
 }
 
+export const HEADING_LINE = /^ {0,3}(#{1,6})[^\S\r\n\u2028\u2029]+([\s\S]+)$/
+
 /** Whether this line starts its own block instead of continuing a paragraph or table. */
 export function isBlockStart(line: string): boolean {
+  const heading = line.match(HEADING_LINE)
   return (
-    /^( {0,3}#{1,6}[^\S\r\n\u2028\u2029]+| {0,3}>|\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+)/.test(
-      line
-    ) ||
+    Boolean(heading && heading[2]!.trim()) ||
+    /^(?: {0,3}>|\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+)/.test(line) ||
     openingFence(line) !== null ||
     isThematicBreak(line)
   )
@@ -110,11 +112,17 @@ function removeIndentation(line: string, width: number): string {
 // Headings, quotes, rules and tables end the item's blocks, so they keep reading as they did before.
 function endsItemBlocks(content: string, next: string): boolean {
   const line = content.trimStart()
-  return /^(#{1,6}\s|>)/.test(line) || isThematicBreak(line) || isTableSeparator(line, next)
+  const heading = line.match(HEADING_LINE)
+  return (
+    Boolean(heading && heading[2]!.trim()) ||
+    line.startsWith('>') ||
+    isThematicBreak(line) ||
+    isTableSeparator(line, next)
+  )
 }
 
 // CommonMark HTML blocks of types 1-6 interrupt a paragraph, so they end the wrapped lines; an inline tag such as `<img>` cannot.
-const HTML_BLOCK_OPEN = new RegExp(
+export const HTML_BLOCK_OPEN = new RegExp(
   `^<(?:(?:script|pre|style|textarea)(?:[ \\t>]|$)|!--|\\?|![A-Za-z]|!\\[CDATA\\[|/?(?:${HTML_BLOCK_TAG})(?:[ \\t>]|/>|$))`,
   'i'
 )

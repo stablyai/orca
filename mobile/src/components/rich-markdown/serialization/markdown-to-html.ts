@@ -1,9 +1,10 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
 import { renderItemInline, renderListItems } from './markdown-list-render'
-import { isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
+import { HEADING_LINE, isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
+import { literalCorruptsCodeEntity } from './markdown-quote-escape'
 import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
@@ -22,8 +23,9 @@ type QuoteEntry = { start: number; end: number; html: string }
 
 // Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves.
 function quoteMarkup(probe: () => Element, quote: string[], structured: string): string {
-  const literal = `<p>${renderInline(quote.join('\n').trim()).replace(/\n/g, '<br />')}</p>`
-  if (structured === literal) {
+  const literalSource = quote.join('\n').trim()
+  const literal = `<p>${renderInline(literalSource).replace(/\n/g, '<br />')}</p>`
+  if (structured === literal || literalCorruptsCodeEntity(literalSource, literal, structured)) {
     return structured
   }
   const element = probe()
@@ -216,7 +218,7 @@ export function markdownToHtml(
       )
       continue
     }
-    const heading = line.match(/^ {0,3}(#{1,6})[^\S\r\n\u2028\u2029]+([\s\S]+)$/)
+    const heading = line.match(HEADING_LINE)
     if (heading && heading[2]!.trim()) {
       const level = heading[1]!.length
       index += 1

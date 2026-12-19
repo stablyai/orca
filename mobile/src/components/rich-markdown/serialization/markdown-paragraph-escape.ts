@@ -1,6 +1,7 @@
 import { escapeFenceLikeLine, openingFence } from './markdown-code-fence'
 import { protectWithOffsets, scanInlineCodeSpans } from './markdown-block-code-spans'
-import { isBlockStart, isThematicBreak } from './markdown-list-parse'
+import { HTML_BLOCK_OPEN, isBlockStart, isThematicBreak } from './markdown-list-parse'
+import { createQuoteEscaper, takeWindow } from './markdown-quote-escape'
 import { isTableSeparator } from './markdown-table-rows'
 
 function sameLineCodeOpeners(
@@ -22,12 +23,10 @@ function sameLineCodeOpeners(
 }
 
 function escapeLineStart(line: string): [string, number] {
-  const lead = line.match(/^\s*/)?.[0] ?? ''
-  const rest = line.slice(lead.length)
-  if (!rest) {
-    return [line, -1]
-  }
-  return [`${lead}&#${rest.charCodeAt(0)};${rest.slice(1)}`, lead.length]
+  const at = line.match(/^\s*/)?.[0].length ?? 0
+  return at < line.length
+    ? [`${line.slice(0, at)}&#${line.charCodeAt(at)};${line.slice(at + 1)}`, at]
+    : [line, -1]
 }
 
 // Encodes fence-like lines (always) and block/table starts (outside blockquotes) so paragraph text stays a paragraph.
@@ -36,9 +35,10 @@ function escapeParagraphSegment(
   escapeBlockStarts: boolean,
   initialOffsets: number[] = [],
   sweepAllBackticks = false,
-  allowLineBreaks = false,
-  skipFirstBacktick = false
+  item?: { skipFirstBacktick: boolean; escapeBareMarkers: boolean; escapeFirstLine: boolean },
+  overrideSafeOpeners?: Set<number>
 ): [string, number[]] {
+  const allowLineBreaks = Boolean(item)
   let current = markdown
   let prevOffsets = initialOffsets
   // Repeat if encoding a code span's closing backtick exposes a new backtick fence line.
@@ -46,7 +46,9 @@ function escapeParagraphSegment(
     const tokens = current.split(/(\r\n?|\n)/)
     const sweep = sweepAllBackticks || pass === 3
     const safeOpeners = sweep
-      ? sameLineCodeOpeners(current, prevOffsets, allowLineBreaks)
+      ? pass === 0 && overrideSafeOpeners
+        ? overrideSafeOpeners
+        : sameLineCodeOpeners(current, prevOffsets, allowLineBreaks)
       : undefined
     const entityOffsets: number[] = []
     let lineOffset = 0
@@ -54,41 +56,44 @@ function escapeParagraphSegment(
     let pi = 0
     let addedNew = false
     let tableEscapedNext = false
+    const quote = !escapeBlockStarts && !allowLineBreaks ? createQuoteEscaper() : null
     for (let i = 0; i < tokens.length; i += 2) {
       const origLine = tokens[i]!
       let line = origLine
       let localOffset = -1
+      const listCont = allowLineBreaks && (i > 0 || Boolean(item?.escapeFirstLine))
+      const nextLine = tokens[i + 2]
       if (tableEscapedNext) {
         ;[line, localOffset] = escapeLineStart(line)
         tableEscapedNext = false
       } else {
-        const skipBacktick = i === 0 && skipFirstBacktick
-        const [fenceEscaped, fenceOffset] =
+        const skipBacktick = i === 0 && Boolean(item?.skipFirstBacktick)
+        const trimmed = line.trimStart()
+        const trimLen = line.length - trimmed.length
+        const listLine = listCont ? trimmed.trimEnd() : line
+        let [fenceEscaped, fenceOffset] =
           skipBacktick && openingFence(line)?.fence[0] === '`'
             ? [line, -1]
             : escapeFenceLikeLine(line, sweep && !skipBacktick, safeOpeners, oldLineOffset)
-        if (fenceOffset !== -1) {
-          line = fenceEscaped
-          localOffset = fenceOffset
-        } else if (!escapeBlockStarts && !allowLineBreaks) {
-          // Inside blockquotes, list/quote prefixes before a fence still open `<pre>` and bypass `quoteMarkup`'s fallback.
-          const prefix = line.match(
-            /^(?: {0,3}>\s?|\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+(?!\[[ xX]\][^\S\r\n\u2028\u2029]))+/
-          )?.[0]
-          if (prefix) {
-            const [innerEscaped, innerOffset] = escapeFenceLikeLine(
-              line.slice(prefix.length),
-              sweep,
-              safeOpeners,
-              oldLineOffset + prefix.length
-            )
-            if (innerOffset !== -1) {
-              line = prefix + innerEscaped
-              localOffset = prefix.length + innerOffset
-            }
+        if (fenceOffset === -1 && listCont && trimLen > 0) {
+          const [e, o] = escapeFenceLikeLine(trimmed, sweep, safeOpeners, oldLineOffset + trimLen)
+          if (o !== -1) {
+            ;[fenceEscaped, fenceOffset] = [line.slice(0, trimLen) + e, trimLen + o]
           }
-        } else if (pass === 0 && escapeBlockStarts && isBlockStart(line)) {
-          const ch = isThematicBreak(line) ? line.trimStart()[0]! : ''
+        }
+        if (fenceOffset !== -1) {
+          ;[line, localOffset] = [fenceEscaped, fenceOffset]
+        } else if (quote) {
+          ;[line, localOffset] = quote.escape(line, pass, sweep, safeOpeners, oldLineOffset)
+        } else if (
+          pass === 0 &&
+          (escapeBlockStarts || listCont) &&
+          (isBlockStart(listCont ? trimmed : line) ||
+            (listCont && isBlockStart(listLine)) ||
+            (Boolean(item?.escapeBareMarkers) &&
+              (/^(?:[-*+]|\d+[.)])$/.test(listLine) || HTML_BLOCK_OPEN.test(listLine))))
+        ) {
+          const ch = isThematicBreak(listCont ? listLine : line) ? trimmed[0]! : ''
           if (ch === '*' || ch === '_') {
             // Encode every `*`/`_` on the line so no remaining `**`/`__` can close an open delimiter from another line.
             localOffset = line.indexOf(ch)
@@ -98,31 +103,27 @@ function escapeParagraphSegment(
           }
         }
       }
+      if (quote && pass === 0) {
+        quote.track(line, nextLine)
+      }
       const delta = lineOffset - oldLineOffset
       const lineGrowth = line.length - origLine.length
-      const oldLineEnd = oldLineOffset + origLine.length
       if (localOffset !== -1) {
         while (pi < prevOffsets.length && prevOffsets[pi]! < oldLineOffset + localOffset) {
-          entityOffsets.push(prevOffsets[pi]! + delta)
-          pi++
+          entityOffsets.push(prevOffsets[pi++]! + delta)
         }
         entityOffsets.push(lineOffset + localOffset)
         addedNew = true
       }
-      while (pi < prevOffsets.length && prevOffsets[pi]! < oldLineEnd) {
-        entityOffsets.push(prevOffsets[pi]! + delta + lineGrowth)
-        pi++
+      while (pi < prevOffsets.length && prevOffsets[pi]! < oldLineOffset + origLine.length) {
+        entityOffsets.push(prevOffsets[pi++]! + delta + lineGrowth)
       }
       tokens[i] = line
-      const nextLine = tokens[i + 2]
-      if (
+      tableEscapedNext =
         pass === 0 &&
-        escapeBlockStarts &&
+        (escapeBlockStarts || listCont) &&
         nextLine !== undefined &&
         isTableSeparator(line, nextLine)
-      ) {
-        tableEscapedNext = true
-      }
       const sepLen = tokens[i + 1]?.length ?? 0
       lineOffset += line.length + sepLen
       oldLineOffset += origLine.length + sepLen
@@ -131,54 +132,80 @@ function escapeParagraphSegment(
       return [current, prevOffsets]
     }
     const joined = tokens.join('')
-    const [next, nextOffsets] = protectWithOffsets(joined, entityOffsets, allowLineBreaks, false)
+    const [next, nextOffsets] = protectWithOffsets(
+      joined,
+      entityOffsets,
+      allowLineBreaks,
+      false,
+      quote && entityOffsets.length > 0 ? 'line-safe' : 'offsets'
+    )
     if (next === joined) {
       return [joined, nextOffsets]
     }
     current = next
     prevOffsets = nextOffsets
   }
-  return [current, prevOffsets]
+  return current.includes('`')
+    ? protectWithOffsets(current, prevOffsets, allowLineBreaks, false, 'line-safe')
+    : [current, prevOffsets]
 }
 
 // `skipFirstBacktick` leaves a task checkbox's first line untouched, since the reader never opens a fence there.
-export function escapeFenceLikeLines(markdown: string, skipFirstBacktick = false): string {
-  if (!markdown.includes('~~~') && !markdown.includes('```')) {
+export function escapeFenceLikeLines(
+  markdown: string,
+  skipFirstBacktick = false,
+  escapeBareMarkers = false,
+  escapeFirstLine = false
+): string {
+  if (!escapeFirstLine && !/~~~|```|[\r\n]/.test(markdown)) {
     return markdown
   }
-  return escapeParagraphSegment(markdown, false, [], false, true, skipFirstBacktick)[0]
+  return escapeParagraphSegment(markdown, false, [], false, {
+    skipFirstBacktick,
+    escapeBareMarkers,
+    escapeFirstLine
+  })[0]
 }
 
 // Run per non-blank segment because `markdownToHtml` splits paragraphs at blank lines (`!line.trim()`).
 // Inside blockquotes (`!escapeBlockStarts`), also guard inserted entities across blank lines for `quoteMarkup`'s literal fallback.
-export function escapeParagraphLinesWithOffsets(
+export function escapeParagraphLines(
   markdown: string,
-  escapeBlockStarts: boolean
-): [string, number[]] {
+  escapeBlockStarts: boolean,
+  initialOffsets: number[] = []
+): string {
   if (!markdown) {
-    return [markdown, []]
+    return markdown
   }
   let current = markdown
-  let prevOffsets: number[] = []
+  let prevOffsets = initialOffsets
   for (let pass = 0; pass < 4; pass++) {
     const tokens = current.split(/(\r\n?|\n)/)
     let out = ''
     let segStart = 0
     let srcPos = 0
     let segSrcStart = 0
-    let pi = 0
+    const prevState = { i: 0 }
+    const openerState = { i: 0 }
     const wholeOffsets: number[] = []
+    const wholeOpeners =
+      pass === 3 && !escapeBlockStarts
+        ? Array.from(sameLineCodeOpeners(current, prevOffsets, false))
+        : null
     const appendSegment = (slice: string, sliceStart: number) => {
-      const localPrev: number[] = []
-      while (pi < prevOffsets.length && prevOffsets[pi]! < sliceStart) {
-        pi++
-      }
-      while (pi < prevOffsets.length && prevOffsets[pi]! < sliceStart + slice.length) {
-        localPrev.push(prevOffsets[pi]! - sliceStart)
-        pi++
-      }
+      const end = sliceStart + slice.length
+      const openers = wholeOpeners
+        ? new Set(takeWindow(wholeOpeners, openerState, sliceStart, end))
+        : undefined
       const base = out.length
-      const [seg, offsets] = escapeParagraphSegment(slice, escapeBlockStarts, localPrev, pass === 3)
+      const [seg, offsets] = escapeParagraphSegment(
+        slice,
+        escapeBlockStarts,
+        takeWindow(prevOffsets, prevState, sliceStart, end),
+        pass === 3,
+        undefined,
+        openers
+      )
       out += seg
       if (!escapeBlockStarts) {
         for (const offset of offsets) {
@@ -202,91 +229,22 @@ export function escapeParagraphLinesWithOffsets(
       srcPos += tok.length + sep.length
     }
     if (segStart === 0) {
-      return escapeParagraphSegment(current, escapeBlockStarts, prevOffsets, pass === 3)
+      return escapeParagraphSegment(current, escapeBlockStarts, prevOffsets, pass === 3)[0]
     }
     if (segStart < tokens.length) {
       appendSegment(tokens.slice(segStart).join(''), segSrcStart)
     }
     if (escapeBlockStarts || wholeOffsets.length === 0 || !out.includes('`')) {
-      return [out, wholeOffsets]
+      return out
     }
-    const [protectedWhole, nextOffsets] = protectWithOffsets(out, wholeOffsets, false, false)
-    if (protectedWhole === out) {
-      return [out, nextOffsets]
+    const [lineSafe, lineOffsets] = protectWithOffsets(out, wholeOffsets, false, false, 'line-safe')
+    if (lineSafe === out) {
+      return out
     }
-    current = protectedWhole
-    prevOffsets = nextOffsets
+    current = lineSafe
+    prevOffsets = lineOffsets
   }
-  return [current, prevOffsets]
-}
-
-// True when a paragraph inside a blockquote has a blank line or unescaped block/table start that can trigger `quoteMarkup`'s literal fallback.
-export function hasQuoteLiteralTrigger(markdown: string): boolean {
-  const lines = markdown.split(/\r\n?|\n/)
-  return lines.some(
-    (line, i) =>
-      !line.trim() ||
-      isBlockStart(line) ||
-      (i + 1 < lines.length && isTableSeparator(line, lines[i + 1]!))
-  )
-}
-
-// Protects inserted fence entities across non-<pre> blocks of a blockquote in case `quoteMarkup` falls back to `literal`.
-// Encodes only unmatched backticks per line so genuine closed `<code>` spans inside paragraphs and list items stay intact.
-export function protectQuoteRun(blocks: [string, number[]][]): string[] {
-  const wholeOffsets: number[] = []
-  let pos = 0
-  for (const [text, offsets] of blocks) {
-    for (const offset of offsets) {
-      wholeOffsets.push(pos + offset)
-    }
-    pos += text.length + 2
-  }
-  const texts = blocks.map(([text]) => text)
-  const joined = wholeOffsets.length > 0 ? texts.join('\n\n') : ''
-  if (
-    !joined.includes('`') ||
-    protectWithOffsets(joined, wholeOffsets, false, false)[0] === joined
-  ) {
-    return texts
-  }
-  return texts.map((text) =>
-    text.includes('`')
-      ? text
-          .split('\n')
-          .map((line) => protectWithOffsets(line, [], false, false, true)[0])
-          .join('\n')
-      : text
-  )
-}
-
-// Finds `&#96;` / `&#126;` entity offsets outside same-line closed code spans in list or mixed blocks inside a blockquote.
-export function unshieldedFenceEntityOffsets(text: string): number[] {
-  if (!text.includes('&#96;') && !text.includes('&#126;')) {
-    return []
-  }
-  const offsets: number[] = []
-  let lineStart = 0
-  for (const line of text.split('\n')) {
-    if (line.includes('&#96;') || line.includes('&#126;')) {
-      const shielded: [number, number][] = []
-      scanInlineCodeSpans(line, false, (start, end) => shielded.push([start, end]))
-      let si = 0
-      for (let i = 0; i < line.length;) {
-        while (si < shielded.length && shielded[si]![1] <= i) {
-          si++
-        }
-        if (si < shielded.length && i >= shielded[si]![0]) {
-          i = shielded[si]![1]
-        } else if (line.startsWith('&#96;', i) || line.startsWith('&#126;', i)) {
-          offsets.push(lineStart + i)
-          i += line.charCodeAt(i + 2) === 57 ? 5 : 6
-        } else {
-          i++
-        }
-      }
-    }
-    lineStart += line.length + 1
-  }
-  return offsets
+  return current.includes('`')
+    ? protectWithOffsets(current, prevOffsets, false, false, 'line-safe')[0]
+    : current
 }
