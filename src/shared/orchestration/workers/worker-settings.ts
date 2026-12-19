@@ -41,9 +41,21 @@ export function workerSettings(startOptions: unknown): WorkerSettings | undefine
     return undefined
   }
   const launch = isRecord(startOptions.launch) ? startOptions.launch : {}
-  const configured = workerSelection(launch.effective)
-  const requested = workerSelection(launch.requested, configured)
-  const runtime = startOptions.runtime
+  return settingsOf(launch.requested, launch.effective, startOptions.runtime)
+}
+
+/** Settings another Orca stamped on a report it sent, reread field by field. */
+export function reportedWorkerSettings(value: unknown): WorkerSettings | undefined {
+  return isRecord(value) ? settingsOf(value.requested, value.configured, value.runtime) : undefined
+}
+
+function settingsOf(
+  requestedValue: unknown,
+  configuredValue: unknown,
+  runtime: unknown
+): WorkerSettings | undefined {
+  const configured = workerSelection(configuredValue)
+  const requested = workerSelection(requestedValue, configured)
   const ran =
     isRecord(runtime) && runtime.source === 'admitted' ? workerSelection(runtime) : undefined
   if (!configured && !requested && !ran) {
