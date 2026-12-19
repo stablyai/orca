@@ -548,7 +548,13 @@
       "scheduling": "正在安排",
       "scheduled": "已安排",
       "opensDetails": "打开详情",
-      "loadedSkill": "已加载 {{value0}} 技能"
+      "loadedSkill": "已加载 {{value0}} 技能",
+      "checkingSubagents": "正在查看子智能体",
+      "checkedSubagents": "已查看子智能体",
+      "stoppingSubagent": "正在停止一个子智能体",
+      "stoppedSubagent": "已停止一个子智能体",
+      "stoppingSubagents": "正在停止所有子智能体",
+      "stoppedSubagents": "已停止所有子智能体"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重试加载完整消息",
@@ -3293,12 +3299,12 @@
       "deleteConfirmMessage": "要删除“{{name}}”（{{branch}}）吗？",
       "deleteDestroysEnvironment": "这也会销毁 Orca 为其创建的环境“{{environment}}”，包括其中未提交的更改和正在运行的终端",
       "deleteKeepsEnvironment": "Orca 为其创建的环境“{{environment}}”会继续运行：其配方没有销毁步骤",
-      "pin": "固定",
+      "pin": "置顶",
       "removeHost": "移除主机",
       "removeHostMessage": "要移除“{{name}}”吗？之后可重新配对",
       "deleteFailed": "无法删除“{{name}}”",
       "sleep": "休眠",
-      "unpin": "取消固定",
+      "unpin": "取消置顶",
       "rename": "重命名",
       "markRead": "标记为已读",
       "markUnread": "标记为未读",
@@ -3612,8 +3618,8 @@
       "mergedHint": "此PR已合并",
       "mergedLabel": "已合并",
       "methodMerge": "创建合并提交",
-      "methodRebase": "变基合并",
-      "methodSquash": "压缩合并",
+      "methodRebase": "变基并合并",
+      "methodSquash": "压缩并合并",
       "queueStackMessage": "GitHub 会将此拉取请求及其下面的每个拉取请求添加到合并队列中",
       "queueThrough_one": "将 #{{number}} 及下方 PR 入队 · 共 {{count}} 个",
       "queueThrough_other": "将 #{{number}} 及下方 PR 入队 · 共 {{count}} 个",
@@ -6640,7 +6646,7 @@
       "done": "已完成",
       "inProgress": "进行中",
       "inReview": "评审中",
-      "pinned": "已固定"
+      "pinned": "置顶"
     },
     "workspaceStatus": {
       "todo": "待办",

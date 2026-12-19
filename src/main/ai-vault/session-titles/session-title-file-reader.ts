@@ -1,13 +1,13 @@
 import { wslGatedLstat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT,
+  generatedSessionTitle,
   type AiVaultSessionTitle,
   type AiVaultSessionTitleRequest,
   type AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { parseAgentSessionFileCached } from '../parse-cache/session-scanner-parse-cache'
 import { withSessionParseCacheTrace } from '../parse-cache/session-parse-cache-trace'
-import { generatedSessionTitle } from '../parsing/session-scanner-accumulator'
 
 import {
   codexHomeFromSessionFilePath,

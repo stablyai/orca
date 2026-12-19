@@ -206,4 +206,59 @@ describe('Home bot dots by host-qualified home', () => {
     const row = rows.find((entry) => entry.kind === 'bot' && entry.bot.id === desktopBot.id)
     expect(row?.kind === 'bot' ? row.line : null).toEqual({ kind: 'workingElsewhere', count: 1 })
   })
+
+  it('deduplicates direct offline and relayed unreachable hosts by installationId while keeping same-name computers apart', () => {
+    const relayedKey = hostBotsKey('mac-1', SERVER)
+    const unreachable = {
+      key: relayedKey,
+      pairedHostId: 'mac-1',
+      executionHost: SERVER,
+      serverLabel: 'Relayed Studio',
+      installationId: 'inst-b',
+      answer: { kind: 'unreachable' as const }
+    }
+    const run = (
+      other: { id: string; name: string; installationId?: string },
+      relayed: HomeComputerBots['answers'][number] = unreachable
+    ) =>
+      homeBotRows({
+        hosts: [{ id: 'mac-1', name: 'My Mac', installationId: 'inst-a' }, other],
+        hostStates: { 'mac-1': 'connected', [other.id]: 'disconnected' },
+        unreachableHosts: new Set([other.id]),
+        botsByHost: {
+          'mac-1': {
+            answers: [
+              { ...answer(LOCAL_EXECUTION_HOST_ID, desktopBot), installationId: 'inst-a' },
+              relayed
+            ],
+            groupsByKey: { [hostBotsKey('mac-1', LOCAL_EXECUTION_HOST_ID)]: [] },
+            accessRequests: {},
+            epoch: 'epoch-1',
+            readAt: 1000
+          }
+        },
+        freshHosts: new Set(['mac-1']),
+        kept: {},
+        hydrated: new Set(['mac-1', other.id]),
+        worktreeInfo: {},
+        now: NOW,
+        t
+      })
+
+    expect(run({ id: 'host-b', name: 'My Studio', installationId: 'inst-b' }).unavailable).toEqual([
+      { key: 'host-b', label: 'My Studio', reason: 'unreachable' }
+    ])
+    const liveViaRelay = run(
+      { id: 'host-b', name: 'My Studio', installationId: 'inst-b' },
+      { ...unreachable, answer: answer(SERVER, serverBot).answer }
+    )
+    expect(liveViaRelay.unavailable).toEqual([])
+    expect(liveViaRelay.rows.map((entry) => entry.title)).toEqual(['desk-bot', 'server-bot'])
+    expect(
+      run({ id: 'host-c', name: 'Relayed Studio', installationId: 'inst-c' }).unavailable
+    ).toEqual([
+      { key: relayedKey, label: 'Relayed Studio', reason: 'unreachable', desktopLabel: 'My Mac' },
+      { key: 'host-c', label: 'Relayed Studio', reason: 'unreachable' }
+    ])
+  })
 })

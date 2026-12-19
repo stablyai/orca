@@ -55,7 +55,6 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const [editor, setEditor] = useState<Editor | null>(null)
   const composingText = useRef('')
   const resettingComposition = useRef(false)
-  const submittedInHold = useRef(false)
   const draftScope = useRef(draftScopeKey)
   const initialValue = useRef(value)
 
@@ -63,6 +62,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     const wasFocused = document.activeElement === view.dom
     resettingComposition.current = true
     composingText.current = ''
+    view.dom.setAttribute('data-native-chat-composition-reset', 'true')
     try {
       if (wasFocused) {
         view.dom.blur()
@@ -75,6 +75,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         view.focus()
       }
     } finally {
+      view.dom.removeAttribute('data-native-chat-composition-reset')
       resettingComposition.current = false
     }
   }
@@ -100,34 +101,39 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       props.onChangeText?.(promptDoc.promptText(view.state.doc))
     }
   })
-  const hardwareReturnState = (view: EditorView) => ({
-    enterToSend,
-    composing: view.composing || composingText.current !== '',
-    dictating,
-    submit: () => {
-      flushSync(() => flushDomObserver(view))
-      props.onKeyboardSubmit?.(false, true)
-    }
+  // Separate useEffectEvent so submit reads the fresh props committed by flushSync(flushDomObserver).
+  const submit = useEffectEvent((isHardwareReturn?: boolean) =>
+    props.onKeyboardSubmit?.(isHardwareReturn)
+  )
+  const flushThen = useEffectEvent((view: EditorView, isHardwareReturn?: boolean) => {
+    flushSync(() => flushDomObserver(view))
+    submit(isHardwareReturn)
   })
   const hardwareReturn = useEffectEvent((view: EditorView) =>
-    sendHardwareComposerReturn(hardwareReturnState(view))
+    sendHardwareComposerReturn({
+      enterToSend,
+      composing: view.composing || composingText.current !== '',
+      dictating,
+      submit: () => flushThen(view, true)
+    })
   )
   const keyDown = useEffectEvent((view: EditorView, event: KeyboardEvent): void => {
-    const primaryModifier = primaryModifierKey()
-    if (event.key === primaryModifier && !event.repeat) {
-      submittedInHold.current = false
-    }
     if (
       !event.metaKey &&
       !event.ctrlKey &&
-      takeHardwareComposerKey(event, hardwareReturnState(view))
+      takeHardwareComposerKey(event, {
+        enterToSend,
+        composing: view.composing || composingText.current !== '',
+        dictating,
+        submit: () => flushThen(view, true)
+      })
     ) {
       return
     }
     const action = mobileNativeChatComposerFieldKeyAction(event, {
       composingText: composingText.current,
-      primaryModifier,
-      canSubmit: props.onKeyboardSubmit !== undefined,
+      primaryModifier: primaryModifierKey(),
+      canSubmit: props.onKeyboardSubmit !== undefined && !dictating,
       canAcceptSuggestion: props.onAcceptSuggestion !== undefined && value === ''
     })
     if (action === 'pass') {
@@ -135,10 +141,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     event.preventDefault()
     if (action === 'submit') {
-      flushSync(() => flushDomObserver(view))
-      if (props.onKeyboardSubmit?.(submittedInHold.current) === true) {
-        submittedInHold.current = true
-      }
+      flushThen(view)
     } else if (action === 'accept-suggestion') {
       props.onAcceptSuggestion?.()
     }
@@ -203,7 +206,12 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       extensions: promptDoc.mobileBotPromptExtensions(pills.nodeView),
       content: promptDocument(initialValue.current),
       editorProps: {
-        attributes: { role: 'textbox', 'aria-multiline': 'true', autocapitalize: 'sentences' },
+        attributes: {
+          'data-native-chat-prompt-editor': 'true',
+          role: 'textbox',
+          'aria-multiline': 'true',
+          autocapitalize: 'sentences'
+        },
         handleScrollToSelection: (view) => {
           revealCaret(view)
           return true
