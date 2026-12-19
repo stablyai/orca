@@ -27,6 +27,7 @@ export type NativeChatOrcaStopView = {
   usageLimitLimitedAccount?: string
   onUsageLimitHandOffStarted?: () => void
   usageLimitContinueDisabled?: boolean
+  usageLimitContinueWithoutReset?: boolean
   continueUsageLimit: (hadFocus?: boolean) => void
 }
 

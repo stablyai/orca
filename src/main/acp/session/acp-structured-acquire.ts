@@ -59,9 +59,8 @@ export async function acquireAcpStructuredSession(input: {
 }> {
   const { acquire, deps, generation } = input
   const agentName = acpAgentName(deps.spec.agent)
-  const logger = deps.logger ?? createStructuredAgentSessionLogger()
+  const { logger = createStructuredAgentSessionLogger(), now = Date.now } = deps
   const sessionId = acquire.identity.sessionId
-  const now = deps.now ?? Date.now
   const events = acquire.events
   const sink = events ? providerTimelineSink(events) : null
   if (!sink) {
@@ -193,6 +192,7 @@ export async function acquireAcpStructuredSession(input: {
       },
       providerSessionId,
       dialect: spec.dialect,
+      connection,
       probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,

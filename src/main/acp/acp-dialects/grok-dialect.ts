@@ -11,6 +11,8 @@ import { grokSubagentNotification, grokToolSubagents } from './grok-subagents'
 import { grokSubagentStop } from './grok-subagent-stop'
 import { grokThreadGoalReport } from './grok-goal-updates'
 import { grokBackgroundTaskStop } from './grok-background-task-stop'
+import { acpErrorDataWords } from '../transport/acp-errors'
+import { grokBalanceFailure, grokUsageLimitReset } from './grok-usage-limit'
 
 const tokenCount = lazyZodSchema(() => z.number().int().nonnegative())
 const toolMetaSchema = lazyZodSchema(() =>
@@ -52,14 +54,19 @@ const hookDeniedSchema = lazyZodSchema(() =>
     cancellationContext: z.looseObject({ reason: z.string().optional() }).nullish()
   })
 )
-const promptErrorDataSchema = lazyZodSchema(() => z.looseObject({ message: z.string() }))
+const promptErrorDataSchema = lazyZodSchema(() =>
+  z.looseObject({ message: z.string().optional(), http_status: z.unknown().optional() })
+)
 // Grok's code for an HTTP 429; /compact keeps it when it wraps the error.
 const RATE_LIMITED_ERROR_CODE = -32003
 const FAILED_STOP_REASONS = ['error', 'rate_limit']
 const SESSION_NOTIFICATIONS = ['x.ai/session_notification', 'x.ai/session/update']
 
-function failureDetail(stopReason: string, result: string | null | undefined): string | undefined {
-  return FAILED_STOP_REASONS.includes(stopReason) && result?.trim() ? result : undefined
+function failureFields(stopReason: string, result: string | null | undefined) {
+  if (!FAILED_STOP_REASONS.includes(stopReason) || !result?.trim()) {
+    return { stopReason }
+  }
+  return { stopReason, failureDetail: result, ...grokBalanceFailure(result) }
 }
 const queueSchema = lazyZodSchema(() =>
   z.object({ sessionId: z.string(), runningPromptId: z.string().nullish() })
@@ -101,12 +108,10 @@ function completionEnd(
   completion: z.infer<typeof completionSchema>,
   meta: unknown
 ): NonNullable<Extract<AcpDialectNotification, { disposition: 'map' }>['end']> {
-  const detail = failureDetail(completion.stop_reason, completion.agent_result)
   const blocked = hookBlock(meta)
   return {
-    stopReason: completion.stop_reason,
+    ...failureFields(completion.stop_reason, completion.agent_result),
     durationMs: completion.elapsed_ms,
-    ...(detail ? { failureDetail: detail } : {}),
     ...(blocked ? { hookBlock: blocked } : {})
   }
 }
@@ -147,17 +152,11 @@ function notification(
   if (canonical === 'x.ai/session/prompt_complete') {
     // Duplicate turn endings may supply a missing failure reason.
     const parsed = promptCompleteSchema.safeParse(params)
-    const detail = parsed.success
-      ? failureDetail(parsed.data.stopReason, parsed.data.agentResult)
-      : undefined
     return parsed.success && FAILED_STOP_REASONS.includes(parsed.data.stopReason)
       ? {
           disposition: 'map',
           turn: parsed.data.promptId,
-          failure: {
-            stopReason: parsed.data.stopReason,
-            ...(detail ? { failureDetail: detail } : {})
-          }
+          failure: failureFields(parsed.data.stopReason, parsed.data.agentResult)
         }
       : { disposition: 'ignore' }
   }
@@ -216,7 +215,7 @@ function notification(
     ...(meta.success && meta.data.turnStartMs !== undefined ? { at: meta.data.turnStartMs } : {}),
     replay: envelope._meta?.isReplay === true,
     ...(completion.success ? { end: completionEnd(completion.data, envelope._meta) } : {}),
-    ...(retryFailure ? { failureDetail: retryFailure } : {}),
+    ...(retryFailure ? { failure: failureFields('error', retryFailure) } : {}),
     ...(usage ? { usage } : {}),
     ...(responded ? { responded: true } : {}),
     ...(billed ? { billedUsed: billed } : {})
@@ -294,8 +293,20 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   promptUsage: grokLiveContextUsage,
   usageAwaitsResponse: true,
   compactionUsageIsStale: true,
+  usageLimitReset: grokUsageLimitReset,
   promptErrorDetail: (error) => promptErrorDataSchema.safeParse(error.data).data?.message,
-  promptFailure: (error) =>
-    error.code === RATE_LIMITED_ERROR_CODE ? { stopReason: 'rate_limit' } : undefined,
+  promptFailure: (error) => {
+    if (error.code === RATE_LIMITED_ERROR_CODE) {
+      return { stopReason: 'rate_limit' }
+    }
+    if (error.code !== -32603 && error.code !== 402) {
+      return undefined
+    }
+    const data = promptErrorDataSchema.safeParse(error.data).data
+    return grokBalanceFailure(
+      data?.message ?? acpErrorDataWords(error.data) ?? error.message,
+      data?.http_status ?? (error.code === 402 ? 402 : undefined)
+    )
+  },
   failedTurnText: () => 'Grok ended this turn with an error.'
 }

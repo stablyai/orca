@@ -14,10 +14,11 @@ import {
 import type { ProviderTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpChildStops, AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpLocalPidProbe } from '../timeline/acp-background-task-timeline'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpBackgroundTaskChildWorkEvent } from '../timeline/acp-background-task-child-work'
-import { AcpLiveChildWork, acpChildWorkEntries } from './acp-live-child-work'
+import { AcpLiveChildWork } from './acp-live-child-work'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   neverThrowingStructuredAgentSessionLogger,
@@ -26,11 +27,7 @@ import {
 import type { AcpTextDrop } from '../timeline/acp-turn-messages'
 import { AcpAgentTurnQuiet } from './acp-agent-turn-quiet'
 import { AcpLaneBackpressure } from './acp-lane-backpressure'
-import {
-  dropPendingAcpRequests,
-  hasPendingAcpDiagnostic,
-  type AcpLaneEntry
-} from './acp-lane-entries'
+import { AcpLaneEntries, dropPendingAcpRequests, hasPendingAcpDiagnostic } from './acp-lane-entries'
 import { AcpLaneTurnWatchers } from './acp-lane-turn-watchers'
 
 export type AcpStructuredLaneDeps = {
@@ -43,6 +40,7 @@ export type AcpStructuredLaneDeps = {
   requestGeneration?: string
   providerSessionId: string
   dialect: AcpDialect
+  connection?: Pick<AcpStructuredConnection, 'requestExtension' | 'kept'>
   logger: StructuredAgentSessionLogger
   /** First provider event confirms receipt of an Orca send. */
   onInputAccepted: (clientMessageId: string) => void
@@ -63,7 +61,8 @@ export type AcpStructuredLaneDeps = {
 export class AcpStructuredLane {
   readonly translator: AcpTimelineTranslator
   private readonly assembler: ProviderTimelineAssembler
-  private readonly backlog: AcpLaneEntry[] = []
+  private readonly entries: AcpLaneEntries
+  private readonly backlog: AcpLaneEntries['backlog']
   private readonly turnWatchers = new AcpLaneTurnWatchers(() => this.openTurnId)
   private readonly requestIdentity: ReturnType<typeof createLegacyProviderTimelineIdentityScheme>
   readonly backpressure = new AcpLaneBackpressure()
@@ -81,6 +80,8 @@ export class AcpStructuredLane {
 
   constructor(private readonly deps: AcpStructuredLaneDeps) {
     this.logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
+    this.entries = new AcpLaneEntries(deps, this.logger, () => this.drain())
+    this.backlog = this.entries.backlog
     this.requestIdentity = createLegacyProviderTimelineIdentityScheme({
       agent: deps.agent,
       sessionId: deps.sessionId
@@ -150,16 +151,7 @@ export class AcpStructuredLane {
       dropPendingAcpRequests(events)
       return
     }
-    // Before the batch: a turn end published first would read as a wait on a task still in the dock.
-    this.backlog.push(
-      ...acpChildWorkEntries(this.translator.backgroundTasks.drainRemovals()),
-      ...events,
-      ...acpChildWorkEntries(this.translator.subagents.drainEvidence())
-    )
-    const publish = this.translator.publication()
-    if (publish) {
-      this.backlog.push({ type: 'ownership.publish', publish })
-    }
+    this.entries.append(this.translator, events)
     this.drain()
     this.agentTurn.observe(events)
   }
@@ -211,7 +203,7 @@ export class AcpStructuredLane {
 
   private drain(): void {
     this.backpressure.clearRetry()
-    while (this.backlog.length > 0 && !this.failed && !this.disposed) {
+    while (this.entries.ready() && !this.failed && !this.disposed) {
       const event = this.backlog[0]
       if (event.type === 'turn.adopt') {
         this.assembler.adoptTurn(event.turn, event.userItemId, event.at)
