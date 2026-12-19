@@ -28477,6 +28477,22 @@
         "description": "Use your Claude Code login to check usage, credits and inactive accounts. Turn off for terminal readings only.",
         "about": "About Claude usage checks"
       },
+      "autoSwitch": {
+        "title": "Automatically switch account at limit",
+        "description": "When the selected Claude account reaches the threshold, Orca selects your next signed-in account that is still below it.",
+        "keyword": {
+          "limit": "limit",
+          "automatic": "automatic",
+          "threshold": "threshold"
+        },
+        "needsPolling": "Turn on Claude usage polling so Orca can check your other accounts.",
+        "threshold": "Switch when usage reaches",
+        "failed": "Orca could not switch your Claude account automatically.",
+        "noAccountTitle": "{{previous}} is at {{used}}% of its Claude limit",
+        "noAccountDescription": "No other signed-in Claude account is below {{threshold}}%, so Orca kept this one.",
+        "switchedTitle": "Switched Claude to {{next}}",
+        "switchedDescription": "{{previous}} reached {{used}}% of its limit. New Claude sessions start on the new account."
+      },
       "organizationSuffix": "Organization ···{{suffix}}",
       "personalOrganization": "Personal",
       "signedInAsOther": "Signed in as {{value0}} instead. Sign in again to use this account",

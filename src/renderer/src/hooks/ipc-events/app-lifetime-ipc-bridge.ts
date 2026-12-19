@@ -58,6 +58,7 @@ import { registerProjectCatalogIpcBridge } from './workspace-catalog/project-cat
 import { registerRateLimitIpcBridge } from './native-app/rate-limit-ipc-bridge'
 import { registerClaudeAccountSwitchIpcBridge } from '../../lib/provider-accounts/claude-account-switch-ipc-bridge'
 import { registerAntigravityAccountSwitchIpcBridge } from '../../lib/provider-accounts/antigravity-account-switch-ipc-bridge'
+import { registerClaudeAccountLimitAutoSwitch } from '../../lib/provider-accounts/claude-account-limit-auto-switch'
 import { registerRuntimeClientIpcBridge } from './runtime-events/runtime-client-ipc-bridge'
 import { startActivityMarkHostSync } from '@/runtime/activity-marks/activity-mark-host-sync'
 import {
@@ -288,6 +289,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerPluginLinkIpcBridge(unsubs)
   registerClaudeAccountSwitchIpcBridge(unsubs)
   registerAntigravityAccountSwitchIpcBridge(unsubs)
+  registerClaudeAccountLimitAutoSwitch(unsubs)
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
   registerZoomIpcBridge(unsubs)
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)

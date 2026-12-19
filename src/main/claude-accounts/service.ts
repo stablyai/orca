@@ -25,10 +25,13 @@ import {
 } from '../providers/accounts/host-account-mutation-queue'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
+import { nextClaudeAccountBelowLimit } from '../providers/accounts/next-account-below-limit'
 
 // Sign-in only reads the proxy, so selection and registration never see network fields.
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
-  getSettings: () => ClaudeAccountSettings & NetworkProxySettings
+  getSettings: () => ClaudeAccountSettings &
+    NetworkProxySettings &
+    Parameters<typeof nextClaudeAccountBelowLimit>[0]
 }
 
 export class ClaudeAccountService {
@@ -90,6 +93,9 @@ export class ClaudeAccountService {
       networkProxySettings: { httpProxyUrl, httpProxyBypassRules }
     })
   }
+
+  nextAccountBelowLimit = (ids: readonly string[]) =>
+    nextClaudeAccountBelowLimit(this.store.getSettings(), this.rateLimits, ids)
 
   listAccounts(mode?: 'folders'): ClaudeRateLimitAccountsState {
     return this.selection.list(mode)
