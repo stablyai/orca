@@ -28578,6 +28578,19 @@
     "usageLimit": {
       "reached": "Limit reached",
       "near": "Near limit"
+    },
+    "fallback": {
+      "none": "None",
+      "available": "Available",
+      "usageUnknown": "Usage not checked",
+      "exhausted": "Quota used up",
+      "signedOut": "Not signed in",
+      "gated": "Not allowed",
+      "title": "Account fallback",
+      "export": "Export JSON",
+      "allowClaude": "Preview with Claude workers allowed",
+      "allowClaudeDescription": "The dispatcher uses Claude accounts only when {{value0}}=1.",
+      "preview": "Used now: {{value0}}. Next fallback: {{value1}}."
     }
   },
   "fileSearch": {
