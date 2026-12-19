@@ -1,0 +1,98 @@
+import { randomUUID } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  CLAIM_HEARTBEAT_MS,
+  CLAIM_LEASE_MS,
+  TEST_DSN_ENV,
+  type Actor,
+  type Database,
+  type EngineContext,
+  type EventStore
+} from '../contracts'
+import {
+  createTemporaryDatabase,
+  type TemporaryDatabase
+} from '../db/__fixtures__/temporary-database'
+import { createClaimService } from '.'
+
+const machine = (id: string): Actor => ({
+  kind: 'machine',
+  memberId: null,
+  machineId: id,
+  role: 'member'
+})
+
+// Stands in for the ticket store so this suite exercises claims alone.
+const events: Pick<EventStore, 'append'> = {
+  append: async (tx, event) => {
+    const id = randomUUID()
+    await tx.query(
+      'INSERT INTO events (id, author, type, ticket_id, data) VALUES ($1, $2, $3, $4, $5)',
+      [id, event.author, event.type, event.ticketId, event.data]
+    )
+    return { ...event, id, sequence: 0, createdAt: '' }
+  }
+}
+
+describe.skipIf(!process.env[TEST_DSN_ENV])('claims', () => {
+  let temp: TemporaryDatabase
+  let time: number
+  const service = (db: Database) => {
+    const partial = { db, events, clock: { now: () => new Date(time) } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claims reads only these three
+    return createClaimService(partial as unknown as EngineContext)
+  }
+
+  beforeEach(async () => {
+    time = Date.parse('2026-01-01T00:00:00Z')
+    temp = await createTemporaryDatabase()
+    await temp.db.migrate()
+    await temp.db.query(`INSERT INTO members (id, name, role) VALUES ('owner', 'Owner', 'owner')`)
+    await temp.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents)
+       VALUES ('a', 'owner', 'A', 'computer', true), ('b', 'owner', 'B', 'computer', true)`
+    )
+    await temp.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
+    await temp.db.query(`INSERT INTO tickets (id, project_id, title) VALUES ('t', 'p', 'T')`)
+  })
+
+  afterEach(async () => {
+    await temp.drop()
+  })
+
+  it('gives two concurrent claimers one winner', async () => {
+    const first = service(temp.db)
+    const second = service(temp.connect())
+    const results = await Promise.all([
+      first.claim(machine('a'), 't', 'a'),
+      second.claim(machine('b'), 't', 'b')
+    ])
+    expect(results.filter(Boolean)).toHaveLength(1)
+    expect(results.find(Boolean)?.claimNumber).toBe(1)
+  })
+
+  it('refuses an expired or superseded claim for writes and pushes', async () => {
+    const claims = service(temp.db)
+    const old = (await claims.claim(machine('a'), 't', 'a'))!
+
+    time += CLAIM_HEARTBEAT_MS
+    await claims.heartbeat(machine('a'), old)
+    time += CLAIM_LEASE_MS - 1
+    expect(await claims.holds(machine('a'), old)).toBe(true)
+    expect(await claims.claim(machine('b'), 't', 'b')).toBeNull()
+
+    time += 1
+    expect(await claims.holds(machine('a'), old)).toBe(false)
+    await expect(claims.heartbeat(machine('a'), old)).rejects.toMatchObject({ code: 'claim-lost' })
+    await expect(claims.release(machine('a'), old)).rejects.toMatchObject({ code: 'claim-lost' })
+
+    const next = (await claims.claim(machine('b'), 't', 'b'))!
+    expect(next.claimNumber).toBe(2)
+    expect(await claims.holds(machine('a'), old)).toBe(false)
+    await expect(claims.heartbeat(machine('a'), old)).rejects.toMatchObject({ code: 'claim-lost' })
+    expect(await claims.holds(machine('a'), next)).toBe(false)
+
+    await claims.release(machine('b'), next)
+    expect((await claims.claim(machine('a'), 't', 'a'))?.claimNumber).toBe(3)
+  })
+})
