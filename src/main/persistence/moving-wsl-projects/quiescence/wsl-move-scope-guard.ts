@@ -355,9 +355,9 @@ export function wslMoveHostDistro(ref: WslMoveProjectRef | null): string | null 
   )
 }
 
-/** The drives mapped when a committed move took `repoId`; none while the journal is unreadable. */
-export function wslMoveHostMappedDrives(repoId: string) {
-  return loaded?.view.readable ? loaded.view.state.hostMappedDrives.get(repoId) : undefined
+/** What the committed moves hold; null before the load or while the journal is unreadable. */
+export function readableWslMoveFence(): WslMoveFenceState | null {
+  return loaded?.view.readable ? loaded.view.state : null
 }
 
 export function isWslMoveWorkspaceHostOwned(workspaceId: string): boolean {

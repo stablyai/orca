@@ -658,7 +658,8 @@
         "pageChanged": "Diese Seite wurde während des Imports geschlossen oder hat das Profil gewechselt. Versuche es erneut.",
         "noCookiesForSites": "Keine Cookies für {{sites}} gefunden.",
         "serverCantImportSites": "Aktualisiere Orca auf diesem Server, um ausgewählte Websites zu importieren.",
-        "noRefreshSource": "Für dieses Profil gibt es keinen Browser-Import zum Aktualisieren."
+        "noRefreshSource": "Für dieses Profil gibt es keinen Browser-Import zum Aktualisieren.",
+        "blockedByTeamPolicy": "Der Cookie-Import wurde von deinem Team deaktiviert."
       },
       "notice": {
         "failed": "Cookie-Import fehlgeschlagen: {{reason}}",
@@ -1169,7 +1170,8 @@
         "antigravityApiKey": "Antigravity benennt Chats anhand der ersten Nachricht, abgerechnet über deinen Gemini-API-Schlüssel.",
         "antigravityAgentPlatform": "Antigravity benennt Chats anhand der ersten Nachricht, abgerechnet über dein Google-Cloud-Projekt.",
         "antigravityGoogle": "Antigravity benennt Chats anhand der ersten Nachricht und nutzt dafür das Antigravity-Kontingent deines Google-Kontos.",
-        "followsThisComputer": "{{host}} übernimmt die Einstellung dieses Computers. Wähle diesen Computer im Host-Menü aus, um sie zu ändern."
+        "followsThisComputer": "{{host}} übernimmt die Einstellung dieses Computers. Wähle diesen Computer im Host-Menü aus, um sie zu ändern.",
+        "antigravityRemoteHost": "Antigravity benennt Chats anhand der ersten Nachricht und nutzt dafür das Antigravity-Konto von {{host}}."
       },
       "providers": {
         "title": "Anbieter",
@@ -4689,6 +4691,9 @@
           "antigravityNoQuotaReportedExit": "Antigravity-Nutzung ist nicht verfügbar. Die Antigravity CLI hat kein Kontingent gemeldet (Exit {{code}}).",
           "antigravitySignedOut": "Antigravity-Nutzung ist nicht verfügbar. Melde dich mit `agy` an, um das Kontingent dieses Kontos anzuzeigen.",
           "antigravityRefreshCancelled": "Aktualisierung der Antigravity-Nutzung wurde abgebrochen.",
+          "antigravityCliTooOld": "Für die Antigravity-Nutzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Aktualisiere die agy CLI, um das Kontingent in der Statusleiste anzuzeigen.",
+          "antigravityCliVersionUnreadable": "Antigravity-Nutzung ist nicht verfügbar, weil die Version der agy CLI nicht gelesen werden konnte. Aktualisiere agy auf {{minVersion}} oder neuer.",
+          "antigravityUnifiedSessionCliTooOld": "Für die Antigravity-Nutzung der aktiven einheitlichen Sitzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Führe `agy update` aus, um das genaue Kontingent anzuzeigen.",
           "zcodeAccountChanged": "ZCode Coding Plan-Konto hat sich während der Aktualisierung geändert"
         }
       },
@@ -6002,7 +6007,10 @@
           "linearViewRestoreFailed": "Gespeicherte Linear-Ansicht konnte nicht wiederhergestellt werden."
         },
         "gitlabSearchIssues": "GitLab-Issues oder #123 suchen",
-        "gitlabSearchMrs": "GitLab-Merge-Requests suchen"
+        "gitlabSearchMrs": "GitLab-Merge-Requests suchen",
+        "blockedBadge": "Blockiert",
+        "blockedByOpenIssues_one": "Blockiert durch {{count}} offenes Issue",
+        "blockedByOpenIssues_other": "Blockiert durch {{count}} offene Issues"
       },
       "Terminal": {
         "73768427cf": "Schließen",
@@ -7317,7 +7325,11 @@
             "7c129b08ff": "Host wird geladen…"
           },
           "nativeChatCliFork": {
-            "cannotOpenInCli": "Diese Sitzung kann nicht in der CLI geöffnet werden."
+            "cannotOpenInCli": "Diese Sitzung kann nicht in der CLI geöffnet werden.",
+            "queuedPromptsTitle": "Eingereihte Prompts werden nicht ins Terminal übernommen",
+            "queuedPromptsDescription_one": "Dieser Chat hat {{count}} eingereihten Prompt. Terminal-Sitzungen können die Prompt-Warteschlange von Orca nicht übernehmen – er bleibt im Chat und wird dort möglicherweise noch ausgeführt.",
+            "queuedPromptsDescription_other": "Dieser Chat hat {{count}} eingereihte Prompts. Terminal-Sitzungen können die Prompt-Warteschlange von Orca nicht übernehmen – sie bleiben im Chat und werden dort möglicherweise noch ausgeführt.",
+            "queuedPromptsUnknownDescription": "Orca konnte nicht prüfen, ob dieser Chat eingereihte Prompts hat. Terminal-Sitzungen können die Prompt-Warteschlange von Orca nicht übernehmen – eingereihte Prompts bleiben im Chat und werden dort möglicherweise noch ausgeführt."
           },
           "tabCreateEntry": {
             "fileNotFound": "Datei nicht gefunden: {{path}}",
@@ -20591,6 +20603,9 @@
           "cloudLimitReached": "Diktat am 10-Minuten-Limit der Cloud gestoppt.",
           "retryUnmatched": "Beim erneuten Versuch war nicht erkennbar, welche Wörter schon eingegeben waren, daher wurden alle eingefügt."
         },
+        "queued-send": {
+          "canceled": "Senden abgebrochen, weil du den Entwurf verlassen hast. Dein Text ist weiterhin als Entwurf gespeichert."
+        },
         "dictation-transcript-delivery": {
           "copiedAfterFailedInsert": "Das Diktat konnte nicht eingefügt werden und wurde in die Zwischenablage kopiert.",
           "copiedWithoutTarget": "Kein Textfeld war fokussiert, daher wurde das Diktat in die Zwischenablage kopiert.",
@@ -23742,6 +23757,18 @@
         "serverBusyRetryingIn": "Server ausgelastet · neuer Versuch in {{duration}}",
         "serverBusyRetryingAttempts": "Server ausgelastet · neuer Versuch ({{attempt}}/{{maxAttempts}})",
         "serverBusyRetrying": "Server ausgelastet · neuer Versuch",
+        "connectionProblemRetryingInAttempts": "Verbindungsproblem · neuer Versuch in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "connectionProblemRetryingIn": "Verbindungsproblem · neuer Versuch in {{duration}}",
+        "connectionProblemRetryingAttempts": "Verbindungsproblem · neuer Versuch ({{attempt}}/{{maxAttempts}})",
+        "connectionProblemRetrying": "Verbindungsproblem · neuer Versuch",
+        "temporaryErrorRetryingInAttempts": "Vorübergehender Fehler · neuer Versuch in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "temporaryErrorRetryingIn": "Vorübergehender Fehler · neuer Versuch in {{duration}}",
+        "temporaryErrorRetryingAttempts": "Vorübergehender Fehler · neuer Versuch ({{attempt}}/{{maxAttempts}})",
+        "temporaryErrorRetrying": "Vorübergehender Fehler · neuer Versuch",
+        "temporaryErrorWithHttpStatusRetryingInAttempts": "Vorübergehender Fehler · neuer Versuch in {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+        "temporaryErrorWithHttpStatusRetryingIn": "Vorübergehender Fehler · neuer Versuch in {{duration}} (HTTP {{httpStatus}})",
+        "temporaryErrorWithHttpStatusRetryingAttempts": "Vorübergehender Fehler · neuer Versuch ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+        "temporaryErrorWithHttpStatusRetrying": "Vorübergehender Fehler · neuer Versuch (HTTP {{httpStatus}})",
         "switchingAccounts": "{{agent}} hat das Nutzungslimit erreicht · Konto wird gewechselt…"
       },
       "backgroundTasks": {
@@ -26108,6 +26135,7 @@
         "keywordApproval": "Genehmigung",
         "keywordApprove": "genehmigen",
         "keywordRevoke": "widerrufen",
+        "orcaYamlPartiallyApproved": "Teilweise genehmigt",
         "keywordTrust": "Vertrauen",
         "orcaYamlApprovalDescription": "Genehmige gemeinsam genutzte Repository-Skripte, damit sie ohne Rückfrage ausgeführt werden können.",
         "orcaYamlApprovalTitle": "Skripte aus orca.yaml",
@@ -26529,6 +26557,9 @@
       "integrations": {
         "hostBadgeShowing": "Integrationen von {{value0}} werden angezeigt.",
         "hostBadgeLocalUnchanged": "Anmeldungen auf diesem Computer bleiben unverändert."
+      },
+      "plugins": {
+        "localOnlyNotice": "Auf diesem Computer installierte Plugins. {{host}} hat eigene Plugins."
       }
     },
     "agentChildRow": {
@@ -28287,6 +28318,16 @@
       "chatsUseLogin": "Neue Chats verwenden diese Anmeldung",
       "terminalUses": "agy im Terminal verwendet dieses Konto",
       "chatsUseActive": "Neue Chats verwenden das aktive Konto",
+      "verificationTitle": "Kontobestätigung erforderlich",
+      "verificationOpenedBody": "Bestätigung im Browser abgeschlossen? Melde dich erneut an, um die Einrichtung abzuschließen, oder fordere einen neuen Link an.",
+      "verificationBody": "Google verlangt für diesen Antigravity-Tarif eine Bestätigung. Schließe die Prüfung von Google im Browser ab und melde dich dann erneut an.",
+      "verificationHelpBody": "Google verlangt für diesen Antigravity-Tarif eine Bestätigung. Aktualisiere die agy CLI, um hier einen direkten Bestätigungslink zu erhalten, oder sieh in der Hilfe zur Google-Bestätigung nach. Melde dich dann erneut an.",
+      "openVerificationAgain": "Bestätigungslink öffnen",
+      "verifyGoogleAccount": "Google-Konto bestätigen",
+      "googleVerificationHelp": "Hilfe zur Google-Bestätigung",
+      "copyVerificationLink": "Link kopieren",
+      "verificationLinkMeta": "{{host}} · Bestätigungslinks laufen nach wenigen Minuten ab.",
+      "dismissVerification": "Schließen",
       "addExpired": "Melde dich zuerst erneut beim abgelaufenen Konto an.",
       "addInstall": "Installiere die agy-CLI auf diesem Host, um ein Konto hinzuzufügen.",
       "addPlatform": "Verwende agy in einem Terminal, um dich auf diesem Host anzumelden.",
@@ -28374,7 +28415,10 @@
         "about": "Über Claude-Nutzungsprüfungen"
       },
       "organizationSuffix": "Organisation ···{{suffix}}",
-      "personalOrganization": "Persönlich"
+      "personalOrganization": "Persönlich",
+      "signedInAsOther": "Stattdessen als {{value0}} angemeldet. Melde dich erneut an, um dieses Konto zu verwenden",
+      "signedInAsOtherInfo": "Handlungsbedarf · Stattdessen als {{value0}} angemeldet",
+      "signedInAsOtherShort": "Stattdessen als {{value0}} angemeldet"
     },
     "codex": {
       "usageSignInLabel": "Abgemeldet",
@@ -28660,7 +28704,9 @@
       "deletedApproveTitle": "Archivierungsskript aus {{repo}} genehmigen?",
       "deletedApproveBody": "Der Arbeitsbereich wurde gelöscht, ohne das Skript auszuführen. Genehmige es, damit es ausgeführt werden kann, wenn künftig Arbeitsbereiche entfernt werden. Genehmige es nur, wenn du <repo/> vertraust.",
       "inspectionFailed": "orca.yaml konnte zur Genehmigung nicht geladen werden.",
-      "inspectionFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar und orca.yaml gültig ist. Versuche es dann erneut."
+      "inspectionFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar und orca.yaml gültig ist. Versuche es dann erneut.",
+      "saveFailed": "Die Genehmigung für orca.yaml konnte nicht gespeichert werden.",
+      "saveFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar ist, und versuche es dann erneut."
     },
     "archiveWarning": {
       "orManualHowToRun": "Oder führe das Archivierungsskript manuell aus dem Repository aus.",
@@ -30264,6 +30310,7 @@
   "automations": {
     "runFailures": {
       "botProviderErrorNotSaved": "Der Durchgang des Bots ist fehlgeschlagen, aber diese Ausführung hat den Fehler des Anbieters nicht gespeichert. Der ursprüngliche Chat enthält möglicherweise weitere Details.",
+      "providerDetail": "Fehler: {{detail}}",
       "noDispatchHost": "Zum Starten der Automatisierung war kein Orca-Fenster verfügbar.",
       "unevaluableSchedule": "Orca konnte diese Automatisierung nicht auswerten und hat diese Ausführung übersprungen.",
       "noRunnableHost": "Dieser Automatisierung fehlt ein Host zur Ausführung.",
@@ -34827,12 +34874,60 @@
       "usePrevious": "Bisherige Option verwenden",
       "keepNew": "Neuen Standard behalten"
     },
+    "folders": {
+      "none": "Kein Ordner",
+      "invalid": "Ungültiger Bot-Ordner",
+      "new": "Neuer Ordner",
+      "rename": "Ordner umbenennen",
+      "icon": "Symbol ändern",
+      "add": "Bots oder Gruppenchats hinzufügen",
+      "delete": "Ordner löschen",
+      "keep": "„{{name}}“ löschen? Bots und Gruppenchats kehren auf die oberste Ebene zurück. Alle Unterhaltungen bleiben erhalten.",
+      "moveInto": "Ausgewählte Einträge in „{{name}}“ verschieben.",
+      "moveCount": "Auswahl in einen neuen Ordner verschieben ({{count}}).",
+      "explain": "Ordner sortieren nur deine Seitenleiste auf diesem Gerät.",
+      "name": "Ordnername",
+      "conflict": "Dieser Name wird bereits verwendet.",
+      "stale": "Die Änderung konnte nicht übernommen werden. Öffne den Ordner erneut und versuche es noch einmal.",
+      "moveSelected": "Verschieben ({{count}})",
+      "create": "Ordner erstellen",
+      "noColor": "Keine Farbe",
+      "missing": "Der Zielordner existiert nicht mehr.",
+      "useColor": "Ordnerfarbe {{color}} verwenden",
+      "chooseColor": "Benutzerdefinierte Ordnerfarbe auswählen",
+      "customColor": "Benutzerdefinierte Ordnerfarbe {{color}}",
+      "dropReplace": "Zum Ersetzen Bild hier ablegen oder klicken",
+      "dropImage": "Bild hier ablegen oder zum Auswählen klicken",
+      "imageError": "Dieses Bild konnte nicht geladen werden. Versuche es mit einer anderen Datei.",
+      "formats": "PNG, JPEG oder WebP, bis zu 10 MB",
+      "local": "Dieser Computer",
+      "find": "Bots und Gruppenchats suchen",
+      "noMatches": "Keine Treffer",
+      "noMore": "Keine weiteren Bots oder Gruppenchats verfügbar.",
+      "move": "In Ordner verschieben",
+      "up": "Nach oben verschieben",
+      "down": "Nach unten verschieben",
+      "one": "1 braucht dich",
+      "many": "{{count}} brauchen dich",
+      "options": "Optionen für {{name}}",
+      "newChat": "Neuer Gruppenchat",
+      "createMenu": "Neuer Bot, Gruppenchat oder Ordner",
+      "saveFailed": "Bot-Ordner konnten auf diesem Gerät nicht gespeichert werden.",
+      "incomplete": "Einige ausstehende Entscheidungen konnten nicht geladen werden.",
+      "openFailed": "Diese Entscheidung konnte nicht geöffnet werden.",
+      "last": "Letzte Entscheidung in diesem Ordner",
+      "unavailable": "Keine ausstehenden Entscheidungen verfügbar.",
+      "activity": "Aktivität anzeigen",
+      "loadFailed": "Ausstehende Entscheidungen konnten nicht geladen werden."
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "Nur dieser Chat",
       "defaultStays": "Der Standard von {{name}} bleibt {{agent}}. Wechsle im Home-Chat, um ihn zu ändern."
     }
   },
   "plugins": {
+    "catalogWindowsGitMissing": "Orca kann Git unter Windows nicht finden. Git nur in WSL reicht nicht aus. Installiere Git for Windows oder füge Git zum Windows-PATH hinzu, starte dann Orca neu und aktualisiere.",
+    "catalogGitMissing": "Orca kann Git nicht finden. Installiere Git auf diesem Computer oder füge es zu PATH hinzu, starte dann Orca neu und aktualisiere.",
     "blockedByTeam": "Vom Team blockiert.",
     "requiredFailures": {
       "toast": "Ein erforderliches Plugin konnte nicht installiert werden",
@@ -35293,7 +35388,8 @@
     "updateAllCount": "Alle aktualisieren ({{count}})",
     "updateAllCount_one": "Alle aktualisieren ({{count}})",
     "updateAllCount_other": "Alle aktualisieren ({{count}})",
-    "updateFailedFallback": "Aktualisierung fehlgeschlagen."
+    "updateFailedFallback": "Aktualisierung fehlgeschlagen.",
+    "updateAvailable": "Aktualisierung verfügbar"
   },
   "backgroundWorkerPaused": {
     "title": "Einige Hintergrundarbeiten wurden nach wiederholten Abstürzen pausiert",

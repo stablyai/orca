@@ -95,7 +95,8 @@
         "antigravityApiKey": "Antigravity 根据首条消息为聊天命名，费用计入你的 Gemini API 密钥。",
         "antigravityAgentPlatform": "Antigravity 根据首条消息为聊天命名，费用计入你的 Google Cloud 项目。",
         "antigravityGoogle": "Antigravity 根据首条消息为聊天命名，使用你 Google 账户的 Antigravity 配额。",
-        "followsThisComputer": "{{host}} 使用此电脑的设置。要更改此项，请在“主机”菜单中选择此电脑。"
+        "followsThisComputer": "{{host}} 使用此电脑的设置。要更改此项，请在“主机”菜单中选择此电脑。",
+        "antigravityRemoteHost": "Antigravity 根据首条消息为聊天命名，使用 {{host}} 的 Antigravity 账户。"
       },
       "providers": {
         "title": "提供方",
@@ -3563,6 +3564,9 @@
           "antigravityNoQuotaReportedExit": "无法获取 Antigravity 用量。Antigravity CLI 未返回配额（退出码 {{code}}）。",
           "antigravitySignedOut": "无法获取 Antigravity 用量。请使用 `agy` 登录以获取此账户的配额。",
           "antigravityRefreshCancelled": "已取消刷新 Antigravity 用量。",
+          "antigravityCliTooOld": "获取 Antigravity 用量需要 agy {{minVersion}} 或更高版本（当前为 {{detectedVersion}}）。请更新 agy CLI，以在状态栏中显示配额。",
+          "antigravityCliVersionUnreadable": "无法获取 Antigravity 用量，因为无法读取 agy CLI 版本。请将 agy 更新到 {{minVersion}} 或更高版本。",
+          "antigravityUnifiedSessionCliTooOld": "当前统一会话需要 agy {{minVersion}} 或更高版本才能获取 Antigravity 用量（当前为 {{detectedVersion}}）。请运行 `agy update` 以显示准确配额。",
           "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账户已更改"
         }
       },
@@ -4388,11 +4392,11 @@
         "closeTitle": "关闭 PR #{{number}}？",
         "mergeLabel": "创建合并提交",
         "mergeTitle": "创建合并提交以合并 PR #{{number}}？",
-        "rebaseLabel": "变基并合并",
-        "rebaseTitle": "变基并合并 PR #{{number}}？",
+        "rebaseLabel": "Rebase 合并",
+        "rebaseTitle": "Rebase 合并 PR #{{number}}？",
         "reopenTitle": "重新打开 PR #{{number}}？",
-        "squashLabel": "压缩并合并",
-        "squashTitle": "压缩并合并 PR #{{number}}？"
+        "squashLabel": "Squash 合并",
+        "squashTitle": "Squash 合并 PR #{{number}}？"
       },
       "PullRequestPage": {
         "2560588245": "请求评审人失败",
@@ -4913,7 +4917,9 @@
         "changedFileCount_one": "{{count}} 个文件",
         "shownCount_one": "已显示 {{count}} 项",
         "gitlabSearchIssues": "搜索 GitLab 议题或 #123",
-        "gitlabSearchMrs": "搜索 GitLab 合并请求"
+        "gitlabSearchMrs": "搜索 GitLab 合并请求",
+        "blockedBadge": "已阻塞",
+        "blockedByOpenIssues_other": "被 {{count}} 个未关闭的议题阻塞"
       },
       "Terminal": {
         "73768427cf": "关闭",
@@ -6228,7 +6234,10 @@
             "7c129b08ff": "正在加载主机…"
           },
           "nativeChatCliFork": {
-            "cannotOpenInCli": "无法在 CLI 中打开此会话"
+            "cannotOpenInCli": "无法在 CLI 中打开此会话",
+            "queuedPromptsTitle": "排队中的提示词不会移至终端",
+            "queuedPromptsDescription_other": "此聊天有 {{count}} 条排队中的提示词。终端会话无法带走 Orca 的提示词队列，这些提示词会留在聊天中，之后仍可能在聊天中运行。",
+            "queuedPromptsUnknownDescription": "Orca 无法确认此聊天是否有排队中的提示词。终端会话无法带走 Orca 的提示词队列，排队中的提示词会留在聊天中，之后仍可能在聊天中运行。"
           },
           "tabCreateEntry": {
             "fileNotFound": "找不到文件：{{path}}",
@@ -16194,6 +16203,7 @@
             "createPrIntentPushing": "正在推送提交…",
             "createPrIntentFastForwarding": "正在更新分支…",
             "createPrIntentRemoteFailed": "无法更新远程分支，请重试创建 PR",
+            "createPrIntentAutostashConflict": "你的未提交更改与更新后的分支冲突。请解决冲突，然后重试创建 PR。",
             "createPrIntentGeneratingDetails": "正在生成审查详情…",
             "createPrIntentBranchChangedDuringDetails": "生成审查详情时分支已更改，请重试创建 PR",
             "createPrIntentCreatingReview": "正在创建审查…",
@@ -16322,7 +16332,8 @@
             "clearNotesFromWorkspace_one": "要清除此工作区中的 {{count}} 条备注吗？",
             "clearNotesFromFile_one": "要清除 {{path}} 中的 {{count}} 条备注吗？",
             "generateCommitFailed": "生成提交信息失败",
-            "loadCommitsFailed": "加载提交记录失败"
+            "loadCommitsFailed": "加载提交记录失败",
+            "pullAutostashConflict": "已拉取。你的未提交更改未能干净地重新应用，已保存在 stash 中。"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "无法启动选定的智能体",
@@ -18158,7 +18169,7 @@
             "8ed213397c": "执行中",
             "d340c052fb": "核实",
             "9a097cae12": "1 待定",
-            "2f37142229": "压缩并合并",
+            "2f37142229": "Squash 合并",
             "0aab7ab84a": "添加本地诊断错误跟踪",
             "dfe313e0c9": "打开",
             "6e3f5223c5": "资源管理器",
@@ -19502,6 +19513,9 @@
           "micDisconnected": "麦克风已断开，听写已停止，",
           "cloudLimitReached": "已达 10 分钟云端上限。听写已停止",
           "retryUnmatched": "重试时无法判断哪些字词已输入，因此已全部插入"
+        },
+        "queued-send": {
+          "canceled": "你已离开草稿，因此发送已取消。你的文本仍保存为草稿。"
         },
         "dictation-transcript-delivery": {
           "copiedAfterFailedInsert": "无法插入听写内容，已复制到剪贴板",
@@ -21273,6 +21287,14 @@
         "dismiss": "知道了"
       },
       "LinuxPackageInstallRecoveryCard": {
+        "title": "手动安装更新",
+        "body": "请先退出 Orca，然后在终端中运行该命令。",
+        "bodyCommandUnavailable": "请先退出 Orca，然后安装软件包。",
+        "copyCommand": "复制命令",
+        "showPackage": "显示软件包",
+        "download": "下载",
+        "downloadManually": "手动下载",
+        "checking": "检查中...",
         "53c4b8e148": "没有可用的身份验证代理响应特权安装请求",
         "aa57fa4f80": "命令已复制，在系统终端中运行以安装 {{value0}}，然后退出并重新打开 Orca",
         "b7e7c5bc95": "Orca 在构建此命令时会对照发布元数据检查下载的文件，系统包本身不做签名校验，此后 Orca 无法为该文件背书"
@@ -22266,6 +22288,11 @@
         "moreControls": "更多聊天控件",
         "exitPlanMode": "退出计划模式",
         "uploadStalled": "上传停滞 — 请检查网络连接后重试",
+        "uploadTooLarge": "{{name}} 太大（上限 {{limit}}）",
+        "uploadMissing": "找不到 {{name}}",
+        "uploadUnreadable": "无法读取 {{name}}",
+        "uploadOldHost": "{{host}} 无法接收文件。请更新该主机上的 Orca。",
+        "uploadMoreNotAttached": "另有 {{count}} 个文件未附加",
         "botCount_one": "{{count}} 个 bot",
         "fileCount_one": "{{count}} 个文件",
         "mcpSkillConnecting": "正在连接… 就绪后将显示其技能。",
@@ -22425,6 +22452,18 @@
         "serverBusyRetryingIn": "服务器繁忙 · {{duration}}后重试",
         "serverBusyRetryingAttempts": "服务器繁忙 · 正在重试 ({{attempt}}/{{maxAttempts}})",
         "serverBusyRetrying": "服务器繁忙 · 正在重试",
+        "connectionProblemRetryingInAttempts": "连接问题 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+        "connectionProblemRetryingIn": "连接问题 · {{duration}}后重试",
+        "connectionProblemRetryingAttempts": "连接问题 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+        "connectionProblemRetrying": "连接问题 · 正在重试",
+        "temporaryErrorRetryingInAttempts": "临时错误 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+        "temporaryErrorRetryingIn": "临时错误 · {{duration}}后重试",
+        "temporaryErrorRetryingAttempts": "临时错误 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+        "temporaryErrorRetrying": "临时错误 · 正在重试",
+        "temporaryErrorWithHttpStatusRetryingInAttempts": "临时错误 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+        "temporaryErrorWithHttpStatusRetryingIn": "临时错误 · {{duration}}后重试 (HTTP {{httpStatus}})",
+        "temporaryErrorWithHttpStatusRetryingAttempts": "临时错误 · 正在重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+        "temporaryErrorWithHttpStatusRetrying": "临时错误 · 正在重试 (HTTP {{httpStatus}})",
         "switchingAccounts": "{{agent}} 已达到用量上限 · 正在切换账户…"
       },
       "jumpToLatest": "跳到最新消息",
@@ -23312,6 +23351,8 @@
         "titleCanContinueNow": "{{agent}} 现在可以继续",
         "turnOnAutoContinue": "额度重置后自动继续",
         "titleLimitHit": "{{agent}} 已达上限",
+        "titleModelLimitHit": "{{model}} 已达用量上限",
+        "titleUnnamedModelLimitHit": "模型已达用量上限",
         "titleIsBack": "{{agent}} 已恢复",
         "backAt": "{{time}} 恢复",
         "backOn": "{{time}} 恢复",
@@ -25013,6 +25054,7 @@
         "keywordApproval": "批准",
         "keywordApprove": "授权",
         "keywordRevoke": "撤销",
+        "orcaYamlPartiallyApproved": "部分已批准",
         "keywordTrust": "信任",
         "orcaYamlApprovalDescription": "批准共享的仓库脚本，使其无需再次确认即可运行。",
         "orcaYamlApprovalTitle": "orca.yaml 脚本",
@@ -25063,7 +25105,7 @@
           "archive": "归档",
           "delete": "删除",
           "merged": "删除已合并的工作区",
-          "mergedDescription": "所有更改均已包含在合并的拉取请求中，或已通过压缩合并或变基纳入基准分支。",
+          "mergedDescription": "所有更改均已包含在已合并的拉取请求中，或已通过 Squash 或 Rebase 纳入基准分支。",
           "unchanged": "删除无改动的工作区",
           "unchangedDescription": "没有未提交的更改，也没有领先于基准分支的提交。包括未通过 PR 进行快进合并的情况。",
           "inactiveCleanUp": "清理不活跃的工作区",
@@ -25434,6 +25476,9 @@
       "integrations": {
         "hostBadgeShowing": "正在显示来自 {{value0}} 的集成。",
         "hostBadgeLocalUnchanged": "此计算机上的登录状态保持不变。"
+      },
+      "plugins": {
+        "localOnlyNotice": "安装在此电脑上的插件。{{host}} 有自己的插件。"
       }
     },
     "agentChildRow": {
@@ -26230,7 +26275,8 @@
         "fileNoValidCookies_one": "未找到有效的 Cookie。由于字段缺失或无效，已跳过 {{count}} 条记录。",
         "noCookiesForSites": "未找到 {{sites}} 的 Cookie。",
         "serverCantImportSites": "请更新此服务器上的 Orca 以导入所选网站。",
-        "noRefreshSource": "此配置文件没有可刷新的浏览器导入记录。"
+        "noRefreshSource": "此配置文件没有可刷新的浏览器导入记录。",
+        "blockedByTeamPolicy": "你的团队已关闭 Cookie 导入。"
       },
       "notice": {
         "failed": "Cookie 导入失败：{{reason}}",
@@ -28030,6 +28076,16 @@
       "chatsUseLogin": "新聊天会使用此登录身份",
       "terminalUses": "终端中的 agy 会使用此账户",
       "chatsUseActive": "新聊天会使用当前账户",
+      "verificationTitle": "需要验证账户",
+      "verificationOpenedBody": "已在浏览器中完成验证？请重新登录以完成设置，或获取新链接。",
+      "verificationBody": "Google 要求验证后才能使用此 Antigravity 套餐。请在浏览器中完成 Google 的验证，然后重新登录。",
+      "verificationHelpBody": "Google 要求验证后才能使用此 Antigravity 套餐。请更新 agy CLI 以在此获取直接验证链接，或查看 Google 验证帮助，然后重新登录。",
+      "openVerificationAgain": "打开验证链接",
+      "verifyGoogleAccount": "验证 Google 账户",
+      "googleVerificationHelp": "Google 验证帮助",
+      "copyVerificationLink": "复制链接",
+      "verificationLinkMeta": "{{host}} · 验证链接会在几分钟后过期。",
+      "dismissVerification": "关闭",
       "addExpired": "请先重新登录已过期的账户。",
       "addInstall": "请在此主机上安装 agy CLI 以添加账户。",
       "addPlatform": "请在终端中使用 agy 在此主机上登录。",
@@ -28117,7 +28173,10 @@
         "about": "关于 Claude 用量检查"
       },
       "organizationSuffix": "组织 ···{{suffix}}",
-      "personalOrganization": "个人"
+      "personalOrganization": "个人",
+      "signedInAsOther": "当前登录的是 {{value0}}。请重新登录以使用此账户",
+      "signedInAsOtherInfo": "需要注意 · 当前登录的是 {{value0}}",
+      "signedInAsOtherShort": "当前登录的是 {{value0}}"
     },
     "codex": {
       "usageSignInLabel": "已退出登录",
@@ -28165,6 +28224,8 @@
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用尽。你只保存了一个 {{agent}} 账户，因此没有可切换的其他账户",
       "allCoolingDown": "所有已保存的 {{agent}} 账户用量均已用尽。任一账户重置后，此对话将继续",
+      "allCoolingDownModel": "所有已保存的 {{agent}} 账户的 {{model}} 用量均已用尽。任一账户重置后，此对话将继续。",
+      "allCoolingDownUnnamedModel": "所有已保存的 {{agent}} 账户的此模型用量均已用尽。任一账户重置后，此对话将继续。",
       "allPaused": "{{agent}} 用量已用尽，且你的其他账户已暂停。请在设置中恢复其中一个账户以进行切换",
       "notSignedIn": "{{agent}} 用量已用尽。请先重新登录你的其他账户，Orca 才能切换",
       "couldNotCheck": "无法检查其他 {{agent}} 账户，因此此对话继续使用当前账户",
@@ -28596,7 +28657,9 @@
       "deletedApproveTitle": "批准 {{repo}} 的归档脚本？",
       "deletedApproveBody": "工作区已删除，归档脚本未运行。批准后，日后移除工作区时即可运行该脚本。仅在信任 <repo/> 仓库时批准。",
       "inspectionFailed": "无法加载 orca.yaml 以供审批。",
-      "inspectionFailedDescription": "请确认仓库所在的主机可访问且 orca.yaml 有效，然后重试。"
+      "inspectionFailedDescription": "请确认仓库所在的主机可访问且 orca.yaml 有效，然后重试。",
+      "saveFailed": "无法保存 orca.yaml 的批准状态。",
+      "saveFailedDescription": "请确认仓库所在的主机可访问，然后重试。"
     },
     "archiveWarning": {
       "orManualHowToRun": "也可以从仓库手动运行归档脚本。",
@@ -30207,6 +30270,7 @@
   "automations": {
     "runFailures": {
       "botProviderErrorNotSaved": "bot 的这一轮失败了，但此次运行没有保存提供商返回的错误。原始聊天中可能有更多详情",
+      "providerDetail": "错误：{{detail}}",
       "noDispatchHost": "没有可用于启动自动化的 Orca 窗口",
       "unevaluableSchedule": "Orca 无法评估此自动化，已跳过此次执行",
       "noRunnableHost": "此自动化没有可运行的主机",
@@ -34861,6 +34925,52 @@
       "usePrevious": "恢复原来的方式",
       "keepNew": "保留新默认方式"
     },
+    "folders": {
+      "none": "无文件夹",
+      "invalid": "bot 文件夹无效",
+      "new": "新建文件夹",
+      "rename": "重命名文件夹",
+      "icon": "更改图标",
+      "add": "添加 bots 或群聊",
+      "delete": "删除文件夹",
+      "keep": "要删除“{{name}}”吗？bots 和群聊会移回顶层，所有对话都会保留。",
+      "moveInto": "将所选项目移至“{{name}}”。",
+      "moveCount": "将所选项目移至新文件夹（{{count}}）。",
+      "explain": "文件夹仅用于整理此设备上的侧边栏。",
+      "name": "文件夹名称",
+      "conflict": "此名称已被使用。",
+      "stale": "无法应用更改。请重新打开文件夹后重试。",
+      "moveSelected": "移动（{{count}}）",
+      "create": "创建文件夹",
+      "noColor": "无颜色",
+      "missing": "目标文件夹已不存在。",
+      "useColor": "使用文件夹颜色 {{color}}",
+      "chooseColor": "选择自定义文件夹颜色",
+      "customColor": "自定义文件夹颜色 {{color}}",
+      "dropReplace": "拖放图片或点击即可替换",
+      "dropImage": "拖放图片或点击选择",
+      "imageError": "无法加载此图片。请换一个文件试试。",
+      "formats": "PNG、JPEG 或 WebP，最大 10 MB",
+      "local": "此电脑",
+      "find": "搜索 bots 和群聊",
+      "noMatches": "没有匹配项",
+      "noMore": "没有其他可用的 bots 或群聊。",
+      "move": "移至文件夹",
+      "up": "上移",
+      "down": "下移",
+      "one": "1 个需要你",
+      "many": "{{count}} 个需要你",
+      "options": "{{name}} 的选项",
+      "newChat": "新建群聊",
+      "createMenu": "新建 bot、群聊或文件夹",
+      "saveFailed": "无法在此设备上保存 bot 文件夹。",
+      "incomplete": "无法加载部分待决定的事项。",
+      "openFailed": "无法打开此待决定事项。",
+      "last": "此文件夹中的最后一个待决定事项",
+      "unavailable": "暂无待决定的事项。",
+      "activity": "查看活动",
+      "loadFailed": "无法加载待决定的事项。"
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
@@ -34981,6 +35091,8 @@
     }
   },
   "plugins": {
+    "catalogWindowsGitMissing": "Orca 在 Windows 上找不到 Git。仅在 WSL 中安装 Git 不够。请安装 Git for Windows，或将 Git 添加到 Windows 的 PATH，然后重启 Orca 并刷新。",
+    "catalogGitMissing": "Orca 找不到 Git。请在此电脑上安装 Git 或将其添加到 PATH，然后重启 Orca 并刷新。",
     "blockedByTeam": "已被你的团队阻止",
     "requiredFailures": {
       "toast": "无法安装必需的插件",
@@ -35266,7 +35378,8 @@
     "updateAllCount": "全部更新 ({{count}})",
     "updateAllCount_one": "全部更新 ({{count}})",
     "updateAllCount_other": "全部更新 ({{count}})",
-    "updateFailedFallback": "更新失败。"
+    "updateFailedFallback": "更新失败。",
+    "updateAvailable": "有可用更新"
   },
   "backgroundWorkerPaused": {
     "title": "部分后台任务因反复崩溃已暂停",

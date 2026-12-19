@@ -20,6 +20,7 @@ import {
 } from '../../../shared/repository/repo-host-identity'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { removeWorkspaceSessionOwnersEverywhere } from '../restoring-sessions/session-owner-removal'
+import { keepsWslMovedFolderSessions } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { migrateFolderWorkspaceToWorktreeMeta } from '../loading-store/profile-loading/folder-workspace-to-worktree-migration'
 
 export type ProjectGroupMutationOperations = {
@@ -233,8 +234,11 @@ export class ProjectGroupPersistenceOperations {
         retainedFolderWorkspaces.push({ ...workspace, projectGroupId: '' })
         continue
       }
-      removedFolderWorkspaceKeys.add(folderWorkspaceKey(workspace.id))
-      this.removeWorkspaceLineageForRemovedFolder(workspace.id)
+      // A moved folder loses its local row only; its chats and the host's live copy stay.
+      if (!keepsWslMovedFolderSessions(workspace)) {
+        removedFolderWorkspaceKeys.add(folderWorkspaceKey(workspace.id))
+        this.removeWorkspaceLineageForRemovedFolder(workspace.id)
+      }
     }
     // Remove all partition copies or folder layouts could resurrect on load.
     removeWorkspaceSessionOwnersEverywhere(this.state, removedFolderWorkspaceKeys)

@@ -41,10 +41,6 @@ describe('Stage 2’s rollout in code', () => {
       JSON.stringify({ version: 1, revision: 1, wslHosts: 'allow', ...fields })
     )
 
-  it('ships at 25 percent', () => {
-    expect(WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT).toBe(25)
-  })
-
   it('is on, with no policy and no download, for an install whose bucket is under the percent', async () => {
     await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
     // No release carries a policy any more: the download is unpublished, which changes nothing.

@@ -4,6 +4,7 @@ import type { NativeChatAlignEdge } from './use-native-chat-viewport-align'
 
 /** What the transcript's virtual window gives its rows, scroll owner and Find. */
 export type NativeChatTranscriptWindow = {
+  newKeys: readonly string[] | null
   virtualItems: VirtualItem[]
   totalSize: number
   scrollMargin: number
