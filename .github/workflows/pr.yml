@@ -806,14 +806,22 @@ jobs:
       # The entry lives in mobile/ so one React resolves; without this every RN import is nothing.
       - uses: ./.github/actions/install-mobile-dependencies
 
-      - name: Build and verify the app bundle
-        run: pnpm run build:mobile-web
+      - name: Build the app bundle
+        run: node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+
+      # Verification rebuilds in scratch directories while WebKit reads the finished bundle.
+      - name: Verify the app bundle
+        id: verify-mobile-bundle
+        background: true
+        run: node config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle.mjs
 
       - wait: webkit-install
 
       - uses: ./.github/actions/check-mobile-web-session
         with:
           skip-install: 'true'
+
+      - wait: verify-mobile-bundle
 
   cross-version-wire:
     name: cross-version wire compatibility
@@ -1196,18 +1204,15 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
-      # Overlap mobile dependency install with Rust prep + host/CLI builds; only build-mobile-web needs mobile/node_modules.
-      - name: Install mobile dependencies
-        id: install-mobile-deps
+      # Only packaging needs out/mobile-web. Start it while Rust and the host tools build.
+      - name: Install mobile dependencies and build the mobile web bundle
+        id: windows-mobile-bundle
         background: true
         shell: bash
-        working-directory: mobile
         run: |
-          pnpm install --frozen-lockfile
-          if [ "$(git -C "$GITHUB_WORKSPACE" rev-parse --is-inside-work-tree 2>/dev/null)" = true ]; then
-            git -C "$GITHUB_WORKSPACE" diff --exit-code -- \
-              mobile/package.json mobile/pnpm-lock.yaml mobile/pnpm-workspace.yaml
-          fi
+          (cd mobile && pnpm install --frozen-lockfile)
+          git diff --exit-code -- mobile/package.json mobile/pnpm-lock.yaml mobile/pnpm-workspace.yaml
+          node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
 
       - uses: ./.github/actions/prepare-windows-package-rust
 
@@ -1216,25 +1221,12 @@ jobs:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
         run: pnpm run build:wsl-guest && pnpm run build:native && pnpm run verify:computer-native && pnpm run build:cli
 
-      - wait: install-mobile-deps
-
-      # Use parallel Vite targets as already packaged/smoked on Linux; beforePack validates out/mobile-web
-      # (and mobile_web_app checks determinism), so skip the duplicate rebuild in verify-mobile-web-app-bundle.mjs.
-      - name: Build app and mobile-web package inputs
-        shell: bash
+      - name: Build app package inputs
         env:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
-        run: |
-          status=0
-          pids=()
-          (pnpm run build:electron-vite:parallel && pnpm run verify:built-skills-cli && pnpm run build:web-from-renderer) &
-          pids+=("$!")
-          node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs &
-          pids+=("$!")
-          for pid in "${pids[@]}"; do
-            wait "$pid" || status=1
-          done
-          exit "$status"
+        run: pnpm run build:electron-vite:parallel && pnpm run verify:built-skills-cli && pnpm run build:web-from-renderer
+
+      - wait: windows-mobile-bundle
 
       - name: Prepare Electron native runtime
         uses: ./.github/actions/prepare-native-runtime
