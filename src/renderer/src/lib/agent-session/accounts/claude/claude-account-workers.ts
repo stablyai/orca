@@ -12,13 +12,15 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
-import type { AppState } from '@/store/types'
-import { localClaudePanes } from './claude-pane-inventory'
+import { localClaudePanes, type ClaudePaneInventoryState } from './claude-pane-inventory'
+
+type ClaudeAccountWorkersState = ClaudePaneInventoryState &
+  Parameters<typeof selectOrchestrationWorkerWorkspaceLabel>[0]
 
 export type ClaudeAccountWorkers = { sessions: number; workspaces: string[] }
 
 export function collectClaudeAccountWorkers(
-  state: AppState,
+  state: ClaudeAccountWorkersState,
   owner: RuntimeClientTarget,
   target: CodexAccountSelectionTarget,
   host: ClaudeHostFolders

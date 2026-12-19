@@ -6,7 +6,6 @@ import {
   collectClaudeAccountWorkers,
   type ClaudeAccountWorkers
 } from '@/lib/agent-session/accounts/claude/claude-account-workers'
-import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 
 export function useClaudeAccountWorkers(
@@ -14,22 +13,29 @@ export function useClaudeAccountWorkers(
   target: CodexAccountSelectionTarget,
   host: ClaudeHostFolders
 ): ReadonlyMap<string | null, ClaudeAccountWorkers> {
-  const panes = useAppStoreFields(
+  // Why: a serialized answer keeps the pane from re-rendering on every agent status update.
+  const serialized = useAppStoreFields(
     [
-      'settings',
-      'tabsByWorktree',
-      'ptyIdsByTabId',
-      'terminalLayoutsByTabId',
+      'activeRepoId',
+      'activeWorkspaceExecutionHostId',
+      'activeWorktreeId',
       'agentStatusByPaneKey',
+      'folderWorkspaces',
+      'paneForegroundAgentByPaneKey',
+      'projects',
+      'ptyIdsByTabId',
+      'repos',
+      'runtimeEnvironments',
+      'settings',
       'sleepingAgentSessionsByPaneKey',
-      'paneForegroundAgentByPaneKey'
+      'tabsByWorktree',
+      'terminalLayoutsByTabId',
+      'worktreesByRepo'
     ],
-    (fields) => fields
+    (fields) => JSON.stringify([...collectClaudeAccountWorkers(fields, owner, target, host)])
   )
-  return useMemo(
-    () => collectClaudeAccountWorkers(useAppStore.getState(), owner, target, host),
-    // Why: `panes` changes identity when any field the inventory reads does.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [panes, owner, target, host]
-  )
+  return useMemo(() => {
+    const entries: [string | null, ClaudeAccountWorkers][] = JSON.parse(serialized)
+    return new Map(entries)
+  }, [serialized])
 }
