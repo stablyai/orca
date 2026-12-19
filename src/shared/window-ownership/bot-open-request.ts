@@ -34,12 +34,16 @@ export type BotOpenTarget =
       readonly draft?: string
       readonly itemId?: string
     }
+  | { readonly kind: 'groupRoom'; readonly roomId: string }
+  | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
+  | { readonly kind: 'home' }
   | { readonly kind: 'item'; readonly uid: string }
   | { readonly kind: 'itemNumber'; readonly number: number }
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
   | { readonly kind: 'connectors'; readonly entryKey?: string }
   | { readonly kind: 'people' }
+  | { readonly kind: 'web'; readonly url: string; readonly background: boolean }
   | BotOpenFileTarget
 
 /** An item's file link, opened where the bot's workspace is; the owner re-resolves and re-confines it. */
@@ -60,6 +64,7 @@ export type BotOpenRequest = {
   readonly homeWorkspaceKey: string
   readonly botId: string
   readonly target: BotOpenTarget
+  readonly reviewId?: string
 }
 
 const MAX_FILE_PATH_LENGTH = 4096
@@ -121,8 +126,14 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
         ...(raw.itemId !== undefined ? { itemId: raw.itemId } : {})
       }
     }
+    case 'groupRoom':
+      return isNonEmptyString(raw.roomId) ? { kind: 'groupRoom', roomId: raw.roomId } : null
+    case 'needsYou':
+      return { kind: 'needsYou' }
     case 'newChat':
       return { kind: 'newChat' }
+    case 'home':
+      return { kind: 'home' }
     case 'item':
       return isNonEmptyString(raw.uid) ? { kind: 'item', uid: raw.uid } : null
     case 'itemNumber':
@@ -147,6 +158,24 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       return { kind: 'people' }
     case 'file':
       return parseBotOpenFileTarget(raw)
+    case 'web': {
+      const { url, background } = raw
+      if (
+        typeof url !== 'string' ||
+        url.length > 16384 ||
+        /\p{Cc}/u.test(url) ||
+        !/^https?:\/\//i.test(url) ||
+        typeof background !== 'boolean' ||
+        Object.keys(raw).some((key) => !['kind', 'url', 'background'].includes(key))
+      ) {
+        return null
+      }
+      try {
+        return new URL(url).hostname ? { kind: 'web', url, background } : null
+      } catch {
+        return null
+      }
+    }
     default:
       return null
   }
@@ -166,7 +195,17 @@ export function parseBotOpenRequest(raw: unknown): BotOpenRequest | null {
     return null
   }
   const target = parseBotOpenTarget(raw.target)
+  const reviewId = raw.reviewId
+  if (reviewId !== undefined && (!isNonEmptyString(reviewId) || reviewId.length > 64)) {
+    return null
+  }
   return target
-    ? { hostId, homeWorkspaceKey: raw.homeWorkspaceKey, botId: raw.botId, target }
+    ? {
+        hostId,
+        homeWorkspaceKey: raw.homeWorkspaceKey,
+        botId: raw.botId,
+        target,
+        ...(reviewId ? { reviewId } : {})
+      }
     : null
 }

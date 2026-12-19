@@ -6,7 +6,7 @@ import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCo
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { ProviderIcon } from './provider-usage-panel'
+import { ProviderIcon } from './provider-usage-labels'
 import { UsageRefreshButton } from './UsageRefreshButton'
 import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'

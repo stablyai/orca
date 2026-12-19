@@ -31,6 +31,7 @@ import {
 } from './structured-agent-session-adoption-transcript'
 
 export type StructuredAgentSessionCreateIntentInput = {
+  seedSource?: 'chat' | 'configured'
   envelope: { sessionId: string; clientOperationId: string }
   worktree: string
   agent: StructuredAgentId

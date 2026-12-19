@@ -13,6 +13,7 @@ import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { structuredAgentSessionIdFromTabId } from '../../../../shared/agent-session/view/structured-agent-session-tab-id'
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
+import { agentAttentionTurnAt } from '../../../../shared/agent-status/presentation/agent-turn-unread'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isHeldRestoredPermission } from './runtime-hook-agent-row-selection'
@@ -115,6 +116,10 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       interrupted: false,
       ...agentVerdictFields(entry),
       stateStartedAt: entry.stateStartedAt,
+      ...(entry.state === 'done' && entry.sessionBoundary === true
+        ? { attentionTurnAt: agentAttentionTurnAt(entry) }
+        : {}),
+      ...(entry.restoredUnconfirmed === true ? { restoredUnconfirmed: true as const } : {}),
       // A replay advances delivery order, not the age of the evidence shown by worktree.ps.
       updatedAt: entry.evidenceObservedAt ?? entry.receivedAt,
       ...(children !== undefined ? { children } : {}),
