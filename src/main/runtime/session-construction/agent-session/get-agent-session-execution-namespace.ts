@@ -120,7 +120,8 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
         ? this.getAgentProviderSessionRowsForPaneFn?.(sourcePaneKey).find(
             (row) => row.paneKey === sourcePaneKey
           )
-        : undefined
+        : undefined,
+      settings: this.store?.getSettings()
     })
   }
 

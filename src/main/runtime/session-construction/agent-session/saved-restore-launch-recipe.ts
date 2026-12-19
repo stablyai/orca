@@ -1,5 +1,8 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { resolveResumeLaunchRecipe } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
+import {
+  resolveResumeLaunchRecipe,
+  type ResumeLaunchEnvSettings
+} from '../../../../shared/agent-launch/choices/resume-launch-recipe'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata,
@@ -9,13 +12,15 @@ import {
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 
-/** The source pane's note on this host, else the unrecorded rule; never current settings or client Arguments. */
+/** The source pane's note on this host, else the unrecorded rule; never current settings Arguments
+ *  or client Arguments. Current env applies, minus its permission-bearing entries. */
 export function resolveSavedRestoreLaunchRecipe(args: {
   agent: TuiAgent
   providerSession: AgentProviderSessionMetadata
   /** The source pane's record and latest status on this host. */
   record: SleepingAgentSessionRecord | undefined
   liveRow: AgentStatusIpcPayload | undefined
+  settings?: ResumeLaunchEnvSettings | null
 }): SleepingAgentLaunchConfig {
   const { agent } = args
   const sameSession = (session: AgentProviderSessionMetadata | null | undefined) =>
@@ -25,11 +30,21 @@ export function resolveSavedRestoreLaunchRecipe(args: {
       ? args.record
       : undefined
   if (recorded?.launchConfig) {
-    return resolveResumeLaunchRecipe(recorded.launchConfig, agent, recorded.providerSession)
+    return resolveResumeLaunchRecipe(
+      recorded.launchConfig,
+      agent,
+      recorded.providerSession,
+      args.settings
+    )
   }
   const live =
     args.liveRow?.agentType === agent
       ? sameSession(normalizeAgentProviderSession(args.liveRow.providerSession))
       : null
-  return resolveResumeLaunchRecipe(undefined, agent, live ?? recorded?.providerSession)
+  return resolveResumeLaunchRecipe(
+    undefined,
+    agent,
+    live ?? recorded?.providerSession,
+    args.settings
+  )
 }
