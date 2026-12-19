@@ -269,7 +269,15 @@ async function retireCapturedWorkspaceTabs(
     return
   }
   host.finishHiddenSessionTabs(admitted.map(({ sessionId }) => sessionId))
-  for (const { sessionId, surface } of admitted) {
+  for (let i = 0; i < admitted.length; i++) {
+    // Each hidden notice can synchronously scan active dispatches.
+    if (i > 0) {
+      await setImmediate()
+    }
+    if (getStructuredAgentSessionHost() !== host) {
+      return
+    }
+    const { sessionId, surface } = admitted[i]
     finishCapturedTabRetirement(host, sessionId, surface, runtime, true)
   }
 }
