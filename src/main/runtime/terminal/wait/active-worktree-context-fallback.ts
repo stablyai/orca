@@ -34,6 +34,19 @@ export function activeSessionWorkspaceId(
   )
 }
 
+/** Search order for a call naming no workspace: the focused workspace's rows, then the rest. */
+export function focusedWorkspaceFirst<T extends { worktree: string }>(
+  rows: Iterable<T>,
+  session: Parameters<typeof activeSessionWorkspaceId>[0]
+): T[] {
+  const all = [...rows]
+  const focused = activeSessionWorkspaceId(session)
+  return [
+    ...all.filter((row) => row.worktree === focused),
+    ...all.filter((row) => row.worktree !== focused)
+  ]
+}
+
 /**
  * Catalog lookups for the focused id, in order. A remote stamp stays scoped so a paired-server
  * focus never borrows a local twin's row. A local (or unstamped) focus keeps its pre-host-field
