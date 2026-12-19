@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useSourceControlState } from '../panel/worktree-scope'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   gitGraphScope,
   gitGraphSupport,
@@ -28,7 +29,7 @@ export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraph
   )
   const status = useAppStateValueWithHostStatuses((state, statuses) => {
     const environmentId = gitGraphScope(worktreeId, state)?.route.runtimeEnvironmentId
-    return environmentId ? statuses.get(environmentId) : undefined
+    return environmentId ? runtimeHostStatusEntry(statuses, environmentId) : undefined
   })
   const [probe, setProbe] = useState<{ owner: string; support: boolean | null }>()
   const [recheckCount, setRecheckCount] = useState(0)
@@ -75,37 +76,38 @@ export function GitGraphOpenButton({
       recheck()
     }
   }, [support, recheck])
-  const button = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      disabled={support !== true}
-      data-testid="source-control-git-graph-button"
-      onClick={(event) => {
-        if (onOpen) {
-          onOpen(toSourceControlRowOpenEvent(event))
-          return
-        }
-        void openGitGraph(worktreeId)
-      }}
-    >
-      <GitGraph className="size-3.5" />
-      {t('auto.components.right.sidebar.SourceControl.gitGraphButton', 'Graph')}
-    </Button>
-  )
-  if (support !== false) {
-    return button
-  }
-  // Disabled buttons swallow pointer events, so the wrapper carries the explanation.
+  const label = t('auto.components.right.sidebar.SourceControl.gitGraphButton', 'Graph')
+  const disabled = support !== true
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex shrink-0" tabIndex={0}>
-          {button}
-        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="@max-[280px]/worktree-card:w-6 aria-disabled:cursor-default"
+          aria-disabled={disabled || undefined}
+          aria-label={label}
+          data-testid="source-control-git-graph-button"
+          onClick={(event) => {
+            if (disabled) {
+              event.preventDefault()
+              return
+            }
+            if (onOpen) {
+              onOpen(toSourceControlRowOpenEvent(event))
+              return
+            }
+            void openGitGraph(worktreeId)
+          }}
+        >
+          <GitGraph className="size-3.5" />
+          <span className="@max-[280px]/worktree-card:hidden">{label}</span>
+        </Button>
       </TooltipTrigger>
-      <TooltipContent>{gitGraphUpdateMessage(worktreeId, t)}</TooltipContent>
+      <TooltipContent>
+        {support === false ? gitGraphUpdateMessage(worktreeId, t) : label}
+      </TooltipContent>
     </Tooltip>
   )
 }

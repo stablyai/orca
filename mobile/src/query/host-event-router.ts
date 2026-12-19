@@ -7,6 +7,7 @@ import {
 } from '../transport/connection/shared-client-events'
 import type { HostQuerySignal, HostSignalEvent } from './host-query'
 import { hostScopeKey, type HostQueryKey } from './host-query-key'
+import { invalidateHostSettingsCache } from './host-settings-query'
 
 function signalOf(query: Query): HostQuerySignal | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hostQueryOptions writes `signal` from the family's HostQuerySignal.
@@ -35,27 +36,20 @@ function afterReadsOf(queryClient: QueryClient): Map<string, AfterRead> {
     const after = pending.get(query.queryHash)
     if (type === 'updated' && after && query.state.fetchStatus === 'idle') {
       pending.delete(query.queryHash)
-      if (after === 'refetch') {
+      const onFocus = () => query.observers.some((o) => o.shouldFetchOnWindowFocus())
+      if (after === 'refetch' && query.isActive() && (focusManager.isFocused() || !onFocus())) {
         refetchHostQueryAfterInFlight(queryClient, query)
       } else {
-        void markStale(queryClient, query)
+        query.invalidate()
       }
     }
   })
   return pending
 }
 
-function markStale(queryClient: QueryClient, query: Query): Promise<void> {
-  return queryClient.invalidateQueries({
-    queryKey: query.queryKey,
-    exact: true,
-    refetchType: 'none'
-  })
-}
-
 // A read already out may predate the change, and its answer would clear the mark; mark again once it lands.
 function markStaleAfterInFlight(queryClient: QueryClient, query: Query): void {
-  void markStale(queryClient, query)
+  query.invalidate()
   const pending = afterReadsOf(queryClient)
   if (query.state.fetchStatus === 'fetching' && !pending.has(query.queryHash)) {
     pending.set(query.queryHash, 'stale')
@@ -71,10 +65,9 @@ export function refetchHostQueryAfterInFlight(queryClient: QueryClient, query: Q
     afterReadsOf(queryClient).set(query.queryHash, 'refetch')
     return
   }
-  void queryClient.refetchQueries(
-    { queryKey: query.queryKey, exact: true, type: 'active' },
-    { cancelRefetch: false }
-  )
+  if (query.isActive() && !query.isStatic()) {
+    void query.fetch().catch(() => {})
+  }
 }
 
 type RouterHandle = {
@@ -100,6 +93,8 @@ function startHostEventRouter(
   }
   // When the stream last said it was live (0: never); a replayed ready may have missed events since.
   let readyAt = 0
+  let subscriptionId: string | undefined
+  let same = false
   const floorTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const signalledQueries = (matches: (signal: HostQuerySignal, query: Query) => boolean): Query[] =>
     queryClient.getQueryCache().findAll({
@@ -143,7 +138,7 @@ function startHostEventRouter(
   const catchUp = (readSince: number): void => {
     for (const query of signalledQueries(() => true)) {
       if (query.state.fetchStatus === 'fetching') {
-        if (readSince === Infinity) {
+        if (readSince === Infinity && signalOf(query)?.catchUp?.(query.queryKey, same) !== false) {
           onChange(query)
         }
         continue
@@ -151,10 +146,12 @@ function startHostEventRouter(
       if (query.state.dataUpdatedAt >= readSince) {
         continue
       }
+      if (signalOf(query)?.catchUp?.(query.queryKey, same) === false) {
+        continue
+      }
+      query.invalidate()
       if (readsNow(query)) {
-        void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true })
-      } else {
-        void markStale(queryClient, query)
+        refetchHostQueryAfterInFlight(queryClient, query)
       }
     }
   }
@@ -168,6 +165,11 @@ function startHostEventRouter(
   const onEvent = (event: SharedClientEvent): void => {
     if (event.type === 'ready') {
       // Events are not queued while disconnected or between a stream's end and its reopen.
+      if (!('joined' in event)) {
+        same = ready && subscriptionId === event.subscriptionId
+        subscriptionId = event.subscriptionId
+        invalidateHostSettingsCache(client)
+      }
       if ('replayed' in event) {
         onReplayedReady(readyAt)
       } else if (readyAt === 0) {
@@ -179,14 +181,18 @@ function startHostEventRouter(
       return
     }
     if (event.type === 'end' || event.type === 'error') {
+      invalidateHostSettingsCache(client)
       // The shared stream opens again by itself; its next ready re-reads what was missed.
       setReady(false)
       return
     }
+    if (event.type === 'settingsChanged') {
+      invalidateHostSettingsCache(client)
+    }
     const signalled: HostSignalEvent = event
     const named = (signal: HostQuerySignal, query: Query): boolean =>
       signal.events.includes(signalled.type) &&
-      (signal.matches?.(signalled, targetOf(query)) ?? true)
+      (signal.matches?.(signalled, targetOf(query), query.queryKey) ?? true)
     for (const query of signalledQueries(named)) {
       onChange(query)
     }

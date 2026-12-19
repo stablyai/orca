@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { LoaderCircle, RefreshCw, X } from 'lucide-react'
+import { ArrowUpRight, LoaderCircle, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -142,7 +142,13 @@ function UpNextLookButton({
 
 // Takes the pointer only while the row shows its actions, so a hidden action is never clicked.
 const REVEALED_POINTER =
-  "pointer-events-none group-hover/upnext:pointer-events-auto [[class~='group/upnext']:has(:focus-visible)_&]:pointer-events-auto"
+  "can-hover:pointer-events-none group-hover/upnext:pointer-events-auto [[class~='group/upnext']:has(:focus-visible)_&]:pointer-events-auto"
+
+// Inline beside the title without hover. With hover, an overlay over the row's end on hover or focus;
+// the fade hides the text it covers. Only the buttons take the pointer, so a click on the backdrop
+// around them still opens the row's link.
+const ROW_ACTIONS_CLASS_NAME =
+  "flex shrink-0 items-center self-stretch pr-1.5 pl-1 can-hover:pointer-events-none can-hover:absolute can-hover:inset-y-0 can-hover:right-0 can-hover:rounded-r-sm can-hover:bg-accent can-hover:text-accent-foreground can-hover:opacity-0 can-hover:transition-opacity can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-6 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-accent group-hover/upnext:opacity-100 [[class~='group/upnext']:has(:focus-visible)_&]:opacity-100"
 
 function UpNextRow({
   bot,
@@ -156,6 +162,7 @@ function UpNextRow({
   const t = useTranslate()
   const Icon = item.source ? SOURCE_ICONS[item.source] : null
   const link = item.link
+  const sourceLabel = link ? suggestionLinkLabel(link) : null
   // The panel's fieldset already disables Start and Dismiss; this says why, and their variants keep them readable.
   const offline = useBotHostOffline(bot.hostId)
   const offlineId = useId()
@@ -201,9 +208,7 @@ function UpNextRow({
           <>
             <p className="font-medium">{item.title}</p>
             <p className="mt-1 text-muted-foreground">{item.why}</p>
-            {link ? (
-              <p className="mt-1.5 text-muted-foreground">{suggestionLinkLabel(link)}</p>
-            ) : null}
+            {link ? <p className="mt-1.5 text-muted-foreground">{sourceLabel}</p> : null}
           </>
         }
       >
@@ -231,15 +236,19 @@ function UpNextRow({
           </span>
           <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-foreground">
             {item.title}
+            {sourceLabel && !offline ? (
+              <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                <span className="truncate">{sourceLabel}</span>
+                <ArrowUpRight className="size-3 shrink-0" aria-hidden />
+              </span>
+            ) : null}
           </span>
           {unseen ? (
             <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-foreground" />
           ) : null}
         </button>
       </BotRowHoverCard>
-      {/* Over the row's end on hover or focus; the fade hides the text it covers. Only the buttons take
-          the pointer, so a click on the backdrop around them still opens the row's link. */}
-      <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center rounded-r-sm bg-accent pr-1.5 pl-1 text-accent-foreground opacity-0 transition-opacity before:absolute before:inset-y-0 before:right-full before:w-6 before:bg-linear-to-r before:from-transparent before:to-accent group-hover/upnext:opacity-100 [[class~='group/upnext']:has(:focus-visible)_&]:opacity-100">
+      <span className={ROW_ACTIONS_CLASS_NAME}>
         {offline ? (
           <Tooltip>
             <TooltipTrigger asChild>{actions}</TooltipTrigger>
@@ -279,12 +288,14 @@ export function BotUpNextSection({
   const open = fold.open || glowing
   const { newCount, seenWhenOpened } = useNewSuggestions(bot, upNext, open)
   const sectionRef = useRef<HTMLElement>(null)
+  const hasItems = items.length > 0
+  // Suggestions can load after the click; scroll again when they arrive during the glow.
   useEffect(() => {
     if (glowing) {
       sectionRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
-  }, [glowing])
-  if (items.length === 0 && !looking) {
+  }, [glowing, hasItems])
+  if (!hasItems && !looking) {
     return null
   }
   const lookButton = (

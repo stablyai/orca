@@ -32,3 +32,35 @@ export function getWorkspaceCleanupRunFinishedTitle(
         total
       })
 }
+
+export function getWorkspaceCleanupChipFinishedLabel(
+  t: Translate,
+  counts: WorkspaceCleanupRunCounts
+): string {
+  if (counts.kept === 0) {
+    return getWorkspaceCleanupRunFinishedTitle(t, counts)
+  }
+  return counts.total === 1
+    ? t(
+        'components.workspace.cleanup.done.singleTitleWithKept',
+        'Deleted {{deleted}} of {{total}} workspace · {{count}} folders kept for new checkouts',
+        {
+          deleted: counts.deleted,
+          total: counts.total,
+          count: counts.kept,
+          defaultValue_one:
+            'Deleted {{deleted}} of {{total}} workspace · {{count}} folder kept for new checkout'
+        }
+      )
+    : t(
+        'components.workspace.cleanup.done.titleWithKept',
+        'Deleted {{deleted}} of {{total}} workspaces · {{count}} folders kept for new checkouts',
+        {
+          deleted: counts.deleted,
+          total: counts.total,
+          count: counts.kept,
+          defaultValue_one:
+            'Deleted {{deleted}} of {{total}} workspaces · {{count}} folder kept for new checkout'
+        }
+      )
+}

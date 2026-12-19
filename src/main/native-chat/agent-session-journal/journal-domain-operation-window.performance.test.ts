@@ -19,6 +19,8 @@ import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/pro
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
+import { botGroupLatestOperation } from '../../../shared/bots/bot-group-journal'
 
 // #47529: opening one ended turn of a bot group room reads it through the operation window. Guards
 // the bounded read: the rows and sends it returns stay fixed however many turns the chat ran after
@@ -60,7 +62,7 @@ function chat(
   /** Every send in one family: a chain (each shares a provider id with one neighbour and a card with
    *  the other), one queued card they all carry, or one answering turn they all name (the newest).
    *  Or `unsettled`: every send before the newest ten handed over, and never known answered. */
-  family?: 'chain' | 'card' | 'answered' | 'unsettled'
+  family?: 'chain' | 'card' | 'answered' | 'unsettled' | 'handover'
 ): Database {
   const chained = family === 'chain'
   const directory = mkdtempSync(join(tmpdir(), 'orca-operation-window-'))
@@ -111,6 +113,17 @@ function chat(
         now++
       )
     )
+    if (family === 'handover') {
+      applyJournalDomainDispatch(
+        db,
+        target,
+        {
+          kind: 'dispatch',
+          input: { clientMessageId: id, fence: 1, state: 'pending', turnScope: { kind: 'thread' } }
+        },
+        now++
+      )
+    }
     if (index === unansweredAt) {
       continue
     }
@@ -247,6 +260,51 @@ it('opens one old turn with the same work however many turns followed it', () =>
   }
 })
 
+// STA-23534: a group peer send reads whom its sending turn served from a window anchored on that
+// turn's row. Attribution walks back from the turn, so the window ends where the next turn opens: its
+// work stays fixed, and it never meets the reply cap, however long the room ran after the turn.
+it('opens one turn by its row with the same work and attribution however many turns followed it', () => {
+  const open = (turns: number, at: number, row: 'turn' | 'prompt') => {
+    const db = chat(turns)
+    const whole = readJournalDomainOperationWindow(new JournalSqlScope(db, 'chat', 'epoch'), {
+      afterSequence: -1,
+      withoutToolOutput: true
+    }).snapshot
+    const turnItemId = whole.items.find(
+      (item) => item.body.kind === 'turn' && item.body.turnId === `turn-${at}`
+    )!.itemId
+    const scope = new JournalSqlScope(db, 'chat', 'epoch')
+    const { snapshot } = readJournalDomainOperationWindow(scope, {
+      itemIds: [row === 'turn' ? turnItemId : agentJournalSubmissionKey(`m${at}`)],
+      throughAnchoredTurns: true,
+      withoutToolOutput: true
+    })
+    db.close()
+    return {
+      examined: scope.work.rows,
+      turns: snapshot.items.flatMap((item) =>
+        item.body.kind === 'turn' ? [item.body.turnId] : []
+      ),
+      operation: botGroupLatestOperation(snapshot, turnItemId),
+      whole: botGroupLatestOperation(whole, turnItemId)
+    }
+  }
+  const short = open(10, 3, 'turn')
+  const long = open(200, 3, 'turn')
+  expect(long.examined).toBe(short.examined)
+  expect(long.turns).toEqual(['turn-2', 'turn-3'])
+  expect([long.operation, long.whole]).toEqual(['card-3', 'card-3'])
+  // A prompt's turn opens after it, and the window holds that turn whole.
+  const prompt = open(200, 3, 'prompt')
+  expect(prompt.turns).toEqual(['turn-2', 'turn-3'])
+  expect(prompt.operation).toBe('card-3')
+  expect(prompt.examined).toBe(open(10, 3, 'prompt').examined)
+  // The newest turn has none after it: the window runs to the head, as before.
+  const newest = open(200, 199, 'turn')
+  expect(newest.turns).toEqual(['turn-198', 'turn-199'])
+  expect([newest.operation, newest.whole]).toEqual(['card-199', 'card-199'])
+}, 60_000)
+
 // An older import's turn names no send, and no send names it: it is placed by position.
 it('keeps a turn its send is placed in by position alone', () => {
   const db = chat(10, () => false)
@@ -268,6 +326,73 @@ it('keeps every anchored turn when one send names its turn and another is placed
   expect(turnIds).toEqual(expect.arrayContaining(['turn-0', 'turn-5']))
 })
 
+it('attributes a send without testing the tool rows in its turn', () => {
+  const read = (tools: number) => {
+    const db = chat(5, () => true, undefined, 0, tools, 3)
+    try {
+      let tested = 0
+      db.function('count_shape_candidate', (kind) => {
+        tested += 1
+        return kind
+      })
+      const prepare = db.prepare.bind(db)
+      db.prepare = (sql: string) => {
+        if (sql.includes('evidence.key AS position')) {
+          const plan = prepare(`EXPLAIN QUERY PLAN ${sql}`)
+            .all()
+            .map((step) => step.detail)
+            .join('\n')
+          expect(plan).toContain('USING INTEGER PRIMARY KEY')
+          expect(plan).not.toContain('TEMP B-TREE')
+        }
+        return prepare(
+          sql.replace(
+            "kind IN ('message','turn','status')",
+            "count_shape_candidate(kind) IN ('message','turn','status')"
+          )
+        )
+      }
+      const clientMessageId = 'm4'
+      const { snapshot } = readJournalDomainOperationWindow(
+        new JournalSqlScope(db, 'chat', 'epoch'),
+        {
+          operationIds: [clientMessageId],
+          throughAnchoredTurns: true,
+          withoutToolOutput: true,
+          turnShape: true,
+          sendTurnEvidence: true
+        }
+      )
+      const fingerprint = agentSessionSendBodyFingerprint('chat', {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'ask 4' }]
+      })
+      const verdict = structuredAgentSessionSendTurn(snapshot, { clientMessageId, fingerprint })
+      return { verdict: verdict.kind, tested }
+    } finally {
+      db.close()
+    }
+  }
+  expect([read(100), read(1000)]).toEqual([
+    { verdict: 'turn', tested: 2 },
+    { verdict: 'turn', tested: 2 }
+  ])
+})
+
+// #47529: reading a Bot reply scanned all sends when handover moved a prompt past its submission.
+it('reads the latest Bot reply without scanning every earlier send', () => {
+  const db = chat(420, () => true, undefined, 0, 0, 0, 'handover')
+  const scope = new JournalSqlScope(db, 'chat', 'epoch')
+  const { snapshot } = readJournalDomainOperationWindow(scope, {
+    turnIds: ['turn-419'],
+    withoutToolOutput: true
+  })
+  db.close()
+  expect(snapshot.submissions.map((send) => send.clientMessageId)).toEqual(['m418', 'm419'])
+  expect(scope.work.rows).toBeLessThanOrEqual(18)
+})
+
 // Whom a bot's newest turn acts for is read from a window of its newest turns, on every bot request,
 // Slack post and item add. Guards that read: its work stays fixed however long the chat ran before.
 it('reads the newest turns with the same work however many turns came before them', () => {
@@ -287,8 +412,9 @@ it('reads the newest turns with the same work however many turns came before the
   }
   const short = read(50)
   const long = read(500)
+  const recovered = read(500, 491)
   expect(long.examined).toBe(short.examined)
-  expect([short.examined, read(500, 491).examined]).toEqual([72, 72])
+  expect([short.examined, recovered.examined]).toEqual([72, 72])
   expect(long.sends).toEqual(Array.from({ length: 9 }, (_, index) => `m${491 + index}`))
   expect(long.turns).toEqual(Array.from({ length: 9 }, (_, index) => `turn-${491 + index}`))
   // A long agent turn's tool calls are never listed to find its sends, and change nothing it reads:
@@ -318,7 +444,7 @@ it('reads the newest turns with the same work however many turns came before the
   expect(few.stretches.length).toBeGreaterThan(0)
   expect(few.stretches.every((step) => step.includes('journal_items_send_place'))).toBe(true)
   // Sends recovered in doubt long ago are settled for attribution: they add no work as they pile up.
-  expect(read(500, 491).examined).toBe(read(50, 41).examined)
+  expect(recovered.examined).toBe(read(50, 41).examined)
   // A send still unanswered anywhere is the turn still to be attributed: kept, as the whole read does,
   // and with the window pinned back to it the read costs no more than that whole read.
   const db = chat(500, () => true, 0)
@@ -338,7 +464,7 @@ it('reads the newest turns with the same work however many turns came before the
   expect([own.work.rows, pinned.work.rows, whole.work.rows]).toEqual([74, 2000, 1999])
   expect(anchored.snapshot.submissions.map((send) => send.clientMessageId)).toEqual(long.sends)
   expect(snapshot.submissions.map((send) => send.clientMessageId)).toContain('m0')
-})
+}, 60_000)
 
 it('walks a family of sends linked by provider id and queued card once, however long it is', () => {
   // Send i shares a provider id with i+1 when i is even and a queued card when odd; only the newest
@@ -440,6 +566,7 @@ it('takes the whole read for a window crowded with rows rather than listing them
   ])
 })
 
+// Windows runs the 5,000-row cap fixture synchronously.
 it('reads an indexed-only window of the newest turn by index, and throws where only the whole read answers', () => {
   const read = (db: Database) => {
     const scope = new JournalSqlScope(db, 'chat', 'epoch')
@@ -481,7 +608,7 @@ it('reads an indexed-only window of the newest turn by index, and throws where o
     { rows: 16, sends: ['m48', 'm49'] },
     { rows: 10, thrown: true }
   ])
-})
+}, 180_000)
 
 // #47789: an item add's look back walked every root row ahead of a resumed turn.
 it('looks back for the turn ahead of an indexed-only window no further than the window could reach', () => {

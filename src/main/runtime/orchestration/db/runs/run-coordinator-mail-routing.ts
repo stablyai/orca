@@ -2,6 +2,7 @@ import type Database from '../../../../sqlite/sync-database'
 import type { OrchestrationDb } from '../orchestration-db'
 import { currentRunCoordinatorSessionAddressSql } from './run-coordinator-orca-session'
 import { orcaSessionAddressSql, orcaSessionIdOfAddressSql } from '../orca-session-address-sql'
+import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
 
 /** Mail to an active Dispatch assignee's address in the same Run is that worker's, not coordinator mail. */
 export function activeDispatchOwnsAddressSql(runIdSql: string, addressSql: string): string {
@@ -164,6 +165,9 @@ export function routeAllUnreadDirectMessagesToRunMailbox(
          )`
     )
     .run(`run:${runId}`, runId, directHandle)
+  if (Number(moved.changes) > 0) {
+    resetRunMailboxAudienceCache(this, `run:${runId}`)
+  }
   return Number(moved.changes)
 }
 

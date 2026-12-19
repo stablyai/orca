@@ -4,8 +4,13 @@ import {
   getEditorExternalWatchTargetKey,
   type EditorExternalWatchTarget
 } from './editor-external-watch-targets'
-import type { HeldWatchRoots } from './editor-external-watch-local-roots'
+import {
+  localWatchRoot,
+  watchRootStatus,
+  type HeldWatchRoots
+} from './editor-external-watch-local-roots'
 import { SymlinkWatchPlan, type SymlinkTabFolder } from './editor-external-watch-symlink-plan'
+import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 
 // Why: native recursive watches don't follow a symlinked folder, so a tab reached through one needs a watch on its own folder.
 
@@ -16,17 +21,30 @@ const CLOSED_FOLDER_GRACE_MS = 30_000
 /** Holds the watches open tab folders behind a symlink need, keeping the plan in step with which tab folders are open. */
 export class SymlinkedTabFolderWatches {
   private readonly folders = new Map<string, SymlinkTabFolder>()
+  /** The same folders by comparison path, so asking about one path does not walk them all. */
+  private readonly foldersByPath = new Map<string, Set<SymlinkTabFolder>>()
   /** Open tab folders per comparison path, behind a link or not; 0 while a closed one waits out its grace. */
   private readonly openPaths = new Map<string, number>()
   private readonly closing = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly plan: SymlinkWatchPlan
+  private handOver: ((payload: FsChangedPayload) => void) | undefined
 
-  constructor(onWatchError: (target: EditorExternalWatchTarget, error: unknown) => void) {
+  constructor(
+    onWatchError: (target: EditorExternalWatchTarget, error: unknown) => void,
+    private readonly onLinked: () => void = () => {}
+  ) {
     this.plan = new SymlinkWatchPlan(
       (key) => this.openPaths.has(key),
       onWatchError,
-      (key) => this.stopGrace(key)
+      (key) => this.stopGrace(key),
+      (payload) => this.handOver?.(payload),
+      () => this.onLinked()
     )
+  }
+
+  /** Where the events a released watch hands back go: the pipeline its own payloads take. */
+  routeHandOversTo(handler: ((payload: FsChangedPayload) => void) | undefined): void {
+    this.handOver = handler
   }
 
   sync(
@@ -43,6 +61,11 @@ export class SymlinkedTabFolderWatches {
     }
     for (const [key, folder] of closed) {
       this.folders.delete(key)
+      const samePath = this.foldersByPath.get(folder.key)
+      samePath?.delete(folder)
+      if (samePath?.size === 0) {
+        this.foldersByPath.delete(folder.key)
+      }
       this.plan.unlink(folder, heldWatchRoots)
     }
     for (const [, folder] of closed) {
@@ -70,6 +93,8 @@ export class SymlinkedTabFolderWatches {
         pinnedTo: undefined
       }
       this.folders.set(key, folder)
+      const samePath = this.foldersByPath.get(folder.key) ?? new Set()
+      this.foldersByPath.set(folder.key, samePath.add(folder))
       this.countOpen(folder.key, 1, heldWatchRoots)
       void window.api.fs
         .findSymlinkBelowRoot({
@@ -88,12 +113,28 @@ export class SymlinkedTabFolderWatches {
     }
   }
 
+  /** Whether this tab folder sits behind a link for this workspace, so a watch here reports changes to its files. */
+  watchesFolder(worktreeId: string, folderPath: string): boolean {
+    for (const folder of this.foldersByPath.get(normalizeRuntimePathForComparison(folderPath)) ??
+      []) {
+      if (folder.covered && folder.target.worktreeId === worktreeId) {
+        return true
+      }
+    }
+    return false
+  }
+
   /** Workspaces whose tabs a payload from one of these folder watches belongs to. */
-  targetsFor(worktreePath: string, connectionId: string | undefined): EditorExternalWatchTarget[] {
-    if (connectionId || !this.plan.hasRoots()) {
+  targetsFor(
+    worktreePath: string,
+    connectionId: string | undefined,
+    heldWatchRoots: HeldWatchRoots
+  ): EditorExternalWatchTarget[] {
+    if (connectionId || !this.plan.hasRoutes()) {
       return []
     }
-    return this.plan.targetsFor(normalizeRuntimePathForComparison(worktreePath))
+    const unheld = watchRootStatus(heldWatchRoots, localWatchRoot(worktreePath)) === undefined
+    return this.plan.targetsFor(normalizeRuntimePathForComparison(worktreePath), unheld)
   }
 
   /** A shared watch's status may have changed (main resynced it, or another consumer retried it); re-check what it sees. */
@@ -108,6 +149,7 @@ export class SymlinkedTabFolderWatches {
     }
     this.closing.clear()
     this.folders.clear()
+    this.foldersByPath.clear()
     this.openPaths.clear()
     this.plan.clear()
   }

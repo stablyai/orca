@@ -4,12 +4,13 @@ import { cliCaller } from '../automations/automation-caller-chat'
 import type {
   RuntimeWorktreeListResult,
   RuntimeWorktreeRecord,
-  RuntimeWorktreeSetResult,
-  RuntimeWorktreeCreateResult
+  RuntimeWorktreeSetResult
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { requestWorktreeRemoval } from './worktree-removal-request'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
+import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
@@ -22,6 +23,7 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -39,6 +41,7 @@ import { runWorktreePs } from './worktree-ps'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { annotateShown } from './worktree-address-annotation'
 import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
+import { findCallerInRemovalTarget } from './worktree-removal-caller-in-target'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -53,10 +56,11 @@ import {
 import { getOptionalLinearIssueLinkFlag } from './worktree-linear-issue-link'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
+import { getOptionalSetupDecision } from './worktree-setup-decision-recovery'
 import {
-  getOptionalSetupDecision,
-  withSetupDecisionRecovery
-} from './worktree-setup-decision-recovery'
+  createWorktreeIdempotently,
+  readWorktreeCreateRetryRequestFlag
+} from './worktree-create-idempotency'
 import { assertGitLabLinkFlagProjectsMatch } from './worktree-gitlab-link-context'
 import {
   assertReferenceWritesSupported,
@@ -88,7 +92,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         limit: getOptionalPositiveIntegerFlag(flags, 'limit')
       }
     )
-    await annotateOmittedHostScope(result.result)
+    await annotateOmittedHostScope(result.result, client.environmentSelector)
     printResult(result, json, formatWorktreeList)
   },
   'worktree show': async ({ flags, client, cwd, json }) => {
@@ -110,12 +114,14 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)
     const branchNameOverride = getPresentStringFlag(flags, 'branch')
+    const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
     const reviewLinks = getReviewTargetLinkFlags(flags)
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE || undefined
     const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
     const explicitParentWorktree = explicitParent.parentWorktree
     const explicitParentWorkspace = explicitParent.parentWorkspace
     const startupAgent = getOptionalStartupAgent(flags)
+    const retryRequestId = readWorktreeCreateRetryRequestFlag(flags, startupAgent !== undefined)
     // Read before any request, so a bad prompt, model or effort creates nothing.
     const agentLaunch = startupAgent
       ? readCliAgentLaunch(flags, startupAgent, { createsWorktree: true })
@@ -165,7 +171,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       name,
       displayName: name,
       displayNameKind: 'user',
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch,
       branchNameOverride,
       ...reviewLinks,
       ...linearIssueLink,
@@ -193,9 +199,14 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       await createWorktreeWithAgent({ client, flags, create, launch: agentLaunch, json, rawArgs })
       return
     }
-    const result = await withSetupDecisionRecovery(
-      callNamingParentEnvironment<RuntimeWorktreeCreateResult>(client, 'worktree.create', create)
-    )
+    const result = await createWorktreeIdempotently({
+      client,
+      create,
+      name,
+      flags,
+      rawArgs,
+      retryRequestId
+    })
     const created = {
       ...result,
       result: await withFolderSetupSupportWarning(client, result.result, create)
@@ -223,7 +234,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const parentFields = await resolveSetParentFields(flags, cwd, client)
     const pending = callNamingParentEnvironment<RuntimeWorktreeSetResult>(client, 'worktree.set', {
       worktree,
-      displayName: getOptionalStringFlag(flags, 'display-name'),
+      displayName: getOptionalStringFlagAllowingEmpty(flags, 'display-name'),
       ...reviewLinks,
       ...linearIssueLink,
       // An explicit empty value clears the stored comment.
@@ -272,24 +283,23 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
       )
     }
-    const result = await requestWorktreeRemoval(client, {
-      worktree,
-      hostId,
-      force: flags.get('force') === true,
-      deleteBranch: flags.get('delete-branch') === true,
-      runHooks: flags.get('run-hooks') === true,
-      // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
-      allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
-    })
+    const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
+    const result = await requestWorktreeRemoval(
+      client,
+      {
+        worktree,
+        hostId,
+        ...(caller ? { caller } : {}),
+        force: flags.get('force') === true,
+        deleteBranch: flags.get('delete-branch') === true,
+        runHooks: flags.get('run-hooks') === true,
+        // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
+        allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
+      },
+      followUpServerFlag(flags)
+    )
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
-    printResult(result, json, (value) =>
-      // Hosts that predate waiting answer on acceptance.
-      value.removing
-        ? 'removed: false\nOrca is still deleting the checkout in the background.'
-        : value.removed === true
-          ? 'removed: true'
-          : 'Removal is not confirmed.'
-    )
+    printWorktreeRemovalOutcome(result, json)
   }
 }

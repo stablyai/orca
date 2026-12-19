@@ -75,6 +75,17 @@ export function listWslDriveUncConversionsForProfile(
   )
 }
 
+export function mayHaveWslDriveUncConversions(userDataPath: string, profileId: string): boolean {
+  try {
+    return journals
+      .list(userDataPath)
+      .some((record) => record.profileId === null || record.profileId === profileId)
+  } catch {
+    // Let startup handle unreadable journals through its normal recovery path.
+    return true
+  }
+}
+
 export function writeWslDriveUncConversion(
   userDataPath: string,
   record: WslDriveUncConversion

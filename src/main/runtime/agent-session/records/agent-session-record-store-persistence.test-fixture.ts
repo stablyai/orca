@@ -43,7 +43,8 @@ function writePersisted(db: Database.Database, persisted: PersistedTestAgentSess
       'agent_session_records',
       'agent_session_operations',
       'agent_session_retired_claim_keys',
-      'agent_session_tabs'
+      'agent_session_tabs',
+      'agent_session_background'
     ]) {
       db.prepare(`DELETE FROM ${table}`).run()
     }

@@ -1,7 +1,7 @@
 import { useAgentPickerDraftScope } from '../agent/AgentLaunchSetupButton'
 import { agentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import {
@@ -39,12 +39,15 @@ import {
 } from '../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import { launchAgentSessionContinuation } from '@/lib/agent-session/launch/continuation/launch-agent-session-continuation'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { buildDefaultAgentSettingsUpdate } from '../../../../shared/agent-launch/choices/default-agent-settings'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   chooseInitialContinuationAgent,
   isContinuationAgentAllowed
 } from './agent-session-continuation-selection'
+import { appStoreActions } from '@/store/actions'
 
 type AgentSessionContinuationDialogProps = {
   open: boolean
@@ -67,7 +70,14 @@ export function AgentSessionContinuationDialog({
   const abortRef = useRef<AbortController | null>(null)
   const agentFieldRef = useRef<HTMLDivElement>(null)
   const contextLabelId = useId()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
+  const handleSetDefaultAgent = useCallback(
+    (next: TuiAgent | 'blank'): void => {
+      void updateSettings(buildDefaultAgentSettingsUpdate(next))
+    },
+    [updateSettings]
+  )
   const [pick, setPick] = useState<{
     request: AgentSessionContinuationRequest | null
     agent: TuiAgent
@@ -103,8 +113,7 @@ export function AgentSessionContinuationDialog({
   const observation = useAgentMenuObservation(
     workspace ? { workspace, launchCwd: request?.initialCwd } : null,
     open && Boolean(request),
-    detectionTarget,
-    { wakeOnOpen: true }
+    detectionTarget
   )
   const { detectedIds, detectionFailed } = observation.detection
   const detecting =
@@ -226,6 +235,7 @@ export function AgentSessionContinuationDialog({
           )
         : {}),
       launchSource: request.launchSource,
+      ...(request.replacedSessionId ? { replacedSessionId: request.replacedSessionId } : {}),
       signal
     })
     setStartingFor((current) => (current === start ? null : current))
@@ -315,6 +325,8 @@ export function AgentSessionContinuationDialog({
             agent={selectedAgent}
             cli={selection.cli}
             value={currentPick?.draft}
+            defaultAgent={settings?.defaultTuiAgent ?? null}
+            onSetDefault={handleSetDefaultAgent}
             onPick={(agent, draft, entry) =>
               setPick({ request, agent, surface: draft?.surface, draft, entry })
             }

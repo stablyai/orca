@@ -5,6 +5,7 @@ import {
   type ServeSimKeyboardFrame
 } from '../../shared/emulator/emulator-keyboard-frame'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
 import { EmulatorError } from './emulator-errors'
 import { sendServeSimFrameSequence } from './emulator-gesture-sender'
 import { planEmulatorTextInput, type EmulatorTextInputPlan } from './emulator-text-input-plan'
@@ -31,7 +32,9 @@ async function stageSimulatorPasteboard(udid: string, text: string): Promise<voi
         program: 'xcrun',
         args: pasteboardCommand(route, verb, udid),
         input,
-        timeoutMs: PASTEBOARD_TIMEOUT_MS
+        timeoutMs: PASTEBOARD_TIMEOUT_MS,
+        // Dock launches have no locale, and simctl pbcopy then decodes stdin as Mac Roman.
+        env: psLocaleEnvironment()
       })
     if ((await run('copy', text)).code !== 0) {
       continue

@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
 import type { AutomationListRow } from './automation-list-row-identity'
+import { runsOnChatAgent } from '../authoring/automation-bot-runs-in-chat'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
 import {
   getAutomationRowLastRunSnapshot,
@@ -8,6 +9,8 @@ import {
   type AutomationLastRunSnapshot
 } from './automation-list-last-run'
 import type { Translate } from '../../../i18n/use-translate'
+import type { AutomationListBotFilter } from '../../../store/slices/ui/automations-page-location'
+import { rowOnBotHost, type AutomationListBotHost } from './automation-list-bot-host'
 
 export type AutomationListStatusFilter = 'all' | 'enabled' | 'paused'
 export type AutomationListLastRunFilter = 'all' | 'failed' | 'succeeded' | 'never'
@@ -48,13 +51,21 @@ export type AutomationListFilter = {
   agentIds: readonly TuiAgent[]
   /** Catalog stable keys; empty (or absent, on older callers) means every host. */
   hostStableKeys?: readonly string[]
+  /** One bot's automations, set from its Activity panel's "All N automations"; absent means any. */
+  bot?: AutomationListBotFilter | null
 }
 
 export const EMPTY_AUTOMATION_LIST_FILTER: AutomationListFilter = {
   status: 'all',
   lastRun: 'all',
   agentIds: [],
-  hostStableKeys: []
+  hostStableKeys: [],
+  bot: null
+}
+
+/** The list as a bot's "All N automations" opens it: that bot's automations, nothing else narrowed. */
+export function botListFilter(bot: AutomationListBotFilter | null): AutomationListFilter {
+  return bot ? { ...EMPTY_AUTOMATION_LIST_FILTER, bot } : EMPTY_AUTOMATION_LIST_FILTER
 }
 
 function selectedHostKeys(filter: AutomationListFilter): readonly string[] {
@@ -66,7 +77,8 @@ export function isAutomationListFilterActive(filter: AutomationListFilter): bool
     filter.status !== 'all' ||
     filter.lastRun !== 'all' ||
     filter.agentIds.length > 0 ||
-    selectedHostKeys(filter).length > 0
+    selectedHostKeys(filter).length > 0 ||
+    Boolean(filter.bot)
   )
 }
 
@@ -75,7 +87,8 @@ export function countAutomationListFilters(filter: AutomationListFilter): number
     (filter.status !== 'all' ? 1 : 0) +
     (filter.lastRun !== 'all' ? 1 : 0) +
     (filter.agentIds.length > 0 ? 1 : 0) +
-    (selectedHostKeys(filter).length > 0 ? 1 : 0)
+    (selectedHostKeys(filter).length > 0 ? 1 : 0) +
+    (filter.bot ? 1 : 0)
   )
 }
 
@@ -176,26 +189,40 @@ function externalEntryHostStableKey(entry: ExternalAutomationListEntry): string 
   })
 }
 
-/** The attribute filter over catalog rows; identity-stable when the filter is inactive. */
+/** Waits run once and are listed in their bot's sidebar, never with automations; they stay selectable. */
+export function listedAutomationRows(
+  rows: readonly AutomationListRow[]
+): readonly AutomationListRow[] {
+  return rows.some((row) => row.automation.once) ? rows.filter((row) => !row.automation.once) : rows
+}
+
+/** The attribute filter over catalog rows; identity-stable when the filter is inactive. A bot filter
+ *  matches only on `botHost`, the catalog authority of the bot's host: another host may reuse its key. */
 export function filterAutomationListRows(
   rows: readonly AutomationListRow[],
   filter: AutomationListFilter,
-  t?: Translate
+  { t, botHost = null }: { t?: Translate; botHost?: AutomationListBotHost | null } = {}
 ): readonly AutomationListRow[] {
   if (!isAutomationListFilterActive(filter)) {
     return rows
   }
   const hostKeys = selectedHostKeys(filter)
+  const bot = filter.bot
   return rows.filter(
     (row) =>
       matchesHostFilter(row.catalogRef ? hostStableKey(row.catalogRef) : null, hostKeys) &&
       matchesStatusFilter(row.automation.enabled, filter.status) &&
       matchesLastRunFilter(getAutomationRowLastRunSnapshot(row, t), filter.lastRun) &&
-      (filter.agentIds.length === 0 || filter.agentIds.includes(row.automation.agentId))
+      (filter.agentIds.length === 0 ||
+        (!runsOnChatAgent(row.automation) && filter.agentIds.includes(row.automation.agentId))) &&
+      (!bot ||
+        (row.automation.workspaceId === bot.workspaceId &&
+          botHost !== null &&
+          rowOnBotHost(row, botHost)))
   )
 }
 
-/** External jobs have no Orca agent, so any agent filter excludes them — matching the old view. */
+/** External jobs have no Orca agent or bot, so an agent or bot filter excludes them. */
 export function filterExternalAutomationListEntries(
   entries: readonly ExternalAutomationListEntry[],
   filter: AutomationListFilter,
@@ -204,7 +231,7 @@ export function filterExternalAutomationListEntries(
   if (!isAutomationListFilterActive(filter)) {
     return entries
   }
-  if (filter.agentIds.length > 0) {
+  if (filter.agentIds.length > 0 || filter.bot) {
     return []
   }
   const hostKeys = selectedHostKeys(filter)

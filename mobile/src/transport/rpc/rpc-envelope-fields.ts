@@ -33,10 +33,13 @@ export function withRpcEnvelopeFields(
   return { ...extra, ...request }
 }
 
-// Preserve the direct transport’s established wire key order.
+// Preserve the direct transport’s established wire key order; keyed sockets omit deviceToken.
 export function buildDirectRpcWireRequest(
   { id, method, params, envelope }: RpcRequestFrame,
-  deviceToken: string
+  deviceToken: string | undefined
 ): RpcRequest {
-  return withRpcEnvelopeFields({ id, deviceToken, method, params }, envelope)
+  return withRpcEnvelopeFields(
+    deviceToken === undefined ? { id, method, params } : { id, deviceToken, method, params },
+    envelope
+  )
 }

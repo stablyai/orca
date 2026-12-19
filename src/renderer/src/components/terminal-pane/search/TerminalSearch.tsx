@@ -1,11 +1,14 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, useId } from 'react'
 import { ChevronUp, ChevronDown, X, CaseSensitive, Regex } from 'lucide-react'
 import type { SearchAddon } from '@xterm/addon-search'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
 import type { SearchState } from '@/components/terminal-pane/input/keyboard/terminal-keyboard-shortcut-matching'
 import { useTranslate } from '@/i18n/use-translate'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
+import { useReservePaneTopSpace } from '../appearance/pane-top-banner/PaneTopWarningBanner'
 import { safeFind } from './terminal-search-safe-find'
 import { buildTerminalSearchOptions } from './terminal-search-options'
 
@@ -29,6 +32,31 @@ function clearTerminalSearch(searchAddon: SearchAddon | null): void {
   searchAddon.findNext('')
 }
 
+function validPattern(query: string): boolean {
+  try {
+    RegExp(query)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function FindButton({
+  label,
+  ...props
+}: React.ComponentProps<typeof Button> & { label: string }): React.JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button type="button" variant="ghost" size="icon-xs" aria-label={label} {...props} />
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 export default function TerminalSearch({
   isOpen,
   onClose,
@@ -41,7 +69,17 @@ export default function TerminalSearch({
   const [caseSensitive, setCaseSensitive] = useState(false)
   const [regex, setRegex] = useState(false)
   const [results, setResults] = useState(EMPTY_RESULTS)
-  const requestQuery = getFindRequestQuery(query)
+  const hasSearchedRef = useRef(false)
+  const statusId = useId()
+  const ref = useReservePaneTopSpace(isOpen)
+  const term = getFindRequestQuery(query)
+  const error =
+    term === null
+      ? t('terminal.find.tooLong', 'Shorten search')
+      : regex && !validPattern(term)
+        ? t('terminal.find.invalidRegex', 'Invalid regex')
+        : null
+  const requestQuery = error ? null : term
 
   const searchOptions = useCallback(
     (incremental: boolean = false) =>
@@ -88,7 +126,10 @@ export default function TerminalSearch({
     const disposable = searchAddon.onDidChangeResults(setResults)
     return () => {
       disposable.dispose()
-      clearTerminalSearch(searchAddon)
+      if (hasSearchedRef.current) {
+        hasSearchedRef.current = false
+        clearTerminalSearch(searchAddon)
+      }
     }
   }, [searchAddon])
 
@@ -97,10 +138,14 @@ export default function TerminalSearch({
     searchStateRef.current = { query: requestQuery ?? '', caseSensitive, regex }
 
     if (!isOpen || !requestQuery) {
-      clearTerminalSearch(searchAddon)
+      if (hasSearchedRef.current) {
+        hasSearchedRef.current = false
+        clearTerminalSearch(searchAddon)
+      }
       return
     }
     if (searchAddon) {
+      hasSearchedRef.current = true
       safeFind(
         (term, options) => searchAddon.findNext(term, options),
         requestQuery,
@@ -115,21 +160,34 @@ export default function TerminalSearch({
 
       if (e.key === 'Escape') {
         onClose()
-      } else if (e.key === 'Enter' && e.shiftKey) {
+      }
+    },
+    [onClose]
+  )
+
+  // Why: stepping only from the input leaves Enter on a focused bar button to its native click.
+  const handleInputKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key !== 'Enter') {
+        return
+      }
+      if (e.shiftKey) {
         findPrevious()
-      } else if (e.key === 'Enter') {
+      } else {
         findNext()
       }
     },
-    [onClose, findNext, findPrevious]
+    [findNext, findPrevious]
   )
 
   if (!isOpen) {
     return null
   }
 
+  const placeholder = t('auto.components.TerminalSearch.e07012f26e', 'Search...')
+  const unavailable = !requestQuery || !searchAddon || results.resultCount === 0
   const matchStatus = !requestQuery
-    ? '0/0'
+    ? null
     : results.resultCount === 0
       ? t('auto.components.TerminalSearch.10e039b591', 'No results')
       : results.resultIndex === -1
@@ -138,84 +196,79 @@ export default function TerminalSearch({
 
   return (
     <div
+      ref={ref}
       data-terminal-search-root
-      className="absolute top-2 right-2 z-50 flex items-center gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 text-popover-foreground shadow-floating backdrop-blur-sm"
-      style={{ width: 340, maxWidth: 'calc(100% - 16px)' }}
+      role="search"
+      className="pointer-events-none absolute top-[var(--orca-pane-top-banner-offset,0px)] right-0 z-50 w-[calc(372px+1rem)] max-w-full p-2"
       onKeyDown={handleKeyDown}
     >
-      <ImeInput
-        ref={handleInputRef}
-        type="text"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={t('auto.components.TerminalSearch.e07012f26e', 'Search...')}
-        className="min-w-0 flex-1 border-none bg-transparent text-sm text-popover-foreground outline-none placeholder:text-muted-foreground"
-      />
-
-      <Button
-        type="button"
-        variant={caseSensitive ? 'secondary' : 'ghost'}
-        size="icon-xs"
-        aria-pressed={caseSensitive}
-        onClick={() => setCaseSensitive((v) => !v)}
-        className="shrink-0"
-        title={t('auto.components.TerminalSearch.90c61387d9', 'Case sensitive')}
-      >
-        <CaseSensitive size={14} />
-      </Button>
-
-      <Button
-        type="button"
-        variant={regex ? 'secondary' : 'ghost'}
-        size="icon-xs"
-        aria-pressed={regex}
-        onClick={() => setRegex((v) => !v)}
-        className="shrink-0"
-        title={t('auto.components.TerminalSearch.42e466b9f1', 'Regex')}
-      >
-        <Regex size={14} />
-      </Button>
-
-      <span className="shrink-0 whitespace-nowrap px-1 text-xs tabular-nums text-muted-foreground">
-        {matchStatus}
-      </span>
-
-      <div className="mx-0.5 h-4 w-px bg-border" />
-
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={findPrevious}
-        className="shrink-0"
-        title={t('auto.components.TerminalSearch.0f3066256e', 'Previous match')}
-      >
-        <ChevronUp size={14} />
-      </Button>
-
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={findNext}
-        className="shrink-0"
-        title={t('auto.components.TerminalSearch.7cb40c04eb', 'Next match')}
-      >
-        <ChevronDown size={14} />
-      </Button>
-
-      <div className="mx-0.5 h-4 w-px bg-border" />
-
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={onClose}
-        className="shrink-0"
-        title={t('auto.components.TerminalSearch.db234b7519', 'Close')}
-      >
-        <X size={14} />
-      </Button>
+      <div className="@container pointer-events-auto rounded-lg border border-border bg-popover px-2 py-1 text-popover-foreground shadow-floating">
+        <div className="grid grid-cols-1 items-center gap-1 @[19rem]:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="flex min-w-0 items-center gap-1">
+            <ImeInput
+              ref={handleInputRef}
+              onKeyDown={handleInputKeyDown}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={placeholder}
+              aria-label={placeholder}
+              aria-invalid={!!error}
+              aria-describedby={statusId}
+              className="min-w-0 flex-1 border-none bg-transparent text-sm text-popover-foreground outline-none placeholder:text-muted-foreground"
+            />
+            <FindButton
+              variant={caseSensitive ? 'secondary' : 'ghost'}
+              aria-pressed={caseSensitive}
+              onClick={() => setCaseSensitive((v) => !v)}
+              label={t('auto.components.TerminalSearch.90c61387d9', 'Case sensitive')}
+            >
+              <CaseSensitive className="size-3.5" />
+            </FindButton>
+            <FindButton
+              variant={regex ? 'secondary' : 'ghost'}
+              aria-pressed={regex}
+              onClick={() => setRegex((v) => !v)}
+              label={t('auto.components.TerminalSearch.42e466b9f1', 'Regex')}
+            >
+              <Regex className="size-3.5" />
+            </FindButton>
+          </div>
+          <div className="flex min-w-0 items-center gap-1 @[19rem]:max-w-48">
+            <span
+              id={statusId}
+              role="status"
+              className={cn(
+                'min-w-0 flex-1 text-xs tabular-nums [overflow-wrap:anywhere] @[19rem]:px-1',
+                error ? 'text-destructive' : 'text-muted-foreground'
+              )}
+            >
+              {error ?? matchStatus}
+            </span>
+            <FindButton
+              disabled={unavailable}
+              onClick={findPrevious}
+              label={t('auto.components.TerminalSearch.0f3066256e', 'Previous match')}
+            >
+              <ChevronUp className="size-3.5" />
+            </FindButton>
+            <FindButton
+              disabled={unavailable}
+              onClick={findNext}
+              label={t('auto.components.TerminalSearch.7cb40c04eb', 'Next match')}
+            >
+              <ChevronDown className="size-3.5" />
+            </FindButton>
+            <div className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+            <FindButton
+              onClick={onClose}
+              label={t('auto.components.TerminalSearch.db234b7519', 'Close')}
+            >
+              <X className="size-3.5" />
+            </FindButton>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

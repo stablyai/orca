@@ -1,18 +1,19 @@
-import { agentSessionExecutionLocationsEqual } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
 } from '../../../../shared/notifications/notification-attention-acknowledgement'
-import type {
-  NotificationAttentionAcknowledgement,
-  NotificationSettings
+import {
+  getEffectiveNotificationSoundId,
+  type NotificationAttentionAcknowledgement,
+  type NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type {
-  StructuredAttentionOrigin,
-  StructuredAttentionState
+import {
+  structuredPromptNoLongerPending,
+  type StructuredAttentionOrigin,
+  type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
   MobilePushTestResult,
@@ -27,6 +28,7 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
+import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
 
 export type MobileNotificationDispatchEvent = {
   type: 'notification'
@@ -78,7 +80,7 @@ export type OwnerNotice = {
   id: string
   title: string
   body: string
-  /** Where a phone opens on tap. */
+  /** Where a tap on a phone or a click on the desktop banner opens. */
   worktreeId?: string
   paneKey?: string
   /** False when the phone already hears it another way, like a failed turn's own push. */
@@ -264,15 +266,14 @@ export class RuntimeMobileNotificationController {
   }
 
   reconcileStructuredPromptAttention(state: StructuredAttentionState): void {
-    const pending = new Set(state.pendingPromptIds)
+    const workspaceId = unscopeSharedFolderWorkspaceKey(state.scope.workspaceId)
+    const next =
+      workspaceId === state.scope.workspaceId
+        ? state
+        : { ...state, scope: { ...state.scope, workspaceId } }
     for (const delivery of this.dismissalStore?.liveDeliveries() ?? []) {
-      const origin = delivery.structuredOrigin
       if (
-        origin?.cause.kind === 'prompt' &&
-        origin.sessionId === state.sessionId &&
-        agentSessionExecutionLocationsEqual(origin.scope, state.scope) &&
-        delivery.executionHost === state.executionHost &&
-        !pending.has(origin.cause.promptId)
+        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, next)
       ) {
         this.retireDelivery(delivery)
       }
@@ -302,7 +303,12 @@ export class RuntimeMobileNotificationController {
    */
   dispatchOwnerNotice(
     notice: OwnerNotice,
-    settings: Pick<NotificationSettings, 'enabled'> | undefined
+    settings:
+      | Pick<
+          NotificationSettings,
+          'enabled' | 'customSoundId' | 'customSoundPath' | 'customSoundVolume'
+        >
+      | undefined
   ): void {
     const now = Date.now()
     if (
@@ -313,8 +319,12 @@ export class RuntimeMobileNotificationController {
     }
     const { id, title, body, worktreeId, paneKey } = notice
     if (notice.desktop !== false) {
+      const sound = settings && {
+        id: getEffectiveNotificationSoundId(settings),
+        volume: settings.customSoundVolume
+      }
       try {
-        getRuntimeDesktopSurface().showNotification({ title, body })
+        getRuntimeDesktopSurface().showNotification({ title, body, sound, worktreeId, paneKey })
       } catch {
         // Headless runtimes still relay the notice to phones.
       }

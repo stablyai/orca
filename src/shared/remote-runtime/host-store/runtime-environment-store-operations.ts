@@ -37,6 +37,7 @@ import {
   assertNoIndependentSshAccess,
   assertPairingReplaceableByAdd
 } from './runtime-environment-pairing-replace-guards'
+import { LAST_USED_PERSIST_INTERVAL_MS } from './runtime-environment-used-throttle'
 
 export function listEnvironments(
   userDataPath: string,
@@ -69,7 +70,7 @@ export function addEnvironmentFromPairingCode(
   return saveEnvironmentFromPairingCode(userDataPath, args, false).environment
 }
 
-/** Refresh in place only when the caller also retires app connections authenticated with the replaced pairing. */
+/** Refresh in place only for a code the host just accepted; open app streams keep the old pairing until they reconnect. */
 export function addOrUpdateEnvironmentFromPairingCode(
   userDataPath: string,
   args: AddEnvironmentArgs
@@ -99,7 +100,8 @@ function saveEnvironmentFromPairingCode(
     const environment = replaceEnvironmentPairing(userDataPath, samePaired.id, sameSpelling, {
       now,
       runtimeId: args.runtimeId,
-      connectionDependency: args.connectionDependency
+      // A caller that can't tell (the CLI) keeps a tunnel pairing's dependency while the code stays loopback.
+      connectionDependency: args.connectionDependency ?? samePaired.connectionDependency
     })
     return { environment, updatedExisting: true }
   }
@@ -154,7 +156,12 @@ export function removeEnvironment(userDataPath: string, selector: string): Known
 export function updateEnvironmentFromPairingCode(
   userDataPath: string,
   selector: string,
-  args: { pairingCode: string; now?: number; runtimeId?: string }
+  args: {
+    pairingCode: string
+    now?: number
+    runtimeId?: string
+    expectedPairingRevision?: number
+  }
 ): KnownRuntimeEnvironment {
   const offer = parseRemotePairingCode(userDataPath, args.pairingCode)
   const current = resolveEnvironmentFromStore(readEnvironmentStore(userDataPath), selector)
@@ -162,7 +169,8 @@ export function updateEnvironmentFromPairingCode(
   return replaceEnvironmentPairing(userDataPath, selector, offer, {
     now: args.now ?? Date.now(),
     runtimeId: args.runtimeId,
-    connectionDependency: current.connectionDependency
+    connectionDependency: current.connectionDependency,
+    expectedPairingRevision: args.expectedPairingRevision
   })
 }
 
@@ -171,11 +179,25 @@ export function replaceEnvironmentPairing(
   userDataPath: string,
   selector: string,
   offer: PairingOffer,
-  args: { now: number; runtimeId?: string; connectionDependency?: 'ssh-tunnel' }
+  args: {
+    now: number
+    runtimeId?: string
+    connectionDependency?: 'ssh-tunnel'
+    expectedPairingRevision?: number
+  }
 ): KnownRuntimeEnvironment {
   const store = readPersistedEnvironmentStore(userDataPath)
   const existing = resolveEnvironmentFromStore(store, selector)
   const previousPairingRevision = existing.pairingRevision ?? existing.createdAt
+  if (
+    args.expectedPairingRevision !== undefined &&
+    previousPairingRevision !== args.expectedPairingRevision
+  ) {
+    throw new RuntimeEnvironmentStoreError(
+      'invalid_argument',
+      'Environment pairing changed before the update could be saved.'
+    )
+  }
   const environment = createEnvironmentFromPairingOffer({
     id: existing.id,
     name: existing.name,
@@ -217,9 +239,6 @@ export function resolveEnvironmentPairingOffer(
   return getPreferredPairingOffer(resolveEnvironment(userDataPath, selector))
 }
 
-// Throttle lastUsedAt: per-RPC secure-file/Windows ACL rewrites block main; coarse freshness is enough.
-const LAST_USED_PERSIST_INTERVAL_MS = 60_000
-
 export function markEnvironmentUsed(
   userDataPath: string,
   selector: string,
@@ -227,6 +246,8 @@ export function markEnvironmentUsed(
     runtimeId?: string | null
     /** Recorded only with `pairingDeviceToken`, and only while that token is still the saved one. */
     pairedDeviceId?: string
+    /** Recorded or cleared (`null`) only with `pairingDeviceToken`, while that token is still saved. */
+    installationId?: string | null
     /** The token the reply was authenticated with; identity from any other pairing is ignored. */
     pairingDeviceToken?: string
     now?: number
@@ -239,18 +260,30 @@ export function markEnvironmentUsed(
   const fromSavedPairing =
     args.pairingDeviceToken === undefined ||
     preferredDeviceToken(environment) === args.pairingDeviceToken
+  const tokenized = fromSavedPairing && args.pairingDeviceToken !== undefined
   const runtimeIdChanged =
     fromSavedPairing && args.runtimeId != null && args.runtimeId !== environment.runtimeId
   const pairedDeviceIdChanged =
-    fromSavedPairing &&
-    args.pairingDeviceToken !== undefined &&
-    args.pairedDeviceId != null &&
-    args.pairedDeviceId !== environment.pairedDeviceId
+    tokenized && args.pairedDeviceId != null && args.pairedDeviceId !== environment.pairedDeviceId
+  const nextInstallationId =
+    !tokenized || args.installationId === undefined
+      ? environment.installationId
+      : args.installationId === null
+        ? undefined
+        : args.installationId.trim() || environment.installationId
+  const installationIdChanged = nextInstallationId !== environment.installationId
+  const clearOnly =
+    args.installationId === null &&
+    args.runtimeId === undefined &&
+    args.pairedDeviceId === undefined
   const lastUsedIsFresh =
     environment.lastUsedAt != null &&
     now >= environment.lastUsedAt &&
     now - environment.lastUsedAt < LAST_USED_PERSIST_INTERVAL_MS
-  if (!runtimeIdChanged && !pairedDeviceIdChanged && lastUsedIsFresh) {
+  if (
+    (clearOnly && !installationIdChanged) ||
+    (!runtimeIdChanged && !pairedDeviceIdChanged && !installationIdChanged && lastUsedIsFresh)
+  ) {
     return
   }
   if (runtimeIdChanged || pairedDeviceIdChanged) {
@@ -264,19 +297,21 @@ export function markEnvironmentUsed(
       )
     }
   }
-  const next = store.environments.map((entry) =>
-    entry.id === environment.id
-      ? {
-          ...entry,
-          runtimeId: (runtimeIdChanged ? args.runtimeId : null) ?? entry.runtimeId,
-          ...(pairedDeviceIdChanged && args.pairedDeviceId
-            ? { pairedDeviceId: args.pairedDeviceId }
-            : {}),
-          lastUsedAt: now,
-          updatedAt: now
-        }
-      : entry
-  )
+  const next = store.environments.map((entry) => {
+    if (entry.id !== environment.id) {
+      return entry
+    }
+    const { installationId: _prevInstallationId, ...base } = entry
+    return {
+      ...base,
+      runtimeId: (runtimeIdChanged ? args.runtimeId : null) ?? entry.runtimeId,
+      ...(pairedDeviceIdChanged && args.pairedDeviceId
+        ? { pairedDeviceId: args.pairedDeviceId }
+        : {}),
+      ...(nextInstallationId !== undefined ? { installationId: nextInstallationId } : {}),
+      ...(clearOnly ? {} : { lastUsedAt: now, updatedAt: now })
+    }
+  })
   writeEnvironmentStore(userDataPath, { version: 1, environments: next })
 }
 

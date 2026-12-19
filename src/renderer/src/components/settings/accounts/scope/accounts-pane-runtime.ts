@@ -43,13 +43,13 @@ export function getCodexSystemDefaultSubtitle(
   if (includesWsl) {
     return t(
       'accounts.selection.codexSystemDefaultIncludingWsl',
-      'Use your current {{value0}} Codex login, including WSL.',
+      'Use the Codex login on {{value0}}, including WSL.',
       { value0: runtimeSentenceLabel }
     )
   }
   return t(
     'auto.components.settings.AccountsPane.fcc4093fc1',
-    'Use your current {{value0}} Codex login.',
+    'Use the Codex login on {{value0}}.',
     { value0: runtimeSentenceLabel }
   )
 }

@@ -1,8 +1,10 @@
-import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/flags'
+import { getOptionalStringFlag, getPresentNonBlankStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { getTerminalHandle } from '../../terminals/terminal-selector'
+import { wasForeignTerminalHandleDropped } from '../../runtime/connection/runtime-source-fence'
 import { hasStructuredSessionMarker } from '../../../shared/agent-launch/environment/structured-session-marker'
+import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   injectedSessionAddress,
   readInjectedAgentSessionId
@@ -21,7 +23,7 @@ export async function resolveOrchestrationTerminalHandle(
   options: { validateEnvHandle?: boolean } = {}
 ): Promise<string | undefined> {
   // CLI entry already fences caller flags using the command spec.
-  const explicit = getPresentStringFlag(flags, flagName)
+  const explicit = getPresentNonBlankStringFlag(flags, flagName)
   const sessionId = readInjectedAgentSessionId()
   if (sessionId) {
     return explicit ? sessionAddressForHost(explicit, sessionId) : undefined
@@ -106,8 +108,8 @@ async function resolveOrchestrationPaneTerminalHandle(
   client: RuntimeClient,
   options: { optional?: boolean } = {}
 ): Promise<string | undefined> {
-  const paneKey = process.env.ORCA_PANE_KEY
-  if (!paneKey || paneKey.length === 0) {
+  const paneKey = readCallerPaneKey(process.env)
+  if (!paneKey) {
     return undefined
   }
   try {
@@ -208,6 +210,16 @@ function structuredSessionRefusal(flagName: 'from' | 'terminal'): RuntimeClientE
 }
 
 export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'from'): never {
+  // A dropped foreign handle is not an env filter's doing; say which Orca the terminal belongs to.
+  if (wasForeignTerminalHandleDropped()) {
+    throw new RuntimeClientError(
+      'no_active_sender_terminal',
+      'This terminal was opened by a different Orca than the one this command reached (for example, ' +
+        'a WSL shell started from a Windows Orca pane), so its terminal handle means nothing here. ' +
+        `Run the command from a terminal of the Orca you want to reach, or pass --${flagName} with ` +
+        "your own terminal's handle on that Orca."
+    )
+  }
   // Lifecycle sends can refuse before the structured guard; distinguish missing identity from stale handles.
   if (hasStructuredSessionMarker() && !process.env.ORCA_TERMINAL_HANDLE) {
     throw structuredSessionRefusal(flagName)

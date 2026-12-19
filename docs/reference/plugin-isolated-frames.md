@@ -34,7 +34,7 @@ Every plugin frame on desktop is an Electron `<webview>`:
     nowhere to go; preconnect hints go through it and are never resolved.
   - `<link rel="dns-prefetch">` resolves on the system resolver, outside webRequest and the proxy, so
     `will-attach-webview` pins the guest renderer's `--blink-settings=dnsPrefetchingEnabled=false`
-    (`PLUGIN_FRAME_GUEST_RENDERER_ARGUMENTS`), covering static, script-inserted and child-frame hints.
+    (`DNS_PREFETCH_DISABLED_ARGUMENT`), covering static, script-inserted and child-frame hints.
     `X-DNS-Prefetch-Control: off`, the matching `<meta>`
     and the app-wide `dns-prefetch-disable` switch were measured and do not stop it.
 - **Storage**: uninstalling a plugin clears its partition (`clearStorageData` and `clearCache`).

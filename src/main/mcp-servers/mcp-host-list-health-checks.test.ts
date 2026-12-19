@@ -23,11 +23,12 @@ describe('the host list’s shared problems check', () => {
 
     cancelHostListHealthChecks('desktop')
     expect(check.runs[0]?.aborted).toBe(false)
+    // The cancelled caller settles immediately without waiting for the other caller to finish.
+    await expect(desktop).rejects.toThrow('stopped')
 
     // The phone's connection drops: nobody waits any more, so the check stops.
     phoneRequest.abort()
     expect(check.runs[0]?.aborted).toBe(true)
-    await expect(desktop).rejects.toThrow('stopped')
     await expect(phone).rejects.toThrow('stopped')
 
     // A request after that starts a check of its own.

@@ -4,17 +4,20 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { createAgentSessionDeltaCoalescer } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import { StructuredAgentSessionLiveTextRows } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-live-text-rows'
+import {
+  STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS,
+  StreamedTextCheckpointTracker
+} from '../../../native-chat/agent-session-wire/journal-ingress/streamed-text-checkpoint-gate'
 import { CodexItemStreamRetention } from './codex-item-stream-retention'
+import { bindCodexCheckpointLiveText, seedCodexKeptStreamText } from './codex-kept-item-stream-text'
 import { appendCodexItemAndPublish } from '../journal/codex-structured-journal-sink'
 import { codexJournalItem } from './codex-structured-item-translation'
 import { codexRunningStreamBody, codexShowsLiveText } from './codex-streamed-item-body'
 import {
+  CodexPendingPatchStore,
   codexStructuredItemKey,
-  MAX_CODEX_ITEM_STREAM_PENDING_PATCHES,
   MAX_CODEX_ITEM_STREAM_PENDING_PATCH_BYTES,
-  MAX_CODEX_ITEM_STREAM_RETAINED_BYTES,
-  codexItemStreamState,
-  pendingPatchBytes
+  codexItemStreamState
 } from './codex-structured-item-stream-bounds'
 import {
   CODEX_ITEM_STREAM_TYPES,
@@ -28,8 +31,8 @@ import {
 import type {
   CodexItemStreamDeps,
   CodexItemStreamState,
-  CodexPendingItemPatch,
   CodexStructuredItemStreamAdmission,
+  CodexStructuredItemStreamHandleResult,
   CodexStructuredItemStreams
 } from './codex-structured-item-stream-contracts'
 
@@ -37,8 +40,9 @@ export function createCodexStructuredItemStreams(
   deps: CodexItemStreamDeps
 ): CodexStructuredItemStreams {
   const states = new CodexItemStreamRetention()
-  const checkpointLengths = new Map<string, number>()
   const pendingCheckpoints = new Set<string>()
+  /** Kept commands whose saved row is a truncated preview: it stays until their own end. */
+  const heldUntilEnd = new Set<string>()
   // Resolve attribution on each append so later-discovered parents reach existing rows.
   const producers = new Map<string, { threadId: string; turnId: string | null }>()
   const attributionOf = (key: string): AgentJournalRowAttribution => {
@@ -48,21 +52,17 @@ export function createCodexStructuredItemStreams(
       : { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   }
   // Retain rejected patch snapshots for retry; they have no coalescer timer.
-  const pendingPatches = new Map<string, CodexPendingItemPatch>()
-  let retainedPatchBytes = 0
+  const pendingPatches = new CodexPendingPatchStore()
 
   const forgetState = (key: string): void => {
     live.forget(key)
     coalescer.forget(key)
+    tracker.forget(key)
     states.forget(key)
-    checkpointLengths.delete(key)
     pendingCheckpoints.delete(key)
+    heldUntilEnd.delete(key)
     producers.delete(key)
-    const pending = pendingPatches.get(key)
-    if (pending) {
-      retainedPatchBytes = Math.max(0, retainedPatchBytes - pendingPatchBytes(pending))
-      pendingPatches.delete(key)
-    }
+    pendingPatches.delete(key)
   }
 
   const trimStates = (): void => {
@@ -80,20 +80,6 @@ export function createCodexStructuredItemStreams(
     }
   }
 
-  const trimPendingPatches = (): void => {
-    while (pendingPatches.size > MAX_CODEX_ITEM_STREAM_PENDING_PATCHES) {
-      const oldest = pendingPatches.keys().next().value
-      if (typeof oldest !== 'string') {
-        break
-      }
-      const pending = pendingPatches.get(oldest)
-      if (pending) {
-        retainedPatchBytes = Math.max(0, retainedPatchBytes - pendingPatchBytes(pending))
-      }
-      pendingPatches.delete(oldest)
-    }
-  }
-
   const append = (key: string, state: CodexItemStreamState, text: string): boolean => {
     const body = codexRunningStreamBody(state.item, text)
     const observed = state.startedAt === undefined ? {} : { observedAt: state.startedAt }
@@ -105,24 +91,36 @@ export function createCodexStructuredItemStreams(
     )
   }
   const isText = (key: string): boolean => codexShowsLiveText(states.get(key)?.item)
+  // Commands lack ephemeral live-text delivery; cap their unsaved age to 2 s so output stays responsive.
+  const maxDirtyAge = (key: string): number | undefined =>
+    isText(key) ? undefined : STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS
 
-  const shouldPersist = (key: string, textLength: number): boolean => {
-    const checkpointLength = checkpointLengths.get(key) ?? 0
-    const nextLength = Math.max(checkpointLength + 32, Math.ceil(checkpointLength * 1.125))
-    return !(checkpointLength > 0 && textLength < nextLength)
-  }
+  const tracker = new StreamedTextCheckpointTracker({
+    schedule: deps.schedule,
+    now: deps.now,
+    onDue: (key) => {
+      const text = states.get(key) ? coalescer.snapshot(key)?.text : undefined
+      if (
+        text !== undefined &&
+        tracker.shouldPersist(key, text.length, maxDirtyAge(key)) &&
+        persist(key, text, true)
+      ) {
+        coalescer.markFlushed(key)
+      }
+    }
+  })
 
   const persist = (key: string, text: string, force: boolean): boolean => {
-    if (!force && !shouldPersist(key, text.length)) {
+    if (!force && !tracker.shouldPersist(key, text.length, maxDirtyAge(key))) {
       return true
     }
     const state = states.get(key)
-    if (state && append(key, state, text)) {
-      checkpointLengths.set(key, text.length)
-      pendingCheckpoints.delete(key)
-      return true
+    if (!state || !append(key, state, text)) {
+      return false
     }
-    return false
+    tracker.markPersisted(key, text.length)
+    pendingCheckpoints.delete(key)
+    return true
   }
 
   const coalescer = createAgentSessionDeltaCoalescer({
@@ -133,15 +131,19 @@ export function createCodexStructuredItemStreams(
     schedule: deps.schedule,
     // Below the gate only a live publication is due, which reads text only for a viewer.
     shouldEmit: (key, textLength) => {
-      const save = shouldPersist(key, textLength)
+      const save = tracker.shouldPersist(key, textLength, maxDirtyAge(key))
       if (!save && isText(key)) {
         live.publish()
       }
       return save
     },
-    emit: (key, text) => persist(key, text, false)
+    emit: (key, text) => persist(key, text, false),
+    onEvict: (key, text) => persist(key, text, true)
   })
 
+  const releaseLiveText = bindCodexCheckpointLiveText(deps.sink, coalescer, tracker.lengths, () =>
+    flush()
+  )
   const live = new StructuredAgentSessionLiveTextRows(
     deps.sink,
     (key, maxLength) => (isText(key) ? coalescer.textWithin(key, maxLength) : undefined),
@@ -177,7 +179,7 @@ export function createCodexStructuredItemStreams(
         continue
       }
       const snapshot = coalescer.snapshot(key)
-      if (snapshot && checkpointLengths.get(key) !== snapshot.text.length) {
+      if (snapshot && tracker.lengths.get(key) !== snapshot.text.length) {
         flushed = persist(key, snapshot.text, true) && flushed
       } else {
         pendingCheckpoints.delete(key)
@@ -203,9 +205,17 @@ export function createCodexStructuredItemStreams(
     if (!admission.accepted) {
       return admission
     }
-    retainedPatchBytes = Math.max(0, retainedPatchBytes - pendingPatchBytes(pending))
     pendingPatches.delete(key)
     return { accepted: true }
+  }
+
+  const ADMITTED: CodexStructuredItemStreamHandleResult = {
+    handled: true,
+    admission: { accepted: true }
+  }
+  const BACKPRESSURED: CodexStructuredItemStreamHandleResult = {
+    handled: true,
+    admission: { accepted: false, reason: 'backpressure' }
   }
 
   return {
@@ -214,6 +224,10 @@ export function createCodexStructuredItemStreams(
     },
     track: (threadId, turnId, item, identity, startedAt) => {
       const key = codexStructuredItemKey(threadId, item.id)
+      // A start (also one replayed after a reattach) rebuilds its row whole, not onto seeded output.
+      if (startedAt !== undefined) {
+        forgetState(key)
+      }
       states.retain(key, codexItemStreamState(item, identity, startedAt))
       producers.set(key, { threadId, turnId })
       trimStates()
@@ -223,12 +237,12 @@ export function createCodexStructuredItemStreams(
       const itemId = readCodexItemStreamString(paramsRecord, 'itemId')
       if (method === PATCH_UPDATED_METHOD) {
         if (!itemId || !Array.isArray(paramsRecord.changes)) {
-          return { handled: true, admission: { accepted: true } }
+          return ADMITTED
         }
         if (
           codexPatchChangeBytes(paramsRecord.changes) > MAX_CODEX_ITEM_STREAM_PENDING_PATCH_BYTES
         ) {
-          return { handled: true, admission: { accepted: false, reason: 'backpressure' } }
+          return BACKPRESSURED
         }
         const key = codexStructuredItemKey(threadId, itemId)
         const streamFlushed = coalescer.flush(key)
@@ -236,22 +250,9 @@ export function createCodexStructuredItemStreams(
         state.item = { ...state.item, changes: paramsRecord.changes }
         const translated = codexJournalItem(state.item)
         if (translated.body) {
-          const nextPending: CodexPendingItemPatch = {
-            identity: state.identity,
-            body: translated.body
+          if (!pendingPatches.put(key, { identity: state.identity, body: translated.body })) {
+            return BACKPRESSURED
           }
-          const previous = pendingPatches.get(key)
-          const previousBytes = previous ? pendingPatchBytes(previous) : 0
-          const nextBytes = pendingPatchBytes(nextPending)
-          if (
-            nextBytes > MAX_CODEX_ITEM_STREAM_PENDING_PATCH_BYTES ||
-            retainedPatchBytes - previousBytes + nextBytes > MAX_CODEX_ITEM_STREAM_RETAINED_BYTES
-          ) {
-            return { handled: true, admission: { accepted: false, reason: 'backpressure' } }
-          }
-          retainedPatchBytes = Math.max(0, retainedPatchBytes - previousBytes) + nextBytes
-          pendingPatches.set(key, nextPending)
-          trimPendingPatches()
           if (streamFlushed) {
             const admission = flushPatch(key)
             if (!admission.accepted) {
@@ -259,48 +260,57 @@ export function createCodexStructuredItemStreams(
             }
           }
         }
-        return { handled: true, admission: { accepted: true } }
+        return ADMITTED
       }
       if (method === TERMINAL_INTERACTION_METHOD) {
-        return { handled: true, admission: { accepted: true } }
+        return ADMITTED
       }
       const type = CODEX_ITEM_STREAM_TYPES[method as keyof typeof CODEX_ITEM_STREAM_TYPES]
       if (!type && method !== REASONING_PART_METHOD) {
         return { handled: false, admission: { accepted: true } }
       }
       if (!itemId) {
-        return { handled: true, admission: { accepted: true } }
+        return ADMITTED
       }
       const state = ensureState(threadId, itemId, type ?? 'reasoning', params)
       const delta = method === REASONING_PART_METHOD ? '\n' : paramsRecord.delta
       if (typeof delta === 'string') {
         const key = codexStructuredItemKey(threadId, state.item.id)
+        if (heldUntilEnd.has(key)) {
+          return ADMITTED
+        }
         pendingCheckpoints.add(key)
-        const accepted = coalescer.append(key, delta)
-        if (!accepted) {
-          return { handled: true, admission: { accepted: false, reason: 'backpressure' } }
+        tracker.noteDirty(key)
+        if (!coalescer.append(key, delta)) {
+          return BACKPRESSURED
         }
       }
-      return { handled: true, admission: { accepted: true } }
+      return ADMITTED
     },
-    forget: (threadId, itemId) => {
+    seedText: (threadId, itemId, text) => {
       const key = codexStructuredItemKey(threadId, itemId)
-      forgetState(key)
+      seedCodexKeptStreamText(
+        key,
+        text,
+        states.get(key) !== undefined,
+        coalescer,
+        tracker.lengths,
+        heldUntilEnd
+      )
     },
+    forget: (threadId, itemId) => forgetState(codexStructuredItemKey(threadId, itemId)),
     flush,
     dispose: () => {
+      releaseLiveText?.()
       live.dispose()
       coalescer.dispose()
+      tracker.dispose()
       states.clear()
-      checkpointLengths.clear()
       pendingCheckpoints.clear()
+      heldUntilEnd.clear()
       producers.clear()
       pendingPatches.clear()
-      retainedPatchBytes = 0
     },
-    snapshot: (threadId, itemId) => {
-      const key = codexStructuredItemKey(threadId, itemId)
-      return coalescer.snapshot(key)
-    }
+    snapshot: (threadId, itemId) => coalescer.snapshot(codexStructuredItemKey(threadId, itemId))
   }
 }

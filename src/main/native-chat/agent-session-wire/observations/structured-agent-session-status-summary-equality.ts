@@ -5,6 +5,7 @@ import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-statu
 import { structuredAgentSessionAgentStatus } from '../../../../shared/agent-session/view/structured-agent-session-agent-status'
 import { structuredStatusChildrenEqual } from './structured-agent-session-status-child-work'
 import { agentSessionForkNamingEqual } from '../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
+import { stagedTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 
 export function structuredStatusSummariesEqual(
   a: AgentSessionStatusSummary,
@@ -16,11 +17,15 @@ export function structuredStatusSummariesEqual(
     a.usageLimitContinue?.resetsAt === b.usageLimitContinue?.resetsAt &&
     a.usageLimitContinue?.state === b.usageLimitContinue?.state &&
     a.usageLimitContinue?.continueAt === b.usageLimitContinue?.continueAt &&
+    a.usageLimitContinue?.switchResetAt === b.usageLimitContinue?.switchResetAt &&
+    a.usageLimitContinue?.limitedAccount === b.usageLimitContinue?.limitedAccount &&
+    a.usageLimitContinue?.limitedAccountMethod === b.usageLimitContinue?.limitedAccountMethod &&
     a.agent === b.agent &&
     a.status === b.status &&
     a.hostExecutionOwned === b.hostExecutionOwned &&
     a.hostExecutionPhase === b.hostExecutionPhase &&
     a.restartResume?.phase === b.restartResume?.phase &&
+    a.usageLimitSwitch?.turnItemId === b.usageLimitSwitch?.turnItemId &&
     a.rewindBlockedReason === b.rewindBlockedReason &&
     // State clocks affect ranking; undated idle/live-child rows also use publication time as evidence.
     a.statusStartedAt === b.statusStartedAt &&
@@ -32,6 +37,7 @@ export function structuredStatusSummariesEqual(
     a.fallbackModel === b.fallbackModel &&
     a.providerUpdate?.runningVersion === b.providerUpdate?.runningVersion &&
     a.providerUpdate?.installedVersion === b.providerUpdate?.installedVersion &&
+    a.steering === b.steering &&
     a.permissionMode === b.permissionMode &&
     a.launchPermissionMode === b.launchPermissionMode &&
     a.runningPermissionMode === b.runningPermissionMode &&
@@ -42,6 +48,7 @@ export function structuredStatusSummariesEqual(
     a.fastMode === b.fastMode &&
     a.serviceTier === b.serviceTier &&
     a.interactionMode === b.interactionMode &&
+    stagedTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
     a.toolName === b.toolName &&
     a.toolInput === b.toolInput &&
     a.lastAssistantMessage === b.lastAssistantMessage &&
@@ -90,7 +97,13 @@ export function permissionReportOnly(
   return Boolean(
     previous &&
     structuredStatusSummariesEqual(
-      { ...previous, runtimePermission: summary.runtimePermission },
+      // A switch-line-only change is for clients alone, like a permission report.
+      {
+        ...previous,
+        runtimePermission: summary.runtimePermission,
+        usageLimitSwitch: summary.usageLimitSwitch,
+        steering: summary.steering
+      },
       summary
     )
   )

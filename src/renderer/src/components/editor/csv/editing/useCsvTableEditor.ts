@@ -8,7 +8,7 @@ import {
   type CsvCellSelection
 } from '../grid/csv-cell-selection'
 import { useCsvClipboard } from './clipboard/useCsvClipboard'
-import { csvSourceRow } from './csv-inspection'
+import { csvSourceRow, remapCsvInspectionSelection } from './csv-inspection'
 import {
   mutateCsvTextDocument,
   parseCsvTextDocument,
@@ -19,6 +19,7 @@ import { useCsvPendingCell } from './useCsvPendingCell'
 import { CsvPreviewError } from '../csv-preview-error'
 import { formatCsvPreviewError } from '../csv-preview-error-message'
 import { useTranslate } from '../../../../i18n/use-translate'
+import { runWithFinally } from '@/lib/run-with-finally'
 
 export function useCsvTableEditor({
   document,
@@ -42,13 +43,22 @@ export function useCsvTableEditor({
   const t = useTranslate()
   const ownerId = useId()
   const [selected, setSelected] = useState<CsvCellSelection | null>(null)
+  const [focusVersion, setFocusVersion] = useState(0)
+  const [selectionRows, setSelectionRows] = useState(inspectionRows)
+  if (selectionRows !== inspectionRows) {
+    setSelectionRows(inspectionRows)
+    const next = remapCsvInspectionSelection(selected, selectionRows, inspectionRows)
+    setSelected(next)
+    if (next && next.focus.row !== selected?.focus.row) {
+      setFocusVersion((version) => version + 1)
+    }
+  }
   const [editing, setEditing] = useState<CsvCellEditSession | null>(null)
   const editingRef = useRef<CsvCellEditSession | null>(null)
   const setCellEditing = (next: CsvCellEditSession | null): void => {
     editingRef.current = next
     setEditing(next)
   }
-  const [focusVersion, setFocusVersion] = useState(0)
   const [error, setError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const mounted = useRef(true)
@@ -80,10 +90,11 @@ export function useCsvTableEditor({
       return null
     }
     const draft = editingRef.current
+    if (draft && draft.source !== document.source) {
+      fail(new CsvPreviewError('edit-conflict'))
+      return null
+    }
     try {
-      if (draft && draft.source !== document.source) {
-        throw new CsvPreviewError('edit-conflict')
-      }
       const cellMutation: CsvTableMutation = {
         kind: 'cells',
         edits: draft
@@ -171,17 +182,22 @@ export function useCsvTableEditor({
       return
     }
     setSaving(true)
-    try {
-      if (!(await onSave(source))) {
-        throw new CsvPreviewError('save-failed')
+    await runWithFinally(
+      async () => {
+        try {
+          if (!(await onSave(source))) {
+            fail(new CsvPreviewError('save-failed'))
+          }
+        } catch (reason) {
+          fail(reason)
+        }
+      },
+      () => {
+        if (mounted.current) {
+          setSaving(false)
+        }
       }
-    } catch (reason) {
-      fail(reason)
-    } finally {
-      if (mounted.current) {
-        setSaving(false)
-      }
-    }
+    )
   }
   const clear = (): void => pasteText('')
   const interaction: CsvGridInteraction | undefined = onContentChange

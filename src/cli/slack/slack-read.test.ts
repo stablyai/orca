@@ -60,6 +60,30 @@ describe('Slack reads', () => {
     expect(printed).toContain('--download F1')
   })
 
+  it('shows a file of a megabyte or more in MB', async () => {
+    const { printed } = await runRead(
+      { ref: SLACK_REF },
+      {
+        target: { ref: SLACK_REF, label: '#orca-releases thread' },
+        messages: [
+          {
+            ref: SLACK_REF,
+            label: 'root',
+            author: 'Jinjing',
+            text: 'Logs attached',
+            at: 0,
+            files: [
+              { id: 'F1', name: 'crash.log', size: 2048 },
+              { id: 'F2', name: 'trace.zip', size: 26 * 1024 * 1024 }
+            ]
+          }
+        ]
+      }
+    )
+    expect(printed).toContain('[Orca: file F1: crash.log, 2 KB;')
+    expect(printed).toContain('[Orca: file F2: trace.zip, 26.0 MB;')
+  })
+
   it('streams a downloaded attachment to disk with its ticket', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'slack-read-'))
     const fetchMock = vi.fn(async () => new Response('log bytes', { status: 200 }))
@@ -111,6 +135,32 @@ describe('Slack reads', () => {
     }
     expect((await readdir(cwd)).sort()).toEqual(['F3', 'F3-2', 'F3-3'])
   })
+
+  it('saves a Windows device-named file under a name Windows tools can open', async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    try {
+      const cwd = await mkdtemp(join(tmpdir(), 'slack-read-'))
+      await writeFile(join(cwd, '_NUL.txt'), 'stale')
+      vi.stubGlobal('fetch', async () => new Response('bytes', { status: 200 }))
+      for (const name of ['NUL.txt', 'con', 'COM1 .log', 'CONSOLE.txt']) {
+        await runRead(
+          { ref: SLACK_REF, download: 'F4' },
+          { download: { id: 'F4', name, url: 'https://cloud.test/f/F4', ticket: 't4' } },
+          cwd
+        )
+      }
+      expect((await readdir(cwd)).sort()).toEqual([
+        'CONSOLE.txt',
+        '_COM1 .log',
+        '_NUL-2.txt',
+        '_NUL.txt',
+        '_con'
+      ])
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+    }
+  })
 })
 
 function refusingClient(result: Record<string, string>) {
@@ -130,6 +180,20 @@ const readRefusal = (result: Record<string, string>, ref = SLACK_REF) =>
       return error
     }
   )
+
+describe('Slack refs from other sources', () => {
+  it.each(['STA-335', '4K-12', 'linear:org:ENG-1', 'stablyai/orca#12'])(
+    'refuses %s before calling Orca Cloud',
+    async (ref) => {
+      await expect(runRead({ ref }, {})).rejects.toThrow('`orca slack` works only in Slack')
+    }
+  )
+
+  it.each(['2026-09', 'team-2'])('passes %s through to Orca Cloud', async (ref) => {
+    const { calls } = await runRead({ ref }, { messages: [] })
+    expect(calls).toHaveLength(1)
+  })
+})
 
 describe('Slack read refusals', () => {
   const UPDATE =

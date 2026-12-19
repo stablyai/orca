@@ -7,6 +7,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_AGENT_METHODS = [
   defineMethod({
     name: 'agentSession.restartAgent',
     permission: 'workspace',
+    share: 'not-shared',
     params: RestartAgentParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)

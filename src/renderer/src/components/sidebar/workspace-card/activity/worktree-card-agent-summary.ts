@@ -13,6 +13,7 @@ export type SummaryAgentGroup = {
 export const SUMMARY_STATE_ORDER: readonly AgentDotState[] = [
   'waiting',
   'blocked',
+  'permission',
   // Failures outrank live work, but pending questions come first.
   'failed',
   'working',
@@ -217,24 +218,31 @@ export function buildSummaryAgentGroups(agents: DashboardAgentRowData[]): Summar
   })
 }
 
-export function summarizeAgents(
-  agents: DashboardAgentRowData[],
+export function summarizeAgentStates(
+  dotStates: readonly AgentDotState[],
   subjectLabel: string,
   t: Translate = translate
 ): string {
   const counts = new Map<AgentDotState, number>()
-  for (const agent of agents) {
-    const dotState = getAgentDotState(agent)
+  for (const dotState of dotStates) {
     counts.set(dotState, (counts.get(dotState) ?? 0) + 1)
   }
   const states = SUMMARY_STATE_ORDER.filter((state) => (counts.get(state) ?? 0) > 0)
   if (states.length === 1) {
-    return formatAllAgentsInState(states[0], agents.length, t)
+    return formatAllAgentsInState(states[0], dotStates.length, t)
   }
   return t('sidebar.agentSummary.mixedStates', '{{subject}}: {{states}}', {
     subject: subjectLabel,
     states: states.map((state) => formatStateCount(state, counts.get(state) ?? 0, t)).join(', ')
   })
+}
+
+export function summarizeAgents(
+  agents: readonly DashboardAgentRowData[],
+  subjectLabel: string,
+  t: Translate = translate
+): string {
+  return summarizeAgentStates(agents.map(getAgentDotState), subjectLabel, t)
 }
 
 export function summarizeAgentIdentities(

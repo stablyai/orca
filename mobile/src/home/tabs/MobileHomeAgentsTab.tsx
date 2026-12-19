@@ -1,52 +1,74 @@
+import { CheckCheck, Ellipsis, SquareTerminal, Trash2 } from 'lucide-react-native'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { RefreshControl, View, type HostInstance } from 'react-native'
 import {
-  CheckCheck,
-  ChevronRight,
-  Search,
-  SlidersHorizontal,
-  SquareTerminal,
-  Trash2,
-  WifiOff
-} from 'lucide-react-native'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, ScrollView, Text, View, type HostInstance } from 'react-native'
-import {
-  AGENT_LIST_GROUP_BY_CHOICES,
   agentListRowsIn,
   buildAgentList,
-  DEFAULT_AGENT_LIST_VIEW,
-  type AgentListGroupBy,
-  type AgentListSection
+  DEFAULT_AGENT_LIST_VIEW
 } from '../../agents/agent-list-model'
-import { summarizeAgentListHosts } from '../../agents/agent-list-rows'
 import { loadAgentListView, saveAgentListView } from '../../agents/agent-list-preferences'
-import { MobileAgentListRows, type AgentListRowHandlers } from '../../agents/MobileAgentListRows'
+import {
+  AGENT_LIST_PAGE,
+  buildAgentListWindow,
+  settleAgentListPaging,
+  toggleAgentListSection,
+  GROUPS_PER_PAGE
+} from '../../agents/agent-list-window'
+import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
+import {
+  MobileAgentSectionList,
+  type AgentSectionListActions
+} from '../../agents/MobileAgentSectionList'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
-import { MobileSearchField } from '../../components/controls/MobileSearchField'
+import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
+import { recomputeOn } from '../../hooks/recompute-on'
+import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
+import { useHomeWorkspaceView } from '../workspaces/use-home-workspace-view'
+import { MobileHomeWorkspaces } from '../workspaces/MobileHomeWorkspaces'
+import type { HomeSessionsSegment } from './use-home-sessions-segment'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
-import { colors, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import type { HostProfile } from '../../host-catalog/host-profile'
+import { spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
-import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
-import { homeListStyles } from '../home-list-styles'
-import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
+import {
+  getDisclosureChoice,
+  setDisclosureChoice,
+  toggleDisclosure
+} from '../../worktree/agent-lineage/agent-child-disclosure'
 import type { MobileHomeData } from '../use-mobile-home-data'
-import { AgentsDesktopFilter } from './MobileHomeAgentsDesktopFilter'
+import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
-import { MobileHomeTabHeader, MobileHomeTabHeaderButton } from './MobileHomeTabHeader'
+import { useHomeTabComputer } from './MobileHomeTabComputer'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
+import { useWhileActive } from './use-while-active'
 
-/** Every agent on every paired desktop, grouped the way the user picked. */
+// The field answers every keystroke; the list filters once typing pauses.
+const SEARCH_DEBOUNCE_MS = 250
+
+const NO_GROUPS: ReadonlySet<string> = new Set()
+
+/** The Sessions tab: every agent's session, or every workspace, on every paired computer. */
 export function MobileHomeAgentsTab(props: {
   data: MobileHomeData
-  bottomInset: number
   handlers: AgentListRowHandlers
+  /** The tab is showing; a hidden tab keeps its list but drops its bar. */
+  active: boolean
+  /** What the bar and keyboard cover, for Home's toasts. */
+  onBarHeightChange: (height: number) => void
+  /** Absent while no computer is connected to start one on. */
+  onNewWorkspace?: () => void
+  segment: HomeSessionsSegment
+  onSegmentChange: (segment: HomeSessionsSegment) => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
   const hosts = data.sortedHosts
@@ -58,300 +80,331 @@ export function MobileHomeAgentsTab(props: {
   const { refresh } = stored
   useEffect(() => refresh(), [refresh])
   const view = stored.value
-  const [searchOpen, setSearchOpen] = useState(false)
+  const workspaceView = useHomeWorkspaceView()
+  const { segment } = props
   const [query, setQuery] = useState('')
   const [pickedHost, setPickedHost] = useState<string | null>(null)
-  const [menu, setMenu] = useState<'closed' | 'options' | 'group-by'>('closed')
-  const optionsRef = useRef<HostInstance>(null)
-  // An unpaired desktop's filter falls back to every desktop.
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [barHeight, setBarHeight] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshes, setRefreshes] = useState(0)
+  const [settledQuery, setSettledQuery] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledQuery(query), SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [query])
+  // Clearing the field restores the list at once; only typing waits.
+  const filterQuery = query.trim() ? settledQuery : ''
+  const onQueryChange = (next: string) => {
+    setQuery(next)
+    if (!next.trim()) {
+      setSettledQuery('')
+    }
+  }
+  const moreRef = useRef<HostInstance>(null)
+  const { onBarHeightChange } = props
+  const onBarHeight = useCallback(
+    (height: number) => {
+      setBarHeight(height)
+      onBarHeightChange(height)
+    },
+    [onBarHeightChange]
+  )
+  // An unpaired computer's filter falls back to every computer.
   const hostFilter = hosts.some((host) => host.id === pickedHost) ? pickedHost : null
-  const { now } = data.agentList
+  const activeAgentList = useWhileActive(data.agentList, props.active && segment === 'sessions')
+  const sessionQuery = useWhileActive(filterQuery, segment === 'sessions')
   const list = useMemo(
-    () => buildAgentList(data.agentList, { view, hostFilter, query }),
-    [data.agentList, view, hostFilter, query]
+    () => buildAgentList(activeAgentList, { view, hostFilter, query: sessionQuery }),
+    [activeAgentList, view, hostFilter, sessionQuery]
   )
   const nameDesktops = hosts.length > 1 && hostFilter === null
+  // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
-  const unreadRows = listed.filter((row) => row.unread === true)
-  const clearableRows = listed.filter((row) => row.clearable)
+  const unreadRows = useMemo(() => listed.filter((row) => row.unread === true), [listed])
+  const clearableRows = useMemo(() => listed.filter((row) => row.clearable), [listed])
   const clearFinished = () => props.handlers.onClear(clearableRows)
-  // The Done heading's Clear acts on Done alone; a failed agent under Needs you stays.
-  const clearSection = (section: AgentListSection) => {
-    const rows = agentListRowsIn([section]).filter((row) => row.clearable)
-    return rows.length > 0 ? () => props.handlers.onClear(rows) : undefined
+  // The Done heading's Clear reaches Done and Idle; a failed agent under Failed stays.
+  const doneClearable = useMemo(
+    () =>
+      agentListRowsIn(
+        list.sections.filter((section) => section.kind === 'done' || section.kind === 'idle')
+      ).filter((row) => row.clearable),
+    [list.sections]
+  )
+  const clearDone =
+    doneClearable.length > 0 ? () => props.handlers.onClear(doneClearable) : undefined
+
+  const searching = filterQuery.trim() !== ''
+  const grouped = view.groupBy !== 'status' && !searching
+  const latchKey = [view.groupBy, view.unreadOnly, view.showWorkers, hostFilter, refreshes].join(
+    '\u0000'
+  )
+  // Normalized as the model matches it, so a trailing space or a capital keeps the pages.
+  const resetKey = `${latchKey}\u0000${filterQuery.trim().toLowerCase()}`
+  const pagingKeys = { latchKey, resetKey }
+  const [kept, setPaging] = useState(() =>
+    settleAgentListPaging(null, pagingKeys, list.sections, grouped)
+  )
+  // Settled while rendering, so a new view never draws a frame with the old one's paging.
+  const paging = settleAgentListPaging(kept, pagingKeys, list.sections, grouped)
+  if (paging !== kept) {
+    setPaging(paging)
   }
-  const hostSummaries = useMemo(() => summarizeAgentListHosts(data.agentList), [data.agentList])
+  const listWindow = useMemo(
+    () =>
+      // Keyed on `paging`, which a toggle replaces with equal fields, and on return from Feed.
+      recomputeOn([paging, props.active], () =>
+        buildAgentListWindow(list.sections, {
+          groupBy: view.groupBy,
+          searching,
+          shown: paging.shown,
+          groupsShown: paging.groupsShown,
+          workersShown: paging.workersShown,
+          openByDefault: paging.openByDefault ?? NO_GROUPS,
+          disclosure: getDisclosureChoice
+        })
+      ),
+    [list.sections, view.groupBy, searching, paging, props.active]
+  )
+  const sectionActions = useMemo<AgentSectionListActions>(
+    () => ({
+      onToggle: (key) => {
+        toggleDisclosure(key)
+        setPaging((current) => ({ ...current }))
+      },
+      onToggleSection: (entry) => {
+        if (entry.disclosureKey) {
+          setDisclosureChoice(entry.disclosureKey, !entry.open)
+        }
+        setPaging((current) => toggleAgentListSection(current, entry))
+      },
+      onShowMore: (key, shown) =>
+        setPaging((current) => ({
+          ...current,
+          shown: { ...current.shown, [key]: shown + AGENT_LIST_PAGE }
+        })),
+      onShowMoreWorkers: (key) =>
+        setPaging((current) => ({
+          ...current,
+          workersShown: {
+            ...current.workersShown,
+            [key]: (current.workersShown[key] ?? AGENT_LIST_PAGE) + AGENT_LIST_PAGE
+          }
+        })),
+      onShowMoreGroups: () =>
+        setPaging((current) => ({ ...current, groupsShown: current.groupsShown + GROUPS_PER_PAGE }))
+    }),
+    []
+  )
+  const pullToRefresh = () => {
+    setRefreshing(true)
+    setRefreshes((count) => count + 1)
+    void data.refreshAgents().finally(() => setRefreshing(false))
+  }
   const setView = (next: typeof view) => {
     stored.setValue(next)
     stored.persist(next)
   }
 
-  const groupByLabels: Record<AgentListGroupBy, string> = {
-    status: t('agents.groupBy.status', 'Status'),
-    workspace: t('agents.groupBy.workspace', 'Workspace'),
-    project: t('agents.groupBy.project', 'Project'),
-    agent: t('agents.groupBy.agent', 'Agent'),
-    desktop: t('agents.groupBy.desktop', 'Desktop')
-  }
-  const menuGroups: ActionSheetAction[][] =
-    menu === 'group-by'
-      ? [
-          AGENT_LIST_GROUP_BY_CHOICES.map((groupBy) => ({
-            id: groupBy,
-            label: groupByLabels[groupBy],
-            checked: view.groupBy === groupBy,
-            onPress: () => setView({ ...view, groupBy })
-          }))
-        ]
-      : [
-          [
-            {
-              id: 'group-by',
-              label: t('agents.options.groupBy', 'Group by'),
-              skipAutoClose: true,
-              renderIcon: () => (
-                <View style={styles.menuValue}>
-                  <Text style={styles.menuValueText}>{groupByLabels[view.groupBy]}</Text>
-                  <ChevronRight size={16} color={colors.textMuted} />
-                </View>
-              ),
-              onPress: () => setMenu('group-by')
-            },
-            {
-              id: 'unread-only',
-              label: t('agents.options.unreadOnly', 'Unread only'),
-              checked: view.unreadOnly,
-              onPress: () => setView({ ...view, unreadOnly: !view.unreadOnly })
-            },
-            {
-              id: 'show-workers',
-              label: t('agents.options.showWorkers', 'Show worker agents'),
-              checked: view.showWorkers,
-              onPress: () => setView({ ...view, showWorkers: !view.showWorkers })
-            }
-          ],
-          [
-            {
-              id: 'mark-all-read',
-              label: t('agents.options.markAllRead', 'Mark all read'),
-              icon: CheckCheck,
-              disabled: unreadRows.length === 0,
-              onPress: () => props.handlers.onSetRead(unreadRows, true)
-            },
-            {
-              id: 'clear-finished',
-              label: t('agents.options.clearFinished', 'Clear finished'),
-              icon: Trash2,
-              disabled: clearableRows.length === 0,
-              onPress: clearFinished
-            }
-          ]
-        ]
+  const menuGroups: ActionSheetAction[][] = [
+    [
+      {
+        id: 'mark-all-read',
+        label: t('agents.options.markAllRead', 'Mark all read'),
+        icon: CheckCheck,
+        disabled: unreadRows.length === 0,
+        onPress: () => props.handlers.onSetRead(unreadRows, true)
+      },
+      {
+        id: 'clear-finished',
+        label: t('agents.options.clearFinished', 'Clear finished'),
+        icon: Trash2,
+        disabled: clearableRows.length === 0,
+        onPress: clearFinished
+      }
+    ]
+  ]
 
   const filteredHosts = hosts.filter((host) => hostFilter === null || host.id === hostFilter)
-  // A desktop still dialing, or connected with its first list read pending, may yet have agents.
+  // A computer still dialing, or connected with its first list read pending, may yet have agents.
   const awaitingDesktop = filteredHosts.some((host) =>
     data.hostStates[host.id] === 'connected'
       ? !data.worktreeInfo[host.id]?.catalogUnavailable
       : !data.unreachableHosts.has(host.id)
   )
-  const emptyState = (): ReactNode => {
-    const trimmed = query.trim()
+  const emptyState = (): ReactElement => {
+    const trimmed = filterQuery.trim()
     if (trimmed) {
       return (
         <AgentsEmpty
-          title={t('agents.list.noMatches', 'No agents match “{{query}}”', { query: trimmed })}
+          title={t('homeSessions.noMatches', 'No sessions match “{{query}}”', { query: trimmed })}
         />
       )
     }
     if (hosts.length === 0) {
       return (
         <AgentsEmpty
-          title={t('agents.list.emptyTitle', 'No agents running')}
-          message={t('agents.list.pairDesktop', 'Pair a desktop to see its agents here.')}
+          title={t('homeSessions.emptyTitle', 'No sessions yet')}
+          message={t('homeSessions.pairComputer', 'Pair a computer to see its sessions here.')}
         />
       )
     }
-    // "No agents running" is only true of a desktop that answered.
+    // "No agents running" is only true of a computer that answered.
     if (!list.anyLive) {
       return awaitingDesktop ? (
-        <View style={styles.connecting}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        </View>
+        <MobileStateView loading title={t('homeSessions.loading', 'Loading sessions…')} />
       ) : (
         <AgentsEmpty
-          title={t('agents.list.noDesktopTitle', 'No desktop connected')}
-          message={t('agents.list.noDesktopBody', 'Agents show up here once a desktop connects.')}
+          title={t('agents.list.noComputerTitle', 'No computer connected')}
+          message={t(
+            'homeSessions.noComputerBody',
+            'Sessions show up here once a computer connects.'
+          )}
         />
       )
     }
     return (
       <AgentsEmpty
-        title={t('agents.list.emptyTitle', 'No agents running')}
-        message={t(
-          'agents.list.emptyBody',
-          'Start an agent in any workspace and it shows up here.'
-        )}
+        title={t('homeSessions.emptyTitle', 'No sessions yet')}
+        message={t('homeSessions.emptyBody', 'Start an agent and its session shows up here.')}
       />
     )
   }
 
-  const body = !data.hostCatalogLoaded
-    ? null
-    : list.sections.length === 0
-      ? emptyState()
-      : list.sections.map((section, index) => (
-          <View key={section.key}>
-            <AgentListSectionHeading
-              section={section}
-              host={hosts.find((host) => host.id === section.hostId) ?? null}
-              nameDesktop={nameDesktops}
-              first={index === 0}
-              now={now}
-              onClear={section.kind === 'done' ? clearSection(section) : undefined}
-            />
-            <MobileAgentListRows
-              rows={section.rows}
-              idleRows={section.idleRows}
-              idleKey={view.groupBy}
-              footer={section.footer}
-              nameDesktop={section.nameDesktop}
-              hosts={hosts}
-              now={now}
-              handlers={props.handlers}
-            />
-          </View>
-        ))
+  const tabTitle = useMobileHomeTabTitle()
+  const title = t('home.tabs.sessions', 'Sessions')
+  const segments = [
+    { value: 'sessions' as const, label: t('home.tabs.sessions', 'Sessions') },
+    { value: 'workspaces' as const, label: t('homeSessions.segments.workspaces', 'Workspaces') }
+  ]
+  const listContentStyle = [
+    { paddingBottom: barHeight + spacing.sm },
+    isWideLayout && {
+      maxWidth: contentMaxWidth,
+      width: '100%' as const,
+      alignSelf: 'center' as const
+    }
+  ]
+  const refreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={pullToRefresh}
+      tintColor={colors.textSecondary}
+      colors={[colors.textSecondary]}
+    />
+  )
+  const allComputers = t('agents.filterSheet.allComputers', 'All computers')
+  const filteredTitle = useHostDisplay(hosts.find((host) => host.id === hostFilter) ?? null).title
+  const label = hostFilter === null ? allComputers : filteredTitle
+  const computerOptions = useMemo(
+    () => [{ value: ALL_COMPUTERS, label: allComputers }, ...hostPickerOptions(t, [...hosts])],
+    [allComputers, hosts, t]
+  )
+  const { computer, picker } = useHomeTabComputer({
+    label,
+    state: hostFilter === null ? null : (data.hostStates[hostFilter] ?? 'disconnected'),
+    pickerTitle: t('agents.filterSheet.computer', 'Computer'),
+    options: computerOptions,
+    selected: hostFilter ?? ALL_COMPUTERS,
+    onPick: (value) => setPickedHost(value === ALL_COMPUTERS ? null : value),
+    chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
+      desktop: label
+    })
+  })
+  // One computer has nothing to choose between, and its agents need no name.
+  // Workspaces chooses its computers in Workspace options, as a desktop's list chooses hosts.
+  const shownComputer = hosts.length > 1 && segment === 'sessions' ? computer : null
 
   return (
     <>
       <MobileHomeTabHeader
-        title={t('home.tabs.agents', 'Agents')}
+        title={title}
+        tabTitle={tabTitle}
+        computer={shownComputer}
         trailing={
-          <>
-            <MobileHomeTabHeaderButton
-              icon={Search}
-              accessibilityLabel={t('agents.search.toggle', 'Search agents')}
-              active={searchOpen}
-              onPress={() => {
-                setSearchOpen((open) => !open)
-                setQuery('')
-              }}
+          segment === 'sessions' ? (
+            <NavBarButton
+              ref={moreRef}
+              icon={Ellipsis}
+              accessibilityLabel={t('agents.options.more', 'More')}
+              active={menuOpen}
+              onPress={() => setMenuOpen(true)}
             />
-            <MobileHomeTabHeaderButton
-              ref={optionsRef}
-              icon={SlidersHorizontal}
-              accessibilityLabel={t('agents.options.open', 'Agent list options')}
-              active={menu !== 'closed'}
-              onPress={() => setMenu('options')}
-            />
-          </>
+          ) : null
         }
       />
-      {searchOpen ? (
-        <MobileSearchField
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('agents.search.placeholder', 'Search agents')}
-          onClear={() => setQuery('')}
-          autoFocus
-          style={styles.search}
+      <View style={styles.segments}>
+        <MobileSegmentedControl
+          segments={segments}
+          selected={segment}
+          onSelect={props.onSegmentChange}
+          fill
+          tabs
+          testIDPrefix="sessions-segment-"
+        />
+      </View>
+      {segment === 'workspaces' && !workspaceView.ready ? (
+        <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
+      ) : segment === 'workspaces' ? (
+        <MobileHomeWorkspaces
+          data={data}
+          active={props.active}
+          query={query}
+          search={filterQuery}
+          onQueryChange={onQueryChange}
+          workspaceView={workspaceView}
+          tabTitle={tabTitle}
+          refreshControl={refreshControl}
+          contentContainerStyle={listContentStyle}
+          onCoveredHeightChange={onBarHeight}
+          onNewWorkspace={props.onNewWorkspace}
+        />
+      ) : (
+        <MobileAgentSectionList
+          window={listWindow}
+          groupBy={view.groupBy}
+          hosts={hosts}
+          nameDesktop={nameDesktops}
+          handlers={props.handlers}
+          actions={sectionActions}
+          onClearDone={clearDone}
+          tabTitle={tabTitle}
+          empty={data.hostCatalogLoaded ? <View style={styles.content}>{emptyState()}</View> : null}
+          contentContainerStyle={listContentStyle}
+          refreshControl={refreshControl}
+        />
+      )}
+      {props.active && segment === 'sessions' ? (
+        <MobileHomeAgentsBottomBar
+          query={query}
+          onQueryChange={onQueryChange}
+          onCoveredHeightChange={onBarHeight}
+          onNewWorkspace={props.onNewWorkspace}
+          hosts={hosts}
+          view={view}
+          onViewChange={setView}
         />
       ) : null}
-      {hosts.length > 1 ? (
-        <View style={styles.filters}>
-          <AgentsDesktopFilter
-            hosts={hosts}
-            selected={hostFilter}
-            summaries={hostSummaries}
-            onSelect={setPickedHost}
-          />
-        </View>
-      ) : null}
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: props.bottomInset },
-          isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
-        ]}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-      >
-        {body}
-      </ScrollView>
       <PullDownMenu
-        visible={menu !== 'closed'}
-        anchorRef={optionsRef}
+        visible={menuOpen}
+        anchorRef={moreRef}
         groups={menuGroups}
-        onClose={() => setMenu('closed')}
+        onClose={() => setMenuOpen(false)}
       />
+      {picker}
     </>
   )
 }
 
-function AgentListSectionHeading(props: {
-  section: AgentListSection
-  host: HostProfile | null
-  nameDesktop: boolean
-  first: boolean
-  now: number
-  /** The Done heading's "Clear": the same as Clear finished. */
-  onClear?: () => void
-}) {
-  const t = useMobileTranslation()
-  const { section } = props
-  const desktop = useHostDisplay(props.host).title
-  if (section.kind === 'idle') {
-    return <View style={homeListStyles.headinglessGroup} />
-  }
-  const titles: Partial<Record<AgentListSection['kind'], string>> = {
-    'needs-you': t('agents.sections.needsYou', 'Needs you'),
-    working: t('agents.sections.working', 'Working'),
-    done: t('agents.sections.done', 'Done'),
-    desktop
-  }
-  const counted = section.kind !== 'workspace' && section.kind !== 'project'
-  const seen = section.lastSeen
-  const seenAgo =
-    seen?.at === undefined
-      ? null
-      : props.now - seen.at < 60_000
-        ? null
-        : formatTimeAgo(seen.at, props.now)
-  const aside = seen
-    ? seen.offline
-      ? seen.at === undefined
-        ? t('agents.sections.offline', 'Offline')
-        : seenAgo
-          ? t('agents.sections.offlineSeenAgo', 'Offline · seen {{ago}} ago', { ago: seenAgo })
-          : t('agents.sections.offlineSeenJustNow', 'Offline · seen just now')
-      : seenAgo
-        ? t('agents.sections.seenAgo', 'Seen {{ago}} ago', { ago: seenAgo })
-        : t('agents.sections.seenJustNow', 'Seen just now')
-    : props.nameDesktop && (section.kind === 'workspace' || section.kind === 'project')
-      ? desktop
-      : undefined
-  return (
-    <MobileHomeSectionHeading
-      title={titles[section.kind] ?? section.title ?? ''}
-      count={counted ? section.rows.length : undefined}
-      aside={props.onClear ? t('agents.sections.clear', 'Clear') : aside}
-      asideIcon={seen?.offline ? WifiOff : undefined}
-      onAsidePress={props.onClear}
-      first={props.first}
-    />
-  )
-}
+// The picker's value for every computer at once; host ids are never empty.
+const ALL_COMPUTERS = ''
 
 function AgentsEmpty(props: { title: string; message?: string }) {
   return <MobileHomeTabEmpty icon={SquareTerminal} {...props} />
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   content: { paddingHorizontal: spacing.lg },
-  search: { marginHorizontal: spacing.lg, marginBottom: spacing.sm },
-  filters: { paddingHorizontal: spacing.lg },
-  menuValue: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  connecting: { alignItems: 'center', paddingVertical: spacing.xl, marginTop: 32 },
-  menuValueText: { fontSize: 15, color: colors.textMuted }
+  segments: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm }
 }))

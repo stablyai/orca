@@ -139,13 +139,15 @@ export class JournalForkPreparation {
         case 'headers': {
           const headers: unknown[][] = []
           let exhausted = true
+          const first = this.after === 0
+          const binds = first ? [...prefix, this.floor] : prefix
           for (const row of this.db
             .prepare(`SELECT item_id,sequence,sequence_index,ordinal,turn_item_id,turn_id,provider_turn_id,
               COALESCE((SELECT provider_key FROM temp.fork_aliases alias WHERE alias.item_id=item.item_id),item_id) AS provider_key
             FROM journal_items item INDEXED BY journal_items_visible_position
-            WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
+            WHERE session_id=? AND epoch=? AND hidden=0${first ? ' AND sequence>?' : ''}
               AND (sequence,sequence_index,ordinal)>(?,?,?) ORDER BY sequence,sequence_index,ordinal LIMIT ?`)
-            .iterate(...prefix, this.floor, ...this.position, MAX_ROWS - units)) {
+            .iterate(...binds, ...this.position, MAX_ROWS - units)) {
             headers.push([
               ++this.after,
               row.item_id,

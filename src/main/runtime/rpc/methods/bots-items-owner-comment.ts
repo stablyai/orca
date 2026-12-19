@@ -3,6 +3,7 @@ import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../shared/agent-ses
 import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/bot-items'
 import { BotItemsOwnerComment } from '../../../../shared/rpc-contract/bots-items-params'
 import { admitBotItemCommentAttachments } from '../../../bots/bot-item-comment-attachments'
+import { rememberAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
@@ -12,18 +13,21 @@ import {
   getAgentSessionAttachmentStore
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { defineMethod, type RpcContext } from '../core'
-import { botItemOwnerActor } from './bots-caller-gates'
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { resolveItem } from './bots-items-write-support'
 
 export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
   name: 'bots.items.owner.comment',
   permission: 'workspace',
+  share: SHARE_BY_BOT,
   params: BotItemsOwnerComment,
   handler: async (params, context) => {
-    const actor = botItemOwnerActor(context)
+    const actor = ownerActor(context)
     const { botItems } = context.runtime
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
+    assertItemsOfBot(params.botId, [item])
     const eventId = await postOwnerComment(store, item, params, context, actor)
     botItems.changed([item])
     // The comment is stored and its mail owed: the reply never waits on the chat taking it.
@@ -90,5 +94,8 @@ async function postOwnerComment(
     params.skills,
     params.skipped
   )
+  if (attached.claimed && outcome.eventId !== null) {
+    rememberAdmittedCommentClaim(store, outcome.eventId, attached.claimed)
+  }
   return outcome.eventId
 }

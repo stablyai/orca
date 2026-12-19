@@ -16,11 +16,10 @@ import { SourceControlActionAgentPicker } from './SourceControlActionAgentPicker
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CustomAgentId } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { isCustomAgentId } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import {
-  SOURCE_CONTROL_ACTION_LABELS,
-  type SourceControlActionRecipe,
-  type AiActionId,
-  type SourceControlActionLaunchPreferences
+import type {
+  SourceControlActionRecipe,
+  AiActionId,
+  SourceControlActionLaunchPreferences
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
 import { Button } from '../../ui/button'
@@ -32,6 +31,7 @@ import {
   AI_TEXT_ACTION_ID_SET,
   getSourceControlActionAgentSupportText,
   getSourceControlActionAgentWarningText,
+  getSourceControlActionLabel,
   SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER
 } from './source-control-action-recipe-options'
 import { translate } from '@/i18n/i18n'
@@ -85,9 +85,13 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
 }
 
 function getActionLabel(actionId: AiActionId, t: Translate = translate): string {
-  return actionId === 'conversationName'
-    ? t('settings.chat.names.recipe', 'Chat name')
-    : SOURCE_CONTROL_ACTION_LABELS[actionId]
+  if (actionId === 'conversationName') {
+    return t('settings.chat.names.recipe', 'Chat name')
+  }
+  if (actionId === 'dictationCleanup') {
+    return ''
+  }
+  return getSourceControlActionLabel(actionId, t)
 }
 
 export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
@@ -135,9 +139,9 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
     <div
       id={sectionId}
       data-settings-section={sectionId}
-      className="scroll-mt-8 rounded-md border border-border px-3 py-3"
+      className="@container/recipe scroll-mt-8 rounded-md border border-border px-3 py-3"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3 @min-[480px]/recipe:flex-row @min-[480px]/recipe:items-start @min-[480px]/recipe:justify-between">
         <div className="min-w-0 space-y-0.5">
           <p className="text-xs font-medium text-foreground">{getActionLabel(actionId, t)}</p>
           <p className="text-[11px] text-muted-foreground">{getActionDescriptions()[actionId]}</p>
@@ -146,12 +150,12 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
             <p className="text-[11px] text-muted-foreground">
               {t(
                 'auto.components.settings.source.control.action.recipe.options.commitMessageSharedModel',
-                'Pull request details, Branch name and Chat name can also use this model when they don’t pick their own; their “Same as default” option shows which model they use.'
+                'Pull request details, Branch name and Chat name inherit this model when set to “Same as default”.'
               )}
             </p>
           ) : null}
         </div>
-        <div className="w-full shrink-0 space-y-1 sm:w-[220px]">
+        <div className="w-full shrink-0 space-y-1 @min-[480px]/recipe:w-[220px]">
           {isLaunchAction ? (
             <SourceControlActionAgentPicker
               draftScope={draftScope}

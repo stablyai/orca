@@ -1,6 +1,6 @@
+import { connectionHostSettingsRead } from '../../query/host-settings-query'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../transport/rpc/rpc-operation-contract'
-import '../../../../src/shared/source-control/listing/source-control-group-order'
 import { settingsMember, settingsField } from '../../settings/mobile-settings-projection'
 
 function onByDefaultSettingReader<Variant extends string>(
@@ -20,7 +20,7 @@ function onByDefaultSettingReader<Variant extends string>(
   }
 }
 
-export const terminalCopyTrimsGutterRead = bindDeferredRpcOperation(
+const rawTerminalCopyTrimsGutterRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.terminal-copy-trims-gutter-or-skip',
     method: 'settings.get',
@@ -28,4 +28,8 @@ export const terminalCopyTrimsGutterRead = bindDeferredRpcOperation(
     barrier: 'after-caller-barrier',
     read: onByDefaultSettingReader('terminalCopyTrimsGutter', 'copy-trims-gutter')
   })
+)
+export const terminalCopyTrimsGutterRead = connectionHostSettingsRead(
+  rawTerminalCopyTrimsGutterRead,
+  'in-flight'
 )

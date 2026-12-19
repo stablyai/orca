@@ -8,24 +8,33 @@ import {
   readPinnedBunVersion,
   resolvePinnedBunExecutable
 } from '../../tool-invocation/pinned-bun-executable.mjs'
+import { bunIncrementalArgs } from './bun-typecheck-cache.mjs'
 import { resolveTsrsTypecheckCommand, supportsTsrs } from './tsrs-typecheck-compiler.mjs'
+import {
+  acquireHostTypecheckLease,
+  isHostTypecheckTerminating
+} from './typecheck-host-memory-lease.mjs'
 
 const BYTES_PER_GIB = 1024 ** 3
 
-// Admit by measured peak tsc heap, not cores alone: node+web exceed 16GB runners and OOM looks like lost runner rather than type error.
+// Admit by measured peak tsc heap, not cores alone: node+web exceed 16GB runners and cold web peaks ~9.1GB (#28662).
 export const TYPECHECK_PROJECTS = [
   { config: 'config/tsconfig.node.json', heapGib: 7 },
-  { config: 'config/tsconfig.tc.web.json', heapGib: 6 },
-  { config: 'config/tsconfig.tc.cli.json', heapGib: 2 },
+  { config: 'config/tsconfig.tc.web.json', heapGib: 10 },
+  { config: 'config/tsconfig.cli.json', heapGib: 2 },
   { config: 'config/tsconfig.tc.bot-evals.json', heapGib: 2 },
   // Root projects exclude workspace package tests; each runs with its package's compiler.
   { config: 'src/packages/process-host/tsconfig.test.json', heapGib: 1 }
 ]
 
-// Selected only by --project: mobile is a separate install that root checks cannot assume.
+// Selected only by --project: mobile is a separate install, and process-host source is already covered by tsconfig.node.json.
 export const MOBILE_TYPECHECK_PROJECTS = [
   { config: 'mobile/tsconfig.json', heapGib: 2 },
   { config: 'mobile/tsconfig.test.json', heapGib: 3 }
+]
+
+export const EXTRA_TYPECHECK_PROJECTS = [
+  { config: 'src/packages/process-host/tsconfig.json', heapGib: 1 }
 ]
 
 // The OS, node itself, and the runner agent need their share; the rest is what tsc may hold.
@@ -75,7 +84,7 @@ export function resolveProjectCompiler(config, root = repoRoot) {
   return resolveProjectCompilerInfo(config, root).program
 }
 
-// Bun 1.4.3 targets TypeScript 7.0.2; compiler upgrades require a new parity comparison.
+// Compiler upgrades require a new parity comparison.
 export const BUN_TYPESCRIPT_VERSION = '7.0.2'
 
 export function parseTypecheckOptions(args) {
@@ -86,7 +95,7 @@ export function parseTypecheckOptions(args) {
     checkers: null,
     projects: TYPECHECK_PROJECTS
   }
-  const selected = []
+  const selected = new Set()
   for (const argument of args) {
     if (/^--compiler=(auto|tsrs|bun|native)$/.test(argument)) {
       options.compiler = argument.slice('--compiler='.length)
@@ -98,27 +107,32 @@ export function parseTypecheckOptions(args) {
       options.checkers = Number(argument.slice('--checkers='.length))
     } else if (argument.startsWith('--project=')) {
       const config = argument.slice('--project='.length)
-      const project = [...TYPECHECK_PROJECTS, ...MOBILE_TYPECHECK_PROJECTS].find(
-        (candidate) => candidate.config === config
-      )
+      const project = [
+        ...TYPECHECK_PROJECTS,
+        ...MOBILE_TYPECHECK_PROJECTS,
+        ...EXTRA_TYPECHECK_PROJECTS
+      ].find((candidate) => candidate.config === config)
       if (!project) {
         throw new Error(`Unknown typecheck project: ${config}`)
       }
-      selected.push(project)
+      selected.add(project)
     } else {
       throw new Error(`Unknown typecheck option: ${argument}`)
     }
   }
-  for (const value of [options.bunConcurrency, options.bunThreads]) {
-    if (!Number.isInteger(value) || value < 1 || value > 4) {
-      throw new Error('Bun concurrency and threads must be integers from 1 to 4')
+  for (const [name, value, limit] of [
+    ['concurrency', options.bunConcurrency, 4],
+    ['threads', options.bunThreads, 16]
+  ]) {
+    if (!Number.isInteger(value) || value < 1 || value > limit) {
+      throw new Error(`Bun ${name} must be an integer from 1 to ${limit}`)
     }
   }
   if (options.checkers !== null && (!Number.isInteger(options.checkers) || options.checkers < 1)) {
     throw new Error('Checkers must be a positive integer')
   }
-  if (selected.length > 0) {
-    options.projects = selected
+  if (selected.size > 0) {
+    options.projects = [...selected]
   }
   return options
 }
@@ -155,7 +169,7 @@ export function selectTypecheckCompiler(
   }
 ) {
   if (compiler === 'auto') {
-    compiler = supportsTsrs(platform, arch) ? 'tsrs' : 'bun'
+    compiler = 'bun'
   }
   if (compiler === 'tsrs' && !supportsTsrs(platform, arch)) {
     throw new Error(`tsrs is unavailable on ${platform}/${arch}; use --compiler=bun.`)
@@ -189,33 +203,39 @@ export function typecheckBatches(projects, { compiler, bunConcurrency, memoryByt
   )
 }
 
-// Uncapped tsrs runs ~40 threads on 24 cores; 8 checkers matched its wall time with 16% less CPU under load.
-export const TSRS_DEFAULT_CHECKERS = 8
-
 const checkerArgs = (checkers) => (checkers ? ['--checkers', String(checkers)] : [])
 
 export function resolveTypecheckCommand(
   config,
-  { compiler, bunExecutable, bunThreads, checkers = null, root }
+  { compiler, bunExecutable, bunThreads, checkers = null, root, cwd = root }
 ) {
   if (compiler === 'tsrs') {
     const command = resolveTsrsTypecheckCommand(config, root)
     return {
       ...command,
-      args: [...command.args, ...checkerArgs(checkers ?? TSRS_DEFAULT_CHECKERS)]
+      args: [...command.args, ...checkerArgs(checkers)]
     }
   }
   const installedCompiler = resolveProjectCompilerInfo(config, root)
   if (compiler === 'bun' && installedCompiler.version !== BUN_TYPESCRIPT_VERSION) {
     throw new Error(
-      `Bun CI compiler targets TypeScript ${BUN_TYPESCRIPT_VERSION}, but ${config} resolves ${installedCompiler.version}`
+      `Bun check expects TypeScript ${BUN_TYPESCRIPT_VERSION}, but ${config} resolves ${installedCompiler.version}`
     )
   }
   if (compiler === 'bun') {
     return {
       program: bunExecutable,
-      args: ['check', '-p', config, '--threads', String(bunThreads), '--no-pretty', '--all'],
-      cwd: root
+      args: [
+        'check',
+        '-p',
+        config,
+        '--threads',
+        String(bunThreads),
+        '--no-pretty',
+        '--all',
+        ...bunIncrementalArgs(config, root, bunThreads, cwd)
+      ],
+      cwd
     }
   }
   return {
@@ -227,13 +247,14 @@ export function resolveTypecheckCommand(
 
 function checkProject(
   config,
-  { compiler, bunExecutable, bunThreads, checkers, root, spawnCompiler }
+  { compiler, bunExecutable, bunThreads, checkers, root, spawnCompiler, onSpawn }
 ) {
   return new Promise((resolve, reject) => {
     const child = spawnCompiler({
       ...resolveTypecheckCommand(config, { compiler, bunExecutable, bunThreads, checkers, root }),
       stdio: 'inherit'
     })
+    onSpawn?.(child)
     child.on('error', reject)
     child.on('close', (code, signal) => {
       if (signal) {
@@ -247,6 +268,12 @@ function checkProject(
   })
 }
 
+// A container can expose host RAM while enforcing a smaller limit on the compilers.
+function typecheckMemoryBytes() {
+  const limit = process.constrainedMemory()
+  return limit > 0 ? Math.min(totalmem(), limit) : totalmem()
+}
+
 export async function runTypecheckProjects({
   compiler = 'native',
   bunExecutable = 'bun',
@@ -256,10 +283,38 @@ export async function runTypecheckProjects({
   root = repoRoot,
   projects = TYPECHECK_PROJECTS,
   spawnCompiler = spawnProcess,
-  memoryBytes = totalmem(),
-  parallelism = availableParallelism()
+  memoryBytes = typecheckMemoryBytes(),
+  parallelism = availableParallelism(),
+  coordinateHostMemory = !process.env.CI &&
+    spawnCompiler === spawnProcess &&
+    process.env.ORCA_TYPECHECK_HOST_COORDINATION !== '0'
 } = {}) {
   const batches = typecheckBatches(projects, { compiler, bunConcurrency, memoryBytes, parallelism })
+  const budgetGib = admissibleHeapGib(memoryBytes)
+  const runWithLease = async (project) => {
+    if (coordinateHostMemory && isHostTypecheckTerminating()) {
+      return
+    }
+    const lease = coordinateHostMemory
+      ? await acquireHostTypecheckLease({ heapGib: project.heapGib, budgetGib })
+      : null
+    try {
+      if (coordinateHostMemory && isHostTypecheckTerminating()) {
+        return
+      }
+      await checkProject(project.config, {
+        compiler,
+        bunExecutable,
+        bunThreads,
+        checkers,
+        root,
+        spawnCompiler,
+        onSpawn: (child) => lease?.attachChild(child)
+      })
+    } finally {
+      lease?.release()
+    }
+  }
   if (compiler === 'bun' || compiler === 'tsrs') {
     // Keep a freed compiler slot busy while its peer finishes.
     const pending = batches.flat()
@@ -270,14 +325,7 @@ export async function runTypecheckProjects({
         while (next < pending.length) {
           const index = next++
           try {
-            await checkProject(pending[index].config, {
-              compiler,
-              bunExecutable,
-              bunThreads,
-              checkers,
-              root,
-              spawnCompiler
-            })
+            await runWithLease(pending[index])
           } catch (reason) {
             failures.push({ index, reason })
           }
@@ -289,18 +337,7 @@ export async function runTypecheckProjects({
   // Every batch runs even after one fails, so a single broken project still reports the rest.
   const failures = []
   for (const batch of batches) {
-    const results = await Promise.allSettled(
-      batch.map((project) =>
-        checkProject(project.config, {
-          compiler,
-          bunExecutable,
-          bunThreads,
-          checkers,
-          root,
-          spawnCompiler
-        })
-      )
-    )
+    const results = await Promise.allSettled(batch.map((project) => runWithLease(project)))
     for (const result of results) {
       if (result.status === 'rejected') {
         failures.push(result.reason)

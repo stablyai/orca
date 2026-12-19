@@ -178,7 +178,7 @@ it('keeps the outer watch, and its route, when a narrower watch fails to install
     // The outer watch stays for the folder whose own watch failed, and the others share it rather than doubling up.
     expect(heldPaths(held)).toEqual([OUTER])
     // An external edit the outer watch reports still reaches that folder's workspace.
-    expect(folders.targetsFor(OUTER, undefined)).toEqual([target])
+    expect(folders.targetsFor(OUTER, undefined, held)).toEqual([target])
     folders.sync(tabsIn(healthy), TARGETS, held)
     await settle()
     expect(heldPaths(held)).toEqual([...healthy].sort())
@@ -220,7 +220,7 @@ it('retries a failed watch when a second workspace opens the same folder', async
   folders.sync(selectLocalTabFoldersKey(fromBoth, both), both, held)
   await settle()
   expect([watched, heldPaths(held)]).toEqual([[folder], [folder]])
-  expect(folders.targetsFor(folder, undefined)).toEqual(both)
+  expect(folders.targetsFor(folder, undefined, held)).toEqual(both)
 })
 
 it('keeps narrower watches until a deferred outer watch is installed', async () => {
@@ -338,4 +338,29 @@ it('plans in time linear in the folders a change touches', async () => {
   // Ten times the folders costs about ten times the work, not a hundred.
   expect(restore10 / restore).toBeLessThan(12)
   expect(swap10 / swap).toBeLessThan(12)
+})
+
+it('answers whether a tab folder sits behind a link, and stops once it closes', async () => {
+  const onLinked = vi.fn()
+  const folders = new SymlinkedTabFolderWatches(() => {}, onLinked)
+  const held: HeldWatchRoots = new Map()
+  const [linked, wt] = [`${OUTER}/pkg-0/src`, target.worktreeId]
+  watchResults.set(linked, 'deferred')
+  folders.sync(tabsIn([linked, `${ROOT}/plain`], filesIn([linked], linkedRoot)), TARGETS, held)
+  await settle()
+  expect([folders.watchesFolder(wt, linked), onLinked.mock.calls.length]).toEqual([false, 0])
+  watchResults.set(linked, 'watching')
+  await refreshDeferredWatchRoot(held, { worktreePath: linked, connectionId: undefined }, () => {})
+  folders.noteSettled(linked, held)
+  await settle()
+  expect([
+    folders.watchesFolder(wt, linked),
+    folders.watchesFolder(linkedRoot.worktreeId, linked),
+    folders.watchesFolder('other-ws', linked),
+    onLinked.mock.calls.length
+  ]).toEqual([true, false, false, 1])
+  expect(folders.watchesFolder(wt, `${ROOT}/plain`)).toBe(false)
+  folders.sync(tabsIn([`${ROOT}/plain`]), TARGETS, held)
+  await settle()
+  expect(folders.watchesFolder(wt, linked)).toBe(false)
 })

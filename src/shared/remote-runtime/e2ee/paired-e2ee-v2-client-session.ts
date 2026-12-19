@@ -2,6 +2,7 @@ import {
   encodeMobileE2EEV2Transcript,
   validateMobileE2EEV2Handshake,
   type MobileE2EETransport,
+  type MobileE2EEV2Cipher,
   type MobileE2EEV2Hello
 } from './mobile-e2ee-v2-contract'
 import { openMobileE2EEV2Frame, sealMobileE2EEV2Frame } from './mobile-e2ee-v2-framing'
@@ -18,13 +19,21 @@ export type PairedE2EEV2ClientSessionArgs = {
   relayHostId?: string
   clientNonce?: Uint8Array
   clientKeyPair?: PairedE2EEKeyPair
+  ciphers?: readonly MobileE2EEV2Cipher[]
 }
+
+const TEXT_ENCODER = new TextEncoder()
+const TEXT_DECODER = new TextDecoder()
+
+export type PairedE2EEV2ReadyResult = 'accepted' | 'host_key_mismatch' | 'unexpected'
 
 export class PairedE2EEV2ClientSession {
   readonly hello: MobileE2EEV2Hello
   private inboundCounter = 0n
   private outboundCounter = 0n
   private schedule: PairedE2EEV2KeySchedule | null = null
+  private precomputedSharedSecret: Uint8Array | null = null
+  private cipher: MobileE2EEV2Cipher = 'xsalsa20-poly1305'
   private transcriptHashB64Value: string | null = null
 
   private constructor(
@@ -43,6 +52,14 @@ export class PairedE2EEV2ClientSession {
     if (clientNonce.length !== 32) {
       throw new Error(`Invalid client nonce length: ${clientNonce.length}`)
     }
+    const offeredCiphers =
+      args.ciphers && args.ciphers.length > 0
+        ? args.ciphers.filter(
+            (cipher) =>
+              cipher !== 'aes-256-gcm' ||
+              (primitives.sealAes256Gcm !== undefined && primitives.openAes256Gcm !== undefined)
+          )
+        : undefined
     return new PairedE2EEV2ClientSession(
       primitives,
       keyPair.secretKey,
@@ -52,7 +69,11 @@ export class PairedE2EEV2ClientSession {
         v: 2,
         clientPublicKeyB64: primitives.publicKeyToBase64(keyPair.publicKey),
         clientNonceB64: primitives.encodeBase64(clientNonce),
-        capabilities: { framing: [2], payloadKinds: ['text', 'binary'] },
+        capabilities: {
+          framing: [2],
+          payloadKinds: ['text', 'binary'],
+          ...(offeredCiphers && offeredCiphers.length > 0 ? { ciphers: offeredCiphers } : {})
+        },
         context: {
           protocol: 'orca-mobile-e2ee',
           initiator: 'mobile',
@@ -64,22 +85,46 @@ export class PairedE2EEV2ClientSession {
     )
   }
 
-  acceptReady(ready: unknown): boolean {
+  // Precompute Curve25519 DH during the idle TCP/TLS/relay wait so acceptReady() only runs HKDF.
+  precomputeSharedSecret(): void {
+    this.precomputedSharedSecret ??= this.primitives.deriveSharedKey(
+      this.clientSecretKey,
+      this.pinnedDesktopPublicKey
+    )
+  }
+
+  classifyReady(ready: unknown): PairedE2EEV2ReadyResult {
     const handshake = validateMobileE2EEV2Handshake(this.hello, ready)
-    if (!handshake || !equalBytes(handshake.desktopPublicKey, this.pinnedDesktopPublicKey)) {
-      return false
+    if (!handshake) {
+      return 'unexpected'
     }
+    if (!equalBytes(handshake.desktopPublicKey, this.pinnedDesktopPublicKey)) {
+      return 'host_key_mismatch'
+    }
+    const selectedCipher = handshake.ready.selection.cipher ?? 'xsalsa20-poly1305'
+    if (
+      selectedCipher === 'aes-256-gcm' &&
+      (!this.primitives.sealAes256Gcm || !this.primitives.openAes256Gcm)
+    ) {
+      return 'unexpected'
+    }
+    this.cipher = selectedCipher
+    const sharedSecret =
+      this.precomputedSharedSecret ??
+      this.primitives.deriveSharedKey(this.clientSecretKey, this.pinnedDesktopPublicKey)
+    this.precomputedSharedSecret = null
     this.schedule = this.primitives.deriveV2KeySchedule({
-      sharedSecret: this.primitives.deriveSharedKey(
-        this.clientSecretKey,
-        this.pinnedDesktopPublicKey
-      ),
+      sharedSecret,
       transcript: encodeMobileE2EEV2Transcript(handshake),
       clientNonce: handshake.clientNonce,
       desktopNonce: handshake.desktopNonce
     })
     this.transcriptHashB64Value = this.primitives.encodeBase64(this.schedule.transcriptHash)
-    return true
+    return 'accepted'
+  }
+
+  acceptReady(ready: unknown): boolean {
+    return this.classifyReady(ready) === 'accepted'
   }
 
   get isReady(): boolean {
@@ -104,7 +149,7 @@ export class PairedE2EEV2ClientSession {
     }
     return this.primitives.decodeUtf8
       ? this.primitives.decodeUtf8(plaintext)
-      : new TextDecoder().decode(plaintext)
+      : TEXT_DECODER.decode(plaintext)
   }
 
   openBinary(frame: Uint8Array): Uint8Array | null {
@@ -112,7 +157,7 @@ export class PairedE2EEV2ClientSession {
   }
 
   sealText(plaintext: string): string {
-    return this.primitives.encodeBase64(this.seal(new TextEncoder().encode(plaintext), 'text'))
+    return this.primitives.encodeBase64(this.seal(TEXT_ENCODER.encode(plaintext), 'text'))
   }
 
   sealBinary(plaintext: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -130,7 +175,9 @@ export class PairedE2EEV2ClientSession {
       direction: 'desktop-to-mobile',
       payloadKind,
       expectedCounter: this.inboundCounter,
-      openSecretbox: this.primitives.openSecretbox
+      cipher: this.cipher,
+      openSecretbox: this.primitives.openSecretbox,
+      openAes256Gcm: this.primitives.openAes256Gcm
     })
     if (plaintext) {
       this.inboundCounter++
@@ -149,7 +196,9 @@ export class PairedE2EEV2ClientSession {
       direction: 'mobile-to-desktop',
       payloadKind,
       counter: this.outboundCounter,
-      sealSecretbox: this.primitives.sealSecretbox
+      cipher: this.cipher,
+      sealSecretbox: this.primitives.sealSecretbox,
+      sealAes256Gcm: this.primitives.sealAes256Gcm
     })
     this.outboundCounter++
     return frame

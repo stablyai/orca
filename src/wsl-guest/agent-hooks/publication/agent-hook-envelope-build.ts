@@ -30,6 +30,7 @@ export function buildRelayHookEnvelope(
         }
       : event.agentPresence,
     paneKey: event.paneKey,
+    ...(event.endedByUser ? { endedByUser: true } : {}),
     ...(event.hostTurnRevision ? { hostTurnRevision: event.hostTurnRevision } : {}),
     ...(event.launchToken ? { launchToken: event.launchToken } : {}),
     tabId: event.tabId,
@@ -53,6 +54,7 @@ export function buildRelayHookEnvelope(
     claudeRunningNonAgentTask: event.claudeRunningNonAgentTask,
     ...(event.providerSession ? { providerSession: event.providerSession } : {}),
     ...(event.providerSessionOnly ? { providerSessionOnly: true } : {}),
+    ...(event.restatesClientRow ? { restatesClientRow: true } : {}),
     isReplay: options.isReplay === true ? true : undefined,
     ...pickHostTurnEnd(event),
     env,

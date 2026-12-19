@@ -25,6 +25,10 @@ export async function classifyCodexApiKeyUsageRejection(
   }
   return {
     ...result,
-    usageMetadata: { ...result.usageMetadata, failureKind: 'usage-unavailable' }
+    usageMetadata: {
+      ...result.usageMetadata,
+      failureKind: 'usage-unavailable',
+      apiKeyBilling: true
+    }
   }
 }

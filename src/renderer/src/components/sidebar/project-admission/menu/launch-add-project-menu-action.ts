@@ -15,7 +15,7 @@ import { pickWslHostFolder } from '../host-selection/add-repo-wsl-host-folder-pi
 
 let nextEntryRequestId = 1
 
-function allocateEntryRequestId(): number {
+export function allocateEntryRequestId(): number {
   return nextEntryRequestId++
 }
 

@@ -5,6 +5,7 @@ import type Database from '../../sqlite/sync-database'
 // Written with the record's deletion, so a crash before every page ran still finishes the rows.
 // The chat's `journal.legacy-revision:` key stays, so the older journal never brings it back.
 const FORGOTTEN_CHAT_KEY = 'journal.forgotten-chat:'
+const FORGOTTEN_CHAT_END = `${FORGOTTEN_CHAT_KEY.slice(0, -1)};`
 
 /**
  * True while the journal shows the chat in use: a fork holds it, input waits or is queued, or the
@@ -44,16 +45,16 @@ export function markJournalChatForgotten(db: Database.Database, sessionId: strin
   )
 }
 
+export function forgottenJournalChatBounds(after: string | null): [string, string] {
+  return [`${FORGOTTEN_CHAT_KEY}${after ?? ''}`, FORGOTTEN_CHAT_END]
+}
+
 /** Forgotten chats whose rows are still being deleted, after `after` in id order. */
 export function readForgottenJournalChats(db: Database.Database, after: string | null): string[] {
   return db
     .prepare(`SELECT substr(key,?1) AS session_id FROM agent_session_store_meta
       WHERE key>?2 AND key<?3 ORDER BY key LIMIT 16`)
-    .all(
-      FORGOTTEN_CHAT_KEY.length + 1,
-      `${FORGOTTEN_CHAT_KEY}${after ?? ''}`,
-      `${FORGOTTEN_CHAT_KEY.slice(0, -1)};`
-    )
+    .all(FORGOTTEN_CHAT_KEY.length + 1, ...forgottenJournalChatBounds(after))
     .map((row) => String(row.session_id))
 }
 
@@ -61,7 +62,7 @@ export function readForgottenJournalChats(db: Database.Database, after: string |
 export function discardForgottenJournalChatPage(
   db: Database.Database,
   sessionId: string
-): { kind: 'chat-discard'; more: boolean } {
+): { kind: 'chat-discard'; more: boolean; bytes?: number; discarded?: true } {
   if (!db.isTransaction) {
     throw new Error('forgotten chat discard requires its writer transaction')
   }
@@ -78,10 +79,11 @@ export function discardForgottenJournalChatPage(
   if (journalForkStageHeld(db, sessionId) || journalForkAttachmentHeld(db, sessionId)) {
     return { kind: 'chat-discard', more: false }
   }
-  if (deleteJournalDomainChatRowsPage(db, sessionId)) {
-    return { kind: 'chat-discard', more: true }
+  const page = deleteJournalDomainChatRowsPage(db, sessionId)
+  if (page.more) {
+    return { kind: 'chat-discard', more: true, bytes: page.bytes }
   }
   db.prepare('DELETE FROM journal_chat_state WHERE session_id=?').run(sessionId)
   db.prepare('DELETE FROM agent_session_store_meta WHERE key=?').run(key)
-  return { kind: 'chat-discard', more: false }
+  return { kind: 'chat-discard', more: false, bytes: page.bytes, discarded: true }
 }
