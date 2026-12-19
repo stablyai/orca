@@ -9,6 +9,7 @@ import {
   type DictationTextSettings
 } from '../../shared/speech/dictation/dictation-text-pipeline'
 import {
+  loadedTraditionalChineseConverter,
   loadTraditionalChineseConverter,
   type TraditionalChineseConverter
 } from '../../shared/speech/dictation/dictation-traditional-chinese'
@@ -100,18 +101,19 @@ export class SttService {
       const clean = createDictationTextPipeline(model, voice, terms, toTraditional)
       return clean ? cleanTranscriptEvents(sink, clean) : sink
     }
-    // Loads beside the recognizer, inside the start's registered, cancellable phase.
-    const traditionalSink = dictationOutputsTraditionalChinese(model, voice)
-      ? traditionalChineseConverterOrNone().then(withPipeline)
-      : undefined
+    const traditional = dictationOutputsTraditionalChinese(model, voice)
+    const loaded = traditional ? loadedTraditionalChineseConverter() : undefined
+    // Only the first Traditional dictation waits, beside the recognizer load in the start's cancellable phase.
+    const pendingSink =
+      traditional && !loaded ? traditionalChineseConverterOrNone().then(withPipeline) : undefined
     return startSttDictation(
       this.state,
       modelId,
-      withPipeline(),
+      withPipeline(loaded),
       dictationVocabulary(terms),
       owner,
       voice?.dictationLanguage,
-      traditionalSink
+      pendingSink
     )
   }
 

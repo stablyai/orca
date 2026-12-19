@@ -38,7 +38,7 @@ export async function startSttDictation(
   vocabulary: string[] = [],
   owner = 'desktop',
   language?: string,
-  // A sink that needs async setup (Traditional Chinese tables); awaited while the session is starting, so stop and cancel see it.
+  // Replaces `sink` once its setup (the Traditional Chinese tables, first use only) is done; awaited with the recognizer.
   pendingSink?: Promise<SttEventSink>
 ): Promise<void> {
   const existing = state.sessions.get(owner)
@@ -46,7 +46,13 @@ export async function startSttDictation(
     return
   }
   if (existing?.phase === 'active') {
-    const next = pendingSink ? await pendingSink : sink
+    if (!pendingSink) {
+      existing.sink = sink
+      sink({ type: 'ready' })
+      return
+    }
+    // First use of the tables only: the session keeps its sink until the converting one is ready.
+    const next = await pendingSink
     if (state.sessions.get(owner) === existing && existing.phase === 'active') {
       existing.sink = next
       next({ type: 'ready' })
@@ -90,23 +96,25 @@ export async function startSttDictation(
     if (config) {
       // Audio fed while the model loads queues in the process behind init.
       const engine = await acquireSttEngine(state, session, config, manifest)
-      await engine.ready
+      const [, readySink] = await Promise.all([engine.ready, pendingSink])
       if (state.engine !== engine) {
         throw new Error(STT_WORKER_EXITED_ERROR)
       }
+      session.sink = readySink ?? session.sink
     } else {
+      // Before any model check, teardown or connection; pendingSink never rejects, so a throw here leaves nothing unhandled.
       assertTeamAllowsCloudVoice()
-      await requireModelReady(state, modelId)
-      // A cloud dictation needs no recognizer; free one nobody else uses.
-      await teardownIdleSttEngine(state)
+      const [, readySink] = await Promise.all([
+        // A cloud dictation needs no recognizer; free one nobody else uses.
+        requireModelReady(state, modelId).then(() => teardownIdleSttEngine(state)),
+        pendingSink
+      ])
+      session.sink = readySink ?? session.sink
       session.cloud = new OpenAiTranscriptionSession(
         () => resolveCloudTranscriptionTarget(modelId),
         engineDictationLanguage(manifest, language),
         vocabulary
       )
-    }
-    if (pendingSink) {
-      session.sink = await pendingSink
     }
     throwIfCanceled(state, session)
     session.phase = 'active'
