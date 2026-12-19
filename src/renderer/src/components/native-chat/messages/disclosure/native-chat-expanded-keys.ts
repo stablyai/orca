@@ -1,27 +1,7 @@
-/** How many turns or sections a reader can hold open; past it the oldest closes. */
-const MAX_EXPANDED_KEYS = 128
+/** How many turns a reader can hold open; past it the oldest closes. */
+const MAX_OPEN_KEYS = 128
 
-/** Opens or closes `key`, dropping the oldest open one when the set is full. */
-export function toggleNativeChatExpandedKey(
-  current: ReadonlySet<string>,
-  key: string
-): ReadonlySet<string> {
-  const next = new Set(current)
-  if (next.has(key)) {
-    next.delete(key)
-  } else {
-    if (next.size >= MAX_EXPANDED_KEYS) {
-      const oldest = next.values().next().value
-      if (oldest) {
-        next.delete(oldest)
-      }
-    }
-    next.add(key)
-  }
-  return next
-}
-
-/** Remember the reader’s explicit choice over inferred state, evicting the oldest choice at capacity. */
+/** Remembers the reader's explicit choice. Only open choices count toward the limit, so a collapsed turn stays collapsed. */
 export function chooseNativeChatExpanded(
   current: ReadonlyMap<string, boolean>,
   key: string,
@@ -33,10 +13,10 @@ export function chooseNativeChatExpanded(
   const next = new Map(current)
   next.delete(key)
   next.set(key, open)
-  if (next.size > MAX_EXPANDED_KEYS) {
-    const oldest = next.keys().next().value
-    if (oldest !== undefined) {
-      next.delete(oldest)
+  if (open) {
+    const openKeys = [...next].filter(([, isOpen]) => isOpen).map(([openKey]) => openKey)
+    if (openKeys.length > MAX_OPEN_KEYS) {
+      next.delete(openKeys[0])
     }
   }
   return next

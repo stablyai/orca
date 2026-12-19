@@ -1,24 +1,47 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
-import { toggleNativeChatExpandedKey } from './native-chat-expanded-keys'
+import { chooseNativeChatExpanded } from './native-chat-expanded-keys'
+import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
-const NO_EXPANDED_TURNS: ReadonlySet<string> = new Set()
+const NO_TURN_CHOICES: ReadonlyMap<string, boolean> = new Map()
 
-/** A transcript's expanded turns, kept with its chat tab so a released view returns with them open. */
 export function useNativeChatExpandedTurns(
-  transcriptKey: string
+  transcriptKey: string,
+  completed: Readonly<Record<string, NativeChatTurnStatus>>,
+  expandByDefault: boolean
 ): [ReadonlySet<string>, (turnKey: string) => void] {
-  const [expanded, setExpanded] = useNativeChatViewState(
+  const [choices, setChoices] = useNativeChatViewState(
     `expanded-turns:${transcriptKey}`,
-    NO_EXPANDED_TURNS,
+    NO_TURN_CHOICES,
     KEPT_TRANSCRIPTS_PER_TAB
   )
+  const expanded = useMemo(() => {
+    const keys = new Set<string>()
+    if (expandByDefault) {
+      for (const [key, status] of Object.entries(completed)) {
+        if (status.workedSeconds != null && choices.get(key) !== false) {
+          keys.add(key)
+        }
+      }
+    }
+    for (const [key, open] of choices) {
+      if (open) {
+        keys.add(key)
+      }
+    }
+    return keys
+  }, [choices, completed, expandByDefault])
   const toggle = useCallback(
-    (turnKey: string) => setExpanded((current) => toggleNativeChatExpandedKey(current, turnKey)),
-    [setExpanded]
+    (turnKey: string) =>
+      setChoices((current) => {
+        const open =
+          current.get(turnKey) ?? (expandByDefault && completed[turnKey]?.workedSeconds != null)
+        return chooseNativeChatExpanded(current, turnKey, !open)
+      }),
+    [completed, expandByDefault, setChoices]
   )
   return [expanded, toggle]
 }
