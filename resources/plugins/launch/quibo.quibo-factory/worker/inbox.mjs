@@ -1,7 +1,14 @@
 import { PgReaderError } from './quibo-core.mjs'
 import { MissingDsnError, openReader } from './reader.mjs'
 import { noteInbox, sampleMode } from './sample-mode.mjs'
-import { humanNames, isFor, isUnread, showUnread } from './unread.mjs'
+import {
+  followMessages,
+  humanNames,
+  isFor,
+  isUnread,
+  messageFeed,
+  showUnread
+} from './unread.mjs'
 
 const MESSAGE_LIMIT = 100
 // A panel refuses text over 16 KiB.
@@ -9,6 +16,8 @@ const TEXT_LIMIT = 2000
 
 /** @param {import('orca/worker').OrcaWorker} orca */
 export function registerInbox(orca) {
+  orca.panels.handle('messages-revision', async () => messageFeed.revision())
+
   // SQL only: MCP check_inbox would mark messages as read.
   orca.panels.handle('messages', async () => {
     const envFile = String((await orca.settings.get('envFile')) ?? '').trim()
@@ -18,6 +27,7 @@ export function registerInbox(orca) {
       // One reader per load, so a changed setting applies at once.
       const reader = await openReader(envFile, sample)
       try {
+        followMessages(reader)
         const rows = await reader.messages({ limit: MESSAGE_LIMIT })
         const names = await humanNames(orca)
         const messages = rows.map((row) => ({
