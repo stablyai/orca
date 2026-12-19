@@ -121,7 +121,11 @@ function WorkersPanel() {
   useEffect(() => {
     const runtime = installOrcaDeclarativeRuntime({
       bridge: {
-        plugin: { request: async () => DATA, on: () => ({ dispose: () => undefined }) }
+        plugin: {
+          request: async (name: string) =>
+            name === 'machine-labels' ? { here: 'mini', labels: {} } : DATA,
+          on: () => ({ dispose: () => undefined })
+        }
       },
       post: (event, payload) => {
         if (event !== 'ui.render') {

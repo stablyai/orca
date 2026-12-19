@@ -19,6 +19,7 @@ import {
 } from 'orca'
 import { COLUMNS } from './columns'
 import { createMatcher, NO_FILTERS, options, STATUSES, type Filters } from './filters'
+import type { MachineLabels } from './machine-labels-protocol'
 import type { Board, TicketCard } from './protocol'
 import { startLiveReload } from './live-reload'
 import { SampleNotice } from './sample-notice'
@@ -31,13 +32,23 @@ const POLL_MS = 10_000
 const VISIBLE_CARDS = 25
 
 const board = atom<Board | null>(null)
+const machines = atom<MachineLabels | null>(null)
 const filters = atom<Filters>(NO_FILTERS)
 
 function narrow(change: Partial<Filters>): void {
   set(filters, { ...read(filters), ...change })
 }
 
+async function loadMachines(): Promise<void> {
+  try {
+    set(machines, await plugin.request('machine-labels', null))
+  } catch {
+    set(machines, null)
+  }
+}
+
 async function load(): Promise<void> {
+  void loadMachines()
   try {
     set(board, await plugin.request('tickets', null))
   } catch {
@@ -63,6 +74,8 @@ type CardProps = { card: TicketCard; showPhase?: boolean; review?: boolean }
 
 function Card({ card, showPhase, review }: CardProps) {
   const { pr } = card
+  const { labels, here } = read(machines) ?? {}
+  const machine = labels ? (labels[card.id] ?? (card.worker ? here : 'Not assigned')) : null
   return (
     <Box border radius="md" padding="xs" gap="xs" background="card">
       <List label={card.id}>
@@ -73,9 +86,12 @@ function Card({ card, showPhase, review }: CardProps) {
             </Text>
             {card.workflow ? <Badge>{card.workflow}</Badge> : null}
           </Row>
-          {card.autoClose === null ? null : (
-            <Row justify="start">
-              <Badge>{card.autoClose ? 'Auto close' : 'Manual close'}</Badge>
+          {card.autoClose === null && !machine ? null : (
+            <Row justify="start" wrap gap="xs">
+              {machine ? <Badge>{machine}</Badge> : null}
+              {card.autoClose === null ? null : (
+                <Badge>{card.autoClose ? 'Auto close' : 'Manual close'}</Badge>
+              )}
             </Row>
           )}
           {card.title ? <Text size="sm">{card.title}</Text> : null}
