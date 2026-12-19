@@ -50,6 +50,14 @@ export type PersistedMarkdownDraft = MarkdownDraftIndexEntry & DocumentEditDraft
 // Coalesce repeated index refreshes during active typing bursts while keeping index TTL close to its drafts.
 export const MARKDOWN_DRAFT_INDEX_REFRESH_MS = 60 * 1000
 
+export const sameWorkspaceDraftScope = (a: WorkspaceDraftScope, b: WorkspaceDraftScope): boolean =>
+  a.hostId === b.hostId && a.worktreeId === b.worktreeId && a.executionHost === b.executionHost
+
+export const sameDocumentEditDraft = (
+  a: Pick<DocumentEditDraft, 'content' | 'baseHash' | 'savedAt'>,
+  b: Pick<DocumentEditDraft, 'content' | 'baseHash' | 'savedAt'>
+): boolean => a.savedAt === b.savedAt && a.baseHash === b.baseHash && a.content === b.content
+
 export const markdownTabDraftKey = (scope: WorkspaceDraftScope, tabId: string): string =>
   workspaceDraftRowKey('markdownTab', scope, tabId)
 
@@ -156,14 +164,28 @@ export async function loadOrphanedMarkdownDrafts(
   openTabIds: readonly string[],
   options?: {
     entries?: readonly MarkdownDraftIndexEntry[]
+    inMemoryEntries?: () => MarkdownDraftIndexEntry[]
     readInMemory?: (tabId: string) => DocumentEditDraft | null
     hasActiveInMemory?: (tabId: string) => boolean
     isClearedInMemory?: (tabId: string) => boolean
   }
 ): Promise<PersistedMarkdownDraft[] | undefined> {
-  const entries = options?.entries ?? (await loadWorkspaceMarkdownDraftIndex(scope))
-  if (entries === undefined) {
+  const baseEntries = options?.entries ?? (await loadWorkspaceMarkdownDraftIndex(scope))
+  if (baseEntries === undefined) {
     return undefined
+  }
+  const extraEntries = options?.inMemoryEntries?.() ?? []
+  let entries: readonly MarkdownDraftIndexEntry[] = baseEntries
+  if (extraEntries.length > 0) {
+    const seen = new Set(baseEntries.map((entry) => entry.tabId))
+    const merged = [...baseEntries]
+    for (const entry of extraEntries) {
+      if (!seen.has(entry.tabId)) {
+        seen.add(entry.tabId)
+        merged.push(entry)
+      }
+    }
+    entries = merged
   }
   const open = new Set(openTabIds)
   const missing = entries.filter((entry) => !open.has(entry.tabId))
@@ -183,36 +205,35 @@ export async function loadOrphanedMarkdownDrafts(
   }
   if (toRead.length > 0) {
     const store = readPageDeviceStore()
-    if (store && !store.available()) {
+    if (!store?.available()) {
       return undefined
     }
-    if (store) {
-      const keys = toRead.map((entry) => markdownTabDraftKey(scope, entry.tabId))
-      const read = await store.read('draft', keys)
-      if (read.status !== 'ok') {
-        return undefined
-      }
-      const corruptClears: { key: string; value: null }[] = []
-      toRead.forEach((entry, index) => {
-        const raw = read.values[index] ?? null
-        const decoded = raw === null ? null : decodeDeviceStoreValue(raw)
-        if (decoded === undefined) {
-          corruptClears.push({ key: keys[index], value: null })
-        }
-        const parsed =
-          decoded !== null && decoded !== undefined
-            ? documentEditDraftSchema.safeParse(decoded)
-            : null
-        if (parsed?.success) {
-          drafts.push({ ...entry, ...parsed.data })
-        } else if (!options?.hasActiveInMemory?.(entry.tabId)) {
-          staleTabIds.push(entry.tabId)
-        }
-      })
-      if (corruptClears.length > 0) {
-        await store.write('draft', corruptClears).catch(() => undefined)
-      }
+    const keys = toRead.map((entry) => markdownTabDraftKey(scope, entry.tabId))
+    const read = await store.read('draft', keys)
+    if (read.status !== 'ok') {
+      return undefined
     }
+    toRead.forEach((entry, index) => {
+      const inMemory = options?.readInMemory?.(entry.tabId) ?? null
+      if (inMemory) {
+        drafts.push({ ...entry, ...inMemory })
+        return
+      }
+      if (options?.isClearedInMemory?.(entry.tabId)) {
+        return
+      }
+      const raw = read.values[index] ?? null
+      const decoded = raw === null ? null : decodeDeviceStoreValue(raw)
+      const parsed =
+        decoded !== null && decoded !== undefined
+          ? documentEditDraftSchema.safeParse(decoded)
+          : null
+      if (parsed?.success) {
+        drafts.push({ ...entry, ...parsed.data })
+      } else if (!options?.hasActiveInMemory?.(entry.tabId)) {
+        staleTabIds.push(entry.tabId)
+      }
+    })
   }
   if (staleTabIds.length > 0) {
     void pruneMarkdownDraftIndex(scope, staleTabIds).catch(() => false)
