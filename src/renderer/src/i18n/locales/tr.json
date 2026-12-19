@@ -16708,6 +16708,7 @@
           "catalogClaim": "Yayımcı {{catalog}} tarafından listeleniyor. Yazarlık doğrulanmadı.",
           "unnamedCatalogClaim": "Yayımcı katalog tarafından listeleniyor. Yazarlık doğrulanmadı.",
           "gitClaim": "Yayımcı, Quibo tarafından depo URL’sinden belirlendi. Yazarlık doğrulanmadı.",
+          "bundledClaim": "Quibo ile birlikte gelir.",
           "unknownClaim": "Yayımcı kaynağı bilinmiyor. Yazarlık doğrulanmadı.",
           "manifestClaim": "Yayımcı eklenti tarafından bildirildi. Yazarlık doğrulanmadı.",
           "publisher": "Yayıncı",

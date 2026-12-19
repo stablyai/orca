@@ -37,6 +37,8 @@ export function PluginAuthorByline({ author }: { author: PluginAuthor }): React.
 
 function pluginAuthorClaim(author: PluginAuthor, t: Translate = translate): string {
   switch (author.provenance) {
+    case 'bundled':
+      return t('auto.components.settings.PluginAuthor.bundledClaim', 'Bundled with Quibo.')
     case 'catalog':
       return author.catalog
         ? t(

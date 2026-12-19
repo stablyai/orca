@@ -3,7 +3,7 @@ export type HealthStatus = 'ok' | 'degraded' | 'down'
 export type Component = {
   component: string
   status: HealthStatus
-  latencyMs: number
+  latencyMs?: number
   detail?: string
 }
 

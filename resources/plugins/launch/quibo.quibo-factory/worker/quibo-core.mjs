@@ -40290,7 +40290,7 @@ async function probeMcp(endpoint, cwd) {
   });
   return { status: "ok" };
 }
-async function measure(component, timeoutMs, probe) {
+async function measure(component, timeoutMs, probe, roundTrip = true) {
   const started = performance.now();
   let timer;
   const deadline = new Promise((resolve3) => {
@@ -40302,6 +40302,9 @@ async function measure(component, timeoutMs, probe) {
   });
   const verdict = await Promise.race([guarded, deadline]);
   clearTimeout(timer);
+  if (!roundTrip || verdict.status === "down") {
+    return { ...verdict, component };
+  }
   const latencyMs = Math.round(performance.now() - started);
   const status = verdict.status === "ok" && latencyMs > SLOW_MS ? "degraded" : verdict.status;
   return { ...verdict, component, status, latencyMs };
@@ -40316,7 +40319,7 @@ async function probeHealth(options) {
     probes.push(measure("mcp", timeoutMs, () => probeMcp(mcp, root)));
   }
   for (const beat of heartbeats) {
-    probes.push(measure(beat.name, timeoutMs, () => probeBeat(root, beat)));
+    probes.push(measure(beat.name, timeoutMs, () => probeBeat(root, beat), false));
   }
   return Promise.all(probes);
 }

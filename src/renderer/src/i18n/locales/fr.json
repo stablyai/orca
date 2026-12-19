@@ -16570,6 +16570,7 @@
           "catalogClaim": "Éditeur répertorié par {{catalog}}. La paternité n’est pas vérifiée.",
           "unnamedCatalogClaim": "Éditeur répertorié par le catalogue. La paternité n’est pas vérifiée.",
           "gitClaim": "Éditeur déduit par Quibo de l’URL du dépôt. La paternité n’est pas vérifiée.",
+          "bundledClaim": "Inclus avec Quibo.",
           "unknownClaim": "La source de l’éditeur est inconnue. La paternité n’est pas vérifiée.",
           "manifestClaim": "Éditeur déclaré par le plugin. La paternité n’est pas vérifiée.",
           "shownPluginCount_one": "{{count}} plugin correspondant affiché, dont celui-ci",

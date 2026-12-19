@@ -35,6 +35,9 @@ export function setup(): void {
 
 function ComponentCard({ component }: { component: Component }) {
   const { status, latencyMs, detail } = component
+  const meta = [latencyMs === undefined ? null : `${latencyMs} ms`, detail]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <Card>
       <Stack gap="xs">
@@ -45,9 +48,11 @@ function ComponentCard({ component }: { component: Component }) {
           </Row>
           <Badge>{status}</Badge>
         </Row>
-        <Text muted size="sm">
-          {[`${latencyMs} ms`, detail].filter(Boolean).join(' · ')}
-        </Text>
+        {meta ? (
+          <Text muted size="sm">
+            {meta}
+          </Text>
+        ) : null}
       </Stack>
     </Card>
   )

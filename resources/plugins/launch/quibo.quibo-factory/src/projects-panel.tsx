@@ -1,4 +1,5 @@
 import { atom, Badge, Button, Card, Heading, plugin, read, Row, set, Stack, Text } from 'orca'
+import { pathTail } from './path-tail'
 import type { Projects } from './projects-protocol'
 
 const POLL_MS = 5000
@@ -42,7 +43,7 @@ function ProjectCard({ id, name, path }: { id: string; name: string; path: strin
           <Text truncate>{name}</Text>
           {active ? <Badge>Active</Badge> : null}
         </Row>
-        <Text muted size="sm" truncate>
+        <Text muted size="sm">
           {path}
         </Text>
         <Button disabled={read(switching)} onPress={() => void switchTo(id)}>
@@ -66,7 +67,7 @@ export default function Panel() {
         <Text muted>No projects. Add hub folders in the Projects setting of this plugin.</Text>
       ) : null}
       {current?.projects.map((entry) => (
-        <ProjectCard key={entry.id} id={entry.id} name={entry.name} path={entry.id} />
+        <ProjectCard key={entry.id} id={entry.id} name={entry.name} path={pathTail(entry.id)} />
       ))}
       {current ? (
         <ProjectCard id="" name="Plugin settings" path="Database env file or Keychain entry" />
