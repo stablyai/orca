@@ -35,6 +35,7 @@ import { useMobileNativeChatTurnDisclosure } from './transcript/turn-state/use-m
 import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile-native-chat-input-lease'
 import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftComposer'
+import { MobileNativeChatComposerSlot } from './composer/MobileNativeChatComposerSlot'
 import { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import {
   MobileWorkerApprovalReceiptsContext,
@@ -333,7 +334,7 @@ export function MobileNativeChatView({
         {...{ questionAttachTo, onAnswerInTerminal, notice }}
         collapsedPrompt={collapsed}
       />
-      <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
+      <MobileNativeChatComposerSlot hidden={promptOwnsInput || offlineQueue.composerHidden}>
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
@@ -358,7 +359,7 @@ export function MobileNativeChatView({
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
           stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
         />
-      </View>
+      </MobileNativeChatComposerSlot>
     </>
   )
 

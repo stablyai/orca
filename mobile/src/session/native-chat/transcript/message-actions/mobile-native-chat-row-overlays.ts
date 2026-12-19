@@ -38,7 +38,7 @@ export type MobileNativeChatRowOverlays = {
   routeLink?: (url: string, ask: (url: string) => void) => void
   /** Absent where the host can't open a browser tab for this chat. */
   openLinkInOrca?: (url: string) => void
-  /** The composer is hidden while a prompt owns the input, so Select text must not quote into it. */
+  /** Whether the chat's composer is shown; Select text must not quote into a hidden draft. */
   reportComposerPresent?: (present: boolean) => void
 }
 

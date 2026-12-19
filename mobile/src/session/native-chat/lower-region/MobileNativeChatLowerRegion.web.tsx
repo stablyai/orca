@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useContext,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode
-} from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native'
 import {
   MobileNativeChatLowerRegionContext,
@@ -14,7 +6,6 @@ import {
   MobileNativeChatComposerPresenceContext
 } from './mobile-native-chat-lower-region-context'
 import { connectMobileNativeChatLowerScroll } from './mobile-native-chat-lower-scroll'
-import { MobileNativeChatRowOverlaysContext } from '../transcript/message-actions/mobile-native-chat-row-overlays'
 
 export function MobileNativeChatLowerRegion({
   children,
@@ -74,11 +65,6 @@ export function MobileNativeChatLowerRegion({
     }
   }, [getViewport, getContent, scopeKey])
   useLayoutEffect(layoutChanged)
-  const { reportComposerPresent } = useContext(MobileNativeChatRowOverlaysContext)
-  useLayoutEffect(() => {
-    reportComposerPresent?.(composerPresent)
-    return () => reportComposerPresent?.(true)
-  }, [reportComposerPresent, composerPresent])
   return (
     <MobileNativeChatLowerRegionContext value={value}>
       <MobileNativeChatLowerGeometryContext value={geometry}>
