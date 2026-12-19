@@ -57,6 +57,7 @@ import type {
   WorktreeGroupBy
 } from './row-types'
 import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
+import { filterNoticesForVisibleProjects } from './notice-row-visibility'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
 import { buildSidebarOccurrenceSections } from './sections/sidebar-row-plan-sections'
 import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
@@ -117,8 +118,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     nestLineage,
     projectGroups,
     placeholderRepoIds,
-    importedWorktreesByRepo,
-    newExternalWorktreesInboxByRepo,
     pendingCreations,
     projectGrouping,
     folderWorkspaces,
@@ -126,6 +125,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     defaultHostId,
     pinnedDisplayPolicy
   } = inputs
+  const { importedWorktreesByRepo, newExternalWorktreesInboxByRepo } =
+    filterNoticesForVisibleProjects(worktrees, worktreeMap, inputs)
   const filterRepoIds = withoutHiddenFilterRepoIds(
     inputs.filterRepoIds,
     inputs.hiddenProjects ?? NO_HIDDEN_PROJECTS
