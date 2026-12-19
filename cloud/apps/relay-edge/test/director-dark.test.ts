@@ -27,7 +27,7 @@ afterEach(() => {
 })
 
 // The Worker over stub objects that record every call.
-function harness(vars: Record<string, string> = {}) {
+function harness(vars: Record<string, string> = {}, verifyOutcome: 'none' | 'not_here' = 'none') {
   const calls: string[] = []
   const metrics: string[] = []
   const limiterKeys: string[] = []
@@ -35,7 +35,7 @@ function harness(vars: Record<string, string> = {}) {
     fetch: async (request: Request) => (calls.push(`host.fetch ${request.headers.get('x-edge-kind')}`), new Response(null, { status: 204 })),
     allocateConnId: async (id: string) => (calls.push('host.allocateConnId'), `${id}.0.conn`),
     directorAssign: async (ask: { cellUrl: string }) => (calls.push(`host.directorAssign ${ask.cellUrl}`), { outcome: 'assigned', cellUrl: ask.cellUrl, assignmentEpoch: 4 }),
-    directorVerify: async () => (calls.push('host.directorVerify'), { outcome: 'none' })
+    directorVerify: async () => (calls.push('host.directorVerify'), { outcome: verifyOutcome })
   }
   const splice = { fetch: async (request: Request) => (calls.push(`splice.fetch ${request.headers.get('x-edge-kind')}`), new Response(null, { status: 204 })) }
   const namespace = (stub: object) => ({ idFromName: (name: string) => name, get: () => stub })
@@ -193,6 +193,13 @@ describe('on the director hostname', () => {
       expect(await answerInviteFrame(frame, HOST, neverCalled, EDGE_URL)).toEqual({ frame: JSON.stringify({ type: 'relay-hello', ok: false, code: 4401 }), code: 4401, reason: 'invalid relay auth' })
     }
     expect(h.calls).toEqual([])
+  })
+
+  it('a resolve for a host not held here is recorded with its status and as unassigned', async () => {
+    const h = harness(DIRECTOR_VARS, 'not_here')
+    const answer = await h.send(DIRECTOR_HOST, '/v1/resolve', { method: 'POST', body: JSON.stringify({ v: 1, relayHostId: HOST, resumeToken: 'R'.repeat(43) }) })
+    expect([answer.status, JSON.parse(answer.body)]).toEqual([503, { error: 'host_unassigned' }])
+    expect(h.metrics.filter((m) => m.startsWith('director:'))).toEqual(['director:resolve:unassigned', 'director:resolve:503'])
   })
 
   it('keys the resolve and invite limits per source, apart from each other', async () => {

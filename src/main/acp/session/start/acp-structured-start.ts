@@ -59,7 +59,7 @@ export async function startAcpStructuredSession(
       generation,
       ...(sharedServers ? { sharedServers } : {}),
       abandoned: () => attempt.signal.aborted,
-      track: (connection, launch, releaseWindow) => {
+      track: (connection, launch, releaseWindow, keptAccountKey) => {
         releaseSpawnWindow = releaseWindow
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
@@ -78,6 +78,8 @@ export async function startAcpStructuredSession(
             accountKey.length > 0 &&
             launchedAccountId === accountKey &&
             !isUnnamedAgyLogin(launch.spec.agent, accountKey)
+        } else if (account && keptAccountKey !== undefined) {
+          accountKey = keptAccountKey
         }
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {

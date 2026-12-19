@@ -161,7 +161,11 @@ async function resolve(request: Request, ctx: DirectorContext): Promise<Response
     return fail(503, 'assignment_temporarily_unavailable', RETRY_AFTER_S)
   }
   // Not held here (never placed, moved away, mid-move): no credential verdict, as phones latch a 401.
-  if (answer.outcome === 'not_here') { return fail(503, 'host_unassigned', HOST_UNASSIGNED_RETRY_AFTER_S) }
+  // Also recorded as its own label (alerts tell it from a failing 503), as assign:elsewhere is.
+  if (answer.outcome === 'not_here') {
+    ctx.record('resolve:unassigned')
+    return fail(503, 'host_unassigned', HOST_UNASSIGNED_RETRY_AFTER_S)
+  }
   if (answer.outcome !== 'verified') { return fail(401, 'invalid_credential') }
   return Response.json({
     v: 1,

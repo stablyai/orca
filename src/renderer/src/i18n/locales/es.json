@@ -2335,19 +2335,17 @@
       "bunAotRuntime": {
         "title": "Entorno de ejecución Bun AOT",
         "description": "Descarga un entorno de ejecución nativo para iniciar más rápido y usar menos memoria.",
-        "copy": "Ejecuta los procesos auxiliares en el entorno nativo Bun AOT para iniciar más rápido y usar menos memoria. Desactívalo para volver a Electron; este interruptor experimental se ocultará tras reiniciar.",
+        "copy": "Descarga Bun AOT (~88 MB) para iniciar más rápido los procesos auxiliares y usar menos memoria. Reinicia para aplicar. Desactívalo para volver a Electron.",
         "active": "Activo en esta sesión.",
         "toggleLabel": "Activar o desactivar entorno de ejecución Bun AOT",
         "restartBanner": "Reinicia Orca para aplicar el cambio de entorno de ejecución.",
-        "restartDisableBanner": "Reinicia Orca para volver a Electron. Este interruptor experimental se ocultará tras reiniciar.",
-        "hiddenOnCloseBanner": "Este experimento está pausado para nuevas activaciones y el interruptor se ocultará cuando cierres Ajustes.",
         "restarting": "Reiniciando…",
         "restartNow": "Reiniciar ahora",
         "dialog": {
           "disableTitle": "Reiniciar para restaurar el entorno estándar",
           "readyTitle": "Entorno de ejecución Bun AOT listo",
           "downloadTitle": "Descargando entorno de ejecución Bun AOT",
-          "disableDesc": "Orca volverá al entorno de ejecución auxiliar estándar de Electron al reiniciar. Este experimento está pausado para nuevas activaciones y el interruptor se ocultará tras reiniciar.",
+          "disableDesc": "Orca volverá al entorno de ejecución auxiliar estándar de Electron al reiniciar.",
           "readyDesc": "Reinicia Orca para iniciar los procesos auxiliares en segundo plano con el entorno de ejecución Bun AOT compilado.",
           "downloadDesc": "Descargando el binario auxiliar nativo Bun AOT para tu equipo. Puedes cancelar en cualquier momento para seguir con el entorno estándar."
         },
@@ -22717,7 +22715,13 @@
           "triedSearchWeb": "Intentó buscar en la web",
           "task": "Tarea",
           "scheduling": "Programando",
-          "scheduled": "Programado"
+          "scheduled": "Programado",
+          "checkingSubagents": "Revisando subagentes",
+          "checkedSubagents": "Subagentes revisados",
+          "stoppingSubagent": "Deteniendo un subagente",
+          "stoppedSubagent": "Subagente detenido",
+          "stoppingSubagents": "Deteniendo todos los subagentes",
+          "stoppedSubagents": "Todos los subagentes detenidos"
         },
         "runBrowserOne": "Se usó el navegador",
         "runPlanOne": "Se actualizó el plan",

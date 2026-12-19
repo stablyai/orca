@@ -3337,19 +3337,17 @@
       "bunAotRuntime": {
         "title": "Bun AOT çalışma zamanı",
         "description": "Daha hızlı başlangıç ve daha az bellek kullanımı için yerel bir çalışma zamanı indirin.",
-        "copy": "Daha hızlı başlangıç ve daha az bellek kullanımı için arka plan yardımcılarını yerel Bun AOT çalışma zamanında çalıştırır. Electron’a dönmek için kapatın; bu deneysel anahtar yeniden başlatma sonrasında gizlenecektir.",
+        "copy": "Arka plan yardımcılarını daha hızlı başlatmak ve daha az bellek kullanmak için Bun AOT (~88 MB) indirin. Uygulamak için yeniden başlatın. Electron'a dönmek için kapatın.",
         "active": "Bu oturumda etkin.",
         "toggleLabel": "Bun AOT çalışma zamanını aç/kapat",
         "restartBanner": "Çalışma zamanı değişikliğini uygulamak için Orca'yı yeniden başlatın.",
-        "restartDisableBanner": "Electron’a dönmek için Orca’yı yeniden başlatın. Bu deneysel anahtar yeniden başlatma sonrasında gizlenecektir.",
-        "hiddenOnCloseBanner": "Bu deney yeni katılımlar için duraklatıldığından Ayarlar’ı kapattıktan sonra bu anahtar gizlenecektir.",
         "restarting": "Yeniden başlatılıyor…",
         "restartNow": "Şimdi yeniden başlat",
         "dialog": {
           "disableTitle": "Standart çalışma zamanına dönmek için yeniden başlatın",
           "readyTitle": "Bun AOT çalışma zamanı hazır",
           "downloadTitle": "Bun AOT çalışma zamanı indiriliyor",
-          "disableDesc": "Orca yeniden başlatıldığında standart Electron yardımcı çalışma zamanına geri dönecektir. Bu deney yeni katılımlar için duraklatıldığından yeniden başlatma sonrasında bu anahtar gizlenecektir.",
+          "disableDesc": "Orca yeniden başlatıldığında standart Electron yardımcı çalışma zamanına geri dönecektir.",
           "readyDesc": "Arka plan yardımcılarını derlenmiş Bun AOT çalışma zamanıyla başlatmak için Orca'yı yeniden başlatın.",
           "downloadDesc": "Makineniz için yerel Bun AOT yardımcı ikili dosyası indiriliyor. Standart çalışma zamanında kalmak için istediğiniz zaman iptal edebilirsiniz."
         },
@@ -23633,7 +23631,13 @@
           "triedSearchWeb": "Web'de aramayı denedi",
           "task": "Görev",
           "scheduling": "Planlanıyor",
-          "scheduled": "Planlandı"
+          "scheduled": "Planlandı",
+          "checkingSubagents": "Alt ajanlar kontrol ediliyor",
+          "checkedSubagents": "Alt ajanlar kontrol edildi",
+          "stoppingSubagent": "Bir alt ajan durduruluyor",
+          "stoppedSubagent": "Bir alt ajan durduruldu",
+          "stoppingSubagents": "Tüm alt ajanlar durduruluyor",
+          "stoppedSubagents": "Tüm alt ajanlar durduruldu"
         },
         "runBrowserOne": "Tarayıcıyı kullandı",
         "runPlanOne": "Plan güncellendi",

@@ -42,6 +42,9 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AiVaultSessionResumeTargetState } from './ai-vault-session-resume'
 import type { AgentSessionContinuationRequest } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 
+type AiVaultTerminalLaunchStartup = AiVaultResumeStartup &
+  Pick<Parameters<typeof launchAiVaultSessionAndReveal>[0], 'aiVaultTitle'>
+
 export function useAiVaultSessionLaunchActions({
   activeWorktree,
   activeWorktreeId,
@@ -116,7 +119,7 @@ export function useAiVaultSessionLaunchActions({
     (
       session: AiVaultSession,
       targetWorktreeId: string | undefined,
-      prepareStartup: (worktreeId: string) => Promise<AiVaultResumeStartup>,
+      prepareStartup: (worktreeId: string) => Promise<AiVaultTerminalLaunchStartup>,
       describeFailure: (message: string) => string = (message) => message
     ): void => {
       const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
@@ -168,7 +171,13 @@ export function useAiVaultSessionLaunchActions({
         (worktreeId) =>
           prepareAiVaultSessionForTerminalResume(session)
             .then(dropDeletedRemoteResumeCwd)
-            .then((preparedSession) => buildResumeStartup(preparedSession, worktreeId)),
+            .then((preparedSession): AiVaultTerminalLaunchStartup => ({
+              ...buildResumeStartup(preparedSession, worktreeId),
+              aiVaultTitle: {
+                title: session.title,
+                ...(session.titleKind ? { kind: session.titleKind } : {})
+              }
+            })),
         (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
       )
     },
