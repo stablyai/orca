@@ -1,6 +1,6 @@
 // Invented data in the shape of the factory reader and host. Never add real project content.
 import { HerdrError } from '../adapters/herdr'
-import type { ContextReading } from '../workers/session-context'
+import { contextLevel, type ContextReading } from '../workers/session-context'
 import type { HostAdapter, HostAgent } from './host-contract'
 
 const HOUR = 3_600_000
@@ -120,8 +120,8 @@ type AgentSeed = [string, HostAgent['kind'], HostAgent['status'], number, number
 
 // name, runtime, status, context tokens, hours since last activity
 const AGENTS: AgentSeed[] = [
-  ['architect', 'claude', 'idle', 180_000, 0],
-  ['worker-et-9903', 'claude', 'working', 265_000, 0],
+  ['architect', 'claude', 'idle', 132_000, 0],
+  ['worker-et-9903', 'claude', 'working', 165_000, 0],
   ['worker-et-9904', 'codex', 'blocked', 90_000, 0],
   ['tester-et-9905', 'claude', 'working', 310_000, 0],
   ['worker-et-9906', 'claude', 'done', 40_000, 2]
@@ -162,8 +162,7 @@ export function createFixtureContextReader(now: () => number = Date.now) {
   const seed = (agent: HostAgent) => AGENTS.find(([name]) => name === agent.name)
   const read = async (agent: HostAgent): Promise<ContextReading> => {
     const tokens = seed(agent)?.[3] ?? 0
-    const level = tokens > 300_000 ? 'alert' : tokens > 250_000 ? 'warn' : 'ok'
-    return { state: 'known', tokens, windowTokens: 1_000_000, level }
+    return { state: 'known', tokens, windowTokens: 1_000_000, level: contextLevel(tokens) }
   }
   const activityAt = async (agent: HostAgent) => now() - (seed(agent)?.[4] ?? 0) * HOUR
   return Object.assign(read, { activityAt })

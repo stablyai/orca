@@ -22200,16 +22200,25 @@ function buildWorkerList(agents) {
 }
 
 // src/packages/quibo/src/workers/session-context.ts
-var CONTEXT_WARN_TOKENS = 25e4;
-var CONTEXT_ALERT_TOKENS = 3e5;
+var CONTEXT_WARN_TOKENS = 12e4;
+var CONTEXT_HANDOFF_TOKENS = 15e4;
 function contextRuntime(kind) {
   return kind === "claude" || kind === "codex" ? kind : null;
 }
-function contextLevel(tokens) {
-  if (tokens >= CONTEXT_ALERT_TOKENS) {
+function contextThresholds(warn, handoff2) {
+  const parse3 = (value, fallback) => {
+    const match = /^(\d+(?:\.\d+)?)(k?)$/i.exec(String(value ?? "").replaceAll(/[\s,_]/g, ""));
+    const tokens = match ? Number(match[1]) * (match[2] ? 1e3 : 1) : 0;
+    return tokens > 0 ? tokens : fallback;
+  };
+  const limit = parse3(handoff2, CONTEXT_HANDOFF_TOKENS);
+  return { warn: Math.min(parse3(warn, CONTEXT_WARN_TOKENS), limit), handoff: limit };
+}
+function contextLevel(tokens, limits = contextThresholds()) {
+  if (tokens >= limits.handoff) {
     return "alert";
   }
-  return tokens >= CONTEXT_WARN_TOKENS ? "warn" : "ok";
+  return tokens >= limits.warn ? "warn" : "ok";
 }
 function isEntry(value) {
   return typeof value === "object" && value !== null;
@@ -22503,8 +22512,8 @@ async function closeStale(host, targets, options) {
 var HOUR = 36e5;
 var CLOSED_AT = new Date(Date.now() - 48 * HOUR).toISOString();
 var AGENTS = [
-  ["architect", "claude", "idle", 18e4, 0],
-  ["worker-et-9903", "claude", "working", 265e3, 0],
+  ["architect", "claude", "idle", 132e3, 0],
+  ["worker-et-9903", "claude", "working", 165e3, 0],
   ["worker-et-9904", "codex", "blocked", 9e4, 0],
   ["tester-et-9905", "claude", "working", 31e4, 0],
   ["worker-et-9906", "claude", "done", 4e4, 2]
@@ -22536,8 +22545,7 @@ function createFixtureContextReader(now = Date.now) {
   const seed = (agent) => AGENTS.find(([name]) => name === agent.name);
   const read = async (agent) => {
     const tokens = seed(agent)?.[3] ?? 0;
-    const level = tokens > 3e5 ? "alert" : tokens > 25e4 ? "warn" : "ok";
-    return { state: "known", tokens, windowTokens: 1e6, level };
+    return { state: "known", tokens, windowTokens: 1e6, level: contextLevel(tokens) };
   };
   const activityAt = async (agent) => now() - (seed(agent)?.[4] ?? 0) * HOUR;
   return Object.assign(read, { activityAt });
@@ -22583,6 +22591,8 @@ export {
   closeStale,
   compactBlockedReason,
   compactTargetError,
+  contextLevel,
+  contextThresholds,
   createContextReader,
   createFixtureContextReader,
   createFixtureHost,

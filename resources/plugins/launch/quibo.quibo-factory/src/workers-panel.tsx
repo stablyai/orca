@@ -333,8 +333,9 @@ function ArchitectCard({
 function CompactBanner({ context }: { context: Record<string, ContextRow> }) {
   const over = Object.values(context).filter((row) => row.level === 'alert')
   return over.length === 0 ? null : (
-    <Callout tone="warning" title="Context over 300k tokens">
+    <Callout tone="warning" title="Hand off to a fresh agent">
       <Stack gap="sm">
+        <Text>These sessions are past the context handoff threshold.</Text>
         {over.map((row) => (
           <Stack key={row.target.paneId} gap="xs">
             <Text weight="semibold">{row.target.name}</Text>

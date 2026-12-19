@@ -4,7 +4,12 @@ export { createOrcaAdapter } from '../adapters/orca'
 export { createTransitionAdapter } from '../adapters/transition'
 export { HostError } from '../bridge/host-contract'
 export { buildWorkerList, MAX_WORKERS, parseWorkerName } from './worker-list'
-export { compactBlockedReason, compactTargetError } from './session-context'
+export {
+  compactBlockedReason,
+  compactTargetError,
+  contextLevel,
+  contextThresholds
+} from './session-context'
 export { createContextReader } from './session-transcript'
 export { createIdleTracker } from './idle-workers'
 export { closeStale, findStaleSessions, sessionTicketIds } from './orphan-reaper'

@@ -5,6 +5,7 @@ import { createOrphanReaper } from './reaper.mjs'
 import { createWorkerActions } from './worker-actions.mjs'
 import {
   buildWorkerList,
+  contextThresholds,
   createContextReader,
   createFixtureContextReader,
   createIdleTracker,
@@ -36,7 +37,11 @@ export function registerWorkerHandlers(orca, selectedProject) {
       // Every worker, so the over-limit banner also covers those past the list cap.
       const workers = agents.filter((agent) => agent.name && parseWorkerName(agent.name))
       const panes = workers.map((agent) => agent.paneId)
-      const context = await contextMeter.rows(agents, new Set([...panes, found?.paneId]))
+      const limits = contextThresholds(
+        await orca.settings.get('contextWarnTokens'),
+        await orca.settings.get('contextHandoffTokens')
+      )
+      const context = await contextMeter.rows(agents, new Set([...panes, found?.paneId]), limits)
       const shownArchitect = { ...architect, paneId: found?.paneId ?? null }
       const idle = await idleTracker.idleWorkers(agents)
       const state = await actions.state(agents)
