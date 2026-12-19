@@ -1,0 +1,250 @@
+import { mkdirSync } from 'node:fs'
+import path from 'node:path'
+import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
+import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
+import { waitForSessionReady } from '../desktop/renderer-probes/store'
+import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
+import { dismissSetupScriptPrompts } from '../workspaces/sidebar/sidebar-setup-prompt'
+import { findPageByWindowKey } from '../golden-journeys/multi-window/multi-window-golden-assertions'
+import {
+  attachGitRepo,
+  claimNewWindow
+} from '../golden-journeys/multi-window/multi-window-golden-steps'
+import { test } from '../desktop/electron-fixtures/orca-app'
+
+const SHOT_DIR = process.env.STACKED_PANEL_SHOT_DIR
+
+async function shot(page: Page, name: string): Promise<void> {
+  if (!SHOT_DIR) {
+    return
+  }
+  mkdirSync(SHOT_DIR, { recursive: true })
+  await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`) })
+}
+
+type PanelState = {
+  share: number
+  width: number
+  placement: string
+  open: boolean
+}
+
+async function readPanelState(page: Page): Promise<PanelState> {
+  return page.evaluate(() => {
+    const s = window.__store!.getState()
+    return {
+      share: s.rightSidebarTopShare,
+      width: s.rightSidebarWidth,
+      placement: s.rightSidebarPlacement,
+      open: s.rightSidebarOpen
+    }
+  })
+}
+
+async function stackPanel(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const s = window.__store!.getState()
+    s.setRightSidebarPlacement('top')
+    s.setRightSidebarOpen(true)
+  })
+  await expect(page.locator('[data-shell-card][data-right-sidebar-stacked]')).toHaveCount(1)
+  await expect(page.locator('[data-right-sidebar-open]')).toBeVisible()
+}
+
+/** Drag the stacked panel's bottom edge by dy pixels with a real pointer; optionally run `midDrag` before releasing. */
+async function dragStackedHandle(
+  page: Page,
+  dy: number,
+  midDrag?: () => Promise<void>
+): Promise<void> {
+  const handle = page.locator('[data-right-sidebar-open] [role="separator"]').first()
+  await expect(handle).toBeVisible()
+  const box = (await handle.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + dy / 2, { steps: 4 })
+  await page.mouse.move(x, y + dy, { steps: 4 })
+  if (midDrag) {
+    await midDrag()
+  }
+  await page.mouse.up()
+}
+
+test('stacked right panel: a drag cancelled by a placement change leaves no stuck drag or loading screen', async ({
+  orcaPage
+}) => {
+  await waitForSessionReady(orcaPage)
+  await stackPanel(orcaPage)
+  const before = await readPanelState(orcaPage)
+  await shot(orcaPage, 'flow1-1-stacked-before-drag')
+
+  await dragStackedHandle(orcaPage, 60, async () => {
+    await expect(orcaPage.locator('.panel-drag-handle.is-dragging')).toHaveCount(1)
+    await shot(orcaPage, 'flow1-2-mid-drag')
+    await orcaPage.evaluate(() => window.__store!.getState().setRightSidebarPlacement('right'))
+    await expect(orcaPage.locator('[data-shell-card][data-right-sidebar-stacked]')).toHaveCount(0)
+  })
+
+  await expect(orcaPage.locator('.panel-drag-handle.is-dragging')).toHaveCount(0)
+  expect(await orcaPage.evaluate(() => document.body.style.cursor)).toBe('')
+  expect(await orcaPage.evaluate(() => document.body.style.userSelect)).toBe('')
+  // The cancelled drag must not have saved a height share or a width.
+  const after = await readPanelState(orcaPage)
+  expect(after.share).toBe(before.share)
+  expect(after.width).toBe(before.width)
+  // The real panel (not the loading cue) stays on screen and a later drag still works.
+  await expect(orcaPage.locator('[data-right-sidebar-open]')).toBeVisible()
+  await expect(orcaPage.locator('[data-right-sidebar-open] [role="separator"]')).toBeVisible()
+  await shot(orcaPage, 'flow1-3-after-cancel-right')
+  await orcaPage.evaluate(() => window.__store!.getState().setRightSidebarPlacement('top'))
+  await dragStackedHandle(orcaPage, 40)
+  const resized = await readPanelState(orcaPage)
+  expect(resized.share).not.toBe(before.share)
+  await shot(orcaPage, 'flow1-4-drag-works-again')
+})
+
+test('stacked right panel: collapsed left controls do not overlap the panel header', async ({
+  orcaPage
+}) => {
+  await waitForSessionReady(orcaPage)
+  await orcaPage.evaluate(() => window.__store!.getState().setSidebarOpen(false))
+  await stackPanel(orcaPage)
+  const frame = orcaPage.locator('[data-shell-card]')
+  await expect(frame).toHaveAttribute('data-left-header-floating', '')
+  await shot(orcaPage, 'flow2-1-left-collapsed')
+
+  const measured = await orcaPage.evaluate(() => {
+    const frameEl = document.querySelector<HTMLElement>('[data-shell-card]')!
+    const header = document.querySelector<HTMLElement>('.right-sidebar-header-drag')!
+    const titlebar = document.querySelector<HTMLElement>(
+      '[data-shell-card] .titlebar-left-floating, [data-shell-card] .titlebar'
+    )!
+    const controls = titlebar.getBoundingClientRect()
+    const overlaps = Array.from(
+      header.querySelectorAll<HTMLElement>('button, [role="tab"], a')
+    ).filter((el) => {
+      const r = el.getBoundingClientRect()
+      return (
+        r.width > 0 &&
+        r.left < controls.right &&
+        r.right > controls.left &&
+        r.top < controls.bottom &&
+        r.bottom > controls.top
+      )
+    }).length
+    return {
+      overlaps,
+      variable: frameEl.style.getPropertyValue('--collapsed-sidebar-header-width'),
+      marginLeft: getComputedStyle(header).marginLeft,
+      headerLeft: header.getBoundingClientRect().left,
+      controlsRight: titlebar.getBoundingClientRect().right,
+      controlsWidth: titlebar.getBoundingClientRect().width
+    }
+  })
+  console.log('flow2 measured', JSON.stringify(measured))
+  expect(Number.parseFloat(measured.variable)).toBeGreaterThan(0)
+  expect(Number.parseFloat(measured.marginLeft)).toBeGreaterThan(0)
+  expect(measured.overlaps).toBe(0)
+  expect(measured.headerLeft).toBeGreaterThanOrEqual(measured.controlsRight - 1)
+
+  // Opening the left sidebar removes the floating state, so the header starts at the panel edge again.
+  await orcaPage.evaluate(() => window.__store!.getState().setSidebarOpen(true))
+  await expect(frame).not.toHaveAttribute('data-left-header-floating', '')
+  const openMargin = await orcaPage.evaluate(
+    () => getComputedStyle(document.querySelector('.right-sidebar-header-drag')!).marginLeft
+  )
+  expect(Number.parseFloat(openMargin)).toBe(0)
+  await shot(orcaPage, 'flow2-2-left-open')
+})
+
+// oxlint-disable-next-line no-empty-pattern -- manages its own restart session and repos
+test('stacked right panel: each window keeps its own split and gets it back after a restart', async ({}, testInfo) => {
+  test.setTimeout(300_000)
+  const repoPath = createSeededTestRepo({ publishPath: false })
+  const session = createRestartSession(testInfo)
+  let app: ElectronApplication | undefined
+  try {
+    const first = await session.launch()
+    app = first.app
+    const mainPage = first.page
+    await waitForSessionReady(mainPage)
+    await dismissSetupScriptPrompts(mainPage)
+    const repo = await attachGitRepo(mainPage, repoPath, 2)
+    const wtOther = repo.worktreeIds.find((id) => id !== repo.primaryWorktreeId)!
+
+    const popKey = await claimNewWindow(mainPage, {
+      kind: 'workspace',
+      hostId: 'local',
+      workspaceKey: wtOther
+    })
+    const popPage = await findPageByWindowKey(app, popKey)
+    await popPage.waitForLoadState('domcontentloaded')
+    await waitForSessionReady(popPage)
+
+    await stackPanel(mainPage)
+    await stackPanel(popPage)
+    const mainStart = await readPanelState(mainPage)
+    const popStart = await readPanelState(popPage)
+    await shot(mainPage, 'flow3-1-main-start')
+    await shot(popPage, 'flow3-1-pop-start')
+
+    // Resize only the pop-out window with a real drag.
+    await dragStackedHandle(popPage, 70)
+    const popResized = await readPanelState(popPage)
+    expect(popResized.share).not.toBe(popStart.share)
+    await expect
+      .poll(async () => (await readPanelState(mainPage)).share, {
+        timeout: 5_000
+      })
+      .toBe(mainStart.share)
+    await shot(mainPage, 'flow3-2-main-after-pop-resize')
+    await shot(popPage, 'flow3-2-pop-after-resize')
+
+    // Then resize main differently; the pop-out keeps its own value.
+    await dragStackedHandle(mainPage, -40)
+    const mainResized = await readPanelState(mainPage)
+    expect(mainResized.share).not.toBe(mainStart.share)
+    expect(mainResized.share).not.toBe(popResized.share)
+    expect((await readPanelState(popPage)).share).toBe(popResized.share)
+    console.log('flow3 shares', JSON.stringify({ mainStart, popStart, mainResized, popResized }))
+
+    // Let the renderer's debounced UI writes reach main before quitting.
+    await mainPage.waitForTimeout(3_000)
+    await app.evaluate(({ app: electronApp }) => {
+      setImmediate(() => electronApp.quit())
+    })
+    await session.close(app)
+    app = undefined
+
+    const second = await session.launch()
+    app = second.app
+    const restoredMain = second.page
+    await waitForSessionReady(restoredMain)
+    const restoredPop = await findPageByWindowKey(app, popKey, 45_000)
+    await restoredPop.waitForLoadState('domcontentloaded')
+    await waitForSessionReady(restoredPop)
+    console.log(
+      'flow3 restored',
+      JSON.stringify({
+        main: await readPanelState(restoredMain),
+        pop: await readPanelState(restoredPop)
+      })
+    )
+    await expect
+      .poll(async () => (await readPanelState(restoredMain)).share, {
+        timeout: 15_000
+      })
+      .toBe(mainResized.share)
+    await expect
+      .poll(async () => (await readPanelState(restoredPop)).share, {
+        timeout: 15_000
+      })
+      .toBe(popResized.share)
+    await shot(restoredMain, 'flow3-3-main-restored')
+    await shot(restoredPop, 'flow3-3-pop-restored')
+  } finally {
+    await session.dispose(app)
+  }
+})
