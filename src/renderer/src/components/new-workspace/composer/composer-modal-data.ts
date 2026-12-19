@@ -33,6 +33,8 @@ export type ComposerModalData = {
   /** Fix the project (and host) in project windows so created workspaces always belong to this window. */
   lockProject?: boolean
   initialBaseBranch?: string
+  /** The base is only the checkout start point, never a branch picked to name the workspace. */
+  initialBaseBranchIsStartPoint?: boolean
   initialParentWorktreeId?: string
   initialWorkspaceStatus?: WorkspaceStatus
   enableIssueAutomation?: boolean
