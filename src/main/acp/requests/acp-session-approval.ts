@@ -16,7 +16,7 @@ const MCP_SERVER_KEYS = ['ServerName', 'server_name', 'serverName'] as const
 const MCP_TOOL_KEYS = ['ToolName', 'tool_name', 'toolName'] as const
 const BYPASS_SANDBOX_KEYS = ['BypassSandbox', 'bypass_sandbox', 'bypassSandbox'] as const
 
-const SHELL_UNSAFE_CHARS = /[\0\r\n;|&<>`$(){}*?!%^~\\'"=]/
+const SHELL_UNSAFE_CHARS = /[\0\r\n;|&<>`$(){}*?!%^~\\'"=[\]]/
 const SAFE_EXECUTABLE_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const SAFE_SUBCOMMAND_TOKEN = /^[a-z][a-z0-9-]*$/
 
@@ -91,6 +91,11 @@ const RESTRICTED_PREFIX_FLAGS = new Set([
   '-x',
   '-exec',
   '-toolexec',
+  '--toolexec',
+  '-vettool',
+  '--vettool',
+  '-overlay',
+  '--overlay',
   '-cpuprofile',
   '-memprofile',
   '-coverprofile',
