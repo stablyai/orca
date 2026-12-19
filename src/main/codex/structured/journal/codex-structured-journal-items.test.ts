@@ -19,8 +19,13 @@ import { CodexTurnFailures } from './codex-turn-failures'
 
 function openStreamedAnswer(threads = ['t']) {
   const rows = new Map<string, string>()
+  let retrying = false
   const translator = createCodexJournalTranslator({
+    primaryThreadId: () => threads[0],
     sink: {
+      setActivity(activity) {
+        retrying = Boolean(activity?.retry)
+      },
       appendItem(identity, body) {
         if (body.kind === 'message' && body.blocks[0]?.type === 'text') {
           rows.set(agentJournalItemKey(identity), body.blocks[0].text)
@@ -55,7 +60,7 @@ function openStreamedAnswer(threads = ['t']) {
     send('turn/completed', { turn: { id: turnId, status: 'completed', items: [item] } })
     translator.dispose()
   }
-  return { rows, send, turnId, original, final, finish }
+  return { rows, send, turnId, original, final, finish, retrying: () => retrying }
 }
 
 it('keeps the original row throughout a final answer replay under a new id', () => {
@@ -67,9 +72,12 @@ it('keeps the original row throughout a final answer replay under a new id', () 
   expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
 })
 
-it('recognizes replayed deltas even when the new id has no start', () => {
-  const { rows, send, turnId, final, finish } = openStreamedAnswer()
+it('clears retry activity when replayed deltas arrive without a new start', () => {
+  const { rows, send, turnId, final, finish, retrying } = openStreamedAnswer()
+  send('error', { turnId, willRetry: true, error: { message: 'Reconnecting... 1/5' } })
+  expect(retrying()).toBe(true)
   send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'ans' })
+  expect(retrying()).toBe(false)
   send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'wer' })
   expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
   finish('answer')
