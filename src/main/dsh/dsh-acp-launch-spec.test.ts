@@ -12,7 +12,7 @@ import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agen
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { structuredAgentLaunchEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
 import { composeStructuredLaunch } from '../runtime/agent-session/launch/structured-agent-launch-composition'
-import { DSH_LAUNCH_SPEC, scrubDshAcpEnvironment } from './dsh-acp-launch-spec'
+import { DSH_LAUNCH_SPEC, dshAcpCommand, scrubDshAcpEnvironment } from './dsh-acp-launch-spec'
 
 const folders: string[] = []
 afterEach(() => {
@@ -101,6 +101,22 @@ describe('DSH ACP environment isolation (#58846)', () => {
     )
     expect(posixEnv).toEqual({ dsh_permission_mode: 'custom' })
     expect(posixRemoved).toEqual(['DSH_PERMISSION_MODE'])
+  })
+})
+
+describe('DSH ACP launcher override', () => {
+  it('uses a PATH command name from ORCA_DSH_ACP_COMMAND and falls back to dsh when absent or blank', () => {
+    expect(dshAcpCommand({})).toBe('dsh')
+    expect(dshAcpCommand({ ORCA_DSH_ACP_COMMAND: '   ' })).toBe('dsh')
+    expect(dshAcpCommand({ ORCA_DSH_ACP_COMMAND: ' dsh-orca-adapter ' })).toBe(
+      'dsh-orca-adapter'
+    )
+  })
+
+  it('ignores path overrides instead of passing them to PATH lookup or throwing during registry import', () => {
+    expect(dshAcpCommand({ ORCA_DSH_ACP_COMMAND: '/opt/orca/dsh-orca-adapter' })).toBe('dsh')
+    expect(dshAcpCommand({ ORCA_DSH_ACP_COMMAND: '~/.local/bin/dsh-orca-adapter' })).toBe('dsh')
+    expect(dshAcpCommand({ ORCA_DSH_ACP_COMMAND: 'C:\\orca\\dsh-orca-adapter.cmd' })).toBe('dsh')
   })
 })
 
