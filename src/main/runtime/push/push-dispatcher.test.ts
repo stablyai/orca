@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
+import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import { PushDispatcher } from './push-dispatcher'
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 
@@ -271,5 +272,299 @@ describe('PushDispatcher', () => {
     retry!()
     expect(await covered).toEqual(['digest'])
     expect(sends).toBe(2)
+  })
+
+  it('forwards once across two mirroring desktops when the execution host push fails', async () => {
+    const phoneDevice = (registrationId: string) => [
+      {
+        deviceId: 'phone',
+        pushRegistration: {
+          registrationId,
+          tokenDigest: 'digest',
+          filter: { onlyWhenDesktopAway: false },
+          expiresAt: NOW + 60_000
+        }
+      }
+    ]
+    const hostDevices = phoneDevice('reg-host')
+    const devicesA = phoneDevice('reg-a')
+    const devicesB = phoneDevice('reg-b')
+    let hostAttempts = 0
+    let retry: (() => void) | undefined
+    const host = new PushDispatcher({
+      client: {
+        send: async () => {
+          hostAttempts++
+          return { ok: false, reason: 'unreachable' }
+        }
+      },
+      registry: { listDevices: () => hostDevices, setPushRegistration: () => true },
+      scheduleRetry: (run) => {
+        retry = run
+      }
+    })
+    const sentA: string[] = []
+    const sentB: string[] = []
+    const queuedClient = (bucket: string[]): Pick<PushGatewayClient, 'send'> => ({
+      send: async ({ registrationIds }) => {
+        bucket.push(...registrationIds)
+        return {
+          ok: true,
+          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
+        }
+      }
+    })
+    const pendingAsks: Promise<ReadonlySet<string>>[] = []
+    const coverage = {
+      ask: (_host: string, req: { subject: string; tokenDigests: string[] }) => {
+        const pending = host.coveredTokenDigests(req).then((list) => new Set(list))
+        pendingAsks.push(pending)
+        return pending
+      }
+    }
+    const desktopA = new PushDispatcher({
+      client: queuedClient(sentA),
+      registry: { listDevices: () => devicesA, setPushRegistration: () => true },
+      coverage
+    })
+    const desktopB = new PushDispatcher({
+      client: queuedClient(sentB),
+      registry: { listDevices: () => devicesB, setPushRegistration: () => true },
+      coverage
+    })
+    host.start()
+    desktopA.start()
+    desktopB.start()
+
+    const baseEvent: MobileNotificationEvent = {
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'Done',
+      body: 'Agent finished',
+      worktreeId: 'wt',
+      emittedAt: NOW,
+      desktopAway: true,
+      notificationSeq: 1,
+      notificationEpoch: 'epoch'
+    }
+    host.enqueue(baseEvent)
+    desktopA.enqueue({ ...baseEvent, executionHost: 'runtime:host' })
+    desktopB.enqueue({ ...baseEvent, executionHost: 'runtime:host' })
+
+    await vi.waitFor(() => expect(retry).toBeDefined())
+    retry!()
+    await Promise.all(pendingAsks)
+    await vi.waitFor(() => expect(sentA.length + sentB.length).toBeGreaterThanOrEqual(1))
+
+    expect(hostAttempts).toBe(2)
+    expect(sentA.length + sentB.length).toBe(1)
+  })
+
+  it('forwards once across two mirroring desktops when the execution host has push disabled', async () => {
+    const phoneDevice = (registrationId: string) => [
+      {
+        deviceId: 'phone',
+        pushRegistration: {
+          registrationId,
+          tokenDigest: 'digest',
+          filter: { onlyWhenDesktopAway: false },
+          expiresAt: NOW + 60_000
+        }
+      }
+    ]
+    const hostDevices = phoneDevice('reg-host')
+    const devicesA = phoneDevice('reg-a')
+    const devicesB = phoneDevice('reg-b')
+    const host = new PushDispatcher({
+      client: {
+        send: async () => ({ ok: false, reason: 'unreachable' })
+      },
+      registry: { listDevices: () => hostDevices, setPushRegistration: () => true },
+      deliveryMode: 'disabled'
+    })
+    const sentA: string[] = []
+    const sentB: string[] = []
+    const queuedClient = (bucket: string[]): Pick<PushGatewayClient, 'send'> => ({
+      send: async ({ registrationIds }) => {
+        bucket.push(...registrationIds)
+        return {
+          ok: true,
+          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
+        }
+      }
+    })
+    const pendingAsks: Promise<ReadonlySet<string>>[] = []
+    const coverage = {
+      ask: (_host: string, req: { subject: string; tokenDigests: string[] }) => {
+        const pending = host.coveredTokenDigests(req).then((list) => new Set(list))
+        pendingAsks.push(pending)
+        return pending
+      }
+    }
+    const desktopA = new PushDispatcher({
+      client: queuedClient(sentA),
+      registry: { listDevices: () => devicesA, setPushRegistration: () => true },
+      coverage
+    })
+    const desktopB = new PushDispatcher({
+      client: queuedClient(sentB),
+      registry: { listDevices: () => devicesB, setPushRegistration: () => true },
+      coverage
+    })
+    host.start()
+    desktopA.start()
+    desktopB.start()
+
+    const mirroredEvent: MobileNotificationEvent = {
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'Done',
+      body: 'Agent finished',
+      worktreeId: 'wt',
+      executionHost: 'runtime:host',
+      emittedAt: NOW,
+      desktopAway: true,
+      notificationSeq: 1,
+      notificationEpoch: 'epoch'
+    }
+    desktopA.enqueue(mirroredEvent)
+    desktopB.enqueue(mirroredEvent)
+
+    await Promise.all(pendingAsks)
+    await vi.waitFor(() => expect(sentA.length + sentB.length).toBeGreaterThanOrEqual(1))
+
+    expect(sentA.length + sentB.length).toBe(1)
+  })
+
+  it('skips coverage ask when a mirroring desktop will drop the alert as non-alerting or locally cooled down', async () => {
+    const phoneDevice = (registrationId: string) => [
+      {
+        deviceId: 'phone',
+        pushRegistration: {
+          registrationId,
+          tokenDigest: 'digest',
+          filter: { onlyWhenDesktopAway: false },
+          expiresAt: NOW + 60_000
+        }
+      }
+    ]
+    const host = new PushDispatcher({
+      client: {
+        send: async () => ({ ok: false, reason: 'unreachable' })
+      },
+      registry: { listDevices: () => [], setPushRegistration: () => true }
+    })
+    const sentA: string[] = []
+    const sentB: string[] = []
+    const queuedClient = (bucket: string[]): Pick<PushGatewayClient, 'send'> => ({
+      send: async ({ registrationIds }) => {
+        bucket.push(...registrationIds)
+        return {
+          ok: true,
+          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
+        }
+      }
+    })
+    const askA = vi.fn((_host: string, req: { subject: string; tokenDigests: string[] }) =>
+      host.coveredTokenDigests(req).then((list) => new Set(list))
+    )
+    const pendingB: Promise<ReadonlySet<string>>[] = []
+    const askB = vi.fn((_host: string, req: { subject: string; tokenDigests: string[] }) => {
+      const pending = host.coveredTokenDigests(req).then((list) => new Set(list))
+      pendingB.push(pending)
+      return pending
+    })
+    const devicesA = phoneDevice('reg-a')
+    const devicesB = phoneDevice('reg-b')
+    const desktopA = new PushDispatcher({
+      client: queuedClient(sentA),
+      registry: { listDevices: () => devicesA, setPushRegistration: () => true },
+      coverage: { ask: askA }
+    })
+    const desktopB = new PushDispatcher({
+      client: queuedClient(sentB),
+      registry: { listDevices: () => devicesB, setPushRegistration: () => true },
+      coverage: { ask: askB }
+    })
+    host.start()
+    desktopA.start()
+    desktopB.start()
+
+    // Non-alerting state: mobilePushAlertContent returns null, so desktopA must not ask or steal the claim.
+    desktopA.enqueue({
+      type: 'notification',
+      source: 'agent-task-complete',
+      agentState: 'working',
+      title: 'Working',
+      body: 'Still running',
+      worktreeId: 'wt-non-alert',
+      executionHost: 'runtime:host',
+      emittedAt: NOW,
+      desktopAway: true,
+      notificationSeq: 1,
+      notificationEpoch: 'epoch'
+    })
+    desktopB.enqueue({
+      type: 'notification',
+      source: 'agent-task-complete',
+      agentState: 'finished',
+      title: 'Done',
+      body: 'Agent finished',
+      worktreeId: 'wt-non-alert',
+      executionHost: 'runtime:host',
+      emittedAt: NOW,
+      desktopAway: true,
+      notificationSeq: 2,
+      notificationEpoch: 'epoch'
+    })
+
+    await Promise.all(pendingB)
+    await vi.waitFor(() => expect(sentB).toHaveLength(1))
+    expect(askA).not.toHaveBeenCalled()
+    expect(sentA).toHaveLength(0)
+
+    // Local cooldown on desktopA: a mirrored event for the same subject must not ask or steal the claim from desktopB.
+    desktopA.enqueue({
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'Local',
+      body: 'Already pushed locally',
+      worktreeId: 'wt-cooldown',
+      emittedAt: NOW,
+      desktopAway: true,
+      notificationSeq: 3,
+      notificationEpoch: 'epoch'
+    })
+    expect(sentA).toHaveLength(1)
+
+    desktopA.enqueue({
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'Mirrored',
+      body: 'Agent finished',
+      worktreeId: 'wt-cooldown',
+      executionHost: 'runtime:host',
+      emittedAt: NOW + 100,
+      desktopAway: true,
+      notificationSeq: 4,
+      notificationEpoch: 'epoch'
+    })
+    desktopB.enqueue({
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'Mirrored',
+      body: 'Agent finished',
+      worktreeId: 'wt-cooldown',
+      executionHost: 'runtime:host',
+      emittedAt: NOW + 100,
+      desktopAway: true,
+      notificationSeq: 4,
+      notificationEpoch: 'epoch'
+    })
+
+    await Promise.all(pendingB)
+    await vi.waitFor(() => expect(sentB).toHaveLength(2))
+    expect(askA).not.toHaveBeenCalled()
+    expect(sentA).toHaveLength(1)
   })
 })
