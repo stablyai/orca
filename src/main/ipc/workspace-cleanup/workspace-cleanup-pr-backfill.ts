@@ -1,6 +1,7 @@
 import {
   createHostPRCache,
   readHostPRForBackfill,
+  type HostPRBackfillEntryState,
   type HostPRBackfillRuntime,
   type HostPRCache
 } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
@@ -126,4 +127,25 @@ export function readWorkspaceCleanupPRVerifiedAt(args: {
       : undefined
   }
   return undefined
+}
+
+/** Backfill attempt, verification, and in-flight state for a PR, shared with hostPRCache. */
+export function readWorkspaceCleanupPRBackfillState(args: {
+  store: OptionalPRCacheStore
+  runtime?: WorkspaceCleanupPRBackfillRuntime | null
+  repo: HostPRCacheRepo
+  branch: string
+  prNumber: number
+}): HostPRBackfillEntryState {
+  const { store, runtime, repo, branch, prNumber } = args
+  if (runtime?.hostPRCache?.backfillState) {
+    return runtime.hostPRCache.backfillState(repo, branch, prNumber)
+  }
+  if (isWritablePRCacheStore(store)) {
+    const entry = desktopBackfills.get(store)
+    if (entry && (!runtime || entry.runtime === runtime) && entry.cache.backfillState) {
+      return entry.cache.backfillState(repo, branch, prNumber)
+    }
+  }
+  return { verifiedAt: readWorkspaceCleanupPRVerifiedAt(args), inFlight: false }
 }

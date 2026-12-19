@@ -83,8 +83,8 @@ export const SKILL_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: SkillsDiscoverParams,
-    handler: async (params, { runtime }) =>
-      unavailableWhileWslDistroStopped(async () => {
+    handler: async (params, { runtime, clientKind }) => {
+      const result = await unavailableWhileWslDistroStopped(async () => {
         // Resolve WSL preferences on the executing host; remote clients provide workspace identity, not trusted runtime absence.
         const resolvedTarget = withBotLinkedSkills(
           await resolveDiscoveryTarget(await withWorkspaceCwd(params, runtime), runtime, {
@@ -97,6 +97,22 @@ export const SKILL_METHODS = [
           refresh: params.refresh === true
         })
       }, params.sourceKinds)
+      if (params.compact === true) {
+        const [{ resolveReplySnapshot }, { compactSkillDiscoveryReply }] = await Promise.all([
+          import('../../workspace-client-views/content-snapshot-id'),
+          import('./skills-mobile-projection')
+        ])
+        return resolveReplySnapshot(
+          compactSkillDiscoveryReply(result, params.agent),
+          params.afterSnapshotId
+        )
+      }
+      if (clientKind === 'mobile') {
+        const { boundSkillDiscoveryDescriptions } = await import('./skills-mobile-projection')
+        return boundSkillDiscoveryDescriptions(result)
+      }
+      return result
+    }
   }),
   defineMethod({
     name: 'skills.previewDelete',

@@ -34,6 +34,7 @@ import { applyJournalDomainGenerationSettlement } from './journal-domain-generat
 import { applyJournalDomainLifecycleOperation } from './journal-domain-taken-stop'
 
 import { applyJournalDomainPromptMutation } from './journal-domain-prompt-mutation'
+import { applyJournalDomainPromptDelivered } from './journal-domain-prompt-delivered'
 
 import { applyJournalSqlStepCommand } from './journal-sql-step-command'
 
@@ -172,6 +173,7 @@ export async function runJournalSqlCommand(
     case 'queue-insert':
     case 'queue-update':
     case 'queue-hold':
+    case 'queue-return':
     case 'queue-withdraw':
     case 'queue-move':
     case 'queue-steer': {
@@ -234,13 +236,22 @@ export async function runJournalSqlCommand(
       )
     }
     case 'prompt-mutate': {
-      const result = applyJournalDomainPromptMutation(
-        db,
-        target,
-        operation.input,
-        savedAt,
-        command.facts?.stopSettle
-      )
+      const result =
+        'delivered' in operation.input
+          ? applyJournalDomainPromptDelivered(
+              db,
+              target,
+              operation.input,
+              savedAt,
+              command.facts?.stopSettle
+            )
+          : applyJournalDomainPromptMutation(
+              db,
+              target,
+              operation.input,
+              savedAt,
+              command.facts?.stopSettle
+            )
       return finishJournalSqlCommand(
         db,
         stateDirectory,

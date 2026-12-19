@@ -6,6 +6,7 @@ import {
   type NativeChatToolCategoryCall
 } from './native-chat-tool-icon'
 import { toolInputCommand } from './native-chat-tool-summary'
+import { withoutCompanionDiffs } from './native-chat-companion-diff'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 
 /** Shared singular/plural category copy; desktop translates and mobile formats directly. */
@@ -70,7 +71,7 @@ export function nativeChatToolRunClauses(
 }
 
 // Only these languages start a mid-sentence clause lowercase; German nouns and others keep their casing.
-const LOWERCASE_CONTINUATION_LANGUAGES = new Set(['en', 'es', 'fr', 'pt', 'ru', 'tr'])
+const LOWERCASE_CONTINUATION_LANGUAGES = new Set(['en', 'es', 'fr', 'pt', 'ru', 'tr', 'vi'])
 
 export function continueNativeChatToolRunClause(clause: string, locale: string): string {
   return LOWERCASE_CONTINUATION_LANGUAGES.has(locale.split('-')[0].toLowerCase())
@@ -119,7 +120,7 @@ export function nativeChatToolRunSentence(
   { live = false }: { live?: boolean },
   words: NativeChatToolRunSentenceWords
 ): string | null {
-  const calls = blocks.filter(isToolCallBlock)
+  const calls = withoutCompanionDiffs(blocks.filter(isToolCallBlock))
   if (calls.length === 0) {
     return null
   }

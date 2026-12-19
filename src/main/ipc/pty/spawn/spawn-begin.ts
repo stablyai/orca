@@ -42,9 +42,11 @@ export async function beginPtySpawn(
         ])
       )
     : new Map()
-  const startup = ctx.deps.getLocalPtyStartupPromise(
-    getConnectionExecutionHostId(args.connectionId)
-  )
+  // When overlapping a cold deferred daemon start, let provider-independent planning run in parallel
+  // and only gate here if an in-flight runtime pane creation must be adopted.
+  const startup = ctx.deferredStartupPromise
+    ? undefined
+    : ctx.deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(args.connectionId))
   if (startup) {
     await startup
   }
@@ -66,6 +68,9 @@ export async function beginPtySpawn(
   const pending = key ? pendingRuntimePaneCreatesByOwnerKey.get(key) : undefined
   if (!pending) {
     return null
+  }
+  if (ctx.deferredStartupPromise) {
+    await ctx.deferredStartupPromise
   }
   const created = await pending.promise
   if (

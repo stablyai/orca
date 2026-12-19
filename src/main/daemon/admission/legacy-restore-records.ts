@@ -56,6 +56,16 @@ function restoreKey(details: LegacyRestoreDetails): string {
       : `session:${details.sessionId}`
 }
 
+export function parseLegacyRestoreRecords(parsed: unknown, now: number): LegacyRestoreRecord[] {
+  const raw =
+    typeof parsed === 'object' && parsed !== null && 'records' in parsed ? parsed.records : null
+  return (Array.isArray(raw) ? raw : [])
+    .map(parseRecord)
+    .filter((record): record is LegacyRestoreRecord => record !== null)
+    .filter((record) => now - record.refusedAt <= MAX_AGE_MS)
+    .slice(0, MAX_RECORDS)
+}
+
 /** Persist refused legacy restores across clients; exclude credential-bearing env and tolerate storage failures. */
 export class LegacyRestoreRecords {
   private records: LegacyRestoreRecord[] | null = null
@@ -113,14 +123,7 @@ export class LegacyRestoreRecords {
     } catch {
       parsed = null
     }
-    const raw =
-      typeof parsed === 'object' && parsed !== null && 'records' in parsed ? parsed.records : null
-    const now = this.now()
-    this.records = (Array.isArray(raw) ? raw : [])
-      .map(parseRecord)
-      .filter((record): record is LegacyRestoreRecord => record !== null)
-      .filter((record) => now - record.refusedAt <= MAX_AGE_MS)
-      .slice(0, MAX_RECORDS)
+    this.records = parseLegacyRestoreRecords(parsed, this.now())
     return this.records
   }
 

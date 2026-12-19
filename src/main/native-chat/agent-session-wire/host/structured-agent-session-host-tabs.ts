@@ -1,7 +1,11 @@
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { seedSavedStructuredSessionTabs } from '../observations/structured-agent-session-saved-status'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionExecutionLocation,
+  AgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
@@ -47,13 +51,32 @@ export type StructuredAgentSessionTab = {
   agent: AgentSessionRecord['provider']
 }
 
-type TabSessions = ReadonlyMap<
+type LocationSyncSession = {
+  journal: { identity: { workspaceId: string } }
+  params: { location: AgentSessionExecutionLocation }
+}
+
+type TabSessions = Map<
   string,
-  {
+  LocationSyncSession & {
     child?: unknown
-    params: { location: { workspaceId: string }; provider: AgentSessionRecord['provider'] }
+    params: { location: AgentSessionExecutionLocation; provider: AgentSessionRecord['provider'] }
   }
 >
+
+export function syncStructuredSessionLocationFromStore(
+  store: Pick<AgentSessionRecordStore, 'getRecord'>,
+  sessionId: string,
+  session: LocationSyncSession
+): AgentSessionRecord | null {
+  const current = store.getRecord(sessionId)
+  if (!current) {
+    return null
+  }
+  session.params = { ...session.params, location: current.location }
+  session.journal.identity.workspaceId = current.location.workspaceId
+  return current
+}
 
 export function createStructuredAgentSessionTabSurface(
   host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0] & {
@@ -64,20 +87,61 @@ export function createStructuredAgentSessionTabSurface(
         | 'getSessionTabId'
         | 'showSessionTabs'
         | 'getConversation'
+        | 'getRecord'
         | 'listConversations'
         | 'listVisibleSessionIds'
         | 'isSessionTabVisible'
+        | 'isSessionInBackground'
       >
     }
   },
   sessions: TabSessions,
   delivery: Pick<
     StructuredAgentSessionClientDelivery,
-    'forgetStatus' | 'publishStatus' | 'publishSavedStatusGroup' | 'removeStatus'
+    | 'closeSession'
+    | 'forgetStatus'
+    | 'publishStatus'
+    | 'publishSavedStatusGroup'
+    | 'readStatusSummary'
+    | 'removeStatus'
   >,
   recover: (ids: readonly string[]) => Promise<void>
 ) {
   return {
+    rekeyWorkspaceLocations: (sessionIds: readonly string[]): void => {
+      const atRest: { conversation: AgentSessionConversationView; markerAt?: number }[] = []
+      for (const sessionId of sessionIds) {
+        const session = sessions.get(sessionId)
+        if (session) {
+          if (syncStructuredSessionLocationFromStore(host.deps.store, sessionId, session)) {
+            delivery.publishStatus(sessionId)
+          }
+          continue
+        }
+        if (!host.deps.store.getRecord(sessionId)) {
+          continue
+        }
+        const previous = delivery.readStatusSummary(sessionId)
+        if (previous) {
+          const conversation = host.deps.store.getConversation(sessionId)
+          delivery.forgetStatus(sessionId)
+          if (conversation && host.deps.store.isSessionTabVisible(sessionId)) {
+            const markerAt =
+              !conversation.lastTurn && previous.status !== null
+                ? previous.statusStartedAt
+                : undefined
+            atRest.push({ conversation, markerAt })
+          }
+        }
+      }
+      if (atRest.length > 0) {
+        delivery.publishSavedStatusGroup((publish) => {
+          for (const entry of atRest) {
+            publish(entry.conversation, entry.markerAt)
+          }
+        })
+      }
+    },
     listSessionTabs: (): StructuredAgentSessionTab[] =>
       host.deps.store.listVisibleSessionIds().flatMap((sessionId) => {
         const record = host.deps.store.getConversation(sessionId)
@@ -141,18 +205,38 @@ export function createStructuredAgentSessionTabSurface(
       delivery.publishStatus(sessionId)
       // Tab visibility and handle closure jointly determine status-row lifetime.
       if (!visible && !sessions.get(sessionId)?.child) {
-        const record =
-          !options?.background && !sessions.has(sessionId)
-            ? host.deps.store.getConversation(sessionId)
-            : null
-        if (record) {
-          delivery.removeStatus([{ sessionId, agent: record.provider }])
-        } else {
+        const removed =
+          !options?.background &&
+          !sessions.has(sessionId) &&
+          removeClosedChatStatus(host.deps.store, delivery, sessionId)
+        if (!removed) {
           delivery.forgetStatus(sessionId)
         }
       }
-    }
+    },
+    /** Closing a chat with neither a tab nor a background run removes its row; before
+     *  `closeSession`, so that close skips `revokeLive` while still cancelling queued publishes. */
+    closeSession: ((sessionId, options) => {
+      if (!options.listed && !host.deps.store.isSessionInBackground(sessionId)) {
+        removeClosedChatStatus(host.deps.store, delivery, sessionId)
+      }
+      delivery.closeSession(sessionId, options)
+    }) satisfies StructuredAgentSessionClientDelivery['closeSession']
   }
+}
+
+/** A closed chat with no tab leaves every reader's status list; false once its record is gone. */
+function removeClosedChatStatus(
+  store: Pick<AgentSessionRecordStore, 'getConversation'>,
+  delivery: Pick<StructuredAgentSessionClientDelivery, 'removeStatus'>,
+  sessionId: string
+): boolean {
+  const record = store.getConversation(sessionId)
+  if (!record) {
+    return false
+  }
+  delivery.removeStatus([{ sessionId, agent: record.provider }])
+  return true
 }
 
 function notifyTabHidden(

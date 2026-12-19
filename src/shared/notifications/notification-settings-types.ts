@@ -60,13 +60,15 @@ export function getEffectiveNotificationSoundId(
 }
 
 /** Main asks the trusted renderer to play a sound it muted a banner for. */
-export const NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL = 'notifications:playSoundRequested'
+export { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from './notification-channels'
 
 export type NotificationEventSource = 'agent-task-complete' | 'terminal-bell' | 'test'
 
 export type StructuredNotificationRead = StructuredAttentionRead & {
   paneKey: string
   executionHost?: NotificationDispatchRequest['executionHost']
+  /** `explicit`: the user marked the chat read; absent for an on-screen view. */
+  intent?: 'explicit'
 }
 
 export type NotificationAttentionAcknowledgement = {
@@ -116,9 +118,13 @@ export type NotificationDispatchRequest = {
   agentPrompt?: string
   agentToolName?: string
   agentToolInput?: string
+  /** What a blocked or waiting hook row says it waits on; its body names this before any prose. */
+  agentPendingPrompt?: { question: string } | { approval: true }
   agentLastAssistantMessage?: string
   /** The chat answers a Slack thread, so its reply is written in Slack's markup. */
   agentRepliesInSlack?: true
+  /** The chat belongs to a bot, whose quiet NO_REPLY marker is never shown in notifications. */
+  agentBotSession?: true
   /** The verdict on the turn this notification reports, which picks its wording. */
   agentTurnOutcome?: AgentTurnOutcome
   /** Why a failed turn failed, typed: its body says so instead of the last message. */
@@ -130,6 +136,8 @@ export type NotificationDispatchRequest = {
   structuredOrigin?: StructuredAttentionOrigin
   /** The execution host already pushed this to its paired phones, so main must not fan it out again. */
   mobileDeliveredByHost?: boolean
+  /** A prompt the user has on screen: with suppressWhenFocused off it still alerts until answered. */
+  viewedPrompt?: true
 }
 
 export type NotificationDispatchResult = {
@@ -146,6 +154,7 @@ export type NotificationDispatchResult = {
     | 'blocked-by-system'
     | 'invalid-request'
     | 'already-read'
+    | 'quiet-bot-reply'
 }
 
 export type NotificationDismissResult = {

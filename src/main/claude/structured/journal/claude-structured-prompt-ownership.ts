@@ -9,9 +9,12 @@ import { leaveClaudePlanModeOnApproval } from '../permissions/claude-plan-approv
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
 import { buildClaudePromptReply, claudePromptDismissal } from './claude-structured-prompt-replies'
 import type { ClaudeSession } from '../claude-structured-session-state'
-import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
+import {
+  isClaudeElicitationReply,
+  type ClaudePendingPrompt,
+  type ClaudePromptReply
+} from '../permissions/claude-prompt-registry'
 import { CLAUDE_STOP_GRACE_MS } from '../turns/claude-request-end-wait'
-import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { askKeptBypassLeavingPlan } from '../../relay/claude-kept-permission'
 
 type CancelInput = Parameters<StructuredAgentSessionAdapter['cancelTurn']>[0]
@@ -128,7 +131,7 @@ export async function cancelClaudeStructuredTurn(input: {
 function prepareClaudePromptReply(
   prompt: ClaudePendingPrompt,
   response: AnswerInput['response']
-): PermissionResult {
+): ClaudePromptReply {
   try {
     return buildClaudePromptReply(prompt, response)
   } catch (error) {
@@ -163,10 +166,13 @@ export async function answerClaudeStructuredPrompt(input: {
     ) {
       throw new AgentSessionPromptUnavailableError(request.itemId)
     }
-    leaveClaudePlanModeOnApproval(session, claim.found.prompt, reply, () =>
-      askKeptBypassLeavingPlan(session, undefined)
-    )
+    if (!isClaudeElicitationReply(reply)) {
+      leaveClaudePlanModeOnApproval(session, claim.found.prompt, reply, () =>
+        askKeptBypassLeavingPlan(session, undefined)
+      )
+    }
     await answerClaudePrompt(session, claim, reply)
+    request.handedOff?.([request.itemId])
   } catch (error) {
     session.prompts.releaseClaim(claim)
     throw error

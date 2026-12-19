@@ -43,7 +43,6 @@ function Header({ dirty = false }: { dirty?: boolean }): React.JSX.Element {
     <div className="bg-editor-surface">
       <EditorPanelHeader
         activeFile={shown}
-        viewStateId={shown.id}
         copiedPathVisible={false}
         isSingleDiff={false}
         isDiffSurface={false}

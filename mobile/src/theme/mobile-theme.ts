@@ -49,7 +49,7 @@ const darkColors = {
   chatUserBorder: 'rgba(250, 250, 250, 0.06)',
   chatForegroundStrong: '#e3e3e3',
   // --chat-canvas: the chat's one ground, under its header, tabs, transcript and composer.
-  chatCanvas: '#161616',
+  chatCanvas: '#151515',
   // A box inside a chat or rendered Markdown: bgPanel would vanish on chatCanvas, so dark lifts it to bgRaised.
   chatPanel: '#262626',
 
@@ -76,14 +76,16 @@ const darkColors = {
   statusAmberText: '#eab308',
   // Desktop's --agent-working and its emerald done dot; light steps each down to 3:1 or better on white.
   agentWorking: '#eab308',
+  agentWorkingTrack: 'rgba(234, 179, 8, 0.25)',
   agentDone: '#10b981',
   // Desktop's --agent-question: something waits on the owner (an item that needs you).
   agentQuestion: '#f97316',
-  // Desktop's --agent-question-text and bg-agent-question/12: the Needs you tag's words and fill.
-  agentQuestionText: '#fdba74',
+  // The Needs you words in the icon's hue (not desktop's pale orange-300), 7.9:1 on the page; and its 12% fill.
+  agentQuestionText: '#ff801f',
   agentQuestionTint: 'rgba(249, 115, 22, 0.12)',
-  // Text on an agentQuestion fill (a count badge): 4.5:1 in both schemes, which white is not.
-  onAgentQuestion: '#0a0a0a',
+  // A needs-you count: the HIG tab badge's red pill, white figures at 4.5:1, apart from the orange state colour.
+  countBadge: '#e12d33',
+  onCountBadge: '#ffffff',
   statusRed: '#ff6568',
   // Desktop's --destructive-foreground: dark ink on the light-red dark fill.
   onStatusRed: '#450a0a',
@@ -179,11 +181,13 @@ const lightColors: MobilePalette = {
   statusAmber: '#ca8a04',
   statusAmberText: '#a16207',
   agentWorking: '#a16207',
+  agentWorkingTrack: 'rgba(161, 98, 7, 0.25)',
   agentDone: '#147638',
   agentQuestion: '#ea580c',
   agentQuestionText: '#c2410c',
   agentQuestionTint: 'rgba(234, 88, 12, 0.12)',
-  onAgentQuestion: '#0a0a0a',
+  countBadge: '#e12d33',
+  onCountBadge: '#ffffff',
   statusRed: '#e40014',
   onStatusRed: '#ffffff',
   mergeGreen: '#16a34a',
@@ -296,43 +300,48 @@ export function concentricRadius(parentRadius: number, inset: number): number {
 
 // One size, leading and weight per text role; colour stays at the call site. rowTitle's weight comes from the row.
 export const type = {
-  pageTitle: { fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.3 },
-  detailTitle: { fontSize: 18, lineHeight: 24, fontWeight: '600', letterSpacing: -0.2 },
-  navTitle: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
-  navSubtitle: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  pageTitle: { fontSize: 25, lineHeight: 31, fontWeight: '700', letterSpacing: -0.3 },
+  homeTabTitle: { fontSize: 23, lineHeight: 27, fontWeight: '600', letterSpacing: -0.35 },
+  detailTitle: { fontSize: 19, lineHeight: 25, fontWeight: '600', letterSpacing: -0.2 },
+  navTitle: { fontSize: 17, lineHeight: 21, fontWeight: '600' },
+  navSubtitle: { fontSize: 13, lineHeight: 17, fontWeight: '400' },
   /** Done takes fontWeight 600. */
-  navAction: { fontSize: 16, lineHeight: 20, fontWeight: '400' },
-  sectionHeader: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
-  rowTitle: { fontSize: 15, lineHeight: 20 },
-  rowSubtitle: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
-  rowValue: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
-  meta: { fontSize: 12, lineHeight: 16, fontWeight: '400', fontVariant: ['tabular-nums'] },
-  body: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
-  chatBody: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
-  chatMeta: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  navAction: { fontSize: 17, lineHeight: 21, fontWeight: '400' },
+  sectionHeader: { fontSize: 14, lineHeight: 19, fontWeight: '500' },
+  sectionHeaderProminent: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
+  rowTitle: { fontSize: 16, lineHeight: 21 },
+  rowSubtitle: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
+  rowValue: { fontSize: 16, lineHeight: 21, fontWeight: '400' },
+  meta: { fontSize: 13, lineHeight: 17, fontWeight: '400', fontVariant: ['tabular-nums'] },
+  body: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
+  chatBody: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
+  /** Update, mail, tool and working rows in a chat. */
+  chatRow: { fontSize: 15, lineHeight: 21, fontWeight: '400' },
+  chatMeta: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
   /** Chat Markdown headings; `##` is detailTitle. */
-  chatHeading1: { fontSize: 20, lineHeight: 26, fontWeight: '600', letterSpacing: -0.2 },
-  chatHeading3: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  chatHeading1: { fontSize: 21, lineHeight: 27, fontWeight: '600', letterSpacing: -0.2 },
+  chatHeading3: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
   /** Who spoke, on a turn's header line; the status beside it is chatMeta. */
-  chatAuthor: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  footnote: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
+  chatAuthor: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
+  footnote: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
   badge: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
+  countBadge: { fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   tabLabel: { fontSize: 11, lineHeight: 13, fontWeight: '500' },
-  button: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  buttonCompact: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  button: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
+  buttonCompact: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   /** Placeholders take the same role. */
-  field: { fontSize: 16, lineHeight: 22, fontWeight: '400' },
-  code: { fontSize: 14, lineHeight: 20, fontFamily: codeFontFamily },
-  codeDense: { fontSize: 12, lineHeight: 18, fontFamily: codeFontFamily },
-  emptyTitle: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
-  emptyBody: { fontSize: 15, lineHeight: 20, fontWeight: '400' }
+  field: { fontSize: 17, lineHeight: 23, fontWeight: '400' },
+  code: { fontSize: 15, lineHeight: 21, fontFamily: codeFontFamily },
+  codeDense: { fontSize: 13, lineHeight: 19, fontFamily: codeFontFamily },
+  emptyTitle: { fontSize: 18, lineHeight: 23, fontWeight: '600', letterSpacing: -0.2 },
+  emptyBody: { fontSize: 16, lineHeight: 21, fontWeight: '400' }
 } as const satisfies Record<string, TextStyle>
 
 /** @deprecated use type.* */
 export const typography = {
-  titleSize: 18,
-  bodySize: 14,
-  metaSize: 12,
+  titleSize: 19,
+  bodySize: 15,
+  metaSize: 13,
   monoFamily: codeFontFamily
 } as const
 

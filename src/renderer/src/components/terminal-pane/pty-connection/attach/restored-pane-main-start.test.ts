@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => {
   const layoutApplyCalls: { worktreeId: string; command: unknown }[] = []
   const runtimeRpcCalls: { target: unknown; method: string; params: unknown }[] = []
   const reportedErrors: { paneId: number; message: string }[] = []
-  const storeSubscribers = new Set<() => void>()
   type MockStoreState = {
     activeWorktreeId: string
     repos: unknown[]
@@ -31,6 +30,7 @@ const mocks = vi.hoisted(() => {
       { root?: unknown; ptyIdsByLeafId?: Record<string, string> }
     >
     terminalPaneStartsByPaneKey: Record<string, { status: string; reason?: string }>
+    terminalPaneResumeOutcomesByPaneKey: Record<string, unknown>
     sleepingAgentSessionsByPaneKey: Record<string, unknown>
     agentStatusByPaneKey: Map<string, unknown>
     deleteStateByWorktreeId: Record<string, unknown>
@@ -47,6 +47,7 @@ const mocks = vi.hoisted(() => {
     ptyIdsByTabId: {},
     terminalLayoutsByTabId: {},
     terminalPaneStartsByPaneKey: {},
+    terminalPaneResumeOutcomesByPaneKey: {},
     sleepingAgentSessionsByPaneKey: {},
     agentStatusByPaneKey: new Map(),
     deleteStateByWorktreeId: {},
@@ -59,19 +60,40 @@ const mocks = vi.hoisted(() => {
     isPtyShutdownPending: () => false,
     reconcileWorktreeTabModel: () => ({ renderableTabCount: 0 })
   }
+  const storeSubscribers = new Set<(state: typeof storeState) => void>()
+  const routing: {
+    routedOrigin: boolean
+    deferApply: boolean
+    noopStartPane: boolean
+    applyResult: Record<string, unknown>
+    pendingApply: (() => void) | null
+    flushPendingApply: () => void
+  } = {
+    routedOrigin: false,
+    deferApply: false,
+    noopStartPane: false,
+    applyResult: {},
+    pendingApply: null,
+    flushPendingApply() {
+      const fn = this.pendingApply
+      this.pendingApply = null
+      fn?.()
+    }
+  }
   return {
     layoutApplyCalls,
     runtimeRpcCalls,
     reportedErrors,
     storeSubscribers,
-    storeState
+    storeState,
+    routing
   }
 })
 
 vi.mock('@/store/index', () => ({
   useAppStore: {
     getState: () => mocks.storeState,
-    subscribe: (listener: () => void) => {
+    subscribe: (listener: (state: typeof mocks.storeState) => void) => {
       mocks.storeSubscribers.add(listener)
       return () => {
         mocks.storeSubscribers.delete(listener)
@@ -83,7 +105,7 @@ vi.mock('@/store/index', () => ({
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => mocks.storeState,
-    subscribe: (listener: () => void) => {
+    subscribe: (listener: (state: typeof mocks.storeState) => void) => {
       mocks.storeSubscribers.add(listener)
       return () => {
         mocks.storeSubscribers.delete(listener)
@@ -101,21 +123,36 @@ vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', () => ({
     _state: unknown,
     worktreeId: string,
     command: unknown,
-    handlers: { apply?: () => void }
+    handlers: {
+      apply?: (result?: unknown, origin?: { framesKey: string; routed: boolean }) => void
+    }
   ) => {
     mocks.layoutApplyCalls.push({ worktreeId, command })
-    if (
-      command &&
-      typeof command === 'object' &&
-      'type' in command &&
-      (command.type === 'startPane' || command.type === 'restartPane') &&
-      'paneKey' in command &&
-      typeof command.paneKey === 'string'
-    ) {
-      // Main publishes the pane as starting before its layout.apply reply fires apply().
-      mocks.storeState.terminalPaneStartsByPaneKey[command.paneKey] = { status: 'starting' }
+    const finish = (): void => {
+      if (
+        !mocks.routing.noopStartPane &&
+        command &&
+        typeof command === 'object' &&
+        'type' in command &&
+        (command.type === 'startPane' || command.type === 'restartPane') &&
+        'paneKey' in command &&
+        typeof command.paneKey === 'string'
+      ) {
+        // Main publishes the pane as starting before its layout.apply reply fires apply().
+        mocks.storeState.terminalPaneStartsByPaneKey[command.paneKey] = { status: 'starting' }
+      }
+      handlers.apply?.(
+        mocks.routing.applyResult,
+        mocks.routing.routedOrigin
+          ? { framesKey: 'env-paired-1', routed: true }
+          : { framesKey: 'local', routed: false }
+      )
     }
-    handlers.apply?.()
+    if (mocks.routing.deferApply) {
+      mocks.routing.pendingApply = finish
+    } else {
+      finish()
+    }
     return true
   }
 }))
@@ -161,12 +198,18 @@ vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => (
   awaitAgentStatusStartupSnapshot: () => Promise.resolve()
 }))
 
-vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 import { runDeferredSessionAttach } from '../deferred-session-attach'
+import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
+import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { restartMainStartedPane, ROUTED_RESTART_BIND_TIMEOUT_MS } from './main-pane-attach'
+import {
+  defersToMainPaneStart,
+  ROUTED_START_WAIT_TIMEOUT_MS,
+  startPaneThroughMainThenAttach
+} from '../spawn/main-pane-start-request'
+import { waitsForMainPaneStart } from '../spawn/main-pane-start-wait'
 import { attachToMainResumedSleepPane } from '../spawn/main-resumed-sleep-pane'
+import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { createInitialTerminalThroughLayoutOwner } from '@/store/terminals/tabs/creation/terminal-tab-create-through-layout-owner'
 
 const WORKTREE_ID = 'wt-1'
@@ -230,10 +273,10 @@ function makeSession(overrides: Partial<ConnectPanePtySession> = {}): ConnectPan
     },
     getSleepingRecordForPane: () => undefined,
     buildColdRestoreAgentResumeStartup: () => null,
-    captureTransportOutputCallbacks: () => ({
+    captureTransportOutputCallbacks: (onError: (message: string) => void) => ({
       generation: 1,
       launchContext: null,
-      callbacks: {}
+      callbacks: { onError }
     }),
     beginReattachLiveDataDeferral: () => {},
     finishReattachLiveDataDeferral: () => {},
@@ -304,6 +347,8 @@ describe('restored panes and initial activation tabs start in main, never throug
     mocks.runtimeRpcCalls.length = 0
     mocks.reportedErrors.length = 0
     mocks.storeSubscribers.clear()
+    mocks.routing.noopStartPane = false
+    mocks.routing.applyResult = {}
     mocks.storeState.tabsByWorktree = {
       [WORKTREE_ID]: [{ id: TAB_ID, ptyId: null, generation: 0 }]
     }
@@ -549,5 +594,314 @@ describe('restored panes and initial activation tabs start in main, never throug
           (call.command as { tabId?: string }).tabId === tabId
       )
     expect(mainStartedIt).toBe(true)
+  })
+
+  it('keeps waiting instead of spawning when a paired server pane transitions from starting to sleeping', () => {
+    mocks.storeState.terminalPaneStartsByPaneKey = { [PANE_KEY]: { status: 'starting' } }
+    const session = makeSession({ runtimeEnvironmentId: 'env-paired-1' })
+    const connect = vi.fn()
+    expect(waitsForMainPaneStart(session, connect)).toBe(true)
+    expect(connect).not.toHaveBeenCalled()
+
+    // Server puts the pane to sleep: must NOT wake/spawn a replacement terminal.
+    mocks.storeState.terminalPaneStartsByPaneKey = { [PANE_KEY]: { status: 'sleeping' } }
+    for (const listener of mocks.storeSubscribers) {
+      listener(mocks.storeState)
+    }
+    expect(connect).not.toHaveBeenCalled()
+
+    // Once the server wakes and clears sleeping status with a live binding, connect resumes.
+    mocks.storeState.terminalPaneStartsByPaneKey = {}
+    mocks.storeState.terminalLayoutsByTabId = {
+      [TAB_ID]: {
+        root: { type: 'leaf', leafId: LEAF_ID },
+        ptyIdsByLeafId: { [LEAF_ID]: 'remote:env-paired-1:h-woken' }
+      }
+    }
+    for (const listener of mocks.storeSubscribers) {
+      listener(mocks.storeState)
+    }
+    expect(connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('reattaches a routed pure-client restart once the replacement handle binds and bounds the wait on timeout (S3)', () => {
+    vi.useFakeTimers()
+    mocks.routing.routedOrigin = true
+    const notify = () => mocks.storeSubscribers.forEach((l) => l(mocks.storeState))
+    try {
+      // Happy path: routed restart waits for replacement ptyId (ignoring replaced ptyId) and attaches it.
+      const session = makeSession({
+        runtimeEnvironmentId: 'env-paired-1',
+        pendingReplacedPtyId: 'remote:env-paired-1:h-old'
+      })
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          ptyIdsByLeafId: { [LEAF_ID]: 'remote:env-paired-1:h-old' }
+        }
+      }
+      restartMainStartedPane(session)
+      expect(session.transport.connect).not.toHaveBeenCalled()
+
+      // Start clears while old handle is still drawn -> still waits for the replacement handle.
+      mocks.storeState.terminalPaneStartsByPaneKey = {}
+      notify()
+      expect(session.transport.connect).not.toHaveBeenCalled()
+
+      // Replacement handle arrives -> reattaches the new handle.
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          ptyIdsByLeafId: { [LEAF_ID]: 'remote:env-paired-1:h-new' }
+        }
+      }
+      notify()
+      expect(session.transport.connect).toHaveBeenCalledTimes(1)
+      expect(session.transport.connect).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 'remote:env-paired-1:h-new' })
+      )
+
+      // Timeout path: replacement handle never arrives -> surfaces failure instead of hanging blank.
+      mocks.reportedErrors.length = 0
+      const stuckSession = makeSession({
+        runtimeEnvironmentId: 'env-paired-1',
+        pendingReplacedPtyId: 'remote:env-paired-1:h-old'
+      })
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: { root: { type: 'leaf', leafId: LEAF_ID }, ptyIdsByLeafId: {} }
+      }
+      restartMainStartedPane(stuckSession)
+      mocks.storeState.terminalPaneStartsByPaneKey = {}
+      notify()
+      expect(mocks.reportedErrors).toHaveLength(0)
+      vi.advanceTimersByTime(ROUTED_RESTART_BIND_TIMEOUT_MS)
+      expect(mocks.reportedErrors).toHaveLength(1)
+    } finally {
+      mocks.routing.routedOrigin = false
+      vi.useRealTimers()
+    }
+  })
+
+  it('starts an unbound pure-client paired pane via startPane instead of fresh spawn and bounds the start wait (S3)', () => {
+    vi.useFakeTimers()
+    mocks.routing.routedOrigin = true
+    const notify = () => mocks.storeSubscribers.forEach((l) => l(mocks.storeState))
+    const stopRoute = provideServerLayoutApplyRoutes('env-paired-1', (ws) =>
+      ws === WORKTREE_ID
+        ? {
+            environmentId: 'env-paired-1',
+            serverTabId: (id) => id,
+            desktopTabId: (id) => id,
+            redraw: () => {},
+            holdsEmptyGroups: true
+          }
+        : null
+    )
+    try {
+      // Happy path: unbound pure-client pane sends startPane (never startFreshSpawn) and attaches once bound.
+      const session = makeSession({ runtimeEnvironmentId: 'env-paired-1' })
+      runDeferredSessionAttach(session)
+      expect(session.startFreshSpawn).not.toHaveBeenCalled()
+      expect(mocks.layoutApplyCalls).toContainEqual({
+        worktreeId: WORKTREE_ID,
+        command: { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }
+      })
+      mocks.storeState.terminalPaneStartsByPaneKey = {}
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          ptyIdsByLeafId: { [LEAF_ID]: 'remote:env-paired-1:h-started' }
+        }
+      }
+      notify()
+      expect(session.transport.connect).toHaveBeenCalledTimes(1)
+      expect(session.transport.connect).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 'remote:env-paired-1:h-started' })
+      )
+
+      // R3-1: time the server reports the pane as `starting` must NOT trip the 15 s timeout;
+      // a slow start (> 15 s) still attaches cleanly once starting clears with its bound handle.
+      mocks.reportedErrors.length = 0
+      const slowSession = makeSession({ runtimeEnvironmentId: 'env-paired-1' })
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: { root: { type: 'leaf', leafId: LEAF_ID }, ptyIdsByLeafId: {} }
+      }
+      runDeferredSessionAttach(slowSession)
+      vi.advanceTimersByTime(ROUTED_START_WAIT_TIMEOUT_MS + 10_000)
+      expect(mocks.reportedErrors).toHaveLength(0)
+      mocks.storeState.terminalPaneStartsByPaneKey = {}
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          ptyIdsByLeafId: { [LEAF_ID]: 'remote:env-paired-1:h-slow' }
+        }
+      }
+      notify()
+      expect(slowSession.transport.connect).toHaveBeenCalledTimes(1)
+      expect(slowSession.transport.connect).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 'remote:env-paired-1:h-slow' })
+      )
+
+      // R3-1 + S3 + S7: when the server never reports starting within 15 s, surface failure;
+      // if the start resolves late after timeout, still attach its terminal and clear the failure card.
+      mocks.reportedErrors.length = 0
+      mocks.routing.deferApply = true
+      mocks.routing.pendingApply = null
+      const clearedErrors: [number, string | undefined][] = []
+      const lateSession = makeSession({ runtimeEnvironmentId: 'env-paired-1' })
+      lateSession.deps.onPtyErrorClearedRef = {
+        current: (paneId, message) => clearedErrors.push([paneId, message])
+      }
+      mocks.storeState.terminalPaneStartsByPaneKey = {}
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: { root: { type: 'leaf', leafId: LEAF_ID }, ptyIdsByLeafId: {} }
+      }
+      runDeferredSessionAttach(lateSession)
+      expect(mocks.reportedErrors).toHaveLength(0)
+      vi.advanceTimersByTime(ROUTED_START_WAIT_TIMEOUT_MS)
+      expect(mocks.reportedErrors).toHaveLength(1)
+      expect(clearedErrors).toHaveLength(0)
+      expect(lateSession.transport.connect).not.toHaveBeenCalled()
+
+      // Late reply arrives with a bound handle -> must still attach and clear the timeout card!
+      mocks.routing.flushPendingApply()
+      mocks.storeState.terminalPaneStartsByPaneKey = {}
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          ptyIdsByLeafId: { [LEAF_ID]: 'remote:env-paired-1:h-late' }
+        }
+      }
+      notify()
+      expect(lateSession.transport.connect).toHaveBeenCalledTimes(1)
+      expect(lateSession.transport.connect).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 'remote:env-paired-1:h-late' })
+      )
+      expect(clearedErrors).toEqual([
+        [lateSession.pane.id, 'The terminal could not start: terminal_not_started']
+      ])
+    } finally {
+      stopRoute()
+      mocks.routing.routedOrigin = false
+      mocks.routing.deferApply = false
+      mocks.routing.noopStartPane = false
+      mocks.routing.pendingApply = null
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows a restored pane whose start main spent as exited with a Restart, never re-attaching its dead terminal (#70790)', async () => {
+    // Main rules the start spent: it publishes no start and replies that nothing started.
+    mocks.routing.noopStartPane = true
+    mocks.routing.applyResult = { exited: true }
+    // The attach-only view finds main holds no live terminal for the pane, and asks main to start it.
+    const exitedPaneSession = (): ConnectPanePtySession => {
+      const session = makeSession()
+      session.deps.onPaneProcessDied = vi.fn()
+      session.startFreshColdRestoreAgentResume = () =>
+        startPaneThroughMainThenAttach(session, () => session.startFreshSpawn())
+      vi.mocked(session.transport.connect).mockImplementation((options) =>
+        Promise.resolve(options.callbacks.onError?.(PANE_NOT_LIVE_ERROR))
+      )
+      return session
+    }
+    const session = exitedPaneSession()
+    session.deps.restoredPtyIdByLeafId = { [LEAF_ID]: 'pty-exited' }
+
+    startDeferredSessionReattach(session, 'pty-exited')
+    await flushAsync()
+
+    expect(mocks.layoutApplyCalls.map(({ command }) => command)).toEqual([
+      { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }
+    ])
+    expect(session.transport.connect).toHaveBeenCalledTimes(1)
+    expect(mocks.reportedErrors).toEqual([])
+    expect(session.startFreshSpawn).not.toHaveBeenCalled()
+    expect(session.deps.onPaneProcessDied).toHaveBeenCalledTimes(1)
+
+    // A reloaded saved-shell tab main does not restart: its Restart goes straight to a window fresh spawn.
+    mocks.storeState.tabsByWorktree[WORKTREE_ID] = [
+      { id: TAB_ID, ptyId: 'pty-exited', shellOverride: 'powershell.exe' }
+    ]
+    const restarted = exitedPaneSession()
+    restarted.deps.restartsPane = true
+
+    runDeferredSessionAttach(restarted)
+    await flushAsync()
+
+    expect(restarted.startFreshSpawn).toHaveBeenCalledTimes(1)
+    expect(restarted.deps.onPaneProcessDied).not.toHaveBeenCalled()
+  })
+
+  it('does not loop startPane when main replies ok without clearing sleeping status (#69268)', async () => {
+    const startPaneCalls = (): unknown[] =>
+      mocks.layoutApplyCalls.filter(
+        (c) =>
+          typeof c.command === 'object' &&
+          c.command !== null &&
+          'type' in c.command &&
+          c.command.type === 'startPane'
+      )
+    mocks.routing.noopStartPane = true
+    try {
+      mocks.storeState.terminalPaneStartsByPaneKey = { [PANE_KEY]: { status: 'sleeping' } }
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          ptyIdsByLeafId: { [LEAF_ID]: 'pty-live' }
+        }
+      }
+      const session = makeSession({
+        deps: {
+          ...makeSession().deps,
+          restoredLeafId: LEAF_ID,
+          restoredPtyIdByLeafId: { [LEAF_ID]: 'pty-live' }
+        }
+      })
+      let connects = 0
+      const connect = (): void => {
+        if (connects > 5) {
+          throw new Error('startPane loop detected')
+        }
+        if (defersToMainPaneStart(session, connect)) {
+          return
+        }
+        connects += 1
+      }
+
+      connect()
+
+      expect(startPaneCalls()).toHaveLength(1)
+      expect(connects).toBe(1)
+
+      // Unbound sleeping pane whose startPane replies ok without leaving sleeping stops and shows failure.
+      mocks.layoutApplyCalls.length = 0
+      mocks.reportedErrors.length = 0
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: { root: { type: 'leaf', leafId: LEAF_ID }, ptyIdsByLeafId: {} }
+      }
+      const unboundSession = makeSession()
+      let unboundConnects = 0
+      const connectUnbound = (): void => {
+        if (defersToMainPaneStart(unboundSession, connectUnbound)) {
+          return
+        }
+        unboundConnects += 1
+      }
+      connectUnbound()
+      expect(startPaneCalls()).toHaveLength(1)
+      expect(unboundConnects).toBe(0)
+      expect(mocks.reportedErrors).toHaveLength(1)
+
+      // Attach-miss sleeping/unstarted loop guard: a noop startPane never re-sends startPane.
+      mocks.layoutApplyCalls.length = 0
+      const missSession = makeSession()
+      mocks.storeState.terminalPaneStartsByPaneKey = {}
+      runDeferredSessionAttach(missSession)
+      await flushAsync()
+      expect(startPaneCalls()).toHaveLength(1)
+    } finally {
+      mocks.routing.noopStartPane = false
+    }
   })
 })

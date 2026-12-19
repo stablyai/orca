@@ -1,5 +1,5 @@
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { ChevronRight, FilePlus2, FileMinus2, FilePen } from 'lucide-react'
 import { cn } from '@/lib/class-names'
@@ -13,8 +13,12 @@ import {
   nativeChatEditFileBaseName,
   type NativeChatEditFile
 } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
-import NativeChatDiffCardBody from './NativeChatDiffCardBody'
-import { warmNativeChatDiffHighlighter } from './native-chat-diff-worker-pool'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import {
+  NativeChatDiffCardBody,
+  warmNativeChatDiffCard
+} from './native-chat-diff-card-body-preload'
+import { NativeChatDiffView } from './NativeChatDiffView'
 
 function VerbIcon({ kind }: { kind: NativeChatEditFile['changeKind'] }): React.JSX.Element {
   const className = 'size-3.5 shrink-0 text-chat-foreground-faint'
@@ -57,7 +61,7 @@ export function NativeChatDiffCard({
   }, [revealSignal, onReveal, setExpanded])
   const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
   const hasBody = file.lines.length > 0
-  const warm = hasBody ? () => warmNativeChatDiffHighlighter(file.path) : undefined
+  const warm = hasBody ? () => warmNativeChatDiffCard(file.path) : undefined
 
   return (
     <div ref={cardRef} className="my-1 min-w-0">
@@ -77,35 +81,37 @@ export function NativeChatDiffCard({
           <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
             <VerbIcon kind={file.changeKind} />
           </span>
-          <span className="shrink-0 text-chat-foreground-faint">
-            {nativeChatToolRowVerb(file.changeKind, t)}
-          </span>
-          {file.oldPath ? (
-            <>
-              <span
-                className="min-w-0 truncate text-chat-foreground-faint line-through"
-                title={file.oldPath}
-                aria-hidden="true"
-              >
-                {nativeChatEditFileBaseName(file.oldPath)}
-              </span>
-              <span className="sr-only">{file.oldPath}</span>
-              <span className="shrink-0 text-chat-foreground-faint">→</span>
-            </>
-          ) : null}
-          <NativeChatToolFileTarget
-            path={file.path}
-            label={nativeChatEditFileBaseName(file.path)}
-            className="min-w-0 truncate text-chat-foreground"
-            // A deleted file has nothing left to open.
-            openable={file.changeKind !== 'deleted'}
-          />
-          <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
-          {file.truncated ? (
-            <span className="shrink-0 text-xs text-chat-foreground-faint">
-              {t('components.native-chat.tool.diffTruncated', 'Diff truncated')}
+          <span className="-mr-[2px] flex min-w-0 items-baseline gap-2 overflow-x-clip pr-[2px]">
+            <span className="shrink-0 text-chat-foreground-faint">
+              {nativeChatToolRowVerb(file.changeKind, t)}
             </span>
-          ) : null}
+            {file.oldPath ? (
+              <>
+                <span
+                  className="min-w-0 truncate text-chat-foreground-faint line-through"
+                  title={file.oldPath}
+                  aria-hidden="true"
+                >
+                  {nativeChatEditFileBaseName(file.oldPath)}
+                </span>
+                <span className="sr-only">{file.oldPath}</span>
+                <span className="shrink-0 text-chat-foreground-faint">→</span>
+              </>
+            ) : null}
+            <NativeChatToolFileTarget
+              path={file.path}
+              label={nativeChatEditFileBaseName(file.path)}
+              className="min-w-0 truncate text-chat-foreground"
+              // A deleted file has nothing left to open.
+              openable={file.changeKind !== 'deleted'}
+            />
+            <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
+            {file.truncated ? (
+              <span className="shrink-0 text-xs text-chat-foreground-faint">
+                {t('components.native-chat.tool.diffTruncated', 'Diff truncated')}
+              </span>
+            ) : null}
+          </span>
           {hasBody ? (
             <ChevronRight
               className={cn(
@@ -123,7 +129,26 @@ export function NativeChatDiffCard({
       </div>
       {hasBody ? (
         <NativeChatExpandable open={expanded}>
-          <NativeChatDiffCardBody file={file} />
+          <RecoverableRenderErrorBoundary
+            boundaryId="native-chat.diff-card-body"
+            surface="terminal-workbench"
+            resetKey={file.path}
+            fallback={() => (
+              <div className="ml-6 mt-1 max-h-72 overflow-auto scrollbar-sleek">
+                <NativeChatDiffView
+                  lines={file.lines.map((line) =>
+                    line.kind === 'gap'
+                      ? { kind: 'meta', text: '⋯' }
+                      : { kind: line.kind, text: line.text }
+                  )}
+                />
+              </div>
+            )}
+          >
+            <Suspense fallback={null}>
+              <NativeChatDiffCardBody file={file} />
+            </Suspense>
+          </RecoverableRenderErrorBoundary>
         </NativeChatExpandable>
       ) : null}
     </div>

@@ -10,7 +10,7 @@ import {
   isRuntimeEnvironmentManuallyDisconnected,
   RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
 } from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+import { callRuntimeUploadFileMutation } from './runtime-upload-file-mutation'
 
 // Base64 expands 384 KiB into the established 512 KiB wire chunk.
 export const RUNTIME_UPLOAD_SLICE_BYTES = 384 * 1024
@@ -18,7 +18,7 @@ export const RUNTIME_UPLOAD_SLICE_BYTES = 384 * 1024
 const RUNTIME_UPLOAD_CHUNK_TIMEOUT_MS = 30_000
 
 export type RuntimeUploadFileStreamArgs = RuntimeUploadFileStreamRequest & {
-  /** Resolved environment id, not a selector: the manual-disconnect check keys on it. */
+  /** Canonical environment id or the complete relayed WSL id. */
   environmentId: string
   userDataPath: string
   signal?: AbortSignal
@@ -168,11 +168,10 @@ async function sendChunk(
   if (isRuntimeEnvironmentManuallyDisconnected(args.environmentId)) {
     throw new Error(RUNTIME_MANUALLY_DISCONNECTED_MESSAGE)
   }
-  const response = await callRuntimeEnvironment(
-    args.userDataPath,
-    args.environmentId,
-    'files.writeBase64Chunk',
-    {
+  const response = await callRuntimeUploadFileMutation(args.userDataPath, {
+    selector: args.environmentId,
+    method: 'files.writeBase64Chunk',
+    params: {
       worktree: args.worktree,
       relativePath: args.relativePath,
       contentBase64,
@@ -181,18 +180,13 @@ async function sendChunk(
       expectedSshConnectionGeneration: args.expectedSshConnectionGeneration,
       expectedExecutionHostId: args.expectedExecutionHostId
     },
-    RUNTIME_UPLOAD_CHUNK_TIMEOUT_MS,
-    // Abort if re-pairing changes the host between chunks.
-    args.expectedEnvironmentPairingRevision,
-    undefined,
-    {
-      // Restarts retain pairing but invalidate runtime capability proof; pin every chunk to its runtime.
-      expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
-      signal: args.signal,
-      // An upload is the user's own act: it may wake an idle-stopped WSL host (#46567).
-      wake: true
-    }
-  )
+    timeoutMs: RUNTIME_UPLOAD_CHUNK_TIMEOUT_MS,
+    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+    expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
+    signal: args.signal,
+    // An upload is the user's own act: it may wake an idle-stopped WSL host (#46567).
+    wake: true
+  })
   if (response.ok !== true) {
     throw new Error(response.error.message || response.error.code)
   }

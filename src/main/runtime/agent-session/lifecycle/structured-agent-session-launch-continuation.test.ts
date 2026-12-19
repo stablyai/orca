@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   continueStructuredAgentSessionsAtLaunch,
+  StructuredAgentSessionLaunchContinuationOnce,
   type StructuredAgentSessionLaunchContinuationDeps
 } from './structured-agent-session-launch-continuation'
+import type { StructuredAgentSessionResumeCandidate } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
 import { structuredAgentSessionResumableSet } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
 import {
   marker,
@@ -82,4 +84,30 @@ describe('continueStructuredAgentSessionsAtLaunch', () => {
     expect(result.candidates.map((row) => row.sessionId)).toEqual(['visible-chat'])
     expect(result.superseded).toEqual([])
   })
+})
+
+it('answers each paired client once without taking the run from the window or another client', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the row's identity is compared.
+  const row = { sessionId: 'cut-chat' } as StructuredAgentSessionResumeCandidate
+  const { launch, continueAfterRestart } = deps(true)
+  continueAfterRestart.mockImplementation(async (...args: unknown[]) => {
+    const options = args[3]
+    if (options && typeof options === 'object' && 'onReserved' in options) {
+      if (typeof options.onReserved === 'function') {
+        options.onReserved([row])
+      }
+    }
+    return { resumed: [], continued: [] }
+  })
+  const once = new StructuredAgentSessionLaunchContinuationOnce()
+  once.start(launch)
+  await once.done
+  once.markAnsweredFor('paired-device-a')
+
+  expect(await once.takenBy('paired-device-a')).toEqual([])
+  expect(await once.takenBy('paired-device-b')).toEqual([row])
+  expect(await once.taken).toEqual([row])
+  once.markAnswered()
+  expect(await once.taken).toEqual([])
+  expect(await once.takenBy('paired-device-b')).toEqual([row])
 })

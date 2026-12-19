@@ -50,10 +50,11 @@ export function useMobileFileExplorerActions(args: {
   /** Inside a panel that names it already (a bot's Files tab): no header, so no ⋯ menu. */
   headerless: boolean
   setExpanded: Dispatch<SetStateAction<Set<string>>>
+  onPathMoved?: (from: string, to: string | null) => void
   previewFile: (relativePath: string, name: string) => void
 }) {
   const t = useMobileTranslation()
-  const { setExpanded, previewFile } = args
+  const { setExpanded, onPathMoved, previewFile } = args
   const canMutate =
     useOptionalRouteCapability(FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY) &&
     args.pagedListing
@@ -90,16 +91,20 @@ export function useMobileFileExplorerActions(args: {
       },
       // A slash in the new name moves the entry into a subfolder; open it there so the row stays in sight,
       // as desktop's explorer reveals a renamed file that is open.
-      onMoved: (from, to) =>
+      onMoved: (from, to) => {
+        onPathMoved?.(from, to)
         setExpanded((previous) => {
           const moved = withFolderMoved(previous, from, to)
           const destination = parentPathOf(to)
           return destination && destination !== parentPathOf(from)
             ? withFolderOpen(moved, destination)
             : moved
-        }),
-      onRemoved: (relativePath) =>
+        })
+      },
+      onRemoved: (relativePath) => {
+        onPathMoved?.(relativePath, null)
         setExpanded((previous) => withFolderMoved(previous, relativePath, null))
+      }
     })
 
   const newLabel = t('files.fileExplorerPanel.newEntry', 'New')

@@ -1,7 +1,4 @@
-import {
-  rateLimitShowsRoom,
-  rateLimitSpentUntil
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
@@ -10,10 +7,19 @@ import type {
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
 
+type QRec = { provider: string; options?: { model?: string } } | null | undefined
+export const recordQuotaDemand = (r: QRec, group?: string) => {
+  const [p, model] = [r?.provider, r?.options?.model]
+  return p === 'claude' || p === 'codex' || p === 'antigravity'
+    ? demandEval.deriveAccountQuotaDemand({ provider: p, model, group: group || undefined })
+    : undefined
+}
+
 export type UsageLimitAccountHold = {
   cut: string
   scope?: string
   account?: string
+  demand?: string
   heldUntil?: number
   unknownReset?: boolean
   spentSeenAt?: number
@@ -23,6 +29,7 @@ export type UsageLimitAccountHold = {
 
 const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
+const UNKNOWN_RESET_ASK_MS = 10 * 60_000
 
 export function accountHoldVerdict({
   cut,
@@ -31,6 +38,7 @@ export function accountHoldVerdict({
   relaunched,
   scope,
   hold,
+  demand,
   now,
   roomAt
 }: {
@@ -40,27 +48,36 @@ export function accountHoldVerdict({
   relaunched: boolean
   scope: UsageLimitAccountScope | undefined
   hold: UsageLimitAccountHold
+  demand?: demandEval.AccountQuotaDemand
   now: number
   roomAt: (
     account: string | undefined,
-    reading: ProviderRateLimits | null | undefined
+    reading: ProviderRateLimits | null | undefined,
+    demand?: demandEval.AccountQuotaDemand
   ) => number | undefined
 }): UsageLimitAccountVerdict {
+  const dk = demand ? `${demand.provider}:${demand.scope}:${demand.integration ?? ''}` : undefined
+  if (dk !== undefined && hold.demand !== undefined && hold.demand !== dk) {
+    hold.heldUntil = hold.unknownReset = hold.spentSeenAt = hold.refreshedFor = undefined
+    hold.bootstrapSince = undefined
+  }
+  hold.demand = dk ?? hold.demand
   const account = scope?.account
   const reading = account?.read()
   const fresh = (since: number) =>
     reading?.status === 'ok' &&
     reading.usageMetadata?.source !== 'live-session' &&
     reading.updatedAt >= since
-  const covering =
-    account && reading && fresh(cut.resetsAt) && rateLimitSpentUntil(reading, cut.resetsAt)
+  const spent = (at?: number) =>
+    account && reading && demandEval.demandReadingSpentUntil(reading, demand, at)
+  const covering = fresh(cut.resetsAt) && spent(cut.resetsAt)
   const anchor = Math.max(
     cut.resetsAt,
     hold.heldUntil ?? cut.resetsAt,
     (hold.unknownReset && hold.spentSeenAt) || cut.resetsAt,
     typeof covering === 'number' ? covering : cut.resetsAt
   )
-  const spentUntil = account && reading && rateLimitSpentUntil(reading)
+  const spentUntil = spent()
   // A spent reading always holds a still-recoverable moved or relaunched cut, even when the reading
   // itself is older than its turn. It cannot make an expired task eligible again. Only non-live room
   // clears an unknown reset, so a live-session reading without one can't latch it.
@@ -106,13 +123,14 @@ export function accountHoldVerdict({
   }
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
+    !relaunched &&
     movedCut &&
     reading &&
     fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
     now - reading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
-    rateLimitShowsRoom(reading)
+    demandEval.demandReadingShowsRoom(reading, demand)
       ? reading.updatedAt
-      : roomAt(account?.key, reading)
+      : roomAt(account?.key, reading, demand)
   // Room read since a relaunch outranks any earlier spending, as it does for a resetless cut.
   if (relaunched && room !== undefined) {
     hold.unknownReset = false
@@ -142,4 +160,45 @@ export function accountHoldVerdict({
     awaitingRoom: awaitingRoom && room === undefined,
     releasedByRoom
   }
+}
+
+export function isAccountHoldReady({
+  hold,
+  record,
+  scope,
+  now,
+  notBefore,
+  movedFree
+}: {
+  hold: UsageLimitAccountVerdict
+  record: UsageLimitAccountHold | undefined
+  scope: UsageLimitAccountScope | undefined
+  now: number
+  notBefore: number
+  movedFree: boolean
+}): boolean {
+  if (hold.awaitingRoom || hold.unknownReset) {
+    if (hold.unknownReset) {
+      scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
+    }
+    return false
+  }
+  const waitUntil = hold.resetsAt + (hold.releasedByRoom || movedFree ? 0 : GRACE_MS)
+  if (now < Math.max(waitUntil, notBefore)) {
+    return false
+  }
+  if (movedFree) {
+    return true
+  }
+  const refresh = scope?.account?.refresh ?? scope?.bootstrap
+  if (
+    hold.awaitingReading &&
+    record &&
+    refresh &&
+    record.refreshedFor !== hold.resetsAt &&
+    refresh()
+  ) {
+    record.refreshedFor = hold.resetsAt
+  }
+  return !hold.awaitingReading
 }

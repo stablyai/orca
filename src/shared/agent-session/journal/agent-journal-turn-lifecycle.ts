@@ -33,4 +33,6 @@ export type AgentJournalTurnLifecycle = {
   /** On a turn a conversation command opened: the provider turn that carried out the command,
    *  once the provider opened one. Nothing else re-derives it after the command settles. */
   providerTurnId?: string
+  /** Root turn whose background task notification opened this turn; chained notifications keep the root. */
+  originTurnItemId?: string
 }

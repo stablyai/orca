@@ -3,7 +3,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 /**
  * A tab's Windows launch choices, dropped on purpose: `shellOverride` names a Windows shell
  * (`wsl.exe`, PowerShell, Git Bash) the Linux host can't run, and `forceHostRuntime` pins a tab to
- * this desktop. The host starts its own shell. Unlisted, the session parser dropped them silently.
+ * this desktop. The host starts its own shell.
  */
 export function withoutWindowsShellChoices(session: WorkspaceSessionState): WorkspaceSessionState {
   return {

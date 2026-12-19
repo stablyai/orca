@@ -20,15 +20,15 @@ describe('resolveRepoMarkAppearances', () => {
     ])
     expect(markOf(marks, 'orca', 1)).toEqual({
       icon: { type: 'letters', text: 'OR' },
-      color: '#ef4444'
+      color: '#8b5cf6'
     })
     expect(markOf(marks, 'orca-internal', 2)).toEqual({
       icon: { type: 'letters', text: 'OI' },
-      color: '#f97316'
+      color: '#ec4899'
     })
     expect(markOf(marks, 'ops', 3)).toEqual({
       icon: { type: 'letters', text: 'OP' },
-      color: '#eab308'
+      color: '#ef4444'
     })
   })
 
@@ -44,18 +44,31 @@ describe('resolveRepoMarkAppearances', () => {
     const avatar = { type: 'image', src: 'https://github.com/acme.png', source: 'github' }
     const marks = resolveRepoMarkAppearances([
       repo('a', 1),
-      repo('b', 2, { badgeColor: '#ef4444' }),
+      repo('b', 2, { badgeColor: '#8b5cf6' }),
       repo('c', 3),
       repo('d', 4, { repoIcon: avatar })
     ])
-    expect(markOf(marks, 'a', 1)?.color).toBe('#f97316')
-    expect(markOf(marks, 'c', 3)?.color).toBe('#eab308')
+    expect(markOf(marks, 'a', 1)?.color).toBe('#ec4899')
+    expect(markOf(marks, 'c', 3)?.color).toBe('#ef4444')
     expect(markOf(marks, 'd', 4)).toEqual({ icon: avatar, color: '#737373' })
   })
 
   it('never auto-colors icons grey', () => {
     const rocket = { type: 'lucide', name: 'Rocket' }
     const marks = resolveRepoMarkAppearances([repo('b', 2, { repoIcon: rocket })])
-    expect(markOf(marks, 'b', 2)).toEqual({ icon: rocket, color: '#ef4444' })
+    expect(markOf(marks, 'b', 2)).toEqual({ icon: rocket, color: '#8b5cf6' })
+  })
+
+  it('shows the letterless home project as a neutral house without using up a color', () => {
+    const marks = resolveRepoMarkAppearances([repo('~', 0), repo('orca', 1)])
+    expect(markOf(marks, '~', 0)).toEqual({
+      icon: { type: 'lucide', name: 'House' },
+      color: '#737373'
+    })
+    expect(markOf(marks, 'orca', 1)?.color).toBe('#8b5cf6')
+
+    const remoteHome = { ...repo('~', 0), executionHostId: 'ssh:box' as const }
+    const twoHomes = resolveRepoMarkAppearances([remoteHome, repo('~', 0)])
+    expect(twoHomes.get(repoMarkKey(remoteHome))?.color).toBe('#8b5cf6')
   })
 })

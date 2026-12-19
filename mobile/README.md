@@ -151,14 +151,14 @@ Run these checks before committing mobile terminal changes:
 
 ```bash
 cd mobile
-pnpm exec tsc --noEmit
+pnpm typecheck
 pnpm run check:tests-typecheck
 pnpm lint
 cd ..
 pnpm typecheck:node
 ```
 
-`tsc --noEmit` reads `tsconfig.json`, which excludes test files so Metro never bundles them.
+`pnpm typecheck` reads `tsconfig.json`, which excludes test files so Metro never bundles them.
 `tsconfig.test.json` puts them back, and `pnpm run typecheck:tests` shows their errors in full.
 `check:tests-typecheck` is the gate over it: a ratchet against `tests-typecheck-baseline.txt`, the
 127 test files that do not typecheck yet. It fails when a file that checks today stops checking,
@@ -235,14 +235,14 @@ Mobile and desktop talk over a versioned protocol. Because mobile updates lag de
 
 Constants live in two files (Metro can't resolve outside `mobile/`):
 
-- `src/shared/remote-runtime/protocol/protocol-version.ts` — `DESKTOP_PROTOCOL_VERSION`, `MIN_COMPATIBLE_MOBILE_VERSION`
+- `src/shared/remote-runtime/protocol/protocol-version.ts` — `RUNTIME_PROTOCOL_VERSION`, `MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION`
 - `mobile/src/transport/connection/protocol-version.ts` — `MOBILE_PROTOCOL_VERSION`, `MIN_COMPATIBLE_DESKTOP_VERSION`
 
 Today all four are set so `evaluateCompat` always returns `{ kind: 'ok' }` — nothing blocks. The wire format is in place to flip a switch when needed.
 
 ### When to bump
 
-Bump `DESKTOP_PROTOCOL_VERSION` (and the mobile mirror `MOBILE_PROTOCOL_VERSION` when relevant) for **breaking** changes:
+Bump `RUNTIME_PROTOCOL_VERSION` (and the mobile mirror `MOBILE_PROTOCOL_VERSION` when relevant) for **breaking** changes:
 
 - Removed RPC method or required parameter that mobile uses
 - Changed meaning (units, nullability) of an existing field mobile reads
@@ -254,7 +254,7 @@ Do **not** bump for additive changes:
 - New optional fields on existing methods
 - New event types in `terminal.subscribe`
 
-Set `MIN_COMPATIBLE_MOBILE_VERSION` (kill-switch) when desktop ships a change that requires a minimum mobile version to function safely. Same for `MIN_COMPATIBLE_DESKTOP_VERSION` from the mobile side.
+Set `MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION` (kill-switch) when desktop ships a change that requires a minimum mobile version to function safely. Same for `MIN_COMPATIBLE_DESKTOP_VERSION` from the mobile side.
 
 When a verdict is `blocked`, `mobile/src/components/host-connection/ProtocolBlockScreen.tsx` renders a screen pointing the user at the update that clears it. When mobile is too old it opens the newest release if the installed app's update check knows one, otherwise the App Store (iOS), Google Play (Play installs) or GitHub Releases (other Android installs). When desktop is too old it opens GitHub Releases.
 

@@ -13,6 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 /** Share left-click reload/right-click hard reload gestures; the caller defines the hard variant. */
 export function BrowserReloadControl({
+  browserPageId,
   menuOpen,
   onMenuOpenChange,
   label,
@@ -24,6 +25,7 @@ export function BrowserReloadControl({
   onReload,
   onHardReload
 }: {
+  browserPageId?: string
   menuOpen: boolean
   onMenuOpenChange: Dispatch<SetStateAction<boolean>>
   label: string
@@ -76,7 +78,7 @@ export function BrowserReloadControl({
           {reloadShortcut && showShortcutHint ? ` · ${reloadShortcut}` : ''}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="start" alignOffset={-4}>
+      <DropdownMenuContent align="start" alignOffset={-4} data-browser-page-menu-id={browserPageId}>
         <DropdownMenuItem onClick={onReload}>
           {t('auto.components.browser.pane.BrowserPane.0e080d820e', 'Reload')}
           <DropdownMenuShortcut>{reloadShortcut}</DropdownMenuShortcut>

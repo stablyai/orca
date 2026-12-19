@@ -1,3 +1,4 @@
+import { isRecord } from '../../../agent-status/child-work/agent-status-child-work-value-guards'
 import type { ToolSnapshot } from '../../listener-event'
 import {
   deriveToolInputPreview,
@@ -81,6 +82,10 @@ export function resolveCopilotEventName(
   return eventName
 }
 
+export function parseJsonArgs(value: unknown): unknown {
+  return parseJsonObjectString(value) ?? value
+}
+
 export function readCopilotToolCall(hookPayload: Record<string, unknown>): {
   toolName?: string
   toolInputSource?: unknown
@@ -96,11 +101,7 @@ export function readCopilotToolCall(hookPayload: Record<string, unknown>): {
   const record = first as Record<string, unknown>
   return {
     toolName: readFirstString(record, ['name', 'toolName', 'tool_name']),
-    toolInputSource:
-      parseJsonObjectString(record.args) ??
-      record.args ??
-      parseJsonObjectString(record.arguments) ??
-      record.arguments
+    toolInputSource: parseJsonArgs(record.args) ?? parseJsonArgs(record.arguments)
   }
 }
 
@@ -126,9 +127,9 @@ export function extractCopilotToolFields(
     const toolInput =
       deriveToolInputPreview(toolName, hookPayload.tool_input) ??
       deriveToolInputPreview(toolName, hookPayload.toolInput) ??
-      deriveToolInputPreview(toolName, hookPayload.toolArgs) ??
+      deriveToolInputPreview(toolName, parseJsonArgs(hookPayload.toolArgs)) ??
       deriveToolInputPreview(toolName, hookPayload.input) ??
-      deriveToolInputPreview(toolName, hookPayload.arguments) ??
+      deriveToolInputPreview(toolName, parseJsonArgs(hookPayload.arguments)) ??
       deriveToolInputPreview(toolName, copilotToolCall.toolInputSource)
     Object.assign(
       update,
@@ -167,7 +168,9 @@ export function extractCopilotToolFields(
       extractToolResponseText(hookPayload.toolResult) ??
       extractToolResponseText(hookPayload.tool_response) ??
       extractToolResponseText(hookPayload.toolResponse) ??
-      readFirstString(hookPayload, ['error_message', 'errorMessage', 'error', 'message'])
+      readFirstString(hookPayload, ['error_message', 'errorMessage', 'error']) ??
+      (isRecord(hookPayload.error) ? readString(hookPayload.error, 'message') : undefined) ??
+      readString(hookPayload, 'message')
     if (errorText) {
       update.lastAssistantMessage = errorText
       update.lastAssistantMessageIsToolOutput = true

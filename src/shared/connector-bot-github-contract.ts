@@ -63,6 +63,8 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
         repositories: z.array(z.object({ fullName: z.string().min(1) })).nullable()
       })
     ),
+    /** True when GitHub refuses Orca because the organization's IP allow list blocks it. */
+    ipAllowListBlocked: z.boolean().optional().catch(undefined),
     /** The first linked user's default (see `accounts`). */
     defaultBotId: z.string().nullable(),
     /** gh's sign-in on the host that answered, which its bots act through; set by the host, never

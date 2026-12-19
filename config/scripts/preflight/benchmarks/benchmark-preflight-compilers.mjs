@@ -180,7 +180,8 @@ if (!parityOnly) {
 // Why one checker: each tsgo checker holds its own types, so tsconfig.node peaks near 22 GB with
 // four and 16 GB with one, and the 16 GB Windows runner pages past the timeout. Diagnostics match.
 const NATIVE_PROBE_FLAGS = ['--checkers', '1']
-const probeFlags = (arm) => (arm === 'native' ? NATIVE_PROBE_FLAGS : [])
+const probeFlags = (arm, config) =>
+  arm === 'native' && config === 'config/tsconfig.node.json' ? NATIVE_PROBE_FLAGS : []
 const probeRoots = new Map([
   ['config/tsconfig.node.json', 'src/main'],
   ['config/tsconfig.tc.web.json', 'src/renderer/src'],
@@ -207,7 +208,7 @@ for (const { config } of TYPECHECK_PROJECTS) {
       { flag: 'wx' }
     )
     for (const arm of ['native', 'bun']) {
-      const [program, args] = invocation(config, arm, probeFlags(arm))
+      const [program, args] = invocation(config, arm, probeFlags(arm, config))
       const result = await command(program, args, `probe-${path.basename(config)}-${arm}`)
       report.parity.push({ config, arm, ...result })
       save()
@@ -231,31 +232,39 @@ for (const { config } of TYPECHECK_PROJECTS) {
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
-  for (const arm of ['native', 'bun']) {
-    const [program, args] = invocation(config, arm, ['--listFilesOnly'])
-    const result = await command(program, args, `files-${path.basename(config)}-${arm}`)
-    if (result.code !== 0) {
-      throw new Error(`Could not enumerate ${arm} ${config}: ${result.stderr}`)
-    }
-    report.parity.push({
-      config,
-      arm,
-      files: result.stdout
+  const fileResults = await Promise.all(
+    ['native', 'bun'].map(async (arm) => {
+      const [program, args] = invocation(config, arm, ['--listFilesOnly'])
+      const result = await command(program, args, `files-${path.basename(config)}-${arm}`)
+      if (result.code !== 0) {
+        throw new Error(`Could not enumerate ${arm} ${config}: ${result.stderr}`)
+      }
+      const rawLines = result.stdout
         .split(/\r?\n/)
         .map((line) => line.trim())
         .filter((line) => path.isAbsolute(line) || line.startsWith('bundled:///libs/'))
-        // Bun embeds the standard library; compare its names with native TypeScript's disk paths.
-        .map((line) =>
-          line.startsWith('bundled:///libs/') ||
-          /\/(?:@typescript\/typescript-[^/]+|typescript)\/lib\/lib\.[^/]+\.d\.ts$/.test(
-            line.replaceAll('\\', '/')
-          )
-            ? `typescript-lib:${path.basename(line)}`
-            : path.normalize(line)
+      const isStdlib = (line) =>
+        line.startsWith('bundled:///libs/') ||
+        /\/(?:@typescript\/typescript-[^/]+|typescript)\/lib\/lib\.[^/]+\.d\.ts$/.test(
+          line.replaceAll('\\', '/')
         )
-        .sort()
+      // Bun embeds its own TypeScript stdlib (e.g. ES2026 lib splits in Bun 1.5); assert both load stdlib and compare every project/dependency file strictly.
+      const stdlibCount = rawLines.filter(isStdlib).length
+      if (stdlibCount === 0) {
+        throw new Error(`No TypeScript standard library files selected: ${arm} ${config}`)
+      }
+      return {
+        config,
+        arm,
+        stdlibCount,
+        files: rawLines
+          .filter((line) => !isStdlib(line))
+          .map((line) => path.normalize(line))
+          .sort()
+      }
     })
-  }
+  )
+  report.parity.push(...fileResults)
   const [nativeFiles, bunFiles] = report.parity
     .filter((sample) => sample.config === config && sample.files)
     .map((sample) => sample.files)

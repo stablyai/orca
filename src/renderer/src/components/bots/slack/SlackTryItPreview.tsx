@@ -37,7 +37,7 @@ export function SlackTryItPreview({
       <div aria-hidden className="space-y-3 rounded-lg border border-border bg-background p-3">
         <SlackMessage
           avatar={<SlackPersonPlaceholder />}
-          name={asker ?? t('bots.slack.setup.preview.you', 'You')}
+          name={asker?.trim() || t('bots.slack.setup.preview.you', 'You')}
           time={now}
         >
           {/* The name stays out of the message: Trans would read tags in a name like "Ops <i>EU</i>". */}

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import { mergeBotItemEvents } from '../../../../src/shared/bots/bot-item-merge'
+import { addBotItemViewReread } from '../../../../src/shared/bots/bot-item-view-rereads'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { readBotItem } from './bot-item-operations'
 
@@ -23,10 +24,13 @@ type Loaded = { uid: string; item: BotItem; events: BotItemEvent[]; earlierCurso
 
 export function usePhoneBotItemView({
   client,
+  itemKey,
   uid,
   reads
 }: {
   client: RpcClient | null
+  /** One item on one host, which `rereadBotItemViews` re-reads by. */
+  itemKey: string
   uid: string
   reads: number
 }): PhoneBotItemView {
@@ -95,6 +99,7 @@ export function usePhoneBotItemView({
       live = false
     }
   }, [client, uid, reads, attempt])
+  useEffect(() => addBotItemViewReread(itemKey, () => setAttempt((value) => value + 1)), [itemKey])
 
   const loadEarlier = useCallback(() => {
     const before = current.current?.earlierCursor

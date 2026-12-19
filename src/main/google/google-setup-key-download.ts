@@ -37,11 +37,11 @@ export function googleSetupKeyRefusedLine(reason: string): string {
  *  tab. The Create dialog shows the client secret until it's closed, and saving the key doesn't
  *  close it, so this holds whatever the run's state rather than until the key arrives. */
 export function googleSetupWithholdsPageText(
-  runs: readonly GoogleSetupRun[],
+  runs: () => readonly GoogleSetupRun[],
   page: { browserPageId: string; url: string }
 ): boolean {
   return (
-    isGoogleClientsPage(page.url) && runs.some((run) => run.browserPageId === page.browserPageId)
+    isGoogleClientsPage(page.url) && runs().some((run) => run.browserPageId === page.browserPageId)
   )
 }
 

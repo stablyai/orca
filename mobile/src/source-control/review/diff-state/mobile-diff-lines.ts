@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/mobile-i18n'
 import { buildMobileDiffChanges, type MobileDiffChange } from './mobile-diff-line-changes'
 
 export type MobileDiffLineKind = 'context' | 'add' | 'delete'
@@ -11,11 +12,6 @@ export type MobileDiffLine = {
 
 const MAX_DIFF_CELLS = 200_000
 const MAX_MOBILE_DIFF_LINES = 20_000
-// The file tab has no truncation footer, so the marker row is its only notice.
-const TRUNCATED_LINE: MobileDiffLine = {
-  kind: 'context',
-  text: '... diff truncated for mobile preview ...'
-}
 
 export function buildMobileDiffLines(
   originalContent: string,
@@ -60,7 +56,14 @@ export function buildMobileDiffLines(
 
   const truncated = lines.length > MAX_MOBILE_DIFF_LINES
   if (truncated) {
-    lines[MAX_MOBILE_DIFF_LINES] = TRUNCATED_LINE
+    // The file tab has no truncation footer, so the marker row is its only notice.
+    lines[MAX_MOBILE_DIFF_LINES] = {
+      kind: 'context',
+      text: translate(
+        'sourceControl.diff.truncatedPreview',
+        '... diff truncated for mobile preview ...'
+      )
+    }
   }
   return { lines, truncated }
 }
@@ -96,7 +99,8 @@ function* buildLcsDiffChanges(
   modifiedKeys: string[]
 ): Generator<MobileDiffChange> {
   const rowWidth = modifiedKeys.length + 1
-  const dp = new Uint32Array((originalKeys.length + 1) * rowWidth)
+  // MAX_DIFF_CELLS bounds the shorter side and thus every LCS score to 446.
+  const dp = new Uint16Array((originalKeys.length + 1) * rowWidth)
   for (let i = originalKeys.length - 1; i >= 0; i -= 1) {
     for (let j = modifiedKeys.length - 1; j >= 0; j -= 1) {
       dp[i * rowWidth + j] =

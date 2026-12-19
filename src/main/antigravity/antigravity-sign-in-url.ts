@@ -1,6 +1,7 @@
-// `agy acp --login` prints Google's sign-in link on its own line, then reads the code (or the
-// address of the page Google lands on) from stdin. Only Google's own link back to agy's callback
-// page is shown or opened, and only one line is ever written back.
+// `agy login --no-browser` (and `agy acp --login` on an older agy) prints Google's sign-in link on
+// its own line, then reads the code (or the address of the page Google lands on) from stdin. Only
+// Google's own link back to agy's callback page is shown or opened, and only one line is ever
+// written back.
 
 const MAX_CHARS = 16_384
 const AGY_LOGIN_REDIRECT = 'https://antigravity.google/oauth-callback'
