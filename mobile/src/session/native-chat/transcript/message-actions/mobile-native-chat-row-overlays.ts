@@ -1,6 +1,7 @@
 import { createContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
+import type { createReplyActionsRegistry } from './mobile-native-chat-reply-selection'
 
 export type MobileNativeChatViewedImage = {
   /** Null while its host is still reading it, and when that read failed. */
@@ -30,6 +31,8 @@ export type MobileNativeChatRowOverlays = {
     via?: 'longPress' | 'press',
     options?: MobileNativeChatRowActionsOptions
   ) => void
+  /** Replies that select text in place, whose sheet the selection's actions open by id. */
+  replyActions?: ReturnType<typeof createReplyActionsRegistry>
   /** Confirms, then rewinds the chat to this user message; explains instead when it can't now. */
   openRewind: (itemId: string) => void
   /** Reads host image paths the phone cannot load itself. */

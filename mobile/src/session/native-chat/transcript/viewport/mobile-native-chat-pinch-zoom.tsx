@@ -7,6 +7,7 @@ import {
   updateNativeChatTextSettings,
   useNativeChatTextSettingsFollowingShell
 } from '../../preferences/native-chat-text-settings'
+import { pageHasTextSelection } from '../../../../platform/text-selection/page-text-selection'
 
 // A pinch steps the saved text size in whole points, previews here, and saves once on release for every chat.
 // Each step remeasures the whole list, so frame-level scales would repaint recycled iOS paragraphs with stale clipped content.
@@ -22,6 +23,8 @@ export function useMobileNativeChatPinchGesture(): {
   }, [size])
   const live = useRef<number | null>(null)
   const pinchBase = useRef(size)
+  // A second finger while picking reply text (dragging a handle) must not resize every chat.
+  const selecting = useRef(false)
   // Run callbacks on JS to access React state safely; simultaneous native scrolling keeps active lists from stealing pinch recognition.
   const pinchGesture = useMemo(
     () =>
@@ -30,9 +33,13 @@ export function useMobileNativeChatPinchGesture(): {
         Gesture.Pinch()
           .runOnJS(true)
           .onStart(() => {
+            selecting.current = pageHasTextSelection()
             pinchBase.current = live.current ?? saved.current
           })
           .onUpdate((e) => {
+            if (selecting.current) {
+              return
+            }
             live.current = clampNativeChatTextSize(pinchBase.current * e.scale)
             setPinched(live.current)
           })

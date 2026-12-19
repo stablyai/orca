@@ -19,6 +19,7 @@ import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-f
 import { MobileNativeChatTookOverRow } from '../MobileNativeChatBotRowNotes'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
+import { useMobileNativeChatReplyLongPress } from '../message-actions/use-mobile-native-chat-reply-long-press'
 import { MobileNativeChatUserMessageFold } from '../message-content/MobileNativeChatUserMessageFold'
 import { TextAttachmentActions } from '../message-actions/MobileNativeChatTextAttachmentActions'
 import { MobileNativeChatMessageMeta } from './MobileNativeChatMessageMeta'
@@ -146,11 +147,17 @@ function MobileNativeChatMessageImpl({
     pressedMessage.current = message
   }, [message])
   const openActions = useCallback(
-    () => openSheet(pressedMessage.current, 'longPress', rewindable ? { rewindable } : undefined),
+    (via: 'longPress' | 'press') =>
+      openSheet(pressedMessage.current, via, rewindable ? { rewindable } : undefined),
     [openSheet, rewindable]
   )
-  // Long-press opens the message's actions everywhere; Select text is one of them.
-  const onLongPress = openActions
+  // An agent's reply selects in place on the chat page; elsewhere long-press opens the actions sheet.
+  const onLongPress = useMobileNativeChatReplyLongPress({
+    message,
+    fromAgent: agentFrom !== undefined,
+    prose: drawnProse,
+    openSheet: openActions
+  })
   const bubbleStyle = [styles.content, isUser && styles.userBubble]
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
   const growingBlock =

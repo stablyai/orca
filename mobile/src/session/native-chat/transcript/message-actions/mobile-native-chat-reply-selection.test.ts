@@ -1,0 +1,58 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, it } from 'vitest'
+import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { readNativeChatQuotableSelection } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+import {
+  replyLongPressSelectsText,
+  replyQuoteSourceDataSet,
+  selectedReplyId
+} from './mobile-native-chat-reply-selection'
+
+afterEach(() => {
+  document.body.innerHTML = ''
+  document.getSelection()?.removeAllRanges()
+})
+
+function reply(id: string, text: string): Text {
+  const element = document.createElement('div')
+  // react-native-web writes `dataSet` the way the DOM's own dataset does.
+  Object.assign(element.dataset, replyQuoteSourceDataSet(id))
+  const node = document.createTextNode(text)
+  element.append(node)
+  document.body.append(element)
+  return node
+}
+
+it("names the reply a selected passage is from, so its ⋯ opens that reply's sheet", () => {
+  reply('reply-1', 'First answer.')
+  const second = reply('reply-2', 'Second answer, with the passage.')
+  const range = document.createRange()
+  range.setStart(second, 15)
+  range.setEnd(second, 31)
+  document.getSelection()?.addRange(range)
+
+  const selected = readNativeChatQuotableSelection(document.body)
+
+  expect(selected?.text).toBe('with the passage')
+  expect(selected && selectedReplyId(selected.source)).toBe('reply-2')
+})
+
+const text = (value: string): NativeChatBlock => ({ type: 'text', text: value })
+
+it('selects in place only for an agent reply with text, on the chat page', () => {
+  const row = {
+    platform: 'web',
+    role: 'assistant',
+    fromAgent: false,
+    prose: [text('Done.')]
+  } as const
+  expect(replyLongPressSelectsText(row)).toBe(true)
+  // Native screens cannot offer Quote or the sheet from a selection.
+  expect(replyLongPressSelectsText({ ...row, platform: 'ios' })).toBe(false)
+  expect(replyLongPressSelectsText({ ...row, platform: 'android' })).toBe(false)
+  // Your own message keeps its sheet (Edit, Copy & start new chat).
+  expect(replyLongPressSelectsText({ ...row, role: 'user' })).toBe(false)
+  expect(replyLongPressSelectsText({ ...row, fromAgent: true })).toBe(false)
+  // Nothing to select, so a long press is the only way to its Fork.
+  expect(replyLongPressSelectsText({ ...row, prose: [text('  ')] })).toBe(false)
+})

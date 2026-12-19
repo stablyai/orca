@@ -1,9 +1,9 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 
-// Long-press opens the message's actions: on Android for every message, elsewhere for your own message
-// (replies keep native inline selection there). Screen readers reach that menu through the message's own
-// "More actions" button (MobileNativeChatMessageMeta), so this stays out of the accessibility tree.
+// Long-press opens the message's actions, except on an agent's reply in the chat page, where it selects
+// text in place and the composer's selection tab offers them. Screen readers reach that menu through the
+// message's own "More actions" button (MobileNativeChatMessageMeta), so this stays out of the accessibility tree.
 export function MobileNativeChatLongPressContent({
   onLongPress,
   style,
