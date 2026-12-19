@@ -110,6 +110,17 @@ const LANGUAGE_FIXTURES: Record<
     source: ['# deploy_release', 'deploy_release() {', '  echo ok', '}', 'deploy_release'].join(
       '\n'
     )
+  },
+  solidity: {
+    symbol: 'withdraw',
+    expectedLine: 3,
+    source: [
+      '// withdraw',
+      'contract Vault {',
+      '  function withdraw() public {}',
+      '  function exit() public { withdraw(); }',
+      '}'
+    ].join('\n')
   }
 }
 

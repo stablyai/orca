@@ -611,6 +611,44 @@ describe('Workspace symbol search (ripgrep + tree-sitter AST verification)', () 
     ])
   })
 
+  it('keeps the file declaring a Solidity contract when many other files only mention it', async () => {
+    const mentions = Array.from(
+      { length: 20 },
+      (_, i) => `/repo/lib/dep${String(i).padStart(2, '0')}.sol`
+    )
+    const files: Record<string, string> = Object.fromEntries(
+      mentions.map((path) => [path, 'contract Other { Vault internal vault; }\n'])
+    )
+    files['/repo/src/Vault.sol'] = 'contract Vault is Ownable {\n  uint public total;\n}\n'
+    const hits = await searchWorkspaceSymbols(
+      { worktreePath: '/repo', query: 'Vault' },
+      {
+        searchFiles: async () => ({
+          files: [...mentions, '/repo/src/Vault.sol'].map((filePath) => ({
+            filePath,
+            relativePath: filePath.slice('/repo/'.length),
+            matches: [
+              {
+                line: 1,
+                column: 1,
+                matchLength: 5,
+                lineContent: filePath.endsWith('/Vault.sol')
+                  ? 'contract Vault is Ownable {'
+                  : 'contract Other { Vault internal vault; }'
+              }
+            ]
+          })),
+          totalMatches: 21,
+          truncated: false
+        }),
+        readFile: async (p) => (files[p] ? { content: files[p] } : null)
+      }
+    )
+    expect(hits.map((h) => `${h.name}@${h.relativePath}:${h.line}`)).toContain(
+      'Vault@src/Vault.sol:1'
+    )
+  })
+
   it('keeps a backslash in a POSIX result path while still slashing a Windows one', async () => {
     const hitFor = (worktreePath: string, filePath: string, relativePath: string) =>
       searchWorkspaceSymbols(

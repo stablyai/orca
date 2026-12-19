@@ -162,3 +162,18 @@ export const BASH_DEFINITIONS = `
   (program (variable_assignment name: (variable_name) @outline_name))
   (program (declaration_command (variable_assignment name: (variable_name) @outline_name)))
 `
+
+export const SOLIDITY_DEFINITIONS = `
+  (contract_declaration name: (identifier) @name)
+  (interface_declaration name: (identifier) @name)
+  (library_declaration name: (identifier) @name)
+  (struct_declaration name: (identifier) @name)
+  (enum_declaration name: (identifier) @name)
+  (user_defined_type_definition name: (identifier) @name)
+  (function_definition name: (identifier) @name)
+  (modifier_definition name: (identifier) @name)
+  (event_definition name: (identifier) @name)
+  (error_declaration name: (identifier) @name)
+  (state_variable_declaration name: (identifier) @name)
+  (constant_variable_declaration name: (identifier) @name)
+`
