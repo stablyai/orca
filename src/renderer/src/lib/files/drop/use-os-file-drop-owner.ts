@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 import {
   createRejectedNativeFileDropPayload,
   NATIVE_FILE_DROP_MAX_PATHS,
+  validateNativeFileDropPaths,
   type NativeFileDropRejectedPayload
 } from '../../../../../shared/file-import/native-file-drop'
 import {
@@ -46,6 +47,8 @@ type OsFileDropOwnerOptions<Destination> = {
       acceptsBrowserFiles?: boolean
       /** Replaces root liveness for paths; preparation failures still reach onDrop. */
       isDestinationLive?: (context: OsFileDropContext<Destination>) => boolean
+      /** Runs during the drop event, once no immediate check refuses the files. */
+      onAdmitted?: () => void
       onDrop: (
         prepared: PreparedDroppedPaths,
         context: OsFileDropContext<Destination>
@@ -206,6 +209,9 @@ export function useOsFileDropOwner<Destination = undefined>(
         const resolutionFailures = unresolvedCount
           ? rejectedDrop('unresolved-paths', unresolvedCount).failures
           : []
+        if (validateNativeFileDropPaths(paths).status !== 'rejected') {
+          currentOptions.onAdmitted?.()
+        }
         const preparation = prepareOsFileDropPaths(paths, preparationConsumer).then((prepared) => ({
           paths: prepared.paths,
           failures: [...resolutionFailures, ...prepared.failures]
