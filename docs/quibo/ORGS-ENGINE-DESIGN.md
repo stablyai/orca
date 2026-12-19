@@ -1,6 +1,6 @@
 # Quibo engine and organisations (Q-131)
 
-**Status: design only. Nothing here is built.** No code starts until Omar has reviewed this page.
+**Status: Approved by Omar, 19 Dec 2026.** Nothing described here is built yet.
 
 ## The idea in one picture
 
@@ -43,7 +43,7 @@ Each computer has one switch, **run agents**.
 | Off    | Is **direct only**: create, approve, launch and watch. It never claims a ticket | MacBook  |
 
 - **Launch** means "ask for this ticket to run now". The agent always runs on a runner, never on a direct-only machine. A launch from the MacBook runs on the Mac mini.
-- **Watch** means opening that runner's session on your screen over Tailscale. What you type there goes to the runner.
+- **Watch** means opening that runner's session on your screen over Tailscale. A watched session accepts typing: what you type there goes to the runner.
 - A launch still follows the workflow's [runner rule](#who-may-run-a-ticket). If no allowed runner is available, the ticket waits and says why.
 - Turning the switch off stops new claims. Agents already running finish.
 - In phases 1-2 only the mini has an engine, so only the mini can run.
@@ -65,18 +65,18 @@ Each computer has one switch, **run agents**.
 
 ## Decisions already made
 
-| #   | Decision                                                                                                                           |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Quibo has its own engine, started from the proven Learning Heroes factory engine (see [open question 1](#open-questions-for-omar)) |
-| 2   | The engine is a separate service (launchd on the Mac mini now, a Docker image ready for later), not part of the app                |
-| 3   | Each org has its own central database, members, roles, secrets and budgets                                                         |
-| 4   | From phase 3, local first: you can read and write offline, but not claim a ticket                                                  |
-| 5   | Personal subscriptions stay on their owner's computer and are never shared                                                         |
-| 6   | A later cloud runner uses company API keys, one isolated container per agent                                                       |
-| 7   | Learning Heroes is imported once; both systems run side by side until Omar switches                                                |
-| 8   | Goals come later, as a layer inside an org                                                                                         |
-| 9   | Each machine has a "run agents" switch. The MacBook is direct only, the Mac mini is the runner                                     |
-| 10  | In phases 1-2 the Mac mini is the single host (engine, database, agents) and the MacBook app is a client                           |
+| #   | Decision                                                                                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Quibo has its own engine, rewritten from scratch in this repository. No code is copied from the Learning Heroes factory, because this repository is public                      |
+| 2   | The engine is a separate service (launchd on the Mac mini now, a Docker image ready for later), not part of the app                                                             |
+| 3   | Each org has its own central database, members, roles, secrets and budgets                                                                                                      |
+| 4   | From phase 3, local first: you can read and write offline, but not claim a ticket                                                                                               |
+| 5   | Personal subscriptions stay on their owner's computer and are never shared                                                                                                      |
+| 6   | A later cloud runner uses company API keys, one isolated container per agent                                                                                                    |
+| 7   | Learning Heroes is imported once; both systems run side by side until Omar switches. The import is blocked until the company approves it ([pending](#pending-company-approval)) |
+| 8   | Goals come later, as a layer inside an org                                                                                                                                      |
+| 9   | Each machine has a "run agents" switch. The MacBook is direct only, the Mac mini is the runner                                                                                  |
+| 10  | In phases 1-2 the Mac mini is the single host (engine, database, agents) and the MacBook app is a client                                                                        |
 
 ## The engine
 
@@ -216,7 +216,7 @@ The **claim number** goes up with every new claim. The central database refuses 
 | Runner reboots or updates macOS mid-agent             | The lease expires. The worktree and branch are kept and the ticket is queued again. The same machine reuses the worktree; another one only gets what was pushed |
 | Runner is low on RAM or disk                          | It stops claiming until there is room again. Running agents continue                                                                                            |
 | Subscription 5-hour limit reached                     | The runner stops claiming until the limit resets, or switches to another account of the same owner if one is set up                                             |
-| Workflow pinned to an offline machine                 | Tickets wait. After a timeout they appear in Needs Omar, where a person may allow another machine once                                                          |
+| Workflow pinned to an offline machine                 | Tickets wait. After 30 minutes they appear in Needs Omar, where a person may allow another machine once                                                         |
 | App and engine run different Quibo versions           | They check versions when connecting. An incompatible database schema is refused with an "update Quibo" message. The engine does the same with a database        |
 | A repo secret exists on one machine only              | A runner checks the workflow's required secrets before claiming. If no runner has them, the ticket goes to Needs Omar                                           |
 | An agent or machine that lost the claim tries to push | Only the claim holder pushes to the ticket branch. The engine checks the claim before every push                                                                |
@@ -279,9 +279,11 @@ The labels cover all three kinds from the start, although in phase 1 only `mini`
 
 ## Importing Learning Heroes
 
+**Blocked:** this import (phase 2) does not start until the company approves it. See [pending company approval](#pending-company-approval).
+
 ```mermaid
 flowchart LR
-  copy["Copy of the factory data<br/>(a backup file)"] --> importer["Importer<br/>run once"]
+  copy["Copy of the factory data<br/>(a backup file)"] --> importer["Importer<br/>safe to repeat"]
   importer --> org[("Learning Heroes org")]
   factory["Learning Heroes factory"] -.->|keeps running, untouched| factory
 ```
@@ -289,6 +291,7 @@ flowchart LR
 - Imports tickets, history and agent definitions. No secrets.
 - Reads a backup copy, so the running factory is never queried or changed.
 - Imported open tickets arrive **on hold**, so the two systems never work on the same ticket. Omar releases them when switching.
+- It may be run again just before switching, to bring over newer work.
 - After the import the two systems do not sync.
 
 ## Phases
@@ -301,7 +304,7 @@ flowchart LR
 | Phase              | What                                                                                                                                                                                                     | Done when                                                                                                              |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | 1. Engine          | On the mini: dispatcher, workflows, claims and leases, ticket CLI, MCP server, launchd service, Docker image prepared. On the MacBook: client over Tailscale and the [phase 1 screens](#phase-1-screens) | A ticket launched from the MacBook runs on the mini, can be watched in a tab, and finishes with the MacBook app closed |
-| 2. Orgs and import | Org database on the mini, org switcher, Learning Heroes import                                                                                                                                           | Two orgs switch cleanly; imported counts match the source                                                              |
+| 2. Orgs and import | Org database on the mini, org switcher, Learning Heroes import (blocked until company approval)                                                                                                          | Two orgs switch cleanly; once the import is approved, imported counts match the source                                 |
 | 3. Sync and claims | Central and local databases, outbox, claims moved to the central database, any machine with "run agents" on                                                                                              | With the switch on for both, two of Omar's machines work offline, reconnect, and never share a ticket                  |
 | 4. Teammates       | Login, roles, database rules                                                                                                                                                                             | A viewer is refused by the database itself when trying to write                                                        |
 | 5. Cloud runner    | Docker runner, company keys, runner rules                                                                                                                                                                | An allowed ticket runs in a container and stops at its budget limit                                                    |
@@ -320,18 +323,28 @@ flowchart TB
 
 "Off track" means the metric is behind the time passed, or the money is being spent faster than the time.
 
-## Open questions for Omar
+## Decided questions
 
-| #   | Question                                                                                                                                                                         | Suggestion                                                                                                                       |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | "Copy the factory engine" conflicts with the current rule "do not copy code from the factory", and **this repository is public**: copying would publish company code. Which one? | Rewrite it here from the proven behaviour. Or move the engine to a private repository and copy there                             |
-| 2   | May Learning Heroes tickets and history be stored in Quibo, including its central database? Who at the company decides?                                                          | Get a yes before phase 2                                                                                                         |
-| 3   | From phase 3, where does the central database live?                                                                                                                              | On the Mac mini over Tailscale first, then a hosted Postgres. While it is on the mini, no machine can claim when the mini is off |
-| 4   | Database: Postgres or SQLite?                                                                                                                                                    | Postgres first: one set of queries on the host and on each machine. Revisit before inviting teammates                            |
-| 5   | Lease and heartbeat times?                                                                                                                                                       | 5 minutes and 30 seconds                                                                                                         |
-| 6   | How do teammates log in?                                                                                                                                                         | Tailscale identity plus an invite, so no new account is needed                                                                   |
-| 7   | Same field edited twice: is "first to arrive wins, a person checks" acceptable?                                                                                                  | Yes                                                                                                                              |
-| 8   | Budgets are soft tiers today (Q-127). Should the cloud runner, which pays per use, have a hard stop?                                                                             | Yes, a hard stop for cloud only                                                                                                  |
-| 9   | May the import be run again just before switching, to bring over newer work?                                                                                                     | Yes, it is safe to repeat                                                                                                        |
-| 10  | How long before a ticket pinned to an offline machine goes to Needs Omar?                                                                                                        | 30 minutes                                                                                                                       |
-| 11  | In phases 1-2, should the MacBook save changes while the mini is unreachable?                                                                                                    | No. Offline work arrives in phase 3                                                                                              |
+Omar approved these on 19 Dec 2026.
+
+| Question                                                                      | Decision                                                                                                                         |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Copy the factory engine, or rewrite it?                                       | Rewrite it in Quibo from scratch. No factory code is copied                                                                      |
+| From phase 3, where does the central database live?                           | On the Mac mini over Tailscale first, then a hosted Postgres. While it is on the mini, no machine can claim when the mini is off |
+| Database: Postgres or SQLite?                                                 | Postgres first: one set of queries on the host and on each machine. Revisit before inviting teammates                            |
+| Lease and heartbeat times?                                                    | 5 minutes and 30 seconds                                                                                                         |
+| How do teammates log in?                                                      | Tailscale identity plus an invite, so no new account is needed                                                                   |
+| Same field edited twice?                                                      | The first to arrive wins, and a person checks                                                                                    |
+| Should the cloud runner, which pays per use, have a hard stop?                | Yes, a hard stop for cloud only. Other budgets stay soft tiers (Q-127)                                                           |
+| May the import be run again just before switching?                            | Yes, it is safe to repeat (once the import is approved)                                                                          |
+| How long before a ticket pinned to an offline machine goes to Needs Omar?     | 30 minutes                                                                                                                       |
+| In phases 1-2, should the MacBook save changes while the mini is unreachable? | No. There is no offline queue on the MacBook; offline work arrives in phase 3                                                    |
+| Does a watched remote session accept typing?                                  | Yes. What you type goes to the runner                                                                                            |
+
+## Pending company approval
+
+Not decided yet.
+
+| Question                                                                                                                | State                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| May Learning Heroes tickets and history be stored in Quibo, including its central database? Who at the company decides? | Waiting for company approval. The phase 2 import is blocked until then |
