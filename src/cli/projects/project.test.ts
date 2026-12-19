@@ -213,3 +213,56 @@ describe('empty --kind', () => {
     expect(client.call).not.toHaveBeenCalled()
   })
 })
+
+describe('repo set --upstream', () => {
+  it('links and unlinks a GitHub project through repo.update', async () => {
+    const client = createClient()
+    vi.mocked(client.call).mockImplementation(async (method) => ({
+      id: 'req-1',
+      ok: true,
+      _meta: { runtimeId: 'mock-host' },
+      result: method === 'repo.update' ? { repo: { id: 'r1' } } : {}
+    }))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await REPO_HANDLERS['repo set']!({
+      flags: new Map<string, string | boolean>([
+        ['repo', 'id:r1'],
+        ['upstream', 'Acme/Widgets']
+      ]),
+      client,
+      cwd: CWD,
+      json: true
+    })
+    await REPO_HANDLERS['repo set']!({
+      flags: new Map<string, string | boolean>([
+        ['repo', 'id:r1'],
+        ['upstream', 'none']
+      ]),
+      client,
+      cwd: CWD,
+      json: true
+    })
+
+    expect(vi.mocked(client.call).mock.calls).toEqual([
+      ['repo.update', { repo: 'id:r1', updates: { upstream: { owner: 'Acme', repo: 'Widgets' } } }],
+      ['repo.update', { repo: 'id:r1', updates: { upstream: null } }]
+    ])
+  })
+
+  it('refuses a malformed --upstream before calling the runtime', async () => {
+    const client = createClient()
+    await expect(
+      REPO_HANDLERS['repo set']!({
+        flags: new Map<string, string | boolean>([
+          ['repo', 'id:r1'],
+          ['upstream', 'acme']
+        ]),
+        client,
+        cwd: CWD,
+        json: true
+      })
+    ).rejects.toThrow('--upstream must be <owner>/<repo> or none')
+    expect(client.call).not.toHaveBeenCalled()
+  })
+})
