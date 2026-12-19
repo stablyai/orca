@@ -23,7 +23,7 @@ import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/inp
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
-import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentHookInstallEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
@@ -317,7 +317,7 @@ export class RuntimeClientSettingsController {
           onInstallError: recordManagedHookInstallFailure,
           shouldContinue: (agent) => {
             const current = this.store?.getSettings()
-            return current !== undefined && isAgentStatusHooksEnabledForAgent(current, agent)
+            return current !== undefined && isAgentHookInstallEnabled(current, agent)
           }
         })
       })

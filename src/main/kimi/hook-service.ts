@@ -49,7 +49,7 @@ function getKimiHome(): string {
   return process.env.KIMI_CODE_HOME?.trim() || join(homedir(), '.kimi-code')
 }
 
-function getConfigPath(): string {
+export function getConfigPath(): string {
   return join(getKimiHome(), 'config.toml')
 }
 

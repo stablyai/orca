@@ -1,10 +1,16 @@
 import {
+  AGENT_HOOK_TARGETS,
   isAgentHookTarget,
   type AgentHookInstallStatus,
   type AgentHookTarget
 } from './agent-hook-types'
+import {
+  isAgentStatusHooksEnabledForAgent,
+  type AgentStatusHooksSettings
+} from './agent-status-hooks-setting'
+import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
-const PLUGIN_AGENT_HOOK_CONSENT_TARGETS = [
+export const PLUGIN_AGENT_HOOK_CONSENT_TARGETS = [
   'opencode',
   'opencode2',
   'pi',
@@ -12,16 +18,25 @@ const PLUGIN_AGENT_HOOK_CONSENT_TARGETS = [
   'prime-agent'
 ] as const
 
-export type AgentHookConsentTarget =
-  | AgentHookTarget
-  | (typeof PLUGIN_AGENT_HOOK_CONSENT_TARGETS)[number]
+export type PluginAgentHookConsentTarget = (typeof PLUGIN_AGENT_HOOK_CONSENT_TARGETS)[number]
+
+export const AGENT_HOOK_CONSENT_TARGETS = [
+  ...AGENT_HOOK_TARGETS,
+  ...PLUGIN_AGENT_HOOK_CONSENT_TARGETS
+] as const
+
+export type AgentHookConsentTarget = AgentHookTarget | PluginAgentHookConsentTarget
+
+export function isPluginAgentHookConsentTarget(
+  value: unknown
+): value is PluginAgentHookConsentTarget {
+  return (
+    typeof value === 'string' && PLUGIN_AGENT_HOOK_CONSENT_TARGETS.some((agent) => agent === value)
+  )
+}
 
 export function isAgentHookConsentTarget(value: unknown): value is AgentHookConsentTarget {
-  return (
-    isAgentHookTarget(value) ||
-    (typeof value === 'string' &&
-      PLUGIN_AGENT_HOOK_CONSENT_TARGETS.some((agent) => agent === value))
-  )
+  return isAgentHookTarget(value) || isPluginAgentHookConsentTarget(value)
 }
 
 export type AgentHookConsentDecision = 'granted' | 'declined'
@@ -100,6 +115,17 @@ export function isAgentHookInstallAllowed(
   }
   const decision = readAgentHookConsent(settings, agent)
   return decision === 'granted' || (decision === null && readAgentHookPrompt(settings) === 'all')
+}
+
+export function isAgentHookInstallEnabled(
+  settings: AgentStatusHooksSettings & ConsentSettings,
+  agent: TuiAgent,
+  active = AGENT_HOOK_CONSENT_ACTIVE
+): boolean {
+  return (
+    isAgentStatusHooksEnabledForAgent(settings, agent) &&
+    isAgentHookInstallAllowed(settings, agent, active)
+  )
 }
 
 /**
