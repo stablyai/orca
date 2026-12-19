@@ -1,8 +1,10 @@
 import type {
+  BrowserCookiesImportCategoryResult,
   BrowserDataImportCategoryResults,
   BrowserDataImportRequest,
   BrowserDataImportResult,
-  BrowserExtensionsImportCategoryResult
+  BrowserExtensionsImportCategoryResult,
+  BrowserPasswordsImportCategoryResult
 } from '../../../shared/browser/import/browser-data-import-types'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
@@ -11,6 +13,12 @@ import {
   selectBrowserProfile
 } from '../cookies/sources/browser-cookie-detection'
 import { isSafeBrowserProfileDirectory } from '../cookies/sources/browser-cookie-source-profiles'
+import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { translateMain } from '../../i18n/main-i18n'
+import {
+  isTeamBrowserCookieImportBlocked,
+  isTeamBrowserPasswordImportBlocked
+} from '../browser-team-policy'
 import {
   importCookiesCategory,
   importHistoryCategory,
@@ -30,6 +38,23 @@ async function runIsolated<T>(fn: () => Promise<T>, onError: (error: string) => 
     return onError(errorMessage(error))
   }
 }
+
+const passwordsImportError = (error: string): BrowserPasswordsImportCategoryResult => ({
+  status: 'error',
+  imported: 0,
+  duplicates: 0,
+  conflicts: 0,
+  invalid: 0,
+  undecryptable: 0,
+  error
+})
+
+const cookiesImportError = (error: string): BrowserCookiesImportCategoryResult => ({
+  status: 'error',
+  importedCookies: 0,
+  skippedCookies: 0,
+  error
+})
 
 export async function importBrowserDataFromBrowser(
   request: BrowserDataImportRequest,
@@ -98,33 +123,37 @@ export async function importBrowserDataFromBrowser(
 
     const passwordsAndCookies = (async () => {
       if (passwords) {
-        categories.passwords = await runIsolated(
-          () => importPasswordsCategory(browser, request.profileId, getSharedKey, deps.signal),
-          (error) => ({
-            status: 'error',
-            imported: 0,
-            duplicates: 0,
-            conflicts: 0,
-            invalid: 0,
-            undecryptable: 0,
-            error
-          })
-        )
+        categories.passwords = isTeamBrowserPasswordImportBlocked()
+          ? passwordsImportError(
+              translateMain(
+                'browser.import.passwordsBlockedByTeam',
+                'Password import is turned off by your team.'
+              )
+            )
+          : await runIsolated(
+              () => importPasswordsCategory(browser, request.profileId, getSharedKey, deps.signal),
+              passwordsImportError
+            )
       }
       if (cookies) {
-        categories.cookies = await runIsolated(
-          () =>
-            importCookiesCategory(
-              browser,
-              request.profileId,
-              request.sshTargetId,
-              deps.isRegisteredSshTarget,
-              getSharedKey,
-              deps.signal,
-              request.sites
-            ),
-          (error) => ({ status: 'error', importedCookies: 0, skippedCookies: 0, error })
-        )
+        categories.cookies = isTeamBrowserCookieImportBlocked()
+          ? {
+              ...cookiesImportError(browserCookieImportFailure('blockedByTeamPolicy').reason),
+              reasonCode: 'blockedByTeamPolicy'
+            }
+          : await runIsolated(
+              () =>
+                importCookiesCategory(
+                  browser,
+                  request.profileId,
+                  request.sshTargetId,
+                  deps.isRegisteredSshTarget,
+                  getSharedKey,
+                  deps.signal,
+                  request.sites
+                ),
+              cookiesImportError
+            )
       }
     })()
 
