@@ -189,7 +189,8 @@ it("marks and saves this computer's default while the server's preferences are i
   fireEvent.click(screen.getByRole('button', { name: 'Set as default' }))
   expect(host.updateSettings).toHaveBeenCalledWith({
     defaultTuiAgent: 'claude',
-    newWorkspaceSetupOnly: false
+    newWorkspaceSetupOnly: false,
+    defaultCustomAcpAgent: null
   })
   expect(host.mutateHostSettings).not.toHaveBeenCalled()
 })
