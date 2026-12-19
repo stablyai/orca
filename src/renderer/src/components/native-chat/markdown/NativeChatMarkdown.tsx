@@ -22,6 +22,7 @@ import {
 } from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { encodeMarkdownFileUriSpaces } from '../../../../../shared/markdown/encode-file-uri-spaces'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import {
@@ -410,11 +411,11 @@ export function NativeChatMarkdown({
           }
           onLinkClick={onLinkClick}
           allowFileUriLinks={onLinkClick !== undefined}
-          content={
+          content={encodeMarkdownFileUriSpaces(
             visualExtension && streaming
               ? withoutPendingNativeChatVisualDirectiveTail(content)
               : content
-          }
+          )}
           math
           extension={extension}
           fileLinkExists={fileLinkExists}
