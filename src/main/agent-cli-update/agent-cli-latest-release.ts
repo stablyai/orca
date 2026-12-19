@@ -1,9 +1,14 @@
 // The newest release of each agent CLI users install themselves, looked up at most hourly.
 
 import { z } from 'zod'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import {
+  isAbortSignalReason,
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
+import { configuredNpmRegistry } from './agent-cli-npm-registry'
 import {
   fetchGrokUnifiedLatest,
   grokUnifiedFeed,
@@ -84,14 +89,21 @@ function lookUpVersion(
   return lookup.withFreshness()
 }
 
-async function fetchJson(url: string, accept?: string): Promise<unknown> {
+// Registry endpoints can carry credentials in their path or query, so failures name only the
+// origin; the full request URL never reaches an error message or its logged cause.
+function answerFailure(url: string, status: number): Error {
+  const origin = new URL(url).origin
+  return new Error(`${origin} answered ${status}`)
+}
+
+async function fetchJson(url: string, accept?: string, signal?: AbortSignal): Promise<unknown> {
   const response = await getMainHttpClient().fetch(url, {
     ...(accept ? { headers: { Accept: accept } } : {}),
-    signal: AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
+    signal: signal ?? AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
   })
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined)
-    throw new Error(`${url} answered ${response.status}`)
+    throw answerFailure(url, response.status)
   }
   return response.json()
 }
@@ -102,14 +114,55 @@ async function fetchText(url: string): Promise<string> {
   })
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined)
-    throw new Error(`${url} answered ${response.status}`)
+    throw answerFailure(url, response.status)
   }
   return response.text()
 }
 
-async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
-  const url = `https://registry.npmjs.org/${pkg.replace('/', '%2f')}/${tag}`
-  return versionFieldSchema.parse(await fetchJson(url)).version
+async function npmDistTagVersion(
+  pkg: string,
+  tag = 'latest',
+  env: NodeJS.ProcessEnv = process.env
+): Promise<string> {
+  // One deadline covers registry discovery and the metadata read: discovery can cost two npm
+  // probes, and giving each its own budget before the fetch's would let a lookup stretch past
+  // the settle-guarantee RELEASE_LOOKUP_TIMEOUT_MS exists for. waitForPromiseWithSignal stops
+  // waiting at the deadline; the signal also ends an in-flight probe so the check settles fast.
+  const signal = AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
+  try {
+    return await waitForPromiseWithSignal(npmDistTagRelease(pkg, tag, env, signal), signal)
+  } catch (error: unknown) {
+    // The deadline rejection carries no context of its own; name the lookup before the cached
+    // lookup logs it. Fetch-path failures already carry the package and are left as they are.
+    if (isAbortSignalReason(signal, error)) {
+      throw new Error(`npm release lookup for ${pkg}@${tag} hit the lookup deadline`)
+    }
+    throw error
+  }
+}
+
+async function npmDistTagRelease(
+  pkg: string,
+  tag: string,
+  env: NodeJS.ProcessEnv,
+  signal: AbortSignal
+): Promise<string> {
+  const registry = await configuredNpmRegistry(pkg, env, signal)
+  // Discovery fell back past its own probes after the deadline cut in; fetch must not start.
+  throwIfSignalAborted(signal)
+  const url = new URL(registry)
+  // Extend the registry's pathname, leaving any query (token-style mirrors) intact.
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/${pkg.replace('/', '%2f')}/${tag}`
+  try {
+    return versionFieldSchema.parse(await fetchJson(url.toString(), undefined, signal)).version
+  } catch (error: unknown) {
+    // Name the package so a managed-network block is attributable in logs; the registry origin
+    // stays free of any path or query credentials the configured mirror may carry.
+    const message = error instanceof Error ? error.message : String(error)
+    throw new Error(`npm release lookup for ${pkg}@${tag} failed: ${message}`, {
+      cause: error
+    })
+  }
 }
 
 // The version `brew upgrade` installs, which can trail the release the cask or formula follows.
