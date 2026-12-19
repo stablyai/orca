@@ -1,9 +1,12 @@
-import { openBotHomeTab } from '@/lib/bot-catalog'
+import { openBotHomeTab, openBotWorkspace } from '@/lib/bot-catalog'
 import { openBotAutomation } from './bot-automation-open'
-import { openBotGroup } from '@/lib/bot-group-catalog'
-import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
-import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { openBotGroupRoom } from '@/lib/bot-group-catalog'
+import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import type { BotOpenTarget } from '../../../../shared/window-ownership/bot-open-request'
+import { isSharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import type { FolderReview } from './bot-folder-attention'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
@@ -19,9 +22,9 @@ import {
 import { botItemActivityAt, isBotItemSnoozed } from '../../../../shared/bots/bot-items'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
 import type { Bot } from '../../../../shared/bot-types'
-import { openBotFromSidebar, openBotHomePanelFromSidebar } from './BotRow'
+import { revealBotHome } from './BotHoverNeedsYou'
 import { openBotItem } from './items/bot-item-open'
-import { openBotSession } from './bot-session-open'
+import { openBotChatTab, markSeen } from './bot-session-open'
 import { botWorkerRowOpener } from './bot-worker-open'
 import { readPublishedBotNeedsYou } from './bot-needs-you-published'
 import { readBotNow } from './use-bot-now'
@@ -50,52 +53,85 @@ async function pendingItems(bot: Bot, signal: AbortSignal) {
     .map((item) => ({ bot, uid: item.uid, at: botItemActivityAt(item, now) }))
 }
 
+function deliver(
+  owner: Parameters<typeof routeBotOpen>[0],
+  target: BotOpenTarget,
+  signal: AbortSignal,
+  local: () => Promise<boolean>
+) {
+  signal.throwIfAborted()
+  const result = Promise.withResolvers<boolean>()
+  return routeBotOpen(owner, target, result.resolve)
+    ? waitForPromiseWithSignal(result.promise, signal)
+    : local()
+}
+
+async function openPanel(bot: Bot, signal: AbortSignal, uid?: string) {
+  return deliver(bot, uid ? { kind: 'item', uid } : { kind: 'needsYou' }, signal, async () => {
+    if (
+      isSharedBotPlaceholder(bot) ||
+      !(await openBotWorkspace(bot, { current: () => !signal.aborted })) ||
+      signal.aborted
+    ) {
+      return false
+    }
+    if (uid) {
+      openBotItem(bot, uid)
+    } else {
+      revealBotHome()
+    }
+    return true
+  })
+}
+
 async function openNeed(
   bot: Bot,
   need: ReturnType<typeof readBotNow>['ownNeeds'][number] | undefined,
-  onOpen: () => void
+  signal: AbortSignal
 ) {
   if (need?.kind === 'chat') {
-    if (await openBotHomeTab(bot)) {
-      onOpen()
+    if (!bot.chatSessionId) {
+      return openBotHomeTab(bot, { current: () => !signal.aborted })
     }
-    return
+    return deliver(bot, { kind: 'chat', sessionId: bot.chatSessionId }, signal, () =>
+      openBotHomeTab(bot, { current: () => !signal.aborted })
+    )
   }
-  if (need?.kind === 'side-chat') {
-    openBotSession(bot, need.sessionId)
-    onOpen()
-    return
+  if (need?.kind === 'session' && need.row.kind === 'worker') {
+    const open = botWorkerRowOpener(need.row, botTarget(bot))
+    if (open) {
+      return open()
+    }
   }
-  if (need?.kind === 'session') {
-    const row = need.row
-    if (row.kind === 'worker') {
-      const open = botWorkerRowOpener(row, botTarget(bot))
-      if (open) {
-        open()
-        onOpen()
-        return
+  const sessionId =
+    need?.kind === 'side-chat'
+      ? need.sessionId
+      : need?.kind === 'session' && need.row.kind !== 'worker'
+        ? need.row.sessionId
+        : null
+  if (sessionId) {
+    return deliver(bot, { kind: 'chat', sessionId }, signal, async () => {
+      const opened = await openBotChatTab(bot, sessionId)
+      if (opened && !signal.aborted) {
+        void markSeen(bot, [sessionId])
       }
-    } else if (row.sessionId) {
-      openBotSession(bot, row.sessionId)
-      onOpen()
-      return
-    } else if (row.kind === 'run') {
-      openBotAutomation(bot.hostId, row.automationId, row.runId)
-      onOpen()
-      return
-    }
+      return opened
+    })
   }
-  openBotHomePanelFromSidebar(bot, onOpen)
+  if (need?.kind === 'session' && need.row.kind === 'run') {
+    openBotAutomation(bot.hostId, need.row.automationId, need.row.runId)
+    return true
+  }
+  return openPanel(bot, signal)
 }
 
-type Decision = { key: string; open: () => void | Promise<void> }
+type Decision = { key: string; open: () => Promise<boolean> }
 
 export async function folderDecisions(
   { bots, permissions, rooms }: FolderReview,
   view: AppStateView,
-  onOpen: () => void,
   signal: AbortSignal
-): Promise<Decision[]> {
+) {
   const live = bots.filter((bot) => readBotHostState(bot.hostId) === 'live')
   const results = await mapWithConcurrency(live, 4, async (bot) => {
     signal.throwIfAborted()
@@ -108,15 +144,7 @@ export async function folderDecisions(
     .sort((a, b) => a.at - b.at)
     .map(({ bot, uid }) => ({
       key: JSON.stringify([botRefKey(bot), 'item', uid]),
-      open: () => {
-        if (routeBotOpen(bot, { kind: 'item', uid })) {
-          return
-        }
-        openBotFromSidebar(bot, () => {
-          onOpen()
-          openBotItem(bot, uid)
-        })
-      }
+      open: () => openPanel(bot, signal, uid)
     }))
   const asks = live.flatMap((bot, i) => {
     if (readBotHostState(bot.hostId) !== 'live') {
@@ -125,7 +153,7 @@ export async function folderDecisions(
     const needs = readBotNow(bot, view).ownNeeds
     const decisions = needs.map((need) => ({
       key: JSON.stringify([botRefKey(bot), 'need', need.key]),
-      open: () => openNeed(bot, need, onOpen)
+      open: () => openNeed(bot, need, signal)
     }))
     // A host can report an ask before the chat cache is warm, even alongside items.
     const key = botRefKey(bot)
@@ -136,9 +164,9 @@ export async function folderDecisions(
       missingAsk ||
       publishedAsks > needs.length ||
       (!needs.length && permissions.has(key)) ||
-      (!results[i]?.length && itemCount > 0)
+      (results[i] !== null && !results[i]?.length && itemCount > 0)
     ) {
-      decisions.push({ key, open: () => openNeed(bot, undefined, onOpen) })
+      decisions.push({ key, open: () => openNeed(bot, undefined, signal) })
     }
     return decisions
   })
@@ -152,19 +180,26 @@ export async function folderDecisions(
     )
     .map(({ group, threadId }) => ({
       key: JSON.stringify([botRefKey(group), 'room', threadId]),
-      open: async () => {
-        const owner = getSidebarWorkspaceMarkerWindowKey(
-          folderWorkspaceKey(group.folderWorkspaceId),
-          group.hostId
-        )
-        if (owner) {
-          await focusWindowByKey(owner)
-          return
-        }
-        await openBotGroup(group, threadId)
-        onOpen()
+      open: () => {
+        const roomId = threadId ?? group.id
+        return deliver(group, { kind: 'groupRoom', roomId }, signal, () => {
+          cancelPendingBotThreadOpen()
+          cancelPendingChatOpen()
+          return openBotGroupRoom(
+            group,
+            roomId,
+            botGroupRoomLabel(group, threadId),
+            () => !signal.aborted,
+            signal
+          )
+        })
       }
     }))
-  const decisions: Decision[] = [...items, ...asks, ...chats]
-  return [...new Map(decisions.map((d) => [d.key, d])).values()]
+  const all: Decision[] = [...items, ...asks, ...chats]
+  const decisions = [...new Map(all.map((d) => [d.key, d])).values()]
+  const incomplete =
+    live.length !== bots.length ||
+    results.some((result, i) => result === null || readBotHostState(live[i]!.hostId) !== 'live') ||
+    rooms.some(({ group }) => readBotHostState(group.hostId) !== 'live')
+  return { decisions, incomplete }
 }

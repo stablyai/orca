@@ -154,12 +154,13 @@ export async function focusTerminal(
   handle: string,
   environmentId: string | null,
   feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void }
-): Promise<void> {
+): Promise<boolean> {
   if (focusRendererTerminalHandle(handle, environmentId)) {
-    return
+    return true
   }
   try {
     await focusRuntimeTerminalHandle(handle, environmentId)
+    return true
   } catch (error) {
     if (provesTerminalGone(error)) {
       const gone = feedback.gone ?? showAgentPaneUnavailable
@@ -167,6 +168,7 @@ export async function focusTerminal(
     } else {
       feedback.lookupFailure(isRuntimeCompatBlockError(error) ? 'update' : 'unreachable')
     }
+    return false
   }
 }
 

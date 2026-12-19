@@ -21,6 +21,7 @@ const FolderDialog = lazyWithPreload(
 )
 
 export function BotFolderProvider({
+  startWithFolder,
   children,
   enabled,
   layout,
@@ -29,6 +30,7 @@ export function BotFolderProvider({
   listRef,
   endForReveal
 }: {
+  startWithFolder?: boolean
   children: ReactNode
   enabled: boolean
   layout: FolderLayout
@@ -37,7 +39,10 @@ export function BotFolderProvider({
   listRef: RefObject<HTMLDivElement | null>
   endForReveal: () => void
 }) {
-  const [folderAction, setFolderAction] = useState<FolderAction | null>(null)
+  const [folderAction, setFolderAction] = useState<FolderAction | null>(
+    startWithFolder ? { kind: 'new', keys: [] } : null
+  )
+  const revision = useRef(0)
   const reveal = useRef<((id: string | null) => void) | null>(null)
   useLayoutEffect(() => {
     if (!enabled) {
@@ -73,7 +78,6 @@ export function BotFolderProvider({
 
   const finishFolderEdit = useCallback(
     (id: string | null) => {
-      setFolderAction(null)
       endForReveal()
       if (savedEntries[0]) {
         selectionForEntry(savedEntries[0]).onClearSelection()
@@ -87,10 +91,14 @@ export function BotFolderProvider({
       enabled
         ? {
             layout,
-            edit: setFolderAction,
+            edit: (action: FolderAction) => {
+              revision.current++
+              setFolderAction(action)
+            },
             move: (keys: readonly string[], id: string | null) => {
+              const ticket = ++revision.current
               void saveFolders((l) => moveToFolder(l, keys, { folder: id })).then((saved) => {
-                if (saved) {
+                if (saved && ticket === revision.current) {
                   finishFolderEdit(id)
                 }
               })
@@ -109,7 +117,10 @@ export function BotFolderProvider({
             entries={savedEntries}
             layout={layout}
             onClose={() => setFolderAction(null)}
-            onSaved={finishFolderEdit}
+            onSaved={(id) => {
+              setFolderAction(null)
+              finishFolderEdit(id)
+            }}
           />
         </Suspense>
       )}

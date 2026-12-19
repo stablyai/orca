@@ -177,7 +177,7 @@ export function startAndOpenBotChat(
 
 /** Opening a chat without a tab reveals it, which marks its thread seen; activating its open tab here
  *  doesn't, so this says so. An older host has no such method and keeps the thread new. */
-async function markSeen(bot: BotRef, sessionIds: string[]): Promise<void> {
+export async function markSeen(bot: BotRef, sessionIds: string[]): Promise<void> {
   if (sessionIds.length > 0) {
     await callBotRpc(bot, 'bots.chats.seen', { sessionIds }).catch(() => undefined)
   }

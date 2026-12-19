@@ -181,7 +181,7 @@ export async function openOrchestrationDispatch(
   host: RuntimeClientTarget,
   feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback },
   pairedServer?: string
-): Promise<void> {
+): Promise<boolean> {
   const terminal = feedback?.terminal ?? {
     lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, label, feedback?.open)
   }
@@ -206,14 +206,16 @@ export async function openOrchestrationDispatch(
       const onServer = ended
         ? { ...terminal, gone: () => ended(label) }
         : pairedServerTerminalFeedback(terminal, host, result, label)
-      await focusTerminal(result.handle, terminalEnvironmentId(host, result), onServer)
+      return await focusTerminal(result.handle, terminalEnvironmentId(host, result), onServer)
     }
+    return result.kind === 'opened'
   } catch (error) {
     showLookupFailure(
       isRuntimeCompatBlockError(error) ? 'update' : 'unreachable',
       label,
       feedback?.open
     )
+    return false
   }
 }
 

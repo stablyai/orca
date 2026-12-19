@@ -67,14 +67,15 @@ export async function saveFolders(edit: (layout: FolderLayout) => FolderLayout):
     return false
   }
 }
-export function unfoldBotFolder(entryId: string): boolean {
+export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {
   const containsEntry = (f: BotFolder) => f.folded && f.keys.includes(entryId)
-  if (!read().layout.folders.some(containsEntry)) {
+  const original = read().layout.folders.find(containsEntry)
+  if (!original) {
     return false
   }
   void saveFolders((layout) => {
     const folder = layout.folders.find(containsEntry)
-    if (!folder) {
+    if (!current() || !folder || folder.id !== original.id) {
       return layout
     }
     return {

@@ -34982,6 +34982,8 @@
       "newChat": "New group chat",
       "createMenu": "New bot, group chat or folder",
       "saveFailed": "Could not save bot folders on this device.",
+      "incomplete": "Some pending decisions could not be loaded.",
+      "openFailed": "Could not open this decision.",
       "last": "Last decision in this folder",
       "unavailable": "No pending decisions available.",
       "activity": "View activity",

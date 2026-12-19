@@ -1,3 +1,7 @@
+import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
+import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
+import { refreshBotHostGroups } from '@/lib/bot-group-list'
+import { openBotGroup } from '@/lib/bot-group-catalog'
 import { toast } from 'sonner'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
@@ -55,6 +59,21 @@ async function resolveTargetBot(request: BotOpenRequest) {
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
   const { target } = request
+  if (target.kind === 'groupRoom') {
+    const find = () => findBotGroupRoom(readBotGroupsOnHost(request.hostId) ?? [], target.roomId)
+    if (!find()) {
+      await refreshBotHostGroups(request.hostId)
+    }
+    const room = find()
+    if (
+      room &&
+      room.group.id === request.botId &&
+      folderWorkspaceKey(room.group.folderWorkspaceId) === request.homeWorkspaceKey
+    ) {
+      await openBotGroup(room.group, room.threadId)
+    }
+    return
+  }
   if (target.kind === 'file' || target.kind === 'web') {
     const failed = () =>
       target.kind === 'file'
@@ -144,6 +163,16 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
         requestNativeChatComposerFocus(structuredAgentSessionTabId(target.sessionId), {
           revealDraft: true
         })
+      }
+      return
+    }
+    case 'needsYou': {
+      const { revealBotHome } = await import('@/components/bots/BotHoverNeedsYou')
+      if (
+        folderWorkspaceKey(bot.folderWorkspaceId) === request.homeWorkspaceKey &&
+        runFromOwnerRouting(() => openBotHome(bot))
+      ) {
+        revealBotHome()
       }
       return
     }

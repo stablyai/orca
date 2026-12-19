@@ -43,21 +43,28 @@ async function reviewDecisions(
     if (signal.aborted) {
       return
     }
-    const decisions = await folderDecisions(review, view, onOpen, signal)
+    const { decisions, incomplete } = await folderDecisions(review, view, signal)
     if (signal.aborted) {
       return
     }
     const previous = decisions.findIndex((d) => d.key === last)
     const next = decisions[previous + 1] ?? decisions[0]
-    await next?.open()
+    const opened = await next?.open()
     if (signal.aborted) {
       return
     }
-    if (!next || next === decisions.at(-1)) {
+    if (opened) {
+      onOpen()
+    }
+    if (incomplete || !next || !opened || next === decisions.at(-1)) {
       toast.info(
-        next
-          ? t('bots.folders.last', 'Last decision in this folder')
-          : t('bots.folders.unavailable', 'No pending decisions available.'),
+        incomplete
+          ? t('bots.folders.incomplete', 'Some pending decisions could not be loaded.')
+          : next && !opened
+            ? t('bots.folders.openFailed', 'Could not open this decision.')
+            : next
+              ? t('bots.folders.last', 'Last decision in this folder')
+              : t('bots.folders.unavailable', 'No pending decisions available.'),
         {
           action: {
             label: t('bots.folders.activity', 'View activity'),
@@ -65,6 +72,9 @@ async function reviewDecisions(
           }
         }
       )
+    }
+    if ((next && !opened) || (!next && incomplete)) {
+      return undefined
     }
     return next?.key ?? null
   } catch {

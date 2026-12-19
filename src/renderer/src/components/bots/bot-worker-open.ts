@@ -7,7 +7,7 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 export function botWorkerRowOpener(
   row: BotWorkerRow,
   target: RuntimeClientTarget
-): (() => void) | null {
+): (() => boolean | Promise<boolean>) | null {
   const { worker, workspaceId } = row
   // A handed agent has no Dispatch to reopen; reveal its pane where it runs.
   if (!worker && !row.dispatchId) {

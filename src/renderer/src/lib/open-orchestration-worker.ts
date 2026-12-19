@@ -34,18 +34,20 @@ export function revealWorkerPane(
   workspaceId: string,
   paneKey: string | null,
   hostId?: `runtime:${string}`
-): void {
+): boolean {
   const pane = paneKey ? parsePaneKey(paneKey) : null
   if (pane) {
-    revealTerminalPane({
+    return revealTerminalPane({
       worktreeId: workspaceId,
       tabId: pane.tabId,
       leafId: pane.leafId,
       executionHostId: hostId ?? null
     })
-  } else {
-    activateAndRevealWorktree(workspaceId, hostId ? { executionHostId: hostId } : undefined)
   }
+  return (
+    activateAndRevealWorktree(workspaceId, hostId ? { executionHostId: hostId } : undefined) !==
+    false
+  )
 }
 
 type OpenableWorker = Pick<
@@ -80,21 +82,23 @@ function revealWorkspaceOfGoneTerminal(worker: OpenableWorker, target: RuntimeCl
 /** Opens the worker's chat tab, else the worker through its Dispatch, so a terminal Orca closed reopens;
  *  a terminal that is gone for good (its workspace removed, say) shows the conversation's log instead,
  *  and with no log to show, the worker's workspace. */
-export function openOrchestrationWorker(worker: OpenableWorker, target: RuntimeClientTarget): void {
+export function openOrchestrationWorker(
+  worker: OpenableWorker,
+  target: RuntimeClientTarget
+): Promise<boolean> {
   if (worker.host !== 'remote' && worker.chatSessionId && worker.worktreeId) {
-    void activateAiVaultStructuredSession(
+    return activateAiVaultStructuredSession(
       { structuredSession: { workspaceId: worker.worktreeId, sessionId: worker.chatSessionId } },
       undefined,
       target
     )
-    return
   }
   // The host finds the terminal gone at lookup (no pane for its handle), or focus finds it gone.
   const terminalGone = (): void =>
     void openWorkerTranscript(worker.dispatchId, target, () =>
       revealWorkspaceOfGoneTerminal(worker, target)
     )
-  void openOrchestrationDispatch(
+  return openOrchestrationDispatch(
     `dispatch:${worker.dispatchId}`,
     worker.title,
     target,

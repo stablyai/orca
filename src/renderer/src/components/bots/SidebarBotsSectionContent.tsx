@@ -60,6 +60,7 @@ const cycleOriginFields = ['activeView', 'activeWorkspaceKey', 'activeWorktreeId
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSectionContent({
   Entry: EagerEntry,
+  startWithFolder = false,
   sidebarOpen = true,
   onOpenBot,
   reorderable = false,
@@ -67,6 +68,7 @@ export function SidebarBotsSectionContent({
   tabScoped = false,
   scopedClaims
 }: SidebarBotsSectionProps & {
+  startWithFolder?: boolean
   sidebarOpen?: boolean
   Entry?: React.ComponentType<React.ComponentProps<typeof BotEntry>>
 }): React.JSX.Element {
@@ -189,6 +191,7 @@ export function SidebarBotsSectionContent({
     // The sidebar's SidebarBotsSplit owns this section's height cap.
     // While searching it fills the held split, so the search area can center an empty result.
     <BotFolderProvider
+      startWithFolder={startWithFolder}
       enabled={foldersEnabled}
       listRef={listRef}
       layout={layout}

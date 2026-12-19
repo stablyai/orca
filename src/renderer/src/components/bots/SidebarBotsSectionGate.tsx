@@ -97,6 +97,7 @@ export function SidebarBotsSectionGate({
   const [startedEmpty] = useState(
     () => !Full.isLoaded() && !readListedHint() && !listed && !collapsed
   )
+  const [startWithFolder, setStartWithFolder] = useState(false)
   const [full, setFull] = useState(!startedEmpty)
   const [creation, setCreation] = useState<'new' | 'import' | null>(null)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
@@ -232,6 +233,11 @@ export function SidebarBotsSectionGate({
       newMenuOpen={newMenuOpen}
       onNewMenuOpenChange={setNewMenuOpen}
       onToggleFold={toggleFold}
+      onNewFolder={() => {
+        setNewMenuOpen(false)
+        setStartWithFolder(true)
+        setFull(true)
+      }}
       onNewBot={() => setCreation('new')}
       onImport={() => setCreation('import')}
       onIntent={preloadOnIntent}
@@ -242,6 +248,7 @@ export function SidebarBotsSectionGate({
       {full ? (
         <Full.WithFallback
           {...props}
+          startWithFolder={startWithFolder}
           sidebarOpen={sidebarOpen}
           recoveryEnabled={sidebarOpen}
           // The light section stays up while the full one loads, so a first bot never blanks the header.

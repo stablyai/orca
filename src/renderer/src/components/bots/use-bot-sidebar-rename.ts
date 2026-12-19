@@ -37,8 +37,13 @@ export function useBotSidebarRename(
   const revealId = pendingRenameKey ?? focusId ?? reveal.request?.target.entryKey
   useLayoutEffect(() => {
     if (revealId && foldersEnabled) {
-      unfoldBotFolder(revealId)
+      let current = true
+      unfoldBotFolder(revealId, () => current)
+      return () => {
+        current = false
+      }
     }
+    return undefined
   }, [revealId, foldersEnabled])
   const handleRenameEntry = (entryKey: string) => {
     cancelWorkerRename(reveal.request)
