@@ -18,7 +18,7 @@ export type DictationPillAnchor = {
 /** Fixed-position box: `left` is the pill's centre, `bottom` its distance from the window's bottom edge. */
 type DictationPillBox = { left: number; bottom: number; width: number }
 
-/** `overPopover` holds while the anchor is gone, so the pill stays in front of the next card opened. */
+/** `overPopover`: the anchor is inside a popover, so the pill stacks over it. */
 type DictationPillPlace = { box: DictationPillBox | null; overPopover: boolean }
 
 const PILL_MAX_WIDTH = 440
@@ -137,7 +137,7 @@ function sameElements(a: readonly HTMLElement[], b: readonly HTMLElement[]): boo
 
 function observeAnchor(
   anchor: DictationPillAnchor,
-  onPlaceChange: (box: DictationPillBox | null, element: HTMLElement | null) => void
+  onPlaceChange: (place: DictationPillPlace) => void
 ): () => void {
   let observed: HTMLElement[] = []
   const observer = new ResizeObserver(update)
@@ -157,7 +157,10 @@ function observeAnchor(
   function update(): void {
     const element = resolveAnchorElement(anchor)
     syncObserved(element)
-    onPlaceChange(element ? readPillBox(element, anchor.placement) : null, element)
+    onPlaceChange({
+      box: element ? readPillBox(element, anchor.placement) : null,
+      overPopover: Boolean(element?.closest(POPOVER_SELECTOR))
+    })
   }
 
   // A popover reopening around the anchor is transparent and scaled until its entrance ends.
@@ -188,13 +191,10 @@ export function useDictationPillPlace(anchor: DictationPillAnchor | null): Dicta
       setPlace(UNPLACED)
       return
     }
-    return observeAnchor(anchor, (box, element) => {
-      setPlace((prev) => {
-        const overPopover = element ? element.closest(POPOVER_SELECTOR) !== null : prev.overPopover
-        return samePillBox(prev.box, box) && prev.overPopover === overPopover
-          ? prev
-          : { box, overPopover }
-      })
+    return observeAnchor(anchor, (next) => {
+      setPlace((prev) =>
+        samePillBox(prev.box, next.box) && prev.overPopover === next.overPopover ? prev : next
+      )
     })
   }, [anchor, activeView])
   return place
