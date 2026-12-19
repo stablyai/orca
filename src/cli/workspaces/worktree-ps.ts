@@ -7,6 +7,7 @@ import { callerChat } from '../automations/automation-caller-chat'
 import { getOptionalPositiveIntegerFlag } from '../arguments/flags'
 import { formatWorktreePs } from './worktree-ps-format'
 import { printResult } from '../output/command-result-output'
+import { outputPosition, printLiveOutputPage } from '../output/live-output-page'
 import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
@@ -21,6 +22,7 @@ import {
 } from './worktree-ps-recent'
 
 export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => {
+  const position = outputPosition(flags)
   const since = getOptionalDurationFlag(flags, 'since')
   const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
   const params = {
@@ -34,8 +36,9 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
       ? await client.call<WithAnnotatedHostScope<RuntimeWorktreePsResult>>('worktree.ps', params)
       : await readWorktreePsAcrossServers(client, params)
   await annotateOmittedHostScope(result.result, client.environmentSelector)
+  const at = position?.at ?? Date.now()
   const listed =
-    since === undefined ? result.result : recentWorktreePs(result.result, Date.now() - since, limit)
+    since === undefined ? result.result : recentWorktreePs(result.result, at - since, limit)
   // Addresses name the client's own environment, so rows read across paired servers go without.
   const annotate =
     since === undefined
@@ -44,12 +47,27 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
   const worktrees = annotate(listed.worktrees.map(projectWorktreePsTerminalVerdict))
   // Whose area a workspace may already be: the other bots, beside the work they might own.
   const otherBots = since === undefined ? [] : await otherBotsOf(client, json)
-  printResult(
-    { ...result, result: { ...listed, worktrees, ...(otherBots.length ? { otherBots } : {}) } },
-    json,
-    () =>
-      formatWorktreePs({ ...listed, worktrees: annotate(listed.worktrees) }, Date.now(), otherBots)
-  )
+  const response = {
+    ...result,
+    result: { ...listed, worktrees, ...(otherBots.length ? { otherBots } : {}) }
+  }
+  const format = () =>
+    formatWorktreePs(
+      { ...listed, worktrees: annotate(listed.worktrees) },
+      // Relative ages can shift a byte offset even when the data is unchanged.
+      position === undefined ? Date.now() : 'absolute',
+      otherBots
+    )
+  if (position) {
+    printLiveOutputPage(
+      // The per-request RPC ID changes even when the listing is identical.
+      json ? JSON.stringify({ ...response, id: 'worktree.ps' }, null, 2) : format(),
+      { ...position, at },
+      json
+    )
+    return
+  }
+  printResult(response, json, format)
 }
 
 async function otherBotsOf(client: RuntimeClient, json: boolean): Promise<BotRosterEntry[]> {

@@ -16,6 +16,7 @@ import {
 } from '../arguments/flags'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
+import { outputPosition, printLiveOutputPage } from '../output/live-output-page'
 import {
   botItemJsonView,
   type BotItemsView,
@@ -243,11 +244,28 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     print(result, json, (value) => formatBotItemList(value, Date.now()))
   },
   'bot item show': async ({ flags, client, json }) => {
+    const position = outputPosition(flags)
     const result = await callBots<BotItemShowView>(client, 'bots.items.show', {
       ...callerChat(),
       item: itemId(flags),
       ...optional('after', getOptionalStringFlag(flags, 'after'))
     })
+    if (position) {
+      const at = position.at ?? Date.now()
+      printLiveOutputPage(
+        json
+          ? // The per-request RPC ID changes even when the item is identical.
+            JSON.stringify(
+              { ...result, id: 'bots.items.show', result: botItemJsonView(result.result) },
+              null,
+              2
+            )
+          : formatBotItemShow(result.result, at),
+        { ...position, at },
+        json
+      )
+      return
+    }
     print(result, json, formatBotItemShow)
   }
 }

@@ -172,7 +172,12 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   }
   const name = [program, ...path].join(' ')
   const args = rest.slice(path.length)
-  const refused = args.find((word) => REFUSED_ARGUMENTS[program]?.(word) === true)
+  const pagedRead = name === 'orca bot item show' || name === 'orca worktree ps'
+  const refused = args.find(
+    (word) =>
+      !(pagedRead && (word === '--output-offset' || word.startsWith('--output-offset='))) &&
+      REFUSED_ARGUMENTS[program]?.(word) === true
+  )
   if (refused !== undefined) {
     const label = refused.startsWith('--') ? refused.split('=', 1)[0] : refused
     return notARead(`"${label}" makes "${name}" more than a read`)
