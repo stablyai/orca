@@ -7,7 +7,7 @@ import { linkFileWithoutOverwrite } from './native-file-credential-archive'
 const INSTALLATION_ID = 'installation_id'
 
 /** Never creates agy's folder (MCP sharing); publishes via link so readers never see an empty file. */
-async function seedInstallationId(path: string): Promise<void> {
+export async function seedInstallationId(path: string): Promise<void> {
   const existing = await lstat(path).catch((error: unknown) => {
     if (isDefinitiveAbsence(error)) {
       return null

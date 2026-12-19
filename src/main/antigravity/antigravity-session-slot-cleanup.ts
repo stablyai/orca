@@ -1,8 +1,15 @@
 // Strip secrets/rebuildables at rest and delete Antigravity session slots (secrets first).
 
+import { openDirectory } from '../../shared/open-directory'
 import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import {
+  antigravityProfilesRoot,
+  isValidAntigravityAccountId,
+  profileDirectoryIdentity
+} from './profiles/antigravity-profile-paths'
+import { antigravitySessionSlotsRoot } from './agy-stranded-login'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
 import {
   ANTIGRAVITY_PLUGIN_BIN_DIR,
@@ -160,4 +167,42 @@ export async function deleteAntigravitySessionSlot(
   for (const dir of antigravitySlotDirsForSession(dataDir, sessionId, options)) {
     await deleteAntigravitySessionSlotDir(dir, options?.userHome).catch(() => undefined)
   }
+}
+
+export async function profileSlotRoots(data: string) {
+  const root = antigravityProfilesRoot(data)
+  const roots: string[] = []
+  if ((await lstatSafe(root))?.isDirectory()) {
+    for await (const entry of await openDirectory(root)) {
+      if (entry.isDirectory() && isValidAntigravityAccountId(entry.name)) {
+        const slots = antigravitySessionSlotsRoot(join(root, entry.name))
+        if ((await lstatSafe(slots))?.isDirectory()) {
+          roots.push(slots)
+        }
+      }
+    }
+  }
+  return roots
+}
+
+export async function cleanProfileSlot(slot: string, forget: boolean) {
+  return withAntigravitySlotTurn(slot, async () => {
+    if (!(await lstatSafe(slot))?.isDirectory()) {
+      return false
+    }
+    const root = dirname(slot)
+    for (const path of [dirname(dirname(root)), dirname(root), root, slot]) {
+      await profileDirectoryIdentity(path)
+    }
+    const files = (await fs.readdir(slot)).filter(
+      (name) => isAgyLoginArtifactFileName(name) || name === MCP_TOKENS_FILE
+    )
+    for (const name of files) {
+      await fs.rm(join(slot, name), { force: true, maxRetries: 3 })
+    }
+    if (forget) {
+      await fs.rm(slot, { recursive: true, force: true, maxRetries: 3 })
+    }
+    return forget || files.length > 0
+  })
 }

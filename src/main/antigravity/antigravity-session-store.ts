@@ -2,11 +2,8 @@
 // settings, plugin data, MCP credentials and installation identity, plus recoverable lazy migration
 // from canonical stores.
 
-import {
-  copyProfileLogin,
-  ensurePrivateSlot,
-  isProfilePath
-} from './profiles/antigravity-profile-session'
+import { ensurePrivateSlot, isProfilePath } from './profiles/antigravity-profile-session'
+import { copyProfileLogin } from './profiles/antigravity-slot-credentials'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import * as fs from 'node:fs/promises'
@@ -193,6 +190,7 @@ export async function prepareAntigravitySessionStore(input: {
   isGoogleLogin: boolean
   clearOverrideAuthState: boolean
   resumeNativeId?: string
+  forkSlotReserved?: boolean
   sourceSlotDir?: string
   moveSource?: boolean
   assertCurrent?: () => void
@@ -229,9 +227,7 @@ export async function prepareAntigravitySessionStore(input: {
     if (managed && input.canonicalAppDataDir !== antigravityCanonicalAppDataDir(geminiDir, false)) {
       throw new Error('Unexpected Antigravity profile store')
     }
-    if (managed) {
-      await ensurePrivateSlot(slotDir)
-    }
+    const identity = managed ? await ensurePrivateSlot(slotDir) : undefined
     await fs.mkdir(join(slotDir, 'conversations'), { recursive: true, mode: 0o700 })
     if (plat !== 'win32') {
       await fs.chmod(slotDir, 0o700)
@@ -263,15 +259,13 @@ export async function prepareAntigravitySessionStore(input: {
       .catch((e: unknown) => {
         console.warn('[antigravity] shared mcp not unlinked from the session slot:', slotDir, e)
       })
-    const mcp = 'mcp_oauth_tokens.json'
-    await linkSharedFile(join(canon, mcp), join(slotDir, mcp), plat, isOrcaOwnedHome, canonExists)
-    await shareAntigravityInstallationId(canon, slotDir, (source, target) =>
-      linkSharedFile(source, target, plat, false, false)
-    )
     await syncCopy(join(canon, 'settings.json'), join(slotDir, 'settings.json'), plat)
-    if (managed) {
-      await copyProfileLogin(geminiDir, slotDir)
-    } else {
+    if (!managed) {
+      const mcp = 'mcp_oauth_tokens.json'
+      await linkSharedFile(join(canon, mcp), join(slotDir, mcp), plat, isOrcaOwnedHome, canonExists)
+      await shareAntigravityInstallationId(canon, slotDir, (source, target) =>
+        linkSharedFile(source, target, plat, false, false)
+      )
       const login = await copyAgyLoginIntoAppDataDir(slotDir, userHome, isGoogleLogin, env)
       if (login === 'pending') {
         throw new Error('Antigravity is switching accounts; try again in a moment.')
@@ -309,9 +303,15 @@ export async function prepareAntigravitySessionStore(input: {
           assertCurrent
         )
       : undefined
+    if (managed) {
+      await copyProfileLogin(geminiDir, slotDir, assertCurrent, identity)
+    }
     return migration
       ? { slotDir, commitMigration: migration.commit, discardMigration: migration.discard }
       : { slotDir }
+  }
+  if (input.forkSlotReserved) {
+    return run()
   }
   return withAntigravitySlotTurns(preSlotSource ? [preSlotSource, slotDir] : [slotDir], run)
 }
