@@ -17,7 +17,6 @@ import {
 } from './notification-routing'
 import {
   notificationViewingOfRoute,
-  sessionOfPageLocation,
   setNotificationViewingWorkspace,
   shouldSuppressNotificationWhileViewing
 } from '../delivery-policy/notification-viewing-policy'
@@ -226,14 +225,5 @@ describe('shared-agent mobile push tap routing and viewing suppression', () => {
         true
       )
     ).toBe(false)
-
-    expect(
-      sessionOfPageLocation(
-        `/h/${TEAMMATE_HOST_ID}/shared/${SHARE_ENV}/${CHAT_SESSION_ID}?title=Hi`
-      )
-    ).toEqual({
-      sharedSessionId: CHAT_SESSION_ID,
-      executionHost: SHARE_EXECUTION_HOST
-    })
   })
 })

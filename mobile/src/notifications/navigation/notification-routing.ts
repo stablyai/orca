@@ -5,13 +5,13 @@ import {
 import { HOST_GROUP_ROUTE, type HostStackRouteTarget } from '../../navigation/host-stack-navigation'
 import { chatPaneKeySessionId } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { shareIdOfSharedHostEnvironment } from '../../../../src/shared/workspace/identity/shared-folder-workspace-id'
-
-export const HOST_SHARED_AGENT_ROUTE = '[hostId]/shared/[environmentId]'
-export const HOST_SHARED_AGENT_CHAT_ROUTE = '[hostId]/shared/[environmentId]/[sessionId]'
 import { botGroupIdOfRoomPaneKey } from '../../../../src/shared/bots/bot-notification-pane-keys'
 import { mobileSessionRouteTarget } from '../../session/mobile-session-route'
 import { mobileSessionAccessTarget } from '../../session/mobile-session-item-target'
 import type { HostCredentialStatus } from '../../host-catalog/host-profile'
+
+export const HOST_SHARED_AGENT_ROUTE = '[hostId]/shared/[environmentId]'
+export const HOST_SHARED_AGENT_CHAT_ROUTE = '[hostId]/shared/[environmentId]/[sessionId]'
 
 export type NotificationNavigationOptions = {
   knownHostIds?: ReadonlySet<string>

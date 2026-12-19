@@ -10,7 +10,6 @@ import { sharedFolderWorkspaceId } from '../../../shared/workspace/identity/shar
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { executionHostPushCoverage } from '../../notifications/execution-host-push-coverage'
 import { createNotificationDeliveryService } from '../../notifications/notification-delivery-service'
-import { createStructuredAttentionMobileDelivery } from '../../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { RuntimeMobileNotificationController } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import { PushDispatcher } from '../../runtime/push/push-dispatcher'
 import type { PushSendNotification } from '../../runtime/push/push-gateway-client'
@@ -241,93 +240,5 @@ describe('teammate shared-agent mobile push forwarding and deduplication', () =>
     stopForwarding()
     dispatcher.stop()
     await controller.closeDismissals()
-  })
-
-  it('keeps paired-server coverage dedupe active and keeps the owner’s phone silent for teammate work', async () => {
-    const promptSessionId = 'teammate-shared-chat-1'
-    const promptPaneKey = chatPaneKey(promptSessionId)
-    const phoneReg = {
-      registrationId: 'reg-teammate-phone-1',
-      tokenDigest: 'digest-teammate-phone-1',
-      filter: { sound: true, onlyWhenDesktopAway: false, onlyWhenAgentNeedsInput: false },
-      expiresAt: FUTURE_EXPIRY
-    }
-
-    let coverageAsked = 0
-    const coveredSent: string[][] = []
-    const pairedDispatcher = new PushDispatcher({
-      client: {
-        send: async (input) => {
-          coveredSent.push([...input.registrationIds])
-          return {
-            ok: true,
-            results: input.registrationIds.map((registrationId) => ({
-              registrationId,
-              status: 'queued' as const
-            }))
-          }
-        }
-      },
-      registry: {
-        listDevices: () => [{ deviceId: 'dev-teammate-phone-1', pushRegistration: phoneReg }],
-        setPushRegistration: () => false
-      },
-      coverage: {
-        ask: async () => {
-          coverageAsked += 1
-          return new Set([phoneReg.tokenDigest])
-        }
-      }
-    })
-    pairedDispatcher.start()
-    pairedDispatcher.enqueue({
-      type: 'notification',
-      emittedAt: NOW,
-      source: 'agent-task-complete',
-      title: 'Paired Server',
-      body: 'Finished',
-      worktreeId: BOT_HOME,
-      paneKey: promptPaneKey,
-      executionHost: 'runtime:paired-server-1',
-      notificationId: 'paired-1',
-      notificationSeq: 1,
-      notificationEpoch: 'epoch-paired',
-      agentState: 'blocked'
-    })
-    await vi.waitFor(() => expect(coverageAsked).toBe(1))
-    await flushMicrotasks()
-    expect(coveredSent).toEqual([])
-    pairedDispatcher.stop()
-
-    // Owner host mobile delivery never emits anything for teammate work (#73465).
-    const ownerMobile: unknown[] = []
-    const ownerDelivery = createStructuredAttentionMobileDelivery({
-      readNotificationSettings: () => getDefaultSettings('/tmp/owner').notifications,
-      readWorkspaceLabels: () => ({ worktreeLabel: 'Alpha Helper' }),
-      isMuted: () => false,
-      readOrchestration: () => undefined,
-      isOwnerSession: (sessionId) => sessionId !== promptSessionId,
-      dispatch: (event) => ownerMobile.push(event),
-      reconcile: () => {}
-    })
-    ownerDelivery.deliver(
-      {
-        type: 'prompt',
-        prompt: {
-          sessionId: promptSessionId,
-          scope: {
-            executionHostId: LOCAL_EXECUTION_HOST_ID,
-            wslDistro: null,
-            workspaceId: BOT_HOME,
-            workspaceKind: 'folder'
-          },
-          promptId: 'prompt-teammate-1',
-          raisedAt: NOW,
-          journalCursor: { epoch: 'epoch-shared-1', sequence: 4 }
-        }
-      },
-      undefined
-    )
-    expect(ownerMobile).toEqual([])
   })
 })

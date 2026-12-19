@@ -58,17 +58,6 @@ export function setHostDocumentSession(hostId: string, session: ViewedWorkspace 
 
 // The session a page location names, or null for any other screen.
 export function sessionOfPageLocation(href: string): ViewedWorkspace | null {
-  const shared = /^\/h\/[^/?]+\/shared\/([^/?]+)\/([^/?]+)(?:[?#].*)?$/.exec(href)
-  if (shared !== null) {
-    try {
-      return {
-        sharedSessionId: decodeURIComponent(shared[2]!),
-        executionHost: toRuntimeExecutionHostId(decodeURIComponent(shared[1]!))
-      }
-    } catch {
-      return null
-    }
-  }
   const match = /^\/h\/[^/?]+\/session\/([^/?]+)(?:\?(.*))?$/.exec(href)
   if (match === null) {
     return null
