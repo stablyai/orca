@@ -1,6 +1,6 @@
 // Host ⋯ › Plugins: the panels this computer's plugins let a phone show, and one of them open.
 // Shown only when the host lists plugins.mobile-panels.v1 (an older host doesn't).
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
@@ -25,6 +25,7 @@ import {
   settingsScreenStylesSheet
 } from '../settings/settings-screen-frame'
 import { useThemedStyles } from '../theme/themed-styles'
+import { hostConnectionEpoch } from '../query/host-status-query'
 import { useForceReconnect, useHostClient } from '../transport/connection/host-client-hooks'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { MobilePluginPanelFrame } from './MobilePluginPanelFrame'
@@ -167,12 +168,17 @@ function PanelPage({
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(settingsScreenStylesSheet)
-  const [entry, setEntry] = useState<Read<{ html: string; sessionToken: string } | null>>({
-    kind: 'loading'
-  })
+  const [read, setRead] = useState<{
+    on: string
+    entry: Read<{ html: string; sessionToken: string } | null>
+  } | null>(null)
   const [round, setRound] = useState(0)
+  // A session is bound to the connection that opened it, and a migration that stays connected is
+  // still a new connection: it tells onStateChange and moves the epoch, not `online`.
+  const subscribe = useCallback((notify: () => void) => client.onStateChange(notify), [client])
+  const connection = useSyncExternalStore(subscribe, () => hostConnectionEpoch(client))
+  const attempt = `${connection}#${round}`
 
-  // A session is bound to the connection that opened it: a reconnect opens the panel again.
   useEffect(() => {
     if (!online) {
       return
@@ -182,13 +188,18 @@ function PanelPage({
       .request(client, { pluginKey: panel.pluginKey, panelId: panel.id })
       .then((raw) => pluginPanelEntryRead.interpret(raw))
       .then(
-        (value) => !disposed && setEntry({ kind: 'ready', value }),
-        (error: unknown) => !disposed && setEntry({ kind: 'failed', error })
+        (value) => !disposed && setRead({ on: attempt, entry: { kind: 'ready', value } }),
+        (error: unknown) => !disposed && setRead({ on: attempt, entry: { kind: 'failed', error } })
       )
     return () => {
       disposed = true
     }
-  }, [client, online, panel, round])
+  }, [attempt, client, online, panel])
+
+  // An entry read on an earlier connection holds a token the desktop no longer honours: until the
+  // new read lands the frame is gone, so nothing can call the host with it.
+  const entry: Read<{ html: string; sessionToken: string } | null> =
+    read?.on === attempt ? read.entry : { kind: 'loading' }
 
   const sessionToken = entry.kind === 'ready' ? entry.value?.sessionToken : undefined
   const callHost = useCallback(
