@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   hasSpeechEnginePackage,
+  hasSpeechEnginePackageAsync,
   SPEECH_RECOGNIZER_DIR_ENV
 } from '../../shared/speech/native-recognizer/speech-recognizer-package'
 import {
@@ -40,6 +41,21 @@ export function getSpeechEngineModulesDir(): string | null {
   if (speechEngineModulesDir === undefined) {
     speechEngineModulesDir =
       speechNodeModulesDirCandidates().find((dir) => hasSpeechEnginePackage(dir)) ?? null
+  }
+  return speechEngineModulesDir
+}
+
+/** getSpeechEngineModulesDir for a user action: the first lookup reads the disk without blocking. */
+export async function findSpeechEngineModulesDir(): Promise<string | null> {
+  if (speechEngineModulesDir === undefined) {
+    let found: string | null = null
+    for (const dir of speechNodeModulesDirCandidates()) {
+      if (await hasSpeechEnginePackageAsync(dir)) {
+        found = dir
+        break
+      }
+    }
+    speechEngineModulesDir ??= found
   }
   return speechEngineModulesDir
 }

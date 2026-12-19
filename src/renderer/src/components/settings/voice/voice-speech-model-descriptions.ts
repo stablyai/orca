@@ -1,4 +1,5 @@
 import type { SpeechModelManifest } from '../../../../../shared/speech/speech-types'
+import { WHISPER_FILE_MODEL_ID } from '../../../../../shared/speech/models/whisper-model-file'
 import type { Translate } from '@/i18n/use-translate'
 
 /** One line on what a model is good at; claims follow the catalog's languages and Orca's speech bench. */
@@ -47,6 +48,11 @@ export function speechModelDescription(
       return t(
         'components.settings.voice.models.about.senseVoice',
         'Fast. For Chinese, Japanese and Korean.'
+      )
+    case WHISPER_FILE_MODEL_ID:
+      return t(
+        'components.settings.voice.models.about.whisperFile',
+        'A Whisper .bin or .gguf file you already have. Orca reads it in place.'
       )
     case 'nemotron-3.5-asr-streaming-0.6b':
       return t(
