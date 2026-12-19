@@ -234,7 +234,10 @@ export function planSidebarFeedRows(
       ? []
       : [...domains.creations].flatMap(([creationId, creation]) =>
           (creation.worktreeId !== undefined && listed.has(creation.worktreeId)) ||
-          (projectWindowScope?.kind === 'project' && creation.repoId !== projectWindowScope.repoId)
+          (projectWindowScope?.kind === 'project' &&
+            !(projectWindowScope.repoTargets ?? [projectWindowScope]).some(
+              (target) => target.repoId === creation.repoId
+            ))
             ? []
             : [{ creationId, repoId: creation.repoId }]
         )

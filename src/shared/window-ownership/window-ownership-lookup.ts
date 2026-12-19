@@ -23,6 +23,7 @@ export type WindowOwnershipLookup = {
   readonly primaryClaimByWindowKey: ReadonlyMap<string, WindowClaim>
   readonly ownerByProject: ReadonlyMap<ProjectIdentity, string>
   readonly projectWindowByProjectId: ReadonlyMap<ProjectIdentity, PoppedProjectWindowEntry>
+  /** One entry per project claim of a project window, so a window holding N projects appears N times. */
   readonly orderedProjectWindows: readonly PoppedProjectWindowEntry[]
 }
 
@@ -67,19 +68,22 @@ export function buildWindowOwnershipLookup(
     windowNumberByKey.set(entry.windowKey, windowNumber)
     const primary = entry.claims[0]
     primaryClaimByWindowKey.set(entry.windowKey, primary)
+    // A project window may hold several projects (a whole project group); each gets its own entry.
     for (const claim of entry.claims) {
-      if (claim.kind === 'project') {
-        ownerByProject.set(projectIdentityOf(claim.hostId, claim.repoId), entry.windowKey)
+      if (claim.kind !== 'project') {
+        continue
       }
-    }
-    if (primary.kind === 'project') {
-      const projectEntry: PoppedProjectWindowEntry = {
-        windowKey: entry.windowKey,
-        windowNumber,
-        claim: primary
+      const projectId = projectIdentityOf(claim.hostId, claim.repoId)
+      ownerByProject.set(projectId, entry.windowKey)
+      if (primary.kind === 'project') {
+        const projectEntry: PoppedProjectWindowEntry = {
+          windowKey: entry.windowKey,
+          windowNumber,
+          claim
+        }
+        projectWindowByProjectId.set(projectId, projectEntry)
+        orderedProjectWindows.push(projectEntry)
       }
-      projectWindowByProjectId.set(projectIdentityOf(primary.hostId, primary.repoId), projectEntry)
-      orderedProjectWindows.push(projectEntry)
     }
   }
 

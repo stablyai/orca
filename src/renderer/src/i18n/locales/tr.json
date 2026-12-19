@@ -352,6 +352,7 @@
       "openCountInNewWindow_one": "{{count}} Çalışma Alanını Yeni Pencerede Aç",
       "openCountInNewWindow_other": "{{count}} Çalışma Alanını Yeni Pencerede Aç",
       "openProjectInNewWindow": "Projeyi Yeni Pencerede Aç",
+      "openGroupInNewWindow": "Grubu Yeni Pencerede Aç",
       "moveToWindow": "Pencereye Taşı",
       "showWindow": "Pencereyi Göster",
       "mainWindow": "Ana Pencere",
@@ -365,6 +366,7 @@
       "notFound": "Çalışma alanı artık kullanılabilir değil.",
       "failed": "Çalışma alanı pencereye taşınamadı.",
       "projectOpenFailed": "Proje yeni pencerede açılamadı.",
+      "groupOpenFailed": "Proje grubu yeni pencerede açılamadı.",
       "moveBackFailed": "Proje ana pencereye geri taşınamadı.",
       "thisComputer": "Bu bilgisayar"
     },

@@ -349,6 +349,7 @@
       "openCountInNewWindow_one": "在新視窗中開啟 {{count}} 個工作區",
       "openCountInNewWindow_other": "在新視窗中開啟 {{count}} 個工作區",
       "openProjectInNewWindow": "在新視窗中開啟專案",
+      "openGroupInNewWindow": "在新視窗中開啟群組",
       "moveToWindow": "移至視窗",
       "showWindow": "顯示視窗",
       "mainWindow": "主視窗",
@@ -362,6 +363,7 @@
       "notFound": "工作區已無法使用。",
       "failed": "無法將工作區移至視窗。",
       "projectOpenFailed": "無法在新視窗中開啟專案。",
+      "groupOpenFailed": "無法在新視窗中開啟專案群組。",
       "moveBackFailed": "無法將專案移回主視窗。",
       "thisComputer": "這台電腦"
     },

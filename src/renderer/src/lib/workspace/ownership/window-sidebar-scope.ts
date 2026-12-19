@@ -31,6 +31,10 @@ export function resolveWindowSidebarScope(
           windowKey: currentWindowKey(),
           hostId: primaryClaim.hostId,
           repoId: primaryClaim.repoId,
+          // Every project the window holds (a whole group), primary first; claims are unique per window.
+          repoTargets: windowClaims.flatMap((claim) =>
+            claim.kind === 'project' ? [{ hostId: claim.hostId, repoId: claim.repoId }] : []
+          ),
           snapshot
         }
       : { kind: 'pending' }

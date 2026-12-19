@@ -51,10 +51,11 @@ function describeTargetWindowLabel(windowKey: string): {
   if (windowKey === MAIN_WINDOW_KEY) {
     return { windowLabel, projectName: null }
   }
-  const entry = snapshot.claims.find((item) => item.windowKey === windowKey)
-  const primary = entry?.claims[0]
+  const claims = snapshot.claims.find((item) => item.windowKey === windowKey)?.claims ?? []
+  const primary = claims[0]
   let projectName: string | null = null
-  if (primary?.kind === 'project') {
+  // A window holding a whole project group is not one project's own window: its label is enough.
+  if (primary?.kind === 'project' && claims.filter((c) => c.kind === 'project').length === 1) {
     const repo = findProjectWindowRepo(useAppStore.getState().repos, primary)
     projectName = repo?.displayName ?? primary.repoId
   }

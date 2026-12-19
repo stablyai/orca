@@ -913,6 +913,7 @@
       "openCountInNewWindow_many": "Abrir {{count}} Espaços de Trabalho em Nova Janela",
       "openCountInNewWindow_other": "Abrir {{count}} Espaços de Trabalho em Nova Janela",
       "openProjectInNewWindow": "Abrir Projeto em Nova Janela",
+      "openGroupInNewWindow": "Abrir Grupo em Nova Janela",
       "moveToWindow": "Mover para Janela",
       "showWindow": "Mostrar Janela",
       "mainWindow": "Janela Principal",
@@ -926,6 +927,7 @@
       "notFound": "O espaço de trabalho não está mais disponível.",
       "failed": "Não foi possível mover o espaço de trabalho para a janela.",
       "projectOpenFailed": "Não foi possível abrir o projeto em uma nova janela.",
+      "groupOpenFailed": "Não foi possível abrir o grupo de projetos em uma nova janela.",
       "moveBackFailed": "Não foi possível mover o projeto de volta para a janela principal.",
       "thisComputer": "Este computador"
     },

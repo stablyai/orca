@@ -29,7 +29,7 @@ function fallbackTitleForClaim(claim: WindowClaim): string {
   }
 }
 
-/** Format a secondary window title; appends ` +N` when a workspace or bot window holds multiple peer claims. */
+/** Format a secondary window title; appends ` +N` when a workspace, bot or project window holds multiple peer claims. */
 export function formatOwnedWindowClaimsTitle(
   baseTitle: string,
   claims: readonly WindowClaim[] | undefined
@@ -38,7 +38,7 @@ export function formatOwnedWindowClaimsTitle(
     return baseTitle
   }
   const firstKind = claims[0]?.kind
-  if (firstKind !== 'workspace' && firstKind !== 'bot') {
+  if (firstKind !== 'workspace' && firstKind !== 'bot' && firstKind !== 'project') {
     return baseTitle
   }
   let peerCount = 0

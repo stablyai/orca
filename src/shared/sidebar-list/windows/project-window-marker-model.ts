@@ -27,7 +27,10 @@ export type ForeignProjectMarkerContext = {
   readonly foreignProjectWindows: readonly PoppedProjectWindowEntry[]
   readonly foreignProjectWindowKeys: ReadonlySet<string>
   readonly foreignProjectById: ReadonlyMap<ProjectIdentity, PoppedProjectWindowEntry>
-  readonly worktreeRefsByProjectWindow: ReadonlyMap<string, ProjectWindowMarkerWorktreeRef[]>
+  /** The window's worktree refs, narrowed to the entry's project when its window holds several projects. */
+  readonly worktreeRefsForEntry: (
+    entry: PoppedProjectWindowEntry
+  ) => ProjectWindowMarkerWorktreeRef[]
   readonly resolveRepoForHost: (hostId: ExecutionHostId, repoId: string) => Repo | undefined
   readonly buildProjectMarkerRow: (
     entry: PoppedProjectWindowEntry,
@@ -53,11 +56,15 @@ export function buildForeignProjectMarkerContext(args: {
   const foreignProjectWindows: PoppedProjectWindowEntry[] = []
   const foreignProjectWindowKeys = new Set<string>()
   const foreignProjectById = new Map<ProjectIdentity, PoppedProjectWindowEntry>()
+  const firstEntryByWindowKey = new Map<string, PoppedProjectWindowEntry>()
   for (const entry of args.lookup.orderedProjectWindows) {
     if (entry.windowKey === args.thisWindowKey) {
       continue
     }
     foreignProjectWindows.push(entry)
+    if (!firstEntryByWindowKey.has(entry.windowKey)) {
+      firstEntryByWindowKey.set(entry.windowKey, entry)
+    }
     foreignProjectWindowKeys.add(entry.windowKey)
     foreignProjectById.set(projectIdentityOf(entry.claim.hostId, entry.claim.repoId), entry)
   }
@@ -99,7 +106,7 @@ export function buildForeignProjectMarkerContext(args: {
   const resolveRepoForHost = (hostId: ExecutionHostId, repoId: string): Repo | undefined =>
     repoByHostAndId.get(projectIdentityOf(hostId, repoId)) ?? args.repoMap.get(repoId)
 
-  const worktreeRefsByProjectWindow = new Map<string, ProjectWindowMarkerWorktreeRef[]>()
+  const worktreeRefsByEntry = new Map<PoppedProjectWindowEntry, ProjectWindowMarkerWorktreeRef[]>()
   for (const worktree of args.visibleWorktrees) {
     const repo = args.repoMap.get(worktree.repoId)
     const hostId = getWorktreeExecutionHostId(worktree, repo, LOCAL_EXECUTION_HOST_ID)
@@ -111,13 +118,25 @@ export function buildForeignProjectMarkerContext(args: {
     if (!projectWindowKey) {
       continue
     }
-    const list = worktreeRefsByProjectWindow.get(projectWindowKey)
+    // A lineage child from a repo the window does not claim counts once, on the window's first project.
+    const ownProject = foreignProjectById.get(projectIdentityOf(hostId, worktree.repoId))
+    const entry =
+      ownProject?.windowKey === projectWindowKey
+        ? ownProject
+        : firstEntryByWindowKey.get(projectWindowKey)
+    if (!entry) {
+      continue
+    }
+    const list = worktreeRefsByEntry.get(entry)
     if (list) {
       list.push({ worktreeId: worktree.id, hostId })
     } else {
-      worktreeRefsByProjectWindow.set(projectWindowKey, [{ worktreeId: worktree.id, hostId }])
+      worktreeRefsByEntry.set(entry, [{ worktreeId: worktree.id, hostId }])
     }
   }
+  const worktreeRefsForEntry = (
+    entry: PoppedProjectWindowEntry
+  ): ProjectWindowMarkerWorktreeRef[] => worktreeRefsByEntry.get(entry) ?? []
 
   const buildProjectMarkerRow: ForeignProjectMarkerContext['buildProjectMarkerRow'] = (
     entry,
@@ -131,7 +150,7 @@ export function buildForeignProjectMarkerContext(args: {
       (isMultiHostRepo ? args.hostLabelById?.get(entry.claim.hostId) : undefined)
     return {
       type: 'project-window-marker',
-      key: `project-window:${entry.windowKey}`,
+      key: `project-window:${entry.windowKey}:${projectIdentityOf(entry.claim.hostId, entry.claim.repoId)}`,
       windowKey: entry.windowKey,
       windowNumber: entry.windowNumber,
       hostId: entry.claim.hostId,
@@ -142,7 +161,7 @@ export function buildForeignProjectMarkerContext(args: {
         ? { projectGroupDepth: overrides.projectGroupDepth }
         : {}),
       ...(hostContextLabel ? { hostContextLabel } : {}),
-      worktreeRefs: worktreeRefsByProjectWindow.get(entry.windowKey) ?? []
+      worktreeRefs: worktreeRefsForEntry(entry)
     }
   }
 
@@ -159,7 +178,7 @@ export function buildForeignProjectMarkerContext(args: {
     foreignProjectWindows,
     foreignProjectWindowKeys,
     foreignProjectById,
-    worktreeRefsByProjectWindow,
+    worktreeRefsForEntry,
     resolveRepoForHost,
     buildProjectMarkerRow,
     isOwnedByForeignProject

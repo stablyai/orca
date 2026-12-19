@@ -37,8 +37,8 @@ export type ClaimReconciliationRow = {
   readonly isArchived?: boolean
 }
 
-/** Whether a window left with `kept` closes: tab windows once empty (S4), multi-claim workspace/bot
- * windows once no non-floating claim remains, project windows once their primary claim drops. */
+/** Whether a window left with `kept` closes: tab windows once empty (S4), multi-claim workspace/bot/project
+ * windows once no non-floating claim remains. */
 export function closesAfterDrop(
   claims: readonly WindowClaim[],
   kept: readonly WindowClaim[],
@@ -50,7 +50,11 @@ export function closesAfterDrop(
   if (isTabWindowClaims(claims)) {
     return false
   }
-  if (isWorkspaceWindowClaims(claims) || isBotWindowClaims(claims)) {
+  if (
+    isWorkspaceWindowClaims(claims) ||
+    isBotWindowClaims(claims) ||
+    claims[0]?.kind === 'project'
+  ) {
     return !kept.some(isNonFloatingWindowClaim)
   }
   return primaryDropped
@@ -109,8 +113,8 @@ export function filterWindowClaims(
   return { windows: nextWindows, windowsToClose, affectedWindowKeys }
 }
 
-/** Group claims go only to tab windows of their workspace (S3); workspace and bot windows hold
- * homogeneous multi-claim sets plus at most the floating terminal (W11); project windows hold one project. */
+/** Group claims go only to tab windows of their workspace (S3); workspace, bot and project windows hold
+ * homogeneous multi-claim sets plus at most the floating terminal (W11). */
 export function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim): boolean {
   if (claims.length === 0) {
     return true
@@ -133,7 +137,7 @@ export function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim):
   if (claim.kind === 'workspace') {
     return claims[0]?.kind === 'workspace' && !isFloatingTerminalWindowClaim(claims[0])
   }
-  return claims[0]?.kind === 'project' && claimItemIdentity(claims[0]) === claimItemIdentity(claim)
+  return claim.kind === 'project' && claims[0]?.kind === 'project'
 }
 
 /** True when `existing` in another window conflicts with assigning `incoming` (same item, or a bot claim

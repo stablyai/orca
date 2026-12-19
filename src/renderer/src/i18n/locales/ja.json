@@ -26921,6 +26921,7 @@
       "openCountInNewWindow_one": "{{count}} 件のワークスペースを新規ウィンドウで開く",
       "openCountInNewWindow_other": "{{count}} 件のワークスペースを新規ウィンドウで開く",
       "openProjectInNewWindow": "プロジェクトを新規ウィンドウで開く",
+      "openGroupInNewWindow": "グループを新規ウィンドウで開く",
       "moveToWindow": "ウィンドウへ移動",
       "showWindow": "ウィンドウを表示",
       "mainWindow": "メインウィンドウ",
@@ -26934,6 +26935,7 @@
       "notFound": "ワークスペースは利用できなくなりました。",
       "failed": "ワークスペースをウィンドウへ移動できませんでした。",
       "projectOpenFailed": "プロジェクトを新規ウィンドウで開けませんでした。",
+      "groupOpenFailed": "プロジェクトグループを新規ウィンドウで開けませんでした。",
       "moveBackFailed": "プロジェクトをメインウィンドウに戻せませんでした。",
       "thisComputer": "このコンピュータ"
     },

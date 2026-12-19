@@ -40,8 +40,11 @@ export type ProjectWindowScope =
   | {
       readonly kind: 'project'
       readonly windowKey: string
+      /** Primary project: the default target for actions that need one project. */
       readonly hostId: ExecutionHostId
       readonly repoId: string
+      /** Every project the window holds, the primary first (several when a whole group moved). */
+      readonly repoTargets?: readonly ScopedRepoTarget[]
       readonly snapshot: WindowOwnershipSnapshot
     }
   | {
@@ -131,7 +134,7 @@ function matchesScopedRepoTarget(
   hostId: ExecutionHostId,
   scope: Exclude<ProjectWindowScope, { kind: 'pending' }>
 ): boolean {
-  if (scope.kind === 'workspace' && scope.repoTargets && scope.repoTargets.length > 0) {
+  if (scope.kind !== 'tab' && scope.repoTargets && scope.repoTargets.length > 0) {
     return scope.repoTargets.some((t) => t.repoId === repoId && t.hostId === hostId)
   }
   return scope.repoId !== null && repoId === scope.repoId && hostId === scope.hostId
@@ -146,9 +149,7 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
     return []
   }
   const singleRepoId =
-    scope.kind === 'workspace' && scope.repoTargets && scope.repoTargets.length > 1
-      ? null
-      : scope.repoId
+    scope.kind !== 'tab' && scope.repoTargets && scope.repoTargets.length > 1 ? null : scope.repoId
   const filtered: TRow[] = []
   for (const row of rows) {
     if (row.type === 'host-header') {

@@ -28,7 +28,7 @@ export type ResolveWindowMoveDestinationsOptions = {
 
 function formatPeerClaimsTitle(baseTitle: string, claims: readonly WindowClaim[]): string {
   const firstKind = claims[0]?.kind
-  if (firstKind !== 'workspace' && firstKind !== 'bot') {
+  if (firstKind !== 'workspace' && firstKind !== 'bot' && firstKind !== 'project') {
     return baseTitle
   }
   let peerCount = 0

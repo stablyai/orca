@@ -352,6 +352,7 @@
       "openCountInNewWindow_one": "{{count}} Arbeitsbereich in neuem Fenster öffnen",
       "openCountInNewWindow_other": "{{count}} Arbeitsbereiche in neuem Fenster öffnen",
       "openProjectInNewWindow": "Projekt in neuem Fenster öffnen",
+      "openGroupInNewWindow": "Gruppe in neuem Fenster öffnen",
       "moveToWindow": "In Fenster verschieben",
       "showWindow": "Fenster anzeigen",
       "mainWindow": "Hauptfenster",
@@ -365,6 +366,7 @@
       "notFound": "Arbeitsbereich ist nicht mehr verfügbar.",
       "failed": "Arbeitsbereich konnte nicht in das Fenster verschoben werden.",
       "projectOpenFailed": "Projekt konnte nicht in einem neuen Fenster geöffnet werden.",
+      "groupOpenFailed": "Projektgruppe konnte nicht in einem neuen Fenster geöffnet werden.",
       "moveBackFailed": "Projekt konnte nicht zurück ins Hauptfenster verschoben werden.",
       "thisComputer": "Dieser Computer"
     },

@@ -28173,6 +28173,7 @@
       "openCountInNewWindow_many": "Abrir {{count}} espacios de trabajo en una ventana nueva",
       "openCountInNewWindow_other": "Abrir {{count}} espacios de trabajo en una ventana nueva",
       "openProjectInNewWindow": "Abrir proyecto en una ventana nueva",
+      "openGroupInNewWindow": "Abrir grupo en una ventana nueva",
       "moveToWindow": "Mover a ventana",
       "showWindow": "Mostrar ventana",
       "mainWindow": "Ventana principal",
@@ -28186,6 +28187,7 @@
       "notFound": "El espacio de trabajo ya no está disponible.",
       "failed": "No se pudo mover el espacio de trabajo a la ventana.",
       "projectOpenFailed": "No se pudo abrir el proyecto en una ventana nueva.",
+      "groupOpenFailed": "No se pudo abrir el grupo de proyectos en una ventana nueva.",
       "moveBackFailed": "No se pudo devolver el proyecto a la ventana principal.",
       "thisComputer": "Este equipo"
     },

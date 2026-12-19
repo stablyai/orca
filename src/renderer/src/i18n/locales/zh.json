@@ -26921,6 +26921,7 @@
       "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个工作区",
       "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个工作区",
       "openProjectInNewWindow": "在新窗口中打开项目",
+      "openGroupInNewWindow": "在新窗口中打开分组",
       "moveToWindow": "移至窗口",
       "showWindow": "显示窗口",
       "mainWindow": "主窗口",
@@ -26934,6 +26935,7 @@
       "notFound": "工作区已不可用。",
       "failed": "无法将工作区移至窗口。",
       "projectOpenFailed": "无法在新窗口中打开项目。",
+      "groupOpenFailed": "无法在新窗口中打开项目分组。",
       "moveBackFailed": "无法将项目移回主窗口。",
       "thisComputer": "此电脑"
     },
