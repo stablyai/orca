@@ -20,6 +20,17 @@ Turn off **Reconnect on launch** for machines that are often asleep.
   `orca worktree create --host ssh:<target-id>` with the usual repo arguments. The first connection
   installs Orca's managed server on the runner.
 
+## Watch a run on the Mac mini from the MacBook
+
+1. On both machines, sign in to the same Tailscale network. On the mini, turn on **Remote Login** (System Settings > General > Sharing).
+2. On the mini, keep Quibo running and have `orca` at `/usr/local/bin/orca` or `/opt/homebrew/bin/orca`. It must be a build that has `orca terminal attach`.
+3. On the MacBook, add the mini under **Settings > SSH Hosts** (the Add form lists Tailscale peers) and choose **Test**. SSH keys are your own setup.
+4. Add the project (or folder) on that host, using the path the mini runs it from.
+5. In the factory plugin settings, set the engine URL and token.
+6. On a card run by the mini, press **Watch**.
+
+A tab opens with a "Running on Mac mini" header over the run's screen. What you type goes to the agent, including Ctrl-C. Press Ctrl-], or close the tab, to stop watching; the agent keeps running. The view is a text copy of the screen refreshed several times a second, without colors.
+
 ## Tunnel to the factory database and MCP server
 
 Quibo on a laptop reaches the runner's Postgres and MCP server through saved SSH port forwards. The runner keeps both services on `127.0.0.1`, and the laptop end of a forward binds to `127.0.0.1` only.

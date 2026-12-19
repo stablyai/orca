@@ -46,6 +46,10 @@ Each worker has a Chat button (`factory-workers:chat`): it opens that local work
 focused workspace with the Chat view, and lets you send text to that worker's pane only. Turn the Chat
 toggle off for the raw terminal. Approvals, questions and interrupts are answered in the raw terminal.
 
+A card run by another machine has a **Watch** button (`terminal:send`): it opens a tab on that SSH host showing
+the run's terminal under a "Running on Mac mini" header. Typing goes to the agent; Ctrl-] or closing the tab
+only stops watching. Setup: `docs/quibo/REMOTE-RUNNERS.md`.
+
 The Inbox can send: **New message** calls the factory MCP server's `send_message` and the reply bar in an open
 thread calls `reply` on the latest message of the chosen sender (the newest by default; `worker/compose.mjs`);
 nothing is typed into agent sessions. With a

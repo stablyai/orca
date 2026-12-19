@@ -112,6 +112,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'terminal show',
       'terminal read',
       'terminal send',
+      'terminal attach',
       'terminal wait',
       'terminal rename',
       'terminal set-pane-title',

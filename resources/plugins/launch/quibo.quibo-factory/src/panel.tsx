@@ -25,6 +25,7 @@ import { startLiveReload } from './live-reload'
 import { SampleNotice } from './sample-notice'
 import { openTicket, openTicketId, TicketDrawer } from './ticket-detail'
 import { OutageBanner, watchOutage } from './outage-banner'
+import { WatchButton } from './watch-button'
 import { openWorktree, WorktreeButton } from './worktree-button'
 
 const POLL_MS = 10_000
@@ -120,6 +121,9 @@ function Card({ card, showPhase, review }: CardProps) {
         </Row>
       ) : null}
       <WorktreeButton id={card.id} reveal={review} />
+      {labels?.[card.id] && labels[card.id] !== 'cloud' && labels[card.id] !== here ? (
+        <WatchButton id={card.id} />
+      ) : null}
     </Box>
   )
 }

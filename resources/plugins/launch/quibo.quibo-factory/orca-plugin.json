@@ -308,6 +308,7 @@
     { "kind": "workspace:read" },
     { "kind": "workspace:write" },
     { "kind": "notifications:show" },
-    { "kind": "factory-workers:chat" }
+    { "kind": "factory-workers:chat" },
+    { "kind": "terminal:send" }
   ]
 }
