@@ -1,3 +1,4 @@
+import { getProjectGroupOptionId } from '@/lib/workspace/creation/new-workspace-project-options'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   useComposerProjectHostSetupOptions,
@@ -145,7 +146,7 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
       : requestedRepoId
 
   const selectedRepo = isProjectGroupTarget
-    ? eligibleRepos.find((repo) => repo.id === resolvedRepoId)
+    ? folderSourceRepos.find((repo) => repo.id === resolvedRepoId && eligibleRepos.includes(repo))
     : selectedWorkspaceTarget.status === 'ready' &&
         selectedWorkspaceTarget.target.repoId === resolvedRepoId
       ? selectedWorkspaceTarget.target.repo
@@ -208,7 +209,7 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target.projectId : null
 
   const selectedProjectId = selectedProjectGroup
-    ? `project-group:${selectedProjectGroup.id}`
+    ? getProjectGroupOptionId(selectedProjectGroup)
     : selectedRepoProjectId
 
   const selectedProjectHostSetupId =

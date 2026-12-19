@@ -1,3 +1,4 @@
+import type { FolderProjectGroupTarget } from '@/lib/workspace/creation/folder-project-group-target'
 import { useMemo } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
@@ -27,7 +28,7 @@ import { appStoreActions } from '@/store/actions'
 export type ComposerStateInput = {
   initialRepoId?: string
   initialEphemeralVmRecipeId?: string
-  initialProjectGroupId?: string
+  initialProjectGroup?: FolderProjectGroupTarget
   initialName?: string
   initialNote?: string
   initialPrompt?: string
@@ -84,7 +85,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     onRepoIdOverrideChange,
     telemetrySource,
     enableIssueAutomation = true,
-    initialProjectGroupId
+    initialProjectGroup
   } = options
 
   const actions = COMPOSER_TARGET_ACTIONS
@@ -221,7 +222,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     onRepoIdOverrideChange,
     telemetrySource,
     enableIssueAutomation,
-    initialProjectGroupId,
+    initialProjectGroup,
     decisions,
     actions,
     setNewWorkspaceDraft,

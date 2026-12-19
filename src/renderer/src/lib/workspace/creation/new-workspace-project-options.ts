@@ -1,3 +1,7 @@
+import {
+  folderProjectGroupTarget,
+  type FolderProjectGroupTarget
+} from './folder-project-group-target'
 import { projectHostSetupProjectionFromRepos } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import type { ProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
@@ -45,16 +49,15 @@ export type NewWorkspaceProjectOption =
       detail: string
       checkout?: NewWorkspaceProjectCheckout
     }
-  | {
+  | (FolderProjectGroupTarget & {
       kind: 'project-group'
       id: string
-      projectGroupId: string
       displayName: string
       badgeColor: string
       detail: string
       parentPath: string
       connectionId: string | null
-    }
+    })
 
 export const NEW_WORKSPACE_PROJECT_OPTION_QUERY_MAX_BYTES = 2 * 1024
 
@@ -216,13 +219,13 @@ function getCheckoutDetail(
   return `${hostLabel} · ${setup.path}`
 }
 
-// Setup ids can repeat across hosts, so a checkout is keyed by both.
-function getCheckoutKey(projectHostSetupId: string, hostId: ExecutionHostId): string {
-  return JSON.stringify([hostId, projectHostSetupId])
+// Both setup ids and group ids can repeat across hosts.
+function getHostOptionKey(id: string, hostId: ExecutionHostId): string {
+  return JSON.stringify([hostId, id])
 }
 
 function getProjectCheckoutOptionId(setup: Pick<ProjectHostSetup, 'id' | 'hostId'>): string {
-  return `${NEW_WORKSPACE_PROJECT_CHECKOUT_OPTION_PREFIX}${getCheckoutKey(setup.id, setup.hostId)}`
+  return `${NEW_WORKSPACE_PROJECT_CHECKOUT_OPTION_PREFIX}${getHostOptionKey(setup.id, setup.hostId)}`
 }
 
 /** The picker row for the composer's resolved setup: its checkout row when it has one, else its project row. */
@@ -250,50 +253,19 @@ export function getProjectRowHostSetups(
   const checkoutKeys = new Set(
     options.flatMap((option) =>
       option.kind === 'project' && option.checkout
-        ? [getCheckoutKey(option.checkout.projectHostSetupId, option.checkout.hostId)]
+        ? [getHostOptionKey(option.checkout.projectHostSetupId, option.checkout.hostId)]
         : []
     )
   )
   return checkoutKeys.size === 0
     ? projectHostSetups
-    : projectHostSetups.filter((setup) => !checkoutKeys.has(getCheckoutKey(setup.id, setup.hostId)))
+    : projectHostSetups.filter(
+        (setup) => !checkoutKeys.has(getHostOptionKey(setup.id, setup.hostId))
+      )
 }
 
-function getProjectGroupOptionId(projectGroupId: string): string {
-  return `${NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX}${projectGroupId}`
-}
-
-export function getProjectGroupIdFromNewWorkspaceOptionId(optionId: string): string | null {
-  return optionId.startsWith(NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX)
-    ? optionId.slice(NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX.length)
-    : null
-}
-
-function getProjectGroupDetail(group: ProjectGroup): string {
-  return group.parentPath?.trim() || 'Repo group'
-}
-
-/** Require actionable hosts for folder selection, draft restore and retention of an existing pick. */
-export function findActionableFolderProjectGroup({
-  projectGroups,
-  groupId,
-  actionableHostIds
-}: {
-  projectGroups: readonly ProjectGroup[]
-  groupId: string | null | undefined
-  actionableHostIds: ReadonlySet<ExecutionHostId>
-}): ProjectGroup | null {
-  if (!groupId) {
-    return null
-  }
-  return (
-    projectGroups.find(
-      (group) =>
-        group.id === groupId &&
-        Boolean(group.parentPath?.trim()) &&
-        actionableHostIds.has(getRepoExecutionHostId(group))
-    ) ?? null
-  )
+export function getProjectGroupOptionId(group: ProjectGroup): string {
+  return `${NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX}${getHostOptionKey(group.id, getRepoExecutionHostId(group))}`
 }
 
 export function buildNewWorkspaceCreateTargetOptions({
@@ -301,23 +273,27 @@ export function buildNewWorkspaceCreateTargetOptions({
   ...projectInput
 }: BuildNewWorkspaceCreateTargetOptionsInput): NewWorkspaceProjectOption[] {
   const projectOptions = buildNewWorkspaceProjectOptions(projectInput)
-  const liveHostIds = projectInput.hosts ? new Set(projectInput.hosts.map((host) => host.id)) : null
+  const hostLabelById = new Map((projectInput.hosts ?? []).map((host) => [host.id, host.label]))
   const groupOptions = projectGroups
     .filter(
       (group) =>
         Boolean(group.parentPath?.trim()) &&
-        (!liveHostIds || liveHostIds.has(getRepoExecutionHostId(group)))
+        (!projectInput.hosts || hostLabelById.has(getRepoExecutionHostId(group)))
     )
-    .map((group) => ({
-      kind: 'project-group' as const,
-      id: getProjectGroupOptionId(group.id),
-      projectGroupId: group.id,
-      displayName: group.name,
-      badgeColor: group.color ?? 'var(--muted-foreground)',
-      detail: getProjectGroupDetail(group),
-      parentPath: group.parentPath?.trim() ?? '',
-      connectionId: group.connectionId ?? null
-    }))
+    .map((group) => {
+      const target = folderProjectGroupTarget(group)
+      const parentPath = group.parentPath?.trim() ?? ''
+      return {
+        kind: 'project-group' as const,
+        id: getProjectGroupOptionId(group),
+        ...target,
+        displayName: group.name,
+        badgeColor: group.color ?? 'var(--muted-foreground)',
+        detail: getCheckoutDetail({ hostId: target.hostId, path: parentPath }, hostLabelById),
+        parentPath,
+        connectionId: group.connectionId ?? null
+      }
+    })
 
   return [...projectOptions, ...groupOptions].sort(
     (a, b) =>

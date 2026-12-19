@@ -71,6 +71,7 @@ const projects: NewWorkspaceProjectOption[] = [
   },
   {
     kind: 'project-group',
+    hostId: 'local',
     id: 'folder',
     projectGroupId: 'folder',
     displayName: 'Design workspace',

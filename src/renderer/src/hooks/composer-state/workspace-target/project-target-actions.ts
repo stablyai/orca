@@ -1,3 +1,8 @@
+import {
+  folderProjectGroupTarget,
+  findActionableFolderProjectGroup
+} from '@/lib/workspace/creation/folder-project-group-target'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -32,7 +37,7 @@ type ProjectTargetActionsInput = Pick<
   | 'setRepoId'
   | 'setReuseEligibleBranch'
   | 'setReuseSelectedBranch'
-  | 'setSelectedProjectGroupId'
+  | 'setSelectedGroupTarget'
   | 'setSelectedProjectHostSetupOverrideHostId'
   | 'setSelectedProjectHostSetupOverrideId'
   | 'setSparseDirectories'
@@ -48,9 +53,8 @@ type ProjectTargetActionsInput = Pick<
 import { useCallback } from 'react'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../shared/new-workspace/workspace-source'
 import {
-  getProjectGroupIdFromNewWorkspaceOptionId,
-  getProjectRowHostSetups,
-  findActionableFolderProjectGroup
+  NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX,
+  getProjectRowHostSetups
 } from '@/lib/workspace/creation/new-workspace-project-options'
 import { translate } from '@/i18n/i18n'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
@@ -87,7 +91,7 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
     setRepoId,
     setReuseEligibleBranch,
     setReuseSelectedBranch,
-    setSelectedProjectGroupId,
+    setSelectedGroupTarget,
     setSelectedProjectHostSetupOverrideHostId,
     setSelectedProjectHostSetupOverrideId,
     setSparseDirectories,
@@ -108,7 +112,7 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
     ): void => {
       const nextSourceRepo = getFolderSourceRepos(sourceRepos, sourceGroups, group)[0]
       smartSourceSelectionRef.current = null
-      setSelectedProjectGroupId(group.id)
+      setSelectedGroupTarget(folderProjectGroupTarget(group))
       setProjectError(null)
       setRepoId(nextSourceRepo?.id ?? '')
       setLinkedIssue('')
@@ -135,7 +139,7 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
     [
       linkedWorkItem,
       setRepoId,
-      setSelectedProjectGroupId,
+      setSelectedGroupTarget,
       setProjectError,
       setLinkedIssue,
       setLinkedPR,
@@ -159,11 +163,12 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
   )
 
   const selectAddedProjectGroup = useCallback(
-    (groupId: string): boolean => {
+    (groupId: string, hostId?: ExecutionHostId): boolean => {
       const state = useAppStore.getState()
       const group = findActionableFolderProjectGroup({
         projectGroups: state.projectGroups,
         groupId,
+        hostId,
         actionableHostIds
       })
       if (!group) {
@@ -179,15 +184,18 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
   const handleProjectChange = useCallback(
     (projectId: string): void => {
       initialProjectGroupAppliedRef.current = true
-      const projectGroupId = getProjectGroupIdFromNewWorkspaceOptionId(projectId)
-      if (projectGroupId) {
-        const nextProjectGroup = findActionableFolderProjectGroup({
-          projectGroups,
-          groupId: projectGroupId,
-          actionableHostIds
-        })
+      const option = projectOptions.find((candidate) => candidate.id === projectId)
+      if (projectId.startsWith(NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX)) {
+        const nextProjectGroup =
+          option?.kind === 'project-group' &&
+          findActionableFolderProjectGroup({
+            projectGroups,
+            groupId: option.projectGroupId,
+            hostId: option.hostId,
+            actionableHostIds
+          })
         if (!nextProjectGroup) {
-          setSelectedProjectGroupId(null)
+          setSelectedGroupTarget(null)
           setProjectError(
             translate(
               'auto.hooks.useComposerState.chooseOrAddProjectBeforeWorkspace',
@@ -200,8 +208,7 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
         return
       }
 
-      setSelectedProjectGroupId(null)
-      const option = projectOptions.find((candidate) => candidate.id === projectId)
+      setSelectedGroupTarget(null)
       const checkout = option?.kind === 'project' ? option.checkout : undefined
       if (checkout) {
         userSelectedHostRef.current = true
@@ -259,7 +266,7 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
       userSelectedHostRef,
       workspaceHostScope,
       initialProjectGroupAppliedRef,
-      setSelectedProjectGroupId,
+      setSelectedGroupTarget,
       setSelectedProjectHostSetupOverrideHostId,
       setSelectedProjectHostSetupOverrideId,
       setProjectError

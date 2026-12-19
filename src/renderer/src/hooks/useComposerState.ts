@@ -1,3 +1,5 @@
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { FolderProjectGroupTarget } from '@/lib/workspace/creation/folder-project-group-target'
 import type { RefObject } from 'react'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { GitHubWorkItem } from '../../../shared/github/work-items/work-item-types'
@@ -32,7 +34,7 @@ import type {
 export type UseComposerStateOptions = {
   initialRepoId?: string
   initialEphemeralVmRecipeId?: string
-  initialProjectGroupId?: string
+  initialProjectGroup?: FolderProjectGroupTarget
   initialName?: string
   initialPrompt?: string
   initialNote?: string
@@ -62,7 +64,7 @@ export type UseComposerStateResult = {
   nameInputRef: RefObject<HTMLInputElement | null>
   submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
   createDisabled: boolean
-  selectAddedProjectGroup: (groupId: string) => boolean
+  selectAddedProjectGroup: (groupId: string, hostId?: ExecutionHostId) => boolean
   selectAddedProjectRepo: (repoId: string) => void
 }
 

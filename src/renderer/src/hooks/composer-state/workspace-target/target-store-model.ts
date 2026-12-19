@@ -1,3 +1,4 @@
+import type { FolderProjectGroupTarget } from '@/lib/workspace/creation/folder-project-group-target'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
@@ -43,7 +44,7 @@ export type ComposerTargetStoreModel = {
   onRepoIdOverrideChange: ((value: string) => void) | undefined
   telemetrySource: WorkspaceCreateTelemetrySource | undefined
   enableIssueAutomation: boolean
-  initialProjectGroupId: string | undefined
+  initialProjectGroup: FolderProjectGroupTarget | undefined
   decisions: ComposerDecisions
   actions: ComposerStoreActions
   setNewWorkspaceDraft: ComposerStoreActions['setNewWorkspaceDraft']

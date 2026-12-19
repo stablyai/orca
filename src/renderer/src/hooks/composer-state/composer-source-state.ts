@@ -117,7 +117,7 @@ export function useComposerSourceState(
     setRepoId: target.sourceContextState.setRepoId,
     setReuseEligibleBranch: target.workspaceIdentityState.setReuseEligibleBranch,
     setReuseSelectedBranch: target.workspaceIdentityState.setReuseSelectedBranch,
-    setSelectedProjectGroupId: target.initialTargetState.setSelectedProjectGroupId,
+    setSelectedGroupTarget: target.initialTargetState.setSelectedGroupTarget,
     setSelectedProjectHostSetupOverrideHostId:
       target.initialTargetState.setSelectedProjectHostSetupOverrideHostId,
     setSelectedProjectHostSetupOverrideId:
@@ -150,7 +150,7 @@ export function useComposerSourceState(
     setForkPushWarning: target.workspaceIdentityState.setForkPushWarning,
     setNote: target.sourceContextState.setNote,
     setProjectError: target.initialTargetState.setProjectError,
-    setSelectedProjectGroupId: target.initialTargetState.setSelectedProjectGroupId,
+    setSelectedGroupTarget: target.initialTargetState.setSelectedGroupTarget,
     setPushTarget: target.workspaceIdentityState.setPushTarget,
     setReuseEligibleBranch: target.workspaceIdentityState.setReuseEligibleBranch,
     setReuseSelectedBranch: target.workspaceIdentityState.setReuseSelectedBranch,

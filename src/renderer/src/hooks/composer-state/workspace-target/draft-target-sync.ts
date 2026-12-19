@@ -1,3 +1,4 @@
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useEffect } from 'react'
 import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import type { ComposerModel } from '../composer-model'
@@ -88,7 +89,7 @@ export function useDraftTargetSync(state: DraftTargetSyncInput): void {
       projectGroupId: selectedProjectGroup?.id ?? null,
       hostId:
         selectedProjectGroup !== null
-          ? null
+          ? getRepoExecutionHostId(selectedProjectGroup)
           : selectedWorkspaceTarget.status === 'ready'
             ? selectedWorkspaceTarget.target.hostId
             : null,

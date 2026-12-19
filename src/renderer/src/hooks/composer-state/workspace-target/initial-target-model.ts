@@ -1,3 +1,4 @@
+import type { FolderProjectGroupTarget } from '@/lib/workspace/creation/folder-project-group-target'
 import type * as React from 'react'
 import type { RefObject } from 'react'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -31,10 +32,7 @@ export type ComposerInitialTargetModel = {
   setSelectedProjectHostSetupOverrideHostId: React.Dispatch<
     React.SetStateAction<ExecutionHostId | null>
   >
-  initialFolderProjectGroupId: string | null
-  initialFolderProjectGroup: ProjectGroup | null
-  selectedProjectGroupId: string | null
-  setSelectedProjectGroupId: React.Dispatch<React.SetStateAction<string | null>>
+  setSelectedGroupTarget: React.Dispatch<React.SetStateAction<FolderProjectGroupTarget | null>>
   initialProjectGroupAppliedRef: RefObject<boolean>
   userSelectedHostRef: RefObject<boolean>
   projectError: string | null

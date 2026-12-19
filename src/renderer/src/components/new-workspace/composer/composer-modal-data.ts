@@ -1,3 +1,4 @@
+import type { FolderProjectGroupTarget } from '@/lib/workspace/creation/folder-project-group-target'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -25,7 +26,7 @@ export type ComposerModalData = {
   prefilledName?: string
   initialRepoId?: string
   initialEphemeralVmRecipeId?: string
-  initialProjectGroupId?: string
+  initialProjectGroup?: FolderProjectGroupTarget
   linkedWorkItem?: LinkedWorkItemSummary | null
   initialGitHubWorkItem?: GitHubWorkItem | null
   taskSourceContext?: TaskSourceContext | null
