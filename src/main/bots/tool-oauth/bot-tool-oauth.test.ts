@@ -331,10 +331,7 @@ describe('Orca signing in to a bot’s app', () => {
       expect(url.searchParams.get('scope')).toBe('read offline_access')
       await attempt.complete({ code: app.approve(attempt.authorizationUrl), iss: app.base })
     }
-    expect(await refreshBotToolAccessToken(key, 'access-2')).toEqual({
-      token: 'access-3',
-      grant: 2
-    })
+    expect((await refreshBotToolAccessToken(key, 'access-2'))?.token).toBe('access-3')
 
     expect(app.hitsTo('/register')).toHaveLength(0)
     const tokenRequests = app.hitsTo('/token').map((hit) => form(hit.body))
@@ -366,9 +363,10 @@ describe('Orca signing in to a bot’s app', () => {
     await signIn()
     expect(stored()?.record.client).toEqual({ client_id: CLIENT_METADATA_URL })
     await settleBotToolRevocations()
-    expect(revocationClients()).toEqual([
-      ['refresh-2', 'orca-client'],
-      ['access-2', 'orca-client']
+    expect(revoked()).toEqual(['refresh-2', 'access-2'])
+    expect(app.hitsTo('/revoke').map((hit) => form(hit.body).get('client_id'))).toEqual([
+      'orca-client',
+      'orca-client'
     ])
 
     // Registration back: Orca registers again rather than reuse the document's client id.
@@ -378,7 +376,7 @@ describe('Orca signing in to a bot’s app', () => {
     expect(stored()?.record.client).toMatchObject({ client_id: 'orca-client' })
   })
 
-  it('ends a document sign-in at an issuer the app has left, though the client id is the same', async () => {
+  it('ends a document sign-in, and what a late refresh earned, at an issuer the app has left', async () => {
     const other = new FakeApp()
     await other.start()
     for (const server of [app, other]) {
@@ -386,13 +384,22 @@ describe('Orca signing in to a bot’s app', () => {
       server.metadata.client_id_metadata_document_supported = true
     }
     await signIn()
+    const held = Promise.withResolvers<void>()
+    const late = { access_token: 'late-access', token_type: 'Bearer', refresh_token: 'late-renew' }
+    app.tokenAnswer = async () => (await held.promise, [200, late])
+    const refreshing = refreshBotToolAccessToken(key, 'access-1')
+    await vi.waitFor(() => expect(app.hitsTo('/token')).toHaveLength(2))
+
+    // Same document client id at the new issuer: a different client all the same.
     app.authorizationServer = other.base
     const moved = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
     await moved.complete({ code: other.approve(moved.authorizationUrl), iss: other.base })
+    held.resolve()
+    await refreshing
     await settleBotToolRevocations()
     other.server.close()
     expect(stored()?.record.issuer).toBe(other.base)
-    expect(revoked()).toEqual(['refresh-1', 'access-1'])
+    expect(revoked().sort()).toEqual(['access-1', 'late-access', 'late-renew', 'refresh-1'])
   })
 
   it('refuses a return from another issuer, a second use and an expired attempt', async () => {
@@ -880,10 +887,4 @@ function registration(body: Hit['body']): Record<string, unknown> & { scope?: st
 
 function revoked(): string[] {
   return app.hitsTo('/revoke').map((hit) => form(hit.body).get('token') ?? '')
-}
-
-function revocationClients(): [string, string][] {
-  return app
-    .hitsTo('/revoke')
-    .map((hit) => [form(hit.body).get('token') ?? '', form(hit.body).get('client_id') ?? ''])
 }
