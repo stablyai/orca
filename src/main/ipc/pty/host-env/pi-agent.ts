@@ -1,8 +1,12 @@
 import {
   PRIMARY_AGENT_DIR_ENV_BY_KIND,
   SOURCE_AGENT_DIR_ENV_BY_KIND,
+  detectExplicitPiAgentKindFromCommand,
+  isPiCompatibleAgentType,
   type PiAgentKind
 } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { resolveSetupAgentSequenceLaunchCommand } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { readSessionShellStartupEnvVar } from '../../../pty/shell-startup/shell-startup-env'
 import { getAgentLaunchExecutableName } from '../../../../shared/agent-launch/startup/agent-command-line-intent'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS, ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from './spawn-env-keys'
@@ -10,6 +14,7 @@ import {
   ORCA_HOST_CREDENTIAL_ENV_KEYS,
   PARENT_AGENT_SESSION_STAMP_ENV_KEYS
 } from '../../../../shared/agent-launch/startup/parent-agent-session-env'
+import type { BuildPtyHostEnvOptions } from './types'
 
 export function readEnvWithProcessFallback(
   baseEnv: Record<string, string>,
@@ -196,4 +201,33 @@ export function resolveOpenCodeSourceConfigDir(
   }
 
   return configDir ?? readSessionShellStartupEnvVar('OPENCODE_CONFIG_DIR', baseEnv)
+}
+
+/** True when WSL PTY assembly can write Orca extensions into Windows Pi/OMP agent folders. */
+export function wslLaunchMayWriteWindowsPiExtensions(
+  baseEnv: Record<string, string>,
+  opts: BuildPtyHostEnvOptions
+): boolean {
+  if (!opts.agentStatusHooksEnabled) {
+    return false
+  }
+  const launchCommandHint = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
+  const explicitPiAgentKind = isPiCompatibleAgentType(opts.launchAgent)
+    ? opts.launchAgent
+    : opts.launchAgent === undefined
+      ? detectExplicitPiAgentKindFromCommand(launchCommandHint)
+      : null
+  const piAgentKind = explicitPiAgentKind ?? 'pi'
+  const hasLaunchCommand =
+    typeof launchCommandHint === 'string' && launchCommandHint.trim().length > 0
+  const shouldPrepareOmpShadow = piAgentKind === 'omp' || !hasLaunchCommand
+  const mayWritePi =
+    isTuiAgentEnabled('pi', opts.disabledTuiAgents) &&
+    piAgentKind === 'pi' &&
+    (explicitPiAgentKind === 'pi' || opts.agentsOnPath?.has('pi') === true)
+  const mayWriteOmp =
+    isTuiAgentEnabled('omp', opts.disabledTuiAgents) &&
+    shouldPrepareOmpShadow &&
+    (explicitPiAgentKind === 'omp' || opts.agentsOnPath?.has('omp') === true)
+  return mayWritePi || mayWriteOmp
 }

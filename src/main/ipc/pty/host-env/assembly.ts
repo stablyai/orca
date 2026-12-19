@@ -34,7 +34,8 @@ import {
   isMimoLaunchCommand,
   resolveMimocodeSourceConfigDir,
   resolvePiAgentSourceDir,
-  resolveScopedPiAgentSourceDir
+  resolveScopedPiAgentSourceDir,
+  wslLaunchMayWriteWindowsPiExtensions
 } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
@@ -50,9 +51,9 @@ export function buildPtyHostEnv(
   baseEnv: Record<string, string>,
   opts: BuildPtyHostEnvOptions
 ): Record<string, string> | Promise<Record<string, string>> {
-  const birthProof = opts.isWsl ? null : pendingAgentHookBirthProof()
-  if (birthProof) {
-    // Hold local launch-time hook/extension writers until a brand-new profile's baseline check settles.
+  const birthProof = pendingAgentHookBirthProof()
+  if (birthProof && (!opts.isWsl || wslLaunchMayWriteWindowsPiExtensions(baseEnv, opts))) {
+    // Hold local and Windows-side Pi/OMP writers until a brand-new profile's baseline check settles.
     return birthProof.then(() => buildPtyHostEnv(id, baseEnv, opts))
   }
   mergePersistedWindowsPath(baseEnv)

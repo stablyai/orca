@@ -1,8 +1,8 @@
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { adoptLoginShellAgentHomes } from './agent-home-login-shell'
+import { adoptLoginShellAgentHomesForBirthProof } from './agent-home-login-shell'
 import {
   readLocalAgentHookFootprint,
   type LocalAgentHookFootprint
@@ -20,7 +20,6 @@ import {
   savedOrcaProfileMarkers,
   type OrcaRootTrace
 } from './orca-root-trace'
-import { reconcileSettingsAgentHooks } from './managed-agent-hook-startup'
 import { buildPtyHostEnv } from '../../ipc/pty/host-env/assembly'
 
 const tempRoots: string[] = []
@@ -33,6 +32,7 @@ function makeTempDir(prefix: string): string {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
   for (const dir of tempRoots.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -168,20 +168,22 @@ it.skipIf(process.platform === 'win32')(
   'treats failing or timed-out login-shell adoption probes as unknown and never mutates env late',
   async () => {
     const dir = makeTempDir('orca-birth-shell-')
-    const failedEnv: NodeJS.ProcessEnv = { SHELL: join(dir, 'missing-shell') }
-    expect(await adoptLoginShellAgentHomes(failedEnv, { timeoutMs: 200 })).toBe(false)
+    vi.stubEnv('SHELL', join(dir, 'missing-shell'))
+    const failedEnv: NodeJS.ProcessEnv = {}
+    expect(await adoptLoginShellAgentHomesForBirthProof(failedEnv, { timeoutMs: 200 })).toBe(false)
     expect(failedEnv.GROK_HOME).toBeUndefined()
 
     const slowShell = join(dir, 'slow-shell.sh')
     writeFileSync(slowShell, '#!/bin/sh\nsleep 2\necho /should-not-be-adopted\n')
     chmodSync(slowShell, 0o755)
-    const timedOutEnv: NodeJS.ProcessEnv = { SHELL: slowShell }
+    vi.stubEnv('SHELL', slowShell)
+    const timedOutEnv: NodeJS.ProcessEnv = {}
     let observedSignal: AbortSignal | undefined
     const { proof, updateSettings, readFootprint } = prove({
       waitMs: 40,
       adoptLoginShellHomes: (options) => {
         observedSignal = options.signal
-        return adoptLoginShellAgentHomes(timedOutEnv, options)
+        return adoptLoginShellAgentHomesForBirthProof(timedOutEnv, options)
       }
     })
     await proof
@@ -287,9 +289,12 @@ it('treats every Orca data root, inherited custom root, and saved-profile marker
   const scaleScope = join(base, 'scale-inherited')
   const scaleHome = join(scaleScope, 'home')
   const customA = join(scaleScope, 'custom-A')
+  const customATrailingSpace = join(scaleScope, 'custom-A ')
   const customB = join(scaleScope, 'custom-B')
   mkdirSync(customA, { recursive: true })
+  mkdirSync(customATrailingSpace, { recursive: true })
   writeFileSync(savedOrcaProfileMarkers(customA)[0], '{}')
+  writeFileSync(savedOrcaProfileMarkers(customATrailingSpace)[0], '{}')
   const scaleRoots = [
     customB,
     ...knownOrcaAccountRoots(scaleHome, { ORCA_USER_DATA_PATH: customA }, [
@@ -297,6 +302,20 @@ it('treats every Orca data root, inherited custom root, and saved-profile marker
     ])
   ]
   expect(readOrcaRootTrace(scaleRoots, savedOrcaProfileMarkers(customB), true)).toBe('present')
+  const trailingSpaceRoots = [
+    customB,
+    ...knownOrcaAccountRoots(
+      scaleHome,
+      { ORCA_USER_DATA_PATH: customATrailingSpace, ORCA_USER_DATA: 'relative-ignored' },
+      [join(scaleHome, '.config')],
+      'linux'
+    )
+  ]
+  expect(trailingSpaceRoots).toContain(customATrailingSpace)
+  expect(trailingSpaceRoots).not.toContain('relative-ignored')
+  expect(readOrcaRootTrace(trailingSpaceRoots, savedOrcaProfileMarkers(customB), true)).toBe(
+    'present'
+  )
 
   // Pre-override default userData (e.g. custom product name before --user-data-dir=B) counts as a trace.
   const overrideScope = join(base, 'user-data-override')
@@ -351,16 +370,37 @@ it('adopts login-shell homes before reading footprint and holds local PTY assemb
     order.push('hooks')
   })
 
-  // WSL launches never wait on this computer's check; local launches wait until proof settles.
+  // WSL guest-only launches skip the wait; WSL launches that write Windows Pi/OMP extensions wait.
   const wslEnv: Record<string, string> = { HOME: dir, PATH: '' }
   const wslBuilt = buildPtyHostEnv('pty-wsl', wslEnv, {
     isPackaged: false,
     userDataPath: join(dir, 'ud'),
     selectedCodexHomePath: null,
-    agentStatusHooksEnabled: false,
+    agentStatusHooksEnabled: true,
+    launchAgent: 'claude',
     isWsl: true
   })
   expect(wslBuilt).toBe(wslEnv)
+
+  const wslWindowsPiDir = join(dir, 'win-pi')
+  const wslPiEnv: Record<string, string> = {
+    HOME: dir,
+    PATH: '',
+    PI_CODING_AGENT_DIR: wslWindowsPiDir
+  }
+  const wslPiBuilt = buildPtyHostEnv('pty-wsl-pi', wslPiEnv, {
+    isPackaged: false,
+    userDataPath: join(dir, 'ud'),
+    selectedCodexHomePath: null,
+    agentStatusHooksEnabled: true,
+    launchAgent: 'pi',
+    isWsl: true
+  })
+  expect(wslPiBuilt).toBeInstanceOf(Promise)
+  expect(existsSync(join(wslWindowsPiDir, 'extensions'))).toBe(false)
+  const wslPiDone = Promise.resolve(wslPiBuilt).then(() => {
+    order.push('wsl-win-pi')
+  })
 
   const localEnv: Record<string, string> = { HOME: dir, PATH: '' }
   const localBuilt = buildPtyHostEnv('pty-local', localEnv, {
@@ -380,11 +420,14 @@ it('adopts login-shell homes before reading footprint and holds local PTY assemb
   await Promise.resolve()
   expect(order).toEqual(['adopt', 'read'])
   expect(localSettled).toBe(false)
+  expect(existsSync(join(wslWindowsPiDir, 'extensions'))).toBe(false)
 
   releaseRead('absent')
   await proof
+  await wslPiDone
   await localDone
-  expect(order).toEqual(['adopt', 'read', 'hooks', 'local-pty'])
+  expect(existsSync(join(wslWindowsPiDir, 'extensions'))).toBe(true)
+  expect(order).toEqual(['adopt', 'read', 'hooks', 'wsl-win-pi', 'local-pty'])
   expect(updateSettings).toHaveBeenCalledExactlyOnceWith({
     agentHookAdmission: { version: 2, state: 'new' }
   })
@@ -398,31 +441,4 @@ it('adopts login-shell homes before reading footprint and holds local PTY assemb
     agentStatusHooksEnabled: false
   })
   expect(syncBuilt).toBe(syncEnv)
-})
-
-it('waits for pending birth proof in reconcileSettingsAgentHooks before reading fresh settings', async () => {
-  let releaseRead!: (value: LocalAgentHookFootprint) => void
-  let settled = false
-  let readAfterWait = false
-  const { proof } = prove({
-    waitMs: 500,
-    footprint: () =>
-      new Promise<LocalAgentHookFootprint>((resolve) => {
-        releaseRead = resolve
-      })
-  })
-  const reconcilePromise = reconcileSettingsAgentHooks({
-    getSettings: () => {
-      readAfterWait = settled
-      return undefined
-    },
-    reconcileAgentView: true
-  })
-  await Promise.resolve()
-  expect(readAfterWait).toBe(false)
-  settled = true
-  releaseRead('absent')
-  await proof
-  await reconcilePromise
-  expect(readAfterWait).toBe(true)
 })

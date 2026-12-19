@@ -70,8 +70,8 @@ export type BirthProofOptions = {
 }
 
 async function adoptLoginShellHomesDefault(options: BirthProofAdoptOptions): Promise<boolean> {
-  const { adoptLoginShellAgentHomes } = await import('./agent-home-login-shell')
-  return adoptLoginShellAgentHomes(process.env, options)
+  const { adoptLoginShellAgentHomesForBirthProof } = await import('./agent-home-login-shell')
+  return adoptLoginShellAgentHomesForBirthProof(process.env, options)
 }
 
 async function readLocalFootprintDefault(

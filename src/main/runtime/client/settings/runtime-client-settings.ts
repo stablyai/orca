@@ -21,8 +21,9 @@ import { projectChatPreferences } from '../../agent-session/launch/runtime-nativ
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import { reconcileSettingsAgentHooks } from '../../../agent-hooks/installation/managed-agent-hook-startup'
+import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
@@ -46,7 +47,7 @@ import {
 } from './runtime-client-settings-shape'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
-import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reconcile'
+import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
@@ -190,16 +191,12 @@ export class RuntimeClientSettingsController {
     )
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
-    await reconcileSettingsAgentHooks({
-      getSettings: () => this.store?.getSettings(),
-      initialSettings: settings,
-      reconcileAgentView: true
-    })
+    await hookReconcile.reconcileAgentView(settings, () => this.store?.getSettings())
     // Nesting or workspaceDir changes move the worktree roots the base-directory watcher follows.
     if (runtimeClientSettingsUpdateMovesWorktreeRoots(updates)) {
       this.notifyReposChanged?.()
     }
-    const reconcile = settingsUpdateHookReconcile(beforeSettings, settings, updates)
+    const reconcile = hookReconcile.settingsUpdateHookReconcile(beforeSettings, settings, updates)
     if (reconcile) {
       await this.reconcileManagedAgentHooks({ hermesOnly: reconcile === 'hermes' })
     }
@@ -304,15 +301,25 @@ export class RuntimeClientSettingsController {
   /** `hermesOnly` leaves other agents alone; a full reconcile queued after it covers Hermes too. */
   private reconcileManagedAgentHooks({ hermesOnly = false } = {}): Promise<void> {
     const generation = hermesOnly ? this.reconciliationGeneration : ++this.reconciliationGeneration
-    const reconciliation = this.reconciliationTail.then(() =>
-      reconcileSettingsAgentHooks({
-        getSettings: () => this.store?.getSettings(),
-        hooks: {
-          hermesOnly,
+    const reconciliation = this.reconciliationTail.then(
+      hookReconcile.afterBirthProof(async () => {
+        const settings = this.store?.getSettings()
+        if (generation !== this.reconciliationGeneration || !settings) {
+          return
+        }
+        const { applyAgentStatusHooksEnabled } =
+          await import('../../../agent-hooks/installation/managed-agent-hook-controls')
+        await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
+          agents: hermesOnly ? ['hermes'] : undefined,
+          // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
           keepSharedEntries: isWslHostOrcadProcess(),
           shouldHydrateShellPath: getAppEnvironment().isPackaged(),
-          isCurrent: () => generation === this.reconciliationGeneration
-        }
+          onInstallError: recordManagedHookInstallFailure,
+          shouldContinue: (agent) => {
+            const current = this.store?.getSettings()
+            return current !== undefined && isAgentStatusHooksEnabledForAgent(current, agent)
+          }
+        })
       })
     )
     this.reconciliationTail = reconciliation.catch(() => {})

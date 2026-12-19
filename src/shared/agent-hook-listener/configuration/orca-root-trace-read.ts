@@ -1,5 +1,5 @@
 import { existsSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 import { openDirectorySync } from '../../open-directory'
 
@@ -72,9 +72,10 @@ export function knownOrcaAccountRoots(
       .map((dir) => dir?.trim())
       .filter((dir): dir is string => Boolean(dir))
   ]
-  const inheritedRoots = [env.ORCA_USER_DATA_PATH, env.ORCA_USER_DATA]
-    .map((dir) => dir?.trim())
-    .filter((dir): dir is string => Boolean(dir))
+  const isAbsolutePath = platform === 'win32' ? win32.isAbsolute : posix.isAbsolute
+  const inheritedRoots = [env.ORCA_USER_DATA_PATH, env.ORCA_USER_DATA].filter(
+    (dir): dir is string => typeof dir === 'string' && dir.length > 0 && isAbsolutePath(dir)
+  )
   return [
     ...new Set([
       ...inheritedRoots,
