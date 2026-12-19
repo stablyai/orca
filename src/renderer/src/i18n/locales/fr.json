@@ -30856,11 +30856,14 @@
       "move": "Déplacer vers l’hôte {{distro}}…",
       "remove": "Retirer d’Orca…",
       "refusal": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca.",
-      "folderTurnOnWhy": "Orca n’ouvre plus les dossiers WSL depuis Windows. Activez les hôtes WSL, puis déplacez ces espaces de travail de dossier vers l’hôte {{distro}} pour continuer à les utiliser, ou retirez-les d’Orca. Vos fichiers restent où ils sont.",
-      "turnOnWhy": "Orca n’ouvre plus les projets WSL depuis Windows. Activez les hôtes WSL, puis déplacez ce projet vers l’hôte {{distro}} pour continuer à l’utiliser, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
+      "folderRestartWhy": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir ces espaces de travail de dossier depuis Windows, ou retirez-les d’Orca. Vos fichiers restent où ils sont.",
+      "restartWhy": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir ce projet depuis Windows, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
       "folderWsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis déplacez ces espaces de travail de dossier vers son hôte, ou retirez-les d’Orca.",
       "folderPausedWhy": "Orca n’ouvre plus les dossiers WSL depuis Windows, et les déplacements vers les hôtes WSL sont en pause pour le moment. Vous pouvez retirer ces espaces de travail de dossier d’Orca. Vos fichiers restent où ils sont.",
-      "pausedWhy": "Orca n’ouvre plus les projets WSL depuis Windows, et les déplacements vers les hôtes WSL sont en pause pour le moment. Vous pouvez retirer ce projet d’Orca. Vos fichiers restent où ils sont."
+      "pausedWhy": "Orca n’ouvre plus les projets WSL depuis Windows, et les déplacements vers les hôtes WSL sont en pause pour le moment. Vous pouvez retirer ce projet d’Orca. Vos fichiers restent où ils sont.",
+      "wayBack": "Pour ouvrir les projets WSL depuis Windows pour l’instant, désactivez les hôtes WSL dans les Paramètres, puis redémarrez Orca.",
+      "restart": "Redémarrer Orca",
+      "openSettings": "Ouvrir les paramètres des hôtes WSL"
     },
     "undo": {
       "spawnFenced": "Ce projet est en cours de transfert vers cet ordinateur ; ses terminaux démarrent ici."

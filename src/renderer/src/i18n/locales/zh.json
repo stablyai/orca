@@ -30192,11 +30192,14 @@
       "move": "移到 {{distro}} 主机…",
       "remove": "从 Orca 中移除…",
       "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
-      "folderTurnOnWhy": "Orca 不再从 Windows 打开 WSL 文件夹。请开启 WSL 主机，然后将这些文件夹工作区移到 {{distro}} 主机以继续使用，或从 Orca 中移除。你的文件会保留在原处。",
-      "turnOnWhy": "Orca 不再从 Windows 打开 WSL 项目。请开启 WSL 主机，然后将此项目移到 {{distro}} 主机以继续使用，或将其从 Orca 中移除。你的文件会保留在原处。",
+      "folderRestartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开这些文件夹工作区，或将其从 Orca 中移除。你的文件会保留在原处。",
+      "restartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此项目，或将其从 Orca 中移除。你的文件会保留在原处。",
       "folderWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将这些文件夹工作区移到其主机，或从 Orca 中移除。",
       "folderPausedWhy": "Orca 不再从 Windows 打开 WSL 文件夹，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。",
-      "pausedWhy": "Orca 不再从 Windows 打开 WSL 项目，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。"
+      "pausedWhy": "Orca 不再从 Windows 打开 WSL 项目，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
+      "wayBack": "若要暂时从 Windows 打开 WSL 项目，请在设置中关闭 WSL 主机，然后重启 Orca。",
+      "restart": "重启 Orca",
+      "openSettings": "打开 WSL 主机设置"
     },
     "undo": {
       "spawnFenced": "此项目正在移回本机，其终端将在此处启动。"

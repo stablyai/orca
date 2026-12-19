@@ -30239,11 +30239,14 @@
       "move": "移到 {{distro}} 主機…",
       "remove": "從 Orca 中移除…",
       "refusal": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。",
-      "folderTurnOnWhy": "Orca 不再從 Windows 開啟 WSL 資料夾。請開啟 WSL 主機，然後將這些資料夾工作區移到 {{distro}} 主機以繼續使用，或將其從 Orca 中移除。你的檔案會保留在原處。",
-      "turnOnWhy": "Orca 不再從 Windows 開啟 WSL 專案。請開啟 WSL 主機，然後將此專案移到 {{distro}} 主機以繼續使用，或將其從 Orca 中移除。你的檔案會保留在原處。",
+      "folderRestartWhy": "WSL 主機已關閉。重新啟動 Orca 即可再次從 Windows 開啟這些資料夾工作區，或將其從 Orca 中移除。你的檔案會保留在原處。",
+      "restartWhy": "WSL 主機已關閉。重新啟動 Orca 即可再次從 Windows 開啟此專案，或將其從 Orca 中移除。你的檔案會保留在原處。",
       "folderWsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請先用 {{command}} 轉換，然後將這些資料夾工作區移到其主機，或將其從 Orca 中移除。",
       "folderPausedWhy": "Orca 不再從 Windows 開啟 WSL 資料夾，且移至 WSL 主機目前處於暫停狀態。你可以從 Orca 中移除這些資料夾工作區。你的檔案會保留在原處。",
-      "pausedWhy": "Orca 不再從 Windows 開啟 WSL 專案，且移至 WSL 主機目前處於暫停狀態。你可以從 Orca 中移除此專案。你的檔案會保留在原處。"
+      "pausedWhy": "Orca 不再從 Windows 開啟 WSL 專案，且移至 WSL 主機目前處於暫停狀態。你可以從 Orca 中移除此專案。你的檔案會保留在原處。",
+      "wayBack": "若要暫時從 Windows 開啟 WSL 專案，請在設定中關閉 WSL 主機，然後重新啟動 Orca。",
+      "restart": "重新啟動 Orca",
+      "openSettings": "開啟 WSL 主機設定"
     },
     "undo": {
       "spawnFenced": "此專案正在移回這部電腦；其終端機將在此處啟動。"
