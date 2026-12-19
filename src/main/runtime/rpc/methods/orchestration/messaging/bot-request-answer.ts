@@ -21,9 +21,13 @@ export function botAnswerPayload(
   original: MessageRow,
   shownInRoom = false
 ): string | undefined {
-  const answer = botAnswerOf(db, original, shownInRoom).botAnswer
+  const answer = resolveBotAnswer(db, original, shownInRoom)
   return answer
-    ? JSON.stringify({ requestId: answer.requestId, botAnswer: answer.view })
+    ? JSON.stringify({
+        requestId: answer.requestId,
+        botAnswer: answer.view,
+        ...(answer.passive ? { passive: true } : {})
+      })
     : undefined
 }
 
@@ -33,9 +37,18 @@ export function botAnswerOf(
   original: MessageRow,
   shownInRoom = false
 ): { botAnswer?: { requestId: string; view: Record<string, string> } } {
+  const answer = resolveBotAnswer(db, original, shownInRoom)
+  return answer ? { botAnswer: { requestId: answer.requestId, view: answer.view } } : {}
+}
+
+function resolveBotAnswer(
+  db: OrchestrationDb,
+  original: MessageRow,
+  shownInRoom = false
+): { requestId: string; view: Record<string, string>; passive: boolean } | undefined {
   const record = botRequestRecord(db, original.id)
   if (!record) {
-    return {}
+    return undefined
   }
   // A reply would wake the sender, who expects nothing back, and could start two bots replying in turn.
   if (!awaitsAnswer(record.purpose)) {
@@ -61,10 +74,8 @@ export function botAnswerOf(
   // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
   // and the card shows the newest. Only the first records the outcome.
   return {
-    botAnswer: {
-      requestId: original.id,
-      view: botAnswerView(record, answer?.posted ?? false, shownInRoom)
-    }
+    requestId: original.id,
+    ...botAnswerView(record, answer?.posted ?? false, shownInRoom)
   }
 }
 

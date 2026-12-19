@@ -5,17 +5,52 @@ import { undeliveredInboxQuery } from '../../db/messages/undelivered-inbox-query
 export type PassiveMailFields = Pick<
   MessageRow,
   'type' | 'priority' | 'thread_id' | 'reply_to' | 'from_handle'
->
+> & { payload?: string | null }
+
+function isPassiveBotAnswerPayload(payload: string | null | undefined, replyTo: string): boolean {
+  if (!payload) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(payload)
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed) &&
+      'passive' in parsed &&
+      parsed.passive === true &&
+      'requestId' in parsed &&
+      parsed.requestId === replyTo &&
+      'botAnswer' in parsed &&
+      typeof parsed.botAnswer === 'object' &&
+      parsed.botAnswer !== null &&
+      !Array.isArray(parsed.botAnswer)
+    )
+  } catch {
+    return false
+  }
+}
 
 /** Whether this mail asks nothing of a chat on its own: it belongs in context at the next turn,
- *  never a reason to start one. */
-export function isPassive(_db: OrchestrationDb, message: PassiveMailFields): boolean {
+ *  never a reason to start one. Kept in lockstep with `PASSIVE_MAIL_SQL`. */
+export function isPassive(db: OrchestrationDb, message: PassiveMailFields): boolean {
+  if (
+    message.type !== 'status' ||
+    message.priority !== 'normal' ||
+    message.from_handle.startsWith('orca:')
+  ) {
+    return false
+  }
+  if (!message.thread_id && !message.reply_to) {
+    return true
+  }
+  const replyTo = message.reply_to
+  if (!replyTo) {
+    return false
+  }
   return (
-    message.type === 'status' &&
-    message.priority === 'normal' &&
-    !message.thread_id &&
-    !message.reply_to &&
-    !message.from_handle.startsWith('orca:')
+    isPassiveBotAnswerPayload(message.payload, replyTo) &&
+    db.getBotRequest(replyTo)?.purpose === 'handoff'
   )
 }
 

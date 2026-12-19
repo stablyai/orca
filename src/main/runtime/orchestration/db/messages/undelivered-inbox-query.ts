@@ -3,8 +3,31 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 
 /** Exact SQL mirror of `isPassive` in `structured-mail-coalesce.ts`. */
-export const PASSIVE_MAIL_SQL =
-  "(type = 'status' AND priority = 'normal' AND (thread_id IS NULL OR thread_id = '') AND (reply_to IS NULL OR reply_to = '') AND substr(from_handle, 1, 5) <> 'orca:')"
+export const PASSIVE_MAIL_SQL = `(
+  type = 'status'
+  AND priority = 'normal'
+  AND substr(from_handle, 1, 5) <> 'orca:'
+  AND (
+    ((thread_id IS NULL OR thread_id = '') AND (reply_to IS NULL OR reply_to = ''))
+    OR (
+      reply_to IS NOT NULL
+      AND reply_to <> ''
+      AND CASE
+        WHEN payload IS NOT NULL AND json_valid(payload) THEN
+          json_type(payload) IS 'object'
+          AND json_type(payload, '$.passive') IS 'true'
+          AND json_type(payload, '$.requestId') IS 'text'
+          AND json_extract(payload, '$.requestId') IS reply_to
+          AND json_type(payload, '$.botAnswer') IS 'object'
+        ELSE 0
+      END
+      AND EXISTS (
+        SELECT 1 FROM bot_requests br
+        WHERE br.message_id = messages.reply_to AND br.purpose = 'handoff'
+      )
+    )
+  )
+)`
 
 export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
