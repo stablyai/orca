@@ -73,7 +73,9 @@
       "copyTooLarge": "Seçili hücreler güvenle kopyalanamayacak kadar büyük.",
       "pasteExceedsTable": "Yapıştırılacak içerik tablonun sınırlarını aşıyor. Önce satır veya sütun ekleyin.",
       "pasteTooManyCells": "Tek seferde yapıştırmak için daha az hücre seçin."
-    }
+    },
+    "sortedAscending": "{{column}} artan sırada",
+    "sortedDescending": "{{column}} azalan sırada"
   },
   "osDocumentOpen": {
     "failed": "Dosya açılamadı."
@@ -3424,6 +3426,10 @@
         "readFailed": "Yapılandırma okunamadı: {{message}}",
         "readFileFallback": "Yapılandırma dosyası okunamadı"
       }
+    },
+    "openIn": {
+      "labelRequired": "Bu uygulamayı kaydetmek için bir menü etiketi girin.",
+      "commandRequired": "Bu uygulamayı kaydetmek için bir terminal komutu girin."
     }
   },
   "menu": {
@@ -28043,7 +28049,26 @@
       "body": "Sekme ve bildirim uyarıları çalışmaya devam ediyor.",
       "gotIt": "Anladım"
     },
-    "inputAriaLabel": "Terminal girişi"
+    "inputAriaLabel": "Terminal girişi",
+    "close": {
+      "queuedTitle": "Bu sekmelerdeki işler durdurulsun mu?",
+      "queuedWarning": "Onayları kapatırsanız bu ayar bekleyen tüm kapatma istekleri için geçerli olur.",
+      "stopAll": "{{total}} sekmenin tümünü durdur",
+      "chat": "Sohbet"
+    },
+    "find": {
+      "tooLong": "Aramayı kısalt",
+      "invalidRegex": "Geçersiz regex"
+    },
+    "sleep": {
+      "title": "Terminal uykuda",
+      "resumeThis": "Bu terminali uyandır"
+    },
+    "quick": {
+      "runHere": "Geçerli terminalde hemen çalıştır.",
+      "insertHere": "Geçerli terminale ekle ve Enter tuşuna basılmasını bekle.",
+      "newTabRun": "Sekme çubuğu bu komutu her zaman yeni bir terminalde çalıştırır."
+    }
   },
   "fileExplorer": {
     "root": {
@@ -30374,6 +30399,13 @@
     "externalManagers": {
       "onThisComputer": "Bu bilgisayarda {{providerLabel}}",
       "cliNotOnPath": "{{providerLabel}} işleri bulundu, ancak {{provider}} CLI’si PATH üzerinde değil."
+    },
+    "editor": {
+      "replaceTitle": "Bu taslak değiştirilsin mi?",
+      "discardTitle": "Kaydedilmemiş değişiklikler silinsin mi?",
+      "replaceDetails": "Otomasyonun adı, istemi, zamanlaması ve tolerans süresi değiştirilecek.",
+      "discardNamed": "“{{name}}” üzerinde yaptığınız değişiklikler kaybolacak.",
+      "discardDetails": "Düzenleyiciyi kapatırsanız bu taslak silinecek."
     }
   },
   "codeHost": {
@@ -31360,7 +31392,9 @@
         "title": "{{distro}} ana makine olarak kuruluyor",
         "subtitle": "İlk seferde yaklaşık bir dakika sürer. Windows dosyalarınıza ve diğer dağıtımlara dokunulmaz.",
         "cancel": "İptal",
-        "failedGeneric": "Orca'nın sunucusu dağıtımda başlamadı. Neyin engellediğini Ayrıntılar bölümünde görebilirsiniz."
+        "failedGeneric": "Orca'nın sunucusu dağıtımda başlamadı. Neyin engellediğini Ayrıntılar bölümünde görebilirsiniz.",
+        "startingDistro": "Dağıtım başlatılıyor",
+        "checkingAgents": "Ajanlar aranıyor"
       },
       "wslNoAgent": {
         "field": "{{distro}} içinde ajan yok",
@@ -31807,7 +31841,8 @@
         "needsYou": "İlginizi bekleyen bir şey yok.",
         "title": "Henüz öğe yok",
         "short": "Henüz öğe yok. {{bot}} bir iş üstlendiğinde burada görünür.",
-        "person": "{{name}} kişisinden öğe yok."
+        "person": "{{name}} kişisinden öğe yok.",
+        "openHome": "Ana sohbeti aç"
       },
       "field": {
         "chat": "Sohbet",
@@ -31950,7 +31985,8 @@
         "you": "Sen",
         "everyone": "Herkes"
       },
-      "kindConnector": "{{source}} sohbeti"
+      "kindConnector": "{{source}} sohbeti",
+      "emptyHint": "Yeni sohbetler, otomasyon çalıştırmaları ve bunların çalışanları burada görünür."
     },
     "needs": {
       "chat": "{{name}} ile sohbetiniz",
@@ -32358,7 +32394,7 @@
       "startAConversationWithThisGroupMentionBots": "Bu grupla bir konuşma başlatın. Botları @Ad veya @everyone ile anın.",
       "repliesValue": "Yanıtlar: {{value0}}",
       "repliesPrefix": "Yanıtlar:",
-      "whoAnswers": "Mesajlarınızı kim yanıtlar?",
+      "whoAnswers": "Varsayılan olarak kim yanıtlar?",
       "peerAsked": "{{from}}, {{to}} botuna sordu",
       "peerTold": "{{from}}, {{to}} botuna bildirdi",
       "peerFollowedUp": "{{bot}} takip mesajı gönderdi",
@@ -32415,7 +32451,8 @@
       },
       "renameThreadNeedsHostUpdate": "İleti dizilerini yeniden adlandırmak için {{host}} üzerindeki Orca'yı güncelleyin.",
       "claimWindowFailed": "Bu grup bu pencereye eklenemedi.",
-      "attachmentsHostUnreachable": "{{host}} ana bilgisayarına ulaşılamıyor. Çevrimiçi ve bağlı olduğunu kontrol edip tekrar deneyin."
+      "attachmentsHostUnreachable": "{{host}} ana bilgisayarına ulaşılamıyor. Çevrimiçi ve bağlı olduğunu kontrol edip tekrar deneyin.",
+      "needsTwo": "Grup kurmak için en az iki bot oluşturun."
     },
     "host": {
       "botWorkspaceUnavailable": "Bu ajanın çalışma alanı şu anda burada kullanılamıyor, bu yüzden sayfa orada açılamıyor.",
@@ -32496,7 +32533,8 @@
       "import": "İçe aktar",
       "importing": "İçe aktarılıyor…",
       "fromExport": "Dışa aktarımdan",
-      "chooseExport": "Bir klasör seçin veya dışa aktarılan dosyaları buraya bırakın."
+      "chooseExport": "Bir klasör seçin veya dışa aktarılan dosyaları buraya bırakın.",
+      "preview": "Önizleme"
     },
     "section": {
       "scrollLeft": "Sola kaydır · {{amount}} gizli",
@@ -32511,7 +32549,9 @@
       "summary": "{{action}}: {{total}} bot; {{attention}} bot sizden işlem bekliyor, {{unread}} okunmamış, {{working}} bot çalışıyor",
       "new": "Yeni bot veya grup",
       "expandAll": "Tüm botları genişlet",
-      "collapseAll": "Tüm botları daralt"
+      "collapseAll": "Tüm botları daralt",
+      "emptyCardDetail": "Görev verin veya işleri planlayın.",
+      "skipHint": "Bu bilgisayarda botları kapat"
     },
     "settingsView": {
       "project": "Proje",
@@ -33595,7 +33635,8 @@
         "failed": "{{agent}} görsel oluşturamadı. Yeniden deneyin.",
         "face": "Görsel oluştur",
         "agent": "{{agent}} ile oluştur",
-        "needsAgent": "Codex veya Grok oturumu gerekir."
+        "needsAgent": "Codex veya Grok oturumu gerekir.",
+        "setupAgents": "Görsel oluşturmak için Codex, Grok veya Antigravity’yi kurun."
       }
     },
     "linear": {

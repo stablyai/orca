@@ -73,7 +73,9 @@
       "copyTooLarge": "Die ausgewählten Zellen sind zu groß, um sie sicher zu kopieren.",
       "pasteExceedsTable": "Der Einfügebereich geht über die Tabelle hinaus. Zuerst Zeilen oder Spalten hinzufügen.",
       "pasteTooManyCells": "Zum Einfügen weniger Zellen auf einmal auswählen."
-    }
+    },
+    "sortedAscending": "{{column}} aufsteigend",
+    "sortedDescending": "{{column}} absteigend"
   },
   "osDocumentOpen": {
     "failed": "Die Datei konnte nicht geöffnet werden."
@@ -3423,6 +3425,10 @@
         "readFailed": "Konfiguration konnte nicht gelesen werden: {{message}}",
         "readFileFallback": "Konfigurationsdatei konnte nicht gelesen werden"
       }
+    },
+    "openIn": {
+      "labelRequired": "Gib eine Menübeschriftung ein, um diese App zu speichern.",
+      "commandRequired": "Gib einen Terminalbefehl ein, um diese App zu speichern."
     }
   },
   "menu": {
@@ -28036,7 +28042,26 @@
       "body": "Tab- und Benachrichtigungshinweise funktionieren weiterhin.",
       "gotIt": "Verstanden"
     },
-    "inputAriaLabel": "Terminal-Eingabe"
+    "inputAriaLabel": "Terminal-Eingabe",
+    "close": {
+      "queuedTitle": "Arbeit in diesen Tabs stoppen?",
+      "queuedWarning": "Wenn du Bestätigungen deaktivierst, gilt das für alle ausstehenden Anfragen zum Schließen.",
+      "stopAll": "Alle {{total}} Tabs stoppen",
+      "chat": "Chat"
+    },
+    "find": {
+      "tooLong": "Suche verkürzen",
+      "invalidRegex": "Ungültiger regulärer Ausdruck"
+    },
+    "sleep": {
+      "title": "Terminal im Ruhezustand",
+      "resumeThis": "Dieses Terminal aufwecken"
+    },
+    "quick": {
+      "runHere": "Sofort im aktuellen Terminal ausführen.",
+      "insertHere": "Im aktuellen Terminal einfügen und auf Enter warten.",
+      "newTabRun": "Über die Tab-Leiste wird dieser Befehl immer in einem neuen Terminal ausgeführt."
+    }
   },
   "fileExplorer": {
     "root": {
@@ -30436,6 +30461,13 @@
     "externalManagers": {
       "onThisComputer": "{{providerLabel}} auf diesem Computer",
       "cliNotOnPath": "{{providerLabel}}-Jobs wurden gefunden, aber die {{provider}}-CLI ist nicht im PATH."
+    },
+    "editor": {
+      "replaceTitle": "Diesen Entwurf ersetzen?",
+      "discardTitle": "Ungespeicherte Änderungen verwerfen?",
+      "replaceDetails": "Name, Prompt, Zeitplan und Nachholfrist der Automatisierung werden ersetzt.",
+      "discardNamed": "Änderungen an „{{name}}“ gehen verloren.",
+      "discardDetails": "Beim Schließen des Editors wird dieser Entwurf gelöscht."
     }
   },
   "codeHost": {
@@ -30930,7 +30962,8 @@
         "failed": "{{agent}} konnte kein Bild erzeugen. Versuche es erneut.",
         "face": "Bild generieren",
         "agent": "Mit {{agent}} generieren",
-        "needsAgent": "Erfordert Anmeldung bei Codex oder Grok."
+        "needsAgent": "Erfordert Anmeldung bei Codex oder Grok.",
+        "setupAgents": "Richte Codex, Grok oder Antigravity ein, um Bilder zu erstellen."
       }
     },
     "linear": {
@@ -31805,7 +31838,9 @@
         "title": "{{distro}} wird als Host eingerichtet",
         "subtitle": "Beim ersten Mal etwa eine Minute. Deine Windows-Dateien und andere Distributionen bleiben unberührt.",
         "cancel": "Abbrechen",
-        "failedGeneric": "Orcas Server ist in der Distribution nicht gestartet. Die Details zeigen, was ihn gestoppt hat."
+        "failedGeneric": "Orcas Server ist in der Distribution nicht gestartet. Die Details zeigen, was ihn gestoppt hat.",
+        "startingDistro": "Distribution wird gestartet",
+        "checkingAgents": "Agenten werden gesucht"
       },
       "wslNoAgent": {
         "field": "Kein Agent in {{distro}}",
@@ -32161,7 +32196,8 @@
         "needsYou": "Du musst gerade nichts tun.",
         "title": "Noch keine Elemente",
         "short": "Noch keine Elemente. Wenn {{bot}} etwas übernimmt, erscheint es hier.",
-        "person": "Keine Einträge von {{name}}."
+        "person": "Keine Einträge von {{name}}.",
+        "openHome": "Home-Chat öffnen"
       },
       "field": {
         "chat": "Chat",
@@ -32412,7 +32448,8 @@
         "you": "Du",
         "everyone": "Alle"
       },
-      "kindConnector": "{{source}}-Chat"
+      "kindConnector": "{{source}}-Chat",
+      "emptyHint": "Neue Chats, Automatisierungsläufe und ihre Worker erscheinen hier."
     },
     "needs": {
       "access": "{{person}} hat um Zugriff gebeten",
@@ -32496,7 +32533,9 @@
       "summary": "{{action}}, Bots insgesamt: {{total}}, Hilfe nötig: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
       "new": "Neuer Bot oder neue Gruppe",
       "expandAll": "Alle Bots ausklappen",
-      "collapseAll": "Alle Bots einklappen"
+      "collapseAll": "Alle Bots einklappen",
+      "emptyCardDetail": "Vergib Aufgaben oder plane sie ein.",
+      "skipHint": "Bots auf diesem Computer deaktivieren"
     },
     "errors": {
       "nameTaken": "Ein anderer Bot hat bereits diesen Namen.",
@@ -33200,7 +33239,7 @@
       "startAConversationWithThisGroupMentionBots": "Starte eine Unterhaltung mit dieser Gruppe. Erwähne Bots mit @Name oder @everyone.",
       "repliesValue": "Antworten: {{value0}}",
       "repliesPrefix": "Antworten:",
-      "whoAnswers": "Wer auf deine Nachrichten antwortet",
+      "whoAnswers": "Wer standardmäßig antwortet",
       "peerAsked": "{{from}} hat {{to}} gefragt",
       "peerTold": "{{from}} hat {{to}} Bescheid gegeben",
       "peerFollowedUp": "{{bot}} hat nachgehakt",
@@ -33277,7 +33316,8 @@
       "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt",
       "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen.",
       "claimWindowFailed": "Diese Gruppe konnte diesem Fenster nicht hinzugefügt werden.",
-      "attachmentsHostUnreachable": "{{host}} ist nicht erreichbar. Prüfe, ob der Host online und verbunden ist, und versuche es erneut."
+      "attachmentsHostUnreachable": "{{host}} ist nicht erreichbar. Prüfe, ob der Host online und verbunden ist, und versuche es erneut.",
+      "needsTwo": "Erstelle mindestens zwei Bots für eine Gruppe."
     },
     "googleSetup": {
       "receipt": {
@@ -33421,7 +33461,8 @@
       "importing": "Wird importiert…",
       "fromExport": "Aus einem Export",
       "back": "Zurück",
-      "chooseExport": "Wähle einen Ordner aus oder lege die exportierten Dateien hier ab."
+      "chooseExport": "Wähle einen Ordner aus oder lege die exportierten Dateien hier ab.",
+      "preview": "Vorschau"
     },
     "composio": {
       "connectedAs": "Verbunden als {{label}}",

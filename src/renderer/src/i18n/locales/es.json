@@ -2405,6 +2405,10 @@
         "readFailed": "No se pudo leer la configuración: {{message}}",
         "readFileFallback": "No se pudo leer el archivo de configuración"
       }
+    },
+    "openIn": {
+      "labelRequired": "Introduce una etiqueta de menú para guardar esta aplicación.",
+      "commandRequired": "Introduce un comando de terminal para guardar esta aplicación."
     }
   },
   "menu": {
@@ -28513,7 +28517,26 @@
       "body": "Las alertas de pestañas y notificaciones siguen funcionando.",
       "gotIt": "Entendido"
     },
-    "inputAriaLabel": "Entrada de terminal"
+    "inputAriaLabel": "Entrada de terminal",
+    "close": {
+      "queuedTitle": "¿Detener el trabajo en estas pestañas?",
+      "queuedWarning": "Desactivar las confirmaciones afecta a todas las solicitudes de cierre pendientes.",
+      "stopAll": "Detener todas las pestañas ({{total}})",
+      "chat": "Chat"
+    },
+    "find": {
+      "tooLong": "Acortar búsqueda",
+      "invalidRegex": "Expresión regular no válida"
+    },
+    "sleep": {
+      "title": "Terminal en reposo",
+      "resumeThis": "Reanudar esta terminal"
+    },
+    "quick": {
+      "runHere": "Ejecutar de inmediato en la terminal actual.",
+      "insertHere": "Insertar en la terminal actual y esperar a que presiones Enter.",
+      "newTabRun": "La barra de pestañas siempre ejecuta este comando en una terminal nueva."
+    }
   },
   "quickOpen": {
     "moreMatchesAvailable": "Puede haber más coincidencias disponibles. Refina tu búsqueda para acotar los resultados.",
@@ -29160,7 +29183,9 @@
       "copyTooLarge": "Las celdas seleccionadas son demasiado grandes para copiarlas de forma segura.",
       "pasteExceedsTable": "El contenido para pegar excede la tabla. Añade filas o columnas primero.",
       "pasteTooManyCells": "Selecciona menos celdas para pegar a la vez."
-    }
+    },
+    "sortedAscending": "{{column}} en orden ascendente",
+    "sortedDescending": "{{column}} en orden descendente"
   },
   "worktree": {
     "nestedRemoval": {
@@ -31055,6 +31080,13 @@
     "externalManagers": {
       "onThisComputer": "{{providerLabel}} en este equipo",
       "cliNotOnPath": "Se encontraron tareas de {{providerLabel}}, pero la CLI de {{provider}} no está en el PATH."
+    },
+    "editor": {
+      "replaceTitle": "¿Reemplazar este borrador?",
+      "discardTitle": "¿Descartar los cambios sin guardar?",
+      "replaceDetails": "Se reemplazarán el nombre, el prompt, la programación y el período de gracia de la automatización.",
+      "discardNamed": "Se perderán los cambios de «{{name}}».",
+      "discardDetails": "Si cierras el editor, se eliminará este borrador."
     }
   },
   "codeHost": {
@@ -31654,7 +31686,8 @@
         "failed": "{{agent}} no pudo crear una imagen. Vuelve a intentarlo.",
         "face": "Generar una imagen",
         "agent": "Generar con {{agent}}",
-        "needsAgent": "Requiere tener sesión iniciada en Codex o Grok."
+        "needsAgent": "Requiere tener sesión iniciada en Codex o Grok.",
+        "setupAgents": "Configura Codex, Grok o Antigravity para generar imágenes."
       }
     },
     "linear": {
@@ -32539,7 +32572,9 @@
         "title": "Configurando {{distro}} como host",
         "subtitle": "La primera vez tarda alrededor de un minuto. Tus archivos de Windows y otras distribuciones no se tocan.",
         "cancel": "Cancelar",
-        "failedGeneric": "El servidor de Orca no se inició en la distribución. Los detalles indican qué lo detuvo."
+        "failedGeneric": "El servidor de Orca no se inició en la distribución. Los detalles indican qué lo detuvo.",
+        "startingDistro": "Iniciando la distro",
+        "checkingAgents": "Buscando agentes"
       },
       "wslNoAgent": {
         "field": "No hay ningún agente en {{distro}}",
@@ -33001,7 +33036,8 @@
         "needsYou": "Nada requiere tu atención.",
         "title": "Aún no hay elementos",
         "short": "Aún no hay elementos. Cuando {{bot}} se encargue de algo, aparecerá aquí.",
-        "person": "No hay elementos de {{name}}."
+        "person": "No hay elementos de {{name}}.",
+        "openHome": "Abrir Home Chat"
       },
       "field": {
         "chat": "Chat",
@@ -33262,7 +33298,8 @@
         "you": "Tú",
         "everyone": "Todos"
       },
-      "kindConnector": "Chat de {{source}}"
+      "kindConnector": "Chat de {{source}}",
+      "emptyHint": "Aquí verás los chats nuevos, las ejecuciones de automatizaciones y sus trabajadores."
     },
     "needs": {
       "access": "{{person}} pidió acceso",
@@ -33349,7 +33386,9 @@
       "summary": "{{action}}, total de bots: {{total}}, requieren tu atención: {{attention}}, sin leer: {{unread}}, en actividad: {{working}}",
       "new": "Nuevo bot o grupo",
       "expandAll": "Expandir todos los bots",
-      "collapseAll": "Contraer todos los bots"
+      "collapseAll": "Contraer todos los bots",
+      "emptyCardDetail": "Asigna tareas o programa el trabajo.",
+      "skipHint": "Desactivar los bots en este equipo"
     },
     "errors": {
       "nameTaken": "Otro bot ya tiene ese nombre.",
@@ -34046,7 +34085,7 @@
       "startAConversationWithThisGroupMentionBots": "Inicia una conversación con este grupo. Menciona a los bots con @Nombre o @everyone.",
       "repliesValue": "Respuestas: {{value0}}",
       "repliesPrefix": "Respuestas:",
-      "whoAnswers": "Quién responde a tus mensajes",
+      "whoAnswers": "Quién responde por defecto",
       "peerAsked": "{{from}} preguntó a {{to}}",
       "peerTold": "{{from}} avisó a {{to}}",
       "peerFollowedUp": "{{bot}} hizo un seguimiento",
@@ -34123,7 +34162,8 @@
       "continuedInNextMessage": "Continuó con tu siguiente mensaje",
       "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos.",
       "claimWindowFailed": "No se pudo añadir este grupo a esta ventana.",
-      "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo."
+      "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo.",
+      "needsTwo": "Crea al menos dos bots para formar un grupo."
     },
     "import": {
       "nudgeOne": "Hemos encontrado un bot en {{app}}.",
@@ -34162,7 +34202,8 @@
       "importing": "Importando…",
       "fromExport": "Desde una exportación",
       "back": "Atrás",
-      "chooseExport": "Elige una carpeta o suelta aquí los archivos exportados."
+      "chooseExport": "Elige una carpeta o suelta aquí los archivos exportados.",
+      "preview": "Vista previa"
     },
     "composio": {
       "connectedAs": "Conectada como {{label}}",

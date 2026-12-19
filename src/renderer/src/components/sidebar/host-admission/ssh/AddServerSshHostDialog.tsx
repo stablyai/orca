@@ -69,7 +69,7 @@ export function AddServerSshHostDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="@container/ssh flex h-[min(30rem,calc(100dvh-3rem))] flex-col overflow-clip sm:max-w-xl [@media(max-height:400px)]:gap-2 [@media(max-height:400px)]:p-3">
         <AddRemoteHostSshFormPanel
           form={form}
           disabled={isSaving}

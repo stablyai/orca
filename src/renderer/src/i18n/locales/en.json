@@ -87,7 +87,9 @@
       "copyTooLarge": "Selected cells are too large to copy safely.",
       "pasteExceedsTable": "Paste exceeds the table. Add rows or columns first.",
       "pasteTooManyCells": "Select fewer cells to paste at once."
-    }
+    },
+    "sortedAscending": "{{column}} ascending",
+    "sortedDescending": "{{column}} descending"
   },
   "osDocumentOpen": {
     "failed": "Failed to open the file."
@@ -3438,6 +3440,10 @@
       "keyboardShortcuts": "Keyboard shortcuts",
       "privacySecurity": "Privacy & security",
       "usageAccounts": "Usage & accounts"
+    },
+    "openIn": {
+      "labelRequired": "Enter a menu label to save this app.",
+      "commandRequired": "Enter a terminal command to save this app."
     }
   },
   "menu": {
@@ -28080,7 +28086,26 @@
       "failed": "Could not turn on Claude Code theme sync",
       "failedDescription": "Turn it on in Settings."
     },
-    "inputAriaLabel": "Terminal input"
+    "inputAriaLabel": "Terminal input",
+    "close": {
+      "queuedTitle": "Stop work in these tabs?",
+      "queuedWarning": "Turning off confirmations applies to every pending close request.",
+      "stopAll": "Stop all {{total}} tabs",
+      "chat": "Chat"
+    },
+    "find": {
+      "tooLong": "Shorten search",
+      "invalidRegex": "Invalid regex"
+    },
+    "sleep": {
+      "title": "Terminal sleeping",
+      "resumeThis": "Resume this terminal"
+    },
+    "quick": {
+      "runHere": "Run immediately in the current terminal.",
+      "insertHere": "Insert in the current terminal and wait for Enter.",
+      "newTabRun": "The tab bar always runs this command in a new terminal."
+    }
   },
   "fileExplorer": {
     "root": {
@@ -30543,7 +30568,14 @@
     "webhooksOff": "Won’t run: Orca Cloud doesn’t support webhooks yet",
     "webhooksOffScheduled": "Runs on its schedule only: Orca Cloud doesn’t support webhooks yet",
     "openConnectors": "Open connectors",
-    "hostUnreachable": "Couldn't reach {{host}}. Try again once it's back."
+    "hostUnreachable": "Couldn't reach {{host}}. Try again once it's back.",
+    "editor": {
+      "replaceTitle": "Replace this draft?",
+      "discardTitle": "Discard unsaved changes?",
+      "replaceDetails": "This replaces the automation’s name, prompt, schedule and grace period.",
+      "discardNamed": "Changes to “{{name}}” will be lost.",
+      "discardDetails": "Closing the editor will delete this draft."
+    }
   },
   "codeHost": {
     "errors": {
@@ -31064,7 +31096,9 @@
         "title": "Setting up {{distro}} as a host",
         "subtitle": "About a minute the first time. Your Windows files and other distros aren’t touched.",
         "cancel": "Cancel",
-        "failedGeneric": "Orca’s server didn’t start in the distro. Details say what stopped it."
+        "failedGeneric": "Orca’s server didn’t start in the distro. Details say what stopped it.",
+        "startingDistro": "Starting the distro",
+        "checkingAgents": "Looking for agents"
       },
       "wslNoAgent": {
         "field": "No agent in {{distro}}",
@@ -31096,7 +31130,9 @@
       "summary": "{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
       "new": "New bot or group",
       "expandAll": "Expand all bots",
-      "collapseAll": "Collapse all bots"
+      "collapseAll": "Collapse all bots",
+      "emptyCardDetail": "Assign tasks or schedule work.",
+      "skipHint": "Turn off bots on this computer"
     },
     "errors": {
       "nameTaken": "Another bot already has that name.",
@@ -31477,7 +31513,8 @@
         "failed": "{{agent}} couldn't make an image. Try again.",
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",
-        "needsAgent": "Needs Codex or Grok signed in."
+        "needsAgent": "Needs Codex or Grok signed in.",
+        "setupAgents": "Set up Codex, Grok or Antigravity to generate pictures."
       }
     },
     "linear": {
@@ -32145,7 +32182,7 @@
       "startAConversationWithThisGroupMentionBots": "Start a conversation with this group. Mention bots with @Name or @everyone.",
       "repliesValue": "Replies: {{value0}}",
       "repliesPrefix": "Replies:",
-      "whoAnswers": "Who answers your messages",
+      "whoAnswers": "Who replies by default",
       "peerAsked": "{{from}} asked {{to}}",
       "peerTold": "{{from}} told {{to}}",
       "peerFollowedUp": "{{bot}} followed up",
@@ -32221,7 +32258,8 @@
       "notStarted": "Not started",
       "continuedInNextMessage": "Continued with your next message",
       "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads.",
-      "claimWindowFailed": "Could not add this group to this window."
+      "claimWindowFailed": "Could not add this group to this window.",
+      "needsTwo": "Create at least two bots to start a group."
     },
     "google": {
       "turnOn": {
@@ -32576,7 +32614,8 @@
       "importing": "Importing…",
       "fromExport": "From export",
       "back": "Back",
-      "chooseExport": "Choose a folder or drop the exported files here."
+      "chooseExport": "Choose a folder or drop the exported files here.",
+      "preview": "Preview"
     },
     "composio": {
       "connectedAs": "Connected as {{label}}",
@@ -33770,7 +33809,8 @@
         "you": "You",
         "everyone": "Everyone"
       },
-      "kindConnector": "{{source}} chat"
+      "kindConnector": "{{source}} chat",
+      "emptyHint": "New chats, automation runs, and their workers will appear here."
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",
@@ -33971,7 +34011,8 @@
         "needsYou": "Nothing needs you.",
         "title": "No items yet",
         "short": "No items yet. When {{bot}} takes something on, it shows up here.",
-        "person": "No items from {{name}}."
+        "person": "No items from {{name}}.",
+        "openHome": "Open Home Chat"
       },
       "field": {
         "chat": "Chat",

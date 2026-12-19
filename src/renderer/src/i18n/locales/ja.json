@@ -2352,6 +2352,10 @@
         "readFailed": "設定を読み取れませんでした: {{message}}",
         "readFileFallback": "設定ファイルを読み取れませんでした"
       }
+    },
+    "openIn": {
+      "labelRequired": "このアプリを保存するには、メニューのラベルを入力してください。",
+      "commandRequired": "このアプリを保存するには、ターミナルコマンドを入力してください。"
     }
   },
   "menu": {
@@ -28415,7 +28419,26 @@
       "body": "タブおよび通知アラートは引き続き動作します。",
       "gotIt": "了解"
     },
-    "inputAriaLabel": "ターミナル入力"
+    "inputAriaLabel": "ターミナル入力",
+    "close": {
+      "queuedTitle": "これらのタブでの作業を停止しますか？",
+      "queuedWarning": "確認をオフにすると、保留中のすべての終了リクエストに適用されます。",
+      "stopAll": "全 {{total}} タブを停止",
+      "chat": "チャット"
+    },
+    "find": {
+      "tooLong": "検索語を短く",
+      "invalidRegex": "無効な正規表現"
+    },
+    "sleep": {
+      "title": "ターミナルはスリープ中です",
+      "resumeThis": "このターミナルを再開"
+    },
+    "quick": {
+      "runHere": "現在のターミナルですぐに実行します。",
+      "insertHere": "現在のターミナルに挿入し、Enter キーが押されるまで待ちます。",
+      "newTabRun": "タブバーからは必ず新しいターミナルでこのコマンドを実行します。"
+    }
   },
   "fileSearch": {
     "failed": "検索失敗。もう一度お試しください",
@@ -28487,7 +28510,9 @@
       "copyTooLarge": "選択したセルが大きすぎるため、安全にコピーできません。",
       "pasteExceedsTable": "貼り付け範囲がテーブルを超えています。先に行または列を追加してください。",
       "pasteTooManyCells": "一度に貼り付けるセルの数を減らしてください。"
-    }
+    },
+    "sortedAscending": "{{column}} の昇順",
+    "sortedDescending": "{{column}} の降順"
   },
   "worktree": {
     "setupTrust": {
@@ -30461,6 +30486,13 @@
     "externalManagers": {
       "onThisComputer": "このコンピュータの {{providerLabel}}",
       "cliNotOnPath": "{{providerLabel}} のジョブが見つかりましたが、{{provider}} CLI が PATH 上にありません。"
+    },
+    "editor": {
+      "replaceTitle": "この下書きを置き換えますか？",
+      "discardTitle": "保存されていない変更を破棄しますか？",
+      "replaceDetails": "オートメーションの名前、プロンプト、スケジュール、実行漏れの猶予時間が置き換わります。",
+      "discardNamed": "「{{name}}」への変更は失われます。",
+      "discardDetails": "エディターを閉じると、この下書きは削除されます。"
     }
   },
   "codeHost": {
@@ -31115,7 +31147,8 @@
         "failed": "{{agent}} が画像を作成できませんでした。もう一度お試しください。",
         "face": "画像を生成",
         "agent": "{{agent}} で生成",
-        "needsAgent": "Codex または Grok へのサインインが必要です。"
+        "needsAgent": "Codex または Grok へのサインインが必要です。",
+        "setupAgents": "画像を生成するには、Codex、Grok、Antigravity のいずれかを設定してください。"
       }
     },
     "linear": {
@@ -31989,7 +32022,9 @@
         "title": "{{distro}} をホストとしてセットアップ中",
         "subtitle": "初回は 1 分ほどかかります。Windows のファイルや他のディストリビューションには影響しません。",
         "cancel": "キャンセル",
-        "failedGeneric": "ディストリビューションで Orca のサーバーが起動しませんでした。停止した原因は詳細に表示されます。"
+        "failedGeneric": "ディストリビューションで Orca のサーバーが起動しませんでした。停止した原因は詳細に表示されます。",
+        "startingDistro": "ディストリビューションを起動中",
+        "checkingAgents": "Agent を検索中"
       },
       "wslNoAgent": {
         "field": "{{distro}} に Agent がありません",
@@ -32451,7 +32486,8 @@
         "needsYou": "対応が必要な項目はありません。",
         "title": "項目はまだありません",
         "short": "項目はまだありません。{{bot}} が何かを引き受けると、ここに表示されます。",
-        "person": "{{name}} の項目はありません。"
+        "person": "{{name}} の項目はありません。",
+        "openHome": "ホームチャットを開く"
       },
       "field": {
         "chat": "チャット",
@@ -32702,7 +32738,8 @@
       },
       "kindConnector": "{{source}} チャット",
       "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。",
-      "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示"
+      "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示",
+      "emptyHint": "新しいチャットやオートメーションの実行と、それぞれのワーカーがここに表示されます。"
     },
     "needs": {
       "access": "{{person}} がアクセスをリクエストしました",
@@ -32786,7 +32823,9 @@
       "summary": "{{action}}、ボット {{total}} 件、対応が必要 {{attention}} 件、未読 {{unread}} 件、作業中 {{working}} 件",
       "new": "新規ボットまたはグループ",
       "expandAll": "すべてのボットを展開",
-      "collapseAll": "すべてのボットを折りたたむ"
+      "collapseAll": "すべてのボットを折りたたむ",
+      "emptyCardDetail": "タスクの割り当てや作業の予約ができます。",
+      "skipHint": "このコンピュータでボットをオフにする"
     },
     "errors": {
       "nameTaken": "その名前はすでに別のボットが使っています。",
@@ -33479,7 +33518,7 @@
       "startAConversationWithThisGroupMentionBots": "このグループとの会話を始めましょう。@名前 または @everyone でボットをメンションできます。",
       "repliesValue": "返信: {{value0}}",
       "repliesPrefix": "返信:",
-      "whoAnswers": "メッセージに応答するボット",
+      "whoAnswers": "既定で返信するボット",
       "peerAsked": "{{from}} が {{to}} に質問しました",
       "peerTold": "{{from}} が {{to}} に伝えました",
       "peerFollowedUp": "{{bot}} がフォローアップしました",
@@ -33556,7 +33595,8 @@
       "continuedInNextMessage": "次のメッセージで続行しました",
       "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。",
       "claimWindowFailed": "このグループをこのウィンドウに追加できませんでした。",
-      "attachmentsHostUnreachable": "{{host}} に接続できません。オンラインで接続されていることを確認してから、もう一度お試しください。"
+      "attachmentsHostUnreachable": "{{host}} に接続できません。オンラインで接続されていることを確認してから、もう一度お試しください。",
+      "needsTwo": "グループを作成するには、ボットを 2 つ以上作成してください。"
     },
     "import": {
       "nudgeOne": "{{app}} にボットが見つかりました。",
@@ -33595,7 +33635,8 @@
       "importing": "インポート中…",
       "fromExport": "エクスポートから",
       "back": "戻る",
-      "chooseExport": "フォルダーを選択するか、エクスポートしたファイルをここにドロップしてください。"
+      "chooseExport": "フォルダーを選択するか、エクスポートしたファイルをここにドロップしてください。",
+      "preview": "プレビュー"
     },
     "composio": {
       "connectedAs": "{{label}} として接続済み",
