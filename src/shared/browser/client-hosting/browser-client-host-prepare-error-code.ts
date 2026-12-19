@@ -1,6 +1,9 @@
 import { ZodError } from 'zod'
 import { BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE } from './browser-client-host-protocol'
-import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import {
+  RUNTIME_IDLE_STOPPED_ERROR_CODE,
+  RUNTIME_IDLE_STOPPED_MESSAGE
+} from '../../remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { readRuntimeRpcErrorCode } from '../../remote-runtime/rpc/runtime-rpc-error-code'
 
 /** Stable prepare/lease/attach codes surfaced across IPC and in renderer diagnostics; never arbitrary prose or URLs. */
@@ -62,6 +65,9 @@ const PREPARE_IPC_ERROR_PREFIX = 'browser_client_host_prepare_failed'
 export function toBrowserClientHostPrepareIpcError(error: unknown): Error {
   if (error instanceof ZodError) {
     return new Error(`${PREPARE_IPC_ERROR_PREFIX}: invalid_params`)
+  }
+  if (error instanceof Error && error.message === RUNTIME_IDLE_STOPPED_MESSAGE) {
+    return new Error(`${PREPARE_IPC_ERROR_PREFIX}: ${RUNTIME_IDLE_STOPPED_ERROR_CODE}`)
   }
   const code = readRuntimeRpcErrorCode(error, PREPARE_IPC_ALLOWLISTED_CODES)
   if (code && code !== 'other_code') {

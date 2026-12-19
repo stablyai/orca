@@ -11,52 +11,12 @@ type BrowserHostCapabilityLease = Readonly<{
   hostCapabilities: readonly string[]
   teammate?: true
 }>
-type BrowserHostLeaseStateView<T extends BrowserHostCapabilityLease> = Readonly<{ lease: T }>
 
 /** Names every capable host so a caller that must pick one can choose among them. */
 export class BrowserHostAmbiguousError extends Error {
   constructor(readonly browserHostClientIds: readonly string[]) {
     super('browser_host_ambiguous')
   }
-}
-
-export function selectBrowserHostLease<T extends BrowserHostCapabilityLease>(
-  leasesByKey: ReadonlyMap<string, BrowserHostLeaseStateView<T>>,
-  browserHostClientId?: string,
-  requiredCapabilities: readonly string[] = [],
-  /** Leases of the caller's own device alone, a teammate's computer among them. */
-  options: { ownDevice?: boolean } = {}
-): T {
-  if (browserHostClientId) {
-    const exact =
-      leasesByKey.get(browserHostClientId) ??
-      [...leasesByKey.values()].find(
-        (state) => state.lease.browserHostClientId === browserHostClientId
-      )
-    if (!exact) {
-      throw new Error('browser_host_unavailable')
-    }
-    if (!hasCapabilities(exact.lease, requiredCapabilities)) {
-      throw new Error('browser_host_capability_unavailable')
-    }
-    return exact.lease
-  }
-  // A host no caller named is never a teammate's computer, but for that computer's own device.
-  const capable = [...leasesByKey.values()]
-    .map((state) => state.lease)
-    .filter(
-      (lease) =>
-        (options.ownDevice === true || !lease.teammate) &&
-        hasCapabilities(lease, requiredCapabilities)
-    )
-  if (capable.length > 1) {
-    throw new BrowserHostAmbiguousError(capable.map((lease) => lease.browserHostClientId))
-  }
-  const selected = capable[0]
-  if (!selected) {
-    throw new Error('browser_host_unavailable')
-  }
-  return selected
 }
 
 function hasCapabilities(

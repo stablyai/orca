@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { CLIENT_HOSTED_BROWSER_PAGE_RECORD_VERSION } from '../../../../shared/workspace-session/client-hosted-browser-page-record'
-import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
-import { withRefreshedClientHost } from '../../../../shared/workspace-layout/commands/workspace-layout-browser-client-host'
 import { rehydrateClientHostedBrowserPages } from '../../browser/client-pages/client-hosted-browser-page-persistence'
 import { isRecoverableByLease } from '../../browser/client-pages/runtime-browser-client-page-recovery-authority'
 import { RuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
@@ -259,67 +257,42 @@ describe('BrowserHostLeaseRegistry composite (pairedDeviceId, browserHostClientI
     grantB.release()
   })
 
-  it('supports re-pair hand-over and pre-change saved tab records without pairedDeviceId', async () => {
+  it('lets a re-paired desktop attach under its new device without conflict while isolating the previous pairing’s live pages', async () => {
     const registry = makeRegistry()
+    const pages = new RuntimeBrowserPageRegistry()
     const oldPairing = registry.attach(
       attachInput({ pairedDeviceId: 'pairing-old', connectionId: 'conn-old' })
     )
-    // Desktop re-pairs before the old pairing's lease finishes fencing.
+    const oldPage = pages.publishClientPage({
+      browserPageId: 'page-from-old-pairing',
+      workspaceId: 'ws-1',
+      browserProfileId: 'default',
+      executionHostKey: 'native:runtime-owner:1',
+      placement: {
+        kind: 'client',
+        browserHostClientId: oldPairing.lease.browserHostClientId,
+        browserHostGeneration: oldPairing.lease.browserHostGeneration,
+        pageHostGeneration: 1
+      },
+      pairedDeviceId: 'pairing-old',
+      url: 'https://example.test/old',
+      loading: false,
+      active: false
+    })
+
+    // Desktop re-pairs with the same profile client ID while the old pairing's lease is still live.
     const newPairing = registry.attach(
       attachInput({ pairedDeviceId: 'pairing-new', connectionId: 'conn-new' })
     )
     expect(newPairing.lease.pairedDeviceId).toBe('pairing-new')
     expect(newPairing.lease.browserHostGeneration).not.toBe(oldPairing.lease.browserHostGeneration)
 
+    // The new pairing cannot take over live (retained) pages from the old pairing; they stay closeable.
+    expect(isRecoverableByLease(oldPage, newPairing.lease)).toBe(false)
+
     oldPairing.release()
     await expect(oldPairing.whenFenced).resolves.toBe('released')
     expect(registry.requireLease(newPairing.lease)).toBe(newPairing.lease)
-
-    // Old saved browser tab record from before pairedDeviceId was persisted still refreshes on re-pair.
-    const model: WorkspaceLayoutModel = {
-      hostId: 'local',
-      records: {},
-      legacy: { terminalRowOwners: {} },
-      workspaces: {
-        'ws-1': {
-          worktreeId: 'ws-1',
-          tabs: [],
-          groups: [],
-          browserTabs: [
-            {
-              id: 'tab-legacy',
-              pageIds: ['page-legacy'],
-              createdAt: 100,
-              clientHost: {
-                browserHostClientId: 'desktop-profile-uuid',
-                desktopOnly: true,
-                savedAt: 100
-              }
-            }
-          ]
-        }
-      }
-    }
-    const refreshed = withRefreshedClientHost(
-      { ok: true, model, result: {}, effects: { stopPtyIds: [], startPaneKeys: [] } },
-      'ws-1',
-      'tab-legacy',
-      {
-        browserHostClientId: 'desktop-profile-uuid',
-        pairedDeviceId: 'pairing-new',
-        desktopOnly: true,
-        savedAt: 200
-      }
-    )
-    expect(refreshed.ok).toBe(true)
-    if (refreshed.ok) {
-      expect(refreshed.model.workspaces['ws-1']?.browserTabs?.[0]?.clientHost).toEqual({
-        browserHostClientId: 'desktop-profile-uuid',
-        pairedDeviceId: 'pairing-new',
-        desktopOnly: true,
-        savedAt: 200
-      })
-    }
 
     newPairing.release()
   })

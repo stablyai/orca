@@ -6,15 +6,15 @@ import { switchBrowserHostClientProfile } from '../profiles/browser-host-client-
 import { randomUUID } from 'node:crypto'
 import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserHostCommandResultParams } from '../commands/browser-host-command-state'
-import {
-  requireBrowserHostCommandResultLedger,
-  type BrowserHostCommandResultIdentity,
-  type BrowserHostLease,
-  type BrowserHostLeaseHandle,
-  type BrowserHostLeaseIdentity,
-  type BrowserHostLeaseState,
-  type BrowserTunnelLeaseHandle,
-  type LeaseSelection
+import { requireBrowserHostCommandResultLedger } from './browser-host-lease-records'
+import type {
+  BrowserHostCommandResultIdentity,
+  BrowserHostLease,
+  BrowserHostLeaseHandle,
+  BrowserHostLeaseIdentity,
+  BrowserHostLeaseState,
+  BrowserTunnelLeaseHandle,
+  LeaseSelection
 } from './browser-host-lease-records'
 import { BrowserHostGenerationCounter } from './browser-host-generation-counter'
 import {
@@ -50,10 +50,7 @@ import {
   type BrowserHostLeaseAttachInput
 } from './browser-host-lease-attachment'
 import { BrowserHostTunnelRegistry } from './browser-host-tunnel-registry'
-import {
-  requireBrowserHostLeaseState,
-  requireBrowserHostLeaseStateByGeneration as requireByGen
-} from './browser-host-lease-state-resolution'
+import { requireBrowserHostLeaseState } from './browser-host-lease-state-resolution'
 import {
   requireBrowserClientPageConnection,
   type BrowserClientPageConnectionInput
@@ -187,10 +184,10 @@ export class BrowserHostLeaseRegistry {
   }
 
   admitClientPageInitialization(
-    id: BrowserHostLeaseIdentity,
+    identity: BrowserHostLeaseIdentity,
     input: BrowserHostPageInitializationInput
   ) {
-    return this.controllers.initializations.admit(this.requireLeaseState(id), input)
+    return this.controllers.initializations.admit(this.requireLeaseState(identity), input)
   }
 
   get clientPageInitializations() {
@@ -198,14 +195,18 @@ export class BrowserHostLeaseRegistry {
   }
 
   claimLegacyClientPageRecovery(
-    id: BrowserHostLeaseIdentity,
+    identity: BrowserHostLeaseIdentity,
     input: BrowserHostLegacyPageRecoveryInput
   ) {
-    return this.controllers.initializations.claimLegacyRecovery(this.requireLeaseState(id), input)
+    const state = this.requireLeaseState(identity)
+    return this.controllers.initializations.claimLegacyRecovery(state, input)
   }
 
-  cancelClientPageInitialization(id: string, expected: RuntimeBrowserClientPlacement): boolean {
-    return this.controllers.initializations.cancel(id, expected)
+  cancelClientPageInitialization(
+    browserPageId: string,
+    expected: RuntimeBrowserClientPlacement
+  ): boolean {
+    return this.controllers.initializations.cancel(browserPageId, expected)
   }
 
   switchClientPageProfile(
@@ -216,7 +217,7 @@ export class BrowserHostLeaseRegistry {
     return switchBrowserHostClientProfile(authority, profile, {
       onLateCommit,
       registry: this,
-      state: (placement) => requireByGen(this.authorityEpoch, this.leasesByKey, placement),
+      leasesByKey: this.leasesByKey,
       placements: this.pagePlacements,
       grants: this.pageGrants,
       onCommitted: this.options.onClientPageReleased
@@ -241,10 +242,10 @@ export class BrowserHostLeaseRegistry {
   }
 
   retireUnpublishedClientPage(
-    id: BrowserHostLeaseIdentity,
+    identity: BrowserHostLeaseIdentity,
     input: BrowserHostPageInitializationInput
-  ) {
-    this.controllers.initializations.retireUnpublished(this.requireLeaseState(id), input)
+  ): void {
+    this.controllers.initializations.retireUnpublished(this.requireLeaseState(identity), input)
   }
 
   attachCommandDelivery(
