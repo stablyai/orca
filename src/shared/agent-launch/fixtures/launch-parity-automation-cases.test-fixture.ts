@@ -106,7 +106,7 @@ export function automationSpawnRequest(c: AutomationLaunchCase): Record<string, 
     ...(c.request.shellOverride ? { shellOverride: c.request.shellOverride } : {}),
     ...(c.agent === 'codex' ? { startupCommandDelivery: 'shell-ready' } : {}),
     env: {
-      ...(c.agent === 'claude' ? { DISABLE_AUTOUPDATER: '1' } : {}),
+      ...(c.agent === 'claude' ? { DISABLE_AUTOUPDATER: '1', FORCE_AUTOUPDATE_PLUGINS: '1' } : {}),
       ORCA_PANE_KEY: `${LAUNCH_TAB_ID}:${LAUNCH_LEAF_ID}`,
       ORCA_TAB_ID: LAUNCH_TAB_ID,
       ORCA_WORKTREE_ID: worktreeId,
