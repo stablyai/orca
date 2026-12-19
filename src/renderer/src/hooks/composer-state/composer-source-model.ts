@@ -29,7 +29,7 @@ export type ComposerSourceModel = {
     nextPushTarget?: GitPushTarget | undefined,
     nextBranchNameOverride?: string | undefined,
     nextCompareBaseRef?: string | undefined,
-    options?: { sourceAlreadyLinked?: boolean }
+    options?: { sourceAlreadyLinked?: boolean; preserveBranchOverride?: boolean }
   ) => void
   handleBaseBranchPrSelect: (
     nextBaseBranch: string,

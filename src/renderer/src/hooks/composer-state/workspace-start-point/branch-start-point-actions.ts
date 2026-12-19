@@ -187,20 +187,23 @@ export function useBranchStartPointActions(input: BranchStartPointActionsInput) 
       nextPushTarget?: GitPushTarget,
       nextBranchNameOverride?: string,
       nextCompareBaseRef?: string,
-      options: { sourceAlreadyLinked?: boolean } = {}
+      options: { sourceAlreadyLinked?: boolean; preserveBranchOverride?: boolean } = {}
     ): void => {
       setBaseBranch(nextBaseBranch)
       setBaseBranchNamesWorkspace(true)
       setCompareBaseRef(nextCompareBaseRef)
-      setPushTarget(nextPushTarget)
-      setBranchNameOverride(nextBranchNameOverride)
-      setBranchNameOverridePreservesNameEdits(Boolean(nextBranchNameOverride))
+      if (!options.preserveBranchOverride) {
+        setPushTarget(nextPushTarget)
+        setBranchNameOverride(nextBranchNameOverride)
+        setBranchNameOverridePreservesNameEdits(Boolean(nextBranchNameOverride))
+      }
       branchAutoNameRef.current = ''
       setStartFromResetHint(null)
       if (!options.sourceAlreadyLinked) {
         smartSourceSelectionRef.current = null
         applyLinkedGitLabWorkItem(item, {
-          preserveBranchNameOverride: Boolean(nextBranchNameOverride)
+          preserveBranchNameOverride:
+            options.preserveBranchOverride || Boolean(nextBranchNameOverride)
         })
       }
       if (item.type === 'mr') {

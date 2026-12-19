@@ -8,7 +8,10 @@ import { fetchReviewHead } from '../../../git/remotes/compare-base-ref-fetch'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { getProjectRefForRemote } from '../../../gitlab/projects/gitlab-project-ref-resolution'
 import { getWorkItemByProjectRef } from '../../../gitlab/work-items/work-item-queries'
-import { getGlabKnownHosts } from '../../../gitlab/projects/gitlab-known-host-probe'
+import {
+  getGlabHostSubfolder,
+  getGlabKnownHosts
+} from '../../../gitlab/projects/gitlab-known-host-probe'
 import {
   getLocalProjectGitExecOptions,
   getLocalProjectWorktreeGitOptions
@@ -37,12 +40,28 @@ function normalizeGitLabPathSegment(value: string | undefined): string {
     .toLowerCase()
 }
 
-function sameGitLabProjectRef(left: GitLabProjectRef, right: GitLabProjectRef): boolean {
-  return (
-    left.host.trim().toLowerCase() === right.host.trim().toLowerCase() &&
-    normalizeGitLabPathSegment(left.path) === normalizeGitLabPathSegment(right.path) &&
-    normalizeGitLabPathSegment(left.subfolder) === normalizeGitLabPathSegment(right.subfolder)
-  )
+function canonicalizeGitLabProjectRef(
+  ref: GitLabProjectRef,
+  localWorktreeGitOptions: ReturnType<typeof getLocalProjectWorktreeGitOptions>
+): { host: string; path: string; subfolder: string } {
+  const host = ref.host.trim().toLowerCase()
+  const configuredSubfolder = getGlabHostSubfolder(ref.host, null, localWorktreeGitOptions)
+  return {
+    host,
+    path: normalizeGitLabPathSegment(ref.path),
+    subfolder:
+      normalizeGitLabPathSegment(ref.subfolder) || normalizeGitLabPathSegment(configuredSubfolder)
+  }
+}
+
+function sameGitLabProjectRef(
+  left: GitLabProjectRef,
+  right: GitLabProjectRef,
+  localWorktreeGitOptions: ReturnType<typeof getLocalProjectWorktreeGitOptions>
+): boolean {
+  const a = canonicalizeGitLabProjectRef(left, localWorktreeGitOptions)
+  const b = canonicalizeGitLabProjectRef(right, localWorktreeGitOptions)
+  return a.host === b.host && a.path === b.path && a.subfolder === b.subfolder
 }
 
 type RuntimeGitLabWorktreeBaseResult = GitLabMrStartPoint | { error: string }
@@ -110,10 +129,11 @@ async function resolveGitLabMrBaseInRepo(
     if (!projectRef) {
       return reviewStartPointFailure('gitlab.projectNotFound')
     }
-    if (args.expectedProjectRef && !sameGitLabProjectRef(projectRef, args.expectedProjectRef)) {
-      return {
-        error: 'Selected GitLab MR belongs to a different GitLab project than this repository.'
-      }
+    if (
+      args.expectedProjectRef &&
+      !sameGitLabProjectRef(projectRef, args.expectedProjectRef, localWorktreeGitOptions)
+    ) {
+      return reviewStartPointFailure('gitlab.projectMismatch')
     }
     if (!sourceBranch) {
       const item = await getWorkItemByProjectRef(

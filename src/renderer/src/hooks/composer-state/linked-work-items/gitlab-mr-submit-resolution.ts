@@ -131,17 +131,23 @@ export async function resolvePendingGitLabMrStartPoint(
   startPointSelection.resolved = resolved
   const trimmedCurrentOverride = currentBranchNameOverride?.trim() || undefined
   const effective =
-    trimmedCurrentOverride && trimmedCurrentOverride !== resolved.branchNameOverride
-      ? resolveComposerManualBranchNameChange({
-          value: trimmedCurrentOverride,
-          pushTarget: resolved.pushTarget,
-          forkPushWarning: null
-        })
-      : {
-          branchNameOverride: resolved.branchNameOverride,
-          pushTarget: resolved.pushTarget,
+    startPointSelection.branchOverrideEdited === true
+      ? {
+          branchNameOverride: trimmedCurrentOverride,
+          pushTarget: undefined,
           forkPushWarning: null
         }
+      : trimmedCurrentOverride && trimmedCurrentOverride !== resolved.branchNameOverride
+        ? resolveComposerManualBranchNameChange({
+            value: trimmedCurrentOverride,
+            pushTarget: resolved.pushTarget,
+            forkPushWarning: null
+          })
+        : {
+            branchNameOverride: resolved.branchNameOverride,
+            pushTarget: resolved.pushTarget,
+            forkPushWarning: null
+          }
   if (isCurrentSelection()) {
     applyResolvedReviewStartPoint(
       setters,

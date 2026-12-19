@@ -242,6 +242,8 @@ export function useSourceIdentityActions(input: SourceIdentityActionsInput) {
     (value: string | undefined): void => {
       if (smartSourceSelectionRef.current?.kind === 'github-submit-lookup') {
         smartSourceSelectionRef.current = null
+      } else if (smartSourceSelectionRef.current?.kind === 'gitlab-mr') {
+        smartSourceSelectionRef.current.branchOverrideEdited = true
       }
       const next = resolveComposerManualBranchNameChange({
         value,

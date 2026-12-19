@@ -9,6 +9,7 @@ export const REVIEW_START_POINT_FAILURE_COPY = {
   'github.forkHeadUnresolved': 'Could not resolve fork PR #{{number}} head after fetch.',
   'github.headShaEmpty': 'Empty SHA resolving PR #{{number}} head.',
   'gitlab.projectNotFound': 'No GitLab project found for this repository.',
+  'gitlab.projectMismatch': 'Selected GitLab MR belongs to a different GitLab project.',
   'gitlab.mrNotFound': 'MR !{{number}} not found.',
   'gitlab.mrSourceBranchMissing': 'MR !{{number}} has no source branch.',
   'gitlab.forkHeadUnresolved': 'Could not resolve fork MR !{{number}} head after fetch.'

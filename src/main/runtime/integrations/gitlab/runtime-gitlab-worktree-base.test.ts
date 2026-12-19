@@ -205,7 +205,8 @@ describe('resolveRuntimeGitLabWorktreeBase', () => {
       }
     )
     expect(mismatch).toEqual({
-      error: 'Selected GitLab MR belongs to a different GitLab project than this repository.'
+      error: 'Selected GitLab MR belongs to a different GitLab project.',
+      errorCode: 'gitlab.projectMismatch'
     })
     expect(fetchSpy).not.toHaveBeenCalled()
 
@@ -217,6 +218,81 @@ describe('resolveRuntimeGitLabWorktreeBase', () => {
         targetBranch: 'main',
         isCrossRepository: false,
         expectedProjectRef: { host: 'GITLAB.EXAMPLE', path: '/team/app/', subfolder: '/gitlab/' }
+      },
+      {
+        store: {},
+        resolveRepo: async () => repo
+      }
+    )
+    expect(matched).toEqual({
+      baseBranch: 'origin/TASK-123',
+      compareBaseRef: 'refs/remotes/origin/main',
+      pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
+      branchNameOverride: 'TASK-123'
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('matches canonical HTTPS and SSH project refs across mounted subfolders and rejects different subfolders', async () => {
+    const { repo } = await createRepoFixture()
+    vi.spyOn(gitlabKnownHostProbe, 'getGlabKnownHosts').mockResolvedValue(['code.example.com'])
+    vi.spyOn(gitlabKnownHostProbe, 'getGlabHostSubfolder').mockImplementation((host) =>
+      host.trim().toLowerCase() === 'code.example.com' ? 'gitlab' : undefined
+    )
+    vi.spyOn(gitlabProjectRefResolution, 'getProjectRefForRemote').mockImplementation(
+      async (_repoPath, remote) =>
+        remote === 'origin' ? { host: 'code.example.com', path: 'group/repo' } : null
+    )
+    const fetchSpy = vi.spyOn(compareBaseRefFetch, 'fetchReviewHead')
+
+    const subfolderMismatch = await resolveRuntimeGitLabWorktreeBase(
+      {
+        repoSelector: `id:${repo.id}`,
+        mrIid: 42,
+        sourceBranch: 'TASK-123',
+        targetBranch: 'main',
+        isCrossRepository: false,
+        expectedProjectRef: { host: 'code.example.com', path: 'group/repo', subfolder: 'other' }
+      },
+      {
+        store: {},
+        resolveRepo: async () => repo
+      }
+    )
+    expect(subfolderMismatch).toEqual({
+      error: 'Selected GitLab MR belongs to a different GitLab project.',
+      errorCode: 'gitlab.projectMismatch'
+    })
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    const pathMismatch = await resolveRuntimeGitLabWorktreeBase(
+      {
+        repoSelector: `id:${repo.id}`,
+        mrIid: 42,
+        sourceBranch: 'TASK-123',
+        targetBranch: 'main',
+        isCrossRepository: false,
+        expectedProjectRef: { host: 'code.example.com', path: 'other/repo', subfolder: 'gitlab' }
+      },
+      {
+        store: {},
+        resolveRepo: async () => repo
+      }
+    )
+    expect(pathMismatch).toEqual({
+      error: 'Selected GitLab MR belongs to a different GitLab project.',
+      errorCode: 'gitlab.projectMismatch'
+    })
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    const matched = await resolveRuntimeGitLabWorktreeBase(
+      {
+        repoSelector: `id:${repo.id}`,
+        mrIid: 42,
+        sourceBranch: 'TASK-123',
+        targetBranch: 'main',
+        isCrossRepository: false,
+        expectedProjectRef: { host: 'code.example.com', path: 'group/repo', subfolder: 'gitlab' }
       },
       {
         store: {},

@@ -188,6 +188,90 @@ describe('GitLab MR submit resolution', () => {
     ).toBe('TASK-123')
   })
 
+  it('preserves an explicit branch clear and manual edits marked branchOverrideEdited', async () => {
+    const resolved = {
+      baseBranch: 'origin/TASK-123',
+      compareBaseRef: 'refs/remotes/origin/main',
+      pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
+      branchNameOverride: 'TASK-123'
+    }
+
+    const clearedSetters = createSetters()
+    const clearedResolution = await resolvePendingGitLabMrStartPoint({
+      isProjectGroupTarget: false,
+      linkedWorkItem,
+      selectedRepo: repo,
+      selectedRepoIsGit: true,
+      startPointSelection: {
+        kind: 'gitlab-mr',
+        repoId: repo.id,
+        item: mrItem,
+        resolved,
+        branchOverrideEdited: true
+      },
+      currentBranchNameOverride: undefined,
+      isCurrentSelection: () => true,
+      setters: clearedSetters
+    })
+    expect(clearedResolution).toEqual({
+      kind: 'gitlab-mr-start-point',
+      baseBranch: 'origin/TASK-123',
+      compareBaseRef: 'refs/remotes/origin/main'
+    })
+    expect(clearedSetters.setBranchNameOverride).toHaveBeenCalledWith(undefined)
+    expect(clearedSetters.setPushTarget).toHaveBeenCalledWith(undefined)
+
+    const untouchedSetters = createSetters()
+    const untouchedResolution = await resolvePendingGitLabMrStartPoint({
+      isProjectGroupTarget: false,
+      linkedWorkItem,
+      selectedRepo: repo,
+      selectedRepoIsGit: true,
+      startPointSelection: {
+        kind: 'gitlab-mr',
+        repoId: repo.id,
+        item: mrItem,
+        resolved
+      },
+      currentBranchNameOverride: undefined,
+      isCurrentSelection: () => true,
+      setters: untouchedSetters
+    })
+    expect(untouchedResolution).toEqual({
+      kind: 'gitlab-mr-start-point',
+      baseBranch: 'origin/TASK-123',
+      compareBaseRef: 'refs/remotes/origin/main',
+      pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
+      branchNameOverride: 'TASK-123'
+    })
+
+    const editedSetters = createSetters()
+    const editedResolution = await resolvePendingGitLabMrStartPoint({
+      isProjectGroupTarget: false,
+      linkedWorkItem,
+      selectedRepo: repo,
+      selectedRepoIsGit: true,
+      startPointSelection: {
+        kind: 'gitlab-mr',
+        repoId: repo.id,
+        item: mrItem,
+        resolved,
+        branchOverrideEdited: true
+      },
+      currentBranchNameOverride: 'custom-branch',
+      isCurrentSelection: () => true,
+      setters: editedSetters
+    })
+    expect(editedResolution).toEqual({
+      kind: 'gitlab-mr-start-point',
+      baseBranch: 'origin/TASK-123',
+      compareBaseRef: 'refs/remotes/origin/main',
+      branchNameOverride: 'custom-branch'
+    })
+    expect(editedSetters.setPushTarget).toHaveBeenCalledWith(undefined)
+    expect(editedSetters.setBranchNameOverride).toHaveBeenCalledWith('custom-branch')
+  })
+
   it('seeds blank GitLab MR workspace names as mr-<iid>', () => {
     expect(
       getWorkspaceSeedName({
