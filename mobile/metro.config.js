@@ -47,6 +47,8 @@ config.watchFolders = Array.from(new Set([...(config.watchFolders ?? []), shared
 // React Compiler also compiles those shared files, whose `react/compiler-runtime` import must reach mobile's React.
 config.resolver.extraNodeModules = {
   ...config.resolver.extraNodeModules,
+  micromark: path.join(projectRoot, 'node_modules', 'micromark'),
+  'micromark-extension-gfm': path.join(projectRoot, 'node_modules', 'micromark-extension-gfm'),
   react: path.join(projectRoot, 'node_modules', 'react'),
   'react-native': path.join(projectRoot, 'node_modules', 'react-native')
 }

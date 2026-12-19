@@ -56,9 +56,13 @@ function statusAfter(...texts: string[]) {
     })
     db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
       VALUES('chat','workspace','epoch',?,1)`).run(bodies.length)
-    return readJournalSqlRequestStatus(
+    const status = readJournalSqlRequestStatus(
       new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch'))
     )
+    const lastRow = db
+      .prepare('SELECT assistant_prose FROM journal_items ORDER BY ordinal DESC LIMIT 1')
+      .get()
+    return { status, lastRow }
   } finally {
     db.close()
   }
@@ -67,7 +71,16 @@ function statusAfter(...texts: string[]) {
 const MARKER = '::browser-complete{title="Checked the browser settings"}'
 
 it('previews the reply before a Codex browser completion marker', () => {
-  expect(statusAfter('All set.', MARKER).lastAssistantMessage).toBe('All set.')
+  expect(statusAfter('All set.', MARKER).status.lastAssistantMessage).toBe('All set.')
+})
+
+it('indexes nine top-level directives as no prose and previews the earlier answer', () => {
+  const { status, lastRow } = statusAfter(
+    'All set.',
+    '::orca-visual{file="chart.html"}\n'.repeat(9)
+  )
+  expect(lastRow).toEqual({ assistant_prose: 0 })
+  expect(status.lastAssistantMessage).toBe('All set.')
 })
 
 it('treats multi-block quiet markers as quiet and keeps quietAnswer across a newer outside user row', () => {

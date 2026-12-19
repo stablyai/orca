@@ -4,7 +4,7 @@ import { structuredAgentSessionTurnReply } from '../agent-session/requests/struc
 import { journalItemHasSideEffects } from '../agent-session/requests/tool-call-side-effects'
 import { isAskUserQuestionTool } from '../agent-status/lifecycle/agent-question-answered-intent'
 import { isQuietBotResult } from '../bot-quiet-result'
-import { withoutNativeChatVisualDirectiveLines } from '../native-chat/visuals/native-chat-visual-directive'
+import { withoutNativeChatVisualDirectiveLines } from '../native-chat/visuals/native-chat-visual-markdown'
 import type { BotGroupTurn } from './bot-group-schema'
 
 export function isQuietBotGroupWake(

@@ -31,3 +31,4 @@ patchedDependencies:
   picomatch@2.3.2: patches/picomatch@2.3.2.patch
   picomatch@4.0.7: patches/picomatch@4.0.7.patch
   react-native-gesture-handler@3.4.0: patches/react-native-gesture-handler@3.4.0.patch
+  micromark-core-commonmark@2.0.4: patches/micromark-core-commonmark@2.0.4.patch
