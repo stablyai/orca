@@ -1,29 +1,40 @@
 import { createArchitectInbox, findArchitect } from './architect.mjs'
 import { createContextMeter } from './context-meter.mjs'
+import { createWorkerActions } from './worker-actions.mjs'
 import {
   buildWorkerList,
   createContextReader,
+  createFixtureContextReader,
+  createFixtureHost,
   createHerdrAdapter,
   createIdleTracker,
   HerdrError,
   MAX_WORKERS,
   parseWorkerName
 } from './quibo-herdr.mjs'
+import { isFixtureMode } from './quibo-core.mjs'
 
 /** @param {import('orca/worker').OrcaWorker} orca */
 export function registerWorkerHandlers(orca, selectedProject) {
   const architectInbox = createArchitectInbox(orca, selectedProject)
-  const read = createContextReader()
+  const fixtures = isFixtureMode()
+  const read = fixtures ? createFixtureContextReader() : createContextReader()
   const contextMeter = createContextMeter(read)
   const idleTracker = createIdleTracker({ activityAt: read.activityAt })
 
+  const actions = createWorkerActions(orca)
+
   async function herdr() {
+    if (fixtures) {
+      return createFixtureHost()
+    }
     const session = String((await orca.settings.get('herdrSession')) ?? '').trim()
     return createHerdrAdapter({ session: session || undefined })
   }
 
   orca.panels.handle('workers', async () => {
     const inbox = await architectInbox()
+    const audit = await actions.recent()
     try {
       const agents = await (await herdr()).agents()
       const found = findArchitect(agents)
@@ -35,11 +46,13 @@ export function registerWorkerHandlers(orca, selectedProject) {
       const context = await contextMeter.rows(agents, new Set([...panes, found?.paneId]))
       const shownArchitect = { ...architect, paneId: found?.paneId ?? null }
       const idle = await idleTracker.idleWorkers(agents)
-      return { list, max: MAX_WORKERS, architect: shownArchitect, context, idle, error: null }
+      const state = await actions.state(agents)
+      const shown = { list, architect: shownArchitect, context, idle, ...state, audit }
+      return { ...shown, max: MAX_WORKERS, error: null }
     } catch (error) {
       const message = error instanceof HerdrError ? error.message : 'Cannot read agents from herdr'
       const offline = { agent: null, paneId: null, ...inbox }
-      const empty = { list: null, context: {}, idle: [] }
+      const empty = { list: null, context: {}, idle: [], targets: {}, paused: [], audit }
       return { ...empty, max: MAX_WORKERS, architect: offline, error: message }
     }
   })
@@ -65,6 +78,15 @@ export function registerWorkerHandlers(orca, selectedProject) {
       return await contextMeter.compact(await herdr(), input)
     } catch (error) {
       return { error: error instanceof HerdrError ? error.message : 'Cannot send compact' }
+    }
+  })
+
+  // Only a confirm button reaches this; the live agent is checked again before acting.
+  orca.panels.handle('workerAction', async (input) => {
+    try {
+      return await actions.run(await herdr(), input)
+    } catch (error) {
+      return { error: error instanceof HerdrError ? error.message : 'Cannot run that action' }
     }
   })
 

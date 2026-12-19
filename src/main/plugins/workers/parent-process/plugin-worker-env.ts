@@ -54,6 +54,8 @@ export function attachPluginWorkerWatchdogPipe(child: ChildProcess): void {
 // Allowlist worker environment to exclude shell/CI credentials from third-party code.
 
 const WORKER_ENV_ALLOWLIST = [
+  // A test flag, not a credential: swaps the factory plugin's data for fixtures.
+  'QUIBO_FIXTURE_MODE',
   'PATH',
   'HOME',
   'USERPROFILE',
