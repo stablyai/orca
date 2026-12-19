@@ -41,10 +41,7 @@ import type {
 export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
-export type AgentSessionPromptSuggestion = {
-  id: string
-  text: string
-}
+export type AgentSessionPromptSuggestion = { id: string; text: string }
 
 /** Newest turn across the whole journal, including off-page long-running turns. null means no turn; older hosts omit it and clients derive from loaded rows. */
 export type AgentSessionLatestTurn = {
@@ -232,10 +229,12 @@ export type AgentSessionStatusSummary = {
   /** Display only: the held usage-limit turn another saved account may take over. Never saved; older hosts omit it. */
   usageLimitSwitch?: { turnItemId: string }
   latestPrompt: string
-  /** Provider model in force for the next turn; absent until the host has read the options. */
+  /** Saved model pick; older clients use changes here to refresh their option state. */
   model?: string
-  /** Legacy host execution report; clients use the saved model for option invalidation. */
+  /** Model the running child reports; display this ahead of the saved pick in `model`. */
   reportedModel?: string
+  /** The chat's saved model pick for clients that distinguish it from display; absent from older hosts. */
+  savedModel?: string
   /** The current child's provider fallback model; moving it makes clients re-read options. */
   fallbackModel?: string
   /** Live steering mode when negotiated dynamically (e.g. Hermes /steer); moving it makes clients re-read options. */

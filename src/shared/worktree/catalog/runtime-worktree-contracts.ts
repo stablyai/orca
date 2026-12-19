@@ -45,6 +45,7 @@ export type RuntimeWorktreeAgentRow = {
   state: AgentStatusState
   workingMode?: AgentWorkingMode
   agentType: AgentType | null
+  model?: string
   prompt: string
   taskTitle: string | null
   displayName: string | null
