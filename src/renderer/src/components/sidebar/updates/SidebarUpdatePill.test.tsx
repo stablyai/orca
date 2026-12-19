@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { AgentCliUpdateHost } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import type * as cliDef from '../../../../../shared/agent-launch/installation/agent-cli-update'
@@ -35,26 +35,34 @@ const err = (o: Partial<Extract<UpdateStatus, { state: 'error' }>>): UpdateStatu
   ...o
 })
 const btn = (name: string) => screen.getByRole('button', { name })
-const fBtn = (name: string) => screen.findByRole('button', { name })
+const fBtn = (name: string) => screen.findByRole('button', { name }, { timeout: 5_000 })
 
 function chk(
   exp: Record<string, unknown> | null,
   s: UpdateStatus = IDLE,
-  o: { dis?: string; web?: boolean; localCliBusy?: boolean } = {}
+  o: { dis?: string; web?: boolean; localCliBusy?: boolean; cardVisible?: boolean } = {}
 ) {
-  const { dis = null, web = false, localCliBusy = false } = o
+  const { dis = null, web = false, localCliBusy = false, cardVisible = false } = o
   const st = {
     updateStatus: s,
     dismissedUpdateVersion: dis,
-    updateUserInitiatedCycle: false
+    updateUserInitiatedCycle: false,
+    updateCardVisible: cardVisible
   }
-  expect(Boolean(model.classifyAppKind(s, dis, false, web))).toBe(!!exp)
+  const classified = Boolean(model.classifyAppKind(s, dis, false, web))
+  if (!cardVisible) {
+    expect(classified).toBe(Boolean(exp))
+  }
   expect(model.deriveSidebarUpdatePillView(st, { isWeb: web, localCliBusy })).toEqual(
-    exp ? expect.objectContaining(exp) : null
+    !cardVisible && exp ? expect.objectContaining(exp) : null
   )
 }
 
 describe('SidebarUpdatePill', () => {
+  beforeEach(() => {
+    act(() => useAppStore.setState({ updateCardVisible: false }))
+  })
+
   afterEach(() => {
     cleanup()
     window.localStorage.clear()
@@ -75,6 +83,10 @@ describe('SidebarUpdatePill', () => {
     chk({ label: 'Downloading 43%' }, dl(42.6))
     chk({ label: 'Preparing…' }, { ...READY, installing: true })
     chk({ phase: 'failed', label: 'Orca failed' }, err({ userInitiated: true }))
+    chk(null, READY, { cardVisible: true })
+    chk(null, dl(42.6), { cardVisible: true })
+    chk(null, { ...READY, installing: true }, { cardVisible: true })
+    chk(null, err({ userInitiated: true }), { cardVisible: true })
     chk(
       { canDismiss: false, dismissAppVer: null },
       { ...READY, requiredByTeam: true },

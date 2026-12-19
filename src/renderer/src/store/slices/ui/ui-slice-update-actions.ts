@@ -115,6 +115,8 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
       }),
     updateCardCollapsed: false,
     setUpdateCardCollapsed: (collapsed) => set({ updateCardCollapsed: collapsed }),
+    updateCardVisible: false,
+    setUpdateCardVisible: (visible) => set({ updateCardVisible: visible }),
     updateReassuranceSeen: false,
     markUpdateReassuranceSeen: () => {
       void window.api.ui.set({ updateReassuranceSeen: true }).catch(console.error)

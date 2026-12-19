@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import type { RetainedUpdateTarget } from '../../../store/slices/ui/retained-update-target'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
@@ -12,6 +12,7 @@ import { UpdateCardStateContent } from './UpdateCardStateContent'
 import { buildUpdateCardErrorModel } from './update-card-error-model'
 import { getUpdateCardAriaLabel, isUpdateCardVisible } from './update-card-visibility'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function UpdateCard(): React.JSX.Element | null {
@@ -23,6 +24,7 @@ export function UpdateCard(): React.JSX.Element | null {
   const dismissUpdate = appStoreActions.dismissUpdate
   const collapsed = useAppStoreKey('updateCardCollapsed')
   const setCollapsed = appStoreActions.setUpdateCardCollapsed
+  const setUpdateCardVisible = appStoreActions.setUpdateCardVisible
   const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
   const markReassuranceSeen = appStoreActions.markUpdateReassuranceSeen
   const hasStartedDownload = useRef(false)
@@ -129,16 +131,25 @@ export function UpdateCard(): React.JSX.Element | null {
     [clearAnimationTimers]
   )
   const cachedVersion = versionRef.current
-  if (
-    !isUpdateCardVisible({
-      status,
-      dismissedVersion,
-      cachedVersion,
-      updateUserInitiatedCycle,
-      autoDismissed,
-      collapsed
-    })
-  ) {
+  const visible = isUpdateCardVisible({
+    status,
+    dismissedVersion,
+    cachedVersion,
+    updateUserInitiatedCycle,
+    autoDismissed,
+    collapsed
+  })
+  useLayoutEffect(() => {
+    if (useAppStore.getState().updateCardVisible !== visible) {
+      setUpdateCardVisible(visible)
+    }
+    return () => {
+      if (useAppStore.getState().updateCardVisible) {
+        setUpdateCardVisible(false)
+      }
+    }
+  }, [setUpdateCardVisible, visible])
+  if (!visible) {
     return null
   }
 

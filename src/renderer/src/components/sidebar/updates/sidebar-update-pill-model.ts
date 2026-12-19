@@ -6,7 +6,7 @@ import type { UpdateStatus } from '../../../../../shared/updater/update-status-t
 
 export type PillState = Pick<
   AppState,
-  'updateStatus' | 'dismissedUpdateVersion' | 'updateUserInitiatedCycle'
+  'updateStatus' | 'dismissedUpdateVersion' | 'updateUserInitiatedCycle' | 'updateCardVisible'
 >
 type PillOpts = { isWeb?: boolean; t?: Translate; localCliBusy?: boolean }
 
@@ -60,6 +60,9 @@ export function classifyAppKind(s: UpdateStatus, dv: string | null, cyc: boolean
 export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   const { updateStatus: s } = st
   const { isWeb = isPairedWebClientWindow(), t = translate, localCliBusy = false } = o
+  if (!isWeb && st.updateCardVisible) {
+    return null
+  }
   const appKind = classifyAppKind(s, st.dismissedUpdateVersion, st.updateUserInitiatedCycle, isWeb)
   if (!appKind) {
     return null
