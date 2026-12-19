@@ -5696,8 +5696,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "Alternar agregar Enter",
               "c936c2d6d2": "Enviar inmediatamente en lugar de solo insertar texto.",
-              "5fa607d807": "Agregar Enter",
-              "767e4be3e3": "Agregar Enter: ejecutar inmediatamente"
+              "5fa607d807": "Agregar Enter"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "Avanzado",
@@ -5722,7 +5721,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "Guardar",
-              "8dff838dea": "Guardar ({{value0}})",
               "28370f16b9": "Cancelar"
             },
             "TerminalQuickCommandLabelField": {
@@ -6056,7 +6054,6 @@
             "liveCapDetail": "Ya hay suficientes agentes en ejecución en este host. Tu sesión está guardada.",
             "pressureDetail": "El host está bajo mucha carga. Tu sesión está guardada.",
             "deadlineDetail": "El host estaba ocupado restaurando otras terminales. Tu sesión está guardada.",
-            "title": "En suspensión — haz clic para reanudar",
             "resume": "Reanudar",
             "resumeAutomaticRestores": "Reanudar las restauraciones automáticas"
           },
@@ -18902,7 +18899,6 @@
           "skippedConflictsExcluded_many": "Se excluyeron {{count}} conflictos no resueltos de esta vista de diff.",
           "820ec01f24": "Los archivos en conflicto se revisan por separado",
           "fd8892b120": "No hay cambios para mostrar",
-          "eb5f40e49c": "Esta vista de diff excluye los conflictos sin resolver porque el pipeline normal de diff de dos vías no es seguro para conflictos.",
           "ec5053c7f5": "Lado a lado",
           "f786fd54e1": "En línea",
           "ea08dae15b": "Contraer todo",
@@ -31686,7 +31682,6 @@
         "failed": "{{agent}} no pudo crear una imagen. Vuelve a intentarlo.",
         "face": "Generar una imagen",
         "agent": "Generar con {{agent}}",
-        "needsAgent": "Requiere tener sesión iniciada en Codex o Grok.",
         "setupAgents": "Configura Codex, Grok o Antigravity para generar imágenes."
       }
     },
@@ -32560,10 +32555,8 @@
       "wslSettingUp": "Configurando…",
       "wslSetup": {
         "waiting": "Esperando a {{distro}}…",
-        "starting": "Iniciando {{distro}}",
         "installing": "Instalando el servidor de Orca en ~/.orca-remote",
         "connecting": "Conectando",
-        "findingAgents": "Buscando agentes en {{distro}}",
         "installingHint": "La primera vez también descarga su runtime de Node para Linux.",
         "failedTitle": "No se pudo configurar {{distro}}",
         "details": "Detalles",
@@ -33206,7 +33199,6 @@
       "pausedMatches_other": "{{count}} coincidencias en pausa",
       "pausedMatches_many": "{{count}} coincidencias en pausa",
       "showPaused": "Mostrar bots en pausa",
-      "show": "Mostrar",
       "matchCount_one": "{{count}} coincidencia",
       "matchCount_other": "{{count}} coincidencias",
       "matchCount_many": "{{count}} coincidencias",
@@ -33267,7 +33259,6 @@
       "onHost": "en {{host}}",
       "title": "Chats",
       "search": "Buscar chats y trabajadores",
-      "empty": "Aquí aparecen los chats laterales, los hilos de Slack y Linear y las ejecuciones de automatizaciones, cada uno con los trabajadores que inicia.",
       "searchRetry": "Probar de nuevo",
       "showMoreWorkers_one": "Mostrar {{count}} trabajador más",
       "showMoreWorkers_other": "Mostrar {{count}} trabajadores más",
@@ -33378,7 +33369,6 @@
       "scrollRight": "Desplazar a la derecha · {{amount}} ocultos",
       "title": "Bots",
       "newBot": "Nuevo bot",
-      "startFromScratch": "Empezar de cero",
       "emptyCardTitle": "Tu compañero de equipo con IA",
       "emptySkip": "Omitir",
       "expand": "Expandir Bots",
@@ -34193,7 +34183,6 @@
       "removePath": "Quitar {{name}}",
       "sendStep": "Envía este mensaje a tu bot antiguo",
       "copied": "Copiado",
-      "seeMessage": "Ver el mensaje",
       "addStep": "Agregar la carpeta que creó",
       "replyLabel": "Su respuesta",
       "rowDetail": "{{kind}} de {{app}}",

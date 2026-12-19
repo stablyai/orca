@@ -6702,8 +6702,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "Toggle append Enter",
               "c936c2d6d2": "Submit immediately instead of only inserting text.",
-              "5fa607d807": "Append Enter",
-              "767e4be3e3": "Append Enter — run immediately"
+              "5fa607d807": "Append Enter"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "Advanced",
@@ -6728,7 +6727,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "Save",
-              "8dff838dea": "Save ({{value0}})",
               "28370f16b9": "Cancel"
             },
             "TerminalQuickCommandLabelField": {
@@ -7057,7 +7055,6 @@
             "liveCapDetail": "Enough agents are already running on this host. Your session is saved.",
             "pressureDetail": "The host is under heavy load. Your session is saved.",
             "deadlineDetail": "The host was busy restoring other terminals. Your session is saved.",
-            "title": "Sleeping — click to resume",
             "resume": "Resume",
             "resumeAutomaticRestores": "Resume automatic restores"
           },
@@ -19724,7 +19721,6 @@
           "skippedConflictsExcluded_other": "{{count}} unresolved conflicts were excluded from this diff view.",
           "820ec01f24": "Conflicted files are reviewed separately",
           "fd8892b120": "No changes to display",
-          "eb5f40e49c": "This diff view excludes unresolved conflicts because the normal two-way diff pipeline is not conflict-safe.",
           "ec5053c7f5": "Side by Side",
           "f786fd54e1": "Inline",
           "ea08dae15b": "Collapse All",
@@ -31084,10 +31080,8 @@
       "wslSettingUp": "Setting up…",
       "wslSetup": {
         "waiting": "Waiting for {{distro}}…",
-        "starting": "Starting {{distro}}",
         "installing": "Installing Orca’s server in ~/.orca-remote",
         "connecting": "Connecting",
-        "findingAgents": "Looking for agents in {{distro}}",
         "installingHint": "The first time also downloads its Linux Node runtime.",
         "failedTitle": "Couldn’t set up {{distro}}",
         "details": "Details",
@@ -31122,7 +31116,6 @@
       "scrollRight": "Scroll right · {{amount}} hidden",
       "title": "Bots",
       "newBot": "New bot",
-      "startFromScratch": "Start from scratch",
       "emptyCardTitle": "Your AI teammate",
       "emptySkip": "Skip",
       "expand": "Expand Bots",
@@ -31513,7 +31506,6 @@
         "failed": "{{agent}} couldn't make an image. Try again.",
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",
-        "needsAgent": "Needs Codex or Grok signed in.",
         "setupAgents": "Set up Codex, Grok or Antigravity to generate pictures."
       }
     },
@@ -32605,7 +32597,6 @@
       "removePath": "Remove {{name}}",
       "sendStep": "Send your old bot this message",
       "copied": "Copied",
-      "seeMessage": "See the message",
       "addStep": "Add the folder it made",
       "replyLabel": "Its reply",
       "rowDetail": "{{app}} {{kind}}",
@@ -33775,7 +33766,6 @@
       "onHost": "on {{host}}",
       "title": "Chats",
       "search": "Search chats and workers",
-      "empty": "Side chats, Slack and Linear threads and automation runs show up here, each with the workers it starts.",
       "home": "Home Chat",
       "handedOverInline": "handed over",
       "fromClosedChatInline": "from closed chat",
@@ -34199,7 +34189,6 @@
       "pausedMatches_one": "{{count}} paused match",
       "pausedMatches_other": "{{count}} paused matches",
       "showPaused": "Show paused bots",
-      "show": "Show",
       "matchCount_one": "{{count}} match",
       "matchCount_other": "{{count}} matches",
       "announcement": "{{matches}}. {{paused}}"

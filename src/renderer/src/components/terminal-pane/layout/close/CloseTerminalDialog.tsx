@@ -17,7 +17,7 @@ import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalRetur
 
 export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'
 
-const NO_TARGETS: readonly React.ReactElement[] = []
+const NO_PENDING_TABS: readonly React.ReactElement[] = []
 
 // Dialog's initialFocus only runs on mount. A queued close replaces the subject in place.
 export function useQueuedCloseCancelRef(
@@ -39,7 +39,7 @@ export default function CloseTerminalDialog({
   copyKind = 'command',
   subjectKey,
   workspaceName,
-  targets = NO_TARGETS,
+  pendingTabs = NO_PENDING_TABS,
   onCancel,
   onConfirm
 }: {
@@ -47,7 +47,7 @@ export default function CloseTerminalDialog({
   copyKind?: CloseTerminalDialogCopyKind
   /** Names the workspace in a terminal agent's title. */
   workspaceName?: string
-  targets?: readonly React.ReactElement[]
+  pendingTabs?: readonly React.ReactElement[]
   /** Changing queued subject clears the previous tab’s opt-out without reopening the dialog. */
   subjectKey?: string
   onCancel: () => void
@@ -65,11 +65,11 @@ export default function CloseTerminalDialog({
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [previousOpen, setPreviousOpen] = useState(open)
   const [previousSubjectKey, setPreviousSubjectKey] = useState(subjectKey)
-  const [previousCount, setPreviousCount] = useState(targets.length)
+  const [previousCount, setPreviousCount] = useState(pendingTabs.length)
   // A late process probe must not inherit consent to stop the previously listed tabs.
-  if (targets.length !== previousCount) {
-    setPreviousCount(targets.length)
-    if (targets.length > previousCount) {
+  if (pendingTabs.length !== previousCount) {
+    setPreviousCount(pendingTabs.length)
+    if (pendingTabs.length > previousCount) {
       setDontAskAgain(false)
     }
   }
@@ -103,14 +103,14 @@ export default function CloseTerminalDialog({
         size="confirm"
         initialFocus="cancel"
         scrollable
-        className={targets.length ? 'grid-rows-[auto_minmax(2rem,1fr)_auto]' : undefined}
+        className={pendingTabs.length ? 'grid-rows-[auto_minmax(2rem,1fr)_auto]' : undefined}
         onOpenAutoFocus={captureReturnFocus}
       >
         <CloseTerminalDialogBody
           subjectKey={subjectKey}
           copyKind={copyKind}
           workspaceName={workspaceName}
-          targets={targets}
+          pendingTabs={pendingTabs}
           checkboxId={checkboxId}
           dontAskAgain={dontAskAgain}
           setDontAskAgain={setDontAskAgain}
@@ -130,7 +130,7 @@ function CloseTerminalDialogBody({
   subjectKey,
   copyKind,
   workspaceName,
-  targets = NO_TARGETS,
+  pendingTabs = NO_PENDING_TABS,
   checkboxId,
   dontAskAgain,
   setDontAskAgain,
@@ -140,7 +140,7 @@ function CloseTerminalDialogBody({
   subjectKey?: string
   copyKind: CloseTerminalDialogCopyKind
   workspaceName?: string
-  targets?: readonly React.ReactElement[]
+  pendingTabs?: readonly React.ReactElement[]
   checkboxId: string
   dontAskAgain: boolean
   setDontAskAgain: (value: boolean) => void
@@ -149,7 +149,7 @@ function CloseTerminalDialogBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const cancelRef = useQueuedCloseCancelRef(subjectKey)
-  const queued = targets.length > 1
+  const queued = pendingTabs.length > 1
   const several = dontAskAgain && queued
   const isAgent = copyKind !== 'command'
   const title =
@@ -224,9 +224,9 @@ function CloseTerminalDialogBody({
           </DialogDescription>
         ) : null}
       </DialogHeader>
-      {targets.length > 0 && (queued || workspaceName || copyKind === 'chat-agent') ? (
+      {pendingTabs.length > 0 && (queued || workspaceName || copyKind === 'chat-agent') ? (
         <ul key={subjectKey} className="min-h-0 max-h-40 overflow-y-auto scrollbar-sleek">
-          {targets.map((target, index) => (
+          {pendingTabs.map((target, index) => (
             <li
               key={target.key}
               className="flex items-start gap-2"
@@ -262,7 +262,7 @@ function CloseTerminalDialogBody({
           {stableLabel(
             action,
             t('terminal.close.stopAll', 'Stop all {{total}} tabs', {
-              total: targets.length
+              total: pendingTabs.length
             })
           )}
         </Button>

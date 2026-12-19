@@ -78,7 +78,7 @@ export function AddRemoteHostSshFormPanel({
         offerProxyConnectionReuse={!serverLabel}
       />
 
-      <DialogFooter className="flex-row flex-wrap items-center justify-between gap-2 sm:justify-between">
+      <DialogFooter className="flex-row flex-wrap items-center justify-between sm:justify-between">
         {onFillFromConfig ? (
           <Button
             type="button"

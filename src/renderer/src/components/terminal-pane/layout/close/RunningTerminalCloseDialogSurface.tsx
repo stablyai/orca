@@ -70,7 +70,7 @@ export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
   // Process probes can overlap the synchronous pinned queue; wait instead of stacking modal focus traps.
   const pinnedRequest = useAppStoreKey('pinnedTabCloseConfirm')
   const workspace = useWorktreeById(request?.worktreeId ?? null, request?.chat?.owner ?? undefined)
-  const targets = request ? [request, ...queue] : []
+  const pendingTabs = request ? [request, ...queue] : []
   return (
     <CloseTerminalDialog
       open={request !== null && pinnedRequest === null}
@@ -78,7 +78,7 @@ export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
       // Pass the queued subject so checkbox reset runs even while the dialog stays open.
       {...(request ? { subjectKey: request.terminalTabId } : {})}
       workspaceName={workspace ? resolveWorktreeDisplayName(workspace) : undefined}
-      targets={targets.map((target) => (
+      pendingTabs={pendingTabs.map((target) => (
         <CloseTarget key={target.requestId} request={target} />
       ))}
       onCancel={dismissClose}

@@ -1587,7 +1587,6 @@
     "bots.telegram.setup.webhookBody",
     "bots.telegram.setup.webhookError",
     "bots.telegram.setup.webhookTitle",
-    "bots.templates.browse",
     "bots.toolApp.keyMissing",
     "bots.tools.checkUnfinished",
     "bots.tools.pasteInvalid",

@@ -5596,8 +5596,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "追加を切り替え Enter",
               "c936c2d6d2": "テキストを挿入するだけでなく、すぐに送信してください。",
-              "5fa607d807": "追加 Enter",
-              "767e4be3e3": "Enter を追加 — すぐに実行"
+              "5fa607d807": "追加 Enter"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "詳細設定",
@@ -5622,7 +5621,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "保存",
-              "8dff838dea": "保存 ({{value0}})",
               "28370f16b9": "キャンセル"
             },
             "TerminalQuickCommandLabelField": {
@@ -5951,7 +5949,6 @@
             "liveCapDetail": "このホストではすでに十分な数の Agent が実行されています。セッションは保存されています。",
             "pressureDetail": "ホストに高い負荷がかかっています。セッションは保存されています。",
             "deadlineDetail": "ホストが他のターミナルの復元で忙しかったためです。セッションは保存されています。",
-            "title": "スリープ中 — クリックして再開",
             "resume": "再開",
             "resumeAutomaticRestores": "自動復元を再開"
           },
@@ -18612,7 +18609,6 @@
           "skippedConflictsExcluded_other": "未解決の競合 {{count}} 件がこの差分ビューから除外されました。",
           "820ec01f24": "競合したファイルは個別にレビューされます",
           "fd8892b120": "表示に変更はありません",
-          "eb5f40e49c": "通常の双方向 diff パイプラインは競合に対して安全ではないため、この diff ビューでは未解決の競合が除外されます。",
           "ec5053c7f5": "サイドバイサイド",
           "f786fd54e1": "インライン",
           "ea08dae15b": "すべて折りたたむ",
@@ -31147,7 +31143,6 @@
         "failed": "{{agent}} が画像を作成できませんでした。もう一度お試しください。",
         "face": "画像を生成",
         "agent": "{{agent}} で生成",
-        "needsAgent": "Codex または Grok へのサインインが必要です。",
         "setupAgents": "画像を生成するには、Codex、Grok、Antigravity のいずれかを設定してください。"
       }
     },
@@ -32010,10 +32005,8 @@
       "wslSettingUp": "セットアップ中…",
       "wslSetup": {
         "waiting": "{{distro}} を待っています…",
-        "starting": "{{distro}} を起動中",
         "installing": "Orca のサーバーを ~/.orca-remote にインストール中",
         "connecting": "接続中",
-        "findingAgents": "{{distro}} で Agent を探しています",
         "installingHint": "初回は Linux 用の Node ランタイムもダウンロードします。",
         "failedTitle": "{{distro}} をセットアップできませんでした",
         "details": "詳細",
@@ -32651,7 +32644,6 @@
       "noMatches": "一致なし",
       "pausedMatches_other": "検索に一致した一時停止中のボット {{count}} 件",
       "showPaused": "一時停止中のボットを表示",
-      "show": "表示",
       "matchCount_other": "{{count}} 件一致",
       "announcement": "{{matches}}。{{paused}}",
       "pausedMatches_one": "一時停止中の一致 {{count}} 件",
@@ -32709,7 +32701,6 @@
       "onHost": "{{host}} 上",
       "title": "チャット",
       "search": "チャットとワーカーを検索",
-      "empty": "サイドチャット、Slack と Linear のスレッド、オートメーションの実行がここに表示されます。それぞれが開始したワーカーも一緒に表示されます。",
       "searchRetry": "再試行",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "runningCount": "実行中 {{count}} 件",
@@ -32815,7 +32806,6 @@
       "scrollRight": "右にスクロール · 非表示 {{amount}} 件",
       "title": "Bots",
       "newBot": "新規ボット",
-      "startFromScratch": "最初から作成",
       "emptyCardTitle": "あなたの AI チームメイト",
       "emptySkip": "スキップ",
       "expand": "Botsを展開",
@@ -33626,7 +33616,6 @@
       "removePath": "{{name}} の選択を解除",
       "sendStep": "古いボットにこのメッセージを送ってください",
       "copied": "コピーしました",
-      "seeMessage": "メッセージを見る",
       "addStep": "作成したフォルダーを追加",
       "replyLabel": "その返信",
       "rowDetail": "{{app}} {{kind}}",

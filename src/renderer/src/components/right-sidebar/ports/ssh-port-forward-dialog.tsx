@@ -9,7 +9,6 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '@/components/ui/input'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -165,7 +164,7 @@ function PortForwardForm({
     if (rPort === null) {
       portError(
         'remote',
-        translate(
+        t(
           'auto.components.right.sidebar.PortsPanel.remotePortOutOfRange',
           'Remote port must be 1\u201365535'
         )
@@ -175,7 +174,7 @@ function PortForwardForm({
     if (lPort === null) {
       portError(
         'local',
-        translate(
+        t(
           'auto.components.right.sidebar.PortsPanel.localPortOutOfRange',
           'Local port must be 1\u201365535'
         )
@@ -204,7 +203,7 @@ function PortForwardForm({
       if (msg.includes('EADDRINUSE') || msg.includes('already in use')) {
         portError(
           'local',
-          translate(
+          t(
             'auto.components.right.sidebar.PortsPanel.localPortInUse',
             'Port {{port}} is already in use. Choose a different local port.',
             { port: lPort }
@@ -213,7 +212,7 @@ function PortForwardForm({
       } else if (msg.includes('EACCES') || msg.includes('permission denied')) {
         portError(
           'local',
-          translate(
+          t(
             'auto.components.right.sidebar.PortsPanel.localPortRequiresPrivileges',
             'Port {{port}} requires elevated privileges. Use a local port \u2265 1024.',
             { port: lPort }
@@ -222,9 +221,8 @@ function PortForwardForm({
       } else {
         setError({ field: 'form', message: msg })
       }
-    } finally {
-      setSubmitting(false)
     }
+    setSubmitting(false)
   }
 
   return (
@@ -239,24 +237,26 @@ function PortForwardForm({
             ? t('auto.components.right.sidebar.PortsPanel.80206251c8', 'Edit Port Forward')
             : t('auto.components.right.sidebar.PortsPanel.907eb53ed2', 'Forward a Port')}
         </DialogTitle>
-        <DialogDescription className="h-[2lh] overflow-y-auto scrollbar-sleek wrap-anywhere">
-          {error ? (
-            <span role="alert" id={errorId} className="text-destructive">
-              {error.message}
-            </span>
-          ) : (
-            <>
-              {mode === 'edit'
-                ? t(
-                    'auto.components.right.sidebar.PortsPanel.10360598a4',
-                    'Update the port forwarding configuration.'
-                  )
-                : t(
-                    'auto.components.right.sidebar.PortsPanel.31e80cff2d',
-                    'Forward a remote port to your local machine.'
-                  )}
-            </>
-          )}
+        <DialogDescription>
+          <span className="block h-[2lh] overflow-y-auto scrollbar-sleek wrap-anywhere">
+            {error ? (
+              <span role="alert" id={errorId} className="text-destructive">
+                {error.message}
+              </span>
+            ) : (
+              <>
+                {mode === 'edit'
+                  ? t(
+                      'auto.components.right.sidebar.PortsPanel.10360598a4',
+                      'Update the port forwarding configuration.'
+                    )
+                  : t(
+                      'auto.components.right.sidebar.PortsPanel.31e80cff2d',
+                      'Forward a remote port to your local machine.'
+                    )}
+              </>
+            )}
+          </span>
         </DialogDescription>
       </DialogHeader>
       <div className="grid min-w-0 gap-2.5 overflow-y-auto scrollbar-sleek px-1 py-1 -mx-1 -my-1">

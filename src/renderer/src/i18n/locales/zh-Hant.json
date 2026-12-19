@@ -6679,8 +6679,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "切換追加 Enter",
               "c936c2d6d2": "立即提交，而不僅僅是插入文字。",
-              "5fa607d807": "追加 Enter",
-              "767e4be3e3": "追加 Enter — 立即執行"
+              "5fa607d807": "追加 Enter"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "進階",
@@ -6705,7 +6704,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "儲存",
-              "8dff838dea": "儲存 ({{value0}})",
               "28370f16b9": "取消"
             },
             "TerminalQuickCommandLabelField": {
@@ -7035,7 +7033,6 @@
             "liveCapDetail": "此主機上已有足夠多的代理程式在執行。你的工作階段已儲存。",
             "pressureDetail": "主機負載過高。你的工作階段已儲存。",
             "deadlineDetail": "主機正忙於恢復其他終端機。你的工作階段已儲存。",
-            "title": "休眠中 — 點選恢復",
             "resume": "恢復",
             "resumeAutomaticRestores": "繼續自動恢復"
           },
@@ -19697,7 +19694,6 @@
           "skippedConflictsExcluded_other": "{{count}} 個未解決的衝突已被排除在此差異檢視之外。",
           "820ec01f24": "衝突檔案單獨審查",
           "fd8892b120": "沒有可顯示的變更",
-          "eb5f40e49c": "此差異檢視排除了未解決的衝突，因為一般的雙向差異處理流程無法安全處理衝突。",
           "ec5053c7f5": "並排",
           "f786fd54e1": "行內",
           "ea08dae15b": "全部收合",
@@ -31019,7 +31015,6 @@
         "failed": "{{agent}} 無法產生圖片。請再試一次。",
         "face": "產生圖片",
         "agent": "使用 {{agent}} 產生",
-        "needsAgent": "需要登入 Codex 或 Grok。",
         "setupAgents": "設定 Codex、Grok 或 Antigravity 以產生圖片。"
       }
     },
@@ -31883,10 +31878,8 @@
       "wslSettingUp": "正在設定…",
       "wslSetup": {
         "waiting": "正在等待 {{distro}}…",
-        "starting": "啟動 {{distro}}",
         "installing": "將 Orca 的伺服器安裝到 ~/.orca-remote",
         "connecting": "連線",
-        "findingAgents": "在 {{distro}} 中尋找代理程式",
         "installingHint": "第一次還會下載它的 Linux Node 執行環境。",
         "failedTitle": "無法設定 {{distro}}",
         "details": "詳細資料",
@@ -32418,7 +32411,6 @@
       "noMatches": "沒有符合項目",
       "pausedMatches_other": "{{count}} 個已暫停的機器人符合搜尋條件",
       "showPaused": "顯示已暫停的機器人",
-      "show": "顯示",
       "matchCount_other": "{{count}} 個符合項目",
       "announcement": "{{matches}}。{{paused}}",
       "pausedMatches_one": "{{count}} 個已暫停的機器人符合搜尋條件",
@@ -32476,7 +32468,6 @@
       "onHost": "在 {{host}} 上",
       "title": "聊天",
       "search": "搜尋聊天和工作者",
-      "empty": "旁支聊天、Slack 和 Linear 討論串以及自動化執行都會顯示在這裡，並附上各自啟動的工作者。",
       "searchRetry": "重試",
       "showMoreWorkers_other": "再顯示 {{count}} 個工作者",
       "runningCount": "{{count}} 個執行中",
@@ -32582,7 +32573,6 @@
       "scrollRight": "向右捲動 · 隱藏 {{amount}} 個",
       "title": "Bots",
       "newBot": "新機器人",
-      "startFromScratch": "從頭開始",
       "emptyCardTitle": "你的 AI 隊友",
       "emptySkip": "跳過",
       "expand": "展開 Bots",
@@ -33459,7 +33449,6 @@
       "removePath": "移除 {{name}}",
       "sendStep": "把這則訊息傳給舊機器人",
       "copied": "已複製",
-      "seeMessage": "檢視訊息",
       "addStep": "加入它建立的資料夾",
       "replyLabel": "它的回覆",
       "rowDetail": "{{app}} {{kind}}",

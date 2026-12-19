@@ -5596,8 +5596,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "切换追加 Enter",
               "c936c2d6d2": "立即提交，而不仅仅是插入文本",
-              "5fa607d807": "追加输入",
-              "767e4be3e3": "附加回车 — 立即运行"
+              "5fa607d807": "追加输入"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "高级",
@@ -5622,7 +5621,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "保存",
-              "8dff838dea": "保存 ({{value0}})",
               "28370f16b9": "取消"
             },
             "TerminalQuickCommandLabelField": {
@@ -5951,7 +5949,6 @@
             "liveCapDetail": "此主机上已有足够多的智能体在运行，你的会话已保存",
             "pressureDetail": "主机负载过高，你的会话已保存",
             "deadlineDetail": "主机正忙于恢复其他终端，你的会话已保存",
-            "title": "休眠中 — 点击恢复",
             "resume": "恢复",
             "resumeAutomaticRestores": "继续自动恢复"
           },
@@ -18612,7 +18609,6 @@
           "skippedConflictsExcluded_other": "{{count}} 个未解决的冲突已被排除在此差异视图之外",
           "820ec01f24": "冲突文件单独评审",
           "fd8892b120": "没有显示任何变化",
-          "eb5f40e49c": "此差异视图排除了未解决的冲突，因为普通的双向差异管道不是冲突安全的",
           "ec5053c7f5": "并排",
           "f786fd54e1": "内联",
           "ea08dae15b": "全部折叠",
@@ -31503,10 +31499,8 @@
       "wslSettingUp": "正在设置…",
       "wslSetup": {
         "waiting": "正在等待 {{distro}}…",
-        "starting": "正在启动 {{distro}}",
         "installing": "正在 ~/.orca-remote 中安装 Orca 服务器",
         "connecting": "正在连接",
-        "findingAgents": "正在 {{distro}} 中查找智能体",
         "installingHint": "首次设置还会下载 Linux 版 Node 运行时",
         "failedTitle": "无法设置 {{distro}}",
         "details": "详情",
@@ -31932,7 +31926,6 @@
       "onHost": "在 {{host}} 上",
       "title": "聊天",
       "search": "搜索聊天和工作者",
-      "empty": "支线聊天、Slack 和 Linear 话题以及自动化运行都会显示在这里，并附带各自启动的工作者",
       "handedOverInline": "已移交",
       "fromClosedChatInline": "来自已关闭的聊天",
       "newTag": "新",
@@ -32685,7 +32678,6 @@
       "pausedMatches_one": "{{count}} 个已暂停的匹配项",
       "pausedMatches_other": "{{count}} 个已暂停的匹配项",
       "showPaused": "显示已暂停的 bots",
-      "show": "显示",
       "matchCount_one": "{{count}} 个匹配项",
       "matchCount_other": "{{count}} 个匹配项",
       "announcement": "{{matches}}。{{paused}}"
@@ -33651,7 +33643,6 @@
       "removePath": "移除 {{name}}",
       "sendStep": "把这条消息发给旧 bot",
       "copied": "已复制",
-      "seeMessage": "查看消息",
       "addStep": "添加它生成的文件夹",
       "replyLabel": "它的回复",
       "rowDetail": "{{app}} {{kind}}",
@@ -33692,7 +33683,6 @@
         "agent": "使用 {{agent}} 生成",
         "closeAnytime": "可随时关闭",
         "failedFor": "无法为 {{name}} 生成头像",
-        "needsAgent": "需要登录 Codex 或 Grok。",
         "setupAgents": "请设置 Codex、Grok 或 Antigravity 以生成图片。"
       }
     },
@@ -33701,7 +33691,6 @@
       "scrollRight": "向右滚动 · 隐藏 {{amount}} 个",
       "title": "Bots",
       "newBot": "新建 bot",
-      "startFromScratch": "从空白开始",
       "emptyCardTitle": "你的 AI 队友",
       "emptySkip": "跳过",
       "expand": "展开 Bots",

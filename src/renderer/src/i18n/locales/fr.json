@@ -6349,8 +6349,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "Activer/désactiver « Ajouter Entrée »",
               "c936c2d6d2": "Envoie immédiatement au lieu de simplement insérer le texte.",
-              "5fa607d807": "Ajouter Entrée",
-              "767e4be3e3": "Ajouter Entrée — exécution immédiate"
+              "5fa607d807": "Ajouter Entrée"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "Avancé",
@@ -6375,7 +6374,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "Enregistrer",
-              "8dff838dea": "Enregistrer ({{value0}})",
               "28370f16b9": "Annuler"
             },
             "TerminalQuickCommandLabelField": {
@@ -6709,7 +6707,6 @@
             "liveCapDetail": "Assez d'agents sont déjà en cours d'exécution sur cet hôte. Votre session est enregistrée.",
             "pressureDetail": "L'hôte est fortement sollicité. Votre session est enregistrée.",
             "deadlineDetail": "L'hôte était occupé à restaurer d'autres terminaux. Votre session est enregistrée.",
-            "title": "En veille — cliquez pour reprendre",
             "resume": "Reprendre",
             "resumeAutomaticRestores": "Reprendre les restaurations automatiques"
           },
@@ -19552,7 +19549,6 @@
           "39f8007549": "Examiner les conflits",
           "820ec01f24": "Les fichiers en conflit sont examinés séparément",
           "fd8892b120": "Aucune modification à afficher",
-          "eb5f40e49c": "Cette vue de diff exclut les conflits non résolus, car le pipeline de diff bidirectionnel habituel n'est pas conçu pour gérer les conflits.",
           "ec5053c7f5": "Côte à côte",
           "f786fd54e1": "En ligne",
           "ea08dae15b": "Tout réduire",
@@ -32325,10 +32321,8 @@
       "wslSettingUp": "Configuration…",
       "wslSetup": {
         "waiting": "{{distro}} : en attente…",
-        "starting": "Démarrage : {{distro}}",
         "installing": "Installation du serveur d’Orca dans ~/.orca-remote",
         "connecting": "Connexion",
-        "findingAgents": "Recherche d’agents dans {{distro}}",
         "installingHint": "La première fois, son runtime Node pour Linux est aussi téléchargé.",
         "failedTitle": "Impossible de configurer {{distro}}",
         "details": "Détails",
@@ -32971,7 +32965,6 @@
       "pausedMatches_other": "{{count}} bots en pause correspondants",
       "pausedMatches_many": "{{count}} bots en pause correspondants",
       "showPaused": "Afficher les bots en pause",
-      "show": "Afficher",
       "matchCount_one": "{{count}} résultat",
       "matchCount_other": "{{count}} résultats",
       "matchCount_many": "{{count}} résultats",
@@ -33032,7 +33025,6 @@
       "onHost": "sur {{host}}",
       "title": "Chats",
       "search": "Rechercher des chats et des workers",
-      "empty": "Les chats annexes, les fils Slack et Linear et les exécutions d’automatisation apparaissent ici, chacun avec les workers qu’il lance.",
       "searchRetry": "Réessayer",
       "showMoreWorkers_one": "Afficher {{count}} worker de plus",
       "showMoreWorkers_other": "Afficher {{count}} workers de plus",
@@ -33143,7 +33135,6 @@
       "scrollRight": "Défiler vers la droite · {{amount}} masqués",
       "title": "Bots",
       "newBot": "Nouveau bot",
-      "startFromScratch": "Partir de zéro",
       "emptyCardTitle": "Votre coéquipier IA",
       "emptySkip": "Ignorer",
       "expand": "Déplier la section Bots",
@@ -33742,7 +33733,6 @@
       "removePath": "Retirer {{name}}",
       "sendStep": "Envoyez ce message à votre ancien bot",
       "copied": "Copié",
-      "seeMessage": "Voir le message",
       "addStep": "Ajouter le dossier qu’il a créé",
       "replyLabel": "Sa réponse",
       "rowDetail": "{{kind}} {{app}}",
@@ -34424,7 +34414,6 @@
         "failed": "{{agent}} n’a pas pu créer d’image. Réessayez.",
         "face": "Générer une image",
         "agent": "Générer avec {{agent}}",
-        "needsAgent": "Nécessite d’être connecté à Codex ou Grok.",
         "setupAgents": "Configurez Codex, Grok ou Antigravity pour générer des images."
       }
     },

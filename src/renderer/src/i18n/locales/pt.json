@@ -16699,7 +16699,6 @@
           "skippedConflictsExcluded_many": "{{count}} conflitos não resolvidos foram excluídos desta visualização de diff.",
           "820ec01f24": "Arquivos em conflito são revisados separadamente",
           "fd8892b120": "Nenhuma alteração para exibir",
-          "eb5f40e49c": "Esta visualização de diff exclui conflitos não resolvidos porque o pipeline normal de diff bidirecional não é seguro para conflitos.",
           "ec5053c7f5": "Lado a Lado",
           "f786fd54e1": "Inline",
           "ea08dae15b": "Recolher Tudo",
@@ -20618,7 +20617,6 @@
             "liveCapDetail": "Já há agentes suficientes em execução neste host. Sua sessão está salva.",
             "pressureDetail": "O host está sobrecarregado. Sua sessão está salva.",
             "deadlineDetail": "O host estava ocupado restaurando outros terminais. Sua sessão está salva.",
-            "title": "Em repouso — clique para retomar",
             "resume": "Retomar",
             "resumeAutomaticRestores": "Retomar restaurações automáticas"
           },
@@ -20689,8 +20687,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "Alternar adicionar Enter",
               "c936c2d6d2": "Envia imediatamente em vez de apenas inserir o texto.",
-              "5fa607d807": "Adicionar Enter",
-              "767e4be3e3": "Adicionar Enter — executar imediatamente"
+              "5fa607d807": "Adicionar Enter"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "Avançado",
@@ -20715,7 +20712,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "Salvar",
-              "8dff838dea": "Salvar ({{value0}})",
               "28370f16b9": "Cancelar"
             },
             "TerminalQuickCommandLabelField": {
@@ -31546,7 +31542,6 @@
         "failed": "{{agent}} não conseguiu gerar uma imagem. Tente de novo.",
         "face": "Gerar uma imagem",
         "agent": "Gerar com {{agent}}",
-        "needsAgent": "Requer login no Codex ou Grok.",
         "setupAgents": "Configure o Codex, o Grok ou o Antigravity para gerar imagens."
       },
       "intake": {
@@ -32213,10 +32208,8 @@
       "wslSettingUp": "Configurando…",
       "wslSetup": {
         "waiting": "Aguardando {{distro}}…",
-        "starting": "Iniciando {{distro}}",
         "installing": "Instalando o servidor do Orca em ~/.orca-remote",
         "connecting": "Conectando",
-        "findingAgents": "Procurando agentes em {{distro}}",
         "installingHint": "Na primeira vez, também baixa o runtime Node para Linux.",
         "failedTitle": "Não foi possível configurar {{distro}}",
         "details": "Detalhes",
@@ -32953,7 +32946,6 @@
       "onHost": "em {{host}}",
       "title": "Chats",
       "search": "Buscar chats e workers",
-      "empty": "Chats laterais, threads do Slack e Linear e execuções de automação aparecem aqui, cada um com os workers que inicia.",
       "handedOverInline": "transferido",
       "fromClosedChatInline": "de chat fechado",
       "newTag": "Novo",
@@ -33601,7 +33593,6 @@
       "removePath": "Remover {{name}}",
       "sendStep": "Envie esta mensagem ao seu bot antigo",
       "copied": "Copiado",
-      "seeMessage": "Ver a mensagem",
       "addStep": "Adicionar a pasta que ele criou",
       "replyLabel": "Resposta dele",
       "rowDetail": "{{app}} {{kind}}",
@@ -33745,7 +33736,6 @@
     "section": {
       "scrollLeft": "Rolar para a esquerda · {{amount}} ocultos",
       "scrollRight": "Rolar para a direita · {{amount}} ocultos",
-      "startFromScratch": "Começar do zero",
       "title": "Bots",
       "newBot": "Novo bot",
       "emptyCardTitle": "Seu colega de equipe de IA",
@@ -34906,7 +34896,6 @@
       "pausedMatches_other": "{{count}} resultados pausados",
       "pausedMatches_many": "{{count}} resultados pausados",
       "showPaused": "Mostrar bots pausados",
-      "show": "Mostrar",
       "matchCount_one": "{{count}} resultado",
       "matchCount_other": "{{count}} resultados",
       "matchCount_many": "{{count}} resultados",

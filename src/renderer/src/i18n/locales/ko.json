@@ -5596,8 +5596,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "Enter 추가 전환",
               "c936c2d6d2": "텍스트만 삽입하지 않고 즉시 제출합니다.",
-              "5fa607d807": "Enter 추가",
-              "767e4be3e3": "Enter 추가 — 즉시 실행"
+              "5fa607d807": "Enter 추가"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "고급",
@@ -5622,7 +5621,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "저장",
-              "8dff838dea": "저장({{value0}})",
               "28370f16b9": "취소"
             },
             "TerminalQuickCommandLabelField": {
@@ -5951,7 +5949,6 @@
             "liveCapDetail": "이 호스트에서 이미 충분한 에이전트가 실행 중입니다. 세션이 저장되었습니다.",
             "pressureDetail": "호스트에 부하가 심합니다. 세션이 저장되었습니다.",
             "deadlineDetail": "호스트가 다른 터미널을 복원하느라 바빴습니다. 세션이 저장되었습니다.",
-            "title": "절전 중 — 클릭하여 재개",
             "resume": "재개",
             "resumeAutomaticRestores": "자동 복원 재개"
           },
@@ -18614,7 +18611,6 @@
           "skippedConflictsExcluded_other": "미해결 충돌 {{count}}개가 이 차이점 보기에서 제외되었습니다.",
           "820ec01f24": "충돌하는 파일은 별도로 리뷰됩니다.",
           "fd8892b120": "표시할 변경사항이 없습니다.",
-          "eb5f40e49c": "일반적인 양방향 diff 파이프라인은 충돌로부터 안전하지 않기 때문에 이 diff 보기는 해결되지 않은 충돌을 제외합니다.",
           "ec5053c7f5": "나란히",
           "f786fd54e1": "인라인",
           "ea08dae15b": "모두 축소",
@@ -31108,7 +31104,6 @@
         "failed": "{{agent}}이(가) 이미지를 만들지 못했습니다. 다시 시도하세요.",
         "face": "사진 생성",
         "agent": "{{agent}}(으)로 생성",
-        "needsAgent": "Codex 또는 Grok 로그인이 필요합니다.",
         "setupAgents": "사진을 생성하려면 Codex, Grok 또는 Antigravity를 설정하세요."
       }
     },
@@ -31972,10 +31967,8 @@
       "wslSettingUp": "설정 중…",
       "wslSetup": {
         "waiting": "{{distro}}을(를) 기다리는 중…",
-        "starting": "{{distro}} 시작 중",
         "installing": "~/.orca-remote에 Orca 서버 설치 중",
         "connecting": "연결 중",
-        "findingAgents": "{{distro}}에서 에이전트 찾는 중",
         "installingHint": "처음에는 Linux용 Node 런타임도 다운로드합니다.",
         "failedTitle": "{{distro}}을(를) 설정하지 못했습니다",
         "details": "세부 정보",
@@ -32612,7 +32605,6 @@
       "noMatches": "일치하는 항목 없음",
       "pausedMatches_other": "일치하는 일시 중지된 봇 {{count}}개",
       "showPaused": "일시 중지된 봇 표시",
-      "show": "표시",
       "matchCount_other": "일치 항목 {{count}}개",
       "announcement": "{{matches}}. {{paused}}",
       "pausedMatches_one": "일시 중지된 일치 항목 {{count}}개",
@@ -32670,7 +32662,6 @@
       "onHost": "{{host}}에서",
       "title": "채팅",
       "search": "채팅 및 워커 검색",
-      "empty": "사이드 채팅, Slack 및 Linear 스레드, 자동화 실행이 각각 시작한 워커와 함께 여기에 표시됩니다.",
       "searchRetry": "다시 시도",
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",
       "runningCount": "{{count}}개 실행 중",
@@ -32776,7 +32767,6 @@
       "scrollRight": "오른쪽으로 스크롤 · 숨겨진 봇 {{amount}}개",
       "title": "Bots",
       "newBot": "새 봇",
-      "startFromScratch": "처음부터 시작",
       "emptyCardTitle": "나의 AI 팀원",
       "emptySkip": "건너뛰기",
       "expand": "Bots 확장",
@@ -33588,7 +33578,6 @@
       "removePath": "{{name}} 제거",
       "sendStep": "이전 봇에게 이 메시지를 보내세요",
       "copied": "복사됨",
-      "seeMessage": "메시지 보기",
       "addStep": "만든 폴더 추가",
       "replyLabel": "답장",
       "rowDetail": "{{app}} {{kind}}",

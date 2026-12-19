@@ -79,10 +79,11 @@ export function BotItemSnoozeDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
+        density="responsive"
         size="confirm"
         showCloseButton
         scrollable
-        className="max-w-[min(340px,calc(100%-2rem))] scroll-py-3 sm:max-w-[340px] [@media(max-height:460px)]:max-h-[calc(100dvh-1.5rem)] [@media(max-height:460px)]:gap-2 [@media(max-height:460px)]:p-3"
+        className="max-w-[min(340px,calc(100%-2rem))] scroll-py-3 sm:max-w-[340px] [@media(max-height:460px)]:max-h-[calc(100dvh-1.5rem)]"
         aria-describedby={undefined}
       >
         <DialogHeader>
@@ -97,7 +98,7 @@ export function BotItemSnoozeDialog({
             }}
           >
             <MonthCalendar
-              className="[@media(max-height:460px)]:[&>div]:mb-1 [@media(max-height:460px)]:[&_th]:h-5 [@media(max-height:460px)]:[&_:is(table,tbody)]:gap-0.5 [@media(max-height:460px)]:[&_:is(td,[data-day])]:h-6"
+              compactOnShortScreens
               autoFocus
               selected={pickedDay}
               onSelect={(day) => onChange({ ...picker, day })}

@@ -6684,8 +6684,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "Anhängen von Enter umschalten",
               "c936c2d6d2": "Sofort absenden, statt nur Text einzufügen.",
-              "5fa607d807": "Enter anhängen",
-              "767e4be3e3": "Enter anhängen — sofort ausführen"
+              "5fa607d807": "Enter anhängen"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "Erweitert",
@@ -6710,7 +6709,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "Speichern",
-              "8dff838dea": "Speichern ({{value0}})",
               "28370f16b9": "Abbrechen"
             },
             "TerminalQuickCommandLabelField": {
@@ -7039,7 +7037,6 @@
             "liveCapDetail": "Auf diesem Host laufen bereits genug Agenten. Die Sitzung ist gespeichert.",
             "pressureDetail": "Der Host ist stark ausgelastet. Die Sitzung ist gespeichert.",
             "deadlineDetail": "Der Host war mit der Wiederherstellung anderer Terminals beschäftigt. Die Sitzung ist gespeichert.",
-            "title": "Ruhezustand — zum Fortsetzen klicken",
             "resume": "Fortsetzen",
             "resumeAutomaticRestores": "Automatische Wiederherstellung fortsetzen"
           },
@@ -19699,7 +19696,6 @@
           "skippedConflictsExcluded_other": "{{count}} ungelöste Konflikte wurden aus dieser Diff-Ansicht ausgeschlossen.",
           "820ec01f24": "Dateien mit Konflikten werden separat geprüft",
           "fd8892b120": "Keine Änderungen zum Anzeigen",
-          "eb5f40e49c": "Diese Diff-Ansicht schließt ungelöste Konflikte aus, da die normale Zwei-Wege-Diff-Verarbeitung Konflikte nicht sicher verarbeiten kann.",
           "ec5053c7f5": "Nebeneinander",
           "f786fd54e1": "Untereinander",
           "ea08dae15b": "Alle einklappen",
@@ -30962,7 +30958,6 @@
         "failed": "{{agent}} konnte kein Bild erzeugen. Versuche es erneut.",
         "face": "Bild generieren",
         "agent": "Mit {{agent}} generieren",
-        "needsAgent": "Erfordert Anmeldung bei Codex oder Grok.",
         "setupAgents": "Richte Codex, Grok oder Antigravity ein, um Bilder zu erstellen."
       }
     },
@@ -31826,10 +31821,8 @@
       "wslSettingUp": "Wird eingerichtet…",
       "wslSetup": {
         "waiting": "Warte auf {{distro}}…",
-        "starting": "{{distro}} wird gestartet",
         "installing": "Orcas Server wird in ~/.orca-remote installiert",
         "connecting": "Verbindung wird hergestellt",
-        "findingAgents": "Agenten in {{distro}} werden gesucht",
         "installingHint": "Beim ersten Mal wird auch die Linux-Node-Laufzeit heruntergeladen.",
         "failedTitle": "{{distro}} konnte nicht eingerichtet werden",
         "details": "Details",
@@ -32362,7 +32355,6 @@
       "pausedMatches_one": "{{count}} pausierter Treffer",
       "pausedMatches_other": "{{count}} pausierte Treffer",
       "showPaused": "Pausierte Bots anzeigen",
-      "show": "Anzeigen",
       "matchCount_one": "{{count}} Treffer",
       "matchCount_other": "{{count}} Treffer",
       "announcement": "{{matches}}. {{paused}}"
@@ -32419,7 +32411,6 @@
       "onHost": "auf {{host}}",
       "title": "Chats",
       "search": "Chats und Worker durchsuchen",
-      "empty": "Nebenchats, Slack- und Linear-Threads sowie Automatisierungsläufe erscheinen hier, jeweils mit den Workern, die sie starten.",
       "searchRetry": "Erneut versuchen",
       "showMoreWorkers_one": "{{count}} weiteren Worker anzeigen",
       "showMoreWorkers_other": "{{count}} weitere Worker anzeigen",
@@ -32525,7 +32516,6 @@
       "scrollRight": "Nach rechts scrollen · {{amount}} ausgeblendet",
       "title": "Bots",
       "newBot": "Neuer Bot",
-      "startFromScratch": "Ohne Vorlage starten",
       "emptyCardTitle": "Dein KI-Teammitglied",
       "emptySkip": "Überspringen",
       "expand": "Bots ausklappen",
@@ -33452,7 +33442,6 @@
       "removePath": "{{name}} entfernen",
       "sendStep": "Sende deinem alten Bot diese Nachricht",
       "copied": "Kopiert",
-      "seeMessage": "Nachricht ansehen",
       "addStep": "Den Ordner hinzufügen, den er erstellt hat",
       "replyLabel": "Seine Antwort",
       "rowDetail": "{{app}}-{{kind}}",

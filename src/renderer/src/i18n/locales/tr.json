@@ -6685,8 +6685,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "Enter ekleme durumunu değiştir",
               "c936c2d6d2": "Sadece metni eklemek yerine hemen gönder.",
-              "5fa607d807": "Enter Ekle",
-              "767e4be3e3": "Enter Ekle - hemen çalıştır"
+              "5fa607d807": "Enter Ekle"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "Gelişmiş",
@@ -6711,7 +6710,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "Kaydet",
-              "8dff838dea": "Kaydet ({{value0}})",
               "28370f16b9": "İptal"
             },
             "TerminalQuickCommandLabelField": {
@@ -7040,7 +7038,6 @@
             "liveCapDetail": "Bu ana makinede zaten yeterli sayıda ajan çalışıyor. Oturumunuz kayıtlı.",
             "pressureDetail": "Ana makine ağır yük altında. Oturumunuz kayıtlı.",
             "deadlineDetail": "Ana makine diğer terminalleri geri yüklemekle meşguldü. Oturumunuz kayıtlı.",
-            "title": "Uykuda — devam etmek için tıklayın",
             "resume": "Devam et",
             "resumeAutomaticRestores": "Otomatik geri yüklemelere devam et"
           },
@@ -19703,7 +19700,6 @@
           "skippedConflictsExcluded_other": "{{count}} çözülmemiş conflict bu diff görünümünden hariç tutuldu.",
           "820ec01f24": "Conflict'li dosyalar ayrı incelenir",
           "fd8892b120": "Görüntülenecek değişiklik yok",
-          "eb5f40e49c": "Bu diff görünümü, normal iki yönlü diff işleyişi conflict'e karşı güvenli olmadığından çözülmemiş conflict'leri hariç tutar.",
           "ec5053c7f5": "Yan Yana",
           "f786fd54e1": "Satır İçi",
           "ea08dae15b": "Tümünü Daralt",
@@ -31380,10 +31376,8 @@
       "wslSettingUp": "Kuruluyor…",
       "wslSetup": {
         "waiting": "{{distro}} bekleniyor…",
-        "starting": "{{distro}} başlatılıyor",
         "installing": "Orca'nın sunucusu ~/.orca-remote konumuna yükleniyor",
         "connecting": "Bağlanıyor",
-        "findingAgents": "{{distro}} içinde ajanlar aranıyor",
         "installingHint": "İlk seferde Linux Node çalışma zamanı da indirilir.",
         "failedTitle": "{{distro}} kurulamadı",
         "details": "Ayrıntılar",
@@ -31956,7 +31950,6 @@
       "onHost": "{{host}} üzerinde",
       "title": "Sohbetler",
       "search": "Sohbetlerde ve çalışanlarda ara",
-      "empty": "Yan sohbetler, Slack ve Linear yazışmaları ve otomasyon çalıştırmaları burada listelenir. Her birinin altında başlattığı çalışanları görebilirsiniz.",
       "handedOverInline": "devredildi",
       "fromClosedChatInline": "kapalı sohbetten",
       "newTag": "Yeni",
@@ -32525,7 +32518,6 @@
       "removePath": "{{name}} öğesini kaldır",
       "sendStep": "Eski botunuza bu mesajı gönderin",
       "copied": "Kopyalandı",
-      "seeMessage": "Mesajı gör",
       "addStep": "Oluşturduğu klasörü ekle",
       "replyLabel": "Yanıtı",
       "rowDetail": "{{app}} {{kind}}",
@@ -32539,7 +32531,6 @@
     "section": {
       "scrollLeft": "Sola kaydır · {{amount}} gizli",
       "scrollRight": "Sağa kaydır · {{amount}} gizli",
-      "startFromScratch": "Sıfırdan başla",
       "title": "Bots",
       "newBot": "Yeni bot",
       "emptyCardTitle": "Yapay zekâ takım arkadaşınız",
@@ -33635,7 +33626,6 @@
         "failed": "{{agent}} görsel oluşturamadı. Yeniden deneyin.",
         "face": "Görsel oluştur",
         "agent": "{{agent}} ile oluştur",
-        "needsAgent": "Codex veya Grok oturumu gerekir.",
         "setupAgents": "Görsel oluşturmak için Codex, Grok veya Antigravity’yi kurun."
       }
     },
@@ -34167,7 +34157,6 @@
       "pausedMatches_one": "{{count}} duraklatılmış eşleşme",
       "pausedMatches_other": "{{count}} duraklatılmış eşleşme",
       "showPaused": "Duraklatılmış botları göster",
-      "show": "Göster",
       "matchCount_one": "{{count}} eşleşme",
       "matchCount_other": "{{count}} eşleşme",
       "announcement": "{{matches}}. {{paused}}"
