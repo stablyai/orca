@@ -16,6 +16,7 @@ function fakes() {
     if (!network.up) {
       throw new Error('ECONNREFUSED')
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the outbox only calls sendMessage and close here
     return {
       sendMessage: async ({ text }: { text: string }) => {
         received.push(text)
