@@ -4,6 +4,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { UIZoomControl } from './UIZoomControl'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
+import { TrayAgentPanelSetting } from './TrayAgentPanelSetting'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
@@ -20,7 +21,11 @@ import {
   getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
-import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
+import {
+  getMenuBarIconEntries,
+  getSystemTrayEntries,
+  getTrayAgentPanelEntries
+} from './appearance-system-presence-search'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
@@ -43,6 +48,8 @@ type AppearanceInterfaceSectionProps = {
   fontSuggestions: string[]
   isDesktopMac: boolean
   supportsSystemTray: boolean
+  /** Only the Windows tray opens the agents panel. */
+  isDesktopWindows: boolean
   onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
 }
@@ -54,6 +61,7 @@ export function AppearanceInterfaceSection({
   fontSuggestions,
   isDesktopMac,
   supportsSystemTray,
+  isDesktopWindows,
   onRequestFontSuggestions,
   forceVisiblePrimary = false
 }: AppearanceInterfaceSectionProps): React.JSX.Element {
@@ -97,7 +105,9 @@ export function AppearanceInterfaceSection({
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const zoomInKeyCombos = useShortcutKeyComboDetails('zoom.in')
   const zoomOutKeyCombos = useShortcutKeyComboDetails('zoom.out')
-  const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
+  const [menuBarIconEntry, menuBarAgentPanelEntry] = getMenuBarIconEntries({
+    showMenuBarIcon: true
+  })
   const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
   const themeEntry = getThemeEntries()[0]
   const themeSlotEntries = getThemeSlotSearchEntries()
@@ -111,6 +121,7 @@ export function AppearanceInterfaceSection({
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
+    ...getTrayAgentPanelEntries({ showTrayAgentPanel: isDesktopWindows }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
   ]
   const showAdvanced = !isSearching || matchesSettingsSearch(searchQuery, advancedEntries)
@@ -337,6 +348,13 @@ export function AppearanceInterfaceSection({
             </SearchableSetting>
           ) : null}
 
+          {isDesktopWindows ? (
+            <TrayAgentPanelSetting
+              enabled={settings.showTrayAgentPanel === true}
+              updateSettings={updateSettings}
+            />
+          ) : null}
+
           {isDesktopMac ? (
             <SearchableSetting
               title={t('settings.appearance.menuBarIcon.026624e2ec', 'Show menu bar icon')}
@@ -353,6 +371,36 @@ export function AppearanceInterfaceSection({
                 checked={settings.showMenuBarIcon !== false}
                 onChange={() =>
                   updateSettings({ showMenuBarIcon: settings.showMenuBarIcon === false })
+                }
+              />
+            </SearchableSetting>
+          ) : null}
+
+          {isDesktopMac ? (
+            <SearchableSetting
+              title={t(
+                'settings.appearance.menuBarAgentPanel.title',
+                'Show agents from menu bar icon'
+              )}
+              description={menuBarAgentPanelEntry?.description}
+              keywords={menuBarAgentPanelEntry?.keywords}
+            >
+              <SettingsSwitchRow
+                label={t(
+                  'settings.appearance.menuBarAgentPanel.title',
+                  'Show agents from menu bar icon'
+                )}
+                description={t(
+                  'settings.appearance.menuBarAgentPanel.description',
+                  'Click the menu bar icon to see running agents by project and worktree. Right-click for the menu.'
+                )}
+                // The panel opens from the icon, so it has nothing to attach to while the icon is hidden.
+                disabled={settings.showMenuBarIcon === false}
+                checked={settings.showMenuBarAgentPanel !== false}
+                onChange={() =>
+                  updateSettings({
+                    showMenuBarAgentPanel: settings.showMenuBarAgentPanel === false
+                  })
                 }
               />
             </SearchableSetting>

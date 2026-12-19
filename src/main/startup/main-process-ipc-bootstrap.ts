@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
+import { registerTrayAgentPanelIpc } from '../tray/tray-agent-panel-ipc'
 import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { sendToAllFullWindows } from '../window/app-window-routing'
@@ -17,6 +18,7 @@ import {
 import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
 export function registerMainProcessIpcHandlers(): void {
+  registerTrayAgentPanelIpc()
   ipcMain.handle('app:awaitFirstWindowStartupServices', async () => {
     await Promise.all([
       state.firstWindowStartupServicesReady,

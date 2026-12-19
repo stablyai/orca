@@ -98,6 +98,40 @@ it('routes fresh offered actions to their own parent and ignores duplicates or r
   expect(b.onAction.mock.calls).toEqual([['quit']])
 })
 
+it('routes panel clicks once with the icon frame and retires a helper reporting an impossible frame', () => {
+  const onClick = vi.fn()
+  const onMenuOpen = vi.fn()
+  const spawn = vi.fn(() => {
+    const helper = new Helper()
+    helpers.push(helper)
+    return helper
+  })
+  const process = new MacMenuBarProcess({
+    onAction: vi.fn(),
+    onClick,
+    onMenuOpen,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every child/stream member used by this owner; no real process is signaled.
+    spawn: spawn as unknown as typeof spawnProcess
+  })
+  owners.push(process)
+  process.update({ ...snapshot, panel: true })
+  const helper = helpers[0]
+  helper.send({ type: 'ready' })
+  helper.send({ type: 'applied', id: helper.requests[0].id })
+  expect(helper.requests[0].snapshot.panel).toBe(true)
+
+  helper.send({ type: 'click', sequence: 1, x: 900, y: 0, width: 28, height: 24 })
+  helper.send({ type: 'click', sequence: 1, x: 900, y: 0, width: 28, height: 24 })
+  helper.send({ type: 'menu', sequence: 2 })
+  expect(onClick.mock.calls).toEqual([[{ x: 900, y: 0, width: 28, height: 24 }]])
+  expect(onMenuOpen).toHaveBeenCalledOnce()
+
+  // No display has a zero-width icon: this is corrupt output, not a click.
+  helper.send({ type: 'click', sequence: 3, x: 900, y: 0, width: 0, height: 24 })
+  expect(helper.kill).toHaveBeenCalledWith('SIGKILL')
+  expect(onClick).toHaveBeenCalledOnce()
+})
+
 it.each(['pipe', 'oversized'])(
   'retires %s faults without commands or overlapping replacement',
   async (fault) => {
