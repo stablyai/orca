@@ -249,6 +249,28 @@ describe('renderWorktreeSectionHeaderRow', () => {
     expect(actions?.contains(affordance!)).toBe(true)
   })
 
+  it('renders the orphan project actions trigger for a repo-less orphan header', () => {
+    const orphanId = '11111111-2222-3333-4444-555555555555'
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: `repo:${orphanId}`,
+      label: 'orphan-checkout',
+      count: 1,
+      icon: { kind: 'project' },
+      orphanRepoId: orphanId,
+      hostId: 'local',
+      worktreeIds: [`${orphanId}::/Users/me/Code/orphan-checkout`]
+    }
+
+    const { container } = renderHeader({
+      ctx: makeCtx({ onRemoveOrphanProject: vi.fn().mockResolvedValue(undefined) }),
+      row
+    })
+
+    expect(container.textContent).toContain('orphan-checkout')
+    expect(container.querySelector('[data-orphan-repo-header-action]')).not.toBeNull()
+  })
+
   it('does not expose role=button, tabIndex, or keyboard interception on empty non-collapsible headers', () => {
     const toggleGroupWithScrollAnchor = vi.fn()
     const row: GroupHeaderRow = {

@@ -2,6 +2,7 @@ import type { Repo } from '../../repository/repo-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
+import { getWorktreePathBasenameFromId } from '../../worktree/id'
 import {
   getWorkspaceStatus,
   getWorkspaceStatusGroupKey
@@ -75,6 +76,15 @@ export function buildOrderedGroups(args: {
     return buildProjectSections({
       items: naturalWorktrees,
       repoIdOf: (worktree) => worktree.repoId,
+      orphanLabelOf: (worktree) =>
+        getWorktreePathBasenameFromId(worktree.id) ??
+        worktree.path
+          .trim()
+          .replace(/[\\/]+$/g, '')
+          .split(/[\\/]/)
+          .findLast(Boolean)
+          ?.trim() ??
+        'Unknown',
       displayRepoIdOf: (worktree) =>
         (displayRootByIdentity?.get(getWorktreeHostIdentity(worktree)) ?? worktree).repoId,
       repoMap,

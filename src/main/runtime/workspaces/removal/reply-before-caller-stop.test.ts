@@ -11,6 +11,7 @@ import { deleteFolderWorkspaceRow } from '../../repositories/folder-workspace-de
 import type { RuntimeProjectGroupDependencies } from '../../repositories/runtime-project-group-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { tryRemoveRuntimeStaleWorktreeRegistration } from '../catalog/stale-worktree-registration-preflight'
+import { getRuntimeWorktreeRemovalOptionsKey } from '../catalog/runtime-worktree-selection'
 import { removeRuntimeUnregisteredWorktree } from './runtime-unregistered-worktree-removal'
 import { RuntimeWorktreeRemovalInFlight } from './runtime-worktree-removal-in-flight'
 import {
@@ -284,5 +285,17 @@ describe('replyBeforeCallerStop', () => {
     const ordinary = Promise.resolve({})
     inFlight.track('scope', 'opts', ordinary)
     expect(inFlight.get('scope', 'repo-1::/wt', 'opts')).toBe(ordinary)
+  })
+
+  it('does not let a strict PTY-stop caller join an in-flight best-effort removal', () => {
+    const inFlight = new RuntimeWorktreeRemovalInFlight()
+    const bestEffort = getRuntimeWorktreeRemovalOptionsKey({ allowUnverifiedPtyStop: true })
+    const strict = getRuntimeWorktreeRemovalOptionsKey({ allowUnverifiedPtyStop: false })
+    inFlight.track('scope', bestEffort, Promise.resolve({}))
+
+    expect(strict).not.toBe(bestEffort)
+    expect(() => inFlight.get('scope', 'repo-1::/wt', strict)).toThrow(
+      'Worktree deletion already in progress: repo-1::/wt'
+    )
   })
 })

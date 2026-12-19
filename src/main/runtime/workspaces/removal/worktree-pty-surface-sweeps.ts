@@ -32,6 +32,8 @@ export async function sweepProviderByPrefix(
     WORKTREE_TEARDOWN_CONCURRENCY,
     async (session) => {
       if (Date.now() >= deadline) {
+        // Record the skipped session as unstopped so the strict verdict still checks it.
+        await stopPty(session.id, async () => false)
         return 0
       }
       const stopResult = await stopPty(session.id, async () => {
@@ -75,6 +77,8 @@ export async function sweepRegistryForWorktree(
     WORKTREE_TEARDOWN_CONCURRENCY,
     async (entry) => {
       if (Date.now() >= deadline) {
+        // Record the skipped session as unstopped so the strict verdict still checks it.
+        await stopPty(entry.ptyId, async () => false)
         return 0
       }
       const stopResult = await stopPty(entry.ptyId, async () => {

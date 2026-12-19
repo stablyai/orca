@@ -1,6 +1,25 @@
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { SectionRepo, Worktree } from './workspace-list-types'
 
+function pathBasename(path: string | undefined): string | undefined {
+  const basename = path
+    ?.trim()
+    .replace(/[\\/]+$/g, '')
+    .split(/[\\/]/)
+    .findLast(Boolean)
+    ?.trim()
+  return basename || undefined
+}
+
+/** A catalog-missing row carries the repoId as its name; the checkout folder is the honest label. */
+function displayNameForMissingRepo(worktree: Worktree, t: Translate): string {
+  const hostName = worktree.repo?.trim()
+  if (hostName && hostName !== worktree.repoId) {
+    return hostName
+  }
+  return pathBasename(worktree.path) || hostName || t('common.unknown', 'Unknown')
+}
+
 export function buildSectionRepoMap(
   catalogRepos: readonly SectionRepo[],
   worktrees: readonly Worktree[],
@@ -11,7 +30,7 @@ export function buildSectionRepoMap(
     if (!repoMap.has(w.repoId)) {
       repoMap.set(w.repoId, {
         id: w.repoId,
-        displayName: w.repo || t('common.unknown', 'Unknown'),
+        displayName: displayNameForMissingRepo(w, t),
         // Why: labels key on host + path, so a shared '' would let one stand-in rename another.
         path: w.repoId,
         executionHostId: w.hostId
