@@ -22,7 +22,7 @@ import {
   postponeRepoRefMaintenance,
   withRepoRefMaintenancePaused
 } from '../refs/maintenance/local-repo-ref-maintenance'
-import { validateGitPushTarget } from './push-target-validation'
+import { validateGitPushTarget, validateGitPushUrls } from './push-target-validation'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import {
@@ -65,6 +65,7 @@ export async function gitPush(
   try {
     if (pushTarget) {
       await validateGitPushTarget(worktreePath, pushTarget, options)
+      await validateGitPushUrls(worktreePath, pushTarget, options)
     }
     // Honor configured fork push targets; use origin/HEAD only for first publication.
     const resolution = pushTarget

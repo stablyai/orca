@@ -1,5 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -13,6 +14,7 @@ import {
   type GitPushTargetResolution
 } from '../../../shared/git/remotes/git-push-target-resolution'
 import * as gitExecFileModule from '../command-runner/git-exec-file'
+import { _resetSshHostnameResolutionCache } from '../../github/repositories/github-ssh-host-alias-resolution'
 import { collectMultiRepoWorkspaceStatus } from '../../runtime/workspaces/source-control/multi-repo-status-aggregator'
 import { pushCompanionMember } from '../../runtime/workspaces/task-folder/project-worktree-companion-actions'
 import { gitPush } from './remote'
@@ -27,6 +29,7 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
   const tempPaths: string[] = []
 
   afterEach(() => {
+    _resetSshHostnameResolutionCache()
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
     for (const path of tempPaths.splice(0)) {
@@ -236,6 +239,95 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
       expect(remoteBranchTip('parent-push', 'develop')).toBe(pushDevelopTip)
     }
   )
+
+  const forkTarget = {
+    remoteName: 'contributor',
+    branchName: 'feature',
+    remoteUrl: 'https://github.com/alice/demo.git'
+  }
+
+  it.each(['pushurl', 'pushInsteadOf'])(
+    'refuses an explicit fork push redirected by %s',
+    async (redirect) => {
+      const { repoPath, git, commit, remoteBranchTip } = createMultiRemoteRepo()
+      vi.stubEnv('GIT_ALLOW_PROTOCOL', 'file')
+      const otherUrl = git('remote', 'get-url', 'origin').trim()
+      git('remote', 'set-url', 'contributor', forkTarget.remoteUrl)
+      if (redirect === 'pushurl') {
+        git('remote', 'set-url', '--push', 'contributor', otherUrl)
+      } else {
+        git('config', `url.${otherUrl}.pushInsteadOf`, forkTarget.remoteUrl)
+      }
+      const before = remoteBranchTip('origin', 'feature')
+      commit('fork change')
+
+      await expect(gitPush(repoPath, false, forkTarget)).rejects.toThrow(
+        'Push URL does not match the PR fork'
+      )
+      expect(remoteBranchTip('origin', 'feature')).toBe(before)
+    }
+  )
+
+  async function createSshFork(pushUrl: string, target = forkTarget) {
+    const repo = createMultiRemoteRepo()
+    vi.stubEnv('HOME', repo.repoPath)
+    vi.stubEnv('USERPROFILE', repo.repoPath)
+    await mkdir(join(repo.repoPath, '.ssh'))
+    await writeFile(
+      join(repo.repoPath, '.ssh', 'config'),
+      'Host github-work\n  HostName github.com\nHost ghe-work\n  HostName ghe.example\n'
+    )
+    // Let ssh -G resolve the actual config, but keep the Git transport entirely local.
+    vi.stubEnv('GIT_ALLOW_PROTOCOL', 'file:ssh')
+    vi.stubEnv('GIT_SSH_VARIANT', 'ssh')
+    vi.stubEnv('GIT_SSH_COMMAND', "sh -c 'exec git receive-pack ../contributor.git'")
+    repo.git('remote', 'set-url', 'contributor', target.remoteUrl)
+    repo.git('remote', 'set-url', '--push', 'contributor', pushUrl)
+    return repo
+  }
+
+  it('refuses an explicit fork push before updating any of multiple push URLs', async () => {
+    const { repoPath, git, commit, remoteBranchTip } = await createSshFork(
+      'git@github.com:alice/demo.git'
+    )
+    const otherUrl = git('remote', 'get-url', 'origin').trim()
+    git('remote', 'set-url', '--add', '--push', 'contributor', otherUrl)
+    const before = remoteBranchTip('contributor', 'feature')
+    commit('fork change')
+
+    await expect(gitPush(repoPath, false, forkTarget)).rejects.toThrow(
+      'Push URL does not match the PR fork'
+    )
+    expect(remoteBranchTip('contributor', 'feature')).toBe(before)
+    expect(remoteBranchTip('origin', 'feature')).toBe(before)
+  })
+
+  it.each([
+    ['git@github-work:alice/demo.git', 'github.com'],
+    ['ssh://git@ghe-work/alice/demo.git', 'ghe.example']
+  ])('allows an explicit fork push through %s resolving to %s', async (url, host) => {
+    const target = { ...forkTarget, remoteUrl: `https://${host}/alice/demo.git` }
+    const { repoPath, commit, remoteBranchTip } = await createSshFork(url, target)
+    const tip = commit('fork change')
+
+    await gitPush(repoPath, false, target)
+    expect(remoteBranchTip('contributor', 'feature')).toBe(tip)
+  })
+
+  it.each([
+    'git@github-work:bob/demo.git',
+    'git@github-work:alice/other.git',
+    'git@ghe-work:alice/demo.git'
+  ])('refuses an explicit fork push to a different repository at %s', async (url) => {
+    const { repoPath, commit, remoteBranchTip } = await createSshFork(url)
+    const before = remoteBranchTip('contributor', 'feature')
+    commit('fork change')
+
+    await expect(gitPush(repoPath, false, forkTarget)).rejects.toThrow(
+      'Push URL does not match the PR fork'
+    )
+    expect(remoteBranchTip('contributor', 'feature')).toBe(before)
+  })
 
   it('pushes a fork branch when local refs/remotes/<remote>/HEAD is stale and never redirects to origin', async () => {
     const { repoPath, git, commit, remoteBranchTip, setRemoteHead } = createMultiRemoteRepo()
