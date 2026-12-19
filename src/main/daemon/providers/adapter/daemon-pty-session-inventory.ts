@@ -11,6 +11,7 @@ import { cloneAgentSessionOwnerBinding } from '../../../../shared/agent-session/
 import { recordAuthenticatedInventory } from '../../observability/daemon-audit-classifier'
 import { isMissingWindowsNamedPipeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { DaemonPtyProcessInspection } from './daemon-pty-process-inspection'
+import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { ConnectedSessionObservation } from './daemon-pty-inventory-observation'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
@@ -156,13 +157,13 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
   /** Observational recovery must not reconnect, reset adapter state or touch terminal sessions. */
   observeConnectedSessions(signal: AbortSignal): ConnectedSessionObservation {
     signal.throwIfAborted()
-    const generation = this.client.getAuthenticatedConnectionGeneration()
-    if (generation === null) {
+    const connectionOrdinal = daemonConnectionOrdinal(this.client)
+    if (!this.client.isConnected() || connectionOrdinal === undefined) {
       throw new Error('Daemon connection is unavailable for session inventory')
     }
     const observation = this.ptyInventory.beginReadObservation()
     const isConnectionCurrent = () =>
-      this.client.isConnected() && generation === this.client.getAuthenticatedConnectionGeneration()
+      this.client.isConnected() && daemonConnectionOrdinal(this.client) === connectionOrdinal
     const dispose = () => {
       this.ptyInventory.end(observation)
       signal.removeEventListener('abort', dispose)
