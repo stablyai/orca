@@ -1,6 +1,9 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  readTrackedSourcesMatching,
+  runCountRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Ratchet hand-built worktree IDs downward: inconsistent path spellings give one worktree multiple IDs (#30150); use shared/worktree/id.ts composers.
 
@@ -37,7 +40,12 @@ export function countHandBuiltWorktreeIds(sourceText) {
 
 export function collectHandBuiltWorktreeIdCounts(root = process.cwd()) {
   const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
+  for (const [rel, source] of readTrackedSourcesMatching(
+    root,
+    SCAN_ROOTS,
+    ['::', 'WORKTREE_ID_SEPARATOR'],
+    isScannedPath
+  )) {
     const count = countHandBuiltWorktreeIds(source)
     if (count > 0) {
       counts.set(rel, count)

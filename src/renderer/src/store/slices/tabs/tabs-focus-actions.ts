@@ -10,6 +10,7 @@ import {
   hasPendingCreatedTabSelection,
   pendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { focusedTabSelectionKey } from './focused-tab-selection-key'
 import { withPreviewEnded } from './tab-preview-flag'
 import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
@@ -47,17 +48,21 @@ export function tabActivationPatch(
   tab: Tab,
   worktreeId: string,
   opts: { preservePreview?: boolean; recordFocus?: boolean } | undefined,
-  endsPreview: boolean
+  endsPreview: boolean,
+  skipIfActive = false,
+  stampFocus?: (worktreeId: string, tabId: string) => number
 ): Partial<ActivationState> {
   const tabId = tab.id
   const nextTab = withPreviewOnActivation(tab, opts?.preservePreview === true, endsPreview)
-  const recordFocus = opts?.recordFocus !== false
-  const updatesTabEntry = recordFocus || nextTab !== tab
+  let recordFocus = opts?.recordFocus !== false
   const existingGroups = state.groupsByWorktree[worktreeId] ?? []
   let groupsChanged = !Object.hasOwn(state.groupsByWorktree, worktreeId)
   const nextGroups = existingGroups.map((group) => {
     if (group.id !== tab.groupId) {
       return group
+    }
+    if (skipIfActive && group.activeTabId === tabId) {
+      recordFocus = false
     }
     const nextRecentTabIds = recordRecentTabActivation(
       group.recentTabIds,
@@ -77,7 +82,7 @@ export function tabActivationPatch(
     }
   })
   return {
-    ...(updatesTabEntry
+    ...(recordFocus || nextTab !== tab
       ? {
           unifiedTabsByWorktree: replaceTabBuckets(state.unifiedTabsByWorktree, [
             [
@@ -86,7 +91,9 @@ export function tabActivationPatch(
                 item.id === tabId
                   ? {
                       ...withPreviewOnActivation(item, opts?.preservePreview === true, endsPreview),
-                      ...(recordFocus ? { lastFocusedAt: Date.now() } : {})
+                      ...(recordFocus
+                        ? { lastFocusedAt: stampFocus?.(worktreeId, tabId) ?? Date.now() }
+                        : {})
                     }
                   : item
               )
@@ -108,9 +115,23 @@ export function tabActivationPatch(
 export function createTabsFocusActions(
   _set: TabsSliceSet,
   get: TabsSliceGet
-): Pick<TabsSlice, 'getTab' | 'getActiveTab' | 'findTabForEntityInGroup' | 'activateTab'> {
+): Pick<TabsSlice, 'getTab' | 'getActiveTab' | 'findTabForEntityInGroup' | 'activateTab'> & {
+  invalidateGroupFocus: (worktreeId: string) => void
+} {
   const set = _set
+  let lastFocusRecorded: { worktreeId: string; tabId: string; stampedAt: number } | null = null
+  function stampFocus(worktreeId: string, tabId: string): number {
+    const stampedAt = Date.now()
+    lastFocusRecorded = { worktreeId, tabId, stampedAt }
+    return stampedAt
+  }
   return {
+    invalidateGroupFocus: (worktreeId) => {
+      if (lastFocusRecorded?.worktreeId === worktreeId) {
+        lastFocusRecorded = null
+      }
+    },
+
     getTab: (tabId) => findTabAndWorktree(get().unifiedTabsByWorktree, tabId)?.tab ?? null,
 
     getActiveTab: (worktreeId) => selectActiveTabForWorktree(get(), worktreeId),
@@ -160,16 +181,43 @@ export function createTabsFocusActions(
         }
         const { tab, worktreeId } = found
         outcome.activated = { worktreeId, tabId: tab.id }
-        if (tab.isPreview && !opts?.preservePreview) {
+        const promotesPreview = Boolean(tab.isPreview && !opts?.preservePreview)
+        if (promotesPreview) {
           promoted.push(tab)
         }
-        return tabActivationPatch(state, tab, worktreeId, opts, endsPreviewHere(state, worktreeId))
+        const skipIfActive =
+          opts?.recordFocus === undefined &&
+          !promotesPreview &&
+          state.activeWorktreeId === worktreeId &&
+          state.activeGroupIdByWorktree[worktreeId] === tab.groupId &&
+          lastFocusRecorded?.worktreeId === worktreeId &&
+          lastFocusRecorded.tabId === tab.id &&
+          lastFocusRecorded.stampedAt === tab.lastFocusedAt
+        const patch = tabActivationPatch(
+          state,
+          tab,
+          worktreeId,
+          opts,
+          endsPreviewHere(state, worktreeId),
+          skipIfActive,
+          stampFocus
+        )
+        if (
+          patch.unifiedTabsByWorktree === undefined &&
+          patch.groupsByWorktree === state.groupsByWorktree &&
+          patch.activeGroupIdByWorktree === state.activeGroupIdByWorktree
+        ) {
+          return state
+        }
+        return patch
       })
 
       if (outcome.activated) {
         clearCreatedTabSelectionsForWorktree(outcome.activated.worktreeId, outcome.activated.tabId)
+        clearPendingFrameDrawnFollow(outcome.activated.worktreeId)
       } else if (outcome.pendingActivate) {
         expectCreatedTabSelection(outcome.pendingActivate)
+        clearPendingFrameDrawnFollow(outcome.pendingActivate.worktreeId)
       }
 
       // Main makes the activated preview permanent; its frame clears the flag.

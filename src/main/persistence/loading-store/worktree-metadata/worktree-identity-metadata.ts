@@ -15,7 +15,6 @@ import {
 
 export {
   pruneUnreferencedWorktreeIdentityMeta,
-  removeWorktreeMetadataForHost,
   removeWorktreeMetadataForTargets
 } from './worktree-identity-metadata-removal'
 export {

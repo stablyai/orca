@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -113,11 +113,12 @@ export function PluginDeclarativeTable({
   const activeIndex = Math.min(active, Math.max(0, rows.length - 1))
   const showLoading =
     props.loading === true || (props.hasMore === true && props.onLoadMore !== undefined)
+  const getItemKey = useCallback((index: number) => rows[index]?.key ?? '#loading', [rows])
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: rows.length + (showLoading ? 1 : 0),
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
-    getItemKey: (index) => rows[index]?.key ?? '#loading',
+    getItemKey,
     overscan: 8
   })
   const items = virtualizer.getVirtualItems()

@@ -476,6 +476,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.send',
   'agentSession.sendRecorded',
   'agentSession.setOption',
+  'agentSession.setTargetSelection',
   'agentSession.signInEnv',
   'agentSession.skipAsyncQuestions',
   'agentSession.threadGoal',

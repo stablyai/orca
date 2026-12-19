@@ -64,3 +64,44 @@ it('emits empty string when clearing an LF-terminated note, and preserves LF on 
 
   expect(changes).toEqual(['', 'Fresh line\n'])
 })
+
+it.each([
+  [
+    'YAML',
+    '---\ntitle: Notes\ntags:\n  - mobile\n  - editor\n---\n\n# Notes\n\nFirst line\n',
+    'title: Notes'
+  ],
+  ['CRLF YAML', '---\r\nname: my-skill\r\n---\r\n\r\nFirst line', 'name: my-skill']
+])('shows %s front matter read-only and writes it back unchanged', (_format, source, field) => {
+  const { changes, type } = open(source)
+  const frontMatter = document.querySelector('#editor > pre[contenteditable="false"]')
+
+  expect(frontMatter?.textContent).toContain(field)
+  type('First line, edited')
+  type('First line')
+
+  expect(changes).toEqual([source.replace('First line', 'First line, edited'), source])
+})
+
+it.each([
+  ['LF', '---\ntitle: Notes\n---', '---\ntitle: Notes\n---\nBody'],
+  ['CRLF', '---\r\ntitle: Notes\r\n---', '---\r\ntitle: Notes\r\n---\r\nBody']
+])('separates a new body from %s front matter that ends at EOF', (_format, source, expected) => {
+  const { changes, type } = open(source)
+
+  type('Body')
+
+  expect(changes).toEqual([expected])
+})
+
+it.each([
+  ['YAML', '---\n---\nVisible paragraph\n\n---\n\nLast paragraph'],
+  ['TOML', '+++\n+++\nVisible paragraph\n\n+++\n\nLast paragraph']
+])('keeps the paragraph after an empty %s front matter block on the surface', (_format, source) => {
+  const { changes, type } = open(source)
+
+  expect(document.getElementById('editor')!.textContent).toContain('Visible paragraph')
+  type('Visible, edited')
+
+  expect(changes).toEqual([source.replace('Visible paragraph', 'Visible, edited')])
+})

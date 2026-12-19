@@ -14,7 +14,7 @@ export async function fetchPairedServerEntry(params: {
   isCurrent: (entry: ServerEntry) => boolean
   bumpRevision: () => void
   unconfirm: (entry: ServerEntry) => void
-}): Promise<void> {
+}): Promise<boolean> {
   const { hosts, reads, entry, isCurrent, bumpRevision, unconfirm } = params
   const { contactGeneration } = entry
   const call = async (method: string, args?: unknown, options?: MobileDesktopRelayCallOptions) =>
@@ -37,7 +37,7 @@ export async function fetchPairedServerEntry(params: {
   ])
   // Discard replies from pairings replaced or removed while fetching.
   if (!isCurrent(entry)) {
-    return
+    return false
   }
   if (catalog) {
     entry.catalog = catalog
@@ -47,12 +47,14 @@ export async function fetchPairedServerEntry(params: {
   }
   if (!fetched) {
     unconfirm(entry)
-    return
+    return false
   }
   entry.rows = fetched.rows
   entry.rowsSentAt = fetched.sentAt
+  entry.rowsReceivedAt = fetched.receivedAt
   // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
   entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
   // Every answer moves the revision: rows carry activity that changes without a catalog event.
   bumpRevision()
+  return true
 }

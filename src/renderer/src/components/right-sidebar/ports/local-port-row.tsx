@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/context-menu'
 import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyPortText } from './copy-port-text'
 
 const LOCAL_PORT_MENU_CONTENT_CLASS =
   '!rounded-md !border-border/60 !bg-popover !text-popover-foreground !shadow-[0_10px_24px_rgba(0,0,0,0.18)] !backdrop-blur-none'
@@ -38,7 +39,7 @@ export function LocalPortRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const handleCopy = useCallback(() => {
-    void window.api.ui.writeClipboardText(addressForPort(port))
+    void copyPortText(addressForPort(port))
   }, [port])
 
   const handleOpenBrowser = useCallback(
@@ -261,7 +262,7 @@ export function LocalPortRow({
         <ContextMenuItem
           className={LOCAL_PORT_MENU_ITEM_CLASS}
           onSelect={() => {
-            void window.api.ui.writeClipboardText(JSON.stringify(port, null, 2))
+            void copyPortText(JSON.stringify(port, null, 2))
           }}
         >
           <Copy size={13} />

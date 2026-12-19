@@ -249,17 +249,24 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     this.stopCheckpointTimer()
     for (const id of ids) {
       this.coldRestoreCache.delete(id)
-      // Match natural exit listeners: synthetic fanout preserves thrown errors.
-      emitPtyListeners(this.exitListeners, (listener) =>
-        listener(
-          createPtyExitPayload(id, {
-            code,
-            incarnationId: this.sessionIncarnations.get(id),
-            ...exit
-          })
-        )
-      )
+      const payload = createPtyExitPayload(id, {
+        code,
+        incarnationId: this.sessionIncarnations.get(id),
+        ...exit
+      })
       this.sessionIncarnations.delete(id)
+      // Restart teardown clears activeSessionIds up front, so isolate each listener to notify remaining panes.
+      emitPtyListeners(this.exitListeners, (listener) => {
+        if (!exit.replacedByRestart) {
+          listener(payload)
+          return
+        }
+        try {
+          listener(payload)
+        } catch {
+          // Keep restart exit fanout best-effort across remaining listeners and panes.
+        }
+      })
     }
   }
 

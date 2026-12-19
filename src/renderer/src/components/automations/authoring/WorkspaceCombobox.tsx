@@ -162,6 +162,10 @@ export function WorkspaceCombobox({
   onValueChange: (workspaceId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const selectWorkspaceLabel = t(
+    'auto.components.automations.WorkspaceCombobox.66a0cd9628',
+    'Select workspace'
+  )
   const [open, setOpen] = React.useState(false)
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const focusFrameRef = React.useRef<number | null>(null)
@@ -218,11 +222,11 @@ export function WorkspaceCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={selectWorkspaceLabel}
           className={cn('h-9 w-full justify-between px-3 text-sm font-normal', triggerClassName)}
         >
           <span className={cn('truncate', !selected && 'text-muted-foreground')}>
-            {selected?.displayName ??
-              t('auto.components.automations.WorkspaceCombobox.66a0cd9628', 'Select workspace')}
+            {selected?.displayName ?? selectWorkspaceLabel}
           </span>
           <ChevronsUpDown className="size-4 opacity-50" />
         </Button>

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { WorkspaceCleanupConfirmStep } from './removal/workspace-cleanup-confirm-step'
 import { WorkspaceCleanupRunStep } from './removal/run/workspace-cleanup-run-step'
 import { useWorkspaceCleanupRunStore } from './removal/run/workspace-cleanup-run-store'
@@ -52,11 +53,11 @@ function WorkspaceCleanupDialogContent({
   removal,
   startWorkspaceCleanupScan
 }: WorkspaceCleanupDialogLifecycle): React.JSX.Element {
-  const scan = useAppStore((s) => s.workspaceCleanupScan)
-  const scanRevision = useAppStore((s) => s.workspaceCleanupScanRevision)
-  const scanProgress = useAppStore((s) => s.workspaceCleanupProgress)
-  const error = useAppStore((s) => s.workspaceCleanupError)
-  const repos = useAppStore((s) => s.repos)
+  const scan = useAppStoreKey('workspaceCleanupScan')
+  const scanRevision = useAppStoreKey('workspaceCleanupScanRevision')
+  const scanProgress = useAppStoreKey('workspaceCleanupProgress')
+  const error = useAppStoreKey('workspaceCleanupError')
+  const repos = useAppStoreKey('repos')
   const genericDeletionPhaseByWorktreeId = useAppStore(
     useShallow(selectWorkspaceCleanupDeletionPhases)
   )

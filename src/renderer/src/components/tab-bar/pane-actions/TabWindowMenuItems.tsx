@@ -36,6 +36,11 @@ function claimFailureMessage(result: ClaimResult, t: Translate): string | null {
       return t('tabWindow.busy', 'This workspace is already moving between windows.')
     case 'item_not_found':
       return t('tabWindow.notFound', 'This tab is no longer open.')
+    case 'host_outdated':
+      return t(
+        'tabWindow.hostOutdated',
+        'Update Orca on this workspace’s server to move its tabs between windows.'
+      )
     case 'group_unsupported':
     case 'workspace_archived':
     case 'folder_project_unsupported':

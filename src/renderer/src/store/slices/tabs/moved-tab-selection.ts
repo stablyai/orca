@@ -7,6 +7,11 @@ import {
   withPendingChatFocusSelections,
   type FocusedChatTabSelection
 } from './frame-chat-focus-selection'
+import {
+  withFrameDrawnFollowedTabsSelected,
+  withPendingFrameDrawnFollowSelections,
+  type FrameDrawnFollowedTabSelection
+} from './frame-drawn-follow-selection'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import {
   dropCreatedTabSelection,
@@ -165,9 +170,12 @@ export function withFramePatchSelections(
 ): AppState {
   return taken.reduce<AppState>(
     (next, batch) =>
-      withFocusedChatTabsSelected(
-        withCreatedTabsSelected(withMovedTabsSelected(next, batch.moved), batch.created),
-        batch.focused
+      withFrameDrawnFollowedTabsSelected(
+        withFocusedChatTabsSelected(
+          withCreatedTabsSelected(withMovedTabsSelected(next, batch.moved), batch.created),
+          batch.focused
+        ),
+        batch.followed
       ),
     state
   )
@@ -177,6 +185,7 @@ export type FramePatchSelectionsTaken = {
   moved: MovedTabSelection[]
   created: CreatedTabSelection[]
   focused: FocusedChatTabSelection[]
+  followed: FrameDrawnFollowedTabSelection[]
 }
 
 function activeGroupTab(
@@ -231,14 +240,15 @@ export function showFramePatch(
   selectionBefore?: AppState
 ): FramePatchSelectionsTaken {
   if (Object.keys(patch).length === 0) {
-    return { moved: [], created: [], focused: [] }
+    return { moved: [], created: [], focused: [], followed: [] }
   }
   const storeBefore = store.getState()
   const before = selectionBefore ?? storeBefore
   const moved = withMovedTabSelections(before, patch)
   const created = withCreatedTabSelections(before, moved.patch)
   const focused = withPendingChatFocusSelections(before, created.patch, rebuiltWorkspaces)
-  const finalPatch = withSyncedGlobalSurface(storeBefore, focused.patch)
+  const followed = withPendingFrameDrawnFollowSelections(before, focused.patch, rebuiltWorkspaces)
+  const finalPatch = withSyncedGlobalSurface(storeBefore, followed.patch)
   const nextTabsByWorktree = finalPatch.unifiedTabsByWorktree ?? storeBefore.unifiedTabsByWorktree
   for (const key of rebuiltWorkspaces) {
     retireRemovedNativeChatTabs(
@@ -249,5 +259,10 @@ export function showFramePatch(
     )
   }
   store.setState(finalPatch)
-  return { moved: moved.taken, created: created.taken, focused: focused.taken }
+  return {
+    moved: moved.taken,
+    created: created.taken,
+    focused: focused.taken,
+    followed: followed.taken
+  }
 }

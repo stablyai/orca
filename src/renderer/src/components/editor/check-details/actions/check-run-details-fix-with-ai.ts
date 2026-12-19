@@ -14,6 +14,7 @@ import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agen
 import { readSourceControlLaunchRecipeAgentId } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
 import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { resolveSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
@@ -120,7 +121,7 @@ export function useCheckRunDetailsFixWithAI(args: {
 } {
   const t = useTranslate()
   const [isFixing, setIsFixing] = useState(false)
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
   const updateRepo = appStoreActions.updateRepo
   const openSettingsTarget = appStoreActions.openSettingsTarget

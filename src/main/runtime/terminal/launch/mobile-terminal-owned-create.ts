@@ -112,6 +112,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         env: opts.env,
         envToDelete: opts.envToDelete,
         ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),
+        appliedSessionOptions: opts.appliedSessionOptions,
         ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
         ...(opts.resumeProviderSession && { resumeProviderSession: opts.resumeProviderSession }),
         ...(opts.spawnIntent ? { spawnIntent: opts.spawnIntent } : {}),

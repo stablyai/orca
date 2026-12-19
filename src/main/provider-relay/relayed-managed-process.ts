@@ -40,6 +40,9 @@ function relayStopReason(exit: ProviderRelayExit | null): ProviderRelayStopReaso
   if (exit.idleStopped) {
     return 'idle-stopped'
   }
+  if (exit.closed) {
+    return 'closed'
+  }
   return undefined
 }
 
@@ -68,6 +71,7 @@ export function relayedManagedProcess(
       signal: child.signalCode,
       processless: false,
       ...(child.outcomeLost ? { outcomeLost: true as const } : {}),
+      ...(child.exited?.ownerLost ? { ownerLost: true as const } : {}),
       ...(relayStop ? { relayStop } : {})
     }
     exited.resolve()
@@ -112,8 +116,16 @@ export function relayedManagedProcess(
       const timeout = setTimeout(timer.resolve, RELAY_CLOSE_WAIT_MS)
       await Promise.race([exited.promise, timer.promise])
       clearTimeout(timeout)
+    } else if (!observed.outcomeLost && child.closeState().isCloseUnproven) {
+      await child.close()
     }
-    lastCloseResult = observed ? { root: 'exited', tree: 'exited' } : { root: 'live', tree: null }
+    lastCloseResult = observed
+      ? {
+          root: 'exited',
+          tree:
+            !observed.outcomeLost && child.closeState().isCloseUnproven ? 'unverifiable' : 'exited'
+        }
+      : { root: 'live', tree: null }
     return lastCloseResult
   }
 
@@ -129,7 +141,7 @@ export function relayedManagedProcess(
       return observed || child.handedOff ? 'exited' : 'live'
     },
     get rootExitObserved() {
-      return observed !== null && !observed.outcomeLost
+      return observed !== null && !observed.outcomeLost && !observed.ownerLost
     },
     executableMissing: false,
     spawnAbsence: null,
@@ -144,10 +156,7 @@ export function relayedManagedProcess(
         listeners.add(listener)
       }
     },
-    terminateTree: async () => {
-      await close()
-      return 'exited'
-    },
+    terminateTree: async () => (await close()).tree ?? 'live',
     close: () => close(),
     closeWriter: () => close()
   }

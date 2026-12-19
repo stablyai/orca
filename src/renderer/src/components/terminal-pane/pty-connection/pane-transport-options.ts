@@ -1,3 +1,4 @@
+import { measurePtyCellSize } from './geometry/pty-cell-size'
 import { useAppStore } from '@/store'
 import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
@@ -9,6 +10,7 @@ import { findColdRestoreResumeSource } from './startup/cold-restore-resume-start
 import { mainStartsPane } from './spawn/main-starts-pane'
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import type { IpcPtyTransportOptions } from '../pty-transport/pty-transport-types'
+import { commandSessionOptions } from '@/lib/agent-session/launch/startup/command-session-options'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 /** A split waiting on its inherited cwd, or remounted with handed-off keys; it holds keys as before. */
@@ -99,6 +101,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       )
     : session.shellOverride
   return {
+    getCellSize: (mode) => measurePtyCellSize(session.pane.terminal, mode),
     onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
     // Why mirrored only: the host owns those panes' resume, so it decides whether to use this.
     ...(isWebTerminalSurfaceTabId(session.deps.tabId)
@@ -209,6 +212,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       ? { trustWorktreeId: session.paneStartup.trustWorktreeId }
       : {}),
     ...(session.paneStartup?.agentLaunch ? { agentLaunch: session.paneStartup.agentLaunch } : {}),
+    ...commandSessionOptions(session.paneStartup),
     ...(session.paneStartup?.telemetry ? { telemetry: session.paneStartup.telemetry } : {}),
     onPtyExit: session.onExit,
     onPtySpawn: session.onPtySpawn,

@@ -9,12 +9,13 @@ import type {
 import 'pdfjs-dist/web/pdf_viewer.css'
 import PdfFind from './PdfFind'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePdfViewerFindShortcut } from './use-pdf-viewer-find-shortcut'
 
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { useTranslate } from '@/i18n/use-translate'
 import { createPdfDocumentLoader, type PdfDocumentLoader } from './pdf-document-loader'
+import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
 import { createPdfViewerSession } from './pdf-viewer-session'
 import { useViewerPendingFocus, type ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { usePdfFormEditing } from './use-pdf-form-editing'
@@ -47,6 +48,7 @@ type PdfViewerProps = {
   preferenceKey?: string | null
   // Omit scroll memory for diff/conflict surfaces that can mount several viewers on the same path.
   scrollCacheKey?: string | null
+  viewStateOwner?: EditorTabViewStateOwner
   /** The writable tab whose form fields this viewer fills in; without it forms are read-only. */
   editFileId?: string | null
   /** The editor pane this viewer fills; it takes the focus an open hands to that pane. */
@@ -70,6 +72,7 @@ function PdfDocumentViewer({
   filePath,
   preferenceKey = null,
   scrollCacheKey = null,
+  viewStateOwner,
   editFileId = null,
   focusPane = null
 }: PdfViewerProps): JSX.Element {
@@ -87,7 +90,7 @@ function PdfDocumentViewer({
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [findOpen, setFindOpen] = useState(false)
   const [scale, setScale] = useState(1)
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const findShortcutLabel = useShortcutLabel('editor.find')
   const isCommandOwner = useContext(EditorCommandOwnerContext)
   const eventBusRef = useRef<InstanceType<typeof EventBus> | null>(null)
@@ -130,6 +133,7 @@ function PdfDocumentViewer({
           viewerDiv,
           doc,
           scrollCacheKey,
+          viewStateOwner,
           formsEditable: formDraft !== null,
           getScalePreference: () => scalePreferenceRef.current,
           scaleBounds: SCALE_BOUNDS,
@@ -165,7 +169,8 @@ function PdfDocumentViewer({
     preferenceKey,
     recordScalePreference,
     resetFormEditing,
-    scrollCacheKey
+    scrollCacheKey,
+    viewStateOwner
   ])
 
   useEffect(() => {

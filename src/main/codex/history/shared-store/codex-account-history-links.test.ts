@@ -90,7 +90,7 @@ afterEach(() => {
 })
 
 describe('shareCodexAccountHistory', () => {
-  it('links history into the store, keeps the store copy of a conflict and the login private', async () => {
+  it('links history into the store, keeps the store copy of a conflict and the login and memories private', async () => {
     const f = fixture()
     writeFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'store version\n')
     writeFileSync(join(f.account, 'sessions', DAY, ROLLOUT), 'account version\n')
@@ -98,14 +98,17 @@ describe('shareCodexAccountHistory', () => {
     writeFileSync(join(f.account, 'auth.json'), '{"account":"a"}')
     mkdirSync(join(f.account, 'memories'))
     writeFileSync(join(f.account, 'memories', 'note.md'), 'remember\n')
+    mkdirSync(join(f.store, 'memories_v2'))
     mkdirSync(join(f.store, 'app-server-control'))
     mkdirSync(join(f.account, 'log'))
 
     expect(await f.share()).toBe('shared')
 
     expect(realpathSync(join(f.account, 'sessions'))).toBe(join(f.store, 'sessions'))
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
     expect(readFileSync(join(f.account, 'memories', 'note.md'), 'utf8')).toBe('remember\n')
-    expect(realpathSync(join(f.account, 'memories'))).toBe(join(f.store, 'memories'))
+    expect(existsSync(join(f.store, 'memories'))).toBe(false)
+    expect(existsSync(join(f.account, 'memories_v2'))).toBe(false)
     expect(readFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'utf8')).toBe('store version\n')
     expect(readFileSync(join(f.store, 'sessions', DAY, OTHER), 'utf8')).toBe('account only\n')
     expect(readFileSync(join(f.account, 'sessions.orca-profile-merge', DAY, ROLLOUT), 'utf8')).toBe(
@@ -118,6 +121,148 @@ describe('shareCodexAccountHistory', () => {
     expect(lstatSync(join(f.account, 'auth.json')).isFile()).toBe(true)
     expect(lstatSync(join(f.account, 'log')).isSymbolicLink()).toBe(false)
     expect(existsSync(join(f.account, 'app-server-control'))).toBe(false)
+  })
+
+  it('migrates stale store memories links back to real folders and leaves external links alone', async () => {
+    const f = fixture()
+    mkdirSync(join(f.store, 'memories', 'rollout_summaries'), { recursive: true })
+    writeFileSync(join(f.store, 'memories', 'MEMORY.md'), 'store notes\n')
+    writeFileSync(join(f.store, 'memories', 'rollout_summaries', 'r1.md'), 'summary\n')
+    mkdirSync(join(f.store, 'memories_v2'), { recursive: true })
+    writeFileSync(join(f.store, 'memories_v2', 'MEMORY.md'), 'v2 notes\n')
+    const outside = join(f.account, '..', 'external-memories')
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(outside, 'custom.md'), 'user link\n')
+
+    expect(await f.share()).toBe('shared')
+    symlinkSync(join(f.store, 'memories'), join(f.account, 'memories'), 'junction')
+    symlinkSync(join(f.store, 'memories_v2'), join(f.account, 'memories_v2'), 'junction')
+    symlinkSync(
+      join(f.store, 'memories_extensions'),
+      join(f.account, 'memories_extensions'),
+      'junction'
+    )
+    symlinkSync(outside, join(f.account, 'memories_v3'), 'junction')
+
+    expect(await f.share()).toBe('shared')
+
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
+    expect(readFileSync(join(f.account, 'memories', 'MEMORY.md'), 'utf8')).toBe('store notes\n')
+    expect(readFileSync(join(f.account, 'memories', 'rollout_summaries', 'r1.md'), 'utf8')).toBe(
+      'summary\n'
+    )
+    expect(readFileSync(join(f.store, 'memories', 'MEMORY.md'), 'utf8')).toBe('store notes\n')
+    expect(lstatSync(join(f.account, 'memories_v2')).isSymbolicLink()).toBe(false)
+    expect(readFileSync(join(f.account, 'memories_v2', 'MEMORY.md'), 'utf8')).toBe('v2 notes\n')
+    expect(existsSync(join(f.account, 'memories_extensions'))).toBe(false)
+    expect(lstatSync(join(f.account, 'memories_v3')).isSymbolicLink()).toBe(true)
+    expect(realpathSync(join(f.account, 'memories_v3'))).toBe(outside)
+    expect(existsSync(join(f.account, '.orca-memories-migration'))).toBe(false)
+    expect(f.warnings).toEqual([])
+  })
+
+  it('recovers unique notes from legacy memories.orca-profile-merge folders without clobbering', async () => {
+    const f = fixture()
+    mkdirSync(join(f.store, 'memories', 'rollout_summaries'), { recursive: true })
+    writeFileSync(join(f.store, 'memories', 'MEMORY.md'), 'store index\n')
+    expect(await f.share()).toBe('shared')
+
+    // Case 1: old build linked memories and left an undrained merge folder (unique + conflicting files).
+    symlinkSync(join(f.store, 'memories'), join(f.account, 'memories'), 'junction')
+    mkdirSync(join(f.account, 'memories.orca-profile-merge', 'rollout_summaries'), {
+      recursive: true
+    })
+    writeFileSync(join(f.account, 'memories.orca-profile-merge', 'MEMORY.md'), 'older local\n')
+    writeFileSync(
+      join(f.account, 'memories.orca-profile-merge', 'rollout_summaries', 'unique.md'),
+      'account unique\n'
+    )
+    // Case 2: old build crashed after renaming memories_v2 to pending before creating a link.
+    mkdirSync(join(f.account, 'memories_v2.orca-profile-merge'), { recursive: true })
+    writeFileSync(join(f.account, 'memories_v2.orca-profile-merge', 'MEMORY.md'), 'v2 pending\n')
+
+    expect(await f.share()).toBe('shared')
+
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
+    expect(readFileSync(join(f.account, 'memories', 'MEMORY.md'), 'utf8')).toBe('store index\n')
+    expect(
+      readFileSync(join(f.account, 'memories', 'rollout_summaries', 'unique.md'), 'utf8')
+    ).toBe('account unique\n')
+    // Conflicting pre-share file stays safely in the merge folder; unique file moved out.
+    expect(readFileSync(join(f.account, 'memories.orca-profile-merge', 'MEMORY.md'), 'utf8')).toBe(
+      'older local\n'
+    )
+    expect(
+      existsSync(join(f.account, 'memories.orca-profile-merge', 'rollout_summaries', 'unique.md'))
+    ).toBe(false)
+    expect(readFileSync(join(f.account, 'memories_v2', 'MEMORY.md'), 'utf8')).toBe('v2 pending\n')
+    expect(existsSync(join(f.account, 'memories_v2.orca-profile-merge'))).toBe(false)
+    expect(f.warnings).toEqual([])
+
+    // Case 3: blocked target (file at memories_v3) keeps user file untouched and reports incomplete.
+    writeFileSync(join(f.account, 'memories_v3'), 'user file\n')
+    mkdirSync(join(f.account, 'memories_v3.orca-profile-merge'), { recursive: true })
+    writeFileSync(join(f.account, 'memories_v3.orca-profile-merge', 'MEMORY.md'), 'pending v3\n')
+    expect(await f.share()).toBe('incomplete')
+    expect(readFileSync(join(f.account, 'memories_v3'), 'utf8')).toBe('user file\n')
+    expect(
+      readFileSync(join(f.account, 'memories_v3.orca-profile-merge', 'MEMORY.md'), 'utf8')
+    ).toBe('pending v3\n')
+    expect(f.warnings.length).toBeGreaterThan(0)
+  })
+
+  it('recovers interrupted memories migrations and leaves failed passes retryable', async () => {
+    const f = fixture()
+    mkdirSync(join(f.store, 'memories'), { recursive: true })
+    writeFileSync(join(f.store, 'memories', 'MEMORY.md'), 'fresh store\n')
+    expect(await f.share()).toBe('shared')
+
+    // Blocked staging path fails without dropping the link and keeps the pass incomplete.
+    symlinkSync(join(f.store, 'memories'), join(f.account, 'memories'), 'junction')
+    writeFileSync(join(f.account, '.orca-memories-migration'), 'blocked')
+    expect(await f.share()).toBe('incomplete')
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(true)
+    expect(f.warnings.length).toBeGreaterThan(0)
+
+    // Unblocked retry with an abandoned .tmp stage cleans up and completes migration.
+    rmSync(join(f.account, '.orca-memories-migration'))
+    mkdirSync(join(f.account, '.orca-memories-migration', 'memories.tmp'), { recursive: true })
+    writeFileSync(join(f.account, '.orca-memories-migration', 'memories.tmp', 'partial.md'), 'old')
+    f.warnings.length = 0
+    expect(await f.share()).toBe('shared')
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
+    expect(readFileSync(join(f.account, 'memories', 'MEMORY.md'), 'utf8')).toBe('fresh store\n')
+    expect(existsSync(join(f.account, 'memories', 'partial.md'))).toBe(false)
+    expect(existsSync(join(f.account, '.orca-memories-migration'))).toBe(false)
+
+    // Interrupted swap (.ready exists, link already removed): finishes moving into place.
+    rmSync(join(f.account, 'memories'), { recursive: true })
+    mkdirSync(join(f.account, '.orca-memories-migration', 'memories.ready'), { recursive: true })
+    writeFileSync(
+      join(f.account, '.orca-memories-migration', 'memories.ready', 'MEMORY.md'),
+      'staged copy\n'
+    )
+    expect(await f.share()).toBe('shared')
+    expect(readFileSync(join(f.account, 'memories', 'MEMORY.md'), 'utf8')).toBe('staged copy\n')
+    expect(existsSync(join(f.account, '.orca-memories-migration'))).toBe(false)
+
+    // Mid-swap race (.ready exists alongside a newly created real folder): merges missing files only.
+    writeFileSync(join(f.account, 'memories', 'MEMORY.md'), 'newer local\n')
+    mkdirSync(join(f.account, '.orca-memories-migration', 'memories.ready'), { recursive: true })
+    writeFileSync(
+      join(f.account, '.orca-memories-migration', 'memories.ready', 'MEMORY.md'),
+      'older staged\n'
+    )
+    writeFileSync(
+      join(f.account, '.orca-memories-migration', 'memories.ready', 'summary.md'),
+      'restored summary\n'
+    )
+    expect(await f.share()).toBe('shared')
+    expect(readFileSync(join(f.account, 'memories', 'MEMORY.md'), 'utf8')).toBe('newer local\n')
+    expect(readFileSync(join(f.account, 'memories', 'summary.md'), 'utf8')).toBe(
+      'restored summary\n'
+    )
+    expect(existsSync(join(f.account, '.orca-memories-migration'))).toBe(false)
   })
 
   it('drops a hard-linked duplicate name but still owes the store its index row', async () => {
@@ -302,4 +447,31 @@ describe('unshareCodexAccountHistory', () => {
       expect(readFileSync(join(f.account, 'AGENTS.md'), 'utf8')).toBe('shared instructions\n')
     }
   )
+
+  it('migrates a stale store memories link into a real folder when unsharing', async () => {
+    const f = fixture()
+    mkdirSync(join(f.store, 'memories'), { recursive: true })
+    writeFileSync(join(f.store, 'memories', 'MEMORY.md'), 'shared notes\n')
+    await f.share()
+    symlinkSync(join(f.store, 'memories'), join(f.account, 'memories'), 'junction')
+    writeFileSync(join(f.account, '.orca-memories-migration'), 'blocked')
+
+    // Failed memories migration keeps unshare retryable without leaving .orca-unshare-pending behind.
+    expect(await f.unshare()).toBe(false)
+    expect(existsSync(join(f.account, '.orca-unshare-pending'))).toBe(false)
+    expect(lstatSync(join(f.account, 'sessions')).isSymbolicLink()).toBe(false)
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(true)
+
+    // A private DB created after unsharing survives the retry that finishes migrating memories.
+    writeFileSync(join(f.account, 'state_5.sqlite'), 'new private db')
+    rmSync(join(f.account, '.orca-memories-migration'))
+    f.warnings.length = 0
+    expect(await f.unshare()).toBe(true)
+
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
+    expect(readFileSync(join(f.account, 'memories', 'MEMORY.md'), 'utf8')).toBe('shared notes\n')
+    expect(readFileSync(join(f.store, 'memories', 'MEMORY.md'), 'utf8')).toBe('shared notes\n')
+    expect(readFileSync(join(f.account, 'state_5.sqlite'), 'utf8')).toBe('new private db')
+    expect(f.warnings).toEqual([])
+  })
 })

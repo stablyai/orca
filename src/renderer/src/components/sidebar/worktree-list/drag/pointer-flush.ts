@@ -3,7 +3,6 @@ import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import {
   clearWorkspaceKanbanSidebarDropTargetVisual,
   hasWorkspaceKanbanSidebarDropBoard,
-  isWorkspaceKanbanSidebarDropPointInBoard,
   updateWorkspaceKanbanSidebarDropTargetVisual
 } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import { updateSidebarDragPreviewPosition } from './worktree-sidebar-pointer-drag-dom'
@@ -30,7 +29,6 @@ export type WorktreePointerDragFrameArgs = {
   ctx: WorktreeDropCommitContext
   workspaceBoardOpen: boolean
   onWorkspaceBoardDragPreviewStart: () => void
-  onWorkspaceBoardDragPreviewCommit: () => void
   shouldShowWorkspaceBoardDropIndicator: ShouldShowWorkspaceBoardDropIndicator
   setWorktreeDragState: React.Dispatch<React.SetStateAction<WorktreeRowDragState>>
   setDragOverStatus: (status: WorkspaceStatus | null) => void
@@ -91,6 +89,9 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     offsetX: drag.previewOffsetX,
     offsetY: drag.previewOffsetY
   })
+  if (drag.windowOnly) {
+    return
+  }
   if (!ctx.refreshWorktreeDragSession()) {
     ctx.clearWorktreeDrag()
     return
@@ -121,9 +122,6 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     target: boardTarget,
     x: drag.currentX,
     y: drag.currentY
-  }
-  if (isWorkspaceKanbanSidebarDropPointInBoard(drag.currentX, drag.currentY)) {
-    args.onWorkspaceBoardDragPreviewCommit()
   }
   if (boardTarget.status || boardTarget.isPinDrop) {
     drag.reorderIntent = null

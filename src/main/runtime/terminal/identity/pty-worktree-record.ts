@@ -31,6 +31,9 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     const prior = mainPaneRecordFacts(pty)
     this.terminalIdentity.setPtyConnected(pty, connected)
     pty.disconnectedAt = connected ? null : (pty.disconnectedAt ?? Date.now())
+    if (!prior?.connected && connected) {
+      this.onPtyConnectedLive(pty.ptyId)
+    }
 
     noteMainPaneRecordChange(this, prior, pty)
   }
@@ -150,8 +153,11 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         this.wslDistroByPtyId.delete(ptyId)
       }
       // Restored/discovered PTYs bypass registerPty, so bind URL enrichment here.
-      advertisedUrlWatcher.bindPty(ptyId, worktreeId)
+      advertisedUrlWatcher.bindPty(ptyId, worktreeId, pty.connectionId)
       this.onPtyWorkspaceAssigned(pty)
+      if (pty.connected) {
+        this.onPtyConnectedLive(ptyId)
+      }
       if (prior !== null) {
         noteMainPaneRecordChange(this, prior, pty)
       }
@@ -233,7 +239,10 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       this.setPtyManagementTitleFromObservedTitle(pty, state.title, observedAt)
     }
     // Bind URL enrichment at the common worktree-resolution point, including restore and controller discovery.
-    advertisedUrlWatcher.bindPty(ptyId, worktreeId)
+    advertisedUrlWatcher.bindPty(ptyId, worktreeId, pty.connectionId)
+    if (!prior?.connected && pty.connected) {
+      this.onPtyConnectedLive(ptyId)
+    }
     if (prior !== null) {
       noteMainPaneRecordChange(this, prior, pty)
     }

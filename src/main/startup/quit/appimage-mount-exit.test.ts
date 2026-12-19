@@ -3,8 +3,18 @@ import type * as fs from 'node:fs'
 import type * as fsPromises from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { spawnProcess } from '@orca/process-host'
+import type * as DaemonFdClosingExec from '../../daemon/launch/daemon-fd-closing-exec'
+import {
+  FD_CLOSING_EXEC_ARGS,
+  resolveLinuxFdClosingExec
+} from '../../daemon/launch/daemon-fd-closing-exec'
 import { resolveAppImageRuntimeIdentity } from '../../updater/linux-package/appimage-runtime-identity'
 import { installAppImageMountExit, MOUNT_KEEPALIVE_SCRIPT } from './appimage-mount-exit'
+
+vi.mock('../../daemon/launch/daemon-fd-closing-exec', async (importOriginal) => ({
+  ...(await importOriginal<typeof DaemonFdClosingExec>()),
+  resolveLinuxFdClosingExec: vi.fn(async () => undefined)
+}))
 
 vi.mock('../../updater/linux-package/appimage-runtime-identity', () => ({
   resolveAppImageRuntimeIdentity: vi.fn()
@@ -198,12 +208,27 @@ describe('installAppImageMountExit', () => {
 
   it("lends the FUSE server's write-paired pipe to a watcher of main-session helpers only", async () => {
     vi.spyOn(process, 'kill').mockReturnValue(true)
+    vi.mocked(resolveLinuxFdClosingExec).mockResolvedValueOnce(undefined)
 
     ;(await installExitHook(true))?.()
 
     const [spec] = vi.mocked(spawnProcess).mock.calls[0]
     expect(spec.args?.slice(4)).toEqual([`42=${MOUNT}/orca-ide`])
     expect(spec.stdio).toEqual(['ignore', 'ignore', 'ignore', 6])
+  })
+
+  it('closes unrelated descriptors through orca-provider-exec while keeping the keepalive pipe off stdin', async () => {
+    vi.spyOn(process, 'kill').mockReturnValue(true)
+    vi.mocked(resolveLinuxFdClosingExec).mockResolvedValueOnce('/opt/orca/bin/orca-provider-exec')
+
+    ;(await installExitHook(true))?.()
+
+    const [spec] = vi.mocked(spawnProcess).mock.calls[0]
+    expect(spec.program).toBe('/opt/orca/bin/orca-provider-exec')
+    expect(spec.args?.slice(0, 3)).toEqual([...FD_CLOSING_EXEC_ARGS, '/bin/sh'])
+    expect(spec.args?.[4]).toBe(`exec 3<&0 </dev/null\n${MOUNT_KEEPALIVE_SCRIPT}`)
+    expect(spec.args?.slice(7)).toEqual([`42=${MOUNT}/orca-ide`])
+    expect(spec.stdio).toEqual([6, 'ignore', 'ignore'])
   })
 
   // Installed deb/rpm handler binaries are shared across launches and must never match.

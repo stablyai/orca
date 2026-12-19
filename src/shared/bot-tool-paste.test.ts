@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseBotToolPaste, parseMcpServersPaste } from './bot-tool-paste'
+import { botToolNameFrom } from './bot-tools'
 
 const paste = (text: string) => parseMcpServersPaste(text, 'darwin')
 
@@ -135,6 +136,37 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
+  it('keeps two pasted servers whose made-up names match, and one copy of a repeated line', () => {
+    expect(
+      paste(
+        [
+          'npx -y mcp-remote https://mcp.linear.app/sse',
+          'npx -y mcp-remote https://mcp.notion.com/sse',
+          'npx -y mcp-remote https://mcp.notion.com/sse'
+        ].join('\n')
+      ).map((server) => [server.name, 'args' in server ? server.args.at(-1) : server.url])
+    ).toEqual([
+      ['remote', 'https://mcp.linear.app/sse'],
+      ['remote-2', 'https://mcp.notion.com/sse']
+    ])
+  })
+
+  it('keeps servers whose made-up names a later mcp add line chooses', () => {
+    expect(
+      paste(
+        [
+          'npx -y mcp-remote https://mcp.linear.app/sse',
+          'npx -y mcp-remote https://mcp.notion.com/sse',
+          'claude mcp add --transport http remote https://x.dev/mcp'
+        ].join('\n')
+      ).map((server) => [server.name, 'args' in server ? server.args.at(-1) : server.url])
+    ).toEqual([
+      ['remote-2', 'https://mcp.linear.app/sse'],
+      ['remote-3', 'https://mcp.notion.com/sse'],
+      ['remote', 'https://x.dev/mcp']
+    ])
+  })
+
   it('reads a quoted Windows executable as a command, not JSON', () => {
     expect(parseMcpServersPaste('"C:\\Program Files\\mcp\\server.exe" --stdio', 'win32')).toEqual([
       { name: 'tool', command: 'C:\\Program Files\\mcp\\server.exe', args: ['--stdio'] }
@@ -224,6 +256,29 @@ describe('parseMcpServersPaste', () => {
 })
 
 describe('parseBotToolPaste', () => {
+  it('refuses a start command that reads a shell variable instead of saving its name as the value', () => {
+    for (const line of [
+      'npx -y acme-mcp --api-key $ACME_API_KEY',
+      'npx -y acme-mcp --root "$HOME/notes"',
+      'ACME_API_KEY=$ACME_API_KEY npx -y acme-mcp'
+    ]) {
+      expect(() => parseBotToolPaste(line, 'darwin'), line).toThrow(/Shell expressions/)
+    }
+    // Why: Windows spawns shell-less too, so neither cmd nor PowerShell fills in `$KEY`.
+    expect(() => parseBotToolPaste('npx -y acme-mcp --api-key $ACME_API_KEY', 'win32')).toThrow(
+      /Shell expressions/
+    )
+    // A dollar sign the shell keeps as it is still reads.
+    expect(parseBotToolPaste("npx -y acme-mcp --match 'v$TAG'", 'darwin')).toMatchObject({
+      command: 'npx',
+      args: ['-y', 'acme-mcp', '--match', 'v$TAG']
+    })
+    expect(parseBotToolPaste('npx -y acme-mcp --price 5$', 'darwin')).toMatchObject({
+      command: 'npx',
+      args: ['-y', 'acme-mcp', '--price', '5$']
+    })
+  })
+
   it('reads one mcp add line as the server it adds, not as a claude or codex command', () => {
     expect(
       parseBotToolPaste(
@@ -236,5 +291,37 @@ describe('parseBotToolPaste', () => {
       command: 'uvx',
       args: ['docs-mcp']
     })
+  })
+
+  it('joins backslash-continued start commands while still rejecting multi-line pastes', () => {
+    expect(parseBotToolPaste('FOO=1 npx -y \\\n  @scope/server-postgres', 'darwin')).toEqual({
+      name: 'postgres',
+      command: 'npx',
+      args: ['-y', '@scope/server-postgres'],
+      env: { FOO: '1' }
+    })
+    expect(parseBotToolPaste('npx -y \\\r\n  @scope/server-postgres', 'win32')).toEqual({
+      name: 'postgres',
+      command: 'npx',
+      args: ['-y', '@scope/server-postgres']
+    })
+    expect(() =>
+      parseBotToolPaste('npx -y @scope/server-postgres\nnpx -y @scope/server-github', 'darwin')
+    ).toThrow('balanced quotes')
+    expect(() =>
+      parseBotToolPaste('npx -y @scope/server-postgres\rnpx -y @scope/server-github', 'darwin')
+    ).toThrow('balanced quotes')
+    expect(() =>
+      parseBotToolPaste('claude mcp add a node x\rclaude mcp add b node y', 'darwin')
+    ).toThrow('balanced quotes')
+  })
+})
+
+describe('botToolNameFrom', () => {
+  it("names a local script by its last meaningful path segment, never the user's folder", () => {
+    expect(botToolNameFrom('node /Users/kit/tools/weather/dist/index.js')).toBe('weather')
+    expect(botToolNameFrom('python3 /home/kit/notes-mcp/server.py')).toBe('notes')
+    expect(botToolNameFrom('node C:\\Users\\kit\\jira-tool.js')).toBe('jira-tool')
+    expect(botToolNameFrom('node /Users/kit/index.js')).toBe('tool')
   })
 })

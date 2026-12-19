@@ -10,7 +10,7 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SourceControlActionRecipeRow } from '../source-control/SourceControlActionRecipeRow'
 import { useGlobalTextActionRecipeDraft } from '../source-control/use-global-text-action-recipe-draft'
 import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { matchesSettingsSearch } from '../search/settings-search'
@@ -48,7 +48,7 @@ export function ChatNamingSetting({
   forceVisible = false
 }: ChatNamingSettingProps): React.JSX.Element | null {
   const t = useTranslate()
-  const query = useAppStore((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const environmentId =
     hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
@@ -145,7 +145,7 @@ export function ChatNamingSetting({
             followsThisComputer
               ? t(
                   'settings.chat.names.followsThisComputer',
-                  '{{host}} follows this computer’s setting. Choose this computer in the Host menu at the top of Settings to change it.',
+                  '{{host}} uses this computer’s setting. Select this computer in the Host menu to edit it.',
                   { host: hostLabel }
                 )
               : autoName.setting.state === 'unsupported'
@@ -183,7 +183,7 @@ export function ChatNamingSetting({
                 onChange={updateCustomCommandDraft}
                 description={t(
                   'settings.chat.names.customCommandDescription',
-                  'Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.'
+                  'Shared by Custom command recipes. Pass input with {prompt} or omit it to use stdin.'
                 )}
               />
             ) : null}
@@ -245,23 +245,23 @@ function antigravityNamingCopy(
     case 'oauth-business':
       return t(
         'settings.chat.names.antigravityEnterprise',
-        'Sends each chat’s first message to Antigravity to name it, which uses your Gemini Enterprise quota.'
+        'Antigravity names chats from the first message using your Gemini Enterprise quota.'
       )
     case 'gemini-api-key':
       return t(
         'settings.chat.names.antigravityApiKey',
-        'Sends each chat’s first message to Antigravity to name it, billed to your Gemini API key.'
+        'Antigravity names chats from the first message, billed to your Gemini API key.'
       )
     case 'agent-platform':
       return t(
         'settings.chat.names.antigravityAgentPlatform',
-        'Sends each chat’s first message to Antigravity to name it, billed to your Google Cloud project.'
+        'Antigravity names chats from the first message, billed to your Google Cloud project.'
       )
     case 'oauth-personal':
     case undefined:
       return t(
         'settings.chat.names.antigravityGoogle',
-        'Sends each chat’s first message to Antigravity to name it, which uses your Antigravity quota on your Google account.'
+        'Antigravity names chats from the first message using your Google account’s Antigravity quota.'
       )
   }
 }

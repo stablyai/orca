@@ -36,14 +36,12 @@ export function agySessionModelDiscovery(pinnedHome?: string): AcpSessionModelDi
           : pinnedHome !== undefined
             ? savedChatAuthIsPersonal(options.antigravityChatAuth)
             : !savedChatAuthOverridesAgyHost(options.antigravityChatAuth)
-      const homeArgs = await agyDiscoveryHomeArgs(
-        folder,
-        pinnedHome ?? join(antigravityUserHome(env), '.gemini'),
-        {
-          ...(includeUserGatewayConfig === undefined ? {} : { includeUserGatewayConfig }),
-          env: resolveProviderChildEnv({ env }, process.env)
-        }
-      )
+      const userHome = antigravityUserHome(env)
+      const homeArgs = await agyDiscoveryHomeArgs(folder, pinnedHome ?? join(userHome, '.gemini'), {
+        ...(includeUserGatewayConfig === undefined ? {} : { includeUserGatewayConfig }),
+        env: resolveProviderChildEnv({ env }, process.env),
+        userHome
+      })
       kept.splice(agentArgTerminatorIndex('antigravity', kept), 0, ...homeArgs)
       return kept
     },

@@ -8,6 +8,7 @@ import {
 import { LineageGuides } from '@/components/sidebar/worktree-list/rows/lineage-guides'
 import { buildLineageRowProjection } from '@/components/sidebar/worktree-list/listing/lineage-row-projection'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import {
   getSidebarWorkspaceMarkerWindowKey,
@@ -64,10 +65,13 @@ export function AttachedWorktreeCards({
 }): React.JSX.Element {
   // Full-page Tasks/Activity views have no selected workspace card, as in the workspace list.
   const openWorktreeId = useAppStore(selectSidebarCycleOrigin)
-  const openHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  const repos = useAppStore((s) => s.repos)
+  const openHostId = useAppStoreKey(
+    'activeWorkspaceExecutionHostId',
+    (activeWorkspaceExecutionHostId) => activeWorkspaceExecutionHostId ?? null
+  )
+  const repos = useAppStoreKey('repos')
   const ownershipIndex = useWindowOwnershipIndex()
-  const collapsedGroups = useAppStore((s) => s.collapsedGroups)
+  const collapsedGroups = useAppStoreKey('collapsedGroups')
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const stableRoots = useSameItems(roots)
   const { lanes, childLaneIds, byId } = useMemo(() => {

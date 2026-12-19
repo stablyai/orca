@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { WslDriveProjectPreview } from '../../../../shared/wsl-move/wsl-drive-project-types'
 import type { WslDriveRuntimeAskProject } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
 import { getRuntimeSessionWarning } from '../settings/repository/runtime/runtime-session-warning'
@@ -56,8 +57,9 @@ export function WslDriveRuntimeProjectAsk({
   useHoldWslSidebarAsk('wsl-drive-runtime', step.kind !== 'ask')
   const hostId = useWslHostIdForDistro(ask.distro)
   const { projectId, displayName: name, cloneUrl, hasWslFolder, otherDistro } = ask
-  const repoIds = useAppStore(
-    (s) => s.projects.find((project) => project.id === projectId)?.sourceRepoIds
+  const repoIds = useAppStoreKey(
+    'projects',
+    (projects) => projects.find((project) => project.id === projectId)?.sourceRepoIds
   )
   const liveTerminalCount = useSessionCount(repoIds ?? [], 'liveTerminalCount')
   const activeTaskCount = useSessionCount(repoIds ?? [], 'activeTaskCount')

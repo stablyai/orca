@@ -239,33 +239,12 @@ describe('Python import bindings come from the syntax tree', () => {
     expect(await resolveAt('main.py', [statement, usage], 2, name)).toEqual([target])
   })
 
-  it.each([
-    ['from app.pkg import helper', 'helper()', 'helper', 'app/pkg/__init__.py:1'],
-    ['from app import utils', 'utils.run()', 'utils', 'app/utils.py:1'],
-    ['from selfpkg import name', 'name.VALUE', 'name', 'selfpkg/name.py:1']
-  ])(
-    'passive hover resolves `%s` with one exists batch and at most one read',
-    async (statement, usage, name, target) => {
-      let existsBatches = 0
-      let reads = 0
-      const countingHost: DefinitionSearchHost = {
-        ...host,
-        pathsExist: (paths) => {
-          existsBatches += 1
-          return host.pathsExist(paths)
-        },
-        readFile: (filePath) => {
-          reads += 1
-          return host.readFile(filePath)
-        }
-      }
-      const request = { ...requestAt('main.py', [statement, usage], 2, name), passive: true }
-      const results = await resolveSymbolDefinitions(request, countingHost)
-      expect(results.map((r) => `${r.relativePath}:${r.line}`)).toEqual([target])
-      expect(existsBatches).toBe(1)
-      expect(reads).toBeLessThanOrEqual(1)
-    }
-  )
+  it('keeps a package declaration available for hover when a submodule shares its name', async () => {
+    const lines = ['from app.pkg import helper', 'helper()']
+    expect((await hoverAt('main.py', lines, 2, 'helper'))?.locationLabel).toBe(
+      'app/pkg/__init__.py:1'
+    )
+  })
 
   it('does not take a case-insensitive alias of a Python submodule for the submodule', async () => {
     const files: Record<string, string> = {

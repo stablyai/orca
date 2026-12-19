@@ -9,6 +9,7 @@ import {
   launchStructuredWorktreeSession,
   type WorktreeCreationStructuredSessionResult
 } from '@/lib/workspace/creation/worktree-creation-structured-session'
+import type { WorktreeCreationCrossWindowHandoff } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
 import { completeWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-completion'
 import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
 import { seedBackgroundWorktreeCreationTerminals } from '@/lib/workspace/creation/worktree-creation-background-mount'
@@ -32,14 +33,7 @@ export async function launchCreatedWorktreeInWindow(args: {
   readonly result: CreatedWorktreeResult
   readonly creationHostId?: ExecutionHostId
   readonly shouldActivateOnCompletion: boolean
-  readonly crossWindowHandoff?: {
-    readonly heldChatAttachments?: readonly {
-      readonly path: string
-      readonly connectionId?: string
-    }[]
-    readonly heldChatSkills?: OwnershipWorktreeCreationLaunchPayload['heldChatSkills']
-    readonly stagedAttachmentPaths?: readonly string[]
-  }
+  readonly crossWindowHandoff?: WorktreeCreationCrossWindowHandoff
 }): Promise<CreatedWorktreeLaunchOutcome> {
   const {
     creationId,
@@ -177,7 +171,8 @@ export async function launchCreatedWorktreeInWindow(args: {
     startupAgent: result.worktree.createdWithAgent ?? undefined,
     backendSpawned,
     hostPlannedStartup: result.hostPlannedStartup === true,
-    focusOnCompletion: shouldActivateOnCompletion
+    focusOnCompletion: shouldActivateOnCompletion,
+    ...(crossWindowHandoff ? { skipRemovePending: true } : {})
   })
   return { ok: true }
 }
@@ -253,9 +248,13 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
     creationHostId: hostId,
     shouldActivateOnCompletion: false,
     crossWindowHandoff: {
+      hasPendingChatInput: payload.hasPendingChatInput,
       heldChatAttachments: payload.heldChatAttachments,
       heldChatSkills: payload.heldChatSkills,
-      stagedAttachmentPaths: payload.stagedAttachmentPaths
+      stagedAttachmentPaths: payload.stagedAttachmentPaths,
+      composerDraft: payload.composerDraft,
+      queuedChatMessages: payload.queuedChatMessages,
+      inputStagedAttachmentPaths: payload.inputStagedAttachmentPaths
     }
   })
 }

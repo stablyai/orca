@@ -12,6 +12,7 @@ import {
   hasUsageReadingResetChanged,
   MAX_FUTURE_CLOCK_SKEW_SEC,
   MAX_POINTS_PER_SERIES,
+  thinUsageReadingPoints,
   MAX_SERIES_COUNT,
   parseUsageReadingSeriesKey,
   parseUsageReadingsSnapshot,
@@ -255,7 +256,7 @@ export class UsageReadingsStore {
       } else {
         series.points.push([tSec, used, resetsAtSec])
         if (series.points.length > MAX_POINTS_PER_SERIES) {
-          series.points.splice(0, series.points.length - MAX_POINTS_PER_SERIES)
+          series.points = thinUsageReadingPoints(series.points)
         }
       }
       changed = true

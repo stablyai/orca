@@ -94,11 +94,13 @@ it('reports incomplete CLI diagnostics before and after a boot timeout, then acc
   const seam = { runtime: { getMemorySnapshot: collect }, caller: { kind: 'local-cli' as const } }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this RPC only reads the snapshot accessor and the transport-stamped caller.
   const ctx = seam as unknown as RpcContext
+  const method = DIAGNOSTICS_METHODS[0]
+  const defaultParams = method.params.parse(undefined)
   const call = async () => ({
     ok: true as const,
     id: 'sample',
     _meta: { runtimeId: 'sample' },
-    result: await DIAGNOSTICS_METHODS[0].handler(undefined, ctx)
+    result: await method.handler(defaultParams, ctx)
   })
   const cli = DIAGNOSTICS_HANDLERS['diagnostics memory']
   const invoke = (json: boolean) => {
@@ -132,11 +134,16 @@ it('reports incomplete CLI diagnostics before and after a boot timeout, then acc
         finishRecovery = resolve
       })
   )
-  const paired = await DIAGNOSTICS_METHODS[0].handler(undefined, {
+  const pairedContext: RpcContext = {
     ...ctx,
     caller: { kind: 'paired-device', deviceId: 'fixture-phone' }
-  })
+  }
+  const paired = await method.handler(defaultParams, pairedContext)
   expect(paired).not.toHaveProperty('terminalRegistryIncomplete')
+  expect(paired).not.toHaveProperty('agentProcesses')
+  const optedIn = await method.handler(method.params.parse({ includeAgents: true }), pairedContext)
+  expect(optedIn).toHaveProperty('agentProcesses')
+  expect(optedIn).not.toHaveProperty('terminalRegistryIncomplete')
   expect(inventory.listConnectedSessions).not.toHaveBeenCalled()
 
   inventory.listConnectedSessions.mockRejectedValueOnce(new Error('already disconnected'))

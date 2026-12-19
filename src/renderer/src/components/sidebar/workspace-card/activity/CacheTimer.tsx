@@ -1,9 +1,9 @@
-import { useAppStoreKeys2When, useAppStoreKeys3When } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { SEAM_TAB_MAP_FIELDS } from '@/store/workspace-layout/seam-record-fields'
 import { cn } from '@/lib/class-names'
 import { Timer } from 'lucide-react'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
-import { shallow } from '@/store/shallow'
+import { useShallow } from '@/store/shallow'
 import { usePromptCacheCountdownNow } from './prompt-cache-countdown-clock'
 import {
   getMostUrgentPromptCacheStartedAt,
@@ -14,12 +14,10 @@ import { useTranslate } from '@/i18n/use-translate'
 
 /** Resolve the soonest-expiring Claude cache once for both row visibility and countdown rendering. */
 export function usePromptCacheCountdownStartedAt(worktreeId: string, active = true): number | null {
-  return useAppStoreKeys3When(
+  return useAppStoreFieldsWhen(
     active,
-    'settings',
-    SEAM_TAB_MAP_FIELDS[0],
-    'cacheTimerByKey',
-    (settings, tabsByWorktree, cacheTimerByKey) => {
+    ['settings', SEAM_TAB_MAP_FIELDS[0], 'cacheTimerByKey'],
+    ({ settings, tabsByWorktree, cacheTimerByKey }) => {
       const enabled = settings?.promptCacheTimerEnabled ?? false
       const ttlMs = settings?.promptCacheTtlMs ?? 0
       if (!enabled || ttlMs <= 0) {
@@ -35,11 +33,10 @@ export function usePromptCacheCountdownForPane(
   paneKey: string,
   active = true
 ): PromptCacheCountdownSelection | null {
-  return useAppStoreKeys2When(
+  return useAppStoreFieldsWhen(
     active,
-    'settings',
-    'cacheTimerByKey',
-    (settings, cacheTimerByKey) => {
+    ['settings', 'cacheTimerByKey'],
+    useShallow(({ settings, cacheTimerByKey }) => {
       if (!(settings?.promptCacheTimerEnabled ?? false)) {
         return null
       }
@@ -48,9 +45,8 @@ export function usePromptCacheCountdownForPane(
         cacheTimerByKey,
         settings?.promptCacheTtlMs ?? 0
       )
-    },
-    null,
-    shallow
+    }),
+    null
   )
 }
 

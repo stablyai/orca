@@ -13,6 +13,7 @@ type PosixPtyGroupSignalDeps = {
   platform?: NodeJS.Platform
   currentPid?: number
   signalProcessGroup?: (pgid: number) => void
+  signalProcess?: (pid: number, signal: NodeJS.Signals) => void
 }
 
 export type PosixPtyProcessGroupTerminationDeps = PosixPtyGroupSignalDeps & {
@@ -28,6 +29,15 @@ export type PosixPtyProcessGroupSignalDeps = PosixPtyGroupSignalDeps & {
   /** False once the root has exited; its pid and TTY may then belong to another terminal. */
   ownsRoot?: () => boolean
   idleGuard?: PosixIdlePtyGuard
+  /** Sent to the root pid alone, e.g. SIGHUP so a shell still runs its exit hooks; the rest of its group gets the
+   * sweep signal by pid, so a HUP-immune job sharing the shell's group cannot outlive the tab. */
+  rootSignal?: NodeJS.Signals
+}
+
+type PosixPtyProcessGroupSelection = {
+  /** Root group last. */
+  groups: number[]
+  rootGroupPids: number[]
 }
 
 export function isPosixPtyRootStopped(output: string, rootPid: number): boolean {
@@ -44,7 +54,7 @@ export function getPosixPtyProcessGroups(
   currentPid = process.pid,
   readSessionId?: (pid: number) => number | null,
   idleShellPids?: ReadonlySet<number>
-): number[] | null {
+): PosixPtyProcessGroupSelection | null {
   const rows = parseProcessRows(output)
   const root = rows.find((row) => row.pid === rootPid)
   if (!root || !hasControllingTty(root.tty)) {
@@ -87,7 +97,7 @@ export function getPosixPtyProcessGroups(
   if (idleShellPids && [...idleShellPids].some((pid) => !members.some((row) => row.pid === pid))) {
     throw new IdlePtyTeardownRefusal('unverifiable')
   }
-  return [...groups].sort((left, right) => {
+  const sortedGroups = [...groups].sort((left, right) => {
     if (left === root.pgid) {
       return 1
     }
@@ -96,6 +106,10 @@ export function getPosixPtyProcessGroups(
     }
     return left - right
   })
+  return {
+    groups: sortedGroups,
+    rootGroupPids: members.filter((row) => row.pgid === root.pgid).map((row) => row.pid)
+  }
 }
 
 function isProcessAlreadyGone(error: unknown): boolean {
@@ -132,13 +146,13 @@ export async function signalPosixPtyProcessGroups(
     fallback()
     return
   }
-  let groups: number[] | null
+  let selection: PosixPtyProcessGroupSelection | null
   try {
     const table = await (deps.readProcessTable ?? (() => readPosixPtyProcessTable(rootPid)))()
     const readSessionId =
       deps.readProcessSessionId ??
       (platform === 'linux' ? readLinuxProcessSessionIdAsync : undefined)
-    groups = getPosixPtyProcessGroups(
+    selection = getPosixPtyProcessGroups(
       table,
       rootPid,
       deps.currentPid ?? process.pid,
@@ -149,16 +163,16 @@ export async function signalPosixPtyProcessGroups(
     if (error instanceof IdlePtyTeardownRefusal) {
       throw error
     }
-    groups = null
+    selection = null
   }
   if (deps.ownsRoot && !deps.ownsRoot()) {
     return
   }
-  if (deps.idleGuard && !groups) {
+  if (deps.idleGuard && !selection) {
     throw new IdlePtyTeardownRefusal('unverifiable')
   }
   deps.idleGuard?.verifyIdle()
-  deliverPosixPtyGroupSignal(groups, signal, fallback, deps)
+  deliverPosixPtyGroupSignal(rootPid, selection, signal, fallback, deps)
 }
 
 function signalPosixPtyProcessGroupsSync(
@@ -172,18 +186,18 @@ function signalPosixPtyProcessGroupsSync(
     fallback()
     return
   }
-  let groups: number[] | null
+  let selection: PosixPtyProcessGroupSelection | null
   try {
-    groups = getPosixPtyProcessGroups(
+    selection = getPosixPtyProcessGroups(
       (deps.readProcessTable ?? (() => readPosixPtyProcessTableSync(rootPid)))(),
       rootPid,
       deps.currentPid ?? process.pid,
       deps.readProcessSessionId ?? (platform === 'linux' ? readLinuxProcessSessionId : undefined)
     )
   } catch {
-    groups = null
+    selection = null
   }
-  deliverPosixPtyGroupSignal(groups, signal, fallback, deps)
+  deliverPosixPtyGroupSignal(rootPid, selection, signal, fallback, deps)
 }
 
 /** Prefetch session ids for the root's terminal so group selection stays synchronous. */
@@ -203,14 +217,20 @@ async function readSessionIds(
 }
 
 function deliverPosixPtyGroupSignal(
-  groups: number[] | null,
+  rootPid: number,
+  selection: PosixPtyProcessGroupSelection | null,
   signal: NodeJS.Signals,
   fallback: () => void,
-  deps: PosixPtyGroupSignalDeps
+  deps: PosixPtyGroupSignalDeps & Pick<PosixPtyProcessGroupSignalDeps, 'rootSignal'>
 ): void {
-  if (!groups || groups.length === 0) {
+  if (!selection || selection.groups.length === 0) {
     fallback()
     return
+  }
+  const { groups } = selection
+  // A root signal targets the root pid alone, so its group is signalled member by member instead of by killpg.
+  if (deps.rootSignal) {
+    groups.pop()
   }
   if (signal === 'SIGSTOP') {
     // Stop the shell before its jobs so it cannot treat their suspension as completion.
@@ -245,7 +265,45 @@ function deliverPosixPtyGroupSignal(
       })
     }
   }
+  if (deps.rootSignal) {
+    // Always hang up the root even if a detached group failed, or the shell never saves its history.
+    const rootGroupError = signalRootGroupMembers(
+      rootPid,
+      selection.rootGroupPids,
+      signal,
+      deps.rootSignal,
+      deps
+    )
+    firstError ??= rootGroupError
+  }
   if (firstError !== undefined) {
     throw firstError
   }
+}
+
+/** Returns the first failure other than an already-exited member. */
+function signalRootGroupMembers(
+  rootPid: number,
+  rootGroupPids: number[],
+  signal: NodeJS.Signals,
+  rootSignal: NodeJS.Signals,
+  deps: PosixPtyGroupSignalDeps
+): unknown {
+  const signalProcess =
+    deps.signalProcess ?? ((pid: number, sig: NodeJS.Signals) => process.kill(pid, sig))
+  const targets = [
+    ...rootGroupPids.filter((pid) => pid !== rootPid).map((pid) => [pid, signal] as const),
+    [rootPid, rootSignal] as const
+  ]
+  let firstError: unknown
+  for (const [pid, pidSignal] of targets) {
+    try {
+      signalProcess(pid, pidSignal)
+    } catch (error) {
+      if (!isProcessAlreadyGone(error) && firstError === undefined) {
+        firstError = error
+      }
+    }
+  }
+  return firstError
 }

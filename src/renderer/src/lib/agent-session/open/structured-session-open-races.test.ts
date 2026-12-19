@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { useAppStore } from '@/store'
+import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
+import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
@@ -22,7 +24,7 @@ import {
 } from './activate-ai-vault-structured-session'
 import { resumeAiVaultSessionHere } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-here'
 import { readBotGroupsForOpen, refreshBotHostGroups } from '../../bot-group-list'
-import { openBotGroup } from '../../bot-group-catalog'
+import { openBotGroup, startBotGroupThread } from '../../bot-group-catalog'
 import { publishBotGroups } from '../../bot-group-catalog-snapshot'
 
 const rpc = vi.hoisted(() => vi.fn<(method: string) => Promise<unknown>>())
@@ -366,6 +368,86 @@ it('opens a saved thread by its id, keeps same-titled threads apart, and reuses 
   await openBotGroup(saved, 'b')
   expect(front()?.id).toBe(first?.id)
   expect(useAppStore.getState().unifiedTabsByWorktree[home]).toHaveLength(3)
+})
+
+it('adds and focuses one fresh thread per request without bringing back closed room tabs', async () => {
+  const home = 'folder:research-home'
+  const front = () => useAppStore.getState().getActiveTab(home)!
+  const rooms = () => useAppStore.getState().unifiedTabsByWorktree[home].map((tab) => tab.entityId)
+  // Main answered the room's tab open or close and its frame is drawn.
+  const answered = (roomId: string) =>
+    new Promise<void>((resolve) => afterPendingEntityTabs(home, roomId, resolve))
+  let group: BotGroup = {
+    ...room,
+    members: [...room.members, { botId: 'writer', sessionId: 'bot-group-member-writer' }]
+  }
+  rpc.mockImplementation(async (method) => {
+    if (method === 'bots.groups.newThread') {
+      const threads = group.threads ?? []
+      const id = `thread-${threads.length + 1}`
+      const members = group.members.map(({ botId }) => ({
+        botId,
+        sessionId: `bot-group-member-${botId}-${id}`
+      }))
+      group = { ...group, threads: [...threads, { id, createdAt: 1, members }] }
+      return { group, threadId: id }
+    }
+    return { groups: [group] }
+  })
+
+  await openBotGroup(group)
+  await answered('research-room')
+  const original = front()
+  await startBotGroupThread(group)
+  await answered('thread-1')
+  useAppStore.getState().closeUnifiedTab(original.id)
+  await answered('research-room')
+  await openBotGroup(group)
+  await answered('research-room')
+  useAppStore.getState().closeOtherTabs(front().id)
+  await answered('thread-1')
+  expect(rooms()).toEqual(['research-room'])
+
+  await startBotGroupThread(group)
+  await answered('thread-2')
+  expect(rooms()).toEqual(['research-room', 'thread-2'])
+  expect(front()).toMatchObject({ contentType: 'room', entityId: 'thread-2' })
+
+  await startBotGroupThread(group)
+  await answered('thread-3')
+  expect(rooms()).toEqual(['research-room', 'thread-2', 'thread-3'])
+  expect(front()).toMatchObject({ contentType: 'room', entityId: 'thread-3' })
+})
+
+it('reuses a new thread opened from the group before its first layout frame arrives', async () => {
+  const home = 'folder:research-home'
+  const saved: BotGroup = {
+    ...room,
+    threads: [
+      {
+        id: 'fresh',
+        createdAt: 1,
+        members: [{ botId: 'researcher', sessionId: 'bot-group-member-fresh' }]
+      }
+    ]
+  }
+  rpc.mockResolvedValueOnce({ group: saved, threadId: 'fresh' }).mockResolvedValueOnce({
+    groups: [saved]
+  })
+  await openBotGroup(room)
+  await main!.settle()
+
+  layoutApplyTestTransport.answerWith('pending')
+  await startBotGroupThread(room)
+  await openBotGroup(saved, 'fresh')
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.answerPending()
+  await main!.settle()
+
+  const state = useAppStore.getState()
+  const tabs = state.unifiedTabsByWorktree[home]
+  expect(tabs.map((tab) => tab.entityId)).toEqual(['research-room', 'fresh'])
+  expect(state.getActiveTab(home)?.id).toBe(tabs[1].id)
 })
 
 it('refreshes a stale host catalog on a miss and opens the newly listed group thread', async () => {

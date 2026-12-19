@@ -1,6 +1,9 @@
 import { screen } from 'electron'
 import type { WindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
-import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
+import type {
+  WindowBoundsRect,
+  WindowDropPoint
+} from '../../../shared/window-ownership/window-ownership-contracts'
 import type { MinimumWindowSize, SecondaryAppWindowKind } from '../window-list/window-list-types'
 
 export const SECONDARY_WINDOW_CASCADE_OFFSET_PX = 28
@@ -44,6 +47,7 @@ export function resolveDisplayWorkAreaForBounds(
 
 /** Compute initial bounds for a newly popped-out window: inherit source size, offset slightly, clamp to display. */
 export function resolveInitialSecondaryWindowBounds(params: {
+  readonly dropPoint?: WindowDropPoint
   readonly requestedBounds?: WindowBoundsRect | null
   readonly sourceBounds: WindowBoundsRect | null
   readonly minimum: MinimumWindowSize
@@ -60,6 +64,11 @@ export function resolveInitialSecondaryWindowBounds(params: {
   let height = Math.max(minimum.minHeight, sourceBounds.height)
   let x = sourceBounds.x + SECONDARY_WINDOW_CASCADE_OFFSET_PX
   let y = sourceBounds.y + SECONDARY_WINDOW_CASCADE_OFFSET_PX
+
+  if (params.dropPoint) {
+    x = params.dropPoint.x - width / 2
+    y = params.dropPoint.y - 18
+  }
 
   if (workArea) {
     width = Math.min(width, Math.max(minimum.minWidth, workArea.width))

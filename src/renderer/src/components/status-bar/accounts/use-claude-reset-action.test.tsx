@@ -39,6 +39,7 @@ vi.mock('../../../store/index', () => {
   const useAppStore = (selector: (s: ReturnType<typeof getState>) => unknown) =>
     selector(getState())
   useAppStore.getState = getState
+  useAppStore.subscribe = () => () => {}
   return { useAppStore }
 })
 
