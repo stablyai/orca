@@ -10,6 +10,7 @@ const MAX_THEME_DIRECTORY_DEPTH = 3
 const MAX_THEME_DIRECTORIES = 80
 const MAX_THEME_ENTRIES_PER_DIRECTORY = 500
 const YAML_EXTENSIONS = new Set(['.yaml', '.yml'])
+const REPOSITORY_METADATA = new Set(['.git', '.github', '.trunk'])
 
 export type ThemeFileCandidate = {
   path: string
@@ -144,7 +145,15 @@ async function collectYamlFilesFromDirectory(
   if (previewBudgetExpiredWhileReading) {
     return
   }
-  const sortedEntries = sortDirectoryEntriesByName(entries)
+  // Warp's themes checkout includes tooling and workflow YAML that would consume theme slots.
+  const inWarpDirectory = path.basename(directoryPath) === '.warp'
+  const sortedEntries = sortDirectoryEntriesByName(
+    entries.filter(
+      (entry) =>
+        !entry.isDirectory() ||
+        (!REPOSITORY_METADATA.has(entry.name) && !(inWarpDirectory && entry.name === 'workflows'))
+    )
+  )
   if (entryLimitHit && !budget.entryLimitReported) {
     skippedFiles.push({
       label: relativeDirectory || sourceLabel,
