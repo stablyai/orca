@@ -22,17 +22,21 @@ export function connectorAccountErrorMessage(
     case 'signed_out':
       return t(
         'bots.host.errors.signedOut',
-        'Sign {{host}} in to Orca Cloud to connect {{service}}.',
+        'Sign {{host}} in to Quibo Cloud to connect {{service}}.',
         { host: hostName, service }
       )
     case 'account_changed':
-      return t('bots.host.errors.accountChanged', '{{host}}’s Orca sign-in changed. Start again.', {
-        host: hostName
-      })
+      return t(
+        'bots.host.errors.accountChanged',
+        '{{host}}’s Quibo sign-in changed. Start again.',
+        {
+          host: hostName
+        }
+      )
     case CONNECT_NOT_ROUTED:
       return t(
         'bots.host.errors.notRouted',
-        '{{service}}’s page has to open in Orca’s browser for {{host}}. Reconnect {{host}}, then start again.',
+        '{{service}}’s page has to open in Quibo’s browser for {{host}}. Reconnect {{host}}, then start again.',
         { service, host: hostName }
       )
     case CONNECT_UPDATE_MOBILE:
@@ -64,11 +68,11 @@ export function connectorAccountErrorMessage(
       return source === 'linear'
         ? t(
             'bots.linear.errors.wrongAccount',
-            'This sign-in was started from another Orca account. Connect Linear again from this one.'
+            'This sign-in was started from another Quibo account. Connect Linear again from this one.'
           )
         : t(
             'bots.github.errors.wrongAccount',
-            'This sign-in was started from another Orca account. Sign in with GitHub again from this one.'
+            'This sign-in was started from another Quibo account. Sign in with GitHub again from this one.'
           )
     case 'already_linked':
       return source === 'linear'
@@ -94,7 +98,7 @@ export function connectorAccountErrorMessage(
     case 'cloud_unreachable':
       return t(
         'bots.slack.errors.unreachable',
-        'Orca Cloud could not be reached. Check your connection and try again.'
+        'Quibo Cloud could not be reached. Check your connection and try again.'
       )
     default:
       return t('bots.errors.generic', 'Something went wrong. Try again.')

@@ -273,7 +273,7 @@ export function MobileBotLinearSetup(props: {
               now - step.since > STUCK_MS
                 ? t(
                     'bots.linear.connect.stuck',
-                    'Stuck on a Linear page that says “Could not find OAuth client”? Orca’s Linear app isn’t open to this workspace yet. An admin of the workspace that owns the app must make it public.'
+                    'Stuck on a Linear page that says “Could not find OAuth client”? Quibo’s Linear app isn’t open to this workspace yet. An admin of the workspace that owns the app must make it public.'
                   )
                 : null
             }
@@ -310,7 +310,7 @@ export function MobileBotLinearSetup(props: {
             first
             footer={t(
               'bots.linear.setup.install',
-              'Orca is not installed in {{workspace}} yet. A Linear admin installs it once for everyone.',
+              'Quibo is not installed in {{workspace}} yet. A Linear admin installs it once for everyone.',
               { workspace: linearWorkspaceLabel(step.workspace.name, step.workspace.urlKey) }
             )}
           >
