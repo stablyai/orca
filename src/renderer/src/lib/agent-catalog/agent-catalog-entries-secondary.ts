@@ -160,6 +160,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'empryo',
+      label: translate('auto.lib.agent.catalog.empryo_label', 'Empryo'),
+      cmd: 'empryo',
+      homepageUrl: 'https://empryo.com'
     }
   ]
 }

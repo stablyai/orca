@@ -5,6 +5,7 @@ import {
 } from '../../cli/orca-cli-command-name'
 import type { TuiAgentConfig, TuiAgentConfigSource } from './tui-agent-config-types'
 import { MINIMAX_CODE_SUBCOMMANDS } from '../../agent-status/process/minimax-code-non-interactive-command'
+import { EMPRYO_SUBCOMMANDS } from '../../agent-status/process/empryo-headless-command'
 
 function resolveTuiAgentConfig(source: TuiAgentConfigSource): TuiAgentConfig {
   return {
@@ -345,7 +346,11 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  // `empryo [prompt]` (4.1.1+) opens a new session and sends the task in its first tab; `--new-session` keeps a
+  // prompt-less launch off the session picker. No `--` separator, so subcommand-equal prompts are reserved.
+  // prettier-ignore
+  empryo: { detectCmd: 'empryo', launchCmd: 'empryo --new-session', expectedProcess: 'empryo', promptInjectionMode: 'argv', argvReservedPrompts: EMPRYO_SUBCOMMANDS }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
