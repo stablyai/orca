@@ -162,6 +162,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '',
   'Chats:',
   '  chat rename               Rename a chat tab',
+  "  chat model                Show or change one chat's model and effort",
   '',
   'Files:',
   '  file open                 Open a file as a tab, view stays put (--focus brings you to it)',
