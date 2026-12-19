@@ -12,6 +12,7 @@ import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestratio
 import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
 import { formerlyOwnedResourceIdSql } from './worker-terminal-prior-owner-index'
 import { workerTerminalProcessBootId } from '../../terminal-authority/release/worker-terminal-boot-exit-proof'
+import { pickCurrentWorkerTerminalResource } from './worker-terminal-resource-selection'
 
 // Pre-v23 input and reuse cannot be proven; historical terminals remain external.
 
@@ -131,12 +132,13 @@ export function getWorkerTerminalResourceByHandle(
 ): WorkerTerminalResourceRow | undefined {
   // Explicit projection so SyncDatabase keeps this hot lookup statement compiled; `SELECT *` is never cached.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
-  return this.db
+  const rows = this.db
     .prepare(
       `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
-        WHERE terminal_handle = ? ORDER BY updated_at DESC LIMIT 1`
+        WHERE terminal_handle = ? ORDER BY updated_at DESC`
     )
-    .get(terminalHandle) as WorkerTerminalResourceRow | undefined
+    .all(terminalHandle) as WorkerTerminalResourceRow[]
+  return pickCurrentWorkerTerminalResource(rows)
 }
 
 export function getWorkerTerminalResourceByProcessIncarnation(
@@ -144,14 +146,14 @@ export function getWorkerTerminalResourceByProcessIncarnation(
   processIncarnation: string
 ): WorkerTerminalResourceRow | undefined {
   // An explicit projection, so SyncDatabase keeps this hot statement compiled; `SELECT *` is never cached.
-  const row = this.db
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list is checked against WorkerTerminalResourceRow, and projected-row-getters.test.ts verifies the returned row.
+  const rows = this.db
     .prepare(
       `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
-        WHERE process_incarnation = +? ORDER BY updated_at DESC LIMIT 1`
+        WHERE process_incarnation = +? ORDER BY updated_at DESC`
     )
-    .get(processIncarnation)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list is checked against WorkerTerminalResourceRow, and projected-row-getters.test.ts verifies the returned row.
-  return row as WorkerTerminalResourceRow | undefined
+    .all(processIncarnation) as WorkerTerminalResourceRow[]
+  return pickCurrentWorkerTerminalResource(rows)
 }
 
 export function getWorkerTerminalResourceFormerlyOwnedBy(

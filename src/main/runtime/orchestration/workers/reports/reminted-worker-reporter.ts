@@ -1,6 +1,12 @@
 import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/orchestration/orchestration-compatibility-evidence'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../terminal-authority/orchestration-compatibility-authority'
+import { structuredWorkerProcessIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
@@ -248,7 +254,8 @@ export function resolveWorkerReporterIdentity(
           'terminalHandle' | 'paneKey' | 'processIncarnation'
         >
       | undefined
-    hasSessionCaller: boolean
+    hasSessionCaller?: boolean
+    sessionCaller?: OrchestrationEntryCaller
     evidence: OrchestrationCompatibilityEvidence | undefined
     candidateDispatchId?: string
   }
@@ -262,11 +269,16 @@ export function resolveWorkerReporterIdentity(
   unrecoveredStaleWorker: () => boolean
 } {
   const { from } = args
+  const hasSessionCaller = args.hasSessionCaller ?? Boolean(args.sessionCaller)
+  const session = sessionCallerOf(args.sessionCaller)
+  const structuredSession =
+    session && session.address === from && isStructuredWorkerHandle(from) ? session : undefined
   // Why: attested hook identity survives graph remount; caller params never supply lifecycle authority.
   const attested = args.authority?.terminalHandle === from ? args.authority : undefined
-  const declaredPaneKey = attested?.paneKey ?? runtime.getTerminalPaneKey(from)
+  const declaredPaneKey =
+    attested?.paneKey ?? structuredSession?.paneKey ?? runtime.getTerminalPaneKey(from)
   const remint = () =>
-    args.hasSessionCaller || attested || declaredPaneKey
+    hasSessionCaller || attested || declaredPaneKey
       ? null
       : resolveRemintedWorkerReporter(runtime, db, {
           from,
@@ -290,11 +302,15 @@ export function resolveWorkerReporterIdentity(
     paneKey: declaredPaneKey ?? reminted?.paneKey ?? null,
     processIncarnation: () =>
       attested?.processIncarnation ??
-      (reminted ? remintedAgain(reminted) : runtime.getTerminalProcessIncarnation(from)),
+      (structuredSession
+        ? structuredWorkerProcessIncarnation(structuredSession.orcaSessionId)
+        : reminted
+          ? remintedAgain(reminted)
+          : runtime.getTerminalProcessIncarnation(from)),
     recovered: reminted,
     unrecoveredStaleWorker: () =>
       !reminted &&
-      !args.hasSessionCaller &&
+      !hasSessionCaller &&
       !attested &&
       !declaredPaneKey &&
       isRecordedStaleWorkerHandle(runtime, db, from)
