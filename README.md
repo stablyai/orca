@@ -76,4 +76,4 @@ To see the panels without a factory, turn on **Sample data** in the Quibo Factor
 
 ## License and credits
 
-Quibo is built on [Orca](https://github.com/stablyai/orca) by stablyai. It is released under the [MIT License](LICENSE), and the original notice, Copyright (c) 2026 Lovecast Inc., is kept there.
+Quibo is built on [Orca](https://github.com/stablyai/orca) by stablyai. It is released under the [MIT License](LICENSE), and the original notice, Copyright (c) 2026 Lovecast Inc., is kept there. Credits are in [NOTICE.md](NOTICE.md).
