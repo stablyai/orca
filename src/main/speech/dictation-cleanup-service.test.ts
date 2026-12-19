@@ -39,9 +39,9 @@ const voice = (dictationLanguage: string) => ({
 })
 const terms = [{ term: '文件', heardAs: '檔案' }]
 
-function cleanUp(getSettings: DictationCleanupDeps['getSettings']) {
+function cleanUp(getSettings: DictationCleanupDeps['getSettings'], modelId?: string) {
   return cleanUpDictatedText(
-    { text: '请看合约文件', terms },
+    { text: '请看合约文件', terms, ...(modelId ? { modelId } : {}) },
     { getSettings, getAgentEnvResolvers: () => undefined }
   )
 }
@@ -78,5 +78,13 @@ describe('AI cleanup with Traditional Chinese output', () => {
     const result = cleanUp(() => ({ voice: voice('zh-Hant') }))
     await vi.advanceTimersByTimeAsync(DICTATION_CLEANUP_TIMEOUT_MS)
     await expect(result).resolves.toEqual({ status: 'timed-out' })
+  })
+
+  it('writes for the model the phone dictated with, not the stored one', async () => {
+    const stored = { ...voice('zh-Hant'), sttModel: 'parakeet-unified-en-0.6b' }
+    await expect(cleanUp(() => ({ voice: stored }), 'whisper-tiny')).resolves.toMatchObject({
+      status: 'cleaned',
+      text: '請看合約文件'
+    })
   })
 })

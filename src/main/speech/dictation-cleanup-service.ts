@@ -51,10 +51,11 @@ type Respelling = ((text: string) => string) | null
 // Built from the request's own settings, so a change while the agent runs can't flip it.
 async function dictatedScriptRespelling(
   settings: ReturnType<DictationCleanupDeps['getSettings']>,
-  terms: readonly DictationTerm[]
+  terms: readonly DictationTerm[],
+  modelId: string | undefined
 ): Promise<Respelling> {
   const voice = settings.voice && { ...settings.voice, uiLocale: dictationUiLocale(settings) }
-  const model = voice && getCatalogModel(voice.sttModel)
+  const model = voice && getCatalogModel(modelId || voice.sttModel)
   if (!voice || !dictationOutputsTraditionalChinese(model, voice)) {
     return null
   }
@@ -69,7 +70,8 @@ async function dictatedScriptRespelling(
 
 /** Runs the user's agent on dictated text, on this computer, in an empty folder of its own. */
 export async function cleanUpDictatedText(
-  input: { text: string; terms: readonly DictationTerm[]; requestId?: string },
+  /** `modelId`: the model the text was dictated with, when it isn't the stored one. */
+  input: { text: string; terms: readonly DictationTerm[]; requestId?: string; modelId?: string },
   deps: DictationCleanupDeps
 ): Promise<DictationCleanupResult> {
   const settings = deps.getSettings()
@@ -78,7 +80,7 @@ export async function cleanUpDictatedText(
   }
   const startedAt = Date.now()
   // Loads while the agent runs.
-  const respelling = dictatedScriptRespelling(settings, input.terms)
+  const respelling = dictatedScriptRespelling(settings, input.terms, input.modelId)
   const stop = Promise.withResolvers<'timed-out' | 'canceled'>()
   const timer = setTimeout(() => stop.resolve('timed-out'), DICTATION_CLEANUP_TIMEOUT_MS)
   if (input.requestId) {

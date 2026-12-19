@@ -88,7 +88,7 @@ export class SttService {
   }
 
   /** `terms`: the dictionary for where this dictation goes, repo terms first (dictationTermsFor). */
-  async startDictation(
+  startDictation(
     modelId: string,
     sink: SttEventSink,
     terms: readonly DictationTerm[] = [],
@@ -96,18 +96,22 @@ export class SttService {
     voice?: Partial<DictationTextSettings>
   ): Promise<void> {
     const model = getCatalogModel(modelId)
-    // Loaded before the session starts, so ready, final and stopped reach callers as they happen.
-    const toTraditional = dictationOutputsTraditionalChinese(model, voice)
-      ? await traditionalChineseConverterOrNone()
+    const withPipeline = (toTraditional?: TraditionalChineseConverter): SttEventSink => {
+      const clean = createDictationTextPipeline(model, voice, terms, toTraditional)
+      return clean ? cleanTranscriptEvents(sink, clean) : sink
+    }
+    // Loads beside the recognizer, inside the start's registered, cancellable phase.
+    const traditionalSink = dictationOutputsTraditionalChinese(model, voice)
+      ? traditionalChineseConverterOrNone().then(withPipeline)
       : undefined
-    const clean = createDictationTextPipeline(model, voice, terms, toTraditional)
     return startSttDictation(
       this.state,
       modelId,
-      clean ? cleanTranscriptEvents(sink, clean) : sink,
+      withPipeline(),
       dictationVocabulary(terms),
       owner,
-      voice?.dictationLanguage
+      voice?.dictationLanguage,
+      traditionalSink
     )
   }
 
