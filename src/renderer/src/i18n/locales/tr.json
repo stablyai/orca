@@ -18743,7 +18743,12 @@
             "cloneFromUrl": "URL'den klonla",
             "cloneFromUrlHelp": "Bu repoyu {{host}} üzerine klonlayın.",
             "saveLocation": "Konumu ayarla",
-            "projectType": "Proje türü"
+            "projectType": "Proje türü",
+            "existingCheckoutsSearching": "Bu ana bilgisayarda mevcut kopyalar aranıyor…",
+            "existingCheckoutsHeading": "Bu ana bilgisayarda bulundu",
+            "existingCheckoutsUse": "Bu klasörü kullan",
+            "existingCheckoutsSameRemote": "Aynı uzak depo",
+            "existingCheckoutsSameName": "Aynı ad"
           },
           "SmartWorkspaceNameField": {
             "e57c53727c": "Proje ekle...",

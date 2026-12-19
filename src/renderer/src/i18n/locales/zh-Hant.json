@@ -18737,7 +18737,12 @@
             "cloneFromUrl": "從 URL 複製",
             "cloneFromUrlHelp": "將此存放庫複製到 {{host}} 上。",
             "saveLocation": "設定位置",
-            "projectType": "專案類型"
+            "projectType": "專案類型",
+            "existingCheckoutsSearching": "正在此主機上尋找現有的簽出…",
+            "existingCheckoutsHeading": "在此主機上找到",
+            "existingCheckoutsUse": "使用此資料夾",
+            "existingCheckoutsSameRemote": "相同遠端",
+            "existingCheckoutsSameName": "相同名稱"
           },
           "SmartWorkspaceNameField": {
             "e57c53727c": "新增專案...",

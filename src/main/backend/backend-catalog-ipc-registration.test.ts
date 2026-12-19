@@ -69,7 +69,7 @@ it('shares one catalog between desktop and runtime mutations and broadcasts each
     ...args: unknown[]
   ) => host.invoke({ channel, args, senderId: 41 }, new AbortController().signal)
   try {
-    expect(registered.size).toBe(95)
+    expect(registered.size).toBe(96)
     expect(registered).toEqual(new Set(BACKEND_CATALOG_IPC_INVOKE_CHANNELS))
     await invoke('projectGroups:create', { name: 'Desktop' })
     await runtime.createProjectGroup({ name: 'Remote' })

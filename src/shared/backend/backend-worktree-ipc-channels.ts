@@ -100,6 +100,7 @@ export const REPO_CATALOG_IPC_INVOKE_CHANNELS = (
     ['projects:commitCompanionMember', 'projects:pushCompanionMember'],
     ['projectHostSetups:list', 'projectHostSetups:create', 'projectHostSetups:setupExistingFolder'],
     ['projectHostSetups:update', 'projectHostSetups:delete'],
+    ['projectHostSetups:findExistingCheckouts'],
     ['projectGroups:list', 'projectGroups:create', 'projectGroups:delete'],
     ['projectGroups:update', 'projectGroups:updateMany', 'projectGroups:moveProject'],
     ['projectGroups:scanNested', 'projectGroups:cancelNestedScan', 'projectGroups:importNested'],

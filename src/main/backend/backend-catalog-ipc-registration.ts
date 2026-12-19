@@ -190,7 +190,8 @@ const PROJECT_HOST_SETUP_CHANNELS = [
   'projectHostSetups:create',
   'projectHostSetups:update',
   'projectHostSetups:delete',
-  'projectHostSetups:setupExistingFolder'
+  'projectHostSetups:setupExistingFolder',
+  'projectHostSetups:findExistingCheckouts'
 ] as const
 const REPO_CREATION_CHANNELS = [
   'repos:isGitAvailable',
