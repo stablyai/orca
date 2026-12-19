@@ -23,6 +23,7 @@ import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { assertTurnActive, recordTurnError } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
+import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
@@ -174,7 +175,7 @@ export async function deliverTurn(
       message,
       original,
       botName: turn.botName,
-      roomName: groups.store.get(message.groupId).name,
+      roomName: botGroupRoomTitle(groups.store.get(message.groupId), message.threadId),
       context,
       run
     })

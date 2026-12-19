@@ -1,4 +1,6 @@
 import { playableBrowserMediaMimeType } from '../../../../src/shared/file-preview/media-mime-types'
+import { hasPngDimensionsHeader } from '../../../../src/shared/file-preview/raster-image-dimensions'
+import { assertRasterImagePreviewWithinLimits } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import type { MobileMediaSink } from './mobile-file-media-download'
 
 export function createMobileMediaSink(_relativePath: string, mimeType: string): MobileMediaSink {
@@ -29,4 +31,24 @@ export function createMobileMediaSink(_relativePath: string, mimeType: string): 
       parts = []
     }
   }
+}
+
+export function assertMobileImagePreviewWithinLimits(
+  header: readonly Uint8Array[],
+  headerBytes: number,
+  mimeType: string
+): void {
+  const first = header[0]
+  // Other formats may need later chunks, including JPEG metadata and embedded icons.
+  if (first && (header.length === 1 || hasPngDimensionsHeader(first))) {
+    assertRasterImagePreviewWithinLimits(first, mimeType)
+    return
+  }
+  const joined = new Uint8Array(headerBytes)
+  let at = 0
+  for (const bytes of header) {
+    joined.set(bytes, at)
+    at += bytes.length
+  }
+  assertRasterImagePreviewWithinLimits(joined, mimeType)
 }
