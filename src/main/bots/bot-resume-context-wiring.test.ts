@@ -608,6 +608,8 @@ it('does not let a delayed turn end overwrite a newer SOUL.md key after compacti
   await chat.writeSoul(SOUL_V3)
   const turn3 = await chat.sendAndComplete(textMsg('Post-compaction turn'))
   expect(turn3).toContain(SOUL_V3.trim())
+  // Turn 3's end persists its keys asynchronously; Turn 2's end is still held, so this key is Turn 3's.
+  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys?.soul).toBeDefined())
   const postCompactionSoulKey = rig!.store.getRecord(SESSION)?.botContextKeys?.soul
   expect(postCompactionSoulKey).toBeDefined()
 
