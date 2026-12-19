@@ -1,7 +1,4 @@
-import {
-  getGitHubLabelColor,
-  normalizeGitHubLabelColor
-} from '../../../../../shared/github/work-items/label-colors'
+import { mergeGitHubLabelColors } from '../../../../../shared/github/work-items/label-colors'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -160,11 +157,6 @@ export class GitHubTaskRecordCache extends TaskRecordReads {
             item.labels,
             PROJECT_LABEL_LIMIT
           ) ||
-          row.content.labels.some(({ name, color }) => {
-            const known = normalizeGitHubLabelColor(getGitHubLabelColor(item.labelColors, name))
-            const incoming = normalizeGitHubLabelColor(color)
-            return !!known && !!incoming && known.toLowerCase() !== incoming.toLowerCase()
-          }) ||
           (!!users &&
             projectListConflicts(
               row.content.assignees.map((user) => login(user.login)),
@@ -203,7 +195,17 @@ export class GitHubTaskRecordCache extends TaskRecordReads {
         return row
       }
       // The newest accepted reading wins; owners without one add only their own edits.
-      let item: TaskFacts = matches.find((match) => match.visible)?.visible ?? projectRowFacts(row)
+      const owner = matches.find((match) => match.visible)
+      const board = projectRowFacts(row)
+      let item: TaskFacts = board
+      if (owner?.visible) {
+        // Keep refreshed board colors unless an edit explicitly supplies a new one.
+        const edited = contribute(board, owner)
+        item = {
+          ...owner.visible,
+          labelColors: mergeGitHubLabelColors(owner.visible.labelColors, edited.labelColors)
+        }
+      }
       for (const match of matches) {
         item = match.base ? item : contribute(item, match)
       }
