@@ -120,6 +120,7 @@ export async function readBotChatTree(
 /** The tree with what it was built from: every Dispatch placed under its chat, each worker chat
  *  omitted from `tree.chats` because it lists only as a worker row, and each session's chat. */
 export type BotChatTreeParts = {
+  handedWorkspaces: ReadonlySet<string>
   tree: BotChatHostTree
   unreadWorkerIds?: ReadonlySet<string>
   placed: ReturnType<typeof placeBotChatDispatches>
@@ -260,6 +261,7 @@ export async function readBotChatTreeParts(
           chats: await withFoldableRuns(tree.chats, inputs, build, store),
           workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists)
         },
+    handedWorkspaces,
     placed,
     workerChats,
     rootOf,

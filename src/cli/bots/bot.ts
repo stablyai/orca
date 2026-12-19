@@ -12,7 +12,8 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag
+  getRepeatedStringFlag,
+  getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -163,6 +164,24 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       process.exitCode = 1
     }
     printResult(result, json, formatBotChatsClose)
+  },
+  'bot chats place': async ({ flags, client, json }) => {
+    const result = await callBots<{
+      bot: string
+      worktreeId: string
+      chatId: string | null
+      active: boolean
+    }>(client, 'bots.chats.place', {
+      ...callerChat(),
+      bot: getRequiredStringFlag(flags, 'bot'),
+      worktreeId: getRequiredStringFlag(flags, 'worktree').replace(/^id:/, ''),
+      chatId: getPresentStringFlag(flags, 'chat')
+    })
+    printResult(result, json, ({ bot, worktreeId, chatId, active }) => {
+      const choice = chatId ? `chat:${chatId}` : 'automatic'
+      const fallback = chatId && !active ? ' (unavailable, using automatic placement)' : ''
+      return `${bot} / ${worktreeId}: ${choice}${fallback}`
+    })
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')
