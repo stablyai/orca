@@ -233,7 +233,15 @@ export function createPanelRunner(config: PanelHub, options: PanelRunnerOptions 
       await execute(file, { verb: 'fetch' }, sessionDir)
     },
     async run(name: string, key: string, row: string, sessionDir?: string): Promise<string> {
-      return execute(await find(name), { verb: 'run', key, row }, sessionDir)
+      const file = await find(name)
+      const meta = await readMeta(file, sessionDir)
+      const action = meta.actions?.find((entry) => entry.key === key)
+      // Only what the script declared can be run.
+      if (!action || (action.scope === 'row' && !row)) {
+        throw new PanelRunError('failed', `${name} has no such action`)
+      }
+      const target = action.scope === 'row' ? row : ''
+      return execute(file, { verb: 'run', key, row: target }, sessionDir)
     }
   }
 }

@@ -5,6 +5,11 @@ import { createPanelRunner } from './quibo-core.mjs'
 const ROW_BUDGET = 200_000
 const DATA_BUDGET = 100_000
 const CELL_MAX = 200
+// The bridge gives a request 30s, so an action is stopped before its reply would be lost.
+const RUN_TIMEOUT_MS = 25_000
+const AUDIT_KEY = 'panelAudit'
+const AUDIT_LIMIT = 100
+const AUDIT_SHOWN = 5
 
 const clip = (value) => String(value).slice(0, CELL_MAX)
 const message = (error) => clip(error instanceof Error ? error.message : error)
@@ -23,7 +28,7 @@ function takeWithin(items, budget) {
 }
 
 function boundRows({ columns, rows, truncated }, budget) {
-  const clipped = rows.map((row) => ({ ...row, key: clip(row.key), cells: row.cells.map(clip) }))
+  const clipped = rows.map((row) => ({ ...row, cells: row.cells.map(clip) }))
   const taken = takeWithin(clipped, budget)
   return { columns: columns.map(clip), rows: taken, truncated: truncated || taken.length < rows.length }
 }
@@ -65,7 +70,23 @@ export function registerPanels(orca, session) {
   // Only the selected hub is ever run from, never a path the view names.
   const runner = async () => {
     const current = await session()
-    return current ? createPanelRunner(current.config) : null
+    return current
+      ? createPanelRunner(current.config, { timeoutsMs: { run: RUN_TIMEOUT_MS } })
+      : null
+  }
+  const running = new Set()
+  let writes = Promise.resolve()
+  const readAudit = async () => {
+    const stored = await orca.storage.get(AUDIT_KEY)
+    return Array.isArray(stored) ? stored : []
+  }
+  const record = (entry) => {
+    writes = writes
+      .then(async () =>
+        orca.storage.set(AUDIT_KEY, [entry, ...(await readAudit())].slice(0, AUDIT_LIMIT))
+      )
+      .catch(() => {})
+    return writes
   }
   orca.panels.handle('panels', async () => {
     const panels = await runner()
@@ -82,5 +103,30 @@ export function registerPanels(orca, session) {
       return { rows: null, data: null, error: 'No hub is selected' }
     }
     return readPanel(panels, name)
+  })
+  orca.panels.handle('panel-audit', async () => (await readAudit()).slice(0, AUDIT_SHOWN))
+  orca.panels.handle('panel-run', async (input) => {
+    const text = (value) => (typeof value === 'string' ? value : '')
+    const [name, action, row] = [text(input?.name), text(input?.action), text(input?.row)]
+    const panels = await runner()
+    if (!panels) {
+      return { output: '', error: 'No hub is selected' }
+    }
+    const id = JSON.stringify([name, action, row])
+    if (running.has(id)) {
+      return { output: '', error: 'This action is already running' }
+    }
+    running.add(id)
+    let output = ''
+    let error = null
+    try {
+      output = clip((await panels.run(name, action, row)).trim())
+    } catch (failure) {
+      error = message(failure)
+    } finally {
+      running.delete(id)
+    }
+    await record({ at: Date.now(), panel: clip(name), action: clip(action), row: clip(row), error })
+    return { output, error }
   })
 }
