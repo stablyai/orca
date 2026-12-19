@@ -1,14 +1,21 @@
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
 import * as rlW from '../agent-usage/rate-limits/rate-limit-spent-windows'
-import type { AutomaticAccountSwitchProvider as P } from '../settings/host-owned-settings'
+import type {
+  AutomaticAccountSwitchProvider as P,
+  AutomaticAccountSwitchStrategy
+} from '../settings/host-owned-settings'
 import * as cc from './account-cooldown-codec'
 
-/** Candidates after `currentId` in saved order, wrapping around to earlier accounts. */
-export function accountsAfterInOrder<T extends { id: string }>(
+/** Rotate after the current account by default. Fixed priority always starts at the top. */
+export function accountSwitchCandidates<T extends { id: string }>(
   ordered: readonly T[],
-  currentId: string | null | undefined
+  currentId: string | null | undefined,
+  strategy?: AutomaticAccountSwitchStrategy
 ): T[] {
-  const index = currentId ? ordered.findIndex((account) => account.id === currentId) : -1
+  const index =
+    currentId && strategy !== 'fixed'
+      ? ordered.findIndex((account) => account.id === currentId)
+      : -1
   if (index < 0) {
     return ordered.filter((account) => account.id !== currentId)
   }

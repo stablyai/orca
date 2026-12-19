@@ -23,14 +23,8 @@ import {
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
-  Pick<
-    AutomaticAccountSwitchSettings,
-    | 'automaticAccountSwitching'
-    | 'accountCooldowns'
-    | 'accountFallbackCooldowns'
-    | 'automaticAccountSwitchHandledCuts'
-  > &
-  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts'>>
+  AutomaticAccountSwitchSettings &
+  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules'>>
 
 export type ManagedAccountLane = {
   provider: OrderedAccountProvider
@@ -51,6 +45,7 @@ export function sameAutomaticSwitchSettings(
   }
   const shared =
     latest.automaticAccountSwitching === before.automaticAccountSwitching &&
+    latest.automaticAccountSwitchStrategy === before.automaticAccountSwitchStrategy &&
     automaticAccountSwitchAfter(latest, provider) ===
       automaticAccountSwitchAfter(before, provider) &&
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&

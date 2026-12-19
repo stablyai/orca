@@ -28194,7 +28194,7 @@
       "search": "Search all providers and accounts",
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",
-      "order": "Drag to set priority. You can still switch to paused accounts manually.",
+      "order": "Drag accounts to change their order. You can still switch to paused accounts manually.",
       "auto": "Try the next eligible account when a usage limit is reached.",
       "switch": "Switch",
       "details": "Details",
@@ -28549,6 +28549,11 @@
       "resultsStatus": "{{value0}} of {{value1}} accounts"
     },
     "automaticSwitch": {
+      "strategy": "Switching order",
+      "rotation": "Rotate in order",
+      "rotationHelp": "Start after the current account and wrap around to the top.",
+      "fixed": "Fixed priority",
+      "fixedHelp": "Start at the top of the saved list each time.",
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically"
     },

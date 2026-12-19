@@ -95,7 +95,10 @@ export function limitProjector(
   let agy: ReturnType<LimitUsage['cachedAntigravityAccounts']> | undefined
   return (scope: LimitScope, adapter: AutomaticSwitchAdapter) => {
     const provider = scopeProvider(scope)
-    const tuple: Primitive[] = [adapter.after()]
+    const tuple: Primitive[] = [
+      adapter.after(),
+      settings.automaticAccountSwitchStrategy === 'fixed'
+    ]
     let next = Infinity
     const deadline = (at: number) => {
       if (at > now) {

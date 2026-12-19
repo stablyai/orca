@@ -200,6 +200,37 @@ describe('provider account order', () => {
     expect(afterOptOut.hostSettingWrites).not.toContain('experimentalAccountSwitching')
   })
 
+  it('persists the host strategy independently of legacy switching opt-outs', async () => {
+    writeDataFile({
+      schemaVersion: 1,
+      settings: { automaticAccountSwitching: true, automaticAccountSwitchStrategy: 'invalid' }
+    })
+    const store = createStore()
+    expect(store.getSettings().automaticAccountSwitchStrategy).toBeUndefined()
+    expect(projectHostOwnedSettings(store.getSettings()).automaticAccountSwitchStrategy).toBe(
+      'rotation'
+    )
+    expect(SettingsUpdate.safeParse({ automaticAccountSwitchStrategy: 'invalid' }).success).toBe(
+      false
+    )
+    store.updateSettings({ automaticAccountSwitchStrategy: 'fixed' })
+    store.updateSettings(
+      buildRuntimeClientSettingsPatch(
+        store.getSettings(),
+        SettingsUpdate.parse({ experimentalAccountSwitching: false }),
+        process.platform
+      )
+    )
+    await store.flushAsync()
+    await closeTestStores()
+    const reopened = projectHostOwnedSettings(createStore().getSettings())
+    expect(reopened).toMatchObject({
+      automaticAccountSwitching: false,
+      automaticAccountSwitchStrategy: 'fixed'
+    })
+    expect(reopened.hostSettingWrites).toContain('automaticAccountSwitchStrategy')
+  })
+
   it('turning automatic switching off dismisses the quota stops up to then, also once it is back on', () => {
     writeDataFile({ schemaVersion: 1, settings: { automaticAccountSwitching: true } })
     const store = createStore()
