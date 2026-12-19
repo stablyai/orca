@@ -23,13 +23,11 @@ import { botTurns, runtimeBotAutomationSessions } from './bot-automation-session
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 import { requireStructuredHost } from './bot-chat-session'
 import { nativeChatProseToMarkdown } from '../../shared/native-chat/transcript/row-content/native-chat-prose'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { personSendsOf, typedInOrcaByOwner } from './bot-typed-in-orca'
+import { queueClosedChatReview } from './bot-close-review-queue'
 
 const MAX_OWNER_CHARS = 12_000
 const CLOSE_REVIEW_TIMEOUT_MS = 120_000
-const closeReviewQueues = new Map<string, Promise<void>>()
-
 function ownerInputVersion(
   journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>,
   ownerItemIds: ReadonlySet<string>
@@ -80,7 +78,7 @@ export function reviewClosedBotChat(
   runtime: OrcaRuntimeService,
   sourceSessionId: string
 ): Promise<void> {
-  return runKeyedSerializedOperation(closeReviewQueues, sourceSessionId, () =>
+  return queueClosedChatReview(runtime, sourceSessionId, () =>
     reviewClosedBotChatNow(runtime, sourceSessionId)
   )
 }

@@ -52,14 +52,18 @@ const mocks = vi.hoisted(() => {
     nextReview: () => reviewGate ?? { outcome: 'success' as const, message: mocks.reply },
     journal,
     messagesSince: vi.fn(
-      async (): Promise<Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>> => ({
+      async (
+        _sessionId?: string
+      ): Promise<Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>> => ({
         ...mocks.journal,
         items: mocks.journal.items,
         submissions: mocks.journal.submissions
       })
     ),
     host: { deps: { store: { getConversation: vi.fn() } } },
-    records: { getRecord: vi.fn(), listRecordsInWorkspace: vi.fn() }
+    records: { getRecord: vi.fn(), listRecordsInWorkspace: vi.fn() },
+    botTurnsRunning: vi.fn((_sessionId?: string) => false),
+    release: vi.fn(async () => {})
   }
 })
 
@@ -76,10 +80,10 @@ vi.mock('./bot-memory-tidy-up', () => ({
 }))
 vi.mock('./bot-memory-ops-pilot', () => ({ ownerTypedSegments: (text: string) => [text] }))
 vi.mock('./bot-automation-sessions', () => ({
-  botTurns: { running: () => false },
+  botTurns: { running: mocks.botTurnsRunning },
   runtimeBotAutomationSessions: () => ({
     startConversation: mocks.startConversation,
-    release: vi.fn()
+    release: mocks.release
   })
 }))
 vi.mock('./bot-run-turn-watch', () => ({
@@ -250,5 +254,104 @@ it('records terminal provider failures as retryable and completes the replay aft
   expect(store.get('bot-a').closeReviews?.[1]).toMatchObject({ status: 'completed', settled: true })
   expect(await readFile(join(folder, 'SOUL.md'), 'utf8')).toContain(
     '- Owner prefers detailed answers.'
+  )
+})
+
+it('serializes different owner chats for one bot before recovering pending review sessions', async () => {
+  folder = await mkdtemp(join(tmpdir(), 'orca-close-review-serialize-'))
+  mocks.home = folder
+  await writeFile(join(folder, 'SOUL.md'), '# Bot\n')
+  const bot = { id: 'bot-a', folderWorkspaceId: 'bot-home', agent: 'antigravity' }
+  const firstConversation = { location: { workspaceId: 'folder:bot-home' } }
+  mocks.host.deps.store.getConversation.mockReturnValue(firstConversation)
+  mocks.records.getRecord.mockReturnValue(firstConversation)
+  mocks.records.listRecordsInWorkspace.mockReturnValue([
+    { sessionId: 'source-one' },
+    { sessionId: 'source-two' }
+  ])
+  mocks.journal = {
+    cursor: { epoch: 'shared-bot-epoch', sequence: 1 },
+    items: [
+      {
+        itemId: 'message-one',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: {
+          kind: 'message',
+          role: 'user',
+          typedBy: { by: 'host' },
+          blocks: [{ type: 'text', text: 'One owner rule.' }]
+        }
+      }
+    ],
+    submissions: [mocks.ownerSend('message-one')]
+  }
+  const secondMessage: AgentJournalSnapshot['items'][number] = {
+    itemId: 'message-two',
+    revision: 1,
+    sequence: 2,
+    observedAt: 2,
+    body: {
+      kind: 'message',
+      role: 'user',
+      typedBy: { by: 'host' },
+      blocks: [{ type: 'text', text: 'A second owner rule.' }]
+    }
+  }
+  mocks.messagesSince.mockImplementation(async (sessionId) => ({
+    ...mocks.journal,
+    ...(sessionId === 'source-two'
+      ? {
+          cursor: { epoch: 'shared-bot-epoch', sequence: 2 },
+          items: [...mocks.journal.items, secondMessage],
+          submissions: [...mocks.journal.submissions, mocks.ownerSend('message-two')]
+        }
+      : {})
+  }))
+  mocks.ownerLines = [{ by: 'owner', text: 'One owner rule.' }]
+  mocks.reply = '{"guidance":["One owner rule."]}'
+  let runningSession: string | null = null
+  mocks.release.mockClear()
+  let finishFirst!: (value: { outcome: 'success'; message: string }) => void
+  mocks.setReviewGate(
+    new Promise((resolve) => {
+      finishFirst = resolve
+    })
+  )
+  const nextReview = mocks.nextReview
+  mocks.nextReview = async () => {
+    const result = await nextReview()
+    runningSession = null
+    return result
+  }
+  mocks.startConversation.mockImplementation(async (_bot, options) => {
+    runningSession = options.sessionId
+    return { sessionId: options.sessionId }
+  })
+  const runtimeValue = {
+    requireStore: () => ({ getSettings: () => ({ learnFromClosedBotChats: true }) }),
+    bots: { enabled: () => true, list: () => [bot] },
+    lookAround: new BotLookAroundStore({ read: () => null, write: async () => {} }, () => {})
+  }
+  const store = runtimeValue.lookAround
+  mocks.botTurnsRunning.mockImplementation((id) => runningSession === id)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test mocks runtime dependencies used by the runner.
+  const runtime = runtimeValue as unknown as OrcaRuntimeService
+
+  const first = reviewClosedBotChat(runtime, 'source-one')
+  await vi.waitFor(() => expect(mocks.startConversation).toHaveBeenCalledTimes(1))
+  const second = reviewClosedBotChat(runtime, 'source-two')
+  await Promise.resolve()
+  expect(mocks.startConversation).toHaveBeenCalledTimes(1)
+  expect(mocks.release).not.toHaveBeenCalled()
+  runningSession = null
+  finishFirst({ outcome: 'success', message: '{"guidance":["One owner rule."]}' })
+  await first
+  await second
+  expect(mocks.startConversation).toHaveBeenCalledTimes(2)
+  expect(mocks.release).toHaveBeenCalledTimes(2)
+  expect(store.get('bot-a').closeReviews?.every((review) => review.status === 'completed')).toBe(
+    true
   )
 })

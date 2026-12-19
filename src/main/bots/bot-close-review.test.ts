@@ -110,6 +110,37 @@ it('keeps an interrupted reservation across store reload until runtime recovery 
   expect(store.beginCloseReview('bot-a', 'closed-chat', 'input-v1', 'retry', 12)).toBe(true)
 })
 
+it('retries a reservation after a transient persistence failure', async () => {
+  let saved: string | null = null
+  let failWrite = true
+  const store = new BotLookAroundStore(
+    {
+      read: () => saved,
+      write: async (text) => {
+        if (failWrite) {
+          failWrite = false
+          throw new Error('synthetic persistence failure')
+        }
+        saved = text
+      }
+    },
+    () => {}
+  )
+  expect(store.beginCloseReview('bot-a', 'closed-chat', 'input-v1', 'review-failed-write', 1)).toBe(
+    true
+  )
+  await expect(store.flushed()).rejects.toThrow('synthetic persistence failure')
+  store.finishCloseReview('bot-a', 'review-failed-write', 'failed')
+  await store.flushed()
+  expect(store.beginCloseReview('bot-a', 'closed-chat', 'input-v1', 'review-retry', 2)).toBe(true)
+  await store.flushed()
+  expect(store.get('bot-a').closeReviews?.at(-1)).toMatchObject({
+    sessionId: 'review-retry',
+    status: 'pending'
+  })
+  expect(JSON.parse(saved ?? '{}').bots['bot-a'].closeReviews).toHaveLength(2)
+})
+
 it('replaces only exact managed guidance and appends bounded rules without overwriting manual content', async () => {
   folder = await mkdtemp(join(tmpdir(), 'orca-close-review-'))
   const path = join(folder, 'SOUL.md')
