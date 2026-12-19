@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bundles @quibo/core's Postgres reader into the plugin: installed plugins cannot reach app node_modules.
+// Bundles @quibo/core's Postgres reader and MCP client into the plugin: installed plugins cannot reach app node_modules.
 // `--check` fails when a checked-in file is stale instead of rewriting it.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -10,7 +10,7 @@ const workerDir = path.join(root, 'resources/plugins/launch/quibo.quibo-factory/
 
 const result = await build({
   absWorkingDir: root,
-  entryPoints: ['src/packages/quibo/src/bridge/pg-reader.ts'],
+  entryPoints: ['src/packages/quibo/src/bridge/plugin-core.ts'],
   outfile: path.join(workerDir, 'quibo-core.mjs'),
   bundle: true,
   write: false,

@@ -1,11 +1,18 @@
 # Quibo Factory
 
-Bundled plugin for the factory UI. It contributes the Kanban panel (`src/panel.tsx`) and the read-only Inbox
+Bundled plugin for the factory UI. It contributes the Kanban panel (`src/panel.tsx`) and the Inbox
 panel (`src/inbox-panel.tsx`), both declarative components. The Inbox groups messages into threads by ticket ID,
 or by agent pair when there is none (`src/thread-grouping.ts`); ack state is the message's `read_at`, and viewing
-never sets it. The worker reads tickets and messages through `worker/quibo-core.mjs`, a generated copy of `@quibo/core`'s read-only reader:
+never sets it. The worker reads tickets and messages through `worker/quibo-core.mjs`, a generated copy of `@quibo/core`'s read-only reader and MCP client:
 run `pnpm generate:quibo-factory-core` after changing it, then update the `contentHash` in
 `../bundled-plugins.json`.
+
+The Inbox can send: **New message** calls the factory MCP server's `send_message` and the reply bar in an open
+thread calls `reply` on the latest message of the chosen sender (the newest by default; `worker/compose.mjs`);
+nothing is typed into agent sessions. Set
+**MCP hub folder** to a folder whose `workspace.json` (plus `workspace.local.json`) has an `mcp` entry for a
+server that writes to the same database the Inbox reads. The server decides the sender identity, so set it in
+`mcp.env` if it needs one. A failed send keeps the draft and shows the error.
 
 After editing any file here, update this plugin's `contentHash` in `../bundled-plugins.json`.
 
