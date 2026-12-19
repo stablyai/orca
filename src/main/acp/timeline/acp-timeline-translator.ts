@@ -109,6 +109,8 @@ export class AcpTimelineTranslator {
 
   publication = (): (() => void) | undefined => this.ownership.publication()
 
+  notePromptStop = (): void => this.prompts.noteStop()
+
   /** Use the host's command turn for compaction; inject prompt identity only when supported. */
   openPrompt(
     clientMessageId: string,
@@ -262,7 +264,7 @@ export class AcpTimelineTranslator {
     }
     const end = extension?.end
     if (end && turn) {
-      const finish = () => this.endTurn(turn, { ...end, at })
+      const finish = (ending = { ...end, at }) => this.endTurn(turn, ending)
       events.push(...(this.prompts.beforeReply(turn, end, this.failures, finish) ?? finish()))
       return events
     }

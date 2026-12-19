@@ -37,6 +37,9 @@ export function interruptAcpTurn(
   reason: Exclude<AcpPromptCancel, 'steer'> = 'stop'
 ): void {
   session.turns.stop(Date.now(), reason)
+  if (reason === 'stop') {
+    session.lane.translator.notePromptStop()
+  }
   // An open request means the agent's own work is waiting on the person.
   if (!acpTurnInFlight(session) && session.prompts.size === 0) {
     return

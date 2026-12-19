@@ -3,6 +3,7 @@ import { readAgentSessionFailureFact } from '../../../shared/agent-session/failu
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import type { AcpFailedPromptHold } from '../timeline/acp-turn-failures'
 import { acpPromptTurnId } from '../timeline/acp-prompt-turns'
 import { AcpRequestTimeoutError, AcpRpcError } from '../transport/acp-errors'
 import type { AcpStructuredLane, AcpStructuredLaneDeps } from './acp-structured-lane'
@@ -21,7 +22,7 @@ export class AcpLaneEntries {
   private held?: {
     turn: string
     timer: ReturnType<typeof setTimeout>
-    expire: () => ProviderTimelineEvent[]
+    expire: (at: number) => ProviderTimelineEvent[]
   }
 
   constructor(
@@ -31,7 +32,7 @@ export class AcpLaneEntries {
   ) {}
 
   /** Wait only for the current managed prompt, and never extend the deadline on duplicate notices. */
-  holdFailure = (turn: string, expire: () => ProviderTimelineEvent[]): boolean => {
+  holdFailure: AcpFailedPromptHold = (turn, expire) => {
     if (this.held) {
       return this.held.turn === turn
     }
@@ -52,7 +53,14 @@ export class AcpLaneEntries {
     this.held = undefined
     clearTimeout(held.timer)
     if (expired) {
-      this.lane.apply(held.expire())
+      // Once sealed, a late billing reply cannot refine this turn or delay its publication.
+      for (const entry of this.pending) {
+        if (entry.type === 'item.update' && entry.join?.turn === held.turn) {
+          this.pending.delete(entry)
+        }
+      }
+      // The turn ends now. Backdating it to the notice would hide an intervening Stop from the journal.
+      this.lane.apply(held.expire(this.deps.now?.() ?? Date.now()))
     }
   }
 

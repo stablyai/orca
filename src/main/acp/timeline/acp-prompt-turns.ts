@@ -20,6 +20,7 @@ export type AcpPromptTurn = {
   opened: boolean
   durationMs?: number
   heldFailure?: string
+  stopped?: true
   compaction?: AcpCompaction
 }
 
@@ -97,24 +98,31 @@ export class AcpPromptTurns {
     return turn === this.current?.turn ? this.start(turn, at) : [{ type: 'turn.open', turn, at }]
   }
 
+  /** Keep Stop on its prompt even if teardown discards the flight before the reply arrives. */
+  noteStop(): void {
+    if (this.current) {
+      this.current.stopped = true
+    }
+  }
+
   /** A matching prompt can still refine its failure before the coordinator sees an outcome. */
   beforeReply(
     turn: string,
     end: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>,
     failures: AcpTurnFailures,
-    finish: () => ProviderTimelineEvent[]
+    finish: (ending: AcpTurnEnding) => ProviderTimelineEvent[]
   ): ProviderTimelineEvent[] | undefined {
     if (this.current?.turn !== turn || end.hookBlock) {
       return undefined
     }
     if (
       acpStopReasonFailed(end.stopReason) &&
-      this.holdFailure?.(turn, () => {
+      this.holdFailure?.(turn, (at) => {
         if (this.current?.turn !== turn) {
           return []
         }
         failures.sealQuota(turn)
-        return finish()
+        return finish(this.replyEnding({ ...end, at }))
       })
     ) {
       this.current.durationMs = end.durationMs
@@ -131,6 +139,14 @@ export class AcpPromptTurns {
   /** A provider cancellation cannot undo the reported failure. A host Stop, close or steer can. */
   replyEnding(ending: AcpTurnEnding): AcpTurnEnding {
     const held = this.current?.heldFailure
+    if (held && this.current?.stopped && !ending.hookBlock) {
+      return {
+        stopReason: 'cancelled',
+        cancel: 'stop',
+        at: ending.at,
+        durationMs: this.current.durationMs
+      }
+    }
     const stopReason =
       held && ending.stopReason === 'cancelled' && !ending.cancel && !ending.hookBlock
         ? held

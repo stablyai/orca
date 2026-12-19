@@ -30,7 +30,10 @@ import {
   mergeAcpTurnFailureEvidence
 } from '../turns/acp-turn-failure-evidence'
 
-export type AcpFailedPromptHold = (turn: string, expire: () => ProviderTimelineEvent[]) => boolean
+export type AcpFailedPromptHold = (
+  turn: string,
+  expire: (at: number) => ProviderTimelineEvent[]
+) => boolean
 
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
