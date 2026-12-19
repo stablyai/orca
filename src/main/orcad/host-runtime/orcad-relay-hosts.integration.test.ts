@@ -215,11 +215,15 @@ describe('a headless hub relays its phones to the servers it saved', () => {
       pairingCode: offer.pairingUrl
     })
     cleanups.push(() => closeRemoteRuntimeRequestConnection(namesake.id))
-    const hosts = createPairedServerRelayHosts({
-      userDataPath: registry,
-      listRelayable: async () => [],
-      findRelayable: async () => undefined
-    })
+    const hosts = {
+      ...createPairedServerRelayHosts({
+        userDataPath: registry,
+        listRelayable: async () => [],
+        findRelayable: async () => undefined
+      }),
+      hostsBrowserPage: () => false,
+      onEnvironmentRetired: () => () => {}
+    }
     // The link opened while the server was saved; it was removed before the sync went out.
     const host = {
       environmentId: goneId,
