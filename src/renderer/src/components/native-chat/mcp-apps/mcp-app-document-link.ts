@@ -19,7 +19,8 @@ export function attachMcpAppDocumentLink(
   frame: HTMLIFrameElement,
   proof: string,
   deliver: (data: unknown) => void,
-  onStop: (reason: 'missing' | 'navigated') => void
+  onStop: (reason: 'missing' | 'navigated') => void,
+  onInteraction?: () => void
 ): McpAppDocumentLink {
   let port: MessagePort | undefined
   let disposed = false
@@ -74,6 +75,10 @@ export function attachMcpAppDocumentLink(
         }
         if ('closed' in answer && answer.closed === true) {
           stop('navigated')
+          return
+        }
+        if ('interaction' in answer && answer.interaction === true) {
+          onInteraction?.()
           return
         }
         const probe = 'alive' in answer ? answer.alive : undefined
