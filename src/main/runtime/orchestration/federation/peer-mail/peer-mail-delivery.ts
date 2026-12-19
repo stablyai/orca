@@ -115,7 +115,7 @@ export async function requirePeerMailServer(
       undefined,
       DELIVER_TIMEOUT_MS,
       undefined,
-      { expectedEnvironmentPairingRevision: server.pairingRevision }
+      { expectedEnvironmentPairingRevision: server.pairingRevision, force: true }
     )
   )
   if (status.success && !takesPeerMailFromHere(server, status.data.capabilities)) {
