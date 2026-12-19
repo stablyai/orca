@@ -68,9 +68,10 @@ export async function sweepOrphanedFishHistoryFiles(
   liveWorktreeHashes: ReadonlySet<string>,
   dirs: Iterable<string>,
   minAgeMs = 0,
-  now = Date.now()
+  now = Date.now(),
+  refreshHashes?: () => Promise<ReadonlySet<string>>
 ): Promise<number> {
-  if (liveWorktreeHashes.size === 0) {
+  if (liveWorktreeHashes.size === 0 && !refreshHashes) {
     return 0
   }
   let removed = 0
@@ -85,6 +86,16 @@ export async function sweepOrphanedFishHistoryFiles(
       const hash = ORCA_HISTORY_FILE.exec(entry)?.[1]
       if (!hash || liveWorktreeHashes.has(hash)) {
         continue
+      }
+      if (refreshHashes) {
+        liveWorktreeHashes = await refreshHashes()
+        refreshHashes = undefined
+        if (liveWorktreeHashes.size === 0) {
+          return removed
+        }
+        if (liveWorktreeHashes.has(hash)) {
+          continue
+        }
       }
       const path = join(dir, entry)
       // Keep age check and unlink atomic so a reopened worktree cannot write between them.

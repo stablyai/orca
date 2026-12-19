@@ -135,17 +135,19 @@ export async function attachMainWindowServices(
   registerLazyDaemonManagementHandlers()
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
   void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {
-    scheduleHistoryGc(async () => {
-      // An unknown daemon inventory keeps every session folder but still runs the rest of the GC.
-      const [{ getKnownWorktreeIdsForHistoryGc }, liveSessionIds] = await Promise.all([
-        import('../pty/history/history-gc-worktree-ids'),
-        listLiveDaemonPtyIds().catch(() => null)
-      ])
-      return {
-        ...getKnownWorktreeIdsForHistoryGc(store),
-        liveSessionIds: liveSessionIds && new Set(liveSessionIds)
-      }
-    })
+    scheduleHistoryGc(
+      async (options) => {
+        const [{ getKnownWorktreeIdsForHistoryGc }, ids] = await Promise.all([
+          import('../pty/history/history-gc-worktree-ids'),
+          options?.catalogOnly ? null : listLiveDaemonPtyIds().catch(() => null)
+        ])
+        return { ...getKnownWorktreeIdsForHistoryGc(store), liveSessionIds: ids && new Set(ids) }
+      },
+      async () =>
+        (await import('../pty/history/history-gc-worktree-ids')).getActiveProfileHistoryWorktreeIds(
+          store
+        )
+    )
   })
   if (!openCodeConfigDirGcScheduled) {
     openCodeConfigDirGcScheduled = true

@@ -9,6 +9,21 @@ import {
 } from '../../persistence/restoring-sessions/session-worktree-ownership'
 import type { HistoryGcOwners } from './terminal-history-gc'
 
+export function getActiveProfileHistoryWorktreeIds(
+  store: Pick<Store, 'getAllWorktreeMeta' | 'getFolderWorkspaces'>
+): Set<string> {
+  const live = new Set<string>()
+  for (const [worktreeId, meta] of Object.entries(store.getAllWorktreeMeta())) {
+    live.add(worktreeId)
+    // A renamed worktree's panes keep session ids that embed its old path.
+    meta.priorWorktreeIds?.forEach((id) => live.add(id))
+  }
+  for (const workspace of store.getFolderWorkspaces()) {
+    live.add(folderWorkspaceKey(workspace.id))
+  }
+  return live
+}
+
 /** Include git and folder:<id> PTY workspace keys; omitting folder workspaces makes their live shell history appear orphaned. */
 export function getKnownWorktreeIdsForHistoryGc(
   store: Pick<
@@ -21,15 +36,7 @@ export function getKnownWorktreeIdsForHistoryGc(
   >,
   readOtherProfiles = getOtherProfileWorktreeIdsForHistoryGc
 ): Omit<HistoryGcOwners, 'liveSessionIds'> {
-  const live = new Set<string>()
-  for (const [worktreeId, meta] of Object.entries(store.getAllWorktreeMeta())) {
-    live.add(worktreeId)
-    // A renamed worktree's panes keep session ids that embed its old path.
-    meta.priorWorktreeIds?.forEach((id) => live.add(id))
-  }
-  for (const workspace of store.getFolderWorkspaces()) {
-    live.add(folderWorkspaceKey(workspace.id))
-  }
+  const live = getActiveProfileHistoryWorktreeIds(store)
   // History spans profiles; include all owners. If any profile is unreadable, return empty (prune nothing), never a destructive partial set.
   const others = readOtherProfiles()
   if (others.unreadableProfiles > 0) {
