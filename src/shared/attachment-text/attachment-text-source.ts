@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { attachmentTextSegments } from './attachment-text-segments'
+import { attachmentTextSegments, widestAttachmentRow } from './attachment-text-segments'
 
 import { waitForPromiseWithSignal } from '../concurrency/abort-signal-reason'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../agent-session/agent-session-attachments'
@@ -40,7 +40,7 @@ export type AttachmentTextWindow = {
 export const ATTACHMENT_TEXT_COPY_MAX_BYTES = 16 * 1024 * 1024
 
 export function attachmentTextBytes(contentBase64: string): Uint8Array<ArrayBuffer> {
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) {
+  if (contentBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(contentBase64)) {
     throw new Error('Unreadable attachment reply. Try again.')
   }
   const binary = atob(contentBase64)
@@ -55,6 +55,7 @@ export class AttachmentTextSource {
   size: number | null = null
   snapshot: string | undefined
   private readonly abort = new AbortController()
+  private readonly blockDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
   private tail: Promise<unknown> = Promise.resolve()
   private readonly blocks = new Map<number, string[]>()
 
@@ -67,7 +68,7 @@ export class AttachmentTextSource {
     this.demand = null
     this.blocks.clear()
     this.rowCounts.clear()
-    this.rowWidths.clear()
+    this.widestRow = 0
     this.abort.abort()
   }
   get disposed(): boolean {
@@ -127,8 +128,25 @@ export class AttachmentTextSource {
     return Math.max(1, Math.ceil((this.size ?? 0) / ATTACHMENT_TEXT_BLOCK_BYTES))
   }
 
-  async block(index: number) {
+  private readonly pending = new Map<number, Promise<string[]>>()
+  async block(index: number): Promise<string[]> {
     this.assertCurrent()
+    const current = this.pending.get(index)
+    if (current) {
+      return current
+    }
+    if (this.rowCounts.get(index) === 0 || this.blocks.has(index)) {
+      return this.loadBlock(index)
+    }
+    const operation = this.loadBlock(index)
+    this.pending.set(index, operation)
+    try {
+      return await operation
+    } finally {
+      this.pending.delete(index)
+    }
+  }
+  private async loadBlock(index: number): Promise<string[]> {
     let segments = this.blocks.get(index) ?? (this.rowCounts.get(index) === 0 ? [] : undefined)
     if (!segments) {
       const offset = index * ATTACHMENT_TEXT_BLOCK_BYTES
@@ -156,9 +174,7 @@ export class AttachmentTextSource {
       }
       const from = boundary(offset - start)
       const to = boundary(offset + ATTACHMENT_TEXT_BLOCK_BYTES - start)
-      const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-        bytes.subarray(from, to)
-      )
+      const text = this.blockDecoder.decode(bytes.subarray(from, to))
       if (text.includes('\0')) {
         throw new Error('This file cannot be previewed as text. Save it to open it in another app.')
       }
@@ -169,27 +185,10 @@ export class AttachmentTextSource {
           : []
       this.blocks.set(index, segments)
     }
-    this.rowCounts.set(index, segments.length)
-    this.rowWidths.set(
-      index,
-      Math.max(
-        0,
-        ...segments.map((row) =>
-          Array.from(row).reduce(
-            (units, character) =>
-              units +
-              (character === '\n'
-                ? 0
-                : character === '\t'
-                  ? 8
-                  : character.codePointAt(0)! > 127
-                    ? 2
-                    : 1),
-            0
-          )
-        )
-      )
-    )
+    if (!this.rowCounts.has(index)) {
+      this.rowCounts.set(index, segments.length)
+      this.widestRow = Math.max(this.widestRow, widestAttachmentRow(segments))
+    }
     const keep = this.demand ? this.windowBlocks(this.demand.window) : [index]
     for (const key of this.blocks.keys()) {
       if (!keep.includes(key)) {
@@ -200,9 +199,9 @@ export class AttachmentTextSource {
   }
 
   private readonly rowCounts = new Map<number, number>()
-  private readonly rowWidths = new Map<number, number>()
+  private widestRow = 0
   get displayUnits(): number {
-    return Math.max(0, ...this.rowWidths.values())
+    return this.widestRow
   }
   private demand: { window: AttachmentTextWindow; publish: (error?: unknown) => void } | null = null
   private reading = false
