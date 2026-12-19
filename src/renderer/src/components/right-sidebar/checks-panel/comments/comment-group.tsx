@@ -252,7 +252,7 @@ export function ResolvedCommentGroupsSection({
             <span className="min-w-0 truncate">
               {t(
                 'auto.components.right.sidebar.checks.panel.content.e8b4c1a903',
-                'Resolved · {{value0}}',
+                'Resolved | {{value0}}',
                 { value0: groups.length }
               )}
             </span>

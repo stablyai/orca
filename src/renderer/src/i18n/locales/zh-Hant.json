@@ -17004,8 +17004,8 @@
             "3ce211ece6": "重新開啟 {{value0}}",
             "6645ac7dd1": "重新開啟...",
             "d2ca293f3d": "處理中...",
-            "9a41a687b7": "將截至 #{{pr}} 的 PR 加入佇列 · 共 {{count}} 個 PR",
-            "38a1bccb14": "將截至 #{{pr}} 的 PR 加入佇列 · 共 {{count}} 個 PR",
+            "9a41a687b7": "將截至 #{{pr}} 的 PR 加入佇列 | 共 {{count}} 個 PR",
+            "38a1bccb14": "將截至 #{{pr}} 的 PR 加入佇列 | 共 {{count}} 個 PR",
             "3de88351c5": "GitHub 會將此 PR 及其下方的每個 PR 新增至合併佇列。",
             "a32fe6dba6": "GitHub 將合併此 PR 以及堆疊中其下方的每個 PR。",
             "markingReady": "正在標記為可供審查...",
@@ -17505,8 +17505,8 @@
                 "a6de3e5a20": "清除佇列中的留言",
                 "f8a2c91d04": "加入代理程式佇列",
                 "b4e8a1c902": "已加入佇列",
-                "e8b4c1a903": "已解決 · {{value0}}",
-                "c3a8e5d710": "需審查 · {{value0}}",
+                "e8b4c1a903": "已解決 | {{value0}}",
+                "c3a8e5d710": "需審查 | {{value0}}",
                 "a7f0c7e8d1": "加入佇列",
                 "8a621a2c4f": "已分組",
                 "b13f85d75c": "時間軸",
@@ -18328,8 +18328,8 @@
                   "2bb21fc326": "#{{pr}} 仍需審查核准。",
                   "c23faf74df": "#{{pr}} 必須更新。",
                   "f561e80968": "#{{pr}} 被阻止。",
-                  "mergeThroughLabel_other": "合併至 #{{pr}} 為止（含）· {{count}} 個 PR",
-                  "mergeThroughLabel_one": "合併至 #{{pr}} 為止（含）· {{count}} 個 PR"
+                  "mergeThroughLabel_other": "合併至 #{{pr}} 為止（含）| {{count}} 個 PR",
+                  "mergeThroughLabel_one": "合併至 #{{pr}} 為止（含）| {{count}} 個 PR"
                 }
               }
             }
@@ -18369,7 +18369,7 @@
             "7737bd66be": "收合堆疊 #{{value0}}",
             "0c1645ebd0": "展開堆疊 #{{value0}}",
             "e3ee2daa32": "堆疊 #{{value0}}",
-            "cb440931b7": "{{value0}} / {{value1}} · {{value2}}",
+            "cb440931b7": "{{value0}} / {{value1}} | {{value2}}",
             "525259fa17": "堆疊詳細資訊暫時無法使用。"
           },
           "CreateHostedReviewBasePicker": {

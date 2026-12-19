@@ -16817,8 +16817,8 @@
             "3ce211ece6": "Rouvrir {{value0}}",
             "6645ac7dd1": "Réouverture...",
             "d2ca293f3d": "Traitement...",
-            "9a41a687b7": "Mettre en file via #{{pr}} · {{count}} PR",
-            "38a1bccb14": "Mettre en file via #{{pr}} · {{count}} PRs",
+            "9a41a687b7": "Mettre en file via #{{pr}} | {{count}} PR",
+            "38a1bccb14": "Mettre en file via #{{pr}} | {{count}} PRs",
             "3de88351c5": "GitHub ajoutera cette pull request et toutes celles situées en dessous à la file de merge.",
             "a32fe6dba6": "GitHub mergera cette pull request et toutes celles situées en dessous dans la pile.",
             "markingReady": "Marquage prêt....",
@@ -17328,8 +17328,8 @@
                 "a6de3e5a20": "Vider les commentaires en file",
                 "f8a2c91d04": "Mettre en file pour l'agent",
                 "b4e8a1c902": "En file d'attente",
-                "e8b4c1a903": "Résolu · {{value0}}",
-                "c3a8e5d710": "À examiner · {{value0}}",
+                "e8b4c1a903": "Résolu | {{value0}}",
+                "c3a8e5d710": "À examiner | {{value0}}",
                 "a7f0c7e8d1": "File",
                 "8a621a2c4f": "Groupés",
                 "b13f85d75c": "Chronologie",
@@ -18177,8 +18177,8 @@
                   "2bb21fc326": "#{{pr}} attend encore une approbation de relecture.",
                   "c23faf74df": "#{{pr}} doit être mise à jour.",
                   "f561e80968": "#{{pr}} est bloquée.",
-                  "mergeThroughLabel_one": "Fusionner jusqu'à #{{pr}} inclus · {{count}} PR",
-                  "mergeThroughLabel_other": "Fusionner jusqu'à #{{pr}} inclus · {{count}} PR",
+                  "mergeThroughLabel_one": "Fusionner jusqu'à #{{pr}} inclus | {{count}} PR",
+                  "mergeThroughLabel_other": "Fusionner jusqu'à #{{pr}} inclus | {{count}} PR",
                   "mergeThroughLabel_many": "Fusionner jusqu'à #{{pr}} inclus · {{count}} PR"
                 }
               }
@@ -18219,7 +18219,7 @@
             "7737bd66be": "Réduire la stack #{{value0}}",
             "0c1645ebd0": "Développer la stack #{{value0}}",
             "e3ee2daa32": "Stack #{{value0}}",
-            "cb440931b7": "{{value0}} sur {{value1}} · {{value2}}",
+            "cb440931b7": "{{value0}} sur {{value1}} | {{value2}}",
             "525259fa17": "Les détails de la stack sont temporairement indisponibles."
           },
           "CreateHostedReviewBasePicker": {

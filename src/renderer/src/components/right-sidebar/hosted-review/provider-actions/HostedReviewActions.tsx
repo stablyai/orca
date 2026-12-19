@@ -87,12 +87,12 @@ export function useHostedReviewActionModel({
       ? stackMergeScope.count === 1
         ? t(
             'auto.components.right.sidebar.HostedReviewActions.9a41a687b7',
-            'Queue through #{{pr}} · {{count}} PR',
+            'Queue through #{{pr}} | {{count}} PR',
             { pr: review.number, count: stackMergeScope.count }
           )
         : t(
             'auto.components.right.sidebar.HostedReviewActions.38a1bccb14',
-            'Queue through #{{pr}} · {{count}} PRs',
+            'Queue through #{{pr}} | {{count}} PRs',
             { pr: review.number, count: stackMergeScope.count }
           )
       : stackMergeScope?.label

@@ -645,8 +645,8 @@
                   "queueDescription_other": "{{included}}GitHub will add {{count}} pull requests to the merge queue together. The queue chooses the merge method and may merge them in separate groups."
                 },
                 "merge": {
-                  "mergeThroughLabel_one": "Merge through #{{pr}} · {{count}} PR",
-                  "mergeThroughLabel_other": "Merge through #{{pr}} · {{count}} PRs"
+                  "mergeThroughLabel_one": "Merge through #{{pr}} | {{count}} PR",
+                  "mergeThroughLabel_other": "Merge through #{{pr}} | {{count}} PRs"
                 }
               }
             }
