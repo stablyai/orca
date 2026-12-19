@@ -24,11 +24,29 @@ const SESSION_IDLE_MS = 15 * 60_000
 const STREAM_GONE_MS = 30_000
 const MAX_SESSIONS = 256
 
+// A batched POST stays open after some of its requests have already been answered.
+class AgentSessionTransport extends StreamableHTTPServerTransport {
+  readonly pending = new Set<string | number>()
+
+  override send(...args: Parameters<StreamableHTTPServerTransport['send']>): Promise<void> {
+    const [message] = args
+    if (!('method' in message) && message.id !== undefined && !this.pending.delete(message.id)) {
+      return Promise.resolve()
+    }
+    return super.send(...args)
+  }
+
+  override closeSSEStream(id: string | number): void {
+    this.pending.delete(id)
+    super.closeSSEStream(id)
+  }
+}
+
 export type AgentSession = {
   server: McpPeer
   wants: (level: LoggingLevel) => boolean
   logLevel: () => LoggingLevel | null
-  transport: StreamableHTTPServerTransport
+  transport: AgentSessionTransport
   requestAborts: Map<string | number, AbortController>
   normalizeRequestIds: Set<string | number>
   open: number
@@ -54,7 +72,7 @@ export async function openAgentSession(
     server,
     wants,
     logLevel: level,
-    transport: new StreamableHTTPServerTransport({
+    transport: new AgentSessionTransport({
       sessionIdGenerator: randomUUID,
       onsessioninitialized: (id) => callbacks.onInitialized(id, session)
     }),
@@ -110,6 +128,7 @@ export async function serveAgentSession(
   const controllers = requestIds.map((id) => {
     const controller = new AbortController()
     session.requestAborts.set(id, controller)
+    session.transport.pending.add(id)
     if (normalizeIds?.has(id)) {
       session.normalizeRequestIds.add(id)
     }
@@ -124,6 +143,7 @@ export async function serveAgentSession(
     for (const [id, controller] of controllers) {
       if (session.requestAborts.get(id) === controller) {
         session.requestAborts.delete(id)
+        session.transport.pending.delete(id)
         session.normalizeRequestIds.delete(id)
       }
       if (!res.writableFinished) {
@@ -142,9 +162,19 @@ export async function serveAgentSession(
 
 export function closeAgentSession(session: AgentSession): void {
   clearTimeout(session.expiry)
-  abortAll(session.requestAborts)
-  session.normalizeRequestIds.clear()
-  void session.server.close()
+  // Aborting closes the response streams, so send each terminal error first.
+  const replies = Array.from(session.transport.pending, (id) =>
+    session.transport.send({
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32000, message: 'The shared MCP server stopped.' }
+    })
+  )
+  void Promise.allSettled(replies).then(() => {
+    abortAll(session.requestAborts)
+    session.normalizeRequestIds.clear()
+    return session.server.close()
+  })
 }
 
 /** Past the cap, the oldest sessions with nothing open end; their agents start over if they come back. */
