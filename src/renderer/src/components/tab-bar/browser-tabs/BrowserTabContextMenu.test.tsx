@@ -92,7 +92,7 @@ afterEach(() => {
 })
 
 describe('BrowserTabContextMenu', () => {
-  it('renders the 6 minimal items in order with a single divider and no Copy Tab ID or Close split pane', () => {
+  it('renders the minimal items in order with Copy browser tab id before the close divider', () => {
     renderOpenMenu()
     const entries = readMenuChildren()
 
@@ -101,6 +101,7 @@ describe('BrowserTabContextMenu', () => {
       { kind: 'item', label: 'Pin', disabled: false },
       { kind: 'item', label: 'Duplicate', disabled: false },
       { kind: 'item', label: 'Open in browser', disabled: false },
+      { kind: 'item', label: 'Copy browser tab id', disabled: false },
       { kind: 'separator' },
       { kind: 'item', label: 'Close', disabled: false },
       { kind: 'item', label: 'Close others', disabled: false }
@@ -123,6 +124,7 @@ describe('BrowserTabContextMenu', () => {
       'Mute',
       'Duplicate',
       'Open in browser',
+      'Copy browser tab id',
       'Close',
       'Close others'
     ])
@@ -144,6 +146,7 @@ describe('BrowserTabContextMenu', () => {
       'Unmute',
       'Duplicate',
       'Open in browser',
+      'Copy browser tab id',
       'Close',
       'Close others'
     ])
