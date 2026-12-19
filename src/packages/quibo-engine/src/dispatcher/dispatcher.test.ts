@@ -19,6 +19,7 @@ import { createEventStore, createMemberService, createTicketService } from '../t
 import { createWorkflowService } from '../workflows'
 import { createDispatcher } from '.'
 
+const NOW = new Date('2026-01-01T12:00:00Z')
 const owner: Actor = { kind: 'person', memberId: 'owner', machineId: null, role: 'owner' }
 
 describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
@@ -34,7 +35,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     await temp.db.query(`INSERT INTO members (id, name, role) VALUES ('owner', 'Owner', 'owner')`)
     await temp.db.query(
       `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at)
-       VALUES ('host', 'owner', 'Host', 'computer', true, now())`
+       VALUES ('host', 'owner', 'Host', 'computer', true, $1)`,
+      [NOW]
     )
     await temp.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
 
@@ -48,7 +50,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     // Approvals and budget are stubbed: these cases only need them to stay out of the way.
     const partial = {
       config,
-      clock: { now: () => new Date() },
+      clock: { now: () => NOW },
       approvals: { list: async (): Promise<Approval[]> => [] },
       budget: { mayClaim: async () => ({ allowed: true }), record: async () => {} }
     }
@@ -119,7 +121,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
   ])('sends a ticket with %s to the owner without starting it', async (_case, rules) => {
     await temp.db.query(
       `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at)
-       VALUES ('away', 'owner', 'Away', 'computer', true, now() - interval '1 day')`
+       VALUES ('away', 'owner', 'Away', 'computer', true, $1::timestamptz - interval '1 day')`,
+      [NOW]
     )
     await context.workflows.save(owner, {
       name: 'w',

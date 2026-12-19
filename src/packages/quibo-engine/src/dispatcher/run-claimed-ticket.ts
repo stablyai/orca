@@ -117,9 +117,10 @@ async function resumeIndex(context: EngineContext, run: ClaimedRun): Promise<num
     return 0
   }
   const asked = await context.approvals.list(run.actor, run.ticket.id)
-  const index = run.steps.findLastIndex(
-    (step) => step.needsApproval && asked.some((approval) => approval.step === step.name)
-  )
+  const names = new Set(asked.map((approval) => approval.step))
+  const index = run.steps
+    .map((step) => step.needsApproval && names.has(step.name))
+    .lastIndexOf(true)
   return Math.max(index, 0)
 }
 
