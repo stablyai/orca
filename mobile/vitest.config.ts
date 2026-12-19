@@ -40,6 +40,12 @@ export default defineConfig({
           new URL('./src/test-support/expo-haptics-node.ts', import.meta.url)
         )
       },
+      {
+        find: 'expo-speech',
+        replacement: fileURLToPath(
+          new URL('./src/test-support/expo-speech-node.ts', import.meta.url)
+        )
+      },
       // Shared composer helpers import the editor too; one copy, as the page bundle has.
       {
         find: /^@tiptap\/(core|pm)(.*)$/,
