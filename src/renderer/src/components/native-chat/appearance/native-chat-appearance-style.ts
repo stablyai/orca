@@ -13,7 +13,7 @@ import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/app
 import { resolveConfiguredTerminalColors } from '../../../../../shared/terminal-themes/terminal-theme-selection'
 import { MATCH_TERMINAL_APP_THEME } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
-import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
+import { buildAppFontFamily, CHINESE_FONT_FALLBACKS } from '@/app-shell/appearance/app-font-family'
 import { resolveEditorFontStack } from '../../../../../shared/editor/editor-typography'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
@@ -27,24 +27,22 @@ import {
 } from '@/app-shell/appearance/chat-hint-mix'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
-function appendWindowsCodeFallbacksBeforeMonospace(stack: string): string {
+const CHINESE_FONTS = CHINESE_FONT_FALLBACKS.map((font) => `"${font}", `).join('')
+
+// Noto follows `monospace`: on Linux its proportional Latin must not replace the mono face.
+function appendCodeFallbacks(stack: string): string {
   const lower = stack.toLowerCase()
   const extra = [
     !/cascadia mono|cascadia code|consolas/.test(lower) &&
       '"Cascadia Mono", "Cascadia Code", Consolas',
+    ...CHINESE_FONT_FALLBACKS.filter((font) => !font.startsWith('Noto')).map((font) => `"${font}"`),
     !/microsoft yahei|meiryo|malgun gothic/.test(lower) &&
       '"Microsoft YaHei", "Meiryo", "Malgun Gothic"'
-  ]
+  ].filter(Boolean)
+  const base = stack.replace(/(?:^|,)\s*monospace\s*$/i, '')
+  return [base, ...extra, 'monospace', CHINESE_FONTS && '"Noto Sans CJK SC"']
     .filter(Boolean)
     .join(', ')
-  return !extra
-    ? stack
-    : /(?:^|,\s*)monospace\s*$/i.test(stack)
-      ? stack.replace(
-          /(,\s*)?monospace\s*$/i,
-          (_, sep?: string) => `${sep ?? ''}${extra}, monospace`
-        )
-      : `${stack}, ${extra}, monospace`
 }
 
 export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat-canvas'
@@ -85,8 +83,7 @@ export function nativeChatColumnWidthBucket(width: number | null | undefined): n
 }
 
 /** The chat's own default face; a chosen chat or IDE font replaces it. */
-const NATIVE_CHAT_SYSTEM_FONT_FAMILY =
-  '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
+const NATIVE_CHAT_SYSTEM_FONT_FAMILY = `-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, ${CHINESE_FONTS}sans-serif`
 
 /** Labels, icons and spacing keep their 14px size at the 13px default; elsewhere they stay in 12–20. */
 function nativeChatUiFontSize(fontSize: number): number {
@@ -255,9 +252,7 @@ export function nativeChatAppearanceStyle(
       : Math.round(fontSize * appearance.lineHeight)
   const font = buildFontFamily(settings?.terminalFontFamily ?? '')
   // Keep Windows CJK glyphs in chat code/command output off SimSun (Song serif) without changing xterm's canvas stack (#58476).
-  const codeFont = appendWindowsCodeFallbacksBeforeMonospace(
-    matching ? font : resolveEditorFontStack(settings)
-  )
+  const codeFont = appendCodeFallbacks(matching ? font : resolveEditorFontStack(settings))
   const style: NativeChatAppearanceStyle = {
     '--chat-font-size': `${fontSize}px`,
     '--chat-ui-font-size': `${uiFontSize}px`,
