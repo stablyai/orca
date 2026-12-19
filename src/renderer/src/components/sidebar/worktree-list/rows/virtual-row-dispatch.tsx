@@ -18,6 +18,7 @@ import {
   shouldUseHeaderTopSpacing,
   type ActiveStickyIndexes
 } from '../viewport/virtual-rows'
+import { renderHostSectionSpines } from './host-section-spines'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import { getRenderRowKey, type RenderRow } from '../listing/render-row'
 import type { ImportedWorktreeCardActionState } from '../listing/imported-worktrees-card-actions'
@@ -97,7 +98,9 @@ function renderHostHeaderVirtualRow(
       ref={ctx.measureVirtualRowElement}
       className={cn(
         'left-0 right-0 z-30 bg-worktree-sidebar',
-        hasHeaderTopSpacing && !isActiveStickyHost && 'pt-1',
+        hasHeaderTopSpacing &&
+          !isActiveStickyHost &&
+          'pt-1 before:pointer-events-none before:absolute before:inset-x-2 before:top-0.5 before:h-px before:bg-worktree-sidebar-border',
         isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
       )}
       {...getStickyHeaderRowProps(vItem, isActiveStickyHost, ctx.activeStickyRef.current.hostPush)}
@@ -134,6 +137,8 @@ export function renderWorktreeVirtualRow(
     return renderHostHeaderVirtualRow(ctx, row, vItem)
   }
 
+  const hostInset = ctx.projection.hostSectionLayout.getRowHostInset(vItem.index)
+
   if (row.type === 'header') {
     return renderWorktreeSectionHeaderRow(
       {
@@ -148,6 +153,7 @@ export function renderWorktreeVirtualRow(
           index: vItem.index,
           firstHeaderIndex: ctx.firstHeaderIndex
         }),
+        hostInset,
         collapsibleHeaderKeys: getCollapsibleSectionHeaderKeys(ctx.renderRows),
         measureVirtualRowElement: ctx.measureVirtualRowElement
       },
@@ -159,6 +165,7 @@ export function renderWorktreeVirtualRow(
     return renderImportedWorktreesVirtualRow({
       row,
       vItem,
+      hostInset,
       measureVirtualRowElement: ctx.measureVirtualRowElement,
       actionStateByProjectId: ctx.importedWorktreeCardActionState,
       onShow: ctx.onShowImportedWorktrees,
@@ -170,6 +177,7 @@ export function renderWorktreeVirtualRow(
     return renderNewExternalWorktreesInboxVirtualRow({
       row,
       vItem,
+      hostInset,
       measureVirtualRowElement: ctx.measureVirtualRowElement,
       actionState: ctx.newExternalWorktreeInboxActionState.get(row.repo.id),
       onReview: ctx.onOpenWorktreeVisibility,
@@ -181,6 +189,7 @@ export function renderWorktreeVirtualRow(
     return renderPendingCreationVirtualRow({
       row,
       vItem,
+      hostInset,
       measureVirtualRowElement: ctx.measureVirtualRowElement
     })
   }
@@ -189,6 +198,7 @@ export function renderWorktreeVirtualRow(
     return renderProjectWindowMarkerVirtualRow({
       row,
       vItem,
+      hostInset,
       measureVirtualRowElement: ctx.measureVirtualRowElement
     })
   }
@@ -374,6 +384,14 @@ export function renderWorktreeVirtualRows(
 ): React.JSX.Element {
   return (
     <>
+      {renderHostSectionSpines(
+        {
+          renderRows: ctx.renderRows,
+          projection: ctx.projection,
+          draggingHostId: ctx.hostDrag.state.draggingHostId
+        },
+        virtualItems
+      )}
       {renderActiveFamilyBackdrops(ctx, virtualItems)}
       {virtualItems.map((vItem) => {
         const row = ctx.renderRows[vItem.index]

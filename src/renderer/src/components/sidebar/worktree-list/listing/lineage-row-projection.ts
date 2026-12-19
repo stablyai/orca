@@ -7,6 +7,7 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
+import { buildHostSectionLayout } from './host-section-layout'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
   getFolderWorkspaceRowGeometry,
@@ -68,6 +69,7 @@ export function buildLineageRowProjection(
   { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
 ) {
   const rowGap = compactLine ? 0 : 6
+  const hostSectionLayout = buildHostSectionLayout(rows)
   const frames: LineageRowFrame[] = []
   const stack: number[] = []
   const isGrouped = groupBy !== 'none'
@@ -125,11 +127,11 @@ export function buildLineageRowProjection(
           groupDepth: row.groupDepth,
           lineageDepth: row.depth
         })
-        left = geometry.surfaceInset
+        left = geometry.surfaceInset + hostSectionLayout.getRowHostInset(index)
         contentIndent = Math.max(0, geometry.cardContentIndent)
       } else {
         const surfaceInset = getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
-        left = surfaceInset
+        left = surfaceInset + hostSectionLayout.getRowHostInset(index)
         contentIndent = Math.max(
           0,
           getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
@@ -203,12 +205,10 @@ export function buildLineageRowProjection(
   const hasAnyLineageFamily = hasNestedLineage || hasCollapsedLineage
   return {
     frames,
+    hostSectionLayout,
     hasAnyLineageFamily,
     get occurrencesByIdentity(): Map<string, number[]> {
-      if (!cachedOccurrencesByIdentity) {
-        cachedOccurrencesByIdentity = buildOccurrencesByIdentity(rows)
-      }
-      return cachedOccurrencesByIdentity
+      return (cachedOccurrencesByIdentity ??= buildOccurrencesByIdentity(rows))
     },
     // Why: only the virtual list reads these; other callers skip hashing every row key.
     get rowIndexByKey(): Map<string, number> {
