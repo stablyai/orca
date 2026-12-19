@@ -20,7 +20,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('approvals', () => {
   beforeEach(async () => {
     temp = await createTemporaryDatabase()
     await temp.db.migrate()
-    const partial = { db: temp.db, clock: { now: () => new Date() } }
+    const partial = { db: temp.db, clock: { now: () => new Date('2026-01-01T00:00:00Z') } }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rest is assigned below
     context = partial as unknown as EngineContext
     context.events = createEventStore(context)
