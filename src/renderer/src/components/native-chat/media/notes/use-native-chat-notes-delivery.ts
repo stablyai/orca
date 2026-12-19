@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { showNativeChatNotesNotice } from './native-chat-notes-notice'
 import { useNativeChatNotesClosePromptTurnedDown } from './use-native-chat-notes-close-prompt'
-import { copyNativeChatNotesIfUnchanged, nativeChatNotesCopiedText } from './native-chat-notes-copy'
+import { nativeChatNotesRecovery } from './native-chat-notes-copy'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
 import type {
   NativeChatNotesStatus,
@@ -87,7 +87,7 @@ export function useNativeChatNotesDelivery({
     then?.()
   }, [onOpenChange])
   // Discard while a second Close is still adding the notes would leave two outcomes: it waits.
-  const discard = useCallback((): void => {
+  const closeWithoutAdding = useCallback((): void => {
     if (!busyRef.current && !settled.current) {
       closeViewer()
     }
@@ -175,25 +175,22 @@ export function useNativeChatNotesDelivery({
     }
   }, [])
   const showError = useCallback(
-    (message: string, discard?: () => void): void => {
-      const line = (text: string): NativeChatNotesStatus => ({
-        kind: 'error',
-        message: text,
-        ...(discard ? { discard, copy } : {})
-      })
-      // Wherever Discard is offered, Copy notes is too: their text leaves with the user.
-      const copy = (): void =>
-        copyNativeChatNotesIfUnchanged(
-          () => latest.current,
-          (copied) => editor.setStatus(line(nativeChatNotesCopiedText(translate, copied)))
-        )
-      editor.setStatus(line(message))
+    (message: string): void => {
+      editor.setStatus(
+        nativeChatNotesRecovery({
+          message,
+          closeWithoutAdding,
+          read: () => latest.current,
+          active: () => !busyRef.current && !settled.current && !gone.current,
+          setStatus: editor.setStatus
+        })
+      )
       // The failure is shown where the notes are: back to annotating, the panel open, the error focused.
       onRestored()
       showPanel()
       requestAnimationFrame(() => document.getElementById(NATIVE_CHAT_NOTES_ERROR_ID)?.focus())
     },
-    [editor, onRestored, showPanel]
+    [closeWithoutAdding, editor, onRestored, showPanel]
   )
   const handOff = async (destination: NativeChatNotesDestination): Promise<boolean> => {
     if (!loaded || notes.length === 0 || busyRef.current || settled.current || gone.current) {
@@ -219,7 +216,7 @@ export function useNativeChatNotesDelivery({
         showGoneNotAdded(destination.scopeKey, title, t)
       } else {
         // Closing never keeps the user here: Discard closes without these notes.
-        showError(nativeChatNotesCloseErrorText(t, error), discard)
+        showError(nativeChatNotesCloseErrorText(t, error))
       }
     }
     busyRef.current = false
@@ -259,14 +256,11 @@ export function useNativeChatNotesDelivery({
       const destination = resolveDestination()
       const status = nativeChatNotesDestinationStatus(destination)
       if (!status.ok) {
-        showError(nativeChatNotesCloseBlockedText(t, status.blocked), discard)
+        showError(nativeChatNotesCloseBlockedText(t, status.blocked))
         return
       }
       if (!loaded) {
-        showError(
-          t('components.native-chat.notes.imageNotReady', 'The image isn’t ready yet.'),
-          discard
-        )
+        showError(t('components.native-chat.notes.imageNotReady', 'The image isn’t ready yet.'))
         return
       }
       if (!destination || !(await handOff(destination))) {

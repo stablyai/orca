@@ -1,8 +1,8 @@
-import type { Translate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
+import type { NativeChatNotesStatus } from './use-native-chat-notes-editor'
 import { nativeChatNotesText, type NativeChatMediaNote } from './native-chat-media-notes'
 
-/** Copies the notes as the text Close would add to the message, so a Close that can't add them
- *  (a command in the box, say) never leaves Discard as the only way out. True once copied. */
+/** Copy positions with image notes since the clipboard holds no marked image. */
 export async function copyNativeChatNotesText(
   mediaName: string,
   notes: readonly NativeChatMediaNote[],
@@ -12,7 +12,6 @@ export async function copyNativeChatNotesText(
     return false
   }
   try {
-    // No image went into the message, so frames are named by their time only.
     await write(nativeChatNotesText(mediaName, notes, null))
     return true
   } catch {
@@ -20,29 +19,55 @@ export async function copyNativeChatNotesText(
   }
 }
 
-/** Copy notes on a line beside Discard: `onCopied` says how it went only if nothing changed while
- *  the clipboard was written, the line Copy was pressed on still shown and the notes still copying
- *  to the same text. Otherwise "copied" beside Discard would cover notes placed or typed since. */
-export function copyNativeChatNotesIfUnchanged(
-  read: () => { title: string; notes: readonly NativeChatMediaNote[]; status: unknown },
-  onCopied: (copied: boolean) => void
-): void {
-  const from = read()
-  const text = nativeChatNotesText(from.title, from.notes, null)
-  void copyNativeChatNotesText(from.title, from.notes).then((copied) => {
-    const now = read()
-    if (now.status === from.status && nativeChatNotesText(now.title, now.notes, null) === text) {
-      onCopied(copied)
-    }
+/** Only close if the clipboard still describes every mark, including edits made during the write. */
+export function nativeChatNotesRecovery({
+  message,
+  closeWithoutAdding,
+  read,
+  active,
+  setStatus
+}: {
+  message: string
+  closeWithoutAdding: () => void
+  read: () => { title: string; notes: readonly NativeChatMediaNote[]; status: unknown }
+  active: () => boolean
+  setStatus: (status: NativeChatNotesStatus) => void
+}): NativeChatNotesStatus {
+  const line = (message: string): NativeChatNotesStatus => ({
+    kind: 'error',
+    message,
+    discard: closeWithoutAdding,
+    copy: (close) => void copy(close)
   })
-}
-
-/** What the panel says after Copy notes: copied, and Discard still closes without them. */
-export function nativeChatNotesCopiedText(t: Translate, copied: boolean): string {
-  return copied
-    ? t(
-        'components.native-chat.notes.notesCopied',
-        'Notes copied. Discard closes without adding them to the message.'
+  const copy = async (closeAfterCopy = false): Promise<void> => {
+    if (!active()) {
+      return
+    }
+    const from = read()
+    const text = nativeChatNotesText(from.title, from.notes, null)
+    const copied = await copyNativeChatNotesText(from.title, from.notes)
+    const now = read()
+    if (
+      !active() ||
+      now.status !== from.status ||
+      nativeChatNotesText(now.title, now.notes, null) !== text
+    ) {
+      return
+    }
+    if (copied && closeAfterCopy) {
+      closeWithoutAdding()
+      return
+    }
+    setStatus(
+      line(
+        copied
+          ? translate(
+              'components.native-chat.notes.notesCopied',
+              'Notes copied. Discard closes without adding them to the message.'
+            )
+          : translate('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
       )
-    : t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
+    )
+  }
+  return line(message)
 }
