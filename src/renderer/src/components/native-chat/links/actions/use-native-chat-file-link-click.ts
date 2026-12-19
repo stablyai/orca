@@ -117,7 +117,7 @@ function openNativeChatFileHref(
   })
 }
 
-/** Honor terminal link-click settings: plain-click popover, modifier opens in Orca, Shift uses the default app. */
+/** Honor terminal link-click settings: plain-click popover, modifier opens in Orca, Shift uses the default app, and Alt reveals. */
 export function useNativeChatFileLinkClick(
   context: NativeChatFileLinkContext | null,
   request?: (request: LinkActionRequest) => void,
@@ -135,9 +135,18 @@ export function useNativeChatFileLinkClick(
       event.preventDefault()
       event.stopPropagation()
       const state = useAppStore.getState()
-      const behavior = isTerminalLinkActionActivation(event)
-        ? nativeChatPlainLinkClickBehavior(state.settings)
-        : 'open'
+      const revealClick =
+        event.button === 0 && event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey
+      const resolved = resolveNativeChatFileLink(href, context)
+      const reveal = revealClick && resolved && nativeChatFileLinkActions(resolved, context).reveal
+      if (reveal) {
+        void reveal.run()
+        return
+      }
+      const behavior =
+        revealClick || isTerminalLinkActionActivation(event)
+          ? nativeChatPlainLinkClickBehavior(state.settings)
+          : 'open'
       if (behavior === 'none') {
         return
       }
@@ -145,7 +154,6 @@ export function useNativeChatFileLinkClick(
       const chatRoot = nativeChatLinkRoot(anchor)
       const openInEditor = (): void =>
         openNativeChatFileHref(href, context, { openWithSystemDefault: event.shiftKey })
-      const resolved = resolveNativeChatFileLink(href, context)
       // The path on this computer, as the editor route maps it (a WSL worktree's POSIX path).
       const videoPath = !resolved
         ? null
