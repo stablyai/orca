@@ -11,6 +11,7 @@ import { startHealthStatus } from './health-status.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 import { registerWorkerHandlers } from './workers.mjs'
 import { watchUnread } from './unread.mjs'
+import { registerWorktree } from './worktree.mjs'
 
 const TICKET_LIMIT = 500
 
@@ -24,6 +25,7 @@ export default async function activate(orca) {
   registerCompose(orca, projects.session)
   registerDetail(orca)
   registerSampleMode(orca)
+  registerWorktree(orca)
   const monitor = startHealthStatus(orca, projects.health)
   const ticketFeed = createPgFeed({ channel: 'tickets' })
 
@@ -56,7 +58,8 @@ export default async function activate(orca) {
     const canaryPattern = await setting('canaryPattern')
     const rules = createStatusRules({
       waiters: await setting('needsHumanWaiters', 'human'),
-      canaryPattern
+      canaryPattern,
+      autoCloseWorkflows: await setting('autoCloseWorkflows')
     })
     const statusLabels = {
       needsHuman: await setting('needsHumanLabel', 'Needs human'),

@@ -1,8 +1,12 @@
 import { createPhaseMapper } from './phase-columns.mjs'
 import { PgReaderError } from './quibo-core.mjs'
-import { buildWorkerList, createHerdrAdapter, HerdrError } from './quibo-herdr.mjs'
+import {
+  buildWorkerList,
+  createFixtureHost,
+  createHerdrAdapter,
+  HerdrError
+} from './quibo-herdr.mjs'
 import { MissingDsnError, openReader } from './reader.mjs'
-import { SAMPLE_BLOCKED_AGENTS } from './sample-data.mjs'
 import { sampleMode } from './sample-mode.mjs'
 import { createStatusRules, isRecord, text, toTicketCard } from './ticket-card.mjs'
 import { humanNames, isFor, isUnread } from './unread.mjs'
@@ -61,12 +65,11 @@ export function registerNeedsOmar(orca) {
   }
 
   async function blockedAgents(sample) {
-    if (sample) {
-      return { agents: SAMPLE_BLOCKED_AGENTS, warning: null }
-    }
     try {
       const session = await setting('herdrSession')
-      const adapter = createHerdrAdapter({ session: session || undefined })
+      const adapter = sample
+        ? createFixtureHost()
+        : createHerdrAdapter({ session: session || undefined })
       const list = buildWorkerList(await adapter.agents())
       return { agents: list.groups.waiting, warning: null }
     } catch (error) {

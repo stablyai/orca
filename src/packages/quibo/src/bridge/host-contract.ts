@@ -65,6 +65,8 @@ export type HostAdapter = {
   seats: () => Promise<HostSeat[]>
   start: (request: HostStartRequest) => Promise<HostStartResult>
   tell: (target: string, text: string) => Promise<void>
+  /** Stops the agent's current turn and leaves its session open. */
+  interrupt: (target: string) => Promise<void>
   wait: (request: HostWaitRequest) => Promise<HostAgentStatus>
   focus: (target: string) => Promise<void>
 }

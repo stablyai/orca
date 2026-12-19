@@ -36,7 +36,22 @@ export type CloseResult = {
   error: string | null
 }
 
+export type WorkerAction = 'pause' | 'resume' | 'stop'
+export type ActionRequest = { action: WorkerAction; target: IdleTarget }
+export type AuditEntry = {
+  at: number
+  action: WorkerAction
+  name: string
+  paneId: string
+  error: string | null
+}
+
 export type Workers = {
+  /** Action targets by pane id. */
+  targets: Record<string, IdleTarget>
+  paused: string[]
+  /** Newest first. */
+  audit: AuditEntry[]
   list: { groups: Record<WorkerStatus, Worker[]>; total: number; hidden: number } | null
   max: number
   architect: Architect | null
@@ -52,6 +67,7 @@ declare module 'orca' {
     workers: { input: null; output: Workers }
     compact: { input: ContextRow['target']; output: { error: string | null } }
     closeIdle: { input: IdleTarget[]; output: CloseResult }
+    workerAction: { input: ActionRequest; output: { error: string | null } }
     focusArchitect: { input: null; output: { error: string | null } }
   }
 }
