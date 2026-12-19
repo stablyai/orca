@@ -23,6 +23,7 @@ export class RuntimeGitCommands {
   readonly getRuntimeGitSubmoduleStatus: RuntimeGitStatusCommands['getRuntimeGitSubmoduleStatus']
   readonly checkRuntimeGitIgnoredPaths: RuntimeGitStatusCommands['checkRuntimeGitIgnoredPaths']
   readonly getRuntimeGitRefs: RuntimeGitStatusCommands['getRuntimeGitRefs']
+  readonly getRuntimeGitRemotes: RuntimeGitStatusCommands['getRuntimeGitRemotes']
   readonly getRuntimeGitHistory: RuntimeGitStatusCommands['getRuntimeGitHistory']
   readonly getRuntimeGitConflictOperation: RuntimeGitStatusCommands['getRuntimeGitConflictOperation']
   readonly getRuntimeGitMutationInFlight: RuntimeGitStatusCommands['getRuntimeGitMutationInFlight']
@@ -105,6 +106,7 @@ export class RuntimeGitCommands {
     this.checkRuntimeGitIgnoredPaths = async (...args) =>
       (await getStatus()).checkRuntimeGitIgnoredPaths(...args)
     this.getRuntimeGitRefs = async (...args) => (await getStatus()).getRuntimeGitRefs(...args)
+    this.getRuntimeGitRemotes = async (...args) => (await getStatus()).getRuntimeGitRemotes(...args)
     this.getRuntimeGitHistory = async (...args) => (await getStatus()).getRuntimeGitHistory(...args)
     this.getRuntimeGitConflictOperation = async (...args) =>
       (await getStatus()).getRuntimeGitConflictOperation(...args)

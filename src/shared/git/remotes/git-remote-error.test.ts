@@ -14,6 +14,8 @@ afterEach(() => {
 describe('stripCredentialsFromMessage', () => {
   it.each([
     ['https://user:secret@host/repo', 'https://host/repo'],
+    ['https://:secret@host/repo', 'https://host/repo'],
+    ['ssh://:secret@host/repo', 'ssh://host/repo'],
     ['custom+git.1://user:sec:ret@host/repo', 'custom+git.1://host/repo'],
     ['SSH://git:secret@host/repo', 'SSH://host/repo'],
     ['HTTPS://token@host/repo', 'HTTPS://host/repo'],
