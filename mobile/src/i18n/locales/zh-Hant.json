@@ -1605,6 +1605,7 @@
       "allow": "允許",
       "deny": "拒絕",
       "allowForSession": "在此工作階段中允許",
+      "alwaysAllow": "一律允許",
       "stop": "停止",
       "yes": "是",
       "no": "否",

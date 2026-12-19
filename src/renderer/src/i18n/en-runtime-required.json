@@ -2340,6 +2340,7 @@
         "allow": "Allow",
         "allowForSession": "Allow for this session",
         "allowToolCallTitle": "Allow this tool call?",
+        "alwaysAllow": "Always allow",
         "applyFileChanges": {
           "title": "Apply file changes?",
           "writeAccess": "Write access: {{value0}}"

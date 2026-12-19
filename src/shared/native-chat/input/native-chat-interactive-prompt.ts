@@ -31,7 +31,14 @@ export type ChatApproval = {
   subject?: AgentJournalApprovalSubject
   detail?: string
   /** `declines`: the choice refuses the request (a deny), drawn as such. */
-  options: { label: string; send: string; declines?: true; intent?: AgentJournalPromptIntent }[]
+  options: {
+    label: string
+    send: string
+    declines?: true
+    intent?: AgentJournalPromptIntent
+    /** The provider's note on what the choice does, such as the rule "Always allow" saves. */
+    hint?: string
+  }[]
   /**
    * The screen-read startup dialog envelope this card answers. It can't collapse (a freed composer's
    * Return would answer the dialog), and the host writes a choice only while its screen still reads as it.
@@ -60,6 +67,7 @@ export function chatApprovalFromJournal(
       label: approvalJournalOptionLabel(option, say),
       send: option.id,
       ...(option.intent ? { intent: option.intent } : {}),
+      ...(option.description ? { hint: option.description } : {}),
       ...(option.intent?.startsWith('reject') ? { declines: true as const } : {})
     }))
   }
@@ -76,6 +84,7 @@ export const NATIVE_CHAT_APPROVAL_COPY = {
   allow: 'Allow',
   deny: 'Deny',
   allowForSession: 'Allow for this session',
+  alwaysAllow: 'Always allow',
   stop: 'Stop',
   yes: 'Yes',
   no: 'No',

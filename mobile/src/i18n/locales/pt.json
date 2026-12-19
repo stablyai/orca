@@ -1655,6 +1655,7 @@
       "allow": "Permitir",
       "deny": "Negar",
       "allowForSession": "Permitir nesta sessão",
+      "alwaysAllow": "Sempre permitir",
       "stop": "Parar",
       "yes": "Sim",
       "no": "Não",

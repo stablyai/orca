@@ -1708,6 +1708,7 @@
     "components.native-chat.approval.allow",
     "components.native-chat.approval.allowForSession",
     "components.native-chat.approval.allowToolCallTitle",
+    "components.native-chat.approval.alwaysAllow",
     "components.native-chat.approval.answerFailed",
     "components.native-chat.approval.answerNotApplied",
     "components.native-chat.approval.answerWorkerEnded",

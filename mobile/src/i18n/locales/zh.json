@@ -1605,6 +1605,7 @@
       "allow": "允许",
       "deny": "拒绝",
       "allowForSession": "在本次会话中允许",
+      "alwaysAllow": "始终允许",
       "stop": "停止",
       "yes": "是",
       "no": "否",

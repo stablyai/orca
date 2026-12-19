@@ -23978,6 +23978,7 @@
         "cancelWordsLabel": "取消附註",
         "escKey": "Esc",
         "allowForSession": "在此工作階段中允許",
+        "alwaysAllow": "一律允許",
         "stop": "停止",
         "yes": "是",
         "no": "否",

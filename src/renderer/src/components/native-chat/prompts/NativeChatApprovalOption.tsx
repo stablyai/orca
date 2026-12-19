@@ -4,6 +4,8 @@ import { ButtonKeyHint } from '@/components/ui/ButtonKeyHint'
 
 type NativeChatApprovalOptionProps = {
   label: string
+  /** What choosing it does beyond its label, shown on hover: what "Always allow" saves, and where. */
+  hint?: string
   /** The card's default answer: filled, and focused as the card opens. */
   primary: boolean
   /** The request's text: focus starts on the default answer, past it. */
@@ -20,6 +22,7 @@ type NativeChatApprovalOptionProps = {
 
 export function NativeChatApprovalOption({
   label,
+  hint,
   primary,
   describedBy,
   ghost,
@@ -32,6 +35,7 @@ export function NativeChatApprovalOption({
   return (
     <button
       type="button"
+      title={hint}
       data-native-chat-prompt-card-focus-target={primary || undefined}
       aria-describedby={primary ? describedBy : undefined}
       disabled={disabled}

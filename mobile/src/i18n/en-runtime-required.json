@@ -583,6 +583,7 @@
       "allow": "Allow",
       "allowForSession": "Allow for this session",
       "allowToolCallTitle": "Allow this tool call?",
+      "alwaysAllow": "Always allow",
       "applyFileChangesTitle": "Apply file changes?",
       "approveActionTitle": "Approve this action?",
       "approvePlan": "Approve plan",
