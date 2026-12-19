@@ -98,13 +98,11 @@ function detectGitHeaderSpacedPathLinks(lineText: string): ParsedTerminalFileLin
   if (!header?.[1].includes(' ')) {
     return []
   }
+  const pathText = header[1]
   const endIndex = header[0].length
-  const link = toParsedTerminalFileLink({
-    text: header[1],
-    startIndex: endIndex - header[1].length,
-    endIndex
-  })
-  return link ? [link] : []
+  const startIndex = endIndex - pathText.length
+  // A literal name: `:12` or `#L12` at its end is not a location.
+  return [{ pathText, line: null, column: null, startIndex, endIndex, displayText: pathText }]
 }
 
 const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
@@ -266,7 +264,7 @@ export function extractTerminalFileLinkReadings(
     ].map(withLine),
     repoRootGuesses: [
       ...repoRootPaths,
-      ...detectGitHeaderSpacedPathLinks(markdown.remainingText),
+      ...detectGitHeaderSpacedPathLinks(lineText),
       ...detectGitBraceRenameLinks(markdown.remainingText)
     ].map(withLine)
   }
