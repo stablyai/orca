@@ -8,3 +8,10 @@ export type LinearCreateFieldIntent = {
   projectId?: string
   templateApplied?: boolean
 }
+
+export function linearCreateTemplateApplied(params: {
+  templateId?: string
+  useDefaultTemplate?: boolean
+}): boolean {
+  return params.templateId !== undefined || params.useDefaultTemplate !== false
+}

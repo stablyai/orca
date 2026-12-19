@@ -186,7 +186,7 @@ export function useMobileTasksLinearItemActions<
             title,
             workspaceId: item.source.workspaceId,
             parentIssueId: item.source.id,
-            projectId: item.source.project?.id ?? null
+            ...(item.source.project?.id ? { projectId: item.source.project.id } : {})
           },
           { timeoutMs: 30_000 }
         )

@@ -19,6 +19,7 @@ vi.mock('../../../linear/issues/linear-issue-lookups', async (importOriginal) =>
   getIssueByUuidForAgent: getIssueByUuidForAgentMock
 }))
 
+import { linearCreateTemplateApplied } from './linear-create-field-intent'
 import { RuntimeLinearCreateCommands } from './runtime-linear-create-commands'
 
 const WRITE_ID = '11111111-1111-4111-8111-111111111111'
@@ -59,7 +60,7 @@ function stubCreateResolution(commands: RuntimeLinearCreateCommands): void {
   })
   vi.spyOn(commands, 'resolveLinearCreateFields').mockImplementation(async (params) => ({
     labelIds: ['manual'],
-    templateApplied: params.templateId !== undefined || params.useDefaultTemplate !== false
+    templateApplied: linearCreateTemplateApplied(params)
   }))
 }
 

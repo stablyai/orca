@@ -5,6 +5,7 @@ import { LinearWriteFailure } from '../../../linear/issues/linear-issue-write-su
 import { linearError } from '../../../linear/issues/context/linear-access-errors'
 import type { LinearCurrentIssueContextHints } from '../../../../shared/linear/agent-access'
 import type { LinearCreateResult } from '../../../../shared/linear/agent-result-types'
+import { linearCreateTemplateApplied } from './linear-create-field-intent'
 import { RuntimeLinearSaveFieldCommands } from './runtime-linear-save-fields-commands'
 
 export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands {
@@ -66,7 +67,7 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
         )
         const createFields = {
           ...(await this.resolveLinearCreateFields(params, team, signal)),
-          templateApplied: params.templateId !== undefined || params.useDefaultTemplate !== false
+          templateApplied: linearCreateTemplateApplied(params)
         }
         const parentId = parent?.issue.id ?? null
         const existing =

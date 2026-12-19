@@ -132,7 +132,7 @@ export function LinearIssueSubIssues({
       teamId: issue.team.id,
       title: trimmed,
       workspaceId: issue.workspaceId,
-      projectId: issue.project?.id ?? null
+      ...(issue.project?.id ? { projectId: issue.project.id } : {})
     })
       .then((result) => {
         if (!mountedRef.current) {
