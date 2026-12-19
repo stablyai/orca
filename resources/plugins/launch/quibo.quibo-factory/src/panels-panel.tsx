@@ -16,6 +16,7 @@ import {
   Table,
   Text
 } from 'orca'
+import { Inspector } from './panel-inspector'
 import { PanelActions, resetActions } from './panel-actions'
 import { panelTable, type TableSort } from './panel-table'
 import type { PanelContent, PanelList, PanelRows, PanelSection, PanelSummary } from './panels-protocol'
@@ -203,6 +204,7 @@ function Content({ panel }: { panel: PanelSummary }) {
   return (
     <Stack gap="sm">
       {error ? <Callout tone="danger" title={error} /> : null}
+      <Inspector failures={current.failures ?? []} />
       {data?.sections.map((section) => (
         <Section key={section.title ?? ''} section={section} label={label} />
       ))}
