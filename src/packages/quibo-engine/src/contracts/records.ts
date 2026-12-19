@@ -1,0 +1,105 @@
+/** Random id; tickets also carry a short number for people. */
+export type Id = string
+/** ISO-8601 UTC, so records survive the wire unchanged. */
+export type Timestamp = string
+
+export type Role = 'owner' | 'admin' | 'member' | 'viewer' | 'cloud-runner'
+
+export type Member = { id: Id; name: string; role: Role }
+
+/** Who is acting. Only kind 'person' may approve. */
+export type Actor = {
+  kind: 'person' | 'agent' | 'machine' | 'engine'
+  memberId: Id | null
+  machineId: Id | null
+  role: Role
+}
+
+export type Project = { id: Id; name: string; repo: string | null; folder: string | null }
+
+export type TicketStatus =
+  | 'open'
+  | 'waiting'
+  | 'needs-approval'
+  | 'needs-owner'
+  | 'running'
+  | 'stopping'
+  | 'done'
+  | 'cancelled'
+
+export type Ticket = {
+  id: Id
+  number: number
+  projectId: Id
+  title: string
+  body: string
+  status: TicketStatus
+  priority: number
+  version: number
+  workflowName: string | null
+  /** Why it is not running, shown to people. */
+  reason: string | null
+  createdAt: Timestamp
+  updatedAt: Timestamp
+}
+
+/** Append-only. `sequence` is the engine-wide order used by the change stream. */
+export type TicketEvent = {
+  id: Id
+  sequence: number
+  ticketId: Id | null
+  author: Actor
+  type: string
+  data: Record<string, unknown>
+  createdAt: Timestamp
+}
+
+export type Message = {
+  id: Id
+  ticketId: Id
+  authorId: Id | null
+  body: string
+  createdAt: Timestamp
+}
+
+export type Claim = {
+  ticketId: Id
+  machineId: Id
+  leaseId: Id
+  claimNumber: number
+  expiresAt: Timestamp
+}
+
+export type Machine = {
+  id: Id
+  ownerId: Id
+  name: string
+  kind: 'computer' | 'cloud'
+  runAgents: boolean
+  lastSeenAt: Timestamp | null
+  version: string | null
+  secretNames: string[]
+  /** Set when the machine stops claiming: low RAM or disk, or a subscription limit. */
+  blockedReason: string | null
+}
+
+export type RunnerRule =
+  | { kind: 'local-only' }
+  | { kind: 'cloud-only' }
+  | { kind: 'any' }
+  | { kind: 'machine'; machineId: Id }
+
+export type WorkflowStep = { name: string; needsApproval: boolean }
+
+export type Workflow = {
+  name: string
+  steps: WorkflowStep[]
+  runner: RunnerRule
+  requiredSecrets: string[]
+}
+
+export type BudgetScope = { kind: 'ticket' | 'machine' | 'project' | 'global'; id: Id | null }
+
+export type Budget = { scope: BudgetScope; tiers: number[]; limit: number; spent: number }
+
+export type Spend = { ticketId: Id; machineId: Id; amount: number; at: Timestamp }

@@ -24,7 +24,8 @@ export const TYPECHECK_PROJECTS = [
   { config: 'config/tsconfig.tc.bot-evals.json', heapGib: 2 },
   // Root projects exclude workspace package tests; each runs with its package's compiler.
   { config: 'src/packages/process-host/tsconfig.test.json', heapGib: 1 },
-  { config: 'src/packages/quibo/tsconfig.test.json', heapGib: 1 }
+  { config: 'src/packages/quibo/tsconfig.test.json', heapGib: 1 },
+  { config: 'src/packages/quibo-engine/tsconfig.test.json', heapGib: 1 }
 ]
 
 // Selected only by --project: mobile is a separate install, and process-host source is already covered by tsconfig.node.json.
@@ -35,7 +36,8 @@ export const MOBILE_TYPECHECK_PROJECTS = [
 
 export const EXTRA_TYPECHECK_PROJECTS = [
   { config: 'src/packages/process-host/tsconfig.json', heapGib: 1 },
-  { config: 'src/packages/quibo/tsconfig.json', heapGib: 1 }
+  { config: 'src/packages/quibo/tsconfig.json', heapGib: 1 },
+  { config: 'src/packages/quibo-engine/tsconfig.json', heapGib: 1 }
 ]
 
 // The OS, node itself, and the runner agent need their share; the rest is what tsc may hold.

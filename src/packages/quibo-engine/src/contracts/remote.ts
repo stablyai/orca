@@ -1,0 +1,44 @@
+import type { ApprovalService } from './approvals'
+import type { BudgetService } from './budget'
+import type { ClaimService } from './claims'
+import type { Dispatcher, Recovery } from './lifecycle'
+import type { MachineService } from './machines'
+import type { Actor, TicketEvent } from './records'
+import type { MemberService, TicketService } from './tickets'
+import type { WorkflowService } from './workflows'
+
+/** The server supplies the actor from the request token, never the caller. */
+export type Remote<Service> = {
+  [Method in keyof Service]: Service[Method] extends (
+    actor: Actor,
+    ...args: infer Args
+  ) => infer Result
+    ? (...args: Args) => Result
+    : never
+}
+
+/** Everything the Engine API exposes; the wire method name is `<group>.<method>`. */
+export type EngineOperations = {
+  tickets: Remote<TicketService>
+  members: Remote<MemberService>
+  claims: Remote<Omit<ClaimService, 'expired'>>
+  machines: Remote<MachineService>
+  workflows: Remote<Omit<WorkflowService, 'eligibility'>>
+  approvals: Remote<ApprovalService>
+  budget: Remote<BudgetService>
+  dispatcher: Remote<Pick<Dispatcher, 'launch'>>
+  recovery: Remote<Pick<Recovery, 'cancel' | 'remove'>>
+}
+
+export type ClientOptions = { url: string; token: string; version: string }
+
+export type ConnectionState = 'connecting' | 'online' | 'offline' | 'update-required'
+
+/** While offline, changes are rejected and nothing is queued. */
+export type EngineClient = EngineOperations & {
+  connect: () => Promise<void>
+  close: () => void
+  state: () => ConnectionState
+  onState: (listener: (state: ConnectionState) => void) => () => void
+  onEvent: (listener: (event: TicketEvent) => void) => () => void
+}

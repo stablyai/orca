@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 
 const QUIBO_OWNED = [
-  /^src\/packages\/quibo\//,
+  /^src\/packages\/quibo(?:-engine)?\//,
   /^resources\/plugins\/(?:launch\/)?quibo[.-][^/]+\//,
   /^docs\/quibo\//
 ]

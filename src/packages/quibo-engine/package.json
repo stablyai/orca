@@ -1,0 +1,59 @@
+{
+  "name": "@quibo/engine",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Quibo orgs engine: tickets, claims, dispatch and runners on PostgreSQL",
+  "bin": {
+    "quibo-engine": "./dist/cli/main.js",
+    "quibo-engine-mcp": "./dist/mcp/main.js",
+    "quibo-engine-service": "./dist/service/main.js"
+  },
+  "files": [
+    "dist",
+    "migrations"
+  ],
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "orca-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "orca-source": "./src/client/index.ts",
+      "types": "./dist/client/index.d.ts",
+      "default": "./dist/client/index.js"
+    },
+    "./contracts": {
+      "orca-source": "./src/contracts/index.ts",
+      "types": "./dist/contracts/index.d.ts",
+      "default": "./dist/contracts/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsx --conditions=orca-source ../process-host/scripts/build-dist.mjs .",
+    "typecheck": "node ../../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=src/packages/quibo-engine/tsconfig.json --project=src/packages/quibo-engine/tsconfig.test.json",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@orca/process-host": "workspace:*",
+    "pg": "^8.23.1",
+    "ws": "^8.23.2",
+    "yaml": "^2.9.1",
+    "zod": "~4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.130",
+    "@types/pg": "^8.15.0",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

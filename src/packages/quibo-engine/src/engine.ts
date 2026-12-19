@@ -1,0 +1,54 @@
+import { createApiServer } from './api'
+import { createApprovalService } from './approvals'
+import { createBudgetService } from './budget'
+import { createClaimService } from './claims'
+import type { Clock, EngineConfig, EngineContext } from './contracts'
+import { createDatabase } from './db'
+import { createDispatcher } from './dispatcher'
+import { createAuthenticator, createMachineService } from './machines'
+import { createRecovery } from './recovery'
+import { createFakeRunner } from './runner/fake'
+import { createOrcaRunner } from './runner/orca'
+import { createEventStore, createMemberService, createTicketService } from './tickets'
+import { createWorkflowService } from './workflows'
+
+export type Engine = EngineContext & {
+  start: () => Promise<{ url: string }>
+  stop: () => Promise<void>
+}
+
+export function createEngine(
+  config: EngineConfig,
+  clock: Clock = { now: () => new Date() }
+): Engine {
+  const context = { config, clock } as EngineContext
+  context.db = createDatabase(context)
+  context.events = createEventStore(context)
+  context.tickets = createTicketService(context)
+  context.members = createMemberService(context)
+  context.claims = createClaimService(context)
+  context.machines = createMachineService(context)
+  context.authenticator = createAuthenticator(context)
+  context.workflows = createWorkflowService(context)
+  context.runner = config.runner === 'orca' ? createOrcaRunner(context) : createFakeRunner(context)
+  context.approvals = createApprovalService(context)
+  context.budget = createBudgetService(context)
+  context.dispatcher = createDispatcher(context)
+  context.recovery = createRecovery(context)
+  context.api = createApiServer(context)
+
+  return {
+    ...context,
+    async start() {
+      await context.db.migrate()
+      await context.recovery.reconcile()
+      await context.dispatcher.start()
+      return context.api.listen()
+    },
+    async stop() {
+      await context.api.close()
+      await context.dispatcher.stop()
+      await context.db.close()
+    }
+  }
+}

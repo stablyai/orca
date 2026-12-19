@@ -1,0 +1,32 @@
+import type { ApprovalService } from './approvals'
+import type { BudgetService } from './budget'
+import type { ClaimService } from './claims'
+import type { ApiServer, Dispatcher, Recovery } from './lifecycle'
+import type { Authenticator, MachineService } from './machines'
+import type { Clock, Database, EngineConfig } from './platform'
+import type { RunnerHost } from './runner'
+import type { EventStore, MemberService, TicketService } from './tickets'
+import type { WorkflowService } from './workflows'
+
+/**
+ * Handed to every module factory. Modules are filled in after construction,
+ * so read them inside methods, never while the factory runs.
+ */
+export type EngineContext = {
+  config: EngineConfig
+  clock: Clock
+  db: Database
+  events: EventStore
+  tickets: TicketService
+  members: MemberService
+  claims: ClaimService
+  machines: MachineService
+  authenticator: Authenticator
+  workflows: WorkflowService
+  runner: RunnerHost
+  approvals: ApprovalService
+  budget: BudgetService
+  dispatcher: Dispatcher
+  recovery: Recovery
+  api: ApiServer
+}
