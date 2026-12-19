@@ -106,6 +106,35 @@ describe('Linear issue creation templates', () => {
     expect(input.assigneeId).toBeNull()
   })
 
+  it('createIssue sends an explicit empty description so it overrides the template', async () => {
+    await createIssue('team-1', 'Title', '', undefined, { templateId: 'template-1' })
+
+    expect(lastCreateInput().description).toBe('')
+  })
+
+  it('createIssue omits the description when none was supplied', async () => {
+    await createIssue('team-1', 'Title', undefined, undefined, { templateId: 'template-1' })
+
+    expect(lastCreateInput()).not.toHaveProperty('description')
+  })
+
+  it('createIssueForAgent sends an explicit empty description so it overrides the template', async () => {
+    await createIssueForAgent('team-1', 'Agent title', '', 'workspace-1', {
+      id: WRITE_ID,
+      templateId: 'template-2'
+    })
+
+    expect(lastCreateInput().description).toBe('')
+  })
+
+  it('createIssueForAgent omits the description when none was supplied', async () => {
+    await createIssueForAgent('team-1', 'Agent title', undefined, 'workspace-1', {
+      id: WRITE_ID
+    })
+
+    expect(lastCreateInput()).not.toHaveProperty('description')
+  })
+
   it('createIssue rejects conflicting template fields and malformed template IDs', async () => {
     await expect(
       createIssue('team-1', 'Title', undefined, undefined, {
