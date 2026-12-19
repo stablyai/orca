@@ -5,6 +5,7 @@ import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { botRefKey } from '@/lib/bot-hosts'
 import {
   WINDOW_MARKER_ROW_SURFACE_CLASS_NAME,
   WindowMarkerBadge
@@ -18,7 +19,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { foldBotStatus } from '../../../../shared/bots/bot-row-status'
-import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
+import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import {
   botPurposeSnippet,
   splitBotSearchText,
@@ -110,13 +111,13 @@ function Marked({
 export const BotSearchResultRow = memo(function BotSearchResultRow({
   match,
   purposeLine,
-  botsById,
+  bots,
   onSelect,
   menuActions
 }: {
   match: BotSearchMatch<BotSearchEntry>
   purposeLine: string | null
-  botsById: ReadonlyMap<string, Bot>
+  bots: readonly Bot[]
   onSelect: (entry: BotSearchEntry) => void
   menuActions: BotSearchResultMenuActions
 }): React.JSX.Element {
@@ -184,7 +185,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       ) : (
         <span className="mr-2 shrink-0">
           <BotGroupFaces
-            faces={botGroupFaces(botGroupMemberBots(entry.group, botsById), (bot) => bot.id)}
+            faces={botGroupFaces(botGroupMemberBots(entry.group, bots), botRefKey)}
             className="size-8"
             slot={32}
           />

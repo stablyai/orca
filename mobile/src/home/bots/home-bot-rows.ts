@@ -282,7 +282,6 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
         )
       }
       if (groups.length > 0) {
-        const botsById = new Map(groupBots.map((bot) => [bot.id, bot]))
         const byPane = own ? ownAgentsByPane(homes) : null
         // A member's finished reply marks the room's hidden home unread, as on the computer's list.
         const unread = own
@@ -293,7 +292,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
             groupRow(
               place,
               group,
-              botsById,
+              groupBots,
               (paneKey) => byPane?.get(paneKey),
               unread?.has(botHomeWorktreeId(group)) ?? false,
               input.now,
