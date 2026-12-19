@@ -28,6 +28,8 @@ export type BotRosterEntry = {
   specialty: string | null
   /** The places its connectors are linked to; linked is not proof the app is installed there. */
   linked: string[]
+  /** Bound project on the bot’s host, when set and visible to the caller. */
+  projectId?: string
   /** True for the bot whose chat asked. */
   self?: true
   /** Its chats that take mail; `current` is the asking chat, on the caller's own entry. */
