@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { z } from 'zod'
 import { createEngine } from '../engine'
 import { engineConfigFromEnv, readEnvFile } from './env-file'
 import { prepareHostMachine } from './host-machine'
@@ -24,7 +25,7 @@ export async function runService(files: {
     readEnvFile(files.envFile),
     path.join(path.dirname(files.envFile), 'orca-runner')
   )
-  const dispatcher = (config.options.dispatcher ?? {}) as Record<string, unknown>
+  const dispatcher = z.record(z.string(), z.unknown()).parse(config.options.dispatcher ?? {})
   config.options.dispatcher = dispatcher
   const engine = createEngine(config)
   try {

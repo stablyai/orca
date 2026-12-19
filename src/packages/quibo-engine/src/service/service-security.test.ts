@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { TEST_DSN_ENV } from '../contracts'
 import { createTemporaryDatabase } from '../db/__fixtures__/temporary-database'
 import { createEngine } from '../engine'
 import { readEnvFile, writeEnvFile } from './env-file'
@@ -27,35 +28,40 @@ describe('engine service', () => {
     expect(() => readEnvFile(files.envFile)).toThrow('mode 600')
   })
 
-  it('turns run agents off after an install or upgrade, and only then', async () => {
-    const database = await createTemporaryDatabase()
-    const engine = createEngine({
-      dsn: database.dsn,
-      host: '127.0.0.1',
-      port: 0,
-      runner: 'fake',
-      options: {}
-    })
-    try {
-      await engine.db.migrate()
-      writeEnvFile(files.envFile, {})
-      const first = await prepareHostMachine(engine, files, '1')
-      expect(first.runAgents).toBe(false)
-      const { QUIBO_ENGINE_TOKEN: token } = readEnvFile(files.envFile)
-      const actor = await engine.authenticator.authenticate(token)
-      await engine.machines.setRunAgents(actor!, first.id, true)
+  it.skipIf(!process.env[TEST_DSN_ENV])(
+    'turns run agents off after an install or upgrade, and only then',
+    async () => {
+      const database = await createTemporaryDatabase()
+      const engine = createEngine({
+        dsn: database.dsn,
+        host: '127.0.0.1',
+        port: 0,
+        runner: 'fake',
+        options: {}
+      })
+      try {
+        await engine.db.migrate()
+        writeEnvFile(files.envFile, {})
+        const first = await prepareHostMachine(engine, files, '1')
+        expect(first.runAgents).toBe(false)
+        const { QUIBO_ENGINE_TOKEN: token } = readEnvFile(files.envFile)
+        const actor = await engine.authenticator.authenticate(token)
+        await engine.machines.setRunAgents(actor!, first.id, true)
 
-      const restarted = await prepareHostMachine(engine, files, '1')
-      expect(restarted).toMatchObject({ id: first.id, runAgents: true })
-      expect(readEnvFile(files.envFile).QUIBO_ENGINE_TOKEN).toBe(token)
+        const restarted = await prepareHostMachine(engine, files, '1')
+        expect(restarted).toMatchObject({ id: first.id, runAgents: true })
+        expect(readEnvFile(files.envFile).QUIBO_ENGINE_TOKEN).toBe(token)
 
-      expect((await prepareHostMachine(engine, files, '2')).runAgents).toBe(false)
-      await engine.machines.setRunAgents(actor!, first.id, true)
-      writeServiceState(files.stateFile, { machineId: readServiceState(files.stateFile).machineId })
-      expect((await prepareHostMachine(engine, files, '2')).runAgents).toBe(false)
-    } finally {
-      await engine.db.close()
-      await database.drop()
+        expect((await prepareHostMachine(engine, files, '2')).runAgents).toBe(false)
+        await engine.machines.setRunAgents(actor!, first.id, true)
+        writeServiceState(files.stateFile, {
+          machineId: readServiceState(files.stateFile).machineId
+        })
+        expect((await prepareHostMachine(engine, files, '2')).runAgents).toBe(false)
+      } finally {
+        await engine.db.close()
+        await database.drop()
+      }
     }
-  })
+  )
 })
