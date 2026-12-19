@@ -34,6 +34,7 @@ describe('BotWorkStore', () => {
     return store
   }
   afterEach(() => {
+    vi.useRealTimers()
     for (const store of stores.splice(0)) {
       store.dispose()
     }
@@ -89,6 +90,61 @@ describe('BotWorkStore', () => {
     }
     expect(() => store.replace(first, bind({ dispatchId: 'dispatch-2' }))).toThrow('killed')
     expect(store.live('bot-1', THREAD)?.rowId).toBe(first.rowId)
+  })
+
+  it('hides expired work even if an older build already pruned its reset marker', () => {
+    const store = openStore(':memory:')
+    const now = Date.parse('2026-06-01T12:00:00.000Z')
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    const old = store.makeCurrent(bind(), 1)!
+    store.close(old, 'stopped', now - BOT_WORK_CLOSED_RETENTION_MS - 1)
+    const fresh = store.makeCurrent(bind({ dispatchId: 'recent' }), now)!
+    store.close(fresh, 'stopped', now - BOT_WORK_CLOSED_RETENTION_MS)
+    expect(store.recentClosedRows('bot-1').map((row) => row.dispatchId)).toEqual(['recent'])
+    expect(store.pruneClosed(now)).toBe(1)
+  })
+
+  it('hides closed work tied with a legacy reset even when only an older generation was live', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
+    const store = openStore(':memory:')
+    const old = store.makeCurrent(bind(), 1)!
+    const newer = store.makeCurrent(bind({ dispatchId: 'closed' }), 2)!
+    store.close(newer, 'stopped', 3)
+    store.close(old, 'owner_reset', 3)
+    const later = store.makeCurrent(bind({ dispatchId: 'fresh' }), 4)!
+    store.close(later, 'stopped', 5)
+    expect(store.recentClosedRows('bot-1').map((row) => row.dispatchId)).toEqual(['fresh'])
+  })
+
+  it('does not reveal hidden closed work when a prune batch ends at a legacy reset', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
+    const store = openStore(':memory:')
+    const old = store.makeCurrent(bind(), 1)!
+    const newer = store.makeCurrent(bind({ dispatchId: 'closed' }), 2)!
+    store.close(newer, 'stopped', 3)
+    store.close(old, 'owner_reset', 3)
+    expect(store.recentClosedRows('bot-1')).toEqual([])
+    expect(store.pruneClosed(10, 0, 1)).toBe(1)
+    expect(store.recentClosedRows('bot-1')).toEqual([])
+  })
+
+  it('accepts a fresh registration even if its reset row expires between capture and bind', () => {
+    const store = openStore(':memory:')
+    store.makeCurrent(bind(), 1)
+    expect(store.forgetAddress('bot-1', THREAD, 2)).toBe(true)
+    const expectedResetToken = store.resetToken('bot-1', THREAD)
+    expect(store.pruneClosed(10, 0)).toBe(1)
+    expect(store.makeCurrent(bind({ dispatchId: 'fresh', expectedResetToken }))).not.toBeNull()
+  })
+
+  it('blocks an older registration even if reset and cleanup remove the last closed row', () => {
+    const store = openStore(':memory:')
+    const row = store.makeCurrent(bind(), 1)!
+    store.close(row, 'stopped', 2)
+    const expectedResetToken = store.resetToken('bot-1', THREAD)
+    expect(store.forgetAddress('bot-1', THREAD, 9)).toBe(true)
+    expect(store.pruneClosed(10, 0)).toBe(1)
+    expect(store.makeCurrent(bind({ dispatchId: 'late', expectedResetToken }))).toBeNull()
   })
 
   it('keeps rows across a reopen of the file', () => {

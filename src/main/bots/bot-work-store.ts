@@ -9,9 +9,11 @@ import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
 import {
   ADDED_COLUMNS,
+  forgetBotWork,
+  resetKey,
   BOT_WORK_SCHEMA,
-  integer,
-  isKnownBotWorkSource,
+  RECENT_CLOSED_WORK,
+  openBotWorkRefs,
   rowOf,
   text,
   type BotWorkCloseReason
@@ -60,6 +62,7 @@ export type BotWorkBind = {
   dispatchId: string
   host: BotWorkHost
   askedInApp?: boolean
+  expectedResetToken?: string | null
 }
 
 const BOT_WORK_COLUMNS =
@@ -130,6 +133,35 @@ export class BotWorkStore {
       : this.rows('closed_at IS NULL')
   }
 
+  recentClosedRows(botId: string): BotWorkRow[] {
+    return (
+      this.db
+        // A previous build may have pruned a reset marker before its expired rows.
+        .prepare(RECENT_CLOSED_WORK)
+        .all(botId, Date.now() - BOT_WORK_CLOSED_RETENTION_MS)
+        .flatMap((row) => rowOf(row) ?? [])
+    )
+  }
+
+  /** Both sides of --all must reflect the same close or forget, including across connections. */
+  historySnapshot(
+    botId: string,
+    refs: readonly BotWorkRef[]
+  ): { open: boolean[]; closed: BotWorkRow[] } {
+    this.db.exec('BEGIN')
+    try {
+      const open = this.isOpenBatch(refs)
+      const closed = this.recentClosedRows(botId)
+      this.db.exec('COMMIT')
+      return { open, closed }
+    } catch (error) {
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
+      throw error
+    }
+  }
+
   /** Still live, as this generation. */
   isOpen(ref: BotWorkRef): boolean {
     return (
@@ -140,27 +172,7 @@ export class BotWorkStore {
 
   /** Still live, as each ref's generation, aligned with `refs`; one SQL query for any batch size. */
   isOpenBatch(refs: readonly BotWorkRef[]): boolean[] {
-    if (refs.length === 0) {
-      return []
-    }
-    const open = new Set(
-      this.db
-        .prepare(
-          `SELECT bot_work.id, bot_work.generation, bot_work.source
-             FROM json_each(?) AS wanted
-             JOIN bot_work
-               ON bot_work.id = json_extract(wanted.value, '$.rowId')
-              AND bot_work.generation = json_extract(wanted.value, '$.generation')
-            WHERE bot_work.closed_at IS NULL`
-        )
-        .all(JSON.stringify(refs))
-        .flatMap((row) =>
-          isKnownBotWorkSource(row.source)
-            ? [`${text(row, 'id')}\0${integer(row, 'generation') ?? 0}`]
-            : []
-        )
-    )
-    return refs.map((ref) => open.has(`${ref.rowId}\0${ref.generation}`))
+    return openBotWorkRefs(this.db, refs)
   }
 
   /** A new generation for this address as its current row, unless one is: storage refuses a second. */
@@ -233,11 +245,29 @@ export class BotWorkStore {
     }
   }
 
+  resetToken(botId: string, address: BotWorkAddress): string | null {
+    const row = this.db
+      .prepare('SELECT token FROM bot_work_resets WHERE address_hash = ?')
+      .get(resetKey(botId, address))
+    return row ? text(row, 'token') : null
+  }
+
+  forgetAddress(botId: string, address: BotWorkAddress, now = Date.now()): boolean {
+    return forgetBotWork(this.db, botId, address, now)
+  }
+
   /** This Dispatch becomes the address's current row, in one transaction: the current row, unless it
    *  is already this Dispatch's, steps aside, still live. Concurrent starts each land, newest last. */
   makeCurrent(input: BotWorkBind, now = Date.now()): BotWorkRow | null {
     this.db.exec('BEGIN IMMEDIATE')
     try {
+      if (
+        input.expectedResetToken !== undefined &&
+        input.expectedResetToken !== this.resetToken(input.botId, input.address)
+      ) {
+        this.db.exec('ROLLBACK')
+        return null
+      }
       const current = this.live(input.botId, input.address)
       if (current?.dispatchId === input.dispatchId) {
         this.db.exec('COMMIT')

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import SyncDatabase from '../sqlite/sync-database'
 import { BotWorkRecord, type BotTurnAddress, type BotWorkWorker } from './bot-work-record'
@@ -40,6 +40,7 @@ describe('the work record across a bot chats', () => {
   const dirs: string[] = []
   const opened: { dispose: () => void }[] = []
   afterEach(() => {
+    vi.useRealTimers()
     for (const store of opened.splice(0)) {
       store.dispose()
     }
@@ -80,6 +81,118 @@ describe('the work record across a bot chats', () => {
     }
     return { store, record, start }
   }
+
+  it('keeps a late close but drops a forgotten address while history metadata is loading', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
+    const { store, start } = setup()
+    await start(HOME, 'private')
+    const [previous] = await store.liveRows(BOT.id)
+    expect(await store.close(previous!, 'stopped', 7)).toBe(true)
+    await start(ROOM, 'closing')
+    const [live] = await store.liveRows(BOT.id)
+    const record = new BotWorkRecord({
+      store: () => store,
+      workers: async (ids, selection) => {
+        if (selection === 'exact') {
+          await store.forgetAddress(BOT.id, previous!.address, 8)
+          await store.close(live!, 'stopped', 9)
+        }
+        return new Map(ids.map((id) => [id, worker(id)]))
+      },
+      workspaces: () => async () => null,
+      conversationTitle: () => null,
+      turnAddress: async () => null
+    })
+    const rows = await record.list(BOT.id, true)
+    expect(rows.map((item) => item.dispatchId)).toEqual(['closing'])
+    expect(rows[0]).toMatchObject({ closedAt: 9, state: 'stopped', pr: null })
+  })
+
+  it('does not report closed work past the history limit as live', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
+    const { record, store } = setup()
+    for (let i = 0; i < 52; i++) {
+      await store.makeCurrent(
+        {
+          botId: BOT.id,
+          address: { source: 'chat', externalId: String(i) },
+          taskId: String(i),
+          dispatchId: String(i),
+          host: 'local'
+        },
+        i
+      )
+    }
+    const history = store.recentClosedRows
+    store.recentClosedRows = async (botId) => {
+      const rows = await store.liveRows(botId)
+      await store.closeBatch(
+        rows.filter((row) => row.dispatchId !== '51').map((ref) => ({ ref, reason: 'stopped' })),
+        100
+      )
+      return history(botId)
+    }
+
+    const items = await record.list(BOT.id, true)
+    expect(
+      items.filter((item) => item.closedAt === undefined).map((item) => item.dispatchId)
+    ).toEqual(['51'])
+    expect(items.slice(1).map((item) => item.dispatchId)).toEqual(
+      Array.from({ length: 50 }, (_, i) => String(50 - i))
+    )
+  })
+
+  it('recovers a launch after a transient reset read failure without crossing a reset', async () => {
+    const turn = { botId: BOT.id, address: THREAD }
+    const { record, store } = setup(turn)
+    record.handedOver(HOME.sessionId, { origin: 'connector' })
+    const readToken = store.resetToken
+    store.resetToken = async () => {
+      throw new Error('unavailable during preparation')
+    }
+    const launch = () =>
+      prepareBotWorkerStart(
+        { bots: { list: () => [BOT] }, botWork: record, hostOf: () => 'local' },
+        HOME
+      )
+    const first = launch()
+    const delayed = launch()
+    await first({ taskId: 'first', dispatchId: 'recovered' })
+    store.resetToken = readToken
+    expect((await store.liveRows()).map((row) => row.dispatchId)).toEqual(['recovered'])
+    expect(await record.forget(HOME.sessionId)).toBe(true)
+    await delayed({ taskId: 'delayed', dispatchId: 'stale' })
+    expect(await store.liveRows()).toEqual([])
+  })
+
+  it('fences pending launches even when forgetting an empty or already forgotten thread', async () => {
+    const turn = { botId: BOT.id, address: THREAD }
+    const { record, store, start } = setup(turn)
+    record.handedOver(HOME.sessionId, { origin: 'connector' })
+    for (const id of ['first', 'repeat']) {
+      const delayed = await record.prepareStart(HOME.sessionId, turn)
+      expect(await record.forget(HOME.sessionId)).toBe(false)
+      await delayed({ taskId: id, dispatchId: id, host: 'local' })
+      expect(await store.liveRows()).toEqual([])
+      await start(HOME, `fresh-${id}`)
+      expect(await record.forget(HOME.sessionId)).toBe(true)
+    }
+  })
+
+  it('rejects an earlier launch that registers after reset but keeps a later launch', async () => {
+    const turn = { botId: BOT.id, address: THREAD }
+    const { record, store, start } = setup(turn)
+    record.handedOver(HOME.sessionId, { origin: 'connector' })
+    await start(HOME, 'current')
+    const delayed = prepareBotWorkerStart(
+      { bots: { list: () => [BOT] }, botWork: record, hostOf: () => 'local' },
+      HOME
+    )
+    expect(await record.forget(HOME.sessionId)).toBe(true)
+    await delayed({ taskId: 'old-task', dispatchId: 'late' })
+    await start(HOME, 'fresh')
+    expect((await store.liveRows()).map((row) => row.dispatchId)).toEqual(['fresh'])
+  })
 
   it('lists a worker started from the Home chat under that chat, with no reply address', async () => {
     const { store, record, start } = setup()

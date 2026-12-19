@@ -1,3 +1,4 @@
+import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 import type { BotWorkCloseReason, BotWorkHost, BotWorkRef, BotWorkRow } from './bot-work-store'
 import { ownPullRequest } from './bot-work-pr-match'
 import type { BotWorkCheck, BotWorkRecordDeps, BotWorkWorker } from './bot-work-types'
@@ -19,7 +20,7 @@ type CandidateOutcome =
   | { kind: 'close'; entry: BotWorkCloseEntry }
   | { kind: 'skip' }
 
-const WORKSPACE_READ_CONCURRENCY = 8
+export const WORKSPACE_READ_CONCURRENCY = 8
 
 /** The proof a row's work is over from its worker as read, or the worker to read on with. */
 function judge(
@@ -54,24 +55,6 @@ export function groupBotWorkRowsByHost(
     }
   }
   return byHost
-}
-
-async function mapConcurrent<T, R>(
-  items: readonly T[],
-  limit: number,
-  fn: (item: T) => Promise<R>
-): Promise<R[]> {
-  const results: R[] = []
-  let next = 0
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
-      const index = next
-      next += 1
-      results[index] = await fn(items[index])
-    }
-  })
-  await Promise.all(workers)
-  return results
 }
 
 type Settled<R> = { ok: true; value: R } | { ok: false; error: unknown }
@@ -305,7 +288,7 @@ export async function readBotWorkHostRows(
   if (candidates.length === 0) {
     return []
   }
-  const outcomes = await mapConcurrent(candidates, WORKSPACE_READ_CONCURRENCY, (candidate) =>
+  const outcomes = await mapWithConcurrency(candidates, WORKSPACE_READ_CONCURRENCY, (candidate) =>
     resolveCandidate(candidate, workspace, mode)
   )
   return applyOutcomes(deps, outcomes)
