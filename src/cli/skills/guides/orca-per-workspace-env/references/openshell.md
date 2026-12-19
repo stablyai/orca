@@ -125,19 +125,23 @@ repo_path="${ORCA_REPO_PATH:?ORCA_REPO_PATH is not set}"
 instance="${ORCA_VM_INSTANCE_ID:?ORCA_VM_INSTANCE_ID is not set}"
 
 command -v openshell >/dev/null || { echo "openshell CLI not found on PATH" >&2; exit 1; }
+
+# Sandbox names cap at 19 characters, so derive a stable short name from the instance id.
+name="orca-$(node -e 'process.stdout.write(require("crypto").createHash("sha256").update(process.argv[1]).digest("hex").slice(0,12))' "$instance")"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/orca-openshell"
+
 # Pin every call to one gateway and record it, so destroy targets the gateway that owns the sandbox
-# even if the user selects another one in between.
-gateway="${OPENSHELL_GATEWAY:-$(openshell status 2>/dev/null | awk '$1=="Gateway:"{print $2; exit}')}"
+# even if the user selects another one in between. A retry of the same instance keeps the gateway
+# its first attempt saved, where that attempt's sandbox may already exist.
+gateway="$(cat "$state_dir/$name" 2>/dev/null || true)"
+gateway="${gateway:-${OPENSHELL_GATEWAY:-$(openshell status 2>/dev/null | awk '$1=="Gateway:"{print $2; exit}')}}"
 [ -n "$gateway" ] || { echo "No OpenShell gateway; run 'openshell status'" >&2; exit 1; }
 export OPENSHELL_GATEWAY="$gateway"
 openshell status | grep -q 'Status: Connected' ||
   { echo "OpenShell gateway $gateway is not connected; run 'openshell status'" >&2; exit 1; }
 
-# Sandbox names cap at 19 characters, so derive a stable short name from the instance id.
-name="orca-$(node -e 'process.stdout.write(require("crypto").createHash("sha256").update(process.argv[1]).digest("hex").slice(0,12))' "$instance")"
 # Saved before the sandbox exists: if create dies before printing its result, destroy still finds the
 # gateway that owns the sandbox.
-state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/orca-openshell"
 mkdir -p "$state_dir"
 printf '%s\n' "$gateway" > "$state_dir/$name"
 work="$(mktemp -d)"
@@ -190,8 +194,11 @@ ssh "${ssh_opts[@]}" "$user@$alias" "$(printf 'project_root=%q origin_url=%q hea
   "$project_root" "$origin_url" "$head_ref" "$remote_setup")" >&2
 
 mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+known_hosts="$HOME/.ssh/known_hosts"
 ssh-keygen -R "$alias" >/dev/null 2>&1 || true
-cat "$work/known_hosts" >> "$HOME/.ssh/known_hosts"
+# Keep the new entry on its own line even if the file lacks a final newline.
+[ ! -s "$known_hosts" ] || [ -z "$(tail -c1 "$known_hosts")" ] || printf '\n' >> "$known_hosts"
+cat "$work/known_hosts" >> "$known_hosts"
 trap - ERR
 
 node -e 'const [name,alias,user,proxy,root,gateway]=process.argv.slice(1);
@@ -269,7 +276,7 @@ printf '{"schemaVersion":1,"mode":"destroy","recipeId":"openshell","instanceId":
 ```
 
 - `openshell sandbox list` shows no leftover `orca-*` sandbox after destroy.
-- `ssh-keygen -F "$alias"` finds the entry after create and nothing after destroy.
+- `ssh-keygen -F "$(field userData.sshAlias)"` finds the entry after create and nothing after destroy.
 - `ConfigurationInvalid` while provisioning means the image or policy was rejected; read
   `openshell sandbox get <name>` conditions before changing the scripts.
 - A `short-name did not resolve` error means `--from` needs a fully qualified image reference.
