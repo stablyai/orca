@@ -134,6 +134,7 @@ export class ClaudeContextFacts {
     if (!usage || contextTokensFromUsage(usage) === 0) {
       return
     }
+    this.sink.workerTokens?.current?.observeResponse(claudeText(response?.id), usage)
     const named = claudeText(response?.model)
     const model = named && named.length <= MAX_CONTEXT_MODEL_ID_CHARS ? named : null
     if (model) {

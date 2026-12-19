@@ -228,6 +228,7 @@ export class StructuredAgentSessionHost {
 
   /** Barrier for streamed event writes; `landed` waits for admitted writes only (relay acks). */
   flushStreamedEvents = (id: string, landed?: true) => this.runtimeState.flushEventSink(id, landed)
+  workerTokenBinding = (id: string) => this.runtimeState.currentEventSink(id)?.sink.workerTokens
 
   /** Quit stops delivery and queued-card handover. */
   stopDelivery = () => {

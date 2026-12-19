@@ -1,4 +1,5 @@
 import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
+import type { WorkerUsage } from '../../workers/reports/worker-usage'
 import type {
   MessageType,
   MessagePriority,
@@ -40,6 +41,7 @@ export type MessageInsert = {
   threadId?: string
   payload?: string
   workerSettings?: WorkerSettings
+  workerUsage?: WorkerUsage
   senderPaneKey?: string
   runId?: string
   answerSenderSnapshot?: string

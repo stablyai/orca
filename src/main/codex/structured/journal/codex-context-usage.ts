@@ -22,6 +22,15 @@ function positiveCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 }
 
+function workerTokens(value: unknown) {
+  const { inputTokens, cachedInputTokens, outputTokens } = readRecord(value)
+  return typeof inputTokens === 'number' &&
+    typeof cachedInputTokens === 'number' &&
+    typeof outputTokens === 'number'
+    ? { inputTokens, cachedInputTokens, outputTokens }
+    : undefined
+}
+
 // last.totalTokens measures context, including after compaction; total is cumulative thread spend.
 export function readCodexContextUsage(
   params: unknown,
@@ -136,6 +145,17 @@ export class CodexContextUsageTracker {
 
   recordPrimary(primaryThreadId: string | null, input: CodexContextUsageRecordInput): void {
     if (input.threadId === primaryThreadId) {
+      const meter = this.sink.workerTokens?.current
+      if (meter) {
+        const params = readRecord(input.params)
+        const usage = readRecord(params.tokenUsage)
+        const total = workerTokens(usage.total)
+        const last = workerTokens(usage.last)
+        const turn = readCodexTurnId(params) ?? input.activeTurns.current(input.threadId)
+        if (turn && input.activeTurns.has(input.threadId, turn) && total && last) {
+          meter.observeCumulative(total, last)
+        }
+      }
       this.record(input)
     }
   }

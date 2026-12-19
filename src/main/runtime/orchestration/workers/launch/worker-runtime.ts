@@ -11,13 +11,38 @@ import {
   type StructuredWorkerIdentity
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { logWorkerLaunchObservationFailure } from './worker-launch-observation'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  WorkerTokenUsage,
+  type WorkerTokenBinding
+} from '../../../../native-chat/agent-session-wire/observations/worker-token-usage'
+
+const meters = new WeakMap<
+  StructuredWorkerIdentity,
+  { db: OrchestrationDb; dispatchId: string; binding: WorkerTokenBinding; meter: WorkerTokenUsage }
+>()
+
+export function observedWorkerTokens(
+  db: OrchestrationDb,
+  identity: StructuredWorkerIdentity,
+  dispatchId: string
+) {
+  const observed = meters.get(identity)
+  return observed?.db === db && observed.dispatchId === dispatchId
+    ? observed.meter.snapshot()
+    : undefined
+}
 
 const lastObservation = new WeakMap<
   StructuredWorkerIdentity,
   { db: OrchestrationDb; dispatchId: string; runtime?: WorkerRuntime }
 >()
 
-export function bindWorkerRuntime(sessionId: string, existingDb: () => OrchestrationDb | null) {
+export function bindWorkerRuntime(
+  sessionId: string,
+  existingDb: () => OrchestrationDb | null,
+  binding?: WorkerTokenBinding
+) {
   try {
     const root = workerDockSourceOfSession(sessionId)
     const identity = structuredWorkerIdentities.getBySessionId(root)
@@ -36,7 +61,24 @@ export function bindWorkerRuntime(sessionId: string, existingDb: () => Orchestra
     }
     const dispatchId = owner()
     if (!dispatchId) {
+      const previous = meters.get(identity)
+      if (previous) {
+        previous.binding.current = undefined
+        meters.delete(identity)
+      }
       return
+    }
+    const stream = binding ?? getStructuredAgentSessionHost()?.workerTokenBinding(sessionId)
+    if (stream) {
+      const prior = meters.get(identity)
+      const same = prior?.db === db && prior.dispatchId === dispatchId
+      const meter = same ? prior.meter : new WorkerTokenUsage()
+      if (prior && prior.binding !== stream) {
+        prior.binding.current = undefined
+        meter.newStream()
+      }
+      stream.current = meter
+      meters.set(identity, { db, dispatchId, binding: stream, meter })
     }
     return (executed?: Readonly<Record<string, string>>) => {
       try {

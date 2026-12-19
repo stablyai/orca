@@ -11,7 +11,7 @@ import {
 } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
 import {
   bindCoordinatorMutationPayload,
-  workerReportSettings
+  workerReportFacts
 } from '../../../../orchestration/workers/reports/dispatch-message-binding'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId, withMessageTaskId } from './message-payload'
@@ -126,7 +126,7 @@ export function sendPointToPointMessage(args: {
         : payload,
       senderPaneKey,
       senderDispatchId,
-      workerSettings: workerReportSettings(db, messageType, senderDispatchId),
+      ...workerReportFacts(db, runtime, messageType, senderDispatchId ? dispatch : undefined, to),
       runId: messageRunId,
       deliveryContract: legacyWorkerDeliveryContract(runtime, deliveryRun, to)
     })
