@@ -12,6 +12,7 @@ import {
   type StructuredAgentSessionLiveOptions
 } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { wireClaudeModels } from './claude-structured-catalog-listing'
+import { claudeModelWithWindowSuffix } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 
 export function claudeObservedEffort(
@@ -65,13 +66,25 @@ export function observeClaudeSettingsEffort(
 
 /** CLI resolution of env, settings and defaults; null effort sends none, and older CLIs omit the block. */
 export function readClaudeSettingsApplied(
-  settings: unknown
+  settings: unknown,
+  overrides?: {
+    explicitModel?: string | null
+    env?: Readonly<Record<string, string | undefined>>
+  }
 ): NonNullable<ClaudeSession['appliedOptions']> | null {
-  const applied = record(record(settings)?.applied)
+  const root = record(settings)
+  const applied = record(root?.applied)
   if (!applied) {
     return null
   }
-  const model = text(applied.model)
+  const appliedModel = text(applied.model)
+  const effective = record(root?.effective)
+  const configuredSelector =
+    text(overrides?.explicitModel) ??
+    text(overrides?.env?.ANTHROPIC_MODEL) ??
+    text(record(effective?.env)?.ANTHROPIC_MODEL) ??
+    text(effective?.model)
+  const model = appliedModel ? claudeModelWithWindowSuffix(appliedModel, configuredSelector) : null
   const effort = claudeSettingsEffortFacts(settings).raw
   return {
     ...(model ? { model } : {}),
@@ -81,7 +94,9 @@ export function readClaudeSettingsApplied(
 }
 
 export function observeClaudeSettingsApplied(session: ClaudeSession, settings: unknown): void {
-  const applied = readClaudeSettingsApplied(settings)
+  const applied = readClaudeSettingsApplied(settings, {
+    explicitModel: session.options.get('model') ?? session.launchIntent?.model
+  })
   if (applied) {
     session.appliedOptions = applied
   } else {

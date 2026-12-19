@@ -54,6 +54,18 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
     runListing?: typeof runAgentModelCatalogListing
   }
 
+function probeErrorOrThrow(error: unknown): AgentModelCatalogProbeError {
+  if (error instanceof AgentModelCatalogProbeError) {
+    return error
+  }
+  throw error
+}
+
+const probeFailedExit = (outcome: unknown) =>
+  outcome instanceof AgentModelCatalogProbeError && outcome.reason === 'exit'
+    ? outcome.failedExit
+    : undefined
+
 // Keep the saved list instead: a listing renewing the login can exit before saving it.
 async function skipWhileLoginRenewalDue(
   env: NodeJS.ProcessEnv,
@@ -116,17 +128,9 @@ export async function runClaudeListing(
     agentId: 'claude',
     run: (strictMcp) =>
       run([...buildClaudeModelListArgs(strictMcp, discoveryArgs), ...discoveryArgs]).catch(
-        (error: unknown) => {
-          if (error instanceof AgentModelCatalogProbeError) {
-            return error
-          }
-          throw error
-        }
+        probeErrorOrThrow
       ),
-    failedExit: (outcome) =>
-      outcome instanceof AgentModelCatalogProbeError && outcome.reason === 'exit'
-        ? outcome.failedExit
-        : undefined
+    failedExit: probeFailedExit
   })
   if (result instanceof AgentModelCatalogProbeError) {
     throw result
@@ -149,6 +153,7 @@ export function createClaudeModelCatalogProbe(
     const configuredArgs = claudeStructuredLaunchArgs(
       cwd ? ((await deps.resolveLaunchArgs?.()) ?? []) : []
     )
+    const explicitModel = configuredArgs.extraArgs.model ?? undefined
     assertStructuredAgentResolutionCurrent(operation)
     const userArgs = [
       ...Object.entries(configuredArgs.extraArgs).flatMap(([key, value]) =>
@@ -265,23 +270,15 @@ export function createClaudeModelCatalogProbe(
                     settled.size > previous &&
                     listedModels(replies.get('orca-model-discovery')).length > 0
                   ) {
-                    const observation = readClaudeCatalogObservation(replies, env, account)
-                    publish?.(observation, observation.accountKnown)
+                    const obs = readClaudeCatalogObservation(replies, env, account, explicitModel)
+                    publish?.(obs, obs.accountKnown)
                   }
                 },
                 completeOutput: () => requests.every((id) => settled.has(id))
               }
-            ).catch((error: unknown) => {
-              if (error instanceof AgentModelCatalogProbeError) {
-                return error
-              }
-              throw error
-            })
+            ).catch(probeErrorOrThrow)
           },
-          failedExit: (outcome) =>
-            outcome instanceof AgentModelCatalogProbeError && outcome.reason === 'exit'
-              ? outcome.failedExit
-              : undefined
+          failedExit: probeFailedExit
         })
         if (outcome instanceof AgentModelCatalogProbeError) {
           if (outcome.executableMissing) {
@@ -289,7 +286,12 @@ export function createClaudeModelCatalogProbe(
           }
           throw outcome
         }
-        return readClaudeCatalogObservation(readClaudeControlResponses(outcome), env, account)
+        return readClaudeCatalogObservation(
+          readClaudeControlResponses(outcome),
+          env,
+          account,
+          explicitModel
+        )
       }
     }
   }

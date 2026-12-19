@@ -4,7 +4,8 @@ import { CLAUDE_AUTH_ENV_VARS } from '../../claude-accounts/runtime-auth/environ
 import {
   isCompleteClaudeModelListing,
   listedModels,
-  record
+  record,
+  withConfiguredWindowModel
 } from '../structured/launch/claude-structured-model-catalog'
 import { claudeCatalogSignedOut } from './claude-model-catalog-signed-out'
 import {
@@ -16,20 +17,22 @@ import { readClaudeSettingsApplied } from '../structured/launch/claude-structure
 export function readClaudeCatalogObservation(
   replies: ReadonlyMap<string, unknown>,
   env: Readonly<Record<string, string>>,
-  account: AgentSessionAccountKind
+  account: AgentSessionAccountKind,
+  explicitModel?: string
 ): AgentModelCatalogSuccess {
   const listing = replies.get('orca-model-discovery')
-  const models = listedModels(listing)
+  const rawModels = listedModels(listing)
   const settings = replies.get('orca-model-settings')
   const applied = record(record(settings)?.applied)
   const configured =
     applied &&
     ['model', 'effort'].every((key) => applied[key] == null || typeof applied[key] === 'string')
-      ? (readClaudeSettingsApplied(settings) ?? undefined)
+      ? (readClaudeSettingsApplied(settings, { explicitModel, env }) ?? undefined)
       : undefined
-  if (models.length === 0) {
+  if (rawModels.length === 0) {
     throw new Error('claude listed no models')
   }
+  const models = withConfiguredWindowModel(rawModels, configured?.model)
   const fastModeSupport = claudeFastModeSupport(models)
   const usesKeychain =
     process.platform === 'darwin' && !CLAUDE_AUTH_ENV_VARS.some((key) => env[key])

@@ -60,3 +60,29 @@ export function withoutWindowSuffix(model: string): string {
 export function baseModelId(model: string): string {
   return withoutWindowSuffix(model).trim().toLowerCase()
 }
+
+const MODEL_SIZE_WINDOW_SUFFIX = /\[\d+[km]\]$/iu
+
+export function modelWindowSuffix(model: string): string | null {
+  return MODEL_SIZE_WINDOW_SUFFIX.exec(model.trim())?.[0] ?? null
+}
+
+/** Keeps the configured selector's window suffix on a resolved model of the same id or family. */
+export function claudeModelWithWindowSuffix(
+  resolvedModel: string,
+  selector: string | null | undefined
+): string {
+  if (!selector || hasWindowSuffix(resolvedModel)) {
+    return resolvedModel
+  }
+  const suffix = modelWindowSuffix(selector)
+  if (!suffix) {
+    return resolvedModel
+  }
+  const selectorBase = baseModelId(selector)
+  const resolvedBase = baseModelId(resolvedModel)
+  const sameFamily =
+    /^[a-z]+$/u.test(selectorBase) &&
+    /^claude-([a-z]+)-\d/u.exec(resolvedBase)?.[1] === selectorBase
+  return selectorBase === resolvedBase || sameFamily ? `${resolvedModel}${suffix}` : resolvedModel
+}

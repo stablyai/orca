@@ -185,7 +185,9 @@ function applyClaudeSettingsFacts(
   const { settings, prepared } = facts
   const published = claudeStructuredSessionPublicationOptions(prepared)
   if (!writtenSinceRead) {
-    const applied = readClaudeSettingsApplied(settings)
+    const applied = readClaudeSettingsApplied(settings, {
+      explicitModel: session.options.get('model') ?? session.launchIntent?.model
+    })
     session.configuredDefaults = {
       ...(!session.options.has('model') && applied?.model ? { model: applied.model } : {}),
       ...(!session.options.has('effort') && applied?.effort ? { effort: applied.effort } : {})

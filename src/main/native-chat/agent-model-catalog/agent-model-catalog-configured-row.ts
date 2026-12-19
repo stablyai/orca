@@ -1,4 +1,5 @@
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { modelWindowSuffix } from '../../../shared/agent-session/options/model-catalog/model-id-label'
 
 /** null effort means config sets none; absent means a session pick obscured config. */
 export type AgentModelCatalogConfiguredChoice = {
@@ -24,16 +25,23 @@ export function configuredCatalogChoice(
   if (!configuredModel) {
     return undefined
   }
+  const windowKey = (id: string): string | null => modelWindowSuffix(id)?.toLowerCase() ?? null
   const namedRow =
     models.find((row) => row.id === configuredModel) ??
     models.find((row) => row.resolvedModel === configuredModel)
   const configuredRow =
-    (namedRow?.resolvedModel && namedRow.resolvedModel !== namedRow.id
+    (namedRow?.resolvedModel &&
+    namedRow.resolvedModel !== namedRow.id &&
+    windowKey(namedRow.id) === windowKey(namedRow.resolvedModel)
       ? models.find((row) => row.id === namedRow.resolvedModel)
       : undefined) ?? namedRow
   const modelId = configuredRow?.id ?? configuredModel
+  const modelWindow = windowKey(modelId)
   const sameModelIds = models
-    .filter((row) => row.id !== modelId && row.resolvedModel === modelId)
+    .filter(
+      (row) =>
+        row.id !== modelId && row.resolvedModel === modelId && windowKey(row.id) === modelWindow
+    )
     .map((row) => row.id)
   return { modelId, ...(sameModelIds.length > 0 ? { sameModelIds } : {}) }
 }

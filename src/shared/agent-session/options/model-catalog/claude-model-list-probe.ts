@@ -3,6 +3,7 @@ import { assertJsonTextStructureWithinLimits } from '../../../json-stream/json-t
 import { withoutTerminalEscapePrefix } from '../../../json-stream/terminal-escape-prefix'
 import {
   baseModelId,
+  claudeModelWithWindowSuffix,
   hasWindowSuffix,
   labelFromModelId,
   unlistedModelLabel,
@@ -40,10 +41,12 @@ export function claudeListedModelLabel(modelId: string): string {
   return withoutClaudeVendor(labelFromModelId(modelId.replace(/-\d{8}(?=$|\[)/, '')))
 }
 
-/** A listed row is keyed by the versioned model it runs, unless its value only adds a window suffix
- *  (`[1m]`) to that model: the value keeps the window at launch. */
+/** A listed row is keyed by the versioned model it runs (keeping any alias window suffix),
+ *  unless its value only adds a window suffix (`[1m]`) to that model. */
 function claudeListedRowId(value: string, resolvedModel: string | null | undefined): string {
-  return resolvedModel && baseModelId(resolvedModel) !== baseModelId(value) ? resolvedModel : value
+  return resolvedModel && baseModelId(resolvedModel) !== baseModelId(value)
+    ? claudeModelWithWindowSuffix(resolvedModel, value)
+    : value
 }
 
 /** The CLI names an alias `Opus 5.5` but a full id `Claude Opus 5.5`. Claude's lists sit under the Claude agent,
@@ -80,7 +83,13 @@ function claudeAliasLabel(
   return `${qualified} ${suffix}`
 }
 
-export type ClaudeListingRow<T> = { entry: T; id: string; label: string; isDefault: boolean }
+export type ClaudeListingRow<T> = {
+  entry: T
+  id: string
+  label: string
+  isDefault: boolean
+  resolvedModel?: string | null
+}
 
 /** Rows for every Claude list_models parser: keyed by claudeListedRowId so a pick saves the id the CLI reports after a turn,
  *  then aliases no row is keyed by. The `default` entry marks the row it runs, window ignored, adding one only if none is listed. */
@@ -88,12 +97,16 @@ export function claudeListingRows<
   T extends { id: string; label: string; resolvedModel?: string | null }
 >(entries: readonly T[]): ClaudeListingRow<T>[] {
   const choices = entries.filter((entry) => entry.id !== 'default')
+  const resolvedFor = (entry: T) =>
+    entry.resolvedModel && baseModelId(entry.resolvedModel) !== baseModelId(entry.id)
+      ? claudeModelWithWindowSuffix(entry.resolvedModel, entry.id)
+      : entry.resolvedModel
   const rows: ClaudeListingRow<T>[] = []
   for (const entry of choices) {
     const id = claudeListedRowId(entry.id, entry.resolvedModel)
     if (id !== 'default' && !rows.some((row) => row.id === id)) {
       const label = id === entry.id ? entry.label : claudeListedModelLabel(id)
-      rows.push({ entry, id, label, isDefault: false })
+      rows.push({ entry, id, label, isDefault: false, resolvedModel: resolvedFor(entry) })
     }
   }
   // A window row named like a plain row or its own windowless model (`Opus 5.5`, which a chat may save or report)
@@ -123,7 +136,8 @@ export function claudeListingRows<
         entry: defaultEntry,
         id: defaultRuns,
         label: claudeListedModelLabel(defaultRuns),
-        isDefault: true
+        isDefault: true,
+        resolvedModel: defaultRuns
       })
     }
   }
@@ -133,7 +147,8 @@ export function claudeListingRows<
         entry,
         id: entry.id,
         label: claudeAliasLabel(entry.id, entry.label, rows),
-        isDefault: false
+        isDefault: false,
+        resolvedModel: resolvedFor(entry)
       })
     }
   }
@@ -241,11 +256,12 @@ export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
       continue
     }
     const listed = claudeListingRows(models.flatMap((entry) => toListedModel(entry) ?? [])).map(
-      ({ entry, id, label, isDefault }) => ({
+      ({ entry, id, label, isDefault, resolvedModel }) => ({
         ...entry,
         id,
         label,
-        ...(isDefault ? { isDefault: true as const } : {})
+        ...(isDefault ? { isDefault: true as const } : {}),
+        ...(resolvedModel ? { resolvedModel } : {})
       })
     )
     if (listed.length > 0) {

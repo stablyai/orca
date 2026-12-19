@@ -4,8 +4,14 @@ import { CLAUDE_SESSION_OPTION_CATALOG } from '../../../../shared/agent-session/
 import type { CatalogModel } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import {
   claudeCliModelLabel,
+  claudeListedModelLabel,
   claudeListingRows
 } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
+import {
+  baseModelId,
+  hasWindowSuffix,
+  modelWindowSuffix
+} from '../../../../shared/agent-session/options/model-catalog/model-id-label'
 
 export type ListedModel = AgentSessionModelOption & { resolvedModel: string | null }
 
@@ -77,12 +83,47 @@ export function listedModels(value: unknown): ListedModel[] {
     const id = text(row?.value)
     return row && id && row.disabled !== true ? [listedRow(row, id, cliLabel(row, id))] : []
   })
-  return claudeListingRows(entries).map(({ entry, id, label, isDefault }) => ({
+  return claudeListingRows(entries).map(({ entry, id, label, isDefault, resolvedModel }) => ({
     ...entry,
     id,
     label,
-    isDefault
+    isDefault,
+    resolvedModel: resolvedModel ?? null
   }))
+}
+
+/** Keeps a configured window-suffixed model selectable when list_models only returns its base row. */
+export function withConfiguredWindowModel(
+  models: readonly ListedModel[],
+  configuredModel: string | undefined
+): ListedModel[] {
+  if (
+    !configuredModel ||
+    !modelWindowSuffix(configuredModel) ||
+    models.some((row) => row.id === configuredModel || row.resolvedModel === configuredModel)
+  ) {
+    return [...models]
+  }
+  const baseIndex = models.findIndex(
+    (row) => baseModelId(row.id) === baseModelId(configuredModel) && !hasWindowSuffix(row.id)
+  )
+  if (baseIndex === -1) {
+    return [...models]
+  }
+  const base = models[baseIndex]
+  const derived: ListedModel = {
+    id: configuredModel,
+    label: claudeListedModelLabel(configuredModel),
+    isDefault: true,
+    efforts: base.efforts,
+    ...(base.effortsKnown === false ? { effortsKnown: false as const } : {}),
+    ...(base.supportsFastMode !== undefined ? { supportsFastMode: base.supportsFastMode } : {}),
+    ...(base.supportsAutoMode !== undefined ? { supportsAutoMode: base.supportsAutoMode } : {}),
+    resolvedModel: configuredModel
+  }
+  const next = models.map((row) => (row.isDefault ? { ...row, isDefault: false } : row))
+  next.splice(baseIndex, 0, derived)
+  return next
 }
 
 export function matchListedModel(

@@ -44,6 +44,18 @@ describe('listedModels labels', () => {
     }
   })
 
+  it('keeps the [1m] suffix when an alias resolves to a windowless model id', () => {
+    const models = listedModels({
+      models: [
+        { value: 'opus[1m]', displayName: 'Opus (1M context)', resolvedModel: 'claude-opus-5-5' }
+      ]
+    })
+    expect(models.map((row) => [row.id, row.label, row.resolvedModel])).toEqual([
+      ['claude-opus-5-5[1m]', 'Opus 5.5 (1M context)', 'claude-opus-5-5[1m]'],
+      ['opus[1m]', 'Opus (1M context)', 'claude-opus-5-5[1m]']
+    ])
+  })
+
   it("names an alias from its own id when the CLI gives it a listed row's name", () => {
     const models = listedModels({
       models: [
