@@ -19,6 +19,7 @@ export type CodexSharedLeaseHost = {
   readonly pid: number | undefined
   readonly initializeResult?: unknown
   draining?: boolean
+  authRetired?: boolean
   readonly closed: boolean
   readonly connection: CodexAppServerConnection
   claim: (
@@ -74,6 +75,8 @@ export type CodexSharedLeaseRelay = {
   spawnSources: CodexThreadSpawnSources
 }
 
+const dispatchingReplayLeases = new WeakSet<CodexSharedServerLease>()
+
 /** What a chat sees of the daemon running its shared server; absent when its run ends with this
  *  app. A kept run is rebuilt from Codex (thread/resume), never from replayed output. */
 export function codexSharedLeaseRelayView(
@@ -86,6 +89,7 @@ export function codexSharedLeaseRelayView(
     ...(lease.host.relay.relayId ? { relayId: lease.host.relay.relayId } : {}),
     reattached: false,
     rebuilt: lease.restored,
+    replaying: () => dispatchingReplayLeases.has(lease),
     ownServer: false,
     releaseOutput: () => {},
     endedWork: () => undefined,
@@ -127,10 +131,18 @@ export function registerCodexSharedLeaseChat(
 
 /** Hands one frame to the chat; a handler that throws ends that chat alone, never the reader. */
 export function dispatchCodexLeaseFrame(
+  lease: CodexSharedServerLease,
   handlers: CodexAppServerConnectionHandlers,
   frame: CodexSharedServerFrame,
   fail: (error: Error) => void
 ): void {
+  const replayed = frame.kind === 'notification' && frame.replayed === true
+  const prev = dispatchingReplayLeases.has(lease)
+  if (replayed) {
+    dispatchingReplayLeases.add(lease)
+  } else if (prev) {
+    dispatchingReplayLeases.delete(lease)
+  }
   try {
     if (frame.kind === 'request') {
       handlers.onServerRequest?.(frame.request)
@@ -141,6 +153,12 @@ export function dispatchCodexLeaseFrame(
     }
   } catch (error) {
     fail(error instanceof Error ? error : new Error(String(error)))
+  } finally {
+    if (prev) {
+      dispatchingReplayLeases.add(lease)
+    } else {
+      dispatchingReplayLeases.delete(lease)
+    }
   }
 }
 

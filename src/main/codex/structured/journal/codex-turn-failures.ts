@@ -76,6 +76,7 @@ export class CodexTurnFailures {
         payload: unknown,
         frame: Omit<UnhandledProviderFrameJournalItem, 'body'> & CodexFrameRow
       ) => CodexJournalTranslationAdmission
+      onAuthFailure?: () => void
     }
   ) {
     this.usageLimits = new CodexUsageLimits(Date.now, deps.localClock === true)
@@ -96,6 +97,9 @@ export class CodexTurnFailures {
     }
     const receipt = this.receipt()
     const failure = this.failure(errorPayload, threadId, receipt.observedAt)
+    if (failure.kind === 'notSignedIn') {
+      this.deps.onAuthFailure?.()
+    }
     const admission = this.deps.append(threadId, payload, {
       ...translated,
       body: {
