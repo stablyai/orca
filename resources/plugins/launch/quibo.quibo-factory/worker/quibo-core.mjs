@@ -40495,11 +40495,13 @@ async function probeBeat(root, beat) {
   if (seen.length === 0) {
     return { status: "down", detail: "no heartbeat" };
   }
-  const age = Date.now() - Math.max(...seen);
+  const beatAt = Math.max(...seen);
+  const age = Date.now() - beatAt;
   if (age <= freshMs) {
-    return { status: "ok" };
+    return { status: "ok", beatAt };
   }
   return {
+    beatAt,
     status: age <= staleMs ? "degraded" : "down",
     detail: `last heartbeat ${Math.round(age / 1e3)}s ago`
   };

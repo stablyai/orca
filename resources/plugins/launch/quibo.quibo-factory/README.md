@@ -25,7 +25,8 @@ The Projects panel (`src/projects-panel.tsx`, `worker/projects.mjs`) switches be
 `workspace.json`) without a restart: the selected hub's Postgres DSN then feeds the Kanban, Inbox and
 Workers panels, and only a choice of "Plugin settings" goes back to the env file or Keychain. Before any
 choice, a discovered hub applies only when no env file is set. The Health panel (`src/health-panel.tsx`)
-shows status and latency for the selected hub's Postgres, MCP server and heartbeats.
+shows status and latency for the selected hub's Postgres, MCP server and heartbeats; a heartbeat (green-watch, for one) also shows when it last
+beat, which is its last poll time.
 The worker reads tickets and messages through `worker/quibo-core.mjs`, a generated copy of `@quibo/core`'s
 read-only reader, MCP client and project switcher. `worker/quibo-herdr.mjs` is generated the same way from the herdr adapter:
 run `pnpm generate:quibo-factory-core` after changing either, then update the `contentHash` in

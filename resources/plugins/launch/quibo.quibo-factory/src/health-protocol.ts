@@ -5,6 +5,7 @@ export type Component = {
   status: HealthStatus
   latencyMs?: number
   detail?: string
+  beatAt?: number
 }
 
 export type Health = {

@@ -36,8 +36,10 @@ export function setup(): void {
 }
 
 function ComponentCard({ component }: { component: Component }) {
-  const { status, latencyMs, detail } = component
-  const meta = [latencyMs === undefined ? null : `${latencyMs} ms`, detail]
+  const { status, latencyMs, detail, beatAt } = component
+  const beat =
+    beatAt === undefined ? null : `last beat ${new Date(beatAt).toLocaleTimeString()}`
+  const meta = [latencyMs === undefined ? null : `${latencyMs} ms`, detail, beat]
     .filter(Boolean)
     .join(' · ')
   return (

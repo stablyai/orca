@@ -12,6 +12,8 @@ export type ComponentHealth = {
   /** Only for probes that completed a round trip. */
   latencyMs?: number
   detail?: string
+  /** Epoch ms of the newest heartbeat file write; heartbeats only. */
+  beatAt?: number
 }
 
 /** A background job that proves it is alive by rewriting any of these files. */
@@ -32,7 +34,7 @@ export type HealthOptions = {
   timeoutMs?: number
 }
 
-type Verdict = Pick<ComponentHealth, 'status' | 'detail'>
+type Verdict = Pick<ComponentHealth, 'status' | 'detail' | 'beatAt'>
 
 // Leaves headroom under the 500ms budget for scheduling and cleanup.
 const DEFAULT_DEADLINE_MS = 450
@@ -56,11 +58,13 @@ async function probeBeat(root: string, beat: Heartbeat): Promise<Verdict> {
   if (seen.length === 0) {
     return { status: 'down', detail: 'no heartbeat' }
   }
-  const age = Date.now() - Math.max(...seen)
+  const beatAt = Math.max(...seen)
+  const age = Date.now() - beatAt
   if (age <= freshMs) {
-    return { status: 'ok' }
+    return { status: 'ok', beatAt }
   }
   return {
+    beatAt,
     status: age <= staleMs ? 'degraded' : 'down',
     detail: `last heartbeat ${Math.round(age / 1000)}s ago`
   }
