@@ -96,7 +96,7 @@ function Queue({
   )
 }
 
-const conflict: QueuedMessageCard = {
+const legacyConflict: QueuedMessageCard = {
   messageId: 'writer',
   position: 0,
   state: 'returned',
@@ -104,7 +104,12 @@ const conflict: QueuedMessageCard = {
   text: 'Continue the release checklist.',
   returnedRejection: { kind: 'conversationOpenElsewhere' }
 }
+const conflict = { ...legacyConflict, retryRevision: `v1.${'a'.repeat(64)}` }
 
+export const writerMissingDestination = defineFixture({
+  width: 540,
+  render: () => <Queue cards={[legacyConflict]} writer="retry" />
+})
 export const writerRetry = defineFixture({
   width: 540,
   render: () => <Queue cards={[conflict]} writer="retry" />

@@ -452,15 +452,23 @@ it.each([false, true])(
   }
 )
 
-it.each([false, true])(
-  'returns a consumed text-only retry if the same thread starts under a different account (shared home %s)',
-  async (sharedHome) => {
+it.each([
+  [false, false],
+  [true, false],
+  [false, true],
+  [true, true]
+])(
+  'recovers an unsent retry only on its original account (shared home %s, ID only %s)',
+  async (sharedHome, idOnly) => {
     const { current, id, card, switchAccount, restore } = await returned(sharedHome)
     const op = hostTestOperationId()
-    const request = await retryRequest(current, id, op)
+    const request = idOnly ? null : await retryRequest(current, id, op)
     const release = current.holdNextStart()
     try {
-      expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, request)).toMatchObject({
+      const send = request
+        ? current.host.queuedMessageSend(QUEUED_RIG_CALLER, request)
+        : current.sendNow(id, op)
+      expect(await send).toMatchObject({
         ok: true
       })
       expect(await card()).toMatchObject({ state: 'dispatched', consumedAs: op })
@@ -474,6 +482,7 @@ it.each([false, true])(
       expect(s?.handedOverAt !== undefined || s?.dispatchState === 'rejected').toBe(true)
     })
     const s = await current.submission(op)
+    expect(s?.rejection).toMatchObject({ kind: 'accountSwitchInProgress', neverReachedAgent: true })
     expect({
       state: (await card())?.state,
       handed: s?.handedOverAt !== undefined,
@@ -484,16 +493,25 @@ it.each([false, true])(
       await current.host.queuedMessageSend(QUEUED_RIG_CALLER, await retryRequest(current, id))
     ).toMatchObject({ ok: false })
     expect(await current.drafts()).toEqual([{ messageId: id, state: 'returned' }])
+    const wrongAccount = hostTestOperationId()
+    expect(await current.sendNow(id, wrongAccount)).toMatchObject({ ok: false })
+    expect(await current.submission(wrongAccount)).toBeUndefined()
     restore()
-    const confirmed = await retryRequest(current, id)
-    expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, confirmed)).toMatchObject({
+    const next = hostTestOperationId()
+    const confirmed = idOnly ? null : await retryRequest(current, id, next)
+    const send = confirmed
+      ? current.host.queuedMessageSend(QUEUED_RIG_CALLER, confirmed)
+      : current.sendNow(id, next)
+    expect(await send).toMatchObject({
       ok: true
     })
     await eventually(async () =>
-      expect(
-        (await current.submission(confirmed.envelope.clientOperationId))?.handedOverAt
-      ).toBeDefined()
+      expect((await current.submission(next))?.handedOverAt).toBeDefined()
     )
+    expect((await current.submission(op))?.handedOverAt).toBeUndefined()
+    expect(
+      (await current.journal().reads.input({ kind: 'linked-to', messageId: id })).submissions
+    ).toHaveLength(2)
   }
 )
 

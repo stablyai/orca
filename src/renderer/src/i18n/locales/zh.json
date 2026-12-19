@@ -22974,6 +22974,7 @@
         "automationSender": "自动化",
         "couldNotSendRetryAfterTurn": "发送失败 · 请在本轮结束后重试",
         "writerEarlier": "请先处理队列中排在前面的消息，再重试。",
+        "writerMissingDestination": "无法核实原发送目标。请先查看原 Codex 会话，确认消息未送达后再重新创建。",
         "writerRetry": "其他 Codex 客户端可能还在使用此会话。等会话释放后再重试。",
         "writerSwitch": "请切回 Codex 后再重试这条消息。",
         "writerUncertain": "暂时无法确认是否送达。请先查看原 Codex 会话，避免重复发送。",

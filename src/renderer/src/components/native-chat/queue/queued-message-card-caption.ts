@@ -1,4 +1,7 @@
 import { translate } from '@/i18n/i18n'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { agentSessionWriteNoticeText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
@@ -15,6 +18,15 @@ export type BotRetryContext = {
   submissions: readonly AgentJournalSubmission[]
 }
 export type BotRetryNotice = { caption: string; blocked: boolean }
+
+// A teammate view can project a local bot, and a local folder can point into WSL.
+export function isLocalBotRetry(
+  target: RuntimeClientTarget,
+  botHost: ExecutionHostId | undefined,
+  folder: string | undefined
+): boolean {
+  return target.kind === 'local' && botHost === 'local' && !isWslUncPath(folder ?? '')
+}
 
 // A partial transcript can rule out Retry, but only the host can authorize one.
 export function botWriterRetryNotices(
@@ -35,6 +47,17 @@ export function botWriterRetryNotices(
       card.command ||
       card.from
     ) {
+      continue
+    }
+    notices ??= new Map()
+    if (!card.retryRevision) {
+      notices.set(card.messageId, {
+        blocked: true,
+        caption: t(
+          'components.native-chat.queuedMessages.writerMissingDestination',
+          "Orca can't verify the original destination. Check the original Codex conversation before recreating this message."
+        )
+      })
       continue
     }
     const uncertain = bot.submissions.some(
@@ -67,7 +90,6 @@ export function botWriterRetryNotices(
                 'Handle the earlier queued messages before retrying.'
               )
             : null
-    notices ??= new Map()
     notices.set(card.messageId, {
       blocked: reason !== null,
       caption:

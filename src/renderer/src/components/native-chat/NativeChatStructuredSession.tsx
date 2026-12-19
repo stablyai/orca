@@ -59,8 +59,8 @@ import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-ch
 import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
-import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useBotForChat } from '@/components/bots/bot-workspace'
+import { isLocalBotRetry } from './queue/queued-message-card-caption'
 import { useNativeChatHostSendGate } from '@/components/native-chat/host-access/use-native-chat-host-send-gate'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
@@ -148,10 +148,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const prompt = useBotLinkPrompt(props.sessionId, controller.prompts)
   // Unknown prompts leave the composer usable; a send starts a turn whose cancel can resolve them.
   const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)
+  const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
+  const pageBot = useBotForChat(home)
   // A bot's page whose server is down keeps its last read; the recovery card stands in for the composer.
-  const retryAgent = hostExecution.stagedTargetSelection?.agent ?? activeAgent
-  const { submissions } = controller
-  const pageBot = useBotForWorkspace(ownerWorktreeId ?? null, getRuntimeTargetHostId(props.target))
   const botServerDown = pageBot !== null && hostOutage !== null && hostOutage.kind !== 'stopped'
   const subagents = useStructuredNativeChatSubagents({ ...activeProps, paneKey, controller })
   const composerShown =
@@ -219,8 +218,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     transport
   })
 
-  const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
   const bot = useNativeChatBotHome(session, controller, transport, home, hostExecution)
+  const retryAgent = hostExecution.stagedTargetSelection?.agent ?? activeAgent
+  const localRetry = isLocalBotRetry(props.target, pageBot?.hostId, fileLinkContext?.worktreePath)
 
   const { setup, notices } = useNativeChatStructuredPaneNotices({
     props: activeProps,
@@ -371,8 +371,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 {...{ controller, pane: activeProps, transport, focusComposer }}
                 queue={{
                   controller: submits.queuedMessages,
-                  botRetry:
-                    pageBot?.hostId === 'local' ? { agent: retryAgent, submissions } : undefined,
+                  botRetry: localRetry
+                    ? { agent: retryAgent, submissions: controller.submissions }
+                    : undefined,
                   chatWorktreeId: ownerWorktreeId ?? null,
                   agentName: agentLabel,
                   statedFailures: startFailures,

@@ -193,7 +193,7 @@ export function assertBotWriterRetry(
     const writerRefusal =
       readAgentSessionFailureFact(send.rejection)?.kind === 'conversationOpenElsewhere'
     if (
-      (interrupted || writerRefusal) &&
+      (interrupted || writerRefusal || refusedBeforeDispatch) &&
       send.queuedMessageId === card.messageId &&
       send.payloadFingerprint === card.fingerprint
     ) {

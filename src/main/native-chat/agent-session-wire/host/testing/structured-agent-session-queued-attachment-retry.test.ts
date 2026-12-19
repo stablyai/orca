@@ -134,27 +134,54 @@ it('refuses equal-length replacement, leaves the same card and accepts no submis
   expect(await current.drafts()).toEqual([{ messageId: id, state: 'returned' }])
 })
 
-it('rejects a replacement after consumption but before the restarted child takes the input', async () => {
-  const { current, id, path } = await rejectedUpload()
-  const release = current.holdNextStart()
-  const op = hostTestOperationId()
-  try {
-    expect(await current.sendNow(id, op)).toMatchObject({ ok: true })
+it.each([false, true])(
+  'rechecks the original upload after a pre-dispatch refusal (edited: %s)',
+  async (edited) => {
+    const { current, id, path, edit } = await rejectedUpload()
+    const release = current.holdNextStart()
+    const op = hostTestOperationId()
+    try {
+      expect(await current.sendNow(id, op)).toMatchObject({ ok: true })
+      expect((await current.submission(op))?.handedOverAt).toBeUndefined()
+      await writeFile(path, 'fixture-B')
+    } finally {
+      release()
+    }
+    await eventually(async () =>
+      expect(await current.submission(op)).toMatchObject({
+        dispatchState: 'rejected',
+        rejection: { kind: 'attachmentInvalid', neverReachedAgent: true }
+      })
+    )
     expect((await current.submission(op))?.handedOverAt).toBeUndefined()
-    await writeFile(path, 'fixture-B')
-  } finally {
-    release()
+    expect(await current.drafts()).toEqual([{ messageId: id, state: 'returned' }])
+    const changed = hostTestOperationId()
+    expect(await current.sendNow(id, changed)).toMatchObject({ ok: false })
+    expect(await current.submission(changed)).toBeUndefined()
+    await writeFile(path, 'fixture-A')
+    if (edited) {
+      expect(await edit(path)).toMatchObject({ ok: true, value: { status: 'updated' } })
+      const stale = hostTestOperationId()
+      expect(await current.sendNow(id, stale)).toMatchObject({ ok: false })
+      expect(await current.submission(stale)).toBeUndefined()
+    }
+    const next = hostTestOperationId()
+    const request = edited ? await retryRequest(current, id, next) : null
+    const send = () =>
+      request
+        ? current.host.queuedMessageSend(QUEUED_RIG_CALLER, request)
+        : current.sendNow(id, next)
+    expect(await send()).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect((await current.submission(next))?.handedOverAt).toBeDefined()
+    )
+    expect(await send()).toMatchObject({ ok: true, replayed: true })
+    expect((await current.submission(op))?.handedOverAt).toBeUndefined()
+    expect(
+      (await current.journal().reads.input({ kind: 'linked-to', messageId: id })).submissions
+    ).toHaveLength(2)
   }
-  await eventually(async () =>
-    expect(await current.submission(op)).toMatchObject({
-      dispatchState: 'rejected',
-      rejection: { kind: 'attachmentInvalid', neverReachedAgent: true }
-    })
-  )
-  expect((await current.submission(op))?.handedOverAt).toBeUndefined()
-  expect(await current.drafts()).toEqual([{ messageId: id, state: 'returned' }])
-  expect(await current.sendNow(id)).toMatchObject({ ok: false })
-})
+)
 
 async function editCard(current: QueuedMessageTestRig, id: string, files: string[]) {
   const row = await current.journal().queuedMessages.get(id)
