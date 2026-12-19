@@ -38,6 +38,10 @@ import {
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
+import {
+  focusSessionOptionPopoverTarget,
+  useNativeChatModelPickerShortcut
+} from './use-native-chat-model-picker-shortcut'
 
 export type NativeChatSessionOptionPickersProps = {
   surface: SessionOptionsSurface | null
@@ -137,6 +141,16 @@ function SessionOptionPopover(props: {
     wasOpen.current = open
   }, [open, demandModelCatalog, checkCliUpdate, harnessSwitch])
   const focusReturn = useNativeChatPickerFocusReturn(props.focusComposer)
+  useNativeChatModelPickerShortcut({
+    triggerRef: focusReturn.triggerRef,
+    canOpen,
+    open,
+    onOpen: () => {
+      focusReturn.noteReturnToComposer()
+      setRequestedOptionId(null)
+      setOpen(true)
+    }
+  })
   const modelTitle = t('components.native-chat.composer.model', 'Model')
   const liveModelLabel = nativeChatModelPillLabel(model, say)
   const effort = options.find((option) => option.id === 'effort')
@@ -219,7 +233,15 @@ function SessionOptionPopover(props: {
   }
 
   return (
-    <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) {
+          focusReturn.clearReturnToComposer()
+        }
+        setOpen(nextOpen && canOpen)
+      }}
+    >
       <NativeChatSessionOptionPickerTrigger
         agentIcon={shownAgent}
         compactAgentIcon={shownAgent ?? props.agent}
@@ -255,33 +277,11 @@ function SessionOptionPopover(props: {
             ? 'flex w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col'
             : 'flex w-96 max-w-(--radix-popover-content-available-width) flex-col'
         }
-        onOpenAutoFocus={(event) => {
-          const content = event.currentTarget
-          const optionId = requestedOptionId
-          setRequestedOptionId(null)
-          if (!(content instanceof HTMLElement)) {
-            return
-          }
-          if (optionId) {
-            const row = content.querySelector(`[data-option-id="${CSS.escape(optionId)}"]`)
-            const control =
-              row?.querySelector<HTMLElement>('[role="slider"]:not([aria-disabled])') ??
-              row?.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ??
-              row?.querySelector<HTMLElement>('button:not(:disabled)')
-            if (control) {
-              event.preventDefault()
-              control.focus()
-              return
-            }
-          }
-          if (harnessSwitch) {
-            const search = content.querySelector<HTMLElement>('[cmdk-input]')
-            if (search) {
-              event.preventDefault()
-              search.focus({ preventScroll: true })
-            }
-          }
-        }}
+        onOpenAutoFocus={(event) =>
+          focusSessionOptionPopoverTarget(event, requestedOptionId, () =>
+            setRequestedOptionId(null)
+          )
+        }
         onInteractOutside={focusReturn.onInteractOutside}
         onCloseAutoFocus={focusReturn.onCloseAutoFocus}
         // Close through a level tooltip’s first Escape; let Radix handle search Escape after IME.
