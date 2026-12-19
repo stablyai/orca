@@ -165,9 +165,7 @@ describe('agent hook consent telemetry schemas', () => {
         ...baseContext,
         agent: 'pi',
         error_message: 'unknown',
-        failure_kind: 'not_installed',
-        launch_source: 'desktop',
-        surface: 'desktop_card'
+        failure_kind: 'not_installed'
       }).success
     ).toBe(true)
     expect(

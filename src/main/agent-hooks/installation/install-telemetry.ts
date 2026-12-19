@@ -32,6 +32,14 @@ const localConsentContext = (settings: AgentHookConsentGlobalSettings | null) =>
 })
 
 function classifyConsentErrorReason(error: unknown): AgentHookConsentErrorReason {
+  try {
+    return classifyInspectableError(error)
+  } catch {
+    return 'unknown'
+  }
+}
+
+function classifyInspectableError(error: unknown): AgentHookConsentErrorReason {
   const code = errnoCodeOrUnknown(error)
   if (code === 'unknown') {
     if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {

@@ -39,8 +39,6 @@ export const agentHookInstallFailedSchema = lazyZodSchema(() =>
     agent_hook_consent_rollout_v1: z.enum(ROLLOUTS).optional(),
     agent_hook_consent_active: z.boolean().optional(),
     host_kind: z.enum(HOST_KINDS).optional(),
-    launch_source: z.enum(SOURCES).optional(),
-    surface: z.enum(SURFACES).optional(),
     failure_kind: z
       .enum([
         'parse',
