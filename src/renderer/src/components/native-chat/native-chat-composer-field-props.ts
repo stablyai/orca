@@ -17,6 +17,7 @@ import type { NativeChatImageRuntimeContext } from './media/images/native-chat-i
 import type { NativeChatComposerImageAttachment } from './attachments/chips/native-chat-image-attachment'
 import type { NativeChatOptionPickerRequest } from './session/options/controls/native-chat-option-picker-request'
 import type { NativeChatHarnessSwitchControl } from './session/options/structured/use-native-chat-harness-switch'
+import type { NativeChatDictationDisabledReason } from './composer/controls/NativeChatDictationButton'
 
 export type NativeChatComposerFieldProps = {
   dock?: React.ReactNode
@@ -61,6 +62,7 @@ export type NativeChatComposerFieldProps = {
   afterStop?: NativeChatAfterStopSend
   attachDisabled: boolean
   dictationDisabled: boolean
+  dictationDisabledReason?: NativeChatDictationDisabledReason | null
   isDictating: boolean
   isDictationHoldMode: boolean
   imeEnterGesture: ReturnType<typeof useImeEnterGestureOwnership>
