@@ -54,7 +54,8 @@ export const STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS = [
       // Claude and Codex sign in to a managed or system account; a WSL or remote chat's home isn't this host's.
       if (
         !saved ||
-        isAgentSessionHandleProvider(saved.provider) ||
+        saved.provider === 'claude' ||
+        saved.provider === 'codex' ||
         !isNativeLocalLocation(saved.location)
       ) {
         return { env: {} }
