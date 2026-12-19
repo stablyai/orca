@@ -5,9 +5,12 @@ import type { editor } from 'monaco-editor'
 import {
   editorSelectionCache,
   editorViewStateCache,
+  markdownModePositionCache,
   scrollTopCache,
   setWithLRU
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+
+const pendingMarkdownHandoff = new WeakSet<editor.IStandaloneCodeEditor>()
 
 type MonacoViewStateTrackingParams = {
   editorInstance: editor.IStandaloneCodeEditor
@@ -61,6 +64,37 @@ export function restoreMonacoViewState(
 ): void {
   const cacheKey = editorViewStateKey(editorInstance, viewStateKey)
   const savedViewState = cacheKey === null ? undefined : editorViewStateCache.get(cacheKey)
+  const handoff = markdownModePositionCache.get(viewStateKey)
+  if (handoff?.mode === 'rich' && editorInstance.getModel()?.getLanguageId() === 'markdown') {
+    pendingMarkdownHandoff.add(editorInstance)
+    requestAnimationFrame(() => {
+      pendingMarkdownHandoff.delete(editorInstance)
+      const model = editorInstance.getModel()
+      if (!model || markdownModePositionCache.get(viewStateKey) !== handoff) {
+        return
+      }
+      // Restore folds first, then let the passage from Rich override the saved viewport.
+      if (savedViewState) {
+        editorInstance.restoreViewState(savedViewState)
+      }
+      const maxLine = Math.max(1, model.getLineCount())
+      const clampLine = (line: number): number => Math.min(Math.max(1, Math.round(line)), maxLine)
+      const topLine = clampLine(handoff.topLine)
+      const cursorLine = clampLine(handoff.cursorLine ?? handoff.topLine)
+      editorInstance.setPosition({ lineNumber: cursorLine, column: 1 })
+      if (typeof editorInstance.getTopForLineNumber === 'function') {
+        editorInstance.setScrollTop(editorInstance.getTopForLineNumber(topLine))
+      } else {
+        editorInstance.revealLineNearTop(topLine)
+      }
+      setWithLRU(scrollTopCache, viewStateKey, editorInstance.getScrollTop())
+      setWithLRU(markdownModePositionCache, viewStateKey, { mode: 'source', topLine, cursorLine })
+      if (canFocus?.() !== false) {
+        editorInstance.focus()
+      }
+    })
+    return
+  }
   const savedSelections = editorSelectionCache.get(viewStateKey)
   const savedScrollTop = scrollTopCache.get(viewStateKey)
   const applySaved = (): void => {
@@ -137,6 +171,22 @@ export function snapshotMonacoViewState(
     const selections = ed.getSelections()
     if (selections) {
       setWithLRU(editorSelectionCache, viewStateKey, selections, undefined, owner)
+    }
+    if (!pendingMarkdownHandoff.has(ed) && ed.getModel()?.getLanguageId() === 'markdown') {
+      const visibleRanges = ed.getVisibleRanges?.() ?? []
+      const topLine = visibleRanges[0]?.startLineNumber
+      if (topLine !== undefined && topLine >= 1) {
+        const pos = ed.getPosition()
+        const cursorLine =
+          pos &&
+          visibleRanges.some(
+            (range) =>
+              pos.lineNumber >= range.startLineNumber && pos.lineNumber <= range.endLineNumber
+          )
+            ? pos.lineNumber
+            : topLine
+        setWithLRU(markdownModePositionCache, viewStateKey, { mode: 'source', topLine, cursorLine })
+      }
     }
   }
 }

@@ -24,10 +24,15 @@ export function createRichMarkdownExtension(
   // configure() first so extend() does not link this per-editor child onto the shared module extension.
   return RichMarkdownExtension.configure().extend({
     onBeforeCreate(event) {
+      const initialSource =
+        this.editor.options.contentType === 'markdown' &&
+        typeof this.editor.options.content === 'string'
+          ? this.editor.options.content
+          : undefined
       this.parent?.(event)
       preserveLiteralProseEntities(this.editor)
       preserveLiteralMarkdownSource(this.editor, codec, htmlSuperscriptLinks)
-      registerRichMarkdownBlockSource(this.editor, codec, htmlSuperscriptLinks)
+      registerRichMarkdownBlockSource(this.editor, codec, htmlSuperscriptLinks, initialSource)
     }
   })
 }
