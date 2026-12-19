@@ -32,6 +32,7 @@ import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
+import { acpStartListing } from '../../options/acp-catalog-models'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { acpSessionOpenFields } from '../../launch/acp-session-meta'
 import { withAcpSessionOpen } from '../../launch/acp-instructions'
@@ -298,9 +299,8 @@ export async function initializeAcpStructuredSession(
   if (deferredPermission !== undefined) {
     deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
   }
-  if (takeover && resume) {
-    input.poisoned?.clear(resume.sessionId)
-  }
+  // oxfmt-ignore
+  if (takeover && resume) { input.poisoned?.clear(resume.sessionId) }
   notifyAcpAuthObserved(spec, true, launch, authSnapshot)
   return {
     link,
@@ -309,7 +309,7 @@ export async function initializeAcpStructuredSession(
     (steering?.live && steeringSupported)
       ? { steering: 'inject' as const }
       : {}),
-    catalogListing: options.startListing(),
+    catalogListing: acpStartListing(spec.dialect, options),
     ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})
   }
 }

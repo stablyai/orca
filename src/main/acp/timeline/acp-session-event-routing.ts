@@ -1,3 +1,4 @@
+import { acpCatalogModels } from '../options/acp-catalog-models'
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { absorbsAcpModelCommandOutput } from '../turns/acp-model-command'
@@ -29,7 +30,7 @@ function emitOptionsReported(
     ...(session.options.dialect.steerCommand
       ? { steering: session.options.hasSteerCommand ? ('inject' as const) : ('queue' as const) }
       : {}),
-    catalogListing: { models: session.options.read().models }
+    catalogListing: { models: acpCatalogModels(session.options.dialect, session.options) }
   })
 }
 
