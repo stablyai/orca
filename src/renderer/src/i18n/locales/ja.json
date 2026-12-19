@@ -27837,7 +27837,8 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}、{{folder}}、{{count}} 件一致、折りたたみ中",
       "fileOptionExpanded_one": "{{name}}、{{count}} 件一致、展開中",
       "fileOptionExpandedWithFolder_one": "{{name}}、{{folder}}、{{count}} 件一致、展開中"
-    }
+    },
+    "runInTerminal": "ターミナルで実行"
   },
   "sparsePreset": {
     "nameRequired": "名前を入力してください。",
@@ -28415,7 +28416,8 @@
       "body": "タブおよび通知アラートは引き続き動作します。",
       "gotIt": "了解"
     },
-    "inputAriaLabel": "ターミナル入力"
+    "inputAriaLabel": "ターミナル入力",
+    "shellOverrideRequired": "この Orca サーバーでは、指定されたシェルでコマンドを実行できません。サーバーを更新してから、もう一度お試しください。"
   },
   "fileSearch": {
     "failed": "検索失敗。もう一度お試しください",

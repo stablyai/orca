@@ -27837,7 +27837,8 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已折叠",
       "fileOptionExpanded_one": "{{name}}，{{count}} 处匹配，已展开",
       "fileOptionExpandedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已展开"
-    }
+    },
+    "runInTerminal": "在终端中运行"
   },
   "sparsePreset": {
     "nameRequired": "请输入名称",
@@ -28415,7 +28416,8 @@
       "body": "标签页和通知提醒仍然有效。",
       "gotIt": "知道了"
     },
-    "inputAriaLabel": "终端输入"
+    "inputAriaLabel": "终端输入",
+    "shellOverrideRequired": "此 Orca 服务器无法在指定的 Shell 中运行命令。请更新服务器后重试。"
   },
   "fileSearch": {
     "failed": "搜索失败，再试一次",

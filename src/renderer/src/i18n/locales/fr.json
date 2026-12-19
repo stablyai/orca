@@ -28370,7 +28370,8 @@
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondances, développé",
       "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} correspondances, développé",
       "matchOption": "Ligne {{line}} : {{preview}}"
-    }
+    },
+    "runInTerminal": "Exécuter dans le terminal"
   },
   "sparsePreset": {
     "nameRequired": "Le nom est obligatoire.",
@@ -28965,7 +28966,8 @@
       "body": "Les alertes d’onglet et de notification continuent de fonctionner.",
       "gotIt": "Compris"
     },
-    "inputAriaLabel": "Saisie du terminal"
+    "inputAriaLabel": "Saisie du terminal",
+    "shellOverrideRequired": "Ce serveur Orca ne peut pas exécuter de commande dans le shell demandé. Mettez à jour le serveur et réessayez."
   },
   "fileSearch": {
     "failed": "La recherche a échoué. Essayer à nouveau.",

@@ -28043,7 +28043,8 @@
       "body": "Sekme ve bildirim uyarıları çalışmaya devam ediyor.",
       "gotIt": "Anladım"
     },
-    "inputAriaLabel": "Terminal girişi"
+    "inputAriaLabel": "Terminal girişi",
+    "shellOverrideRequired": "Bu Orca sunucusu, istenen kabukta komut çalıştıramıyor. Sunucuyu güncelleyip tekrar deneyin."
   },
   "fileExplorer": {
     "root": {
@@ -28089,7 +28090,8 @@
       "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} eşleşme, genişletildi",
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} eşleşme, genişletildi",
       "matchOption": "Satır {{line}}: {{preview}}"
-    }
+    },
+    "runInTerminal": "Terminal'de Çalıştır"
   },
   "sparsePreset": {
     "name": "Ad",

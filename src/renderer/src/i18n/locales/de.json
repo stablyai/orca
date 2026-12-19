@@ -28036,7 +28036,8 @@
       "body": "Tab- und Benachrichtigungshinweise funktionieren weiterhin.",
       "gotIt": "Verstanden"
     },
-    "inputAriaLabel": "Terminal-Eingabe"
+    "inputAriaLabel": "Terminal-Eingabe",
+    "shellOverrideRequired": "Dieser Orca-Server kann keinen Befehl in der gewünschten Shell ausführen. Aktualisiere den Server und versuche es erneut."
   },
   "fileExplorer": {
     "root": {
@@ -28082,7 +28083,8 @@
       "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} Treffer, ausgeklappt",
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} Treffer, ausgeklappt",
       "matchOption": "Zeile {{line}}: {{preview}}"
-    }
+    },
+    "runInTerminal": "Im Terminal ausführen"
   },
   "sparsePreset": {
     "name": "Name",

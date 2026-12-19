@@ -28034,7 +28034,8 @@
       "body": "分頁與通知提醒仍可正常運作。",
       "gotIt": "知道了"
     },
-    "inputAriaLabel": "終端機輸入"
+    "inputAriaLabel": "終端機輸入",
+    "shellOverrideRequired": "此 Orca 伺服器無法在指定的 Shell 中執行命令。請更新伺服器後再試一次。"
   },
   "fileExplorer": {
     "root": {
@@ -28080,7 +28081,8 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}，{{folder}}，{{count}} 個相符項目，已收合",
       "fileOptionExpanded_one": "{{name}}，{{count}} 個相符項目，已展開",
       "fileOptionExpandedWithFolder_one": "{{name}}，{{folder}}，{{count}} 個相符項目，已展開"
-    }
+    },
+    "runInTerminal": "在終端機中執行"
   },
   "sparsePreset": {
     "name": "名稱",

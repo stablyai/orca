@@ -27373,7 +27373,8 @@
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
       "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
       "matchOption": "Línea {{line}}: {{preview}}"
-    }
+    },
+    "runInTerminal": "Ejecutar en terminal"
   },
   "sparsePreset": {
     "nameRequired": "El nombre es obligatorio.",
@@ -28513,7 +28514,8 @@
       "body": "Las alertas de pestañas y notificaciones siguen funcionando.",
       "gotIt": "Entendido"
     },
-    "inputAriaLabel": "Entrada de terminal"
+    "inputAriaLabel": "Entrada de terminal",
+    "shellOverrideRequired": "Este servidor de Orca no puede ejecutar un comando en la shell solicitada. Actualiza el servidor y vuelve a intentarlo."
   },
   "quickOpen": {
     "moreMatchesAvailable": "Puede haber más coincidencias disponibles. Refina tu búsqueda para acotar los resultados.",

@@ -27854,7 +27854,8 @@
       "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, 일치 {{count}}개, 펼쳐짐",
       "matchOption": "{{line}}번째 줄: {{preview}}"
-    }
+    },
+    "runInTerminal": "터미널에서 실행"
   },
   "sparsePreset": {
     "nameRequired": "이름을 입력하세요.",
@@ -28434,7 +28435,8 @@
       "body": "탭 및 알림 표시는 계속 작동합니다.",
       "gotIt": "확인"
     },
-    "inputAriaLabel": "터미널 입력"
+    "inputAriaLabel": "터미널 입력",
+    "shellOverrideRequired": "이 Orca 서버는 지정한 셸에서 명령을 실행할 수 없습니다. 서버를 업데이트한 후 다시 시도하세요."
   },
   "fileSearch": {
     "failed": "검색에 실패했습니다. 다시 시도하세요.",
