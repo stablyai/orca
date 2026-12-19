@@ -1,4 +1,4 @@
-import type { MarkdownTokenizer } from '@tiptap/core'
+import type { MarkdownToken, MarkdownTokenizer } from '@tiptap/core'
 import { OrderedList, ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
 
 // Same as the base tokenizer's paragraph-interrupter patterns, which it does not export.
@@ -26,6 +26,7 @@ function isOrderedListItem(line: string): boolean {
   return content.length < rest.length && !lineTerminator.test(content)
 }
 
+const baseParser = OrderedList.config.parseMarkdown
 const baseTokenizer = OrderedList.config.markdownTokenizer as MarkdownTokenizer
 
 /** The base tokenizer splits all remaining source into lines for every list, which is quadratic in
@@ -57,11 +58,52 @@ function boundOrderedListSource(src: string): string {
   return src
 }
 
+// Tiptap leaves the ordered list's separator on code lines and clears whitespace-only lines.
+function restoreOrderedFence(token: MarkdownToken): MarkdownToken {
+  const { raw, tokens } = token
+  const code = tokens?.[1]
+  if (
+    !raw ||
+    tokens?.[0]?.type !== 'paragraph' ||
+    code?.type !== 'code' ||
+    !code.raw ||
+    !code.text?.trim()
+  ) {
+    return token
+  }
+  const opening = /^( *\d{1,9}[.)] )\S[^\n]*\n+( +)(`{3,}|~{3,})[^\n]*\n/.exec(raw)
+  if (!opening || opening[1].length !== opening[2].length) {
+    return token
+  }
+
+  // Only restore the lines already consumed by a complete, aligned fence.
+  const [header, , indent, fence] = opening
+  const lineCount = code.raw.trimEnd().split('\n').length - 1
+  const lines = raw.slice(header.length).split('\n', lineCount)
+  if (lines.pop()?.trimEnd() !== indent + fence) {
+    return token
+  }
+  if (
+    lines.some((line) => line && (!line.startsWith(indent) || line.trimStart().startsWith(fence)))
+  ) {
+    return token
+  }
+  const text = lines.map((line) => line.slice(indent.length)).join('\n')
+  return { ...token, tokens: [tokens[0], { ...code, text }, ...tokens.slice(2)] }
+}
+
 export const RichMarkdownOrderedList = OrderedList.extend({
   addAttributes() {
     // Why: Markdown reads only numeric markers, so a lettered HTML paste shows and saves as "1."
     const { type: _letteredType, ...attributes } = this.parent?.() ?? {}
     return attributes
+  },
+  parseMarkdown(token, helpers) {
+    const list =
+      token.ordered && token.items?.some((item) => item.tokens?.[1]?.type === 'code')
+        ? { ...token, items: token.items.map(restoreOrderedFence) }
+        : token
+    return baseParser?.(list, helpers) ?? []
   },
   markdownTokenizer: {
     ...baseTokenizer,
