@@ -10,11 +10,11 @@ export function computeLineStats(
   if (original.length + modified.length > 500_000) {
     return null
   }
-  if (status === 'added') {
-    return { added: modified ? countLinesWithoutAllocation(modified) : 0, removed: 0 }
-  }
-  if (status === 'deleted') {
-    return { added: 0, removed: original ? countLinesWithoutAllocation(original) : 0 }
+  if (status === 'added' || status === 'deleted' || !original || !modified) {
+    return {
+      added: status === 'deleted' ? 0 : countLinesWithoutAllocation(modified),
+      removed: status === 'added' ? 0 : countLinesWithoutAllocation(original)
+    }
   }
 
   const origMap = new Map<string, number>()
@@ -49,7 +49,7 @@ function countDiffLinesIntoMultiset(content: string, lineCounts: Map<string, num
 }
 
 function countLinesWithoutAllocation(content: string): number {
-  let lineCount = content.endsWith('\n') ? 0 : 1
+  let lineCount = !content || content.endsWith('\n') ? 0 : 1
   for (let index = 0; index < content.length; index += 1) {
     if (content.charCodeAt(index) === 10) {
       lineCount += 1
