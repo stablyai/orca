@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { cn } from '@/lib/class-names'
 import { openHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import {
   NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX,
@@ -15,6 +16,8 @@ import { createNativeChatVisualHeightGovernor } from '../../../../../../shared/n
 import type { ReaderGesture } from '../../viewport/scroll/native-chat-autoscroll'
 import { useNativeChatVisualTheme } from './use-native-chat-visual-theme'
 import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
+import { useNativeChatVisualPanZoom } from './use-native-chat-visual-pan-zoom'
+import { NATIVE_CHAT_CONTEXT_MENU_EXEMPT_PROPS } from '../../pane/actions/native-chat-context-menu-targets'
 
 /** Height reserved before a visual reports its own, so the reply below does not jump far. */
 export const NATIVE_CHAT_VISUAL_RESERVED_HEIGHT = 160
@@ -41,10 +44,15 @@ export function NativeChatVisualFrame({
   title,
   themeScope,
   onRetired,
-  onReaderGesture
+  onReaderGesture,
+  zoom = 1,
+  onZoomChange
 }: {
   document: NativeChatVisualDocument
   title: string
+  /** Magnifies without reflow inside a fixed box; above 100% the page is dragged to pan. */
+  zoom?: number
+  onZoomChange?: (zoom: number) => void
   /** An element already mounted where the frame sits, so the first paint wears that scope's theme. */
   themeScope: RefObject<Element | null>
   onRetired: () => void
@@ -89,10 +97,22 @@ export function NativeChatVisualFrame({
         html: visual.html,
         channel,
         theme: themeRef.current,
-        allowExternalOrigins
+        allowExternalOrigins,
+        hostZoom: true
       })
     }
   }, [allowExternalOrigins, visual.html])
+
+  const {
+    viewportRef,
+    overlayRef,
+    offset,
+    dragging,
+    zoomAtFramePoint,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp
+  } = useNativeChatVisualPanZoom({ zoom, onZoomChange, height })
 
   // Attach before paint so an early postMessage from srcDoc cannot land before the listener exists.
   useLayoutEffect(() => {
@@ -142,6 +162,10 @@ export function NativeChatVisualFrame({
         }
         return
       }
+      if (message.kind === 'zoom') {
+        zoomAtFramePoint(message.deltaY, message.deltaMode, { x: message.x, y: message.y })
+        return
+      }
       if (message.kind === 'reader-scroll') {
         onReaderGestureRef.current?.(
           message.input === 'wheel'
@@ -176,7 +200,7 @@ export function NativeChatVisualFrame({
         clearTimeout(deferred)
       }
     }
-  }, [built.channel])
+  }, [built.channel, zoomAtFramePoint])
 
   // A frame rebuilt for a new revision, hidden, or unmounted owes no answer.
   useEffect(
@@ -199,7 +223,7 @@ export function NativeChatVisualFrame({
   }, [built.channel, theme])
 
   return (
-    <div className="w-full" style={{ height }}>
+    <div ref={viewportRef} className="relative w-full overflow-hidden" style={{ height }}>
       <iframe
         key={built.channel}
         ref={frameRef}
@@ -209,8 +233,13 @@ export function NativeChatVisualFrame({
         // Never allow-same-origin: the opaque origin keeps the page away from Orca's own.
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
-        className="block size-full border-0 bg-transparent"
+        className="block w-full border-0 bg-transparent"
         style={{
+          height,
+          transform:
+            zoom === 1 ? undefined : `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
+          transformOrigin: '0 0',
+          transition: dragging ? undefined : 'transform 150ms ease-out',
           colorScheme: theme.colorScheme,
           pointerEvents: dragPassthrough ? 'none' : undefined
         }}
@@ -238,6 +267,23 @@ export function NativeChatVisualFrame({
           )
         }}
       />
+      {zoom > 1 ? (
+        // Above the page while zoomed: the frame would otherwise swallow the drag and the pinch.
+        <div
+          ref={overlayRef}
+          {...NATIVE_CHAT_CONTEXT_MENU_EXEMPT_PROPS}
+          className={cn(
+            'absolute inset-0 touch-none',
+            dragging ? 'cursor-grabbing' : 'cursor-grab'
+          )}
+          style={{ pointerEvents: dragPassthrough ? 'none' : undefined }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onDoubleClick={() => onZoomChange?.(1)}
+        />
+      ) : null}
     </div>
   )
 }

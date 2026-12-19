@@ -5,6 +5,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
+import { ArtifactZoomControls } from '@/components/artifacts/ArtifactZoomControls'
 import {
   ArtifactPublishPreparationError,
   type PreparedArtifactRequest
@@ -108,6 +109,7 @@ export function NativeChatInlineVisual({
   const [retired, setRetired] = useState(false)
   // Share's popover is portalled, so hover and focus-within can't keep the toolbar shown.
   const [shareOpen, setShareOpen] = useState(false)
+  const [zoom, setZoom] = useState(1)
   const isVisible = useNativeChatPaneVisible()
   const forwardGesture = useContext(NativeChatForwardedGestureContext)
   const state = useNativeChatVisualDocument(
@@ -134,18 +136,25 @@ export function NativeChatInlineVisual({
   const openLabel = t('components.native-chat.visualOpenInNewTab', 'Open in new tab')
 
   return (
-    <div ref={boxRef} className="group/visual my-3 last:mb-0">
+    <div
+      ref={boxRef}
+      className="group/visual my-3 overflow-hidden rounded-xl border border-border/70 bg-card/40 shadow-xs last:mb-0"
+    >
       {state.status === 'ready' && near && isVisible ? (
         <>
           {/* Above the frame, not over it: the page owns every pixel of its box. */}
           <div
             data-share-open={shareOpen}
-            className="flex items-center justify-end gap-1 pb-1 transition-opacity can-hover:opacity-0 group-hover/visual:opacity-100 focus-within:opacity-100 data-[share-open=true]:opacity-100"
+            className="flex h-9 items-center gap-2 border-b border-border/60 bg-muted/30 pr-1.5 pl-3"
           >
+            <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
+              {label}
+            </span>
+            <ArtifactZoomControls zoom={zoom} onZoomChange={setZoom} size="icon-xs" />
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
-                  variant="outline"
+                  variant="ghost-muted"
                   size="icon-xs"
                   aria-label={openLabel}
                   onClick={() => openNativeChatVisualFile(owner, state.document.path)}
@@ -158,7 +167,7 @@ export function NativeChatInlineVisual({
               </TooltipContent>
             </Tooltip>
             <ArtifactPublishButton
-              variant="outline"
+              variant="ghost-muted"
               size="icon-xs"
               sourceKey={nativeChatVisualShareKey(owner, state.document.path)}
               createRequest={() => readNativeChatVisualShareRequest(owner, file)}
@@ -172,13 +181,15 @@ export function NativeChatInlineVisual({
             themeScope={boxRef}
             onRetired={() => setRetired(true)}
             onReaderGesture={forwardGesture ?? undefined}
+            zoom={zoom}
+            onZoomChange={setZoom}
           />
         </>
       ) : (
         <div
           role="status"
           aria-label={t('components.native-chat.visualLoading', 'Loading visualization')}
-          className="w-full rounded-md bg-muted/30"
+          className="w-full animate-pulse bg-muted/30"
           style={{ height: NATIVE_CHAT_VISUAL_RESERVED_HEIGHT }}
         />
       )}

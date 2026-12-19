@@ -1,10 +1,23 @@
+import { useState, useSyncExternalStore } from 'react'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { useTranslate } from '@/i18n/use-translate'
+import { getUIZoomFactor } from '@/app-shell/chrome/ui-zoom'
 import { artifactName } from './artifact-display-labels'
+import { ARTIFACT_ZOOM_MAX } from './artifact-zoom'
 import { ArtifactDetailHeader } from './ArtifactDetailHeader'
 import { ArtifactPreview } from './ArtifactPreview'
+import { ArtifactZoomControls } from './ArtifactZoomControls'
+
+// Electron clamps guest zoom factors above 5; the preview zoom multiplies Orca's UI zoom.
+const ELECTRON_MAX_ZOOM_FACTOR = 5
+
+// UI zoom changes resize the renderer viewport.
+function subscribeToUIZoom(onChange: () => void): () => void {
+  window.addEventListener('resize', onChange)
+  return () => window.removeEventListener('resize', onChange)
+}
 
 export function ArtifactDetailDrawer({
   item,
@@ -46,22 +59,61 @@ export function ArtifactDetailDrawer({
                 )}
               </SheetDescription>
             </VisuallyHidden.Root>
-            <ArtifactDetailHeader
-              deleting={deleting}
-              deleteDisabled={deleteDisabled}
+            {/* Keyed and mounted only while open, so every artifact selection starts at actual size. */}
+            <ArtifactDetailBody
+              key={item.artifact.slug}
               item={item}
               title={
                 <SheetTitle className="truncate text-base font-semibold">
                   {artifactName(item)}
                 </SheetTitle>
               }
+              deleting={deleting}
+              deleteDisabled={deleteDisabled}
               onClose={onClose}
               onDelete={onDelete}
             />
-            <ArtifactPreview shareUrl={item.shareUrl} />
           </div>
         ) : null}
       </SheetContent>
     </Sheet>
+  )
+}
+
+function ArtifactDetailBody({
+  item,
+  title,
+  deleting,
+  deleteDisabled,
+  onClose,
+  onDelete
+}: {
+  item: ArtifactListItem
+  title: React.ReactNode
+  deleting: boolean
+  deleteDisabled: boolean
+  onClose: () => void
+  onDelete: (item: ArtifactListItem) => void
+}): React.JSX.Element {
+  const [zoom, setZoom] = useState(1)
+  const uiZoomFactor = useSyncExternalStore(subscribeToUIZoom, getUIZoomFactor)
+  // Keep the label honest: stops Electron cannot render at this UI zoom are unavailable.
+  const maxZoom = Math.min(ARTIFACT_ZOOM_MAX, ELECTRON_MAX_ZOOM_FACTOR / uiZoomFactor)
+  const shownZoom = Math.min(zoom, maxZoom)
+  return (
+    <>
+      <ArtifactDetailHeader
+        deleting={deleting}
+        deleteDisabled={deleteDisabled}
+        item={item}
+        title={title}
+        zoomControls={
+          <ArtifactZoomControls zoom={shownZoom} max={maxZoom} onZoomChange={setZoom} />
+        }
+        onClose={onClose}
+        onDelete={onDelete}
+      />
+      <ArtifactPreview shareUrl={item.shareUrl} zoom={shownZoom} />
+    </>
   )
 }

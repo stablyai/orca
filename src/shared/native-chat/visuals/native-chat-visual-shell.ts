@@ -4,6 +4,20 @@ import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-
 import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
 import { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
 export { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
+import {
+  NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE,
+  NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
+  NATIVE_CHAT_VISUAL_SIZE_TYPE,
+  NATIVE_CHAT_VISUAL_ZOOM_TYPE
+} from './native-chat-visual-frame-message'
+export {
+  NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE,
+  NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
+  NATIVE_CHAT_VISUAL_SIZE_TYPE,
+  NATIVE_CHAT_VISUAL_ZOOM_TYPE,
+  readNativeChatVisualFrameMessage,
+  type NativeChatVisualFrameMessage
+} from './native-chat-visual-frame-message'
 
 export {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
@@ -18,18 +32,14 @@ const INERT_BASE = '<base href="about:srcdoc">'
 /** Frame names carry this prefix so the main process registers them before content runs. */
 export const NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX = 'orca-chat-visual:'
 
-export const NATIVE_CHAT_VISUAL_SIZE_TYPE = 'orca-visual-size'
-export const NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE = 'orca-visual-open-link'
 export const NATIVE_CHAT_VISUAL_THEME_TYPE = 'orca-visual-theme'
 export const NATIVE_CHAT_VISUAL_PING_TYPE = 'orca-visual-ping'
 export const NATIVE_CHAT_VISUAL_PONG_TYPE = 'orca-visual-pong'
-export const NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE = 'orca-visual-reader-scroll'
 /** Visuals' own wait for an answer: at 1 s, a busy visual in WebKit answered too late. */
 export const NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS = 5_000
 
 export const NATIVE_CHAT_VISUAL_MIN_HEIGHT = 80
 export const NATIVE_CHAT_VISUAL_MAX_HEIGHT = 4000
-const MAX_LINK_LENGTH = 2048
 
 /** Theme variables a visual may style against: the plugin panel set plus the chart series. */
 export const NATIVE_CHAT_VISUAL_THEME_TOKENS = [
@@ -64,7 +74,7 @@ export const nativeChatVisualGuestTheme = (
   colorScheme: theme.colorScheme
 })
 
-function bootstrapScript(channel: string): string {
+function bootstrapScript(channel: string, hostZoom: boolean): string {
   const constants = JSON.stringify({
     channel,
     size: NATIVE_CHAT_VISUAL_SIZE_TYPE,
@@ -73,6 +83,8 @@ function bootstrapScript(channel: string): string {
     ping: NATIVE_CHAT_VISUAL_PING_TYPE,
     pong: NATIVE_CHAT_VISUAL_PONG_TYPE,
     scroll: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
+    zoom: NATIVE_CHAT_VISUAL_ZOOM_TYPE,
+    hostZoom,
     maxHeight: NATIVE_CHAT_VISUAL_MAX_HEIGHT
   })
   // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
@@ -149,6 +161,12 @@ window.addEventListener('wheel', function (event) {
     if (!event.defaultPrevented) send({ type: C.scroll, input: 'wheel', deltaY: event.deltaY })
   }, 0)
 }, { capture: true, passive: true })
+// Ctrl+wheel and trackpad pinch zoom this visual at the pointer, in viewport (not document) coordinates: the host scales the frame box.
+if (C.hostZoom) window.addEventListener('wheel', function (event) {
+  if (!event.ctrlKey || !event.deltaY) return
+  event.preventDefault()
+  send({ type: C.zoom, deltaY: event.deltaY, deltaMode: event.deltaMode, x: event.clientX, y: event.clientY })
+}, { capture: true, passive: false })
 window.addEventListener('touchmove', function () { send({ type: C.scroll, input: 'touch' }) }, { capture: true, passive: true })
 // The transcript never hears a press here; like a press on chat text, it makes the view the reader's.
 window.addEventListener('pointerdown', function (event) { if (event.isTrusted) send({ type: C.scroll, input: 'press' }) }, { capture: true, passive: true })
@@ -220,6 +238,8 @@ export function buildNativeChatVisualDocument(args: {
   theme: NativeChatVisualTheme
   /** Only true when no local host images were resolved for this page; defaults false (fail-closed). */
   allowExternalOrigins?: boolean
+  /** The host zooms this visual on Ctrl+wheel/pinch; hosts that don't relay `orca-visual-zoom` leave it to the platform. */
+  hostZoom?: boolean
 }): string {
   const scheme = args.theme.colorScheme === 'dark' ? 'dark' : 'light'
   const allowExternal = args.allowExternalOrigins === true
@@ -237,67 +257,11 @@ ${INERT_BASE}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
 <style>${BASE_CSS}</style>
-${scriptOpen}${bootstrapScript(args.channel)}</script>
+${scriptOpen}${bootstrapScript(args.channel, args.hostZoom === true)}</script>
 </head>
 ${args.html}`
 }
 
-export type NativeChatVisualFrameMessage =
-  | { kind: 'size'; height: number }
-  | { kind: 'open-link'; url: string }
-  /** Forwarded input; the host checks whether the transcript actually moved. */
-  | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
-  | { kind: 'reader-scroll'; input: 'touch' }
-  | { kind: 'reader-scroll'; input: 'press' }
-
-/** A message from a visual's shell, validated; null for anything else. */
-export function readNativeChatVisualFrameMessage(
-  data: unknown,
-  channel: string
-): NativeChatVisualFrameMessage | null {
-  if (typeof data !== 'object' || data === null) {
-    return null
-  }
-  if (!('channel' in data) || data.channel !== channel || !('type' in data)) {
-    return null
-  }
-  if (data.type === NATIVE_CHAT_VISUAL_SIZE_TYPE) {
-    const height = 'height' in data ? data.height : undefined
-    return typeof height === 'number' && Number.isFinite(height) && height > 0
-      ? { kind: 'size', height }
-      : null
-  }
-  if (data.type === NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE) {
-    const input = 'input' in data ? data.input : undefined
-    if (input === 'touch' || input === 'press') {
-      return { kind: 'reader-scroll', input }
-    }
-    const deltaY = 'deltaY' in data ? data.deltaY : undefined
-    return input === 'wheel' &&
-      typeof deltaY === 'number' &&
-      Number.isFinite(deltaY) &&
-      deltaY !== 0
-      ? { kind: 'reader-scroll', input, deltaY }
-      : null
-  }
-  if (data.type === NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE) {
-    const url = 'url' in data ? data.url : undefined
-    if (typeof url !== 'string' || url.length > MAX_LINK_LENGTH) {
-      return null
-    }
-    try {
-      const parsed = new URL(url)
-      return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-        ? { kind: 'open-link', url: parsed.href }
-        : null
-    } catch {
-      return null
-    }
-  }
-  return null
-}
-
-/** The ping id a visual's shell answered on `channel`, or null for anything else. */
 export function readNativeChatVisualPong(data: unknown, channel: string): number | null {
   if (typeof data !== 'object' || data === null || !('channel' in data) || !('type' in data)) {
     return null

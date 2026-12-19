@@ -1,4 +1,5 @@
 import type { UIZoomDirection } from '../../../../shared/app-lifecycle/windows/ui-zoom-level'
+import { isPointerOnWheelZoomOwner } from './wheel-zoom-owners'
 
 type TerminalZoomListener = (direction: UIZoomDirection) => void
 
@@ -19,7 +20,13 @@ export function subscribeTerminalZoom(listener: TerminalZoomListener): () => voi
   if (onTerminalZoom && boundOnTerminalZoom !== onTerminalZoom) {
     ipcUnsubscribe?.()
     boundOnTerminalZoom = onTerminalZoom
-    ipcUnsubscribe = onTerminalZoom(dispatchTerminalZoom)
+    ipcUnsubscribe = onTerminalZoom((direction, source) => {
+      // The region under the pointer already zoomed itself for this Ctrl+wheel.
+      if (source === 'wheel' && isPointerOnWheelZoomOwner()) {
+        return
+      }
+      dispatchTerminalZoom(direction)
+    })
   }
   listeners.add(listener)
   return () => {
