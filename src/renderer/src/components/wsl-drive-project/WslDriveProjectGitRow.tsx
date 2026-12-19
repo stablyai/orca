@@ -98,7 +98,12 @@ export function WslDriveProjectGitRow({
         setStep({ kind: 'review', preview: { ...preview, blockers: result.blockers } })
         return
       }
-      await updateProject(projectId, { localWindowsRuntimePreference: result.preference })
+      if (
+        (await updateProject(projectId, { localWindowsRuntimePreference: result.preference })) ===
+        false
+      ) {
+        throw new Error('Could not save project Git runtime preference.')
+      }
       if (legacy) {
         leaveLegacy()
       }
