@@ -74,7 +74,7 @@ async function purgeWslMovedRows({
     folderWorkspaces: store.getFolderWorkspaces()
   }))
   // An unreadable sidecar may hide a replaced or gone distro, so it settles none.
-  const records = await readWslMoveOrchestratorRecords(userDataPath)
+  const records = await readWslMoveOrchestratorRecords(userDataPath, { everyRecord: true })
   // The distro as registered now (reg.exe, never a boot): a re-import the orchestrator hasn't seen
   // yet keeps its old distroId on the environment and its stale stamp.
   const registrations = records && (await readWslDistroRegistrations())

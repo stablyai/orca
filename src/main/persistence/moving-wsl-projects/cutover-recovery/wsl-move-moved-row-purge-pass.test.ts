@@ -121,4 +121,15 @@ it('purges nothing while the orchestrator state is unparseable', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 
   expect(await purge('{')).toEqual([])
+  expect(
+    await purge(
+      JSON.stringify({
+        version: 1,
+        distros: {
+          ubuntu: record({ kind: 'done', migrationId: 'move-1' }),
+          debian: { distro: 'Debian' }
+        }
+      })
+    )
+  ).toEqual([])
 })
