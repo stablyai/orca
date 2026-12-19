@@ -148,7 +148,7 @@ Never guess among ambiguous states, and never target a state whose type is earli
 
 ## Follow-Up Issues
 
-Create a follow-up for an unrelated bug only with explicit user approval. If you don't already have approval, share a short repro in chat and ask first. Use the linked task as the parent.
+Create a follow-up for an out-of-scope bug only with explicit user approval. If you don't already have approval, share a short repro in chat and ask first. Use the linked task as the parent.
 
 ```bash
 ORCA linear create --title <title> --parent-current --body-file - --json
