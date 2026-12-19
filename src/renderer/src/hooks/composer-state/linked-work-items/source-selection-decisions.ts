@@ -48,6 +48,7 @@ export type SmartGitLabMrStartPointSelection = {
   repoId: string
   item: GitLabWorkItem
   resolved?: GitLabMrStartPoint
+  resolvedRepoHostId?: string | null
   branchOverrideEdited?: boolean
   editedBranchNameOverride?: string | undefined
   retargeted?: boolean

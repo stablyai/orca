@@ -114,8 +114,7 @@ export async function resolveComposerMrBase(args: {
   const resolved = result as ComposerHostedBase
   const pushTargetBranch =
     typeof resolved.pushTarget?.branchName === 'string' ? resolved.pushTarget.branchName.trim() : ''
-  const branchNameOverride =
-    resolved.branchNameOverride?.trim() || pushTargetBranch || sourceBranch?.trim() || undefined
+  const branchNameOverride = resolved.branchNameOverride?.trim() || pushTargetBranch || undefined
   return {
     ...resolved,
     ...(branchNameOverride ? { branchNameOverride } : {})

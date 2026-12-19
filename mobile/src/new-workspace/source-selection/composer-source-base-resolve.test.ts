@@ -40,7 +40,7 @@ describe('resolveComposerMrBase', () => {
     expect(resolved.branchNameOverride).toBe('TASK-123')
   })
 
-  it('recovers branchNameOverride from sourceBranch when host omits both fields', async () => {
+  it('omits branchNameOverride when a legacy host omits both branchNameOverride and pushTarget', async () => {
     const resolved = await resolveComposerMrBase({
       client: fakeClientReturning({
         baseBranch: '0123456789abcdef0123456789abcdef01234567'
@@ -50,6 +50,6 @@ describe('resolveComposerMrBase', () => {
       sourceBranch: '  TASK-123  '
     })
 
-    expect(resolved.branchNameOverride).toBe('TASK-123')
+    expect(resolved.branchNameOverride).toBeUndefined()
   })
 })

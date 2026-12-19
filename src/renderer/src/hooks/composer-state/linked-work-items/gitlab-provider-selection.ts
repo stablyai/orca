@@ -30,6 +30,10 @@ type GitLabProviderSelectionInput = Pick<
 
 import { useCallback } from 'react'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import {
+  getRepoExecutionHostId,
+  normalizeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { deriveExpectedGitLabProjectRef } from '../../../../../shared/gitlab/gitlab-project-ref-provenance'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import {
@@ -122,7 +126,8 @@ export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) 
       const startPointSelection: SmartGitLabMrStartPointSelection = {
         kind: 'gitlab-mr',
         repoId: runRepo.id,
-        item
+        item,
+        resolvedRepoHostId: normalizeExecutionHostId(getRepoExecutionHostId(runRepo))
       }
       smartSourceSelectionRef.current = startPointSelection
       // Picking an MR to create from is a user act: it may start the repo's stopped WSL distro.

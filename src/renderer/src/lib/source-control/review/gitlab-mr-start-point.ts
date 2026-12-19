@@ -36,6 +36,7 @@ export async function resolveGitLabMrStartPointForRepo({
     throw new Error('The project host is unresolved. Refresh the project and retry.')
   }
   let expectedEnvironmentPairingRevision: number | undefined
+  let expectedEnvironmentRuntimeId: string | undefined
   if (requireProjectRefVerification) {
     if (!expectedProjectRef) {
       throw new Error(
@@ -56,6 +57,7 @@ export async function resolveGitLabMrStartPointForRepo({
         )
       }
       expectedEnvironmentPairingRevision = proof.pairingRevision
+      expectedEnvironmentRuntimeId = proof.runtimeId
     }
   }
   // Creating or launching from an MR is a user act: it may start the repo's stopped WSL distro.
@@ -78,18 +80,17 @@ export async function resolveGitLabMrStartPointForRepo({
             timeoutMs: 30_000,
             ...(expectedEnvironmentPairingRevision !== undefined
               ? { expectedEnvironmentPairingRevision }
-              : {})
+              : {}),
+            ...(expectedEnvironmentRuntimeId ? { expectedEnvironmentRuntimeId } : {})
           }
         )
   if ('error' in result) {
     throw new Error(reviewStartPointErrorText(result))
   }
-  // Older hosts omit branchNameOverride; recover it from pushTarget or the known MR source branch.
+  // Older hosts omit branchNameOverride; recover only from pushTarget so a legacy host
+  // without pushTarget never implicitly adopts an idle branch with unrelated push config.
   const branchNameOverride =
-    result.branchNameOverride?.trim() ||
-    result.pushTarget?.branchName?.trim() ||
-    sourceBranch?.trim() ||
-    undefined
+    result.branchNameOverride?.trim() || result.pushTarget?.branchName?.trim() || undefined
   return {
     ...result,
     ...(branchNameOverride ? { branchNameOverride } : {})

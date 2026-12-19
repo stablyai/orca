@@ -5,7 +5,10 @@ import type {
 } from '../../../../../shared/worktree/types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  normalizeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { deriveExpectedGitLabProjectRef } from '../../../../../shared/gitlab/gitlab-project-ref-provenance'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import { resolveComposerManualBranchNameChange } from '../../../../../shared/new-workspace/composer-branch-selection'
@@ -111,9 +114,19 @@ export async function resolvePendingGitLabMrStartPoint(
   ) {
     return { kind: 'none' }
   }
+  const selectedRepoHostId = normalizeExecutionHostId(getRepoExecutionHostId(selectedRepo))
+  const hostForCache =
+    startPointSelection.resolvedRepoHostId !== undefined
+      ? startPointSelection.resolvedRepoHostId
+      : startPointSelection.item.repoHostId !== undefined
+        ? normalizeExecutionHostId(startPointSelection.item.repoHostId)
+        : undefined
+  const ownerChanged = hostForCache !== undefined && hostForCache !== selectedRepoHostId
+  const cachedResolved =
+    startPointSelection.resolved && !ownerChanged ? startPointSelection.resolved : undefined
   const expectedProjectRef = deriveExpectedGitLabProjectRef(startPointSelection.item)
   const resolved: GitLabMrStartPoint =
-    startPointSelection.resolved ??
+    cachedResolved ??
     (await resolveGitLabMrStartPointForRepo({
       repoId: selectedRepo.id,
       mrIid: startPointSelection.item.number,
@@ -131,10 +144,14 @@ export async function resolvePendingGitLabMrStartPoint(
       requireProjectRefVerification: requiresGitLabMrProjectVerification(
         startPointSelection.item,
         selectedRepo,
-        startPointSelection.retargeted
+        startPointSelection.retargeted || ownerChanged
       )
     }))
   startPointSelection.resolved = resolved
+  startPointSelection.resolvedRepoHostId = selectedRepoHostId
+  if (ownerChanged) {
+    startPointSelection.retargeted = true
+  }
   const rawLiveOverride =
     startPointSelection.branchOverrideEdited === true &&
     'editedBranchNameOverride' in startPointSelection

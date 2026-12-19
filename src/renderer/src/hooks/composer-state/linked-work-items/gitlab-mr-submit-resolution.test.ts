@@ -423,7 +423,10 @@ describe('GitLab MR submit resolution', () => {
         expect.objectContaining({
           expectedProjectRef: { ...mrItem.projectRef, subfolder: '' }
         }),
-        expect.objectContaining({ expectedEnvironmentPairingRevision: 9 })
+        expect.objectContaining({
+          expectedEnvironmentPairingRevision: 9,
+          expectedEnvironmentRuntimeId: 'r2'
+        })
       )
 
       rpcSpy.mockClear()
@@ -480,5 +483,100 @@ describe('GitLab MR submit resolution', () => {
       pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
       branchNameOverride: 'TASK-123'
     })
+  })
+
+  it('omits branchNameOverride when a legacy host omits both branchNameOverride and pushTarget', async () => {
+    const resolveMrBase = vi.fn().mockResolvedValue({
+      baseBranch: '0123456789abcdef0123456789abcdef01234567'
+    } satisfies GitLabMrStartPoint)
+    const originalWindow = globalThis.window
+    vi.stubGlobal('window', { api: { worktrees: { resolveMrBase } } })
+    try {
+      const startPointSelection = getInitialGitLabMrStartPointSelection({
+        item: { ...mrItem, isCrossRepository: true },
+        linkedWorkItem,
+        repoId: repo.id
+      })!
+      const resolution = await resolvePendingGitLabMrStartPoint({
+        isProjectGroupTarget: false,
+        linkedWorkItem,
+        selectedRepo: repo,
+        selectedRepoIsGit: true,
+        startPointSelection,
+        getCurrentBranchNameOverride: () => undefined,
+        isCurrentSelection: () => true,
+        setters: createSetters()
+      })
+      expect(resolution).toEqual({
+        kind: 'gitlab-mr-start-point',
+        baseBranch: '0123456789abcdef0123456789abcdef01234567'
+      })
+      expect(resolveMrBase).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceBranch: 'TASK-123' })
+      )
+    } finally {
+      vi.stubGlobal('window', originalWindow)
+    }
+  })
+
+  it('invalidates cached MR start point and verifies project when repo owner host changes', async () => {
+    const movedRepo: Repo = {
+      ...repo,
+      executionHostId: 'runtime:env-2'
+    }
+    const rpcSpy = vi.spyOn(runtimeRpcCall, 'callRuntimeRpc').mockResolvedValue({
+      baseBranch: 'origin/TASK-123',
+      compareBaseRef: 'refs/remotes/origin/main',
+      pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
+      branchNameOverride: 'TASK-123'
+    })
+    const proofSpy = vi
+      .spyOn(runtimeCapabilityProof, 'runtimeEnvironmentCapabilityProof')
+      .mockResolvedValue({ supported: true, runtimeId: 'r-moved', pairingRevision: 12 })
+    try {
+      const startPointSelection = {
+        kind: 'gitlab-mr' as const,
+        repoId: repo.id,
+        item: mrItem,
+        resolvedRepoHostId: 'local',
+        resolved: {
+          baseBranch: 'stale-local-base',
+          branchNameOverride: 'stale-local-branch'
+        }
+      }
+      const resolution = await resolvePendingGitLabMrStartPoint({
+        isProjectGroupTarget: false,
+        linkedWorkItem,
+        selectedRepo: movedRepo,
+        selectedRepoIsGit: true,
+        startPointSelection,
+        getCurrentBranchNameOverride: () => undefined,
+        isCurrentSelection: () => true,
+        setters: createSetters()
+      })
+      expect(proofSpy).toHaveBeenCalledTimes(1)
+      expect(rpcSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'environment', environmentId: 'env-2' }),
+        'worktree.resolveMrBase',
+        expect.objectContaining({
+          expectedProjectRef: { ...mrItem.projectRef, subfolder: '' }
+        }),
+        expect.objectContaining({
+          expectedEnvironmentPairingRevision: 12,
+          expectedEnvironmentRuntimeId: 'r-moved'
+        })
+      )
+      expect(startPointSelection.resolvedRepoHostId).toBe('runtime:env-2')
+      expect(resolution).toEqual({
+        kind: 'gitlab-mr-start-point',
+        baseBranch: 'origin/TASK-123',
+        compareBaseRef: 'refs/remotes/origin/main',
+        pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
+        branchNameOverride: 'TASK-123'
+      })
+    } finally {
+      rpcSpy.mockRestore()
+      proofSpy.mockRestore()
+    }
   })
 })
