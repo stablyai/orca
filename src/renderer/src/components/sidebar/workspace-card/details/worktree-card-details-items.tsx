@@ -229,6 +229,7 @@ export function WorktreeCardReferenceDetailsHover({
   return (
     <WorktreeCardDetailsHover
       workspace={worktree}
+      workspaceRepo={repo}
       linkedItems={linkedItems}
       referenceDetails={card.referenceDetails}
       onManageLinks={affiliateListMode ? undefined : card.handleManageLinks}

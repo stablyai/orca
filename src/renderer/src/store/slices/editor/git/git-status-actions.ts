@@ -7,7 +7,8 @@ import type { EditorSlice } from '../types/editor-slice'
 import {
   areGitStatusEntriesEqual,
   areTrackedConflictMapsEqual,
-  reconcileOpenFilesForStatus
+  reconcileOpenFilesForStatus,
+  withGitStatusOwner
 } from './git-status-reconciliation'
 import {
   branchCompareMatchesStatusHead,
@@ -24,6 +25,7 @@ export function createGitStatusActions(
 ): Pick<
   EditorSlice,
   | 'gitStatusByWorktree'
+  | 'gitStatusOwnerByWorktree'
   | 'gitStatusHeadByWorktree'
   | 'gitRebaseIndexObservationByWorktree'
   | 'gitOperationRunIdentityByWorktree'
@@ -39,6 +41,7 @@ export function createGitStatusActions(
 > {
   return {
     gitStatusByWorktree: {},
+    gitStatusOwnerByWorktree: {},
     gitStatusHeadByWorktree: {},
     gitRebaseIndexObservationByWorktree: {},
     gitOperationRunIdentityByWorktree: {},
@@ -62,7 +65,7 @@ export function createGitStatusActions(
         }
       }),
     // Why: session-local conflict tracking (Resolved-locally) lives only in the renderer; main returns raw git status, so the renderer owns conflictStatusSource.
-    setGitStatus: (worktreeId, status) => {
+    setGitStatus: (worktreeId, status, ownerHostId) => {
       const { readError } = status
       if (readError !== undefined) {
         // A failed read proves nothing about the tree, so keep the last known state and flag it.
@@ -147,6 +150,8 @@ export function createGitStatusActions(
           statusIsComplete
         )
         const statusUnchanged = hadStatusEntry && areGitStatusEntriesEqual(prevEntries, nextEntries)
+        const owners = s.gitStatusOwnerByWorktree
+        const nextOwners = withGitStatusOwner(owners, worktreeId, ownerHostId)
         const trackedUnchanged = areTrackedConflictMapsEqual(
           s.trackedConflictPathsByWorktree[worktreeId] ?? {},
           currentTracked
@@ -210,6 +215,7 @@ export function createGitStatusActions(
 
         if (
           statusUnchanged &&
+          nextOwners === owners &&
           trackedUnchanged &&
           openFilesUnchanged &&
           operationUnchanged &&
@@ -265,6 +271,7 @@ export function createGitStatusActions(
           gitStatusByWorktree: statusUnchanged
             ? s.gitStatusByWorktree
             : { ...s.gitStatusByWorktree, [worktreeId]: nextEntries },
+          gitStatusOwnerByWorktree: nextOwners,
           gitIgnoredPathsByWorktree: ignoredUnchanged
             ? s.gitIgnoredPathsByWorktree
             : setBoundedWorktreeRecordEntry(

@@ -22329,7 +22329,7 @@
           "2fc727c831": "Artifact güncellendi",
           "fbb5018602": "Bu dosya boş.",
           "6112db5a1c": "Bu artifact paylaşılamayacak kadar büyük.",
-          "e2ed5acd8c": "Orca bu dosyayı okuyamadı. Bir çalışma alanından açın ve tekrar deneyin.",
+          "e2ed5acd8c": "Orca bu dosyayı okuyamadı. Dosyanın hâlâ mevcut olduğunu ve açabildiğinizi kontrol edip tekrar deneyin.",
           "visualUnreadable": "Bu görsel paylaşılmak üzere okunamadı.",
           "6d475e9b25": "Yalnızca yerel HTML ve Markdown dosyaları artifact olarak paylaşılabilir.",
           "29a406be09": "Artifact'ler metin içermelidir."

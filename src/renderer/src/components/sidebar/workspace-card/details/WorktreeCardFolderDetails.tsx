@@ -5,6 +5,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { useAppStore } from '@/store'
+import {
+  getRepoExecutionHostId,
+  parseRoutableExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { countWorkspaceChangedFiles } from '../metadata/WorktreeCardCachedChanges'
@@ -24,12 +29,20 @@ export function WorktreeCardFolderDetails({
   open: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { id, hostId, path } = workspace
+  const { id, path, runtimeOwnerEnvironmentId } = workspace
+  const repoHostId = repo?.executionHostId
+    ? parseRoutableExecutionHostId(repo.executionHostId)?.id
+    : repo && getRepoExecutionHostId(repo)
+  const hostId =
+    workspace.hostId ??
+    (runtimeOwnerEnvironmentId ? toRuntimeExecutionHostId(runtimeOwnerEnvironmentId) : repoHostId)
   const isGit = repo !== undefined && repo.kind !== 'folder'
   const connectionId = repo?.connectionId ?? undefined
   const target = useAppStore(
     useShallow((state) =>
-      isGit && open ? runtimeTargetForWorkspaceOwner(state, { workspaceId: id, hostId }) : null
+      isGit && open && hostId
+        ? runtimeTargetForWorkspaceOwner(state, { workspaceId: id, hostId })
+        : null
     )
   )
   const key = JSON.stringify([id, hostId, path, connectionId, target])

@@ -21728,7 +21728,7 @@
           "2fc727c831": "Artefato atualizado",
           "fbb5018602": "Este arquivo está vazio.",
           "6112db5a1c": "Este artefato é muito grande para compartilhar.",
-          "e2ed5acd8c": "O Orca não conseguiu ler este arquivo. Abra-o a partir de um espaço de trabalho e tente novamente.",
+          "e2ed5acd8c": "O Orca não conseguiu ler este arquivo. Verifique se ele ainda existe e se você consegue abri-lo e tente novamente.",
           "6d475e9b25": "Somente arquivos HTML e Markdown locais podem ser compartilhados como artefatos.",
           "29a406be09": "Artefatos precisam conter texto.",
           "visualUnreadable": "Não foi possível ler este conteúdo visual para compartilhá-lo."

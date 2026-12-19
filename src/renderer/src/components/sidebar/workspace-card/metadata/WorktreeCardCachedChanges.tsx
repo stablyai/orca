@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
@@ -21,17 +21,27 @@ export function WorktreeCardCachedChanges({
   repo?: Repo
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const entries = useAppStore((state) => {
-    const id = worktree.id
-    return !repo ||
-      !isRepoOnCatalogHost(repo) ||
-      (worktree.hostId !== undefined && worktree.hostId !== LOCAL_EXECUTION_HOST_ID) ||
-      worktree.runtimeOwnerEnvironmentId ||
-      state.gitStatusReadErrorByWorktree[id] !== undefined ||
-      state.gitStatusHugeByWorktree[id]
-      ? undefined
-      : state.gitStatusByWorktree[id]
-  })
+  const entries = useAppStoreFields(
+    [
+      'gitStatusByWorktree',
+      'gitStatusOwnerByWorktree',
+      'gitStatusReadErrorByWorktree',
+      'gitStatusHugeByWorktree'
+    ],
+    (state) => {
+      const id = worktree.id
+      return !repo ||
+        repo.kind === 'folder' ||
+        !isRepoOnCatalogHost(repo) ||
+        (worktree.hostId !== undefined && worktree.hostId !== LOCAL_EXECUTION_HOST_ID) ||
+        worktree.runtimeOwnerEnvironmentId ||
+        state.gitStatusOwnerByWorktree[id] !== LOCAL_EXECUTION_HOST_ID ||
+        state.gitStatusReadErrorByWorktree[id] !== undefined ||
+        state.gitStatusHugeByWorktree[id]
+        ? undefined
+        : state.gitStatusByWorktree[id]
+    }
+  )
   const count = useMemo(() => (entries ? countWorkspaceChangedFiles(entries) : 0), [entries])
   return count > 0 ? (
     <span className="shrink-0 text-2xs leading-none text-muted-foreground">
