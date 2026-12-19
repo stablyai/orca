@@ -9,6 +9,7 @@ import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
+import { getKeepTerminalsAliveSearchEntry } from './session-management/keep-terminals-alive-search'
 import { getManageSessionsSearchEntries } from './session-management/manage-sessions-search'
 import { getTerminalDefaultShellSearchEntry } from './terminal-default-shell-search'
 import {
@@ -24,6 +25,7 @@ import {
   getTerminalWindowsShellSearchEntry,
   getTerminalWindowsAdministratorSearchEntry
 } from './platform/terminal-windows-search'
+import { KeepTerminalsAliveSetting } from './session-management/KeepTerminalsAliveSetting'
 import { ManageSessionsSection } from './session-management/ManageSessionsSection'
 import { TerminalAdvancedSection } from './TerminalAdvancedSection'
 import { TerminalInteractionSection } from './TerminalInteractionSection'
@@ -316,6 +318,13 @@ export function TerminalPane({
         settings={settings}
         updateSettings={updateSettings}
         searchQuery={searchQuery}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, getKeepTerminalsAliveSearchEntry()) ? (
+      <KeepTerminalsAliveSetting
+        key="keep-terminals-alive"
+        settings={settings}
+        updateSettings={updateSettings}
       />
     ) : null,
     matchesSettingsSearch(searchQuery, getManageSessionsSearchEntries()) ? (

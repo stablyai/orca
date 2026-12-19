@@ -6,7 +6,7 @@ Paths are relative to `src/main/daemon/` unless they start with `src/`.
 
 ## How it persists
 
-- The daemon is a detached process that owns the PTYs (`launch/daemon-launched-child-spawn.ts`). A normal app quit only disconnects (`src/main/core-desktop/desktop-core-shutdown.ts`); a dev-parent shutdown stops it.
+- The daemon is a detached process that owns the PTYs (`launch/daemon-launched-child-spawn.ts`). A normal app quit only disconnects (`src/main/core-desktop/desktop-core-shutdown.ts`), unless the "Keep terminals alive on quit" setting (default on) is off; that and a dev-parent shutdown stop it.
 - Each session has a server-side headless emulator (`terminal-host/`). The live window keeps 1000 rows (`sessions/daemon-session-scrollback-window.ts`).
 - Deeper scrollback is on disk (`history/`): a checkpoint plus incremental log per session, scheduled by the main process (`providers/checkpointing/daemon-pty-checkpoint-scheduler.ts`), not by the daemon itself.
 - A `meta.json` with no `endedAt` marks an unclean end and enables cold restore (`history/storage/history-manager.ts`, `history/restoration/`).
