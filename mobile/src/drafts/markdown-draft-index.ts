@@ -25,22 +25,13 @@ const entrySchema = z.object({
   filePath: z.string().default(''),
   refreshedAt: z.number().default(0)
 })
-const rawIndexSchema = z.array(z.unknown())
-
-function parseIndexEntries(value: unknown): MarkdownDraftIndexEntry[] {
-  const parsed = rawIndexSchema.safeParse(value)
-  if (!parsed.success) {
-    return []
-  }
-  const valid: MarkdownDraftIndexEntry[] = []
-  for (const item of parsed.data) {
-    const entry = entrySchema.safeParse(item)
-    if (entry.success) {
-      valid.push(entry.data)
-    }
-  }
-  return valid
-}
+const parseIndexEntries = (value: unknown): MarkdownDraftIndexEntry[] =>
+  Array.isArray(value)
+    ? value.flatMap((item) => {
+        const entry = entrySchema.safeParse(item)
+        return entry.success ? [entry.data] : []
+      })
+    : []
 
 export type MarkdownDraftIndexEntry = z.infer<typeof entrySchema>
 export type MarkdownDraftLocation = Omit<MarkdownDraftIndexEntry, 'refreshedAt'> & {
@@ -68,22 +59,26 @@ export const markdownDraftIndexKey = (scope: WorkspaceDraftScope): string =>
 // Serialize index read-modify-writes per workspace so concurrent tab saves or clears never clobber one another.
 const pendingByWorkspace = new Map<string, Promise<unknown>>()
 
-async function withWorkspaceIndex<T>(
+export async function serializeByKey<T>(
+  pending: Map<string, Promise<unknown>>,
   key: string,
-  op: (index: DurableDraftRowBackend) => Promise<T>
+  op: () => Promise<T>
 ): Promise<T> {
-  const tail = (pendingByWorkspace.get(key) ?? Promise.resolve())
-    .catch(() => undefined)
-    .then(() => op(pageDraftRowBackend(key)))
-  pendingByWorkspace.set(key, tail)
+  const tail = (pending.get(key) ?? Promise.resolve()).catch(() => undefined).then(op)
+  pending.set(key, tail)
   try {
     return await tail
   } finally {
-    if (pendingByWorkspace.get(key) === tail) {
-      pendingByWorkspace.delete(key)
+    if (pending.get(key) === tail) {
+      pending.delete(key)
     }
   }
 }
+
+const withWorkspaceIndex = <T>(
+  key: string,
+  op: (index: DurableDraftRowBackend) => Promise<T>
+): Promise<T> => serializeByKey(pendingByWorkspace, key, () => op(pageDraftRowBackend(key)))
 
 /** Returns the index entry's stored `refreshedAt` on success, or `null` if the read/write failed. */
 export function registerMarkdownDraftLocation(

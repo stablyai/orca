@@ -19,6 +19,7 @@ import {
   resetMarkdownDraftIndexForTests,
   sameDocumentEditDraft,
   sameWorkspaceDraftScope,
+  serializeByKey,
   wrapMarkdownDraftBackend,
   type DocumentEditDraft,
   type MarkdownDraftIndexEntry,
@@ -43,6 +44,15 @@ type Slot = MarkdownIndexedSlot & {
   row: DurableDraftRow
 }
 const slots = new Map<string, Slot>()
+const pendingDiscardsByKey = new Map<string, Promise<unknown>>()
+// Tracks concurrent mutations while a serialized discard is in flight on that key (cleaned up in finally).
+const inFlightDiscards = new Map<string, { version: number }>()
+const bumpDiscardVersion = (key: string): void => {
+  const active = inFlightDiscards.get(key)
+  if (active) {
+    active.version += 1
+  }
+}
 
 export const fileEditDraftKey = (scope: WorkspaceDraftScope, path: string): string =>
   workspaceDraftRowKey('fileEdit', scope, path)
@@ -82,6 +92,7 @@ function slotFor(key: string, markdown?: MarkdownDraftLocation): Slot {
     slot = created
     slots.set(key, slot)
   }
+  bumpDiscardVersion(key)
   return slot
 }
 
@@ -90,8 +101,14 @@ export async function loadDocumentEditDraft(
   key: string,
   markdown?: MarkdownDraftLocation
 ): Promise<DocumentEditDraft | null | undefined> {
-  const slot = slotFor(key, markdown)
-  await slot.row.load()
+  let slot: Slot
+  do {
+    while (pendingDiscardsByKey.has(key)) {
+      await pendingDiscardsByKey.get(key)?.catch(() => undefined)
+    }
+    slot = slotFor(key, markdown)
+    await slot.row.load()
+  } while (pendingDiscardsByKey.has(key))
   return slot.row.state() === 'loaded' ? slot.draft : undefined
 }
 
@@ -110,10 +127,8 @@ export function holdDocumentEditDraftOffer(key: string, offered: boolean): void 
   slotFor(key).offered = offered
 }
 
-export const hasActiveDocumentEditDraft = (key: string): boolean => {
-  const slot = slots.get(key)
-  return slot !== undefined && (slot.offered || slot.draft !== null)
-}
+export const hasActiveDocumentEditDraft = (key: string): boolean =>
+  Boolean(slots.get(key)?.offered || slots.get(key)?.draft)
 
 export const getDocumentEditDraftSnapshot = (key: string): DocumentEditDraft | null =>
   slots.get(key)?.draft ?? null
@@ -155,91 +170,112 @@ async function readStoredDraftValue(
   if (read.status !== 'ok') {
     return { ok: false }
   }
-  const raw = read.values[0] ?? null
-  return { ok: true, value: raw === null ? null : decodeDeviceStoreValue(raw) }
+  return {
+    ok: true,
+    value: read.values[0] == null ? null : decodeDeviceStoreValue(read.values[0])
+  }
 }
 
 /** Only clear the offered version and confirm storage cleared it before removing the orphaned tab. */
-export async function discardMarkdownTabDraft(
+export function discardMarkdownTabDraft(
   scope: WorkspaceDraftScope,
   tabId: string,
   expected?: Pick<DocumentEditDraft, 'content' | 'baseHash' | 'savedAt'>
 ): Promise<boolean> {
   const key = markdownTabDraftKey(scope, tabId)
-  const existing = slots.get(key)
-  if (expected && existing?.draft && !sameDocumentEditDraft(existing.draft, expected)) {
-    return false
-  }
-  const backend = existing?.backend ?? pageDraftRowBackend(key)
-  const stored = await readStoredDraftValue(key, existing?.backend)
-  const current = stored.ok ? documentEditDraftSchema.safeParse(stored.value) : null
-  if (
-    !stored.ok ||
-    (expected &&
-      !existing?.saved &&
-      current?.success &&
-      !sameDocumentEditDraft(current.data, expected))
-  ) {
-    return false
-  }
-  const clearDirectly = async (): Promise<boolean> => {
-    if (!(await backend.write(null)) || hasActiveDocumentEditDraft(key)) {
+  return serializeByKey(pendingDiscardsByKey, key, async () => {
+    const existing = slots.get(key)
+    if (expected && existing?.draft && !sameDocumentEditDraft(existing.draft, expected)) {
       return false
     }
-    await pruneMarkdownDraftIndex(scope, [tabId]).catch(() => false)
-    return true
-  }
-  const liveSlot = slots.get(key)
-  if (!liveSlot) {
-    // Clear storage directly without allocating a Slot/Row when the tab was never opened on this page.
-    return clearDirectly()
-  }
-  await liveSlot.row.load()
-  if (
-    liveSlot.row.state() !== 'loaded' ||
-    (expected && liveSlot.draft !== null && !sameDocumentEditDraft(liveSlot.draft, expected))
-  ) {
-    return false
-  }
-  const currentSlot = slots.get(key)
-  if (currentSlot !== liveSlot) {
-    return currentSlot ? false : clearDirectly()
-  }
-  const prev = { draft: liveSlot.draft, offered: liveSlot.offered, saved: liveSlot.saved }
-  liveSlot.offered = false
-  saveDocumentEditDraft(key, null)
-  await liveSlot.row.load()
-  const cleared = await readStoredDraftValue(key, liveSlot.backend ?? backend)
-  if (!cleared.ok || cleared.value !== null) {
-    const parsed = cleared.ok ? documentEditDraftSchema.safeParse(cleared.value) : null
-    const storedMatchesPrev =
-      prev.draft !== null &&
-      parsed?.success === true &&
-      sameDocumentEditDraft(parsed.data, prev.draft)
-    const activeSlot = slots.get(key)
-    if (activeSlot === liveSlot) {
-      if (liveSlot.draft === null && !liveSlot.offered) {
-        Object.assign(liveSlot, prev)
-        if (prev.draft !== null && !storedMatchesPrev) {
-          liveSlot.row.save(cleared.ok ? 'deferred' : 'immediate')
-        }
+    const backend = existing?.backend ?? pageDraftRowBackend(key)
+    const stored = await readStoredDraftValue(key, existing?.backend)
+    const current = stored.ok ? documentEditDraftSchema.safeParse(stored.value) : null
+    if (
+      !stored.ok ||
+      (expected &&
+        !existing?.saved &&
+        current?.success &&
+        !sameDocumentEditDraft(current.data, expected))
+    ) {
+      return false
+    }
+    const clearDirectly = async (): Promise<boolean> => {
+      if (!(await backend.write(null)) || hasActiveDocumentEditDraft(key)) {
+        return false
       }
-    } else if (activeSlot === undefined && prev.draft !== null && !storedMatchesPrev) {
-      saveDocumentEditDraft(key, prev.draft, liveSlot.markdown)
-      if (!cleared.ok) {
-        slots.get(key)?.row.save('immediate')
+      await pruneMarkdownDraftIndex(scope, [tabId]).catch(() => false)
+      return true
+    }
+    const liveSlot = slots.get(key)
+    if (!liveSlot) {
+      // Clear storage directly without allocating a Slot/Row when the tab was never opened on this page.
+      return clearDirectly()
+    }
+    await liveSlot.row.load()
+    if (
+      liveSlot.row.state() !== 'loaded' ||
+      (expected && liveSlot.draft !== null && !sameDocumentEditDraft(liveSlot.draft, expected))
+    ) {
+      return false
+    }
+    const currentSlot = slots.get(key)
+    if (currentSlot !== liveSlot) {
+      return currentSlot ? false : clearDirectly()
+    }
+    const prev = { draft: liveSlot.draft, offered: liveSlot.offered, saved: liveSlot.saved }
+    liveSlot.offered = false
+    saveDocumentEditDraft(key, null)
+    const tracker = { version: 0 }
+    inFlightDiscards.set(key, tracker)
+    try {
+      await liveSlot.row.load()
+      const cleared = await readStoredDraftValue(key, liveSlot.backend ?? backend)
+      const superseded = tracker.version !== 0
+      if (!cleared.ok || cleared.value !== null) {
+        if (!superseded) {
+          const parsed = cleared.ok ? documentEditDraftSchema.safeParse(cleared.value) : null
+          const storedMatchesPrev =
+            prev.draft !== null &&
+            parsed?.success === true &&
+            sameDocumentEditDraft(parsed.data, prev.draft)
+          const activeSlot = slots.get(key)
+          if (activeSlot === liveSlot) {
+            Object.assign(liveSlot, prev)
+            if (prev.draft !== null || prev.offered) {
+              keepDurableDraftRow(key)
+            }
+            if (prev.draft !== null && !storedMatchesPrev) {
+              liveSlot.row.save(cleared.ok ? 'deferred' : 'immediate')
+            }
+          } else if (activeSlot === undefined && prev.draft !== null && !storedMatchesPrev) {
+            saveDocumentEditDraft(key, prev.draft, liveSlot.markdown)
+            if (!cleared.ok) {
+              slots.get(key)?.row.save('immediate')
+            }
+          }
+        }
+        return false
+      }
+      if (
+        superseded ||
+        liveSlot.draft !== null ||
+        liveSlot.offered ||
+        hasActiveDocumentEditDraft(key)
+      ) {
+        return false
+      }
+      await pruneMarkdownDraftIndex(scope, [tabId]).catch(() => false)
+      if (tracker.version === 0 && slots.get(key) === liveSlot) {
+        releaseDocumentEditDraft(key)
+      }
+      return true
+    } finally {
+      if (inFlightDiscards.get(key) === tracker) {
+        inFlightDiscards.delete(key)
       }
     }
-    return false
-  }
-  if (liveSlot.draft !== null || liveSlot.offered || hasActiveDocumentEditDraft(key)) {
-    return false
-  }
-  await pruneMarkdownDraftIndex(scope, [tabId]).catch(() => false)
-  if (slots.get(key) === liveSlot) {
-    releaseDocumentEditDraft(key)
-  }
-  return true
+  })
 }
 
 export function loadOrphanedWorkspaceMarkdownDrafts(
@@ -278,6 +314,8 @@ export function releaseDocumentEditDraft(key: string): void {
 
 export function resetDocumentEditDraftRowsForTests(): void {
   slots.clear()
+  pendingDiscardsByKey.clear()
+  inFlightDiscards.clear()
   resetMarkdownDraftIndexForTests()
   resetDurableDraftRowsForTests()
 }
