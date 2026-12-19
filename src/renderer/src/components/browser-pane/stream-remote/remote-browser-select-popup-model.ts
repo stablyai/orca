@@ -59,6 +59,13 @@ export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_S
   // Why: the host's list would stay open unseen and take a later click; blurring closes it.
   select.blur();
   select.focus({ preventScroll: true });
+  const root = select.getRootNode ? select.getRootNode() : document;
+  const textOf = (el) => (el && el.textContent ? el.textContent : '');
+  const byId = (id) => (root && root.getElementById ? root.getElementById(id) : document.getElementById(id));
+  const labelledBy = (select.getAttribute('aria-labelledby') || '').trim();
+  const referenced = labelledBy ? labelledBy.split(/\\s+/).map((id) => textOf(byId(id))).join(' ') : '';
+  const labels = select.labels ? Array.from(select.labels).map(textOf).join(' ') : '';
+  const name = (referenced || select.getAttribute('aria-label') || labels || select.getAttribute('title') || '').trim();
   const rect = select.getBoundingClientRect();
   const hiddenGroups = new Map();
   const isHiddenGroup = (group) => {
@@ -78,6 +85,7 @@ export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_S
     selectFocused: true,
     popup: {
       rect: { x: offsetX + rect.left, y: offsetY + rect.top, width: rect.width, height: rect.height },
+      label: clipLabel(name),
       selectedIndex: select.selectedIndex,
       optionCount: select.options.length,
       options
@@ -117,6 +125,7 @@ const RemoteSelectPopupResult = z.object({
   }),
   selectedIndex: z.number().int(),
   optionCount: z.number().int().nonnegative(),
+  label: z.string(),
   options: z.array(
     z.object({
       label: z.string(),

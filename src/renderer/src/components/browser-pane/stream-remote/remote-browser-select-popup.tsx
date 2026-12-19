@@ -324,7 +324,7 @@ export function useRemoteBrowserSelectPopup({
 }
 
 /** The page's <select> list, drawn under the select box since the frame cannot show it. */
-const RemoteBrowserSelectPopup = memo(function RemoteBrowserSelectPopup({
+export const RemoteBrowserSelectPopup = memo(function RemoteBrowserSelectPopup({
   popup,
   onChoose,
   onDismiss,
@@ -355,6 +355,7 @@ const RemoteBrowserSelectPopup = memo(function RemoteBrowserSelectPopup({
       />
       <SelectContent
         data-testid="remote-browser-select-popup"
+        aria-label={popup.label || undefined}
         position="popper"
         side="bottom"
         align="start"
