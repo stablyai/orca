@@ -110,14 +110,14 @@ export function ingestRgJsonLine(
     return 'continue'
   }
   const absPath = resolveSearchResultPath(rootPath, mappedPath)
-  const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
   const lineNumber = data.line_number ?? 0
+  let fileResult = acc.fileMap.get(absPath)
   for (const sub of ripgrepMatchRanges(lineContent, data.submatches ?? [], readOffset, () => {
     acc.truncated = true
   })) {
-    let fileResult = acc.fileMap.get(absPath)
     if (!fileResult) {
+      const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
       fileResult = { filePath: absPath, relativePath: relPath, matches: [], matchCount: 0 }
       acc.fileMap.set(absPath, fileResult)
     }
@@ -221,40 +221,31 @@ export function ingestGitGrepLine(
   if (nullIdx === -1) {
     return 'continue'
   }
-  const relPath = normalizeRelativePath(line.substring(0, nullIdx), rootPath)
-  const rest = line.substring(nullIdx + 1)
-  const secondNullIdx = rest.indexOf('\0')
-  let lineNumberText: string
-  let lineContent: string
-  if (secondNullIdx !== -1) {
-    lineNumberText = rest.substring(0, secondNullIdx)
-    lineContent = rest.substring(secondNullIdx + 1).replace(/\n$/, '')
-  } else {
-    const colonIdx = rest.indexOf(':')
-    if (colonIdx === -1) {
-      return 'continue'
-    }
-    lineNumberText = rest.substring(0, colonIdx)
-    lineContent = rest.substring(colonIdx + 1).replace(/\n$/, '')
+  const numberStart = nullIdx + 1
+  let separator = line.indexOf('\0', numberStart)
+  if (separator < 0) {
+    separator = line.indexOf(':', numberStart)
   }
-  if (!/^\d+$/.test(lineNumberText)) {
+  if (separator < 0) {
     return 'continue'
   }
-  const lineNum = Number(lineNumberText)
-
+  const numberText = line.slice(numberStart, separator)
+  if (!/^\d+$/.test(numberText)) {
+    return 'continue'
+  }
+  const lineNum = Number(numberText)
+  const relPath = normalizeRelativePath(line.slice(0, nullIdx), rootPath)
+  const lineContent = line.slice(separator + 1, line.endsWith('\n') ? -1 : undefined)
   const absPath = joinSearchRoot(rootPath, relPath)
-  const getFileResult = (): SearchFileResult => {
-    let fileResult = acc.fileMap.get(absPath)
-    if (!fileResult) {
-      fileResult = { filePath: absPath, relativePath: relPath, matches: [], matchCount: 0 }
-      acc.fileMap.set(absPath, fileResult)
-    }
-    return fileResult
+  // A valid git grep line always produces at least the fallback hit.
+  let fileResult = acc.fileMap.get(absPath)
+  if (!fileResult) {
+    fileResult = { filePath: absPath, relativePath: relPath, matches: [], matchCount: 0 }
+    acc.fileMap.set(absPath, fileResult)
   }
 
   // Git-valid patterns can be invalid JS regexes; keep their hits with whole-line highlighting.
   if (submatchRegex === null) {
-    const fileResult = getFileResult()
     return pushSearchMatch({
       fileResult,
       accumulator: acc,
@@ -270,7 +261,6 @@ export function ingestGitGrepLine(
   let m: RegExpExecArray | null
   let acceptedLineMatch = false
   while ((m = submatchRegex.exec(lineContent)) !== null) {
-    const fileResult = getFileResult()
     acceptedLineMatch = true
     if (
       pushSearchMatch({
@@ -292,7 +282,6 @@ export function ingestGitGrepLine(
   }
   // JS regex disagreement must not discard a Git-confirmed, navigable hit.
   if (!acceptedLineMatch) {
-    const fileResult = getFileResult()
     if (
       pushSearchMatch({
         fileResult,

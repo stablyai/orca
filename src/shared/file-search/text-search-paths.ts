@@ -9,6 +9,9 @@ function pathFlavor(rootPath: string): typeof posix | typeof win32 {
 }
 
 export function normalizeRelativePath(path: string, rootPath?: string): string {
+  if (!path.startsWith('/') && !path.includes('//') && !path.includes('\\')) {
+    return path
+  }
   const separators =
     rootPath !== undefined && !isWindowsAbsolutePathLike(rootPath) ? /\/+/g : /[\\/]+/g
   return path.replace(separators, '/').replace(/^\/+/, '')
