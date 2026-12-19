@@ -284,7 +284,8 @@ export async function readSessionModels(
       }
       stopped = true
     }
-    if ((!authContext || !spec.configuredModel) && !listing.listingNamesConfiguredModel) {
+    // Omit configured when launched with a selected model or no default so a previous default is preserved.
+    if ((!authContext || !spec.configuredModel) && openedOn === undefined) {
       return { models, attemptedModels }
     }
     // Chats start on the settings model when the session lists it, else where the session opened

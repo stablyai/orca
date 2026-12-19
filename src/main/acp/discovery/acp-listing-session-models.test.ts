@@ -223,4 +223,27 @@ describe('readSessionModels configured default reporting', () => {
     const listed = await readSessionModels(HERMES_LAUNCH_SPEC, LISTING, hermesConnection(), '/repo')
     expect(listed.configured).toBeUndefined()
   })
+
+  it('captures configured model and effort when session discovery names the configured default', async () => {
+    const initial = createListingConnection(devinConfigOptions, 'swe-2-1-medium')
+    const listed = await readSessionModels(
+      DEVIN_LAUNCH_SPEC,
+      { ...LISTING, listingNamesConfiguredModel: true },
+      initial.connection,
+      '/repo'
+    )
+    expect(listed.configured).toEqual({ model: 'swe-2-1-medium', effort: 'medium' })
+
+    const demanded = createListingConnection(devinConfigOptions, 'swe-2-1-medium')
+    const launchedWithSelected = await readSessionModels(
+      DEVIN_LAUNCH_SPEC,
+      { ...LISTING, listingNamesConfiguredModel: true },
+      demanded.connection,
+      '/repo',
+      undefined,
+      ['claude-opus-5-5-medium'],
+      'claude-opus-5-5-medium'
+    )
+    expect(launchedWithSelected.configured).toBeUndefined()
+  })
 })
