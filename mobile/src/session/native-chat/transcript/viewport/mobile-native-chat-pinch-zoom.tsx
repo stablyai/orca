@@ -35,6 +35,7 @@ export function useMobileNativeChatPinchGesture(): {
     saved.current = size
   }, [size])
   const live = useRef<number | null>(null)
+  const drawn = useRef(false)
   const pinchBase = useRef(size)
   const [preview] = useState(createMobileNativeChatPinchAnchor)
   const frame = useRef<number | null>(null)
@@ -47,6 +48,7 @@ export function useMobileNativeChatPinchGesture(): {
   // Web draws at most one size per frame, marking the text under the fingers just before it rewraps.
   const show = (next: number): void => {
     if (Platform.OS !== 'web') {
+      drawn.current = true
       setPinched(next)
       return
     }
@@ -55,6 +57,7 @@ export function useMobileNativeChatPinchGesture(): {
         frame.current = null
         if (live.current !== null) {
           preview.mark()
+          drawn.current = true
           setPinched(live.current)
         }
       })
@@ -82,7 +85,11 @@ export function useMobileNativeChatPinchGesture(): {
             dropFrame()
             const next = nativeChatPinchCommitSize(live.current, saved.current)
             live.current = null
-            preview.mark()
+            const hadPreview = drawn.current
+            drawn.current = false
+            if (hadPreview || next !== null) {
+              preview.mark()
+            }
             if (next !== null) {
               void updateNativeChatTextSettings({ size: next })
             }
