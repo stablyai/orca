@@ -3,11 +3,9 @@ import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { toWslExecutionSpace } from '../../../../shared/file-access/wsl-paths'
 import {
   hasUnsupportedRevParsePathFormatEcho,
-  isUnsupportedRevParsePathFormatError,
-  isUnsupportedWorktreeListZError
+  isUnsupportedRevParsePathFormatError
 } from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
-import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { WORKTREE_LIST_TIMEOUT_MS, gitExecOptions } from '../worktree-operation-options'
 import {
@@ -16,6 +14,7 @@ import {
   translateWorktreePath
 } from './worktree-path-comparison'
 import { annotatePrunableByExistence } from './worktree-prunable-probe'
+import { readWorktreeListPorcelain } from './worktree-list-porcelain'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 
@@ -197,46 +196,20 @@ export async function readWorktreeList(
     ...options,
     timeout: options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
   }
-  return withLocalGitCapabilityCacheForExecution(
-    { cwd: repoPath, wslDistro: options.wslDistro, signal: options.signal },
-    (capabilities) =>
-      capabilities.runWithFallback(
-        'worktree-list-z',
-        async () => {
-          const { stdout } = await gitExecFileAsync(
-            ['worktree', 'list', '--porcelain', '-z'],
-            execOptions
-          )
-          return normalizeMainWorktreePath(
-            repoPath,
-            parseWorktreeList(stdout, { nulDelimited: true }),
-            options
-          )
-        },
-        async () => {
-          // Git <2.36 rejects -z, which preserves embedded newlines in paths.
-          const { stdout } = await gitExecFileAsync(
-            ['worktree', 'list', '--porcelain'],
-            execOptions
-          )
-          const normalized = await normalizeMainWorktreePath(
-            repoPath,
-            parseWorktreeList(stdout),
-            options
-          )
-          // Git <2.31 omits prunable fields; verify linked paths rather than trusting stale registrations.
-          // Each admin read and stat touches a WSL share: a read whose distro stopped since stops.
-          return annotatePrunableByExistence(
-            await annotateWorktreeLocksFromAdmin(repoPath, normalized, {
-              ...options,
-              beforeTouch: throwIfWslStopTripped
-            }),
-            repoPath,
-            options
-          )
-        },
-        isUnsupportedWorktreeListZError
-      )
+  const { worktrees, nulDelimited } = await readWorktreeListPorcelain(execOptions)
+  const normalized = await normalizeMainWorktreePath(repoPath, worktrees, options)
+  if (nulDelimited) {
+    return normalized
+  }
+  // Git <2.31 omits prunable fields; verify linked paths rather than trusting stale registrations.
+  // Each admin read and stat touches a WSL share: a read whose distro stopped since stops.
+  return annotatePrunableByExistence(
+    await annotateWorktreeLocksFromAdmin(repoPath, normalized, {
+      ...options,
+      beforeTouch: throwIfWslStopTripped
+    }),
+    repoPath,
+    options
   )
 }
 

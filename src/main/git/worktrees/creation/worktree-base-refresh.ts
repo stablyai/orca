@@ -5,7 +5,6 @@ import type {
 } from '../../../../shared/worktree/base-refs/base-ref-drift-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { createCoalescingKeyedRunner } from '../../../../shared/concurrency/coalescing-keyed-runner'
-import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
 import {
   fastForwardCheckedOutLocalBaseBranch,
   fastForwardLocalBaseBranch,
@@ -20,14 +19,13 @@ import { resolveAliasedBranch, resolveBranchCheckouts } from './branch-checkout-
 import { readOwnerCheckoutPath } from './checkout-dir-from-files'
 import { checkWithDeadline, waitAtMost } from './file-check-deadline'
 import { parseRemoteTrackingLocalBaseRef } from './remote-tracking-local-base-ref'
-import {
-  translateWslOutputPath,
-  translateWslOutputPaths
-} from '../../command-runner/host-routing/wsl-path-translation'
+import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import type { AddWorktreeOptions, GitWorktreeExecOptions } from '../worktree-operation-options'
+import { withRepositoryGitCause } from '../../repository-git-cause'
+import { readWorktreeListPorcelain } from '../catalog/worktree-list-porcelain'
 
 // Bound the create's wait on the shared ref-only refresh.
 export const LOCAL_BASE_REF_REFRESH_WAIT_MS = 30_000
@@ -178,15 +176,13 @@ export function localBaseBranchGit(
       : gitExecFileAsync(args, abandonSignal ? { ...opts, signal: abandonSignal } : opts)
   // The runner may route a Windows drive repo into WSL; its Linux output paths need the same distro.
   const routed = (cwd: string) => routeLocalGitOptions({ cwd, wslDistro: options.wslDistro })
-  const listWorktrees = async (repoPath: string) => {
-    const { stdout } = await withRepositoryGitCause(
+  const listWorktrees = (repoPath: string) =>
+    withRepositoryGitCause(
       repoPath,
       options,
       { family: 'catalog', reason: 'creation-base-refresh', cache: 'uncached' },
-      () => runGit(['worktree', 'list', '--porcelain'], execOptions(repoPath))
+      () => readWorktreeListPorcelain({ ...execOptions(repoPath), signal: abandonSignal }, runGit)
     )
-    return parseWorktreeList(translateWslOutputPaths(stdout, repoPath, routed(repoPath)))
-  }
   const commonDirOf = async (repoPath: string) => {
     const { stdout } = await runGit(['rev-parse', '--git-common-dir'], execOptions(repoPath))
     // Only strip the line ending: a path may end in spaces.
@@ -260,13 +256,15 @@ export function localBaseBranchGit(
         return { reserved: false, ownerPath }
       }
       // What the files cannot tell: Git's listing decides.
-      const owner = (await listWorktrees(repoPath)).find(
-        (wt) => wt.branch === fullRef || wt.branch === branch
-      )
+      const { worktrees } = await listWorktrees(repoPath)
+      const owner = worktrees.find((wt) => wt.branch === fullRef || wt.branch === branch)
       return !owner
         ? { reserved: false }
         : owner.branch === fullRef
-          ? { reserved: false, ownerPath: owner.path }
+          ? {
+              reserved: false,
+              ownerPath: translateWslOutputPath(owner.path, repoPath, routed(repoPath))
+            }
           : shared
     },
     updateRefUnlessInUse: async (repoPath, fullRef, args, stdin) => {
@@ -322,5 +320,3 @@ export function localBaseBranchGit(
 function isConfigUnset(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
 }
-
-import { withRepositoryGitCause } from '../../repository-git-cause'
