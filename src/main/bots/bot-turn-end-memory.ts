@@ -33,7 +33,8 @@ import {
   turnSettledAt
 } from './bot-turn-rows'
 import type { BotHomeFilesystem } from './bot-home'
-import { type BotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
+import { tagBotMemoryFile } from './bot-memory-record'
+import type { BotTurnMemoryRecord } from './bot-turn-context-types'
 import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 
@@ -41,10 +42,7 @@ export type BotTurnEndMemory = {
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
     Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory'>>
   chats: BotChatJournal
-  record: Pick<
-    BotMemoryRecord,
-    'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
-  >
+  record: BotTurnMemoryRecord
   /** Per session, what the chat's agent was given. */
   given: ReadonlyMap<string, Given>
   update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
