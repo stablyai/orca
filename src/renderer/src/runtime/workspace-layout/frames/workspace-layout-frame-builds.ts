@@ -104,7 +104,10 @@ function patchFromSlices(
   viewAndFacts: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
-  const built = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
+  const built = buildLayoutFrameSlices({
+    ...sliceInput(cache, keys, viewAndFacts, holds),
+    titleState: state
+  })
   return buildLayoutFrameStorePatch(
     state,
     built,
