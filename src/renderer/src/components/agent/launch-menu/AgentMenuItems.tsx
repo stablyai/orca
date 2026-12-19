@@ -242,7 +242,9 @@ export function ProjectedAgentMenuItems({
             <span className="min-w-0 flex-1 truncate">
               {getCatalogEntry(resolved.agent)?.label} · {profile.name}
             </span>
-            <span className="text-xs text-muted-foreground">CLI</span>
+            <span className="text-xs text-muted-foreground">
+              {t('settings.agents.defaultOpensAsCli', 'CLI')}
+            </span>
           </DropdownMenuItem>
         )
       })}

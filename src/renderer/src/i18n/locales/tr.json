@@ -1,5 +1,17 @@
 {
   "agentLaunch": {
+    "profiles": {
+      "title": "Terminal profilleri",
+      "add": "Profil ekle",
+      "remove": "Kaldır",
+      "name": "Profil adı",
+      "codex": "Codex profil adı (--profile)",
+      "claude": "Güvenilir bir Claude ayarları JSON dosyasının mutlak yolu",
+      "exists": "Bu profil zaten var.",
+      "cancel": "İptal",
+      "save": "Kaydet",
+      "help": "Sekme veya çalışan için yerel bir CLI yapılandırması seçin. API anahtarlarını CLI yapılandırmasında saklayın. Adı bir harf veya rakamla başlatın. Nokta, alt çizgi ve kısa çizgi de kullanabilirsiniz."
+    },
     "connectSsh": "Bu çalışma alanının SSH ana bilgisayarına bağlanıp tekrar deneyin.",
     "sshUnavailable": "Bu SSH ana bilgisayarında aracıyı terminalde başlatma seçeneği kullanılamıyor. Çalışma alanında bir terminal açıp aracıyı orada başlatın.",
     "reconnectServer": "Bu çalışma alanının Orca sunucusuna yeniden bağlanıp tekrar deneyin.",
