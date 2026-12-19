@@ -3,7 +3,9 @@ name: orchestration
 description: >-
   Run work in separate Orca worker agents and get their results back. Use when
   the user invokes /orchestration, asks for Orca workers or supervision
-  (monitor, task DAGs, ask/reply, decision gates), or asks to split,
+  (monitor, task DAGs, ask/reply, decision gates), asks to plan, dispatch,
+  review, revise, or merge multi-task work across Orca's Workspace Board
+  (Todo, In progress, In review, Done), or asks to split,
   parallelize or fan out code changes across agents, worktrees or branches;
   use Orca workers for those. Also use when the work needs a different agent
   (such as Codex from Claude) or its own Orca workspace: "Have Codex (or
@@ -217,3 +219,4 @@ assignment does not prove its agent stopped.
 | How a worker ends: settled, ended, destroyed                              | `references/worker-teardown.md`      |
 | Several independent workers at once                                       | `references/parallel-start.md`       |
 | Custom argv or terminal layout                                            | `references/low-level-topology.md`   |
+| Workspace Board workflow (`Todo` / `In progress` / `In review` / `Done`)  | `references/workspace-board-flow.md` |
