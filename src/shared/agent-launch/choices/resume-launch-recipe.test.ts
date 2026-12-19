@@ -106,4 +106,36 @@ describe('resolveResumeLaunchRecipe', () => {
       })
     ).toEqual({ agentArgs: '', agentEnv: {} })
   })
+
+  it('drops configured case variants of recorded keys so the recording wins on Windows', () => {
+    expect(
+      resolveResumeLaunchRecipe(
+        { agentArgs: '', agentEnv: { HTTP_PROXY: 'recorded' } },
+        'codex',
+        session,
+        {
+          settings: {
+            agentDefaultEnv: { codex: { http_proxy: 'configured' } }
+          },
+          platform: 'win32'
+        }
+      )
+    ).toEqual({ agentArgs: '', agentEnv: { HTTP_PROXY: 'recorded' } })
+  })
+
+  it('keeps case-variant configured keys on case-sensitive platforms', () => {
+    expect(
+      resolveResumeLaunchRecipe(
+        { agentArgs: '', agentEnv: { HTTP_PROXY: 'recorded' } },
+        'codex',
+        session,
+        {
+          settings: {
+            agentDefaultEnv: { codex: { http_proxy: 'configured' } }
+          },
+          platform: 'darwin'
+        }
+      )
+    ).toEqual({ agentArgs: '', agentEnv: { HTTP_PROXY: 'recorded', http_proxy: 'configured' } })
+  })
 })

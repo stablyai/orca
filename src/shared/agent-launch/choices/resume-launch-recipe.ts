@@ -39,9 +39,22 @@ export function resolveResumeLaunchRecipe(
     const bypass = agent === 'claude' && providerSession?.permissionMode === 'bypassPermissions'
     return { agentArgs: bypass ? CLAUDE_BYPASS_ARGS : '', agentEnv: overlayEnv ?? {} }
   }
+  // Windows env names are case-insensitive: a configured case variant of a recorded key would
+  // reach the child and overwrite the recording by insertion order, so keep the recording alone.
+  const overlay =
+    launchSettings?.platform === 'win32' && overlayEnv
+      ? Object.fromEntries(
+          Object.entries(overlayEnv).filter(
+            ([name]) =>
+              !Object.keys(launchConfig.agentEnv).some(
+                (recorded) => recorded.toLowerCase() === name.toLowerCase()
+              )
+          )
+        )
+      : overlayEnv
   return {
     agentArgs: launchConfig.agentArgs,
-    agentEnv: overlayEnv ? { ...overlayEnv, ...launchConfig.agentEnv } : launchConfig.agentEnv,
+    agentEnv: overlay ? { ...overlay, ...launchConfig.agentEnv } : launchConfig.agentEnv,
     ...(launchConfig.agentCommand ? { agentCommand: launchConfig.agentCommand } : {}),
     ...(launchConfig.ompResumeFilePath
       ? { ompResumeFilePath: launchConfig.ompResumeFilePath }
