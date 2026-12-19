@@ -24,7 +24,7 @@ import {
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
 import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
-import { resolveClaudeResetGrantUserAgent, sanitizeClaudeResetReason } from './claude-reset-grants'
+import { resolveClaudeResetGrantCliVersion, sanitizeClaudeResetReason } from './claude-reset-grants'
 
 const CLAUDE_RESET_PROGRAM = 'cedar_ember'
 const CLAUDE_RESET_CLAIM_TIMEOUT_MS = 25_000
@@ -102,11 +102,11 @@ export async function claimClaudeResetGrant(args: {
   if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
     return 'staleOffer'
   }
-  const userAgent = await resolveClaudeResetGrantUserAgent(args.cliVersion, args.signal)
+  const cliVersion = await resolveClaudeResetGrantCliVersion(args.cliVersion, args.signal)
   if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
     return 'staleOffer'
   }
-  if (!userAgent) {
+  if (!cliVersion) {
     console.warn('[claude-reset-grants] redeem skipped: Claude CLI version unknown')
     return 'failed'
   }
@@ -117,7 +117,6 @@ export async function claimClaudeResetGrant(args: {
       args.token,
       {
         method: 'POST',
-        userAgent,
         body: JSON.stringify({
           program: CLAUDE_RESET_PROGRAM,
           grant_id: args.grantId,

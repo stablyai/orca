@@ -14,8 +14,6 @@ export type ClaudeRateLimitFetchOptions = {
   rejectedTokensByHome?: Map<string, ClaudeRejectedToken>
   /** Bypass the rejected-token hold for this read without clearing holds on unread accounts. */
   ignoreRejectedTokenHold?: boolean
-  /** Defaults true for the active host account; inactive account reads set false. */
-  includeResetGrants?: boolean
   signal?: AbortSignal
 }
 

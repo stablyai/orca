@@ -1,3 +1,5 @@
+import { RateLimitService } from '../../service/rate-limit-service'
+import { fetchInactiveClaudeAccountUsage } from './claude-managed-account-usage'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +12,17 @@ import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
   resolveClaudeOAuthCredentialReadOptions: () => undefined
+}))
+
+vi.mock('../../../claude-accounts/profiles/routing/claude-profile-installed-router', () => ({
+  getClaudeProfileRouter: () => ({
+    copiedLoginIntoSystemDefaultAsync: async () => false,
+    accountUsagePreparation: (id: string) => ({
+      configDir: join(configDir, id),
+      envPatch: {},
+      provenance: `profile:${id}`
+    })
+  })
 }))
 
 const managed = vi.hoisted(() => ({ file: '' }))
@@ -65,7 +78,6 @@ async function routedProxies(
     proxySession: () => null
   })
   const usage = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     ...options,
     authPreparation: { configDir, envPatch: {}, provenance: 'system', runtime }
   })
@@ -143,11 +155,9 @@ it('fails closed without calling the app-wide route when the settings proxy is d
       proxySession: () => null
     })
     const first = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     const second = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     expect(first.status).toBe('error')
@@ -158,7 +168,6 @@ it('fails closed without calling the app-wide route when the settings proxy is d
 
     vi.advanceTimersByTime(61_000)
     const third = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     expect(third.status).toBe('error')
@@ -168,7 +177,6 @@ it('fails closed without calling the app-wide route when the settings proxy is d
     // Headless hosts without fetchThroughProxy must also fail closed instead of bypassing the proxy.
     setMainHttpClient({ fetch: directFetch, proxySession: () => null })
     const headless = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     expect(headless.status).toBe('error')
@@ -180,4 +188,51 @@ it('fails closed without calling the app-wide route when the settings proxy is d
 
 it('keeps WSL accounts on the app-wide path', async () => {
   expect(await routedProxies({}, { runtime: 'wsl' })).toEqual([])
+})
+
+it('polls once as Orca per account and keeps live usage when access is denied', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  const requests: string[] = []
+  const service = new RateLimitService()
+  let denied = false
+  setMainHttpClient({
+    fetch: async (input, init) => {
+      requests.push(
+        `${init?.method} ${String(input)} ${new Headers(init?.headers).get('user-agent')}`
+      )
+      if (!denied) {
+        return Response.json({ five_hour: { utilization: 12 } })
+      }
+      service.ingestLiveClaudeRateLimits({
+        sevenDay: null,
+        configDir,
+        fiveHour: { used_percentage: 25, resets_at: Math.floor(Date.now() / 1000) + 3600 }
+      })
+      return Response.json({ error: { message: 'requires user:profile scope' } }, { status: 403 })
+    },
+    proxySession: () => null
+  })
+  service.setClaudeAuthPreparationResolver(async () => ({
+    configDir,
+    envPatch: { CLAUDE_CONFIG_DIR: configDir },
+    provenance: 'profile:active'
+  }))
+  const request = 'GET https://api.anthropic.com/api/oauth/usage Orca'
+  try {
+    await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
+    expect((await service.getState()).claude?.session?.usedPercent).toBe(12)
+    expect(requests).toEqual([request])
+    expect((await fetchInactiveClaudeAccountUsage({ id: 'idle' })).session?.usedPercent).toBe(12)
+    expect(requests).toEqual([request, request])
+    denied = true
+    await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
+    expect(requests).toEqual([request, request, request])
+    expect((await service.getState()).claude).toMatchObject({
+      status: 'ok',
+      session: { usedPercent: 25 },
+      usageMetadata: { source: 'live-session' }
+    })
+  } finally {
+    service.stop()
+  }
 })
