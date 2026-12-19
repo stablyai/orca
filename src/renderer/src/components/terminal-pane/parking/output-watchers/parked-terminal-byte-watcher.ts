@@ -25,6 +25,7 @@ import {
   type ActiveParkedByteWatcherCycle
 } from './parked-terminal-byte-watcher-ownership'
 import { createParkedTerminalSideEffectCallbacks } from './parked-terminal-side-effect-callbacks'
+import { notifyLongRunningCommandFinished } from '../../notifications/long-running-command-notification'
 
 export type ParkedTerminalByteWatcherOptions = {
   workspaceOwner?: NotificationWorkspaceOwner
@@ -144,8 +145,14 @@ function startActiveParkedByteWatcherCycle(
         // Why: ordinary park already has a pane-owned title; the flag below requests a snapshot only when no pane did or after shared handoff.
         callbacks: {
           ...sideEffects.callbacks,
-          onCommandFinished: (exitCode) => {
+          onCommandFinished: (exitCode, run) => {
             if (cycleActive) {
+              notifyLongRunningCommandFinished(
+                worktreeId,
+                { paneKey, ptyId, workspaceOwner },
+                exitCode,
+                run
+              )
               commandStatusPolicy.onCommandFinished(exitCode)
             }
           },

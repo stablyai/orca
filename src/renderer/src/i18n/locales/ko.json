@@ -1056,6 +1056,17 @@
           "badge": "배지",
           "unread": "읽지 않음"
         }
+      },
+      "longRunningCommand": {
+        "label": "오래 실행된 명령 완료",
+        "description": "임계값보다 오래 실행된 셸 명령이 끝났을 때. 에이전트와 전체 화면 프로그램은 제외됩니다.",
+        "threshold": "임계값",
+        "seconds": "초",
+        "search": {
+          "command": "명령",
+          "duration": "실행 시간",
+          "build": "빌드"
+        }
       }
     },
     "bots": {
@@ -26743,6 +26754,10 @@
     "agentFallback": "에이전트",
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}."
+    },
+    "longRunningCommand": {
+      "finishedWithExit": "명령 완료 (종료 코드 {{exitCode}}, {{duration}})",
+      "finished": "명령 완료 ({{duration}})"
     }
   },
   "sidebar": {

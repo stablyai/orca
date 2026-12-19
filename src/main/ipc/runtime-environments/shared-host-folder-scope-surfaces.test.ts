@@ -32,6 +32,8 @@ const TEST_NOTIFICATION_SETTINGS: NotificationSettings = {
   agentTaskComplete: true,
   agentNeedsInput: true,
   terminalBell: true,
+  longRunningCommand: false,
+  longRunningCommandSeconds: 30,
   suppressWhenFocused: false,
   customSoundId: 'system',
   customSoundPath: null,

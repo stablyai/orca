@@ -76,6 +76,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     leaf: Pick<RuntimeSyncedLeaf, 'tabId' | 'leafId' | 'paneRuntimeId'>
   ): string
   protected abstract getOrCreatePtyTitleTrackerEntry(ptyId: string): RuntimePtyTitleTrackerEntry
+  protected abstract noteCommandOutput(ptyId: string, data: string): void
   protected abstract emitTerminalAgentStatusEvents(
     ptyId: string,
     chunk: Pick<ProcessedAgentStatusChunk, 'payloads'> & Partial<ProcessedAgentStatusChunk>,
@@ -289,6 +290,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
       })
       // Keep Command Code facts in this chunk's batch; exclude OSC 9999 payloads from its bounded text window.
       titleTrackerEntry.commandCodeDetector?.observe(cleanData)
+      this.noteCommandOutput(ptyId, cleanData)
     } finally {
       titleTrackerEntry.applyingChunk = false
       try {

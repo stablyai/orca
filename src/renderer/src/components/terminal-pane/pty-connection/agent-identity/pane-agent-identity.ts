@@ -13,6 +13,8 @@ import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-h
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/terminal-command-finished-event'
+import type { TerminalCommandRun } from '../../../../../../shared/notifications/long-running-command'
+import { notifyPaneLongRunningCommandFinished } from '../../notifications/long-running-command-notification'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   isTuiAgent,
@@ -213,7 +215,13 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
       session.paneForegroundAgentTracker.onVisiblePtyBound(expectsAgent)
   })
   // Bytes and main facts share command-finished policy to preserve drop/interrupt semantics across authority modes.
-  session.handleCommandFinished = (bestEffortExitCode: number | null): void => {
+  session.handleCommandFinished = (
+    bestEffortExitCode: number | null,
+    run?: TerminalCommandRun
+  ): void => {
+    notifyPaneLongRunningCommandFinished(session, bestEffortExitCode, run)
+    // A host fact ends the command without the byte scanner seeing D; a stale start would inflate the next byte-measured run.
+    session.commandLifecycle.forgetCommandStart()
     session.clearCommandInferredPaneAgentAfterPtySideEffects()
     session.visibleForegroundSamplePending = false
     const shouldDeferStatusDrop = session.paneForegroundAgentTracker.onCommandFinished()

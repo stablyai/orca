@@ -1068,6 +1068,17 @@
           "badge": "角标",
           "unread": "未读"
         }
+      },
+      "longRunningCommand": {
+        "label": "长时间运行的命令已完成",
+        "description": "运行时间超过阈值的 Shell 命令结束时通知。代理和全屏程序除外。",
+        "threshold": "阈值",
+        "seconds": "秒",
+        "search": {
+          "command": "命令",
+          "duration": "时长",
+          "build": "构建"
+        }
       }
     },
     "general": {
@@ -26792,6 +26803,10 @@
     "agentFallback": "智能体",
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}。"
+    },
+    "longRunningCommand": {
+      "finishedWithExit": "命令已完成（退出码 {{exitCode}}），耗时 {{duration}}",
+      "finished": "命令已完成，耗时 {{duration}}"
     }
   },
   "sidebar": {

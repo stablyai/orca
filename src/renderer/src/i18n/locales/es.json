@@ -1097,6 +1097,17 @@
           "badge": "insignia",
           "unread": "no leído"
         }
+      },
+      "longRunningCommand": {
+        "label": "Comando largo finalizado",
+        "description": "Un comando de shell termina tras ejecutarse más tiempo que el umbral. Se omiten los agentes y los programas a pantalla completa.",
+        "threshold": "Umbral",
+        "seconds": "segundos",
+        "search": {
+          "command": "comando",
+          "duration": "duración",
+          "build": "compilación"
+        }
       }
     },
     "bots": {
@@ -27239,6 +27250,10 @@
     "agentFallback": "Agente",
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}."
+    },
+    "longRunningCommand": {
+      "finishedWithExit": "Comando finalizado (salida {{exitCode}}) tras {{duration}}",
+      "finished": "Comando finalizado tras {{duration}}"
     }
   },
   "featureTips": {
