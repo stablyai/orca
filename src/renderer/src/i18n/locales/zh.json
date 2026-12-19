@@ -35378,7 +35378,8 @@
     "updateAllCount": "全部更新 ({{count}})",
     "updateAllCount_one": "全部更新 ({{count}})",
     "updateAllCount_other": "全部更新 ({{count}})",
-    "updateFailedFallback": "更新失败。"
+    "updateFailedFallback": "更新失败。",
+    "updateAvailable": "有可用更新"
   },
   "backgroundWorkerPaused": {
     "title": "部分后台任务因反复崩溃已暂停",

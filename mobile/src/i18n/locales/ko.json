@@ -5807,7 +5807,8 @@
       "versusBase": "{{base}} 대비"
     },
     "diff": {
-      "truncatedPreview": "... 모바일 미리보기에서 diff가 잘렸습니다 ..."
+      "truncatedPreview": "... 모바일 미리보기에서 diff가 잘렸습니다 ...",
+      "noFinalNewline": "파일 끝에 줄바꿈 없음"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "작업 로그를 불러오지 못했습니다",

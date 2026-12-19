@@ -5964,7 +5964,8 @@
       "versusBase": "vs. {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... diff truncado para vista previa móvil ..."
+      "truncatedPreview": "... diff truncado para vista previa móvil ...",
+      "noFinalNewline": "Sin salto de línea al final del archivo"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "Error al cargar el registro del trabajo",

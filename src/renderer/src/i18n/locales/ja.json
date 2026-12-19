@@ -35378,7 +35378,8 @@
     "updateAllCount": "すべて更新 ({{count}})",
     "updateAllCount_one": "すべて更新 ({{count}})",
     "updateAllCount_other": "すべて更新 ({{count}})",
-    "updateFailedFallback": "更新に失敗しました。"
+    "updateFailedFallback": "更新に失敗しました。",
+    "updateAvailable": "更新があります"
   },
   "backgroundWorkerPaused": {
     "title": "クラッシュが繰り返されたため、一部のバックグラウンド処理を一時停止しました",

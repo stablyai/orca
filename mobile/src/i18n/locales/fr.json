@@ -5964,7 +5964,8 @@
       "versusBase": "par rapport à {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... diff tronqué pour l'aperçu mobile ..."
+      "truncatedPreview": "... diff tronqué pour l'aperçu mobile ...",
+      "noFinalNewline": "Pas de saut de ligne à la fin du fichier"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "Échec du chargement du journal du job",

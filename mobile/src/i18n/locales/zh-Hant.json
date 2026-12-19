@@ -5801,7 +5801,8 @@
       "versusBase": "對比 {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... 差異內容已截斷以供行動版預覽 ..."
+      "truncatedPreview": "... 差異內容已截斷以供行動版預覽 ...",
+      "noFinalNewline": "檔案結尾沒有換行符號"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "無法載入工作記錄",

@@ -5964,7 +5964,8 @@
       "versusBase": "versus {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... diff truncado para pré-visualização no celular ..."
+      "truncatedPreview": "... diff truncado para pré-visualização no celular ...",
+      "noFinalNewline": "Sem nova linha no final do arquivo"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "Falha ao carregar log do job",

@@ -35386,7 +35386,8 @@
     "updateFailedFallback": "업데이트에 실패했습니다.",
     "machinesCount": "컴퓨터 {{count}}대",
     "retryFailedCount": "실패 항목 다시 시도 ({{count}})",
-    "updateAllCount": "모두 업데이트 ({{count}})"
+    "updateAllCount": "모두 업데이트 ({{count}})",
+    "updateAvailable": "업데이트 가능"
   },
   "backgroundWorkerPaused": {
     "title": "반복해서 중단된 일부 백그라운드 작업을 일시 중지했습니다",
