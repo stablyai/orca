@@ -3,8 +3,10 @@ import {
   mergeRetiredNameRegistries,
   type RetiredNameRegistry
 } from '../../../shared/worktree/naming/retired-name-registry'
-import { getRemoteRetirementNamespaceKey } from '../../workspaces/removal/retirement/worktree-name-retirement'
-import { retirementNamespaceKeysToRead } from '../../workspaces/removal/retirement/worktree-retirement-namespace'
+import {
+  getRemoteRetirementNamespaceKey,
+  getRemoteRetirementNamespaceKeysToRead
+} from '../../workspaces/removal/retirement/worktree-name-retirement'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 
 export function extractRetiredNameRegistriesByNamespace(
@@ -19,7 +21,12 @@ export function extractRetiredNameRegistriesByNamespace(
   }
   // Fold pre-identity keys into the canonical namespace so retired names remain unique.
   let merged: RetiredNameRegistry | null = null
-  for (const key of retirementNamespaceKeysToRead(sourceRepo, namespaceKey, lookup)) {
+  for (const key of getRemoteRetirementNamespaceKeysToRead(
+    sourceRepo,
+    namespaceKey,
+    sourceState.settings,
+    lookup
+  )) {
     const registry = sourceState.retiredWorktreeNamesByNamespace?.[key]
     if (registry) {
       merged = merged ? mergeRetiredNameRegistries(merged, registry) : registry
