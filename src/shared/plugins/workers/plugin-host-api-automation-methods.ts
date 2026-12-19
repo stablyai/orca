@@ -10,6 +10,7 @@ import {
   pluginLabelNameSchema,
   pluginWorkspaceIdSchema
 } from './plugin-host-api-workspace-methods'
+import { pluginBotAttributionSchema } from './plugin-host-api-bot'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /** Host API 1.8: the person's automations on this Orca, as `orca automations` reads and writes
@@ -73,7 +74,9 @@ const automationRow = lazyZodSchema(() =>
     nextRunAt: z.number().finite().nullable(),
     lastRunAt: z.number().finite().nullable(),
     /** This plugin created it, so it may change or delete it without asking. */
-    createdByThisPlugin: z.boolean()
+    createdByThisPlugin: z.boolean(),
+    /** The bot this automation runs as, or null for a person's automation. Absent on older hosts. */
+    bot: pluginBotAttributionSchema.nullable().optional()
   })
 )
 const automationListResult = lazyZodSchema(() =>

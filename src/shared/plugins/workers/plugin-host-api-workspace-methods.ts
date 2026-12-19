@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../contributions/plugin-command-actions'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
+import { pluginBotAttributionSchema } from './plugin-host-api-bot'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /**
@@ -87,7 +88,10 @@ const workspaceListResult = lazyZodSchema(() =>
            *  its folder's recorded host, null for this machine. */
           hostId: pluginHostIdSchema,
           /** Present only with `includeStatus`, for workspaces Orca has a status for. */
-          status: workspaceStatus.optional()
+          status: workspaceStatus.optional(),
+          /** The bot this workspace belongs to (its home folder or a workspace it owns), or null
+           *  for a person's workspace. Absent on older hosts. */
+          bot: pluginBotAttributionSchema.nullable().optional()
         })
       )
       .max(PLUGIN_WORKSPACE_LIST_LIMIT),

@@ -13,6 +13,7 @@ import {
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
+import { resolvePluginWorkspaceBot } from './plugin-bot-attribution'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
@@ -48,6 +49,7 @@ export type PluginWorktreeContext = {
   worktreeId: string
   /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
   identityKey?: string
+  hostId?: string | null
   branch: string
   displayName: string
 }
@@ -168,7 +170,8 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       const terminals = context
         ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
         : []
-      const projected = projectPluginWorkspaceContext(context, terminals)
+      const bot = context ? await resolvePluginWorkspaceBot(services.runtimeRpc, context) : null
+      const projected = projectPluginWorkspaceContext(context, terminals, bot)
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
     }
   ),

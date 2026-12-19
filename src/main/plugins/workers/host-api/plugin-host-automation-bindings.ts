@@ -26,6 +26,7 @@ import {
   type PluginAutomationRecord
 } from './plugin-automation-projection'
 import { pluginAutomationRefusal } from './plugin-automation-confirmation'
+import { EMPTY_PLUGIN_BOT_DIRECTORY, readPluginBotDirectory } from './plugin-bot-attribution'
 
 const api = PLUGIN_HOST_API
 
@@ -116,11 +117,13 @@ export const PLUGIN_AUTOMATION_HANDLERS = {
     const { automations } = automationListAnswer.parse(
       await rpc(ctx.services)('automation.list', {})
     )
-    return projectPluginAutomations(
-      automations,
-      ctx.pluginId,
-      await listedWorkspaceIds(ctx, automations)
-    )
+    const [workspaceIds, bots] = await Promise.all([
+      listedWorkspaceIds(ctx, automations),
+      automations.some((automation) => automation.bot?.botId)
+        ? readPluginBotDirectory(rpc(ctx.services))
+        : EMPTY_PLUGIN_BOT_DIRECTORY
+    ])
+    return projectPluginAutomations(automations, ctx.pluginId, workspaceIds, bots)
   }),
   'automation.create': bind(api['automation.create'], async (params, ctx) => {
     const target = await automationTarget(ctx, params)

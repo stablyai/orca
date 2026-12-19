@@ -20,6 +20,8 @@ import {
   PLUGIN_HOST_ID_MAX_LENGTH,
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+import type { PluginBotAttribution } from '../../../../shared/plugins/workers/plugin-host-api-bot'
+import { normalizePluginBot } from './plugin-bot-attribution'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -70,7 +72,14 @@ export type PluginAgentStatusRow = {
 
 export type PluginWorkspaceContext = z.output<typeof pluginWorkspaceContextSchema>
 
-type Context = { worktreeId: string; identityKey?: string; branch: string; displayName: string }
+type Context = {
+  worktreeId: string
+  identityKey?: string
+  hostId?: string | null
+  branch: string
+  displayName: string
+  bot?: PluginBotAttribution | null
+}
 
 /** The session id a plugin may see: what `agent.resume` accepts, else none. */
 export function pluginAgentSessionId(
@@ -124,7 +133,8 @@ export function pluginFrameEventPayload(event: PluginEventName, payload: unknown
 /** Only these public fields reach plugins; the id is the one `workspace.list` gives. */
 export function projectPluginWorkspaceContext(
   context: Context | null,
-  terminals: readonly PluginWorkspaceTerminal[]
+  terminals: readonly PluginWorkspaceTerminal[],
+  bot: PluginBotAttribution | null = context?.bot ?? null
 ): PluginWorkspaceContext {
   if (!context) {
     return null
@@ -143,7 +153,8 @@ export function projectPluginWorkspaceContext(
     terminals: terminals
       .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
       .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
-      .map(({ id, title }) => (title ? { id, title } : { id }))
+      .map(({ id, title }) => (title ? { id, title } : { id })),
+    bot: normalizePluginBot(bot)
   }
 }
 
