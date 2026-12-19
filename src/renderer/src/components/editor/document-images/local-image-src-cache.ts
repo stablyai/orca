@@ -24,6 +24,12 @@ import {
 } from './local-image-cache-key-listeners'
 import { evictForLocalImageAdmission } from './local-image-cache-eviction'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
+import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
+import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
+import {
+  isCaseInsensitiveRuntimeRoot,
+  normalizeRuntimePathSeparators
+} from '../../../../../shared/file-access/cross-platform-path'
 
 export { isPendingLocalImageRevocation } from './local-image-blob-revocation'
 export {
@@ -170,16 +176,41 @@ export function retryLocalImage(key: string, url: string | undefined): void {
   requestLocalImageRetry(key)
 }
 
-export function invalidateLocalImageCache(): void {
+function matchesCacheKeyPath(key: string, targetPath: string): boolean {
+  if (key === targetPath || key.endsWith(`\0${targetPath}`)) {
+    return true
+  }
+  const normalizedTarget = normalizeRuntimePathSeparators(targetPath)
+  const lastIndex = key.lastIndexOf('\0')
+  const keyPath = lastIndex === -1 ? key : key.slice(lastIndex + 1)
+  const normalizedKey = normalizeRuntimePathSeparators(keyPath)
+  if (normalizedKey === normalizedTarget) {
+    return true
+  }
+  return (
+    isCaseInsensitiveRuntimeRoot(targetPath) &&
+    normalizedKey.toLowerCase() === normalizedTarget.toLowerCase()
+  )
+}
+
+function isImageFilePath(filePath: string): boolean {
+  return filePreviewForPath(filePath)?.kind === 'image'
+}
+
+export function invalidateLocalImageCache(targetPath?: string): void {
   const staleEntries: [string, string, number][] = []
+  const shouldInvalidate = (key: string): boolean =>
+    !isImmutableLocalImageCacheKey(key) &&
+    (targetPath === undefined || matchesCacheKeyPath(key, targetPath))
   for (const [key, url] of blobUrlCache) {
-    if (!isImmutableLocalImageCacheKey(key)) {
+    if (shouldInvalidate(key)) {
       staleEntries.push([key, url, blobUrlCacheBytes.get(key) ?? 0])
       blobUrlCache.delete(key)
       blobUrlCacheBytes.delete(key)
       clearLocalImageGrace(key)
     }
   }
+  // Generation bump below rejects every pending load; drop all non-immutable entries so re-runs start fresh reads.
   for (const key of inFlightBlobUrlLoads.keys()) {
     if (!isImmutableLocalImageCacheKey(key)) {
       inFlightBlobUrlLoads.delete(key)
@@ -218,9 +249,38 @@ function invalidateWhenShownUnfocused(): void {
   }
 }
 
+function handleWorktreeFileChange(
+  event: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVENT]
+): void {
+  const { payload } = event.detail
+  if (payload.resync) {
+    invalidateLocalImageCache()
+    return
+  }
+  for (const fsEvent of payload.events) {
+    if (fsEvent.kind === 'overflow') {
+      invalidateLocalImageCache()
+      return
+    }
+    if (isImageFilePath(fsEvent.absolutePath)) {
+      invalidateLocalImageCache(fsEvent.absolutePath)
+    }
+    if (fsEvent.oldAbsolutePath && isImageFilePath(fsEvent.oldAbsolutePath)) {
+      invalidateLocalImageCache(fsEvent.oldAbsolutePath)
+    }
+  }
+}
+
+function onWindowFocus(): void {
+  invalidateLocalImageCache()
+}
+
 export function disposeLocalImageCacheState(): void {
   if (typeof window !== 'undefined') {
-    window.removeEventListener('focus', invalidateLocalImageCache)
+    window.removeEventListener('focus', onWindowFocus)
+    window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
+  }
+  if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', invalidateWhenShownUnfocused)
   }
   resetLocalImageCacheState()
@@ -229,8 +289,9 @@ export function disposeLocalImageCacheState(): void {
 // Every shown image, including one whose read failed, reads again when the window comes back.
 // Why both: a test that stubs only `window` leaves no `document` in the shared worker.
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  window.addEventListener('focus', invalidateLocalImageCache)
+  window.addEventListener('focus', onWindowFocus)
   document.addEventListener('visibilitychange', invalidateWhenShownUnfocused)
+  window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
 }
 
 if (import.meta !== undefined && import.meta.hot) {
