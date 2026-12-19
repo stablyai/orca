@@ -7,6 +7,12 @@ import { MAX_AGENT_STATE_FILE_BYTES } from '../../codex/configuration/agent-stat
 
 export type AgentHookFootprint = 'present' | 'absent' | 'unknown'
 
+export type AgentHookFootprintFileOptions = {
+  allowEmpty?: boolean
+}
+
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
 export function combineAgentHookFootprints(
   checks: Iterable<AgentHookFootprint>
 ): AgentHookFootprint {
@@ -22,9 +28,22 @@ export function combineAgentHookFootprints(
   return result
 }
 
+export function isDamagedAgentHookFootprintRead(
+  buffer: Buffer,
+  expectedSize: number,
+  options: AgentHookFootprintFileOptions = {}
+): boolean {
+  return (
+    buffer.length < expectedSize ||
+    (!options.allowEmpty && buffer.length === 0) ||
+    buffer.includes(0)
+  )
+}
+
 export function readAgentHookFootprintFile(
   path: string,
-  inspect: (text: string) => AgentHookFootprint
+  inspect: (text: string) => AgentHookFootprint,
+  options: AgentHookFootprintFileOptions = {}
 ): AgentHookFootprint {
   if (!isAbsolute(path)) {
     return 'unknown'
@@ -35,10 +54,13 @@ export function readAgentHookFootprintFile(
     return isDefinitiveAbsence(error) ? 'absent' : 'unknown'
   }
   try {
-    const { buffer } = readNodeFileSyncWithinLimit(path, MAX_AGENT_STATE_FILE_BYTES, {
+    const { buffer, stats } = readNodeFileSyncWithinLimit(path, MAX_AGENT_STATE_FILE_BYTES, {
       regularFileOnly: true
     })
-    return inspect(buffer.toString('utf8'))
+    if (isDamagedAgentHookFootprintRead(buffer, stats.size, options)) {
+      return 'unknown'
+    }
+    return inspect(UTF8_DECODER.decode(buffer))
   } catch {
     // A path we just saw can be a broken link or have changed underneath the read.
     return 'unknown'

@@ -40,18 +40,6 @@ export function handleCodexProjectTrustRequest(
       case 'removeAntigravityOwned':
         removeOrcaCreatedAntigravityTrust(request.ledgerPath, request.workspacePath)
         return { id: request.id, ok: true }
-      case 'agentHookFootprint':
-        return import('../../../agent-hooks/installation/local-agent-hook-footprint')
-          .then(({ readLocalAgentHookFootprint }) => ({
-            id: request.id,
-            ok: true as const,
-            hookFootprint: readLocalAgentHookFootprint(request.paths)
-          }))
-          .catch((error: unknown) => ({
-            id: request.id,
-            ok: false as const,
-            error: toTransportedError(error)
-          }))
     }
   } catch (error) {
     return { id: request.id, ok: false, error: toTransportedError(error) }

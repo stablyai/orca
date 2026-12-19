@@ -15,18 +15,76 @@ import {
   type AgentHookFootprint
 } from './agent-hook-footprint-file'
 
-const COMMAND_FIELDS = ['command', 'bash', 'powershell'] as const
+const DIRECT_COMMAND_FIELDS = ['command', 'bash', 'powershell'] as const
+const CASE_SENSITIVE_HOOK_KEYS = new Set(['command', 'bash', 'powershell', 'args', 'hooks'])
 
-function hasMalformedCommandFields(definition: Record<string, unknown>): boolean {
-  if (
-    COMMAND_FIELDS.some((field) => field in definition && typeof definition[field] !== 'string')
-  ) {
-    return true
-  }
-  return (
-    'args' in definition &&
-    (!Array.isArray(definition.args) || !definition.args.every((arg) => typeof arg === 'string'))
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function hasCaseVariantHookKey(record: Record<string, unknown>): boolean {
+  return Object.keys(record).some(
+    (key) => key !== key.toLowerCase() && CASE_SENSITIVE_HOOK_KEYS.has(key.toLowerCase())
   )
+}
+
+function isSupportedNestedHook(hook: unknown): boolean {
+  if (!isPlainObject(hook) || hasCaseVariantHookKey(hook)) {
+    return false
+  }
+  if ('bash' in hook || 'powershell' in hook) {
+    return false
+  }
+  const { type } = hook
+  if (type === undefined || type === 'command') {
+    if (!isNonEmptyString(hook.command)) {
+      return false
+    }
+    return (
+      hook.args === undefined ||
+      (Array.isArray(hook.args) && hook.args.every((arg) => typeof arg === 'string'))
+    )
+  }
+  if ('command' in hook || 'args' in hook) {
+    return false
+  }
+  if (type === 'prompt' || type === 'agent') {
+    return isNonEmptyString(hook.prompt)
+  }
+  if (type === 'http') {
+    return isNonEmptyString(hook.url)
+  }
+  return false
+}
+
+function isSupportedHookDefinition(definition: Record<string, unknown>): boolean {
+  if (hasCaseVariantHookKey(definition) || 'args' in definition) {
+    return false
+  }
+  const presentDirectCommands = DIRECT_COMMAND_FIELDS.filter((field) => field in definition)
+  if (presentDirectCommands.some((field) => !isNonEmptyString(definition[field]))) {
+    return false
+  }
+  const hasNestedHooks = 'hooks' in definition
+  if (
+    hasNestedHooks &&
+    (!Array.isArray(definition.hooks) || !definition.hooks.every(isSupportedNestedHook))
+  ) {
+    return false
+  }
+  if (presentDirectCommands.length > 0) {
+    return definition.type === undefined || definition.type === 'command'
+  }
+  if (hasNestedHooks) {
+    return definition.type === undefined
+  }
+  if (definition.type === 'prompt' || definition.type === 'agent') {
+    return isNonEmptyString(definition.prompt)
+  }
+  if (definition.type === 'http') {
+    return isNonEmptyString(definition.url)
+  }
+  return false
 }
 
 export function inspectHookEventRegistrations(
@@ -51,14 +109,7 @@ export function inspectHookEventRegistrations(
           yield 'unknown'
         } else if (hookDefinitionHasManagedCommand(definition, matches)) {
           yield 'present'
-        } else if (
-          hasMalformedCommandFields(definition) ||
-          (definition.hooks !== undefined &&
-            (!Array.isArray(definition.hooks) ||
-              definition.hooks.some(
-                (hook) => !isPlainObject(hook) || hasMalformedCommandFields(hook)
-              )))
-        ) {
+        } else if (!isSupportedHookDefinition(definition)) {
           yield 'unknown'
         }
       }

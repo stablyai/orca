@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
+import { isPlainObject } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import '../toml/config-toml-trust'
@@ -37,17 +38,13 @@ export function getCodexTrustGrantLedgerPath(): string {
 
 /** Return null on read errors so writes cannot erase other homes' unreadable grants. */
 function readLedgerFileOrNull(ledgerPath: string): CodexTrustGrantLedgerFile | null {
+  const empty: CodexTrustGrantLedgerFile = { version: 1, homes: {} }
   let rawLedger: string
   try {
     rawLedger = readFileSync(ledgerPath, 'utf-8')
   } catch (error) {
-    return isDefinitiveAbsence(error) ? { version: 1, homes: {} } : null
+    return isDefinitiveAbsence(error) ? empty : null
   }
-  return parseLedgerFile(rawLedger)
-}
-
-function parseLedgerFile(rawLedger: string): CodexTrustGrantLedgerFile {
-  const empty: CodexTrustGrantLedgerFile = { version: 1, homes: {} }
   try {
     const parsed: unknown = JSON.parse(rawLedger)
     if (
@@ -75,25 +72,59 @@ function persistLedgerFile(ledgerPath: string, file: CodexTrustGrantLedgerFile):
   writeFileAtomically(ledgerPath, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 })
 }
 
+function isValidBinaryStamp(value: unknown): boolean {
+  if (!isPlainObject(value)) {
+    return false
+  }
+  if (value.kind === 'native') {
+    return (
+      typeof value.path === 'string' &&
+      typeof value.size === 'number' &&
+      Number.isFinite(value.size) &&
+      typeof value.mtimeMs === 'number' &&
+      Number.isFinite(value.mtimeMs)
+    )
+  }
+  return (
+    value.kind === 'wsl' &&
+    typeof value.distro === 'string' &&
+    typeof value.path === 'string' &&
+    typeof value.version === 'string'
+  )
+}
+
+function isValidLedgerHome(value: unknown): boolean {
+  if (
+    !isPlainObject(value) ||
+    !isPlainObject(value.entries) ||
+    (value.binary !== null && !isValidBinaryStamp(value.binary))
+  ) {
+    return false
+  }
+  return Object.values(value.entries).every(
+    (entry) =>
+      isPlainObject(entry) &&
+      typeof entry.signature === 'string' &&
+      typeof entry.trustedHash === 'string'
+  )
+}
+
+/** Strict read for footprint detection: invalid shapes yield null, never an empty ledger. */
+export function hasCodexTrustGrantLedgerRecordsStrict(
+  parsed: Record<string, unknown>
+): boolean | null {
+  if (parsed.version !== 1 || !isPlainObject(parsed.homes)) {
+    return null
+  }
+  const homes = Object.values(parsed.homes)
+  return homes.every(isValidLedgerHome) ? homes.length > 0 : null
+}
+
 export function readCodexTrustGrantLedgerHome(
   runtimeHomePath: string,
   ledgerPath = getCodexTrustGrantLedgerPath()
 ): CodexTrustGrantLedgerHome | null {
-  const ledger = readLedgerFileOrNull(ledgerPath)
-  return ledger ? getLedgerHome(ledger, runtimeHomePath) : null
-}
-
-export function readCodexTrustGrantLedgerHomesFromContent(content: string) {
-  const ledger = parseLedgerFile(content)
-  return (runtimeHomePath: string): CodexTrustGrantLedgerHome | null =>
-    getLedgerHome(ledger, runtimeHomePath)
-}
-
-function getLedgerHome(
-  ledger: CodexTrustGrantLedgerFile,
-  runtimeHomePath: string
-): CodexTrustGrantLedgerHome | null {
-  const home = ledger.homes[getCodexTrustGrantHomeKey(runtimeHomePath)]
+  const home = readLedgerFileOrNull(ledgerPath)?.homes[getCodexTrustGrantHomeKey(runtimeHomePath)]
   if (!home || typeof home !== 'object' || Array.isArray(home)) {
     return null
   }

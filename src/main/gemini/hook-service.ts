@@ -40,8 +40,6 @@ import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scrip
 // Gemini uses BeforeTool; remove stale Claude-style PreToolUse registrations below.
 const GEMINI_EVENTS = ['BeforeAgent', 'AfterAgent', 'AfterTool', 'BeforeTool'] as const
 
-export { getConfigPath as getGeminiHookConfigPath }
-
 function getConfigPath(): string {
   return join(homedir(), '.gemini', 'settings.json')
 }
