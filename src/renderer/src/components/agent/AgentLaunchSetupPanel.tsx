@@ -395,7 +395,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           ) : null}
           <AgentLaunchSetupFooter
             ref={footer}
-            entry={entry}
+            {...{ entry, draft, onEdit: editDraft }}
             terminalBlocked={props.terminalBlocked}
             disabled={disabled}
             onLaunch={(surface, prompt) => {

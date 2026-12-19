@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   agentPickerFreshLaunchInputs,
+  agentPickerLaunchSurface,
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -69,10 +70,11 @@ export function useTabAgentMenuLaunch({
 }) {
   const runLaunch = useCallback(
     (row: NewTabAgentMenuRow, draft?: AgentPickerDraft, pickerEntry?: AgentPickerEntry) => {
+      const surface = agentPickerLaunchSurface(draft, row.kind === 'chat' ? 'chat' : 'terminal')
       if (
         disabled ||
         row.kind === 'chat-unavailable' ||
-        (row.kind !== 'chat' &&
+        (surface !== 'chat' &&
           readAgentMenuTerminalPending(useAppStore.getState(), readRuntimeStatuses(), {
             worktreeId
           }))
@@ -91,7 +93,7 @@ export function useTabAgentMenuLaunch({
         ...(onFocusHostTerminal ? { autoFocus: false } : {}),
         ...(row.kind === 'chat' || row.kind === 'cli'
           ? {
-              requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
+              requestedSurface: surface,
               selectedExecutionHostId: row.executionHostId
             }
           : {}),
@@ -100,7 +102,7 @@ export function useTabAgentMenuLaunch({
           ? agentPickerFreshLaunchInputs(
               draft,
               {
-                surface: row.kind === 'chat' ? 'chat' : 'terminal',
+                surface,
                 executionHostId: row.executionHostId
               },
               pickerEntry

@@ -1,3 +1,7 @@
+import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  CODEX_PROFILE_SESSION_OPTION_ID
+} from '../startup/codex-profile'
 import { parseExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import type { TextActionPickerCatalog } from './agent-launch-picker-text-action'
 import { agentPickerLaunchChoices } from './agent-launch-picker-effective-choices'
@@ -7,7 +11,11 @@ import { agentPickerArgumentsKnown } from './agent-launch-picker-authority'
 
 import { agentPickerOptions } from './agent-launch-picker-catalog'
 import { projectAgentLaunchInputViews } from '../choices/agent-launch-profile'
-import type { AgentChoicePatch, AgentDedicatedChoices } from '../choices/agent-launch-choices'
+import type {
+  AgentChoicePatch,
+  AgentDedicatedChoices,
+  AgentLaunchInputViews
+} from '../choices/agent-launch-choices'
 import {
   reconcileAgentChoiceArgs,
   reconcileAgentChoiceArgsDetailed
@@ -96,6 +104,12 @@ export type AgentPickerDraft = {
   }
   /** The first prompt typed in the panel, set only on the launch: never part of a kept setup. */
   prompt?: string
+  /** Codex terminal launches only: the `--profile` this one launch starts with. */
+  codexProfile?: string
+  /** Account that owned the profile when picked; null names the system default. */
+  codexProfileAccountId?: string | null
+  /** Token issued for the profile catalog home; the executing host rechecks it before launch. */
+  codexProfileHomeBinding?: string
 }
 
 export function agentPickerDraft(
@@ -182,7 +196,44 @@ export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPi
   })
 }
 
+/** A Codex profile applies only to a terminal, so a draft that holds one always launches there. */
+export function agentPickerLaunchSurface<Surface extends AgentPickerSurface | undefined>(
+  draft: AgentPickerDraft | undefined,
+  requested: Surface
+): Surface | 'terminal' {
+  return draft?.codexProfile && draft.agent === 'codex' ? 'terminal' : requested
+}
+
 export function agentPickerFreshLaunchInputs(
+  draft: AgentPickerDraft,
+  destination: { surface: AgentPickerSurface; executionHostId: ExecutionHostId | undefined },
+  entry?: AgentPickerEntry
+) {
+  const inputs = agentPickerSurfaceLaunchInputs(draft, destination, entry)
+  return destination.surface === 'terminal' ? withAgentPickerCodexProfile(draft, inputs) : inputs
+}
+
+/** A terminal launch's inputs with the draft's Codex profile, which the choice projections do not carry. */
+export function withAgentPickerCodexProfile(
+  draft: AgentPickerDraft,
+  inputs: AgentLaunchInputViews
+): AgentLaunchInputViews {
+  if (!draft.codexProfile || draft.agent !== 'codex') {
+    return inputs
+  }
+  const profileOptions = {
+    [CODEX_PROFILE_SESSION_OPTION_ID]: draft.codexProfile,
+    ...(draft.codexProfileHomeBinding
+      ? { [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: draft.codexProfileHomeBinding }
+      : {})
+  }
+  return {
+    ...inputs,
+    sessionOptions: { ...inputs.sessionOptions, ...profileOptions }
+  }
+}
+
+function agentPickerSurfaceLaunchInputs(
   draft: AgentPickerDraft,
   destination: { surface: AgentPickerSurface; executionHostId: ExecutionHostId | undefined },
   entry?: AgentPickerEntry

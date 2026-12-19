@@ -30384,7 +30384,10 @@
     "openAsTerminal": "Open as terminal",
     "openIn": "Open in",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "codexProfile": "Profile",
+    "codexNoProfile": "No profile",
+    "codexProfileAccountChanged": "Choose a profile for the current Codex account or select No profile."
   },
   "automations": {
     "externalManagers": {

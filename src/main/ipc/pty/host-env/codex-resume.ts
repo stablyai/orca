@@ -35,10 +35,11 @@ export type PrepareCodexResumeHomeArgs = {
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
   useSelectedAccount?: boolean
+  restartProfileCheck?: Parameters<PrepareCodexSessionResume>[0]['restartProfileCheck']
   accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
 
-export function shouldSkipCodexResumePrep(args: {
+export function isLiveCodexReattach(args: {
   preAdopted: boolean
   launchAgent?: TuiAgent
   resumeProviderSession?: AgentProviderSessionMetadata
@@ -51,14 +52,12 @@ export function shouldSkipCodexResumePrep(args: {
   }
 }): boolean | Promise<boolean> {
   if (
+    args.launchAgent !== 'codex' ||
     args.preAdopted ||
     args.attachOnlyView ||
-    args.launchAgent !== 'codex' ||
-    !args.resumeProviderSession
+    !args.reattachCandidate ||
+    !args.sessionId
   ) {
-    return true
-  }
-  if (!args.reattachCandidate || !args.sessionId) {
     return false
   }
   if (args.provider.hasPty?.(args.sessionId) === true) {
@@ -103,6 +102,7 @@ export function prepareCodexResumeHome(
       target: args.target,
       launchEnv: args.launchEnv,
       accountRestart: args.accountRestart,
+      restartProfileCheck: args.restartProfileCheck,
       ...(args.useSelectedAccount !== undefined
         ? { useSelectedAccount: args.useSelectedAccount }
         : {})
