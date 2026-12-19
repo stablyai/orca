@@ -62,6 +62,8 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 // No interactionModes: Cline 3.0.75 applies a Plan/Act change only when a session starts.
 export const CLINE_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
+  // A permission names its batch as `{commands:[...]}`; the card's command reader reads `{command}`.
+  permissionInput: normalizeToolUpdate,
   // 3.0.75 keeps only a prompt's text blocks.
   dropsPromptImages: true,
   // Titles are `<tool>: <preview>`.

@@ -290,6 +290,10 @@ export type AcpDialect = AcpHiddenCommands & {
   outdatedBelow?: { version: string; notice: AgentSessionHostStatusPresentation }
   /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
+  /** Normalize the tool call a permission request names before the card reads it (Cline batches). */
+  permissionInput?(toolCall: ToolCallUpdate): ToolCallUpdate
+  /** Permission titles are bare tool names, so the card may swap one for the command copy. */
+  namesApprovalTools?: true
   /** A diff with no old text is a file the call created; others also omit it for edits. */
   diffNullOldTextIsNewFile?: true
   /** The call's own input already shows its edits, so its `diffCount` diff items would show each file twice. */
