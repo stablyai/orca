@@ -162,8 +162,8 @@ export function CheckRunTime({
   variant = 'row'
 }: {
   check: PRCheckDetail
-  /** `grid`: property-grid rows are always narrow, so the age always shows and the duration only with room. */
-  variant?: 'row' | 'grid'
+  /** `duration`: only how long it ran (running: elapsed so far); the start and finish stay in the tooltip. */
+  variant?: 'row' | 'duration'
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -176,39 +176,47 @@ export function CheckRunTime({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() and the date formatter read the UI language and catalogs implicitly.
     [status, startedAt, completedAt, notLatestCommitSha, languageRevision, intlLocale, t]
   )
+  const durationOnly = variant === 'duration'
   // Only the time a row is dated by ages; rows without it don't listen to the clock.
-  const nowMs = useCheckRunNow(facts?.whenMs != null)
+  const nowMs = useCheckRunNow(facts?.whenMs != null && (!durationOnly || facts.running))
   if (!facts) {
     return null
   }
   const age = formatCheckRunAge(facts, nowMs, t, intlLocale)
+  const duration = durationOnly
+    ? facts.running
+      ? [facts.fixedText, age].filter(Boolean).join(' · ')
+      : facts.fixedText
+    : null
+  if (durationOnly && !duration) {
+    return null
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        {/* Rows narrower than this keep only the icon, name and link; wider ones give up the duration before the age. */}
-        <span
-          className={cn(
-            'min-w-0 items-center overflow-hidden whitespace-nowrap text-muted-foreground tabular-nums',
-            variant === 'grid' ? 'flex text-2xs' : 'hidden text-[11px] @[19rem]:flex'
-          )}
-        >
-          {facts.fixedText && (
-            <span
-              className={cn('min-w-0 truncate', variant === 'grid' && 'hidden @[17rem]:inline')}
-            >
-              {facts.fixedText}
-              {age ? ' ·\u00a0' : null}
-            </span>
-          )}
-          {/* The age answers "when did it run", so it never truncates; its reserved width ("10m ago", "1h 5m") keeps a growing age from re-truncating the name. */}
-          {age && (
-            <span
-              className={cn('shrink-0 text-right', facts.running ? 'min-w-[6ch]' : 'min-w-[8ch]')}
-            >
-              {age}
-            </span>
-          )}
-        </span>
+        {durationOnly ? (
+          <span className="min-w-0 truncate text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+            {duration}
+          </span>
+        ) : (
+          /* Rows narrower than this keep only the icon, name and link; wider ones give up the duration before the age. */
+          <span className="hidden min-w-0 items-center overflow-hidden text-[11px] whitespace-nowrap text-muted-foreground tabular-nums @[19rem]:flex">
+            {facts.fixedText && (
+              <span className="min-w-0 truncate">
+                {facts.fixedText}
+                {age ? ' ·\u00a0' : null}
+              </span>
+            )}
+            {/* The age answers "when did it run", so it never truncates; its reserved width ("10m ago", "1h 5m") keeps a growing age from re-truncating the name. */}
+            {age && (
+              <span
+                className={cn('shrink-0 text-right', facts.running ? 'min-w-[6ch]' : 'min-w-[8ch]')}
+              >
+                {age}
+              </span>
+            )}
+          </span>
+        )}
       </TooltipTrigger>
       {facts.details.length > 0 && (
         <TooltipContent side="left" sideOffset={4}>

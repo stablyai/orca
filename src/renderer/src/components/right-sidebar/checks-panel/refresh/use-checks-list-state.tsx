@@ -89,8 +89,9 @@ export function useChecksListState({
     if (nextDetails !== detailsByCheckKey) {
       setDetailsByCheckKey(nextDetails)
     }
+    // A list that starts closed opens nothing by itself, including the first failed log.
     const autoExpandKey =
-      reconciledFor?.contextKey !== checkDetailsContextKey
+      initialChecksExpanded && reconciledFor?.contextKey !== checkDetailsContextKey
         ? rows.find((row) => isFailedCheck(row.check))?.key
         : undefined
     const nextExpanded = reconcileExpandedCheckKeys(expandedCheckKeys, rows, autoExpandKey)

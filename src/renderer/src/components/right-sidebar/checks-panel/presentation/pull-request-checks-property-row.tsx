@@ -1,6 +1,7 @@
 import React, { useId, useState } from 'react'
 import {
   ChevronDown,
+  ChevronRight,
   CircleCheck,
   CircleDashed,
   CircleX,
@@ -16,10 +17,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { appStoreActions } from '@/store/actions'
 import { classifyCheckOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentation'
+import { CheckRunDetails } from './check-run-details'
 import { CheckRunTime } from './check-run-time'
 import { useChecksListState } from '../refresh/use-checks-list-state'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
@@ -30,8 +31,7 @@ import { MetaDivider } from './meta-divider'
 const SPIN = 'animate-spin motion-reduce:animate-none'
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 const VISIBLE_ROWS = 8
-const ROW_CLS = '-mx-1.5 flex h-6 items-center gap-1.5 rounded-md px-1.5 hover:bg-accent/60'
-const EXT_BTN = `inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground can-hover:opacity-0 group-hover/chk:opacity-100 focus-visible:opacity-100 ${FOCUS}`
+const EXT_BTN = `inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground ${FOCUS}`
 const isFail = (c: PRCheckDetail) =>
   classifyCheckOutcome(c) === 'failed' && c.conclusion?.toLowerCase() !== 'cancelled'
 
@@ -83,24 +83,14 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
     getGitLabProjectRef: model.getGitLabProjectRef,
     initialChecksExpanded: false
   })
-  const { rows, detailsByCheckKey, requestCheckDetails, resolvedWorktreeId } = list
-  const openEditor = (row: (typeof rows)[number]) => {
-    if (!resolvedWorktreeId) {
-      return
-    }
-    const st = detailsByCheckKey[row.key]
-    if (!st) {
-      requestCheckDetails(row)
-    }
-    appStoreActions.openCheckRunDetails(resolvedWorktreeId, model.stateRequestKey, row.check, {
-      requestId: st?.requestId,
-      details: st?.details ?? null,
-      loading: st?.loading ?? !st,
-      error: st?.error ?? null,
-      githubRepository: model.pr?.prRepo ?? null,
-      gitlabProjectRef: model.getGitLabProjectRef?.() ?? null
-    })
-  }
+  const {
+    rows,
+    detailsByCheckKey,
+    expandedCheckKeys,
+    toggleCheckExpanded,
+    requestCheckDetails,
+    resolvedWorktreeId
+  } = list
   const isGH = model.activeReview?.provider === 'github'
   const rerun = () => {
     if (!isGH || !model.repo || !model.pr || rerunning) {
@@ -204,105 +194,149 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
   )
   const canRerun = Boolean(failed > 0 && isGH && model.repo && model.pr)
   return (
-    <PropertyRow icon={slot} label={title} className="min-h-7 min-w-0 py-0.5 text-xs">
-      <button
-        type="button"
-        className={cn(GHOST_TRIGGER, 'max-w-[calc(100%+0.75rem)]')}
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        onClick={() => setUserOpen(!open)}
-      >
-        <span className="truncate">
-          {lead ? (
-            <>
-              <span className="font-medium text-foreground">{lead}</span>
-              {passed > 0 && (
-                <>
-                  <MetaDivider />
-                  <span className="text-muted-foreground">{passLbl}</span>
-                </>
-              )}
-            </>
-          ) : (
-            <span className="text-foreground">{fallback}</span>
-          )}
-        </span>
-        <ChevronDown
-          className={cn(
-            'size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
-            open && 'rotate-180'
-          )}
-        />
-      </button>
+    <>
+      <PropertyRow icon={slot} label={title} className="min-h-7 min-w-0 py-0.5 text-xs">
+        <button
+          type="button"
+          className={cn(GHOST_TRIGGER, 'max-w-[calc(100%+0.75rem)]')}
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          onClick={() => setUserOpen(!open)}
+        >
+          <span className="truncate">
+            {lead ? (
+              <>
+                <span className="font-medium text-foreground">{lead}</span>
+                {passed > 0 && (
+                  <>
+                    <MetaDivider />
+                    <span className="text-muted-foreground">{passLbl}</span>
+                  </>
+                )}
+              </>
+            ) : (
+              <span className="text-foreground">{fallback}</span>
+            )}
+          </span>
+          <ChevronDown
+            className={cn(
+              'size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+              open && 'rotate-180'
+            )}
+          />
+        </button>
+      </PropertyRow>
       {open && (
-        <div id={listId} className="@container">
+        <div
+          id={listId}
+          className="col-span-2 mt-1 mb-1.5 overflow-hidden rounded-lg border border-border/50 bg-card p-1 text-xs shadow-xs"
+        >
           {shown.map((row) => {
             const k = checkPresentationKey(row.check)
             const RIcon = CHECK_ICON[k] ?? CircleDashed
+            const isPipe = row.key === '__pipeline__'
+            const expanded = !isPipe && expandedCheckKeys.has(row.key)
             const onRow = (e: React.MouseEvent) =>
-              row.key === '__pipeline__'
+              isPipe
                 ? row.check.url && openAppHttpLink(row.check.url, { event: e })
-                : openEditor(row)
+                : toggleCheckExpanded(row)
             return (
-              <div key={row.key} className={cn('group/chk', ROW_CLS)}>
-                <button
-                  type="button"
-                  className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left ${FOCUS}`}
-                  onClick={onRow}
+              <div key={row.key} className="min-w-0">
+                <div
+                  className={cn(
+                    'flex h-7 items-center gap-2 rounded-md pr-1 pl-2 hover:bg-accent/60',
+                    expanded && 'bg-accent/25'
+                  )}
                 >
-                  <RIcon
-                    className={cn(
-                      'size-3.5 shrink-0',
-                      CHECK_COLOR[k] ?? 'text-muted-foreground',
-                      k === 'pending' && SPIN
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      'min-w-0 flex-1 truncate text-foreground',
-                      isFail(row.check) && 'font-medium'
-                    )}
-                  >
-                    {row.check.name}
-                  </span>
-                  <CheckRunTime check={row.check} variant="grid" />
-                </button>
-                {row.check.url ? (
                   <button
                     type="button"
-                    aria-label={openLbl}
-                    className={EXT_BTN}
-                    onClick={(e) => openAppHttpLink(row.check.url!, { event: e })}
+                    className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded text-left ${FOCUS}`}
+                    aria-expanded={isPipe ? undefined : expanded}
+                    onClick={onRow}
                   >
-                    <ExternalLink className="size-3" />
+                    <RIcon
+                      className={cn(
+                        'size-3.5 shrink-0',
+                        CHECK_COLOR[k] ?? 'text-muted-foreground',
+                        k === 'pending' && SPIN
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        'min-w-0 flex-1 truncate text-foreground',
+                        isFail(row.check) && 'font-medium'
+                      )}
+                    >
+                      {row.check.name}
+                    </span>
+                    <CheckRunTime check={row.check} variant="duration" />
                   </button>
-                ) : (
-                  <span className="size-5 shrink-0" />
+                  {row.check.url ? (
+                    <button
+                      type="button"
+                      aria-label={openLbl}
+                      className={EXT_BTN}
+                      onClick={(e) => openAppHttpLink(row.check.url!, { event: e })}
+                    >
+                      <ExternalLink className="size-3" />
+                    </button>
+                  ) : (
+                    <span className="size-5 shrink-0" />
+                  )}
+                  {isPipe ? (
+                    <span className="size-3 shrink-0" />
+                  ) : (
+                    <ChevronRight
+                      className={cn(
+                        'size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+                        expanded && 'rotate-90'
+                      )}
+                    />
+                  )}
+                </div>
+                {expanded && (
+                  <CheckRunDetails
+                    check={row.check}
+                    state={detailsByCheckKey[row.key]}
+                    checkDetailsContextKey={model.stateRequestKey}
+                    worktreeId={resolvedWorktreeId}
+                    getGitLabProjectRef={model.getGitLabProjectRef}
+                    githubRepository={model.pr?.prRepo ?? null}
+                    onRetry={() => requestCheckDetails(row)}
+                  />
                 )}
               </div>
             )
           })}
-          {hiddenCount > 0 && (
-            <button
-              type="button"
-              className={`h-6 cursor-pointer rounded text-muted-foreground hover:text-foreground ${FOCUS}`}
-              onClick={() => setShowAll(true)}
-            >
-              {t('pullRequestSidebar.showMoreCount', 'Show {{count}} more', { count: hiddenCount })}
-            </button>
+          {(hiddenCount > 0 || canRerun) && (
+            <div className="flex flex-wrap items-center gap-1.5 px-1 pt-1">
+              {hiddenCount > 0 && (
+                <button
+                  type="button"
+                  className={`h-6 cursor-pointer rounded px-1 text-muted-foreground hover:text-foreground ${FOCUS}`}
+                  onClick={() => setShowAll(true)}
+                >
+                  {t('pullRequestSidebar.showMoreCount', 'Show {{count}} more', {
+                    count: hiddenCount
+                  })}
+                </button>
+              )}
+              {canRerun && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={rerunning}
+                  onClick={rerun}
+                >
+                  <RotateCw className={cn('size-3', rerunning && SPIN)} />
+                  {t('pullRequestSidebar.rerunFailed', 'Rerun failed')}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       )}
-      {open && canRerun && (
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          {canRerun && (
-            <Button type="button" variant="outline" size="xs" disabled={rerunning} onClick={rerun}>
-              <RotateCw className={cn('size-3', rerunning && SPIN)} />
-              {t('pullRequestSidebar.rerunFailed', 'Rerun failed')}
-            </Button>
-          )}
-        </div>
-      )}
-    </PropertyRow>
+    </>
   )
 }
