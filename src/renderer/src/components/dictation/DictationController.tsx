@@ -1,6 +1,7 @@
 import { useRef, useCallback, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAudioCapture } from '@/components/dictation/use-audio-capture'
+import { createMicrophoneFallbackNotice } from './microphone-recovery'
 import { DictationIndicator } from './DictationIndicator'
 import { captureInsertionTarget } from './dictation-insertion-target'
 import { captureDictationContext } from './dictation-context'
@@ -70,8 +71,10 @@ export function DictationController() {
   // Inserts the current session's finals where dictation started.
   const deliverRef = useRef<((text: string) => void) | null>(null)
   const [stoppedSessions] = useState(createDictationStoppedSessions)
-  // Push-to-talk restarts per utterance; report a missing preferred microphone once per preference.
-  const micFallbackNotifiedForRef = useRef<string | null>(null)
+  // Push-to-talk restarts per utterance, so keep the notice state across captures.
+  const [reportMicrophoneFallback] = useState(() =>
+    createMicrophoneFallbackNotice(showMicrophoneFallbackToast)
+  )
   const [captureLive, setCaptureLive] = useState(false)
   // Holds the target pane only while the pill shows, so a closed pane isn't kept alive.
   const [pillAnchor, setPillAnchor] = useState<DictationPillAnchor | null>(null)
@@ -260,12 +263,6 @@ export function DictationController() {
     try {
       // Capture and buffer before slow worker startup so speech during model load is retained.
       const preferredMicrophoneDeviceId = voice?.microphoneDeviceId ?? null
-      const notifyMicrophoneFallback = (): void => {
-        if (micFallbackNotifiedForRef.current !== preferredMicrophoneDeviceId) {
-          micFallbackNotifiedForRef.current = preferredMicrophoneDeviceId
-          showMicrophoneFallbackToast()
-        }
-      }
       const captureResult = await startCapture({
         bufferAudio: true,
         sessionId,
@@ -278,7 +275,11 @@ export function DictationController() {
             void stopDictation()
           }
         },
-        onMicrophoneFallback: () => isCurrent() && notifyMicrophoneFallback(),
+        onMicrophoneRecovered: (fellBack) => {
+          if (isCurrent()) {
+            reportMicrophoneFallback(preferredMicrophoneDeviceId, fellBack)
+          }
+        },
         onAudioLimitReached: () => {
           kept.reachedHostLimit()
           if (isCurrent()) {
@@ -288,11 +289,9 @@ export function DictationController() {
         }
       })
       captureStarted = true
-      if (!captureResult?.fellBackToDefaultMicrophone) {
-        micFallbackNotifiedForRef.current = null
-      } else if (!stopQueued()) {
-        // Suppress fallback notices when a queued stop will tear down this startup capture.
-        notifyMicrophoneFallback()
+      const fellBack = captureResult?.fellBackToDefaultMicrophone ?? false
+      if (!fellBack || !stopQueued()) {
+        reportMicrophoneFallback(preferredMicrophoneDeviceId, fellBack)
       }
       if (stopQueued()) {
         stopCapture({ preserveBufferedAudio: true })
@@ -337,6 +336,7 @@ export function DictationController() {
   }, [
     voice,
     dispatch,
+    reportMicrophoneFallback,
     startCapture,
     flushBufferedAudio,
     discardBufferedAudio,

@@ -4,6 +4,18 @@ const RECOVERY_WINDOW_MS = 1800
 const DEFAULT_FALLBACK_MS = 750
 const RETRY_MS = 200
 
+export function createMicrophoneFallbackNotice(notify: () => void) {
+  let notifiedFor: string | null = null
+  return (preferredDeviceId: string | null, fellBack: boolean): void => {
+    if (!fellBack) {
+      notifiedFor = null
+    } else if (notifiedFor !== preferredDeviceId) {
+      notifiedFor = preferredDeviceId
+      notify()
+    }
+  }
+}
+
 export function watchMicrophoneTrack(
   initialTrack: MediaStreamTrack,
   preferredDeviceId: string | null,

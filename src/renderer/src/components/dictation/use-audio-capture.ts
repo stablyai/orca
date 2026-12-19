@@ -31,7 +31,7 @@ type StartAudioCaptureOptions = {
   /** Fires when the live input device disappears mid-capture */
   onCaptureLost?: () => void
   /** Fires when recovery after a lost track switches capture to the system default input */
-  onMicrophoneFallback?: () => void
+  onMicrophoneRecovered?: (fellBackToDefault: boolean) => void
   /** Fires when the host's session accepts no more audio (cloud upload cap) */
   onAudioLimitReached?: () => void
   /** Sees every 16 kHz frame as it's captured, before any buffering */
@@ -238,9 +238,7 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
               streamRef.current?.getTracks().forEach((track) => track.stop())
               sourceRef.current = next
               streamRef.current = replacement
-              if (fellBackToDefault) {
-                options.onMicrophoneFallback?.()
-              }
+              options.onMicrophoneRecovered?.(fellBackToDefault)
             },
             options.onCaptureLost
           )
