@@ -91,7 +91,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     }
     return schedulePendingOffscreenCreate(this.pendingCreates, browserPageId, identity, () => {
       this.assertCanCreate(browserPageId)
-      const current = resolveOffscreenCreateProfile(params.profileId, profile.partition)
+      const current = resolveOffscreenCreateProfile(profile.id, profile.partition)
       return this.createTabSynchronously(browserPageId, params, current)
     })
   }

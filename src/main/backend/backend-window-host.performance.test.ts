@@ -1,5 +1,6 @@
-// Perf contract + cross-process state-machine & round-trip test for backend-window-host (Items 1801, 1802).
-// Guarantees: 0 visibility messages on duplicate focus/companion events (N=10, 10N=100),
+// Perf contract + cross-process state-machine & round-trip test for backend-window-host (Items 1801, 1802, 1897).
+// Guarantees: 0 visibility messages on duplicate focus/visibility/companion events (N=10, 10N=100),
+// 0 extra titles RPCs on unchanged title ticks (N=10, 10N=100),
 // constant 2 control RPCs on backend-restart reseed across N=5 and 10N=50 secondary windows,
 // guarded crash/unregister releases, plus real MessagePort round trip.
 
@@ -135,7 +136,10 @@ vi.mock('electron', async () => {
     }
   }
 })
-vi.mock('../i18n/main-i18n', () => ({ translateMain: (_k: string, fb: string) => fb }))
+vi.mock('../i18n/main-i18n', async () => {
+  const { EventEmitter: EE } = await import('node:events')
+  return { mainI18n: new EE(), translateMain: (_k: string, fb: string) => fb }
+})
 vi.mock('../window/app-window-factory', () => ({
   openAppWindow: (opts: { kind: SecondaryAppWindowKind; windowKey: string }) => {
     harness.actionLog.push(`open:${opts.windowKey}`)
@@ -153,6 +157,7 @@ vi.mock('../window/window-list/app-window-list-coordinator', () => ({
     setWindowPayload: vi.fn((k: string, p: unknown) =>
       harness.actionLog.push(`payload:${k}:${p ? 'set' : 'clear'}`)
     ),
+    getWindowPayload: () => undefined,
     snapshot: () => harness.snapshotRecords,
     restoreSecondaryWindowsAfterPrimary: vi.fn(async () => ({
       restoredKeys: [],
@@ -304,6 +309,120 @@ describe('backend window host scaling contract and cross-process round trip', ()
 
     expect(await measureReseed(5)).toBe(2)
     expect(await measureReseed(50)).toBe(2)
+  })
+
+  it('emits 0 extra titles RPCs on unchanged title ticks at N=10 and 10N=100, and 1 when a title changes', async () => {
+    testState.dir = await mkdtemp(join(tmpdir(), 'backend-win-titles-perf-'))
+    const store = createStore()
+    store.addRepo(
+      makeRepo({ id: 'repo-1', path: testState.dir, kind: 'folder', displayName: 'Alpha' })
+    )
+    const runtime = new OrcaRuntimeService(store)
+    const wsKey = 'folder::repo-1'
+    runtime.windowOwnership.setPorts({
+      catalog: {
+        getMembershipInput: () => ({ rows: [] }),
+        getRestoreCatalogSnapshot: () => ({
+          registeredProjects: new Set(),
+          existingFolderWorkspaces: new Set()
+        }),
+        hasProject: () => true,
+        findWorkspaceRow: () => ({ exists: true, isArchived: false }),
+        getMainActiveWorkspace: () => null,
+        getMainActiveRepoId: () => null,
+        describeClaimTitle: () => store.getRepos()[0]?.displayName ?? 'Alpha',
+        describeClaimTitles: (claims) =>
+          claims.map(() => store.getRepos()[0]?.displayName ?? 'Alpha')
+      }
+    })
+    const coreIpc = createBackendCoreIpcHost()
+    let titleActions = 0
+    let lastTitles: Record<string, string> | null = null
+    const host = installBackendWindowHost({
+      runtime,
+      store,
+      registrar: coreIpc.registrar,
+      callHost: async (p) => {
+        if (p.op === 'window' && p.action.type === 'open') {
+          const { windowKey, kind } = p.action.request
+          queueMicrotask(() => runtime.noteWindowLayoutSubscriptionOpened(windowKey))
+          return {
+            ok: true,
+            row: {
+              windowKey,
+              kind,
+              rendererId: 22,
+              windowId: 22,
+              crashed: false,
+              focused: false
+            }
+          }
+        }
+        if (p.op === 'window' && p.action.type === 'release') {
+          return {
+            rendererId: 1,
+            response: { transferId: p.action.request.transferId, heldInput: {} }
+          }
+        }
+        if (p.op === 'window' && p.action.type === 'titles') {
+          titleActions += 1
+          lastTitles = p.action.titles
+        }
+        return null
+      }
+    })
+    try {
+      coreIpc.notify({
+        channel: 'window:visibility',
+        senderId: 0,
+        args: [
+          {
+            live: true,
+            visible: true,
+            focused: true,
+            battery: false,
+            windows: [
+              {
+                windowKey: MAIN_WINDOW_KEY,
+                kind: 'main',
+                rendererId: 1,
+                windowId: 1,
+                crashed: false,
+                focused: true
+              }
+            ]
+          }
+        ]
+      })
+      runtime.noteWindowLayoutSubscriptionOpened(MAIN_WINDOW_KEY)
+      const claimed = await runtime.windowOwnership.claim(
+        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: wsKey },
+        'new-window',
+        { cause: 'user' }
+      )
+      expect(claimed.ok).toBe(true)
+      const secKey = claimed.ok ? claimed.windowKey : ''
+      await vi.waitFor(() => expect(lastTitles?.[secKey]).toBe('Alpha'))
+
+      const baseline = titleActions
+      const tickUnchanged = (n: number): number => {
+        const before = titleActions
+        for (let i = 0; i < n; i++) {
+          store.updateRepo({ id: 'repo-1' }, { displayName: 'Alpha' })
+        }
+        return titleActions - before
+      }
+      expect(tickUnchanged(10)).toBe(0)
+      expect(tickUnchanged(100)).toBe(0)
+      expect(titleActions).toBe(baseline)
+
+      store.updateRepo({ id: 'repo-1' }, { displayName: 'Beta' })
+      await vi.waitFor(() => expect(lastTitles?.[secKey]).toBe('Beta'))
+      expect(titleActions).toBe(baseline + 1)
+    } finally {
+      host.dispose()
+      coreIpc.dispose()
+    }
   })
 
   it('triggers 0 releases on focus-only or unguarded crashed rows, and 1 per unregister or guarded rendererGone', async () => {

@@ -6,6 +6,7 @@ import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '../../../
 import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
@@ -25,6 +26,9 @@ function frameDrawnEnvironment(
 
 /** True when this workspace is already frame-drawn, or the cached host status does not rule out remote-client layout frames. */
 export function canHoldDesktopCreatedServerTab(environmentId: string, worktreeId: string): boolean {
+  if (isWebClientLocation()) {
+    return false
+  }
   return (
     isFrameDrawnServerWorkspace(environmentId, worktreeId) ||
     readCachedRuntimeEnvironmentCapability(environmentId, LAYOUT_REMOTE_CLIENT_CAPABILITY) !== false
