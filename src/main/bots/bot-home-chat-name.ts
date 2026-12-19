@@ -7,9 +7,11 @@ import {
   legacyTeammateHomeNames,
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
+import { BOT_CONTINUED_CHAT_NAME } from '../../shared/agent-session/conversation-context/agent-session-continuation'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
@@ -41,9 +43,10 @@ export type BotHomeHost = Pick<
           | 'conversationsKeyedBy'
           | 'isSessionUnreadable'
           | 'isSessionInBackground'
+          | 'compareAndSetConversationName'
         >
       >
-  }
+  } & Partial<Pick<StructuredAgentSessionHost['deps'], 'conversationNaming'>>
 }
 
 /** A chat's /clear root, as the host's records chain it. */
@@ -97,12 +100,39 @@ export async function releaseReplacedHomes(host: BotHomeHost, bot: Bot): Promise
       : host.deps.store.listConversations()
   for (const conversation of conversations) {
     if (
-      conversation.location.workspaceId === home &&
-      bearsBotHomeName(conversation) &&
-      !current.has(rootOf(conversation.sessionId))
+      conversation.conversationName !== BOT_HOME_NAME ||
+      conversation.location.workspaceId !== home ||
+      current.has(rootOf(conversation.sessionId))
     ) {
-      await releaseName(host, conversation.sessionId, BOT_HOME_NAME)
+      continue
     }
+    if (bearsBotHomeName(conversation)) {
+      await releaseName(host, conversation.sessionId, BOT_HOME_NAME)
+    } else if (!conversation.forkedFrom) {
+      await renameContinuedChat(host, conversation)
+    }
+  }
+}
+
+/** A hand-off an older build titled Home: renamed plainly and retitled live. Name-if-current, so a
+ *  rename or newer name since wins and nothing is published. */
+async function renameContinuedChat(
+  host: BotHomeHost,
+  chat: Pick<AgentSessionRecord, 'sessionId' | 'providerContextBoundary'>
+): Promise<void> {
+  const named = await host.deps.store
+    .compareAndSetConversationName?.(
+      chat.sessionId,
+      BOT_CONTINUED_CHAT_NAME,
+      BOT_HOME_NAME,
+      chat.providerContextBoundary?.operationId ?? null
+    )
+    .catch((error: unknown) => {
+      console.warn('[bots] renaming a continued chat failed:', error)
+      return null
+    })
+  if (named) {
+    host.deps.conversationNaming?.publishName(named.location.workspaceId, named.sessionId)
   }
 }
 
