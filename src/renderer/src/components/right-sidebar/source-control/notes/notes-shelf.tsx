@@ -1,6 +1,7 @@
 import { useDiffCommentView } from '@/components/diff-comments/use-diff-comment-owner'
 import type { AppState } from '@/store/types'
-import React from 'react'
+import { useAppStore } from '@/store'
+import React, { useCallback, useMemo } from 'react'
 import { Check, ChevronDown, Copy, MessageSquare, MoreHorizontal, Trash2 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -11,7 +12,13 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { formatDiffComments } from '../../../../../../shared/file-review/diff-comments-format'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import {
+  NotesSendMenu,
+  type NotesSendMenuScope
+} from '@/components/editor/review-note-delivery/NotesSendMenu'
+import { SendNotesSlot } from '@/components/editor/review-note-delivery/SendNotesButton'
 import type { PendingDiffCommentsClear } from './diff-comments-clear-dialog-state'
 import { DiffCommentsInlineList } from './diff-comments-list'
 
@@ -40,12 +47,42 @@ export function SourceControlNotesShelf({
 }): React.JSX.Element {
   const t = useTranslate()
   const { owner } = useDiffCommentView(activeWorktreeId, 'selection')
+  const unsentNotes = useMemo(
+    () => diffCommentsForActive.filter((comment) => !comment.sentAt),
+    [diffCommentsForActive]
+  )
+  const sendGroupId = useAppStore(
+    (s) => s.activeGroupIdByWorktree[activeWorktreeId] ?? activeWorktreeId
+  )
+  const sendScopeLabel = t(
+    'auto.components.right.sidebar.source.control.notes.notes.shelf.380a282be1',
+    'All unsent notes'
+  )
+  const sendScopes = useMemo<NotesSendMenuScope<DiffComment>[]>(
+    () => [
+      {
+        id: 'all',
+        label: sendScopeLabel,
+        notes: unsentNotes,
+        formatPrompt: formatDiffComments
+      }
+    ],
+    [sendScopeLabel, unsentNotes]
+  )
+  const markNotesDelivered = useCallback(
+    (notes: readonly DiffComment[]) => {
+      if (owner) {
+        void useAppStore.getState().clearDeliveredDiffComments(owner, notes)
+      }
+    },
+    [owner]
+  )
   return (
     <div className="border-b border-border">
       <div className="flex items-center gap-1 pl-3 pr-2 py-1.5">
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs text-muted-foreground hover:text-foreground transition-colors"
+          className="flex shrink-0 items-center gap-1.5 text-left text-xs text-muted-foreground hover:text-foreground transition-colors"
           onClick={() => setDiffCommentsExpanded((prev) => !prev)}
           aria-expanded={diffCommentsExpanded}
           title={
@@ -68,7 +105,22 @@ export function SourceControlNotesShelf({
             )}
           />
         </button>
-        <div className="ml-1 flex shrink-0 items-center gap-1.5">
+        <SendNotesSlot className="ml-1">
+          {diffCommentCount > 0 && (
+            <NotesSendMenu
+              owner={owner}
+              worktreeId={activeWorktreeId}
+              groupId={sendGroupId}
+              modeIdParts={['diff-notes', activeWorktreeId, sendGroupId, 'notes-shelf']}
+              scopes={sendScopes}
+              defaultScopeId="all"
+              align="end"
+              batchTrigger={{ size: 'sm' }}
+              onDelivered={markNotesDelivered}
+            />
+          )}
+        </SendNotesSlot>
+        <div className="flex shrink-0 items-center gap-1.5">
           {diffCommentCount > 0 && (
             <TooltipProvider>
               <Tooltip>
