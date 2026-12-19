@@ -1,21 +1,19 @@
 import {
   atom,
-  Badge,
   Button,
-  EmptyState,
   Heading,
   plugin,
   read,
-  RelativeTime,
   Row,
   Select,
-  Separator,
   set,
   Stack,
   Switch,
   Text
 } from 'orca'
-import type { Inbox, InboxMessage } from './inbox-protocol'
+import type { Inbox } from './inbox-protocol'
+import { Threads } from './inbox-threads'
+import { groupThreads } from './thread-grouping'
 
 const ALL = 'all'
 
@@ -35,26 +33,6 @@ export function setup(): void {
   void load()
 }
 
-function Message({ message }: { message: InboxMessage }) {
-  return (
-    <Stack gap="xs">
-      <Row justify="between">
-        <Text weight="medium">{`${message.sender} → ${message.recipient}`}</Text>
-        <RelativeTime at={message.at} muted />
-      </Row>
-      {message.ticket || message.urgent || message.unread ? (
-        <Row gap="xs">
-          {message.ticket ? <Badge>{message.ticket}</Badge> : null}
-          {message.urgent ? <Badge tone="warning">Urgent</Badge> : null}
-          {message.unread ? <Badge tone="accent">Unread</Badge> : null}
-        </Row>
-      ) : null}
-      <Text>{message.text}</Text>
-      <Separator />
-    </Stack>
-  )
-}
-
 export default function InboxPanel() {
   const current = read(inbox)
   const selected = read(recipient)
@@ -63,9 +41,13 @@ export default function InboxPanel() {
   const names = [...new Set(all.map((message) => message.recipient))].filter(Boolean).sort()
   // A refresh may no longer contain the chosen recipient.
   const active = names.includes(selected) ? selected : ALL
-  const shown = all.filter(
-    (message) =>
-      (active === ALL || message.recipient === active) && (!onlyUnread || message.unread)
+  const threads = groupThreads(all)
+  // A thread is listed when any of its messages passes the filters.
+  const shown = threads.filter((thread) =>
+    thread.messages.some(
+      (message) =>
+        (active === ALL || message.recipient === active) && (!onlyUnread || message.unread)
+    )
   )
   return (
     <Stack gap="md">
@@ -90,12 +72,10 @@ export default function InboxPanel() {
           <Switch label="Unread only" checked={onlyUnread} onChange={(on) => set(unreadOnly, on)} />
         </Row>
       ) : null}
-      {current && !current.error && shown.length === 0 ? (
-        <EmptyState title="No messages" icon="bell" />
+      {all.length >= 100 ? (
+        <Text muted>Showing the latest 100 messages; older replies are not listed.</Text>
       ) : null}
-      {shown.map((message) => (
-        <Message key={message.id} message={message} />
-      ))}
+      {current && !current.error ? <Threads all={threads} shown={shown} /> : null}
     </Stack>
   )
 }
