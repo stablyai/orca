@@ -5,6 +5,9 @@ import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layou
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '@/store/types'
 import type { LayoutApplyHandlers, WindowLayoutCommand } from '../commands/layout-apply-send'
+import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
+import { translateDrawnGroupRatios } from '../frames/other-desktop-browser-tabs'
+import { pendingBrowserTabIds } from '../intents/layout-owner-pending-tab-facts'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
 import { serverEditorFileId, serverEditorViewFile } from './server-layout-editor-ids'
 import {
@@ -130,8 +133,20 @@ export function serverLayoutApplyFor(
     const translated = translateRemoteClientLayoutCommand(command, worktreeId, route, drawn)
     return translated ? { route, command: translated } : null
   }
+  if (command.type === 'setGroupRatios') {
+    return {
+      route,
+      command: translateDrawnGroupRatios(command, route.serverLayout?.(), {
+        worktreeId,
+        hides: 'desktopOnly',
+        ownHostClientId: readBrowserClientHostId(),
+        filterUnknownKinds: true,
+        browserTabsByWorktree: drawn.browserTabsByWorktree,
+        pendingBrowserTabIds: pendingBrowserTabIds(worktreeId)
+      })
+    }
+  }
   if (
-    command.type === 'setGroupRatios' ||
     command.type === 'createEmptyGroup' ||
     command.type === 'closeEmptyGroup' ||
     command.type === 'setDefaultTabsApplied' ||
