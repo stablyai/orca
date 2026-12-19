@@ -78,6 +78,7 @@ export async function validateRemoteServerReleaseTarget(
       minimumVersion: selection.minimumVersion,
       hostPlatform: target.hostPlatform,
       installMode: target.installMode,
+      distribution: target.distribution,
       fetchReleaseTags: deps.fetchReleaseTags,
       now: deps.now,
       signal: deps.signal
