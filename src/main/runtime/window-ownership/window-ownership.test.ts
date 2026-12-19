@@ -18,6 +18,7 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session/wo
 import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { registerBrowserClientPageMemoryOwner } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
@@ -766,6 +767,42 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     mainSub.unsubscribe()
     win2Sub.unsubscribe()
     globalSub.unsubscribe()
+  })
+
+  it('10. a user release or close keeps a window whose This-device page has unsaved edits; teardown does not', async () => {
+    const h = createFakeHarness({ heldInput: { 'pty-1': 'ls\r' } })
+    h.service.bindPty('pty-1', ID_1)
+    const claimed = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user' }
+    )
+    const win = claimed.ok ? claimed.windowKey : ''
+    h.ports.windows.getRendererId = (key) => (key === win ? 7 : null)
+    const unregister = registerBrowserClientPageMemoryOwner({
+      ownsGuest: () => false,
+      canFree: () => false,
+      free: async () => false,
+      wake: () => null,
+      hasUnsavedPageInRenderer: (rendererId) => rendererId === 7
+    })
+    try {
+      await h.service.release(win)
+      expect(await h.service.handleWindowClosing(win, null)).toBe(false)
+      expect(h.service.ownerOf(ID_1)).toBe(win)
+      expect(h.holders.get('pty-1')).toBe(win)
+      expect(h.closedWindows).toEqual([])
+      expect(h.moveFailures.map((failure) => failure.windowKey)).toEqual([win, win])
+      // Input typed during the refused move still reaches the terminal.
+      expect(h.heldInputsWritten.slice(1)).toEqual([
+        { ptyId: 'pty-1', toWindowKey: win, heldInput: 'ls\r' },
+        { ptyId: 'pty-1', toWindowKey: win, heldInput: 'ls\r' }
+      ])
+      await h.service.handleWindowUnregistered(win)
+      expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    } finally {
+      unregister()
+    }
   })
 
   it('9. project restore awaits initial rows before ready resolves so main never draws restored project workspaces (F2)', async () => {

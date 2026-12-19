@@ -1,10 +1,13 @@
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH as MAX_URL } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientPageWakeResult } from '../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   normalizeBrowserNavigationUrl as normUrl,
   redactKagiSessionToken as redact
 } from '../../../../shared/browser/navigation/browser-url'
 import { getBrowserPageIdleDiscard } from '../../guest-lifecycle/browser-page-idle-discard'
+import { liveBrowserGuest } from '../../guest-lifecycle/live-browser-guest'
+import { hasBrowserGuestUnsavedState } from '../../guest-lifecycle/manager/registration/browser-guest-unsaved-state'
 import {
   abortClientPageUnloadProbe as abortProbe,
   type ClientPageUnloadProbe
@@ -76,6 +79,26 @@ const canSelect = (host: SaverHost, id: number): boolean => {
     return false
   }
 }
+const hasUnsavedState = (page: BrowserClientRetainedPage): boolean => {
+  const guest = liveBrowserGuest(page.registration.webContentsId)
+  return guest !== null && hasBrowserGuestUnsavedState(guest)
+}
+/** Whether a live page mounted in this window holds unsaved edits or a form POST result. */
+export function hasUnsavedClientPageInRenderer(
+  pages: ReadonlyMap<string, BrowserClientRetainedPage>,
+  rendererWebContentsId: number
+): boolean {
+  for (const page of pages.values()) {
+    if (
+      !page.retiring &&
+      page.renderer.rendererWebContentsId === rendererWebContentsId &&
+      hasUnsavedState(page)
+    ) {
+      return true
+    }
+  }
+  return false
+}
 export function resolveRelocationUrl(liveRaw?: string, recordedRaw?: string, pendingRaw?: string) {
   const [live, recorded, pending] = [safeUrl(liveRaw), safeUrl(recordedRaw), safeUrl(pendingRaw)]
   const fallback = pending ?? recorded
@@ -113,8 +136,9 @@ export function resolveWakePlan(
   id: string,
   targetId?: number,
   expectedGen?: number,
-  retried = false
-): Promise<boolean> | null {
+  retried = false,
+  force = false
+): Promise<BrowserClientPageWakeResult> | null {
   const { host } = deps
   try {
     if (deps.aborted()) {
@@ -142,7 +166,7 @@ export function resolveWakePlan(
       : existing.promise
           .catch(() => {})
           .then(() =>
-            done() ? true : (resolveWakePlan(deps, id, targetId, expectedGen, true) ?? false)
+            done() ? true : (resolveWakePlan(deps, id, targetId, expectedGen, true, force) ?? false)
           )
   }
   const freed = deps.freed.get(id)
@@ -174,6 +198,10 @@ export function resolveWakePlan(
     if (!settled || !host.isSettled(id)) {
       return null
     }
+    // Relocating replaces the guest, so unsaved edits stay put unless the user asked to reopen here.
+    if (!force && hasUnsavedState(live)) {
+      return Promise.resolve('protected')
+    }
     const pendingUrl = deps.reopening.has(id) ? live.pendingRestoreUrl : undefined
     deps.reopening.delete(id)
     const guestId = live.registration.webContentsId
@@ -186,7 +214,6 @@ export function resolveWakePlan(
     const scheduler = getBrowserPageIdleDiscard()
     scheduler.retired(id, guestId)
     void live.lifecycleClaim.whenDestroyed.then(() => scheduler.destroyed(id, guestId))
-    // Explicit window transfer replaces the guest directly without Memory Saver's idle-unload guard.
     const next: FreedPage = {
       inventory: Object.freeze(
         inventoryUrl ? { ...live.inventory, currentUrl: inventoryUrl } : { ...live.inventory }
@@ -219,6 +246,6 @@ export function resolveWakePlan(
     const cur = host.pages.get(id)
     return onTarget(cur, targetId) && matchesGen(cur?.generation, expectedGen)
       ? true
-      : ((await resolveWakePlan(deps, id, targetId, expectedGen, retried)) ?? false)
+      : ((await resolveWakePlan(deps, id, targetId, expectedGen, retried, force)) ?? false)
   })().catch(() => false)
 }

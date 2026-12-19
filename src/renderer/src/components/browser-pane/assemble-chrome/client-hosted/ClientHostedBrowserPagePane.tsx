@@ -397,6 +397,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
               browserPageId={browserTab.id}
               reopenUrl={browserTab.url}
               placementHostClientId={browserHostClientId}
+              {...attach.standInRelocation}
               onOpenUrl={navigateToUrl}
             />
           </ClientHostedBrowserPageOverlays>

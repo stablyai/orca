@@ -9,7 +9,14 @@ import {
 import { BrowserClientPageRendererBridgeRegistry } from '../renderer/browser-client-page-renderer-bridge'
 import { pickPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import type { BrowserClientPageRendererReplyEvent } from '../renderer/browser-client-page-renderer-reply-admission'
-import { wakeBrowserClientPage as wake } from './browser-client-page-memory-registry'
+import { owners as guestLatches } from '../../guest-lifecycle/manager/registration/browser-guest-discard-protection'
+import {
+  hasUnsavedBrowserClientPageInRenderer as hasUnsavedIn,
+  wakeBrowserClientPage as wake
+} from './browser-client-page-memory-registry'
+
+const guests = vi.hoisted(() => new Map<number, Electron.WebContents>())
+vi.mock('electron', () => ({ webContents: { fromId: (id: number) => guests.get(id) } }))
 
 describe('BrowserClientPageMemorySaver cross-window relocation', () => {
   it('relocates live/reloaded pages across windows, preserves URL/revision/affinity, and avoids close deadlock', async () => {
@@ -103,7 +110,16 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
       expect(await wake('page-a', 999)).toBe(false)
       expect(await wake('server-streamed-page', 22)).toBe(false)
       liveUrl = ORCA_BROWSER_BLANK_URL
-      expect(await wake('page-a', 22, 7)).toBe(true)
+      // Unsaved edits keep the guest in its window until the user forces the move.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the latch reader only calls these two methods before it finds the edit flag.
+      const edited = { isDestroyed: () => false, isCrashed: () => false } as Electron.WebContents
+      guests.set(101, edited)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an edited latch answers before any other field is read.
+      guestLatches.set(edited, { currentEdited: true } as never)
+      expect(await wake('page-a', 22, 7)).toBe('protected')
+      expect([hasUnsavedIn(11), hasUnsavedIn(22)]).toEqual([true, false])
+      expect(events.join(',')).toBe('p:11,m:11:g7')
+      expect(await wake('page-a', 22, 7, true)).toBe(true)
       expect(events.join(',')).toBe('p:11,m:11:g7,r:11:g7,p:22,m:22:g7')
       expect(nav).not.toHaveBeenCalled()
       meta(7, 5)

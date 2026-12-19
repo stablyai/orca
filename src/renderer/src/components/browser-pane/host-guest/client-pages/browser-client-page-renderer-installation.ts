@@ -93,11 +93,13 @@ export async function freeBrowserClientPage(
   return entry.promise
 }
 
-/** Asks main to remake a page Memory Saver freed and calls back once that guest is mounted again. */
+/** Asks main to remake a freed page, or move a live one into this window, and calls back once it is mounted. */
 export function wakeBrowserClientPage(
   page: PageKey,
   onMounted: () => void,
-  onUnavailable: () => void
+  /** `unsavedElsewhere`: main kept the page in another window to protect its unsaved edits. */
+  onUnavailable: (unsavedElsewhere: boolean) => void,
+  force = false
 ): () => void {
   let active = true
   let wakeSettled = false
@@ -130,7 +132,8 @@ export function wakeBrowserClientPage(
   void (
     window.api?.browser.wakeClientPage?.({
       browserPageId: page.browserPageId,
-      pageHostGeneration: page.pageHostGeneration
+      pageHostGeneration: page.pageHostGeneration,
+      ...(force ? { force } : {})
     }) ?? Promise.resolve(false)
   )
     .catch(() => false)
@@ -140,9 +143,9 @@ export function wakeBrowserClientPage(
       }
       wakeSettled = true
       if (activeRendererPageRegistry?.hasAttachedPage?.(page)) {
-        completeMount(woken)
+        completeMount(woken === true)
       } else {
-        onUnavailable()
+        onUnavailable(woken === 'protected')
       }
     })
   return stop
