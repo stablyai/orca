@@ -6,17 +6,8 @@
 // (atomic-file-publication's guarded write is synchronous and repairs folder ACLs, which suits
 // Orca's own folders, not the user's home.)
 import { randomUUID } from 'node:crypto'
-import {
-  chmod,
-  copyFile,
-  link,
-  open,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-  type FileHandle
-} from 'node:fs/promises'
+import { chmod, copyFile, link, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
@@ -35,12 +26,17 @@ import { lstatIfPresent, publishedPath } from './agent-config-published-path'
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Moves `source` over the rolling `.bak`, never through a symlinked one. */
-async function replaceBackup(source: string, backup: string): Promise<void> {
+async function checkBackupPath(backup: string) {
   const previous = await lstatIfPresent(backup)
   if (previous?.isSymbolicLink()) {
     throw new Error(`Refusing to overwrite symlinked backup: ${backup}`)
   }
+  return previous
+}
+
+/** Moves `source` over a backup, never through a symlinked one. */
+async function replaceBackup(source: string, backup: string): Promise<void> {
+  const previous = await checkBackupPath(backup)
   if (process.platform === 'win32') {
     // copyFile keeps a read-only attribute, and Windows refuses to rename over a read-only file.
     await chmod(source, 0o666)
@@ -49,6 +45,14 @@ async function replaceBackup(source: string, backup: string): Promise<void> {
     }
   }
   await renameFileWithWindowsRetryAsync(source, backup)
+}
+
+async function writeConfigTemp(path: string, contents: string, mode: number): Promise<void> {
+  await writeFile(path, contents, { mode, flag: 'wx', flush: true })
+  // Keep the config's permissions even when the process umask is more restrictive.
+  if (process.platform !== 'win32') {
+    await chmod(path, mode)
+  }
 }
 
 /**
@@ -165,7 +169,8 @@ async function withConfigHeldUnlocked(
 async function writeAgentConfigIfUnchangedUnlocked(
   target: string,
   contents: string,
-  computedFrom: string
+  computedFrom: string,
+  keepMoveBackup = false
 ): Promise<boolean> {
   await recoverStaleHeldConfigs(target)
   let mode: number
@@ -180,36 +185,37 @@ async function writeAgentConfigIfUnchangedUnlocked(
   const temp = `${target}.${randomUUID()}.tmp`
   const backupTemp = `${target}.bak.${randomUUID()}.tmp`
   try {
-    // Agent configs can hold tokens: the new file keeps the old one's permissions.
-    await writeFile(temp, contents, { mode, flag: 'wx', flush: true })
-    if (process.platform !== 'win32') {
-      await chmod(temp, mode)
-    }
+    await writeConfigTemp(temp, contents, mode)
     try {
       await copyFile(target, backupTemp)
+      // A save that lands while the copy is made keeps the previous backup and refuses the edit.
+      if ((await readFile(target, 'utf8')) !== computedFrom) {
+        return false
+      }
     } catch (error) {
       if (isDefinitiveAbsence(error)) {
         return false
       }
       throw error
     }
-    // A save that lands while the copy is made keeps the previous backup and refuses the edit.
-    const current = await readFile(target, 'utf8').catch((error: unknown) => {
-      if (isDefinitiveAbsence(error)) {
-        return null
-      }
-      throw error
-    })
-    if (current !== computedFrom) {
-      return false
-    }
     // A blank file (empty, whitespace or a crash's NULs, #18766) never replaces the last good backup.
-    if (!isBlankFileContent(computedFrom)) {
+    const hasContent = !isBlankFileContent(computedFrom)
+    if (hasContent) {
       await replaceBackup(backupTemp, `${target}.bak`)
     }
-    return await withConfigHeldUnlocked(target, computedFrom, () =>
+    // The bridge sync immediately following Move rolls the ordinary .bak again.
+    const moveBackup = keepMoveBackup && hasContent ? `${target}.orca-move.bak` : null
+    if (moveBackup) {
+      await checkBackupPath(moveBackup)
+      await writeConfigTemp(backupTemp, computedFrom, mode)
+    }
+    const published = await withConfigHeldUnlocked(target, computedFrom, () =>
       linkWithoutReplacing(temp, target)
     )
+    if (published && moveBackup) {
+      await replaceBackup(backupTemp, moveBackup)
+    }
+    return published
   } finally {
     // Best effort: a Windows scanner holding the published file's second name must not fail it.
     await Promise.all([temp, backupTemp].map((file) => rm(file, { force: true }).catch(() => {})))
@@ -223,11 +229,12 @@ async function writeAgentConfigIfUnchangedUnlocked(
 export async function writeAgentConfigIfUnchanged(
   path: string,
   contents: string,
-  computedFrom: string
+  computedFrom: string,
+  { keepMoveBackup = false }: { keepMoveBackup?: boolean } = {}
 ): Promise<boolean> {
   const target = await publishedPath(path)
   return oneAtATime(target, () =>
-    writeAgentConfigIfUnchangedUnlocked(target, contents, computedFrom)
+    writeAgentConfigIfUnchangedUnlocked(target, contents, computedFrom, keepMoveBackup)
   )
 }
 

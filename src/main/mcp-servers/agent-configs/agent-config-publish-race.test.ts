@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -19,7 +20,7 @@ import {
   writeAgentConfigIfUnchanged
 } from './agent-config-file-write'
 import { discoverAgentMcpServers } from './agent-mcp-config-read'
-import { removeAgentMcpServerEntries } from './agent-mcp-config-removal'
+import { AgentMcpConfigEditError, removeAgentMcpServerEntries } from './agent-mcp-config-removal'
 
 // `save` runs once, just before anything is published at `at` (a rename, a link or a copy).
 type Race = { at: string | null; save: () => void; noLinks: boolean }
@@ -94,6 +95,68 @@ it('keeps a Codex config save that lands just before Move replaces the file', as
   expect(race.at).toBeNull()
   expect(readFileSync(config, 'utf8')).toBe('model = "user-just-saved"\n')
 })
+
+it('keeps the first Move backup when a Cursor save wins the second Move', async () => {
+  const dir = join(home, '.cursor')
+  const config = join(dir, 'mcp.json')
+  const original =
+    '{"mcpServers":{"docs":{"command":"docs","timeout":42},"db":{"command":"db"}}}\r\n'
+  mkdirSync(dir)
+  writeFileSync(config, original)
+  const found = await discoverAgentMcpServers(
+    { homeDir: home, env: {}, platform: 'darwin' },
+    () => false
+  )
+  const move = (name: string) => {
+    const row = found.find((entry) => entry.server.name === name)!
+    return removeAgentMcpServerEntries(row.sources, agentMcpServerMergeKey(name, row.server))
+  }
+  expect(await move('docs')).toEqual([config])
+  expect(readFileSync(`${config}.orca-move.bak`, 'utf8')).toBe(original)
+
+  const saved = '{"mcpServers":{"db":{"command":"new-db"}}}'
+  race.at = config
+  race.save = () => writeFileSync(config, saved)
+  await expect(move('db')).rejects.toThrow(AgentMcpConfigEditError)
+
+  expect(readFileSync(config, 'utf8')).toBe(saved)
+  expect(readFileSync(`${config}.orca-move.bak`, 'utf8')).toBe(original)
+  expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
+})
+
+it.skipIf(process.platform === 'win32')(
+  'keeps the config mode on the Move backup despite a restrictive umask',
+  async () => {
+    const config = join(home, 'mcp.json')
+    writeFileSync(config, '{"mcpServers":{}}')
+    chmodSync(config, 0o660)
+    const previous = process.umask(0o077)
+    try {
+      await writeAgentConfigIfUnchanged(config, '{}', '{"mcpServers":{}}', { keepMoveBackup: true })
+    } finally {
+      process.umask(previous)
+    }
+    expect(lstatSync(`${config}.orca-move.bak`).mode & 0o777).toBe(0o660)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'refuses a symlinked Move backup before editing the config',
+  async () => {
+    const config = join(home, 'mcp.json')
+    const other = join(home, 'other')
+    writeFileSync(config, '{"mcpServers":{}}')
+    writeFileSync(other, 'untouched')
+    symlinkSync(other, `${config}.orca-move.bak`)
+
+    await expect(
+      writeAgentConfigIfUnchanged(config, '{}', '{"mcpServers":{}}', { keepMoveBackup: true })
+    ).rejects.toThrow('Refusing to overwrite symlinked backup')
+    expect(readFileSync(config, 'utf8')).toBe('{"mcpServers":{}}')
+    expect(readFileSync(other, 'utf8')).toBe('untouched')
+    expect(lstatSync(`${config}.orca-move.bak`).isSymbolicLink()).toBe(true)
+  }
+)
 
 it('leaves a config alone on a drive without hard links', async () => {
   const { config, server, remove } = await codexGithub()

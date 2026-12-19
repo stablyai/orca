@@ -14,6 +14,7 @@ import { parse } from 'jsonc-parser'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentMcpConfigLocations } from '../agent-configs/agent-mcp-config-locations'
 import { agentMcpConfigServersIn } from '../agent-configs/agent-mcp-config-read'
+import { listAgentMcpServers, moveAgentMcpServer } from '../agent-configs/agent-mcp-import'
 import { agentOwnMcpServerNames } from '../agent-own-mcp-server-names'
 import { setMcpAgentFileAllowed } from '../mcp-host-list'
 import { addMcpServers } from '../mcp-host-list-add'
@@ -130,6 +131,29 @@ async function setUp() {
 }
 
 describe("Orca's servers in agents' own MCP files", () => {
+  it('keeps the original Cursor file after Move and the ensuing bridge sync', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    const original = '{"mcpServers":{"docs":{"command":"docs-mcp","timeout":42}}}\r\n'
+    writeFileSync(paths.cursor, original)
+    await setMcpAgentFileAllowed('cursor', true, folder)
+    const app = instance(folder, homeDir, join(homeDir, 'orca'))
+    const host = {
+      ...app,
+      workspaceFor: async () => () => null,
+      isOrcaProject: () => false,
+      listReaches: async () => (agent: string) => agent === 'cursor'
+    }
+    const docs = (await listAgentMcpServers(host)).find((row) => row.name === 'docs')!
+    await moveAgentMcpServer(host, docs.key, (server) =>
+      addMcpServers([server], { nameGiven: true }, folder)
+    )
+    await syncMcpAgentFiles(app)
+
+    expect(serverKeys(parse(read(paths.cursor)), 'docs')).toHaveLength(1)
+    const backups = readdirSync(dirname(paths.cursor)).filter((name) => name.endsWith('.bak'))
+    expect(backups.map((name) => read(join(dirname(paths.cursor), name)))).toContain(original)
+  })
+
   it('withdrawing consent leaves each file as it was plus only the user’s own edits', async () => {
     const { homeDir, folder, paths } = await setUp()
     const app = instance(folder, homeDir, join(homeDir, 'one', 'orca'))
