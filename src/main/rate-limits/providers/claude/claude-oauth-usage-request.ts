@@ -69,9 +69,11 @@ function mapFableWeeklyWindow(data: OAuthUsageResponse): RateLimitWindow | null 
   )
 }
 
-type ClaudeOAuthRequestOptions = {
+export type ClaudeOAuthRequestOptions = {
   method?: 'GET' | 'POST'
   body?: string
+  /** Send only the JSON content type: the token endpoint takes no bearer token or beta header. */
+  bare?: boolean
   timeoutMs?: number
   userAgent?: string
   shouldAbortBeforeSend?: () => boolean
@@ -84,6 +86,14 @@ function oauthRequestInit(
   signal: AbortSignal | undefined,
   timeoutMs: number
 ): RequestInit {
+  if (options.bare) {
+    return {
+      method: options.method ?? 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      ...(options.body !== undefined ? { body: options.body } : {}),
+      signal: abortSignalWithTimeout(signal, timeoutMs)
+    }
+  }
   return {
     method: options.method ?? 'GET',
     headers: {
