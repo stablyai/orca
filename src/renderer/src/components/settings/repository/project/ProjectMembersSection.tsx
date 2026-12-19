@@ -39,6 +39,8 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectMemberCard } from './ProjectMemberCard'
+import { ConvertFolderProjectToGitButton } from './ConvertFolderProjectToGitButton'
+import { useOpenFolderProjectAsGit } from './use-open-folder-project-as-git'
 
 type ProjectMembersSectionProps = {
   repo: Repo
@@ -98,6 +100,7 @@ export function ProjectMembersSection({
 
   const repoHostId = getRepoExecutionHostId(repo)
   const isLocalHost = repoHostId === LOCAL_EXECUTION_HOST_ID
+  const { canOpenAsGit, openAsGit } = useOpenFolderProjectAsGit(repo)
 
   const availableRepos = useMemo(
     () =>
@@ -112,6 +115,16 @@ export function ProjectMembersSection({
 
   if (!project || !updateProject) {
     return null
+  }
+
+  // Member controls stay disabled while the host converts, so a member save can't write back the Folder kind.
+  const openAsGitWhileSaving = async (): Promise<string | null> => {
+    setSaving(true)
+    try {
+      return await openAsGit()
+    } finally {
+      setSaving(false)
+    }
   }
 
   const persistMembers = (nextMembers: ProjectMember[]): Promise<boolean> => {
@@ -370,6 +383,14 @@ export function ProjectMembersSection({
                 cannotRemove={isAnchor || members.length <= 1}
                 saving={saving}
                 onRemove={() => handleRemoveMember(member.id)}
+                action={
+                  isAnchor && canOpenAsGit ? (
+                    <ConvertFolderProjectToGitButton
+                      onOpen={openAsGitWhileSaving}
+                      disabled={saving}
+                    />
+                  ) : undefined
+                }
                 onUpdateDefaults={(updates) => {
                   const nextMembers = members.map((entry) =>
                     entry.id === member.id
