@@ -26,7 +26,11 @@ import '../../../../../orchestration/db/attempt-outcome-projection'
 import { planWorkerFollowUp, startWorkerFollowUp } from '../../messaging/worker-follow-up'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
-import { workerChatPermissionMode, type CoordinatorChatPermission } from './worker-chat-permission'
+import {
+  dshWorkerPermissionWarning,
+  workerChatPermissionMode,
+  type CoordinatorChatPermission
+} from './worker-chat-permission'
 
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
 const ADDRESS = formatOrcaSessionAddress(SESSION)
@@ -565,4 +569,17 @@ it.each<{
   }
 ])('worker chat permission: $name', ({ parent, worker, settings, expected }) => {
   expect(workerChatPermissionMode(parent, worker, settings)).toBe(expected)
+})
+
+it('reports the DSH approval boundary under Auto even with a Full access worker override', () => {
+  const parent = { agent: 'claude', mode: 'auto' } as const
+  const mode = workerChatPermissionMode(parent, 'dsh', {
+    agentPermissionDefault: 'auto',
+    agentPermissionOverrides: { dsh: 'full-access' }
+  })
+  expect(mode).toBe('ask')
+  expect(dshWorkerPermissionWarning(parent.mode, mode, undefined)).toBeTruthy()
+  expect(dshWorkerPermissionWarning('ask', mode, 'ask')).toBeUndefined()
+  expect(dshWorkerPermissionWarning(parent.mode, mode, 'full-access')).toBeUndefined()
+  expect(dshWorkerPermissionWarning(parent.mode, 'full-access', 'ask')).toBeTruthy()
 })

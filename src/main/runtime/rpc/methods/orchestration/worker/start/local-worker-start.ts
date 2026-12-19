@@ -232,6 +232,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         dispatchId: started.dispatch.id,
         dispatchDepth: started.dispatch.depth,
         structuredSession,
+        parentMode: args.parentPermission?.mode,
         terminalHandle: handle,
         coordinatorHandle: params.from,
         devMode: params.devMode,
