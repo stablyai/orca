@@ -25,9 +25,9 @@ export function gitLabListQueryKey(
   filter: string,
   involvement: string | null,
   reposKey: string,
-  search: string
+  filters: { query?: string; labels: readonly string[] }
 ): string {
-  return JSON.stringify([view, filter, view === 'mrs' ? involvement : null, reposKey, search])
+  return JSON.stringify([view, filter, view === 'mrs' ? involvement : null, reposKey, filters])
 }
 
 type GitLabLoadingInput = Pick<
@@ -46,6 +46,7 @@ type GitLabLoadingInput = Pick<
   | 'activeGitlabFilter'
   | 'gitlabMRInvolvement'
   | 'appliedGitlabSearch'
+  | 'gitlabLabels'
   | 'gitlabItems'
   | 'gitlabError'
   | 'gitlabLoading'
@@ -73,26 +74,27 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     activeGitlabFilter,
     gitlabMRInvolvement,
     appliedGitlabSearch,
+    gitlabLabels,
     gitlabListQueryKey,
     setGitlabListQueryKey,
     unreachableTaskSourceHostIds,
     unreachableTaskSourceHostKey,
     recheckUnreachableTaskSourceHosts
   } = model
-  const gitlabQuery = appliedGitlabSearch.trim()
+  const listFilters = { query: appliedGitlabSearch.trim() || undefined, labels: gitlabLabels }
   const currentListQueryKey = gitLabListQueryKey(
     gitlabView,
     activeGitlabFilter,
     gitlabMRInvolvement,
     selectedReposKey,
-    gitlabQuery
+    listFilters
   )
   // Filter chips also bump the nonce; only a bump with the same query is Refresh.
   const lastRefreshRef = useRef({ nonce: gitlabRefreshNonce, query: '' })
   // Fetch issues and MRs separately so a failure stays scoped to its tab.
   useEffect(() => {
     // Consumed before any early return, so a Refresh that loads nothing here is never replayed later.
-    const query = `${gitlabView}:${activeGitlabFilter ?? ''}:${gitlabMRInvolvement ?? ''}:${gitlabQuery}`
+    const query = `${gitlabView}:${activeGitlabFilter ?? ''}:${gitlabMRInvolvement ?? ''}:${listFilters.query ?? ''}`
     const userRefresh =
       gitlabRefreshNonce !== lastRefreshRef.current.nonce && query === lastRefreshRef.current.query
     lastRefreshRef.current = { nonce: gitlabRefreshNonce, query }
@@ -137,7 +139,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
                 state: 'opened',
                 assignee: isAssignedToMe ? '@me' : undefined,
                 limit: 50,
-                ...(gitlabQuery ? { query: gitlabQuery } : {})
+                ...listFilters
               })
               .then((result) => {
                 const typed = result as {
@@ -165,7 +167,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
                 ...(gitlabMRInvolvement ? { involvement: gitlabMRInvolvement } : {}),
                 page: 1,
                 perPage: 50,
-                ...(gitlabQuery ? { query: gitlabQuery } : {})
+                ...listFilters
               })
               .then((result) => {
                 const typed = result as {
@@ -254,7 +256,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     gitlabView,
     activeGitlabFilter,
     gitlabMRInvolvement,
-    gitlabQuery,
+    listFilters.query,
+    gitlabLabels,
     gitlabRefreshNonce,
     selectedReposKey,
     unreachableTaskSourceHostKey,

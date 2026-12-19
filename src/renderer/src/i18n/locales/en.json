@@ -6017,7 +6017,8 @@
         },
         "shownCount_one": "{{count}} shown",
         "gitlabSearchIssues": "Search GitLab issues or #123",
-        "gitlabSearchMrs": "Search GitLab merge requests"
+        "gitlabSearchMrs": "Search GitLab merge requests",
+        "gitlabLabelSizeLimit": "That label would take the selection past its size limit."
       },
       "Terminal": {
         "73768427cf": "Close",

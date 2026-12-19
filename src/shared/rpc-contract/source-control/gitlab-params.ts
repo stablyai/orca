@@ -42,7 +42,8 @@ export const WorkItemsList = lazyZodSchema(() =>
 
 export const MergeRequestsList = lazyZodSchema(() =>
   WorkItemsList.extend({
-    involvement: z.enum(['authored', 'reviewing']).optional()
+    involvement: z.enum(['authored', 'reviewing']).optional(),
+    labels: z.array(z.string()).optional()
   })
 )
 
@@ -52,7 +53,8 @@ export const IssuesList = lazyZodSchema(() =>
     assignee: OptionalString,
     limit: OptionalFiniteNumber,
     page: OptionalFiniteNumber,
-    query: OptionalString
+    query: OptionalString,
+    labels: z.array(z.string()).optional()
   })
 )
 

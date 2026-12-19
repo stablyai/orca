@@ -19,6 +19,7 @@ import { listIssues } from '../../../gitlab/issues/gitlab-issue-queries'
 import { listMergeRequests } from '../../../gitlab/merge-requests/merge-request-list'
 import {
   gitLabIssueSearchQueryError,
+  gitLabLabelFilterError,
   normalizeGitLabIssueListArgs,
   normalizeGitLabMRListState,
   normalizeGitLabPositiveInteger,
@@ -64,19 +65,33 @@ export class RuntimeGitLabQueryCommands {
     page?: number,
     perPage?: number,
     query?: string,
-    involvement?: GitLabMRInvolvement
+    involvement?: GitLabMRInvolvement,
+    labels?: string[]
   ): Promise<Awaited<ReturnType<typeof listMergeRequests>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
+    const pageNumber = normalizeGitLabPositiveInteger(page, 1, 10_000)
+    const pageSize = normalizeGitLabPositiveInteger(perPage, 20, 100)
+    const labelError = gitLabLabelFilterError(labels)
+    if (labelError) {
+      return {
+        items: [],
+        page: pageNumber,
+        perPage: pageSize,
+        totalCount: 0,
+        totalPages: 0,
+        error: labelError
+      }
+    }
     return listMergeRequests(
       repo.path,
       normalizeGitLabMRListState(state),
-      normalizeGitLabPositiveInteger(page, 1, 10_000),
-      normalizeGitLabPositiveInteger(perPage, 20, 100),
+      pageNumber,
+      pageSize,
       repo.issueSourcePreference,
       query,
       getRepoRoutingConnectionId(repo),
       this.deps.getLocalGitArgs(repo)[0] ?? {},
-      { involvement }
+      { involvement, labels }
     )
   }
 
@@ -86,7 +101,8 @@ export class RuntimeGitLabQueryCommands {
     assignee?: string,
     limit?: number,
     page?: number,
-    query?: string
+    query?: string,
+    labels?: string[]
   ): Promise<{
     items: GitLabWorkItem[]
     totalPages: number
@@ -96,6 +112,10 @@ export class RuntimeGitLabQueryCommands {
     const queryError = gitLabIssueSearchQueryError(query)
     if (queryError) {
       return { items: [], totalPages: 0, error: queryError }
+    }
+    const labelError = gitLabLabelFilterError(labels)
+    if (labelError) {
+      return { items: [], totalPages: 0, error: labelError }
     }
     const normalized = normalizeGitLabIssueListArgs({ state, assignee, limit, page, query })
     // Keep page after localGitOptions; spreading optional args before it shifts positions (#13538).
@@ -108,7 +128,8 @@ export class RuntimeGitLabQueryCommands {
       getRepoRoutingConnectionId(repo),
       this.deps.getLocalGitArgs(repo)[0] ?? {},
       normalized.page,
-      normalized.query
+      normalized.query,
+      labels
     )
     // Match TaskPage's desktop preload contract on web runtime.
     const items: GitLabWorkItem[] = result.items.map((issue) => ({
