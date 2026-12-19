@@ -58,11 +58,21 @@ type BrowserRow = Extract<RuntimeMobileSessionSnapshotTab, { type: 'browser' }>
 
 /** A runtime page's held row over main's row; main keeps the tab's id, place, color and pin. */
 function withRuntimePage(row: BrowserRow, live: BrowserRow): BrowserRow {
-  const { color, isPinned, ...page } = live
+  const { color, isPinned, tabReference: liveTabReference, confirmedBrowserPageId, ...page } = live
   return {
     ...page,
     id: row.id,
     browserWorkspaceId: row.browserWorkspaceId,
+    ...(row.tabReference
+      ? {
+          tabReference: {
+            ...row.tabReference,
+            browserPageId: liveTabReference
+              ? (liveTabReference.browserPageId ?? null)
+              : (confirmedBrowserPageId ?? row.tabReference.browserPageId ?? null)
+          }
+        }
+      : {}),
     ...(row.color !== undefined ? { color: row.color } : color !== undefined ? { color } : {}),
     ...(row.isPinned !== undefined
       ? { isPinned: row.isPinned }

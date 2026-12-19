@@ -67,6 +67,17 @@ describe('resolveMobileSessionHeaderMenu', () => {
     ).toEqual({ visible: false, tab: null, stale: true })
   })
 
+  it('invalidates a pinned target when only the execution host changes', () => {
+    expect(
+      resolveMobileSessionHeaderMenu({
+        target: { scopeKey, tabId: 'tab-a' },
+        scopeKey: mobileSessionHeaderMenuScopeKey('host-1', 'wt-1', 'ssh:server'),
+        activeSessionTabId: 'tab-a',
+        sessionTabs: [tabA]
+      })
+    ).toEqual({ visible: false, tab: null, stale: true })
+  })
+
   it('keeps a workspace-only menu open without binding to a tab that activates later', () => {
     expect(
       resolveMobileSessionHeaderMenu({

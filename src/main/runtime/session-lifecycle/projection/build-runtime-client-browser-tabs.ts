@@ -18,6 +18,7 @@ export function buildRuntimeClientBrowserTabs(
       title: page.title || page.url || 'Browser',
       browserWorkspaceId: page.browserPageId,
       browserPageId: page.browserPageId,
+      confirmedBrowserPageId: page.browserPageId,
       browserProfileId: page.browserProfileId,
       executionHostKey: page.executionHostKey,
       placement: page.placement,

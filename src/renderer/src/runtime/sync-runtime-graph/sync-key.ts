@@ -20,6 +20,7 @@ import { resolveMobileTerminalTheme } from '../../../../shared/terminal-themes/m
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionSyncKey } from './types'
+import { browserPageReferenceHandleRecordsEqual } from './mobile-session-browser-handles'
 
 function getTerminalThemeSystemPrefersDark(
   state: Pick<AppState, 'settings'>,
@@ -57,6 +58,10 @@ export function canSkipRuntimeMobileSessionSyncKeyBuild(
       (previousState.activeBrowserTabIdByWorktree ?? EMPTY_ACTIVE_BROWSER_TAB_ID_BY_WORKTREE) &&
     state.browserAudiblePageIds === previousState.browserAudiblePageIds &&
     state.browserAudioMutedTabIds === previousState.browserAudioMutedTabIds &&
+    browserPageReferenceHandleRecordsEqual(
+      state.remoteBrowserPageHandlesByPageId,
+      previousState.remoteBrowserPageHandlesByPageId
+    ) &&
     state.openFiles === previousState.openFiles &&
     state.editorDrafts === previousState.editorDrafts &&
     state.settings === previousState.settings &&
@@ -126,6 +131,7 @@ export function getRuntimeMobileSessionSyncKey(
       browserPagesByWorkspace === previousBrowserPagesByWorkspace
         ? previousKey.browserProjection
         : buildRuntimeMobileBrowserProjection(state),
+    remoteBrowserPageHandlesByPageId: state.remoteBrowserPageHandlesByPageId,
     editorDraftsProjection:
       canReusePrevious &&
       state.editorDrafts === previousState.editorDrafts &&
@@ -180,6 +186,10 @@ export function runtimeMobileSessionSyncKeysEqual(
     a.tabsProjection === b.tabsProjection &&
     a.openFilesProjection === b.openFilesProjection &&
     a.browserProjection === b.browserProjection &&
+    browserPageReferenceHandleRecordsEqual(
+      a.remoteBrowserPageHandlesByPageId,
+      b.remoteBrowserPageHandlesByPageId
+    ) &&
     editorDraftsEqual(a.editorDraftsProjection, b.editorDraftsProjection)
   )
 }

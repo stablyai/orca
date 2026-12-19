@@ -50,7 +50,8 @@ export function orphanedMarkdownDraftTabs(
       continue
     }
     seenTabIds.add(tab.id)
-    orphaned.push({ ...tab, isActive: tab.id === activeTabId })
+    const { tabReference: _ref, tabReferenceSource: _src, ...withoutReference } = tab
+    orphaned.push({ ...withoutReference, isActive: tab.id === activeTabId })
   }
 
   for (const draft of options?.persistedDrafts ?? []) {

@@ -103,6 +103,11 @@ export function terminalRows(
         ? { generatedTitle: tab.generatedTitle.trim() }
         : {}),
       parentTabId: tab.entityId,
+      tabReference: {
+        unifiedTabId: tab.id,
+        kind: 'terminal',
+        terminalTabId: tab.entityId
+      },
       leafId,
       ...(leaf?.ptyId ? { ptyId: leaf.ptyId } : {}),
       ...(leaf?.incarnationId ? { incarnationId: leaf.incarnationId } : {}),

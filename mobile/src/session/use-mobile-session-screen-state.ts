@@ -1,6 +1,6 @@
 import { DEFAULT_TERMINAL_FONT_STYLE } from '../terminal/preferences/terminal-font-style'
 import type { ToastContent } from '../components/feedback/toast-content'
-import { useState, useRef, useMemo } from 'react'
+import { useState, useRef, useMemo, useCallback } from 'react'
 import { useTerminalSplitLayout } from '../terminal/session/pane-layout/use-terminal-split-layout'
 import { createLiveInputCapture } from '../terminal/session/input-controls/live-input-capture'
 import { DEFAULT_LINK_OPEN_MODE, type MobileLinkOpenMode } from '../storage/preferences'
@@ -73,8 +73,13 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   )
   const [showCreateTabDrawer, setShowCreateTabDrawer] = useState(false)
   const [showQuickCommands, setShowQuickCommands] = useState(false)
-  const [headerMoreActionsTarget, setHeaderMoreActionsTarget] =
+  const [headerMoreActionsTarget, setHeaderMoreActionsTargetState] =
     useState<MobileSessionHeaderMenuTarget | null>(null)
+  const headerMoreActionsTargetRef = useRef<MobileSessionHeaderMenuTarget | null>(null)
+  const setHeaderMoreActionsTarget = useCallback((next: MobileSessionHeaderMenuTarget | null) => {
+    headerMoreActionsTargetRef.current = next
+    setHeaderMoreActionsTargetState(next)
+  }, [])
   const [showTerminalLayout, setShowTerminalLayout] = useState(false)
   const [discardMarkdownTarget, setDiscardMarkdownTarget] = useState<Extract<
     MobileSessionTab,
@@ -167,6 +172,7 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     showQuickCommands,
     setShowQuickCommands,
     headerMoreActionsTarget,
+    headerMoreActionsTargetRef,
     setHeaderMoreActionsTarget,
     showTerminalLayout,
     setShowTerminalLayout,
