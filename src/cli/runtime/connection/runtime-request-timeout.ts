@@ -10,6 +10,7 @@ import {
   resolveWorkerStartReadinessTimeoutMs
 } from '../../../shared/orchestration/orchestration-timing-budgets'
 import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
+import { WORKSPACE_SLEEP_REQUEST_TIMEOUT_MS } from '../../../shared/workspace/lifecycle/workspace-sleep'
 import { RuntimeClientError } from './types'
 
 const LONG_POLL_CLIENT_GRACE_MS = 10_000
@@ -99,6 +100,9 @@ export function workspaceMutationTimeoutMs(method: string, params: unknown): num
   }
   if (method === 'worktree.set') {
     return WORKTREE_SET_TIMEOUT_MS
+  }
+  if (method === 'worktree.sleep') {
+    return WORKSPACE_SLEEP_REQUEST_TIMEOUT_MS
   }
   return 0
 }
