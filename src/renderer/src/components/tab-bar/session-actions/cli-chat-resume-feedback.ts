@@ -6,7 +6,11 @@ import {
   structuredLaunchFailure
 } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { agentSessionWriteFailureText } from '../../native-chat/messages/notices/agent-session-write-notice-text'
+import {
+  agentSessionWriteFailureText,
+  agentSessionWriteNoticeText
+} from '../../native-chat/messages/notices/agent-session-write-notice-text'
+import { agentSessionStartRefusalParts } from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import { agentLabel } from '../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
 import { retryStructuredAgentSessionLaunch } from '@/lib/agent-session/launch/structured-agent-session-launch'
@@ -137,6 +141,13 @@ export async function reportCliChatResumeFailure(
     refusal.details?.reason === 'conversationOpenInTerminal'
   ) {
     toast.error(cliConversationExitGuidance(source.agent, inThisTerminal))
+    return
+  }
+  if (
+    refusal?.code === 'agent_session_operation_invalid' &&
+    refusal.details?.reason === 'workerTaskOpen'
+  ) {
+    toast.error(agentSessionWriteNoticeText(agentSessionStartRefusalParts(refusal)))
     return
   }
   if (refusal?.code === 'agent_session_identity_required') {
