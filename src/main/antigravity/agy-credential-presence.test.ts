@@ -215,4 +215,36 @@ describe('antigravity keyring fallback window', () => {
       expect(await agyCredentialPresence(userHome, { env: {} })).toBe('locked')
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'detects Linux unified token file under D-Bus keyring fallback without external writes (#72761)',
+    async () => {
+      const { userHome, geminiDir, canonical } = await makeRoot('orca-agy-72761-')
+      await mkdir(canonical, { recursive: true })
+      const unifiedToken = JSON.stringify({ ...JSON.parse(credential('u72761')), unified: true })
+      await writeFile(join(canonical, 'antigravity-oauth-token-unified'), unifiedToken, {
+        mode: 0o600
+      })
+      await writeFile(join(canonical, 'antigravity-oauth-token-unified-session'), '', {
+        mode: 0o600
+      })
+
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+      vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
+      vi.spyOn(linuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
+
+      const slotsSeen: string[] = []
+      expect(
+        await agyCredentialPresence(userHome, {
+          env: {},
+          requireConfirmedCredentials: true,
+          onSlot: (s) => slotsSeen.push(s)
+        })
+      ).toBe('present')
+      expect(slotsSeen.at(-1)).toBe('unified')
+      await expect(stat(join(geminiDir, 'antigravity-unified-session'))).rejects.toMatchObject({
+        code: 'ENOENT'
+      })
+    }
+  )
 })

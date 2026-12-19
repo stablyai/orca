@@ -205,3 +205,34 @@ it.skipIf(process.platform === 'win32')(
     expect(current?.contents).toBe(token)
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'reads Linux unified token file across both static file mode and D-Bus keyring fallback without mutating files (#72761)',
+  async () => {
+    const root = path.join(home, '.gemini', 'antigravity-cli')
+    await mkdir(root, { recursive: true })
+    const unifiedToken = JSON.stringify({
+      ...JSON.parse(credential('linux-unified')),
+      unified: true
+    })
+    await writeFile(path.join(root, 'antigravity-oauth-token-unified'), unifiedToken, {
+      mode: 0o600
+    })
+    await writeFile(path.join(root, 'antigravity-oauth-token-unified-session'), '', { mode: 0o600 })
+    vi.spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
+
+    // Keyring-unavailable fallback (D-Bus present, Secret Service absent) reads unified token file.
+    const fallbackRead = await createAntigravityHostCredentialBackend(home).read()
+    expect(fallbackRead?.contents).toBe(unifiedToken)
+    expect(existsSync(path.join(home, '.gemini', 'antigravity-unified-session'))).toBe(false)
+    expect(existsSync(path.join(root, 'antigravity-oauth-token'))).toBe(false)
+
+    // Static file mode also honors desktop unified flag when present.
+    vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
+    await rm(path.join(root, 'antigravity-oauth-token-unified-session'))
+    await writeFile(path.join(home, '.gemini', 'antigravity-unified-session'), '', { mode: 0o600 })
+    const staticRead = await createAntigravityHostCredentialBackend(home).read()
+    expect(staticRead?.contents).toBe(unifiedToken)
+    expect(existsSync(path.join(root, 'antigravity-oauth-token-unified-session'))).toBe(false)
+  }
+)

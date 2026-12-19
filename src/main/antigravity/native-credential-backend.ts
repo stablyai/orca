@@ -30,6 +30,7 @@ import {
   chooseAntigravitySlotMedium,
   fileSlotMedium,
   resolveActiveAntigravitySlot,
+  resolveLinuxFileBackedAntigravitySlot,
   writeSlottedAntigravityCredential,
   type AntigravityCredentialSlot,
   type AntigravitySlotMedium
@@ -114,20 +115,23 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
       (process.platform === 'linux' && isAntigravityContainerOrWslHost())
   }
   const activeSlot = () => resolveActiveAntigravitySlot(location)
-  async function readableSlot() {
-    const slot = await activeSlot()
+  async function readableSlot(resolveSlot = activeSlot) {
+    const slot = await resolveSlot()
     if (slot === 'unreadable') {
       throw new Error('Orca cannot tell which Antigravity login agy uses; refresh before retrying.')
     }
     return slot
   }
+  const linuxFileSlot = () => readableSlot(() => resolveLinuxFileBackedAntigravitySlot(location))
   const slotted = {
     env: process.env,
     flagPath: antigravityUnifiedSessionFlagPath(location),
     activeSlot
   }
   if (location.keyringBypassed) {
-    const read = async () => files[await readableSlot()].read()
+    const readActive = async () => files[await readableSlot()].read()
+    const read = async () =>
+      files[await (process.platform === 'linux' ? linuxFileSlot() : readableSlot())].read()
     return {
       automaticSelection: async () => true,
       read,
@@ -143,7 +147,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
           contents,
           expected,
           beforeWrite,
-          readActive: read,
+          readActive,
           writeSameSlot: (slot, next, current, publish) =>
             files[slot].write(next, current, publish),
           prepareCrossSlot: async (source) => {
@@ -162,7 +166,14 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   async function readSlot(slot: AntigravityCredentialSlot) {
     return ((await fileStoreOnly()) ? null : await keyrings[slot].read()) ?? files[slot].read()
   }
-  const read = async () => readSlot(await readableSlot())
+  const readActive = async () => readSlot(await readableSlot())
+  const read = async () => {
+    const slot = await readableSlot()
+    return (
+      ((await fileStoreOnly()) ? null : await keyrings[slot].read()) ??
+      files[process.platform === 'linux' ? await linuxFileSlot() : slot].read()
+    )
+  }
   // The macOS keychain answers whether an item exists from its attributes, without a dialog.
   const inKeyring = async (slot: AntigravityCredentialSlot) =>
     (await (keyrings[slot].revision ?? keyrings[slot].read)()) !== null
@@ -268,7 +279,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
         contents,
         expected,
         beforeWrite,
-        readActive: read,
+        readActive,
         writeSameSlot,
         prepareCrossSlot: async (source) => {
           sourceSlot = source

@@ -6,7 +6,8 @@ import {
   antigravityUnifiedLoginEnabled,
   isAgyLoginArtifactFileName,
   isAgyLoginTempFileName,
-  resolveActiveAntigravitySlot
+  resolveActiveAntigravitySlot,
+  resolveLinuxFileBackedAntigravitySlot
 } from './native-credential-slot'
 
 let home: string
@@ -75,6 +76,29 @@ describe('resolveActiveAntigravitySlot', () => {
       expect(await resolve(true)).toBe('unreadable')
     }
   )
+
+  it('resolveLinuxFileBackedAntigravitySlot checks both app-data and desktop unified flags read-only', async () => {
+    await mkdir(appDataDir(), { recursive: true })
+    expect(await resolveLinuxFileBackedAntigravitySlot({ userHome: home, platform: 'linux' })).toBe(
+      'legacy'
+    )
+    await writeFile(fileFlag(), '')
+    expect(await resolveLinuxFileBackedAntigravitySlot({ userHome: home, platform: 'linux' })).toBe(
+      'unified'
+    )
+    expect(
+      await resolveLinuxFileBackedAntigravitySlot({
+        userHome: home,
+        env: { AGY_UNIFIED_LOGIN: '0' },
+        platform: 'linux'
+      })
+    ).toBe('legacy')
+    await rm(fileFlag())
+    await writeFile(desktopFlag(), '')
+    expect(await resolveLinuxFileBackedAntigravitySlot({ userHome: home, platform: 'linux' })).toBe(
+      'unified'
+    )
+  })
 })
 
 it('keeps sweepable temp names apart from the login files themselves', () => {

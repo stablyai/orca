@@ -76,6 +76,12 @@ export function antigravityUnifiedSessionFlagPath(location: AntigravitySlotLocat
 const isMissing = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
 
+const probeUnifiedFlag = (path: string) =>
+  stat(path).then(
+    () => 'present' as const,
+    (e: unknown) => (isMissing(e) ? ('missing' as const) : ('unreadable' as const))
+  )
+
 /** The slot agy reads: `unreadable` when its flag can't be stat'ed, so either may be live. */
 export async function resolveActiveAntigravitySlot(
   input: AntigravitySlotLocation & { env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform }
@@ -83,10 +89,28 @@ export async function resolveActiveAntigravitySlot(
   if (!antigravityUnifiedLoginEnabled(input.env ?? process.env, input.platform)) {
     return 'legacy'
   }
-  return stat(antigravityUnifiedSessionFlagPath(input)).then(
-    () => 'unified',
-    (error: unknown) => (isMissing(error) ? 'legacy' : 'unreadable')
-  )
+  const flag = await probeUnifiedFlag(antigravityUnifiedSessionFlagPath(input))
+  return flag === 'present' ? 'unified' : flag === 'missing' ? 'legacy' : 'unreadable'
+}
+
+/** Read-only Linux file-backed slot lookup: checks both app-data and desktop unified flags. */
+export async function resolveLinuxFileBackedAntigravitySlot(
+  input: Omit<AntigravitySlotLocation, 'keyringBypassed'> & {
+    env?: NodeJS.ProcessEnv
+    platform?: NodeJS.Platform
+  }
+): Promise<AntigravityActiveSlot> {
+  if (!antigravityUnifiedLoginEnabled(input.env ?? process.env, input.platform)) {
+    return 'legacy'
+  }
+  const check = (keyringBypassed: boolean) =>
+    probeUnifiedFlag(antigravityUnifiedSessionFlagPath({ ...input, keyringBypassed }))
+  const flags = await Promise.all([check(true), check(false)])
+  return flags.includes('present')
+    ? 'unified'
+    : flags.includes('unreadable')
+      ? 'unreadable'
+      : 'legacy'
 }
 
 /** A private regular flag file; renamed into place so a link there is replaced, not followed. */

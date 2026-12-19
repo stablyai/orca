@@ -65,6 +65,19 @@ async function binaryGeneration(
   return [version ?? null, ...mtimes]
 }
 
+const envText = (
+  env: Readonly<Record<string, string | undefined>> | undefined,
+  name: string,
+  platform: NodeJS.Platform
+): string | undefined =>
+  !env
+    ? undefined
+    : platform !== 'win32'
+      ? env[name]?.trim() || undefined
+      : Object.entries(env)
+          .find(([k, v]) => k.toUpperCase() === name.toUpperCase() && Boolean(v?.trim()))?.[1]
+          ?.trim()
+
 async function sharedServerCwd(
   launch: ProviderProcessLaunch,
   resolveCwd?: (input: {
@@ -74,7 +87,10 @@ async function sharedServerCwd(
 ): Promise<string> {
   // Never pin a chat's worktree folder (Windows cannot delete a pinned worktree, and WSL UNC
   // cwds break Windows credential detection). Each session passes its own `cwd` over ACP.
-  const base = launch.env?.HOME?.trim() || launch.env?.USERPROFILE?.trim() || homedir()
+  const base =
+    envText(launch.env, 'HOME', process.platform) ||
+    envText(launch.env, 'USERPROFILE', process.platform) ||
+    homedir()
   const candidate = resolveCwd ? await resolveCwd({ cwd: base, env: launch.env ?? {} }) : base
   try {
     if ((await stat(candidate)).isDirectory()) {
@@ -252,8 +268,10 @@ export function acpCredentialStoreKey(
   }
   const env = launch.env
   const home =
-    platform === 'win32' ? (env?.USERPROFILE ?? env?.HOME) : (env?.HOME ?? env?.USERPROFILE)
-  const raw = dir ?? env?.GEMINI_HOME ?? home ?? launch.cwd ?? ''
+    platform === 'win32'
+      ? (envText(env, 'USERPROFILE', platform) ?? envText(env, 'HOME', platform))
+      : (envText(env, 'HOME', platform) ?? envText(env, 'USERPROFILE', platform))
+  const raw = dir ?? envText(env, 'GEMINI_HOME', platform) ?? home ?? launch.cwd ?? ''
   if (!raw) {
     return ''
   }

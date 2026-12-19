@@ -32,6 +32,7 @@ import {
   antigravityTokenFileForSlot,
   antigravityUnifiedSessionFlagPath,
   resolveActiveAntigravitySlot,
+  resolveLinuxFileBackedAntigravitySlot,
   type AntigravityCredentialSlot
 } from './native-credential-slot'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
@@ -197,8 +198,15 @@ export async function agyCredentialPresence(
   if (trustKeyringFallbackMarker && keyringFallback === 'active') {
     return 'present'
   }
-  const tokenPath = join(homePath, '.gemini', 'antigravity-cli', antigravityTokenFileForSlot(slot))
-  const tokenFile = async (): Promise<AgyCredentialPresence> => {
+  const tokenFile = async (
+    targetSlot: AntigravityCredentialSlot = slot
+  ): Promise<AgyCredentialPresence> => {
+    const tokenPath = join(
+      homePath,
+      '.gemini',
+      'antigravity-cli',
+      antigravityTokenFileForSlot(targetSlot)
+    )
     if (await exists(tokenPath)) {
       return 'present'
     }
@@ -221,9 +229,17 @@ export async function agyCredentialPresence(
       ? 'locked'
       : 'absent'
   }
+  const linuxTokenFile = async (): Promise<AgyCredentialPresence> => {
+    const fileSlot = await resolveLinuxFileBackedAntigravitySlot({ userHome: homePath, env })
+    if (fileSlot === 'unreadable') {
+      return 'locked'
+    }
+    options.onSlot?.(fileSlot, keyringBypassed)
+    return tokenFile(fileSlot)
+  }
   // The same store choice agy's credential backends make, including its hour after a keyring timeout.
   if (keyringFallback === 'active' || keyringBypassed) {
-    return tokenFile()
+    return process.platform === 'linux' ? linuxTokenFile() : tokenFile()
   }
   if (process.platform === 'darwin') {
     const macPresence = await readAntigravityMacOSCredentialPresence(
@@ -253,7 +269,10 @@ export async function agyCredentialPresence(
     }
     // A chat's agy may have moved the login into its slot and deleted the keychain item. Read
     // again after: a check at the same moment may have been the one to publish it.
-    return (await strandedLoginPublished(homePath, 'absent', env)) || (await exists(tokenPath))
+    return (await strandedLoginPublished(homePath, 'absent', env)) ||
+      (await exists(
+        join(homePath, '.gemini', 'antigravity-cli', antigravityTokenFileForSlot(slot))
+      ))
       ? 'present'
       : 'absent'
   }
@@ -281,7 +300,8 @@ export async function agyCredentialPresence(
         : 'locked'
   )
   if (keyring === 'keyring-tool-missing') {
-    return (await tokenFile()) === 'present' ? 'present' : 'keyring-tool-missing'
+    const fallback = await linuxTokenFile()
+    return fallback === 'present' || fallback === 'locked' ? fallback : 'keyring-tool-missing'
   }
-  return keyring === 'tokenFile' ? tokenFile() : keyring
+  return keyring === 'tokenFile' ? linuxTokenFile() : keyring
 }
