@@ -36,6 +36,12 @@ export function registerWorktree(orca) {
         workspaceId = matches[0].id
       }
       await orca.host.call('workspace.open', { workspaceId })
+      if (input?.reveal === true) {
+        // Despite its name the action only reveals; failing it must not report the open as failed.
+        await orca.host
+          .call('commands.run', { action: 'sidebar.sourceControl.toggle' })
+          .catch(() => {})
+      }
       return { status: 'opened' }
     } catch {
       return { status: 'failed' }

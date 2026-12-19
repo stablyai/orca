@@ -24,7 +24,7 @@ describe.skipIf(process.platform === 'win32')('panel runner', () => {
     await write(
       root,
       'tasks.sh',
-      `--meta) echo '{"label":"hub","cost":"claude"}' ;;
+      `--meta) echo '{"label":"hub","cost":"claude","actions":[{"key":"go","label":"Go"}]}' ;;
        --rows) printf '%s\\t%s\\n' k "$2 $3" ;;
        --run) printf '%s|%s' "$2" "$3" ;;
        --data) sleep 30 ;;`
@@ -57,7 +57,8 @@ describe.skipIf(process.platform === 'win32')('panel runner', () => {
     expect((await runner.rows('tasks', '/a b')).rows).toEqual([
       { key: 'k', cells: ['--session /a b'] }
     ])
-    expect(await runner.run('tasks', '$(id)', '; ls')).toBe('$(id)|; ls')
+    expect(await runner.run('tasks', 'go', '$(id); ls')).toBe('go|$(id); ls')
+    await expect(runner.run('tasks', 'drop', 'k')).rejects.toThrow('no such action')
     await expect(runner.fetch('tasks')).rejects.toMatchObject({ kind: 'cost' })
     await expect(runner.data('tasks')).rejects.toMatchObject({ kind: 'timeout' })
   }, 10_000)

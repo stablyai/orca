@@ -67,7 +67,10 @@ fields are left out.
 ticket ID as a whole word, using `workspace:read` and `workspace:write`. With several matches it asks
 which one; with none it says so. It does not create workspaces.
 
-Pressing a card opens its detail view in place of the board (`src/ticket-detail.tsx`, `worker/detail.mjs`): the
+Pressing a card in the Review column does the same and then shows Source Control (diff and PR checks);
+a ticket with no matching workspace opens its detail view instead.
+
+Pressing any other card opens its detail view in place of the board (`src/ticket-detail.tsx`, `worker/detail.mjs`): the
 spec summary (`body.spec` as text or `{summary}`, else `body.summary` or `body.description`), every PR
 with its `status`, `state` or `merged` field, the assigned agent, and the ticket's latest 200 rows
 from the `events` table in chronological order. PR status is what the database records; GitHub is not

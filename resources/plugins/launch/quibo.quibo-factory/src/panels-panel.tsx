@@ -16,8 +16,10 @@ import {
   Table,
   Text
 } from 'orca'
+import { Inspector } from './panel-inspector'
+import { PanelActions, resetActions } from './panel-actions'
 import { panelTable, type TableSort } from './panel-table'
-import type { PanelContent, PanelList, PanelRows, PanelSection } from './panels-protocol'
+import type { PanelContent, PanelList, PanelRows, PanelSection, PanelSummary } from './panels-protocol'
 
 const TICK_MS = 1000
 
@@ -26,6 +28,8 @@ const selected = atom('')
 const content = atom<PanelContent | null>(null)
 const query = atom('')
 const sort = atom<TableSort | null>(null)
+const row = atom('')
+const notice = atom('')
 let loading = ''
 let loadedAt = 0
 
@@ -56,6 +60,9 @@ function open(name: string): void {
   set(content, null)
   set(query, '')
   set(sort, null)
+  set(row, '')
+  set(notice, '')
+  resetActions()
   loadedAt = 0
   void load()
 }
@@ -85,8 +92,17 @@ export function setup(): void {
   }, TICK_MS)
 }
 
-function RowsTable({ label, table }: { label: string; table: PanelRows }) {
-  const { columns, rows } = panelTable(table, read(query), read(sort))
+function RowsTable({
+  label,
+  table,
+  selectable = false
+}: {
+  label: string
+  table: PanelRows
+  selectable?: boolean
+}) {
+  const { columns, rows, keys } = panelTable(table, read(query), read(sort))
+  const position = keys.indexOf(read(row))
   return (
     <Table
       label={label}
@@ -95,6 +111,9 @@ function RowsTable({ label, table }: { label: string; table: PanelRows }) {
       sort={read(sort) ?? undefined}
       emptyText="No rows"
       maxHeight="lg"
+      selectionMode={selectable ? 'single' : 'none'}
+      selected={selectable && position !== -1 ? [String(position)] : []}
+      onSelectionChange={(event) => set(row, keys[Number(event.keys[0])] ?? '')}
       onSortChange={(next) => set(sort, next)}
     />
   )
@@ -131,15 +150,61 @@ function Section({ section, label }: { section: PanelSection; label: string }) {
   )
 }
 
-function Content({ label }: { label: string }) {
+// A panel with a cost has no schedule, so this press is the only thing that spends.
+async function fetchNow(name: string): Promise<void> {
+  set(notice, '')
+  try {
+    const { started } = await plugin.request('panel-fetch', { name })
+    if (!started) {
+      set(notice, 'Two fetches are already running. Try again shortly.')
+      return
+    }
+  } catch {
+    set(notice, 'The plugin worker did not answer')
+    return
+  }
+  await load()
+}
+
+function FetchState({ panel }: { panel: PanelSummary }) {
+  const state = read(content)?.fetch
+  return (
+    <Stack gap="xs">
+      {panel.cost ? (
+        <Row gap="sm" wrap>
+          <Button disabled={state?.running} onPress={() => void fetchNow(panel.name)}>
+            Fetch
+          </Button>
+          <Text muted size="sm">{`Uses ${panel.cost}. Never fetched automatically.`}</Text>
+        </Row>
+      ) : null}
+      {read(notice) ? <Text muted>{read(notice)}</Text> : null}
+      {state?.running ? (
+        <Text muted size="sm">
+          Fetching
+        </Text>
+      ) : state?.at ? (
+        <Text muted size="sm">{`Fetched ${new Date(state.at).toLocaleTimeString()}`}</Text>
+      ) : null}
+      {state?.error ? <Callout tone="warning" title={state.error} /> : null}
+    </Stack>
+  )
+}
+
+function Content({ panel }: { panel: PanelSummary }) {
+  const { label } = panel
+  const actions = panel.actions ?? []
   const current = read(content)
   if (!current) {
     return <Text muted>Loading</Text>
   }
   const { rows, data, error } = current
+  // A row that left the output can no longer be acted on.
+  const target = rows?.rows.some((entry) => entry.key === read(row)) ? read(row) : ''
   return (
     <Stack gap="sm">
       {error ? <Callout tone="danger" title={error} /> : null}
+      <Inspector failures={current.failures ?? []} />
       {data?.sections.map((section) => (
         <Section key={section.title ?? ''} section={section} label={label} />
       ))}
@@ -147,9 +212,14 @@ function Content({ label }: { label: string }) {
         <Stack gap="sm">
           <Input label="Search" labelHidden type="search" placeholder="Search" value={read(query)}
             onChange={(value) => set(query, value)} />
-          <RowsTable label={label} table={rows} />
+          <RowsTable
+            label={label}
+            table={rows}
+            selectable={actions.some((action) => action.scope === 'row')}
+          />
         </Stack>
       ) : null}
+      {actions.length > 0 ? <PanelActions panel={panel} row={target} reload={load} /> : null}
       {rows?.truncated || data?.truncated ? <Text muted>Output was cut to fit</Text> : null}
     </Stack>
   )
@@ -180,7 +250,8 @@ export default function Panel() {
             onChange={open}
           />
           {panel.error ? <Callout tone="warning" title={panel.error} /> : null}
-          <Content label={panel.label} />
+          <FetchState panel={panel} />
+          <Content panel={panel} />
         </Stack>
       ) : (
         <EmptyState

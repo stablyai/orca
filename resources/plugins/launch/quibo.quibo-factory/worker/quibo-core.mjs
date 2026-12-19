@@ -263,11 +263,11 @@ var require_postgres_interval = __commonJS({
     "use strict";
     var extend2 = require_mutable();
     module.exports = PostgresInterval;
-    function PostgresInterval(raw) {
+    function PostgresInterval(raw2) {
       if (!(this instanceof PostgresInterval)) {
-        return new PostgresInterval(raw);
+        return new PostgresInterval(raw2);
       }
-      extend2(this, parse3(raw));
+      extend2(this, parse3(raw2));
     }
     var properties = ["seconds", "minutes", "hours", "days", "months", "years"];
     PostgresInterval.prototype.toPostgres = function() {
@@ -14027,9 +14027,9 @@ function putProp(target, key, value) {
     target[key] = value;
 }
 function mirrorShape(target, source, keys, wrap) {
-  const raw = sourceShape(source);
+  const raw2 = sourceShape(source);
   for (const key of keys) {
-    const desc = Object.getOwnPropertyDescriptor(raw, key);
+    const desc = Object.getOwnPropertyDescriptor(raw2, key);
     if (!desc.enumerable)
       continue;
     if (desc.get) {
@@ -14295,10 +14295,10 @@ function pick(schema, mask) {
   return clone(schema, mergeDefs(currDef, { shape: newShape, checks: [] }));
 }
 function maskedKeys(schema, mask) {
-  const raw = sourceShape(schema);
+  const raw2 = sourceShape(schema);
   const keys = [];
   for (const key of Reflect.ownKeys(mask)) {
-    if (!Object.getOwnPropertyDescriptor(raw, key)?.enumerable) {
+    if (!Object.getOwnPropertyDescriptor(raw2, key)?.enumerable) {
       throw new Error(`Unrecognized key: "${String(key)}"`);
     }
     if (mask[key])
@@ -18348,8 +18348,8 @@ function isRecursive(inst, stack, resolve3) {
   const kind = def.type;
   switch (kind) {
     case "object": {
-      const raw = rawShape(def);
-      merge2(raw ? shape(raw, true) : ASSUMED);
+      const raw2 = rawShape(def);
+      merge2(raw2 ? shape(raw2, true) : ASSUMED);
       check2(def.catchall);
       break;
     }
@@ -32177,8 +32177,8 @@ function canonicalKey(value, seen) {
   if (type !== "object") {
     if (type === "number" && Number.isNaN(value))
       return null;
-    const raw = String(value);
-    return `${type[0]}${raw.length}:${raw}`;
+    const raw2 = String(value);
+    return `${type[0]}${raw2.length}:${raw2}`;
   }
   if (seen.has(value))
     return null;
@@ -33564,9 +33564,9 @@ function notifySpawnObserver(command, args, blockMs) {
     try {
       const limit = Error.stackTraceLimit;
       Error.stackTraceLimit = 60;
-      const raw = new Error("spawn-log caller").stack ?? "";
+      const raw2 = new Error("spawn-log caller").stack ?? "";
       Error.stackTraceLimit = limit;
-      const stack = raw.split("\n").slice(2).map((line) => line.trim()).filter((line) => !/\((node:|<anonymous>)|^at (new Promise|process\.)/.test(line)).slice(0, 30);
+      const stack = raw2.split("\n").slice(2).map((line) => line.trim()).filter((line) => !/\((node:|<anonymous>)|^at (new Promise|process\.)/.test(line)).slice(0, 30);
       appendFileSync(log, `${JSON.stringify({ file: command, args, at: Date.now(), stack })}
 `);
     } catch {
@@ -34377,8 +34377,8 @@ function createOutputSink(maxBytes, outputCapture = "head") {
   const buffer = () => tail ? tail.toBuffer() : chunks.length === 0 ? Buffer2.alloc(0) : chunks.length === 1 ? chunks[0] : Buffer2.concat(chunks);
   return {
     buffer,
-    write(raw) {
-      const chunk = Buffer2.isBuffer(raw) ? raw : Buffer2.from(raw);
+    write(raw2) {
+      const chunk = Buffer2.isBuffer(raw2) ? raw2 : Buffer2.from(raw2);
       const remaining = maxBytes - bytes;
       bytes += chunk.length;
       if (tail) {
@@ -34846,8 +34846,18 @@ import { constants as constants4 } from "node:fs";
 import { access as access2, readdir, realpath, stat as stat2 } from "node:fs/promises";
 import { basename, extname, join, sep } from "node:path";
 
-// src/packages/quibo/src/panels/contract.ts
+// src/packages/quibo/src/panels/actions.ts
 var PANEL_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+var panelActionsSchema = external_exports.array(
+  external_exports.object({
+    key: external_exports.string().regex(PANEL_NAME_PATTERN),
+    label: external_exports.string().min(1).max(200),
+    scope: external_exports.enum(["row", "panel"]).default("row"),
+    danger: external_exports.boolean().optional()
+  })
+).max(12);
+
+// src/packages/quibo/src/panels/contract.ts
 var DEFAULT_PANEL_POLL_SECONDS = 5;
 var DEFAULT_PANEL_REFRESH_SECONDS = 60;
 var MIN_BACKGROUND_SECONDS = 15;
@@ -34876,7 +34886,10 @@ var metaFields = {
   cost: external_exports.union([shortText, external_exports.literal(false), external_exports.null()]).optional(),
   background: external_exports.union([seconds, external_exports.literal(false), external_exports.null(), external_exports.literal("")]).optional()
 };
-var metaSchema = external_exports.looseObject(metaFields);
+var metaSchema = external_exports.looseObject({
+  ...metaFields,
+  actions: panelActionsSchema.optional()
+});
 var overrideSchema = external_exports.strictObject(metaFields);
 function panelArgs(request, sessionDir) {
   const args = [`--${request.verb}`];
@@ -34932,7 +34945,9 @@ function parsePanelMeta(name, stdout) {
   if (!parsed.success) {
     throw new PanelContractError("meta", external_exports.prettifyError(parsed.error));
   }
-  return applyFields(defaultPanelMeta(name), parsed.data);
+  const { actions, ...fields } = parsed.data;
+  const meta3 = applyFields(defaultPanelMeta(name), fields);
+  return actions?.length ? { ...meta3, actions } : meta3;
 }
 function applyPanelOverride(meta3, override) {
   const next = override ? applyFields(meta3, override) : { ...meta3 };
@@ -35094,6 +35109,19 @@ function parsePanelData(stdout) {
   };
 }
 
+// src/packages/quibo/src/panels/failure.ts
+var TAIL_CHARS = 2e3;
+var ANSI_PATTERN2 = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[ -/]*[@-~]`, "g");
+var plainTail = (text2, chars = TAIL_CHARS) => text2.replace(ANSI_PATTERN2, "").trim().slice(-chars);
+function panelFailure(verb, reason, output2) {
+  return {
+    verb,
+    reason: reason.replace(`--${verb}: `, ""),
+    stderr: plainTail(output2.stderr),
+    stdout: plainTail(output2.stdout)
+  };
+}
+
 // src/packages/quibo/src/panels/runner.ts
 var TIMEOUTS_MS = {
   meta: 5e3,
@@ -35184,6 +35212,7 @@ async function discoverPanelFiles(config2, platform = process.platform) {
   }
   return { files: files.slice(0, MAX_PANELS), problems };
 }
+var raw = (stdout) => stdout;
 function createPanelRunner(config2, options = {}) {
   const platform = options.platform ?? process.platform;
   const env = {
@@ -35191,7 +35220,7 @@ function createPanelRunner(config2, options = {}) {
     FACTORY_HUB: config2.root,
     ...config2.engine ? { FACTORY_ENGINE: config2.engine } : {}
   };
-  async function execute(file2, request, sessionDir) {
+  async function execute(file2, request, sessionDir, parse3) {
     const args = panelArgs(request, sessionDir);
     const result = await runProcess({
       program: file2.bash ? "bash" : file2.path,
@@ -35205,20 +35234,31 @@ function createPanelRunner(config2, options = {}) {
       detached: platform !== "win32",
       terminationBarrier: true
     });
+    const broke2 = (reason) => options.onOutcome?.(file2.name, request.verb, panelFailure(request.verb, reason, result));
+    const fail = (kind, reason, detail = "") => {
+      broke2(reason);
+      throw new PanelRunError(
+        kind,
+        `${file2.name} --${request.verb} ${reason}${detail ? `: ${detail}` : ""}`
+      );
+    };
     if (result.timedOut) {
-      throw new PanelRunError("timeout", `${file2.name} --${request.verb} timed out`);
+      fail("timeout", "timed out");
     }
     if (result.outputTruncated) {
-      throw new PanelRunError("output-limit", `${file2.name} --${request.verb} printed too much`);
+      fail("output-limit", "printed too much");
     }
     if (result.code !== 0) {
-      const detail = result.stderr.trim().slice(-500);
-      throw new PanelRunError(
-        "failed",
-        `${file2.name} --${request.verb} exited ${result.code ?? result.signal}${detail ? `: ${detail}` : ""}`
-      );
+      fail("failed", `exited ${result.code ?? result.signal}`, plainTail(result.stderr, 500));
     }
-    return result.stdout;
+    try {
+      const value = parse3(result.stdout);
+      options.onOutcome?.(file2.name, request.verb, null);
+      return value;
+    } catch (error62) {
+      broke2(error62 instanceof Error ? error62.message : String(error62));
+      throw error62;
+    }
   }
   async function find(name) {
     const { files } = await discoverPanelFiles(config2, platform);
@@ -35231,7 +35271,12 @@ function createPanelRunner(config2, options = {}) {
   async function readMeta(file2, sessionDir) {
     const override = parsePanelOverrides(config2).overrides.get(file2.name);
     try {
-      const meta3 = parsePanelMeta(file2.name, await execute(file2, { verb: "meta" }, sessionDir));
+      const meta3 = await execute(
+        file2,
+        { verb: "meta" },
+        sessionDir,
+        (stdout) => parsePanelMeta(file2.name, stdout)
+      );
       return { ...applyPanelOverride(meta3, override), source: file2.source };
     } catch (error62) {
       return {
@@ -35253,10 +35298,10 @@ function createPanelRunner(config2, options = {}) {
       return { panels, problems: [...problems, ...parsePanelOverrides(config2).problems] };
     },
     async rows(name, sessionDir) {
-      return parsePanelRows(await execute(await find(name), { verb: "rows" }, sessionDir));
+      return execute(await find(name), { verb: "rows" }, sessionDir, parsePanelRows);
     },
     async data(name, sessionDir) {
-      return parsePanelData(await execute(await find(name), { verb: "data" }, sessionDir));
+      return execute(await find(name), { verb: "data" }, sessionDir, parsePanelData);
     },
     /** A panel that declares a cost is only fetched when the caller says the user asked. */
     async fetch(name, { sessionDir, allowCost = false } = {}) {
@@ -35265,10 +35310,77 @@ function createPanelRunner(config2, options = {}) {
       if (!allowCost && (meta3.cost || meta3.error)) {
         throw new PanelRunError("cost", `${name} is not fetched without an explicit request`);
       }
-      await execute(file2, { verb: "fetch" }, sessionDir);
+      await execute(file2, { verb: "fetch" }, sessionDir, raw);
     },
     async run(name, key, row, sessionDir) {
-      return execute(await find(name), { verb: "run", key, row }, sessionDir);
+      const file2 = await find(name);
+      const meta3 = await readMeta(file2, sessionDir);
+      const action = meta3.actions?.find((entry) => entry.key === key);
+      if (!action || action.scope === "row" && !row) {
+        throw new PanelRunError("failed", `${name} has no such action`);
+      }
+      const target = action.scope === "row" ? row : "";
+      return execute(file2, { verb: "run", key, row: target }, sessionDir, raw);
+    }
+  };
+}
+
+// src/packages/quibo/src/panels/scheduler.ts
+var MAX_CONCURRENT_FETCHES = 2;
+function createFetchScheduler({ now = Date.now } = {}) {
+  const jobs = /* @__PURE__ */ new Map();
+  let running = 0;
+  function job(root, name) {
+    const id = JSON.stringify([root, name]);
+    const found = jobs.get(id) ?? { running: false };
+    jobs.set(id, found);
+    return found;
+  }
+  function start(hub, name, allowCost) {
+    const state = job(hub.root, name);
+    if (state.running || running >= MAX_CONCURRENT_FETCHES) {
+      return false;
+    }
+    running += 1;
+    state.running = true;
+    state.startedAt = now();
+    void (async () => {
+      try {
+        await hub.fetch(name, { allowCost });
+        delete state.error;
+        state.at = now();
+      } catch (error62) {
+        state.error = error62 instanceof Error ? error62.message : String(error62);
+      } finally {
+        running -= 1;
+        state.running = false;
+      }
+    })();
+    return true;
+  }
+  return {
+    /** A panel with a cost is never due: only `request` may spend. */
+    tick(hub, panels, selected) {
+      const due = panels.flatMap((panel) => {
+        const seconds2 = panel.name === selected ? panel.refreshSeconds : panel.backgroundSeconds;
+        if (panel.cost || panel.error || seconds2 === void 0) {
+          return [];
+        }
+        const { startedAt = -Infinity } = job(hub.root, panel.name);
+        return now() - startedAt >= seconds2 * 1e3 ? [{ name: panel.name, startedAt }] : [];
+      });
+      due.sort(
+        (a, b) => Number(b.name === selected) - Number(a.name === selected) || (a.startedAt === b.startedAt ? 0 : a.startedAt < b.startedAt ? -1 : 1)
+      );
+      for (const { name } of due) {
+        start(hub, name, false);
+      }
+    },
+    /** A fetch the user asked for; false when it is already running or both slots are taken. */
+    request: (hub, name) => start(hub, name, true),
+    status(root, name) {
+      const { running: busy, at, error: error62 } = job(root, name);
+      return { running: busy, ...at === void 0 ? {} : { at }, ...error62 ? { error: error62 } : {} };
     }
   };
 }
@@ -41177,6 +41289,7 @@ export {
   McpToolError,
   PgReaderError,
   connectMessagesClient,
+  createFetchScheduler,
   createFixtureReader,
   createPanelRunner,
   createPgFeed,

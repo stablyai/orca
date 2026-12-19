@@ -24,10 +24,10 @@ export function panelTable(table: PanelRows, query: string, sort: TableSort | nu
     found.sort((a, b) => sign * order.compare(a.cells[index] ?? '', b.cells[index] ?? ''))
   }
   const rows = found.map((row, position) => ({
-    // Script keys may repeat, and Table keys may not.
-    key: `${position}:${row.key}`,
+    // Script keys may be longer than a Table key can be.
+    key: String(position),
     tone: row.tone,
     cells: Object.fromEntries(columns.map((column, index) => [column.key, row.cells[index] ?? '']))
   }))
-  return { columns, rows }
+  return { columns, rows, keys: found.map((row) => row.key) }
 }

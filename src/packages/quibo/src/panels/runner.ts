@@ -18,6 +18,7 @@ import {
   type PanelRows,
   type PanelVerb
 } from './contract'
+import { panelFailure, plainTail, type PanelOutcomeListener } from './failure'
 
 export type PanelSource = 'hub' | 'engine'
 export type PanelFile = { name: string; source: PanelSource; path: string; bash: boolean }
@@ -31,6 +32,8 @@ export type PanelRunnerOptions = {
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   timeoutsMs?: Partial<Record<PanelVerb, number>>
+  /** Told how each run ended; `null` clears an earlier failure. */
+  onOutcome?: PanelOutcomeListener
 }
 
 const TIMEOUTS_MS: Record<PanelVerb, number> = {
@@ -139,6 +142,8 @@ export async function discoverPanelFiles(
   return { files: files.slice(0, MAX_PANELS), problems }
 }
 
+const raw = (stdout: string): string => stdout
+
 export function createPanelRunner(config: PanelHub, options: PanelRunnerOptions = {}) {
   const platform = options.platform ?? process.platform
   const env = {
@@ -147,11 +152,12 @@ export function createPanelRunner(config: PanelHub, options: PanelRunnerOptions 
     ...(config.engine ? { FACTORY_ENGINE: config.engine } : {})
   }
 
-  async function execute(
+  async function execute<T>(
     file: PanelFile,
     request: PanelRequest,
-    sessionDir?: string
-  ): Promise<string> {
+    sessionDir: string | undefined,
+    parse: (stdout: string) => T
+  ): Promise<T> {
     const args = panelArgs(request, sessionDir)
     // Argv only: nothing from the hub or the panel is ever read by a shell as a command line.
     const result = await runProcess({
@@ -166,20 +172,32 @@ export function createPanelRunner(config: PanelHub, options: PanelRunnerOptions 
       detached: platform !== 'win32',
       terminationBarrier: true
     })
-    if (result.timedOut) {
-      throw new PanelRunError('timeout', `${file.name} --${request.verb} timed out`)
-    }
-    if (result.outputTruncated) {
-      throw new PanelRunError('output-limit', `${file.name} --${request.verb} printed too much`)
-    }
-    if (result.code !== 0) {
-      const detail = result.stderr.trim().slice(-500)
+    const broke = (reason: string): void =>
+      options.onOutcome?.(file.name, request.verb, panelFailure(request.verb, reason, result))
+    const fail = (kind: PanelRunError['kind'], reason: string, detail = ''): never => {
+      broke(reason)
       throw new PanelRunError(
-        'failed',
-        `${file.name} --${request.verb} exited ${result.code ?? result.signal}${detail ? `: ${detail}` : ''}`
+        kind,
+        `${file.name} --${request.verb} ${reason}${detail ? `: ${detail}` : ''}`
       )
     }
-    return result.stdout
+    if (result.timedOut) {
+      fail('timeout', 'timed out')
+    }
+    if (result.outputTruncated) {
+      fail('output-limit', 'printed too much')
+    }
+    if (result.code !== 0) {
+      fail('failed', `exited ${result.code ?? result.signal}`, plainTail(result.stderr, 500))
+    }
+    try {
+      const value = parse(result.stdout)
+      options.onOutcome?.(file.name, request.verb, null)
+      return value
+    } catch (error) {
+      broke(error instanceof Error ? error.message : String(error))
+      throw error
+    }
   }
 
   /** Resolved again on every call so a swapped file is re-checked; names are never paths. */
@@ -195,7 +213,9 @@ export function createPanelRunner(config: PanelHub, options: PanelRunnerOptions 
   async function readMeta(file: PanelFile, sessionDir?: string): Promise<PanelEntry> {
     const override = parsePanelOverrides(config).overrides.get(file.name)
     try {
-      const meta = parsePanelMeta(file.name, await execute(file, { verb: 'meta' }, sessionDir))
+      const meta = await execute(file, { verb: 'meta' }, sessionDir, (stdout) =>
+        parsePanelMeta(file.name, stdout)
+      )
       return { ...applyPanelOverride(meta, override), source: file.source }
     } catch (error) {
       return {
@@ -218,10 +238,10 @@ export function createPanelRunner(config: PanelHub, options: PanelRunnerOptions 
       return { panels, problems: [...problems, ...parsePanelOverrides(config).problems] }
     },
     async rows(name: string, sessionDir?: string): Promise<PanelRows> {
-      return parsePanelRows(await execute(await find(name), { verb: 'rows' }, sessionDir))
+      return execute(await find(name), { verb: 'rows' }, sessionDir, parsePanelRows)
     },
     async data(name: string, sessionDir?: string): Promise<PanelData> {
-      return parsePanelData(await execute(await find(name), { verb: 'data' }, sessionDir))
+      return execute(await find(name), { verb: 'data' }, sessionDir, parsePanelData)
     },
     /** A panel that declares a cost is only fetched when the caller says the user asked. */
     async fetch(name: string, { sessionDir, allowCost = false }: FetchOptions = {}): Promise<void> {
@@ -230,10 +250,18 @@ export function createPanelRunner(config: PanelHub, options: PanelRunnerOptions 
       if (!allowCost && (meta.cost || meta.error)) {
         throw new PanelRunError('cost', `${name} is not fetched without an explicit request`)
       }
-      await execute(file, { verb: 'fetch' }, sessionDir)
+      await execute(file, { verb: 'fetch' }, sessionDir, raw)
     },
     async run(name: string, key: string, row: string, sessionDir?: string): Promise<string> {
-      return execute(await find(name), { verb: 'run', key, row }, sessionDir)
+      const file = await find(name)
+      const meta = await readMeta(file, sessionDir)
+      const action = meta.actions?.find((entry) => entry.key === key)
+      // Only what the script declared can be run.
+      if (!action || (action.scope === 'row' && !row)) {
+        throw new PanelRunError('failed', `${name} has no such action`)
+      }
+      const target = action.scope === 'row' ? row : ''
+      return execute(file, { verb: 'run', key, row: target }, sessionDir, raw)
     }
   }
 }
