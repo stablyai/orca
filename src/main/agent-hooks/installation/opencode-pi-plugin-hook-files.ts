@@ -48,12 +48,26 @@ const PI_EXTENSION_FILES = [
   ORCA_PI_AGENT_STATUS_EXTENSION_FILE
 ]
 
+// Only a genuinely absent candidate is not a plugin; an unreadable one must not read as removed.
+function isMissing(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+  )
+}
+
 async function hasMarker(path: string, marker: string): Promise<boolean> {
+  let contents: string
   try {
-    return (await readFile(path, 'utf8')).includes(marker)
-  } catch {
-    return false
+    contents = await readFile(path, 'utf8')
+  } catch (error) {
+    if (isMissing(error)) {
+      return false
+    }
+    throw error
   }
+  return contents.includes(marker)
 }
 
 async function withMarker(paths: string[], marker: string): Promise<string[]> {
@@ -101,8 +115,11 @@ export async function findPluginHookFiles(
 async function readTextOrNull(path: string): Promise<string | null> {
   try {
     return await readFile(path, 'utf8')
-  } catch {
-    return null
+  } catch (error) {
+    if (isMissing(error)) {
+      return null
+    }
+    throw error
   }
 }
 

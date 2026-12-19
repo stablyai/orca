@@ -1,8 +1,19 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { removeAgentHooksForUninstall } from '../startup/uninstall/agent-hooks-uninstall-preflight'
+import {
+  removeAgentHooksForUninstall,
+  runAgentHooksUninstallPreflight
+} from '../startup/uninstall/agent-hooks-uninstall-preflight'
 import { removeOrcaOwnedAgentHookDirs } from './orca-uninstall-agent-hook-dirs'
 
 vi.mock('electron', () => ({ app: { exit: vi.fn() } }))
@@ -84,7 +95,7 @@ describe('Orca-owned agent-hook dir removal', () => {
     const { homeDir, userDataPath, scriptDir, runtimeDir } = setup()
 
     const code = await removeAgentHooksForUninstall(
-      async () => [{ agent: 'codex', state: 'not_installed', detail: null }],
+      async () => [{ agent: 'codex', state: 'not_installed', detail: null, stillPresent: false }],
       () => removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath })
     )
 
@@ -98,7 +109,7 @@ describe('Orca-owned agent-hook dir removal', () => {
     const removeOwnedDirs = vi.fn(() => removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath }))
 
     const code = await removeAgentHooksForUninstall(
-      async () => [{ agent: 'codex', state: 'error', detail: 'boom' }],
+      async () => [{ agent: 'codex', state: 'error', detail: 'boom', stillPresent: true }],
       removeOwnedDirs
     )
 
@@ -122,14 +133,117 @@ describe('Orca-owned agent-hook dir removal', () => {
     expect(existsSync(runtimeDir)).toBe(true)
   })
 
+  it('keeps owned dirs when managed hooks are still present after removal', async () => {
+    const { homeDir, userDataPath, scriptDir, runtimeDir } = setup()
+    const removeOwnedDirs = vi.fn(() => removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath }))
+
+    const code = await removeAgentHooksForUninstall(
+      async () => [{ agent: 'codex', state: 'partial', detail: null, stillPresent: true }],
+      removeOwnedDirs
+    )
+
+    expect(code).toBe(1)
+    expect(removeOwnedDirs).not.toHaveBeenCalled()
+    expect(existsSync(scriptDir)).toBe(true)
+    expect(existsSync(runtimeDir)).toBe(true)
+  })
+
+  it('keeps owned dirs when plugin files cannot be proven gone', async () => {
+    const { homeDir, userDataPath, scriptDir, runtimeDir } = setup()
+    const removeOwnedDirs = vi.fn(() => removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath }))
+
+    const code = await removeAgentHooksForUninstall(
+      async () => [{ agent: 'opencode', state: 'not_installed', detail: null, stillPresent: true }],
+      removeOwnedDirs
+    )
+
+    expect(code).toBe(1)
+    expect(removeOwnedDirs).not.toHaveBeenCalled()
+    expect(existsSync(scriptDir)).toBe(true)
+    expect(existsSync(runtimeDir)).toBe(true)
+  })
+
+  it('does not start uninstall cleanup without the NSIS flag', () => {
+    expect(runAgentHooksUninstallPreflight([])).toBe(false)
+  })
+
   it('reports failure when removing the owned dirs fails', async () => {
     const code = await removeAgentHooksForUninstall(
-      async () => [{ agent: 'codex', state: 'not_installed', detail: null }],
+      async () => [{ agent: 'codex', state: 'not_installed', detail: null, stillPresent: false }],
       async () => {
         throw new Error('locked')
       }
     )
 
     expect(code).toBe(1)
+  })
+
+  // Symlinks stand in for Windows junctions/reparse points, which lstat reports the same way.
+  describe.skipIf(process.platform === 'win32')('redirected paths', () => {
+    function seedRuntimeDir(root: string): string {
+      const runtimeDir = join(root, 'userData', 'agent-hooks')
+      mkdirSync(runtimeDir, { recursive: true })
+      writeFileSync(join(runtimeDir, 'endpoint.cmd'), 'endpoint')
+      return runtimeDir
+    }
+
+    it('refuses when .orca is a symlink to an outside dir and deletes nothing', async () => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-agent-hook-dirs-'))
+      roots.push(root)
+      const homeDir = join(root, 'home')
+      const userDataPath = join(root, 'userData')
+      const outsideScriptDir = join(root, 'outside', 'agent-hooks')
+      mkdirSync(homeDir, { recursive: true })
+      mkdirSync(outsideScriptDir, { recursive: true })
+      const sentinel = join(outsideScriptDir, 'sentinel.txt')
+      writeFileSync(sentinel, 'not orca')
+      symlinkSync(join(root, 'outside'), join(homeDir, '.orca'), 'dir')
+      const runtimeDir = seedRuntimeDir(root)
+
+      await expect(removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath })).rejects.toThrow(
+        'redirected'
+      )
+
+      expect(existsSync(sentinel)).toBe(true)
+      expect(existsSync(runtimeDir)).toBe(true)
+    })
+
+    it('refuses when the agent-hooks dir itself is a symlink, keeping the target intact', async () => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-agent-hook-dirs-'))
+      roots.push(root)
+      const homeDir = join(root, 'home')
+      const userDataPath = join(root, 'userData')
+      const outsideScriptDir = join(root, 'outside-agent-hooks')
+      mkdirSync(join(homeDir, '.orca'), { recursive: true })
+      mkdirSync(outsideScriptDir, { recursive: true })
+      const sentinel = join(outsideScriptDir, 'sentinel.txt')
+      writeFileSync(sentinel, 'not orca')
+      const scriptLink = join(homeDir, '.orca', 'agent-hooks')
+      symlinkSync(outsideScriptDir, scriptLink, 'dir')
+      const runtimeDir = seedRuntimeDir(root)
+
+      await expect(removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath })).rejects.toThrow(
+        'redirected'
+      )
+
+      expect(existsSync(sentinel)).toBe(true)
+      expect(lstatSync(scriptLink).isSymbolicLink()).toBe(true)
+      expect(existsSync(runtimeDir)).toBe(true)
+    })
+
+    it('refuses when an entry inside agent-hooks is a symlink', async () => {
+      const { root, homeDir, userDataPath, scriptDir, runtimeDir } = setup()
+      const outside = join(root, 'outside.txt')
+      writeFileSync(outside, 'not orca')
+      symlinkSync(outside, join(scriptDir, 'evil-link'))
+
+      await expect(removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath })).rejects.toThrow(
+        'redirected'
+      )
+
+      expect(existsSync(outside)).toBe(true)
+      expect(existsSync(join(scriptDir, 'codex-hook.cmd'))).toBe(true)
+      expect(existsSync(runtimeDir)).toBe(true)
+    })
   })
 })

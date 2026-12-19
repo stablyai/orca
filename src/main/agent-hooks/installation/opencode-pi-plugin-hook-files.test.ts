@@ -140,6 +140,26 @@ describe('removePluginHookFiles', () => {
     expect(readFileSync(entry, 'utf8')).toBe('process.env.ORCA_AGENT_HOOK_PORT\n')
   })
 
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'treats an unreadable plugin file as an error, not as absent',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-opencode-hook-files-'))
+      dirs.push(dir)
+      const entry = join(dir, 'plugins', 'orca-opencode-status.js')
+      mkdirSync(join(dir, 'plugins'), { recursive: true })
+      writeFileSync(entry, 'process.env.ORCA_AGENT_HOOK_PORT\n')
+      chmodSync(entry, 0o000)
+      try {
+        await expect(
+          removePluginHookFiles({ homeDir: dir, openCodeConfigDir: dir, agents: ['opencode'] })
+        ).rejects.toThrow()
+        expect(existsSync(entry)).toBe(true)
+      } finally {
+        chmodSync(entry, 0o644)
+      }
+    }
+  )
+
   it.skipIf(process.platform === 'win32')(
     'updates a dotfile-managed tui.jsonc through its symlink and keeps its mode',
     async () => {

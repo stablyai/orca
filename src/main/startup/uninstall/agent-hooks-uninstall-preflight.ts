@@ -11,7 +11,13 @@ export const AGENT_HOOKS_UNINSTALL_FLAG = '--orca-uninstall-remove-agent-hooks'
 // Uninstall must finish even if an agent's config never answers.
 const UNINSTALL_HOOK_REMOVAL_TIMEOUT_MS = 30_000
 
-type UninstallRemovalStatus = Pick<AgentHookInstallStatus, 'state' | 'detail'> & { agent: string }
+type UninstallRemovalStatus = {
+  agent: string
+  state: AgentHookInstallStatus['state']
+  detail: string | null
+  /** Managed hooks or plugin files could not be proven gone, so owned dirs must stay. */
+  stillPresent: boolean
+}
 
 // OpenCode and Pi load Orca's plugin files, outside the hook registry.
 function pluginRemovalStatuses(
@@ -20,7 +26,19 @@ function pluginRemovalStatuses(
   return removals.map((removal) => ({
     agent: removal.agent,
     state: removal.error ? 'error' : 'not_installed',
-    detail: removal.error
+    detail: removal.error,
+    stillPresent: removal.error !== null
+  }))
+}
+
+function managedRemovalStatuses(
+  statuses: readonly AgentHookInstallStatus[]
+): UninstallRemovalStatus[] {
+  return statuses.map((status) => ({
+    agent: status.agent,
+    state: status.state,
+    detail: status.detail,
+    stillPresent: status.managedHooksPresent
   }))
 }
 
@@ -36,9 +54,12 @@ export async function removeAgentHooksForUninstall(
     console.warn('[agent-hooks] uninstall could not remove managed agent hooks:', error)
     return 1
   }
-  const failed = statuses.filter((status) => status.state === 'error')
+  // Fail closed: an error, or hooks/plugin files not proven gone, keeps the owned dirs.
+  const failed = statuses.filter((status) => status.state === 'error' || status.stillPresent)
   for (const status of failed) {
-    console.warn(`[agent-hooks] uninstall left ${status.agent} hooks: ${status.detail ?? 'error'}`)
+    console.warn(
+      `[agent-hooks] uninstall left ${status.agent} hooks: ${status.detail ?? 'still present'}`
+    )
   }
   if (failed.length > 0) {
     return 1
@@ -87,7 +108,7 @@ export function runAgentHooksUninstallPreflight(argv: readonly string[] = proces
         import('../../agent-hooks/installation/opencode-pi-plugin-hook-files')
       ])
       return [
-        ...(await removeManagedAgentHooks()),
+        ...managedRemovalStatuses(await removeManagedAgentHooks()),
         ...pluginRemovalStatuses(await removePluginHookFiles())
       ]
     },
