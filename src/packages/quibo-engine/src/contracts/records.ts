@@ -9,7 +9,7 @@ export type Member = { id: Id; name: string; role: Role }
 
 /** Who is acting. Only kind 'person' may approve. */
 export type Actor = {
-  kind: 'person' | 'agent' | 'machine' | 'engine'
+  kind: 'person' | 'agent' | 'machine' | 'engine' | 'doctor'
   memberId: Id | null
   machineId: Id | null
   role: Role
