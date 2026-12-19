@@ -49,7 +49,7 @@ export function CommentMarkdownDocumentCode({
 }): React.JSX.Element {
   const renderMermaid = useContext(CommentMarkdownMermaidContext)
   const keepSource = useContext(CommentMarkdownMermaidSourceContext)
-  if (renderMermaid && !keepSource && isMermaidFence(className)) {
+  if (renderMermaid === true && !keepSource && isMermaidFence(className)) {
     return renderMermaidFence(children, diagramClassName)
   }
   return (
@@ -78,7 +78,7 @@ export function CommentMarkdownDocumentPre({
   const blockStartLine = useContext(CommentMarkdownBlockLineContext)
   const isConfirmed = useContext(CommentMarkdownClosingFenceContext)
   const customCarouselImage = useContext(CommentMarkdownCarouselImageContext)
-  if (renderMermaid && !keepSource && isMermaidPre(children)) {
+  if (renderMermaid === true && !keepSource && isMermaidPre(children)) {
     return <>{children}</>
   }
   const child = React.Children.toArray(children)[0]
@@ -87,7 +87,7 @@ export function CommentMarkdownDocumentPre({
     : undefined
   const blockLine = node?.position?.start.line
   const parsedCode = node?.children[0]
-  if (renderMermaid && isMarkdownCarouselLanguage(language)) {
+  if (renderMermaid === true && isMarkdownCarouselLanguage(language)) {
     const rawSource =
       parsedCode?.type === 'element'
         ? getMarkdownPreviewTreeText(parsedCode, false)
@@ -134,9 +134,10 @@ export function CommentMarkdownDocumentPre({
       {children}
     </pre>
   )
+  const renderDiagram = renderMermaid === true || (renderMermaid === 'closed' && fenceClosed)
   return keepSource &&
     isMermaidPre(children) &&
     React.isValidElement<{ children?: React.ReactNode }>(child)
-    ? renderMermaidFence(child.props.children, diagramClassName, code, renderMermaid)
+    ? renderMermaidFence(child.props.children, diagramClassName, code, renderDiagram)
     : code
 }
