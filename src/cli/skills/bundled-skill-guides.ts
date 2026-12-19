@@ -1822,7 +1822,7 @@ const ORCA_CLI_TAKEOVER_REFERENCE_MARKDOWN = [
   "## Other chats (`bot chats` & `--chat new`)",
   "",
   "- **List chats**: `ORCA bot chats [--bot <name>]` lists your other chats (or another bot's) with each chat's title, last ask, and last answer.",
-  "- **Link a chat**: in your own Orca chats, write `[words](chat:<id>)` with an id `ORCA bot chats` prints, as with `item:<n>`; Orca turns it into a link that opens that chat of yours.",
+  "- **Link a chat**: in your own Orca chats, write `[words](<id>)` with an id exactly as `ORCA bot chats` prints it (`chat:` included, like `item:<n>` for items); Orca turns it into a link that opens that chat of yours.",
   "- **Ask another chat**: when asked about another chat (\"ask my other chat about X\", \"what did the PR chat decide\"), pick it by title and last ask, then read its last answer there or ask it with:",
   "  ```text",
   "  ORCA orchestration send --to bot:<name> --chat <id> --type question --subject '<topic>' --body-file <file>",
