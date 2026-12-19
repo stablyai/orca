@@ -56,7 +56,7 @@ export type AgyCredentialPresenceOptions = {
   requireConfirmedCredentials?: boolean
   /** Reports the active credential slot (and whether file storage bypassed the keyring) once readable. */
   onSlot?: (slot: AntigravityCredentialSlot, keyringBypassed: boolean) => void
-  /** Allow the extended macOS osascript teardown window for read-only usage checks without retiring stranded logins. */
+  /** Allow the extended macOS osascript teardown window for read-only usage checks; delayed results skip stranded-login retirement. */
   allowDelayedMacOSUnlock?: boolean
   signal?: AbortSignal
 }
@@ -235,18 +235,24 @@ export async function agyCredentialPresence(
     return tokenFile()
   }
   if (process.platform === 'darwin') {
-    const macPresence = await readAntigravityMacOSCredentialPresence(
-      macosCredentialTargetForSlot(slot),
-      { signal, ...(allowDelayedMacOSUnlock ? { allowDelayedUnlock: true } : {}) }
-    )
+    const target = macosCredentialTargetForSlot(slot)
+    const mac = allowDelayedMacOSUnlock
+      ? await readAntigravityMacOSCredentialPresenceDetail(target, {
+          signal,
+          allowDelayedUnlock: true
+        })
+      : {
+          presence: await readAntigravityMacOSCredentialPresence(target, { signal }),
+          delayed: false
+        }
     // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
-    if (macPresence !== 'absent') {
+    if (mac.presence !== 'absent') {
       // With the item there, a login agy left in a slot is not the only copy and mustn't come
-      // back after a sign-out. Not waited for: it changes nothing about this answer.
-      if (macPresence === 'present' && !allowDelayedMacOSUnlock) {
+      // back after a sign-out. Only skip retirement when presence came from a delayed unlock check.
+      if (mac.presence === 'present' && !mac.delayed) {
         void strandedLoginPublished(homePath, 'present', env)
       }
-      return macPresence
+      return mac.presence
     }
     const file = await tokenFile()
     if (file !== 'absent') {

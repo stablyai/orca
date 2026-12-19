@@ -275,6 +275,9 @@ it('reports a macOS keychain probe timeout without claiming the keyring is locke
   const macSpy = vi
     .spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresence')
     .mockResolvedValue('timeout')
+  const macDetailSpy = vi
+    .spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresenceDetail')
+    .mockResolvedValue({ presence: 'timeout', modifiedAtMs: null })
   const home = await mkdtemp(path.join(tmpdir(), 'agy-macos-probe-timeout-'))
   try {
     expect(await agyCredentialPresence(home)).toBe('timeout')
@@ -292,7 +295,7 @@ it('reports a macOS keychain probe timeout without claiming the keyring is locke
       }
     })
 
-    expect(macSpy).toHaveBeenLastCalledWith(expect.anything(), {
+    expect(macDetailSpy).toHaveBeenLastCalledWith(expect.anything(), {
       signal: undefined,
       allowDelayedUnlock: true
     })

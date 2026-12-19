@@ -2,6 +2,9 @@ import { lstat, mkdir, mkdtemp, rm, stat, symlink, utimes, writeFile } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { inCredentialFileOrder } from '../credentials/credential-file-io'
+import * as profileStoragePaths from '../orca-profiles/profile-storage-paths'
+import { AGY_NO_LOGIN_MARKER } from './agy-stranded-login'
 import { agyCredentialPresence } from './agy-credential-presence'
 import {
   antigravityCanonicalAppDataDir,
@@ -215,4 +218,49 @@ describe('antigravity keyring fallback window', () => {
       expect(await agyCredentialPresence(userHome, { env: {} })).toBe('locked')
     }
   )
+})
+
+describe('antigravity usage check stranded-login retirement', () => {
+  it('skips retirement on delayed macOS presence but retires markers on fast usage checks', async () => {
+    const { dataDir, userHome, canonical } = await makeRoot('orca-agy-usage-retire-')
+    const slotDir = join(dataDir, 'agy-sessions', 'a'.repeat(32))
+    const shared = join(canonical, 'antigravity-oauth-token')
+    const marker = join(slotDir, AGY_NO_LOGIN_MARKER)
+    await mkdir(canonical, { recursive: true })
+    await mkdir(slotDir, { recursive: true })
+    await writeFile(join(slotDir, 'antigravity-oauth-token'), credential('legacy-login'), {
+      mode: 0o600
+    })
+    await writeFile(marker, '', { mode: 0o600 })
+
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.spyOn(profileStoragePaths, 'getProfileUserDataPath').mockReturnValue(dataDir)
+    vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
+    const detailSpy = vi
+      .spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresenceDetail')
+      .mockResolvedValueOnce({ presence: 'present', modifiedAtMs: NOW, delayed: true })
+      .mockResolvedValueOnce({ presence: 'present', modifiedAtMs: NOW })
+    const presenceSpy = vi
+      .spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresence')
+      .mockResolvedValue('absent')
+
+    const drain = () => inCredentialFileOrder(`${shared}.stranded`, async () => undefined)
+
+    expect(await agyCredentialPresence(userHome, { env: {}, allowDelayedMacOSUnlock: true })).toBe(
+      'present'
+    )
+    await drain()
+    await expect(stat(marker)).resolves.toBeDefined()
+
+    expect(await agyCredentialPresence(userHome, { env: {}, allowDelayedMacOSUnlock: true })).toBe(
+      'present'
+    )
+    await drain()
+    await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+
+    expect(detailSpy).toHaveBeenCalledTimes(2)
+    expect(await agyCredentialPresence(userHome, { env: {} })).toBe('absent')
+    expect(presenceSpy).toHaveBeenCalledTimes(1)
+    await expect(stat(shared)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
 })

@@ -194,6 +194,7 @@ export async function readAntigravityMacOSCredentialRevision(
 export type AntigravityMacOSCredentialPresenceDetail = {
   presence: 'present' | 'absent' | 'locked' | 'timeout'
   modifiedAtMs: number | null
+  delayed?: boolean
 }
 
 async function readKeychainAttributePresence(
@@ -201,7 +202,7 @@ async function readKeychainAttributePresence(
   signal?: AbortSignal
 ): Promise<AntigravityMacOSCredentialPresenceDetail & { keychainPath?: string }> {
   if (signal?.aborted) {
-    return { presence: 'locked', modifiedAtMs: null }
+    return { presence: 'timeout', modifiedAtMs: null }
   }
   let result: Awaited<ReturnType<typeof runProcess>>
   try {
@@ -267,7 +268,7 @@ export async function readAntigravityMacOSCredentialPresenceDetail(
     signal
   )
   return recheck.presence === 'present'
-    ? { presence: 'present', modifiedAtMs: recheck.modifiedAtMs }
+    ? { presence: 'present', modifiedAtMs: recheck.modifiedAtMs, delayed: true }
     : { presence: 'timeout', modifiedAtMs: first.modifiedAtMs }
 }
 

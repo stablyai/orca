@@ -121,8 +121,12 @@ it('reports a locked macOS keychain as locked even when the item attribute looku
     answer({ code: 0, stdout: 'unlocked\n' })
     answer({ code: 0, stdout: attributes('20261127235448') })
     expect(
-      await readAntigravityMacOSCredentialPresence(undefined, { allowDelayedUnlock: true })
-    ).toBe('present')
+      await readAntigravityMacOSCredentialPresenceDetail(undefined, { allowDelayedUnlock: true })
+    ).toEqual({
+      presence: 'present',
+      modifiedAtMs: Date.UTC(2026, 10, 27, 23, 54, 48),
+      delayed: true
+    })
     expect(vi.mocked(runProcess).mock.calls.at(-2)?.[0]).toMatchObject({
       program: '/usr/bin/osascript',
       timeoutMs: 8000
@@ -178,6 +182,15 @@ it('reports a locked macOS keychain as locked even when the item attribute looku
   answer({ code: 0, stdout: attributes('20261127235448') })
   answer({ code: null, timedOut: true, stdout: 'locked\n' })
   expect(await readAntigravityMacOSCredentialPresence()).toBe('locked')
+
+  // A pre-aborted caller signal returns timeout without invoking security.
+  vi.mocked(runProcess).mockClear()
+  const preAborted = new AbortController()
+  preAborted.abort()
+  expect(
+    await readAntigravityMacOSCredentialPresenceDetail(undefined, { signal: preAborted.signal })
+  ).toEqual({ presence: 'timeout', modifiedAtMs: null })
+  expect(runProcess).not.toHaveBeenCalled()
 
   // An aborted caller signal always reports timeout even if stdout already arrived.
   const abortMidProbe = new AbortController()
