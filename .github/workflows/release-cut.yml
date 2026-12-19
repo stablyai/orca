@@ -958,6 +958,10 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ needs.cut.outputs.release_sha }}
+          sparse-checkout: |
+            /package.json
+            /config/scripts/release/publication/
+          sparse-checkout-cone-mode: false
 
       - name: Restore draft-release scripts from the workflow ref
         env:
@@ -3609,6 +3613,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /package.json
+            /config/scripts/release/publication/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Setup Node.js
         id: setup-node
