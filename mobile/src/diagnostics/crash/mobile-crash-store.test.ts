@@ -168,6 +168,42 @@ describe('mobile crash reports', () => {
     expect(store.record({ ...page, pageBuildId: 'build-b' })).not.toBeNull()
   })
 
+  it('offers only the held fault that failed, not one its page recovered from', () => {
+    let clock = Date.parse('2026-12-19T12:00:00Z')
+    let text: string | null = null
+    let id = 0
+    const store = createMobileCrashStore({
+      file: { read: () => text, write: (next) => (text = next) },
+      environment: () => ({
+        appVersion: '0.0.40',
+        appBuild: '212',
+        platform: 'android',
+        osRelease: '35',
+        device: 'Pixel 8'
+      }),
+      newId: () => `report-${++id}`,
+      now: () => new Date(clock)
+    })
+    const fault = (message: string) => ({
+      source: 'mobile-page' as const,
+      processType: 'webview',
+      reason: 'page-fault' as const,
+      pageBuildId: 'build-a',
+      desktopVersion: '1.4.297',
+      details: { error_name: 'TypeError', error_message: message, error_stack: 'at Rv (a.js:1:2)' }
+    })
+    const failing = store.record(fault('failing'), { hold: true })
+    clock += 30_000
+    store.record(fault('recovered'), { hold: true })
+    clock += 1_000
+    // The failing fault's repeat on the reload restamps it, though another was saved since.
+    expect(store.record(fault('failing'), { hold: true })).toBeNull()
+    store.settleHeld(true)
+    expect(store.pending().map((report) => report.id)).toEqual([failing!.id])
+    // The recovered one is forgotten, so it is new if it returns.
+    expect(store.record(fault('recovered'), { hold: true })).not.toBeNull()
+  })
+
   it('keeps a fatal crash for the next launch', () => {
     const store = memoryStore()
     // A listener is told only of crashes the app survives; the process is dying here.

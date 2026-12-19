@@ -33,8 +33,8 @@ export type MobileCrashStore = {
   /** Newest first, without the held ones. */
   pending: () => MobileCrashReport[]
   /**
-   * Ends every hold. With `offer`, the reports saved in the last two minutes are offered: what they
-   * describe did not recover. The rest are forgotten, so the same crash is recorded afresh next time.
+   * Ends every hold. With `offer`, the last-stamped report is offered if under two minutes old: it is
+   * the fault that just failed. The rest recovered and are forgotten, so they are recorded afresh.
    */
   settleHeld: (offer: boolean) => void
   dismiss: (id: string) => void
@@ -164,12 +164,15 @@ export function createMobileCrashStore(deps: {
       const file = read()
       const now = (deps.now?.() ?? new Date()).getTime()
       const held = file.reports.filter((report) => report.held)
-      const offered = held.filter(
-        (report) => offer && now - Date.parse(report.createdAt) < HELD_OFFER_WINDOW_MS
-      )
       if (held.length === 0) {
         return
       }
+      // Only the fault that just failed is offered: its repeat stamped it last; earlier holds recovered.
+      const latest = held.reduce((newest, report) =>
+        Date.parse(report.createdAt) > Date.parse(newest.createdAt) ? report : newest
+      )
+      const offered =
+        offer && now - Date.parse(latest.createdAt) < HELD_OFFER_WINDOW_MS ? [latest] : []
       const forgotten = held.filter((report) => !offered.includes(report))
       const forgottenKeys = forgotten.map(seenKeyOf)
       for (const report of offered) {
