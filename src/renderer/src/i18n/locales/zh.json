@@ -9493,10 +9493,8 @@
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
           "codexLoginLinkPending": "请在要用于登录 Codex 的浏览器或个人资料中打开此链接。",
-          "codexLoginLinkCopied": "已复制",
           "codexLoginLinkCopy": "复制链接",
           "codexLoginLinkOpen": "打开",
-          "codexLoginLinkCopyFailed": "无法复制链接",
           "opencodeGo": {
             "apiKey": {
               "description": "可选的覆盖设置。Orca 优先检查 /connect 保存的密钥，其次检查 OPENCODE_API_KEY。",
@@ -28122,13 +28120,11 @@
       "signInAgain": "重新登录"
     },
     "hostSignIn": {
-      "copied": "已复制",
       "continue": "继续",
       "copyLink": "复制链接",
       "open": "打开",
       "copyCode": "复制代码",
       "cancel": "取消",
-      "copyFailed": "无法复制",
       "verifying": "正在 {{host}} 上完成登录...",
       "starting": "开始在 {{host}} 上登录...",
       "pasteCodeHelp": "登录后，页面会显示一段代码。请将其粘贴到此处",
@@ -28204,7 +28200,6 @@
       "oldAgy": "请更新 agy 以读取此账号的用量",
       "notReadInactive": "此账号处于活跃状态时更新"
     },
-    "remoteScopeAccountsAddHere": "账户保存在 {{value0}} 上。请使用此设备的浏览器完成登录。",
     "directory": {
       "active": "当前使用",
       "addProvider": "添加 {{provider}} 账户",
@@ -28236,7 +28231,10 @@
       "signInClaude": "使用 Claude 登录",
       "signInCodex": "使用 Codex 登录",
       "switch": "切换",
-      "usageOnly": "仅用量"
+      "usageOnly": "仅用量",
+      "openBrowser": "打开浏览器",
+      "approveAccess": "授权后，Orca 会自动添加此账户。",
+      "googleCode": "输入 Google 提供的代码"
     }
   },
   "osDocumentOpen": {

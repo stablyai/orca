@@ -23,7 +23,7 @@ import type {
   AntigravityAccountTarget
 } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { antigravityAddDisabledReason } from './antigravity-add-disabled-reason'
-import { useSignInMenuCopy } from '../sign-in/sign-in-menu-row'
+import { AntigravityAccountSignIn } from './AntigravityAccountSignIn'
 import { AntigravityAddAccountMenu } from './AntigravityAddAccountMenu'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
@@ -142,12 +142,8 @@ export function AntigravityAccountsSection({
   // A pick moves new chats between agy's own home and Orca's, which the description follows.
   const reread = () => void run('List', undefined, true)
   const chatAuth = useAntigravityChatAuth(owner, chatsHere, reread)
-  const menu = useSignInMenuCopy(
-    signIn.pending || signIn.signingIn,
-    (receive) => signIn.startForAccount(Boolean(state?.currentAccount), receive),
-    () => directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
-  )
   const signInControls = chatsHere && agyInstalled === true ? signIn : undefined
+  const google = signInControls && !state?.agyAdcAuth
 
   useEffect(() => {
     mounted.current = true
@@ -319,13 +315,17 @@ export function AntigravityAccountsSection({
           })}
           gateway={chatAuth.gateway}
           otherMethods={chatsHere ? chatAuth.otherMethods : []}
-          menu={menu}
+          onSignIn={() => {
+            directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
+            signIn.startForAccount(Boolean(state?.currentAccount))
+          }}
           onPick={(method) => {
-            directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
+            directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
             chatAuth.edit(method)
           }}
         />
       }
+      signIn={google && <AntigravityAccountSignIn signIn={signIn} busy={busy} />}
       current={current}
       configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
       limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
@@ -377,7 +377,6 @@ export function AntigravityAccountsSection({
         state={state}
         view={view}
         showCurrent={showCurrent}
-        deferSignInPanel={menu.copying}
         selectingId={selectingId}
         showSetup={showSetup}
         error={error}

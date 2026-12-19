@@ -10564,10 +10564,8 @@
           "codexConfigSyncManagedHomeUnavailable": "Orca, bu hesabın Codex dosyalarını şu anda okuyamadı, bu yüzden ayarlar senkronize olmuyor olabilir. Bu genellikle kendiliğinden düzelir, bir antivirüs veya yedekleme aracı dosyaları kısa süreliğine kilitliyor olabilir.",
           "codexConfigSyncUnreadableSource": "{{value0}} okunamadığı için Codex hâlâ son senkronize ettiği ayarları kullanıyor. O dosyanın izinlerini kontrol edin.",
           "codexLoginLinkPending": "Bu bağlantıyı Codex’te oturum açmak için kullanmak istediğiniz tarayıcıda veya profilde açın.",
-          "codexLoginLinkCopied": "Kopyalandı",
           "codexLoginLinkCopy": "Bağlantıyı kopyala",
           "codexLoginLinkOpen": "Aç",
-          "codexLoginLinkCopyFailed": "Bağlantı kopyalanamadı.",
           "7c5d8a4e1b": "MiniMax API anahtarı kaydedilmedi.",
           "4d2c7b9e83": "MiniMax API anahtarı kaydedildi.",
           "f8a4b9d210": "MiniMax uç noktası",
@@ -28345,8 +28343,6 @@
       "cancel": "İptal"
     },
     "hostSignIn": {
-      "copied": "Kopyalandı",
-      "copyFailed": "Kopyalanamadı",
       "pasteCodeHelp": "Oturum açtıktan sonra sayfada bir kod gösterilir. Kodu buraya yapıştırın.",
       "continue": "Devam et",
       "starting": "{{host}} üzerinde oturum açma başlatılıyor…",
@@ -28427,7 +28423,6 @@
       "oldAgy": "Bu hesabın kullanımını okumak için agy'yi güncelleyin",
       "notReadInactive": "Bu hesap etkinken güncellenir"
     },
-    "remoteScopeAccountsAddHere": "Hesaplar {{value0}} üzerinde kaydedilir. Oturum açmayı bu cihazın tarayıcısında tamamlayın.",
     "directory": {
       "active": "Etkin",
       "addProvider": "{{provider}} hesabı ekle",
@@ -28459,7 +28454,10 @@
       "signInClaude": "Claude ile oturum aç",
       "signInCodex": "Codex ile oturum aç",
       "switch": "Değiştir",
-      "usageOnly": "Yalnızca kullanım"
+      "usageOnly": "Yalnızca kullanım",
+      "openBrowser": "Tarayıcıyı aç",
+      "approveAccess": "Erişimi onayladığınızda Orca hesabı ekler.",
+      "googleCode": "Google kodunu girin"
     }
   },
   "fileSearch": {

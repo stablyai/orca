@@ -9476,10 +9476,8 @@
           "37b4b4a3f7": "認証=…; __ホストコンソール_セッション=…",
           "0335bd31d5": "レート制限を取得するために、__Host-console_session を含む完全な opencode.ai Cookie ヘッダーを貼り付けます。",
           "codexLoginLinkPending": "Codex へのサインインに使用するブラウザーまたはプロファイルでこのリンクを開いてください。",
-          "codexLoginLinkCopied": "コピーしました",
           "codexLoginLinkCopy": "リンクをコピー",
           "codexLoginLinkOpen": "オープン",
-          "codexLoginLinkCopyFailed": "リンクをコピーできませんでした。",
           "7c5d8a4e1b": "MiniMax API キーが保存されませんでした。",
           "4d2c7b9e83": "MiniMax API キーが保存されました。",
           "f8a4b9d210": "MiniMax エンドポイント",
@@ -28122,13 +28120,11 @@
       "signInAgain": "再サインイン"
     },
     "hostSignIn": {
-      "copied": "コピーしました",
       "continue": "続行",
       "copyLink": "リンクをコピー",
       "open": "オープン",
       "copyCode": "コードをコピーする",
       "cancel": "キャンセル",
-      "copyFailed": "コピーできませんでした",
       "pasteCodeHelp": "サインインすると、ページにコードが表示されます。ここに貼り付けてください。",
       "enterCode": "そのページに次のコードを入力してください：",
       "verifying": "{{host}} でサインインを完了しています…",
@@ -28204,7 +28200,6 @@
       "oldAgy": "このアカウントの使用量を読み取るには agy を更新してください",
       "notReadInactive": "このアカウントがアクティブなときに更新されます"
     },
-    "remoteScopeAccountsAddHere": "アカウントは {{value0}} に保存されます。このデバイスのブラウザでログインを完了してください。",
     "directory": {
       "active": "アクティブ",
       "addProvider": "{{provider}} アカウントを追加",
@@ -28236,7 +28231,10 @@
       "signInClaude": "Claude でサインイン",
       "signInCodex": "Codex でサインイン",
       "switch": "切り替え",
-      "usageOnly": "使用量のみ"
+      "usageOnly": "使用量のみ",
+      "openBrowser": "ブラウザを開く",
+      "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。",
+      "googleCode": "Google のコードを入力"
     }
   },
   "osDocumentOpen": {

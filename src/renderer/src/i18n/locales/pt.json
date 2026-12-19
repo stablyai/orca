@@ -7454,10 +7454,8 @@
           "codexConfigSyncManagedHomeUnavailable": "O Orca não conseguiu ler os arquivos do Codex desta conta agora, então as configurações podem não estar sincronizando. Isso normalmente se resolve por conta própria — um antivírus ou ferramenta de backup os bloqueia brevemente.",
           "codexConfigSyncUnreadableSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} não pôde ser lido. Verifique as permissões desse arquivo.",
           "codexLoginLinkPending": "Abra este link no navegador ou perfil que você quer usar para entrar no Codex.",
-          "codexLoginLinkCopied": "Copiado",
           "codexLoginLinkCopy": "Copiar link",
           "codexLoginLinkOpen": "Abrir",
-          "codexLoginLinkCopyFailed": "Não foi possível copiar o link.",
           "7c5d8a4e1b": "A chave de API do MiniMax não foi salva.",
           "4d2c7b9e83": "Chave de API do MiniMax salva.",
           "f8a4b9d210": "Endpoint do MiniMax",
@@ -28886,8 +28884,6 @@
       "cancel": "Cancelar"
     },
     "hostSignIn": {
-      "copied": "Copiado",
-      "copyFailed": "Não foi possível copiar",
       "pasteCodeHelp": "Após entrar, a página mostra um código. Cole-o aqui.",
       "continue": "Continuar",
       "starting": "Iniciando login em {{host}}…",
@@ -28968,7 +28964,6 @@
       "oldAgy": "Atualize o agy para ler o uso desta conta",
       "notReadInactive": "Atualiza quando esta conta está ativa"
     },
-    "remoteScopeAccountsAddHere": "As contas são salvas em {{value0}}. Conclua o login pelo navegador deste dispositivo.",
     "directory": {
       "active": "Ativa",
       "addProvider": "Adicionar conta {{provider}}",
@@ -29000,7 +28995,10 @@
       "signInClaude": "Entrar com Claude",
       "signInCodex": "Entrar com Codex",
       "switch": "Trocar",
-      "usageOnly": "Somente uso"
+      "usageOnly": "Somente uso",
+      "openBrowser": "Abrir navegador",
+      "approveAccess": "O Orca adiciona a conta após você autorizar o acesso.",
+      "googleCode": "Digite o código do Google"
     }
   },
   "fileSearch": {

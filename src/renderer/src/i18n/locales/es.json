@@ -9720,10 +9720,8 @@
           "37b4b4a3f7": "autenticación=…; __Host-console_session=…",
           "0335bd31d5": "Pegue el encabezado completo de la cookie opencode.ai, incluido __Host-console_session, para recuperar el límite de velocidad.",
           "codexLoginLinkPending": "Abre este enlace en el navegador o perfil que quieras usar para iniciar sesión en Codex.",
-          "codexLoginLinkCopied": "Copiado",
           "codexLoginLinkCopy": "Copiar enlace",
           "codexLoginLinkOpen": "Abierto",
-          "codexLoginLinkCopyFailed": "No se pudo copiar el enlace.",
           "7c5d8a4e1b": "La clave API MiniMax no se guardó.",
           "4d2c7b9e83": "Clave API MiniMax guardada.",
           "f8a4b9d210": "Punto final MiniMax",
@@ -27721,13 +27719,11 @@
       "signInAgain": "Volver a iniciar sesión"
     },
     "hostSignIn": {
-      "copied": "Copiado",
       "continue": "Continuar",
       "copyLink": "Copiar enlace",
       "open": "Abrir",
       "copyCode": "Copiar código",
       "cancel": "Cancelar",
-      "copyFailed": "No se pudo copiar",
       "verifying": "Finalizando el inicio de sesión en {{host}}…",
       "starting": "Iniciando sesión en {{host}}...",
       "enterCode": "Ingrese este código en esa página:",
@@ -27803,7 +27799,6 @@
       "oldAgy": "Actualiza agy para leer el uso de esta cuenta",
       "notReadInactive": "Se actualiza cuando esta cuenta está activa"
     },
-    "remoteScopeAccountsAddHere": "Las cuentas se guardan en {{value0}}. Termina de iniciar sesión en el navegador de este dispositivo.",
     "directory": {
       "active": "Activa",
       "addProvider": "Agregar cuenta de {{provider}}",
@@ -27835,7 +27830,10 @@
       "signInClaude": "Iniciar sesión con Claude",
       "signInCodex": "Iniciar sesión con Codex",
       "switch": "Cambiar",
-      "usageOnly": "Solo uso"
+      "usageOnly": "Solo uso",
+      "openBrowser": "Abrir navegador",
+      "approveAccess": "Orca añade la cuenta cuando autorizas el acceso.",
+      "googleCode": "Introduce el código de Google"
     }
   },
   "osDocumentOpen": {

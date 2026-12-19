@@ -10558,10 +10558,8 @@
           "codexConfigSyncManagedHomeUnavailable": "Orca konnte die Codex-Dateien dieses Kontos gerade nicht lesen, daher werden die Einstellungen möglicherweise nicht synchronisiert. Dies behebt sich meist von selbst — ein Antiviren- oder Sicherungsprogramm sperrt die Dateien kurzzeitig.",
           "codexConfigSyncUnreadableSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} nicht gelesen werden konnte. Die Berechtigungen dieser Datei prüfen.",
           "codexLoginLinkPending": "Öffne diesen Link in dem Browser oder Profil, mit dem du dich bei Codex anmelden möchtest.",
-          "codexLoginLinkCopied": "Kopiert",
           "codexLoginLinkCopy": "Link kopieren",
           "codexLoginLinkOpen": "Öffnen",
-          "codexLoginLinkCopyFailed": "Der Link konnte nicht kopiert werden.",
           "7c5d8a4e1b": "MiniMax-API-Schlüssel wurde nicht gespeichert.",
           "4d2c7b9e83": "MiniMax-API-Schlüssel gespeichert.",
           "f8a4b9d210": "MiniMax-Endpunkt",
@@ -28359,8 +28357,6 @@
       "cancel": "Abbrechen"
     },
     "hostSignIn": {
-      "copied": "Kopiert",
-      "copyFailed": "Kopieren fehlgeschlagen",
       "pasteCodeHelp": "Nach der Anmeldung wird auf der Seite ein Code angezeigt. Diesen hier einfügen.",
       "continue": "Fortfahren",
       "starting": "Anmeldung auf {{host}} wird gestartet…",
@@ -28443,7 +28439,6 @@
       "oldAgy": "Aktualisiere agy, um die Nutzung dieses Kontos zu lesen",
       "notReadInactive": "Wird aktualisiert, wenn dieses Konto aktiv ist"
     },
-    "remoteScopeAccountsAddHere": "Konten werden auf {{value0}} gespeichert. Schließe die Anmeldung im Browser dieses Geräts ab.",
     "directory": {
       "active": "Aktiv",
       "addProvider": "{{provider}}-Konto hinzufügen",
@@ -28475,7 +28470,10 @@
       "signInClaude": "Mit Claude anmelden",
       "signInCodex": "Mit Codex anmelden",
       "switch": "Wechseln",
-      "usageOnly": "Nur Nutzung"
+      "usageOnly": "Nur Nutzung",
+      "openBrowser": "Browser öffnen",
+      "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst.",
+      "googleCode": "Code von Google eingeben"
     }
   },
   "fileSearch": {

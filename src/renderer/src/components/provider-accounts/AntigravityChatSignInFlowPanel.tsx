@@ -49,23 +49,25 @@ export function AntigravityChatSignInFlowPanel({
 }
 
 /** agy reads its sign-in back from what Google shows: the code, or the address of that page. */
-function PastedCodeForm({
+export function PastedCodeForm({
   signIn,
-  verifying
+  verifying,
+  inlineInput
 }: {
   signIn: AntigravityChatSignInControls
   verifying: boolean
+  inlineInput?: React.Ref<HTMLInputElement>
 }): React.JSX.Element {
   const t = useTranslate()
   const [pasted, setPasted] = useState('')
   const [refusal, setRefusal] = useState<string | null>(null)
   const inputId = useId()
   const answer = pasted.trim()
-  const busy = verifying || signIn.pending
+  const busy = verifying || signIn.pending || !signIn.url
   return (
     <form
       noValidate
-      className="space-y-1.5"
+      className={inlineInput ? 'min-w-0 space-y-1.5 @min-[26rem]/sign-in:w-60' : 'space-y-1.5'}
       onSubmit={(event) => {
         event.preventDefault()
         if (answer && !busy) {
@@ -77,11 +79,14 @@ function PastedCodeForm({
         <Input
           id={inputId}
           type="text"
-          autoFocus
+          ref={inlineInput}
+          autoFocus={!inlineInput}
           autoComplete="off"
           spellCheck={false}
           maxLength={16_384}
-          className="h-8"
+          surface={inlineInput ? 'background' : 'default'}
+          density={inlineInput ? 'row' : 'default'}
+          className="h-8 min-w-0"
           placeholder={t('accounts.antigravity.chatPasteCode', 'Paste the code')}
           aria-label={t(
             'accounts.antigravity.chatPasteCodeLabel',
@@ -93,7 +98,10 @@ function PastedCodeForm({
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault()
-              signIn.cancel()
+              event.stopPropagation()
+              if (!signIn.pending) {
+                signIn.cancel()
+              }
             }
           }}
           onChange={(event) => {
@@ -105,10 +113,10 @@ function PastedCodeForm({
           type="submit"
           size="sm"
           variant="outline-strong"
-          className="min-w-20"
+          className={inlineInput ? 'min-w-20 text-xs' : 'min-w-20'}
           disabled={busy || !answer}
         >
-          {busy ? (
+          {verifying || (signIn.pending && signIn.url) ? (
             <LoadingSpinner className="size-3.5" />
           ) : (
             t('accounts.antigravity.chatContinue', 'Continue')
@@ -119,7 +127,7 @@ function PastedCodeForm({
         <p role="alert" className="text-xs text-destructive">
           {refusal}
         </p>
-      ) : signIn.url ? (
+      ) : !inlineInput && signIn.url ? (
         <p className="text-xs text-muted-foreground">
           <Button
             type="button"
