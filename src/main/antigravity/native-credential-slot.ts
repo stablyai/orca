@@ -237,6 +237,9 @@ export async function writeSlottedAntigravityCredential(input: {
     }
     await input.verifyBeforeFlip?.()
     await medium.write(contents, input.beforeWrite)
+    if ((await input.activeSlot()) !== source) {
+      throw markPublishedError(new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT))
+    }
     // Target write already exposed the new login to observers watching the app-data unified marker,
     // so any subsequent flag-write or readback failure must be reported as published.
     try {

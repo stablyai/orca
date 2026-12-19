@@ -728,3 +728,29 @@ it.skipIf(process.platform === 'win32')(
     expect((await backend.read())?.contents).toBe(tokenB)
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'throws a published conflict without overwriting the flag if activeSlot flips during publish-on-write',
+  async () => {
+    const root = path.join(home, '.gemini', 'antigravity-cli')
+    const desktopFlag = path.join(home, '.gemini', 'antigravity-unified-session')
+    const legacyA = credential('legacy-a')
+    const tokenB = JSON.stringify({ ...JSON.parse(credential('unified-b')), unified: true })
+    await mkdir(root, { recursive: true })
+    await writeFile(path.join(root, 'antigravity-oauth-token'), legacyA, { mode: 0o600 })
+    await writeFile(path.join(root, 'antigravity-oauth-token-unified-session'), '', { mode: 0o600 })
+    vi.spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
+
+    const error = await createAntigravityHostCredentialBackend(home)
+      .write(tokenB, legacyA, () => {
+        writeFileSync(desktopFlag, 'concurrent-login', { mode: 0o600 })
+      })
+      .catch((caught: unknown) => caught)
+
+    expect(error).toMatchObject({
+      published: true,
+      message: expect.stringMatching(/changed during selection/)
+    })
+    expect(readFileSync(desktopFlag, 'utf8')).toBe('concurrent-login')
+  }
+)
