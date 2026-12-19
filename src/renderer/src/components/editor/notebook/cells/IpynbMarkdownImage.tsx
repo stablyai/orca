@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
-import { MarkdownPreviewImage } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
+import {
+  MarkdownPreviewImage,
+  MarkdownPreviewPictureSource
+} from '../../markdown-preview/render-tree/MarkdownPreviewImage'
 import { isExternalUrl } from '../../document-images/useLocalImageSrc'
 import { observeIpynbImageVisibility } from './ipynb-image-visibility'
 import {
@@ -126,4 +129,7 @@ function IpynbMarkdownImage({ node: _node, ...props }: ImageProps): React.JSX.El
 }
 
 // Why: a stable component set, so edits don't rebuild the markdown pipeline or remount images.
-export const IPYNB_MARKDOWN_CELL_COMPONENTS: Components = { img: IpynbMarkdownImage }
+export const IPYNB_MARKDOWN_CELL_COMPONENTS: Components = {
+  img: IpynbMarkdownImage,
+  source: MarkdownPreviewPictureSource
+}
