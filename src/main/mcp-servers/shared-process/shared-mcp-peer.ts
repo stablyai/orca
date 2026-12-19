@@ -10,6 +10,7 @@ import {
   LoggingLevelSchema,
   SetLevelRequestSchema,
   SUPPORTED_PROTOCOL_VERSIONS,
+  type ClientCapabilities,
   type InitializeResult,
   type LoggingLevel,
   type Notification,
@@ -26,7 +27,7 @@ export class McpPeer extends Protocol<Request, Notification, Result> {
   protected assertTaskHandlerCapability(): void {}
 }
 
-/** Orca as the child's client, declaring no capabilities of its own; the child's answer. */
+/** Orca as the child's client, declaring only elicitation, which it relays to the calling agent. */
 export async function initializeChild(
   peer: McpPeer,
   transport: Transport,
@@ -38,7 +39,7 @@ export async function initializeChild(
       method: 'initialize',
       params: {
         protocolVersion: LATEST_PROTOCOL_VERSION,
-        capabilities: {},
+        capabilities: { elicitation: {} },
         clientInfo: { name: 'orca', version: '1.0.0' }
       }
     },
@@ -107,18 +108,23 @@ export function agentSessionPeer(
   peer: McpPeer
   wants: (level: LoggingLevel) => boolean
   level: () => LoggingLevel | null
+  capabilities: () => ClientCapabilities | null
 } {
   const peer = new McpPeer()
   let threshold: LoggingLevel | null = null
   let levelVersion = 0
-  peer.setRequestHandler(InitializeRequestSchema, ({ params }) => ({
-    protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(params.protocolVersion)
-      ? params.protocolVersion
-      : LATEST_PROTOCOL_VERSION,
-    capabilities: child.capabilities,
-    serverInfo: child.serverInfo,
-    ...(child.instructions ? { instructions: child.instructions } : {})
-  }))
+  let agentCapabilities: ClientCapabilities | null = null
+  peer.setRequestHandler(InitializeRequestSchema, ({ params }) => {
+    agentCapabilities = params.capabilities
+    return {
+      protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(params.protocolVersion)
+        ? params.protocolVersion
+        : LATEST_PROTOCOL_VERSION,
+      capabilities: child.capabilities,
+      serverInfo: child.serverInfo,
+      ...(child.instructions ? { instructions: child.instructions } : {})
+    }
+  })
   if (child.capabilities.logging) {
     peer.setRequestHandler(SetLevelRequestSchema, async ({ params }) => {
       const previous = threshold
@@ -138,6 +144,7 @@ export function agentSessionPeer(
   return {
     peer,
     wants: (level) => threshold === null || SEVERITY.indexOf(level) >= SEVERITY.indexOf(threshold),
-    level: () => threshold
+    level: () => threshold,
+    capabilities: () => agentCapabilities
   }
 }

@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
 import type {
+  ClientCapabilities,
   InitializeResult,
   JSONRPCRequest,
   LoggingLevel,
@@ -28,6 +29,8 @@ export type AgentSession = {
   server: McpPeer
   wants: (level: LoggingLevel) => boolean
   logLevel: () => LoggingLevel | null
+  /** What the agent declared in its initialize; null until then. */
+  capabilities: () => ClientCapabilities | null
   transport: StreamableHTTPServerTransport
   requestAborts: Map<string | number, AbortController>
   normalizeRequestIds: Set<string | number>
@@ -49,11 +52,15 @@ export async function openAgentSession(
     onClose: (session: AgentSession) => void
   }
 ): Promise<AgentSession> {
-  const { peer: server, wants, level } = agentSessionPeer(child, callbacks.onSetLevel)
+  const { peer: server, wants, level, capabilities } = agentSessionPeer(
+    child,
+    callbacks.onSetLevel
+  )
   const session: AgentSession = {
     server,
     wants,
     logLevel: level,
+    capabilities,
     transport: new StreamableHTTPServerTransport({
       sessionIdGenerator: randomUUID,
       onsessioninitialized: (id) => callbacks.onInitialized(id, session)

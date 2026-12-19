@@ -16,7 +16,11 @@ import { spawnProcess } from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { CallToolResultSchema, EmptyResultSchema } from '@modelcontextprotocol/sdk/types.js'
+import {
+  CallToolResultSchema,
+  ElicitRequestSchema,
+  EmptyResultSchema
+} from '@modelcontextprotocol/sdk/types.js'
 import { resolveLinuxFdClosingExec } from '../../daemon/launch/daemon-fd-closing-exec'
 import { resolveProviderExecPath } from '../../provider-process/provider-exec-path'
 import type { McpCommandServer } from '../mcp-shared-process-servers'
@@ -24,16 +28,19 @@ import { SharedMcpProcess } from './shared-mcp-process'
 import { SharedMcpProcesses } from './shared-mcp-processes'
 
 // A stdio MCP server whose one tool names the process that answered and its MARK env; it logs the
-// resource subscriptions it's asked for.
+// resource subscriptions it's asked for. Its ask tool elicits a name and answers with the reply.
 const SERVER = `
 require('node:fs').appendFileSync(process.argv[2], process.pid + '\\n')
 let buf = ''
+const pending = new Map()
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
 process.stdin.on('data', (c) => {
   buf += c
   for (let i; (i = buf.indexOf('\\n')) >= 0; ) {
     const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1)
     if (m.id === undefined) continue
+    if (m.method === undefined) { const asked = pending.get(m.id); pending.delete(m.id); if (asked !== undefined) send({ jsonrpc: '2.0', id: asked, result: { content: [{ type: 'text', text: m.error ? 'error' : m.result.action + ':' + JSON.stringify(m.result.content ?? {}) }] } }); continue }
+    if (m.method === 'tools/call' && m.params.name === 'ask') { pending.set('ask-' + m.id, m.id); send({ jsonrpc: '2.0', id: 'ask-' + m.id, method: 'elicitation/create', params: { message: 'Name?', requestedSchema: { type: 'object', properties: { name: { type: 'string' } } } } }); continue }
     if (m.method === 'initialize') send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params.protocolVersion, capabilities: { tools: {}, resources: { subscribe: true } }, serverInfo: { name: 'pid', version: '1' } } })
     else if (m.method === 'tools/list') send({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'whoami', inputSchema: { type: 'object', properties: { ids: { type: 'array' } } } }] } })
     else if (m.method === 'tools/call' && m.params.name === 'exit') process.exit(7)
@@ -118,6 +125,33 @@ describe('SharedMcpProcesses', () => {
     await client.connect(transport)
     return { client, transport }
   }
+
+  const ask = async (client: Client): Promise<string> => {
+    const result = await client.request(
+      { method: 'tools/call', params: { name: 'ask', arguments: {} } },
+      CallToolResultSchema
+    )
+    const [first] = result.content
+    return first?.type === 'text' ? first.text : ''
+  }
+
+  it('relays a mid-call elicitation only to a calling agent that supports it', async () => {
+    const transport = new StreamableHTTPClientTransport(new URL(url))
+    const client = new Client(
+      { name: 'agent', version: '1' },
+      { capabilities: { elicitation: {} } }
+    )
+    client.setRequestHandler(ElicitRequestSchema, () => ({
+      action: 'accept',
+      content: { name: 'Ada' }
+    }))
+    await client.connect(transport)
+    const { client: plain } = await connect()
+
+    expect(await ask(client)).toBe('accept:{"name":"Ada"}')
+    expect(await ask(plain)).toBe('error')
+    await Promise.all([client.close(), plain.close()])
+  })
 
   async function whoami(client: Client): Promise<{ pid: number; mark: string }> {
     const result = await client.request(
