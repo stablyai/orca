@@ -31,6 +31,12 @@ import {
 import { lazyHostBotLineage } from './host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
 import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
+import {
+  alignHostBotSortActivity,
+  dedupeDrawnBotEntries,
+  resolveEffectiveHostBotView,
+  withBotDividers
+} from './host-bot-multi-host'
 
 export type { HostBotListing } from './host-bot-listing'
 export type { HostBotSectionInputs } from './host-bot-entries'
@@ -167,6 +173,13 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       text: t('bots.list.discoveryFailed', 'Couldn’t check servers. Pull to retry.')
     })
   }
+  if (drawn.length > 0) {
+    drawn.splice(
+      0,
+      drawn.length,
+      ...alignHostBotSortActivity(dedupeDrawnBotEntries(drawn), Date.now(), t)
+    )
+  }
   const suppressEmptyActions = total === 0 && loading
   const newBotHostId = suppressEmptyActions ? null : defaultNewBotHostId(listings)
   if (total === 0 && !newBotHostId && endLines.length === 0 && !showLoading) {
@@ -178,7 +191,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   const view = searching && inputs.showPaused ? { ...saved, hidePausedBots: false } : saved
   const arranged = arrangeBotSidebarEntries(
     drawn.map((entry) => ({ ...entry.entry, drawn: entry })),
-    view,
+    resolveEffectiveHostBotView(view, listings),
     ({ drawn: entry }) => entry.activity
   ).map(({ drawn: entry }) => entry)
   // Matching paused bots the options hide are counted, as the desktop's search does.
@@ -235,20 +248,6 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     listedIdentities,
     ...(capped ? { capped } : {})
   }
-}
-
-/** Each bot or group after the first draws the divider above it. */
-function withBotDividers(
-  entries: readonly DrawnBotEntry[]
-): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
-  return entries.map((entry, index) => ({
-    entry,
-    items: entry.items.map((item, at) =>
-      index > 0 && at === 0
-        ? { row: item.row, view: { ...item.view, botDivider: true as const } }
-        : item
-    )
-  }))
 }
 
 /** The Paused section's header: how many, the first few faces, and what they need. */

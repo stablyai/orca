@@ -52,7 +52,7 @@ const listed = (
 })
 
 describe('Agent Activity on a paired phone', () => {
-  it('ranks Needs you, unread, then working above a newer idle bot; a down host ranks as idle', () => {
+  it('ranks Needs you, then working, then recency (stale unread never outranks working or newer idle); a down host ranks as idle', () => {
     const result = buildHostBotSections({
       rows: [
         home('idle', 900),
@@ -79,10 +79,10 @@ describe('Agent Activity on a paired phone', () => {
     })
     expect(result.sections[0].data.map(({ row }) => row.displayName)).toEqual([
       'items',
-      'unread',
       'working',
       'idle',
-      'down'
+      'down',
+      'unread'
     ])
   })
 })

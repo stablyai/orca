@@ -1,5 +1,6 @@
 // Each listed host's last bot list, held apart from bot-catalog so store code can read it without importing the store.
 import type { Bot } from '../../../shared/bot-types'
+import { dedupeMultiHostBots } from '../../../shared/bots/bot-sidebar-multi-host'
 import { botHasSyncedConnector } from '../../../shared/bots/bot-synced-connector'
 import type { BotListWait, BotListWaits } from '../../../shared/bots/bot-list-waits'
 import {
@@ -50,7 +51,10 @@ function reflatten(): void {
   flattened =
     hostIds.length === 1
       ? (entryOf(hostIds[0])?.bots ?? [])
-      : hostIds.flatMap((id) => entryOf(id)?.bots ?? [])
+      : dedupeMultiHostBots(
+          hostIds.flatMap((id) => entryOf(id)?.bots ?? []),
+          (id) => entryOf(id)?.state === 'live'
+        )
 }
 
 /** A bot a host answered with, stamped with that host, as its listing would. */

@@ -16,10 +16,9 @@ import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { HomeBotRow, HomeBots, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { homeBotRowsByComputer, MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
+import { MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
 import { homeListStylesSheet } from '../home-list-styles'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
-import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import {
   MobileSharedAgentRequestRows,
   useSharedAgentRequests
@@ -147,9 +146,12 @@ export function MobileHomeBotsTab(props: {
     () => filterHomeBotRows(listedRows, query, filter),
     [listedRows, query, filter]
   )
-  const computers = useMemo(() => homeBotRowsByComputer(shown), [shown])
-  // Grouping follows every listed bot, not the matches, so typing never swaps the rows' wrappers.
-  const grouped = useMemo(() => spansComputers(listedRows), [listedRows])
+  // Show machine badges on every non-shared bot when bots span multiple machines, keeping one global sort order.
+  const multiMachine = useMemo(() => spansComputers(listedRows), [listedRows])
+  const named = useMemo(
+    () => (multiMachine ? new Set(shown.map((row) => row.key)) : undefined),
+    [multiMachine, shown]
+  )
   const searchable = props.active && rows.length > 0
   // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
   useEffect(() => {
@@ -220,22 +222,14 @@ export function MobileHomeBotsTab(props: {
                     : undefined
                 }
               />
-            ) : grouped ? (
-              computers.map((computer, index) => (
-                <View key={computer.placeKey}>
-                  <MobileHomeSectionHeading
-                    title={computer.label}
-                    count={computer.rows.length}
-                    first={index === 0}
-                  />
-                  <View style={list.group}>
-                    <MobileHomeBotRows rows={computer.rows} grouped onOpen={props.onOpenBot} />
-                  </View>
-                </View>
-              ))
             ) : shown.length > 0 ? (
               <View style={[list.group, styles.onlyGroup]}>
-                <MobileHomeBotRows rows={shown} grouped onOpen={props.onOpenBot} />
+                <MobileHomeBotRows
+                  rows={shown}
+                  grouped
+                  nameComputer={named}
+                  onOpen={props.onOpenBot}
+                />
               </View>
             ) : null}
             {narrowed ? null : notice.kind === 'waiting' ? (

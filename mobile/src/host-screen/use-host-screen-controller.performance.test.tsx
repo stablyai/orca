@@ -110,6 +110,12 @@ vi.mock('../components/host-connection/host-protocol-gates-context', () => ({
   })
 }))
 
+vi.mock('../transport/connection/client-context', () => ({
+  useRpcClientContext: () => ({
+    getAllClients: () => []
+  })
+}))
+
 vi.mock('../transport/connection/host-client-hooks', () => ({
   useHostClient: () => ({ client: activeClient, state: activeConnState }),
   useForgetHostClient: () => vi.fn(),

@@ -288,16 +288,21 @@ export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): voi
   })
 }
 
-/** A paired server's bot: a glyph on its second line, the server's name in its tooltip, so the
- *  line keeps its width for what the bot is doing. */
+/** A paired or relayed server's bot: a compact machine badge on its second line with full name tooltip. */
 function BotRowHostIcon({ label }: { label: string }): React.JSX.Element {
   const t = useTranslate()
   const tip = t('bots.row.runsOn', 'Runs on {{host}}', { host: label })
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span role="img" aria-label={tip} className="flex shrink-0 items-center">
-          <Server className="size-3" aria-hidden="true" />
+        <span
+          role="img"
+          aria-label={tip}
+          data-bot-host-badge=""
+          className="inline-flex max-w-24 shrink-0 items-center gap-0.5 rounded bg-muted/60 px-1 py-px text-2xs leading-tight text-muted-foreground"
+        >
+          <Server className="size-2.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{label}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom">{tip}</TooltipContent>

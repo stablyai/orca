@@ -31,6 +31,7 @@ import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
 import { hostBotTreeKey } from './bot-chat-tree-reads'
+import { withFallbackBotFolderHomes } from './host-bot-multi-host'
 
 import {
   isLiveStatus,
@@ -57,12 +58,15 @@ export function drawHostBotEntries(
   const hostKey = hostBotsKey(inputs.pairedHostId, hostId)
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
   const identity = (row: Worktree) => composeWorktreeHostIdentity(hostOf(row), row.worktreeId)
-  const folderHomes = hostRows.flatMap((row) => {
-    const scope = parseWorkspaceKey(row.worktreeId)
-    return row.workspaceKind === 'folder-workspace' && scope?.type === 'folder'
-      ? [{ id: scope.folderWorkspaceId, executionHostId: hostId, row }]
-      : []
-  })
+  const folderHomes = withFallbackBotFolderHomes(
+    listing,
+    hostRows.flatMap((row) => {
+      const scope = parseWorkspaceKey(row.worktreeId)
+      return row.workspaceKind === 'folder-workspace' && scope?.type === 'folder'
+        ? [{ id: scope.folderWorkspaceId, executionHostId: hostId, row }]
+        : []
+    })
+  )
   const entries = getBotSidebarEntries(
     listing.bots.map((bot) => ({ ...bot, hostId })),
     listedHostBotGroups(listing.groups, hostId),
