@@ -58,5 +58,22 @@ export function readHostHookAgentProcess(
   return identity && !isForeignLinuxPidNamespace(identity, hostPidNamespace) ? identity : undefined
 }
 
+/** Reads both the host-probeable process and the reported sender presence (including foreign namespaces). */
+export function readHookAgentPresenceContext<T extends string>(
+  source: T,
+  value: unknown,
+  hostPidNamespace: string | null = readHostLinuxPidNamespace()
+): {
+  hostProcess: AgentProcessIdentity | undefined
+  reportedPresence: { agent: T; process: AgentProcessIdentity } | undefined
+} {
+  const reported = readHookAgentProcess(source, value)
+  return {
+    hostProcess:
+      reported && !isForeignLinuxPidNamespace(reported, hostPidNamespace) ? reported : undefined,
+    reportedPresence: reported ? { agent: source, process: reported } : undefined
+  }
+}
+
 // Start the one-time read at load, before any hook listener accepts hooks or saved rows.
 void primeHostLinuxPidNamespace()
