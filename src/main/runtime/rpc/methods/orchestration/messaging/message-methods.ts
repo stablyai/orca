@@ -12,6 +12,8 @@ import {
   TaskCreateParams,
   TaskListParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { roleMailboxesOf } from '../../../../orchestration/addressing/role-mailbox-reader'
+import { mailboxesHoldingMail } from '../../../../orchestration/db/messages/mailboxes-holding-mail'
 import { TaskUpdateParams } from './task-update-params'
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
@@ -32,19 +34,31 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
       }
       // Return empty for stale/unknown handles because historical mail outlives handle deletion (design doc §3.3).
-      const messages = params.terminal
-        ? db.getAllMessagesForHandle(
-            resolveOrchestrationParty(params.terminal, db).address,
-            params.limit,
-            undefined,
-            params.run
-          )
+      const party = params.terminal ? resolveOrchestrationParty(params.terminal, db) : null
+      const messages = party
+        ? db.getAllMessagesForHandle(party.address, params.limit, undefined, params.run)
         : db.getInbox(params.limit, params.run)
+      // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
+      const otherMailboxes =
+        party && messages.length === 0 && !/^(run|dispatch):/.test(party.address)
+          ? mailboxesHoldingMail(
+              db,
+              roleMailboxesOf(db, {
+                ...party,
+                paneKey:
+                  (party.terminalHandle
+                    ? runtime.getTerminalPaneKey(party.terminalHandle)
+                    : null) ?? party.paneKey
+              }),
+              params.run
+            )
+          : []
       return {
         messages: messages.map(
           ({ answer_sender_snapshot: _answer, reply_to: _replyTo, ...message }) => message
         ),
-        count: messages.length
+        count: messages.length,
+        ...(otherMailboxes.length ? { otherMailboxes } : {})
       }
     }
   }),
