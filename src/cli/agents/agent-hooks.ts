@@ -152,10 +152,8 @@ async function readOnlineHooksOnStatuses(
     if (response.result.statuses.some((status) => status.skipReason === 'not_consented')) {
       return response.result.statuses
     }
-  } catch (error) {
-    if (!(error instanceof RuntimeClientError && error.code === 'method_not_found')) {
-      throw error
-    }
+  } catch {
+    // `settings.update` already succeeded; fall back to local live statuses if reporting fails.
   }
   return await getLiveStatuses()
 }

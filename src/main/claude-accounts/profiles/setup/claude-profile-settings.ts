@@ -10,7 +10,9 @@ import {
 import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 import {
   createManagedCommandMatcher,
-  removeManagedCommands
+  hookDefinitionHasManagedCommand,
+  removeManagedCommands,
+  type ManagedCommandPredicate
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
   getManagedScriptFileName,
@@ -44,31 +46,57 @@ function isPrivateEnvEntry(name: string, value: unknown): boolean {
   )
 }
 
-function stripManagedClaudeHooks(hooks: Record<string, unknown>): {
-  hooks: Record<string, unknown>
-  changed: boolean
-} {
-  const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
-  const cleaned: Record<string, unknown> = {}
-  let changed = false
-  for (const [eventName, definitions] of Object.entries(hooks)) {
-    if (!Array.isArray(definitions)) {
-      cleaned[eventName] = definitions
-      continue
-    }
-    const remaining = removeManagedCommands(definitions, isManagedCommand)
-    if (JSON.stringify(remaining) !== JSON.stringify(definitions)) {
-      changed = true
-    }
-    if (remaining.length > 0) {
-      cleaned[eventName] = remaining
-    }
-  }
-  return { hooks: cleaned, changed }
+function stripManagedClaudeHooks(hooks: Record<string, unknown>): Record<string, unknown> {
+  const isManaged = createManagedCommandMatcher(getManagedScriptFileName())
+  return Object.fromEntries(
+    Object.entries(hooks).flatMap(([eventName, defs]) => {
+      const remaining = Array.isArray(defs) ? removeManagedCommands(defs, isManaged) : defs
+      return !Array.isArray(remaining) || remaining.length > 0 ? [[eventName, remaining]] : []
+    })
+  )
 }
 
-function hasManagedClaudeHooks(value: unknown): boolean {
-  return isPlainRecord(value) && stripManagedClaudeHooks(value).changed
+function selectManagedHookDefinition(
+  definition: unknown,
+  isManaged: ManagedCommandPredicate
+): Record<string, unknown>[] {
+  if (!isPlainRecord(definition) || !hookDefinitionHasManagedCommand(definition, isManaged)) {
+    return []
+  }
+  const entries = Object.entries(definition).flatMap(([key, entry]): [string, unknown][] => {
+    if (key === 'command' || key === 'bash' || key === 'powershell') {
+      return typeof entry === 'string' && isManaged(entry) ? [[key, entry]] : []
+    }
+    if (key === 'hooks') {
+      const nested = Array.isArray(entry)
+        ? entry.filter((h) => hookDefinitionHasManagedCommand({ hooks: [h] }, isManaged))
+        : []
+      return nested.length > 0 ? [[key, nested]] : []
+    }
+    return [[key, entry]]
+  })
+  return [Object.fromEntries(entries)]
+}
+
+function mergeDeclinedClaudeHooks(
+  defaults: Record<string, unknown>,
+  currentHooks: unknown
+): Record<string, unknown> | undefined {
+  const shared = isPlainRecord(defaults.hooks) ? defaults.hooks : null
+  const merged: Record<string, unknown> = shared ? { ...shared } : {}
+  if (isPlainRecord(currentHooks)) {
+    const isManaged = createManagedCommandMatcher(getManagedScriptFileName())
+    for (const [eventName, defs] of Object.entries(currentHooks)) {
+      const kept = Array.isArray(defs)
+        ? defs.flatMap((def) => selectManagedHookDefinition(def, isManaged))
+        : []
+      if (kept.length > 0) {
+        const existing = merged[eventName]
+        merged[eventName] = Array.isArray(existing) ? [...existing, ...kept] : (existing ?? kept)
+      }
+    }
+  }
+  return shared || Object.keys(merged).length > 0 ? merged : undefined
 }
 
 function hasManagedClaudeStatusLine(value: unknown): boolean {
@@ -85,7 +113,7 @@ function selectSharedSettings(
       continue
     }
     if (excludeManagedHooks && key === 'hooks' && isPlainRecord(value)) {
-      const { hooks: sharedHooks } = stripManagedClaudeHooks(value)
+      const sharedHooks = stripManagedClaudeHooks(value)
       if (Object.keys(sharedHooks).length > 0 || Object.keys(value).length === 0) {
         shared.hooks = sharedHooks
       }
@@ -142,11 +170,19 @@ function mergeSettings(
       return
     }
     // Denial never removes managed entries already present in an existing account folder.
-    if (
+    if (excludeManagedHooks && key === 'hooks') {
+      const merged = mergeDeclinedClaudeHooks(defaults, current.value.hooks)
+      if (merged !== undefined) {
+        settings.hooks = merged
+        return
+      }
+    } else if (
       excludeManagedHooks &&
-      ((key === 'hooks' && hasManagedClaudeHooks(current.value.hooks)) ||
-        (key === 'statusLine' && hasManagedClaudeStatusLine(current.value.statusLine)))
+      key === 'statusLine' &&
+      !Object.hasOwn(defaults, 'statusLine') &&
+      hasManagedClaudeStatusLine(current.value.statusLine)
     ) {
+      settings.statusLine = current.value.statusLine
       return
     }
     if (key === 'env') {
@@ -186,11 +222,10 @@ function mergeSettings(
       }
     }
     if (excludeManagedHooks) {
-      if (hasManagedClaudeHooks(current.value.hooks)) {
-        settings.hooks = current.value.hooks
-      }
-      if (hasManagedClaudeStatusLine(current.value.statusLine)) {
-        settings.statusLine = current.value.statusLine
+      for (const key of ['hooks', 'statusLine']) {
+        if (Object.hasOwn(current.value, key)) {
+          applySharedKey(settings, key)
+        }
       }
     }
     if (Object.hasOwn(current.value, 'env')) {

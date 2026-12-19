@@ -97,6 +97,11 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
+const CLAUDE_AGENT_VIEW_FILES: ReadonlySet<string> = new Set([
+  'keybindings.json',
+  'orca-agent-view.json'
+])
+
 // Saved copies (`settings.json.bak.1`, `x.old`, `x.tmp`, `x~`, `settings copy.json`) can hold old
 // keys. Only unambiguous backup forms: settings may read any other file from the account folder.
 const DATA_EXT = '(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)'
@@ -214,7 +219,12 @@ export async function provisionClaudeProfile(args: {
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.
-      if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
+      const lower = name.toLowerCase()
+      if (
+        !entry?.isFile() ||
+        isUnsharedFile(lower) ||
+        (args.excludeManagedHooks && CLAUDE_AGENT_VIEW_FILES.has(lower))
+      ) {
         return 'absent'
       }
       return name === 'CLAUDE.md' && imported
