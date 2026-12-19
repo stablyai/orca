@@ -38,6 +38,7 @@ export type SettingsNavigationBuildOptions = {
   promptCacheTimerEnabled?: boolean
   /** Desktop client viewing local accounts, where ZCode CLI setup is rendered. */
   showZcodeCliSetup?: boolean
+  showKimiApi?: boolean
   /** Desktop client viewing local notifications, where NotificationsPane replaces ServerNotificationsPane. */
   showLocalNotifications?: boolean
   /** Update delay row is shown in General › Updates. */

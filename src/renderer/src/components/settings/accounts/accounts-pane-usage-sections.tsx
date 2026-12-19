@@ -1,3 +1,4 @@
+import { getKimiSearch, isKimiApiVisible } from './accounts-kimi-api-search'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -15,6 +16,7 @@ import {
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
+import { KimiAccountsSection } from './usage/KimiAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
@@ -26,6 +28,7 @@ const getAccountsDeepSeekBalanceChildEntries = createLocalizedCatalog(() => [
 ])
 
 export function renderAccountsUsageSections(options: {
+  desktopHost: boolean
   searchQuery: string
   accountOwnerKey: string
   isRemoteAccountScope: boolean
@@ -110,6 +113,7 @@ export function renderAccountsUsageSections(options: {
         />
       ) : null
     ) : null,
+
     matchesSettingsSearch(
       searchQuery,
       getAccountsZcodePlanSearchEntries({
@@ -141,6 +145,13 @@ export function renderAccountsUsageSections(options: {
           hostNamed={usageCredentialHostNamed}
           deepseekRateLimits={deepSeekRateLimits}
         />
+      </SettingsSearchScope>
+    ) : null,
+    !isRemoteAccountScope &&
+    isKimiApiVisible(usageCredentialHost.owner, options.desktopHost) &&
+    matchesSettingsSearch(searchQuery, getKimiSearch()) ? (
+      <SettingsSearchScope key="kimi-api" entries={getKimiSearch()}>
+        <KimiAccountsSection />
       </SettingsSearchScope>
     ) : null
   ]

@@ -368,6 +368,7 @@ export function AccountsPane({
       <ManagedDataAccountsSection key="devin" provider="devin" {...managedData} />
     ) : null,
     ...renderAccountsUsageSections({
+      desktopHost: accountRuntime.runtime === 'host',
       searchQuery,
       accountOwnerKey,
       isRemoteAccountScope,

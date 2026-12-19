@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { setRendererUiLanguage } from '@/i18n/i18n'
+import { isKimiApiVisible } from './accounts-kimi-api-search'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
 import {
@@ -13,6 +14,28 @@ import {
 describe('Accounts settings section search gates cover child localized keywords', () => {
   afterAll(async () => {
     await setRendererUiLanguage('en')
+  })
+
+  it('keeps Kimi API search scoped to the local desktop across same-locale owner changes', () => {
+    const local = { kind: 'local' } as const
+    const remote = { kind: 'environment', environmentId: 'server' } as const
+    const hasKimi = (target: typeof local | typeof remote, desktopHost = true) =>
+      getAccountsPaneSearchEntries({ includeKimiApi: isKimiApiVisible(target, desktopHost) }).some(
+        (entry) => entry.targetSectionId === 'accounts-kimi-api'
+      )
+    try {
+      vi.stubGlobal('window', { api: { kimiApi: {} } })
+      expect(hasKimi(local)).toBe(true)
+      expect(hasKimi(remote)).toBe(false)
+      expect(hasKimi(local, false)).toBe(false)
+      expect(hasKimi(local)).toBe(true)
+      vi.stubGlobal('window', { api: {} })
+      expect(hasKimi(local)).toBe(false)
+      vi.stubGlobal('window', { api: { kimiApi: {} }, __ORCA_WEB_CLIENT__: true })
+      expect(hasKimi(local)).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('matches German child keywords on Claude, Antigravity, Grok, and MiniMax section gates', async () => {

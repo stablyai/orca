@@ -21,6 +21,7 @@ function horizontalChrome(element: Element | null): number {
 /** Reads only the area's width, constant chrome and the hidden measuring row: never what the layout choice renders. */
 export function readUsageRowWidths(area: HTMLElement): UsageRowWidths {
   const trigger = area.querySelector('[data-usage-trigger]')
+  const kimi = trigger?.querySelector('[data-kimi-chip]')
   const refresh = area.querySelector('[data-usage-refresh]')
   const row = area.querySelector('[data-usage-row]')
   const rowGap = row ? Number.parseFloat(getComputedStyle(row).columnGap) || 0 : 0
@@ -37,7 +38,10 @@ export function readUsageRowWidths(area: HTMLElement): UsageRowWidths {
   }
   return {
     available:
-      widthOf(area) - horizontalChrome(trigger) - (refresh ? widthOf(refresh) + rowGap : 0),
+      widthOf(area) -
+      horizontalChrome(trigger) -
+      (kimi ? widthOf(kimi) + chipGap : 0) -
+      (refresh ? widthOf(refresh) + rowGap : 0),
     chipGap,
     unitLabelWidth: widthOf(area.querySelector('[data-measure-unit]')),
     moreChipWidth: widthOf(area.querySelector('[data-measure-more]')),
@@ -64,7 +68,8 @@ function sameWidths(a: UsageRowWidths | null, b: UsageRowWidths): boolean {
 }
 
 /** The elements whose natural widths the row's form is chosen from. */
-const MEASURED_ELEMENTS = '[data-measure-chip],[data-measure-unit],[data-measure-more]'
+const MEASURED_ELEMENTS =
+  '[data-kimi-chip],[data-measure-chip],[data-measure-unit],[data-measure-more]'
 
 /**
  * Natural widths for choosing the usage row's form. Why not measure the shown row: a choice that
