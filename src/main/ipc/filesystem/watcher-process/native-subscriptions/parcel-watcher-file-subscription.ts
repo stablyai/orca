@@ -22,7 +22,7 @@ export async function startFileWatcher(
       if (ended) {
         return
       }
-      if (type !== 'delete') {
+      if (type !== 'delete' && watch.isBound()) {
         onEvents([{ type: 'update', path }])
         return
       }
@@ -38,6 +38,7 @@ export async function startFileWatcher(
       }
       if (!ended) {
         ended = true
+        void watch.close()
         onError(error.message)
       }
     }

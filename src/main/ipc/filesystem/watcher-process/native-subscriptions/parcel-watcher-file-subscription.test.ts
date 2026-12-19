@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import type * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,6 +24,7 @@ const { startFileWatcher } = await import('./parcel-watcher-file-subscription')
 let dir = ''
 afterEach(() => {
   onStat = null
+  vi.useRealTimers()
   if (dir) {
     rmSync(dir, { recursive: true, force: true })
     dir = ''
@@ -41,5 +42,45 @@ describe('startFileWatcher', () => {
       WATCHER_ROOT_DELETED
     )
     expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('emits delete and root-deleted error when the file disappears between refresh stat and rebind', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    dir = mkdtempSync(join(tmpdir(), 'file-sub-'))
+    const path = join(dir, 'rebind-gone.txt')
+    writeFileSync(path, 'one')
+    const onEvents = vi.fn()
+    const onError = vi.fn()
+    const subscription = await startFileWatcher(path, onEvents, () => Promise.resolve(), onError)
+    try {
+      await vi.advanceTimersByTimeAsync(50)
+      expect(vi.getTimerCount()).toBe(0)
+
+      const firstReplacement = join(dir, 'replacement-1.txt')
+      writeFileSync(firstReplacement, 'two!')
+      renameSync(firstReplacement, path)
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+      await vi.advanceTimersByTimeAsync(200)
+      await vi.waitFor(() => expect(onEvents).toHaveBeenCalledWith([{ type: 'update', path }]))
+      expect(onError).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(50)
+      expect(vi.getTimerCount()).toBe(0)
+
+      onStat = (target) => {
+        onStat = null
+        rmSync(target, { force: true })
+      }
+      const secondReplacement = join(dir, 'replacement-2.txt')
+      writeFileSync(secondReplacement, 'three')
+      renameSync(secondReplacement, path)
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+      await vi.advanceTimersByTimeAsync(200)
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(WATCHER_ROOT_DELETED))
+      expect(onEvents).toHaveBeenLastCalledWith([{ type: 'delete', path }])
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      await subscription.unsubscribe()
+    }
   })
 })

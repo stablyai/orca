@@ -18,6 +18,7 @@ type FakeWatch = {
   settle: () => void
 }
 const subscribes: FakeWatch[] = []
+const authorizations: Promise<unknown>[] = []
 let holdSubscribes = false
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
@@ -25,7 +26,11 @@ vi.mock('../access/local-file-access-resolution', () => ({
   resolveLocalFileRequestPath: (path: string) => Promise.resolve(path)
 }))
 vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', () => ({
-  guardWslUncPathAccess: <T>(_path: string, access: () => Promise<T>) => access()
+  guardWslUncPathAccess: <T>(_path: string, access: () => Promise<T>) => {
+    const pending = access()
+    authorizations.push(pending)
+    return pending
+  }
 }))
 vi.mock('../watcher-process/parcel-watcher-process', () => ({
   subscribeViaWatcherProcess: (
@@ -51,7 +56,7 @@ vi.mock('../watcher-process/parcel-watcher-process', () => ({
 }))
 
 const { watchFile, unwatchFile, closeAllFileWatches } = await import('./filesystem-file-watch')
-const { getFileWatchCount } = await import('./filesystem-file-watch-entry')
+const { acquireFileWatchEntry, getFileWatchCount } = await import('./filesystem-file-watch-entry')
 
 type FakeSender = WebContents & { sent: unknown[]; emit: (event: string) => boolean }
 let nextSenderId = 1
@@ -74,6 +79,7 @@ let dir: string
 beforeEach(async () => {
   dir = await realpath(mkdtempSync(join(tmpdir(), 'file-watch-unit-')))
   subscribes.length = 0
+  authorizations.length = 0
   holdSubscribes = false
 })
 
@@ -123,7 +129,10 @@ describe('filesystem file watch regressions', () => {
     const releasedPending = watchFile(released, { id: 'a', filePath: path }, store)
     const destroyedPending = watchFile(destroyed, { id: 'b', filePath: path }, store)
     const keptPending = watchFile(kept, { id: 'c', filePath: path }, store)
-    await vi.waitFor(() => expect(subscribes).toHaveLength(1))
+    expect(authorizations).toHaveLength(3)
+    await Promise.all(authorizations)
+    expect(subscribes).toHaveLength(1)
+    expect(acquireFileWatchEntry(path).listeners.size).toBe(3)
     unwatchFile(released, 'a')
     destroyed.emit('destroyed')
     subscribes[0].settle()
