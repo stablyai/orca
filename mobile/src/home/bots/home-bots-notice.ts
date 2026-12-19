@@ -1,7 +1,6 @@
-// What Home's Bots tab says beside its rows about the computers it can't list.
 import { canonicalExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { cantReachLine } from '../../bots/host-bot-cant-reach-line'
-import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
+import { hostBotsKey, pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type {
   BotsListEndLine,
@@ -9,13 +8,18 @@ import type {
 } from '../../worktree/workspace-list/workspace-list-types'
 import type { HomeBots, HomeBotsUnavailable } from './home-bot-rows'
 
-export type HomeBotsNotice =
+type HomeBotsNotice =
   | { kind: 'waiting' }
+  | { kind: 'unavailable' }
+  | { kind: 'first' }
+  | { kind: 'failed'; failures: HomeBotsUnavailable[] }
+  | { kind: 'offline'; entry: HomeBotsUnavailable }
   | { kind: 'empty'; title: string; message: string }
   /** Every computer is too old to list bots: the update notice for each. */
   | { kind: 'update'; entries: readonly HomeBotsUnavailable[] }
   | {
       kind: 'lines'
+      failures: HomeBotsUnavailable[]
       lines: BotsListEndLine[]
       /** Computers too old to list bots, each shown as the update notice under the rows. */
       updates: readonly HomeBotsUnavailable[]
@@ -24,17 +28,57 @@ export type HomeBotsNotice =
 /** What the tab says beside its rows: a wait for a first answer, one empty state when every computer
  *  is too old or switched off, else a quiet line per computer it can't list. */
 export function homeBotsNotice(
-  bots: Pick<HomeBots, 'rows' | 'unavailable' | 'listable' | 'awaiting'>,
+  bots: HomeBots,
   t: Translate,
   /** Shares offered to this account list above the rows, so the list isn't empty. */
-  requests = false
+  requests: boolean,
+  canCreate: boolean
 ): HomeBotsNotice {
   const empty = bots.rows.length === 0 && !requests
   if (empty && bots.awaiting) {
     return { kind: 'waiting' }
   }
   const reasons = bots.unavailable
+  if (empty && reasons.length === 0) {
+    if (bots.computers.some((entry) => entry.mode === 'pending')) {
+      return { kind: 'waiting' }
+    }
+    if (canCreate) {
+      return { kind: 'first' }
+    }
+    // A kept empty list can outlive the connection. It can't take a new bot.
+    const computers = bots.computers.flatMap((entry): HomeBotsUnavailable[] => {
+      if (entry.answer.kind !== 'bots' || !entry.answer.enabled) {
+        return []
+      }
+      // A server can accept new bots even when its paired desktop is too old to relay creation.
+      if (entry.mode === 'live' && entry.answer.takesCreate) {
+        return []
+      }
+      return [
+        {
+          key: entry.key,
+          label: bots.labels.get(entry.key) ?? '',
+          reason: entry.mode === 'offline' ? 'unreachable' : 'update',
+          ...(entry.serverLabel
+            ? { desktopLabel: bots.labels.get(hostBotsKey(entry.pairedHostId)) }
+            : {})
+        }
+      ]
+    })
+    const updates = computers.filter((entry) => entry.reason === 'update')
+    if (updates.length > 0) {
+      return { kind: 'update', entries: updates }
+    }
+    if (computers.length === 1) {
+      return { kind: 'offline', entry: computers[0] }
+    }
+    return { kind: 'unavailable' }
+  }
   const only = reasons[0]?.reason
+  if (empty && only === 'unreachable' && reasons.length === 1) {
+    return { kind: 'offline', entry: reasons[0] }
+  }
   if (
     empty &&
     !bots.listable &&
@@ -43,18 +87,24 @@ export function homeBotsNotice(
   ) {
     return emptyNotice(only, reasons, t)
   }
+  const failures = reasons.filter(({ reason }) => reason === 'failed' || reason === 'discovery')
+  if (empty && failures.length === reasons.length) {
+    return { kind: 'failed', failures }
+  }
   // Down servers say so in one line together, which opens them to remove or look back at.
   const offlineServers = reasons.flatMap((entry) => offlineServerOf(entry) ?? [])
   const serversLine = cantReachLine(offlineServers, t)
   const lines: BotsListEndLine[] = [
-    ...(empty ? [{ key: 'no-bots', text: t('bots.list.noBotsYet', 'No bots yet.') }] : []),
     ...reasons
-      .filter((entry): entry is QuietReason => entry.reason !== 'update' && !offlineServerOf(entry))
+      .filter(
+        (entry): entry is QuietReason =>
+          (entry.reason === 'off' || entry.reason === 'unreachable') && !offlineServerOf(entry)
+      )
       .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) })),
     ...(serversLine ? [serversLine] : [])
   ]
   const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
-  return { kind: 'lines', lines, updates }
+  return { kind: 'lines', lines, failures, updates }
 }
 
 // Two computers that share a name are still two; one computer listed twice is one.

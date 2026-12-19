@@ -1,5 +1,14 @@
 import React from 'react'
-import { Bot as BotIcon, Download, History, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import {
+  Bot as BotIcon,
+  Download,
+  FolderPlus,
+  History,
+  LayoutTemplate,
+  Link2,
+  Plus,
+  Users
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -22,7 +31,8 @@ export function BotSidebarNewMenu({
   hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
-  onNewGroup
+  onNewGroup,
+  onNewFolder
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -31,12 +41,17 @@ export function BotSidebarNewMenu({
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
+  onNewFolder?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
-  const groupLabel = t('bots.groups.newGroup', 'New group')
+  const groupLabel = onNewFolder
+    ? t('bots.folders.newChat', 'New group chat')
+    : t('bots.groups.newGroup', 'New group')
   const groupReasonId = React.useId()
-  const newLabel = t('bots.section.new', 'New bot or group')
+  const newLabel = onNewFolder
+    ? t('bots.folders.createMenu', 'New bot, group chat or folder')
+    : t('bots.section.new', 'New bot or group')
   // Set while bots of a removed fleet host are kept here, to move one back into use.
   const removedHostBots = useRemovedHostBots()
   return (
@@ -56,6 +71,7 @@ export function BotSidebarNewMenu({
                 variant="ghost"
                 size="icon-xs"
                 className="shrink-0 @max-[11rem]/bots-sidebar:-mr-1"
+                data-bot-new-menu=""
                 aria-label={newLabel}
               >
                 <Plus className="size-3" />
@@ -94,6 +110,12 @@ export function BotSidebarNewMenu({
                 </DropdownMenuLabel>
               ) : null}
             </>
+          )}
+          {onNewFolder && (
+            <DropdownMenuItem onSelect={onNewFolder}>
+              <FolderPlus />
+              {t('bots.folders.new', 'New folder')}
+            </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => openBotTemplates()}>

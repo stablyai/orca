@@ -1,7 +1,9 @@
+import type { ActivityMarks } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import {
   isFreshNonDoneAgentStatus,
   isAgentStatusFresh
 } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { windowlessAgentListVerdict } from './runtime-windowless-agent-verdict'
 
 import { runtimeWorktreeAgentRowForked } from './runtime-worktree-agent-row-fork'
 import type {
@@ -99,6 +101,13 @@ export function withFallbackActivity(
   if (verdict.clearable && source.state === 'done' && (fallback.cleared ?? 0) >= through) {
     return UNLISTED
   }
+  if (
+    fallback.unread !== undefined &&
+    fallback.unread > (fallback.read ?? 0) &&
+    (source.state !== 'working' || fallback.unread === source.stateStartedAt)
+  ) {
+    return verdict.unread ? verdict : { ...verdict, unread: true }
+  }
   return verdict.unread && (fallback.read ?? 0) >= through ? { ...verdict, unread: false } : verdict
 }
 
@@ -133,8 +142,10 @@ export function attachRuntimeWorktreeAgentRows(args: {
   conversationName?: (source: RuntimeWorktreeAgentSource) => string | null
   /** The desktop window's Agents-list verdicts; null when no window has published them. */
   agentList?: AgentListPublication | null
-  /** Reads and clears the host took without the window, by pane, newer than its verdicts. */
+  /** Reads, unreads and clears the host took without the window, by pane, newer than its verdicts. */
   agentListFallbacks?: ReadonlyMap<string, AgentListFallbackMarks>
+  /** The host's own activity marks, given only when there is no `agentList` and only to the owner. */
+  hostMarks?: ActivityMarks | null
 }): void {
   const { rowSources } = args
   const now = Date.now()
@@ -187,13 +198,23 @@ export function attachRuntimeWorktreeAgentRows(args: {
     if (source.children !== undefined || source.subagents !== undefined) {
       row.subagentObservation = isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
     }
-    const activity = args.agentList && agentListVerdict(args.agentList, source)
-    if (activity) {
-      row.activity = withFallbackActivity(
-        activity,
-        source,
-        args.agentListFallbacks?.get(source.paneKey)
-      )
+    if (args.agentList) {
+      const activity = agentListVerdict(args.agentList, source)
+      if (activity) {
+        row.activity = withFallbackActivity(
+          activity,
+          source,
+          args.agentListFallbacks?.get(source.paneKey)
+        )
+      }
+    } else if (args.hostMarks) {
+      row.activity = windowlessAgentListVerdict(row, source, {
+        rowSources,
+        orchestrationByPaneKey: args.orchestrationByPaneKey,
+        getSummary: args.getSummary,
+        marks: args.hostMarks,
+        now
+      })
     }
     const rows = rowsBySummary.get(summary)
     if (rows) {

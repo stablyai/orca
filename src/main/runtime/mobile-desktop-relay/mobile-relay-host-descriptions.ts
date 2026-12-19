@@ -84,7 +84,11 @@ export function describeRelayHostListing(
     if (!identity) {
       return []
     }
-    const answer = lastVerifiedRuntimeStatus(listing.statusByEnvironmentId.get(host.environmentId))
+    const statusEntry = listing.statusByEnvironmentId.get(host.environmentId)
+    const answer = lastVerifiedRuntimeStatus(statusEntry)
+    // Only a currently verified status proves which process serves the store; an unverified
+    // snapshot's runtimeId may belong to a restarted process (#71906).
+    const liveRuntimeId = statusEntry?.status?.runtimeId
     return [
       {
         hostId: host.hostId,
@@ -95,7 +99,7 @@ export function describeRelayHostListing(
         relay: relayVerdict(host.health, answer),
         ...(botCounts ? { bots: botCounts.get(host.environmentId) ?? 0 } : {}),
         ...(host.installationId ? { installationId: host.installationId } : {}),
-        ...(answer?.runtimeId ? { runtimeId: answer.runtimeId } : {}),
+        ...(liveRuntimeId ? { runtimeId: liveRuntimeId } : {}),
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),

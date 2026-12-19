@@ -1,10 +1,12 @@
 import React, { memo, useMemo, useState } from 'react'
+import { CornerDownLeft } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { botRefKey } from '@/lib/bot-hosts'
 import {
   WINDOW_MARKER_ROW_SURFACE_CLASS_NAME,
   WindowMarkerBadge
@@ -18,7 +20,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { foldBotStatus } from '../../../../shared/bots/bot-row-status'
-import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
+import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import {
   botPurposeSnippet,
   splitBotSearchText,
@@ -109,14 +111,16 @@ function Marked({
 /** A search result: the bot's or group's picture and name, and the purpose words that matched. */
 export const BotSearchResultRow = memo(function BotSearchResultRow({
   match,
+  enterTarget,
   purposeLine,
-  botsById,
+  bots,
   onSelect,
   menuActions
 }: {
   match: BotSearchMatch<BotSearchEntry>
+  enterTarget: boolean
   purposeLine: string | null
-  botsById: ReadonlyMap<string, Bot>
+  bots: readonly Bot[]
   onSelect: (entry: BotSearchEntry) => void
   menuActions: BotSearchResultMenuActions
 }): React.JSX.Element {
@@ -137,12 +141,14 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
     <button
       type="button"
       data-bot-search-result={entry.id}
+      aria-keyshortcuts={enterTarget ? 'Enter' : undefined}
       data-bot-window-marker={markerWindowKey ?? undefined}
       className={cn(
         BOT_SIDEBAR_ROW_CLASS_NAME,
         // shrink-0: the results scroll rather than squash rows when the split caps their height.
         markerWindowKey ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME : 'worktree-sidebar-card-hover',
         'w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 text-left',
+        enterTarget && 'group-has-[input:focus]/bot-search:bg-worktree-sidebar-accent',
         // Inset: the card reaches the scroller's edges, which would clip an outer ring.
         'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset'
       )}
@@ -184,7 +190,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       ) : (
         <span className="mr-2 shrink-0">
           <BotGroupFaces
-            faces={botGroupFaces(botGroupMemberBots(entry.group, botsById), (bot) => bot.id)}
+            faces={botGroupFaces(botGroupMemberBots(entry.group, bots), botRefKey)}
             className="size-8"
             slot={32}
           />
@@ -221,6 +227,12 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           </span>
         ) : null}
       </span>
+      {enterTarget ? (
+        <CornerDownLeft
+          className="invisible ml-1 size-3.5 shrink-0 text-muted-foreground group-has-[input:focus]/bot-search:visible"
+          aria-hidden
+        />
+      ) : null}
     </button>
   )
   return (

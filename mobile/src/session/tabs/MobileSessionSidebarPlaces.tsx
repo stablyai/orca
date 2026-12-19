@@ -1,7 +1,7 @@
 import { useMemo, type ComponentType } from 'react'
 import { Text, View } from 'react-native'
 import { Folder, Gauge, GitBranch, ListChecks } from 'lucide-react-native'
-import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
+import { CountBadge } from '../../components/feedback/CountBadge'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { hostUsagePath } from '../../fleet/host-usage-route'
@@ -144,14 +144,7 @@ export function MobileSessionSidebarPlaces({
           <Text style={styles.label} numberOfLines={1}>
             {item.label}
           </Text>
-          {item.badge ? (
-            <NavBarBadge
-              count={item.badge}
-              color={colors.agentQuestion}
-              ringColor="transparent"
-              style={styles.badge}
-            />
-          ) : null}
+          {item.badge ? <CountBadge count={item.badge} /> : null}
         </SidebarRow>
       ))}
     </View>
@@ -162,6 +155,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   places: { paddingTop: spacing.xs },
   icon: { width: SIDEBAR_MARK_SIZE, alignItems: 'center' },
   // The tab rows' size at the settings weight: a place to go, not a thing in the list.
-  label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary },
-  badge: { position: 'relative', top: 0, right: 0 }
+  label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary }
 }))

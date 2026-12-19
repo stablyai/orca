@@ -1,7 +1,9 @@
 import { Bot, Plus, Users } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Animated as ScrollAnimated, View } from 'react-native'
+import { Animated as ScrollAnimated, View } from 'react-native'
 import type { HostInstance } from 'react-native'
+import { BOT_HERO_FACE } from '../../bots/MobileBotAvatar'
+import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
 import {
   MobileOfflineBotHostsSheet,
@@ -10,7 +12,11 @@ import {
 import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
-import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
+import {
+  MobileNoMatchState,
+  MobileOfflineState,
+  MobileStateView
+} from '../../components/feedback/MobileStateView'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -18,12 +24,12 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import type { ForceReconnect } from '../../transport/connection/rpc-client-context-contract'
 import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import { homeBotsNotice } from '../bots/home-bots-notice'
-import { homeBotRowsByComputer, MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
-import { homeListStylesSheet } from '../home-list-styles'
+import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
+import { MobileHomeBotList } from '../bots/MobileHomeBotRow'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
-import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import {
   MobileSharedAgentRequestRows,
   useSharedAgentRequests
@@ -47,13 +53,15 @@ export function MobileHomeBotsTab(props: {
   active: boolean
   /** What the bar and keyboard cover, for Home's toasts. */
   onBarHeightChange: (height: number) => void
+  onPairDesktop: () => void
+  onReconnect: ForceReconnect
+  onOpenFeed: () => void
   /** Absent when no connected computer takes a new bot. */
   onNewBot?: () => void
   onOpenBot: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
@@ -86,6 +94,14 @@ export function MobileHomeBotsTab(props: {
     router: data.router,
     active: props.active
   })
+  const hostIds = useMemo(() => data.hostCatalog.map((host) => host.id), [data.hostCatalog])
+  const requests = useSharedAgentRequests(hostIds)
+  const listed = requests.length > 0
+  const canCreate = props.onNewBot !== undefined
+  const notice = useMemo(
+    () => homeBotsNotice(data.bots, t, listed, canCreate),
+    [data.bots, t, listed, canCreate]
+  )
   const newActions: ActionSheetAction[] = [
     ...(props.onNewBot
       ? [
@@ -116,7 +132,7 @@ export function MobileHomeBotsTab(props: {
       title={title}
       tabTitle={tabTitle}
       trailing={
-        newActions.length > 0 ? (
+        newActions.length > 0 && notice.kind !== 'first' ? (
           <NavBarButton
             ref={newRef}
             icon={Plus}
@@ -143,19 +159,12 @@ export function MobileHomeBotsTab(props: {
       <MobileOfflineBotHostsSheet hosts={offlineHosts.hosts} onClose={offlineHosts.close} />
     </>
   )
-  const hostIds = useMemo(() => data.hostCatalog.map((host) => host.id), [data.hostCatalog])
-  const requests = useSharedAgentRequests(hostIds)
-  const listed = requests.length > 0
-  const notice = useMemo(() => homeBotsNotice(data.bots, t, listed), [data.bots, t, listed])
   const { rows } = data.bots
   const listedRows = useWhileActive(rows, props.active)
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, filter),
     [listedRows, query, filter]
   )
-  const computers = useMemo(() => homeBotRowsByComputer(shown), [shown])
-  // Grouping follows every listed bot, not the matches, so typing never swaps the rows' wrappers.
-  const grouped = useMemo(() => spansComputers(listedRows), [listedRows])
   const searchable = props.active && rows.length > 0
   // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
   useEffect(() => {
@@ -163,22 +172,108 @@ export function MobileHomeBotsTab(props: {
       onBarHeight(0)
     }
   }, [searchable, onBarHeight])
-  if (!data.hostCatalogLoaded) {
-    return header
-  }
-  if (data.hostCatalog.length === 0) {
+  if (!data.hostCatalogLoaded || notice.kind === 'waiting') {
     return (
       <>
         {header}
-        <MobileHomeTabEmpty
+        <MobileStateView loading title={t('home.bots.loading', 'Loading bots…')} />
+      </>
+    )
+  }
+  if (
+    !data.hostCatalogAuthoritative ||
+    (notice.kind === 'unavailable' && data.hostCatalog.length > 0)
+  ) {
+    return (
+      <>
+        {header}
+        <MobileStateView
           icon={Bot}
-          title={t('home.bots.noBotsTitle', 'No bots yet')}
-          message={t('home.bots.pairComputer', 'Pair a computer to see its bots here.')}
+          title={t('home.bots.unavailable', 'Bots unavailable')}
+          message={t('home.bots.checkComputers', 'Check your computer connections in Feed.')}
+          action={{ label: t('home.bots.openFeed', 'Open Feed'), onPress: props.onOpenFeed }}
+          bottomInset={props.bottomInset}
         />
       </>
     )
   }
-  const narrowed = query.trim() !== '' || homeBotsFilterCount(filter) > 0
+  if (notice.kind === 'failed') {
+    return (
+      <>
+        {header}
+        <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={styles.empty}>
+          <HomeBotsReadFailure failures={notice.failures} bottomInset={props.bottomInset} />
+        </ScrollAnimated.ScrollView>
+        {chrome}
+      </>
+    )
+  }
+  if (notice.kind === 'unavailable' || notice.kind === 'first') {
+    const pair = data.hostCatalog.length === 0
+    return (
+      <>
+        {header}
+        <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={styles.empty}>
+          <MobileStateView
+            iconElement={
+              <MobileBotFaceStack
+                faces={[
+                  { id: 'A1', avatar: { kind: 'mascot', id: 'A1' } },
+                  { id: 'G1', avatar: { kind: 'mascot', id: 'G1' } },
+                  { id: 'D1', avatar: { kind: 'mascot', id: 'D1' } }
+                ]}
+                slot={BOT_HERO_FACE}
+                ringColor={colors.groupedPage}
+              />
+            }
+            title={
+              pair
+                ? t('home.bots.pairTitle', 'Bots on your phone')
+                : t('home.bots.noBotsTitle', 'No bots yet')
+            }
+            message={
+              pair
+                ? t('home.bots.pairComputer', 'Pair a computer to see its bots here.')
+                : t(
+                    'home.bots.firstBody',
+                    'Start with a template or describe what you want your bot to do.'
+                  )
+            }
+            action={
+              pair
+                ? {
+                    label: t('home.computers.pairComputer', 'Pair a computer'),
+                    onPress: props.onPairDesktop
+                  }
+                : props.onNewBot
+                  ? { label: t('bots.section.newBot', 'New bot'), onPress: props.onNewBot }
+                  : null
+            }
+            bottomInset={props.bottomInset}
+          />
+        </ScrollAnimated.ScrollView>
+      </>
+    )
+  }
+  if (notice.kind === 'offline') {
+    const { entry } = notice
+    const host = pairedHostIdOfBotsKey(entry.key) ?? entry.key
+    const reconnect =
+      entry.desktopLabel === undefined && data.sortedHosts.some((item) => item.id === host)
+        ? props.onReconnect
+        : null
+    return (
+      <>
+        {header}
+        <MobileOfflineState
+          hostName={entry.label}
+          onReconnect={reconnect ? () => void reconnect(host) : null}
+          bottomInset={props.bottomInset}
+        />
+      </>
+    )
+  }
+  const narrowed = rows.length > 0 && (query.trim() !== '' || homeBotsFilterCount(filter) > 0)
   const listStyle = [
     { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset },
     isWideLayout && {
@@ -214,6 +309,9 @@ export function MobileHomeBotsTab(props: {
         >
           <View style={styles.content}>
             <MobileSharedAgentRequestRows requests={requests} />
+            {!narrowed && notice.failures.length > 0 ? (
+              <HomeBotsReadFailure failures={notice.failures} inline />
+            ) : null}
             {shown.length === 0 && narrowed ? (
               <MobileNoMatchState
                 onClear={() => {
@@ -226,29 +324,15 @@ export function MobileHomeBotsTab(props: {
                     : undefined
                 }
               />
-            ) : grouped ? (
-              computers.map((computer, index) => (
-                <View key={computer.placeKey}>
-                  <MobileHomeSectionHeading
-                    title={computer.label}
-                    count={computer.rows.length}
-                    first={index === 0}
-                  />
-                  <View style={list.group}>
-                    <MobileHomeBotRows rows={computer.rows} grouped onOpen={props.onOpenBot} />
-                  </View>
-                </View>
-              ))
-            ) : shown.length > 0 ? (
-              <View style={[list.group, styles.onlyGroup]}>
-                <MobileHomeBotRows rows={shown} grouped onOpen={props.onOpenBot} />
-              </View>
             ) : null}
-            {narrowed ? null : notice.kind === 'waiting' ? (
-              <View style={styles.connecting}>
-                <ActivityIndicator size="small" color={colors.textSecondary} />
-              </View>
-            ) : (
+            <MobileHomeBotList
+              rows={shown}
+              listedRows={listedRows}
+              narrowed={narrowed}
+              computers={data.bots.computers}
+              onOpen={props.onOpenBot}
+            />
+            {narrowed ? null : (
               <>
                 {notice.lines.length > 0 ? (
                   <MobileBotsListEnd
@@ -313,6 +397,5 @@ function HomeBotsUpdateRows(props: { entries: readonly HomeBotsUnavailable[] }) 
 const stylesSheet = themedStyleSheet(() => ({
   // Grouped like the Feed's Bots section: inset groups on the grey page.
   content: { paddingHorizontal: layout.screenInset },
-  onlyGroup: { marginTop: spacing.sm },
-  connecting: { alignItems: 'center', paddingVertical: spacing.xl, marginTop: 32 }
+  empty: { flexGrow: 1 }
 }))

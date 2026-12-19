@@ -934,7 +934,19 @@
       "serverBusyRetryingInAttempts": "服务器繁忙 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
       "serverBusyRetryingIn": "服务器繁忙 · {{duration}}后重试",
       "serverBusyRetryingAttempts": "服务器繁忙 · 正在重试 ({{attempt}}/{{maxAttempts}})",
-      "serverBusyRetrying": "服务器繁忙 · 正在重试"
+      "serverBusyRetrying": "服务器繁忙 · 正在重试",
+      "connectionProblemRetryingInAttempts": "连接问题 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetryingIn": "连接问题 · {{duration}}后重试",
+      "connectionProblemRetryingAttempts": "连接问题 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetrying": "连接问题 · 正在重试",
+      "temporaryErrorRetryingInAttempts": "临时错误 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetryingIn": "临时错误 · {{duration}}后重试",
+      "temporaryErrorRetryingAttempts": "临时错误 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetrying": "临时错误 · 正在重试",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "临时错误 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingIn": "临时错误 · {{duration}}后重试 (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "临时错误 · 正在重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetrying": "临时错误 · 正在重试 (HTTP {{httpStatus}})"
     },
     "usageLimit": {
       "reached": "{{agent}} 已达到使用上限",
@@ -3107,7 +3119,15 @@
       "filterPausedLabel": "显示已暂停的 bots",
       "clearSearchAndFilters": "清除搜索和筛选",
       "newGroupOn": "在哪台电脑上新建群组",
-      "new": "新建 bot 或群组"
+      "new": "新建 bot 或群组",
+      "loading": "正在加载 bots…",
+      "unavailable": "Bots 不可用",
+      "checkComputers": "请在“动态”中检查电脑的连接状态。",
+      "openFeed": "打开动态",
+      "pairTitle": "在手机上使用 bot",
+      "firstBody": "选择模板，或描述你希望 bot 做什么。",
+      "discoveryFailed": "无法加载 {{host}} 上的服务器。",
+      "readFailed": "无法加载 {{host}} 上的 bots。"
     },
     "computers": {
       "pairComputer": "配对电脑"
@@ -3135,7 +3155,16 @@
     },
     "more": {
       "tasksNeedsComputer": "连接电脑后即可查看该电脑上的任务",
-      "settings": "设置"
+      "settings": "设置",
+      "artifacts": "产物",
+      "artifactsOn": "选择打开产物的主机",
+      "alwaysFirst": "始终在最前",
+      "artifactsNeedsComputer": "连接支持产物的电脑后即可查看",
+      "hostsChanged": "已连接的电脑发生了变化。请重试。",
+      "inMore": "在“更多”中",
+      "reorderExplainer": "拖动以调整顺序。前 3 项会显示在标签栏中。",
+      "saveFailed": "无法保存标签页顺序，已恢复之前的顺序。",
+      "resetOrder": "重置"
     }
   },
   "hooks": {
@@ -3187,7 +3216,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · 新增 {{models}}",
       "update": "更新",
-      "commandCopied": "命令已复制",
       "commandNotCopied": "无法复制命令",
       "title": "更新",
       "updateAll": "全部更新",
@@ -3301,12 +3329,12 @@
       "deleteConfirmMessage": "要删除“{{name}}”（{{branch}}）吗？",
       "deleteDestroysEnvironment": "这也会销毁 Orca 为其创建的环境“{{environment}}”，包括其中未提交的更改和正在运行的终端",
       "deleteKeepsEnvironment": "Orca 为其创建的环境“{{environment}}”会继续运行：其配方没有销毁步骤",
-      "pin": "固定",
+      "pin": "置顶",
       "removeHost": "移除主机",
       "removeHostMessage": "要移除“{{name}}”吗？之后可重新配对",
       "deleteFailed": "无法删除“{{name}}”",
       "sleep": "休眠",
-      "unpin": "取消固定",
+      "unpin": "取消置顶",
       "rename": "重命名",
       "markRead": "标记为已读",
       "markUnread": "标记为未读",
@@ -3621,8 +3649,8 @@
       "mergedHint": "此PR已合并",
       "mergedLabel": "已合并",
       "methodMerge": "创建合并提交",
-      "methodRebase": "变基合并",
-      "methodSquash": "压缩合并",
+      "methodRebase": "Rebase 合并",
+      "methodSquash": "Squash 合并",
       "queueStackMessage": "GitHub 会将此拉取请求及其下面的每个拉取请求添加到合并队列中",
       "queueThrough_one": "将 #{{number}} 及下方 PR 入队 · 共 {{count}} 个",
       "queueThrough_other": "将 #{{number}} 及下方 PR 入队 · 共 {{count}} 个",
@@ -5776,7 +5804,8 @@
       "versusBase": "对比 {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... 移动端预览已截断差异 ..."
+      "truncatedPreview": "... 移动端预览已截断差异 ...",
+      "noFinalNewline": "文件末尾没有换行符"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "加载任务日志失败",
@@ -5864,11 +5893,11 @@
     },
     "hostedMerge": {
       "confirmGitHubMerge": "合并 PR #{{number}}？",
-      "confirmGitHubSquash": "压缩提交并合并 PR #{{number}}？",
-      "confirmGitHubRebase": "变基并合并 PR #{{number}}？",
+      "confirmGitHubSquash": "Squash 合并 PR #{{number}}？",
+      "confirmGitHubRebase": "Rebase 合并 PR #{{number}}？",
       "confirmGitLabMerge": "要将合并请求 #{{number}} 合并吗？",
-      "confirmGitLabSquash": "要将合并请求 #{{number}} 的提交压缩后合并吗？",
-      "confirmGitLabRebase": "要将合并请求 #{{number}} 变基后合并吗？"
+      "confirmGitLabSquash": "要对合并请求 #{{number}} 执行 Squash 合并吗？",
+      "confirmGitLabRebase": "要对合并请求 #{{number}} 执行 Rebase 合并吗？"
     },
     "itemActions": {
       "changeStatus": "更改状态",
@@ -6649,7 +6678,7 @@
       "done": "已完成",
       "inProgress": "进行中",
       "inReview": "评审中",
-      "pinned": "已固定"
+      "pinned": "置顶"
     },
     "workspaceStatus": {
       "todo": "待办",
@@ -7201,6 +7230,9 @@
           "antigravityNoQuotaReportedExit": "Antigravity 用量不可用。Antigravity CLI 未报告配额（退出码 {{code}}）。",
           "antigravitySignedOut": "Antigravity 用量不可用。请使用 `agy` 登录以报告此账号的配额。",
           "antigravityRefreshCancelled": "已取消 Antigravity 用量刷新。",
+          "antigravityCliTooOld": "获取 Antigravity 用量需要 agy {{minVersion}} 或更高版本（当前为 {{detectedVersion}}）。请更新 agy CLI，以在状态栏中显示配额。",
+          "antigravityCliVersionUnreadable": "无法获取 Antigravity 用量，因为无法读取 agy CLI 版本。请将 agy 更新到 {{minVersion}} 或更高版本。",
+          "antigravityUnifiedSessionCliTooOld": "当前统一会话需要 agy {{minVersion}} 或更高版本才能获取 Antigravity 用量（当前为 {{detectedVersion}}）。请运行 `agy update` 以显示准确配额。",
           "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账号已变更"
         }
       },
@@ -7245,10 +7277,7 @@
       "itemMissing": "该事项不在此电脑上。"
     },
     "activity": {
-      "loading": "正在加载活动…",
-      "unavailable": "此主机上无法查看活动",
-      "readFailedTitle": "无法加载活动",
-      "unavailableTitle": "活动不可用"
+      "loading": "正在加载活动…"
     },
     "automations": {
       "couldNotFinish": "无法完成",
@@ -7298,7 +7327,6 @@
       "orcaAccount": "Orca 账户",
       "folder": "文件夹",
       "copyPath": "复制路径",
-      "pathCopied": "路径已复制",
       "withAccess": "{{service}} {{people}} 人有访问权限",
       "requests_one": "{{count}} 个请求",
       "requests_other": "{{count}} 个请求",
@@ -7403,7 +7431,11 @@
       "checking": "检查中…",
       "longerPurposeNeedsNewerOrca": "用途超过 200 个字符。请缩短，或更新以支持更长的内容。",
       "agentAsked": "{{bot}} 要求使用 {{agent}}。",
-      "agentAskedUnavailableOn": "{{bot}} 要求使用 {{agent}}，但 {{computer}} 无法运行它。"
+      "agentAskedUnavailableOn": "{{bot}} 要求使用 {{agent}}，但 {{computer}} 无法运行它。",
+      "unreachable": "无法连接到 {{host}}。",
+      "template": "模板",
+      "removeTemplate": "移除模板",
+      "changeTemplate": "更换“{{name}}”模板"
     },
     "connectorOffer": {
       "connected": "已连接",
@@ -7943,7 +7975,8 @@
             "action": "准备笔记"
           }
         }
-      }
+      },
+      "exampleReply": "回复示例"
     },
     "tidyUp": {
       "nowRunning": "已在整理中",
@@ -8221,10 +8254,11 @@
       },
       "empty": {
         "title": "还没有事项",
-        "body": "当 {{bot}} 为你接手任务时，会在这里显示它正在做什么，以及需要你做什么",
         "needsYou": "暂无事项需要你",
         "allClear": "暂无事项需要你",
-        "filtered": "没有匹配的事项"
+        "filtered": "没有匹配的事项",
+        "work": "{{bot}} 的任务和问题会显示在这里。",
+        "openHome": "打开主聊天"
       },
       "toast": {
         "markedDone": "已将 {{title}} 标记为完成",
@@ -8665,7 +8699,8 @@
       "title": "名称和头像",
       "mascot": "吉祥物",
       "choosePhoto": "从照片中选择",
-      "slackToo": "也会更改你的 bot 在 Slack 中的头像"
+      "slackToo": "也会更改你的 bot 在 Slack 中的头像",
+      "profile": "Bot 资料"
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
@@ -9207,7 +9242,6 @@
         "originAnonymous": "来自分享链接",
         "back": "返回",
         "continue": "继续",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "链接",
         "paste": "粘贴",
         "have": "你已拥有此 bot",
@@ -9215,7 +9249,8 @@
         "open": "打开",
         "stopped": "此链接已失效",
         "stoppedDetail": "请向分享者索取新链接",
-        "sharedBot": "分享的 bot"
+        "sharedBot": "分享的 bot",
+        "invalidLink": "请粘贴有效的 bot 链接。"
       },
       "binaryFile": "不是文本文件，因此不显示",
       "linkCopied": "链接已复制",
@@ -9475,7 +9510,6 @@
         "install": "Orca 尚未安装到 {{workspace}}。Linear 管理员只需为所有人安装一次",
         "copyForAdmin": "复制链接发给管理员",
         "installing": "正在等待安装…",
-        "copied": "已复制链接",
         "connectTitle": "连接 Linear",
         "close": "关闭",
         "tryIt": "在任意 Linear 议题上试试",
@@ -9731,13 +9765,11 @@
       "showFewer": "收起",
       "title": "聊天",
       "search": "搜索聊天和工作者",
-      "noMatch": "没有匹配的聊天或工作者",
       "empty": "支线聊天、Slack 和 Linear 话题以及自动化运行都会显示在这里，并附带各自启动的工作者",
       "newTag": "新",
       "olderStep": "再显示 8 个 · 还有 {{count}} 个更早的",
       "older": "显示 {{count}} 个更早的",
       "terminalRunDesktopOnly": "终端运行 · 请在电脑上的“自动化”中打开",
-      "searchFailed": "无法搜索此 bot 的聊天",
       "searchRetry": "重试",
       "handedOverInline": "已移交",
       "fromClosedChatInline": "来自已关闭的聊天",
@@ -9758,7 +9790,15 @@
       "open": "打开",
       "delete": "删除聊天",
       "noMessages": "暂无消息",
-      "kindConnector": "{{source}} 聊天"
+      "kindConnector": "{{source}} 聊天",
+      "noResults": "请尝试其他聊天或工作者名称。",
+      "searchFailedTitle": "无法搜索聊天",
+      "searching": "正在搜索聊天和工作者…",
+      "loading": "正在加载聊天…",
+      "none": "还没有聊天",
+      "noneBody": "你与 {{bot}} 的对话会显示在这里。",
+      "refreshFailed": "无法刷新聊天",
+      "lastRead": "当前显示上次加载的聊天。"
     },
     "row": {
       "replyingIn": "正在 {{place}} 中回复",
@@ -10508,6 +10548,28 @@
     "commandNotStarted": "命令尚未开始。",
     "piDialogTooLarge": "Pi 请求的对话框过大或超出了同时打开的对话框数量限制，因此 Orca 已将其取消。"
   },
+  "workspaceRepos": {
+    "defaults": "项目默认值",
+    "load": "无法加载仓库。创建时将使用项目默认值。",
+    "retry": "重试",
+    "title": "仓库",
+    "baseLabel": "基础分支",
+    "base": "{{repo}} 的基础分支",
+    "default": "默认分支"
+  },
+  "taskReview": {
+    "repos": "仓库",
+    "conflict": "冲突",
+    "new": "未跟踪",
+    "both": "部分已暂存",
+    "staged": "已暂存",
+    "modified": "未暂存",
+    "noDiff": "没有可用的文本预览",
+    "retry": "重试",
+    "summary": "{{repos}} 个仓库 · {{files}} 项更改",
+    "unavailable": "没有可用的检出目录",
+    "clean": "无更改"
+  },
   "activity": {
     "access": {
       "title": "{{person}} 想向 {{bot}} 提问"
@@ -10529,6 +10591,40 @@
     "filter": {
       "unread": "未读"
     }
+  },
+  "artifacts": {
+    "checkFailed": "无法检查产物分享状态。请重试以检查此电脑。",
+    "openError": "无法打开链接",
+    "back": "返回产物",
+    "phone": "使用手机布局",
+    "desktop": "使用桌面布局",
+    "browser": "在浏览器中打开",
+    "previewError": "预览不可用",
+    "previewHint": "请检查网络连接，或在浏览器中打开链接。",
+    "retry": "重试",
+    "previewLoading": "正在打开产物…",
+    "results": "搜索结果",
+    "today": "今天",
+    "week": "过去 7 天",
+    "older": "更早",
+    "close": "关闭产物",
+    "refresh": "刷新产物",
+    "search": "搜索产物",
+    "loading": "正在加载产物…",
+    "signIn": "请在电脑上登录",
+    "error": "无法加载产物",
+    "disabled": "此电脑已关闭产物分享。",
+    "unconfigured": "此电脑尚未配置产物功能。",
+    "signInHint": "请在 {{host}} 上登录 Orca，然后重试。",
+    "noResults": "已加载的产物中没有匹配项",
+    "clear": "清除搜索",
+    "empty": "暂无产物",
+    "emptyHint": "你从 Orca 发布的 HTML 和 Markdown 文件会显示在这里。",
+    "retryMore": "重试加载更多",
+    "more": "加载更多产物",
+    "expired": "链接已过期",
+    "offline": "电脑已断开连接",
+    "reconnect": "重新连接电脑后即可查看该电脑上的产物。"
   },
   "homeSessions": {
     "search": "搜索会话",
@@ -10553,5 +10649,17 @@
     "clearFilters": "清除筛选",
     "emptyBody": "创建工作区后会显示在这里。",
     "search": "搜索工作区"
+  },
+  "crashReport": {
+    "sent": "已发送错误报告",
+    "uiErrorTitle": "Orca 遇到了可恢复的界面错误",
+    "closedTitle": "Orca 意外关闭",
+    "uiErrorDescription": "发送一份保护隐私的诊断报告，帮助我们了解出错的界面部分",
+    "closedSummary": "发送保护隐私的报告，帮助我们修复问题",
+    "uiErrorNotesPlaceholder": "可选：出现此界面错误前你在做什么？",
+    "closedNotesQuestion": "你当时在做什么？（可选）",
+    "details": "详情",
+    "sendReport": "发送报告",
+    "dontSend": "不发送"
   }
 }

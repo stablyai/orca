@@ -565,6 +565,9 @@
       "count_one": "{{count}} skill",
       "count_other": "{{count}} skills"
     },
+    "templates": {
+      "originTemplateNamed": "From the {{template}} template"
+    },
     "tidyUp": {
       "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
       "filed_other": "Filed {{count}} lines into memory/{{topic}}.md",
