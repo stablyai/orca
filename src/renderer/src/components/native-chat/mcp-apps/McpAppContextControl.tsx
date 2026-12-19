@@ -1,3 +1,4 @@
+// @protected-copy: show what an app will send to the agent and whether removal succeeded.
 import { useEffect, useState } from 'react'
 import { createMcpAppRefresh } from '../../../../../shared/native-chat/mcp-apps/mcp-app-refresh'
 import type { PendingMcpAppContext } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
