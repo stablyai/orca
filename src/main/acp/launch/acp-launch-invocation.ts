@@ -115,6 +115,8 @@ export type AcpLaunchInvocationDeps = {
   resolveLaunchEnv?: (agent: string) => Record<string, string>
   /** Reread per acquisition; absent uses the stock command. */
   resolveCommandSettings?: () => AcpLaunchSettings
+  /** A model route's env, laid over the account home: its wrapper runs there, whatever the pin. */
+  resolveRouteEnv?: () => Record<string, string> | undefined
   /** Optional environment refresh after a missing-program lookup. */
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   /** Resolves relative PATH entries against the launch directory. */
