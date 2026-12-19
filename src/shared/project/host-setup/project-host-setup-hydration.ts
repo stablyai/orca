@@ -1,6 +1,7 @@
 import type { Project, ProjectHostSetup } from '../project-types'
 import type { Repo } from '../../repository/repo-types'
 import {
+  isProjectIdentityEndpointAlias,
   projectHostSetupProjectionFromRepos,
   type ProjectHostSetupProjection
 } from './project-host-setup-projection'
@@ -12,6 +13,38 @@ export function resolveProjectHostSetupProjection(
   setups: readonly ProjectHostSetup[],
   derived: ProjectHostSetupProjection = projectHostSetupProjectionFromRepos(repos)
 ): ProjectHostSetupProjection {
+  const aliasesByCanonicalId = new Map<string, Set<string>>()
+  for (const setup of setups) {
+    const index = derived.setups.findIndex(
+      (row) => row.repoId === setup.repoId && row.hostId === setup.hostId
+    )
+    const repo = repos[index]
+    if (index === -1 || !repo || !isProjectIdentityEndpointAlias(setup.projectId, repo)) {
+      continue
+    }
+    const canonicalId = repo.gitRemoteIdentity?.canonicalKey ?? derived.setups[index].projectId
+    const aliases = aliasesByCanonicalId.get(canonicalId) ?? new Set<string>()
+    aliases.add(setup.projectId)
+    aliasesByCanonicalId.set(canonicalId, aliases)
+  }
+  const uniqueAliasByCanonicalId = new Map(
+    [...aliasesByCanonicalId].flatMap(([canonicalId, aliases]) =>
+      aliases.size === 1 ? [[canonicalId, [...aliases][0]!] as const] : []
+    )
+  )
+  if (uniqueAliasByCanonicalId.size) {
+    derived = {
+      projects: derived.projects,
+      setups: derived.setups.map((setup, index) => {
+        const repo = repos[index]
+        const canonicalId = repo?.gitRemoteIdentity?.canonicalKey ?? setup.projectId
+        const alias = uniqueAliasByCanonicalId.get(canonicalId)
+        return alias && repo && isProjectIdentityEndpointAlias(alias, repo)
+          ? { ...setup, projectId: alias }
+          : setup
+      })
+    }
+  }
   // Most catalogs already follow registration order. Avoid building indexes on that path.
   if (
     setups.length === derived.setups.length &&
@@ -52,6 +85,7 @@ export function resolveProjectHostSetupProjection(
     // A bare fallback carries less evidence than an authoritative runtime identity.
     if (
       projectId === setup.projectId ||
+      (repos[owner] && isProjectIdentityEndpointAlias(setup.projectId, repos[owner])) ||
       (projectId === `repo:${repoId}` && !repos[owner]?.linkedFolderProjectId)
     ) {
       continue

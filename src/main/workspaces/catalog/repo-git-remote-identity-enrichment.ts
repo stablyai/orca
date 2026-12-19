@@ -79,6 +79,20 @@ function isSameProbedRepo(snapshot: Repo, current: Repo | undefined): current is
   )
 }
 
+export function hasSameGitRemoteIdentity(
+  snapshot: Pick<Repo, 'gitRemoteIdentity'>,
+  current: Pick<Repo, 'gitRemoteIdentity'>
+): boolean {
+  const before = snapshot.gitRemoteIdentity
+  const after = current.gitRemoteIdentity
+  return (
+    before?.canonicalKey === after?.canonicalKey &&
+    before?.remoteName === after?.remoteName &&
+    before?.remoteUrl === after?.remoteUrl &&
+    (before === null) === (after === null)
+  )
+}
+
 function shouldWriteProbedIdentity(current: Repo, probed: Repo['gitRemoteIdentity']): boolean {
   const existing = current.gitRemoteIdentity
   if (!existing) {
@@ -86,7 +100,11 @@ function shouldWriteProbedIdentity(current: Repo, probed: Repo['gitRemoteIdentit
     return !(probed === null && existing === null)
   }
   // Missing identities permit access; retain resolved identities when probes find nothing.
-  return !!probed && probed.canonicalKey !== existing.canonicalKey
+  // Why: the canonical key drops the scheme and port that web links and ssh overrides read.
+  return (
+    !!probed &&
+    (probed.canonicalKey !== existing.canonicalKey || probed.remoteUrl !== existing.remoteUrl)
+  )
 }
 
 function getAutomaticGitHubIconRefresh(
@@ -184,6 +202,14 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
       return false
     }
     if (isWslMoveRepoBlocked(repo)) {
+      probeRetryAfterByLocation.delete(locationKey)
+      return false
+    }
+    const current = getCurrentRepo(store, repo)
+    if (!isSameProbedRepo(repo, current)) {
+      return false
+    }
+    if (!hasSameGitRemoteIdentity(repo, current)) {
       probeRetryAfterByLocation.delete(locationKey)
       return false
     }

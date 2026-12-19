@@ -116,7 +116,13 @@ export function getProjectIdentityKey(
   ) {
     return repo.linkedFolderProjectId
   }
-  const identity = getProjectProviderIdentity(repo)
+  const identity =
+    repo.upstream?.owner && repo.upstream.repo
+      ? getProjectProviderIdentity(repo)
+      : repo.repoIcon?.type === 'image' && repo.repoIcon.source === 'github'
+        ? getProjectProviderIdentity(repo)
+        : (parseGitHubCanonicalKey(repo.gitRemoteIdentity?.canonicalKey) ??
+          getProjectProviderIdentity(repo))
   if (identity) {
     return getProjectIdForProviderIdentity(identity)
   }
@@ -125,6 +131,15 @@ export function getProjectIdentityKey(
     return `${GIT_REMOTE_PROJECT_ID_PREFIX}${gitRemoteIdentity.canonicalKey}`
   }
   return `${REPO_PROJECT_ID_PREFIX}${repo.id}`
+}
+
+/** Match a legacy port-bearing provider ID only when the repo proves that exact endpoint. */
+export function isProjectIdentityEndpointAlias(projectId: string, repo: Repo): boolean {
+  const endpointIdentity = getGitRemoteProviderIdentity(repo)
+  if (!endpointIdentity?.host) {
+    return false
+  }
+  return getProjectIdForProviderIdentity(endpointIdentity) === projectId
 }
 
 /** A registration supplies the ID. Other folders can join it only by explicit setup. */
