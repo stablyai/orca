@@ -34836,6 +34836,140 @@ async function createPgReader(options) {
   };
 }
 
+// src/packages/quibo/src/bridge/host-contract.ts
+var HOST_AGENT_STATUSES = ["idle", "working", "blocked", "done", "unknown"];
+
+// src/packages/quibo/src/adapters/herdr.ts
+var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+var statusSchema = external_exports.enum(HOST_AGENT_STATUSES).catch("unknown");
+var agentListSchema = external_exports.looseObject({
+  result: external_exports.looseObject({
+    agents: external_exports.array(
+      external_exports.looseObject({
+        pane_id: external_exports.string(),
+        workspace_id: external_exports.string(),
+        agent: external_exports.string().nullish(),
+        name: external_exports.string().nullish(),
+        cwd: external_exports.string().nullish(),
+        foreground_cwd: external_exports.string().nullish(),
+        agent_status: statusSchema,
+        agent_session: external_exports.looseObject({ kind: external_exports.enum(["id", "path"]), value: external_exports.string().min(1) }).nullish().catch(null)
+      })
+    )
+  })
+});
+var workspaceListSchema = external_exports.looseObject({
+  result: external_exports.looseObject({
+    workspaces: external_exports.array(
+      external_exports.looseObject({
+        workspace_id: external_exports.string(),
+        label: external_exports.string(),
+        pane_count: external_exports.number(),
+        focused: external_exports.boolean()
+      })
+    )
+  })
+});
+var waitSchema = external_exports.looseObject({
+  result: external_exports.union([
+    external_exports.looseObject({ agent: external_exports.looseObject({ agent_status: statusSchema }) }).transform((result) => result.agent.agent_status),
+    external_exports.looseObject({
+      event: external_exports.looseObject({ data: external_exports.looseObject({ agent_status: statusSchema }) })
+    }).transform((result) => result.event.data.agent_status)
+  ])
+});
+var errorSchema = external_exports.looseObject({
+  error: external_exports.looseObject({ code: external_exports.string(), message: external_exports.string() })
+});
+
+// src/packages/quibo/src/bridge/fixtures.ts
+var HOUR = 36e5;
+function isFixtureMode(env = process.env) {
+  return env.QUIBO_FIXTURE_MODE === "1";
+}
+var TICKETS = [
+  ["ET-9901", "Add dark mode to the settings page", "queued", "feature", {}],
+  ["ET-9902", "Export reports as CSV", "spec", "feature", { worker: "architect" }],
+  [
+    "ET-9903",
+    "Fix the date filter on the activity list",
+    "implementing",
+    "bugfix",
+    { worker: "worker-et-9903", tokens: 48200, costUsd: 0.62 }
+  ],
+  [
+    "ET-9904",
+    "Choose a retention period for old uploads",
+    "implementing",
+    "feature",
+    { worker: "worker-et-9904", waitsOn: ["human"] }
+  ],
+  [
+    "ET-9905",
+    "Paginate the search results",
+    "review",
+    "feature",
+    { worker: "tester-et-9905", prs: [{ number: 12, status: "open" }] }
+  ],
+  [
+    "ET-9906",
+    "Update the onboarding copy",
+    "done",
+    "chore",
+    { worker: "worker-et-9906", prs: [{ number: 11, merged: true }] }
+  ]
+];
+var MESSAGES = [
+  [-1, "architect", "human", "ET-9904", "How long should old uploads be kept?", true, null, 5],
+  [-2, "worker-et-9903", "architect", "ET-9903", "The fix is ready for review.", false, 1, 3],
+  [
+    -3,
+    "tester-et-9905",
+    "worker-et-9905",
+    "ET-9905",
+    "Please cover the empty page.",
+    false,
+    null,
+    2
+  ],
+  [-4, "worker-et-9904", "architect", "ET-9904", "Waiting on the retention period.", false, null, 1]
+];
+function createFixtureReader(now = Date.now()) {
+  const ago = (hours) => new Date(now - hours * HOUR).toISOString();
+  return {
+    connection: void 0,
+    tickets: async (_limit) => TICKETS.map(([id, title, phase, flow, body]) => ({
+      id,
+      title,
+      phase,
+      flow,
+      body: { ...body, spec: `Sample ticket: ${title.toLowerCase()}.` }
+    })),
+    messages: async ({ recipient, limit } = {}) => MESSAGES.filter((row) => !recipient || row[2] === recipient).slice(0, limit).map(([id, sender, to, ticket, text2, urgent, readHours, hours]) => ({
+      id,
+      sender,
+      recipient: to,
+      ticket,
+      text: text2,
+      urgent,
+      read_at: readHours === null ? null : ago(readHours),
+      created_at: ago(hours)
+    })),
+    events: async ({ ticketId }) => [
+      {
+        id: 2,
+        ts: ago(1),
+        kind: "note",
+        by: "architect",
+        body: { text: `Sample progress note on ${ticketId}.` }
+      },
+      { id: 1, ts: ago(6), kind: "created", by: "architect", body: { text: "Queued." } }
+    ],
+    close: async () => {
+    }
+  };
+}
+
 // src/packages/quibo/src/bridge/pg-feed.ts
 var CONNECT_TIMEOUT_MS = 2e3;
 var IDLE_MS = 3e4;
@@ -40423,7 +40557,7 @@ async function probeHealth(options) {
 // src/packages/quibo/src/bridge/ticket-cli.ts
 import path2 from "node:path";
 var DEFAULT_TIMEOUT_MS = 2e4;
-var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+var MAX_OUTPUT_BYTES2 = 8 * 1024 * 1024;
 var TICKET_ID = /^[A-Z][A-Z0-9]*-\d+$/;
 var strings = external_exports.array(external_exports.string()).default([]);
 var listRowSchema = external_exports.union([
@@ -40450,7 +40584,7 @@ var statusRowSchema = external_exports.looseObject({
   waiting_on: external_exports.array(external_exports.looseObject({ who: external_exports.string().nullish(), why: external_exports.string().nullish() })),
   warnings: external_exports.array(external_exports.unknown())
 });
-var statusSchema = external_exports.looseObject({
+var statusSchema2 = external_exports.looseObject({
   checked_at: external_exports.string().nullish(),
   active: external_exports.array(statusRowSchema),
   parked: external_exports.array(statusRowSchema),
@@ -40474,7 +40608,7 @@ function createTicketCli(options) {
       cwd: options.engineRoot,
       env: options.env,
       timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      maxOutputBytes: MAX_OUTPUT_BYTES,
+      maxOutputBytes: MAX_OUTPUT_BYTES2,
       killOnOutputLimit: true
     });
     const command = `ticket.py ${args.join(" ")}`;
@@ -40508,7 +40642,7 @@ function createTicketCli(options) {
       }
       return run(["show", ticketId], stateSchema);
     },
-    status: () => run(["view", "--json"], statusSchema)
+    status: () => run(["view", "--json"], statusSchema2)
   };
 }
 
@@ -40587,11 +40721,13 @@ export {
   McpToolError,
   PgReaderError,
   connectMessagesClient,
+  createFixtureReader,
   createPgFeed,
   createPgReader,
   createProjectSwitcher,
   createReconnectMonitor,
   findHubRoot,
+  isFixtureMode,
   loadHubConfig,
   resolveHubPath
 };

@@ -1,6 +1,11 @@
 import { homedir } from 'node:os'
 import { basename, resolve } from 'node:path'
-import { createProjectSwitcher, findHubRoot, HubConfigError } from './quibo-core.mjs'
+import {
+  createProjectSwitcher,
+  findHubRoot,
+  HubConfigError,
+  isFixtureMode
+} from './quibo-core.mjs'
 import { MissingDsnError, openReader } from './reader.mjs'
 
 const STORAGE_KEY = 'activeProject'
@@ -12,8 +17,20 @@ function safeMessage(error) {
   return error instanceof HubConfigError ? error.message : 'Cannot open this project'
 }
 
+// No hub is discovered or opened, so no database or MCP server can be reached.
+function createFixtureProjects(orca) {
+  const health = async () => ({ project: null, components: [], error: null })
+  orca.panels.handle('projects', async () => ({ projects: [], active: '', error: null }))
+  orca.panels.handle('switchProject', async () => ({ error: 'Fixture mode has no projects' }))
+  orca.panels.handle('health', health)
+  return { session: async () => null, selected: async () => '', health }
+}
+
 /** @param {import('orca/worker').OrcaWorker} orca */
 export function createProjects(orca) {
+  if (isFixtureMode()) {
+    return createFixtureProjects(orca)
+  }
   const switcher = createProjectSwitcher()
   let queue = Promise.resolve()
 

@@ -21591,12 +21591,12 @@ function createHerdrAdapter(options = {}) {
   }
   const agents = async () => parseHerdrAgents(await run(["agent", "list"]));
   const seats = async () => parseHerdrSeats(await run(["workspace", "list"]));
-  async function adoptStarted(paneId, name) {
+  async function adoptStarted(paneId2, name) {
     const listed = parseOutput("herdr agent list", await run(["agent", "list"]), agentListSchema).result.agents;
-    if (!listed.some((agent) => agent.pane_id === paneId && agent.agent === agentKind)) {
+    if (!listed.some((agent) => agent.pane_id === paneId2 && agent.agent === agentKind)) {
       return false;
     }
-    await run(["agent", "rename", paneId, name]).catch(() => {
+    await run(["agent", "rename", paneId2, name]).catch(() => {
     });
     return true;
   }
@@ -21620,14 +21620,14 @@ function createHerdrAdapter(options = {}) {
     },
     agents,
     seats,
-    start: async ({ paneId, name, args }) => {
-      requireArgument("pane id", paneId);
+    start: async ({ paneId: paneId2, name, args }) => {
+      requireArgument("pane id", paneId2);
       if (!AGENT_NAME.test(name)) {
         throw new HerdrError("invalid-argument", `not an agent name: ${JSON.stringify(name)}`);
       }
       try {
         await run(
-          ["agent", "start", name, "--kind", agentKind, "--pane", paneId, "--", ...args],
+          ["agent", "start", name, "--kind", agentKind, "--pane", paneId2, "--", ...args],
           START_TIMEOUT_MS
         );
       } catch (error62) {
@@ -21635,7 +21635,7 @@ function createHerdrAdapter(options = {}) {
           return "awaiting-input";
         }
         const timedOut = error62 instanceof HerdrError && error62.kind === "timeout";
-        if (!timedOut || !await adoptStarted(paneId, name)) {
+        if (!timedOut || !await adoptStarted(paneId2, name)) {
           throw error62;
         }
       }
@@ -21668,8 +21668,8 @@ function createHerdrAdapter(options = {}) {
     focus: async (target) => {
       await run(["agent", "focus", requireArgument("target", target)]);
     },
-    close: async (paneId) => {
-      await run(["pane", "close", requireArgument("pane id", paneId)]);
+    close: async (paneId2) => {
+      await run(["pane", "close", requireArgument("pane id", paneId2)]);
     }
   };
 }
@@ -21979,6 +21979,48 @@ function createIdleTracker({ activityAt, now = Date.now }) {
   }
   return { idleWorkers, closeIdle };
 }
+
+// src/packages/quibo/src/bridge/fixtures.ts
+var HOUR = 36e5;
+var AGENTS = [
+  ["architect", "claude", "idle", 18e4, 0],
+  ["worker-et-9903", "claude", "working", 265e3, 0],
+  ["worker-et-9904", "codex", "blocked", 9e4, 0],
+  ["tester-et-9905", "claude", "working", 31e4, 0],
+  ["worker-et-9906", "claude", "done", 4e4, 2]
+];
+var paneId = (index) => `fixture:${index + 1}`;
+function refuse() {
+  return Promise.reject(
+    new HerdrError("failed", "Fixture mode: there is no real pane behind this agent")
+  );
+}
+function createFixtureHost() {
+  return {
+    agents: async () => AGENTS.map(([name, kind, status], index) => ({
+      paneId: paneId(index),
+      seatId: paneId(index),
+      name,
+      kind,
+      cwd: null,
+      status,
+      alive: true
+    })),
+    close: refuse,
+    focus: refuse,
+    tell: refuse
+  };
+}
+function createFixtureContextReader(now = Date.now) {
+  const seed = (agent) => AGENTS.find(([name]) => name === agent.name);
+  const read = async (agent) => {
+    const tokens = seed(agent)?.[3] ?? 0;
+    const level = tokens > 3e5 ? "alert" : tokens > 25e4 ? "warn" : "ok";
+    return { state: "known", tokens, windowTokens: 1e6, level };
+  };
+  const activityAt = async (agent) => now() - (seed(agent)?.[4] ?? 0) * HOUR;
+  return Object.assign(read, { activityAt });
+}
 export {
   HerdrError,
   MAX_WORKERS,
@@ -21986,6 +22028,8 @@ export {
   compactBlockedReason,
   compactTargetError,
   createContextReader,
+  createFixtureContextReader,
+  createFixtureHost,
   createHerdrAdapter,
   createIdleTracker,
   parseWorkerName
