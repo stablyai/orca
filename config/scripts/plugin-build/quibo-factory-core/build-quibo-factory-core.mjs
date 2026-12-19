@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bundles @quibo/core's Postgres reader, project switcher and herdr worker list into the plugin: installed plugins cannot reach app node_modules.
+// Bundles @quibo/core's Postgres reader, MCP client, project switcher and herdr worker list into the plugin: installed plugins cannot reach app node_modules.
 // `--check` fails when a checked-in file is stale instead of rewriting it.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -11,7 +11,7 @@ const workerDir = path.join(root, 'resources/plugins/launch/quibo.quibo-factory/
 const result = await build({
   absWorkingDir: root,
   entryPoints: [
-    { in: 'src/packages/quibo/src/hub/plugin-core.ts', out: 'quibo-core' },
+    { in: 'src/packages/quibo/src/bridge/plugin-core.ts', out: 'quibo-core' },
     { in: 'src/packages/quibo/src/workers/herdr-workers.ts', out: 'quibo-herdr' }
   ],
   outdir: workerDir,

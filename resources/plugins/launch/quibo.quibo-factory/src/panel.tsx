@@ -20,6 +20,7 @@ import {
 import { COLUMNS } from './columns'
 import { createMatcher, NO_FILTERS, options, STATUSES, type Filters } from './filters'
 import type { Board, TicketCard } from './protocol'
+import { SampleNotice } from './sample-notice'
 import { openTicket, openTicketId, TicketDrawer } from './ticket-detail'
 
 // Keeps the rendered tree small; a column says how many it left out.
@@ -202,6 +203,7 @@ export default function Panel() {
       </Row>
       {current === null ? <Text muted>Loading tickets</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
+      <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
       {current?.columns ? (
         <Columns
           columns={current.columns}

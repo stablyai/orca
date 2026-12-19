@@ -1,6 +1,6 @@
 # Quibo Factory
 
-Bundled plugin for the factory UI. It contributes the Kanban panel (`src/panel.tsx`), the read-only Inbox
+Bundled plugin for the factory UI. It contributes the Kanban panel (`src/panel.tsx`), the Inbox
 panel (`src/inbox-panel.tsx`) and the Workers panel (`src/workers-panel.tsx`), all declarative components.
 The Inbox groups messages into threads by ticket ID, or by agent pair when there is none
 (`src/thread-grouping.ts`); ack state is the message's `read_at`, and viewing never sets it.
@@ -13,9 +13,23 @@ Workers panels, and only a choice of "Plugin settings" goes back to the env file
 choice, a discovered hub applies only when no env file is set. The Health panel (`src/health-panel.tsx`)
 shows status and latency for the selected hub's Postgres, MCP server and heartbeats.
 The worker reads tickets and messages through `worker/quibo-core.mjs`, a generated copy of `@quibo/core`'s
-read-only reader and project switcher. `worker/quibo-herdr.mjs` is generated the same way from the herdr adapter:
+read-only reader, MCP client and project switcher. `worker/quibo-herdr.mjs` is generated the same way from the herdr adapter:
 run `pnpm generate:quibo-factory-core` after changing either, then update the `contentHash` in
 `../bundled-plugins.json`.
+
+The Inbox can send: **New message** calls the factory MCP server's `send_message` and the reply bar in an open
+thread calls `reply` on the latest message of the chosen sender (the newest by default; `worker/compose.mjs`);
+nothing is typed into agent sessions. With a
+project selected, send and reply use the `mcp` entry in that project's `workspace.json` (plus
+`workspace.local.json`); otherwise set **MCP hub folder** to a folder that has one. Either way the server must
+write to the same database the Inbox reads. The server decides the sender identity, so set it in
+`mcp.env` if it needs one. A failed send keeps the draft and shows the error.
+
+**Sample data** (setting `sampleData`, or **Show sample data** on a panel that cannot load) makes Kanban, the
+ticket view and Inbox show invented rows from `worker/sample-data.mjs` without opening any database, and marks
+them as sample data. Send and reply are refused before the MCP hub is read. The Workers panel is unaffected.
+Without sample data, set **Database env file**; on macOS only, an empty setting falls back to the Keychain
+entry `quibo-factory-dsn`.
 
 After editing any file here, update this plugin's `contentHash` in `../bundled-plugins.json`.
 

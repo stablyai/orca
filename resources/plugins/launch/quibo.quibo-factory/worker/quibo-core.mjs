@@ -34833,162 +34833,6 @@ async function createPgReader(options) {
   };
 }
 
-// src/packages/quibo/src/hub/discovery.ts
-import { existsSync, readFileSync as readFileSync3 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { dirname, join as join2, resolve as resolve2 } from "node:path";
-
-// src/packages/quibo/src/hub/schema.ts
-import { readFileSync as readFileSync2 } from "node:fs";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
-var HUB_FILE = "workspace.json";
-var HUB_LOCAL_FILE = "workspace.local.json";
-var text = external_exports.string().trim().min(1);
-var dsnRef = external_exports.union([
-  external_exports.strictObject({ env: text }),
-  external_exports.strictObject({ keychain: external_exports.strictObject({ service: text, account: text.optional() }) }),
-  external_exports.strictObject({ envFile: text, key: external_exports.string().regex(/^[A-Za-z_]\w*$/) })
-]);
-var mcpEndpoint = external_exports.discriminatedUnion("transport", [
-  external_exports.strictObject({
-    transport: external_exports.literal("stdio"),
-    command: text,
-    args: external_exports.array(external_exports.string()).default([]),
-    env: external_exports.record(external_exports.string(), external_exports.string()).default({})
-  }),
-  external_exports.strictObject({ transport: external_exports.literal("http"), url: external_exports.url({ protocol: /^https?$/ }) })
-]);
-var heartbeat = external_exports.strictObject({
-  name: text,
-  files: external_exports.array(text).min(1),
-  freshMs: external_exports.number().positive().optional(),
-  staleMs: external_exports.number().positive().optional()
-});
-var hubSchema = external_exports.looseObject({
-  engine: text.optional(),
-  repos: external_exports.record(external_exports.string(), external_exports.looseObject({ path: text.optional() })).default({}),
-  postgres: external_exports.strictObject({ dsn: dsnRef }).optional(),
-  mcp: mcpEndpoint.optional(),
-  heartbeats: external_exports.array(heartbeat).optional(),
-  host: external_exports.looseObject({ adapter: external_exports.enum(["herdr", "orca"]) }).optional()
-});
-var HubConfigError = class extends Error {
-  name = "HubConfigError";
-};
-function isObject2(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function mergeHubConfig(base, local) {
-  if (!isObject2(local)) {
-    return local;
-  }
-  const merged = new Map(Object.entries(isObject2(base) ? base : {}));
-  for (const [key, value] of Object.entries(local)) {
-    if (value === null) {
-      merged.delete(key);
-    } else {
-      merged.set(key, mergeHubConfig(merged.get(key), value));
-    }
-  }
-  return Object.fromEntries(merged);
-}
-function resolveHubPath(root, path3) {
-  if (path3 === "~" || path3.startsWith("~/") || path3.startsWith("~\\")) {
-    return join(homedir(), path3.slice(1));
-  }
-  return resolve(root, path3);
-}
-function parseHubConfig(root, base, local = {}) {
-  if (!isObject2(base) || !isObject2(local)) {
-    throw new HubConfigError(`${HUB_FILE} and ${HUB_LOCAL_FILE} must hold a JSON object`);
-  }
-  const parsed = hubSchema.safeParse(mergeHubConfig(base, local));
-  if (!parsed.success) {
-    throw new HubConfigError(`Invalid hub config in ${root}:
-${external_exports.prettifyError(parsed.error)}`);
-  }
-  const { engine, repos, postgres, heartbeats } = parsed.data;
-  return {
-    ...parsed.data,
-    root,
-    engine: engine === void 0 ? void 0 : resolveHubPath(root, engine),
-    repos: Object.fromEntries(
-      Object.entries(repos).map(([name, repo]) => [
-        name,
-        repo.path === void 0 ? repo : { ...repo, path: resolveHubPath(root, repo.path) }
-      ])
-    ),
-    postgres: postgres && "envFile" in postgres.dsn ? { dsn: { ...postgres.dsn, envFile: resolveHubPath(root, postgres.dsn.envFile) } } : postgres,
-    heartbeats: heartbeats?.map((beat) => ({
-      ...beat,
-      files: beat.files.map((file2) => resolveHubPath(root, file2))
-    }))
-  };
-}
-function readJson(path3) {
-  const source = readFileSync2(path3, "utf8");
-  try {
-    return JSON.parse(source);
-  } catch {
-    throw new HubConfigError(`${path3} is not valid JSON`);
-  }
-}
-function loadHubConfig(root) {
-  const base = readJson(join(root, HUB_FILE));
-  let local;
-  try {
-    local = readJson(join(root, HUB_LOCAL_FILE));
-  } catch (error62) {
-    if (!(error62 instanceof Error && "code" in error62 && error62.code === "ENOENT")) {
-      throw error62;
-    }
-  }
-  return parseHubConfig(root, base, local);
-}
-
-// src/packages/quibo/src/hub/discovery.ts
-function requireHub(root, source) {
-  if (!existsSync(join2(root, HUB_FILE))) {
-    throw new HubConfigError(`${source} points at ${root}, which has no ${HUB_FILE}`);
-  }
-  return root;
-}
-function readPointer(file2) {
-  try {
-    return readFileSync3(file2, "utf8").trim() || void 0;
-  } catch (error62) {
-    if (error62 instanceof Error && "code" in error62 && error62.code === "ENOENT") {
-      return void 0;
-    }
-    throw error62;
-  }
-}
-function findHubRoot(options = {}) {
-  const { env = process.env, cwd = process.cwd(), home = homedir2() } = options;
-  if (env.FACTORY_HUB) {
-    return requireHub(resolve2(cwd, env.FACTORY_HUB), "FACTORY_HUB");
-  }
-  let dir = resolve2(cwd);
-  for (; ; ) {
-    if (existsSync(join2(dir, HUB_FILE))) {
-      return dir;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) {
-      break;
-    }
-    dir = parent;
-  }
-  const pointerFile = join2(home, ".config", "factory", "hub");
-  const pointer = readPointer(pointerFile);
-  return pointer && requireHub(resolveHubPath(home, pointer), pointerFile);
-}
-
-// src/packages/quibo/src/bridge/health.ts
-import { stat as stat2 } from "node:fs/promises";
-import path from "node:path";
-
 // ../../../Library/pnpm/store/v11/links/@modelcontextprotocol/sdk/1.32.2/d418fe9a6ed488c7f2daa84d9768cf46a0ed5e67642d7bdb01877f3d078da4e2/node_modules/@modelcontextprotocol/sdk/dist/esm/server/zod-compat.js
 function isZ4Schema(s) {
   const schema = s;
@@ -40250,7 +40094,159 @@ async function connectMessagesClient(endpoint, options = {}) {
   };
 }
 
+// src/packages/quibo/src/hub/schema.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+var HUB_FILE = "workspace.json";
+var HUB_LOCAL_FILE = "workspace.local.json";
+var text = external_exports.string().trim().min(1);
+var dsnRef = external_exports.union([
+  external_exports.strictObject({ env: text }),
+  external_exports.strictObject({ keychain: external_exports.strictObject({ service: text, account: text.optional() }) }),
+  external_exports.strictObject({ envFile: text, key: external_exports.string().regex(/^[A-Za-z_]\w*$/) })
+]);
+var mcpEndpoint = external_exports.discriminatedUnion("transport", [
+  external_exports.strictObject({
+    transport: external_exports.literal("stdio"),
+    command: text,
+    args: external_exports.array(external_exports.string()).default([]),
+    env: external_exports.record(external_exports.string(), external_exports.string()).default({})
+  }),
+  external_exports.strictObject({ transport: external_exports.literal("http"), url: external_exports.url({ protocol: /^https?$/ }) })
+]);
+var heartbeat = external_exports.strictObject({
+  name: text,
+  files: external_exports.array(text).min(1),
+  freshMs: external_exports.number().positive().optional(),
+  staleMs: external_exports.number().positive().optional()
+});
+var hubSchema = external_exports.looseObject({
+  engine: text.optional(),
+  repos: external_exports.record(external_exports.string(), external_exports.looseObject({ path: text.optional() })).default({}),
+  postgres: external_exports.strictObject({ dsn: dsnRef }).optional(),
+  mcp: mcpEndpoint.optional(),
+  heartbeats: external_exports.array(heartbeat).optional(),
+  host: external_exports.looseObject({ adapter: external_exports.enum(["herdr", "orca"]) }).optional()
+});
+var HubConfigError = class extends Error {
+  name = "HubConfigError";
+};
+function isObject2(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function mergeHubConfig(base, local) {
+  if (!isObject2(local)) {
+    return local;
+  }
+  const merged = new Map(Object.entries(isObject2(base) ? base : {}));
+  for (const [key, value] of Object.entries(local)) {
+    if (value === null) {
+      merged.delete(key);
+    } else {
+      merged.set(key, mergeHubConfig(merged.get(key), value));
+    }
+  }
+  return Object.fromEntries(merged);
+}
+function resolveHubPath(root, path3) {
+  if (path3 === "~" || path3.startsWith("~/") || path3.startsWith("~\\")) {
+    return join(homedir(), path3.slice(1));
+  }
+  return resolve(root, path3);
+}
+function parseHubConfig(root, base, local = {}) {
+  if (!isObject2(base) || !isObject2(local)) {
+    throw new HubConfigError(`${HUB_FILE} and ${HUB_LOCAL_FILE} must hold a JSON object`);
+  }
+  const parsed = hubSchema.safeParse(mergeHubConfig(base, local));
+  if (!parsed.success) {
+    throw new HubConfigError(`Invalid hub config in ${root}:
+${external_exports.prettifyError(parsed.error)}`);
+  }
+  const { engine, repos, postgres, heartbeats } = parsed.data;
+  return {
+    ...parsed.data,
+    root,
+    engine: engine === void 0 ? void 0 : resolveHubPath(root, engine),
+    repos: Object.fromEntries(
+      Object.entries(repos).map(([name, repo]) => [
+        name,
+        repo.path === void 0 ? repo : { ...repo, path: resolveHubPath(root, repo.path) }
+      ])
+    ),
+    postgres: postgres && "envFile" in postgres.dsn ? { dsn: { ...postgres.dsn, envFile: resolveHubPath(root, postgres.dsn.envFile) } } : postgres,
+    heartbeats: heartbeats?.map((beat) => ({
+      ...beat,
+      files: beat.files.map((file2) => resolveHubPath(root, file2))
+    }))
+  };
+}
+function readJson(path3) {
+  const source = readFileSync2(path3, "utf8");
+  try {
+    return JSON.parse(source);
+  } catch {
+    throw new HubConfigError(`${path3} is not valid JSON`);
+  }
+}
+function loadHubConfig(root) {
+  const base = readJson(join(root, HUB_FILE));
+  let local;
+  try {
+    local = readJson(join(root, HUB_LOCAL_FILE));
+  } catch (error62) {
+    if (!(error62 instanceof Error && "code" in error62 && error62.code === "ENOENT")) {
+      throw error62;
+    }
+  }
+  return parseHubConfig(root, base, local);
+}
+
+// src/packages/quibo/src/hub/discovery.ts
+import { existsSync, readFileSync as readFileSync3 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { dirname, join as join2, resolve as resolve2 } from "node:path";
+function requireHub(root, source) {
+  if (!existsSync(join2(root, HUB_FILE))) {
+    throw new HubConfigError(`${source} points at ${root}, which has no ${HUB_FILE}`);
+  }
+  return root;
+}
+function readPointer(file2) {
+  try {
+    return readFileSync3(file2, "utf8").trim() || void 0;
+  } catch (error62) {
+    if (error62 instanceof Error && "code" in error62 && error62.code === "ENOENT") {
+      return void 0;
+    }
+    throw error62;
+  }
+}
+function findHubRoot(options = {}) {
+  const { env = process.env, cwd = process.cwd(), home = homedir2() } = options;
+  if (env.FACTORY_HUB) {
+    return requireHub(resolve2(cwd, env.FACTORY_HUB), "FACTORY_HUB");
+  }
+  let dir = resolve2(cwd);
+  for (; ; ) {
+    if (existsSync(join2(dir, HUB_FILE))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+  const pointerFile = join2(home, ".config", "factory", "hub");
+  const pointer = readPointer(pointerFile);
+  return pointer && requireHub(resolveHubPath(home, pointer), pointerFile);
+}
+
 // src/packages/quibo/src/bridge/health.ts
+import { stat as stat2 } from "node:fs/promises";
+import path from "node:path";
 var DEFAULT_DEADLINE_MS = 450;
 var SLOW_MS = 250;
 var DEFAULT_FRESH_MS = 15e4;
@@ -40489,8 +40485,12 @@ function createProjectSwitcher(options = {}) {
 }
 export {
   HubConfigError,
+  McpToolError,
   PgReaderError,
+  connectMessagesClient,
   createPgReader,
   createProjectSwitcher,
-  findHubRoot
+  findHubRoot,
+  loadHubConfig,
+  resolveHubPath
 };
