@@ -3,8 +3,10 @@ import { Users } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
+import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import { isBotGroupThreadId, type BotGroup } from '../../../../shared/bots/bot-group'
+import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import { botGroupTabFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
 
@@ -49,10 +51,7 @@ export function useBotGroupTabInfo(
     return EMPTY_ROOM_INFO
   }
   const found = findRoomForTab(groups, roomId, t)
-  const members = (found?.group.members ?? []).flatMap(
-    (member) =>
-      bots.find((bot) => bot.id === member.botId && bot.hostId === found?.group.hostId) ?? []
-  )
+  const members = found ? botGroupMemberBots(found.group, bots) : []
   const label =
     found?.label ??
     (fallbackLabel ||
@@ -68,7 +67,7 @@ export function BotGroupTabIcon({ members }: { members: readonly Bot[] }): React
   }
   return (
     <BotGroupFaces
-      faces={botGroupTabFaces(members, (bot) => bot.id)}
+      faces={botGroupTabFaces(members, botRefKey)}
       className={members.length > 1 ? 'h-3 w-5' : 'size-3'}
     />
   )

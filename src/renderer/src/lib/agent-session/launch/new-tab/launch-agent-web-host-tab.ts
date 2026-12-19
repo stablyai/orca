@@ -56,6 +56,7 @@ export async function launchAgentInWebHostTab(args: {
   activate?: boolean
   autoFocus?: boolean
   onPromptDelivered?: () => void
+  onPromptDeliveryUnconfirmed?: () => void
   selectWorktree?: boolean
   isCancelled?: () => boolean
   /** The Claude account this launch runs on, sent to the host rather than planned by it. */
@@ -260,6 +261,7 @@ export async function launchAgentInWebHostTab(args: {
     (await deliverCreatedWebRuntimeAgentSessionPrompt(created, {
       agent,
       beforePaste: () => !args.isCancelled?.(),
+      onUnconfirmedDelivery: args.onPromptDeliveryUnconfirmed,
       ...hostedAgentPromptDelivery(startup, prompt, promptDelivery)
     }))
   if (args.isCancelled?.()) {

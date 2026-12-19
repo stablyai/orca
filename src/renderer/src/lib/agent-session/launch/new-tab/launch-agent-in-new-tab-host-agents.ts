@@ -185,6 +185,7 @@ export function launchTerminalOnHost(
     ...(args.activate === false ? { activate: false } : {}),
     autoFocus: args.autoFocus,
     onPromptDelivered: args.onPromptDelivered,
+    onPromptDeliveryUnconfirmed: args.onPromptDeliveryUnconfirmed,
     ...claudeAccount
   })
   return {

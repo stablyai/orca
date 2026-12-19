@@ -52,7 +52,7 @@ type Local = {
   owner: RuntimeClientTarget
   observers: number
   /** The flow this client started while shown, whose link it handles once. */
-  opens: { flowId: string; copy?: (url: string) => void } | null
+  opens: string | null
   starts: number
   /** Settled sign-in and catalog-refresh counters per host. */
   versions: AntigravityAuthVersions
@@ -128,18 +128,14 @@ const message = (cause: unknown): string => (cause instanceof Error ? cause.mess
 function openStartedLinks(): void {
   for (const local of locals.values()) {
     const flow = flowOf(local.owner)
-    const link = local.opens
-    if (link && flow?.flowId === link.flowId && flow.phase === 'waiting' && flow.url) {
+    const openId = local.opens
+    if (openId && flow?.flowId === openId && flow.phase === 'waiting' && flow.url) {
       local.opens = null
-      if (link.copy) {
-        link.copy(flow.url)
-        continue
-      }
       if (local.owner.kind === 'local' && !isWebClientLocation() && flow.hostOpenedBrowser) {
         continue
       }
       void window.api.shell.openUrl(flow.url).catch(() => {
-        if (flowOf(local.owner)?.flowId === link.flowId) {
+        if (flowOf(local.owner)?.flowId === openId) {
           note(local, { openFailed: true })
         }
       })
@@ -169,7 +165,7 @@ onRuntimeEnvironmentsRetired((ids) => {
 export async function startAntigravityChatSignIn(
   owner: RuntimeClientTarget,
   intent: AntigravityChatSignInIntent,
-  copy?: (url: string) => void
+  { openBrowser = true }: { openBrowser?: boolean } = {}
 ): Promise<void> {
   const local = localFor(owner)
   const ticket = ++local.starts
@@ -201,7 +197,7 @@ export async function startAntigravityChatSignIn(
         note(local, { attempt: null })
         return
       }
-      local.opens = local.observers > 0 ? { flowId: result.flowId, copy } : null
+      local.opens = openBrowser && local.observers > 0 ? result.flowId : null
       note(local, {
         attempt: {
           ...attempt,

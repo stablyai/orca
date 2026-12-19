@@ -31,7 +31,6 @@ import {
   createSidecarSessionTabsReader,
   invokeElectronSidecarScreencast,
   projectSidecarSessionTabs,
-  publishSidecarSwitchedTab,
   retireSidecarPages,
   syncSidecarTabMetadata
 } from './electron-sidecar-session-tabs'
@@ -44,9 +43,11 @@ import {
   assertSidecarExpectUrlSupported,
   buildSidecarRequestParams,
   electronSidecarRuntimeMethodName,
+  recordSidecarSwitchedTab,
   resolveSidecarRequestTarget,
   rewriteSidecarExpectUrlError
 } from './electron-sidecar-method-routing'
+import { ElectronSidecarDefaultProfileCache } from './electron-sidecar-default-profile'
 
 type SidecarRequest = (method: string, params: unknown) => Promise<unknown>
 const EMPTY_SIDECAR_SESSION_TABS: readonly RuntimeMobileSessionBrowserTab[] = Object.freeze([])
@@ -58,6 +59,7 @@ export class ElectronServeBrowserProcess {
   private readonly hosts = new Set<RuntimeBrowserCommandHost>()
   private sidecarCapabilities: readonly string[] = []
   private sidecarProfile: ElectronSidecarProfile | null = null
+  private readonly defaultProfileCache = new ElectronSidecarDefaultProfileCache()
   private readonly request = sendOrcadSidecarRequest
 
   constructor(
@@ -67,6 +69,7 @@ export class ElectronServeBrowserProcess {
 
   async start(signal?: AbortSignal): Promise<void> {
     this.sidecarCapabilities = []
+    this.defaultProfileCache.reset()
     signal?.throwIfAborted()
     await launchOnElectronSidecarProfile(
       this.orcadUserDataPath,
@@ -111,9 +114,11 @@ export class ElectronServeBrowserProcess {
       : null
   }
 
-  isAvailable(): boolean {
-    return this.metadata !== null && isProcessAlive(this.metadata.pid)
-  }
+  isAvailable = (): boolean => this.metadata !== null && isProcessAlive(this.metadata.pid)
+
+  /** Cached host default profile on the Electron sidecar; queries once lazily when unset. */
+  getEngineDefaultProfileId = (): Promise<string | null> =>
+    this.defaultProfileCache.resolve(this.metadata, this.isAvailable(), this.request)
 
   private canStream(): boolean {
     return this.sidecarWith(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY) !== null
@@ -152,6 +157,7 @@ export class ElectronServeBrowserProcess {
     this.metadata = null
     this.sidecarCapabilities = []
     this.sidecarProfile = null
+    this.defaultProfileCache.reset()
     this.tabs.clear()
     retireSidecarPages(this.hosts, retiredPages)
     if (childPid !== null) {
@@ -236,15 +242,14 @@ export class ElectronServeBrowserProcess {
       initialTargetPage: targetPage
     }))
 
+    const timeoutMs =
+      method === 'browserWait'
+        ? browserWaitRequestTimeoutMs(params.timeout)
+        : cookieApproval.timeoutMs
     const send = async (): Promise<unknown> => {
       try {
-        return await this.request(
-          metadata,
-          rpcMethod,
-          params,
-          method === 'browserWait'
-            ? browserWaitRequestTimeoutMs(params.timeout)
-            : cookieApproval.timeoutMs
+        return await this.defaultProfileCache.trackRpc(method, () =>
+          this.request(metadata, rpcMethod, params, timeoutMs)
         )
       } catch (error) {
         if (
@@ -264,12 +269,15 @@ export class ElectronServeBrowserProcess {
         tabs: this.tabs,
         worktreeId,
         requestedPageId,
-        original,
+        original: await this.defaultProfileCache.prepareCreate(
+          original,
+          params,
+          this.getEngineDefaultProfileId
+        ),
         rawCaller: args[1],
         canStream: this.canStream(),
         send,
-        closeOnSidecar: (sidecarPageId) =>
-          this.request(metadata, 'browser.tabClose', { page: sidecarPageId })
+        closeOnSidecar: (id) => this.request(metadata, 'browser.tabClose', { page: id })
       })
     }
     const result = await send()
@@ -283,20 +291,14 @@ export class ElectronServeBrowserProcess {
       return { ...listed, tabs }
     }
     if (method === 'browserTabSwitch') {
-      const switched = SidecarBrowserPageResult.parse(result)
-      const page = this.tabs.pageForSidecar(switched.browserPageId)
-      if (page) {
-        this.tabs.setActive(page)
-        if (page.worktreeId && this.canStream()) {
-          const focus = typeof original.focus === 'boolean' ? original.focus : undefined
-          await publishSidecarSwitchedTab(host, page.worktreeId, page.publicPageId, focus)
-        }
-      }
-      return {
-        ...switched,
-        ...(requestedIndex !== undefined ? { switched: requestedIndex } : {}),
-        browserPageId: this.tabs.publicPageId(switched.browserPageId)
-      }
+      return recordSidecarSwitchedTab(
+        host,
+        this.tabs,
+        SidecarBrowserPageResult.parse(result),
+        requestedIndex,
+        typeof original.focus === 'boolean' ? original.focus : undefined,
+        this.canStream()
+      )
     }
     if (method === 'browserTabClose') {
       const closed = SidecarBrowserCloseResult.parse(result)
