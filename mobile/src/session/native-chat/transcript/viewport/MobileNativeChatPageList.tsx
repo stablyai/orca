@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: the page list integrates pinch zoom anchoring and WKWebView page-zoom guarding beside row scrolling. */
 import type { MobileNativeChatItemJump } from './use-mobile-native-chat-item-navigation'
 import { useMobileNativeChatPageItemJump } from './use-mobile-native-chat-page-item-jump'
 import {

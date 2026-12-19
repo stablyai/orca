@@ -82,8 +82,8 @@ export function useMobileNativeChatPinchGesture(): {
             dropFrame()
             const next = nativeChatPinchCommitSize(live.current, saved.current)
             live.current = null
+            preview.mark()
             if (next !== null) {
-              preview.mark()
               void updateNativeChatTextSettings({ size: next })
             }
             preview.end()
