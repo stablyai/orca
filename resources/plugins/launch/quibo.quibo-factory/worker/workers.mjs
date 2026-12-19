@@ -2,8 +2,8 @@ import { createArchitectInbox, findArchitect } from './architect.mjs'
 import { buildWorkerList, createHerdrAdapter, HerdrError, MAX_WORKERS } from './quibo-herdr.mjs'
 
 /** @param {import('orca/worker').OrcaWorker} orca */
-export function registerWorkerHandlers(orca) {
-  const architectInbox = createArchitectInbox(orca)
+export function registerWorkerHandlers(orca, selectedProject) {
+  const architectInbox = createArchitectInbox(orca, selectedProject)
 
   async function herdr() {
     const session = String((await orca.settings.get('herdrSession')) ?? '').trim()

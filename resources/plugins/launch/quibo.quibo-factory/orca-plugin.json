@@ -26,9 +26,30 @@
         "icon": "bot",
         "entry": "src/workers-panel.tsx",
         "ui": "components"
+      },
+      {
+        "id": "health",
+        "title": "Health",
+        "icon": "activity",
+        "entry": "src/health-panel.tsx",
+        "ui": "components"
+      },
+      {
+        "id": "projects",
+        "title": "Projects",
+        "icon": "folder",
+        "entry": "src/projects-panel.tsx",
+        "ui": "components"
       }
     ],
     "settings": [
+      {
+        "key": "projects",
+        "title": "Projects",
+        "description": "Folders holding a workspace.json, separated by semicolons. The hub named by FACTORY_HUB or ~/.config/factory/hub is listed too.",
+        "type": "string",
+        "default": ""
+      },
       {
         "key": "envFile",
         "title": "Database env file",
