@@ -5,6 +5,10 @@ import { PLUGIN_HOST_API_MAJOR } from '../workers/plugin-host-api-major'
 import { PLUGIN_FRAME_FACADES_SCRIPT } from './plugin-panel-shell-facades'
 import { PLUGIN_FRAME_DOCUMENT_SCRIPT } from './plugin-panel-shell-document'
 import {
+  PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER,
+  PANEL_SHELL_TOKENS_PLACEHOLDER
+} from './plugin-panel-shell-placeholders'
+import {
   PLUGIN_FRAME_USER_METHODS,
   pluginFrameMethodsFor,
   pluginHostApiMinorFor
@@ -28,22 +32,22 @@ export const PLUGIN_PANEL_CSP =
   "default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; " +
   "style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'"
 
-/** Renderer fills theme/tokens before mounting srcdoc; main cannot know the active presentation values. */
-export const PANEL_SHELL_TOKENS_PLACEHOLDER = '/*__ORCA_PANEL_TOKENS__*/'
-export const PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER = '__ORCA_COLOR_SCHEME__'
 const PANEL_SHELL_TOKENS_STYLE_ID = 'orca-design-tokens'
 
 export type PluginFrameSurface = 'panel' | 'editor'
 
 /** How the frame script reaches the host: `window.parent` (srcdoc iframe) or the guest preload;
- *  a declarative host page also gets Orca's boot script a way to post `ui.*` events. */
-type FrameTransport = 'parent' | 'guest' | 'declarative-guest'
+ *  a declarative host page also gets Orca's boot script a way to post `ui.*` events. `nested`:
+ *  Orca Mobile's relay frame sits in between, forwarding the host's messages down but never up,
+ *  so the frame posts to `window.top` and still trusts only what arrives from `window.parent`. */
+type FrameTransport = 'parent' | 'nested' | 'guest' | 'declarative-guest'
 
 /** The frozen `window.orca` every frame gets before plugin code runs: the public frame API.
  *  The envelope underneath is internal. `api` and `has` start from this host's table, so they work
  *  synchronously; `hello` confirms them and carries the theme. */
 function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport): string {
-  const methods = pluginFrameMethodsFor(surface, transport !== 'parent')
+  const iframe = transport === 'parent' || transport === 'nested'
+  const methods = pluginFrameMethodsFor(surface, !iframe)
   const config = JSON.stringify({
     protocol: PLUGIN_PROTOCOL_VERSION,
     surface,
@@ -62,7 +66,8 @@ function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport):
     // A save dialog waits on the person, so gesture methods get a long deadline.
     userDeadlineMs: 30 * 60_000,
     userMethodList: Object.values(PLUGIN_FRAME_USER_METHODS),
-    transportGlobal: transport === 'parent' ? null : PLUGIN_FRAME_TRANSPORT_GLOBAL,
+    transportGlobal: iframe ? null : PLUGIN_FRAME_TRANSPORT_GLOBAL,
+    postToTop: transport === 'nested',
     declarativePost: transport === 'declarative-guest' ? PLUGIN_DECLARATIVE_POST_GLOBAL : null
   }).replaceAll('<', '\\u003c')
   return `;(function (C) {
@@ -87,7 +92,8 @@ function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport):
     transport.subscribe(receive)
   } else {
     var parent = window.parent
-    send = function (message) { parent.postMessage(message, '*') }
+    var host = C.postToTop ? window.top : parent
+    send = function (message) { host.postMessage(message, '*') }
     window.addEventListener('message', function (event) {
       if (event.source === parent) receive(event.data)
     })
@@ -246,7 +252,8 @@ ${PLUGIN_FRAME_DOCUMENT_SCRIPT}  if (C.surface === 'editor') {
 
 export function buildPluginPanelShellHtml(
   pluginHtml: string,
-  surface: PluginFrameSurface = 'panel'
+  surface: PluginFrameSurface = 'panel',
+  options: { nested?: boolean } = {}
 ): string {
   const prelude =
     '<!doctype html>\n' +
@@ -287,7 +294,7 @@ export function buildPluginPanelShellHtml(
     '  event.preventDefault()\n' +
     '  event.stopImmediatePropagation()\n' +
     '}, true)\n'
-  return `${prelude}${frameApiScript(surface, 'parent')}</script>\n</head>\n${pluginHtml}`
+  return `${prelude}${frameApiScript(surface, options.nested ? 'nested' : 'parent')}</script>\n</head>\n${pluginHtml}`
 }
 
 /** CSP header for every response of an isolated guest; the session, not CSP, denies the network. */

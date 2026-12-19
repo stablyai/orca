@@ -648,6 +648,14 @@
             "close",
             "keep"
           ]
+        },
+        "mobile": {
+          "description": "Whether Orca Mobile lists this panel under Plugins for the computer it runs on. Off by default. Only `html` panels show there: a `components` panel ignores it, with a warning. On the phone the page runs in a sandboxed frame with no network, like the browser client: `entry` must be one self-contained document (inline its CSS and scripts; relative files do not load), it calls its worker with `orca.plugin.request` and reads its store and settings as on desktop, but gets no worker posts (`orca.plugin.on`) or events, so poll instead; and it has no `orca.shell` or `orca.files`, since Orca cannot verify a press there.",
+          "x-orca-since": "1.4.315",
+          "examples": [
+            true
+          ],
+          "type": "boolean"
         }
       },
       "required": [

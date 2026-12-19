@@ -33,7 +33,8 @@ import {
   getPluginServiceWritesForRpc,
   listIdlePluginsForRpc,
   setPluginServiceForRpc,
-  type PluginRuntimeLoaderOptions
+  type PluginRuntimeLoaderOptions,
+  runtimePanelOwner
 } from './plugin-rpc-slots'
 import { handleSetPluginSystemEnabledRpc } from './plugin-system-enabled-rpc'
 
@@ -92,7 +93,7 @@ async function listForRpc(): Promise<PluginHostListEntry[]> {
 
 function rpcPanelOwner(context: RpcContext): string {
   // Bind bearer sessions to individual paired connections, even for sibling sockets of one device.
-  return `runtime:${context.connectionId ?? context.clientId ?? 'local'}`
+  return runtimePanelOwner(context.connectionId ?? context.clientId ?? 'local')
 }
 
 function bindRpcPanelOwner(service: PluginService, context: RpcContext): string {
@@ -294,7 +295,13 @@ export const PLUGIN_METHODS = [
       const service = await requirePluginServiceReady()
       await service.whenReady()
       const ownerKey = bindRpcPanelOwner(service, context)
-      const entry = await service.panels.open(ownerKey, params.pluginKey, params.panelId)
+      const entry = await service.panels.open(
+        ownerKey,
+        params.pluginKey,
+        params.panelId,
+        undefined,
+        { mobile: context.callerScope?.kind === 'mobile' }
+      )
       if (context.signal?.aborted) {
         service.panels.revokeOwner(ownerKey)
         return null
