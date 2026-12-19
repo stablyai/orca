@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildPackageSubpathCandidates,
   clearPackageSubpathImportsCache,
+  loadNearestPackageSubpathImports,
   parsePackageSubpathImportsJson
 } from './package-subpath-imports-resolver'
 import {
@@ -298,5 +299,34 @@ describe('package.json #subpath imports resolution', () => {
     expect(await resolveAt(`import { legacy } from '#legacy'`)).toEqual(['src/legacy.ts'])
     // The import target is missing on disk, so navigation falls back to the require target.
     expect(await resolveAt(`import { unbuilt } from '#unbuilt'`)).toEqual(['src/unbuilt.ts'])
+  })
+
+  it('retries after a transient package.json stat or read failure instead of caching the miss', async () => {
+    const files: Record<string, string> = {
+      '/repo/package.json': JSON.stringify({ imports: { '#lib/*': './src/lib/*.ts' } })
+    }
+    let failStat = true
+    let failRead = true
+    const pathsExist = async (paths: string[]) => {
+      if (failStat) {
+        failStat = false
+        throw new Error('transient stat error')
+      }
+      return paths.map((p) => p in files)
+    }
+    const readFile = async (p: string) => {
+      if (failRead) {
+        failRead = false
+        throw new Error('transient read error')
+      }
+      return files[p] ? { content: files[p] } : null
+    }
+    const load = () => loadNearestPackageSubpathImports('/repo', 'src/app.ts', pathsExist, readFile)
+
+    expect(await load()).toBeNull()
+    expect(await load()).toBeNull()
+    const recovered = await load()
+    expect(recovered?.pkgDirRel).toBe('')
+    expect(buildPackageSubpathCandidates('#lib/format', recovered!)[0]).toBe('src/lib/format.ts')
   })
 })
