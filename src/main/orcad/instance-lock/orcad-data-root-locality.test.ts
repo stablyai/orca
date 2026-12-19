@@ -121,6 +121,26 @@ describe('gVisor gofer 9p data-root locality', () => {
     ).toBe(true)
   })
 
+  it('uses mount topology before mount ID order for same-path ancestors', () => {
+    const networkAboveGofer = '29 30 0:42 / /srv/account rw - 9p 10.0.0.1:/export rw,trans=fd'
+    const goferBelowNetwork = '30 18 0:43 / /srv/account rw - 9p none rw,trans=fd'
+    for (const mountInfo of [
+      [networkAboveGofer, goferBelowNetwork],
+      [goferBelowNetwork, networkAboveGofer]
+    ]) {
+      expect(isGvisorGofer9pMount('/srv/account/.orca/data', mountInfo.join('\n'))).toBe(false)
+    }
+
+    const networkBelowGofer = '29 18 0:42 / /srv/account rw - 9p 10.0.0.1:/export rw,trans=fd'
+    const goferAboveNetwork = '30 29 0:43 / /srv/account rw - 9p none rw,trans=fd'
+    for (const mountInfo of [
+      [networkBelowGofer, goferAboveNetwork],
+      [goferAboveNetwork, networkBelowGofer]
+    ]) {
+      expect(isGvisorGofer9pMount('/srv/account/.orca/data', mountInfo.join('\n'))).toBe(true)
+    }
+  })
+
   it('resolves symlinks before selecting the covering mount', () => {
     const goferHome = mount(
       'rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs'

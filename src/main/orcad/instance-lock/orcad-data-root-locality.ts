@@ -134,6 +134,15 @@ export function isGvisorGofer9pMount(dataRoot: string, mountInfo: string): boole
     return false
   }
   const isHidden = (record: MountRecord): boolean => {
+    // A same-path descendant is stacked directly above its ancestor regardless of mount ID order.
+    for (const other of records) {
+      if (other.id === record.id || other.mountPoint !== record.mountPoint) {
+        continue
+      }
+      if (isAncestorOrSelf(record, other)) {
+        return true
+      }
+    }
     for (const other of records) {
       if (other.id === record.id || other.order <= record.order) {
         continue
