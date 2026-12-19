@@ -1,4 +1,8 @@
 import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
+import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
+import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import type { WithAgentStatusObservation } from '../../../shared/agent-status/contracts/agent-status-observation'
 import { recordAgentExit } from './agent-exit-evidence'
 import type { PaneAgentIdentity } from './pane-agent-identity'
 import { AgentHookServerState } from './server-state'
@@ -8,8 +12,32 @@ import {
   UserEndedAgents
 } from './user-ended-agents'
 
+// Windows sends query-session-end before session-end; expire the pause so a canceled shutdown recovers.
+const SYSTEM_SESSION_QUERY_END_WINDOW_MS = 15_000
+
 /** Records each agent exit, and retires the pane's saved resume only for one its user chose. */
 export abstract class AgentHookServerPaneExit extends AgentHookServerState {
+  private systemSessionQueryEndedAt = 0
+
+  noteSystemSessionQueryEnding(now = Date.now()): void {
+    this.systemSessionQueryEndedAt = now
+  }
+
+  clearSystemSessionQueryEnding(): void {
+    if (!isHostShuttingDown() && !isSystemSessionEnding()) {
+      this.systemSessionQueryEndedAt = 0
+    }
+  }
+
+  private isEnding(now = Date.now()): boolean {
+    return (
+      isHostShuttingDown() ||
+      isSystemSessionEnding() ||
+      (this.systemSessionQueryEndedAt > 0 &&
+        now >= this.systemSessionQueryEndedAt &&
+        now - this.systemSessionQueryEndedAt < SYSTEM_SESSION_QUERY_END_WINDOW_MS)
+    )
+  }
   /** Answers the ended presence to save, marked when the exit kept the pane's resume. */
   protected recordPaneAgentExit(
     paneKey: string,
@@ -21,7 +49,9 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     // The agent's presence ends either way; only a user's end retires its conversation.
     const prior = this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
     const repeat = repeatsUserEndedExit(prior, endedPresence, exitedAt)
-    const userEnded = repeat || this.userEndedAgents.take(paneKeys, exitedAt)
+    const proof = this.userEndedAgents.take(paneKeys, exitedAt)
+    const userEnded =
+      repeat || proof === 'explicit' || (!this.isEnding(exitedAt) && proof === 'mark')
     const { resumeKept: _kept, ...presence } = endedPresence
     const ended: AgentProcessPresence = userEnded ? presence : { ...presence, resumeKept: true }
     recordAgentExit(this.agentExitedAtByPaneKey, paneKeys, ended, exitedAt)
@@ -34,6 +64,34 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     return ended
   }
 
+  /** Whether a running program's report replaces the pane's row rather than updating it, which
+   *  would keep an ended agent's presence, session, cancelled turn and children. It replaces the
+   *  row of an agent that ended, and the hidden row a retired pane kept for resume: whether that
+   *  agent still runs is unproven, and an unknown conversation is safer than the wrong one. */
+  protected takesOverEndedAgentRow(paneKey: string, retired: boolean): boolean {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this server stores enriched accepted rows in the listener's base-typed cache.
+    const row = this.state.lastStatusByPaneKey.get(paneKey) as
+      | (AgentHookEventPayload & WithAgentStatusObservation)
+      | undefined
+    const keptForResume = row?.providerSessionOnly === true
+    // A launch seed names the conversation of the run now reporting, even one seeded in the
+    // millisecond its predecessor's exit was recorded.
+    const seeded =
+      keptForResume && row.observation?.origin === 'launch' && !row.agentPresence?.ended
+    // Why the cheap reads first: this runs on every live report, and few panes hold an exit.
+    const exit = this.agentExitedAtByPaneKey.get(paneKey)
+    const ended =
+      row !== undefined &&
+      !seeded &&
+      (row.agentPresence?.ended || exit !== undefined) &&
+      this.paneAgentIdentity(paneKey, null)?.ended === true
+    // An exit recorded this millisecond would read the successor's row as ended too.
+    if (exit && exit.at >= Date.now()) {
+      this.forgetAgentExit(paneKey)
+    }
+    return ended || (retired && keptForResume && !seeded)
+  }
+
   /** Users' quits seen before their agents' exits were recorded. */
   protected readonly userEndedAgents = new UserEndedAgents()
 
@@ -41,6 +99,19 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     const stable = this.resolvePaneKeyAlias(paneKey)
     const aliases = [...this.legacyPaneKeyAliases].filter(([, a]) => a.stablePaneKey === stable)
     return new Set([stable, paneKey, ...aliases.map(([aliasKey]) => aliasKey)])
+  }
+
+  /** A pane main closed still has a resume in every live window. Forget its exact session,
+   *  including the old numeric keys, before provider teardown clears that identity. */
+  retireUserClosedPaneResume(paneKey: string): void {
+    if (this.resolvePaneKeyAlias(paneKey) !== paneKey || this.preservesStoppingAgent(paneKey)) {
+      return
+    }
+    this.retirePaneResume(
+      this.paneKeysWithAliases(paneKey),
+      this.paneAgentIdentity(paneKey)?.status,
+      Date.now()
+    )
   }
 
   protected retirePaneResume(
@@ -86,7 +157,7 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
   /** An end hook, local or relayed, that names a user's quit ends the conversation too. */
   protected noteQuitHook(paneKey: string, hook: { endedByUser?: true }): void {
     if (hook.endedByUser) {
-      this.noteUserEndedAgent(paneKey)
+      this.noteUserEndedAgent(paneKey, 0, { explicitQuit: true })
     }
   }
 
@@ -94,8 +165,19 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
    *  the resume an exit recorded moments ago kept (its probe can beat the mark), else the next's.
    *  `commandStartedAt`: when the marked command started; one started after the exit (`ls` after
    *  a kill) is not the agent's. Answers whether it took back a kept resume. */
-  noteUserEndedAgent(paneKey: string, commandStartedAt = 0): boolean {
+  noteUserEndedAgent(
+    paneKey: string,
+    commandStartedAt = 0,
+    options?: { explicitQuit?: boolean }
+  ): boolean {
     const now = Date.now()
+    const explicitQuit = options?.explicitQuit === true
+    if (explicitQuit) {
+      this.clearSystemSessionQueryEnding()
+    } else if (this.isEnding(now)) {
+      // An end while the app or OS session is ending is not its user's.
+      return false
+    }
     const exit = this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
     if (
       exit?.resumeKept &&
@@ -109,7 +191,7 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     }
     // Only a live agent's end: a later command's mark is not its agent's quit.
     if (this.paneAgentIdentity(paneKey)?.ended === false) {
-      this.userEndedAgents.note(this.paneKeysWithAliases(paneKey), now)
+      this.userEndedAgents.note(this.paneKeysWithAliases(paneKey), now, explicitQuit)
     }
     return false
   }

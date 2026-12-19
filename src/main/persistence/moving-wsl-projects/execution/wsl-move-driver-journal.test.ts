@@ -18,6 +18,12 @@ afterEach(() => {
   rmSync(userDataPath, { recursive: true, force: true })
 })
 
+const FOCUS = {
+  activeWorktreeId: 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\u\\p',
+  activeWorkspaceKey: null,
+  activeWorkspaceExecutionHostId: 'local' as const
+}
+
 describe('journalSleptWslMove', () => {
   const journal = (inFlightAutomationRunIds: string[] = []) => {
     const { manifest } = wslMoveCutoverFixture('move-1')
@@ -54,7 +60,8 @@ describe('journalSleptWslMove', () => {
       prepared as WslMovePrepared,
       'move-1',
       new Date('2026-10-13T00:00:00.000Z'),
-      { buffers: new Map(), problems: [], dispose: () => {} }
+      { buffers: new Map(), problems: [], dispose: () => {} },
+      FOCUS
     )
   }
 
@@ -63,6 +70,12 @@ describe('journalSleptWslMove', () => {
     const journaled = await journal()
     expect(journaled).toMatchObject({ migrationId: 'move-1', initiator: 'auto' })
     expect(listWslMoveCutovers(userDataPath)[0]?.initiator).toBe('auto')
+  })
+
+  // Read back from disk: the rewrite after commit moves this focus onto the host.
+  it('journals the focus the pause cleared with the move', async () => {
+    await journal()
+    expect(listWslMoveCutovers(userDataPath)[0]?.focusBeforePause).toEqual(FOCUS)
   })
 
   // A run that started after the gate passed: the move waits for it rather than parking for good.

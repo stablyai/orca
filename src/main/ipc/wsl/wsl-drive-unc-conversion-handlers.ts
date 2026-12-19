@@ -14,18 +14,16 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { WSL_DRIVE_UNC_CONVERSION_CHANNELS } from './lazy-wsl-drive-project-handlers'
 import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { quitProcess } from '../../startup/quit/process-quit-request'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
-import {
-  lastWslDriveUncConversionOutcomes,
-  type WslDriveUncConversionOutcome
-} from '../../wsl/filesystem/wsl-drive-unc-conversion-startup'
 import { wslHostsGateOpen, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
-import { getTrustedUIRendererWebContents } from '../ui'
+import { mainWindowWebContents } from '../../window/app-window-registry'
 import {
   listPendingWslDriveUncRendererRewrites,
   recordWslDriveUncRendererStoreRewritten
@@ -36,21 +34,19 @@ import type { WslMoveRecordStoreRewrittenResult } from '../../../shared/wsl-move
 import { readWorktreeLinks } from './wsl-drive-worktree-links'
 import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mounts'
 
-export const WSL_DRIVE_UNC_CONVERSION_CHANNELS = [
-  'wslDriveUnc:convert',
-  'wslDriveUnc:lastOutcomes',
-  'wslDriveUnc:listPendingRendererRewrites',
-  'wslDriveUnc:recordStoreRewritten'
-] as const
+export { WSL_DRIVE_UNC_CONVERSION_CHANNELS }
 
 export function registerWslDriveUncConversionHandlers(
   store: Store,
-  runtime: OrcaRuntimeService
+  runtime: OrcaRuntimeService,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  for (const channel of WSL_DRIVE_UNC_CONVERSION_CHANNELS) {
-    ipcMain.removeHandler(channel)
+  if (ipc === ipcMain) {
+    for (const channel of WSL_DRIVE_UNC_CONVERSION_CHANNELS) {
+      ipcMain.removeHandler(channel)
+    }
   }
-  ipcMain.handle(
+  ipc.handle(
     'wslDriveUnc:convert',
     async (event: IpcMainInvokeEvent, args: unknown): Promise<WslDriveUncConversionResult> => {
       // Opt-in, so the setting off or a block learned this run stops a conversion before it starts.
@@ -93,22 +89,17 @@ export function registerWslDriveUncConversionHandlers(
     }
   )
   // The rest follow the journal, which only Windows writes, so they answer on any platform.
-  ipcMain.handle('wslDriveUnc:lastOutcomes', (): WslDriveUncConversionOutcome[] =>
-    wslHostsGateOpen() ? lastWslDriveUncConversionOutcomes() : []
+  ipc.handle('wslDriveUnc:listPendingRendererRewrites', (): WslDriveUncPendingRendererRewrite[] =>
+    wslHostsGateOpen() ? listPendingWslDriveUncRendererRewrites(app.getPath('userData')) : []
   )
-  ipcMain.handle(
-    'wslDriveUnc:listPendingRendererRewrites',
-    (): WslDriveUncPendingRendererRewrite[] =>
-      wslHostsGateOpen() ? listPendingWslDriveUncRendererRewrites(app.getPath('userData')) : []
-  )
-  ipcMain.handle(
+  ipc.handle(
     'wslDriveUnc:recordStoreRewritten',
     (event: IpcMainInvokeEvent, args: unknown): WslMoveRecordStoreRewrittenResult => {
       if (!wslHostsGateOpen()) {
         return { recorded: false, reason: 'gated-off' }
       }
       // The stores live in the main window's storage; another window's copy is not them.
-      if (getTrustedUIRendererWebContents()?.id !== event.sender.id) {
+      if (mainWindowWebContents()?.id !== event.sender.id) {
         return { recorded: false, reason: 'not-main-window' }
       }
       const record = typeof args === 'object' && args !== null ? args : {}

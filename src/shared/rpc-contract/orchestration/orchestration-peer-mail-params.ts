@@ -18,6 +18,8 @@ export const PeerMailSender = lazyZodSchema(() =>
     agent: z.string().min(1).max(64).optional(),
     /** The sending Orca's computer name. */
     computer: LINE,
+    /** The sending Orca's persisted host installation id; an older Orca omits it. */
+    hostId: LINE.min(1).optional(),
     bot: z.object({ id: LINE, name: LINE, avatar: LINE.nullable() }).optional()
   })
 )
@@ -126,6 +128,8 @@ export const PeerMailRelayPayload = lazyZodSchema(() =>
     fromAddress: z.string().min(1),
     subject: z.string(),
     body: z.string(),
+    /** Optional urgency; an older Orca omits it. */
+    priority: z.enum(['normal', 'high', 'urgent']).optional(),
     threadId: z.string().nullable(),
     /** The message this answers. Every reply an Orca sends names it; an older Orca omits it. */
     replyTo: LINE.optional(),

@@ -108,6 +108,7 @@ export const PERSISTED_STATE_DISPOSITIONS = {
     "A bot's hidden project group is never offered for a move; the bot stays with its host."
   ),
   botsNewerAgents: notApplicableDisposition(62, 'Bots on newer agents; same as bots.'),
+  botsUnreadable: notApplicableDisposition(62, 'Unreadable bot records stay with their host.'),
   botOrder: notApplicableDisposition(62, 'Bot order; same as bots.'),
   botShares: notApplicableDisposition(62, "Each bot's shares; same as bots."),
   botOfferDrafts: notApplicableDisposition(

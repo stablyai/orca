@@ -10,10 +10,11 @@ import { hostBotsKey } from './host-bots-read'
 export function usePublishedBotStatuses(
   pairedHostId: string | undefined,
   bots: readonly HostBotListing[],
-  sections: readonly Section[]
+  sections: readonly Section[],
+  paused = false
 ): void {
   useEffect(() => {
-    if (!pairedHostId) {
+    if (!pairedHostId || paused) {
       return
     }
     const byKey = new Map(
@@ -38,5 +39,5 @@ export function usePublishedBotStatuses(
     }
     // A row the list no longer draws leaves its header to read the home's own chats.
     return () => byKey.forEach((_, key) => publishHostBotStatuses(key, new Map()))
-  }, [pairedHostId, bots, sections])
+  }, [pairedHostId, bots, sections, paused])
 }

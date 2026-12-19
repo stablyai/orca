@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { TaskPageJiraCreationMetadataModel } from '../../jira/creation/use-task-page-jira-creation-metadata'
 
 // Why the list projection's input model: the landing run's later-stage model carries these same fields.
@@ -39,8 +39,8 @@ export function useTaskPageGitHubListPending(
 ): boolean {
   const { selectedRepos, tasksLoading, selectedWorkItemsCacheEntries, pages, currentPage } = model
   // Why a store selector: a save's begin and settlement publish repos/nonce, and retirement runs inside that publication.
-  const savePending = useAppStore((s) =>
-    selectedRepos.some((repo) => s.githubSourceCollections.saving(repo))
+  const savePending = useAppStoreKey('githubSourceCollections', (githubSourceCollections) =>
+    selectedRepos.some((repo) => githubSourceCollections.saving(repo))
   )
   if (model.taskSource !== 'github' || model.githubMode !== 'items' || selectedRepos.length === 0) {
     return false

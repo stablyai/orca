@@ -11,6 +11,7 @@ export function NativeChatUserMessageBody({
   drawnMarkdown,
   structuredAttachments = false,
   runtimeContext,
+  stagedScope,
   onRefolded
 }: {
   messageId: string
@@ -19,6 +20,7 @@ export function NativeChatUserMessageBody({
   drawnMarkdown?: string
   structuredAttachments?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
+  stagedScope?: string | null
   onRefolded?: () => void
 }): React.JSX.Element {
   return (
@@ -33,6 +35,7 @@ export function NativeChatUserMessageBody({
         content={drawnMarkdown ?? markdown}
         structured={structuredAttachments}
         runtimeContext={runtimeContext}
+        stagedScope={stagedScope}
         renderText={(text) => (
           <NativeChatMarkdown
             rowKey={messageId}

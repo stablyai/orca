@@ -21,48 +21,6 @@
   outline: none;
 }
 
-.pane-manager-root .xterm {
-  height: 100%;
-  width: 100%;
-}
-
-.pane-manager-root .xterm-viewport {
-  /* Keep xterm’s gutter stable; Linux auto-scrollbar churn can feed resize/reflow jitter. */
-  overflow-y: scroll;
-}
-
-/* Override xterm.css’s black viewport layer, which leaks 1px lines on light terminals at fractional positions.
-   Reuse the themed xterm background and main.css scrollbar rules, including outside the pane manager. */
-.xterm:not(.allow-transparency) .xterm-viewport {
-  background-color: transparent;
-}
-
-/* Why: under forced colors the theme already paints OS colors; opting out keeps the DOM renderer's
-   ANSI colors and cursor, matching the WebGL canvas the browser cannot recolor. */
-.xterm .xterm-screen {
-  forced-color-adjust: none;
-}
-
-/* Round DOM scrollbar thumbs; xterm’s square default has no configuration option. */
-.xterm .xterm-scrollable-element > .xterm-scrollbar > .xterm-slider {
-  border-radius: 4px;
-}
-
-/* Set left:0 explicitly: xterm’s left:auto lets Blink offset IME candidates from the cursor. */
-.pane-manager-root .xterm .xterm-helpers {
-  left: 0;
-}
-
-.pane-manager-root .xterm .xterm-helper-textarea {
-  /* Why: Chromium can still paint the native caret for xterm's hidden helper
-     textarea on Windows, which shows up as a stale cursor during redraws. */
-  caret-color: transparent;
-}
-
-.xterm.orca-ime-composer-placeholder .xterm-composition-remainder {
-  visibility: hidden;
-}
-
 /* Divider (pre-E′ look): a line between split terminal panes, drawn by ::after so that setting
    `background` on the element never hides it. Settings own the color (--orca-terminal-divider-color, set on
    the terminal container) and thickness (--orca-terminal-divider-thickness, set on the pane root); the values
@@ -364,6 +322,7 @@
   --orca-pane-title-button-hover-fg: var(--terminal-pane-title-on-dark-button-hover-fg);
   --orca-pane-title-input-bg: var(--terminal-pane-title-on-dark-input-bg);
   --orca-pane-title-separator: var(--terminal-pane-title-on-dark-separator);
+  --orca-pane-title-inverse-fg: var(--terminal-pane-title-on-light-button-hover-fg);
 }
 
 [data-pane-title-surface='dark'] {
@@ -376,6 +335,7 @@
   --orca-pane-title-button-hover-fg: var(--terminal-pane-title-on-dark-button-hover-fg);
   --orca-pane-title-input-bg: var(--terminal-pane-title-on-dark-input-bg);
   --orca-pane-title-separator: var(--terminal-pane-title-on-dark-separator);
+  --orca-pane-title-inverse-fg: var(--terminal-pane-title-on-light-button-hover-fg);
 }
 
 [data-pane-title-surface='light'] {
@@ -388,6 +348,7 @@
   --orca-pane-title-button-hover-fg: var(--terminal-pane-title-on-light-button-hover-fg);
   --orca-pane-title-input-bg: var(--terminal-pane-title-on-light-input-bg);
   --orca-pane-title-separator: var(--terminal-pane-title-on-light-separator);
+  --orca-pane-title-inverse-fg: var(--terminal-pane-title-on-dark-button-hover-fg);
 }
 
 /* Reserve title-strip height so the terminal’s first row remains visible. */
@@ -419,11 +380,11 @@
   container-type: inline-size;
 }
 
-.pane-title-bar[data-split] {
+.pane-title-bar[data-pane-header] {
   --orca-pane-title-button-fg: var(--orca-pane-title-fg);
 }
 
-.pane-title-bar[data-split] .pane-title-main {
+.pane-title-bar[data-pane-header] .pane-title-main {
   align-items: center;
   gap: 5px;
   overflow: hidden;
@@ -442,12 +403,12 @@
   overflow: hidden;
 }
 
-.pane-title-bar[data-split] .pane-title-labels:has(~ .pane-title-recent-images) {
+.pane-title-bar[data-pane-header] .pane-title-labels:has(~ .pane-title-recent-images) {
   flex: 1 1 auto;
   min-width: min(40%, calc(var(--spacing) * 16));
 }
 
-.pane-title-bar[data-split] .pane-title-text {
+.pane-title-bar[data-pane-header] .pane-title-text {
   flex: 0 1 auto;
   max-width: 100%;
   height: var(--orca-pane-title-height);
@@ -531,8 +492,8 @@
 }
 
 @container (max-width: 64px) {
-  .pane-title-bar[data-split] .pane-title-lead + .pane-title-labels,
-  .pane-title-bar[data-split] .pane-title-drag-handle {
+  .pane-title-bar[data-pane-header] .pane-title-lead + .pane-title-labels,
+  .pane-title-bar[data-pane-header] .pane-title-drag-handle {
     display: none;
   }
 
@@ -789,6 +750,7 @@
 
 /* Reserve the header row plus vertical padding (at least 1px so subpixel header rounding never clips row 0). */
 :is(
+    .terminal-pane-root[data-pane-headers] .pane,
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])
@@ -811,20 +773,32 @@
 }
 
 :is(
+    .terminal-pane-root[data-pane-headers] .pane,
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])
   )
-  .pane-top-banner {
+  :is(.pane-top-banner, [data-terminal-search-root]) {
   top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-offset, 0px));
 }
 
 /* A quiet banner sits on the terminal's own surface, so it takes the pane header's colours, which
    follow that surface rather than the app theme. */
 .pane > .pane-top-banner[data-tone='quiet'] {
-  background: transparent;
-  border-color: var(--orca-pane-title-separator);
+  background: color-mix(in srgb, var(--orca-pane-title-button-hover-fg) 4%, transparent);
   color: var(--orca-pane-title-fg);
+}
+
+.pane > .pane-top-banner[data-tone='quiet'] [data-variant='paneQuietLabel'] {
+  background: var(--orca-pane-title-button-hover-fg);
+  color: var(--orca-pane-title-inverse-fg);
+}
+
+.pane > .pane-top-banner[data-tone='quiet'] [data-variant='paneQuietLabel']:focus-visible {
+  border-color: transparent;
+  outline: 2px solid color-mix(in srgb, var(--orca-pane-title-button-hover-fg) 65%, transparent);
+  outline-offset: 1px;
+  box-shadow: none;
 }
 
 .pane > .pane-top-banner[data-tone='quiet'] > p {
@@ -846,6 +820,7 @@
 }
 
 :is(
+    .terminal-pane-root[data-pane-headers] .pane,
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])

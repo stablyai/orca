@@ -1,27 +1,16 @@
 import { TriangleAlert } from 'lucide-react'
-import React, { useMemo } from 'react'
+import React from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '../../../store/index'
-import { summarizeCodexRestartStatus } from '../accounts/codex-restart-status-summary'
+import { selectCodexRestartStatusSummary } from '../accounts/codex-restart-status-summary'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export function CodexRestartStatusPrompt(): React.JSX.Element | null {
   const t = useTranslate()
-  const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
-  const ptyIdsByTabId = useAppStore((s) => s.ptyIdsByTabId)
-  const codexRestartNoticeByPtyId = useAppStore((s) => s.codexRestartNoticeByPtyId)
-  const queuePaneAccountRestarts = useAppStore((s) => s.queuePaneAccountRestarts)
-
-  const staleCodexStatus = useMemo(
-    () =>
-      summarizeCodexRestartStatus({
-        tabsByWorktree,
-        ptyIdsByTabId,
-        codexRestartNoticeByPtyId
-      }),
-    [codexRestartNoticeByPtyId, ptyIdsByTabId, tabsByWorktree]
-  )
+  const staleCodexStatus = useAppStore(selectCodexRestartStatusSummary)
+  const queuePaneAccountRestarts = appStoreActions.queuePaneAccountRestarts
 
   if (staleCodexStatus.staleTabCount === 0) {
     return null

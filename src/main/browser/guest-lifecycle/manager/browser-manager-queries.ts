@@ -14,6 +14,7 @@ import {
 } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
 import { browserPopupPageId, browserPopupPageWebContentsId } from '../popups/browser-popup-page-id'
 import { readGuestNavigationState } from '../navigation/browser-guest-navigation-state'
+import { httpStatusPathKey } from './navigation/browser-main-frame-navigation'
 
 export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
   /** A window page's row fields changed: main-written rows take them (layout-owner path). */
@@ -126,6 +127,28 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     return this.sessionProfileIdByPageId.get(this.getOwningTabIdForPage(browserTabId)) ?? null
   }
 
+  /** True for a live popup that must be listed as a streamed session tab for paired viewers. */
+  isListedServerPopupPage(browserPageId: string): boolean {
+    const webContentsId = this.resolvePopupPageWebContentsId(browserPageId)
+    return webContentsId !== null && this.isListedAsServerPage(webContentsId)
+  }
+
+  /** Fast O(popups) check used by session-tab notifications to avoid tabList() when no popups exist. */
+  hasListedServerPopupPages(worktreeId?: string): boolean {
+    if (this.popupOwnerContextByGuestId.size === 0) {
+      return false
+    }
+    for (const [guestId, owner] of this.popupOwnerContextByGuestId) {
+      if (
+        this.isListedAsServerPage(guestId) &&
+        (worktreeId === undefined || this.worktreeIdByTabId.get(owner.browserTabId) === worktreeId)
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
   /** Native popups (OAuth, payment) keep their opener, so agents reach them as pages beside their tab. */
   getPopupPages(): BrowserPopupPage[] {
     const popupWebContentsIds = new Set([
@@ -175,6 +198,19 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
       : (this.loadErrorsByGuestId.get(webContentsId) ?? null)
   }
 
+  getBrowserPageHttpStatus(browserPageId: string): number | null {
+    const webContentsId = this.pageWebContentsId(browserPageId)
+    const entry =
+      webContentsId === undefined ? undefined : this.httpStatusByGuestId.get(webContentsId)
+    const guest =
+      entry && webContentsId !== undefined ? webContents.fromId(webContentsId) : undefined
+    if (!entry || !guest || guest.isDestroyed()) {
+      return null
+    }
+    // Same-document route changes to another path no longer describe the committed HTTP response.
+    return httpStatusPathKey(guest.getURL()) === entry.pathKey ? entry.status : null
+  }
+
   getBrowserPageRemoteTabFaviconUrl(browserPageId: string): string | null {
     const webContentsId = this.pageWebContentsId(browserPageId)
     return webContentsId === undefined
@@ -191,6 +227,10 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
       return null
     }
     return { loading: guest.isLoadingMainFrame(), ...readGuestNavigationState(guest) }
+  }
+
+  getAgentActivityId(browserPageId: string): string | undefined {
+    return this.agentActivity.activeId(browserPageId)
   }
 
   /** Session rows carry sound flags only when set, so silent pages and older readers see none. */

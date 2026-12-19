@@ -75,9 +75,13 @@ export const BOTS_SLACK_ICON_RUNTIME_CAPABILITY = 'bots.slack-icon.v1' as const
 // and delivers them as image blocks to addressed members; an older host takes text only.
 export const BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY = 'bots.group-attachments.v1' as const
 
-// Host keeps each bot's Home pinned first and its side chats unpinned in what it serves; an older host
-// leaves pins to each client, so a client shows the Home rule only where this is advertised.
+// Host keeps each bot's Home pinned first in what it serves and refuses clients' side-chat pins; an older
+// host leaves pins to each client, so a client shows the Home rule only where this is advertised.
 export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
+
+// Read only alongside v1: a `layout.apply` pin or unpin on a bot's page keeps its Home first, so clients may
+// pin side chats there. `session.tabs.setTabProps` still refuses them; an older host can put a pin ahead of Home.
+export const BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY = 'bots.home-pin.v2' as const
 
 // Host has the Waiting item status (bots.items.owner.status `waiting` with `note`), and clients send it
 // too: a host shows Waiting only to a client that reads it, and as In progress to one that doesn't.
@@ -89,6 +93,11 @@ export const BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY = 'bots.persistent-needs-you.v
 // Clients send this when they draw an item's `wait_ended` events; an older client draws an unknown event
 // as a blank line, so the host leaves those events out of its reads.
 export const ITEM_WAIT_ENDED_CAPABILITY = 'items.wait-ended.v1' as const
+
+// Clients send this when they render Discord, Telegram, Lark and iMessage chat origins; an older
+// desktop client crashes on unknown origins, so the host sends those chats as `side` without it.
+export const BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY =
+  'bots.chat-tree-connector-origins.v1' as const
 
 // Host cancels an item for the owner with no reason (bots.items.owner.status `canceled`); an older host
 // refuses one, so a client sends it a plain reason (botItemStatusFields).
@@ -153,8 +162,16 @@ export const BOTS_ITEM_REASSIGN_CAPABILITY = 'bots.item-reassign.v1' as const
 // longer decides anything. An older host ignores the field, so a client sends it only where advertised.
 export const BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY = 'bots.item-mark-prune.v1' as const
 
+// Host takes `clearedThrough` on Activity's item marks (bots.items.owner.mark): one clear of every item through an
+// event, kept per person as `itemsCleared`. An older host drops the field, so a client sends it only where advertised.
+export const BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY = 'bots.item-clear-cursor.v1' as const
+
 // Host accepts `projectId` on `bots.create` and remote offer creation (`bots.offer.reserve`/`bots.offer.create`).
 export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1' as const
+
+// Host stores a custom Memory upkeep start time (`bots.update` `tidyUp.at`); an older host strips it,
+// so clients enable the time picker only where this is advertised.
+export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as const
 
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
@@ -180,6 +197,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY,
   BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_RUNTIME_CAPABILITY,
+  BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,
   BOTS_ITEM_REASSIGN_CAPABILITY,
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
@@ -197,5 +215,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
   BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY,
-  BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY
+  BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY,
+  BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY,
+  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY
 ] as const

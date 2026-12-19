@@ -49,7 +49,7 @@ export function MobileNativeChatPacedProse({
   })
   // A paced (agent) reply is one quote source, as desktop's message row is, so a selection may span its blocks.
   return paced && blocks.length > 0 ? (
-    <View style={styles.content} {...PROSE_BOUNDARY_PROPS}>
+    <View style={styles.lead} {...PROSE_BOUNDARY_PROPS}>
       {rows}
     </View>
   ) : (

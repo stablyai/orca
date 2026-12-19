@@ -2,6 +2,7 @@ import {
   canStartHardWrappedPath,
   getHardWrappedPathPrefix,
   getHardWrappedPathSuffix,
+  isClosedPathWrapper,
   isHardWrappedPathContinuation,
   isHardWrappedPathFragment,
   isIncompleteHardWrappedPathStart,
@@ -14,14 +15,9 @@ import type {
   TerminalLinkBufferRange
 } from './terminal-link-buffer'
 
-type WrappedLogicalRow = {
+type WrappedLogicalRow = HardWrappedPathFragmentRow & {
   y: number
-  text: string
-  sourceText: string
-  columns: number[]
   startIndex: number
-  isWrapped: boolean
-  lineLength: number
 }
 
 export type WrappedLogicalLine = {
@@ -111,15 +107,7 @@ function toWrappedLogicalRow(
   y: number,
   startIndex: number
 ): WrappedLogicalRow {
-  return {
-    y,
-    text: row.text,
-    sourceText: row.sourceText,
-    columns: row.columns,
-    startIndex,
-    isWrapped: row.isWrapped,
-    lineLength: row.lineLength
-  }
+  return { ...row, y, startIndex }
 }
 
 function getWrappedRowsFingerprint(rows: WrappedLogicalRow[]): string {
@@ -207,7 +195,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
   for (let startY = currentY; startY >= minY; startY--) {
     const startLine = buffer.getLine(startY)
     const start = startLine ? trimHardWrappedPathRow(startLine) : null
-    if (!start) {
+    if (!start || isClosedPathWrapper(start.text)) {
       continue
     }
     const canStartWholeRow = canStartHardWrappedPath(start.text)
@@ -250,6 +238,9 @@ export function buildHardWrappedPathLogicalLineCandidates(
           candidates.push(toWrappedLogicalLine(rows, text))
           lastWholeCandidateText = text
         }
+        if (isClosedPathWrapper(text)) {
+          break
+        }
       }
     }
 
@@ -264,6 +255,9 @@ export function buildHardWrappedPathLogicalLineCandidates(
       if (isHardWrappedPathContinuation(sourceRow.row.text)) {
         boundaryRows.push(toWrappedLogicalRow(sourceRow.row, sourceRow.y, boundaryText.length))
         boundaryText += sourceRow.row.text
+        if (isClosedPathWrapper(boundaryText)) {
+          break
+        }
         continue
       }
 

@@ -330,6 +330,7 @@ export function BotAutomationEditor(props: {
         <BotAutomationWhenRows
           draft={draft}
           hasEvents={events.length > 0}
+          once={saved.once !== undefined}
           change={change}
           present={props.present}
           disabled={disabled}

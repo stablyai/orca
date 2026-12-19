@@ -14,6 +14,7 @@ import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '../../../../../shared/bots/bot-item-activity'
+import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
 import { BotItemWaitCard } from './BotItemWaitCard'
 import { revealBotItemComment } from './bot-item-comment-reveal'
@@ -30,7 +31,7 @@ import {
 } from './BotItemActivityCard'
 import { BOT_ITEM_ACTOR, BOT_ITEM_EVENT_BODY, BotItemEventCard } from './BotItemEventCard'
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
+import { botItemPendingCommentRow } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
@@ -172,7 +173,7 @@ export function BotItemActivityList({
       entry.kind === 'comment'
         ? COMMENT_HEIGHT
         : (entry.kind === 'worker' && entry.phase === 'started') ||
-            (entry.kind === 'event' && entry.event.actor.kind === 'orca')
+            (entry.kind === 'event' && !showsBotItemSenderHeader(entry.event.actor))
           ? LINE_HEIGHT
           : EVENT_HEIGHT,
     // The ask the item opens on and the one being answered hold what the owner picked.
@@ -263,50 +264,26 @@ export function BotItemActivityList({
           <BotItemWaitCard
             bot={bot}
             item={item}
-            // Orca's own move has no face: the card keeps its Waiting glyph.
-            event={
-              waitEntry?.kind === 'event' && waitEntry.event.actor.kind !== 'orca'
-                ? waitEntry.event
-                : undefined
-            }
+            event={waitEntry?.kind === 'event' ? waitEntry.event : undefined}
             text={wait.text}
             at={wait.at}
           />
         ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
-        {pending?.shown.map((sending) => {
-          const { event, failed, intent } = sending
-          const shown = intent && quickReplies?.sent?.get(intent.askId)
-          const ask = intent
-            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
-            : undefined
-          const onLines =
-            intent &&
-            shown &&
-            ask?.kind === 'comment' &&
-            ask.answers &&
-            intent.answers.every(
-              (words, index) =>
-                !words ||
-                (shown[index] === words &&
-                  (!ask.answers?.[index] ||
-                    (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
-            )
-          const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
+        {pending?.shown.map((comment) => {
+          const row = botItemPendingCommentRow(comment, {
+            entries,
+            shownAnswers: quickReplies?.sent
+          })
           return (
             <BotItemCommentCard
-              key={event.id}
+              key={comment.event.id}
               bot={bot}
               item={item}
-              entry={beside === null ? { event } : { event, beside }}
-              failed={
-                failed
-                  ? {
-                      retry: () => pending.retry(event.id),
-                      discard: () => pending.discard(event.id)
-                    }
-                  : undefined
-              }
+              entry={row.entry}
+              notice={row.notice}
+              onRetry={() => pending.retry(comment.event.id)}
+              onDiscard={() => pending.discard(comment.event.id)}
             />
           )
         })}

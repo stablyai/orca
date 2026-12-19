@@ -1,6 +1,7 @@
 import type { ActivityBarItem } from './activity-bar-buttons'
 
 type RightSidebarActivityVisibilityState = {
+  hasProjectOverview?: boolean
   isFolder: boolean
   isFolderWorkspace: boolean
   /** The workspace runs on an SSH host (directly or through its managed server) or a paired server. */
@@ -16,6 +17,7 @@ type RightSidebarActivityVisibilityState = {
 export function getVisibleRightSidebarActivityItems(
   items: ActivityBarItem[],
   {
+    hasProjectOverview = false,
     isFolder,
     isFolderWorkspace,
     hasRemoteHost,
@@ -42,7 +44,7 @@ export function getVisibleRightSidebarActivityItems(
         ? hasChatWorkers
         : (!item.gitOnly ||
             !isFolder ||
-            (isFolderWorkspace && !isGroupHome && item.id === 'source-control')) &&
+            ((isFolderWorkspace || hasProjectOverview) && item.id === 'source-control')) &&
           (!item.folderOnly || (isFolderWorkspace && !isGroupHome)) &&
           (!item.remoteHostOnly || hasRemoteHost))
   )

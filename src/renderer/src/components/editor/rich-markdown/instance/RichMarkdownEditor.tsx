@@ -2,7 +2,7 @@ import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owne
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFileOwnerRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
 import { useEditorState, type Editor } from '@tiptap/react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useLocalImagePick } from '../images/useLocalImagePick'
 import { useRichMarkdownSearch } from '../search/useRichMarkdownSearch'
 import type { LinkBubbleState } from '../links/RichMarkdownLinkBubble'
@@ -34,6 +34,7 @@ import {
 } from '../links/rich-markdown-selected-link-actions'
 import type { RichMarkdownEditorProps } from './rich-markdown-editor-props'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export default function RichMarkdownEditor({
   fileId,
@@ -62,22 +63,23 @@ export default function RichMarkdownEditor({
 }: RichMarkdownEditorProps): React.JSX.Element {
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const richMarkdownSpellcheckEnabled = useAppStore(
-    (s) => s.settings?.richMarkdownSpellcheckEnabled ?? true
+  const richMarkdownSpellcheckEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.richMarkdownSpellcheckEnabled ?? true
   )
   const runtimeTarget = useFileOwnerRuntimeTarget(worktreeId, runtimeEnvironmentId)
-  const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
-  const activateMarkdownLink = useAppStore((s) => s.activateMarkdownLink)
+  const editorFontZoomLevel = useAppStoreKey('editorFontZoomLevel')
+  const activateMarkdownLink = appStoreActions.activateMarkdownLink
   // One read: the stable notes array and the copy it belongs to; filter below so unrelated writes don't invalidate.
   const noteSource = { runtimeEnvironmentId, externalSshTargetId, operationProvenance }
   const { owner: commentOwner, comments: allDiffComments } = useDiffCommentView(
     worktreeId,
     noteSource
   )
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
-  const clearDeliveredDiffComments = useAppStore((s) => s.clearDeliveredDiffComments)
+  const addDiffComment = appStoreActions.addDiffComment
+  const deleteDiffComment = appStoreActions.deleteDiffComment
+  const updateDiffComment = appStoreActions.updateDiffComment
+  const clearDeliveredDiffComments = appStoreActions.clearDeliveredDiffComments
   const { codec, htmlSuperscriptLinkContext, worktreeRoot } = useRichMarkdownSuperscriptLinkSetup({
     filePath,
     runtimeEnvironmentId,

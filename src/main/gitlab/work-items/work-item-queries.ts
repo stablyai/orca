@@ -21,6 +21,7 @@ import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import type { IssueListState } from '../issues/gitlab-issue-queries'
+import { gitLabSearchParam } from '../requests/gitlab-search-param'
 import { listMergeRequests } from '../merge-requests/merge-request-list'
 
 export async function getWorkItemByProjectRef(
@@ -145,16 +146,6 @@ export async function listWorkItems(
   }
 }
 
-function issueSearchParam(query?: string): string {
-  const trimmed = query?.trim()
-  if (!trimmed) {
-    return ''
-  }
-  // GitLab text search does not interpret issue-reference syntax; use the IID filter for #N.
-  const iid = /^#(\d+)$/.exec(trimmed)?.[1]
-  return iid ? `&iids[]=${iid}` : `&search=${encodeURIComponent(trimmed)}`
-}
-
 export async function fetchIssuesAsWorkItems(
   repoPath: string,
   projectRef: ProjectRef,
@@ -168,7 +159,7 @@ export async function fetchIssuesAsWorkItems(
   await acquire()
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
-    const searchParam = issueSearchParam(query)
+    const searchParam = gitLabSearchParam(query, '#')
     const { stdout } = await glabExecFileAsync(
       [
         'api',

@@ -210,6 +210,21 @@ export function moveStructuredMailSends(
         WHERE id IN (${marks}) AND whole_offer_operation_id IN (${marks})`
     )
     .run(operationId, ...ids, ...from)
+  // Point reads are cheaper for tiny cards. Batch larger cards under their shared mailbox.
+  if (moving.length > 4 && moving.every((row) => row.mailbox_handle === first.mailbox_handle)) {
+    const moved = this.db
+      .prepare(
+        `SELECT ${SEND_COLUMNS} FROM structured_mail_sends
+          WHERE mailbox_handle = ? AND operation_id = ? AND message_id IN (${marks})`
+      )
+      .all(first.mailbox_handle, operationId, ...ids)
+    const movedIds = new Set(moved.map((row) => readStructuredMailSendRow(row)?.message_id))
+    return rows.map((row) =>
+      row.operation_id !== operationId && movedIds.has(row.message_id)
+        ? { ...row, operation_id: operationId }
+        : row
+    )
+  }
   return rows.map((row) =>
     row.operation_id !== operationId &&
     this.getStructuredMailSend(row.mailbox_handle, row.message_id)?.operation_id === operationId

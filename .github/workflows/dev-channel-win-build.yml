@@ -78,7 +78,7 @@ jobs:
     timeout-minutes: 90
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      JOBS: ${{ inputs.stage_only && 'max' || '' }}
+      JOBS: max
       NODE_OPTIONS: --max-old-space-size=4096
       CHANNEL: ${{ inputs.channel }}
       TAG: ${{ inputs.tag }}
@@ -132,7 +132,6 @@ jobs:
           echo "Vetted $CHANNEL $TAG at $REQUESTED_SHA"
 
       - name: Enable parallel checkout
-        if: inputs.stage_only
         shell: bash
         run: |
           git config --global checkout.workers 0
@@ -178,11 +177,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+          package-manager-cache: false
 
       # Electron and builder releases fix what this downloads; the lockfile churns far more often.
       - name: Resolve electron-builder download versions

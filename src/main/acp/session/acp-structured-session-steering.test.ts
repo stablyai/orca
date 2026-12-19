@@ -47,9 +47,8 @@ async function openChat(
     onClose?: (child: FakeAcpChild) => Promise<boolean>
   } = {}
 ) {
-  const base = provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC
   const spec = {
-    ...base,
+    ...(provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC),
     ...(options.dialect ? { dialect: options.dialect } : {}),
     resumePreference: 'resume' as const
   }
@@ -66,8 +65,9 @@ async function openChat(
         ...(meta === undefined ? {} : { _meta: meta })
       })
     )
-    next.on('session/new', (request) => next.reply(request, { sessionId: SESSION }))
-    next.on('session/resume', (request) => next.reply(request, { sessionId: SESSION }))
+    const models = { currentModelId: 'm', availableModels: [{ modelId: 'm', name: 'M' }] }
+    next.on('session/new', (r) => next.reply(r, { sessionId: SESSION, models }))
+    next.on('session/resume', (r) => next.reply(r, { sessionId: SESSION, models }))
     agentsList.push(next)
     return next
   }
