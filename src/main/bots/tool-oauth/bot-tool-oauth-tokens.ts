@@ -2,6 +2,8 @@
 // credential at a time, and committed only over the revision it started from.
 import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
+import { connectionFailure } from '../../network/connection-failure'
+import { isRetryableDownloadError } from '../../network/transient-download-error'
 import {
   commitBotToolOAuth,
   readBotToolOAuth,
@@ -35,26 +37,42 @@ async function refreshWithRetry(
     let retryable = false
     let reason = 'invalid token response'
     const fetchFn: OAuthFetch = async (url, init) => {
-      retryable = false
       try {
         const response = await send(url, init)
-        reason = `HTTP ${response.status}`
-        retryable = response.status >= 500 || response.status === 408 || response.status === 429
+        const transient =
+          response.status >= 500 || response.status === 408 || response.status === 429
+        // Discovery can swallow a transport failure and fall back to a missing endpoint.
+        if (!retryable || response.ok || transient) {
+          retryable = transient
+          reason = `HTTP ${response.status}`
+        }
         return response
       } catch (error) {
+        const failure = connectionFailure(error)
         const timeout =
           (error instanceof Error && error.name === 'TimeoutError') ||
-          (error instanceof OAuthFetchRefused && error.code === 'timeout')
+          (error instanceof OAuthFetchRefused && error.code === 'timeout') ||
+          failure?.reason === 'connect_timeout'
         retryable =
-          timeout ||
-          error instanceof TypeError ||
-          (error instanceof OAuthFetchRefused && error.code === 'lookup-failed')
+          failure && failure.reason !== 'connect_timeout'
+            ? false
+            : timeout ||
+              error instanceof TypeError ||
+              isRetryableDownloadError(error) ||
+              (error instanceof OAuthFetchRefused && error.code === 'lookup-failed')
         reason = timeout ? 'timeout' : retryable ? 'network error' : 'request refused'
         throw error
       }
     }
     try {
-      return await work(fetchFn)
+      const tokens = await work(fetchFn)
+      if (tokens) {
+        return tokens
+      }
+      if (!retryable) {
+        reason = 'missing or untrusted issuer metadata'
+      }
+      throw new Error('OAuth issuer metadata unavailable')
     } catch (error) {
       const refused =
         error instanceof InvalidClientError ||
@@ -139,7 +157,6 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
       const metadata = await issuerMetadata(issuer, fetchFn)
       if (!metadata) {
         // No metadata naming this issuer: its endpoints can't be trusted with the refresh token.
-        console.warn('[bot-tool-oauth] refresh failed: untrusted issuer metadata')
         return undefined
       }
       return refreshAuthorization(issuer, {

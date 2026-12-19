@@ -453,6 +453,81 @@ describe('Orca signing in to a bot’s app', () => {
     expect(stored()?.record.client).toBeUndefined()
   })
 
+  it('recovers from discovery outages and bounds retries when discovery stays unavailable', async () => {
+    await signIn()
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    let failures = 0
+    let outage = 4
+    setBotToolOAuthDeps({
+      now: () => clock,
+      fetch: async (url, init) => {
+        if (String(url).includes('/.well-known/') && failures < outage) {
+          failures += 1
+          throw new TypeError('fetch failed')
+        }
+        return fetch(url, init)
+      }
+    })
+    const recovered = refreshBotToolAccessToken(key, 'access-1')
+    await vi.waitFor(() => expect(stored()?.record.tokens?.access_token).toBe('access-2'), {
+      timeout: 5000
+    })
+    expect(await recovered).toEqual({ token: 'access-2', grant: 1 })
+    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-2')
+
+    failures = 0
+    outage = Infinity
+    const exhausted = refreshBotToolAccessToken(key, 'access-2')
+    await vi.waitFor(() => expect(failures).toBe(12), { timeout: 5000 })
+    expect(await exhausted).toBeNull()
+    expect(failures).toBe(12)
+    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-2')
+    expect(app.hitsTo('/token')).toHaveLength(2)
+  })
+
+  it('recovers from Chromium and Node failures but keeps security refusals terminal', async () => {
+    await signIn()
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const failures = [
+      new Error('net::ERR_CONNECTION_RESET'),
+      Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
+    ]
+    setBotToolOAuthDeps({
+      now: () => clock,
+      fetch: async (url, init) => {
+        const failure = String(url).endsWith('/token') ? failures.shift() : undefined
+        if (failure) {
+          throw failure
+        }
+        return fetch(url, init)
+      }
+    })
+    const refreshing = refreshBotToolAccessToken(key, 'access-1')
+    await vi.waitFor(() => expect(stored()?.record.tokens?.access_token).toBe('access-2'), {
+      timeout: 5000
+    })
+    expect(await refreshing).toEqual({ token: 'access-2', grant: 1 })
+    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-2')
+    expect(app.hitsTo('/token')).toHaveLength(2)
+
+    for (const error of [
+      new OAuthFetchRefused('private-endpoint', 'https://private.example'),
+      new Error('net::ERR_CERT_AUTHORITY_INVALID'),
+      new Error('net::ERR_BLOCKED_BY_CLIENT'),
+      new TypeError('fetch failed', {
+        cause: Object.assign(new Error('untrusted certificate'), { code: 'CERT_UNTRUSTED' })
+      })
+    ]) {
+      failures.push(error)
+      const refreshing = refreshBotToolAccessToken(key, 'access-2')
+      await vi.waitFor(() => expect(failures).toHaveLength(0))
+      await vi.runAllTimersAsync()
+      expect(await refreshing).toBeNull()
+      expect(stored()?.record.tokens?.refresh_token).toBe('refresh-2')
+      expect(app.hitsTo('/token')).toHaveLength(2)
+    }
+  })
+
   it('ends a sign-in the app refused right after a refresh, never one a refresh replaced', async () => {
     await signIn()
     await refreshBotToolAccessToken(key, 'access-1')
