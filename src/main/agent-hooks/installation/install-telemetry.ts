@@ -2,8 +2,13 @@ import {
   AGENT_HOOK_CONSENT_ACTIVE,
   isAgentHookConsentProfile,
   isKnownAgentHookAdmission,
-  type AgentHookConsentGlobalSettings
+  type AgentHookConsentGlobalSettings,
+  type AgentHookConsentTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type {
+  AgentHookConsentContext,
+  AgentHookConsentInstallRow
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent-contract'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import {
   AGENT_HOOK_CONSENT_MAX_DURATION_MS,
@@ -13,6 +18,9 @@ import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemet
 import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
 import { track } from '../../telemetry/client'
 import { setAgentHookBirthProofObserver } from './agent-hook-birth-proof'
+
+export type AgentHookConsentErrorStage = EventProps<'agent_hook_consent_error'>['stage']
+type InstallFailureKind = NonNullable<EventProps<'agent_hook_install_failed'>['failure_kind']>
 
 export function recordManagedHookInstallFailure(agent: HookInstallAgent, error: unknown): void {
   try {
@@ -25,9 +33,12 @@ export function recordManagedHookInstallFailure(agent: HookInstallAgent, error: 
   }
 }
 
-const localConsentContext = (settings: AgentHookConsentGlobalSettings | null) => ({
+const localConsentContext = (
+  settings: AgentHookConsentGlobalSettings | null,
+  active = AGENT_HOOK_CONSENT_ACTIVE
+) => ({
   agent_hook_consent_rollout_v1: 'unassigned' as const,
-  agent_hook_consent_active: isAgentHookConsentProfile(settings, true),
+  agent_hook_consent_active: isAgentHookConsentProfile(settings, active),
   host_kind: 'local' as const
 })
 
@@ -60,14 +71,121 @@ function classifyInspectableError(error: unknown): AgentHookConsentErrorReason {
             : 'io'
 }
 
-function trackConsent<N extends 'agent_hook_profile_checked' | 'agent_hook_consent_error'>(
-  name: N,
-  props: EventProps<N>
-): void {
+function trackConsent<
+  N extends
+    | 'agent_hook_profile_checked'
+    | 'agent_hook_consent_error'
+    | 'agent_hook_install_result'
+    | 'agent_hook_install_failed'
+>(name: N, props: EventProps<N>): void {
   try {
     track(name, props)
   } catch (telemetryError) {
     console.warn(`[agent-hooks] Failed to record ${name} telemetry:`, telemetryError)
+  }
+}
+
+export function recordAgentHookConsentError(
+  settings: AgentHookConsentGlobalSettings | null,
+  stage: AgentHookConsentErrorStage,
+  error: unknown,
+  options: {
+    active?: boolean
+    reason?: AgentHookConsentErrorReason
+    agent?: AgentHookConsentTarget
+    context?: Pick<AgentHookConsentContext, 'surface' | 'launchSource'>
+  } = {}
+): void {
+  const active = options.active ?? AGENT_HOOK_CONSENT_ACTIVE
+  if (!active) {
+    return
+  }
+  try {
+    trackConsent('agent_hook_consent_error', {
+      ...localConsentContext(settings, active),
+      stage,
+      reason: options.reason ?? classifyConsentErrorReason(error),
+      ...(options.agent ? { agent: options.agent } : {}),
+      ...(options.context
+        ? { surface: options.context.surface, launch_source: options.context.launchSource }
+        : {})
+    })
+  } catch (telemetryError) {
+    console.warn('[agent-hooks] Failed to record agent_hook_consent_error:', telemetryError)
+  }
+}
+
+function classifyInstallFailureKind(
+  row: AgentHookConsentInstallRow,
+  thrownError: unknown
+): InstallFailureKind {
+  if (row.failureKind) {
+    return row.failureKind
+  }
+  if (row.state === 'partial') {
+    return 'partial'
+  }
+  if (row.state === 'not_installed') {
+    return 'not_installed'
+  }
+  if (thrownError !== undefined) {
+    const reason = classifyConsentErrorReason(thrownError)
+    if (reason === 'permission' || reason === 'io' || reason === 'timeout') {
+      return reason
+    }
+  }
+  return 'unknown'
+}
+
+export function recordAgentHookConsentInstallOutcome(
+  settings: AgentHookConsentGlobalSettings | null,
+  row: AgentHookConsentInstallRow,
+  thrownError: unknown,
+  context: Pick<AgentHookConsentContext, 'surface' | 'launchSource'>,
+  options: { active?: boolean } = {}
+): void {
+  const active = options.active ?? AGENT_HOOK_CONSENT_ACTIVE
+  if (!active) {
+    return
+  }
+  try {
+    const base = localConsentContext(settings, active)
+    const isFailure =
+      thrownError !== undefined ||
+      Boolean(row.failureKind) ||
+      row.state === 'error' ||
+      row.state === 'not_installed' ||
+      (row.state === 'partial' && !row.managedHooksPresent)
+    if (isFailure) {
+      trackConsent('agent_hook_install_failed', {
+        ...base,
+        agent: row.agent,
+        error_message: errnoCodeOrUnknown(thrownError),
+        failure_kind: classifyInstallFailureKind(row, thrownError)
+      })
+      return
+    }
+    if (row.state === 'skipped') {
+      trackConsent('agent_hook_install_result', {
+        ...base,
+        agent: row.agent,
+        launch_source: context.launchSource,
+        surface: context.surface,
+        result: 'skipped',
+        skip_reason: row.skipReason ?? 'unknown'
+      })
+      return
+    }
+    trackConsent('agent_hook_install_result', {
+      ...base,
+      agent: row.agent,
+      launch_source: context.launchSource,
+      surface: context.surface,
+      result: 'installed',
+      state: row.state === 'partial' ? 'partial' : 'installed'
+    })
+  } catch (telemetryError) {
+    console.warn('[agent-hooks] Failed to record agent_hook_install_result:', telemetryError)
   }
 }
 
@@ -80,7 +198,7 @@ export function initializeAgentHookConsentTelemetry(
     return
   }
   setAgentHookBirthProofObserver((obs) => {
-    const ctx = localConsentContext(obs.settings)
+    const ctx = localConsentContext(obs.settings, active)
     const duration_ms = Number.isFinite(obs.durationMs)
       ? Math.min(AGENT_HOOK_CONSENT_MAX_DURATION_MS, Math.max(0, Math.round(obs.durationMs)))
       : 0
@@ -95,7 +213,7 @@ export function initializeAgentHookConsentTelemetry(
   })
   const reportReadError = (reason: AgentHookConsentErrorReason): void =>
     trackConsent('agent_hook_consent_error', {
-      ...localConsentContext(null),
+      ...localConsentContext(null, active),
       stage: 'admission_read',
       reason
     })

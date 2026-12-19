@@ -1,5 +1,6 @@
 import {
   AGENT_HOOK_CONSENT_TARGETS,
+  isAgentHookConsentTarget,
   isAgentHookInstallAllowed,
   isAgentHookInstallEnabled,
   parseAgentHookConsent,
@@ -27,6 +28,10 @@ import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agen
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { shortenHomePath } from './agent-hook-consent-offer'
+import {
+  recordAgentHookConsentError,
+  recordAgentHookConsentInstallOutcome
+} from './install-telemetry'
 import { detectLocalTuiAgentCliPresence } from './local-agent-cli-presence'
 import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
 
@@ -49,6 +54,51 @@ export type ConsentExecutionDeps = {
     ctx?: AgentHookConsentContext,
     agent?: AgentHookConsentTarget
   ) => void
+}
+
+export function hasInvalidStoredConsent(s: GlobalSettings): boolean {
+  const prompt: unknown = s.agentHookPrompt
+  if (prompt !== undefined && prompt !== 'never' && prompt !== 'all') {
+    return true
+  }
+  const consent: unknown = s.agentHookConsent
+  if (consent === undefined) {
+    return false
+  }
+  if (consent === null || typeof consent !== 'object' || Array.isArray(consent)) {
+    return true
+  }
+  return Object.entries(consent).some(
+    ([agent, decision]) =>
+      !isAgentHookConsentTarget(agent) || (decision !== 'granted' && decision !== 'declined')
+  )
+}
+
+export function resolveConsentDeps(
+  getSettings: () => GlobalSettings,
+  active: boolean,
+  opts: ConsentExecutionDeps
+): ConsentExecutionDeps {
+  const safeSettings = () => {
+    try {
+      return getSettings()
+    } catch {
+      return null
+    }
+  }
+  return {
+    ...opts,
+    onError:
+      opts.onError ??
+      ((stage, error, context, agent) => {
+        recordAgentHookConsentError(safeSettings(), stage, error, { active, agent, context })
+      }),
+    onInstallRow:
+      opts.onInstallRow ??
+      ((row, error, context) => {
+        recordAgentHookConsentInstallOutcome(safeSettings(), row, error, context, { active })
+      })
+  }
 }
 
 export function readConsentState(s: GlobalSettings, generation: number) {

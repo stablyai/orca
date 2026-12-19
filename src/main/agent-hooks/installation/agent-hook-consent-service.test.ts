@@ -373,16 +373,32 @@ describe('AgentHookConsentService state machine', () => {
       revision: raceOffer.revision,
       context: SETTINGS_CTX
     })
+    let r2Settled = false
+    let r3Settled = false
+    void r2.then(() => {
+      r2Settled = true
+    })
+    void r3.then(() => {
+      r3Settled = true
+    })
     await installerEntered.promise
+    // Losers must wait in the serialization queue behind the active writer instead of settling early.
+    for (let tick = 0; tick < 6; tick += 1) {
+      await Promise.resolve()
+    }
+    expect(r2Settled).toBe(false)
+    expect(r3Settled).toBe(false)
     releaseInstaller.resolve()
     const [a1, a2, a3] = await Promise.all([r1, r2, r3])
     expect(a1.status).toBe('answered')
     expect(a2.status).toBe('stale')
     expect(a3.status).toBe('stale')
-    if (a2.status === 'stale' && a3.status === 'stale') {
+    if (a1.status === 'answered' && a2.status === 'stale' && a3.status === 'stale') {
       expect(a2.snapshot.prompt).toBe('all')
+      expect(a2.snapshot.revision).toBe(a1.snapshot.revision)
       expect(a2.snapshot.revision).not.toBe(raceOffer.revision)
       expect(a3.snapshot.prompt).toBe('all')
+      expect(a3.snapshot.revision).toBe(a1.snapshot.revision)
       expect(a3.snapshot.revision).not.toBe(raceOffer.revision)
     }
     expect(raceMem.persistedPatches).toEqual([{ agentHookPrompt: 'all' }])

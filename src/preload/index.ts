@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { AGENT_HOOK_CONSENT_ACTIVE } from '../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { HIDDEN_WINDOW_FRAME_PUMP_STOP_CHANNEL } from '../shared/app-lifecycle/windows/hidden-window-frame-pump'
 import { installHiddenWindowFramePump } from './renderer/hidden-window-frame-pump'
 import type { PreloadApi } from './api-types'
@@ -69,6 +70,7 @@ import { browserPasswordsApi } from './api/browser/browser-passwords-bridge'
 import { browserApi } from './api/browser/browser-bridge'
 import { emulatorApi } from './api/emulator/emulator-bridge'
 import { hooksApi } from './api/agent-hooks/hooks-bridge'
+import { agentHookConsentApi } from './api/agent-hooks/agent-hook-consent-bridge'
 import { ephemeralVmApi } from './api/cloud-workspaces/ephemeral-vm-bridge'
 import { cacheApi } from './api/github/cache-bridge'
 import { sessionApi } from './api/workspaces/session-bridge'
@@ -191,6 +193,7 @@ const api = {
   browserPasswords: browserPasswordsApi,
   emulator: emulatorApi,
   hooks: hooksApi,
+  ...(AGENT_HOOK_CONSENT_ACTIVE ? { agentHookConsent: agentHookConsentApi } : {}),
   ephemeralVm: ephemeralVmApi,
   cache: cacheApi,
   session: sessionApi,

@@ -1,5 +1,11 @@
+import {
+  AGENT_HOOK_CONSENT_ACTIVE,
+  type AgentHookConsentGlobalSettings
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { registerAgentHookConsentHandlers } from '../agent-hook-consent'
+import type { AgentHookConsentStore } from '../../agent-hooks/installation/agent-hook-consent-service'
 import type { Store } from '../../persistence/loading-store/store'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 export const NOTEBOOK_IPC_CHANNELS = [
   'notebook:listPythonEnvironments',
@@ -36,7 +42,63 @@ export const EXPORT_IPC_CHANNELS = ['export:html-to-pdf'] as const
 export const FEEDBACK_IPC_CHANNELS = ['feedback:submit'] as const
 export const LINK_PREVIEW_IPC_CHANNELS = ['linkPreview:get'] as const
 
+export const AGENT_HOOK_CONSENT_IPC_CHANNELS = [
+  'agentHookConsent:offer',
+  'agentHookConsent:read',
+  'agentHookConsent:answer'
+] as const
+
+type ConsentHandlerModule = {
+  registerAgentHookConsentHandlers: typeof registerAgentHookConsentHandlers
+}
+
+export function registerLazyAgentHookConsentHandlers(
+  store: AgentHookConsentStore,
+  options: {
+    active?: boolean
+    registrar?: IpcHandleRegistrar
+    loadModule?: () => Promise<ConsentHandlerModule>
+  } = {}
+): void {
+  const active = options.active ?? AGENT_HOOK_CONSENT_ACTIVE
+  if (!active) {
+    return
+  }
+  registerLazyIpcHandleGroup(
+    AGENT_HOOK_CONSENT_IPC_CHANNELS,
+    async (ipc) => {
+      try {
+        const mod = await (options.loadModule?.() ?? import('../agent-hook-consent'))
+        mod.registerAgentHookConsentHandlers(
+          store,
+          ipc,
+          options.active === undefined ? undefined : { active }
+        )
+      } catch (error) {
+        try {
+          const { recordAgentHookConsentError } =
+            await import('../../agent-hooks/installation/install-telemetry')
+          let settings: AgentHookConsentGlobalSettings | null = null
+          try {
+            settings = store.getSettings()
+          } catch {
+            settings = null
+          }
+          recordAgentHookConsentError(settings, 'ipc', error, { active })
+        } catch {
+          // Telemetry is best effort; preserve the loader failure.
+        }
+        throw error
+      }
+    },
+    options.registrar
+  )
+}
+
 export function registerLazyRareIpcHandlers(store: Store): void {
+  if (AGENT_HOOK_CONSENT_ACTIVE) {
+    registerLazyAgentHookConsentHandlers(store)
+  }
   registerLazyIpcHandleGroup(ORCA_UNINSTALL_IPC_CHANNELS, async (ipc) => {
     const { registerOrcaUninstallHandlers } = await import('../orca-uninstall')
     registerOrcaUninstallHandlers(store, ipc)
