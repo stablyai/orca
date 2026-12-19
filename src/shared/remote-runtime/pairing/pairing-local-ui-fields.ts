@@ -42,6 +42,7 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'agentsShowSearch',
   'agentsReadFilter',
   'agentsGroupBy',
+  'agentsCollapsedGroups',
   'activityInboxStatusFilter',
   'activityClearedAtByPaneKey',
   'manuallyUnreadTurnsByPaneKey',
