@@ -116,12 +116,12 @@ export function scheduleDeferredMaintenance(
   // Defer noncritical plugin-file refresh past first paint.
   afterFirstWindow(() => {
     void import('../opencode/status-hooks/opencode-status-plugin-startup-refresh')
-      .then(({ refreshInstalledOpenCodeStatusPlugins }) => {
-        const birthProof = pendingAgentHookBirthProof()
-        return birthProof
-          ? birthProof.then(() => refreshInstalledOpenCodeStatusPlugins(store.getSettings()))
-          : refreshInstalledOpenCodeStatusPlugins(store.getSettings())
-      })
+      .then(
+        ({ refreshInstalledOpenCodeStatusPlugins }) =>
+          pendingAgentHookBirthProof()?.then(() =>
+            refreshInstalledOpenCodeStatusPlugins(store.getSettings())
+          ) ?? refreshInstalledOpenCodeStatusPlugins(store.getSettings())
+      )
       .catch((error) => console.warn('[opencode] Failed to refresh status plugins:', error))
   })
   if (process.platform === 'win32') {

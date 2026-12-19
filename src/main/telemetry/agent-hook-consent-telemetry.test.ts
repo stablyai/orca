@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import {
+  agentHookBirthAdmission,
+  type AgentHookAdmission
+} from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { commonPropsSchema } from '../../shared/telemetry/telemetry-event-classification'
 import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
-import type { Store } from '../persistence/loading-store/store'
+import { Store } from '../persistence/loading-store/store'
 import { experimentCohortProps } from './experiment-cohort-props'
 
 const baseContext = {
@@ -240,15 +244,18 @@ describe('agent hook consent telemetry schemas', () => {
       session_id: 'session-1',
       orca_channel: 'stable' as const
     }
-    const makeStore = (agentHookAdmission?: unknown) =>
-      ({
-        getSettings: () => ({ telemetry: { installId: 'install-1' }, agentHookAdmission }),
-        getChatUiLaunchTipVariant: () => 'control',
-        updateSettings: () => {}
-      }) as unknown as Store
+    const makeStore = (agentHookAdmission?: AgentHookAdmission) =>
+      new Store({
+        serializedState: JSON.stringify({
+          settings: {
+            telemetry: { installId: 'install-1' },
+            ...(agentHookAdmission ? { agentHookAdmission } : {})
+          }
+        })
+      })
 
-    const treatmentStore = makeStore({ version: 2, state: 'new', rolloutV1: 'treatment' })
-    const controlStore = makeStore({ version: 2, state: 'new', rolloutV1: 'control' })
+    const treatmentStore = makeStore(agentHookBirthAdmission('treatment'))
+    const controlStore = makeStore(agentHookBirthAdmission('control'))
     const existingStore = makeStore(undefined)
 
     // Switch off emits undefined for every profile.

@@ -11,7 +11,7 @@ import {
   type SettingsChangedKey
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { isAgentHookInstallEnabled } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { demandPendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { applyElectronProxySettings } from '../../network/proxy-settings'
 import { applyBrowserSessionProxies } from '../../browser/sessions/proxy/browser-session-proxy'
 import { applyProxyToElectronUpdaterSession } from '../../updater/lifecycle/electron-updater-proxy-session'
@@ -69,7 +69,7 @@ export async function applySettingsUpdateSideEffects(args: {
       console.warn('[settings] failed to apply network proxy settings to browser sessions')
     }
   }
-  const birthProof = pendingAgentHookBirthProof()
+  const birthProof = demandPendingAgentHookBirthProof()
   if (birthProof) {
     // A profile created by this launch has no route yet; wait before reconciling hooks or Agent View.
     await birthProof

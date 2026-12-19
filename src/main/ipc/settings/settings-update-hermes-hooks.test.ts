@@ -1,14 +1,30 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { Store } from '../../persistence/loading-store/store'
+import {
+  _resetAgentHookBirthProofForTests,
+  pendingAgentHookBirthProof,
+  setAgentHookBirthProofObserver,
+  startAgentHookBirthProof,
+  type AgentHookBirthProofObservation
+} from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { Store } from '../../persistence/loading-store/store'
+import { reconcileAgentView } from '../../runtime/client/settings/runtime-client-settings-hook-reconcile'
+import { resetRolloutConfigForTests } from '../../updater/rollout/rollout-flags'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
 
-const applyHooks = vi.hoisted(() => vi.fn(async () => []))
+const { applyHooks, agentViewReconcile, mockMainSessionFetch } = vi.hoisted(() => ({
+  applyHooks: vi.fn(async () => []),
+  agentViewReconcile: vi.fn(async (_settings?: unknown) => {}),
+  mockMainSessionFetch: vi.fn<() => Promise<Response>>()
+}))
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
+vi.mock('../../network/main-session-fetch', () => ({
+  mainSessionFetch: () => mockMainSessionFetch()
+}))
 vi.mock('../../claude/agent-view/agent-view-service', () => ({
-  getClaudeAgentViewService: () => ({ reconcile: vi.fn(async () => {}) })
+  getClaudeAgentViewService: () => ({ reconcile: agentViewReconcile })
 }))
 vi.mock('../../agent-hooks/installation/managed-agent-hook-controls', () => ({
   applyAgentStatusHooksEnabled: applyHooks
@@ -79,5 +95,100 @@ describe('saving Hermes Arguments in the desktop settings', () => {
     // Other variables leave Hermes where it runs.
     await saveHermesEnv(pinned, { HERMES_HOME: '/srv/hermes', FOO: '1' })
     expect(applyHooks).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('foreground settings saves during pending birth-proof rollout fetch', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    _resetAgentHookBirthProofForTests()
+    resetRolloutConfigForTests()
+    mockMainSessionFetch.mockReset()
+    agentViewReconcile.mockClear()
+  })
+
+  it('settles immediately for onboarding/settings saves and RPC reconcile without waiting on network', async () => {
+    vi.useFakeTimers()
+    mockMainSessionFetch.mockImplementation(() => new Promise<Response>(() => {}))
+
+    let releaseFootprint!: (value: 'absent') => void
+    const store = new Store({ serializedState: '{}' })
+    const before = store.getSettings()
+    const obs: AgentHookBirthProofObservation[] = []
+    setAgentHookBirthProofObserver((o) => obs.push(o))
+    startAgentHookBirthProof(
+      {
+        profileBornThisLoad: true,
+        updateSettings: (updates) => store.updateSettings(updates),
+        getSettings: () => store.getSettings()
+      },
+      {
+        active: true,
+        isPackaged: true,
+        appVersion: '1.5.0',
+        installId: 'consent-install-3',
+        rootTrace: 'absent',
+        readFootprint: () => new Promise<'absent'>((r) => (releaseFootprint = r))
+      }
+    )
+
+    await vi.advanceTimersByTimeAsync(100)
+    releaseFootprint('absent')
+    await vi.advanceTimersByTimeAsync(700)
+    expect(pendingAgentHookBirthProof()).not.toBeNull()
+
+    const result = store.updateSettings({ defaultTuiAgent: 'claude' })
+    await applySettingsUpdateSideEffects({
+      store,
+      sanitizedArgs: { defaultTuiAgent: 'claude' },
+      before,
+      result
+    })
+
+    expect(pendingAgentHookBirthProof()).toBeNull()
+    expect(store.getSettings().agentHookAdmission).toEqual({
+      version: 2,
+      state: 'new',
+      rolloutV1: 'control'
+    })
+    expect(obs[0]?.detail).toEqual({ outcome: 'new', reason: 'clean', rollout_config: 'timeout' })
+    expect(agentViewReconcile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        defaultTuiAgent: 'claude',
+        agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'control' }
+      })
+    )
+
+    // RPC settings reconcile also releases a pending rollout wait immediately.
+    _resetAgentHookBirthProofForTests()
+    resetRolloutConfigForTests()
+    agentViewReconcile.mockClear()
+    let releaseFootprint2!: (value: 'absent') => void
+    const store2 = new Store({ serializedState: '{}' })
+    startAgentHookBirthProof(
+      {
+        profileBornThisLoad: true,
+        updateSettings: (updates) => store2.updateSettings(updates),
+        getSettings: () => store2.getSettings()
+      },
+      {
+        active: true,
+        isPackaged: true,
+        appVersion: '1.5.0',
+        installId: 'consent-install-3',
+        rootTrace: 'absent',
+        readFootprint: () => new Promise<'absent'>((r) => (releaseFootprint2 = r))
+      }
+    )
+    await vi.advanceTimersByTimeAsync(100)
+    releaseFootprint2('absent')
+    await vi.advanceTimersByTimeAsync(700)
+    await reconcileAgentView(store2.getSettings(), () => store2.getSettings())
+    expect(pendingAgentHookBirthProof()).toBeNull()
+    expect(store2.getSettings().agentHookAdmission).toEqual({
+      version: 2,
+      state: 'new',
+      rolloutV1: 'control'
+    })
   })
 })

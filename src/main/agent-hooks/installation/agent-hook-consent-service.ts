@@ -23,7 +23,7 @@ import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-s
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { profileStateWriterFailureOutcome } from '../../persistence/profile-state/writer/profile-state-writer-errors'
-import { pendingAgentHookBirthProof } from './agent-hook-birth-proof'
+import { demandPendingAgentHookBirthProof } from './agent-hook-birth-proof'
 import {
   detectSiblingPresence,
   executeConsentAction,
@@ -90,7 +90,7 @@ export class AgentHookConsentService {
     ctx?: AgentHookConsentContext,
     agent?: AgentHookConsentTarget
   ): Promise<T | { status: 'inactive' } | { status: 'error'; error: AgentHookConsentError }> {
-    const proof = pendingAgentHookBirthProof()
+    const proof = demandPendingAgentHookBirthProof()
     if (proof) {
       await proof
     }

@@ -4,14 +4,8 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   isAgentHookConsentProfile,
-  readAgentHookRolloutV1,
   type AgentHookConsentGlobalSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { fetchNudge } from '../../updater/nudges/nudge-campaign'
-import {
-  recordRolloutPayload,
-  resetRolloutConfigForTests
-} from '../../updater/rollout/rollout-flags'
 import {
   adoptLoginShellAgentHomesForBirthProof,
   type LoginShellAgentHomeAdoptResult
@@ -22,9 +16,7 @@ import {
 } from './local-agent-hook-footprint'
 import {
   _resetAgentHookBirthProofForTests,
-  joinPendingAgentHookBirthProof,
   pendingAgentHookBirthProof,
-  pendingAgentHookBirthProofForLaunch,
   runAfterAgentHookBirthProof,
   runSyncOrAfterAgentHookBirthProof,
   setAgentHookBirthProofObserver,
@@ -41,19 +33,6 @@ import {
   type OrcaRootTrace
 } from './orca-root-trace'
 
-const { mockMainSessionFetch, mockUserData } = vi.hoisted(() => ({
-  mockMainSessionFetch: vi.fn<() => Promise<Response>>(),
-  mockUserData: { dir: '/nonexistent' }
-}))
-
-vi.mock('../../network/main-session-fetch', () => ({
-  mainSessionFetch: () => mockMainSessionFetch()
-}))
-
-vi.mock('../../persistence/loading-store/user-data-path', () => ({
-  getCanonicalUserDataPath: () => mockUserData.dir
-}))
-
 const tempRoots: string[] = []
 
 function makeTempDir(prefix: string): string {
@@ -66,9 +45,6 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllEnvs()
   _resetAgentHookBirthProofForTests()
-  resetRolloutConfigForTests()
-  mockMainSessionFetch.mockReset()
-  mockUserData.dir = '/nonexistent'
   for (const dir of tempRoots.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -80,16 +56,11 @@ type ProveInput = {
   isServeMode?: boolean
   rootTrace?: OrcaRootTrace
   waitMs?: number
-  totalWaitMs?: number
-  isPackaged?: boolean
-  appVersion?: string
-  installId?: string | null
-  fetchRollout?: () => Promise<{ ok: boolean }>
   adoptLoginShellHomes?: (
     options: BirthProofAdoptOptions
   ) => Promise<LoginShellAgentHomeAdoptResult>
   footprint?: () => Promise<LocalAgentHookFootprintResult>
-  updateSettings?: (updates: { agentHookAdmission: unknown }) => unknown
+  updateSettings?: () => unknown
   getSettings?: () => AgentHookConsentGlobalSettings | null | undefined
 }
 
@@ -109,11 +80,6 @@ function prove(input: ProveInput) {
       isServeMode: input.isServeMode ?? false,
       rootTrace: input.rootTrace ?? 'absent',
       waitMs: input.waitMs ?? 50,
-      ...(input.totalWaitMs !== undefined ? { totalWaitMs: input.totalWaitMs } : {}),
-      ...(input.isPackaged !== undefined ? { isPackaged: input.isPackaged } : {}),
-      ...(input.appVersion !== undefined ? { appVersion: input.appVersion } : {}),
-      ...(input.installId !== undefined ? { installId: input.installId } : {}),
-      ...(input.fetchRollout ? { fetchRollout: input.fetchRollout } : {}),
       adoptLoginShellHomes: input.adoptLoginShellHomes,
       readFootprint
     }
@@ -560,254 +526,4 @@ it('delivers one observation per cause through the real handoff, stays silent wi
   expect(throwAfterMutate[0]?.detail).toEqual({ outcome: 'unknown', reason: 'store_write_failed' })
   expect(throwAfterMutate[0]?.writeFailure?.error).toBeInstanceOf(Error)
   expect(isAgentHookConsentProfile(throwAfterMutate[0]?.settings, true)).toBe(true)
-})
-
-const jsonResponse = (body: unknown, ok = true) =>
-  new Response(JSON.stringify(body), {
-    status: ok ? 200 : 503,
-    headers: { 'content-type': 'application/json' }
-  })
-
-it('resolves remote rollout dial via single-flight fetchNudge, handles all rollout_config causes, and freezes saved arms', async () => {
-  mockUserData.dir = makeTempDir('orca-birth-rollout-')
-
-  // Single-flight: concurrent birth proof and UpdaterNudge fetchNudge() share one network call.
-  const nudgePayload = {
-    id: 'camp-1',
-    minVersion: '1.0.0',
-    rollout: { version: 1, flags: { 'agent-hook-consent': { state: 'on', percent: 5 } } }
-  }
-  let releaseFetch!: (res: Response) => void
-  mockMainSessionFetch.mockImplementationOnce(
-    () => new Promise<Response>((resolve) => (releaseFetch = resolve))
-  )
-  const seen: AgentHookBirthProofObservation[] = []
-  setAgentHookBirthProofObserver((obs) => seen.push(obs))
-  const treated = prove({
-    isPackaged: true,
-    appVersion: '1.5.0',
-    installId: 'consent-install-3',
-    waitMs: 500,
-    totalWaitMs: 1000
-  })
-  const updaterCall = fetchNudge()
-  expect(mockMainSessionFetch).toHaveBeenCalledTimes(1)
-  releaseFetch(jsonResponse(nudgePayload))
-  await treated.proof
-  expect(await updaterCall).toEqual({ id: 'camp-1', minVersion: '1.0.0', maxVersion: undefined })
-  expect(treated.updateSettings).toHaveBeenCalledExactlyOnceWith({
-    agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'treatment' }
-  })
-  expect(seen).toHaveLength(1)
-  expect(seen[0]?.detail).toEqual({ outcome: 'new', reason: 'clean', rollout_config: 'fetched' })
-  expect(readAgentHookRolloutV1(seen[0]?.settings)).toBe('treatment')
-
-  // Cached config (already in memory from the fetch above) does not refetch; buckets >5% and exact 5% get control.
-  for (const [installId, expectedArm] of [
-    ['consent-install-3', 'treatment'],
-    ['consent-install-12093', 'control'],
-    ['consent-install-13', 'control'],
-    [null, 'control']
-  ] as const) {
-    _resetAgentHookBirthProofForTests()
-    const obs: AgentHookBirthProofObservation[] = []
-    setAgentHookBirthProofObserver((o) => obs.push(o))
-    const run = prove({ isPackaged: true, appVersion: '1.5.0', installId })
-    await run.proof
-    expect(run.updateSettings).toHaveBeenCalledExactlyOnceWith({
-      agentHookAdmission: { version: 2, state: 'new', rolloutV1: expectedArm }
-    })
-    expect(obs[0]?.detail).toEqual({ outcome: 'new', reason: 'clean', rollout_config: 'cached' })
-  }
-  expect(mockMainSessionFetch).toHaveBeenCalledTimes(1)
-
-  // 0% => control, 100% (even with missing installId) => treatment, off => control.
-  for (const [flagEntry, installId, expectedArm] of [
-    [{ state: 'on', percent: 0 }, 'consent-install-3', 'control'],
-    [{ state: 'on', percent: 100 }, null, 'treatment'],
-    [{ state: 'off' }, 'consent-install-3', 'control']
-  ] as const) {
-    _resetAgentHookBirthProofForTests()
-    resetRolloutConfigForTests()
-    mockMainSessionFetch.mockResolvedValueOnce(
-      jsonResponse({ rollout: { version: 1, flags: { 'agent-hook-consent': flagEntry } } })
-    )
-    const run = prove({ isPackaged: true, appVersion: '1.5.0', installId })
-    await run.proof
-    expect(run.updateSettings).toHaveBeenCalledExactlyOnceWith({
-      agentHookAdmission: { version: 2, state: 'new', rolloutV1: expectedArm }
-    })
-  }
-
-  // Block without flag => absent_flag + control.
-  _resetAgentHookBirthProofForTests()
-  resetRolloutConfigForTests()
-  mockMainSessionFetch.mockResolvedValueOnce(
-    jsonResponse({ rollout: { version: 1, flags: { 'shared-codex-servers': { state: 'on' } } } })
-  )
-  const absentObs: AgentHookBirthProofObservation[] = []
-  setAgentHookBirthProofObserver((o) => absentObs.push(o))
-  const absentRun = prove({ isPackaged: true, appVersion: '1.5.0', installId: 'consent-install-3' })
-  await absentRun.proof
-  expect(absentRun.updateSettings).toHaveBeenCalledExactlyOnceWith({
-    agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'control' }
-  })
-  expect(absentObs[0]?.detail).toEqual({
-    outcome: 'new',
-    reason: 'clean',
-    rollout_config: 'absent_flag'
-  })
-
-  // Network/HTTP failure => failed + control.
-  _resetAgentHookBirthProofForTests()
-  resetRolloutConfigForTests()
-  mockMainSessionFetch.mockRejectedValueOnce(new Error('network down'))
-  const failedObs: AgentHookBirthProofObservation[] = []
-  setAgentHookBirthProofObserver((o) => failedObs.push(o))
-  const failedRun = prove({ isPackaged: true, appVersion: '1.5.0', installId: 'consent-install-3' })
-  await failedRun.proof
-  expect(failedRun.updateSettings).toHaveBeenCalledExactlyOnceWith({
-    agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'control' }
-  })
-  expect(failedObs[0]?.detail).toEqual({
-    outcome: 'new',
-    reason: 'clean',
-    rollout_config: 'failed'
-  })
-
-  // Unpackaged dev build, switch off, and existing profiles never fetch.
-  const callsBefore = mockMainSessionFetch.mock.calls.length
-  _resetAgentHookBirthProofForTests()
-  resetRolloutConfigForTests()
-  const devRun = prove({ isPackaged: false, appVersion: '1.5.0', installId: 'consent-install-3' })
-  await devRun.proof
-  expect(devRun.updateSettings).toHaveBeenCalledExactlyOnceWith({
-    agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'control' }
-  })
-  expect(prove({ active: false, isPackaged: true }).proof).toBeNull()
-  expect(prove({ born: false, isPackaged: true }).proof).toBeNull()
-  expect(mockMainSessionFetch.mock.calls.length).toBe(callsBefore)
-
-  // Saved arm never moves after dial turns off or to 100%, and restart (born: false) never redraws.
-  const savedTreatment: AgentHookConsentGlobalSettings = {
-    agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'treatment' }
-  }
-  const savedControl: AgentHookConsentGlobalSettings = {
-    agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'control' }
-  }
-  await recordRolloutPayload({
-    rollout: { version: 1, flags: { 'agent-hook-consent': { state: 'off' } } }
-  })
-  expect(isAgentHookConsentProfile(savedTreatment, true)).toBe(true)
-  expect(
-    prove({ born: false, isPackaged: true, getSettings: () => savedTreatment }).proof
-  ).toBeNull()
-  await recordRolloutPayload({
-    rollout: { version: 1, flags: { 'agent-hook-consent': { state: 'on', percent: 100 } } }
-  })
-  expect(isAgentHookConsentProfile(savedControl, true)).toBe(false)
-  expect(prove({ born: false, isPackaged: true, getSettings: () => savedControl }).proof).toBeNull()
-})
-
-it('settles immediately for launch-path waiters when only the nudge fetch is outstanding, while background writers wait up to the total cap', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  mockUserData.dir = makeTempDir('orca-birth-launch-settle-')
-
-  // Case 1: footprint already done, nudge fetch still pending -> launch-path waiter settles immediately with control + timeout.
-  let releaseSlowFetch!: (res: { ok: boolean }) => void
-  const obs1: AgentHookBirthProofObservation[] = []
-  setAgentHookBirthProofObserver((o) => obs1.push(o))
-  const run1 = prove({
-    isPackaged: true,
-    appVersion: '1.5.0',
-    installId: 'consent-install-3',
-    waitMs: 2_000,
-    totalWaitMs: 2_500,
-    fetchRollout: () => new Promise<{ ok: boolean }>((resolve) => (releaseSlowFetch = resolve))
-  })
-  // Allow footprint promise (already resolved) to advance into the rollout wait without advancing timers.
-  await Promise.resolve()
-  await Promise.resolve()
-  await Promise.resolve()
-  expect(pendingAgentHookBirthProof()).toBe(run1.proof)
-  expect(run1.updateSettings).not.toHaveBeenCalled()
-
-  // Passive read does not release the rollout wait.
-  expect(pendingAgentHookBirthProof()).toBe(run1.proof)
-  await Promise.resolve()
-  expect(run1.updateSettings).not.toHaveBeenCalled()
-
-  // Launch-path waiter releases immediately (no timer advance!) and gets control + rollout_config 'timeout'.
-  const launchWait = pendingAgentHookBirthProofForLaunch()
-  expect(launchWait).toBe(run1.proof)
-  await launchWait
-  expect(run1.updateSettings).toHaveBeenCalledExactlyOnceWith({
-    agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'control' }
-  })
-  expect(obs1).toHaveLength(1)
-  expect(obs1[0]?.detail).toEqual({ outcome: 'new', reason: 'clean', rollout_config: 'timeout' })
-
-  // Late fetch arrival (even with 100% treatment) cannot overwrite or emit a second observation.
-  await recordRolloutPayload({
-    rollout: { version: 1, flags: { 'agent-hook-consent': { state: 'on', percent: 100 } } }
-  })
-  releaseSlowFetch({ ok: true })
-  await Promise.resolve()
-  expect(run1.updateSettings).toHaveBeenCalledTimes(1)
-  expect(obs1).toHaveLength(1)
-
-  // Case 2: launch-path waiter arrives DURING footprint -> still waits for footprint, then settles immediately without waiting for nudge fetch.
-  _resetAgentHookBirthProofForTests()
-  resetRolloutConfigForTests()
-  let releaseFootprint!: (value: LocalAgentHookFootprintResult) => void
-  const obs2: AgentHookBirthProofObservation[] = []
-  setAgentHookBirthProofObserver((o) => obs2.push(o))
-  const run2 = prove({
-    isPackaged: true,
-    appVersion: '1.5.0',
-    installId: 'consent-install-3',
-    waitMs: 2_000,
-    totalWaitMs: 2_500,
-    footprint: () => new Promise<LocalAgentHookFootprintResult>((r) => (releaseFootprint = r)),
-    fetchRollout: () => new Promise<{ ok: boolean }>(() => {})
-  })
-  let joined = false
-  const joinPromise = joinPendingAgentHookBirthProof(Promise.resolve()).then(() => {
-    joined = true
-  })
-  await Promise.resolve()
-  expect(joined).toBe(false)
-  expect(run2.updateSettings).not.toHaveBeenCalled()
-
-  releaseFootprint('absent')
-  await joinPromise
-  expect(joined).toBe(true)
-  expect(run2.updateSettings).toHaveBeenCalledExactlyOnceWith({
-    agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'control' }
-  })
-  expect(obs2[0]?.detail).toEqual({ outcome: 'new', reason: 'clean', rollout_config: 'timeout' })
-
-  // Case 3: no launch-path waiter -> background writer waits up to total cap and times out cleanly at 2.5s.
-  _resetAgentHookBirthProofForTests()
-  resetRolloutConfigForTests()
-  const obs3: AgentHookBirthProofObservation[] = []
-  setAgentHookBirthProofObserver((o) => obs3.push(o))
-  const run3 = prove({
-    isPackaged: true,
-    appVersion: '1.5.0',
-    installId: 'consent-install-3',
-    waitMs: 2_000,
-    totalWaitMs: 2_500,
-    fetchRollout: () => new Promise<{ ok: boolean }>(() => {})
-  })
-  await Promise.resolve()
-  await Promise.resolve()
-  await Promise.resolve()
-  expect(run3.updateSettings).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(2_500)
-  await run3.proof
-  expect(run3.updateSettings).toHaveBeenCalledExactlyOnceWith({
-    agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'control' }
-  })
-  expect(obs3[0]?.detail).toEqual({ outcome: 'new', reason: 'clean', rollout_config: 'timeout' })
 })

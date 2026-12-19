@@ -55,19 +55,13 @@ export type AgentHookAdmission =
   | { version: 1; state: 'candidate' | 'new' }
   | { version: 2; state: 'new'; rolloutV1?: AgentHookRolloutArm }
 
-export function agentHookBirthAdmission(rolloutV1: AgentHookRolloutArm): {
-  readonly version: 2
-  readonly state: 'new'
-  readonly rolloutV1: AgentHookRolloutArm
-} {
+export function agentHookBirthAdmission<T extends AgentHookRolloutArm>(
+  rolloutV1: T
+): { readonly version: 2; readonly state: 'new'; readonly rolloutV1: T } {
   return { version: 2, state: 'new', rolloutV1 }
 }
 
-export const AGENT_HOOK_BIRTH_ADMISSION = {
-  version: 2,
-  state: 'new',
-  rolloutV1: 'treatment'
-} as const
+export const AGENT_HOOK_BIRTH_ADMISSION = agentHookBirthAdmission('treatment')
 
 export function isKnownAgentHookAdmission(value: unknown): value is AgentHookAdmission {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {

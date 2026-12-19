@@ -1,5 +1,6 @@
 import { expect, expectTypeOf, it } from 'vitest'
 import {
+  agentHookBirthAdmission,
   agentHookSettingsForOtherHost,
   isAgentHookConsentProfile,
   isAgentHookInstallAllowed,
@@ -11,8 +12,8 @@ import {
   type AgentHookConsentTarget
 } from './agent-hook-consent'
 
-const born = { version: 2, state: 'new', rolloutV1: 'treatment' } as const
-const control = { version: 2, state: 'new', rolloutV1: 'control' } as const
+const born = agentHookBirthAdmission('treatment')
+const control = agentHookBirthAdmission('control')
 const answers: AgentHookConsentGlobalSettings[] = [
   {},
   { agentHookConsent: { claude: 'declined' } },
@@ -28,8 +29,9 @@ it.each([
   ['a control-arm birth record', control],
   ['a bare v2 record without a rollout arm', { version: 2, state: 'new' } as const],
   [
-    'a malformed rollout arm',
-    { version: 2, state: 'new', rolloutV1: 'bogus' } as unknown as typeof born
+    'a malformed rollout arm parsed from disk',
+    parseAgentHookRoute({ agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'bogus' } })
+      .agentHookAdmission
   ]
 ])('installs by default for a profile with %s, whatever answers it holds', (_name, admission) => {
   for (const answer of answers) {
@@ -134,9 +136,9 @@ it('keeps only well-formed consent fields and rollout arms from disk', () => {
     'unassigned'
   )
   expect(
-    readAgentHookRolloutV1({
-      agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'bogus' } as unknown as typeof born
-    })
+    readAgentHookRolloutV1(
+      parseAgentHookRoute({ agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'bogus' } })
+    )
   ).toBe('unassigned')
   expect(isAgentHookConsentProfile({ agentHookAdmission: born }, true)).toBe(true)
   expect(isAgentHookConsentProfile({ agentHookAdmission: control }, true)).toBe(false)

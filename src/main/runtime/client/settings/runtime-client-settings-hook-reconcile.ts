@@ -1,7 +1,7 @@
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import type { AgentStatusHooksSettings } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { demandPendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
@@ -12,7 +12,7 @@ type AgentViewSettings = Parameters<ReturnType<typeof getClaudeAgentViewService>
 /** Runs `run` directly when no birth proof is pending, or after the pending proof settles. */
 export function afterBirthProof<T>(run: () => Promise<T>): () => Promise<T> {
   return () => {
-    const birthProof = pendingAgentHookBirthProof()
+    const birthProof = demandPendingAgentHookBirthProof()
     return birthProof ? birthProof.then(run) : run()
   }
 }
@@ -22,7 +22,7 @@ export function reconcileAgentView(
   settings: AgentViewSettings,
   getLatestSettings: () => AgentViewSettings | undefined
 ): Promise<void> {
-  const birthProof = pendingAgentHookBirthProof()
+  const birthProof = demandPendingAgentHookBirthProof()
   if (!birthProof) {
     return getClaudeAgentViewService().reconcile(settings)
   }

@@ -1,40 +1,27 @@
 import {
+  agentHookBirthAdmission,
   AGENT_HOOK_CONSENT_ACTIVE,
   parseAgentHookRoute,
   type AgentHookAdmission,
   type AgentHookConsentGlobalSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { awaitWithinDeadline } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentHookProfileCheckedDetail } from '../../../shared/telemetry/schemas/telemetry-agent-hook-consent-schemas'
+import { isHostShuttingDown, onHostShutdown } from '../../startup/quit/host-shutdown-state'
 import type { LoginShellAgentHomeAdoptResult as AdoptResult } from './agent-home-login-shell'
-import {
-  clearActiveAgentHookBirthProof,
-  joinPendingAgentHookBirthProof,
-  pendingAgentHookBirthProof,
-  pendingAgentHookBirthProofForLaunch,
-  resetPendingAgentHookBirthProofForTests,
-  runAfterAgentHookBirthProof,
-  runSyncOrAfterAgentHookBirthProof,
-  setActiveAgentHookBirthProof,
-  startBirthProofRollout,
-  type ActiveAgentHookBirthProof,
-  type BirthProofRolloutOptions
-} from './agent-hook-birth-proof-pending'
+import type { BirthProofRolloutOutcome } from './agent-hook-birth-proof-rollout'
 import type {
   LocalAgentHookFootprintOptions,
   LocalAgentHookFootprintResult as FootprintResult
 } from './local-agent-hook-footprint'
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
 
-export {
-  joinPendingAgentHookBirthProof,
-  pendingAgentHookBirthProof,
-  pendingAgentHookBirthProofForLaunch,
-  runAfterAgentHookBirthProof,
-  runSyncOrAfterAgentHookBirthProof
-}
-
 const FOOTPRINT_WAIT_MS = 2_000
 const TOTAL_WAIT_MS = 2_500
+const control = (
+  rolloutConfig: BirthProofRolloutOutcome['rolloutConfig']
+): BirthProofRolloutOutcome => ({ admission: agentHookBirthAdmission('control'), rolloutConfig })
 
 export type AgentHookBirthProofObservation = {
   detail: AgentHookProfileCheckedDetail
@@ -45,6 +32,11 @@ export type AgentHookBirthProofObservation = {
 export type AgentHookBirthProofObserver = (observation: AgentHookBirthProofObservation) => void
 type BirthProofOutcome = FootprintResult | 'home_unknown'
 
+let pendingProof: Promise<void> | null = null
+let demandRequested = false
+let releaseRolloutWait: (() => void) | null = null
+let cancelActiveForTests: (() => void) | null = null
+let resetLoadedRolloutForTests: (() => void) | null = null
 let observer: AgentHookBirthProofObserver | null = null
 let pendingObservation: AgentHookBirthProofObservation | null = null
 let observationDone = false
@@ -76,41 +68,54 @@ export function setAgentHookBirthProofObserver(next: AgentHookBirthProofObserver
   }
 }
 
+/** Set only while a profile created by this launch is still being checked; a hook writer waits for it. */
+export const pendingAgentHookBirthProof = (): Promise<void> | null => pendingProof
+
+/** Foreground/launch waiter: awaits footprint only, settling any pending rollout fetch at once. */
+export function demandPendingAgentHookBirthProof(): Promise<void> | null {
+  if (pendingProof) {
+    demandRequested = true
+    releaseRolloutWait?.()
+  }
+  return pendingProof
+}
+
+/** Resolves `ready` directly when no check is pending, or waits for both. */
+export function joinPendingAgentHookBirthProof(ready: Promise<unknown>): Promise<unknown> {
+  const proof = demandPendingAgentHookBirthProof()
+  return proof ? Promise.all([ready, proof]) : ready
+}
+
+/** Runs `run` synchronously when no check is pending, or after the check settles. */
+export function runSyncOrAfterAgentHookBirthProof<T>(run: () => Promise<T>): Promise<T>
+export function runSyncOrAfterAgentHookBirthProof<T>(run: () => T): T | Promise<T>
+export function runSyncOrAfterAgentHookBirthProof<T>(run: () => T | Promise<T>): T | Promise<T> {
+  const proof = demandPendingAgentHookBirthProof()
+  return proof ? proof.then(run) : run()
+}
+
 export type BirthProofStore = {
   profileBornThisLoad: boolean
   updateSettings: (updates: { agentHookAdmission: AgentHookAdmission }) => unknown
 }
-
-export type BirthProofAdoptOptions = {
-  signal: AbortSignal
-  timeoutMs: number
-}
-
-export type BirthProofOptions = BirthProofRolloutOptions & {
+type ReadableBirthProofStore = BirthProofStore & { getSettings?: () => unknown }
+export type BirthProofAdoptOptions = { signal: AbortSignal; timeoutMs: number }
+export type BirthProofOptions = {
   active?: boolean
   isServeMode?: boolean
   rootTrace?: OrcaRootTrace
   waitMs?: number
-  totalWaitMs?: number
+  isPackaged?: boolean
+  appVersion?: string
+  installId?: string | null
   adoptLoginShellHomes?: (options: BirthProofAdoptOptions) => Promise<AdoptResult>
   readFootprint?: (options: LocalAgentHookFootprintOptions) => Promise<FootprintResult>
 }
 
-async function adoptLoginShellHomesDefault(options: BirthProofAdoptOptions): Promise<AdoptResult> {
-  const { adoptLoginShellAgentHomesForBirthProof } = await import('./agent-home-login-shell')
-  return adoptLoginShellAgentHomesForBirthProof(process.env, options)
-}
-
-async function readLocalFootprintDefault(
-  options: LocalAgentHookFootprintOptions
-): Promise<FootprintResult> {
-  const { readLocalAgentHookFootprint } = await import('./local-agent-hook-footprint')
-  return readLocalAgentHookFootprint(options)
-}
-
 function withinWait(
   run: (signal: AbortSignal) => Promise<BirthProofOutcome>,
-  waitMs: number
+  waitMs: number,
+  onAbort: (abort: () => void) => void
 ): Promise<BirthProofOutcome> {
   if (waitMs <= 0) {
     return Promise.resolve('timeout')
@@ -121,10 +126,12 @@ function withinWait(
       clearTimeout(timer)
       resolve(controller.signal.aborted ? 'timeout' : result)
     }
-    const timer = setTimeout(() => {
+    const abort = (): void => {
       controller.abort()
-      resolve('timeout')
-    }, waitMs)
+      done('timeout')
+    }
+    onAbort(abort)
+    const timer = setTimeout(abort, waitMs)
     void run(controller.signal).then(done, () => done('error'))
   })
 }
@@ -132,12 +139,16 @@ function withinWait(
 async function readFootprintAfterLoginShellHomes(
   waitMs: number,
   signal: AbortSignal,
-  adoptHomes: BirthProofOptions['adoptLoginShellHomes'],
-  readFootprint: NonNullable<BirthProofOptions['readFootprint']>
+  options: BirthProofOptions
 ): Promise<BirthProofOutcome> {
   const startedAt = performance.now()
-  if (adoptHomes) {
-    const adopted = await adoptHomes({ signal, timeoutMs: waitMs })
+  if (options.adoptLoginShellHomes || !options.readFootprint) {
+    const adoptOpts = { signal, timeoutMs: waitMs }
+    const adopted = await (options.adoptLoginShellHomes
+      ? options.adoptLoginShellHomes(adoptOpts)
+      : import('./agent-home-login-shell').then((m) =>
+          m.adoptLoginShellAgentHomesForBirthProof(process.env, adoptOpts)
+        ))
     if (signal.aborted) {
       return 'timeout'
     }
@@ -149,7 +160,10 @@ async function readFootprintAfterLoginShellHomes(
   if (remainingMs <= 0 || signal.aborted) {
     return 'timeout'
   }
-  const result = await readFootprint({ timeoutMs: Math.ceil(remainingMs) })
+  const readOpts = { timeoutMs: Math.ceil(remainingMs) }
+  const result = await (options.readFootprint
+    ? options.readFootprint(readOpts)
+    : import('./local-agent-hook-footprint').then((m) => m.readLocalAgentHookFootprint(readOpts)))
   return signal.aborted ? 'timeout' : result
 }
 
@@ -159,20 +173,21 @@ async function readFootprintAfterLoginShellHomes(
  * records the profile as new only when no agent config holds an Orca hook either.
  */
 export function startAgentHookBirthProof(
-  store: BirthProofStore,
+  store: ReadableBirthProofStore,
   options: BirthProofOptions = {}
 ): Promise<void> | null {
   if (
     !(options.active ?? AGENT_HOOK_CONSENT_ACTIVE) ||
     (options.isServeMode ?? process.argv.includes('--serve')) ||
-    !store.profileBornThisLoad
+    !store.profileBornThisLoad ||
+    isHostShuttingDown()
   ) {
     return null
   }
   const emit = (
     durationMs: number,
     detail: AgentHookProfileCheckedDetail,
-    settledAdmission?: AgentHookAdmission,
+    admission?: AgentHookAdmission,
     writeFailure?: { error: unknown }
   ): void => {
     if (observationDone || pendingObservation) {
@@ -180,21 +195,13 @@ export function startAgentHookBirthProof(
     }
     let settings: AgentHookConsentGlobalSettings | null = null
     if (detail.outcome === 'new' || writeFailure) {
-      const getSettings: unknown = Reflect.get(store, 'getSettings')
-      if (typeof getSettings !== 'function') {
+      try {
+        const parsed = store.getSettings ? parseAgentHookRoute(store.getSettings()) : null
         settings =
-          detail.outcome === 'new' && settledAdmission
-            ? { agentHookAdmission: settledAdmission }
-            : null
-      } else {
-        try {
-          const parsed = parseAgentHookRoute(Reflect.apply(getSettings, store, []))
-          settings =
-            detail.outcome === 'new' && settledAdmission && !parsed.agentHookAdmission
-              ? { ...parsed, agentHookAdmission: settledAdmission }
-              : parsed
-        } catch {}
-      }
+          detail.outcome === 'new' && admission && !parsed?.agentHookAdmission
+            ? { ...parsed, agentHookAdmission: admission }
+            : parsed
+      } catch {}
     }
     publishObservation({ detail, durationMs, settings, ...(writeFailure && { writeFailure }) })
   }
@@ -210,70 +217,113 @@ export function startAgentHookBirthProof(
   }
   const startedAt = performance.now()
   const waitMs = options.waitMs ?? FOOTPRINT_WAIT_MS
-  const totalWaitMs =
-    options.totalWaitMs ??
-    (options.waitMs !== undefined
-      ? options.waitMs + (TOTAL_WAIT_MS - FOOTPRINT_WAIT_MS)
-      : TOTAL_WAIT_MS)
-  const settleRollout = startBirthProofRollout(store, options)
-  const adoptHomes =
-    options.adoptLoginShellHomes ??
-    (options.readFootprint ? undefined : adoptLoginShellHomesDefault)
-  const readFootprint = options.readFootprint ?? readLocalFootprintDefault
-  const current: ActiveAgentHookBirthProof = {
-    promise: Promise.resolve(),
-    launchRequested: false,
-    releaseRolloutWait: null
+  const appEnv = hasAppEnvironment() ? getAppEnvironment() : null
+  const isPackaged = options.isPackaged ?? appEnv?.isPackaged() ?? false
+  // Unpackaged/dev builds always settle to control without loading or reading rollout flags.
+  let rollout: BirthProofRolloutOutcome | null = isPackaged ? null : control('absent_flag')
+  const rolloutWait: Promise<unknown> | null = isPackaged
+    ? import('./agent-hook-birth-proof-rollout').then(
+        async (m) => {
+          resetLoadedRolloutForTests = m.resetBirthProofRolloutForTests
+          rollout = await m.resolveBirthProofRollout(
+            options,
+            store.getSettings?.bind(store),
+            appEnv?.getVersion()
+          )
+        },
+        () => (rollout = control('failed'))
+      )
+    : null
+  demandRequested = false
+  let shuttingDown = false
+  let cleanMs: number | null = null
+  let abortFootprint: (() => void) | null = null
+  const commit = (): void => {
+    if (cleanMs === null) {
+      return
+    }
+    const ms = cleanMs
+    cleanMs = null
+    const { admission, rolloutConfig } = rollout ?? control('timeout')
+    try {
+      store.updateSettings({ agentHookAdmission: admission })
+      emit(ms, { outcome: 'new', reason: 'clean', rollout_config: rolloutConfig }, admission)
+    } catch (error) {
+      emit(ms, { outcome: 'unknown', reason: 'store_write_failed' }, undefined, { error })
+      console.warn('[agent-hooks] new-profile check failed:', error)
+    }
   }
-  const rawProof = withinWait(
-    (signal) => readFootprintAfterLoginShellHomes(waitMs, signal, adoptHomes, readFootprint),
-    waitMs
-  ).then(async (result) => {
-    const durationMs = performance.now() - startedAt
-    const footprint = result === 'absent' || result === 'present' ? result : 'unknown'
-    // Reached only for a profile created by this launch with no Orca folder around it.
-    console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
-    if (result !== 'absent') {
+  const unsubscribeShutdown = onHostShutdown(() => {
+    shuttingDown = true
+    abortFootprint?.()
+    releaseRolloutWait?.()
+    // Save any already-clean profile before the shutdown checkpoint without waking hook writers.
+    commit()
+  })
+  cancelActiveForTests = () => {
+    unsubscribeShutdown()
+    abortFootprint?.()
+    releaseRolloutWait?.()
+  }
+  const tracked = withinWait(
+    (signal) => readFootprintAfterLoginShellHomes(waitMs, signal, options),
+    waitMs,
+    (abort) => (abortFootprint = abort)
+  )
+    .then(async (result) => {
+      abortFootprint = null
+      if (shuttingDown) {
+        return new Promise<void>(() => {})
+      }
+      const durationMs = performance.now() - startedAt
+      const footprint = result === 'absent' || result === 'present' ? result : 'unknown'
+      // Reached only for a profile created by this launch with no Orca folder around it.
+      console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
+      if (result === 'absent') {
+        cleanMs = durationMs
+        if (!rollout && rolloutWait && !demandRequested && !shuttingDown) {
+          const released = Promise.withResolvers<void>()
+          releaseRolloutWait = released.resolve
+          const race = Promise.race([rolloutWait, released.promise])
+          await awaitWithinDeadline(race, startedAt + TOTAL_WAIT_MS, () => performance.now())
+          releaseRolloutWait = null
+        }
+        return shuttingDown ? new Promise<void>(() => {}) : commit()
+      }
       emit(
         durationMs,
         result === 'present'
           ? { outcome: 'existing', reason: 'footprint_present' }
           : { outcome: 'unknown', reason: result === 'unknown' ? 'footprint_unknown' : result }
       )
-      return
-    }
-    const { admission, rolloutConfig } = await settleRollout(
-      current,
-      totalWaitMs - (performance.now() - startedAt)
-    )
-    try {
-      store.updateSettings({ agentHookAdmission: admission })
-    } catch (error) {
-      emit(durationMs, { outcome: 'unknown', reason: 'store_write_failed' }, undefined, { error })
-      throw error
-    }
-    emit(durationMs, { outcome: 'new', reason: 'clean', rollout_config: rolloutConfig }, admission)
-  })
-  // Never rejects: hook setup waits on this, and a failed record must leave it on the default route.
-  current.promise = rawProof
+    })
     .catch((error: unknown) => console.warn('[agent-hooks] new-profile check failed:', error))
-    .then(() => clearActiveAgentHookBirthProof(current))
-  setActiveAgentHookBirthProof(current)
-  return current.promise
+    .then(() => {
+      unsubscribeShutdown()
+      if (pendingProof === tracked) {
+        pendingProof = cancelActiveForTests = null
+      }
+    })
+  pendingProof = tracked
+  return tracked
 }
+
+/** Saved profiles start their hook setup at once, as before; only a profile created by this launch waits. */
+export const runAfterAgentHookBirthProof = (
+  proof: Promise<void> | null,
+  startHooks: () => void
+): void => (proof ? void proof.then(startHooks) : startHooks())
 
 let processProof: { proof: Promise<void> | null } | undefined
 
 /** One check per process, started by whichever hook writer reaches it first. */
-export function ensureAgentHookBirthProof(store: BirthProofStore): Promise<void> | null {
-  processProof ??= { proof: startAgentHookBirthProof(store) }
-  return processProof.proof
-}
+export const ensureAgentHookBirthProof = (store: ReadableBirthProofStore): Promise<void> | null =>
+  (processProof ??= { proof: startAgentHookBirthProof(store) }).proof
 
 export function _resetAgentHookBirthProofForTests(): void {
-  resetPendingAgentHookBirthProofForTests()
+  cancelActiveForTests?.()
+  cancelActiveForTests = releaseRolloutWait = pendingProof = observer = pendingObservation = null
+  demandRequested = observationDone = false
   processProof = undefined
-  observer = null
-  pendingObservation = null
-  observationDone = false
+  resetLoadedRolloutForTests?.()
 }
