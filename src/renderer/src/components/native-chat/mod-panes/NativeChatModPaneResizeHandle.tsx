@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PanelDragHandleBand } from '@/components/pane-resize/PaneSplitResizeHandle'
 import { clampSidebarResizeWidth, useSidebarResize } from '@/hooks/useSidebarResize'
 import { useTranslate } from '@/i18n/use-translate'
@@ -49,9 +49,6 @@ export function NativeChatModPaneResizeHandle(): React.JSX.Element {
   const t = useTranslate()
   const saved = useModPaneWidth()
   const [limits, setLimits] = useState({ now: MIN_WIDTH, max: MIN_WIDTH })
-  const readLimits = useCallback((handle: HTMLElement) => {
-    setLimits({ now: panelWidth(handle), max: maxPanelWidth(handle) })
-  }, [])
   const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
     isOpen: true,
     // 0: no width of the person's, so the panel keeps its own.
@@ -64,6 +61,24 @@ export function NativeChatModPaneResizeHandle(): React.JSX.Element {
     measureMaxSize: maxPanelWidth,
     applyRenderedSize: applyPanelWidth
   })
+  // The drawn width: the panel's class may hold it below the saved one.
+  useEffect(() => {
+    const handle = containerRef.current
+    const panel = handle?.parentElement
+    if (!handle || !panel) {
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      const now = panelWidth(handle)
+      const max = maxPanelWidth(handle)
+      setLimits((last) => (last.now === now && last.max === max ? last : { now, max }))
+    })
+    observer.observe(panel)
+    if (panel.parentElement) {
+      observer.observe(panel.parentElement)
+    }
+    return () => observer.disconnect()
+  }, [containerRef])
   return (
     <div
       ref={containerRef}
@@ -97,7 +112,6 @@ export function NativeChatModPaneResizeHandle(): React.JSX.Element {
       onFocus={(event) => {
         // The edge is Orca's: focusing it does not hand the keyboard to the pane.
         event.stopPropagation()
-        readLimits(event.currentTarget)
       }}
       onKeyDown={(event) => {
         if (isResizing || event.metaKey || event.ctrlKey || event.altKey) {
@@ -111,9 +125,7 @@ export function NativeChatModPaneResizeHandle(): React.JSX.Element {
         }
         event.preventDefault()
         event.stopPropagation()
-        const width = clampSidebarResizeWidth(next, MIN_WIDTH, max)
-        setModPaneWidth(width)
-        setLimits({ now: width, max })
+        setModPaneWidth(clampSidebarResizeWidth(next, MIN_WIDTH, max))
       }}
     >
       <PanelDragHandleBand />

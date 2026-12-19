@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   stripHiddenCharactersFromEdit,
   stripHiddenPromptCharacters,
+  stripHiddenPromptCharactersAt,
   textAround
 } from './prompt-hidden-characters'
 
@@ -149,5 +150,15 @@ describe('stripHiddenPromptCharacters', () => {
         expect(kept.split(character).length - 1, codePoint.toString(16)).toBeLessThanOrEqual(1)
       }
     }
+  })
+})
+
+describe('stripHiddenPromptCharactersAt', () => {
+  it.each([
+    ['keeps a mark the whole draft makes visible', 'a\u200Ex\u05D1', 3, 'a\u200Ex\u05D1', 3],
+    ['moves back over what went before it', 'a\u200Bb\u200Bc', 3, 'abc', 2],
+    ['counts a line break once', 'a\r\nb', 3, 'a\nb', 2]
+  ])('%s', (_name, raw, cursor, text, landed) => {
+    expect(stripHiddenPromptCharactersAt(raw, cursor)).toMatchObject({ text, cursor: landed })
   })
 })

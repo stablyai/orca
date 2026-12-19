@@ -84,7 +84,7 @@ export function readClaudeModPaneAnswer(
 
 /** Claude Code's control request for what a reader asks of a drawing. */
 export function claudeModPaneRequest(
-  operation: Exclude<AgentSessionModPaneOperation, { action: 'answer' }>,
+  operation: Exclude<AgentSessionModPaneOperation, { action: 'answer' | 'claim' }>,
   pressId?: string
 ): ClaudeRawControlRequest {
   const surface = ('surface' in operation ? operation.surface : undefined) ?? 'desktop'

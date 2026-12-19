@@ -60,6 +60,7 @@ export const AgentSessionModPaneParams = lazyZodSchema(() => {
             surface
           })
           .strict(),
+        z.object({ action: z.literal('claim'), askId: z.string().min(1).max(64) }).strict(),
         z
           .object({
             action: z.literal('answer'),

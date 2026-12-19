@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import { answerModAsk } from '../../../../../shared/agent-session/mod-panes/answer-mod-ask'
 import { answerNativeChatModAsk } from './native-chat-mod-ask'
 import { AGENT_SESSION_MOD_PANES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
@@ -118,9 +119,9 @@ export function useNativeChatModPanes({
       if (event.reader === null ? !active : event.reader !== reader) {
         return
       }
-      void answerNativeChatModAsk(event.ask, composerRef.current, event.reader !== null)
-        .catch(() => ({ done: false }))
-        .then((answer) => act({ action: 'answer', askId: event.askId, ...answer }))
+      void answerModAsk(event.askId, act, () =>
+        answerNativeChatModAsk(event.ask, composerRef.current, event.reader !== null)
+      )
     }
   )
 

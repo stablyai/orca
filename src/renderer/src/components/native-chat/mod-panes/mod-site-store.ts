@@ -59,6 +59,8 @@ export class ModSiteStore {
   // An answer from a process that ended says nothing about the next one's mods.
   private process = 0
   private readonly retryAt = new Map<AgentSessionModSiteComponent, number>()
+  // Redraws asked of single sites: an answer from before one may not say its component is undrawn.
+  private readonly redraws = new Map<AgentSessionModSiteComponent, number>()
 
   constructor(
     readonly act: (operation: AgentSessionModPaneOperation) => Promise<AgentSessionModPaneResult>
@@ -90,6 +92,8 @@ export class ModSiteStore {
     // A mod that asks for one site again may have begun to draw it.
     for (const { component } of sites ?? []) {
       this.undrawn.delete(component)
+      this.retryAt.delete(component)
+      this.redraws.set(component, (this.redraws.get(component) ?? 0) + 1)
     }
     const stale =
       sites === null
@@ -208,6 +212,7 @@ export class ModSiteStore {
   private async send(site: Site, request: ModSiteRequest): Promise<void> {
     const { component } = request
     const { epoch, process } = this
+    const redraws = this.redraws.get(component)
     const waited = !this.drawn.has(component)
     site.stale = false
     site.asking = true
@@ -217,6 +222,7 @@ export class ModSiteStore {
       this.ask(site)
       return
     }
+    const current = epoch === this.epoch && redraws === this.redraws.get(component)
     if (result.status === 'ok' && result.hooked === true) {
       this.drawn.add(component)
       if (this.live && site.request) {
@@ -228,13 +234,13 @@ export class ModSiteStore {
       }
     } else if (result.status !== 'ok' && !this.drawn.has(component)) {
       site.stale = true
-      if (epoch === this.epoch) {
+      if (current) {
         this.retryAt.set(component, Date.now() + RETRY_MS)
       }
       this.settle(site, null)
     } else if (result.status === 'ok') {
       this.drawn.delete(component)
-      if (epoch === this.epoch) {
+      if (current) {
         this.undrawn.add(component)
       } else {
         site.stale = true

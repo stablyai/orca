@@ -7,6 +7,7 @@ import {
   type AgentSessionModPaneRoster,
   type AgentSessionModPlacedRow
 } from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
+import { answerModAsk } from '../../../../../src/shared/agent-session/mod-panes/answer-mod-ask'
 import { useWindowDimensions } from 'react-native'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { randomV4Uuid } from '../../../platform/random-v4-uuid'
@@ -54,6 +55,7 @@ function phoneOperation(
     case 'select':
       return { ...operation, surface: 'mobile' }
     case 'answer':
+    case 'claim':
     case 'client-message':
     case 'client-module':
     case 'client-press':
@@ -169,11 +171,9 @@ export function MobileModsProvider({
         }
         case 'ask':
           if (event.reader === reader) {
-            void answerMobileModAsk(event.ask, latest.current.draft, latest.current.copy)
-              .catch(() => ({ done: false }))
-              .then((answer) =>
-                sites.store.act({ action: 'answer', askId: event.askId, ...answer })
-              )
+            void answerModAsk(event.askId, sites.store.act, () =>
+              answerMobileModAsk(event.ask, latest.current.draft, latest.current.copy)
+            )
           }
       }
     }

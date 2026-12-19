@@ -5,7 +5,7 @@ import type { AgentSessionModClientEvent } from '../../../../../../shared/agent-
 import type { ModPaneNode } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import { length } from '../mod-pane-tree-style'
 import type { ModPaneAct } from '../NativeChatModPaneFields'
-import { NativeChatModPaneTree } from '../NativeChatModPaneTree'
+import { ModPaneUnrevealedContext, NativeChatModPaneTree } from '../NativeChatModPaneTree'
 import { modClientKey, modClientPointer } from './mod-client-input'
 import { MOD_CLIENT_FRAME } from './mod-client-frame'
 import { ModClientHostContext, type ModClientHost } from './mod-client-host-context'
@@ -52,7 +52,17 @@ function ModClientNote({ reason }: { reason: string | null }): React.JSX.Element
 
 type SlotProps = { node: ClientNode; host: ModClientHost; hash: string }
 
+/** Starts a mini-app when it is first seen, so one waiting for hover takes no other's place. */
 function ModClientSlot(props: SlotProps): React.JSX.Element | null {
+  const unrevealed = useContext(ModPaneUnrevealedContext)
+  const [seen, setSeen] = useState(!unrevealed)
+  if (!unrevealed && !seen) {
+    setSeen(true)
+  }
+  return seen ? <ModClientAdmission {...props} /> : null
+}
+
+function ModClientAdmission(props: SlotProps): React.JSX.Element | null {
   const [admitted, setAdmitted] = useState<boolean | null>(null)
   useEffect(() => {
     const admits = running < MAX_RUNNING

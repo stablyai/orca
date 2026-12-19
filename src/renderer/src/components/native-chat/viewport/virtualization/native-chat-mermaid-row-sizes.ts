@@ -12,13 +12,15 @@ export type MermaidRowSizeTracker = {
 }
 
 // The source-text fallback has no SVG; placeholders and drawn diagrams both have their final size. Only root SVGs count, since Mermaid nests SVGs for icon shapes.
-// A Typst block redraws itself at another size while its count stays, so its heights count too.
+// A Typst block redraws itself at another size while its count stays, so its sizes count too.
 function sizedDiagrams(row: Element): string {
   const diagrams = row.querySelectorAll(
     '.mermaid-block > svg, [data-native-chat-typst-drawing] > img'
   )
   return Array.from(diagrams, (diagram) =>
-    diagram instanceof HTMLImageElement ? diagram.getAttribute('height') : 'mermaid'
+    diagram instanceof HTMLImageElement
+      ? `${diagram.getAttribute('width')}x${diagram.getAttribute('height')}`
+      : 'mermaid'
   ).join()
 }
 

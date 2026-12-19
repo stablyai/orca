@@ -217,6 +217,9 @@ export class ClaudeModPaneSurface {
   }
 
   async act(operation: AgentSessionModPaneOperation): Promise<AgentSessionModPaneResult> {
+    if (operation.action === 'claim') {
+      return { status: 'ok', handled: this.asks.claim(operation.askId) }
+    }
     if (operation.action === 'answer') {
       this.asks.answer(operation.askId, operation)
       return { status: 'ok' }

@@ -8,8 +8,11 @@ import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
-import { stripHiddenPromptCharacters } from '../../../../../../shared/text/prompt-hidden-characters'
-import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
+import { stripHiddenPromptCharactersAt } from '../../../../../../shared/text/prompt-hidden-characters'
+import {
+  reportNativeChatHiddenCharacters,
+  stripNativeChatAddedText
+} from '../controls/native-chat-hidden-characters'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
@@ -109,12 +112,11 @@ export function useNativeChatComposerHandle(
       insertPastedText: insertPastedTextOrFile,
       acceptsText,
       readDraft,
-      writeDraft: (text, cursor) =>
-        writeDraft(
-          stripNativeChatAddedText(attachmentScopeKey, text),
-          // Where the cursor lands once what was hidden before it is gone.
-          stripHiddenPromptCharacters(text.slice(0, cursor)).text.length
-        ),
+      writeDraft: (text, cursor) => {
+        const draft = stripHiddenPromptCharactersAt(text, cursor)
+        reportNativeChatHiddenCharacters(attachmentScopeKey, draft.removed)
+        return writeDraft(draft.text, draft.cursor)
+      },
       appendText,
       handlePasteEvent,
       pasteFromClipboard,

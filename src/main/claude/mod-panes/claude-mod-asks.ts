@@ -3,8 +3,9 @@ import type {
   AgentSessionModAsk,
   AgentSessionModAskAnswer
 } from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+import { MOD_ASK_CLAIM_MS } from '../../../shared/agent-session/mod-panes/answer-mod-ask'
 
-// Claude Code gives an app 5 s; answering first keeps a late window from acting after the mod moved on.
+// Past MOD_ASK_CLAIM_MS and the claim's own time. Claude Code gives an app 5 s; answering first keeps a late window from acting after the mod moved on.
 const ASK_TIMEOUT_MS = 4_500
 const MAX_PRESSES = 64
 const PRESS_LIFETIME_MS = 60_000
@@ -50,6 +51,8 @@ function wireAnswer(subtype: string, answer: AgentSessionModAskAnswer): Record<s
 export class ClaudeModAsks {
   private readonly presses = new Map<string, { reader: string; at: number }>()
   private readonly waiting = new Map<string, (answer: AgentSessionModAskAnswer) => void>()
+  // Until when each ask no window has claimed may be.
+  private readonly unclaimed = new Map<string, number>()
 
   /** `emit` is false when the window asked, or any when none is named, does not read this chat. */
   constructor(
@@ -87,6 +90,13 @@ export class ClaudeModAsks {
     return wireAnswer(subtype, await this.ask(reader, ask, signal))
   }
 
+  /** True once for each ask, while there is time to act on it. */
+  claim(askId: string): boolean {
+    const until = this.unclaimed.get(askId)
+    this.unclaimed.delete(askId)
+    return until !== undefined && performance.now() < until
+  }
+
   answer(askId: string, answer: AgentSessionModAskAnswer): void {
     this.waiting.get(askId)?.(answer)
   }
@@ -111,9 +121,11 @@ export class ClaudeModAsks {
         clearTimeout(timer)
         signal.removeEventListener('abort', giveUp)
         this.waiting.delete(askId)
+        this.unclaimed.delete(askId)
         resolve(answer)
       }
       this.waiting.set(askId, settle)
+      this.unclaimed.set(askId, performance.now() + MOD_ASK_CLAIM_MS)
       signal.addEventListener('abort', giveUp, { once: true })
       if (signal.aborted || !this.emit(askId, reader, ask)) {
         giveUp()

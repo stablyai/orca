@@ -164,7 +164,8 @@ export function mayHideCharacters(text: string): boolean {
  *  `around` is the text on either side when `raw` goes in between, so a joiner or direction mark at an edge keeps its context. */
 export function stripHiddenPromptCharacters(
   raw: string,
-  around?: TextAround
+  around?: TextAround,
+  onRemoved?: (at: number, length: number) => void
 ): { text: string; removed: HiddenCharacterRemoval | null } {
   const normalized = raw.replace(LINE_BREAKS, '\n')
   if (!INVISIBLE.test(normalized)) {
@@ -199,6 +200,7 @@ export function stripHiddenPromptCharacters(
     previousKept = previous
     count++
     kinds.add(kind)
+    onRemoved?.(at, match.length)
     return ''
   })
   // A kept trailing mark must not sit before any invisible draft character, a selector included.
@@ -208,6 +210,19 @@ export function stripHiddenPromptCharacters(
     kinds.add('direction')
   }
   return { text, removed: count === 0 ? null : { count, kinds: [...kinds] } }
+}
+
+/** A whole draft stripped, and where a cursor in it lands. */
+export function stripHiddenPromptCharactersAt(
+  raw: string,
+  cursor: number
+): { text: string; cursor: number; removed: HiddenCharacterRemoval | null } {
+  const at = raw.slice(0, cursor).replace(LINE_BREAKS, '\n').length
+  let gone = 0
+  const { text, removed } = stripHiddenPromptCharacters(raw, undefined, (start, length) => {
+    gone += Math.max(0, Math.min(length, at - start))
+  })
+  return { text, cursor: Math.min(text.length, at - gone), removed }
 }
 
 /** `after` with hidden characters stripped from what an edit of `before` put in, read against the
