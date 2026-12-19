@@ -1,3 +1,4 @@
+import { isEngineError } from './engine.mjs'
 import { factoryHost } from './factory-host.mjs'
 import { createPhaseMapper } from './phase-columns.mjs'
 import { PgReaderError } from './quibo-core.mjs'
@@ -58,8 +59,11 @@ export function buildQueue({ tickets, messages, agents, names, rules, column }) 
   return items.sort((a, b) => PRIORITY.indexOf(a.reason) - PRIORITY.indexOf(b.reason))
 }
 
-/** @param {import('orca/worker').OrcaWorker} orca */
-function createQueueReader(orca) {
+/**
+ * @param {import('orca/worker').OrcaWorker} orca
+ * @param {typeof openReader} openTickets
+ */
+function createQueueReader(orca, openTickets) {
   async function setting(key) {
     return String((await orca.settings.get(key)) ?? '').trim()
   }
@@ -88,18 +92,20 @@ function createQueueReader(orca) {
     // The Inbox below reports a database failure; agents stay listed without it.
     let failed = null
     try {
-      const reader = await openReader(await setting('envFile'), sample)
+      const reader = await openTickets(await setting('envFile'), sample)
       try {
         ;[tickets, messages] = await Promise.all([
           reader.tickets(500),
-          reader.messages({ limit: 100 })
+          // The engine has no factory mail.
+          reader.messages?.({ limit: 100 }) ?? []
         ])
       } finally {
         await reader.close()
       }
     } catch (error) {
       // Other errors may quote the connection string.
-      const safe = error instanceof PgReaderError || error instanceof MissingDsnError
+      const safe =
+        error instanceof PgReaderError || error instanceof MissingDsnError || isEngineError(error)
       failed = `Tickets and escalations are not listed. ${safe ? error.message : 'Cannot connect to the database.'}`
     }
     return {
@@ -110,12 +116,21 @@ function createQueueReader(orca) {
   }
 }
 
-/** @param {import('orca/worker').OrcaWorker} orca */
-export function registerNeedsOmar(orca) {
-  const readQueue = createQueueReader(orca)
+/**
+ * @param {import('orca/worker').OrcaWorker} orca
+ * @param {typeof openReader} [openTickets] The engine's ticket source, when there is one.
+ */
+export function registerNeedsOmar(orca, openTickets = openReader) {
+  const readQueue = createQueueReader(orca, openTickets)
+  let loaded = []
   orca.panels.handle('needs-omar', async () => {
-    const { items, warnings } = await readQueue(await sampleMode(orca))
-    return { items: items.slice(0, MAX_ITEMS), total: items.length, warnings }
+    const { items, warnings, failed } = await readQueue(await sampleMode(orca))
+    if (!failed.factory) {
+      loaded = items.filter((item) => item.key.startsWith('ticket:'))
+    }
+    // Tickets already loaded stay listed, so they can be read while offline.
+    const shown = failed.factory ? [...loaded, ...items] : items
+    return { items: shown.slice(0, MAX_ITEMS), total: shown.length, warnings }
   })
   return readQueue
 }

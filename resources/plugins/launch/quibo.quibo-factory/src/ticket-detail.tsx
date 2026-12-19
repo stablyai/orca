@@ -15,6 +15,7 @@ import {
   Text
 } from 'orca'
 import type { TicketDetail, TicketDetailResult } from './detail-protocol'
+import { TicketActions } from './worker-controls'
 
 // The catalog has no sheet, so the drawer takes the panel's place while a ticket is open.
 type Open = { id: string; result: TicketDetailResult | null }
@@ -141,6 +142,7 @@ export function TicketDrawer() {
           <Badge>Sample data</Badge>
         </Row>
       ) : null}
+      {result?.ticket ? <TicketActions ticketId={id} /> : null}
       {result?.ticket ? <Body ticket={result.ticket} /> : null}
     </Stack>
   )
