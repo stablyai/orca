@@ -56,7 +56,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** The host's reported switch, so a per-host edit is never overwritten blindly. */
-async function readHostNaming(
+export async function readHostNaming(
   call: (method: string, params: unknown) => Promise<RuntimeRpcResponse<unknown>>
 ): Promise<boolean | undefined> {
   const response = await call('settings.get', undefined)
@@ -64,7 +64,8 @@ async function readHostNaming(
     throw new Error(response.error.message)
   }
   if (!isRecord(response.result) || !isRecord(response.result.settings)) {
-    return undefined
+    // An unreadable reply proves nothing about the host; fail so the push retries visibly.
+    throw new Error('The host returned an unreadable settings reply.')
   }
   return readHostOwnedSetting(response.result.settings, 'antigravityChatNaming')
 }

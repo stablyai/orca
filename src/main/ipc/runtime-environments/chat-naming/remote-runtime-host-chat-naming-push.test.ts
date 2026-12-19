@@ -104,6 +104,8 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     hostValue = true // edited in Settings on the host itself
     await push()
     expect(call).not.toHaveBeenCalled()
+    await push()
+    expect(call).not.toHaveBeenCalled()
   })
 
   it('does not overwrite a divergent host value on a desktop change', async () => {
@@ -132,6 +134,9 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     call.mockClear()
     hostValue = false // per-host edit
     desktop = false // desktop toggle
+    await push()
+    expect(call).not.toHaveBeenCalled()
+    desktop = true // a later desktop toggle still must not overwrite the host edit
     await push()
     expect(call).not.toHaveBeenCalled()
   })
@@ -175,17 +180,79 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
       _meta: { runtimeId: 'remote-preexisting' }
     }))
 
+    const push = () =>
+      pushRemoteRuntimeHostChatNaming(
+        {
+          environmentId: 'remote-preexisting',
+          call,
+          readHostNaming: async () => true,
+          hostSupports: async () => 'supported'
+        },
+        () => ({ antigravityChatNaming: false }),
+        []
+      )
+
+    await push()
+    expect(call).not.toHaveBeenCalled()
+    await push()
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('fails visibly without sending when the host value is missing', async () => {
+    const call = vi.fn(async () => ({
+      id: 'push',
+      ok: true as const,
+      result: {},
+      _meta: { runtimeId: 'remote-unreadable' }
+    }))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
     await pushRemoteRuntimeHostChatNaming(
       {
-        environmentId: 'remote-preexisting',
+        environmentId: 'remote-unreadable',
         call,
-        readHostNaming: async () => true,
+        readHostNaming: async () => undefined,
         hostSupports: async () => 'supported'
       },
-      () => ({ antigravityChatNaming: false }),
+      () => ({ antigravityChatNaming: true }),
       []
     )
 
     expect(call).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(
+      '[remote-hosts] Could not copy chat naming to remote-unreadable:',
+      expect.any(Error)
+    )
+    warn.mockRestore()
+  })
+
+  it('fails visibly without sending when reading the host value errors', async () => {
+    const call = vi.fn(async () => ({
+      id: 'push',
+      ok: true as const,
+      result: {},
+      _meta: { runtimeId: 'remote-read-error' }
+    }))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await pushRemoteRuntimeHostChatNaming(
+      {
+        environmentId: 'remote-read-error',
+        call,
+        readHostNaming: async () => {
+          throw new Error('settings.get failed')
+        },
+        hostSupports: async () => 'supported'
+      },
+      () => ({ antigravityChatNaming: true }),
+      []
+    )
+
+    expect(call).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(
+      '[remote-hosts] Could not copy chat naming to remote-read-error:',
+      expect.any(Error)
+    )
+    warn.mockRestore()
   })
 })
