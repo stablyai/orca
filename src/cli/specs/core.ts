@@ -89,6 +89,20 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   WORKTREE_CREATE_COMMAND_SPEC,
   WORKTREE_SET_COMMAND_SPEC,
   {
+    path: ['worktree', 'link-history'],
+    summary: 'Link agent history from a moved worktree’s former folder',
+    usage:
+      'orca worktree link-history --worktree <selector> --former-path <absolute-path> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'former-path'],
+    notes: [
+      'Use after moving a Git worktree and registering its new folder in Orca. Run on the host that owns the checkout. The former folder must be absent and unclaimed.',
+      'Orca saves the former path as a workspace alias in your profile. Project files and agent transcripts stay in place.'
+    ],
+    examples: [
+      'orca worktree link-history --worktree path:/work/new-app --former-path /work/old-app'
+    ]
+  },
+  {
     path: ['worktree', 'rm'],
     aliases: [
       ['worktree', 'remove'],
