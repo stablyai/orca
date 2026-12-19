@@ -23,6 +23,8 @@ export class MacMenuBarTray {
   private image: NativeImage
   private tooltip = ''
   private menu: TrayMenuItem[] = []
+  // Panel mode: left click reports the icon frame via onClick; right click keeps the menu.
+  private readonly panel: boolean
   private publishQueued = false
   // An unchanged image is encoded once, however many updates reuse it.
   private encoded: { image: NativeImage; images: MenuBarSnapshot['images'] } | null = null
@@ -35,10 +37,11 @@ export class MacMenuBarTray {
     image: NativeImage,
     callbacks: Pick<
       ConstructorParameters<typeof MacMenuBarProcess>[0],
-      'onCreated' | 'onOwnerChange' | 'onUnavailable'
+      'onCreated' | 'onOwnerChange' | 'onUnavailable' | 'onClick' | 'onMenuOpen'
     > = {}
   ) {
     this.image = image
+    this.panel = callbacks.onClick !== undefined
     this.owner = new MacMenuBarProcess({
       qa: process.env.ORCA_E2E_MENU_BAR === '1' && Boolean(process.env.ORCA_E2E_USER_DATA_DIR),
       executable: app.isPackaged ? undefined : process.env.ORCA_DEV_MENU_BAR_EXECUTABLE,
@@ -119,7 +122,9 @@ export class MacMenuBarTray {
       images: this.encoded.images,
       template: image.isTemplateImage(),
       tooltip: this.tooltip,
-      menu: this.menu.map(({ click: _click, ...item }) => item)
+      menu: this.menu.map(({ click: _click, ...item }) => item),
+      // Omitted when off so classic snapshots stay byte-identical.
+      ...(this.panel ? { panel: true } : {})
     }
   }
 }
