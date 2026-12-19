@@ -23,7 +23,7 @@ import { formatNativeChatDuration } from '../../../../shared/native-chat/transcr
 import { botChatTreeWorkerOpen } from './BotChatTreeWorkerRow'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
 import { useBotPeoplePick } from './BotPersonPickItems'
-import { workerHistory } from './bot-worker-history'
+import { workerHistory } from '../../../../shared/bots/bot-worker-history-view'
 
 const HISTORY_DATE: Intl.DateTimeFormatOptions = {
   year: 'numeric',
@@ -40,7 +40,7 @@ export function BotChatHistoryTabs({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <Tabs defaultValue="chats" className="min-h-0 flex-1 gap-0">
+    <Tabs defaultValue="chats" className="min-h-0 flex-1">
       <TabsList size="segmented" className="mx-2 mt-2">
         <TabsTrigger value="chats">{t('bots.chats.title', 'Chats')}</TabsTrigger>
         <TabsTrigger value="history">{t('bots.history.title', 'Worker history')}</TabsTrigger>
@@ -52,7 +52,7 @@ export function BotChatHistoryTabs({
       >
         {children}
       </TabsContent>
-      <TabsContent value="history" className="min-h-0 overflow-y-auto scrollbar-sleek">
+      <TabsContent value="history" className="flex min-h-0 flex-col">
         <BotWorkerHistory key={`${bot.hostId}:${bot.id}`} bot={bot} />
       </TabsContent>
     </Tabs>
@@ -105,7 +105,7 @@ function BotWorkerHistory({ bot }: { bot: Bot }): React.JSX.Element {
     (snapshot?.at ?? 0) - Number(days) * 86_400_000
   )
   return (
-    <div className="space-y-3 px-3 py-2.5 text-xs wrap-anywhere">
+    <div className="scrollbar-sleek min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pt-0.5 pb-2.5 text-xs wrap-anywhere">
       <div className="flex items-center gap-2">
         <Select value={days} onValueChange={setDays}>
           <SelectTrigger size="xs" aria-label={t('bots.history.range', 'Date range')}>

@@ -1,9 +1,5 @@
-import type {
-  BotChatTreeChat,
-  BotChatTreeWorker,
-  BotWorkerAttempt
-} from '../../../../shared/bots/bot-chat-tree'
-import { botChatOfPick, type BotChatPersonPick } from '../../../../shared/bots/bot-chat-people'
+import type { BotChatTreeChat, BotChatTreeWorker, BotWorkerAttempt } from './bot-chat-tree'
+import { botChatOfPick, type BotChatPersonPick } from './bot-chat-people'
 
 type Attempt = BotChatTreeWorker & { dispatchId: string; attempt: BotWorkerAttempt }
 
