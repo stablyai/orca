@@ -13,32 +13,50 @@ import {
   formulaHasVisibleOverlap,
   trimZeroOverlapFormulaEndpoints
 } from './markdown-math-overlap'
+import {
+  enterListItem,
+  type ListMarkerState,
+  type SelectionTextOptions
+} from './selection-list-markers'
 
 export { trimZeroOverlapFormulaEndpoints }
 
 /** A selection's text with each `[data-math-source]` formula as its TeX, not KaTeX's duplicated
  *  visual and MathML text; null when the selection holds no formula. Desktop and mobile chat copy it. */
-export function markdownMathSelectionText(selection: Selection, root: Element): string | null {
+export function markdownMathSelectionText(
+  selection: Selection,
+  root: Element,
+  options: SelectionTextOptions = {}
+): string | null {
   if (selection.isCollapsed || selection.rangeCount !== 1) {
     return null
   }
-  return markdownMathRangeText(selection.getRangeAt(0), root)
+  return markdownMathRangeText(selection.getRangeAt(0), root, options)
 }
 
 /** Range-level entry point for callers that already bounded an overshoot range without mutating `Selection`. */
-export function markdownMathRangeText(sourceRange: Range, root: Element): string | null {
-  return serializeSelectionRange(sourceRange, root, true)
+export function markdownMathRangeText(
+  sourceRange: Range,
+  root: Element,
+  options: SelectionTextOptions = {}
+): string | null {
+  return serializeSelectionRange(sourceRange, root, true, options)
 }
 
 /** Serializes a DOM range's visible text, preserving block separators, `<pre>` newlines, and formula TeX while skipping hidden/secret/select-none subtrees. */
-export function serializeVisibleRangeText(sourceRange: Range, root: Element): string {
-  return serializeSelectionRange(sourceRange, root, false) ?? ''
+export function serializeVisibleRangeText(
+  sourceRange: Range,
+  root: Element,
+  options: SelectionTextOptions = {}
+): string {
+  return serializeSelectionRange(sourceRange, root, false, options) ?? ''
 }
 
 function serializeSelectionRange(
   sourceRange: Range,
   root: Element,
-  requireFormula: boolean
+  requireFormula: boolean,
+  options: SelectionTextOptions
 ): string | null {
   if (sourceRange.collapsed) {
     return null
@@ -61,7 +79,7 @@ function serializeSelectionRange(
   if (requireFormula && !formulas.length) {
     return null
   }
-  return serializeRangeWithFormulas(range, container, formulas, caches)
+  return serializeRangeWithFormulas(range, container, formulas, caches, options)
 }
 
 /** Puts the selection on the clipboard as {@link markdownMathSelectionText} when it holds a formula. */
@@ -111,7 +129,8 @@ function serializeRangeWithFormulas(
   range: Range,
   container: Element,
   formulas: readonly HTMLElement[],
-  caches: StyleCaches
+  caches: StyleCaches,
+  options: SelectionTextOptions
 ): string {
   const first = formulas.at(0)
   const last = formulas.at(-1)
@@ -127,7 +146,10 @@ function serializeRangeWithFormulas(
     lineBreaks: 0,
     space: false,
     admittedFormulas: new Set(formulas),
-    caches
+    caches,
+    listMarkers: options.listMarkers === true,
+    listIndent: '',
+    pendingMarker: ''
   }
   if (isClosedDetails(container)) {
     const summary = firstDirectSummary(container, caches)
@@ -175,7 +197,7 @@ const HIDDEN_SELECTOR =
   '.select-none, .sr-only, [aria-hidden="true"], [hidden], [data-native-chat-secret], button, input, textarea, script, style, svg'
 
 /** Separators are held as pending state so adjacent block edges share one break, like native copy. */
-type SelectionText = {
+type SelectionText = ListMarkerState & {
   parts: string[]
   lastChar: string
   lineBreaks: number
@@ -262,6 +284,7 @@ function appendSelectionText(
   }
   const lineBreaks = LINE_BLOCK_TAGS.has(node.tagName) ? 1 : 0
   out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
+  const leaveListItem = enterListItem(node, out)
   if (isClosedDetails(node)) {
     const summary = firstDirectSummary(node, out.caches)
     if (summary && (contained || range.intersectsNode(summary))) {
@@ -274,6 +297,7 @@ function appendSelectionText(
   } else {
     appendSelectedChildren(node, range, out)
   }
+  leaveListItem?.()
   out.lineBreaks = Math.max(out.lineBreaks, node.tagName === 'P' ? 2 : lineBreaks)
 }
 
@@ -290,7 +314,8 @@ function appendText(out: SelectionText, value: string): void {
       out.parts.push(' ')
     }
   }
-  out.parts.push(value)
+  out.parts.push(out.pendingMarker, value)
+  out.pendingMarker = ''
   out.lastChar = value.slice(-1)
   out.lineBreaks = 0
   out.space = false
