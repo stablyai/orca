@@ -345,7 +345,7 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
     expect(neverMem.store.getSettings().agentHookConsent).toEqual({ kimi: 'granted' })
   })
 
-  it('installs granted OpenCode/OpenCode 2 through real plugin writers and Settings remove of opencode leaves opencode2 files intact', async () => {
+  it('installs granted OpenCode/OpenCode 2 through real plugin writers and rejects plugin Settings removal without changing files or state', async () => {
     const mem = createMemoryStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
     const observedErrors: unknown[] = []
     const svc = new AgentHookConsentService(mem.store, {
@@ -399,8 +399,15 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
       revision: oc2Grant.snapshot.revision,
       context: SETTINGS_CTX
     })
-    expect(removeOc1.status).toBe('answered')
-    expect(existsSync(oc1Plugin)).toBe(false)
+    expect(removeOc1).toEqual({
+      status: 'error',
+      error: { stage: 'consent_write', code: 'invalid_request' }
+    })
+    expect(existsSync(oc1Plugin)).toBe(true)
     expect(existsSync(oc2Plugin)).toBe(true)
+    expect(mem.store.getSettings().agentHookConsent).toEqual({
+      opencode: 'granted',
+      opencode2: 'granted'
+    })
   })
 })

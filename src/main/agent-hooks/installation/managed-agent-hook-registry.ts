@@ -55,7 +55,14 @@ export type ManagedAgentHookStatusReader = readonly [
 ]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
-  ['claude', (options) => claudeHookService.install({ claudeVersion: options?.cliVersion })],
+  [
+    'claude',
+    (options) =>
+      claudeHookService.install({
+        claudeVersion: options?.cliVersion,
+        shouldContinue: options?.shouldContinue
+      })
+  ],
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],
   ['gemini', () => geminiHookService.install()],

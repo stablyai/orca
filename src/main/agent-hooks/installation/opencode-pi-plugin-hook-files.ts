@@ -41,12 +41,7 @@ export type PluginHookRemoval = PluginHookFiles & { error: string | null }
 // Every generated OpenCode plugin reads Orca's hook endpoint variables.
 export const OPENCODE_MARKER = 'ORCA_AGENT_HOOK_'
 const PI_MARKER = '@orca-managed-pi-extension'
-export const ORCA_OPENCODE2_PLUGIN_FILE = 'orca-opencode2-status.js'
-export const OPENCODE_PLUGIN_FILES = [ORCA_OPENCODE_PLUGIN_FILE, ORCA_OPENCODE2_PLUGIN_FILE]
-const OPENCODE_BY_AGENT = [
-  ['opencode', ORCA_OPENCODE_PLUGIN_FILE],
-  ['opencode2', ORCA_OPENCODE2_PLUGIN_FILE]
-] as const
+export const OPENCODE_PLUGIN_FILES = [ORCA_OPENCODE_PLUGIN_FILE, 'orca-opencode2-status.js']
 export const PI_EXTENSION_FILES = [
   ORCA_PI_EXTENSION_FILE,
   ORCA_PI_PREFILL_EXTENSION_FILE,
@@ -66,9 +61,12 @@ async function withMarker(paths: string[], marker: string): Promise<string[]> {
   return paths.filter((_, index) => marked[index])
 }
 
-function openCodeCandidates(configDir: string, file: string): string[] {
+function openCodeCandidates(configDir: string): string[] {
   const pluginsDir = join(configDir, 'plugins')
-  return [join(pluginsDir, file), join(pluginsDir, openCodeTuiPluginDirName(file), 'tui.js')]
+  return OPENCODE_PLUGIN_FILES.flatMap((file) => [
+    join(pluginsDir, file),
+    join(pluginsDir, openCodeTuiPluginDirName(file), 'tui.js')
+  ])
 }
 
 /** Only files carrying Orca's marker; a user's file with the same name is never listed. */
@@ -83,13 +81,12 @@ export async function findPluginHookFiles(
     locations
   )
   const entries = await Promise.all([
-    ...OPENCODE_BY_AGENT.map(async ([agent, file]): Promise<PluginHookFiles> => ({
-      agent,
-      paths: await withMarker(
-        openCodeConfigDirs.flatMap((dir) => openCodeCandidates(dir, file)),
-        OPENCODE_MARKER
-      )
-    })),
+    withMarker(openCodeConfigDirs.flatMap(openCodeCandidates), OPENCODE_MARKER).then(
+      (paths): PluginHookFiles => ({
+        agent: 'opencode',
+        paths
+      })
+    ),
     ...piAgentDirs.map(async ({ agent, extensionDirs }): Promise<PluginHookFiles> => ({
       agent,
       paths: await withMarker(
@@ -210,37 +207,20 @@ async function removeFile(path: string): Promise<void> {
   }
 }
 
-async function canonicalDirKey(dir: string): Promise<string> {
-  const canonical = await realpath(dir).catch(() => dir)
-  return process.platform === 'win32' ? canonical.toLowerCase() : canonical
-}
-
 export async function removePluginHookFiles(
-  options: PluginHookLocations & {
-    agents?: readonly string[]
-    /** Skip files inside directories still shared by another granted target. */
-    excludeDirs?: readonly string[]
-  } = {}
+  options: PluginHookLocations & { agents?: readonly string[] } = {}
 ): Promise<PluginHookRemoval[]> {
   const allowed = options.agents ? new Set(options.agents) : null
-  const excluded = options.excludeDirs?.length
-    ? new Set(await Promise.all(options.excludeDirs.map((dir) => canonicalDirKey(dir))))
-    : null
   const found = (await findPluginHookFiles(options)).filter(
     (entry) => allowed === null || allowed.has(entry.agent)
   )
   return Promise.all(
     found.map(async (entry) => {
       try {
-        const removablePaths: string[] = []
         for (const path of entry.paths) {
-          if (excluded && excluded.has(await canonicalDirKey(dirname(path)))) {
-            continue
-          }
           await removeFile(path)
-          removablePaths.push(path)
         }
-        return { ...entry, paths: removablePaths, error: null }
+        return { ...entry, error: null }
       } catch (error) {
         return { ...entry, error: error instanceof Error ? error.message : String(error) }
       }

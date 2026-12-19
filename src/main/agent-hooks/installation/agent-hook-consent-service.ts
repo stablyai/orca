@@ -8,7 +8,6 @@ import {
 import {
   agentHookConsentAnswerRequestSchema,
   agentHookConsentContextSchema,
-  isChoiceAllowedForConsentSurface,
   type AgentHookConsentAnswerRequest,
   type AgentHookConsentAnswerResult,
   type AgentHookConsentContext,
@@ -30,6 +29,7 @@ import {
   consentSnapshotKey,
   executeConsentInstall,
   executeConsentRemoval,
+  isConsentAnswerAllowed,
   isConsentQuestionOpen,
   listUndecidedEnabledTargets,
   persistedConsentKey,
@@ -141,7 +141,8 @@ export class AgentHookConsentService {
         return { kind: 'done', result: { status: 'closed', ask: false, snapshot: snap } }
       }
       try {
-        return { kind: 'open', s, snap, configPath: resolveAgentHookConsentDisplayPath(agent, s) }
+        const configPath = await resolveAgentHookConsentDisplayPath(agent, s)
+        return { kind: 'open', s, snap, configPath }
       } catch (error) {
         this.opts.onError?.('consent_read', error, ctx, agent)
         return { kind: 'done', result: err('consent_read', 'read_failed') }
@@ -202,10 +203,7 @@ export class AgentHookConsentService {
       return { status: 'inactive' }
     }
     const parsed = agentHookConsentAnswerRequestSchema.safeParse(request)
-    if (
-      !parsed.success ||
-      !isChoiceAllowedForConsentSurface(parsed.data.choice, parsed.data.context.surface)
-    ) {
+    if (!parsed.success || !isConsentAnswerAllowed(parsed.data)) {
       return err('consent_write', 'invalid_request')
     }
     await this.waitBirthProof()

@@ -1,5 +1,4 @@
 import { isAgentHookInstallEnabled } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import {
@@ -12,14 +11,6 @@ import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
-
-export function shouldContinueManagedHookStartup(
-  isQuitting: boolean,
-  settings: StartupHookSettings | null,
-  agent: AgentHookTarget
-): boolean {
-  return !isQuitting && isAgentHookInstallEnabled(settings, agent)
-}
 
 export function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings

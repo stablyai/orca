@@ -119,12 +119,19 @@ export class PiTitlebarExtensionService {
     return this.writeManagedExtension(fallbackPath, source) === 'written' ? fallbackPath : undefined
   }
 
+  private ensureExtensionsDir(extensionsDir: string): boolean {
+    try {
+      mkdirSync(extensionsDir, { recursive: true })
+      return true
+    } catch {
+      return false
+    }
+  }
+
   /** Refreshes Orca-owned extension files in a Pi agent dir; user-owned files with these names stay. */
   installManagedExtensions(sourceAgentDir: string, kind: PiAgentKind): PiManagedExtensionEnv {
     const extensionsDir = join(sourceAgentDir, 'extensions')
-    try {
-      mkdirSync(extensionsDir, { recursive: true })
-    } catch {
+    if (!this.ensureExtensionsDir(extensionsDir)) {
       return { sourceAgentDir }
     }
 
@@ -152,6 +159,39 @@ export class PiTitlebarExtensionService {
             ? this.writeOmpFallbackStatusExtension(statusSource)
             : undefined
     }
+  }
+
+  /** Installs every canonical Orca extension for a Pi-family agent, checking permission before each file. */
+  installCanonicalExtensions(
+    sourceAgentDir: string,
+    kind: PiAgentKind,
+    shouldContinue?: () => boolean
+  ): 'installed' | 'aborted' | 'failed' {
+    const files: readonly [string, string][] =
+      kind === 'prime-agent'
+        ? [[ORCA_PI_AGENT_STATUS_EXTENSION_FILE, getPiAgentStatusExtensionSource(kind)]]
+        : [
+            [ORCA_PI_EXTENSION_FILE, getPiTitlebarExtensionSource(kind)],
+            [ORCA_PI_PREFILL_EXTENSION_FILE, getPiPrefillExtensionSource(kind)],
+            [ORCA_PI_AGENT_STATUS_EXTENSION_FILE, getPiAgentStatusExtensionSource(kind)]
+          ]
+    const extensionsDir = join(sourceAgentDir, 'extensions')
+    let dirReady = false
+    for (const [fileName, rawSource] of files) {
+      if (shouldContinue && !shouldContinue()) {
+        return 'aborted'
+      }
+      if (!dirReady && !(dirReady = this.ensureExtensionsDir(extensionsDir))) {
+        return 'failed'
+      }
+      const path = join(extensionsDir, fileName)
+      if (
+        this.writeManagedExtension(path, withOrcaManagedExtensionMarker(rawSource)) !== 'written'
+      ) {
+        return 'failed'
+      }
+    }
+    return 'installed'
   }
 
   buildFreshOmpEnv(): Record<string, string> {

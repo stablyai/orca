@@ -10,12 +10,13 @@ import {
   withAgentHookConsent,
   type AgentHookConsentTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type {
-  AgentHookConsentAnswerRequest,
-  AgentHookConsentContext,
-  AgentHookConsentError,
-  AgentHookConsentInstallRow,
-  AgentHookConsentSnapshot
+import {
+  isChoiceAllowedForConsentSurface,
+  type AgentHookConsentAnswerRequest,
+  type AgentHookConsentContext,
+  type AgentHookConsentError,
+  type AgentHookConsentInstallRow,
+  type AgentHookConsentSnapshot
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent-contract'
 import {
   AGENT_HOOK_TARGETS,
@@ -30,7 +31,7 @@ import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agen
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { shortenHomePath } from './agent-hook-consent-offer'
-import { installPluginAgentHooks, removePluginAgentHook } from './agent-hook-consent-plugins'
+import { installPluginAgentHooks } from './agent-hook-consent-plugins'
 import type { detectLocalTuiAgentCliPresence } from './local-agent-cli-presence'
 import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
 
@@ -39,7 +40,6 @@ export type ConsentExecutionDeps = {
   installManaged?: typeof installManagedAgentHooks
   removeManaged?: typeof removeManagedAgentHooks
   installPlugins?: typeof installPluginAgentHooks
-  removePlugin?: typeof removePluginAgentHook
   detectPresence?: typeof detectLocalTuiAgentCliPresence
   settleClaudeAgentView?: (settings: GlobalSettings) => Promise<void>
   onInstallRow?: (
@@ -54,6 +54,10 @@ export type ConsentExecutionDeps = {
     agent?: AgentHookConsentTarget
   ) => void
 }
+
+export const isConsentAnswerAllowed = (req: AgentHookConsentAnswerRequest): boolean =>
+  isChoiceAllowedForConsentSurface(req.choice, req.context.surface) &&
+  !(req.choice === 'settings_remove' && isPluginAgentHookConsentTarget(req.agent))
 
 export const consentError = (
   stage: AgentHookConsentError['stage'],
@@ -249,13 +253,11 @@ export async function executeConsentInstall(
 export async function executeConsentRemoval(
   agent: AgentHookConsentTarget,
   next: GlobalSettings,
-  active: boolean,
+  _active: boolean,
   deps: ConsentExecutionDeps
 ): Promise<AgentHookConsentInstallRow[]> {
   if (!isAgentHookTarget(agent)) {
-    return [
-      await (deps.removePlugin ?? removePluginAgentHook)(agent, next, { consentActive: active })
-    ]
+    return []
   }
   if (agent === 'claude') {
     const settle =
