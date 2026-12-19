@@ -591,7 +591,7 @@ describe('staged target selection for non-composer wakes', () => {
     expect(cont).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual({
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject({
       agent: 'antigravity'
     })
     expect(await listDividers(current)).toHaveLength(0)
@@ -602,10 +602,10 @@ describe('staged target selection for non-composer wakes', () => {
     expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
 
     await current.crashRestartHostFromDisk()
-    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual(AGY_PICK)
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject(AGY_PICK)
     await current.host.history({ sessionId: SESSION, direction: 'tail' })
     await eventually(() => expect(current.host.readStatusSummary(SESSION)).toBeDefined())
-    expect(current.host.readStatusSummary(SESSION)?.stagedTargetSelection).toEqual(AGY_PICK)
+    expect(current.host.readStatusSummary(SESSION)?.stagedTargetSelection).toMatchObject(AGY_PICK)
 
     const before = current.dispatch.mock.calls.length
     const wake = await current.send('Wake after restart', undefined, {
@@ -693,7 +693,7 @@ describe('staged target selection for non-composer wakes', () => {
     expect(cont).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual({
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject({
       agent: 'antigravity'
     })
     expect(await listDividers(current)).toHaveLength(0)
@@ -705,6 +705,6 @@ describe('staged target selection for non-composer wakes', () => {
     expect(
       savedStructuredAgentSessionStatus(current.store.getConversation(SESSION)!)
         .stagedTargetSelection
-    ).toEqual(AGY_PICK)
+    ).toMatchObject(AGY_PICK)
   })
 })

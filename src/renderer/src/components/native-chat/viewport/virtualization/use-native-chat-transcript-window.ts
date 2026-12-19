@@ -1,7 +1,6 @@
 // Virtualizer owns row anchoring (the fallback anchor covers rows it drops); scroll hook owns follow intent. Use container coordinates and never reattach a parked reader from geometry alone.
 
-import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { elementScroll, useVirtualizer } from '@tanstack/react-virtual'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
@@ -10,13 +9,15 @@ import {
   DEFAULT_ROW_TYPOGRAPHY
 } from './native-chat-row-height-estimate'
 import { useNativeChatRowMeasure } from './use-native-chat-row-measure'
-import { nativeChatSlotKey } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import { useNativeChatRestoreFindAnchor } from '../find/NativeChatFindLayoutAnchor'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { useNativeChatViewportAlign } from './use-native-chat-viewport-align'
 import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
 import { hasUnseenScrollWrite, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
-import { useNativeChatRetiredMeasurements } from './use-native-chat-retired-measurements'
+import {
+  useNativeChatItemLayout,
+  useNativeChatRetiredMeasurements
+} from './use-native-chat-retired-measurements'
 import {
   useNativeChatWindowRange,
   measureNativeChatRowElement,
@@ -32,8 +33,6 @@ import { geometryOf, type ScrollGeometry } from '../scroll/native-chat-autoscrol
 
 /** Overscan by row because chat rows vary widely in height and rendering cost. */
 export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
-
-const FALLBACK_ROW_PX = 48
 
 export function useNativeChatTranscriptWindow({
   scrollRef,
@@ -69,14 +68,7 @@ export function useNativeChatTranscriptWindow({
   })
   const readerTakeoverFrameRef = useRef<number | null>(null)
   // Keep measured offsets through content-only growth to preserve the end anchor; rebuild only on structural changes.
-  // Encoded only when the slots change: scroll and range renders reuse it.
-  const keySlots = stageBesideStreamedText(slots)
-  const encodedItemKeys = useMemo(() => JSON.stringify(keySlots.map(nativeChatSlotKey)), [keySlots])
-  const itemKeys = useMemo(() => JSON.parse(encodedItemKeys) as string[], [encodedItemKeys])
-  const estimateSize = useCallback(
-    (index: number) => slots[index]?.estimatedHeight ?? FALLBACK_ROW_PX,
-    [slots]
-  )
+  const { keySlots, itemKeys, estimateSize } = useNativeChatItemLayout(slots)
   const getItemKey = useCallback((index: number) => itemKeys[index] ?? index, [itemKeys])
   const windowRange = useNativeChatWindowRange(
     slots.length,

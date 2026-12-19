@@ -79,6 +79,17 @@ export function createBotProviderSwitchSync(
   }
 }
 
+export function botDefaultTarget(
+  bot: Pick<Bot, 'agent' | 'launch'>,
+  settings: Parameters<typeof botEffectiveLaunchOptions>[0]
+): StructuredAgentSessionTargetSelection {
+  const options = botEffectiveLaunchOptions(settings, bot)
+  return {
+    agent: bot.agent,
+    ...(Object.keys(options).length > 0 ? { options } : {})
+  }
+}
+
 export function createBotDefaultTargetResolver(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
@@ -92,7 +103,8 @@ export function createBotDefaultTargetResolver(
       record.botChatOverride ||
       bot.chatAgent === undefined ||
       bot.chatAgent !== record.provider ||
-      bot.chatAgent === bot.agent
+      bot.chatAgent === bot.agent ||
+      record.defaultSwitchDismissedAt !== undefined
     ) {
       return undefined
     }
@@ -100,11 +112,7 @@ export function createBotDefaultTargetResolver(
     if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
       return undefined
     }
-    const options = botEffectiveLaunchOptions(deps.getSettings(), bot)
-    return {
-      agent: bot.agent,
-      ...(Object.keys(options).length > 0 ? { options } : {})
-    }
+    return botDefaultTarget(bot, deps.getSettings())
   }
 }
 

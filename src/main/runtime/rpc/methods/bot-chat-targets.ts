@@ -122,16 +122,15 @@ async function switchBot(ctx: RpcContext, change: Change) {
   const revisions = new Map(rows.map((row) => [row.id, row.revision]))
   let retainedOptions = 0
   const apply = async () => {
-    // Older explicit Home cards can still write their selection back to bot defaults.
-    const { journal } = await host.conversation(home.id)
-    // Check claimed submissions last, including the interval before account lookup finishes.
-    if (
-      (await unsettledQueuedMessages(journal)).some((card) => card.targetSelection) ||
-      (await journal.reads.pendingSubmissions()).length > 0
-    ) {
-      return result('busy')
-    }
     for (const [index, row] of rows.entries()) {
+      // Include claimed sends still resolving their account, even on idle side chats.
+      const { journal } = await host.conversation(row.id)
+      if (
+        (await unsettledQueuedMessages(journal)).some((card) => card.targetSelection) ||
+        (await journal.reads.pendingSubmissions()).length > 0
+      ) {
+        return result('busy')
+      }
       const record = store.getRecord(row.id)
       if (!record) {
         return result('stale')

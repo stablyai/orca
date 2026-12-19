@@ -25,11 +25,14 @@ let loaded: LoadedLegacyRelayBridge | null = null
 const pendingOutputPauses = new Map<string, boolean>()
 /** Starts awaiting the first import; a stop or forget meanwhile cancels its start. */
 const pendingStarts = new Map<string, symbol>()
+/** Targets whose current transport has already begun a bridge census refresh (#71865). */
+const startedBridges = new Set<string>()
 
 export function installLegacyRelayBridgeHost(
   host: LegacyRelayBridgeRegistry.LegacyRelayBridgeHost | null
 ): void {
   installedHost = host
+  startedBridges.clear()
   if (loaded) {
     loaded.installLegacyRelayBridge(host)
     applyPendingOutputPauses(loaded)
@@ -63,13 +66,26 @@ export async function loadLegacyRelayBridge(): Promise<typeof LegacyRelayBridgeR
   return registry
 }
 
+/** True while the host still owns live relay terminals or pending stops that require the bridge. */
+export function hasLegacyRelayBridgedLeases(targetId: string): boolean {
+  return listedLeasesByRelayId(installedHost?.leases(targetId) ?? []).size > 0
+}
+
+/** True while a bridge has already started its census on this target's current transport. */
+export function isLegacyRelayBridgeRunning(targetId: string): boolean {
+  return startedBridges.has(targetId)
+}
+
 /** A connect loads the bridge only for a host with relay terminals; an unloaded one holds no panes. */
 export async function startLegacyRelayBridge(targetId: string): Promise<void> {
   if (loaded) {
+    if (hasLegacyRelayBridgedLeases(targetId)) {
+      startedBridges.add(targetId)
+    }
     await loaded.startLegacyRelayBridge(targetId)
     return
   }
-  if (listedLeasesByRelayId(installedHost?.leases(targetId) ?? []).size === 0) {
+  if (!hasLegacyRelayBridgedLeases(targetId)) {
     return
   }
   const start = Symbol(targetId)
@@ -80,16 +96,19 @@ export async function startLegacyRelayBridge(targetId: string): Promise<void> {
     return
   }
   pendingStarts.delete(targetId)
+  startedBridges.add(targetId)
   await registry.startLegacyRelayBridge(targetId)
 }
 
 export function stopLegacyRelayBridge(targetId: string): void {
   pendingStarts.delete(targetId)
+  startedBridges.delete(targetId)
   loaded?.stopLegacyRelayBridge(targetId)
 }
 
 export function forgetLegacyRelayTarget(targetId: string): void {
   pendingStarts.delete(targetId)
+  startedBridges.delete(targetId)
   loaded?.forgetLegacyRelayTarget(targetId)
 }
 
