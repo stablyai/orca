@@ -3,8 +3,11 @@ import { useEffect } from 'react'
 const ACTIVE_RADIX_MODAL_SELECTOR = [
   '[data-slot="dialog-content"][data-state="open"]',
   '[data-slot="dialog-overlay"][data-state="open"]',
+  '[data-slot="command-dialog-content"][data-state="open"]',
   '[data-slot="sheet-content"][data-state="open"]',
-  '[data-slot="sheet-overlay"][data-state="open"]'
+  '[data-slot="sheet-overlay"][data-state="open"]',
+  '[data-slot="select-content"][data-state="open"]',
+  '[data-slot="dropdown-menu-content"][data-state="open"][data-modal="true"]'
 ].join(',')
 
 function hasActiveRadixModal(): boolean {
