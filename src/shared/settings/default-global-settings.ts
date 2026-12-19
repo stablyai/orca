@@ -57,6 +57,7 @@ export function buildDefaultSettings(args: {
     editorThemeDark: null,
     pluginIconTheme: null,
     leftSidebarAppearanceMode: 'default',
+    collapseActiveSideIcon: false,
     leftSidebarTintColor: DEFAULT_LEFT_SIDEBAR_TINT_COLOR,
     leftSidebarTintOpacity: DEFAULT_LEFT_SIDEBAR_TINT_OPACITY,
     uiLanguage: UI_LANGUAGE_SYSTEM,

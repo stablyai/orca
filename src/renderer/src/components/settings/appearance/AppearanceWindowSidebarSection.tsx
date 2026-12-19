@@ -15,6 +15,7 @@ import { useAvailableStatusBarToggles } from '../../status-bar/composition/use-a
 import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearance-search'
 import {
   getSidebarEntries,
+  getCollapseActiveSideIconEntry,
   getLeftSidebarAppearanceEntry,
   getShowPinnedWorktreesInGroupsEntry
 } from './appearance-sidebar-search'
@@ -73,6 +74,7 @@ export function AppearanceWindowSidebarSection({
   const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
   const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
   const sidebarEntries = getSidebarEntries()
+  const collapseEntry = getCollapseActiveSideIconEntry()
   const layoutEntries = getLayoutEntries()
   const followSymlinkEntry = getFollowSymlinkedDirectoriesEntry(t)
   const statusBarTitle = t('auto.components.settings.AppearancePane.3a5d06686d', 'Status bar')
@@ -341,6 +343,16 @@ export function AppearanceWindowSidebarSection({
                     updateSettings({
                       showPinnedWorktreesInGroups: !(settings.showPinnedWorktreesInGroups === true)
                     })
+                  }
+                />
+              </SearchableSetting>
+              <SearchableSetting {...collapseEntry}>
+                <SettingsSwitchRow
+                  label={collapseEntry.title}
+                  description={collapseEntry.description}
+                  checked={settings.collapseActiveSideIcon === true}
+                  onChange={() =>
+                    updateSettings({ collapseActiveSideIcon: !settings.collapseActiveSideIcon })
                   }
                 />
               </SearchableSetting>

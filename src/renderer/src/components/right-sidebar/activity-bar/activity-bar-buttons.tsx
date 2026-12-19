@@ -197,6 +197,7 @@ export function ActivityBarButton({
   item,
   active,
   onClick,
+  onCollapse,
   layout,
   statusIndicator,
   compact = false,
@@ -205,6 +206,7 @@ export function ActivityBarButton({
   item: ActivityBarItem
   active: boolean
   onClick: (fromKeyboard: boolean) => void
+  onCollapse?: () => void
   layout: 'top' | 'side'
   statusIndicator?: CheckStatus | null
   /** A labeled tab that isn't open shows its icon alone, for a bar too narrow for every title. */
@@ -252,8 +254,25 @@ export function ActivityBarButton({
                 : 'text-tab-inactive-foreground hover:text-tab-active-foreground'
             )
       )}
-      // Enter and Space fire click with detail 0.
-      onClick={(event) => onClick(event.detail === 0)}
+      onClick={(event) => {
+        if (
+          onCollapse &&
+          active &&
+          !isTop &&
+          event.detail === 1 &&
+          event.button === 0 &&
+          'pointerType' in event.nativeEvent &&
+          event.nativeEvent.pointerType === 'mouse' &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.shiftKey
+        ) {
+          onCollapse()
+          return
+        }
+        onClick(event.detail === 0)
+      }}
       {...keepPaneFocusPressProps}
       data-workspace-board-dismiss=""
       data-activity-plugin-key={item.pluginKey}
