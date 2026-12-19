@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { seededItemMailRow } from '../../../bots/bot-item-mail.test-fixture'
 import type { NativeChatMessage } from '../../native-chat-types'
 import { nativeChatActingTurnKeys } from './native-chat-acting-turns'
 import { nativeChatAutomationTurnKeys } from './native-chat-automation-turns'
@@ -241,4 +242,19 @@ it('preserves an earlier reply across a reply boundary or durable task card when
     withTaskCard.map((row) => nativeChatTurnFoldRow(row, 'turn', undefined, true))
   )
   expect(answers.has(0)).toBe(true)
+})
+
+it('hides the item mail that opened a turn once the turn settles with nothing said', () => {
+  const opener = seededItemMailRow('mail', [{ wake: { by: 'orca', kind: 'checkIn' } }])
+  const hiddenRows = (reply: string, settled: boolean) => [
+    ...nativeChatQuietTurns(
+      [opener, say('reply', reply)],
+      ['mail', 'mail'],
+      settled ? { mail: { startedAt: 0, workedSeconds: 1, thinking: false } } : {},
+      () => false
+    ).rows
+  ]
+  expect(hiddenRows('NO_REPLY', false)).toEqual([])
+  expect(hiddenRows('NO_REPLY', true)).toContain(0)
+  expect(hiddenRows('Picked it back up.', true)).toEqual([])
 })

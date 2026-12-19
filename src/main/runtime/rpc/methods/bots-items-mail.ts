@@ -3,9 +3,11 @@
 // note; same-bot sibling-chat changes only show the passive chat note without waking the bot.
 import type { Bot } from '../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
+import type { BotItemMailWake } from '../../../../shared/bots/bot-item-mail-trigger'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
 import { nativeChatBotNoteAskedItems } from '../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
+import { inlineUntrusted } from '../../../../shared/quoted-text-fence'
 import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
@@ -26,7 +28,10 @@ import { appendBotItemNote, botItemNote } from '../../../bots/bot-item-chat-note
 import {
   botItemChangeMail,
   botItemMailImages,
-  botItemMailWithoutExpiredImages
+  botItemMailLead,
+  botItemMailWithoutExpiredImages,
+  isAnswer,
+  isWaitingCheckBack
 } from '../../../bots/bot-items-mail-text'
 import type { BotItemMail } from '../../../bots/bot-items-schema'
 import { isBotItemChatQuestion, type BotItemChatQuestion } from '../../../bots/bot-items-input'
@@ -131,13 +136,30 @@ function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']): bool
   )
 }
 
-function leadActor(botId: string, changes: BotItemMail['changes']): BotItemActor | undefined {
-  return (
-    changes.find(({ event }) => event.actor.kind === 'owner')?.event.actor ??
-    changes.find(({ event }) => event.actor.kind !== 'bot' || event.actor.botId !== botId)?.event
-      .actor ??
-    changes[0]?.event.actor
-  )
+/** Who and what the chat says woke the bot. Its words sit in text the agent reads, so each is inlined,
+ *  and a comment's never join them. */
+function mailWake(changes: BotItemMail['changes']): BotItemMailWake | undefined {
+  const lead = botItemMailLead(changes)
+  const actor = lead?.event.actor
+  if (!lead || !actor || actor.kind === 'bot') {
+    return undefined
+  }
+  const person = actor.kind === 'owner' ? actor.person : undefined
+  const name = person && inlineUntrusted(person.name, 120)
+  const kind = changes.some(({ event }) => isAnswer(event))
+    ? 'answered'
+    : isWaitingCheckBack(lead.event)
+      ? 'checkIn'
+      : undefined
+  const title = changes.every(({ item }) => item.uid === lead.item.uid)
+    ? inlineUntrusted(lead.item.title, 120)
+    : ''
+  return {
+    by: actor.kind === 'orca' ? 'orca' : person ? 'teammate' : 'owner',
+    ...(name ? { name } : {}),
+    ...(kind ? { kind } : {}),
+    ...(title ? { title } : {})
+  }
 }
 
 /** Handles one owed item write: mails and wakes the chat unless every change is this bot's own sibling-chat echo, and appends the passive chat note. */
@@ -218,6 +240,7 @@ export async function sendBotItemMail(
     const ownerSourced = owed.changes.every(
       ({ event }) => event.actor.kind === 'owner' && !event.actor.person
     )
+    const wake = mailWake(owed.changes)
     const payload = JSON.stringify({
       botItems: owed.changes.map(({ event, item }) => ({
         uid: item.uid,
@@ -227,6 +250,7 @@ export async function sendBotItemMail(
       })),
       ...(itemOwner ? { itemOwner } : {}),
       ...(ownerSourced ? { ownerSourced: true } : {}),
+      ...(wake ? { wake } : {}),
       // Delivered as the chat's image blocks, as chat sends a pasted image.
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
@@ -250,7 +274,7 @@ export async function sendBotItemMail(
   }
   // Only mailed asks show in the chat; comments and status moves stay in the item's Activity, and
   // Orca's own automated mail (e.g. 3-day check-backs) wakes the bot without an extra chat note card.
-  const actor = leadActor(bot.id, owed.changes)
+  const actor = botItemMailLead(owed.changes)?.event.actor
   const by = actor?.kind === 'orca' ? null : noteBy(runtime, bot, actor)
   if (
     by !== null &&
