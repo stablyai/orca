@@ -22,6 +22,17 @@ describe('terminal grep context lines', () => {
     expect(located('see src/a.ts-11-x')).not.toContainEqual(['src/a.ts', 11, 'src/a.ts-11'])
   })
 
+  it('offers the context line for a grep -nH -B1 result without a directory', () => {
+    expect(allReadings('app.ts-1-const port = 3000')).toContainEqual({
+      pathText: 'app.ts',
+      line: 1,
+      column: null,
+      startIndex: 0,
+      endIndex: 8,
+      displayText: 'app.ts-1'
+    })
+  })
+
   it('offers overlapping splits and needs an extension on the file name', () => {
     const splits = (word: string) =>
       readGrepContextLineLinks(word).map(({ pathText, line }) => [pathText, line])

@@ -8,6 +8,7 @@ import {
 } from './terminal-file-link-detection-ranges'
 import { readFortranColumnSuffix } from './terminal-file-link-line-suffix'
 import { createLsListingMarkClassifier } from './terminal-ls-listing-line'
+import { readGrepContextLineLinks } from './terminal-grep-context-line-link'
 import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './terminal-links'
 
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
@@ -118,6 +119,20 @@ export function detectBareFilenameLinks(
       terminalFileLinkRangesOverlap({ ...range, endIndex: range.startIndex + 1 }, claimedRanges)
     ) {
       continue
+    }
+    if (range.startIndex === 0) {
+      const word = range.text.slice(0, MAX_BARE_FILENAME_TOKEN_LENGTH)
+      for (const candidate of readGrepContextLineLinks(word)) {
+        if (
+          looksLikeFilename(candidate.pathText) &&
+          !terminalFileLinkRangesOverlap(
+            { ...candidate, text: candidate.displayText },
+            claimedRanges
+          )
+        ) {
+          guesses.push(candidate)
+        }
+      }
     }
     // Bound bare-file candidates before parsing; unbroken terminal blobs must not block hover interaction.
     if (!claimed && range.text.length <= MAX_BARE_FILENAME_TOKEN_LENGTH) {
