@@ -2622,7 +2622,10 @@
         "ownNone": "Noch keine eigenen Skills.",
         "ownShort": "Eigene Skills",
         "showMore": "{{count}} weitere anzeigen",
-        "notLoaded": "Kein Agent lädt ihn"
+        "notLoaded": "Kein Agent lädt ihn",
+        "searchList": "Skills suchen",
+        "noSkillsMatch": "Keine passenden Skills",
+        "showLess": "Weniger anzeigen"
       },
       "memoryAlreadySaved": "Diese Erinnerung ist bereits gespeichert.",
       "memoryNoFact": "Gib zuerst ein paar Wörter ein.",
@@ -23601,7 +23604,8 @@
         "sendTemporarilyBlocked": "Senden ist gerade nicht möglich – warte, bis der laufende Vorgang abgeschlossen ist",
         "uploadNotSent": "Nicht gesendet: {{host}} ist nicht erreichbar.",
         "uploadHostUnreachable": "{{host}} ist nicht erreichbar.",
-        "uploadIncomplete": "{{name}} wurde nicht vollständig hochgeladen. {{reason}}"
+        "uploadIncomplete": "{{name}} wurde nicht vollständig hochgeladen. {{reason}}",
+        "searchBotChats": "Chats durchsuchen"
       },
       "tool": {
         "exitCode": "Rückgabecode {{value0}}",
@@ -25342,6 +25346,11 @@
         "closeFailed": "Bild nicht hinzugefügt.",
         "closeTooLarge": "Zu groß für Notizen.",
         "goneNotAdded": "Die Notizen zu {{name}} wurden nicht hinzugefügt.",
+        "backToChat": "Zurück zum Chat",
+        "saveAndReturn": "Speichern und zum Chat",
+        "unsavedChanges": "Ungespeicherte Änderungen",
+        "draftOnly": "Notizen werden im Entwurf gespeichert. Es wird nichts gesendet.",
+        "savedToDraft": "Videonotizen im Entwurf gespeichert",
         "closeAdds": "Wird beim Schließen zu deiner Nachricht hinzugefügt",
         "closeAndAdd": "Schließen und Notizen zur Nachricht hinzufügen",
         "openInEditor": "Im Editor öffnen",
@@ -28763,6 +28772,10 @@
     "updateFailed": "Projektfeld konnte nicht aktualisiert werden"
   },
   "mediaPreview": {
+    "frameLimit": "Bis zu 8 Bilder. Entferne die Notizen eines Bildes, um ein anderes zu markieren.",
+    "notesCount": "Notizen ({{count}})",
+    "saveAndReturn": "Speichern und zurück zum Tab",
+    "tabNotes": "Notizen bleiben in diesem Tab, bis du ihn schließt.",
     "unavailable": "Diese Mediendatei kann nicht wiedergegeben werden. Die Datei ist möglicherweise nicht verfügbar oder verwendet einen nicht unterstützten Codec."
   },
   "workspace": {
@@ -30932,7 +30945,6 @@
         "signedOut": "{{agent}} ist nicht angemeldet. Melde dich dort an und versuche es dann erneut.",
         "signIn": "Anmelden",
         "signInAgent": "Bei {{agent}} anmelden",
-        "signInToGenerate": "Zum Generieren anmelden…",
         "usageLimit": "{{agent}} hat sein Nutzungslimit erreicht. Versuche es später erneut.",
         "noImage": "{{agent}} hat kein Bild erzeugt. Formuliere deine Beschreibung um.",
         "timedOut": "{{agent}} hat zu lange gebraucht. Versuche es erneut.",
@@ -30940,7 +30952,8 @@
         "failed": "{{agent}} konnte kein Bild erzeugen. Versuche es erneut.",
         "face": "Bild generieren",
         "agent": "Mit {{agent}} generieren",
-        "setupAgents": "Richte Codex, Grok oder Antigravity ein, um Bilder zu erstellen."
+        "setupAgents": "Richte Codex, Grok oder Antigravity ein, um Bilder zu erstellen.",
+        "signInForPicture": "Anmelden, um ein Bild zu generieren"
       }
     },
     "linear": {
@@ -31842,7 +31855,11 @@
       "manageProjects": "Projekte verwalten",
       "agentAsked": "{{bot}} hat {{agent}} angefordert.",
       "offerUnavailable": "Angebot auf {{host}} kann nicht angenommen werden. Prüfe dort Name, Agent und Konto.",
-      "staysBehind": "Auf dem vorschlagenden Host bleiben"
+      "staysBehind": "Auf dem vorschlagenden Host bleiben",
+      "noProjectsOnHost": "Keine Projekte auf diesem Host",
+      "addOrStandalone": "Füge ein Projekt hinzu oder nutze den Bot ohne Projekt.",
+      "templateBack": "Zurück",
+      "useName": "{{name}} verwenden"
     },
     "apps": {
       "close": "Schließen",
@@ -32177,7 +32194,6 @@
         "chat": "Chat",
         "description": "Beschreibung",
         "doneMeans": "Abschlusskriterium",
-        "doneMeansLower": "Abschlusskriterium",
         "title": "Titel",
         "assignee": "Zugewiesen an"
       },
@@ -32314,11 +32330,11 @@
       },
       "readMoreClosedFailed": "Weitere geschlossene Einträge konnten nicht gelesen werden",
       "wait": {
-        "titleOne": "Worauf wartet {{title}}?",
         "titleMany": "Worauf warten {{count}} Elemente?",
         "placeholder": "Wartet auf",
         "keep": "Abbrechen",
-        "confirm": "Auf „Wartet“ setzen"
+        "confirm": "Auf „Wartet“ setzen",
+        "title": "Worauf wartet dieses Element?"
       },
       "chatDeletedFallback": "Der ursprüngliche Chat wurde gelöscht. Öffnet den Home-Chat.",
       "assignee": {
@@ -33163,7 +33179,10 @@
       "notSignedInOnHost": "{{agent}} ist auf {{host}} nicht angemeldet.",
       "notSignedInOnBotComputer": "{{agent}} ist auf dem Computer, auf dem dieser Bot läuft, nicht angemeldet.",
       "notSignedInOnWindows": "{{agent}} ist unter Windows nicht angemeldet. In WSL angemeldet? Erstelle den Bot stattdessen auf deinem WSL-Host.",
-      "notSignedInHere": "{{agent}} ist auf diesem Computer nicht angemeldet."
+      "notSignedInHere": "{{agent}} ist auf diesem Computer nicht angemeldet.",
+      "copied": "Kopiert",
+      "copyFailed": "Kopieren fehlgeschlagen",
+      "copyDetails": "Details kopieren"
     },
     "lookSteps": {
       "slackThread": "Ein Slack-Thread",
@@ -33802,8 +33821,6 @@
     },
     "settingsView": {
       "project": "Projekt",
-      "boundProject": "Verknüpftes Projekt",
-      "boundProjectDetail": "Optional. Leer lassen, um diesen Bot als eigenständigen Ordner-Bot zu betreiben.",
       "standaloneBot": "Keines (eigenständig)",
       "secretGrantDetail": "Diesem Bot erlauben, dieses Projekt-Secret bei vom Bot-Eigentümer genehmigten Ausführungen zu verwenden.",
       "computerOnHostFoot": "Seine Konnektoren, Werkzeuge und Dateien liegen auf {{host}}. Einstellungen für alle Bots von {{host}} findest du unter Einstellungen › Bots.",
@@ -33835,12 +33852,10 @@
       "accountChecking": "Wird geprüft…",
       "noHome": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden. Sie bleiben in seinem Ordner unter {{path}}.",
       "unreadOffline": "{{file}} lässt sich öffnen, sobald {{host}} wieder erreichbar ist.",
-      "items": "Elemente",
       "itemsStale": {
         "days": "{{days}} Tage",
         "never": "Nie",
-        "title": "Elemente als veraltet markieren nach",
-        "shortTitle": "Veraltet nach"
+        "title": "Elemente als veraltet markieren nach"
       },
       "memoryFiles_one": "{{count}} Datei",
       "memoryFiles_other": "{{count}} Dateien",
@@ -34706,7 +34721,9 @@
       "deleteDescription": "Ihre Ordner bleiben auf der Festplatte erhalten, samt Seele und Gedächtnis: {{names}}.",
       "deleteConfirm_one": "{{count}} Bot löschen",
       "deleteConfirm_other": "{{count}} Bots löschen",
-      "andMore": "{{names}} und {{count}} weitere"
+      "andMore": "{{names}} und {{count}} weitere",
+      "muteCount": "Benachrichtigungen stummschalten ({{count}})",
+      "unmuteCount": "Stummschaltung aufheben ({{count}})"
     },
     "sideChats": "Neben-Chats",
     "imessage": {

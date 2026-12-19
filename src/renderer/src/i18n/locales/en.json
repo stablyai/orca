@@ -2334,7 +2334,10 @@
         "ownNone": "No skills of its own yet.",
         "ownShort": "Own skills",
         "showMore": "Show {{count}} more",
-        "notLoaded": "No agent loads it"
+        "notLoaded": "No agent loads it",
+        "searchList": "Search skills",
+        "noSkillsMatch": "No matching skills",
+        "showLess": "Show less"
       },
       "tidyUp": {
         "readChats_one": "read {{count}} chat",
@@ -23632,7 +23635,8 @@
         "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish",
         "uploadNotSent": "Not sent: can't reach {{host}}.",
         "uploadHostUnreachable": "Can't reach {{host}}.",
-        "uploadIncomplete": "{{name}} didn't finish uploading. {{reason}}"
+        "uploadIncomplete": "{{name}} didn't finish uploading. {{reason}}",
+        "searchBotChats": "Search chats"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -25431,6 +25435,11 @@
         "closeFailed": "Couldn’t add the marked image.",
         "closeTooLarge": "Too large to draw notes on.",
         "goneNotAdded": "Notes on {{name}} weren’t added.",
+        "backToChat": "Back to chat",
+        "saveAndReturn": "Save & return to chat",
+        "unsavedChanges": "Unsaved changes",
+        "draftOnly": "Notes go to your draft. Nothing is sent.",
+        "savedToDraft": "Video notes saved to draft",
         "closeAdds": "Added to your message when you close",
         "closeAndAdd": "Close and add notes to message",
         "captureFailed": "Couldn’t capture this frame. Pin again to retry.",
@@ -28823,6 +28832,10 @@
     "updateFailed": "Failed to update project field"
   },
   "mediaPreview": {
+    "frameLimit": "Up to 8 frames. Remove notes from a frame to mark another.",
+    "notesCount": "Notes ({{count}})",
+    "saveAndReturn": "Save & return to tab",
+    "tabNotes": "Notes stay in this tab until you close it.",
     "unavailable": "Unable to play this media file. The file may be unavailable or use an unsupported codec."
   },
   "workspace": {
@@ -31094,7 +31107,11 @@
       "agentAsked": "{{bot}} asked for {{agent}}.",
       "agentAskedUnavailable": "{{bot}} asked for {{agent}}, which this computer can’t run.",
       "offerUnavailable": "Can’t accept the offer on {{host}}. Check its name, agent and account there.",
-      "staysBehind": "Stay on the proposing host"
+      "staysBehind": "Stay on the proposing host",
+      "noProjectsOnHost": "No projects on this host",
+      "addOrStandalone": "Add a project or leave this bot standalone.",
+      "templateBack": "Back",
+      "useName": "Use {{name}}"
     },
     "section": {
       "scrollLeft": "Scroll left · {{amount}} hidden",
@@ -31483,7 +31500,6 @@
         "signedOut": "{{agent}} isn't signed in. Sign in to it, then try again.",
         "signIn": "Sign in",
         "signInAgent": "Sign in to {{agent}}",
-        "signInToGenerate": "Sign in to generate…",
         "usageLimit": "{{agent}} hit its usage limit. Try again later.",
         "noImage": "{{agent}} didn't make an image. Try rewording your description.",
         "timedOut": "{{agent}} took too long. Try again.",
@@ -31491,7 +31507,8 @@
         "failed": "{{agent}} couldn't make an image. Try again.",
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",
-        "setupAgents": "Set up Codex, Grok or Antigravity to generate pictures."
+        "setupAgents": "Set up Codex, Grok or Antigravity to generate pictures.",
+        "signInForPicture": "Sign in to generate a picture"
       }
     },
     "linear": {
@@ -32110,7 +32127,10 @@
       "tryAgain": "Try again",
       "subtitle": "Your new bot · runs your {{agent}}",
       "reading": "Getting to know your setup…",
-      "read": "Getting to know your setup"
+      "read": "Getting to know your setup",
+      "copied": "Copied",
+      "copyFailed": "Copy failed",
+      "copyDetails": "Copy details"
     },
     "lookSteps": {
       "slackThread": "a Slack thread",
@@ -33844,12 +33864,10 @@
       "accountChecking": "Checking…",
       "noHome": "Can’t open {{name}}’s soul and memory here. They stay in its folder at {{path}}.",
       "unreadOffline": "{{file}} opens once {{host}} is back.",
-      "items": "Items",
       "itemsStale": {
         "days": "{{days}} days",
         "never": "Never",
-        "title": "Mark items stale after",
-        "shortTitle": "Stale after"
+        "title": "Mark items stale after"
       },
       "memoryFiles_one": "{{count}} file",
       "memoryFiles_other": "{{count}} files",
@@ -33868,8 +33886,6 @@
       "shareAction": "Share",
       "sharingOn": "On",
       "project": "Project",
-      "boundProject": "Bound project",
-      "boundProjectDetail": "Optional. Leave unset to keep this bot as a standalone folder bot.",
       "standaloneBot": "None (standalone)",
       "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
     },
@@ -33989,7 +34005,6 @@
         "chat": "Chat",
         "description": "description",
         "doneMeans": "Done means",
-        "doneMeansLower": "done means",
         "title": "title",
         "assignee": "Assignee"
       },
@@ -34148,11 +34163,11 @@
       },
       "readMoreClosedFailed": "Reading more Closed items failed",
       "wait": {
-        "titleOne": "What is {{title}} waiting on?",
         "titleMany": "What are {{count}} items waiting on?",
         "placeholder": "Waiting on",
         "keep": "Cancel",
-        "confirm": "Set Waiting"
+        "confirm": "Set Waiting",
+        "title": "What is this item waiting on?"
       },
       "chatDeletedFallback": "Original chat was deleted. Opens Home Chat.",
       "assignee": {
@@ -34482,7 +34497,9 @@
       "deleteDescription": "Their folders stay on disk, with their soul and memory: {{names}}.",
       "deleteConfirm_one": "Delete {{count}} bot",
       "deleteConfirm_other": "Delete {{count}} bots",
-      "andMore": "{{names}} and {{count}} more"
+      "andMore": "{{names}} and {{count}} more",
+      "muteCount": "Mute Notifications for {{count}}",
+      "unmuteCount": "Unmute Notifications for {{count}}"
     },
     "discord": {
       "connect": {

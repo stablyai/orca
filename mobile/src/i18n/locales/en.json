@@ -1057,7 +1057,15 @@
       "filterPausedLabel": "Show paused bots",
       "clearSearchAndFilters": "Clear search and filters",
       "newGroupOn": "New group on",
-      "new": "New bot or group"
+      "new": "New bot or group",
+      "loading": "Loading bots…",
+      "unavailable": "Bots unavailable",
+      "checkComputers": "Check your computer connections in Feed.",
+      "openFeed": "Open Feed",
+      "pairTitle": "Bots on your phone",
+      "firstBody": "Start with a template or describe what you want your bot to do.",
+      "discoveryFailed": "Couldn’t load the servers on {{host}}.",
+      "readFailed": "Couldn’t load bots on {{host}}."
     },
     "computers": {
       "pairComputer": "Pair a computer"
@@ -6714,10 +6722,7 @@
       "itemMissing": "That item isn’t on this computer."
     },
     "activity": {
-      "loading": "Loading activity…",
-      "unavailable": "Activity is unavailable on this host.",
-      "readFailedTitle": "Couldn’t load activity",
-      "unavailableTitle": "Activity unavailable"
+      "loading": "Loading activity…"
     },
     "automations": {
       "couldNotFinish": "Couldn’t finish",
@@ -6917,7 +6922,11 @@
       "checking": "Checking…",
       "longerPurposeNeedsNewerOrca": "What it’s for is over 200 characters. Shorten it, or update for longer ones.",
       "agentAsked": "{{bot}} asked for {{agent}}.",
-      "agentAskedUnavailableOn": "{{bot}} asked for {{agent}}, which {{computer}} can’t run."
+      "agentAskedUnavailableOn": "{{bot}} asked for {{agent}}, which {{computer}} can’t run.",
+      "unreachable": "Can’t reach {{host}}.",
+      "template": "Template",
+      "removeTemplate": "Remove template",
+      "changeTemplate": "Change template, {{name}}"
     },
     "connectorOffer": {
       "connected": "Connected",
@@ -7457,7 +7466,8 @@
             "action": "Prep note"
           }
         }
-      }
+      },
+      "exampleReply": "Example reply"
     },
     "tidyUp": {
       "nowRunning": "Already tidying.",
@@ -7547,13 +7557,11 @@
       "showFewer": "Show fewer",
       "title": "Chats",
       "search": "Search chats and workers",
-      "noMatch": "No chats or workers match.",
       "empty": "Side chats, Slack and Linear threads and automation runs show up here, each with the workers it starts.",
       "newTag": "New",
       "olderStep": "Show 8 more · {{count}} older",
       "older": "Show {{count}} older",
       "terminalRunDesktopOnly": "Terminal run · open it in Automations on the computer",
-      "searchFailed": "Couldn't search this bot's chats.",
       "searchRetry": "Try again",
       "handedOverInline": "handed over",
       "fromClosedChatInline": "from closed chat",
@@ -7574,7 +7582,15 @@
       "open": "Open",
       "delete": "Delete chat",
       "noMessages": "No messages yet",
-      "kindConnector": "{{source}} chat"
+      "kindConnector": "{{source}} chat",
+      "noResults": "Try a different chat or worker name.",
+      "searchFailedTitle": "Couldn’t search chats",
+      "searching": "Searching chats and workers…",
+      "loading": "Loading chats…",
+      "none": "No chats yet",
+      "noneBody": "Conversations with {{bot}} will appear here.",
+      "refreshFailed": "Couldn’t refresh chats",
+      "lastRead": "Showing the last available chats."
     },
     "row": {
       "replyingIn": "Replying in {{place}}",
@@ -7808,10 +7824,11 @@
       },
       "empty": {
         "title": "No items yet",
-        "body": "When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.",
         "needsYou": "Nothing needs you.",
         "allClear": "Nothing needs you",
-        "filtered": "No items match."
+        "filtered": "No items match.",
+        "work": "{{bot}}’s tasks and questions will appear here.",
+        "openHome": "Open Home Chat"
       },
       "toast": {
         "markedDone": "Marked {{title}} done",
@@ -8252,7 +8269,8 @@
       "slackToo": "Changes your bot’s picture in Slack too.",
       "tooBig": "That image is over 10 MB.",
       "tooSmall": "Too small. Use an image at least 128 px.",
-      "color": "Color"
+      "color": "Color",
+      "profile": "Bot profile"
     },
     "agentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
@@ -8697,7 +8715,6 @@
         "originAnonymous": "From a shared link",
         "back": "Back",
         "continue": "Continue",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "Link",
         "paste": "Paste",
         "have": "You already have this bot",
@@ -8705,7 +8722,8 @@
         "open": "Open",
         "stopped": "This link no longer works",
         "stoppedDetail": "Ask whoever shared it for a new one.",
-        "sharedBot": "Shared bot"
+        "sharedBot": "Shared bot",
+        "invalidLink": "Paste a valid bot link."
       },
       "binaryFile": "Not text, so it isn’t shown.",
       "linkCopied": "Link copied",

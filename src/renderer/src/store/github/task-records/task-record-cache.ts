@@ -181,7 +181,7 @@ export class GitHubTaskRecordCache extends TaskRecordReads {
       this.wake(incarnation)
     }
   }
-  /** Publish only title, state and label/assignee membership; board fields and profiles stay the row's. */
+  /** Publish title, state, labels and assignee membership; board fields and profiles stay the row's. */
   projectTable(table: GitHubProjectTable, scope: string): GitHubProjectTable {
     if (!this.records.size) {
       return table
@@ -201,6 +201,7 @@ export class GitHubTaskRecordCache extends TaskRecordReads {
       const next = patchGitHubProjectRowContent(row, {
         title: item.title,
         state: item.state,
+        labelColors: item.labelColors,
         labels: projectList(
           row.content.labels.map((label) => label.name),
           item.labels,

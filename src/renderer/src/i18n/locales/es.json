@@ -1416,7 +1416,10 @@
         "ownNone": "Aún no tiene skills propias.",
         "ownShort": "Skills propias",
         "showMore": "Mostrar {{count}} más",
-        "notLoaded": "Ningún agente la carga"
+        "notLoaded": "Ningún agente la carga",
+        "searchList": "Buscar habilidades",
+        "noSkillsMatch": "No hay habilidades que coincidan",
+        "showLess": "Mostrar menos"
       },
       "memoryAlreadySaved": "Ese dato ya está en la memoria.",
       "memoryNoFact": "Escribe algunas palabras primero.",
@@ -22652,7 +22655,8 @@
         "sendTemporarilyBlocked": "No se puede enviar ahora: espera a que termine la acción en curso",
         "uploadNotSent": "No se envió: no se puede conectar con {{host}}.",
         "uploadHostUnreachable": "No se puede conectar con {{host}}.",
-        "uploadIncomplete": "{{name}} no terminó de subirse. {{reason}}"
+        "uploadIncomplete": "{{name}} no terminó de subirse. {{reason}}",
+        "searchBotChats": "Buscar chats"
       },
       "tool": {
         "result": "Resultado",
@@ -24546,6 +24550,11 @@
         "closeFailed": "No se pudo añadir la imagen.",
         "closeTooLarge": "Demasiado grande para notas.",
         "goneNotAdded": "Las notas sobre {{name}} no se añadieron.",
+        "backToChat": "Volver al chat",
+        "saveAndReturn": "Guardar y volver al chat",
+        "unsavedChanges": "Cambios sin guardar",
+        "draftOnly": "Las notas se guardan en el borrador. No se envía nada.",
+        "savedToDraft": "Notas del vídeo guardadas en el borrador",
         "closeAdds": "Se añaden a tu mensaje al cerrar",
         "closeAndAdd": "Cerrar y añadir las notas al mensaje",
         "openInEditor": "Abrir en el editor",
@@ -29287,6 +29296,10 @@
     }
   },
   "mediaPreview": {
+    "frameLimit": "Máximo de 8 fotogramas. Elimina las notas de uno para marcar otro.",
+    "notesCount": "Notas ({{count}})",
+    "saveAndReturn": "Guardar y volver a la pestaña",
+    "tabNotes": "Las notas se conservan en esta pestaña hasta que la cierres.",
     "unavailable": "No se puede reproducir este archivo multimedia. El archivo puede no estar disponible o usar un códec no compatible."
   },
   "projectBoard": {
@@ -31656,7 +31669,6 @@
         "signedOut": "{{agent}} no ha iniciado sesión. Inicia sesión en él y vuelve a intentarlo.",
         "signIn": "Iniciar sesión",
         "signInAgent": "Iniciar sesión en {{agent}}",
-        "signInToGenerate": "Inicia sesión para generar…",
         "usageLimit": "{{agent}} alcanzó su límite de uso. Vuelve a intentarlo más tarde.",
         "noImage": "{{agent}} no creó ninguna imagen. Prueba a reformular tu descripción.",
         "timedOut": "{{agent}} tardó demasiado. Vuelve a intentarlo.",
@@ -31664,7 +31676,8 @@
         "failed": "{{agent}} no pudo crear una imagen. Vuelve a intentarlo.",
         "face": "Generar una imagen",
         "agent": "Generar con {{agent}}",
-        "setupAgents": "Configura Codex, Grok o Antigravity para generar imágenes."
+        "setupAgents": "Configura Codex, Grok o Antigravity para generar imágenes.",
+        "signInForPicture": "Inicia sesión para generar una imagen"
       }
     },
     "linear": {
@@ -32577,7 +32590,11 @@
       "agentAsked": "{{bot}} pidió {{agent}}.",
       "agentAskedUnavailable": "{{bot}} pidió {{agent}}, que este equipo no puede ejecutar.",
       "offerUnavailable": "No se puede aceptar la solicitud en {{host}}. Revisa allí su nombre, agente y cuenta.",
-      "staysBehind": "Permanecer en el host proponente"
+      "staysBehind": "Permanecer en el host proponente",
+      "noProjectsOnHost": "No hay proyectos en este host",
+      "addOrStandalone": "Agrega un proyecto o usa el bot de forma independiente.",
+      "templateBack": "Atrás",
+      "useName": "Usar {{name}}"
     },
     "googleSetup": {
       "receipt": {
@@ -33017,7 +33034,6 @@
         "chat": "Chat",
         "description": "descripción",
         "doneMeans": "Criterio de finalización",
-        "doneMeansLower": "criterio de finalización",
         "title": "título",
         "assignee": "Asignado"
       },
@@ -33157,11 +33173,11 @@
       },
       "readMoreClosedFailed": "No se pudieron leer más elementos cerrados",
       "wait": {
-        "titleOne": "¿A qué está esperando {{title}}?",
         "titleMany": "¿A qué están esperando {{count}} elementos?",
         "placeholder": "En espera de",
         "keep": "Cancelar",
-        "confirm": "Marcar como «En espera»"
+        "confirm": "Marcar como «En espera»",
+        "title": "¿A qué está esperando este elemento?"
       },
       "chatDeletedFallback": "El chat original se eliminó. Se abre el chat de inicio.",
       "assignee": {
@@ -34009,7 +34025,10 @@
       "notSignedInOnHost": "{{agent}} no tiene sesión iniciada en {{host}}.",
       "notSignedInOnBotComputer": "{{agent}} no tiene sesión iniciada en el equipo que ejecuta este bot.",
       "notSignedInOnWindows": "{{agent}} no tiene sesión iniciada en Windows. ¿Iniciaste sesión dentro de WSL? Crea el bot en tu host WSL en su lugar.",
-      "notSignedInHere": "{{agent}} no tiene sesión iniciada en este equipo."
+      "notSignedInHere": "{{agent}} no tiene sesión iniciada en este equipo.",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar",
+      "copyDetails": "Copiar detalles"
     },
     "lookSteps": {
       "slackThread": "un hilo de Slack",
@@ -34544,8 +34563,6 @@
     },
     "settingsView": {
       "project": "Proyecto",
-      "boundProject": "Proyecto vinculado",
-      "boundProjectDetail": "Opcional. Déjalo sin asignar para mantener este bot como un bot de carpeta independiente.",
       "standaloneBot": "Ninguno (independiente)",
       "secretGrantDetail": "Permitir que este bot use este secreto del proyecto en ejecuciones aprobadas por el propietario del bot.",
       "computerOnHostFoot": "Sus conectores, herramientas y archivos están en {{host}}. Los ajustes de todos los bots de {{host}} están en Ajustes › Bots.",
@@ -34577,12 +34594,10 @@
       "accountChecking": "Comprobando…",
       "noHome": "No se puede abrir aquí el alma y la memoria de {{name}}. Permanecen en su carpeta en {{path}}.",
       "unreadOffline": "{{file}} se abrirá cuando {{host}} vuelva.",
-      "items": "Elementos",
       "itemsStale": {
         "days": "{{days}} días",
         "never": "Nunca",
-        "title": "Marcar elementos como inactivos después de",
-        "shortTitle": "Inactivos tras"
+        "title": "Marcar elementos como inactivos después de"
       },
       "memoryFiles_one": "{{count}} archivo",
       "memoryFiles_other": "{{count}} archivos",
@@ -35456,7 +35471,9 @@
       "deleteConfirm_one": "Eliminar {{count}} bot",
       "deleteConfirm_many": "Eliminar {{count}} bots",
       "deleteConfirm_other": "Eliminar {{count}} bots",
-      "andMore": "{{names}} y {{count}} más"
+      "andMore": "{{names}} y {{count}} más",
+      "muteCount": "Silenciar notificaciones ({{count}})",
+      "unmuteCount": "Reactivar notificaciones ({{count}})"
     },
     "sideChats": "Chats secundarios",
     "imessage": {

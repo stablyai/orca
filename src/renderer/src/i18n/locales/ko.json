@@ -1362,7 +1362,10 @@
         "ownShort": "자체 스킬",
         "showMore": "{{count}}개 더 보기",
         "notLoaded": "불러오는 에이전트 없음",
-        "count_one": "스킬 {{count}}개"
+        "count_one": "스킬 {{count}}개",
+        "searchList": "스킬 검색",
+        "noSkillsMatch": "일치하는 스킬 없음",
+        "showLess": "접기"
       },
       "memoryAlreadySaved": "이미 메모리에 있는 내용입니다.",
       "memoryNoFact": "먼저 내용을 입력하세요.",
@@ -22422,7 +22425,8 @@
         "sendTemporarilyBlocked": "지금은 보낼 수 없습니다 — 진행 중인 작업이 끝날 때까지 기다려 주세요",
         "uploadNotSent": "보내지 않음: {{host}}에 연결할 수 없습니다.",
         "uploadHostUnreachable": "{{host}}에 연결할 수 없습니다.",
-        "uploadIncomplete": "{{name}} 업로드를 완료하지 못했습니다. {{reason}}"
+        "uploadIncomplete": "{{name}} 업로드를 완료하지 못했습니다. {{reason}}",
+        "searchBotChats": "채팅 검색"
       },
       "tool": {
         "result": "결과",
@@ -24259,6 +24263,11 @@
         "closeFailed": "표시한 이미지를 추가하지 못했습니다.",
         "closeTooLarge": "너무 커서 메모를 그릴 수 없습니다.",
         "goneNotAdded": "{{name}}의 메모가 추가되지 않았습니다.",
+        "backToChat": "채팅으로 돌아가기",
+        "saveAndReturn": "저장 후 채팅으로 돌아가기",
+        "unsavedChanges": "저장하지 않은 변경 사항",
+        "draftOnly": "메모는 초안에 추가되며 전송되지 않습니다.",
+        "savedToDraft": "동영상 메모를 초안에 저장했습니다",
         "closeAdds": "닫으면 메시지에 추가됩니다",
         "closeAndAdd": "닫고 메모를 메시지에 추가",
         "openInEditor": "편집기에서 열기",
@@ -28629,6 +28638,10 @@
     }
   },
   "mediaPreview": {
+    "frameLimit": "최대 8개 프레임까지 가능합니다. 다른 프레임에 표시하려면 한 프레임의 메모를 삭제하세요.",
+    "notesCount": "메모 ({{count}})",
+    "saveAndReturn": "저장하고 탭으로 돌아가기",
+    "tabNotes": "이 탭을 닫을 때까지 메모가 유지됩니다.",
     "unavailable": "미디어 파일을 재생할 수 없습니다. 파일을 사용할 수 없거나 지원하지 않는 코덱일 수 있습니다."
   },
   "projectBoard": {
@@ -31078,7 +31091,6 @@
         "signedOut": "{{agent}}에 로그인되어 있지 않습니다. 로그인한 다음 다시 시도하세요.",
         "signIn": "로그인",
         "signInAgent": "{{agent}}에 로그인",
-        "signInToGenerate": "생성하려면 로그인하세요…",
         "usageLimit": "{{agent}}이(가) 사용 한도에 도달했습니다. 나중에 다시 시도하세요.",
         "noImage": "{{agent}}이(가) 이미지를 만들지 않았습니다. 설명을 다르게 바꿔 보세요.",
         "timedOut": "{{agent}}이(가) 너무 오래 걸렸습니다. 다시 시도하세요.",
@@ -31086,7 +31098,8 @@
         "failed": "{{agent}}이(가) 이미지를 만들지 못했습니다. 다시 시도하세요.",
         "face": "사진 생성",
         "agent": "{{agent}}(으)로 생성",
-        "setupAgents": "사진을 생성하려면 Codex, Grok 또는 Antigravity를 설정하세요."
+        "setupAgents": "사진을 생성하려면 Codex, Grok 또는 Antigravity를 설정하세요.",
+        "signInForPicture": "사진을 생성하려면 로그인하세요"
       }
     },
     "linear": {
@@ -31988,7 +32001,11 @@
       "agentAsked": "{{bot}}이(가) {{agent}}을(를) 요청했습니다.",
       "agentAskedUnavailable": "{{bot}}이(가) {{agent}}을(를) 요청했지만 이 컴퓨터에서는 실행할 수 없습니다.",
       "offerUnavailable": "{{host}}에서 제안을 수락할 수 없습니다. 해당 호스트의 이름, 에이전트 및 계정을 확인하세요.",
-      "staysBehind": "제안한 호스트에 유지"
+      "staysBehind": "제안한 호스트에 유지",
+      "noProjectsOnHost": "이 호스트에 프로젝트가 없음",
+      "addOrStandalone": "프로젝트를 추가하거나 이 봇을 독립형으로 두세요.",
+      "templateBack": "뒤로",
+      "useName": "{{name}} 사용"
     },
     "googleSetup": {
       "receipt": {
@@ -32428,7 +32445,6 @@
         "chat": "채팅",
         "description": "설명",
         "doneMeans": "완료 기준",
-        "doneMeansLower": "완료 기준",
         "title": "제목",
         "assignee": "담당자"
       },
@@ -32565,11 +32581,11 @@
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
       "wait": {
-        "titleOne": "{{title}}은(는) 무엇을 기다리고 있나요?",
         "titleMany": "항목 {{count}}개는 무엇을 기다리고 있나요?",
         "placeholder": "기다리는 대상",
         "keep": "취소",
-        "confirm": "대기 중으로 설정"
+        "confirm": "대기 중으로 설정",
+        "title": "이 항목은 무엇을 기다리고 있나요?"
       },
       "chatDeletedFallback": "원래 채팅이 삭제되었습니다. 홈 채팅이 열립니다.",
       "assignee": {
@@ -33403,7 +33419,10 @@
       "notSignedInOnHost": "{{host}}에서 {{agent}}에 로그인되어 있지 않습니다.",
       "notSignedInOnBotComputer": "이 봇을 실행하는 컴퓨터에서 {{agent}}에 로그인되어 있지 않습니다.",
       "notSignedInOnWindows": "Windows에서 {{agent}}에 로그인되어 있지 않습니다. WSL 내부에서 로그인하셨나요? 대신 WSL 호스트에서 봇을 만드세요.",
-      "notSignedInHere": "이 컴퓨터에서 {{agent}}에 로그인되어 있지 않습니다."
+      "notSignedInHere": "이 컴퓨터에서 {{agent}}에 로그인되어 있지 않습니다.",
+      "copied": "복사됨",
+      "copyFailed": "복사 실패",
+      "copyDetails": "세부 정보 복사"
     },
     "lookSteps": {
       "slackThread": "Slack 스레드",
@@ -33965,12 +33984,10 @@
       "accountChecking": "확인 중…",
       "noHome": "여기서는 {{name}}의 소울과 메모리를 열 수 없습니다. 소울과 메모리는 {{path}}의 봇 폴더에 그대로 있습니다.",
       "unreadOffline": "{{host}}이(가) 다시 연결되면 {{file}}이(가) 열립니다.",
-      "items": "항목",
       "itemsStale": {
         "days": "{{days}}일",
         "never": "안 함",
-        "title": "항목을 오래됨으로 표시하는 기간",
-        "shortTitle": "오래됨으로 표시하는 기간"
+        "title": "항목을 오래됨으로 표시하는 기간"
       },
       "memoryFiles_one": "파일 {{count}}개",
       "memoryFiles_other": "파일 {{count}}개",
@@ -33985,8 +34002,6 @@
       "shareAction": "공유",
       "sharingOn": "켜짐",
       "project": "프로젝트",
-      "boundProject": "연결된 프로젝트",
-      "boundProjectDetail": "선택 사항입니다. 연결하지 않으면 프로젝트 없이 자체 폴더로 동작합니다.",
       "standaloneBot": "연결 안 함",
       "secretGrantDetail": "봇 소유자가 승인한 실행에서 이 봇이 이 프로젝트 시크릿을 사용할 수 있게 합니다.",
       "tidyUpShort": {
@@ -34841,7 +34856,9 @@
       "deleteDescription": "폴더는 소울과 메모리와 함께 디스크에 남습니다: {{names}}.",
       "deleteConfirm_one": "봇 {{count}}개 삭제",
       "deleteConfirm_other": "봇 {{count}}개 삭제",
-      "andMore": "{{names}} 외 {{count}}개"
+      "andMore": "{{names}} 외 {{count}}개",
+      "muteCount": "봇 {{count}}개 알림 음소거",
+      "unmuteCount": "봇 {{count}}개 알림 음소거 해제"
     },
     "sideChats": "사이드 채팅",
     "imessage": {
