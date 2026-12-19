@@ -10,7 +10,7 @@ import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/wor
 import type { DrawnBotEntry } from './host-bot-entries-shared'
 import type { HostBotListing, ListedHostBots } from './host-bot-listing'
 import { parseForeignPairedBotHostId } from './foreign-paired-bot-host-id'
-import { mobileBotRowLine } from './mobile-bot-row-line'
+import { mobileBotRowLine, readersRows } from './mobile-bot-row-line'
 
 export type BotFolderHomeEntry = {
   id: string
@@ -148,7 +148,8 @@ export function alignHostBotSortActivity(
     }
     const line = mobileBotRowLine(botFacts, agents, now, t)
     const lineAt = line?.kind === 'activity' && line.at !== null && line.at > 0 ? line.at : null
-    const agentMax = Math.max(0, ...agents.map(agentRowTimeAt))
+    const ownAgents = readersRows(agents, botFacts.othersWork)
+    const agentMax = Math.max(0, ...ownAgents.map(agentRowTimeAt))
     const resolvedAt = lineAt ?? (agentMax > 0 ? agentMax : item.activity.activityAt)
     return resolvedAt === item.activity.activityAt
       ? item
@@ -168,18 +169,20 @@ export function mergeMultiHostBotListings(
   if (otherPairedListings.length === 0) {
     return [...primaryListings]
   }
-  const coveredInstallations = new Set<string>()
-  const coveredBotKeys = new Set<string>()
+  const coveredLocalInstallations = new Set<string>()
+  const coveredLocalBotKeys = new Set<string>()
   for (const listing of primaryListings) {
-    if (listing.kind !== 'listed') {
+    if (listing.kind !== 'listed' || listing.offline) {
       continue
     }
-    if (listing.installationId && !listing.offline) {
-      coveredInstallations.add(listing.installationId)
-    }
-    if (!listing.offline) {
+    // Only local (direct) primary listings preempt foreign directly-paired twins; relayed primary
+    // listings are kept alongside foreign direct twins so dedupeDrawnBotEntries can rank routes.
+    if (listing.hostId === LOCAL_EXECUTION_HOST_ID) {
+      if (listing.installationId) {
+        coveredLocalInstallations.add(listing.installationId)
+      }
       for (const bot of listing.bots) {
-        coveredBotKeys.add(`${bot.id}\0${bot.folderWorkspaceId}`)
+        coveredLocalBotKeys.add(`${bot.id}\0${bot.folderWorkspaceId}`)
       }
     }
   }
@@ -188,11 +191,11 @@ export function mergeMultiHostBotListings(
     if (foreign.bots.length === 0) {
       continue
     }
-    if (foreign.installationId && coveredInstallations.has(foreign.installationId)) {
+    if (foreign.installationId && coveredLocalInstallations.has(foreign.installationId)) {
       continue
     }
     const unseenBots = foreign.bots.filter(
-      (bot) => !coveredBotKeys.has(`${bot.id}\0${bot.folderWorkspaceId}`)
+      (bot) => !coveredLocalBotKeys.has(`${bot.id}\0${bot.folderWorkspaceId}`)
     )
     if (unseenBots.length === 0) {
       continue

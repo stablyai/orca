@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { loadHosts, peekHosts } from '../host-catalog/host-store'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import { toForeignPairedBotHostId } from './foreign-paired-bot-host-id'
@@ -22,9 +23,13 @@ export function useOtherPairedHostBotListings(args: {
 }): readonly ListedHostBots[] {
   const { currentPairedHostId, paused = false } = args
   const clients = useRpcClientContext()
+  const queryClient = useQueryClient()
+  const [clientTick, setClientTick] = useState(0)
   const [hostNames, setHostNames] = useState<ReadonlyMap<string, string>>(
     () => new Map((peekHosts() ?? []).map((host) => [host.id, host.name]))
   )
+
+  useEffect(() => clients.subscribeAllHosts(() => setClientTick((n) => n + 1)), [clients])
 
   useEffect(() => {
     let active = true
@@ -39,21 +44,28 @@ export function useOtherPairedHostBotListings(args: {
   }, [currentPairedHostId])
 
   const otherClients = useMemo(() => {
+    void clientTick
     if (!currentPairedHostId || paused) {
       return []
     }
     return clients.getAllClients().filter((entry) => entry.hostId !== currentPairedHostId)
-  }, [clients, currentPairedHostId, paused])
+  }, [clients, clientTick, currentPairedHostId, paused])
 
-  const targets: { pairedHostId: string; target: ListingTarget }[] = useMemo(
+  const targets: {
+    pairedHostId: string
+    foreignHostId: ReturnType<typeof toForeignPairedBotHostId>
+    target: ListingTarget
+  }[] = useMemo(
     () =>
       otherClients.map((entry) => {
-        const hostId = toForeignPairedBotHostId(entry.hostId)
+        const foreignHostId = toForeignPairedBotHostId(entry.hostId)
         const hostLabel = hostNames.get(entry.hostId) ?? entry.hostId
         return {
           pairedHostId: entry.hostId,
+          foreignHostId,
           target: {
-            hostId,
+            // Keep RPC query target local to the foreign paired client so `botsChanged` refreshes it.
+            hostId: LOCAL_EXECUTION_HOST_ID,
             hostLabel,
             client: entry.client!,
             key: hostBotsKey(entry.hostId)
@@ -71,26 +83,38 @@ export function useOtherPairedHostBotListings(args: {
     [targets, paused]
   )
 
-  const listings = useQueries({
+  const { listings, deadlines } = useQueries({
     queries,
     subscribed: !paused,
     combine(results) {
       const out: ListedHostBots[] = []
+      const nextDeadlines = results.map((result, i) =>
+        botQueries.deadlineFor(queries[i]!.queryKey, result)
+      )
       for (let i = 0; i < results.length; i += 1) {
         const listing = results[i]?.data?.listing
         if (listing?.kind === 'listed' && listing.createRefusal !== 'bots-off') {
           out.push({
             ...listing,
             // Preserve foreign host identity & label on the listing.
-            hostId: targets[i]!.target.hostId,
+            hostId: targets[i]!.foreignHostId,
             hostLabel: targets[i]!.target.hostLabel,
             view: listing.view ?? DEFAULT_BOT_SIDEBAR_VIEW
           })
         }
       }
-      return out.length === 0 ? NO_FOREIGN_LISTINGS : out
+      return {
+        listings: out.length === 0 ? NO_FOREIGN_LISTINGS : out,
+        deadlines: nextDeadlines
+      }
     }
   })
+
+  const [scheduleTimers] = useState(() => botQueries.botTimers(queryClient))
+  useEffect(() => {
+    scheduleTimers(paused ? [] : deadlines)
+  }, [scheduleTimers, paused, deadlines])
+  useEffect(() => () => scheduleTimers([]), [scheduleTimers])
 
   return listings
 }

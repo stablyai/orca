@@ -17,7 +17,7 @@ export const NO_BOT_AGENT_ACTIVITY: ReadonlyMap<string, number> = new Map()
 export const createBotAgentActivitySelector = () =>
   createAgentStatusEpochSelector((state: AppState): ReadonlyMap<string, number> => {
     const latestByHome = new Map<string, number>()
-    for (const status of Object.values(state.agentStatusByPaneKey)) {
+    for (const status of state.agentStatusByPaneKey.values()) {
       if (!status.worktreeId) {
         continue
       }

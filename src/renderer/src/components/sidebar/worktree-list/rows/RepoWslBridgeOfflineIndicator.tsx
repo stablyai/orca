@@ -25,11 +25,10 @@ export function RepoWslBridgeOfflineIndicator({
               '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move this project to its host, or remove it from Orca.',
               { distro, command: wslSetVersion2Command(distro) }
             )
-          : step === 'turn-on'
+          : step === 'restart'
             ? t(
-                'wslMove.offline.turnOnWhy',
-                'Orca no longer opens WSL projects from Windows. Turn on WSL hosts, then move this project to the {{distro}} host to keep using it, or remove it from Orca. Your files stay where they are.',
-                { distro }
+                'wslMove.offline.restartWhy',
+                'WSL hosts are off. Restart Orca to open this project from Windows again, or remove it from Orca. Your files stay where they are.'
               )
             : step === 'none'
               ? t(

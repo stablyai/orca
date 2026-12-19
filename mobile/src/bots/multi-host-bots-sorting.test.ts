@@ -377,6 +377,7 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
     ]
 
     const sections = buildHostBotSections({
+      pairedHostId: 'host-mac',
       rows,
       listings: [haListing, macListing],
       collapsedGroups: new Set(),
@@ -385,8 +386,8 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
       showPaused: false,
       drawRow: drawBotRow(null),
       chatTrees: new Map(),
-      chatFolds: new Set(),
-      chatSteps: new Set(),
+      chatFolds: {},
+      chatSteps: {},
       t
     })
 

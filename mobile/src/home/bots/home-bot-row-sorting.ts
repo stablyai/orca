@@ -29,12 +29,10 @@ export function workersByHome(
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
   const relayedRows =
     executionHost === LOCAL_EXECUTION_HOST_ID
-      ? undefined
-      : info?.wslWorkspaces?.find((entry) => entry.hostId === executionHost)?.rows
-  const rows =
-    relayedRows && relayedRows.length > 0
-      ? relayedRows
-      : (info?.rows ?? []).filter((row) => hostOf(row) === executionHost)
+      ? []
+      : (info?.wslWorkspaces?.find((entry) => entry.hostId === executionHost)?.rows ?? [])
+  const catalogRows = (info?.rows ?? []).filter((row) => hostOf(row) === executionHost)
+  const rows = relayedRows.length > 0 ? [...catalogRows, ...relayedRows] : catalogRows
   const homes = new Map(
     rows.flatMap((row) => (hostOf(row) === executionHost ? [[row.worktreeId, row]] : []))
   )
@@ -115,7 +113,7 @@ export function compareHomeBotRows(a: HomeBotRow, b: HomeBotRow): number {
 export function dedupeHomeBotRows(rows: readonly HomeBotRow[]): HomeBotRow[] {
   const bestBotByIdentity = new Map<string, HomeBotRow>()
   const botRank = (row: HomeBotRow): [number, number, number, number] => [
-    row.offline ? 0 : 1,
+    row.offline ? 0 : row.pending ? 1 : 2,
     row.executionHost === LOCAL_EXECUTION_HOST_ID ? 1 : 0,
     row.needsYou,
     row.activityAt

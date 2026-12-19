@@ -29,6 +29,7 @@ import { hostBotChatItems } from './host-bot-chat-items'
 import { botLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
+import { parseForeignPairedBotHostId } from './foreign-paired-bot-host-id'
 import { hostBotsKey } from './host-bots-read'
 import { hostBotTreeKey } from './bot-chat-tree-reads'
 import { withFallbackBotFolderHomes } from './host-bot-multi-host'
@@ -55,7 +56,10 @@ export function drawHostBotEntries(
 ): { drawn: DrawnBotEntry[]; listed: Set<string>; total: number } {
   const shown = inputs.drawRow
   const { hostId } = listing
-  const hostKey = hostBotsKey(inputs.pairedHostId, hostId)
+  const foreignPairedHostId = parseForeignPairedBotHostId(hostId)
+  const hostKey = foreignPairedHostId
+    ? hostBotsKey(foreignPairedHostId)
+    : hostBotsKey(inputs.pairedHostId, hostId)
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
   const identity = (row: Worktree) => composeWorktreeHostIdentity(hostOf(row), row.worktreeId)
   const folderHomes = withFallbackBotFolderHomes(

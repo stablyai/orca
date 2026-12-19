@@ -54,6 +54,8 @@ export type HomeRowBase = {
   activityAt: number
   /** Kept from before its computer went offline: dimmed, and tapping it says so. */
   offline?: true
+  /** Kept from a cached snapshot while the live read is still pending. */
+  pending?: true
 }
 
 /** A bot, or a group room as the computer's Bots list shows it among its bots. */
@@ -267,7 +269,7 @@ export function keptRows(
       unread: false,
       needsYou: 0,
       activityAt: at,
-      ...(offline ? { offline: true as const } : {})
+      ...(offline ? { offline: true as const } : { pending: true as const })
     }
   }
   const bots = answer.bots

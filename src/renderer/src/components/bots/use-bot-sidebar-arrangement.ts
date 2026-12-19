@@ -205,7 +205,7 @@ export function useBotSidebarArrangement(
   const [selectRoomStatuses] = useState(createRoomStatusesSelector)
   const roomStatuses = useAppStore(
     useShallow((s) =>
-      view.sortBy === 'smart' && groups.length > 0
+      effectiveSortBy === 'smart' && groups.length > 0
         ? selectRoomStatuses(s, groups)
         : NO_ROOM_STATUSES
     )
