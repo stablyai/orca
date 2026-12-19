@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { Actor } from '../contracts'
 import { createTemporaryDatabase } from '../db/__fixtures__/temporary-database'
 import { createEngine } from '../engine'
+import { assertAgentToken } from './connection'
 import { createMcpServer, type McpEngine } from './server'
 
 let database: Awaited<ReturnType<typeof createTemporaryDatabase>>
@@ -79,4 +80,21 @@ it('offers no way to approve and returns no secrets', async () => {
   expect(output).toContain('[redacted]')
   expect(output).not.toContain(token)
   expect(output).not.toContain('hunter2')
+})
+
+it('serves only the token of a machine that runs agents', async () => {
+  const system: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'owner' }
+  const owner = await engine.members.add(system, 'Second', 'owner')
+  const person: Actor = { kind: 'person', memberId: owner.id, machineId: null, role: 'owner' }
+  const machine = await engine.machines.register(person, { name: 'mini', kind: 'computer' })
+  const { token } = await engine.machines.issueToken(person, machine.id)
+  const { url } = await engine.api.listen()
+  const options = { url, token, version: '1.0.0' }
+  try {
+    await expect(assertAgentToken(options)).rejects.toMatchObject({ code: 'forbidden' })
+    await engine.machines.setRunAgents(person, machine.id, true)
+    await expect(assertAgentToken(options)).resolves.toBeUndefined()
+  } finally {
+    await engine.api.close()
+  }
 })

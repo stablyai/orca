@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { createEngineClient } from '../client'
-import { readConnection } from './connection'
+import { assertAgentToken, readConnection } from './connection'
 import { serveMcp } from './index'
 
 async function main(): Promise<void> {
-  const client = createEngineClient({ ...(await readConnection(process.env)), version: '0.0.0' })
+  const options = { ...(await readConnection(process.env)), version: '0.0.0' }
+  await assertAgentToken(options)
+  const client = createEngineClient(options)
   try {
     await client.connect()
     await serveMcp(client)

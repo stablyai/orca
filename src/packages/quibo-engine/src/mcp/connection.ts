@@ -1,5 +1,10 @@
 import { readFile, stat } from 'node:fs/promises'
-import type { ClientOptions } from '../contracts'
+import { z } from 'zod'
+import { CONNECT_PATH } from '../api/protocol'
+import { request } from '../client/request'
+import { EngineError, type ClientOptions } from '../contracts'
+
+const AgentHello = z.object({ actor: z.object({ kind: z.literal('machine') }) })
 
 /** The token comes from the environment or an owner-only file, never from arguments. */
 export async function readConnection(
@@ -18,4 +23,15 @@ export async function readConnection(
     throw new Error('Set QUIBO_ENGINE_URL and QUIBO_ENGINE_TOKEN or QUIBO_ENGINE_TOKEN_FILE')
   }
   return { url, token }
+}
+
+/** A person's token would let whatever agent drives these tools act as that person. */
+export async function assertAgentToken(options: ClientOptions): Promise<void> {
+  const hello = await request(options, CONNECT_PATH, 10_000)
+  if (!AgentHello.safeParse(hello).success) {
+    throw new EngineError(
+      'forbidden',
+      'This token speaks as a person; use the token of a machine that runs agents'
+    )
+  }
 }
