@@ -2,7 +2,15 @@ import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
 } from '../../agent-session/lifecycle/agent-session-resume'
-import { overlayEnvironmentVariables } from '../../shell/launch/environment-overlay'
+import {
+  CLAUDE_INJECTED_CONFIG_DIR_ENV,
+  CLAUDE_PROFILE_POINTER_ENV,
+  CLAUDE_USER_CONFIG_DIR_ENV
+} from '../../agent-accounts/claude/claude-profile-routing'
+import {
+  isValidEnvironmentVariableName,
+  overlayEnvironmentVariables
+} from '../../shell/launch/environment-overlay'
 import type { TuiAgent } from '../catalog/tui-agent'
 import {
   agentPermissionHostPlatform,
@@ -12,8 +20,18 @@ import { YOLO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ENV } from '../permissions/tui-agen
 
 const CLAUDE_BYPASS_ARGS = YOLO_TUI_AGENT_ARGS.claude ?? ''
 
-const ACCOUNT_HOME_ENV: Partial<Record<TuiAgent, string>> = {
-  codex: 'CODEX_HOME'
+/** Env names the host account layer owns per agent (the `AGENT_LAUNCH_ACCOUNT_ENV_KEYS` partition,
+ *  plus spawn-pinned markers): on an account switch the selected account's pin governs, never a
+ *  configured or recorded value. Antigravity selection happens at spawn, so it owns none. Claude
+ *  panes on their own folder never reach a managed move, so ordinary restores keep custom folders. */
+const ACCOUNT_HOME_ENV: Partial<Record<TuiAgent, readonly string[]>> = {
+  codex: ['CODEX_HOME', 'ORCA_CODEX_HOME'],
+  claude: [
+    'CLAUDE_CONFIG_DIR',
+    CLAUDE_INJECTED_CONFIG_DIR_ENV,
+    CLAUDE_PROFILE_POINTER_ENV,
+    CLAUDE_USER_CONFIG_DIR_ENV
+  ]
 }
 
 /** The settings slice a restore reads: the user's env for each agent, as Settings has it now. */
@@ -45,6 +63,21 @@ function envNameBlocked(
   )
 }
 
+/** First sorted spelling wins, matching the alias a Windows child selects from its env block. */
+function dedupeWindowsEnvNames(env: Record<string, string>): Record<string, string> {
+  const winnerByUpper = new Map<string, string>()
+  for (const key of Object.keys(env).sort()) {
+    const upper = key.toUpperCase()
+    if (!winnerByUpper.has(upper)) {
+      winnerByUpper.set(upper, key)
+    }
+  }
+  const entries = Object.entries(env).filter(
+    ([key]) => winnerByUpper.get(key.toUpperCase()) === key
+  )
+  return entries.length === Object.keys(env).length ? env : Object.fromEntries(entries)
+}
+
 /** Today's env for the agent, minus its permission-bearing entries: a restore never takes a bypass
  *  it did not launch with (#38998). Runtime config such as a proxy is not a permission, so it applies. */
 function configuredAgentEnv(
@@ -58,11 +91,12 @@ function configuredAgentEnv(
     return null
   }
   const permissionNames = Object.keys(YOLO_TUI_AGENT_ENV[agent] ?? {})
-  const accountHome = accountRestart ? ACCOUNT_HOME_ENV[agent] : undefined
+  const accountHomeNames = accountRestart ? (ACCOUNT_HOME_ENV[agent] ?? []) : []
   const entries = Object.entries(configured).filter(
     ([name]) =>
+      isValidEnvironmentVariableName(name) &&
       !permissionNames.some((permissionName) => envNameBlocked(name, permissionName, platform)) &&
-      !(accountHome && envNameBlocked(name, accountHome, platform))
+      !accountHomeNames.some((accountHome) => envNameBlocked(name, accountHome, platform))
   )
   return entries.length > 0 ? Object.fromEntries(entries) : null
 }
@@ -100,16 +134,24 @@ export function resolveResumeLaunchRecipe(
   const configured = configuredAgentEnv(agent, settings, platform, options?.accountRestart ?? false)
   // Why strip the recorded home on a switch: it names the previous account, and a differently
   // cased alias would survive alongside the selected account's pinned variable.
-  const accountHome = options?.accountRestart ? ACCOUNT_HOME_ENV[agent] : undefined
-  const baseEnv =
-    accountHome &&
-    Object.keys(recipe.agentEnv).some((name) => envNameBlocked(name, accountHome, platform))
-      ? Object.fromEntries(
-          Object.entries(recipe.agentEnv).filter(
-            ([name]) => !envNameBlocked(name, accountHome, platform)
-          )
-        )
-      : recipe.agentEnv
+  const accountHomeNames = options?.accountRestart ? (ACCOUNT_HOME_ENV[agent] ?? []) : []
+  let baseEnv = recipe.agentEnv
+  if (
+    accountHomeNames.length > 0 &&
+    Object.keys(baseEnv).some((name) =>
+      accountHomeNames.some((accountHome) => envNameBlocked(name, accountHome, platform))
+    )
+  ) {
+    baseEnv = Object.fromEntries(
+      Object.entries(baseEnv).filter(
+        ([name]) =>
+          !accountHomeNames.some((accountHome) => envNameBlocked(name, accountHome, platform))
+      )
+    )
+  }
+  if (platform === 'win32') {
+    baseEnv = dedupeWindowsEnvNames(baseEnv)
+  }
   if (!configured) {
     return baseEnv === recipe.agentEnv ? recipe : { ...recipe, agentEnv: baseEnv }
   }

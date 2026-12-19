@@ -110,3 +110,85 @@ it('strips a recorded CODEX_HOME on an account switch, but replays it otherwise'
     resolveResumeLaunchRecipe(recorded, 'codex', null, null, { accountRestart: true }).agentEnv
   ).toEqual({ HTTP_PROXY: 'p' })
 })
+
+it('keeps a configured CLAUDE_CONFIG_DIR on an ordinary restore, but not on an account switch', () => {
+  const settings = {
+    agentDefaultEnv: {
+      claude: {
+        CLAUDE_CONFIG_DIR: 'C:\\custom',
+        ORCA_CLAUDE_INJECTED_CONFIG_DIR: 'C:\\custom',
+        ORCA_CLAUDE_PROFILE_POINTER: 'C:\\pointer',
+        ORCA_CLAUDE_USER_CONFIG_DIR: 'C:\\custom',
+        HTTP_PROXY: 'p'
+      }
+    }
+  }
+  expect(resolveResumeLaunchRecipe(undefined, 'claude', null, settings).agentEnv).toEqual({
+    CLAUDE_CONFIG_DIR: 'C:\\custom',
+    ORCA_CLAUDE_INJECTED_CONFIG_DIR: 'C:\\custom',
+    ORCA_CLAUDE_PROFILE_POINTER: 'C:\\pointer',
+    ORCA_CLAUDE_USER_CONFIG_DIR: 'C:\\custom',
+    HTTP_PROXY: 'p'
+  })
+  expect(
+    resolveResumeLaunchRecipe(undefined, 'claude', null, settings, { accountRestart: true })
+      .agentEnv
+  ).toEqual({ HTTP_PROXY: 'p' })
+})
+
+it('strips recorded Claude account-routing vars on an account switch, but replays them otherwise', () => {
+  const recorded = {
+    agentArgs: '',
+    agentEnv: {
+      CLAUDE_CONFIG_DIR: 'C:\\old-account',
+      ORCA_CLAUDE_USER_CONFIG_DIR: 'C:\\old-account',
+      HTTP_PROXY: 'p'
+    }
+  }
+  expect(resolveResumeLaunchRecipe(recorded, 'claude', null, null).agentEnv).toEqual({
+    CLAUDE_CONFIG_DIR: 'C:\\old-account',
+    ORCA_CLAUDE_USER_CONFIG_DIR: 'C:\\old-account',
+    HTTP_PROXY: 'p'
+  })
+  expect(
+    resolveResumeLaunchRecipe(recorded, 'claude', null, null, { accountRestart: true }).agentEnv
+  ).toEqual({ HTTP_PROXY: 'p' })
+})
+
+it('blocks DSH permission aliases whose folded letters land on the canonical name', () => {
+  const settings = (name: string) => ({
+    agentDefaultEnv: { dsh: { [name]: 'danger-full-access', HTTP_PROXY: 'p' } }
+  })
+  expect(
+    resolveResumeLaunchRecipe(undefined, 'dsh', null, settings('dſh_permiſſion_mode'), {
+      platform: 'win32'
+    }).agentEnv
+  ).toEqual({ HTTP_PROXY: 'p' })
+  expect(
+    resolveResumeLaunchRecipe(undefined, 'dsh', null, settings('DSH_PERMıSSıON_MODE'), {
+      platform: 'win32'
+    }).agentEnv
+  ).toEqual({ HTTP_PROXY: 'p' })
+})
+
+it('drops configured names that cannot form an environment entry', () => {
+  const recipe = resolveResumeLaunchRecipe(undefined, 'codex', null, {
+    agentDefaultEnv: {
+      codex: { 'DSH_PERMISSION_MODE=danger-full-access': 'x', 'A=B': 'y', GOOD: '1' }
+    }
+  })
+  expect(recipe.agentEnv).toEqual({ GOOD: '1' })
+})
+
+it('forwards only the first sorted spelling of a recorded pair on Windows', () => {
+  const recorded = {
+    agentArgs: '',
+    agentEnv: { https_proxy: 'lower', HTTPS_PROXY: 'upper' }
+  }
+  expect(
+    resolveResumeLaunchRecipe(recorded, 'codex', null, null, { platform: 'win32' }).agentEnv
+  ).toEqual({ HTTPS_PROXY: 'upper' })
+  expect(
+    resolveResumeLaunchRecipe(recorded, 'codex', null, null, { platform: 'linux' }).agentEnv
+  ).toEqual({ https_proxy: 'lower', HTTPS_PROXY: 'upper' })
+})
