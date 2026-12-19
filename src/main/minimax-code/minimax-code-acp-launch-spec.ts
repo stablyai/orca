@@ -35,7 +35,6 @@ export const MINIMAX_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   // Its ACP session/new lists the account's models; only a session can list them.
   modelDiscovery: { kind: 'session', listingNamesConfiguredModel: false },
   instructions: deliverAppendSystemPromptFileInstructions,
-  instructionsInWorkspace: true,
   transcriptImport: null,
   sessionHistory: MINIMAX_CODE_SESSION_HISTORY
 }
