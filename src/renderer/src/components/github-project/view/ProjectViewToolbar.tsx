@@ -68,7 +68,7 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
         onSelect={(selection) => void doFetch(selection, true)}
         sourceTarget={sourceTarget}
       />
-      {currentProjectViewKey ? (
+      {currentProjectViewKey && !tableState.calendarActive ? (
         <ProjectSearchInput
           key={currentProjectViewKey}
           viewFilter={table?.selectedView.filter ?? ''}
@@ -105,7 +105,7 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
           <span className="ml-auto rounded-full border border-border/50 bg-background px-2 py-0.5 text-[11px]">
             {visibleTable?.totalCount ?? table.totalCount}
           </span>
-          {selectedViewUrl ? (
+          {selectedViewUrl && !tableState.calendarActive ? (
             <Button
               variant="outline"
               size="icon"

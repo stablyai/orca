@@ -91,9 +91,14 @@ export function useProjectViewTable(
   const viewId = projectIdentity ? lastViewByProject[projectIdentity]?.viewId : undefined
   const currentProjectViewKey =
     projectIdentity && viewId ? `${sourceScope}:${projectIdentity}:${viewId}` : null
-  const currentAppliedOverride = currentProjectViewKey
-    ? appliedQueryByView[currentProjectViewKey]
-    : undefined
+  const [calendarKey, setCalendarKey] = useState<string | null>(null)
+  const calendarActive = calendarKey !== null && calendarKey === currentProjectViewKey
+  // The calendar needs all dates, not the underlying tab's saved filter.
+  const currentAppliedOverride = calendarActive
+    ? ''
+    : currentProjectViewKey
+      ? appliedQueryByView[currentProjectViewKey]
+      : undefined
   const currentCacheKey =
     activeProject && viewId
       ? projectViewCacheKey(
@@ -214,37 +219,37 @@ export function useProjectViewTable(
     )
   }, [currentCacheKey, table])
 
-  const switchView = useCallback(
-    async (nextViewId: string) => {
-      if (!activeProject || viewId === nextViewId) {
-        return
-      }
-      const freshSettings = useAppStore.getState().settings
-      const previous = freshSettings?.githubProjects ?? EMPTY_PROJECT_SETTINGS
-      await useAppStore.getState().updateSettings({
-        githubProjects: {
-          ...previous,
-          lastViewByProject: {
-            ...previous.lastViewByProject,
-            [githubProjectIdentityKey(activeProject)]: { viewId: nextViewId }
-          }
+  async function switchView(nextViewId: string): Promise<void> {
+    setCalendarKey(null)
+    if (!activeProject || viewId === nextViewId) {
+      return
+    }
+    const freshSettings = useAppStore.getState().settings
+    const previous = freshSettings?.githubProjects ?? EMPTY_PROJECT_SETTINGS
+    await useAppStore.getState().updateSettings({
+      githubProjects: {
+        ...previous,
+        lastViewByProject: {
+          ...previous.lastViewByProject,
+          [githubProjectIdentityKey(activeProject)]: { viewId: nextViewId }
         }
-      })
-      await doFetch({
-        owner: activeProject.owner,
-        ownerType: activeProject.ownerType,
-        projectNumber: activeProject.number,
-        host: githubProjectHost(activeProject.host),
-        viewId: nextViewId
-      })
-    },
-    [activeProject, doFetch, viewId]
-  )
+      }
+    })
+    await doFetch({
+      owner: activeProject.owner,
+      ownerType: activeProject.ownerType,
+      projectNumber: activeProject.number,
+      host: githubProjectHost(activeProject.host),
+      viewId: nextViewId
+    })
+  }
 
   return {
     sourceTarget,
     activeProject,
     sourceScope,
+    calendarActive,
+    showCalendar: () => setCalendarKey(currentProjectViewKey),
     viewId,
     currentProjectViewKey,
     currentCacheKey,
