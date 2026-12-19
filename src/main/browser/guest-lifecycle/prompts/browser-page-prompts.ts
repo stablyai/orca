@@ -65,7 +65,7 @@ export function browserPagePromptOrigin(rawUrl: string | null): string | null {
 
 /** Returns null for opaque sites; local files share one permission origin. */
 export function browserSitePermissionOrigin(rawUrl: string | null): string | null {
-  return rawUrl?.startsWith('file:')
+  return rawUrl && /^file:/i.test(rawUrl.trimStart())
     ? BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN
     : browserPagePromptOrigin(rawUrl)
 }
