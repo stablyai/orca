@@ -16,13 +16,23 @@ const privateFile =
   /^\.|secret|credential|password|token|service[-_]?account|id_rsa|id_ed25519|\.(pem|key|p12|pfx)$/i
 const selectors =
   /^(auth|authentication|modelProvider|gateway|selectedAuthType|authType|authMethod|apiKey|credentials|authorization|cookie|env)$|(?:headers|token|secret|password|privatekey)$/i
-
 const secret =
   /bearer\s|:\/\/[^/\s]+@|[?&](?:access_token|api_key|token|secret|auth|key)=|(?:cookie|authorization)\s*:/i
 const sensitive =
   /bearer|cookie|token|secret|auth(?:orization)?\b|password|credential|(?:private|api)[-_]?key/i
 
 function scrub(value: unknown, strict = false, mcp = false): boolean {
+  if (typeof value === 'string' && /[?@]/.test(value)) {
+    try {
+      const { username, password, searchParams } = new URL(value)
+      const privateKey = /token|secret|key|auth|pass|sig|session|cookie|cred/i
+      if (username || password || [...searchParams.keys()].some((key) => privateKey.test(key))) {
+        return true
+      }
+    } catch {
+      // Non-URL strings still need the header and argument checks below.
+    }
+  }
   if (!value || typeof value !== 'object') {
     return typeof value === 'string' && (secret.test(value) || (strict && sensitive.test(value)))
   }
@@ -82,10 +92,7 @@ export async function seedAntigravityProfile(
   const copy = async (path: string, root = external) => {
     signal.throwIfAborted()
     const entry = await sourceEntry(root, path)
-    if (!entry?.isFile()) {
-      return
-    }
-    let bytes = await readBoundedUserFile(join(root, path), entry)
+    let bytes = entry?.isFile() && (await readBoundedUserFile(join(root, path), entry))
     if (!bytes) {
       return
     }
@@ -103,7 +110,8 @@ export async function seedAntigravityProfile(
       bytes = settings(bytes, basename(path) === 'mcp_config.json')
     } else if (/\.json$/i.test(path)) {
       try {
-        if (sensitive.test(bytes.toString()) || scrub(parseJson(bytes.toString()), true)) {
+        const text = bytes.toString()
+        if (sensitive.test(text) || scrub(parseJson(text), true)) {
           return
         }
       } catch {
@@ -122,10 +130,8 @@ export async function seedAntigravityProfile(
     const segments = [basename(profileDir), ...path.split(sep)]
     const file = segments.pop()!
     await assertReserved()
-    const pinned = await openPinnedSubdirectory(dirname(profileDir), segments, {
-      create: true,
-      rejectLinks: true
-    })
+    const options = { create: true, rejectLinks: true }
+    const pinned = await openPinnedSubdirectory(dirname(profileDir), segments, options)
     if (!pinned) {
       throw new Error('Unsafe profile directory')
     }
@@ -149,7 +155,6 @@ export async function seedAntigravityProfile(
     await copy(path)
   }
 
-  // Rules and skill packages only. Limit both directory enumeration and payload.
   const folders = [
     join('config', 'rules'),
     ...AGY_HOME_SKILL_FOLDERS.map(([, target]) => join(...target))
