@@ -3,44 +3,52 @@ package expo.modules.twowayaudio
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
-import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
-import android.os.PowerManager
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.annotation.RequiresApi
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.math.pow
 
 
 // The microphone rate; on-device speech requires it too.
 internal const val MIC_SAMPLE_RATE = 16000
+private const val CALL_MODE_RECHECK_DELAY_MS = 250L
 
 class AudioEngine (context: Context) {
     private val SAMPLE_RATE = MIC_SAMPLE_RATE
     private val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
     private val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
 
-    private lateinit var audioRecord: AudioRecord
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainExecutor = Executor { mainHandler.post(it) }
+    @Volatile
+    private var audioRecord: AudioRecord? = null
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
     private var audioFocusChangeListener: AudioManager.OnAudioFocusChangeListener? = null
-    private var audioDeviceCallback: android.media.AudioDeviceCallback? = null
-    private var echoCanceler: AcousticEchoCanceler? = null
+    private var recordingCallback: AudioManager.AudioRecordingCallback? = null
+    private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
+    private var modeChangedListener: AudioManager.OnModeChangedListener? = null
+    private var pendingCallModeCheck: Runnable? = null
     private var noiseSuppressor: NoiseSuppressor? = null
     private val executorServiceMicrophone = Executors.newFixedThreadPool(1)
-    private var speakerDevice: AudioDeviceInfo? = null
     private var bridgeWindowStartedAtMs = System.currentTimeMillis()
     private var micEvents = 0
     private var micBytes = 0L
+    private var isTornDown = false
 
-    // Read by the mic tap loop; written on the main (focus loss, pause), JS and tap threads.
+    // Read by the mic tap loop; written on the main (interruption, pause), JS and tap threads.
     @Volatile
     var isRecording = false
 
@@ -67,109 +75,36 @@ class AudioEngine (context: Context) {
         micBytes = 0
     }
 
-    @SuppressLint("NewApi")
-    private fun initializeAudio(context:Context) {
+    // Dictation only records, so leave audio mode and output routing alone; call mode moves a car onto its hands-free path.
+    private fun initializeAudio(context: Context) {
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         requestAudioFocus()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            // Prefer connected outputs, falling back to speaker; AudioDeviceInfo/getDevices require API 23 (module floor: 21).
-            updateAudioRouting()
-
-            val callback = object:android.media.AudioDeviceCallback(){
-                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
-                    Log.d("AudioEngine", "onAudioDevicesAdded")
-                    super.onAudioDevicesAdded(addedDevices)
-                    updateAudioRouting()
-                }
-                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
-                    Log.d("AudioEngine", "onAudioDevicesRemoved")
-                    super.onAudioDevicesRemoved(removedDevices)
-                    updateAudioRouting()
-                }
-            }
-            audioDeviceCallback = callback
-            audioManager.registerAudioDeviceCallback(callback, null)
-        } else {
-            updateLegacyAudioRouting()
-        }
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
-    private fun updateAudioRouting() {
-        val devices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        var isExternalDeviceConnected = false
-        var selectedDevice: AudioDeviceInfo? = null
-
-        for (device in devices) {
-            if (device.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
-                speakerDevice = device
-            }
-            if (device.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-                device.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
-                device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
-                device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
-                isExternalDeviceConnected = true
-                selectedDevice = device
-                break
-            } else if (device.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
-                selectedDevice = device
-            }
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                selectedDevice?.let {
-                    audioManager.setCommunicationDevice(it)
-                }
-            }catch (e:Exception){
-                Log.e("AudioEngine", "Error setting communication device. Using speaker")
-                speakerDevice?.let {
-                    audioManager.setCommunicationDevice(it)
-                }
-            }
-
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.isSpeakerphoneOn = !isExternalDeviceConnected
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun updateLegacyAudioRouting() {
-        val isExternalDeviceConnected =
-            audioManager.isWiredHeadsetOn ||
-                audioManager.isBluetoothScoOn ||
-                audioManager.isBluetoothA2dpOn
-        audioManager.isSpeakerphoneOn = !isExternalDeviceConnected
-    }
-
+    // Best-effort focus pauses other media while dictating without letting car/navigation focus churn abort recording.
     @SuppressLint("NewApi")
+    @Synchronized
     private fun requestAudioFocus() {
+        if (isTornDown) return
         // Every resume re-requests; without abandoning first the previous listener stays on the focus stack.
         abandonAudioFocus()
 
-        val listener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-            // Calls, alarms and assistants take focus transiently but hold the mic meanwhile; a duck request only lowers output we never play.
-            when (focusChange) {
-                AudioManager.AUDIOFOCUS_LOSS -> endRecordingForInterruption("blocked")
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> endRecordingForInterruption("began")
-            }
+        lateinit var listener: AudioManager.OnAudioFocusChangeListener
+        listener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+            handleAudioFocusChange(listener, focusChange)
         }
-        audioFocusChangeListener = listener
 
+        audioFocusChangeListener = listener
         val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val focusRequest =
-                AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                     .setAudioAttributes(
                         AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build()
                     )
-                    .setAcceptsDelayedFocusGain(true)
-                    .setOnAudioFocusChangeListener(listener)
+                    .setOnAudioFocusChangeListener(listener, mainHandler)
                     .build()
 
             audioFocusRequest = focusRequest
@@ -178,18 +113,112 @@ class AudioEngine (context: Context) {
             @Suppress("DEPRECATION")
             audioManager.requestAudioFocus(
                 listener,
-                AudioManager.STREAM_VOICE_CALL,
+                AudioManager.STREAM_MUSIC,
                 AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
             )
         }
 
         if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            throw RuntimeException("Audio focus request failed")
+            // AudioManager registers the listener before asking the service; abandon so a failed request does not leak it.
+            abandonAudioFocus()
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                isCallAudioMode(audioManager.mode) ||
+                hasInterruptingPlayback(audioManager.activePlaybackConfigurations)
+            ) {
+                throw RuntimeException("Audio focus request failed")
+            }
+            Log.d("AudioEngine", "Audio focus not granted ($result); recording anyway")
         }
     }
 
+    @Synchronized
+    private fun handleAudioFocusChange(
+        listener: AudioManager.OnAudioFocusChangeListener,
+        focusChange: Int
+    ) {
+        if (audioFocusChangeListener !== listener || !isRecording) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            // Pre-Q lacks isClientSilenced; keep focus-loss interruption so calls, alarms and assistants still end dictation.
+            when (focusChange) {
+                AudioManager.AUDIOFOCUS_LOSS -> endRecordingForInterruption("blocked")
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> endRecordingForInterruption("began")
+            }
+            return
+        }
+        if (focusChange != AudioManager.AUDIOFOCUS_LOSS &&
+            focusChange != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+        ) {
+            return
+        }
+        // On API 29+, ignore car/nav/media focus changes; still end on ringing/active calls and alarms.
+        if (isCallAudioMode(audioManager.mode) || hasInterruptingPlayback(audioManager.activePlaybackConfigurations)) {
+            endRecordingForInterruption("began")
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            // API 29-30 lack OnModeChangedListener; recheck once in case a call took focus before switching mode.
+            scheduleCallModeRecheck(listener)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun scheduleCallModeRecheck(listener: AudioManager.OnAudioFocusChangeListener) {
+        cancelCallModeRecheck()
+        lateinit var check: Runnable
+        check = Runnable {
+            handleScheduledCallModeRecheck(listener, check)
+        }
+        pendingCallModeCheck = check
+        mainHandler.postDelayed(check, CALL_MODE_RECHECK_DELAY_MS)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    @Synchronized
+    private fun handleScheduledCallModeRecheck(
+        listener: AudioManager.OnAudioFocusChangeListener,
+        check: Runnable
+    ) {
+        if (pendingCallModeCheck !== check) return
+        pendingCallModeCheck = null
+        if (audioFocusChangeListener !== listener || !isRecording) return
+        if (isCallAudioMode(audioManager.mode) || hasInterruptingPlayback(audioManager.activePlaybackConfigurations)) {
+            endRecordingForInterruption("began")
+        }
+    }
+
+    private fun cancelCallModeRecheck() {
+        pendingCallModeCheck?.let { mainHandler.removeCallbacks(it) }
+        pendingCallModeCheck = null
+    }
+
+    private fun isCallAudioMode(mode: Int): Boolean {
+        if (mode == AudioManager.MODE_RINGTONE ||
+            mode == AudioManager.MODE_IN_CALL ||
+            mode == AudioManager.MODE_IN_COMMUNICATION
+        ) {
+            return true
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            mode == AudioManager.MODE_CALL_SCREENING
+        ) {
+            return true
+        }
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            (mode == AudioManager.MODE_CALL_REDIRECT ||
+                mode == AudioManager.MODE_COMMUNICATION_REDIRECT)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun hasInterruptingPlayback(configs: List<AudioPlaybackConfiguration>?): Boolean {
+        return configs?.any {
+            val usage = it.audioAttributes.usage
+            usage == AudioAttributes.USAGE_ALARM ||
+                usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+        } == true
+    }
+
     @SuppressLint("NewApi")
+    @Synchronized
     private fun abandonAudioFocus() {
+        cancelCallModeRecheck()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
             audioFocusRequest = null
@@ -200,50 +229,153 @@ class AudioEngine (context: Context) {
         audioFocusChangeListener = null
     }
 
+    // Track mic silencing (calls, assistants, privacy mute), alarms, and call-mode transitions while recording on API 29+.
     @RequiresApi(Build.VERSION_CODES.Q)
+    private fun registerInterruptionCallbacks(sessionId: Int) {
+        unregisterInterruptionCallbacks()
+        val recCallback = object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
+                handleRecordingConfigChanged(this, sessionId, configs)
+            }
+        }
+        audioManager.registerAudioRecordingCallback(recCallback, mainHandler)
+        recordingCallback = recCallback
+
+        val playCallback = object : AudioManager.AudioPlaybackCallback() {
+            override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+                handlePlaybackConfigChanged(this, configs)
+            }
+        }
+        audioManager.registerAudioPlaybackCallback(playCallback, mainHandler)
+        playbackCallback = playCallback
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val modeListener = object : AudioManager.OnModeChangedListener {
+                override fun onModeChanged(mode: Int) {
+                    handleModeChanged(this, mode)
+                }
+            }
+            audioManager.addOnModeChangedListener(mainExecutor, modeListener)
+            modeChangedListener = modeListener
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    @Synchronized
+    private fun handleRecordingConfigChanged(
+        callback: AudioManager.AudioRecordingCallback,
+        sessionId: Int,
+        configs: List<AudioRecordingConfiguration>?
+    ) {
+        if (recordingCallback !== callback) return
+        val mine = configs?.firstOrNull { it.clientAudioSessionId == sessionId } ?: return
+        if (mine.isClientSilenced) endRecordingForInterruption("began")
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    @Synchronized
+    private fun handlePlaybackConfigChanged(
+        callback: AudioManager.AudioPlaybackCallback,
+        configs: List<AudioPlaybackConfiguration>?
+    ) {
+        if (playbackCallback !== callback) return
+        if (hasInterruptingPlayback(configs)) endRecordingForInterruption("began")
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    @Synchronized
+    private fun handleModeChanged(listener: AudioManager.OnModeChangedListener, mode: Int) {
+        if (modeChangedListener !== listener) return
+        if (isCallAudioMode(mode)) endRecordingForInterruption("began")
+    }
+
+    private fun unregisterInterruptionCallbacks() {
+        cancelCallModeRecheck()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            recordingCallback?.let { audioManager.unregisterAudioRecordingCallback(it) }
+            playbackCallback?.let { audioManager.unregisterAudioPlaybackCallback(it) }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            modeChangedListener?.let { audioManager.removeOnModeChangedListener(it) }
+        }
+        recordingCallback = null
+        playbackCallback = null
+        modeChangedListener = null
+    }
+
     @SuppressLint("MissingPermission")
     @Synchronized
-    private fun startRecording(){
+    private fun startRecording() {
+        if (isRecording || isTornDown) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            (isCallAudioMode(audioManager.mode) ||
+                hasInterruptingPlayback(audioManager.activePlaybackConfigurations))
+        ) {
+            throw IllegalStateException("Audio input unavailable during active call or alarm")
+        }
         val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-        audioRecord = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+        if (bufferSize <= 0) {
+            throw IllegalStateException("Audio Record buffer size invalid: $bufferSize")
+        }
+        // Voice recognition, not voice communication: no call routing or echo cancellation for recording-only capture.
+        val record = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
             SAMPLE_RATE,
             CHANNEL_CONFIG,
             AUDIO_FORMAT,
             bufferSize
         )
 
-        if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            record.release()
             throw RuntimeException("Audio Record can't initialize!")
         }
 
-        if (AcousticEchoCanceler.isAvailable()){
-            echoCanceler = AcousticEchoCanceler.create(audioRecord.audioSessionId)
-            if (echoCanceler != null) {
-                echoCanceler?.enabled = true
-                Log.i("AudioEngine", "Echo Canceler enabled")
+        try {
+            if (NoiseSuppressor.isAvailable()) {
+                noiseSuppressor = NoiseSuppressor.create(record.audioSessionId)
+                noiseSuppressor?.let {
+                    it.enabled = true
+                    Log.i("AudioEngine", "Noise Suppressor enabled")
+                }
             }
-        }
 
-        if (NoiseSuppressor.isAvailable()){
-            noiseSuppressor = NoiseSuppressor.create(audioRecord.audioSessionId)
-            if (noiseSuppressor != null) {
-                noiseSuppressor?.enabled = true
-                Log.i("AudioEngine", "Noise Suppressor enabled")
+            // Register before capture starts so an immediately silenced session is not missed.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                registerInterruptionCallbacks(record.audioSessionId)
+                if (isCallAudioMode(audioManager.mode) ||
+                    hasInterruptingPlayback(audioManager.activePlaybackConfigurations)
+                ) {
+                    throw IllegalStateException("Audio input unavailable during active call or alarm")
+                }
             }
+            record.startRecording()
+            if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                throw IllegalStateException("Audio Record did not start")
+            }
+            audioRecord = record
+            isRecording = true
+            startMicSampleTap(record)
+        } catch (e: Exception) {
+            isRecording = false
+            unregisterInterruptionCallbacks()
+            noiseSuppressor?.release()
+            noiseSuppressor = null
+            if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                record.stop()
+            }
+            record.release()
+            audioRecord = null
+            throw e
         }
-
-        audioRecord.startRecording()
-        isRecording = true
-        startMicSampleTap()
     }
 
-    private fun startMicSampleTap(){
+    private fun startMicSampleTap(record: AudioRecord) {
         executorServiceMicrophone.execute {
             val buffer = ByteArray(1024)
             try {
-                while (isRecording) {
-                    val read = audioRecord.read(buffer, 0, buffer.size)
+                while (isRecording && audioRecord === record) {
+                    val read = record.read(buffer, 0, buffer.size)
                     if (read > 0) {
                         val data = buffer.copyOf(read)
                         micEvents += 1
@@ -252,26 +384,44 @@ class AudioEngine (context: Context) {
                         val micVolume = calculateRMSLevel(data)
                         onInputVolumeCallback?.invoke(micVolume)
                         onMicDataCallback?.invoke(data)
+                    } else if (read < 0) {
+                        if (isRecording && audioRecord === record) {
+                            Log.e("AudioEngine", "AudioRecord.read failed with code $read")
+                            endRecordingIfCurrent(record, "blocked")
+                        }
+                        break
                     }
                 }
                 Log.d("AudioEngine", "Mic sample tap stopped.")
-            }catch (e: Exception){
+            } catch (e: Exception) {
                 Log.e("AudioEngine", "Error reading mic sample data", e)
-                isRecording = false
-                tearDown()
-                throw e
+                endRecordingIfCurrent(record, "blocked")
             }
         }
+    }
+
+    @Synchronized
+    private fun endRecordingIfCurrent(record: AudioRecord, kind: String) {
+        if (audioRecord !== record) return
+        endRecordingForInterruption(kind)
     }
 
     @Synchronized
     private fun stopRecording() {
         if (!isRecording) return
         isRecording = false
-        if (audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-            audioRecord.stop()
-            audioRecord.release()
+        unregisterInterruptionCallbacks()
+        noiseSuppressor?.release()
+        noiseSuppressor = null
+        audioRecord?.let { record ->
+            if (record.state == AudioRecord.STATE_INITIALIZED &&
+                record.recordingState == AudioRecord.RECORDSTATE_RECORDING
+            ) {
+                record.stop()
+            }
+            record.release()
         }
+        audioRecord = null
         onInputVolumeCallback?.invoke(0.0F)
     }
 
@@ -285,7 +435,6 @@ class AudioEngine (context: Context) {
         onAudioInterruptionCallback?.invoke(kind)
     }
 
-    @RequiresApi(Build.VERSION_CODES.Q)
     fun toggleRecording(value: Boolean): Boolean {
         if (value) {
             if (!isRecording) startRecording()
@@ -295,14 +444,9 @@ class AudioEngine (context: Context) {
         return isRecording
     }
 
+    @Synchronized
     fun bypassVoiceProcessing(bypass: Boolean) {
-        if (bypass) {
-            echoCanceler?.enabled = false
-            noiseSuppressor?.enabled = false
-        } else {
-            echoCanceler?.enabled = true
-            noiseSuppressor?.enabled = true
-        }
+        noiseSuppressor?.enabled = !bypass
     }
 
     // Recording in the background is not supported, so leaving the app interrupts it.
@@ -314,21 +458,11 @@ class AudioEngine (context: Context) {
         requestAudioFocus()
     }
 
-    @SuppressLint("NewApi")
+    @Synchronized
     fun tearDown() {
+        if (isTornDown) return
+        isTornDown = true
         stopRecording()
-        echoCanceler?.release()
-        echoCanceler = null
-        noiseSuppressor?.release()
-        noiseSuppressor = null
-        audioManager.mode = AudioManager.MODE_NORMAL
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            audioDeviceCallback?.let { audioManager.unregisterAudioDeviceCallback(it) }
-            audioDeviceCallback = null
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            audioManager.clearCommunicationDevice()
-        }
         abandonAudioFocus()
         executorServiceMicrophone.shutdownNow()
     }
