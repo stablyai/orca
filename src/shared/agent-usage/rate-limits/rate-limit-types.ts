@@ -145,7 +145,6 @@ export type ProviderRateLimits = {
   provider:
     | 'claude'
     | 'codex'
-    | 'gemini'
     | 'opencode-go'
     | 'kimi'
     | 'minimax'
@@ -284,7 +283,8 @@ export type CopilotAccountStatus = {
 export type RateLimitState = {
   claude: ProviderRateLimits | null
   codex: ProviderRateLimits | null
-  gemini: ProviderRateLimits | null
+  /** Retired with Gemini CLI usage and always null; older clients read it unguarded. */
+  gemini: null
   opencodeGo: ProviderRateLimits | null
   kimi: ProviderRateLimits | null
   minimax: ProviderRateLimits | null

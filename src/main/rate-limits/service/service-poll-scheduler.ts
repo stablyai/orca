@@ -24,7 +24,6 @@ export function collectActiveProviderStates(
   const byProvider: Record<ActiveRateLimitProvider, ProviderRateLimits | null> = {
     claude: state.claude,
     codex: state.codex,
-    gemini: state.gemini,
     'opencode-go': state.opencodeGo,
     kimi: state.kimi,
     minimax: state.minimax,

@@ -10,7 +10,6 @@ import { isProviderConfigured } from './status-bar-provider-visibility'
 const CLI_GATED_ITEMS: ReadonlySet<StatusBarItem> = new Set([
   'claude',
   'codex',
-  'gemini',
   'antigravity',
   'kimi',
   'grok',
@@ -22,9 +21,6 @@ export function isStatusBarItemAvailable(
   id: StatusBarItem,
   detectedAgentIds: TuiAgent[] | null
 ): boolean {
-  if (id === 'gemini') {
-    return false
-  }
   if (!CLI_GATED_ITEMS.has(id)) {
     return true
   }

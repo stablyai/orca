@@ -18,7 +18,6 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
 ])[] = [
   ['claude', 'claude'],
   ['codex', 'codex'],
-  ['gemini', 'gemini'],
   ['opencode-go', 'opencodeGo'],
   ['kimi', 'kimi'],
   ['minimax', 'minimax'],
@@ -81,7 +80,7 @@ export class ProviderUsageGate {
     hasPairedViewer: boolean,
     nativeChatPreview?: ProviderUsagePolicyContext['nativeChatPreview']
   ): ProviderUsagePolicy {
-    if (provider === 'gemini' || (provider === 'muse' && this.hasDisabledMuseOverride())) {
+    if (provider === 'muse' && this.hasDisabledMuseOverride()) {
       return 'disabled'
     }
     return (
@@ -182,7 +181,6 @@ export class ProviderUsageGate {
     return {
       claude: this.signal('claude'),
       codex: this.signal('codex'),
-      gemini: this.signal('gemini'),
       'opencode-go': this.signal('opencode-go'),
       kimi: this.signal('kimi'),
       minimax: this.signal('minimax'),

@@ -117,8 +117,6 @@ export type StartFullCycleProviderFetchesArgs = {
   miniMaxConfigResult: MiniMaxResolvedConfig
   grokDisabled: boolean
   grokAuthReadResult: GrokAuthReadResult | null
-  geminiDisabled: boolean
-  geminiCliOAuthEnabled: boolean
   cursorDisabled: boolean
   onCursorAuthConfigured: (configured: boolean) => void
   zcodeSkipped: boolean
@@ -137,7 +135,6 @@ export type StartedFullCycleProviderFetches = {
     ]
   >
   grokResultPromise: Promise<SettledProviderResult>
-  geminiResultPromise: Promise<SettledProviderResult>
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
 }
@@ -209,10 +206,6 @@ export function startFullCycleProviderFetches(
                 authReadResult: args.grokAuthReadResult ?? undefined
               })
         )
-  )
-
-  const geminiResultPromise = settleSiblingProviderFetch(
-    Promise.resolve(providerDisabledUsageSnapshot('gemini'))
   )
 
   const resultsPromise = Promise.allSettled([
@@ -293,7 +286,6 @@ export function startFullCycleProviderFetches(
   return {
     resultsPromise,
     grokResultPromise,
-    geminiResultPromise,
     cursorResultPromise,
     zcodeResultPromise
   }

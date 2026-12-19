@@ -200,8 +200,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: this.state.codex
           }
         : null
-    const [geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
-      prepared.geminiResultPromise,
+    const [cursorSettled, zcodeSettled] = await Promise.all([
       prepared.cursorResultPromise,
       prepared.zcodeResultPromise
     ])
@@ -209,13 +208,11 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       deepseekTask.restoreIfAborted()
       return
     }
-    const shouldApplyGemini = !prepared.geminiDisabled && isCurrent('gemini')
     const shouldApplyCursor = !prepared.cursorDisabled && isCurrent('cursor')
     const shouldApplyZcode =
       !prepared.zcodeSkipped &&
       isCurrent('zcode') &&
       prepared.zcodeGeneration === this.zcodeFetchGeneration
-    const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
     const zcode =
@@ -235,9 +232,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const sameZcodeAccount =
       previousZcodeAccount !== undefined &&
       previousZcodeAccount === zcode.usageMetadata?.authProvenance
-    if (shouldApplyGemini) {
-      this.trackActiveFailureStreak('gemini', gemini)
-    }
     if (shouldApplyCursor) {
       this.trackActiveFailureStreak('cursor', cursor)
     }
@@ -246,9 +240,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     }
     this.updateState({
       ...this.state,
-      gemini: shouldApplyGemini
-        ? this.applyStalePolicy(gemini, previousState.gemini)
-        : this.state.gemini,
       cursor: shouldApplyCursor
         ? cursorAccountChanged
           ? cursor
