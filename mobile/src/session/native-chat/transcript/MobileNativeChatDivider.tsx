@@ -120,7 +120,7 @@ export function MobileNativeChatHarnessSwitchedDivider({
   // Model names truncate so the CLI origin and time stay whole on a narrow phone.
   return (
     <View
-      style={styles.divider}
+      style={[styles.divider, styles.switchDivider]}
       accessible
       accessibilityRole="text"
       accessibilityLabel={words.accessibilityLabel}
@@ -160,6 +160,8 @@ export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors) => (
     gap: spacing.md,
     minHeight: TURN_LINE_HEIGHT
   },
+  // Tighter than other dividers so everyday model names fit beside both icons at 390px.
+  switchDivider: { gap: spacing.sm },
   rule: {
     flex: 1,
     height: StyleSheet.hairlineWidth,
@@ -171,7 +173,7 @@ export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors) => (
   switchParts: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   shrink: { flexShrink: 1 },
   keep: { flexShrink: 0 },
-  agentIcon: { flexShrink: 0, marginRight: spacing.xs },
+  agentIcon: { flexShrink: 0, marginRight: spacing.xxs },
   toLabel: { color: colors.textPrimary, fontWeight: '500' },
   time: { fontVariant: ['tabular-nums'] }
 }))
