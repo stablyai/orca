@@ -259,13 +259,13 @@ export function BotLarkCard(p: {
               type="button"
               variant="link"
               size="inlineText"
-              className="max-w-full text-left wrap-anywhere whitespace-normal"
+              className="inline-block max-w-full text-left text-balance wrap-anywhere whitespace-normal"
               onClick={() => openAppHttpLink(larkAppPermissionsUrl(app.region, app.appId))}
             >
               {t('bots.lark.connection.openPermissions', 'Open {{service}} permissions', {
                 service
               })}
-              <ExternalLink className="size-3" />
+              <ExternalLink className="ml-1 inline size-3 align-middle" />
             </Button>
           </>
         }
