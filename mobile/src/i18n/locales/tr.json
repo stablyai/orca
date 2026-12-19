@@ -10325,6 +10325,7 @@
     "closedSummary": "Bunu düzeltebilmemiz için gizliliği koruyan bir rapor gönderin.",
     "uiErrorNotesPlaceholder": "İsteğe bağlı: bu arayüz hatasından önce ne yapıyordunuz?",
     "closedNotesQuestion": "Ne yapıyordunuz? (isteğe bağlı)",
+    "notSent": "Çökme raporu gönderilemedi. Bağlantınızı kontrol edip yeniden deneyin.",
     "details": "Ayrıntılar",
     "sendReport": "Raporu gönder",
     "dontSend": "Gönderme"

@@ -10538,6 +10538,7 @@
     "closedSummary": "Envoyez un rapport respectueux de la confidentialité pour que nous puissions corriger le problème.",
     "uiErrorNotesPlaceholder": "Facultatif : que faisiez-vous avant cette erreur d'interface ?",
     "closedNotesQuestion": "Que faisiez-vous ? (facultatif)",
+    "notSent": "Le rapport de plantage n'a pas été envoyé. Vérifiez votre connexion et réessayez.",
     "details": "Détails",
     "sendReport": "Envoyer le rapport",
     "dontSend": "Ne pas envoyer"

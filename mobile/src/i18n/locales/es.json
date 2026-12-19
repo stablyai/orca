@@ -10538,6 +10538,7 @@
     "closedSummary": "Envía un informe que respeta tu privacidad para que podamos solucionarlo.",
     "uiErrorNotesPlaceholder": "Opcional: ¿qué estabas haciendo antes de este error de interfaz?",
     "closedNotesQuestion": "¿Qué estabas haciendo? (opcional)",
+    "notSent": "No se envió el informe de fallo. Comprueba tu conexión e inténtalo de nuevo.",
     "details": "Detalles",
     "sendReport": "Enviar informe",
     "dontSend": "No enviar"

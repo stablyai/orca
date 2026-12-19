@@ -10321,6 +10321,7 @@
     "closedSummary": "傳送保護隱私的報告，協助我們修正問題。",
     "uiErrorNotesPlaceholder": "選填：介面發生此錯誤前，正在進行什麼操作？",
     "closedNotesQuestion": "你當時在做什麼？（選填）",
+    "notSent": "當機報告未傳送。請檢查網路連線，然後重試。",
     "details": "詳情",
     "sendReport": "傳送報告",
     "dontSend": "不要傳送"
