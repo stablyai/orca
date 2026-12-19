@@ -83,6 +83,8 @@ export type AgentSessionProviderSwitchFields = {
   stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection
   defaultSwitchDismissedAt?: number
   pendingModelChange?: AgentSessionPendingModelChange
+  /** Keep targetless connector turns on the committed conversation override. */
+  botChatOverride?: true
 }
 
 /** Each committed switch owns one divider row, named by its fence, so repair is idempotent. */
@@ -252,6 +254,7 @@ export function isStructuredAgentSessionTargetSelection(
   }
   return (
     isStructuredAgentId(value.agent) &&
+    (value.botChatOnly === undefined || value.botChatOnly === true) &&
     (value.options === undefined || isAgentSessionOptions(value.options)) &&
     (value.permissionMode === undefined ||
       (typeof value.permissionMode === 'string' &&
@@ -269,7 +272,13 @@ export function structuredTargetSelectionsEqual(
   if (a === b) {
     return true
   }
-  if (!a || !b || a.agent !== b.agent || a.permissionMode !== b.permissionMode) {
+  if (
+    !a ||
+    !b ||
+    a.agent !== b.agent ||
+    a.botChatOnly !== b.botChatOnly ||
+    a.permissionMode !== b.permissionMode
+  ) {
     return false
   }
   const aEntries = a.options ? Object.entries(a.options) : []
@@ -293,6 +302,7 @@ export function hasValidOptionalProviderSwitchFields(record: {
   providerSwitchedAtFence?: unknown
   providerSwitchDivider?: unknown
   stagedTargetSelection?: unknown
+  botChatOverride?: unknown
   defaultSwitchDismissedAt?: unknown
   pendingModelChange?: unknown
 }): boolean {
@@ -305,6 +315,7 @@ export function hasValidOptionalProviderSwitchFields(record: {
       (typeof record.providerSwitchedAtFence === 'number' &&
         Number.isSafeInteger(record.providerSwitchedAtFence) &&
         record.providerSwitchedAtFence > 0)) &&
+    (record.botChatOverride === undefined || record.botChatOverride === true) &&
     (record.stagedTargetSelection === undefined ||
       isStructuredAgentSessionTargetSelection(record.stagedTargetSelection)) &&
     (record.defaultSwitchDismissedAt === undefined ||

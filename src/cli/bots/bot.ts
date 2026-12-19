@@ -1,3 +1,4 @@
+import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { Bot } from '../../shared/bot-types'
 import {
   BOT_ROSTER_COMMANDS,
@@ -128,6 +129,44 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const botToken = readInjectedBotToken()
     const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
     printResult(result, json, (value) => formatBotAsks(value))
+  },
+  'bot chats targets': async ({ client, json }) => {
+    const { readInstalledAgents } = await import('../agents/installed-agents.js')
+    const [
+      {
+        result: { agents, settings }
+      },
+      response
+    ] = await Promise.all([
+      readInstalledAgents(client),
+      callBots<{ chats: unknown[] }>(client, 'bots.chatTargets', {})
+    ])
+    const available = agents.filter(
+      (id) => isNativeChatAgent(id) && !settings?.disabledTuiAgents?.includes(id)
+    )
+    const result = { ...response, result: { ...response.result, agents: available } }
+    printResult(result, json, (value) => JSON.stringify(value.chats, null, 2))
+  },
+  'bot chats stage': async ({ client, flags, json }) => {
+    const result = await callBots<{ status: string; retainedOptions?: number }>(
+      client,
+      'bots.chatTargets',
+      {
+        change: {
+          sessionId: getPresentStringFlag(flags, 'chat'),
+          revision: getPresentStringFlag(flags, 'revision'),
+          scope: getPresentStringFlag(flags, 'scope'),
+          agent: getPresentStringFlag(flags, 'agent'),
+          model: getPresentStringFlag(flags, 'model'),
+          effort: getPresentStringFlag(flags, 'effort')
+        }
+      }
+    )
+    printResult(result, json, (value) =>
+      value.retainedOptions
+        ? `${value.status} · Chats keeping their existing model or effort: ${value.retainedOptions}`
+        : value.status
+    )
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')

@@ -156,14 +156,16 @@ export function readBotChatsNow(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
-  all = false
+  all = false,
+  onlySession?: string
 ): BotChatRow[] {
   const rows = listBotChats(
     readAgentSessionRecordStore(),
     runtime.getOrchestrationDb(),
     bot,
     callerSessionId,
-    runtime.lookAround
+    runtime.lookAround,
+    onlySession
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
@@ -269,7 +271,8 @@ export function listBotChats(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
-  backgroundRuns: BotBackgroundRuns
+  backgroundRuns: BotBackgroundRuns,
+  onlySession?: string
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -282,7 +285,13 @@ export function listBotChats(
   const homes = botHomeRoots(bot, rootOfChat)
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   const running = createLineageRunningSessionResolver(store)
-  const rows = (store.listRecordsInWorkspace?.(home) ?? store.listRecords()).flatMap((record) => {
+  const records = onlySession
+    ? [store.getRecord(onlySession)]
+    : (store.listRecordsInWorkspace?.(home) ?? store.listRecords())
+  const rows = records.flatMap((record) => {
+    if (!record) {
+      return []
+    }
     const row =
       botOfHomeWorkspace([bot], record.location.workspaceId) &&
       !isBotBackgroundRun(backgroundRuns, record)

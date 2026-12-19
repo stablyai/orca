@@ -55,6 +55,7 @@ const textProps = lazyZodSchema(() =>
       muted: flag,
       size,
       weight: z.enum(['regular', 'medium', 'semibold']).optional(),
+      botAvatarId: z.string().min(1).max(128).optional(),
       truncate: flag
     })
     .strict()

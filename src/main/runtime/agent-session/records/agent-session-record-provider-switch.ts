@@ -27,6 +27,7 @@ export type AgentSessionProviderSwitchCommit = {
   divider?: AgentSessionHarnessSwitchRow
   /** Restore the original provider's native handle chain when switching back before sending. */
   restorePrevious?: boolean
+  botChatOverride?: true
   /** Operation ID for the fresh provider context boundary minted on a non-restore switch. */
   switchBoundaryOperationId?: string
   now: number
@@ -89,6 +90,7 @@ export function commitAgentSessionProviderSwitch(
     permissionMode: _previousPermissionMode,
     providerSwitchDivider: _previousDivider,
     providerConversationTitle: _previousProviderTitle,
+    botChatOverride: _previousOverride,
     stagedTargetSelection: previousStaged,
     defaultSwitchDismissedAt: _clearedDismissedAt,
     pendingModelChange: _clearedPendingModelChange,
@@ -102,7 +104,10 @@ export function commitAgentSessionProviderSwitch(
     commit.options && Object.keys(commit.options).length > 0 ? { ...commit.options } : undefined
   const nextFence = nextAgentSessionFence(record.lease)
   const nextLease = { ...record.lease, runtimeFence: nextFence, provenHandleLinkId: null }
-  const divider = commit.divider ? { providerSwitchDivider: commit.divider } : {}
+  const switchFields = {
+    ...(commit.divider ? { providerSwitchDivider: commit.divider } : {}),
+    ...(commit.botChatOverride ? { botChatOverride: true as const } : {})
+  }
   if (
     commit.restorePrevious &&
     previousHandoff &&
@@ -123,7 +128,7 @@ export function commitAgentSessionProviderSwitch(
       ...(cleanOptions ? { options: cleanOptions } : {}),
       ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
       ...keptStaged,
-      ...divider,
+      ...switchFields,
       updatedAt: commit.now
     }
   }
@@ -145,7 +150,7 @@ export function commitAgentSessionProviderSwitch(
     ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
     ...(commit.handoff ? { providerHandoff: commit.handoff } : {}),
     ...keptStaged,
-    ...divider,
+    ...switchFields,
     updatedAt: commit.now
   }
 }
@@ -167,6 +172,7 @@ export type AgentSessionProviderSwitchCommand =
   | {
       kind: 'staged-target-selection'
       targetSelection: StructuredAgentSessionStagedTargetSelection | null
+      keepActiveProvider?: boolean
       onlyIfAgent?: StructuredAgentId
       dismissedAt?: number | null
       now: number
@@ -185,13 +191,16 @@ export function applyAgentSessionProviderSwitchCommand(
       ? clearAgentSessionProviderHandoff(record, command.now)
       : record
   }
-  return setAgentSessionStagedTargetSelection(
+  const next = setAgentSessionStagedTargetSelection(
     record,
     command.targetSelection,
     command.now,
     command.onlyIfAgent,
     command.dismissedAt
   )
+  return command.keepActiveProvider && command.targetSelection === null && next !== record
+    ? { ...next, botChatOverride: true }
+    : next
 }
 
 export function setAgentSessionStagedTargetSelection(

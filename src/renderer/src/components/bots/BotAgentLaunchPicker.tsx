@@ -105,7 +105,8 @@ function useBotAgentPickerEntries(
   withPermission: boolean,
   hostPermission: BotHostPermissionState,
   hostLabel: string | null,
-  computerLabel: string | null
+  computerLabel: string | null,
+  modelAndEffortOnly: boolean
 ) {
   const t = useTranslate()
   const projections = useMemo(() => new WeakMap<AgentPickerEntry, Projection>(), [])
@@ -136,6 +137,7 @@ function useBotAgentPickerEntries(
           : undefined
       const signature = JSON.stringify([
         own && setup.launch,
+        modelAndEffortOnly,
         permissionMode,
         withPermission,
         defaultPermission
@@ -156,7 +158,7 @@ function useBotAgentPickerEntries(
               permissions,
               ...(defaultPermission ? { defaultPermission } : {})
             }
-          : {}
+          : { modelAndEffortOnly }
       }
       const projection: Projection = {
         signature,
@@ -201,6 +203,7 @@ type BotAgentLaunchPickerProps = {
   /** The agents the host has. */
   choices: readonly BotAgent[]
   value: BotAgentSetup
+  modelAndEffortOnly?: boolean
   variant?: AgentPickerRailVariant
   /** The bot's folder workspace, where agents such as OMP list their models; none before the bot exists. */
   worktreeId?: string
@@ -217,14 +220,13 @@ type BotAgentLaunchPickerProps = {
    *  shown (the shown one may be this agent's fallback for it). */
   keptPermission?: BotPermissionIntent
   /** `permissionPicked` when the owner chose its permission (or cleared it), not only kept the shown one. */
-  onChange: (setup: BotAgentSetup, permissionPicked?: boolean) => void
+  onChange: (setup: BotAgentSetup, permissionPicked?: boolean, resetEffort?: boolean) => void
 }
 
 const UNKNOWN_HOST_PERMISSION: BotHostPermissionState = { status: 'unknown' }
 
 export function BotAgentLaunchPicker(props: BotAgentLaunchPickerProps): React.JSX.Element {
-  const { withPermission = true } = props
-  if (!withPermission) {
+  if (props.withPermission === false) {
     return (
       <BotAgentLaunchPickerInner
         {...props}
@@ -267,6 +269,7 @@ function BotAgentLaunchPickerInner({
   choices,
   value,
   variant,
+  modelAndEffortOnly = false,
   worktreeId,
   defaultModelHint,
   withPermission,
@@ -314,7 +317,8 @@ function BotAgentLaunchPickerInner({
     withPermission,
     hostPermission,
     hostLabel,
-    computerLabel
+    computerLabel,
+    modelAndEffortOnly
   )
   const { model: hintedModel, observeModel } = defaultModelHint ?? {}
   const openEntry = menuOpen ? entries.find((entry) => entry.agent === value.agent) : undefined
@@ -334,7 +338,8 @@ function BotAgentLaunchPickerInner({
         return
       }
       if (draft) {
-        onChange(botAgentSetupFromDraft(agent, draft), permissionPicked)
+        const reset: [true] | [] = draft.delegated?.includes('effort') ? [true] : []
+        onChange(botAgentSetupFromDraft(agent, draft), permissionPicked, ...reset)
       } else if (agent !== value.agent) {
         // Another agent's row: its own defaults, and the bot's permission where it offers it.
         const permissionMode = permissionOn(agent, carried)
@@ -345,7 +350,9 @@ function BotAgentLaunchPickerInner({
   )
   const resetLabel = t('bots.new.useChatDefaults', 'Use chat defaults')
   const defaults =
-    !chatDefault && !inherit ? botAgentSetupOnDefaults(value, withPermission) : undefined
+    !modelAndEffortOnly && !chatDefault && !inherit && choices.includes(value.agent)
+      ? botAgentSetupOnDefaults(value, withPermission)
+      : undefined
   const chatDefaultLabel = t('bots.new.chatDefault', 'Chat default')
   const chatDefaultChosen = Boolean(chatDefault?.chosen)
   const chatDefaultChoice = chatDefault

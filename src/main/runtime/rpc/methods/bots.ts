@@ -29,6 +29,8 @@ import { BOT_LIST_METHOD } from './bots-list'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
+import { withBotDefaults } from '../../../bots/bot-provider-coordination'
+import { BOT_CHAT_TARGETS } from './bot-chat-targets'
 import { BOT_CHATS_METHODS, botChatsSummary, readBotChatsNow } from './bots-chats'
 import { BOT_ASKS_METHOD } from './bots-asks'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
@@ -123,6 +125,7 @@ export const BOT_METHODS = [
   }),
   BOT_CREATE_METHOD,
   BOT_AGENT_CHOICES_METHOD,
+  BOT_CHAT_TARGETS,
   ...BOT_CHATS_METHODS,
   BOT_ASKS_METHOD,
   ...BOT_CHAT_TREE_METHODS,
@@ -228,43 +231,46 @@ export const BOT_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_BOT,
     params: BotSessionStart,
-    handler: async (params, context) => {
-      const { runtime } = context
-      runtime.bots.assertEnabled()
-      const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
-      if (!bot) {
-        throw new Error('bot_not_found')
-      }
-      const onAgent = botOnAgent(bot, params.agent)
-      const share = botShareScopeOf(context)
-      if (share) {
-        // A teammate picks from the agents the owner's + menu offers, and no other.
-        if (
-          onAgent.agent !== bot.agent &&
-          !(await hostOffersNewChatAgent(runtime, onAgent.agent))
-        ) {
-          throw new Error('agent_not_offered')
+    handler: (params, context) =>
+      withBotDefaults(context.runtime.bots, [params.botId], async () => {
+        const { runtime } = context
+        runtime.bots.assertEnabled()
+        const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+        if (!bot) {
+          throw new Error('bot_not_found')
         }
-        return { sessionId: await startBotShareSession(runtime, onAgent, share, params.newChatId) }
-      }
-      // Like a blank page: an empty chat already open is the new chat, not one more.
-      const empty = await openEmptyBotChat(
-        runtimeBotChatTreeHost(runtime),
-        onAgent,
-        emptyChatReusableBy(runtime, null)
-      ).catch((error: unknown) => {
-        console.error('[bots] failed to look for an empty chat to reuse:', error)
-        return null
+        const onAgent = botOnAgent(bot, params.agent)
+        const share = botShareScopeOf(context)
+        if (share) {
+          // A teammate picks from the agents the owner's + menu offers, and no other.
+          if (
+            onAgent.agent !== bot.agent &&
+            !(await hostOffersNewChatAgent(runtime, onAgent.agent))
+          ) {
+            throw new Error('agent_not_offered')
+          }
+          return {
+            sessionId: await startBotShareSession(runtime, onAgent, share, params.newChatId)
+          }
+        }
+        // Like a blank page: an empty chat already open is the new chat, not one more.
+        const empty = await openEmptyBotChat(
+          runtimeBotChatTreeHost(runtime),
+          onAgent,
+          emptyChatReusableBy(runtime, null)
+        ).catch((error: unknown) => {
+          console.error('[bots] failed to look for an empty chat to reuse:', error)
+          return null
+        })
+        // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
+        const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
+        if (empty === null) {
+          return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
+        }
+        await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
+          console.error('[bots] reused chat tab was not opened:', error)
+        )
+        return { sessionId: empty }
       })
-      // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
-      const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
-      if (empty === null) {
-        return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
-      }
-      await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
-        console.error('[bots] reused chat tab was not opened:', error)
-      )
-      return { sessionId: empty }
-    }
   })
 ]

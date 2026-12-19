@@ -2,7 +2,8 @@ import type { BotSessionHooks } from '../bots/bot-turn-ended'
 import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
 import { join } from 'node:path'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
-import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
+import type { ConfirmBotSwitch } from '../bots/bot-switch-journal'
+import type { BotAccessRequestWatch as AccessWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
 import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
 import type { IMessageHost } from '../imessage/imessage-host'
@@ -59,8 +60,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     this.servedOrcaProfileId = profileId
   }
   /** The host's access-request store, once the desktop connector starts it; null on a host without one. */
-  botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered' | 'cachedPendingCount'> | null =
-    null
+  botAccessWatch: Pick<AccessWatch, 'list' | 'answered' | 'cachedPendingCount'> | null = null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
   /** Local Telegram host lifecycle manager; lazily initialized once configured or setup starts. */
@@ -91,6 +91,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     return () => this.botWriteListeners.delete(listener)
   }
 
+  confirmBotSwitch?: ConfirmBotSwitch
   readonly bots = new BotController({
     getStore: () => this.store,
     notifyBotsWritten: (catalogChanged) => {

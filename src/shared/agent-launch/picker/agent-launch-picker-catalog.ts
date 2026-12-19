@@ -39,7 +39,7 @@ export function agentPickerOptions(
 }
 
 export function agentPickerEntryOptions(
-  entry: ModelMenuEntry & Pick<AgentPickerEntry, 'terminal'>,
+  entry: ModelMenuEntry & Pick<AgentPickerEntry, 'terminal' | 'keptSetup'>,
   model: string | undefined,
   surface: AgentPickerSurface
 ): CatalogOption[] {
@@ -72,6 +72,7 @@ export function agentPickerEntryOptions(
     // Options composed into the model id do nothing until there is a model.
     return options.filter(
       (option) =>
+        (!entry.keptSetup?.modelAndEffortOnly || option.id === 'effort') &&
         (option.kind.type !== 'select' || option.kind.choices.length > 0) &&
         (model !== undefined || !option.apply.composedIntoModel)
     )
@@ -102,6 +103,9 @@ export function agentPickerEntryOptions(
     }
   }
   return options.flatMap((option) => {
+    if (entry.keptSetup?.modelAndEffortOnly && option.id !== 'effort') {
+      return []
+    }
     if (option.id === 'fastMode' && live.supportsFastMode !== undefined) {
       return live.supportsFastMode
         ? [

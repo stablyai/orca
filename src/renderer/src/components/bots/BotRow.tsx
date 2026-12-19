@@ -32,6 +32,7 @@ import {
   botFoldLiveStatus,
   type BotWorkspaceLiveCounts
 } from '../../../../shared/bots/bot-sidebar-workspaces'
+import { BotSwitchDialog } from './BotSwitchDialog'
 import { BotAvatar } from './BotAvatar'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
@@ -86,6 +87,8 @@ export function BotRow({
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
+  const titleContainer = React.useRef<HTMLDivElement>(null)
+  const [switching, setSwitching] = React.useState(false)
   const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home, { skipHostReads: isMarker })
   const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
@@ -124,6 +127,7 @@ export function BotRow({
   return (
     <>
       <BotSidebarRow
+        titleContainerRef={titleContainer}
         entryKey={purposeKey}
         avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
         name={bot.name}
@@ -226,6 +230,7 @@ export function BotRow({
               bot={bot}
               home={home}
               offline={offline}
+              onSwitch={() => setSwitching(true)}
               onShare={sharingOffered ? () => setSharing('people') : undefined}
             />
           )
@@ -233,6 +238,17 @@ export function BotRow({
         menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
         selection={selection}
       />
+      {switching && (
+        <BotSwitchDialog
+          restoreFocus={() =>
+            titleContainer.current
+              ?.querySelector<HTMLElement>('[tabindex="0"]')
+              ?.focus({ preventScroll: true })
+          }
+          bot={bot}
+          close={() => setSwitching(false)}
+        />
+      )}
       {sharing === 'people' ? (
         <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(null)} />
       ) : null}

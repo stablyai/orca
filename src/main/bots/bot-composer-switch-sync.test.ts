@@ -184,6 +184,31 @@ describe('bot composer harness switch default sync', () => {
     }
   })
 
+  it('does not promote a chat-scoped Home switch to the bot or its automations', async () => {
+    const initial = makeTestBot({
+      id: 'bot-1',
+      agent: 'claude',
+      launch: { model: 'claude-opus-4-6' },
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'owner-home',
+      chatAgent: 'claude'
+    })
+    const env = await createBotHarness(initial)
+    await env.wiring.onProviderSwitched(
+      switchRecord({
+        sessionId: 'owner-home',
+        provider: 'codex',
+        location: { workspaceId: folderWorkspaceKey(initial.folderWorkspaceId) }
+      }),
+      'claude',
+      undefined,
+      'bot-chat-only'
+    )
+    expect(env.bot().agent).toBe('claude')
+    expect(env.bot().launch).toEqual(initial.launch)
+    expect(env.agentChangedCalls).toHaveLength(0)
+  })
+
   it('syncs bot.agent, bot.launch, and chatAgent on /clear descendant of owner Home Chat', async () => {
     const initial = makeTestBot({
       id: 'bot-1',

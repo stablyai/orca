@@ -73,6 +73,7 @@ export type AgentPickerEntry = {
   /** Chooses a setup to keep (a bot's), not a launch: these permissions in the card with
    *  the inherited one as a choice, or none where the permission is set beside the picker. */
   keptSetup?: {
+    modelAndEffortOnly?: boolean
     permissions?: readonly AgentChatPermissionMode[]
     defaultPermission?: AgentPickerKeptDefaultPermission
   }

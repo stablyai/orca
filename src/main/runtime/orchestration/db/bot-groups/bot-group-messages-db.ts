@@ -200,15 +200,25 @@ export function getBotGroupWorkerOperation(
   return row ? String(row.operation_id) : null
 }
 
-export function listPendingBotGroupTurns(this: OrchestrationDbConnection): PendingGroupTurn[] {
-  return this.db
-    .prepare('SELECT operation_id FROM bot_group_pending')
-    .all()
-    .flatMap((row) => {
-      const message = getBotGroupOperationMessage.call(this, String(row.operation_id))
-      const turn = message?.turns.find((turn) => turn.operationId === row.operation_id)
-      return message && turn ? [{ message, turn }] : []
-    })
+export function listPendingBotGroupTurns(
+  this: OrchestrationDbConnection,
+  sessionId?: string
+): PendingGroupTurn[] {
+  const rows =
+    sessionId === undefined
+      ? this.db.prepare('SELECT operation_id FROM bot_group_pending').all()
+      : this.db
+          .prepare(`SELECT p.operation_id FROM bot_group_pending p
+        JOIN bot_group_operations o ON o.operation_id = p.operation_id
+        JOIN bot_group_messages m ON m.id = o.message_id
+        WHERE EXISTS (SELECT 1 FROM json_each(m.record, '$.turns') t
+          WHERE t.value ->> '$.sessionId' = ? AND t.value ->> '$.operationId' = p.operation_id)`)
+          .all(sessionId)
+  return rows.flatMap((row) => {
+    const message = getBotGroupOperationMessage.call(this, String(row.operation_id))
+    const turn = message?.turns.find((turn) => turn.operationId === row.operation_id)
+    return message && turn ? [{ message, turn }] : []
+  })
 }
 
 export function getBotGroupPendingContext(

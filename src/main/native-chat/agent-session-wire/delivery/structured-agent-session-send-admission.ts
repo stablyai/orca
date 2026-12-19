@@ -1,3 +1,5 @@
+import { enterBotChat } from '../../../bots/bot-switch-journal'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
@@ -100,6 +102,30 @@ export async function admitStructuredAgentSessionSend(
   ctx: SendContext,
   params: StructuredSendAdmissionParams,
   queueOnly = false
+): Promise<TurnOutcome<AgentSessionSendResult> | null> {
+  const leave = enterBotChat(context.deps.store, ctx.sessionId)
+  if (!leave) {
+    return {
+      ok: false as const,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'botSwitchPending' },
+        'Provider switch in progress. Retry this message after it completes.'
+      )
+    }
+  }
+  try {
+    return await admitReserved(context, ctx, params, queueOnly)
+  } finally {
+    leave()
+  }
+}
+
+async function admitReserved(
+  context: StructuredAgentSessionMutationContext,
+  ctx: SendContext,
+  params: StructuredSendAdmissionParams,
+  queueOnly: boolean
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)

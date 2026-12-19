@@ -4693,6 +4693,7 @@
       "notDoneStopTask": "バックグラウンドタスクは停止されませんでした。",
       "notDoneStopTasks": "バックグラウンドタスクは停止されませんでした。",
       "openCurrentConversation": "続けるには、現在の会話を開いてください。",
+      "botSwitchPending": "ボットのプロバイダーの切り替えが完了してから、もう一度お試しください。",
       "optionRejected": "Agent はこの設定を受け入れませんでした。",
       "outcomeUnknown": "Orca は何が起きたかを確認できませんでした。チャットを確認してください。",
       "ownerUnproven": "このチャットの以前の Agent がまだ実行中の可能性があります。",

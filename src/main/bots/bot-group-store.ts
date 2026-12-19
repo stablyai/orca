@@ -270,8 +270,8 @@ export class BotGroupStore {
   }
 
   /** Every turn, in any group, whose native admission is still owed. */
-  pending(): PendingGroupTurn[] {
-    return this.backend.listPendingBotGroupTurns()
+  pending(sessionId?: string): PendingGroupTurn[] {
+    return this.backend.listPendingBotGroupTurns(sessionId)
   }
 
   pendingContext(operationId: string): string | null {

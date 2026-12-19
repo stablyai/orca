@@ -1,3 +1,4 @@
+import { enterBotChat } from '../../../bots/bot-switch-journal'
 import {
   IN_PROCESS_OPTIONS_READER,
   type StructuredAgentSessionOptionsReader
@@ -73,90 +74,105 @@ export async function recordStructuredAgentSessionOptionIntent(
   reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
 ): Promise<TurnOutcome<AgentSessionOptionResult>> {
   const { sessionId, fence } = ctx
-  const record = deps.store.getRecord(sessionId)
-  if (
-    record?.providerSwitchedAtFence !== undefined &&
-    input.envelope?.expectedRuntimeFence !== undefined &&
-    input.envelope.expectedRuntimeFence !== null &&
-    input.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
-  ) {
-    return {
-      ok: false,
-      refusal: refuse(
-        'agent_session_checkpoint_stale',
-        { reason: 'fenceStale', currentFence: record.lease.runtimeFence },
-        'The chat switched agents; pick an option for the current agent.'
-      )
-    }
-  }
-  if (!record || !acceptsOptionPick(deps.agents, record.provider, input.key, input.value)) {
+  const leave = enterBotChat(deps.store, sessionId)
+  if (!leave) {
     return {
       ok: false,
       refusal: refuse(
         'agent_session_operation_invalid',
-        { reason: 'optionRejected' },
-        `${record?.provider ?? 'This session'} has no session option named ${input.key}`
+        { reason: 'botSwitchPending' },
+        'Wait for the bot provider switch to finish before changing options.'
       )
     }
   }
-  if (!reader.readsWithoutModel && input.key === 'model' && input.value === '') {
-    return { ok: true, value: { key: input.key, value: input.value, options: {} } }
-  }
-  let options: Readonly<Record<string, string>>
-  if (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
+  try {
+    const record = deps.store.getRecord(sessionId)
     if (
-      input.value === 'auto' &&
-      deps.adapter?.permissionModePickRefused?.(sessionId, 'auto') === true
+      record?.providerSwitchedAtFence !== undefined &&
+      input.envelope?.expectedRuntimeFence !== undefined &&
+      input.envelope.expectedRuntimeFence !== null &&
+      input.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
     ) {
-      const agentName = tuiAgentDisplayName(record.provider) ?? record.provider
+      return {
+        ok: false,
+        refusal: refuse(
+          'agent_session_checkpoint_stale',
+          { reason: 'fenceStale', currentFence: record.lease.runtimeFence },
+          'The chat switched agents; pick an option for the current agent.'
+        )
+      }
+    }
+    if (!record || !acceptsOptionPick(deps.agents, record.provider, input.key, input.value)) {
       return {
         ok: false,
         refusal: refuse(
           'agent_session_operation_invalid',
-          {
-            reason: 'autoPermissionUnavailable',
-            ...(isTuiAgent(record.provider) ? { agent: record.provider } : {})
-          },
-          agentSessionFailureSentence(
-            agentSessionFailureFact('autoPermissionUnavailable'),
-            'rejection',
-            { agentName }
-          )
+          { reason: 'optionRejected' },
+          `${record?.provider ?? 'This session'} has no session option named ${input.key}`
         )
       }
     }
-    const permissionMode = input.value
-    await deps.store.replaceSessionOptions({ sessionId, fence, permissionMode, now: ctx.now() })
-    if (
-      record.stagedTargetSelection &&
-      queuedPickApprovalRefusal(record.stagedTargetSelection.agent, {
-        provider: record.provider,
-        permissionMode
-      })
-    ) {
-      await deps.store.updateRecord(sessionId, {
-        kind: 'staged-target-selection',
-        targetSelection: null,
-        onlyIfAgent: record.stagedTargetSelection.agent,
-        now: ctx.now()
-      })
+    if (!reader.readsWithoutModel && input.key === 'model' && input.value === '') {
+      return { ok: true, value: { key: input.key, value: input.value, options: {} } }
     }
-    // Preserve the wire’s permission mode within options.
-    options = { ...record.options, [input.key]: input.value }
-  } else {
-    const picked = { sessionId, fence, ...input, models: undefined, now: ctx.now() }
-    options =
-      (await deps.store.updateRecord(picked.sessionId, { kind: 'pick-option', args: picked }))
-        .options ?? {}
-  }
-  ctx.publish()
-  return {
-    ok: true,
-    value: {
-      ...input,
-      options:
-        deps.adapter?.projectOptions?.(sessionId, options)?.options ??
-        structuredAgentSessionPickReply(options, undefined)
+    let options: Readonly<Record<string, string>>
+    if (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
+      if (
+        input.value === 'auto' &&
+        deps.adapter?.permissionModePickRefused?.(sessionId, 'auto') === true
+      ) {
+        const agentName = tuiAgentDisplayName(record.provider) ?? record.provider
+        return {
+          ok: false,
+          refusal: refuse(
+            'agent_session_operation_invalid',
+            {
+              reason: 'autoPermissionUnavailable',
+              ...(isTuiAgent(record.provider) ? { agent: record.provider } : {})
+            },
+            agentSessionFailureSentence(
+              agentSessionFailureFact('autoPermissionUnavailable'),
+              'rejection',
+              { agentName }
+            )
+          )
+        }
+      }
+      const permissionMode = input.value
+      await deps.store.replaceSessionOptions({ sessionId, fence, permissionMode, now: ctx.now() })
+      if (
+        record.stagedTargetSelection &&
+        queuedPickApprovalRefusal(record.stagedTargetSelection.agent, {
+          provider: record.provider,
+          permissionMode
+        })
+      ) {
+        await deps.store.updateRecord(sessionId, {
+          kind: 'staged-target-selection',
+          targetSelection: null,
+          onlyIfAgent: record.stagedTargetSelection.agent,
+          now: ctx.now()
+        })
+      }
+      // Preserve the wire’s permission mode within options.
+      options = { ...record.options, [input.key]: input.value }
+    } else {
+      const picked = { sessionId, fence, ...input, models: undefined, now: ctx.now() }
+      options =
+        (await deps.store.updateRecord(picked.sessionId, { kind: 'pick-option', args: picked }))
+          .options ?? {}
     }
+    ctx.publish()
+    return {
+      ok: true,
+      value: {
+        ...input,
+        options:
+          deps.adapter?.projectOptions?.(sessionId, options)?.options ??
+          structuredAgentSessionPickReply(options, undefined)
+      }
+    }
+  } finally {
+    leave()
   }
 }

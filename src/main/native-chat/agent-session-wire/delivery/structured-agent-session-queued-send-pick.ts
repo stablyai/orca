@@ -1,3 +1,5 @@
+import { enterBotChat } from '../../../bots/bot-switch-journal'
+import type { MutationPlan } from '../operations/structured-agent-session-mutation-plans'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
@@ -289,4 +291,35 @@ export function interruptTurnForPick(
         error: error instanceof Error ? error.name : typeof error
       })
   )
+}
+
+// Reserve on execution only. A replay reads the original receipt without claiming a card.
+export function guardQueuedSend<T>(
+  context: StructuredAgentSessionMutationContext,
+  plan: MutationPlan<T>
+): MutationPlan<T>['run'] {
+  if (
+    plan.method !== 'agentSession.queuedMessageSend' &&
+    plan.method !== 'agentSession.queuedMessagesSendAll'
+  ) {
+    return plan.run
+  }
+  return async (ctx) => {
+    const leave = enterBotChat(context.deps.store, ctx.sessionId)
+    if (!leave) {
+      return {
+        ok: false,
+        refusal: refuse(
+          'agent_session_operation_invalid',
+          { reason: 'botSwitchPending' },
+          AGENT_SESSION_WRITE_NOTICE_COPY.botSwitchPending
+        )
+      }
+    }
+    try {
+      return await plan.run(ctx)
+    } finally {
+      leave()
+    }
+  }
 }

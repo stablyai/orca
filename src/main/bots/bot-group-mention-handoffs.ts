@@ -8,9 +8,8 @@ import {
 } from '../../shared/bots/bot-group'
 import { botGroupReplyMentions } from '../../shared/bots/bot-group-mentions'
 import { startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { deliverTurn } from './bot-group-delivery'
-import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { reserveGroupTurns, withRoomReservation } from './bot-group-turn-reservation'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 type MarkdownParser = { parse(value: string): Nodes }
@@ -81,7 +80,7 @@ export async function handOffGroupMentions(
   const rootRequestId = message.rootRequestId ?? message.id
   const rootSequence = message.rootSequence ?? message.sequence
   const { groupId, threadId } = message
-  const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
+  const reserve = async () => {
     if (!isCurrent()) {
       return []
     }
@@ -173,7 +172,8 @@ export async function handOffGroupMentions(
     })
     groups.changed(groupId)
     return stored
-  })
+  }
+  const woken = await withRoomReservation(groups, groupId, reserve, message.id)
   for (const line of woken) {
     for (const wokenTurn of line.turns) {
       void deliverTurn(groups, line, wokenTurn)

@@ -25289,6 +25289,7 @@
         "shrinkQueue": "Exclua uma mensagem da fila ou aguarde o envio de uma delas e tente novamente.",
         "messageTooLarge": "Ela ultrapassa o limite de 256 KB por mensagem.",
         "shortenMessage": "Encurte ou divida a mensagem e envie novamente.",
+        "botSwitchPending": "Aguarde o bot concluir a troca de provedor e tente novamente.",
         "optionRejected": "O agente não aceitou esta configuração.",
         "goalsUnsupported": "Este agente não aceita objetivos.",
         "goalsDisabled": "Os objetivos estão desativados na configuração deste agente, por isso o objetivo não foi alterado.",
@@ -32603,6 +32604,17 @@
       "markRead": "Marcar como lido",
       "markUnread": "Marcar como não lido",
       "delete": "Excluir bot",
+      "switchProvider": "Trocar provedor…",
+      "switchInfo": "Atualiza o bot, as conversas abertas, os grupos e as automações. O novo provedor pode receber o histórico na próxima mensagem.",
+      "switchFailed": "Não foi possível confirmar a troca. Confira as conversas e tente novamente.",
+      "switchEmpty": "Nenhuma conversa aberta",
+      "switchRefresh": "Atualizar",
+      "switchRetained": "As conversas que já usavam este provedor mantiveram o modelo e o nível de raciocínio.",
+      "switchPending": "Provedor salvo. O status das conversas ainda está sendo atualizado.",
+      "switchRecovery": "Reinicie o Orca para restaurar o provedor salvo antes de tentar novamente.",
+      "switchNone": "Nenhum outro provedor compatível.",
+      "switchSaving": "Salvando… Fechar esta janela não cancelará a troca.",
+      "switchBusy": "Aguarde a conclusão de todas as conversas.",
       "settings": "Configurações do bot…",
       "connecting": "Conectando…",
       "share": "Compartilhar…",
@@ -35514,6 +35526,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Somente este chat",
       "defaultStays": "O padrão de {{name}} continua sendo {{agent}}. Troque no Home Chat para alterá-lo."
+    },
+    "switch": {
+      "cliAll": "Permitir que a CLI local altere o provedor padrão deste bot e o de todas as conversas, incluindo os grupos?",
+      "cliChat": "Permitir que a CLI local altere o provedor desta conversa?",
+      "cliAllow": "Permitir uma vez"
     }
   },
   "speechModelUpdate": {

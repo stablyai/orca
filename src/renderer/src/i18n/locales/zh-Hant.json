@@ -23279,6 +23279,7 @@
         "shrinkQueue": "請刪除一則排隊的訊息，或等待其送達，然後重試。",
         "messageTooLarge": "已超過每則訊息 256 KB 的上限。",
         "shortenMessage": "請縮短或分割內容後再重新傳送。",
+        "botSwitchPending": "請等待機器人完成供應商切換，然後再試一次。",
         "optionRejected": "代理程式未接受此設定。",
         "goalsUnsupported": "此代理程式不支援目標。",
         "goalsDisabled": "此代理程式的設定已停用目標功能，因此未變更目標。",
@@ -32107,6 +32108,17 @@
       "replyingIn": "正在 {{place}} 中回覆",
       "replyingOn": "正在 {{place}} 上回覆",
       "waitingCount": "等待中的事件：{{count}}",
+      "switchProvider": "切換供應商…",
+      "switchInfo": "更新機器人、已開啟的聊天、群組和自動化。傳送下一則訊息時，新供應商可能會收到聊天記錄。",
+      "switchFailed": "無法確認切換。請檢查聊天後重試。",
+      "switchEmpty": "沒有開啟的聊天",
+      "switchRefresh": "重新整理",
+      "switchRetained": "已使用此供應商的對話保留原本的模型和推理強度。",
+      "switchPending": "已儲存供應商。聊天狀態仍在更新。",
+      "switchRecovery": "請重新啟動 Orca 以還原已儲存的供應商，然後再試一次。",
+      "switchNone": "沒有其他符合條件的供應商。",
+      "switchSaving": "正在儲存… 關閉此視窗不會取消切換。",
+      "switchBusy": "請等待所有聊天完成。",
       "settings": "機器人設定…",
       "waitingFor": "正在等待 {{label}}",
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
@@ -34830,6 +34842,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
       "defaultStays": "{{name}} 的預設代理程式仍為 {{agent}}。若要變更，請在 Home Chat 中切換。"
+    },
+    "switch": {
+      "cliAll": "允許本機 CLI 變更此機器人的預設供應商及所有聊天（包括群組聊天）的供應商嗎？",
+      "cliChat": "允許本機 CLI 變更此聊天的供應商嗎？",
+      "cliAllow": "僅允許一次"
     }
   },
   "plugins": {

@@ -4,6 +4,7 @@ import { stopPRWatchRuntime, withPRWatchRecovery } from '../lifecycle/pr-watch-r
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
+  assertInstalling,
   structuredAgentSessionTeardownTrigger,
   tearDownRuntime,
   throwTeardownFailures,
@@ -11,12 +12,7 @@ import {
 } from './structured-agent-session-runtime-teardown'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  closeAgentSessionRecordStoreDatabase,
-  describeAgentSessionRecordStoreOpenStage,
-  openAgentSessionRecordStoreOnce,
-  retireAgentSessionRecordStore
-} from '../records/agent-session-record-store-slot'
+import * as storeSlot from '../records/agent-session-record-store-slot'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
   neverThrowingStructuredAgentSessionLogger,
@@ -57,8 +53,6 @@ export const STRUCTURED_AGENT_SESSION_LOGGER_REQUIRED =
 export const STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS = STRUCTURED_AGENT_SESSION_START_WAIT_MS
 
 const STRUCTURED_AGENT_SESSION_INSTALL_TIMED_OUT = `The chat host did not start within ${STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS / 1000} s.`
-
-const INSTALL_ABANDONED = 'structured agent-session host install was abandoned'
 
 /** Formats the chat-host install timeout with the stage still awaited. */
 export function formatStructuredAgentSessionInstallTimeout(stage?: string): string {
@@ -212,8 +206,12 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
   )
   const failures: unknown[] = []
   try {
-    await retireAgentSessionRecordStore(async (recordStore) => {
+    await storeSlot.retireAgentSessionRecordStore(async (recordStore) => {
       await installed
+      if (recordStore) {
+        const { stopBotSwitchJournal } = await import('../../../bots/bot-switch-journal')
+        await stopBotSwitchJournal(recordStore.store)
+      }
       setStructuredAgentSessionHost(null)
       stopAgentSessionAttachments()
       const teardownFailures: unknown[] = []
@@ -221,7 +219,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
         recordStore &&
         ![...outstanding].some((runtime) => runtime.journalDatabase === recordStore.journalDatabase)
       try {
-        await closeAgentSessionRecordStoreDatabase(
+        await storeSlot.closeAgentSessionRecordStoreDatabase(
           standalone ? recordStore.journalDatabase : undefined
         )
       } catch (error) {
@@ -248,7 +246,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
 
 function describeInstallStage(stage: string): string {
   const detail =
-    stage === 'opening chat record store' && describeAgentSessionRecordStoreOpenStage?.()
+    stage === 'opening chat record store' && storeSlot.describeAgentSessionRecordStoreOpenStage?.()
   return detail ? `${stage} (${detail})` : stage
 }
 
@@ -271,7 +269,7 @@ async function install(
   // The store launch admission may already have opened; a failed install leaves it to that slot.
   const { stateDirectory, resolveAgentFullAccess } = deps
   attempt.stage = 'opening chat record store'
-  const recordStorePromise = openAgentSessionRecordStoreOnce(
+  const recordStorePromise = storeSlot.openAgentSessionRecordStoreOnce(
     withPRWatchRecovery({
       stateDirectory,
       legacySessionTabIds: deps.legacySessionTabIds ?? [],
@@ -289,9 +287,7 @@ async function install(
 
   try {
     const recordStore = await recordStorePromise
-    if (signal.aborted) {
-      throw new Error(INSTALL_ABANDONED)
-    }
+    assertInstalling(signal)
     const pendingStages = new Set<string>()
     const track = <T>(stage: string, work: Promise<T>): Promise<T> => {
       pendingStages.add(stage)
@@ -320,11 +316,15 @@ async function install(
     await visualsMigration
     attempt.stage = 'loading chat host assembly'
     const { installOnJournal } = await assemblyPromise
+    assertInstalling(signal)
     const attachments = await import('./structured-agent-session-attachment-wiring')
     stopAgentSessionAttachments = attachments.stopAgentSessionAttachments
-    if (signal.aborted) {
-      throw new Error(INSTALL_ABANDONED)
-    }
+    assertInstalling(signal)
+    attempt.stage = 'recovering bot provider switches'
+    const { recoverBotSwitch } = await import('./bot-switch-recovery')
+    assertInstalling(signal)
+    await recoverBotSwitch(recordStore.store, stateDirectory, deps.botSwitchRecord, deps.isBotHome)
+    assertInstalling(signal)
     attempt.stage = 'installing chat host'
     return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner)
   } catch (error) {

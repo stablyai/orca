@@ -22195,6 +22195,7 @@
         "shrinkQueue": "キュー内のメッセージを削除するか、送信されるまで待ってから、もう一度お試しください。",
         "messageTooLarge": "1 件のメッセージの上限である 256 KB を超えています。",
         "shortenMessage": "短くするか分割してから、もう一度送信してください。",
+        "botSwitchPending": "ボットのプロバイダーの切り替えが完了してから、もう一度お試しください。",
         "optionRejected": "Agent はこの設定を受け入れませんでした。",
         "goalsUnsupported": "この Agent は目標に対応していません。",
         "goalsDisabled": "この Agent の設定で目標が無効になっているため、目標は変更されませんでした。",
@@ -32340,6 +32341,17 @@
       "replyingIn": "{{place}} で返信中",
       "replyingOn": "{{place}} に返信中",
       "waitingCount": "待機中のイベント：{{count}} 件",
+      "switchProvider": "プロバイダーを変更…",
+      "switchInfo": "ボット、開いているチャット、グループ、自動化に適用します。次のメッセージで新しいプロバイダーに履歴が送信される場合があります。",
+      "switchFailed": "変更を確認できません。チャットを確認して再試行してください。",
+      "switchEmpty": "開いているチャットはありません",
+      "switchRefresh": "更新",
+      "switchRetained": "このプロバイダーを使用中のチャットはモデルと推論レベルを維持しました。",
+      "switchPending": "プロバイダーを保存しました。チャットの状態を更新中です。",
+      "switchRecovery": "Orca を再起動して保存済みのプロバイダーを復元してから、もう一度お試しください。",
+      "switchNone": "他に利用可能なプロバイダーはありません。",
+      "switchSaving": "保存中… このウィンドウを閉じても切り替えは続行されます。",
+      "switchBusy": "すべてのチャットの処理が終わるまでお待ちください。",
       "settings": "ボットの設定…",
       "waitingFor": "{{label}} を待機中",
       "waitingForUntil": "{{label}} を待機中 · {{time}} まで",
@@ -35001,6 +35013,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "このチャットのみ",
       "defaultStays": "{{name}} のデフォルトは {{agent}} のままです。変更するにはホームチャットで切り替えてください。"
+    },
+    "switch": {
+      "cliAll": "ローカル CLI がこのボットの既定のプロバイダーと、グループを含むすべてのチャットのプロバイダーを変更することを許可しますか？",
+      "cliChat": "ローカル CLI がこのチャットのプロバイダーを変更することを許可しますか？",
+      "cliAllow": "今回のみ許可"
     }
   },
   "speechModelUpdate": {

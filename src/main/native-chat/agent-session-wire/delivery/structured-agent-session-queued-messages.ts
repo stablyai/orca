@@ -22,6 +22,8 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
+  reserveChat?: (id: string) => (() => void) | null
+  waitForSwitch?: (id: string) => Promise<void>
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
@@ -45,7 +47,11 @@ export type QueuedMessageDrainDeps = {
 
 /** Re-derive gates per serialized step; consume at most one draft, whose submission gates the next. */
 export class StructuredAgentSessionQueuedMessageDrain {
-  private readonly scheduled = new Set<string>()
+  private readonly scheduled = new Map<string, Promise<void>>()
+
+  completion(sessionId: string) {
+    return this.scheduled.get(sessionId)
+  }
   private readonly retries = new WeakMap<
     StructuredAgentSessionHostSession,
     { delay: number; timer: NodeJS.Timeout }
@@ -70,20 +76,36 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (this.scheduled.has(sessionId)) {
       return
     }
-    this.scheduled.add(sessionId)
+    let deferred: Promise<void> | undefined
+    const { promise: completion, resolve } = Promise.withResolvers<void>()
+    this.scheduled.set(sessionId, completion)
     void this.deps
       .serialize(sessionId, () => {
+        const leave = this.deps.reserveChat?.(sessionId)
+        if (leave === null && this.deps.waitForSwitch) {
+          // Give the session lane back to the switch. Keep this wake coalesced until release.
+          deferred = this.deps.waitForSwitch(sessionId).then(() => {
+            this.scheduled.delete(sessionId)
+            this.schedule(sessionId)
+            return this.completion(sessionId)
+          })
+          return Promise.resolve()
+        }
         this.scheduled.delete(sessionId)
-        return this.step(sessionId)
+        return this.step(sessionId).finally(leave ?? undefined)
       })
+      .then(() => deferred)
       .catch((error: unknown) => {
-        this.scheduled.delete(sessionId)
+        if (this.scheduled.get(sessionId) === completion) {
+          this.scheduled.delete(sessionId)
+        }
         this.deps.logger.warn('draining queued messages failed', {
           scope: 'queued-drain',
           sessionId,
           error
         })
       })
+      .finally(resolve)
   }
 
   private admitted(

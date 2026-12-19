@@ -5,7 +5,6 @@ import { isBotGroupPersonPost } from '../../shared/bots/bot-group-turn-takeovers
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
 import { titleThread } from './bot-group-thread-rename'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import * as attachments from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from './bot-attachment-images'
@@ -20,9 +19,10 @@ import { botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
-import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { reserveGroupTurns, withRoomReservation } from './bot-group-turn-reservation'
 import { assertTurnActive, recordTurnError } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
+import { BotSwitchStoreRetired, waitForBotSwitch } from './bot-switch-journal'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
@@ -42,7 +42,7 @@ export async function sendBotGroupMessage(
 ): Promise<BotGroupMessage> {
   // The remote questions of a post stored by this call; a replayed send dispatches none.
   let remoteBodies: Map<string, string> | null = null
-  const message = await runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
+  const message = await withRoomReservation(groups, input.groupId, async () => {
     const existing = groups.store.message(input.messageId)
     if (existing) {
       if (
@@ -145,6 +145,10 @@ export async function deliverTurn(
   }
   async function submit(context: string, isCurrent: () => boolean): Promise<string | undefined> {
     const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
+    if (!isCurrent()) {
+      return undefined
+    }
+    await waitForBotSwitch(host.deps.store, turn.sessionId)
     const journal = isCurrent() && (await host.journalReads(turn.sessionId))
     if (!journal || (await journal.operationSent(turn.operationId))) {
       return undefined
@@ -168,9 +172,8 @@ export async function deliverTurn(
     }
     beforeRun()
     // A hand-off serves the person's post it continues, whose words and images it carries.
-    const original =
-      (message.mentioned && message.rootRequestId && groups.store.message(message.rootRequestId)) ||
-      message
+    const root = message.mentioned && message.rootRequestId
+    const original = (root && groups.store.message(root)) || message
     const body = botGroupTurnBody({
       message,
       original,
@@ -221,7 +224,7 @@ export async function deliverTurn(
         try {
           return { fingerprint: await submit(context, isCurrent) }
         } catch (error) {
-          if (error instanceof UnreadableBotGroupError) {
+          if (error instanceof BotSwitchStoreRetired || error instanceof UnreadableBotGroupError) {
             return
           }
           if (isGroupStorageBusy(error)) {

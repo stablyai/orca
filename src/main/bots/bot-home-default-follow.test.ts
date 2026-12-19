@@ -1,3 +1,5 @@
+import { BotSchema } from '../../shared/bots/bot-record-schemas'
+import { StaleBotSetupError } from './bot-controller-store'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,12 +40,23 @@ afterEach(async () => {
   }
 })
 
+function makeCodexHomeBot() {
+  return makeTestBot({
+    id: 'bot-1',
+    agent: 'codex',
+    chatAgent: 'codex',
+    chatSessionId: 'owner-home',
+    folderWorkspaceId: 'home-bot-1'
+  })
+}
+
 async function createBotHarness(initial: Bot) {
   const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-follow-'))
   tempDirs.push(botsRoot)
   let savedBot: Bot = { ...initial, folder: initial.id }
   await writeBotHome(localBotHomeFilesystem, join(botsRoot, savedBot.id), savedBot)
   const agentChangedCalls: Bot[] = []
+  let flushed: Bot | undefined
   let flushCount = 0
   const rootCalls: string[] = []
   const store = {
@@ -59,6 +72,7 @@ async function createBotHarness(initial: Bot) {
     getRepos: () => [],
     getSettings: () => ({}),
     flushPendingOrThrowAsync: async () => {
+      flushed = structuredClone(savedBot)
       flushCount += 1
     }
   }
@@ -104,6 +118,7 @@ async function createBotHarness(initial: Bot) {
     rootBySession,
     rootCalls,
     flushes: () => flushCount,
+    flushed: () => flushed,
     agentChangedCalls,
     bot: () => savedBot
   }
@@ -483,6 +498,40 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
     }
   })
 
+  it('persists the recovery marker with the Home setup even if only group members changed', async () => {
+    const initial = makeCodexHomeBot()
+    const env = await createBotHarness(initial)
+    const switchCommit = '866d2778-2d7b-42a2-8996-16eb1c4494df'
+    const before = env.flushes()
+    await env.bots.setHome(
+      initial.id,
+      'owner',
+      { sessionId: 'owner-home', agent: 'codex', switchCommit, expectedSetup: initial },
+      { agent: 'codex', launch: null }
+    )
+    expect(env.flushes()).toBeGreaterThan(before)
+    expect(BotSchema.parse(env.flushed()).providerSwitchCommit).toBe(switchCommit)
+  })
+
+  it('keeps a queued launch edit when a switch still expects the previous setup', async () => {
+    const initial = makeCodexHomeBot()
+    const env = await createBotHarness(initial)
+    const edit = env.bots.update(initial.id, { agent: 'codex', launch: { model: 'gpt-5.4' } })
+    const change = env.bots.setHome(
+      initial.id,
+      'owner',
+      { sessionId: 'owner-home', agent: 'claude', expectedSetup: initial },
+      { agent: 'claude', launch: null }
+    )
+    await expect(change).rejects.toThrow(StaleBotSetupError)
+    await edit
+    expect(env.bot()).toMatchObject({
+      agent: 'codex',
+      chatAgent: 'codex',
+      launch: { model: 'gpt-5.4' }
+    })
+  })
+
   it('does not write stale defaults back through #64993 and does not repoint a replaced Home', async () => {
     const initial = makeTestBot({
       id: 'bot-1',
@@ -557,27 +606,20 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
 
     await env.bots.update('bot-1', { agent: 'codex' })
 
-    // Teammate Home and side chat never derive a default switch.
-    expect(
-      env.wiring.resolveDefaultTargetSelection(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow record for resolver unit check.
-        { sessionId: 'alice-home', provider: 'claude', location: { workspaceId } } as never
-      )
-    ).toBeUndefined()
-    expect(
-      env.wiring.resolveDefaultTargetSelection(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow record for resolver unit check.
-        { sessionId: 'owner-side-chat', provider: 'claude', location: { workspaceId } } as never
-      )
-    ).toBeUndefined()
-
-    // Ambiguous legacy manual pick (chatAgent='claude', live provider='gemini', bot.agent='codex') is preserved.
-    expect(
-      env.wiring.resolveDefaultTargetSelection(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow record for resolver unit check.
-        { sessionId: 'owner-home', provider: 'gemini', location: { workspaceId } } as never
-      )
-    ).toBeUndefined()
+    // Active overrides, teammate Homes, side chats and ambiguous legacy picks stay put.
+    for (const pick of [
+      { sessionId: 'owner-home', provider: 'claude', botChatOverride: true },
+      { sessionId: 'alice-home', provider: 'claude' },
+      { sessionId: 'owner-side-chat', provider: 'claude' },
+      { sessionId: 'owner-home', provider: 'gemini' }
+    ]) {
+      expect(
+        env.wiring.resolveDefaultTargetSelection(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow record for resolver unit check.
+          { ...pick, location: { workspaceId } } as never
+        )
+      ).toBeUndefined()
+    }
 
     // Recheck after account lookup: if bot.agent reverts back to claude while codex lookup is in flight, stay on claude.
     let releaseLookup!: () => void
