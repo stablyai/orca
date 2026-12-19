@@ -219,6 +219,21 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
   },
   {
+    id: 'botGroup.newThread',
+    title: 'New thread in bot group room',
+    group: 'Bots',
+    scope: 'botGroup',
+    // Why: global and tab chords run first wherever focus is, so a rebind there would shadow this.
+    conflictGroups: ['global', 'tabs', 'botGroup'],
+    searchKeywords: ['shortcut', 'bot', 'group', 'room', 'thread', 'new'],
+    // Why: macOS only — Ctrl+Alt+letter is AltGr text input on Windows/Linux.
+    defaultBindings: {
+      darwin: ['Mod+Alt+N'],
+      linux: [],
+      win32: []
+    }
+  },
+  {
     id: 'editor.navigateBack',
     title: 'Navigate Back',
     group: 'Editors',

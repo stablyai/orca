@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
+import { startBotGroupThread } from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { useBotGroupTranscript } from './use-bot-group-transcript'
 import { useBotGroupRoomRead } from './use-bot-group-room-read'
@@ -37,8 +38,9 @@ import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
 import { useBotGroupReaders } from './use-bot-group-readers'
 import { BotGroupMessageList } from './BotGroupMessageList'
-import { botErrorText } from './bot-presentation'
+import { botErrorText, botErrorMessage } from './bot-presentation'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
+import { useBotGroupNewThreadShortcut } from './use-bot-group-new-thread-shortcut'
 import { nativeChatFindQuery } from '../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
@@ -213,6 +215,17 @@ export function BotGroupChat({
       composerRef.current?.focus()
     },
     [roomScope, group, bots]
+  )
+  const newThread = useCallback(() => {
+    if (!group) {
+      return
+    }
+    void startBotGroupThread(group).catch((error: unknown) => toast.error(botErrorMessage(error)))
+  }, [group])
+  useBotGroupNewThreadShortcut(
+    surface.rootRef,
+    Boolean(group) && isVisible && isFocusedGroup,
+    newThread
   )
 
   const { jumpToLatest, scrollMessageToTop } = follow

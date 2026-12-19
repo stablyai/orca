@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { useCallback, useLayoutEffect } from 'react'
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -102,6 +102,16 @@ const readerMode = vi.hoisted(
 const allGroups: readonly BotGroup[] = [threadGroup, largeGroup]
 const allBots: readonly Bot[] = [...bots, ...largeBots]
 
+const { startBotGroupThreadMock } = vi.hoisted(() => ({
+  startBotGroupThreadMock: vi.fn(async () => {})
+}))
+
+vi.mock('@/lib/keyboard/shortcut-platform', () => ({
+  getShortcutPlatform: () => 'darwin' as const
+}))
+vi.mock('@/lib/bot-group-catalog', () => ({
+  startBotGroupThread: startBotGroupThreadMock
+}))
 vi.mock('@/lib/bot-group-list', () => ({ useBotGroups: () => allGroups }))
 vi.mock('@/lib/bot-catalog', () => ({ useBots: () => allBots }))
 vi.mock('./use-bot-group-transcript', () => ({
@@ -140,7 +150,22 @@ vi.mock('../native-chat/use-native-chat-surface', () => ({
   })
 }))
 vi.mock('../native-chat/NativeChatSurface', () => ({
-  NativeChatSurface: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  NativeChatSurface: ({
+    surface,
+    children
+  }: {
+    surface: { rootRef: { current: HTMLDivElement | null } }
+    children: React.ReactNode
+  }) => (
+    <div
+      data-testid="bot-group-surface"
+      ref={(element) => {
+        surface.rootRef.current = element
+      }}
+    >
+      {children}
+    </div>
+  ),
   NativeChatSurfaceFindBar: () => null
 }))
 vi.mock('../native-chat/attachments/intake/NativeChatPaneFileDropSurface', () => ({
@@ -266,6 +291,7 @@ afterEach(() => {
   readerMode.dockRenders = 0
   readerMode.sessionListeners.clear()
   resetStructuredAgentSessionReadOwnersForTests()
+  startBotGroupThreadMock.mockClear()
   vi.restoreAllMocks()
 })
 
@@ -367,5 +393,45 @@ it('does not throw React #185 when mounting a group with many bots emitting stag
     }
   })
   expect(consoleError).not.toHaveBeenCalled()
+  view.unmount()
+})
+
+it('starts a new room thread on Cmd+Option+N only while the room is visible and focused', () => {
+  const pressCmdOptionN = (surface: HTMLElement): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'n',
+      code: 'KeyN',
+      metaKey: true,
+      altKey: true,
+      bubbles: true,
+      cancelable: true
+    })
+    // happy-dom's synthetic getModifierState reports AltGraph held unless overridden.
+    Object.defineProperty(event, 'getModifierState', { value: () => false })
+    act(() => {
+      surface.dispatchEvent(event)
+    })
+    return event
+  }
+  const view = render(
+    <BotGroupChat roomId="thread-1" tabId="tab-shortcut" isVisible isFocusedGroup />
+  )
+  const surface = screen.getByTestId('bot-group-surface')
+
+  expect(pressCmdOptionN(surface).defaultPrevented).toBe(true)
+  expect(startBotGroupThreadMock).toHaveBeenCalledOnce()
+  expect(startBotGroupThreadMock).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'group-1', hostId: 'local' })
+  )
+
+  view.rerender(
+    <BotGroupChat roomId="thread-1" tabId="tab-shortcut" isVisible isFocusedGroup={false} />
+  )
+  expect(pressCmdOptionN(surface).defaultPrevented).toBe(false)
+  view.rerender(
+    <BotGroupChat roomId="thread-1" tabId="tab-shortcut" isVisible={false} isFocusedGroup />
+  )
+  expect(pressCmdOptionN(surface).defaultPrevented).toBe(false)
+  expect(startBotGroupThreadMock).toHaveBeenCalledOnce()
   view.unmount()
 })
