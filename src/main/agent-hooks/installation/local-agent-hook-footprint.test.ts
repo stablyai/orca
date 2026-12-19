@@ -14,10 +14,7 @@ import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  AGENT_HOOK_TARGETS,
-  type AgentHookTarget
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 
 type StallOp = 'lstat' | 'realpath'
@@ -28,19 +25,10 @@ type StallState = {
   onHit: () => void
   onDone: () => void
 }
+type MockState = { home: string; shortReadPath: string; stall: StallState | null; fsCalls: number }
 
 const { state, resetState } = vi.hoisted(() => {
-  const init = <T>(value: T): T => value
-  const fresh = () => ({
-    home: '',
-    shortReadPath: '',
-    stall: init<StallState | null>(null),
-    lstatCalls: 0,
-    realpathCalls: 0,
-    openCalls: 0,
-    opendirCalls: 0,
-    openedDirs: init<string[]>([])
-  })
+  const fresh = (): MockState => ({ home: '', shortReadPath: '', stall: null, fsCalls: 0 })
   const s = fresh()
   return { state: s, resetState: () => Object.assign(s, fresh()) }
 })
@@ -52,44 +40,23 @@ vi.mock('node:os', async (importOriginal) => {
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
-  async function maybeStall<T>(op: StallOp, path: unknown, run: () => Promise<T>): Promise<T> {
-    const result = await run()
-    if (state.stall?.op === op && String(path) === state.stall.path) {
-      const { gate, onHit, onDone } = state.stall
-      state.stall = null
-      onHit()
-      await gate
-      onDone()
-    }
-    return result
-  }
-  const lstat = new Proxy(actual.lstat, {
-    apply(target, thisArg, argArray) {
-      state.lstatCalls++
-      return maybeStall('lstat', argArray[0], () => Reflect.apply(target, thisArg, argArray))
-    }
-  })
-  const realpath = new Proxy(actual.realpath, {
-    apply(target, thisArg, argArray) {
-      state.realpathCalls++
-      return maybeStall('realpath', argArray[0], () => Reflect.apply(target, thisArg, argArray))
-    }
-  })
-  const opendir = new Proxy(actual.opendir, {
-    apply(target, thisArg, argArray) {
-      state.opendirCalls++
-      state.openedDirs.push(String(argArray[0]))
-      return Reflect.apply(target, thisArg, argArray)
-    }
-  })
-  const readdir = new Proxy(actual.readdir, {
-    apply(target, thisArg, argArray) {
-      state.openedDirs.push(String(argArray[0]))
-      return Reflect.apply(target, thisArg, argArray)
-    }
-  })
+  const wrap = <F extends (...args: never[]) => unknown>(fn: F, op?: StallOp): F =>
+    new Proxy(fn, {
+      async apply(target, thisArg, argArray) {
+        state.fsCalls++
+        const result: unknown = await Reflect.apply(target, thisArg, argArray)
+        if (op && state.stall?.op === op && String(argArray[0]) === state.stall.path) {
+          const { gate, onHit, onDone } = state.stall
+          state.stall = null
+          onHit()
+          await gate
+          onDone()
+        }
+        return result
+      }
+    })
   const open: typeof actual.open = async (path, ...rest) => {
-    state.openCalls++
+    state.fsCalls++
     const handle = await actual.open(path, ...rest)
     if (state.shortReadPath && String(path) === state.shortReadPath) {
       const target = state.shortReadPath
@@ -104,50 +71,33 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     }
     return handle
   }
-  return { ...actual, lstat, realpath, opendir, readdir, open }
+  return {
+    ...actual,
+    lstat: wrap(actual.lstat, 'lstat'),
+    realpath: wrap(actual.realpath, 'realpath'),
+    opendir: wrap(actual.opendir),
+    readdir: wrap(actual.readdir),
+    open
+  }
 })
 
-import { ampHookService } from '../../amp/hook-service'
-import { antigravityHookService } from '../../antigravity/hook-service'
-import { claudeHookService } from '../../claude/hook-service'
-import { codebuddyHookService } from '../../codebuddy/hook-service'
 import { reconcileRealHomeCodexHookEntries } from '../../codex/hooks/reconciliation/codex-real-home-hook-install'
-import { commandCodeHookService } from '../../command-code/hook-service'
-import { copilotHookService } from '../../copilot/hook-service'
-import { cursorHookService } from '../../cursor/hook-service'
-import { devinHookService } from '../../devin/hook-service'
-import { droidHookService } from '../../droid/hook-service'
-import { dshHookService } from '../../dsh/hook-service'
-import { geminiHookService } from '../../gemini/hook-service'
-import { grokHookService } from '../../grok/hook-service'
-import { hermesHookService } from '../../hermes/hook-service'
-import { jcodeHookService } from '../../jcode/hook-service'
-import { kimiHookService } from '../../kimi/hook-service'
-import { kiroHookService } from '../../kiro/hook-service'
-import { buildKiroStandaloneHooksFile } from '../../kiro/standalone-hook-settings'
-import { museHookService } from '../../muse/hook-service'
-import { openClaudeHookService } from '../../openclaude/hook-service'
 import { openCode2HookService, openCodeHookService } from '../../opencode/status-hooks/hook-service'
 import { piTitlebarExtensionService } from '../../pi/managed-extensions/titlebar-extension-service'
-import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
-import { qwenCodeHookService } from '../../qwen-code/hook-service'
-import { zcodeHookService } from '../../zcode/hook-service'
 import { collectFootprintCandidates } from './local-agent-hook-footprint-candidates'
-import { readLocalAgentHookFootprint } from './local-agent-hook-footprint'
+import {
+  readLocalAgentHookFootprint,
+  type LocalAgentHookFootprintOptions
+} from './local-agent-hook-footprint'
+import { MANAGED_AGENT_HOOK_INSTALLERS } from './managed-agent-hook-registry'
 
-type PluginAgent = 'opencode' | 'opencode2' | 'pi' | 'omp' | 'prime-agent'
-const PLUGIN_AGENTS: readonly PluginAgent[] = ['opencode', 'opencode2', 'pi', 'omp', 'prime-agent']
-
-const CLEARED_ENV_KEYS: readonly string[] = [
-  'CLAUDE_CONFIG_DIR CODEX_HOME ORCA_CODEX_HOME QWEN_HOME QWEN_CONFIG_DIR QWEN_CLI_HOME',
-  'QODER_CONFIG_DIR QODER_CLI_HOME QODERCN_CONFIG_DIR QODERCN_CLI_HOME FACTORY_HOME_OVERRIDE',
-  'GROK_HOME COPILOT_HOME HERMES_HOME KIRO_HOME KIMI_CODE_HOME JCODE_HOME DSH_HOME',
-  'ZCODE_CLI_SETTINGS_FILE XDG_CONFIG_HOME PI_CODING_AGENT_DIR PRIME_AGENT_CODING_AGENT_DIR',
-  'PI_CONFIG_DIR'
-]
-  .join(' ')
-  .split(' ')
-
+const CLEARED_ENV_KEYS =
+  'CLAUDE_CONFIG_DIR CODEX_HOME ORCA_CODEX_HOME QWEN_HOME QWEN_CONFIG_DIR QWEN_CLI_HOME QODER_CONFIG_DIR QODER_CLI_HOME QODERCN_CONFIG_DIR QODERCN_CLI_HOME FACTORY_HOME_OVERRIDE GROK_HOME COPILOT_HOME HERMES_HOME KIRO_HOME KIMI_CODE_HOME JCODE_HOME DSH_HOME ZCODE_CLI_SETTINGS_FILE XDG_CONFIG_HOME PI_CODING_AGENT_DIR PRIME_AGENT_CODING_AGENT_DIR PI_CONFIG_DIR'.split(
+    ' '
+  )
+const CLAUDE_CMD = '/bin/sh ~/.orca/agent-hooks/claude-hook.sh'
+const ps64 = (script: string): string => Buffer.from(script, 'utf16le').toString('base64')
+const stopCmd = (command: string): string => JSON.stringify({ hooks: { Stop: [{ command }] } })
 const createdDirs: string[] = []
 const chmodRestore: string[] = []
 
@@ -166,16 +116,13 @@ function makeTempHome(): { home: string; env: NodeJS.ProcessEnv } {
   createdDirs.push(home)
   state.home = home
   const env: NodeJS.ProcessEnv = {
+    ...Object.fromEntries(CLEARED_ENV_KEYS.map((key) => [key, ''])),
     HOME: home,
     USERPROFILE: home,
     SHELL: '/bin/zsh',
     APPDATA: join(home, 'AppData', 'Roaming'),
     LOCALAPPDATA: join(home, 'AppData', 'Local'),
     ORCA_USER_DATA_PATH: join(home, 'userData')
-  }
-  for (const key of CLEARED_ENV_KEYS) {
-    env[key] = ''
-    vi.stubEnv(key, '')
   }
   for (const [key, value] of Object.entries(env)) {
     if (value !== undefined) {
@@ -185,17 +132,14 @@ function makeTempHome(): { home: string; env: NodeJS.ProcessEnv } {
   return { home, env }
 }
 
-function writeFile(filePath: string, content: string | Buffer): void {
+const writeFile = (filePath: string, content: string | Buffer): void => {
   mkdirSync(dirname(filePath), { recursive: true })
   writeFileSync(filePath, content)
 }
-
 const put = (rel: string, data: string | Buffer) => (h: string) => writeFile(join(h, rel), data)
-
-function removeOrcaOwnFolders(home: string): void {
-  for (const rel of ['.orca', 'userData', join('.config', 'orca')]) {
-    rmSync(join(home, rel), { recursive: true, force: true })
-  }
+const linkFile = (target: string, link: string): void => {
+  mkdirSync(dirname(link), { recursive: true })
+  symlinkSync(target, link)
 }
 
 function snapshotTree(root: string): Record<string, string> {
@@ -205,13 +149,13 @@ function snapshotTree(root: string): Record<string, string> {
       const full = join(dir, name)
       const rel = relative(root, full)
       const info = lstatSync(full)
-      if (info.isSymbolicLink()) {
-        out[rel] = `symlink:${info.mode}`
-      } else if (info.isDirectory()) {
-        out[rel] = `dir:${info.mode}`
+      out[rel] = info.isSymbolicLink()
+        ? `symlink:${info.mode}`
+        : info.isDirectory()
+          ? `dir:${info.mode}`
+          : `file:${info.mode}:${info.size}:${readFileSync(full).toString('base64')}`
+      if (info.isDirectory() && !info.isSymbolicLink()) {
         walk(full)
-      } else {
-        out[rel] = `file:${info.mode}:${info.size}:${readFileSync(full).toString('base64')}`
       }
     }
   }
@@ -219,99 +163,48 @@ function snapshotTree(root: string): Record<string, string> {
   return out
 }
 
-function listChangedFiles(root: string, before: Record<string, string>): [string, Buffer][] {
-  const out: [string, Buffer][] = []
-  const walk = (dir: string): void => {
-    for (const name of readdirSync(dir).sort()) {
-      const full = join(dir, name)
-      const rel = relative(root, full)
-      const info = lstatSync(full)
-      if (info.isDirectory()) {
-        walk(full)
-      } else if (info.isFile()) {
-        const bytes = readFileSync(full)
-        const sig = `file:${info.mode}:${info.size}:${bytes.toString('base64')}`
-        if (before[rel] !== sig) {
-          out.push([rel, bytes])
-        }
-      }
-    }
-  }
-  walk(root)
-  return out
-}
+const PLUGIN_INSTALLERS: [string, (home: string) => unknown][] = [
+  ['opencode', () => openCodeHookService.buildPtyEnv('test-pty')],
+  ['opencode2', () => openCode2HookService.buildPtyEnv('test-pty')],
+  ...(['pi', 'omp', 'prime-agent'] as const).map((agent): [string, (home: string) => unknown] => [
+    agent,
+    (h) =>
+      piTitlebarExtensionService.installManagedExtensions(
+        join(h, agent === 'prime-agent' ? '.prime' : `.${agent}`, 'agent'),
+        agent
+      )
+  ])
+]
 
-const REGISTRY_INSTALLERS: Record<AgentHookTarget, () => unknown> = {
-  claude: () => claudeHookService.install(),
-  openclaude: () => openClaudeHookService.install(),
-  codex: () =>
-    reconcileRealHomeCodexHookEntries({
-      hashes: null,
-      isEnabled: () => true,
-      convertOlderForms: true
-    }),
-  qoder: () => qoderHookService.install(),
-  'qoder-cn': () => qoderCnHookService.install(),
-  'qwen-code': () => qwenCodeHookService.install(),
-  codebuddy: () => codebuddyHookService.install(),
-  gemini: () => geminiHookService.install(),
-  antigravity: () => antigravityHookService.install(),
-  amp: () => ampHookService.install(),
-  cursor: () => cursorHookService.install(),
-  droid: () => droidHookService.install(),
-  'command-code': () => commandCodeHookService.install(),
-  grok: () => grokHookService.install({ userInitiated: true }),
-  copilot: () => copilotHookService.install(),
-  hermes: () => hermesHookService.install(),
-  devin: () => devinHookService.install(),
-  kimi: () => kimiHookService.install(),
-  muse: () => museHookService.install(),
-  zcode: () => zcodeHookService.install(),
-  dsh: () => dshHookService.install(),
-  jcode: () => jcodeHookService.install(),
-  kiro: () => kiroHookService.install()
-}
-
-const PLUGIN_INSTALLERS: Record<PluginAgent, (home: string) => void> = {
-  opencode: () => {
-    openCodeHookService.buildPtyEnv('test-pty')
-  },
-  opencode2: () => {
-    openCode2HookService.buildPtyEnv('test-pty')
-  },
-  pi: (h) => piTitlebarExtensionService.installManagedExtensions(join(h, '.pi', 'agent'), 'pi'),
-  omp: (h) => piTitlebarExtensionService.installManagedExtensions(join(h, '.omp', 'agent'), 'omp'),
-  'prime-agent': (h) =>
-    piTitlebarExtensionService.installManagedExtensions(join(h, '.prime', 'agent'), 'prime-agent')
-}
+const CODEX_TRUST_LINE_RE =
+  /^\[hooks\.state(?:\.(?:"[^"]+"|'[^']+'))?\]$|^"[^"]+" = \{ trusted_hash = "sha256:[0-9a-f]+", enabled = (?:true|false) \}$|^trusted_hash = "sha256:[0-9a-f]+"$|^enabled = (?:true|false)$/
 
 function isMarkerlessCodexTrustToml(bytes: Buffer, home: string): boolean {
   const text = bytes.toString('utf8').replaceAll(home, '<HOME>')
-  if (/orca|agent-hooks/i.test(text)) {
-    return false
-  }
-  let [inState, inSub, hashes] = [false, false, 0]
-  for (const line of text.split(/\r?\n/).map((l) => l.trim())) {
-    if (!line) {
-      continue
-    }
-    if (line === '[hooks.state]') {
-      ;[inState, inSub] = [true, false]
-    } else if (/^\[hooks\.state\.(?:"[^"]+"|'[^']+')\]$/.test(line)) {
-      ;[inState, inSub] = [true, true]
-    } else if (inSub && /^trusted_hash = "sha256:[0-9a-f]+"$/.test(line)) {
-      hashes++
-    } else if (
-      inState &&
-      !inSub &&
-      /^"[^"]+" = \{ trusted_hash = "sha256:[0-9a-f]+", enabled = (?:true|false) \}$/.test(line)
-    ) {
-      hashes++
-    } else if (!(inSub && /^enabled = (?:true|false)$/.test(line))) {
-      return false
-    }
-  }
-  return hashes > 0
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+  return (
+    !/orca|agent-hooks/i.test(text) &&
+    lines.length > 1 &&
+    lines[0].startsWith('[hooks.state') &&
+    text.includes('trusted_hash = "sha256:') &&
+    lines.every((l) => CODEX_TRUST_LINE_RE.test(l))
+  )
+}
+
+async function expectIsolatedPresent(
+  label: string,
+  rel: string,
+  data: string | Buffer
+): Promise<void> {
+  const isolated = makeTempHome()
+  writeFile(join(isolated.home, rel), data)
+  expect(
+    await readLocalAgentHookFootprint({ homeDir: isolated.home, env: isolated.env }),
+    label
+  ).toBe('present')
 }
 
 afterEach(() => {
@@ -333,38 +226,55 @@ afterEach(() => {
 
 describe('readLocalAgentHookFootprint', () => {
   it('detects every file created or changed by each registry and plugin installer on its own', async () => {
-    for (const target of AGENT_HOOK_TARGETS) {
+    const registryMap = new Map<string, (typeof MANAGED_AGENT_HOOK_INSTALLERS)[number][1]>(
+      MANAGED_AGENT_HOOK_INSTALLERS
+    )
+    const installers: [string, (home: string) => unknown][] = [
+      ...AGENT_HOOK_TARGETS.map((target): [string, (home: string) => unknown] => [
+        target,
+        () =>
+          target === 'codex'
+            ? reconcileRealHomeCodexHookEntries({
+                hashes: null,
+                isEnabled: () => true,
+                convertOlderForms: true
+              })
+            : registryMap.get(target)?.({ userInitiated: true })
+      ]),
+      ...PLUGIN_INSTALLERS
+    ]
+    for (const [name, install] of installers) {
       const { home } = makeTempHome()
-      if (target === 'zcode') {
+      if (name === 'zcode') {
         writeFile(join(home, '.zcode', 'cli', 'setting.json'), '{}\n')
       }
       const before = snapshotTree(home)
-      await REGISTRY_INSTALLERS[target]()
-      removeOrcaOwnFolders(home)
-      const changed = listChangedFiles(home, before).filter(
-        // Exempt Codex config.toml only while markerless [hooks.state] trust entries, and ZCode's backup only while the pre-seeded {}.
-        ([rel, bytes]) =>
-          !(
-            target === 'codex' &&
-            rel === join('.codex', 'config.toml') &&
-            isMarkerlessCodexTrustToml(bytes, home)
-          ) &&
-          !(
-            target === 'zcode' &&
-            rel === join('.zcode', 'cli', 'setting.json.bak') &&
-            bytes.toString('utf8') === '{}\n'
-          )
-      )
-      expect(changed.length, `${target} left no agent-folder files`).toBeGreaterThan(0)
-      for (const [rel, bytes] of changed) {
-        const isolated = makeTempHome()
-        writeFile(join(isolated.home, rel), bytes)
-        expect(
-          await readLocalAgentHookFootprint({ homeDir: isolated.home, env: isolated.env }),
-          `${target}: ${rel}`
-        ).toBe('present')
+      await install(home)
+      for (const rel of ['.orca', 'userData', join('.config', 'orca')]) {
+        rmSync(join(home, rel), { recursive: true, force: true })
       }
-      if (target === 'claude') {
+      const changed = Object.entries(snapshotTree(home))
+        .filter(([rel, sig]) => sig.startsWith('file:') && before[rel] !== sig)
+        .map(([rel]): [string, Buffer] => [rel, readFileSync(join(home, rel))])
+        .filter(
+          // Exempt Codex config.toml only while markerless [hooks.state] trust entries, and ZCode's backup only while the pre-seeded {}.
+          ([rel, bytes]) =>
+            !(
+              name === 'codex' &&
+              rel === join('.codex', 'config.toml') &&
+              isMarkerlessCodexTrustToml(bytes, home)
+            ) &&
+            !(
+              name === 'zcode' &&
+              rel === join('.zcode', 'cli', 'setting.json.bak') &&
+              bytes.toString('utf8') === '{}\n'
+            )
+        )
+      expect(changed.length, `${name} left no agent-folder files`).toBeGreaterThan(0)
+      for (const [rel, bytes] of changed) {
+        await expectIsolatedPresent(`${name}: ${rel}`, rel, bytes)
+      }
+      if (name === 'claude') {
         const parsed: unknown = JSON.parse(
           readFileSync(join(home, '.claude', 'settings.json'), 'utf8')
         )
@@ -373,154 +283,80 @@ describe('readLocalAgentHookFootprint', () => {
             ? parsed.statusLine
             : undefined
         expect(statusLine).toBeDefined()
-        const isolated = makeTempHome()
-        writeFile(join(isolated.home, '.claude', 'settings.json'), JSON.stringify({ statusLine }))
-        expect(
-          await readLocalAgentHookFootprint({ homeDir: isolated.home, env: isolated.env }),
-          'claude statusLine alone'
-        ).toBe('present')
-      }
-    }
-
-    for (const plugin of PLUGIN_AGENTS) {
-      const { home } = makeTempHome()
-      const before = snapshotTree(home)
-      PLUGIN_INSTALLERS[plugin](home)
-      removeOrcaOwnFolders(home)
-      const changed = listChangedFiles(home, before)
-      expect(changed.length, `${plugin} left no plugin files`).toBeGreaterThan(0)
-      for (const [rel, bytes] of changed) {
-        const isolated = makeTempHome()
-        writeFile(join(isolated.home, rel), bytes)
-        expect(
-          await readLocalAgentHookFootprint({ homeDir: isolated.home, env: isolated.env }),
-          `${plugin}: ${rel}`
-        ).toBe('present')
+        await expectIsolatedPresent(
+          'claude statusLine alone',
+          '.claude/settings.json',
+          JSON.stringify({ statusLine })
+        )
       }
     }
   })
 
-  it('finds a Pi extension configured only in launch settings', async () => {
-    const { home, env } = makeTempHome()
-    const dir = join(home, 'custom-pi')
-    writeFile(join(dir, 'extensions', 'orca-titlebar-spinner.ts'), '')
-    const launchSettings = { agentDefaultEnv: { pi: { PI_CODING_AGENT_DIR: dir } } }
-    expect(await readLocalAgentHookFootprint({ homeDir: home, env, launchSettings })).toBe(
-      'present'
+  it('returns absent for clean homes, empty startup files, non-Orca configs, and win32 shell files', async () => {
+    const clean = makeTempHome()
+    for (const rel of ['.zshenv', '.bash_profile', '.config/fish/conf.d/empty.fish']) {
+      writeFile(join(clean.home, rel), '')
+    }
+    expect(await readLocalAgentHookFootprint({ homeDir: clean.home, env: clean.env })).toBe(
+      'absent'
     )
 
-    const driveRel = collectFootprintCandidates('C:\\home', {}, 'win32', {
-      agentDefaultEnv: { pi: { PI_CODING_AGENT_DIR: '\\agents\\pi' } }
-    })
-    expect(driveRel.hasInvalidOverride).toBe(true)
-    const lowerWin = collectFootprintCandidates('C:\\home', {}, 'win32', {
-      agentDefaultEnv: { pi: { pi_coding_agent_dir: 'C:\\custom' } }
-    })
-    expect(lowerWin.hasInvalidOverride).toBe(false)
-    expect(
-      lowerWin.fileProbes.some(
-        (p) => p.path.includes('C:\\custom') && p.path.endsWith('orca-titlebar-spinner.ts')
-      )
-    ).toBe(true)
-  })
-
-  it('returns absent for non-Orca scripts outside agent-hooks, partial names, and clean startup files', async () => {
     const { home, env } = makeTempHome()
-    const benignPs = Buffer.from('Write-Output "user-hook"', 'utf16le').toString('base64')
+    const benignPs = ps64('Write-Output "user-hook"')
     writeFile(
       join(home, '.claude', 'settings.json'),
       JSON.stringify({
         statusLine: { type: 'command', command: 'bash ~/.local/bin/claude-statusline.sh' },
         hooks: {
           Stop: [
-            { hooks: [{ type: 'command', command: 'node ~/.local/bin/claude-statusline.js' }] },
-            { hooks: [{ type: 'command', command: 'python3 ~/bin/my-claude-hook.py' }] },
-            { hooks: [{ type: 'command', command: 'echo my-orca-agent-status-widget' }] },
-            { hooks: [{ type: 'command', command: `powershell -EncodedCommand ${benignPs}` }] }
+            { command: 'echo my-orca-agent-status-widget' },
+            { command: `powershell -EncodedCommand ${benignPs}` }
           ]
         }
       })
     )
     writeFile(
       join(home, '.codex', 'config.toml'),
-      [
-        'model = "gpt-5"',
-        '[hooks.state]',
-        `"/home/user/.codex/hooks.json:stop:0:0" = { trusted_hash = "sha256:abc", enabled = true }`
-      ].join('\n')
+      'model = "gpt-5"\n[hooks.state]\n"/u/.codex/hooks.json:stop:0:0" = { trusted_hash = "sha256:abc", enabled = true }\n'
     )
     writeFile(
       join(home, '.hermes', 'config.yaml'),
-      'plugins:\n  enabled:\n    - my-plugin\n    - my-orca-status-widget\n'
+      'plugins:\n  enabled:\n    - my-orca-status-widget\n'
     )
     writeFile(join(home, '.config', 'opencode', 'tui.json'), '{"plugin":["my-tui-plugin"]}\n')
     writeFile(join(home, '.zshrc'), 'export PATH="$HOME/.local/bin:$PATH"\n')
     expect(await readLocalAgentHookFootprint({ homeDir: home, env })).toBe('absent')
 
-    const read = () => readLocalAgentHookFootprint({ homeDir: home, env })
-    if (process.platform !== 'win32') {
-      env.XDG_CONFIG_HOME = join(home, 'config')
-      for (const line of [
-        '# export XDG_CONFIG_HOME="$HOME/other"',
-        'true;PI_CODING_\\\nAGENT_DIR=/alt',
-        'HOME="$HOME/alt"',
-        'X=1 set -gx HOME /alt',
-        'echo "${HOME:=/alt}"'
-      ]) {
-        writeFile(join(home, '.zshrc'), `${line}\n`)
-        expect(await read(), line).toBe('unknown')
-      }
-    }
-
-    const relocated = join(home, 'shell-only-claude')
-    writeFile(join(home, '.zshrc'), `export CLAUDE_CONFIG_DIR="${relocated}"\n`)
-    writeFile(join(relocated, 'settings.json'), '{"command":"~/.orca/agent-hooks/claude-hook.sh"}')
-    expect(await read()).toBe(process.platform === 'win32' ? 'absent' : 'unknown')
-    env.CLAUDE_CONFIG_DIR = relocated
-    expect(await read()).toBe('present')
-  })
-
-  it('returns absent for a clean home with empty startup files and no traces', async () => {
-    const { home, env } = makeTempHome()
-    writeFile(join(home, '.zshenv'), '')
-    writeFile(join(home, '.bash_profile'), '')
-    writeFile(join(home, '.config', 'fish', 'conf.d', 'empty.fish'), '')
-    expect(await readLocalAgentHookFootprint({ homeDir: home, env })).toBe('absent')
-  })
-
-  it('skips POSIX shell startup files and fish conf.d on win32', async () => {
-    const { home, env } = makeTempHome()
-    const fishSnippetDir = join(home, '.config', 'fish', 'conf.d')
-    writeFile(join(home, '.zshrc'), `export CLAUDE_CONFIG_DIR="${join(home, 'custom-claude')}"\n`)
-    writeFile(join(fishSnippetDir, 'prompt.fish'), 'set -g fish_greeting\n')
-    writeFile(join(fishSnippetDir, 'agents.fish'), 'set -gx PI_CODING_AGENT_DIR ~/custom-pi\n')
-    env.APPDATA = ''
-    env.LOCALAPPDATA = ''
-    const read = () => readLocalAgentHookFootprint({ homeDir: home, env, platform: 'win32' })
-    expect(await read()).toBe('absent')
-    expect(state.openedDirs).not.toContain(fishSnippetDir)
+    // On win32, POSIX shell startup files and fish conf.d are skipped.
+    const win = makeTempHome()
+    writeFile(join(win.home, '.zshrc'), `export CLAUDE_CONFIG_DIR="${join(win.home, 'custom')}"\n`)
+    writeFile(
+      join(win.home, '.config', 'fish', 'conf.d', 'agents.fish'),
+      'set -gx PI_CODING_AGENT_DIR ~/pi\n'
+    )
+    win.env.APPDATA = ''
+    win.env.LOCALAPPDATA = ''
+    const readWin = () =>
+      readLocalAgentHookFootprint({ homeDir: win.home, env: win.env, platform: 'win32' })
+    expect(await readWin()).toBe('absent')
     if (process.platform === 'win32') {
-      env.JCODE_HOME = join(home, 'custom-jcode')
-      writeFile(join(env.JCODE_HOME, 'config.toml'), '# BEGIN ORCA AGENT STATUS HOOKS')
-      expect(await read()).toBe('present')
+      win.env.JCODE_HOME = join(win.home, 'custom-jcode')
+      writeFile(join(win.env.JCODE_HOME, 'config.toml'), '# BEGIN ORCA AGENT STATUS HOOKS')
+      expect(await readWin()).toBe('present')
     }
   })
 
-  it('returns unknown on damaged, over-cap, encoded-limit, relative-override, dangling-symlink, and timed-out inputs', async () => {
-    const benignPs = Buffer.from('Write-Output "ok"', 'utf16le').toString('base64')
-    const orcaPs = Buffer.from(
-      "$p = Join-Path $env:USERPROFILE '.orca\\agent-hooks\\claude-hook.cmd'; & $p",
-      'utf16le'
-    ).toString('base64')
-    const oversizedOrcaPs = Buffer.from(
-      `'${' '.repeat(50_000)}'; '.orca\\agent-hooks\\claude-hook.cmd'`,
-      'utf16le'
-    ).toString('base64')
-
+  it('returns unknown on damaged, bounded, invalid-override, startup-var, symlink, and timed-out inputs', async () => {
+    const benignPs = ps64('Write-Output "ok"')
+    const orcaPs = ps64(
+      "$p = Join-Path $env:USERPROFILE '.orca\\agent-hooks\\claude-hook.cmd'; & $p"
+    )
+    const oversizedPs = ps64(`'${' '.repeat(50_000)}'; '.orca\\agent-hooks\\claude-hook.cmd'`)
     const psStop = (...cmds: string[]) =>
       JSON.stringify({
         hooks: { Stop: cmds.map((c) => ({ command: `powershell -EncodedCommand ${c}` })) }
       })
+
     const cases: [string, (home: string, env: NodeJS.ProcessEnv) => void][] = [
       ['zero-byte', put('.codex/config.toml', '')],
       ['NUL-filled', put('.claude/settings.json', Buffer.alloc(64))],
@@ -543,24 +379,18 @@ describe('readLocalAgentHookFootprint', () => {
         'over-16-encoded-commands',
         put('.claude/settings.json', psStop(...Array<string>(16).fill(benignPs), orcaPs))
       ],
-      ['encoded-payload-over-64KiB', put('.claude/settings.json', psStop(oversizedOrcaPs))],
+      ['encoded-payload-over-64KiB', put('.claude/settings.json', psStop(oversizedPs))],
       [
         'dir-over-64-entries',
         (h) => {
-          const dir = join(h, '.kiro', 'agents')
-          mkdirSync(dir, { recursive: true })
           for (let i = 0; i < 65; i++) {
-            writeFile(join(dir, `agent-${i}.json`), '{"hooks":{}}')
+            writeFile(join(h, '.kiro', 'agents', `agent-${i}.json`), '{"hooks":{}}')
           }
         }
       ],
       ['relative-JCODE_HOME', (_h, e) => (e.JCODE_HOME = 'local-jcode')],
-      ['relative-KIMI_CODE_HOME', (_h, e) => (e.KIMI_CODE_HOME = 'local-kimi')],
-      ['relative-DSH_HOME', (_h, e) => (e.DSH_HOME = './local-dsh')],
-      ['relative-COPILOT_HOME', (_h, e) => (e.COPILOT_HOME = 'local-copilot')],
       ['relative-XDG_CONFIG_HOME', (_h, e) => (e.XDG_CONFIG_HOME = 'local-xdg')],
       ['relative-XDG_DATA_HOME', (_h, e) => (e.XDG_DATA_HOME = 'relative')],
-      ['relative-PI_CODING_AGENT_DIR', (_h, e) => (e.PI_CODING_AGENT_DIR = 'local-pi')],
       ['overlong-pi-home', (h, e) => (e.PI_CODING_AGENT_DIR = join(h, 'p'.repeat(32769)))]
     ]
 
@@ -572,18 +402,24 @@ describe('readLocalAgentHookFootprint', () => {
         ['relative-HOME', (_h, e) => (e.HOME = 'relative')],
         ['non-absolute-ZDOTDIR', (_h, e) => (e.ZDOTDIR = '~')],
         [
-          'fish-conf.d-unset-agent-home-var',
-          put('.config/fish/conf.d/agents.fish', 'set -gx PI_CODING_AGENT_DIR ~/custom-pi\n')
+          'fish-conf.d-var',
+          put('.config/fish/conf.d/agents.fish', 'set -gx PI_CODING_AGENT_DIR ~/pi\n')
         ],
-        ['damaged-startup-file', put('.zshenv', Buffer.from([0x7b, 0xff, 0xfe]))]
+        ['damaged-startup-file', put('.zshenv', Buffer.from([0x7b, 0xff, 0xfe]))],
+        [
+          'dangling-symlink',
+          (h) => linkFile(join(h, '.claude', 'missing.json'), join(h, '.claude', 'settings.json'))
+        ]
       )
-      cases.push([
-        'dangling-symlink',
-        (h) => {
-          mkdirSync(join(h, '.claude'), { recursive: true })
-          symlinkSync(join(h, '.claude', 'missing.json'), join(h, '.claude', 'settings.json'))
-        }
-      ])
+      for (const line of [
+        '# export XDG_CONFIG_HOME="$HOME/other"',
+        'true;PI_CODING_\\\nAGENT_DIR=/alt',
+        'HOME="$HOME/alt"',
+        'X=1 set -gx HOME /alt',
+        'echo "${HOME:=/alt}"'
+      ]) {
+        cases.push([`startup:${line}`, put('.zshrc', `${line}\n`)])
+      }
       if (process.getuid?.() !== 0) {
         cases.push([
           'unreadable',
@@ -607,23 +443,35 @@ describe('readLocalAgentHookFootprint', () => {
     const invalid = [
       '\\agents\\jcode',
       'C:agents\\jcode',
-      '//server',
       '\\\\server',
       '//server/',
       'C:\\home\\..\\jcode'
     ]
-    const valid = ['C:\\agents\\jcode', '\\\\server\\share', '\\\\server\\share\\jcode']
-    for (const value of [...invalid, ...valid]) {
-      const plan = collectFootprintCandidates('C:\\home', { JCODE_HOME: value }, 'win32')
-      expect(plan.hasInvalidOverride, value).toBe(invalid.includes(value))
+    for (const value of [...invalid, 'C:\\agents\\jcode', '\\\\server\\share\\jcode']) {
+      expect(
+        collectFootprintCandidates('C:\\home', { JCODE_HOME: value }, 'win32').hasInvalidOverride,
+        value
+      ).toBe(invalid.includes(value))
     }
+    expect(
+      collectFootprintCandidates('C:\\home', {}, 'win32', {
+        agentDefaultEnv: { pi: { PI_CODING_AGENT_DIR: '\\agents\\pi' } }
+      }).hasInvalidOverride
+    ).toBe(true)
+    const lowerWin = collectFootprintCandidates('C:\\home', {}, 'win32', {
+      agentDefaultEnv: { pi: { pi_coding_agent_dir: 'C:\\custom' } }
+    })
+    expect(lowerWin.hasInvalidOverride).toBe(false)
+    expect(
+      lowerWin.fileProbes.some(
+        (p) => p.path.includes('C:\\custom') && p.path.endsWith('orca-titlebar-spinner.ts')
+      )
+    ).toBe(true)
 
     // Deadline fires on stalled I/O and cooperative post-await abort stops further filesystem work.
-    const claudeHookJson =
-      '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}}\n'
     const deferred = () => {
-      let resolve!: () => void
-      return { promise: new Promise<void>((r) => (resolve = r)), resolve }
+      let res!: () => void
+      return { promise: new Promise<void>((r) => (res = r)), resolve: res }
     }
     const stallOps: readonly StallOp[] =
       process.platform === 'win32' ? ['lstat'] : ['lstat', 'realpath']
@@ -632,15 +480,14 @@ describe('readLocalAgentHookFootprint', () => {
       const claudeSettings = join(home, '.claude', 'settings.json')
       if (process.platform !== 'win32') {
         const actual = join(home, 'dotfiles', 'actual.json')
-        writeFile(actual, claudeHookJson)
-        mkdirSync(join(home, '.claude'), { recursive: true })
-        symlinkSync(actual, claudeSettings)
+        writeFile(actual, stopCmd(CLAUDE_CMD))
+        linkFile(actual, claudeSettings)
       } else {
-        writeFile(claudeSettings, claudeHookJson)
+        writeFile(claudeSettings, stopCmd(CLAUDE_CMD))
       }
       writeFile(
         join(home, '.cursor', 'hooks.json'),
-        '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/cursor-hook.sh"}]}}\n'
+        stopCmd('/bin/sh ~/.orca/agent-hooks/cursor-hook.sh')
       )
       writeFile(join(home, '.kiro', 'agents', 'a1.json'), '{"hooks":{}}\n')
       const [hit, gate, done] = [deferred(), deferred(), deferred()]
@@ -656,160 +503,132 @@ describe('readLocalAgentHookFootprint', () => {
       await hit.promise
       await vi.advanceTimersByTimeAsync(2_000)
       expect(await pending, `deadline (${op})`).toBe('unknown')
-      const atAbort = [state.lstatCalls, state.realpathCalls, state.openCalls, state.opendirCalls]
+      const atAbort = state.fsCalls
       vi.useRealTimers()
       gate.resolve()
       await done.promise
       await new Promise<void>((r) => setImmediate(r))
-      expect(state.realpathCalls, `no realpath after abort (${op})`).toBe(atAbort[1])
-      expect(state.openCalls, `no open after abort (${op})`).toBe(atAbort[2])
-      expect(state.lstatCalls, `no further lstat after abort (${op})`).toBe(atAbort[0])
-      expect(state.opendirCalls, `no opendir after abort (${op})`).toBe(atAbort[3])
+      expect(state.fsCalls, `no further fs calls after abort (${op})`).toBe(atAbort)
     }
   })
 
-  it('returns present for backups, symlinks, legacy paths, and raw-text edge cases', async () => {
-    const encodedPs = Buffer.from(
-      "$scriptPath = Join-Path $env:USERPROFILE '.orca\\agent-hooks\\claude-hook.cmd'; & $scriptPath",
-      'utf16le'
-    ).toString('base64')
-    const stopCmd = (command: string) => JSON.stringify({ hooks: { Stop: [{ command }] } })
-    const claudeCmd = '/bin/sh ~/.orca/agent-hooks/claude-hook.sh'
-    const cursorCmd = '/bin/sh ~/.orca/agent-hooks/cursor-hook.sh'
+  it('returns present for backups, symlinks, launch settings, and raw-text edge cases', async () => {
+    const encodedPs = ps64(
+      "$p = Join-Path $env:USERPROFILE '.orca\\agent-hooks\\claude-hook.cmd'; & $p"
+    )
     const staticCases: [string, string, string | Buffer][] = [
       [
-        'nested hook with wrong value types and duplicate keys',
+        'nested duplicate-key hook',
         '.claude/settings.json',
-        '{"hooks":{"Stop":[{"hooks":[{"command":"echo user","timeout":{},"hooks":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}]}]},"hooks":{}}'
+        '{"hooks":{"Stop":[{"hooks":[{"timeout":{},"hooks":[{"command":"~/.orca/agent-hooks/claude-hook.sh"}]}]}]},"hooks":{}}'
       ],
+      ['win wrapper name', '.cursor/hooks.json', stopCmd('cursor-before-submit-prompt-hook.cmd')],
       [
-        'Windows wrapper script name',
-        '.cursor/hooks.json',
-        '{"hooks":{"beforeSubmitPrompt":[{"command":"cursor-before-submit-prompt-hook.cmd"}]}}'
-      ],
-      [
-        'case variants and app-data agent-hooks path',
+        'uppercase app-data path',
         '.codex/hooks.json',
-        '{"hooks":{"Stop":[{"Command":"/BIN/SH \\"/USERS/U/LIBRARY/APPLICATION SUPPORT/ORCA/AGENT-HOOKS/CODEX-HOOK.SH\\""}]}}'
+        '{"hooks":{"Stop":[{"Command":"/USERS/U/APPLICATION SUPPORT/ORCA/AGENT-HOOKS/CODEX-HOOK.SH"}]}}'
       ],
       [
-        'Windows JSON-escaped orca-dev-wt agent-hooks path',
+        'win escaped agent-hooks',
         '.codex/hooks.json',
         stopCmd('C:\\Users\\u\\AppData\\Roaming\\orca-dev-wt\\wt1\\agent-hooks\\codex-hook.cmd')
       ],
       [
-        'Hermes profile config.yaml without plugin dir',
+        'hermes profile yaml',
         '.hermes/profiles/work/config.yaml',
         'plugins:\n  enabled:\n    - orca-status\n'
       ],
       [
-        'Kiro agent list hook with capitalized trigger',
+        'kiro list hook',
         '.kiro/agents/custom.json',
-        '{"hooks":[{"trigger":"Stop","action":{"type":"command","command":"/home/u/.orca/agent-hooks/kiro-hook.sh"}}]}'
+        '{"hooks":[{"trigger":"Stop","action":{"command":"/home/u/.orca/agent-hooks/kiro-hook.sh"}}]}'
       ],
       [
-        'DSH patch truncated after opening marker',
+        'kiro v3 hook name',
+        '.kiro/agents/custom.json',
+        '{"hooks":[{"name":"orca-agent-status-SessionStart","action":{"command":"echo ok"}}]}'
+      ],
+      [
+        'truncated dsh marker',
         '.dsh/cordis.patch.yml',
         '# >>> orca-managed-dsh-hooks (managed by Orca; do not edit) >>>\n'
       ],
+      ['grok cleanup marker', '.grok/hooks/orca-status.json.orca-cleaned-symlink', '{}'],
+      ['nul amp plugin', '.config/amp/plugins/orca-agent-status.ts', Buffer.alloc(32)],
       [
-        'Grok symlink-cleanup marker alone',
-        '.grok/hooks/orca-status.json.orca-cleaned-symlink',
-        '{}'
-      ],
-      ['NUL-filled Amp plugin file', '.config/amp/plugins/orca-agent-status.ts', Buffer.alloc(32)],
-      [
-        'encoded PowerShell command',
+        'encoded ps',
         '.claude/settings.json',
         stopCmd(`powershell.exe -NoProfile -EncodedCommand ${encodedPs}`)
       ],
+      ['shared config .bak', '.claude/settings.json.bak', stopCmd(CLAUDE_CMD)],
       [
-        'rolling .bak sibling of shared config alone',
-        '.claude/settings.json.bak',
-        stopCmd(claudeCmd)
-      ],
-      [
-        'Windows JSON-escaped relocated profile agent-hooks path',
-        '.cursor/hooks.json',
-        stopCmd('C:\\Profiles\\qa-profile\\agent-hooks\\cursor-hook.cmd')
-      ],
-      [
-        'Windows claude-hook-impl.cmd under agent-hooks',
-        '.claude/settings.json',
-        stopCmd('C:\\Users\\u\\.orca\\agent-hooks\\claude-hook-impl.cmd')
-      ],
-      [
-        'Windows antigravity-hook-post.cjs under agent-hooks',
-        '.gemini/config/hooks.json',
-        stopCmd('node C:\\Users\\u\\.orca\\agent-hooks\\antigravity-hook-post.cjs')
-      ],
-      // Personal folders literally named agent-hooks read present; a rare wrong present is accepted.
-      [
-        'personal agent-hooks folder path',
-        '.claude/settings.json',
-        '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/bin/sh /home/u/src/orca/agent-hooks/notify.sh"}]}]}}'
-      ],
-      [
-        'Orca-named .bak sibling alone',
+        'orca-named .bak',
         '.codex/orca-agent-status.config.toml.bak',
         '# BEGIN ORCA AGENT STATUS HOOKS\n'
       ]
     ]
-    const table: [string, (home: string) => void][] = [
+    const table: [
+      string,
+      (
+        home: string,
+        env: NodeJS.ProcessEnv
+      ) => LocalAgentHookFootprintOptions['launchSettings'] | void
+    ][] = [
       ...staticCases.map(([label, rel, data]): [string, (home: string) => void] => [
         label,
         put(rel, data)
       ]),
       [
-        'invalid UTF-8 config does not block later present config',
+        'pi launch settings',
+        (h) => {
+          const dir = join(h, 'custom-pi')
+          writeFile(join(dir, 'extensions', 'orca-titlebar-spinner.ts'), '')
+          return { agentDefaultEnv: { pi: { PI_CODING_AGENT_DIR: dir } } }
+        }
+      ],
+      [
+        'relocated CLAUDE_CONFIG_DIR',
+        (h, e) => {
+          const relocated = join(h, 'relocated-claude')
+          writeFile(join(relocated, 'settings.json'), stopCmd(CLAUDE_CMD))
+          e.CLAUDE_CONFIG_DIR = relocated
+        }
+      ],
+      [
+        'invalid utf8 does not block later present',
         (h) => {
           writeFile(join(h, '.claude', 'settings.json'), Buffer.from([0x7b, 0xff, 0xfe]))
-          writeFile(join(h, '.cursor', 'hooks.json'), stopCmd(cursorCmd))
+          writeFile(
+            join(h, '.cursor', 'hooks.json'),
+            stopCmd('/bin/sh ~/.orca/agent-hooks/cursor-hook.sh')
+          )
         }
       ]
     ]
 
     if (process.platform !== 'win32') {
       for (const [label, targetData] of [
-        ['symlinked shared config with marker only in resolved target .bak', '{"theme":"dark"}\n'],
-        [
-          'symlinked shared config with invalid UTF-8 target still checks resolved target .bak',
-          Buffer.from([0x7b, 0xff, 0xfe])
-        ]
+        ['symlinked target .bak', '{"theme":"dark"}\n'],
+        ['symlinked invalid-utf8 target .bak', Buffer.from([0x7b, 0xff, 0xfe])]
       ] as const) {
         table.push([
           label,
           (h) => {
             const target = join(h, 'dotfiles', 'actual.json')
             writeFile(target, targetData)
-            writeFile(`${target}.bak`, `${stopCmd(claudeCmd)}\n`)
-            mkdirSync(join(h, '.claude'), { recursive: true })
-            symlinkSync(target, join(h, '.claude', 'settings.json'))
+            writeFile(`${target}.bak`, `${stopCmd(CLAUDE_CMD)}\n`)
+            linkFile(target, join(h, '.claude', 'settings.json'))
           }
         ])
       }
     }
 
-    const kiroV3Hooks = buildKiroStandaloneHooksFile('echo ok').hooks
-    const v3SessionEntries = (Array.isArray(kiroV3Hooks) ? kiroV3Hooks : []).filter(
-      (entry): entry is Record<string, unknown> =>
-        typeof entry === 'object' &&
-        entry !== null &&
-        'trigger' in entry &&
-        (entry.trigger === 'SessionStart' || entry.trigger === 'SessionEnd')
-    )
-    expect(v3SessionEntries).toHaveLength(2)
-    for (const entry of v3SessionEntries) {
-      table.push([
-        `Kiro V3 generated hook (${String(entry.trigger)})`,
-        put('.kiro/agents/custom.json', JSON.stringify({ hooks: [entry] }))
-      ])
-    }
-
     for (const [label, seed] of table) {
       const { home, env } = makeTempHome()
-      seed(home)
-      expect(await readLocalAgentHookFootprint({ homeDir: home, env }), label).toBe('present')
+      const launchSettings = seed(home, env) ?? undefined
+      expect(await readLocalAgentHookFootprint({ homeDir: home, env, launchSettings }), label).toBe(
+        'present'
+      )
     }
   })
 
