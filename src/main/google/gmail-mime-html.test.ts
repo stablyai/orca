@@ -164,6 +164,52 @@ describe('gmail-html-body helpers', () => {
     )
   })
 
+  it('ignores </body> inside HTML comments (closed, unclosed, or comment-only)', () => {
+    const trailingComment = '<body>Hello</body><!-- template marker: </body> -->'
+    expect(appendHtmlFragment(trailingComment, '<p>Footer</p>')).toBe(
+      '<body>Hello\n<p>Footer</p>\n</body><!-- template marker: </body> -->'
+    )
+    expect(withAskedByHtml(trailingComment, 'asked by Ada via Scout')).toBe(
+      '<body>Hello\n<p>asked by Ada via Scout</p>\n</body><!-- template marker: </body> -->'
+    )
+    expect(appendHtmlFragment('<body>Hello</body><!-- </body>', '<p>Footer</p>')).toBe(
+      '<body>Hello\n<p>Footer</p>\n</body><!-- </body>'
+    )
+    expect(appendHtmlFragment('<p>Hello</p><!-- </body> -->', '<p>Footer</p>')).toBe(
+      '<p>Hello</p><!-- </body> -->\n<p>Footer</p>'
+    )
+  })
+
+  it('ignores </body> and > inside quoted attributes without misparsing unquoted apostrophes', () => {
+    expect(
+      appendHtmlFragment('<div data-x="a > b" data-end="</body>">Hi</div>', '<p>Footer</p>')
+    ).toBe('<div data-x="a > b" data-end="</body>">Hi</div>\n<p>Footer</p>')
+    expect(
+      appendHtmlFragment(
+        '<body><div data-note=it\'s data-end="</body>">Hi</div></body>',
+        '<p>Footer</p>'
+      )
+    ).toBe('<body><div data-note=it\'s data-end="</body>">Hi</div>\n<p>Footer</p>\n</body>')
+  })
+
+  it('ignores </body> inside raw-text elements while handling self-closing tags', () => {
+    expect(appendHtmlFragment('<script>const s = "</body>";</script>', '<p>Footer</p>')).toBe(
+      '<script>const s = "</body>";</script>\n<p>Footer</p>'
+    )
+    expect(appendHtmlFragment('<style>/* </body> */</style>', '<p>Footer</p>')).toBe(
+      '<style>/* </body> */</style>\n<p>Footer</p>'
+    )
+    expect(appendHtmlFragment('<textarea></body></textarea>', '<p>Footer</p>')).toBe(
+      '<textarea></body></textarea>\n<p>Footer</p>'
+    )
+    expect(appendHtmlFragment('<title></body></title>', '<p>Footer</p>')).toBe(
+      '<title></body></title>\n<p>Footer</p>'
+    )
+    expect(appendHtmlFragment('<title/><body>Hi</body>', '<p>Footer</p>')).toBe(
+      '<title/><body>Hi\n<p>Footer</p>\n</body>'
+    )
+  })
+
   it('adds XSS-escaped asked-by attribution idempotently', () => {
     const line = 'asked by Alice <img src=x> & Bob via Scout'
     const once = withAskedByHtml('<html><body><p>Draft</p></body></html>', line)
