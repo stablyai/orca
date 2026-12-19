@@ -22,6 +22,9 @@ export function isStatusBarItemAvailable(
   id: StatusBarItem,
   detectedAgentIds: TuiAgent[] | null
 ): boolean {
+  if (id === 'gemini') {
+    return false
+  }
   if (!CLI_GATED_ITEMS.has(id)) {
     return true
   }

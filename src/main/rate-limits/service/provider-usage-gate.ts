@@ -81,7 +81,7 @@ export class ProviderUsageGate {
     hasPairedViewer: boolean,
     nativeChatPreview?: ProviderUsagePolicyContext['nativeChatPreview']
   ): ProviderUsagePolicy {
-    if (provider === 'muse' && this.hasDisabledMuseOverride()) {
+    if (provider === 'gemini' || (provider === 'muse' && this.hasDisabledMuseOverride())) {
       return 'disabled'
     }
     return (

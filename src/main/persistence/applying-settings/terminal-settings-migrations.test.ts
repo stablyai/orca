@@ -35,3 +35,10 @@ it('drops the retired first-bot card skip flag and keeps Enable bots as saved', 
     expect(stripRetiredGlobalSettings(stored)).toEqual({ botsEnabled })
   }
 })
+
+it('drops the retired Gemini CLI OAuth quota switch and keeps other settings', () => {
+  for (const geminiCliOAuthEnabled of [true, false]) {
+    const stored = { geminiCliOAuthEnabled, claudeOAuthUsageEnabled: true }
+    expect(stripRetiredGlobalSettings(stored)).toEqual({ claudeOAuthUsageEnabled: true })
+  }
+})
