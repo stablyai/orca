@@ -162,6 +162,7 @@ export function RuntimeHostAccessForm({
           onValueChange={(value) =>
             setChosenLoopbackRoute(isLoopbackPairingRoute(value) ? value : null)
           }
+          aria-required="true"
           aria-label={t(
             'auto.components.settings.RuntimeHostAccessForm.loopbackRouteLabel',
             'How this device reaches the server'

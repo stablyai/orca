@@ -39,4 +39,15 @@ describe('loopback pairing route', () => {
     expect(savedLoopbackPairingRoute(savedServer('ws://[::1]:6768'))).toBe('this-computer')
     expect(savedLoopbackPairingRoute(savedServer('ws://192.168.1.20:6768'))).toBeUndefined()
   })
+
+  it('recognizes a loopback server saved on a default port', () => {
+    expect(savedLoopbackPairingRoute(savedServer('ws://localhost:80'))).toBe('this-computer')
+    expect(savedLoopbackPairingRoute(savedServer('wss://localhost:443'))).toBe('this-computer')
+    expect(savedLoopbackPairingRoute(savedServer('ws://localhost'))).toBe('this-computer')
+    expect(savedLoopbackPairingRoute(savedServer('wss://localhost', 'ssh-tunnel'))).toBe(
+      'ssh-tunnel'
+    )
+    expect(savedLoopbackPairingRoute(savedServer('https://localhost'))).toBeUndefined()
+    expect(savedLoopbackPairingRoute(savedServer('wss://example.com'))).toBeUndefined()
+  })
 })

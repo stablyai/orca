@@ -1,5 +1,7 @@
-import { getPreferredLoopbackRuntimePort } from '../host-catalog/runtime-environment-schemas'
-import type { RemotePairingEndpointKind } from './remote-pairing-address'
+import {
+  classifyRemotePairingHostname,
+  type RemotePairingEndpointKind
+} from './remote-pairing-address'
 
 /** How this device reaches a loopback pairing address: a tunnel it keeps open, or a server on this computer. */
 export type LoopbackPairingRoute = 'ssh-tunnel' | 'this-computer'
@@ -36,5 +38,28 @@ export function savedLoopbackPairingRoute(environment: {
   if (environment.connectionDependency === 'ssh-tunnel') {
     return 'ssh-tunnel'
   }
-  return getPreferredLoopbackRuntimePort(environment) !== null ? 'this-computer' : undefined
+  return preferredEndpointIsLoopback(environment) ? 'this-computer' : undefined
+}
+
+// Why not getPreferredLoopbackRuntimePort: it needs an explicit port, and ws://localhost (port 80) or
+// wss://localhost (443) leave URL.port empty, which would refuse the re-pair of such a server.
+function preferredEndpointIsLoopback(environment: {
+  endpoints: { id: string; endpoint: string }[]
+  preferredEndpointId: string
+}): boolean {
+  const endpoint = environment.endpoints.find(
+    (entry) => entry.id === environment.preferredEndpointId
+  )
+  if (!endpoint) {
+    return false
+  }
+  try {
+    const url = new URL(endpoint.endpoint)
+    return (
+      (url.protocol === 'ws:' || url.protocol === 'wss:') &&
+      classifyRemotePairingHostname(url.hostname) === 'loopback'
+    )
+  } catch {
+    return false
+  }
 }
