@@ -15,18 +15,27 @@ import { drawBotRow } from './host-bot-row-draw'
 import { buildHostBotSections, type HostBotListing } from './host-bot-sections'
 import { mergeMultiHostBotListings } from './host-bot-multi-host'
 import { hostBotsKey } from './host-bots-read'
-import type { ListedBot } from './host-bots-operations'
+import { phoneBotSchema, type PhoneBot } from './host-bots-operations'
 
 const t = ((_key: string, fallback?: string) => fallback ?? _key) as Translate
 
-const makeListedBot = (id: string, name: string, createdAt = 100): ListedBot => ({
-  id,
-  name,
-  agent: 'claude',
-  folderWorkspaceId: `fw-${id}`,
-  paused: false,
-  createdAt
-})
+const makeBot = (id: string, name: string, createdAt = 100): PhoneBot =>
+  phoneBotSchema.parse({
+    id,
+    name,
+    folder: id,
+    folderWorkspaceId: `fw-${id}`,
+    avatar: null,
+    agent: 'claude',
+    paused: false,
+    notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    google: false,
+    createdAt
+  })
 
 const makeHomeRow = (
   id: string,
@@ -39,6 +48,11 @@ const makeHomeRow = (
   repo: name,
   displayName: name,
   branch: '',
+  path: '',
+  linkedPR: null,
+  isPinned: false,
+  liveTerminalCount: 0,
+  hasAttachedPty: false,
   hostId,
   workspaceKind: 'folder-workspace',
   botHome: true,
@@ -48,7 +62,7 @@ const makeHomeRow = (
 
 const makeComputerBots = (
   pairedHostId: string,
-  bots: ListedBot[],
+  bots: PhoneBot[],
   needsYou: Record<string, number> = {},
   installationId?: string
 ): HomeComputerBots => ({
@@ -61,7 +75,10 @@ const makeComputerBots = (
       answer: {
         kind: 'bots',
         enabled: true,
+        hideBotCreated: false,
+        view: DEFAULT_BOT_SIDEBAR_VIEW,
         takesCreate: true,
+        takesTemplates: false,
         bots,
         waits: {},
         needsYou
@@ -76,10 +93,10 @@ const makeComputerBots = (
 
 describe('Mobile Home multi-machine bots sorting & deduplication', () => {
   it('sorts mac-studio and orca-ha bots globally by Needs you then activityAt regardless of host order', () => {
-    const macOld = makeListedBot('mac-old', 'Mac Old', 100)
-    const macNew = makeListedBot('mac-new', 'Mac New', 100)
-    const haNeeds = makeListedBot('ha-needs', 'HA Needs You', 100)
-    const haRecent = makeListedBot('ha-recent', 'HA Recent', 100)
+    const macOld = makeBot('mac-old', 'Mac Old', 100)
+    const macNew = makeBot('mac-new', 'Mac New', 100)
+    const haNeeds = makeBot('ha-needs', 'HA Needs You', 100)
+    const haRecent = makeBot('ha-recent', 'HA Recent', 100)
 
     const baseInput = (hosts: { id: string; name: string }[]): HomeBotRowsInput => ({
       hosts,
@@ -128,7 +145,7 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
   })
 
   it('deduplicates bots appearing on both direct and relayed routes even when installationId is absent', () => {
-    const sharedBot = makeListedBot('ha-1', 'Home Assistant', 500)
+    const sharedBot = makeBot('ha-1', 'Home Assistant', 500)
     const macWithRelayedHa: HomeComputerBots = {
       answers: [
         {
@@ -138,8 +155,11 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
           answer: {
             kind: 'bots',
             enabled: true,
+            hideBotCreated: false,
+            view: DEFAULT_BOT_SIDEBAR_VIEW,
             takesCreate: true,
-            bots: [makeListedBot('mac-1', 'Central Command', 300)],
+            takesTemplates: false,
+            bots: [makeBot('mac-1', 'Central Command', 300)],
             waits: {},
             needsYou: {}
           }
@@ -152,7 +172,10 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
           answer: {
             kind: 'bots',
             enabled: true,
+            hideBotCreated: false,
+            view: DEFAULT_BOT_SIDEBAR_VIEW,
             takesCreate: true,
+            takesTemplates: false,
             bots: [sharedBot],
             waits: {},
             needsYou: {}
@@ -192,25 +215,25 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
 
   it('surfaces N working counts and working sort priority for relayed orca-ha bots on Home', () => {
     const haHostId = toRuntimeExecutionHostId('orca-ha')
-    const haCoord = makeListedBot('ha-coord', 'Orca Coordinator', 100)
-    const macIdle = makeListedBot('mac-idle', 'Mac Idle Bot', 900)
+    const haCoord = makeBot('ha-coord', 'Orca Coordinator', 100)
+    const macIdle = makeBot('mac-idle', 'Mac Idle Bot', 900)
 
     const haHomeRow = makeHomeRow('ha-coord', 'Orca Coordinator', haHostId, 100)
     const haWorker1: Worktree = {
       ...makeHomeRow('w1', 'Worker 1', haHostId, 200),
       worktreeId: 'wt-1',
-      workspaceKind: 'git-worktree',
-      botHome: false,
+      workspaceKind: 'git',
+      botHome: undefined,
       sidebarStatus: 'working',
-      botOwner: { botId: 'ha-coord', installationId: 'inst-ha' }
+      botOwner: { botId: 'ha-coord', installationId: 'inst-ha', how: 'created' }
     }
     const haWorker2: Worktree = {
       ...makeHomeRow('w2', 'Worker 2', haHostId, 200),
       worktreeId: 'wt-2',
-      workspaceKind: 'git-worktree',
-      botHome: false,
+      workspaceKind: 'git',
+      botHome: undefined,
       sidebarStatus: 'working',
-      botOwner: { botId: 'ha-coord', installationId: 'inst-ha' }
+      botOwner: { botId: 'ha-coord', installationId: 'inst-ha', how: 'created' }
     }
 
     const result = homeBotRows({
@@ -228,7 +251,10 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
               answer: {
                 kind: 'bots',
                 enabled: true,
+                hideBotCreated: false,
+                view: DEFAULT_BOT_SIDEBAR_VIEW,
                 takesCreate: true,
+                takesTemplates: false,
                 bots: [macIdle],
                 waits: {},
                 needsYou: {}
@@ -243,7 +269,10 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
               answer: {
                 kind: 'bots',
                 enabled: true,
+                hideBotCreated: false,
+                view: DEFAULT_BOT_SIDEBAR_VIEW,
                 takesCreate: true,
+                takesTemplates: false,
                 bots: [haCoord],
                 waits: {},
                 needsYou: {}
@@ -283,9 +312,9 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
 
 describe('Mobile Host Screen multi-machine bots aggregation & sorting', () => {
   it('merges other directly paired hosts, synthesizes missing folder homes, and sorts globally regardless of host arrival order', () => {
-    const macBot = makeListedBot('mac-1', 'Mac Studio Bot', 200)
-    const haNeedsBot = makeListedBot('ha-needs', 'HA Urgent Bot', 100)
-    const haNewerBot = makeListedBot('ha-new', 'HA Newer Bot', 800)
+    const macBot = makeBot('mac-1', 'Mac Studio Bot', 200)
+    const haNeedsBot = makeBot('ha-needs', 'HA Urgent Bot', 100)
+    const haNewerBot = makeBot('ha-new', 'HA Newer Bot', 800)
 
     const macListing: HostBotListing = {
       kind: 'listed',
@@ -318,6 +347,7 @@ describe('Mobile Host Screen multi-machine bots aggregation & sorting', () => {
 
     const buildWithOrder = (listings: HostBotListing[]) =>
       buildHostBotSections({
+        pairedHostId: 'mac-studio',
         rows: [makeHomeRow('mac-1', 'Mac Studio Bot', LOCAL_EXECUTION_HOST_ID, 400)],
         listings,
         collapsedGroups: new Set(),
@@ -326,8 +356,8 @@ describe('Mobile Host Screen multi-machine bots aggregation & sorting', () => {
         showPaused: false,
         drawRow: drawBotRow(null),
         chatTrees: new Map(),
-        chatFolds: new Set(),
-        chatSteps: new Set(),
+        chatFolds: {},
+        chatSteps: {},
         t
       })
 
