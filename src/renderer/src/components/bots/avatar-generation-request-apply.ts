@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { botHostHas } from '@/lib/bot-host-status'
-import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { readBotGenerationRevision, uploadBotAvatar } from '@/lib/bot-catalog'
 import type { BotPictureRevision } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
@@ -14,8 +13,7 @@ import type {
   AvatarImageAgent
 } from '../../../../shared/avatar-generation/avatar-generation-contract'
 import { botErrorMessage } from './bot-presentation'
-import { openBotSettings, openBotSettingsPage } from './bot-settings-open'
-import { askBotSettingsLeave } from './settings-view/bot-settings-leave-guard'
+import { openBotSettingsPage } from './bot-settings-open'
 import { keepSavedPictureDescription } from './generated-avatar-descriptions'
 import { beginAutomaticBotPictureUpload, botPictureOpsOpen } from './bot-picture-ops'
 
@@ -70,21 +68,13 @@ export function failedForToast(name: string): void {
   )
 }
 
-// The picture waits in this window only, and Settings shows in the main one, so others open the bot's panel.
-async function reviewPicture(botId: string): Promise<void> {
-  if (await askBotSettingsLeave()) {
-    const open = isMainWindow() ? openBotSettingsPage : openBotSettings
-    open(botId)
-  }
-}
-
 export function readyForToast(ref: BotRef, name: string): void {
   toast(translate('bots.avatar.generate.readyFor', 'New picture ready for {{name}}', { name }), {
     id: `avatar-ready:${botRefKey(ref)}`,
     duration: 10_000,
     action: {
       label: translate('bots.avatar.generate.review', 'Review'),
-      onClick: () => void reviewPicture(ref.id)
+      onClick: () => openBotSettingsPage(ref.id)
     }
   })
 }

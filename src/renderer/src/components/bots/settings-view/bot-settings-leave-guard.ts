@@ -10,26 +10,12 @@ export type BotSettingsLeaveGuards = {
   ask: () => Promise<boolean>
 }
 
-/** The guards of every view in this window, for a way out that starts outside them. */
-const registered = new Set<BotSettingsLeaveGuard>()
-
-export async function askBotSettingsLeave(): Promise<boolean> {
-  for (const guard of registered) {
-    if (!(await guard())) {
-      return false
-    }
-  }
-  return true
-}
-
 export function createBotSettingsLeaveGuards(): BotSettingsLeaveGuards {
   let current: BotSettingsLeaveGuard | null = null
   return {
     register: (guard) => {
       current = guard
-      registered.add(guard)
       return () => {
-        registered.delete(guard)
         if (current === guard) {
           current = null
         }
