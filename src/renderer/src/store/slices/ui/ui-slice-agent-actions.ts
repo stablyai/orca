@@ -233,6 +233,10 @@ export function createUiAgentActions(
           return sendMessageToAgent({
             worktreeId: mode.worktreeId,
             prompt: mode.prompt,
+            notesCurrent:
+              mode.source === 'browser-annotations'
+                ? () => mode.canSendPrompt?.('reserved') ?? true
+                : undefined,
             target: runningAgentMessageTarget(target)
           })
         })

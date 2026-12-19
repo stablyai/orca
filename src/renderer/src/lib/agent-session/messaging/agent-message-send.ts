@@ -4,8 +4,24 @@ import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send
 import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
 import { getStructuredAgentSessionLaunchLifecycle } from '../launch/structured-agent-session-launch-registry'
 import { structuredAgentSessionLaunchHasRetainedInput } from '../launch/structured-agent-session-launch-input'
-import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import {
+  type StructuredAgentSessionReservedSend,
+  reserveStructuredAgentSessionSend,
+  sendStructuredAgentSessionMessage
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { updateStructuredAgentSessionPendingSend } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { findBotForChat } from '@/components/bots/bot-workspace'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { workspaceMayHaveAgent } from '../../../../../shared/bots/workspace-agent-resolution'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { readBotHostListed } from '@/lib/bot-catalog-snapshot'
+import { readBots, refreshBotHost } from '@/lib/bot-catalog'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { botQueueFollowUps } from '../../../../../shared/bots/bot-follow-up-behavior'
+import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { useAppStore } from '@/store/index'
 
 export async function sendMessageToAgent(args: {
@@ -14,6 +30,8 @@ export async function sendMessageToAgent(args: {
   prompt: string
   /** False leaves the prompt unsent in a terminal agent's input; a chat takes it in its composer instead. */
   submit?: boolean
+  /** Recheck the captured browser notes after preparation, ignoring this send's own hold. */
+  notesCurrent?: () => boolean
 }): Promise<ActiveAgentNotesSendResult> {
   const { target, worktreeId, submit = true } = args
   const prompt = args.prompt.trim()
@@ -50,6 +68,9 @@ export async function sendMessageToAgent(args: {
   ) {
     return { status: 'not-ready', code: 'session-send-refused' }
   }
+  if (args.notesCurrent && !args.notesCurrent()) {
+    return { status: 'not-ready', code: 'session-send-refused' }
+  }
   const relaunched = relaunchFailedStructuredAgentSessionWithMessage(
     worktreeId,
     target.sessionId,
@@ -64,20 +85,77 @@ export async function sendMessageToAgent(args: {
         ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
         : { status: 'not-writable', code: 'session-send-refused' }
   }
-  const sent = sendStructuredAgentSessionMessage({
-    sessionId: target.sessionId,
-    target: runtime,
-    text: prompt,
-    callerKeepsText: true
-  })
-  // The chat's own send is still out: the notes wait, as its composer would.
+  const input = { sessionId: target.sessionId, text: prompt, callerKeepsText: true as const }
+  const sent = args.notesCurrent
+    ? reserveAnnotation(input, worktreeId, runtime, args.notesCurrent)
+    : sendStructuredAgentSessionMessage({ ...input, target: runtime })
   if (!sent) {
     return { status: 'not-ready', code: 'session-send-refused' }
   }
   const outcome = await sent.outcome
+  if (args.notesCurrent && outcome === 'dropped') {
+    return { status: 'not-ready', code: 'session-send-refused' }
+  }
   return outcome === 'recorded'
     ? { status: 'sent' }
     : outcome === 'unconfirmed'
       ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
       : { status: 'not-writable', code: 'session-send-refused' }
+}
+
+function reserveAnnotation(
+  input: { sessionId: string; text: string; callerKeepsText: true },
+  worktreeId: string,
+  runtime: RuntimeClientTarget,
+  isCurrent: () => boolean
+): StructuredAgentSessionReservedSend | null {
+  const slot = reserveStructuredAgentSessionSend(input)
+  if (!slot) {
+    return null
+  }
+  void annotationQueues(worktreeId, runtime)
+    .then((queue) => {
+      if (!slot.active()) {
+        return
+      }
+      if (queue === null) {
+        slot.release()
+        return
+      }
+      if (queue) {
+        updateStructuredAgentSessionPendingSend(input.sessionId, slot.clientMessageId, {
+          delivery: 'queue-if-active'
+        })
+      }
+      slot.send(runtime, isCurrent)
+    })
+    .catch(() => slot.release())
+  return slot
+}
+
+/** A missing bot is only authoritative after this host has answered bots.list. */
+async function annotationQueues(
+  worktreeId: string,
+  target: RuntimeClientTarget
+): Promise<boolean | null> {
+  const state = useAppStore.getState()
+  const chatQueues = nativeChatQueueFollowUps(state.settings)
+  const botQueues = botQueueFollowUps(state.settings)
+  let queues = chatQueues
+  if (chatQueues !== botQueues && selectBotsEnabled(state) && workspaceMayHaveAgent(worktreeId)) {
+    const hostId = getRuntimeTargetHostId(target)
+    if (!readBotHostListed(hostId)) {
+      await refreshBotHost(hostId)
+      if (!readBotHostListed(hostId)) {
+        return null
+      }
+    }
+    if (findBotForChat(readBots(), { worktreeId, target })) {
+      queues = botQueues
+    }
+  }
+  return (
+    queues &&
+    structuredAgentSessionHostSupports(target, AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY)
+  )
 }

@@ -19,7 +19,7 @@ export type BrowserAnnotationSendMenuContentProps = {
   onPromptDelivered?: () => void
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
   /** Checked again right before dispatch, so a prompt built before an edit is never sent. */
-  canSendPrompt?: () => boolean
+  canSendPrompt?: (phase?: 'reserved') => boolean
 }
 
 export function browserAnnotationCopyTooltip(
@@ -58,6 +58,7 @@ export function BrowserAnnotationSendMenuContent({
           // Keep annotation delivery and telemetry stable when shared menu defaults change.
           promptDelivery="submit-after-ready"
           launchSource="notes_send"
+          notesCurrent={() => canSendPrompt?.('reserved') ?? true}
           canSendPrompt={canSendPrompt}
           onPromptDelivered={onPromptDelivered}
           onPromptHandedOff={onPromptHandedOff}

@@ -118,7 +118,7 @@ describe('browser annotations still sendable', () => {
     ).toBe(false)
   })
 
-  it('refuses annotations another send already holds', () => {
+  it('excludes held notes from new sends but revalidates the original send against its page', () => {
     const original = annotation('Sample feedback')
     const pending = Promise.withResolvers<void>()
     holdNotesForSend([original], pending.promise)
@@ -131,6 +131,18 @@ describe('browser annotations still sendable', () => {
           [original]
         )
       ).toBe(false)
+      const stillCurrent = (page: string, notes: BrowserPageAnnotation[]) =>
+        browserAnnotationsStillSendable(
+          state(page, notes),
+          'sample-workspace',
+          'sample-page',
+          [original],
+          'reserved'
+        )
+      expect(stillCurrent('sample-page', [original])).toBe(true)
+      expect(stillCurrent('sample-page', [annotation('Edited feedback')])).toBe(false)
+      expect(stillCurrent('sample-page', [])).toBe(false)
+      expect(stillCurrent('other-page', [original])).toBe(false)
     } finally {
       pending.resolve()
     }

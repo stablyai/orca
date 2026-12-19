@@ -16,7 +16,10 @@ import {
   type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
 
-async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> {
+async function attempt(
+  entry: StructuredAgentSessionPendingSend,
+  isCurrent?: () => boolean
+): Promise<void> {
   const runtime = runtimes.get(entry.clientMessageId)
   if (!runtime) {
     return
@@ -24,6 +27,7 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
   const outcome = await attemptStructuredAgentSessionSend({
     entry,
     target: runtime.target,
+    isCurrent,
     reconcile: runtime.activity.settle,
     beforeIssue: () => {
       runtime.activity.issue()
@@ -37,7 +41,9 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
   if (!outcome || !current) {
     return
   }
-  if (outcome.kind === 'not-sent') {
+  if (outcome.kind === 'stale') {
+    finish(current, 'dropped')
+  } else if (outcome.kind === 'not-sent') {
     handBack(current, outcome.parts)
   } else if (outcome.kind === 'held') {
     // Its chat draws it from the shared host's held messages until the host records it.
@@ -53,9 +59,10 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
 
 export function dispatchStructuredAgentSessionSend(
   entry: StructuredAgentSessionPendingSend,
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  isCurrent?: () => boolean
 ): StructuredAgentSessionSent {
   const sent = beginSend(entry, target)
-  void attempt(entry)
+  void attempt(entry, isCurrent)
   return sent
 }

@@ -23,7 +23,8 @@ export function browserAnnotationsStillSendable(
   },
   worktreeId: string,
   pageId: string,
-  sendable: readonly BrowserPageAnnotation[]
+  sendable: readonly BrowserPageAnnotation[],
+  phase?: 'reserved'
 ): boolean {
   const pageActive = (state.browserTabsByWorktree[worktreeId] ?? []).some(
     (workspace) => workspace.activePageId === pageId
@@ -32,7 +33,7 @@ export function browserAnnotationsStillSendable(
   return (
     pageActive &&
     sendable.length > 0 &&
-    sendable.every((annotation) => current.has(annotation) && !isNoteInFlight(annotation))
+    sendable.every((note) => current.has(note) && (phase === 'reserved' || !isNoteInFlight(note)))
   )
 }
 
@@ -71,7 +72,7 @@ export function useBrowserPageAnnotationSend({
   ) => void
   handleBrowserAnnotationsSentToAgent: () => void
   handleBrowserAnnotationsHandedOff: (delivered: Promise<unknown>) => void
-  canSendBrowserAnnotations: () => boolean
+  canSendBrowserAnnotations: (phase?: 'reserved') => boolean
   activeGroupId: string | undefined
 } {
   const browserAnnotations =
@@ -187,12 +188,13 @@ export function useBrowserPageAnnotationSend({
   // Why one check for every route: the inline menu and the sidebar picker both dispatch a prompt built
   // earlier; refuse it once an annotation changed, is already on its way, or the page left this workspace.
   const canSendBrowserAnnotations = useCallback(
-    (): boolean =>
+    (phase?: 'reserved'): boolean =>
       browserAnnotationsStillSendable(
         useAppStore.getState(),
         worktreeId,
         browserTabId,
-        sendableAnnotations
+        sendableAnnotations,
+        phase
       ),
     [browserTabId, sendableAnnotations, worktreeId]
   )
