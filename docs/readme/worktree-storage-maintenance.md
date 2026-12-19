@@ -23,7 +23,7 @@ Answer `Y` to apply that preview, or use `pnpm reclaim-space --apply --tests-sto
 The command reuses the historical test cache, Electron distribution, dev bundle, and Vite cache cleanup scripts.
 It shares complete Electron distributions through the repository cache and removes idle
 `out/electron-dev` bundles, which development rebuilds on demand. It also removes tracked
-`.cache/vite` dependency caches, `.cache/typecheck/tsrs` incremental caches, and Vitest module caches
+`.cache/vite` dependency caches, `.cache/typecheck` incremental caches, and Vitest module caches
 unused for 7 days. It also removes stamped historical test
 checkouts and shared seeds older than 30 days; tests regenerate them when needed. It leaves source files,
 worktree registrations and branches intact. Manual and automatic cleanup also include old dependency
