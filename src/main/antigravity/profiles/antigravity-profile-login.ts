@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { rename, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { rename, rm, writeFile } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import type { AntigravityAccountSummary } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { profileCredential, publishProfileCredential } from './antigravity-profile-credential'
@@ -15,6 +16,7 @@ import { probeAgyIsolationCapability } from './agy-isolation-capability'
 import {
   withAntigravityProfileLock,
   antigravityProfileDir,
+  hasPendingCommit,
   requireAntigravityProfile,
   reserveAntigravityProfile
 } from './antigravity-profile-paths'
@@ -31,14 +33,8 @@ export function disconnectedAntigravityAccount(
   userDataDir: string,
   { id, displayName, email, subject }: Identity
 ): ManagedAntigravityAccount {
-  return {
-    id,
-    displayName,
-    email,
-    subject,
-    profileDir: antigravityProfileDir(userDataDir, id),
-    needsReauth: true
-  }
+  const profileDir = antigravityProfileDir(userDataDir, id)
+  return { id, displayName, email, subject, profileDir, needsReauth: true }
 }
 
 export type ProfileLogin = {
@@ -92,9 +88,12 @@ export function runProfileLogin(
       throw new Error('This agy command cannot isolate sign-in.')
     }
     const prior =
-      account && !account.needsReauth
+      account && (!account.needsReauth || (await lstatIfPresent(target)))
         ? await requireAntigravityProfile(userDataDir, id, userHome)
         : undefined
+    if (prior && account?.needsReauth && !(await hasPendingCommit(prior, id))) {
+      throw new Error('Occupied Antigravity profile.')
+    }
     const checkTarget = async (promoted = false) => {
       if (
         (account && account.profileDir !== target) ||
@@ -105,9 +104,9 @@ export function runProfileLogin(
       }
     }
     await checkTarget()
-    const live = prior ? await profileCredential(prior) : undefined
+    const live = prior ? await profileCredential(prior, true) : undefined
     const wasUnified = live?.login.unified
-    const { dir, assertReserved } = await reserveAntigravityProfile(userDataDir, userHome)
+    const { dir, assertReserved, retired } = await reserveAntigravityProfile(userDataDir, userHome)
     let cleanup: string | undefined = dir
     try {
       await seedAntigravityProfile(dir, userHome, signal, assertReserved, prior)
@@ -137,40 +136,54 @@ export function runProfileLogin(
       }
       const subject = grant.identity?.subject ?? null
       const email = resolveAntigravityLoginEmail(grant)
-      if (!subject && !email) {
-        throw new Error('Could not identify the Antigravity login.')
+      const verified = await profile.verifyIdentity(grant.accessToken, signal)
+      const active = live?.login.identity?.subject
+      if (
+        !subject ||
+        verified?.subject !== subject ||
+        (active && active !== subject) ||
+        (account && !account.subject && !account.email) ||
+        (account?.subject && account.subject !== subject) ||
+        (account?.email && account.email.toLowerCase() !== email?.toLowerCase()) ||
+        email?.toLowerCase() !== verified.email?.toLowerCase()
+      ) {
+        throw new Error('Sign in with the original Antigravity account.')
       }
-      if (account) {
-        const verified = await profile.verifyIdentity(grant.accessToken, signal).catch(() => null)
-        const active = live?.login.identity?.subject
-        if (
-          !verified ||
-          !subject ||
-          verified.subject !== subject ||
-          (active && active !== subject) ||
-          (!account.subject && !account.email) ||
-          (account.subject && account.subject !== subject) ||
-          (account.email && account.email.toLowerCase() !== email?.toLowerCase()) ||
-          email?.toLowerCase() !== verified.email?.toLowerCase()
-        ) {
-          throw new Error('Sign in with the original Antigravity account.')
-        }
-      }
-      const next = {
-        id,
-        displayName: account?.displayName,
-        email,
-        subject,
-        profileDir: target,
-        needsReauth: false
-      }
+      const displayName = account?.displayName
+      const next = { id, displayName, email, subject, profileDir: target, needsReauth: false }
       await checkTarget()
       await assertReserved()
       beginCommit()
+      const pending = '.orca-pending-commit.json'
+      const persist = async () => {
+        try {
+          await save(next, account)
+        } catch (error) {
+          const persisted = await read(id).catch(() => null)
+          if (!live && (persisted === null || persisted?.needsReauth === false)) {
+            cleanup = undefined
+          }
+          const actual = { ...persisted, updatedAt: undefined }
+          if (!persisted || !isDeepStrictEqual(actual, { ...next, updatedAt: undefined })) {
+            throw error
+          }
+        }
+      }
+      if (live && !account?.needsReauth && !account?.subject) {
+        await live.assertCurrent()
+        await staged.assertCurrent()
+        await persist()
+      }
       await publishProfileCredential(staged, live)
       if (!live) {
         await assertReserved()
         await checkTarget()
+        if (account) {
+          await writeFile(join(dir, pending), JSON.stringify({ accountId: id }), {
+            mode: 0o600,
+            flag: 'wx'
+          })
+        }
         await rename(dir, target)
         cleanup = target
         await assertReserved(target)
@@ -178,35 +191,23 @@ export function runProfileLogin(
           throw new Error('Antigravity login changed.')
         }
       }
-      if (!live || account?.subject !== subject) {
-        try {
-          await checkTarget(true)
-          await save(next, account)
-        } catch (error) {
-          const persisted = await read(id).catch(() => null)
-          if (!live && (persisted === null || persisted?.needsReauth === false)) {
-            cleanup = undefined
-          }
-          if (
-            !persisted ||
-            !isDeepStrictEqual(
-              { ...persisted, updatedAt: undefined },
-              { ...next, updatedAt: undefined }
-            )
-          ) {
-            throw error
-          }
+      if (!live || account?.needsReauth) {
+        await checkTarget(true)
+        await persist()
+        if (!live) {
+          cleanup = undefined
         }
-      }
-      if (!live) {
-        cleanup = undefined
+        if (account) {
+          await rm(join(target, pending)).catch(() =>
+            console.warn('[antigravity] Pending marker cleanup failed.')
+          )
+        }
       }
       return null
     } finally {
       if (cleanup) {
         try {
           await assertReserved(cleanup)
-          const retired = `${dir}.discard-${randomUUID()}`
           await rename(cleanup, retired)
           await assertReserved(retired)
           await rm(retired, { recursive: true, force: true, maxRetries: 3 })

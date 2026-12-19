@@ -186,6 +186,7 @@ export async function ensureAntigravityProfileDir(
   return withAntigravityProfileLock(profileDir, async () => {
     const { root } = await profileContext(userDataDir, options?.userHome)
     await privateDirectory(root, true)
+    await reclaimRetired(root)
     await validateProfile(root, profileDir, true)
     return { profileDir, appDataDir: antigravityProfileAppDataDir(profileDir) }
   })
@@ -251,12 +252,35 @@ export function withAntigravityProfileLock<T>(dir: string, operation: () => Prom
 export async function profileDirectoryIdentity(dir: string) {
   const entry = await fs.lstat(dir, { bigint: true })
   assertPrivate(entry, true)
-  return [entry.dev, entry.ino, entry.birthtimeNs].join(':')
+  return [entry.dev, entry.ino, entry.birthtimeNs].join('-')
+}
+
+export async function hasPendingCommit(dir: string, id: string) {
+  const path = join(dir, '.orca-pending-commit.json')
+  const entry = await lstatIfPresent(path)
+  return entry && JSON.parse(await readPointer(path, entry))?.accountId === id
+}
+
+async function reclaimRetired(root: string) {
+  let remaining = 16
+  for await (const entry of await fs.opendir(root)) {
+    const match = /^\.login-[a-z0-9]{6}\.discard-(\d+-\d+-\d+)$/i.exec(entry.name)
+    if (match && entry.isDirectory()) {
+      const path = join(root, entry.name)
+      if ((await profileDirectoryIdentity(path).catch(() => null)) === match[1]) {
+        await fs.rm(path, { recursive: true, force: true }).catch(() => {})
+      }
+      if (!--remaining) {
+        break
+      }
+    }
+  }
 }
 
 export async function reserveAntigravityProfile(userDataDir: string, userHome: string) {
   const { root } = await profileContext(userDataDir, userHome)
   await privateDirectory(root, true)
+  await reclaimRetired(root)
   const parent = await profileDirectoryIdentity(root)
   const dir = await fs.mkdtemp(join(root, '.login-'))
   const created = await profileDirectoryIdentity(dir)
@@ -274,7 +298,7 @@ export async function reserveAntigravityProfile(userDataDir: string, userHome: s
     }
   }
   await assertReserved()
-  return { dir, assertReserved }
+  return { dir, assertReserved, retired: `${dir}.discard-${created}` }
 }
 
 export async function requireAntigravityProfile(userDataDir: string, id: string, userHome: string) {

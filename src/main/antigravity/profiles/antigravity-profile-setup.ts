@@ -9,23 +9,30 @@ import { refreshAntigravityHookEntries } from '../hook-entry-refresh'
 import { getAntigravityDefaultTimeoutSeconds } from '../hook-timeout-policy'
 import { ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME as CLI } from './antigravity-profile-paths'
 
-const configFiles = ['skills.json', 'mcp_config.json', 'config.json', 'hooks.json']
+const configFiles = ['skills.json', 'mcp_config.json', 'config.json', 'hooks.json'].map((name) =>
+  join('config', name)
+)
+const privateFile =
+  /^\.|secret|credential|password|token|service[-_]?account|id_rsa|id_ed25519|\.(pem|key|p12|pfx)$/i
 const selectors =
   /^(auth|authentication|modelProvider|gateway|selectedAuthType|authType|authMethod|apiKey|credentials|authorization|env)$|(?:headers|token|secret|password|privatekey)$/i
 
-function settings(bytes: Buffer) {
-  let parsed: unknown
-  try {
-    parsed = parseJsonWithoutByteOrderMark(bytes.toString())
-  } catch {
-    throw new Error('Invalid Antigravity configuration')
-  }
+const sensitiveContent =
+  /bearer|:\/\/[^/\s]+@|token|secret|auth(?:orization)?\b|password|credential|(?:private|api)[-_]?key/i
+const secret = /bearer\s|:\/\/[^/\s]+@/i
+
+function settings(bytes: Buffer, mcp: boolean) {
+  const parsed = parseJsonWithoutByteOrderMark(bytes.toString())
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Invalid Antigravity configuration')
   }
   return Buffer.from(
     JSON.stringify(parsed, (key, value) =>
-      selectors.test(key.replace(/[-_]/g, '')) ? undefined : value
+      selectors.test(key.replace(/[-_]/g, '')) ||
+      (mcp && /^args$/i.test(key) && sensitiveContent.test(JSON.stringify(value))) ||
+      (typeof value === 'string' && secret.test(value))
+        ? undefined
+        : value
     )
   )
 }
@@ -79,11 +86,18 @@ export async function seedAntigravityProfile(
     ) {
       return
     }
-    if (
-      path === join(CLI, 'settings.json') ||
-      configFiles.some((name) => path === join('config', name))
-    ) {
-      bytes = settings(bytes)
+    if (path === join(CLI, 'settings.json') || configFiles.includes(path)) {
+      bytes = settings(bytes, basename(path) === 'mcp_config.json')
+    } else if (/\.json$/i.test(path)) {
+      try {
+        const raw = bytes.toString()
+        const decoded = JSON.stringify(parseJsonWithoutByteOrderMark(raw))
+        if (sensitiveContent.test(raw) || sensitiveContent.test(decoded)) {
+          return
+        }
+      } catch {
+        return
+      }
     }
     if (path === join('config', 'hooks.json')) {
       bytes = Buffer.from(
@@ -120,12 +134,7 @@ export async function seedAntigravityProfile(
     }
   }
   await copy(join(CLI, 'installation_id'), prior ?? external)
-  for (const path of [
-    'AGENTS.md',
-    'GEMINI.md',
-    join(CLI, 'settings.json'),
-    ...configFiles.map((name) => join('config', name))
-  ]) {
+  for (const path of ['AGENTS.md', 'GEMINI.md', join(CLI, 'settings.json'), ...configFiles]) {
     await copy(path)
   }
 
@@ -136,19 +145,17 @@ export async function seedAntigravityProfile(
   ]
   let entries = 0
   for (const folder of folders) {
+    signal.throwIfAborted()
     if (!(await sourceEntry(external, folder))?.isDirectory()) {
       continue
     }
+    signal.throwIfAborted()
     for await (const entry of await opendir(join(external, folder))) {
       signal.throwIfAborted()
       if (++entries > 512) {
         throw new Error('Too many Antigravity profile inputs')
       }
-      if (
-        /^\.|secret|credential|password|token|id_rsa|id_ed25519|\.(pem|key|p12|pfx)$/i.test(
-          entry.name
-        )
-      ) {
+      if (privateFile.test(entry.name)) {
         continue
       }
       const path = join(folder, entry.name)
