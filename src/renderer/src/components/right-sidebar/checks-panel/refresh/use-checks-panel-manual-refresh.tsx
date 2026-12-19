@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { buildGitHubPRRefreshStateClearToken } from '@/store/github/refresh/pr-refresh-state'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
+import { needsUpstreamStatusFollowUp } from '../../../../../../shared/git/remotes/git-publish-target-status'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import {
   hasChecksPanelGitStatusBranchChanged,
@@ -28,7 +29,11 @@ import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencie
 import { runWithFinally } from '@/lib/run-with-finally'
 
 // The manual Refresh is a user act: it may start a stopped WSL distro (E9).
-const MANUAL_STATUS_READ = { admissionTier: 'interactive', wakeWslDistro: true } as const
+const MANUAL_STATUS_READ = {
+  admissionTier: 'interactive',
+  wakeWslDistro: true,
+  bypassEffectiveUpstreamNegativeCache: true
+} as const
 export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput) {
   const {
     activeConnectionId,
@@ -160,18 +165,13 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
                 return
               }
               let freshRemoteStatus = status.upstreamStatus
-              if (activeWorktreePushTarget) {
+              if (
+                needsUpstreamStatusFollowUp(freshRemoteStatus, activeWorktreePushTarget, 'exact')
+              ) {
                 freshRemoteStatus = await getRuntimeGitUpstreamStatus(
                   statusContext,
-                  activeWorktreePushTarget
+                  activeWorktreePushTarget ?? undefined
                 )
-              } else if (
-                !freshRemoteStatus ||
-                (freshRemoteStatus.ahead > 0 &&
-                  freshRemoteStatus.behind > 0 &&
-                  freshRemoteStatus.behindCommitsArePatchEquivalent === undefined)
-              ) {
-                freshRemoteStatus = await getRuntimeGitUpstreamStatus(statusContext)
               }
               if (
                 isCurrentRequest() &&

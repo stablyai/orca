@@ -9,7 +9,10 @@ import {
   ensureSimulatorTab,
   getSimulatorTabForWorktree
 } from '@/lib/simulator/tabs/ensure-simulator-tab'
-import { buildDuplicatedBrowserTabOptions } from '@/lib/browser/workspace/duplicate-browser-tab-options'
+import {
+  buildDuplicatedBrowserTabOptions,
+  resolveDuplicatedRemoteBrowserProfileId
+} from '@/lib/browser/workspace/duplicate-browser-tab-options'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
@@ -77,7 +80,7 @@ export function useTabGroupCreationCommands({
             worktreeId,
             environmentId: runtimeEnvironmentId,
             url: source.url,
-            profileId: source.sessionProfileId,
+            profileId: resolveDuplicatedRemoteBrowserProfileId(state, source),
             targetGroupId: groupId,
             clientAfterTabId: sourceUnifiedTabId
           })
@@ -106,10 +109,13 @@ export function useTabGroupCreationCommands({
       await openNewMarkdownInActiveWorkspace(groupId)
     },
     newTerminalTab: () => {
-      void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId)
+      void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId, {
+        autoFocus: false
+      })
     },
     newTerminalWithShell: (shellOverride: string) => {
       void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId, {
+        autoFocus: false,
         shell: shellOverride
       })
     }

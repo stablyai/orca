@@ -58,6 +58,16 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks(md)).toBe(md)
   })
 
+  it('keeps angle-bracket web links in the plain destination form', () => {
+    expect(
+      unwrapLocalLinks(
+        '[Docs](<https://example.com/a(b)>) [Mail](<mailto:ada@example.com>) ![Logo](<https://example.com/logo.png>)'
+      )
+    ).toBe(
+      '[Docs](https://example.com/a(b)) [Mail](mailto:ada@example.com) ![Logo](https://example.com/logo.png)'
+    )
+  })
+
   it('unwraps nested image-in-link syntax in a single pass without leaking paths', () => {
     expect(unwrapLocalLinks('[![alt](/Users/x/i.png)](/Users/x/full.png)')).toBe('alt')
     expect(unwrapLocalLinks('[![/Users/x/i.png](/Users/x/i.png)](/Users/x/full.png)')).toBe('i.png')

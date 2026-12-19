@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { callBotRpc } from '@/lib/bot-hosts'
+import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
@@ -84,11 +84,7 @@ export function BotGroupRow({
   return (
     <BotSidebarRow
       avatar={
-        <BotGroupFaces
-          faces={botGroupFaces(members, (bot) => bot.id)}
-          className="size-8"
-          slot={32}
-        />
+        <BotGroupFaces faces={botGroupFaces(members, botRefKey)} className="size-8" slot={32} />
       }
       name={group.name}
       windowBadge={
@@ -182,7 +178,7 @@ function BotGroupHoverDetails({
       </div>
       <div className="flex flex-col gap-1.5">
         {members.map((bot) => (
-          <div key={bot.id} className="flex items-center gap-2 text-xs text-foreground">
+          <div key={botRefKey(bot)} className="flex items-center gap-2 text-xs text-foreground">
             <BotAvatar bot={bot} className="size-5 rounded text-2xs" />
             <span className="min-w-0 truncate">{bot.name}</span>
           </div>

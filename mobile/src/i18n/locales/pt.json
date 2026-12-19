@@ -556,7 +556,13 @@
       "scheduling": "Agendando",
       "scheduled": "Agendado",
       "opensDetails": "Abre os detalhes",
-      "loadedSkill": "Skill {{value0}} carregada"
+      "loadedSkill": "Skill {{value0}} carregada",
+      "checkingSubagents": "Verificando subagentes",
+      "checkedSubagents": "Subagentes verificados",
+      "stoppingSubagent": "Parando um subagente",
+      "stoppedSubagent": "Subagente parado",
+      "stoppingSubagents": "Parando todos os subagentes",
+      "stoppedSubagents": "Todos os subagentes parados"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tentar carregar mensagem completa",
@@ -3128,7 +3134,8 @@
       "bots": "Bots",
       "chooseComputer": "{{desktop}}, escolher outro desktop",
       "more": "Mais",
-      "activity": "Atividade"
+      "activity": "Atividade",
+      "sessions": "Sessões"
     },
     "usage": {
       "active": "Ativa",
@@ -4535,7 +4542,8 @@
       "securing": "Protegendo a conexão"
     },
     "routeScreen": {
-      "openingWorkspace": "Abrindo espaço de trabalho"
+      "openingWorkspace": "Abrindo espaço de trabalho",
+      "openingItem": "Abrindo item"
     },
     "sheets": {
       "browser": "Navegador",
@@ -7388,16 +7396,10 @@
       "workers_many": "{{count}} workers",
       "workers_one": "{{count}} worker",
       "workers_other": "{{count}} workers",
-      "noMatches": "Nenhum agente corresponde a “{{query}}”",
-      "emptyTitle": "Nenhum agente em execução",
-      "emptyBody": "Inicie um agente em qualquer espaço de trabalho e ele aparecerá aqui.",
       "unread": "Não lido",
       "hideWorkers": "Ocultar {{workers}}",
       "showWorkers": "Mostrar {{workers}}",
-      "pairComputer": "Pareie um computador para ver os agentes dele aqui.",
       "noComputerTitle": "Nenhum computador conectado",
-      "noComputerBody": "Os agentes aparecem aqui assim que um computador se conecta.",
-      "loading": "Carregando agentes…",
       "showMore": "Mostrar mais {{shown}}",
       "remaining": "{{left}} restantes",
       "showMoreWorkspaces_one": "Mostrar mais {{count}} espaço de trabalho",
@@ -7438,9 +7440,6 @@
       "markAllRead": "Marcar tudo como lido",
       "clearFinished": "Limpar concluídos",
       "more": "Mais"
-    },
-    "search": {
-      "placeholder": "Buscar agentes"
     },
     "sections": {
       "needsYou": "Precisam de você",
@@ -8508,7 +8507,7 @@
       "titleOne": "Conceder a {{person}} acesso a {{name}}?",
       "titleMany": "Conceder a {{count}} pessoas acesso a {{name}}?",
       "place": "{{connector}} ({{workspace}})",
-      "confirmWarning": "Quem receber acesso vai agir como você em {{computer}}.",
+      "confirmWarning": "Quem receber acesso vai agir como você. Dispositivo: {{computer}}.",
       "confirmComputer": "Executar comandos e alterar arquivos",
       "confirmNoApprovals": "Age sem perguntar antes",
       "confirmMaySkipApprovals": "Pode agir sem perguntar antes",
@@ -8584,7 +8583,7 @@
       "reject": "Rejeitar",
       "controlBrief": "Quem tem acesso pode agir como você aqui.",
       "controlBriefIfAdded": "Qualquer pessoa que você adicionar pode agir como você aqui.",
-      "controlBriefOnHost": "Quem tem acesso pode agir como você em {{computer}}.",
+      "controlBriefOnHost": "Quem tem acesso pode agir como você. Dispositivo: {{computer}}.",
       "controlBriefIfAddedOnHost": "Qualquer pessoa que você adicionar pode agir como você em {{computer}}.",
       "yourComputer": "seu computador"
     },
@@ -10387,14 +10386,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} quer fazer um pedido a {{bot}}",
-      "state": "Solicitação de acesso"
+      "title": "{{person}} quer fazer um pedido a {{bot}}"
     },
     "options": {
+      "localClear": "Removido aqui. A sincronização com outros dispositivos não foi confirmada.",
       "clearRead": "Limpar itens lidos"
-    },
-    "sections": {
-      "updates": "Atualizações"
     },
     "empty": {
       "itemsFailed": "Não foi possível carregar alguns itens dos bots",
@@ -10407,8 +10403,31 @@
       "body": "Aqui aparecem os agentes que precisam da sua atenção, os turnos concluídos e os pedidos dos bots."
     },
     "filter": {
-      "unread": "Não lidas",
-      "all": "Todas"
+      "unread": "Não lidas"
     }
+  },
+  "homeSessions": {
+    "search": "Buscar sessões",
+    "noMatches": "Nenhuma sessão corresponde a “{{query}}”",
+    "emptyTitle": "Ainda não há sessões",
+    "pairComputer": "Emparelhe um computador para ver as sessões dele aqui.",
+    "loading": "Carregando sessões…",
+    "noComputerBody": "As sessões aparecem aqui quando um computador se conecta.",
+    "emptyBody": "Inicie um agente e a sessão dele aparecerá aqui.",
+    "segments": {
+      "workspaces": "Espaços de trabalho"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "Computador",
+    "noMatches": "Nenhum espaço de trabalho corresponde a “{{query}}”",
+    "emptyTitle": "Nenhum espaço de trabalho",
+    "pairComputer": "Emparelhe um computador para ver os espaços de trabalho dele aqui.",
+    "loading": "Carregando espaços de trabalho…",
+    "noComputerBody": "Os espaços de trabalho aparecem aqui quando um computador se conecta.",
+    "filteredTitle": "Nenhum espaço de trabalho corresponde a estes filtros",
+    "clearFilters": "Limpar filtros",
+    "emptyBody": "Crie um espaço de trabalho e ele aparecerá aqui.",
+    "search": "Buscar espaços de trabalho"
   }
 }

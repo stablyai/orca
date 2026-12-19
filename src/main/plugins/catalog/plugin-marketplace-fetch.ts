@@ -153,6 +153,7 @@ async function readMarketplaceAtCommit(
     commitBlobCount: {},
     blobFetcher,
     imageCache,
+    missedImageHashes: new Set(),
     reusedImages
   }
   const batched = await extractBatchedMarketplaceImages(
@@ -222,7 +223,7 @@ async function extractBatchedMarketplaceImages(
       const file = state.files.get(path)
       if (file === undefined || (file && !file.bytes && file.size <= maxBytes)) {
         missing.set(path, Math.max(missing.get(path) ?? 0, maxBytes))
-        if (expectedSha256) {
+        if (expectedSha256 && !state.missedImageHashes.has(expectedSha256)) {
           expectedHashes.set(path, expectedSha256)
         }
         return null
