@@ -135,7 +135,9 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
 
   private inactiveAntigravityHost() {
     return this.buildInactiveAntigravityHost(
-      () => this.isProviderUsageEnabled('antigravity'),
+      () =>
+        this.isProviderUsageEnabled('antigravity') &&
+        this.getAntigravityUsageSource() !== 'statusline',
       (s) => this.providerUsageFetchSignal('antigravity', s),
       (a, k) => this.publishReconciledAccounts(a, k)
     )

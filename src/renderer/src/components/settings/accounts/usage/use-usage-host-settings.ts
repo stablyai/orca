@@ -20,6 +20,7 @@ export type UsageHostSettings = Partial<
 export type UsageHostSettingsModel = {
   /** Null while a remote host's values are unknown (loading or unreachable). */
   settings: UsageHostSettings | null
+  targetKind?: RuntimeClientTarget['kind']
   update: (updates: UsageHostSettings) => Promise<void>
 }
 
@@ -76,6 +77,7 @@ export function useUsageHostSettings(
   if (!ownerEnvironmentId) {
     return {
       settings: pickUsageHostSettings(localSettings),
+      targetKind: 'local',
       update: async (updates) => {
         await updateLocalSettings(updates)
       }
@@ -83,6 +85,7 @@ export function useUsageHostSettings(
   }
   return {
     settings: remote?.environmentId === ownerEnvironmentId ? remote.settings : null,
+    targetKind: 'environment',
     update: async (updates) => {
       try {
         const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(

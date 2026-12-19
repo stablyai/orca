@@ -88,21 +88,38 @@ function isAgyAcpListener(listener: RawListeningPort): boolean {
   return true
 }
 
+/** Loopback endpoints held by running `agy acp` processes. */
+export function selectAgyStatusEndpoints(
+  listeners: readonly RawListeningPort[],
+  allowedPids?: ReadonlySet<number>
+): { host: string; port: number }[] {
+  const seen = new Set<string>()
+  const endpoints: { host: string; port: number }[] = []
+  for (const listener of listeners) {
+    if (
+      !isAgyProcess(listener.processName) ||
+      !LOOPBACK_HOSTS.has(listener.host) ||
+      !isAgyAcpListener(listener) ||
+      (allowedPids && (listener.pid === undefined || !allowedPids.has(listener.pid)))
+    ) {
+      continue
+    }
+    const host = listener.host.replace(/^\[|\]$/g, '')
+    const key = `${host}:${listener.port}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      endpoints.push({ host, port: listener.port })
+    }
+  }
+  return endpoints
+}
+
 /** Loopback ports held by running `agy acp` processes. */
 export function selectAgyStatusPorts(
   listeners: readonly RawListeningPort[],
   allowedPids?: ReadonlySet<number>
 ): number[] {
-  const ports = listeners
-    .filter(
-      (listener) =>
-        isAgyProcess(listener.processName) &&
-        LOOPBACK_HOSTS.has(listener.host) &&
-        isAgyAcpListener(listener) &&
-        (!allowedPids || (listener.pid !== undefined && allowedPids.has(listener.pid)))
-    )
-    .map((listener) => listener.port)
-  return [...new Set(ports)]
+  return [...new Set(selectAgyStatusEndpoints(listeners, allowedPids).map((ep) => ep.port))]
 }
 
 async function listListeners(): Promise<RawListeningPort[]> {
@@ -112,12 +129,13 @@ async function listListeners(): Promise<RawListeningPort[]> {
 function postLocalLanguageServerRpc(
   port: number,
   path: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  host = '127.0.0.1'
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const req = request(
       {
-        host: '127.0.0.1',
+        host,
         port,
         path,
         method: 'POST',
@@ -156,12 +174,12 @@ function postLocalLanguageServerRpc(
   })
 }
 
-function postQuotaSummary(port: number, signal?: AbortSignal): Promise<unknown> {
-  return postLocalLanguageServerRpc(port, QUOTA_SUMMARY_PATH, signal)
+function postQuotaSummary(port: number, signal?: AbortSignal, host?: string): Promise<unknown> {
+  return postLocalLanguageServerRpc(port, QUOTA_SUMMARY_PATH, signal, host)
 }
 
-function postUserStatus(port: number, signal?: AbortSignal): Promise<unknown> {
-  return postLocalLanguageServerRpc(port, USER_STATUS_PATH, signal)
+function postUserStatus(port: number, signal?: AbortSignal, host?: string): Promise<unknown> {
+  return postLocalLanguageServerRpc(port, USER_STATUS_PATH, signal, host)
 }
 
 // Run on the execution owner's machine; a remote workspace's host reads its own agy.
@@ -223,9 +241,9 @@ async function readAntigravityUsage(
     )
   }
   options.signal?.throwIfAborted()
-  let ports: number[]
+  let endpoints: { host: string; port: number }[]
   try {
-    ports = selectAgyStatusPorts(
+    endpoints = selectAgyStatusEndpoints(
       await (options.listListeners ?? listListeners)(),
       options.allowedPids
     )
@@ -236,7 +254,7 @@ async function readAntigravityUsage(
       now()
     )
   }
-  if (ports.length === 0) {
+  if (endpoints.length === 0) {
     return unavailable(
       'Antigravity usage updates while an Antigravity chat or interactive agy session is running.',
       'cli-unavailable',
@@ -244,20 +262,26 @@ async function readAntigravityUsage(
     )
   }
   // When a test injects only postUserStatus, skip RetrieveUserQuotaSummary so legacy GetUserStatus tests work directly.
-  const quotaPost = options.postQuotaSummary ?? (options.postUserStatus ? null : postQuotaSummary)
-  const userStatusPost = options.postUserStatus ?? postUserStatus
-  for (const port of ports) {
+  const quotaPost = options.postQuotaSummary
+    ? (ep: { host: string; port: number }) => options.postQuotaSummary!(ep.port, options.signal)
+    : options.postUserStatus
+      ? null
+      : (ep: { host: string; port: number }) => postQuotaSummary(ep.port, options.signal, ep.host)
+  const userStatusPost = options.postUserStatus
+    ? (ep: { host: string; port: number }) => options.postUserStatus!(ep.port, options.signal)
+    : (ep: { host: string; port: number }) => postUserStatus(ep.port, options.signal, ep.host)
+  for (const endpoint of endpoints) {
     if (options.signal?.aborted) {
       break
     }
     // agy also holds a TLS port and others that refuse this route; try each until one answers.
     if (quotaPost) {
-      const summaryPayload = await quotaPost(port, options.signal).catch(() => null)
+      const summaryPayload = await quotaPost(endpoint).catch(() => null)
       const summary = summaryPayload ? parseAntigravityQuotaSummary(summaryPayload) : null
       if (summary) {
         if (summary.noUsageYet || summary.buckets.length > 0) {
           // Optionally grab account email/plan from GetUserStatus on the same local port if available.
-          const userStatusPayload = await userStatusPost(port, options.signal).catch(() => null)
+          const userStatusPayload = await userStatusPost(endpoint).catch(() => null)
           const userStatus = userStatusPayload
             ? parseAntigravityUserStatusQuota(userStatusPayload)
             : null
@@ -273,7 +297,7 @@ async function readAntigravityUsage(
         }
       }
     }
-    const payload = await userStatusPost(port, options.signal).catch(() => null)
+    const payload = await userStatusPost(endpoint).catch(() => null)
     const reading = payload ? parseAntigravityUserStatusQuota(payload) : null
     if (!reading) {
       continue

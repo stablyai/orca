@@ -35,7 +35,7 @@ import {
 } from './profile-loading/legacy-opencode-go-api-key-migration'
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { createInitialFolderWorkspaceState } from '../../../shared/folder-workspaces/initial-folder-workspace-state'
+import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace-state'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
 import {
   beginProfileStateMaintenance,
@@ -136,7 +136,7 @@ export class Store {
     let initialState = movedReadMarks
     // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
     if (options.initialHomeProject && !profileDocumentExisted) {
-      initialState = createInitialFolderWorkspaceState(initialState, options.initialHomeProject)
+      initialState = createInitialHomeWorkspaceState(initialState, options.initialHomeProject)
       this.runtime.loadNeedsSave = true
     }
     this.state = initialState

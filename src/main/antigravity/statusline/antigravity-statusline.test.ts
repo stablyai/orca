@@ -75,7 +75,7 @@ describe('readAntigravityStatusLineUsage', () => {
 
 describe('antigravity usage source helpers and merge', () => {
   it('enforces all three source modes', () => {
-    expect(normalizeAntigravityUsageSource('unknown')).toBe('both')
+    expect(normalizeAntigravityUsageSource('unknown')).toBe('acp')
     expect(antigravityUsageReadsAcp('both')).toBe(true)
     expect(antigravityUsageReadsStatusLine('both')).toBe(true)
     expect(antigravityUsageReadsAcp('acp')).toBe(true)
@@ -180,15 +180,17 @@ describe('syncAntigravityStatusLine chaining and restoration', () => {
       expect(installed.statusLine.stack_with_default).toBeUndefined()
 
       // Executing the generated POSIX wrapper runs the user's status-line command cleanly.
-      const out = execFileSync('/bin/sh', [paths.scriptPath], {
-        input: JSON.stringify({
-          product: 'antigravity',
-          quota: { 'gemini-weekly': { remaining_fraction: 0.9 } }
-        }),
-        encoding: 'utf8',
-        env: { PATH: process.env.PATH }
-      })
-      expect(out.trim()).toBe('USER_LINE:2')
+      if (process.platform !== 'win32') {
+        const out = execFileSync('/bin/sh', [paths.scriptPath], {
+          input: JSON.stringify({
+            product: 'antigravity',
+            quota: { 'gemini-weekly': { remaining_fraction: 0.9 } }
+          }),
+          encoding: 'utf8',
+          env: { PATH: process.env.PATH }
+        })
+        expect(out.trim()).toBe('USER_LINE:2')
+      }
 
       // Idempotent refresh keeps the saved user command wrapped.
       expect(syncAntigravityStatusLine(true, paths, 'darwin')).toBe('unchanged')

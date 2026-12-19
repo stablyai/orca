@@ -45,7 +45,7 @@ function sourceDescription(source: AntigravityUsageSource, t: Translate): string
     case 'statusline':
       return t(
         'accounts.antigravity.usageSource.statuslineHelp',
-        'Reads interactive agy terminal status-line updates only. Makes no local ACP RPC calls.'
+        'Reads interactive agy terminal status-line updates only. Makes no local ACP RPC calls. On WSL targets, Status line mode falls back to the upstream fetcher.'
       )
   }
 }

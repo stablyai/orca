@@ -65,6 +65,7 @@ describe('parseAntigravityQuotaSummary', () => {
     const reading = parseAntigravityQuotaSummary(quotaSummary)
     expect(reading?.buckets).toEqual([
       {
+        id: 'gemini-5h',
         name: 'Gemini 5h',
         usedPercent: 55,
         windowMinutes: 300,
@@ -72,6 +73,7 @@ describe('parseAntigravityQuotaSummary', () => {
         resetDescription: null
       },
       {
+        id: 'gemini-weekly',
         name: 'Gemini weekly',
         usedPercent: 32,
         windowMinutes: 10_080,
@@ -79,6 +81,7 @@ describe('parseAntigravityQuotaSummary', () => {
         resetDescription: null
       },
       {
+        id: '3p-5h',
         name: 'Claude/GPT 5h',
         usedPercent: 100,
         windowMinutes: 300,
@@ -86,6 +89,7 @@ describe('parseAntigravityQuotaSummary', () => {
         resetDescription: null
       },
       {
+        id: '3p-weekly',
         name: 'Claude/GPT weekly',
         usedPercent: 10,
         windowMinutes: 10_080,
@@ -94,7 +98,7 @@ describe('parseAntigravityQuotaSummary', () => {
       }
     ])
     expect(reading?.session).toEqual({
-      usedPercent: 100,
+      usedPercent: 55,
       windowMinutes: 300,
       resetsAt: Date.parse(RESET_5H),
       resetDescription: null
@@ -197,7 +201,7 @@ describe('fetchAntigravityRateLimits', () => {
     })
 
     expect(limits.status).toBe('ok')
-    expect(limits.session?.usedPercent).toBe(100)
+    expect(limits.session?.usedPercent).toBe(55)
     expect(limits.weekly?.usedPercent).toBe(32)
     expect(limits.buckets?.map((b) => b.name)).toEqual([
       'Gemini 5h',

@@ -70,6 +70,7 @@ export function parseAntigravityQuotaSummary(payload: unknown): AntigravityQuota
     return null
   }
   const entries: { id: string; order: number; bucket: RateLimitBucket }[] = []
+  let sawAnyBucket = false
   let includedQuota: AntigravityIncludedQuota | undefined
   for (const group of container.groups) {
     if (!isRecord(group) || !Array.isArray(group.buckets)) {
@@ -80,6 +81,7 @@ export function parseAntigravityQuotaSummary(payload: unknown): AntigravityQuota
         ? group.displayName.trim()
         : null
     for (const raw of group.buckets) {
+      sawAnyBucket = true
       if (!isRecord(raw) || raw.disabled === true) {
         continue
       }
@@ -121,6 +123,7 @@ export function parseAntigravityQuotaSummary(payload: unknown): AntigravityQuota
         id,
         order: described.order,
         bucket: {
+          id,
           name,
           windowMinutes: described.windowMinutes,
           usedPercent: Math.min(100, Math.max(0, Math.round((1 - fraction) * 100))),
@@ -131,7 +134,7 @@ export function parseAntigravityQuotaSummary(payload: unknown): AntigravityQuota
     }
   }
   if (entries.length === 0) {
-    return { session: null, weekly: null, buckets: [], noUsageYet: true }
+    return sawAnyBucket ? null : { session: null, weekly: null, buckets: [], noUsageYet: true }
   }
   entries.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
   const summarized = summarizeAntigravityBuckets(entries.map((entry) => entry.bucket))

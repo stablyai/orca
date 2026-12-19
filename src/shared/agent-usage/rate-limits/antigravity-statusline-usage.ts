@@ -76,16 +76,23 @@ export function summarizeAntigravityBuckets(orderedBuckets: readonly RateLimitBu
   buckets: RateLimitBucket[]
 } {
   const buckets = [...orderedBuckets]
-  const sessions = buckets.filter(
+  const primary = buckets.filter(
+    (bucket) =>
+      bucket.id?.startsWith('gemini') ||
+      bucket.group?.toLowerCase().includes('gemini') ||
+      bucket.name.toLowerCase().includes('gemini')
+  )
+  const pool = primary.length > 0 ? primary : buckets
+  const sessions = pool.filter(
     (bucket) => bucket.windowMinutes === ANTIGRAVITY_SESSION_WINDOW_MINUTES
   )
-  const weeklies = buckets.filter(
+  const weeklies = pool.filter(
     (bucket) => bucket.windowMinutes === ANTIGRAVITY_WEEKLY_WINDOW_MINUTES
   )
   return {
     session:
       antigravityTightestWindow(sessions) ??
-      (weeklies.length === 0 ? antigravityTightestWindow(buckets) : null),
+      (weeklies.length === 0 ? antigravityTightestWindow(pool) : null),
     weekly: antigravityTightestWindow(weeklies),
     buckets
   }
@@ -148,6 +155,7 @@ function parseStatusLineBucket(
     id,
     order,
     bucket: {
+      id,
       name,
       windowMinutes,
       usedPercent: Math.min(100, Math.max(0, Math.round((1 - fraction) * 100))),

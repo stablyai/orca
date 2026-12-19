@@ -10,10 +10,10 @@ export type AntigravityUsageSourceSettings = {
   antigravityUsageSource?: AntigravityUsageSource
 }
 
-export const DEFAULT_ANTIGRAVITY_USAGE_SOURCE: AntigravityUsageSource = 'both'
+export const DEFAULT_ANTIGRAVITY_USAGE_SOURCE: AntigravityUsageSource = 'acp'
 
 export function normalizeAntigravityUsageSource(value: unknown): AntigravityUsageSource {
-  return ANTIGRAVITY_USAGE_SOURCES.find((source) => source === value) ?? 'both'
+  return ANTIGRAVITY_USAGE_SOURCES.find((source) => source === value) ?? 'acp'
 }
 
 /** Whether Orca may ask a running agy acp process for local quota status. */
@@ -33,20 +33,20 @@ function isWindowCurrent(window: RateLimitWindow | null | undefined, now: number
   return typeof window.resetsAt !== 'number' || window.resetsAt > now
 }
 
-function accountIdentity(limits: ProviderRateLimits): string | null {
-  const account = limits.usageMetadata?.account
-  const id = account?.id?.trim()
-  if (id) {
-    return `id:${id}`
-  }
-  const email = account?.email?.trim().toLowerCase()
-  return email ? `email:${email}` : null
-}
-
 function compatibleAccounts(a: ProviderRateLimits, b: ProviderRateLimits): boolean {
-  const idA = accountIdentity(a)
-  const idB = accountIdentity(b)
-  return !idA || !idB || idA === idB
+  const accA = a.usageMetadata?.account
+  const accB = b.usageMetadata?.account
+  const idA = accA?.id?.trim()
+  const idB = accB?.id?.trim()
+  if (idA && idB) {
+    return idA === idB
+  }
+  const emailA = accA?.email?.trim().toLowerCase()
+  const emailB = accB?.email?.trim().toLowerCase()
+  if (emailA && emailB) {
+    return emailA === emailB
+  }
+  return true
 }
 
 /**

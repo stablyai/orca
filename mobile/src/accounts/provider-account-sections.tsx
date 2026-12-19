@@ -153,6 +153,7 @@ export function ProviderAccountSections({
         switchBlocked={switchBlocked}
         client={client}
         connected={live}
+        reloadKey={reloadKey}
         onSelect={selectAntigravity}
         onSourceChanged={() => void onSwitched()}
         onSourceError={(message) =>

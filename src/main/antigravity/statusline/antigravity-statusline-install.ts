@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { rmSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import {
   isPlainObject,
   readHooksJson
@@ -44,9 +44,20 @@ function isManagedStatusLine(value: unknown, scriptPath: string): boolean {
   return isPlainObject(value) && value.command === managedCommand(scriptPath)
 }
 
-function readSavedUserStatusLine(path: string): Record<string, unknown> | null {
+function readSavedUserStatusLine(
+  path: string
+):
+  | { kind: 'missing' }
+  | { kind: 'unreadable' }
+  | { kind: 'ok'; statusLine: Record<string, unknown> } {
+  if (!existsSync(path)) {
+    return { kind: 'missing' }
+  }
   const saved = readHooksJson(path)
-  return saved && isPlainObject(saved.statusLine) ? saved.statusLine : null
+  if (!saved || !isPlainObject(saved.statusLine)) {
+    return { kind: 'unreadable' }
+  }
+  return { kind: 'ok', statusLine: saved.statusLine }
 }
 
 /**
@@ -75,9 +86,12 @@ export function syncAntigravityStatusLine(
       return 'unchanged'
     }
     const saved = readSavedUserStatusLine(paths.savedUserStatusLinePath)
+    if (saved.kind === 'unreadable') {
+      return 'unreadable'
+    }
     const next = { ...settings }
-    if (saved) {
-      next.statusLine = saved
+    if (saved.kind === 'ok') {
+      next.statusLine = saved.statusLine
     } else {
       delete next.statusLine
     }
@@ -89,10 +103,14 @@ export function syncAntigravityStatusLine(
   if (ours) {
     // Refresh the script in place: a newer Orca may have changed it.
     const saved = readSavedUserStatusLine(paths.savedUserStatusLinePath)
-    writeManagedScript(
-      paths.scriptPath,
-      getAntigravityStatusLineScript(typeof saved?.command === 'string' ? saved.command : null)
-    )
+    const userCmd =
+      saved.kind === 'ok' &&
+      saved.statusLine.enabled !== false &&
+      typeof saved.statusLine.command === 'string' &&
+      saved.statusLine.command.trim()
+        ? saved.statusLine.command
+        : null
+    writeManagedScript(paths.scriptPath, getAntigravityStatusLineScript(userCmd))
     return 'unchanged'
   }
 

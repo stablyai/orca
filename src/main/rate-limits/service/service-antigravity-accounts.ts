@@ -148,6 +148,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
         : (previous?.usageMetadata?.account?.id ?? null)
     // Clear outgoing active usage synchronously before awaiting cache I/O so old meters never show under the new account.
     this.abortAntigravityUsageFetch()
+    this.liveAntigravityUsage = null
     const generation = (this.antigravityFetchGeneration += 1)
     const snapshotGeneration = (this.antigravitySnapshotGeneration += 1)
     this.activeFailureStreakByProvider.antigravity = 0

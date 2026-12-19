@@ -64,10 +64,17 @@ export function AntigravityUsageSourceSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
-  const source = usageSettings.settings
-    ? normalizeAntigravityUsageSource(usageSettings.settings.antigravityUsageSource)
-    : undefined
-  const editable = usageSettings.settings !== null && !saving
+  const rawSource = usageSettings.settings?.antigravityUsageSource
+  const supported = usageSettings.settings !== null && rawSource !== undefined
+  const source = supported ? normalizeAntigravityUsageSource(rawSource) : undefined
+  const isWindowsHost =
+    typeof navigator !== 'undefined' &&
+    /windows/i.test(navigator.userAgent) &&
+    usageSettings.targetKind !== 'environment'
+  const availableSources = isWindowsHost
+    ? ANTIGRAVITY_USAGE_SOURCES.filter((opt) => opt === 'acp')
+    : ANTIGRAVITY_USAGE_SOURCES
+  const editable = supported && !saving
 
   const handleChange = (value: string): void => {
     if (!editable || !ANTIGRAVITY_USAGE_SOURCES.includes(value as AntigravityUsageSource)) {
@@ -106,7 +113,7 @@ export function AntigravityUsageSourceSetting({
             />
           </SelectTrigger>
           <SelectContent>
-            {ANTIGRAVITY_USAGE_SOURCES.map((option) => (
+            {availableSources.map((option) => (
               <SelectItem key={option} value={option}>
                 {sourceLabel(option, t)}
               </SelectItem>

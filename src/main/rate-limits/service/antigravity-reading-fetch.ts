@@ -217,6 +217,7 @@ export async function fetchAntigravityReadingForTarget(options: {
   target: LocalAccountRuntimeTarget
   targetKey: string
   source?: AntigravityUsageSource
+  expectedEmail?: string | null
   previous?: ProviderRateLimits | null
   networkProxySettings?: NetworkProxySettings
   refreshProxy?: boolean
@@ -236,7 +237,10 @@ export async function fetchAntigravityReadingForTarget(options: {
         signal: options.signal,
         target: options.target
       })
-      if (liveReading.status === 'ok') {
+      const expectedEmail = options.expectedEmail?.trim().toLowerCase()
+      const liveEmail = liveReading.usageMetadata?.account?.email?.trim().toLowerCase()
+      const accountMatches = !expectedEmail || !liveEmail || liveEmail === expectedEmail
+      if (liveReading.status === 'ok' && accountMatches) {
         return liveReading
       }
     }

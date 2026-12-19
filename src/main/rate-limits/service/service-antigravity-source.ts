@@ -81,6 +81,7 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
       target: options.target,
       targetKey: options.targetKey,
       source: options.source,
+      expectedEmail: options.read?.login?.email,
       previous: options.previous,
       networkProxySettings: this.networkProxySettingsResolver?.(),
       refreshProxy: Boolean(options.fetchOptions?.force),
@@ -164,34 +165,38 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
     if (!this.isProviderUsageEnabled('antigravity') || !antigravityUsageReadsStatusLine(source)) {
       return
     }
-    const now = Date.now()
-    const priorLive = this.liveAntigravityUsage
-      ? withoutResetWindows(this.liveAntigravityUsage, now)
-      : null
-    const nextLive =
-      pickFresherAntigravityReading(
-        priorLive && hasUsageWindows(priorLive) ? priorLive : null,
-        reading,
-        now
-      ) ?? reading
-    this.liveAntigravityUsage = nextLive
-    const previous = this.state.antigravity
-    const previousCurrent = previous ? withoutResetWindows(previous, now) : null
-    const merged =
-      source === 'statusline'
-        ? nextLive
-        : (pickFresherAntigravityReading(
-            previousCurrent && hasUsageWindows(previousCurrent) ? previousCurrent : null,
-            nextLive,
-            now
-          ) ?? nextLive)
-    this.activeFailureStreakByProvider.antigravity = 0
-    this.updateState({
-      ...this.state,
-      antigravity: merged
-    })
+    const publish = (verified: ProviderRateLimits): ProviderRateLimits => {
+      const now = Date.now()
+      const priorLive = this.liveAntigravityUsage
+        ? withoutResetWindows(this.liveAntigravityUsage, now)
+        : null
+      const nextLive =
+        pickFresherAntigravityReading(
+          priorLive && hasUsageWindows(priorLive) ? priorLive : null,
+          verified,
+          now
+        ) ?? verified
+      this.liveAntigravityUsage = nextLive
+      const previous = this.state.antigravity
+      const previousCurrent = previous ? withoutResetWindows(previous, now) : null
+      const merged =
+        source === 'statusline'
+          ? nextLive
+          : (pickFresherAntigravityReading(
+              previousCurrent && hasUsageWindows(previousCurrent) ? previousCurrent : null,
+              nextLive,
+              now
+            ) ?? nextLive)
+      this.activeFailureStreakByProvider.antigravity = 0
+      this.updateState({
+        ...this.state,
+        antigravity: merged
+      })
+      return merged
+    }
     const recorder = this.antigravityAccountUsageRecorder
-    if (!recorder || merged.status !== 'ok') {
+    if (!recorder || reading.status !== 'ok') {
+      publish(reading)
       return
     }
     const target = this.antigravityFetchTarget
@@ -201,15 +206,19 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
       .readSnapshot(target)
       .then(async (snapshot) => {
         if (
-          !snapshot.login ||
           generation !== this.antigravityFetchGeneration ||
           localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
         ) {
           return
         }
-        const incomingEmail = merged.usageMetadata?.account?.email?.trim().toLowerCase()
-        const loginEmail = snapshot.login.email?.trim().toLowerCase()
+        const incomingEmail = reading.usageMetadata?.account?.email?.trim().toLowerCase()
+        const loginEmail = snapshot.login?.email?.trim().toLowerCase()
+        // Reject a reading from a different account before caching or publishing it.
         if (incomingEmail && loginEmail && incomingEmail !== loginEmail) {
+          return
+        }
+        const merged = publish(reading)
+        if (!snapshot.login) {
           return
         }
         const finish = await recorder.finish(target, snapshot.login, merged)
