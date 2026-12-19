@@ -162,7 +162,11 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
       'index'
     ],
     // Why: one remappable row covers the whole 1-9 range (stored chord is a representative; any of 1-9 fires it).
-    defaultBindings: platformBindings(['Mod+1'])
+    // Mod+Alt keeps Mod+1-9 free for tabs; Windows/Linux use plain Alt because Ctrl+Alt is AltGr there,
+    // whose composed digit characters must keep typing text instead of matching this chord.
+    defaultBindings: { darwin: ['Mod+Alt+1'], linux: ['Alt+1'], win32: ['Alt+1'] },
+    // Why: the old tab default on Windows/Linux was Alt+1, so a saved tab-row chord must not be taken by this new default.
+    implicitDefaultYields: true
   },
   {
     id: 'voice.dictation',
