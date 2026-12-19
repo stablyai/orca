@@ -116,15 +116,12 @@ export function normalizeClaudeEvent(
     (eventName === 'PreToolUse' || eventName === 'PermissionRequest') &&
     isAskUserQuestionTool(eventToolName)
   const isAskUserQuestion = eventName === 'PreToolUse' && isAskUserQuestionWait
-  // Why: plugins can call tools after Stop (#43998); the event stays accepted for tool hooks but does not change status.
-  const restated = restatePluginToolCall(
-    state,
-    eventName,
-    promptText,
-    paneKey,
-    hookPayload,
-    isAskUserQuestion
-  )
+  // Why: post-Stop plugin/background tool hooks (#43998, #4630) stay accepted for tool hooks without reopening done.
+  const restated = restatePluginToolCall(state, eventName, promptText, paneKey, hookPayload, {
+    isAskUserQuestion,
+    eventAgentId,
+    opensTurn
+  })
   if (restated) {
     return restated.payload
   }

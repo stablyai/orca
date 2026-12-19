@@ -44,19 +44,29 @@ export function isClaudePluginToolCall(hookPayload: Record<string, unknown>): bo
   return isClaudePluginToolUseId(readFirstString(hookPayload, ['tool_use_id', 'toolUseId']))
 }
 
-/** Handles a plugin call's tool hook so post-Stop plugin activity never reopens a finished turn or invents work. */
+/** Handles post-Stop plugin tool calls and non-opening PostToolUse completions so they never reopen a finished turn (#43998, #4630). */
 export function restatePluginToolCall(
   state: HookListenerState,
   eventName: unknown,
   promptText: string,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  isAskUserQuestion: boolean
+  options: { isAskUserQuestion: boolean; eventAgentId?: string; opensTurn?: boolean }
 ): { payload: ParsedAgentStatusPayload | null } | null {
-  if (!isClaudeToolEvent(eventName) || !isClaudePluginToolCall(hookPayload) || isAskUserQuestion) {
+  if (!isClaudeToolEvent(eventName) || options.isAskUserQuestion) {
     return null
   }
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  if (!isClaudePluginToolCall(hookPayload)) {
+    const isPostStopToolCompletion =
+      (eventName === 'PostToolUse' || eventName === 'PostToolUseFailure') &&
+      options.eventAgentId === undefined &&
+      options.opensTurn !== true &&
+      lead?.state === 'done'
+    return isPostStopToolCompletion
+      ? { payload: buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload) }
+      : null
+  }
   if (lead?.state !== 'waiting') {
     // Even with no cached lead (null payload), never fall through and invent a working turn.
     return { payload: buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload) }
