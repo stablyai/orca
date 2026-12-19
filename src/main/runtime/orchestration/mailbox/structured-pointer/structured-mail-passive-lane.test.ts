@@ -20,6 +20,7 @@ import {
   isPassive,
   STRUCTURED_MAIL_COALESCE_MS
 } from '../structured-mail/structured-mail-coalesce'
+import { scanPassiveUnread } from '../../db/messages/undelivered-inbox-query'
 import {
   hasDeliverableFollowUpMail,
   hasPendingFollowUpMail,
@@ -38,6 +39,28 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/
 
 const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000011')
 const MAILBOX = `orca_session_id:${SESSION}`
+type InsertExtra = Partial<Parameters<OrchestrationDb['insertMessage']>[0]>
+
+const insertMsg = (
+  d: OrchestrationDb,
+  subject: string,
+  type: MessageType = 'status',
+  extra?: InsertExtra
+) =>
+  d.insertMessage({
+    from: 'orca_session_id:peer',
+    to: MAILBOX,
+    subject,
+    body: subject,
+    type,
+    ...extra
+  })
+const insertPassiveMsg = (d: OrchestrationDb, subject: string, extra?: InsertExtra) =>
+  insertMsg(d, subject, 'status', {
+    payload: '{"passive":true}',
+    orcaAuthored: 'bot-request',
+    ...extra
+  })
 
 class PassiveTestChat {
   cards = new Map<string, { body: AgentJournalMessageItem; state: 'accepted' | 'waiting' }>()
@@ -48,25 +71,18 @@ class PassiveTestChat {
   private readonly watchers = new Set<() => void>()
 
   host(minimal = false): StructuredMailboxPointerHost {
-    const obs = (op: string): StructuredSendAnswer => {
-      const state = this.cards.get(op)?.state
-      return state ? { kind: state } : { kind: 'absent' }
-    }
+    const obs = (op: string): StructuredSendAnswer =>
+      this.cards.has(op) ? { kind: this.cards.get(op)!.state } : { kind: 'absent' }
     return {
       send: async (input) => {
         if (!input.stillOwed()) {
           return { kind: 'obsolete' }
         }
-        if (!this.cards.has(input.operationId)) {
-          this.cards.set(input.operationId, {
-            body: input.body,
-            state: this.queues ? 'waiting' : 'accepted'
-          })
-        }
+        const state =
+          this.cards.get(input.operationId)?.state ?? (this.queues ? 'waiting' : 'accepted')
+        this.cards.set(input.operationId, { body: input.body, state })
         input.admitted?.()
-        return this.cards.get(input.operationId)?.state === 'waiting'
-          ? { kind: 'queued' }
-          : { kind: 'sent', state: 'accepted' }
+        return state === 'waiting' ? { kind: 'queued' } : { kind: 'sent', state: 'accepted' }
       },
       observe: async (_s, op) => obs(op),
       observeMail: async (a) => ({
@@ -89,15 +105,11 @@ class PassiveTestChat {
     }
   }
 
-  notifyJournal(): void {
-    Array.from(this.watchers).forEach((w) => w())
-  }
-
-  handed(): string[][] {
-    return [...this.cards.values()].map(
+  notifyJournal = () => Array.from(this.watchers).forEach((w) => w())
+  handed = () =>
+    [...this.cards.values()].map(
       (c) => orchestrationMailNotice(c.body.from)?.messages.map(({ messageId }) => messageId) ?? []
     )
-  }
 }
 
 const createLane = (
@@ -130,30 +142,6 @@ describe('structured mail wake-by-default passive lane', () => {
   let db: OrchestrationDb
   let chat: PassiveTestChat
 
-  const insert = (
-    subject: string,
-    type: MessageType = 'status',
-    extra?: Partial<Parameters<OrchestrationDb['insertMessage']>[0]>
-  ) =>
-    db.insertMessage({
-      from: 'orca_session_id:peer',
-      to: MAILBOX,
-      subject,
-      body: subject,
-      type,
-      ...extra
-    })
-
-  const insertPassive = (
-    subject: string,
-    extra?: Partial<Parameters<OrchestrationDb['insertMessage']>[0]>
-  ) =>
-    insert(subject, 'status', {
-      payload: '{"passive":true}',
-      orcaAuthored: 'bot-request',
-      ...extra
-    })
-
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     db = new OrchestrationDb(':memory:')
@@ -165,63 +153,43 @@ describe('structured mail wake-by-default passive lane', () => {
     vi.useRealTimers()
   })
 
-  it('strips caller-forged passive:true at insert so forged mail still wakes idle chats', async () => {
-    const forged = insert('forged', 'status', { payload: '{"passive":true,"keep":"yes"}' })
+  it('strips caller-forged passive:true at insert and wakes idle chats by default for every non-passive kind', async () => {
+    const forged = insertMsg(db, 'forged', 'status', { payload: '{"passive":true,"keep":"yes"}' })
     expect(isPassive(forged)).toBe(false)
     expect(JSON.parse(forged.payload!)).toEqual({ keep: 'yes' })
-
     createLane(db, chat).deliverForHandle(MAILBOX)
     await drain(STRUCTURED_MAIL_COALESCE_MS)
     expect(chat.handed()).toEqual([[forged.id]])
-  })
 
-  it('wakes idle chats by default for every non-passive message kind', async () => {
-    type Case = [
-      string,
-      MessageType,
-      Partial<Parameters<OrchestrationDb['insertMessage']>[0]>?,
-      number?
-    ]
-    const cases: Case[] = [
+    const cases: [string, MessageType, InsertExtra?, number?][] = [
       ['question', 'question'],
       ['handoff', 'handoff'],
       ['worker_done', 'worker_done'],
       ['escalation', 'escalation'],
       ['reply_to', 'status', { replyTo: 'msg_orig' }],
       [
-        'side-chat alert',
+        'side-chat',
         'status',
         { from: BOT_SIDE_CHAT_NOTICE_SENDER, orcaAuthored: 'side-chat-notice' }
       ],
-      ['sender notice', 'status', { from: 'orca:bot-request' }],
+      ['orca notice', 'status', { from: 'orca:bot-request' }],
       ['item mail', 'status', { from: BOT_ITEM_MAIL_SENDER, orcaAuthored: 'item-mail' }],
-      ['unmarked status FYI', 'status', undefined, STRUCTURED_MAIL_COALESCE_MS]
+      ['unmarked FYI', 'status', undefined, STRUCTURED_MAIL_COALESCE_MS]
     ]
     for (const [name, type, extra, waitMs] of cases) {
-      const localDb = new OrchestrationDb(':memory:')
+      const m = `orca_session_id:${testOrcaSessionId(`00000000-0000-4000-8000-00000000010${cases.findIndex(([k]) => k === name)}`)}`
       const localChat = new PassiveTestChat()
-      try {
-        const msg = localDb.insertMessage({
-          from: 'orca_session_id:peer',
-          to: MAILBOX,
-          subject: name,
-          body: name,
-          type,
-          ...extra
-        })
-        createLane(localDb, localChat).deliverForHandle(MAILBOX)
-        await drain(waitMs ?? 0)
-        expect(localChat.handed(), name).toEqual([[msg.id]])
-      } finally {
-        localDb.close()
-      }
+      const msg = insertMsg(db, name, type, { to: m, ...extra })
+      createLane(db, localChat, m).deliverForHandle(m)
+      await drain(waitMs ?? 0)
+      expect(localChat.handed(), name).toEqual([[msg.id]])
     }
   })
 
-  it('parks passive mail on idle chat, folds into waking mail, stays readable via check, never parks dispatch, and preserves minimal host', async () => {
+  it('parks passive mail on idle/queue-only chats, folds into waking mail, joins steerable turns, never parks dispatch, and preserves minimal host', async () => {
     const delivery = createLane(db, chat)
-    const p1 = insertPassive('status 1')
-    const p2 = insertPassive('status 2')
+    const p1 = insertPassiveMsg(db, 'status 1')
+    const p2 = insertPassiveMsg(db, 'status 2')
     expect(isPassive(p1)).toBe(true)
 
     delivery.deliverForHandle(MAILBOX)
@@ -229,45 +197,101 @@ describe('structured mail wake-by-default passive lane', () => {
     expect(chat.handed()).toEqual([])
     expect(db.getUndeliveredUnreadMessages(MAILBOX).map((m) => m.id)).toEqual([p1.id, p2.id])
 
-    const wake = insert('need review', 'question')
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()).toEqual([[p1.id, p2.id, wake.id]])
-
-    const dispatchMsg = insertPassive('dispatch note', { to: 'dispatch:ctx_1' })
-    createLane(db, chat, 'dispatch:ctx_1').deliverForHandle('dispatch:ctx_1')
-    await drain()
-    expect(chat.handed()).toEqual([[p1.id, p2.id, wake.id], [dispatchMsg.id]])
-
-    const minimalChat = new PassiveTestChat()
-    const minimalMsg = insertPassive('minimal host note')
-    createLane(db, minimalChat, MAILBOX, true).deliverForHandle(MAILBOX)
-    await drain()
-    expect(minimalChat.handed()).toEqual([[minimalMsg.id]])
-  })
-
-  it('joins when canJoinTurn becomes true, skips queue-only chats, and clears on forgetSession', async () => {
-    const delivery = createLane(db, chat)
-    const p1 = insertPassive('status 1')
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()).toEqual([])
-
     chat.idle = false
     chat.canJoinTurn = false
     chat.queues = true
     chat.notifyJournal()
     await drain()
-    const p2 = insertPassive('status 2')
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
     expect(chat.handed()).toEqual([])
 
+    chat.queues = false
+    const wake = insertMsg(db, 'need review', 'question')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([[p1.id, p2.id, wake.id]])
+
+    const p3 = insertPassiveMsg(db, 'status 3')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([[p1.id, p2.id, wake.id]])
     delivery.forgetSession(SESSION)
     chat.canJoinTurn = true
     delivery.deliverForHandle(MAILBOX)
     await drain()
-    expect(chat.handed()).toEqual([[p1.id, p2.id]])
+    expect(chat.handed()).toEqual([[p1.id, p2.id, wake.id], [p3.id]])
+
+    const dispatchMsg = insertPassiveMsg(db, 'dispatch note', { to: 'dispatch:ctx_1' })
+    createLane(db, chat, 'dispatch:ctx_1').deliverForHandle('dispatch:ctx_1')
+    await drain()
+    expect(chat.handed()).toEqual([[p1.id, p2.id, wake.id], [p3.id], [dispatchMsg.id]])
+
+    const minimalChat = new PassiveTestChat()
+    const minimalMsg = insertPassiveMsg(db, 'minimal host note')
+    createLane(db, minimalChat, MAILBOX, true).deliverForHandle(MAILBOX)
+    await drain()
+    expect(minimalChat.handed()).toEqual([[minimalMsg.id]])
+  })
+
+  it('cursor guards: older-sequence hand-back and live typed waiter exclusion still wake, and incremental scan stays O(1) across 100/1000/10000 parked rows', async () => {
+    // (i) Older-sequence hand-back while parked wakes immediately after resetPassiveCursor.
+    const delivery = createLane(db, chat)
+    const olderWake = insertMsg(db, 'older reserved', 'question')
+    db.markAsDelivered([olderWake.id], MAILBOX)
+    const [p1, p2] = [insertPassiveMsg(db, 'p1'), insertPassiveMsg(db, 'p2')]
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([])
+    db.db.prepare('UPDATE messages SET delivered_at = NULL WHERE id = ?').run(olderWake.id)
+    delivery.resetPassiveCursor(MAILBOX)
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([[olderWake.id, p1.id, p2.id]])
+
+    // (ii) Live typed waiter exclusion does not advance `through` past the held waking row.
+    const wMailbox = `orca_session_id:${testOrcaSessionId('00000000-0000-4000-8000-000000000022')}`
+    const wChat = new PassiveTestChat()
+    const wLane = createLane(db, wChat, wMailbox)
+    const a = insertPassiveMsg(db, 'parked-a', { to: wMailbox })
+    wLane.deliverForHandle(wMailbox)
+    await drain()
+    const typedWaiter = { typeFilter: ['question'] }
+    wChat.waiters.add(typedWaiter)
+    const [heldQ, b] = [
+      insertMsg(db, 'held q', 'question', { to: wMailbox }),
+      insertPassiveMsg(db, 'parked-b', { to: wMailbox })
+    ]
+    wLane.deliverForHandle(wMailbox)
+    await drain()
+    expect(wChat.handed()).toEqual([])
+    wChat.waiters.delete(typedWaiter)
+    wLane.deliverForHandle(wMailbox)
+    await drain()
+    expect(wChat.handed()).toEqual([[a.id, heldQ.id, b.id]])
+
+    // (iii) Incremental scan stays O(1) across 100 / 1,000 / 10,000 parked rows.
+    const sMailbox = `orca_session_id:${testOrcaSessionId('00000000-0000-4000-8000-000000000033')}`
+    let inserted = 0
+    let cursor = 0
+    for (const n of [100, 1_000, 10_000]) {
+      db.db.exec('BEGIN')
+      for (; inserted < n; inserted++) {
+        cursor = insertPassiveMsg(db, `p-${inserted}`, { to: sMailbox }).sequence
+      }
+      db.db.exec('COMMIT')
+      const t0 = performance.now()
+      for (let i = 0; i < 50; i++) {
+        expect(scanPassiveUnread(db, sMailbox, cursor, [])).toEqual({
+          waking: false,
+          through: cursor
+        })
+      }
+      expect((performance.now() - t0) / 50).toBeLessThan(1)
+    }
+    expect(hasWakingUnread(db, sMailbox, [], cursor)).toBe(false)
+    const wake = insertMsg(db, 'wake', 'question', { to: sMailbox })
+    expect(scanPassiveUnread(db, sMailbox, cursor, []).waking).toBe(true)
+    expect(hasWakingUnread(db, sMailbox, [], cursor)).toBe(true)
+    expect(wake.sequence).toBeGreaterThan(cursor)
   })
 
   it('55+ parked passive rows never stall question-reconcile or hide waking row #56', () => {
@@ -281,18 +305,15 @@ describe('structured mail wake-by-default passive lane', () => {
       record: '{}',
       message: { from: 'orca_session_id:asker', to: MAILBOX, subject: 'q', type: 'question' }
     })
-    if (admitted.kind !== 'sent') {
-      throw new Error('expected question admitted')
-    }
-    db.markAsRead([admitted.message.id], { kind: 'session', sessionId: SESSION })
-
+    expect(admitted.kind).toBe('sent')
+    const questionId = admitted.kind === 'sent' ? admitted.message.id : ''
+    db.markAsRead([questionId], { kind: 'session', sessionId: SESSION })
     for (let i = 0; i < 55; i++) {
-      insertPassive(`passive-${i}`)
+      insertPassiveMsg(db, `passive-${i}`)
     }
     expect(hasWakingUnread(db, MAILBOX)).toBe(false)
     expect(hasPendingFollowUpMail(db, [MAILBOX], [])).toBe(false)
     expect(hasDeliverableFollowUpMail(db, [MAILBOX], [])).toBe(false)
-
     const facts: QuestionPartyFacts = {
       running: () => false,
       mailboxes: () => [MAILBOX],
@@ -300,11 +321,9 @@ describe('structured mail wake-by-default passive lane', () => {
       dispatchParty: () => null
     }
     expect(reconcileQuestions(db, facts, () => 'told', taker)).toEqual([
-      { messageId: admitted.message.id, taker, kind: 'bot' }
+      { messageId: questionId, taker, kind: 'bot' }
     ])
-
-    // Row #56 has a JSON payload without `passive`: must not be hidden by 55 passive rows.
-    insert('waking #56', 'question', { payload: '{"botRequest":{"kind":"question"}}' })
+    insertMsg(db, 'waking #56', 'question', { payload: '{"botRequest":{"kind":"question"}}' })
     expect(hasWakingUnread(db, MAILBOX)).toBe(true)
     expect(hasPendingFollowUpMail(db, [MAILBOX], [])).toBe(true)
     expect(hasDeliverableFollowUpMail(db, [MAILBOX], [])).toBe(true)
@@ -340,7 +359,6 @@ describe('structured mail wake-by-default passive lane', () => {
           throw new Error(reason)
         }
       })
-
       let onBeforeSend: (() => Promise<void>) | undefined
       const delivery = new OrchestrationStructuredMailboxPointerDelivery({
         getDb: () => db,
@@ -360,12 +378,16 @@ describe('structured mail wake-by-default passive lane', () => {
       })
       const deliverOnce = () =>
         new Promise<void>((r) => delivery.deliverForHandle(MAILBOX, undefined, r))
-      const setApproval = (resolved: boolean) =>
+      const apply = async (events: Parameters<AcpStructuredLane['apply']>[0]) => {
+        acpLane!.apply(events)
+        await sink.written?.()
+      }
+      const setApproval = async (resolved: boolean) => {
         rig.providerEvents().appendItem(
           { provider: 'codex', threadId: 'fixture-thread', turnId: 'failed-turn', ordinal: 1 },
           {
             kind: 'approval',
-            title: 'Run command?',
+            title: 'Run?',
             detail: null,
             options: [{ id: 'yes', label: 'Allow' }],
             resolution: resolved
@@ -379,9 +401,22 @@ describe('structured mail wake-by-default passive lane', () => {
           },
           { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
         )
+        await rig.host.flushStreamedEvents(SESSION)
+      }
+      const expectJoined = async (callIndex: number, ids: string[], msgKey: string) => {
+        await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(callIndex + 1))
+        const call = rig.dispatch.mock.calls[callIndex]![0]
+        expect(orchestrationMailNotice(call.body.from)?.messages.map((m) => m.messageId)).toEqual(
+          ids
+        )
+        await rig.settleAccepted(call.clientMessageId, msgKey)
+        await eventually(() =>
+          expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual(ids.map(() => 1))
+        )
+      }
 
       // 1. Behind failedTurn and actionable prompt: stays parked.
-      acpLane.apply([
+      await apply([
         { type: 'turn.open', turn: 'failed-turn', at: Date.now() },
         {
           type: 'turn.end',
@@ -391,43 +426,31 @@ describe('structured mail wake-by-default passive lane', () => {
           at: Date.now() + 1
         }
       ])
-      await sink.written?.()
-      const first = insertPassive('status 1').id
+      const first = insertPassiveMsg(db, 'status 1').id
       await deliverOnce()
-      setApproval(false)
-      await rig.host.flushStreamedEvents(SESSION)
-      const second = insertPassive('status 2').id
+      await setApproval(false)
+      const second = insertPassiveMsg(db, 'status 2').id
       await deliverOnce()
       expect(rig.dispatch).toHaveBeenCalledTimes(0)
       expect(await rig.drafts()).toEqual([])
 
       // 2. Running steerable turn: folds both parked passive messages in.
-      setApproval(true)
-      await rig.host.flushStreamedEvents(SESSION)
+      await setApproval(true)
       await rig.settleAccepted(await rig.workingSend(), 'owner-msg-1')
-      acpLane.apply([{ type: 'turn.open', turn: 'owner-turn', at: Date.now() + 2 }])
-      await sink.written?.()
-      await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
-      const mailCall = rig.dispatch.mock.calls[1]![0]
-      expect(orchestrationMailNotice(mailCall.body.from)?.messages.map((m) => m.messageId)).toEqual(
-        [first, second]
-      )
-      await rig.settleAccepted(mailCall.clientMessageId, 'mail-msg-1')
-      await eventually(() =>
-        expect([first, second].map((id) => db.getMessageById(id)?.read)).toEqual([1, 1])
-      )
+      await apply([{ type: 'turn.open', turn: 'owner-turn', at: Date.now() + 2 }])
+      await expectJoined(1, [first, second], 'mail-msg-1')
 
       // 3. Queue-only chat: never queues passive mail.
       rig.adapter.steeringMode = () => 'queue'
-      const third = insertPassive('status 3').id
+      const third = insertPassiveMsg(db, 'status 3').id
       await deliverOnce()
       expect(rig.dispatch).toHaveBeenCalledTimes(2)
       expect(await rig.drafts()).toEqual([])
 
       // 4. TOCTOU race: turn ends between canJoinTurn and beforeRun -> refused cleanly, stays unread.
       rig.adapter.steeringMode = () => 'inject'
-      onBeforeSend = async () => {
-        acpLane?.apply([
+      onBeforeSend = () =>
+        apply([
           {
             type: 'turn.end',
             turn: 'owner-turn',
@@ -436,26 +459,19 @@ describe('structured mail wake-by-default passive lane', () => {
             at: Date.now() + 3
           }
         ])
-        await sink.written?.()
-      }
       await deliverOnce()
       expect(rig.dispatch).toHaveBeenCalledTimes(2)
       expect(await rig.drafts()).toEqual([])
-      expect(db.getMessageById(third)?.read).toBe(0)
-      expect(db.getMessageById(third)?.delivered_at).toBeNull()
-      expect(db.getStructuredMailSendsForMessages([third])).toEqual([])
+      expect([
+        db.getMessageById(third)?.read,
+        db.getMessageById(third)?.delivered_at,
+        db.getStructuredMailSendsForMessages([third])
+      ]).toEqual([0, null, []])
 
       // Joins the next steerable turn cleanly.
       await rig.settleAccepted(await rig.workingSend(), 'owner-msg-2')
-      acpLane.apply([{ type: 'turn.open', turn: 'owner-turn-2', at: Date.now() + 4 }])
-      await sink.written?.()
-      await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(4))
-      const resumed = rig.dispatch.mock.calls[3]![0]
-      expect(orchestrationMailNotice(resumed.body.from)?.messages.map((m) => m.messageId)).toEqual([
-        third
-      ])
-      await rig.settleAccepted(resumed.clientMessageId, 'mail-msg-2')
-      await eventually(() => expect(db.getMessageById(third)?.read).toBe(1))
+      await apply([{ type: 'turn.open', turn: 'owner-turn-2', at: Date.now() + 4 }])
+      await expectJoined(3, [third], 'mail-msg-2')
     } finally {
       acpLane?.dispose()
       setStructuredAgentSessionHost(null)

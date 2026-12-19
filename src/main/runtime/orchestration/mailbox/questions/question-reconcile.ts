@@ -5,10 +5,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
 import { selectUndeliveredUnreadMessageIds } from '../../db/messages/undelivered-inbox-query'
-import {
-  selectOrchestrationPointerMessageIds,
-  selectOrchestrationPointerSequence
-} from '../terminal-pointer/mailbox-pointer-eligibility'
+import { selectOrchestrationPointerMessageIds } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { mailTakerKey, sessionMailTaker } from '../../db/messages/mail-taker'
@@ -51,11 +48,12 @@ const NEVER_RUNS = /^(shell|reply|orca|dropped:.*)$/
 
 const RESERVED_WAKE_TYPES = new Set(['heartbeat'])
 
-/** Deliverable unread message IDs that would wake a chat mailbox (passive mail parks without waking). */
+/** Deliverable unread message IDs that would wake a mailbox (passive mail parks without waking). */
 function selectWakingMessageIds(
   db: OrchestrationDb,
   mailboxHandle: string,
-  excludeIds?: readonly string[]
+  excludeIds?: readonly string[],
+  oneNewest = false
 ): string[] {
   if (mailboxHandle.startsWith('dispatch:')) {
     return selectOrchestrationPointerMessageIds({
@@ -67,16 +65,12 @@ function selectWakingMessageIds(
     })
   }
   const held = db.getOutstandingMailboxDelivery?.(mailboxHandle)?.messageIds
-  const excluded = held?.length
-    ? excludeIds?.length
-      ? [...held, ...excludeIds]
-      : held
-    : excludeIds
   return selectUndeliveredUnreadMessageIds(db, mailboxHandle, {
     excludeTypes: [...RESERVED_WAKE_TYPES],
-    excludeIds: excluded,
+    excludeIds: held?.length ? (excludeIds?.length ? [...held, ...excludeIds] : held) : excludeIds,
     excludePassive: true,
-    limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
+    newestFirst: oneNewest,
+    limit: oneNewest ? 1 : ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })
 }
 
@@ -108,24 +102,18 @@ export function hasPendingFollowUpMail(
   ignoreIds: readonly string[]
 ): boolean {
   return mailboxes.some(
-    (mailboxHandle) => selectWakingMessageIds(db, mailboxHandle, ignoreIds).length > 0
+    (mailboxHandle) => selectWakingMessageIds(db, mailboxHandle, ignoreIds, true).length > 0
   )
 }
 
 function wakePending(db: OrchestrationDb, facts: QuestionPartyFacts, party: string): boolean {
-  const terminal = party.startsWith('terminal:')
-  return facts.mailboxes(party).some(
-    (mailboxHandle) =>
-      facts.handingOver(party, mailboxHandle) ||
-      (terminal
-        ? selectOrchestrationPointerSequence({
-            db,
-            mailboxHandle,
-            waiters: undefined,
-            reservedTypes: RESERVED_WAKE_TYPES
-          }) !== undefined
-        : selectWakingMessageIds(db, mailboxHandle).length > 0)
-  )
+  return facts
+    .mailboxes(party)
+    .some(
+      (mailboxHandle) =>
+        facts.handingOver(party, mailboxHandle) ||
+        selectWakingMessageIds(db, mailboxHandle, undefined, true).length > 0
+    )
 }
 
 function busy(db: OrchestrationDb, facts: QuestionPartyFacts, party: string): boolean {

@@ -13,7 +13,6 @@ import {
   structuredMailCardMemberId
 } from './structured-pointer-operation-id'
 import type {
-  AdmitStructuredMailCardOptions,
   StructuredMailFollowUp,
   StructuredPointerDeliveryDependencies
 } from './structured-mailbox-pointer-host-contract'
@@ -70,7 +69,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
   senderSnapshot: SenderSnapshotResolver,
   admissionCache?: StructuredMailAdmissionCache,
-  options?: AdmitStructuredMailCardOptions
+  options?: { fitPrefix?: boolean; passiveOnly?: boolean; attempted?: (m: MessageRow) => void }
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -96,9 +95,11 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   if (fence === null) {
     const retry = retryRefusal()
     if (retry) {
-      members
-        .filter((m) => m.type === 'escalation')
-        .forEach(({ id }) => retry(id, mailboxHandle, false))
+      for (const { id, type } of members) {
+        if (type === 'escalation') {
+          retry(id, mailboxHandle, false)
+        }
+      }
     }
     if (canRetryStart()) {
       ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId)
@@ -210,7 +211,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     if (db.reserveStructuredMailSend(attempt, previous, whole, !isEscalation)) {
       attempts.push(attempt)
       if (isEscalation) {
-        ;(escalationIds ??= new Set()).add(message.id)
+        escalationIds ??= new Set()
+        escalationIds.add(message.id)
       }
     }
   }
@@ -236,8 +238,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     }
   }
   const outcome = await ctx.deps.host.send({
-    sessionId,
-    dispatchId: target.dispatchId,
+    ...target,
     operationId,
     expectedRuntimeFence: fence,
     mailboxHandle,

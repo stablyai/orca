@@ -4,11 +4,7 @@ import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group
 import { loadGroupMember } from '../../../../../bots/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
-import {
-  failureHeldChat,
-  heldChatSentNext,
-  type HeldChat
-} from '../../../../../bots/bot-held-chat-request'
+import { failureHeldChat, type HeldChat } from '../../../../../bots/bot-held-chat-request'
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
 import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
@@ -40,6 +36,7 @@ import { botRequestChain, botRequestSendKey } from './bot-request-chain'
 import {
   answersRequest,
   askedInConversation,
+  botRequestReceiptNext,
   botRequestSender,
   buildBotRequestMailPayload
 } from './bot-request-record'
@@ -277,7 +274,7 @@ async function admitBotRequestMail(
       args.recordMutationReceipt,
       {
         message: exposeMessage(message),
-        next: heldChatSentNext(record, held, questionLinked, passive)
+        next: botRequestReceiptNext(record, held, questionLinked, passive)
       },
       () => runtime.notifyMessageArrived(message.to_handle, message.type)
     )

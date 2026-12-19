@@ -102,12 +102,6 @@ export type StructuredMailReportItem = (
 /** The owning bot of an Orca-authored item-mail message, read synchronously from persisted payload metadata; null when absent. */
 export type StructuredMailItemOwner = (message: MessageRow) => BotItemOwner | null
 
-export type AdmitStructuredMailCardOptions = {
-  fitPrefix?: boolean
-  passiveOnly?: boolean
-  attempted?: (message: MessageRow) => void
-}
-
 export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationMessageWaiter> = {
   getDb: () => OrchestrationDb | null
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined

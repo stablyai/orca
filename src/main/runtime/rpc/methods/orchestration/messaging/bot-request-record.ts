@@ -1,12 +1,13 @@
 // The record this host wrote beside a bot request when it admitted it.
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
-import type { MessagePriority } from '../../../../orchestration/db/orchestration-records'
+import { botRequestView, type BotRequestRecord } from '../../../../../bots/bot-request-view'
+import { heldChatSentNext, type HeldChat } from '../../../../../bots/bot-held-chat-request'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import type { ActingMail, ActingSender } from './bot-recipient'
+import type { SendBotRequestArgs } from './bot-request-send-args'
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
@@ -101,15 +102,9 @@ export function buildBotRequestMailPayload(
   db: OrchestrationDb,
   record: BotRequestRecord,
   messageId: string,
-  args: {
-    from: string
-    params: { priority?: MessagePriority; threadId?: string }
-    images?: readonly string[]
-    explicitStatus?: boolean
-    pairedSender?: ActingMail['pairedSender']
-    teammate?: ActingMail['teammate']
-  }
+  args: SendBotRequestArgs
 ): { payload: string; questionLinked: boolean; passive: boolean } {
+  const { from, params, images, explicitStatus, pairedSender, teammate } = args
   const questionLinked =
     record.fromBotId !== null &&
     record.fromBotId === record.toBotId &&
@@ -117,17 +112,33 @@ export function buildBotRequestMailPayload(
     record.answersRequest !== undefined &&
     db.getBotRequest(record.answersRequest)?.purpose === 'question'
   const passive =
-    args.explicitStatus === true &&
+    explicitStatus === true &&
     record.purpose === 'status' &&
     !record.group &&
-    (args.params.priority ?? 'normal') === 'normal' &&
-    !args.params.threadId &&
-    !args.pairedSender &&
-    !args.teammate &&
-    !args.from.startsWith('orca:')
-  return {
-    questionLinked,
-    passive,
-    payload: botRequestPayload(record, messageId, args.from, args.images, questionLinked, passive)
+    (params.priority ?? 'normal') === 'normal' &&
+    !params.threadId &&
+    !pairedSender &&
+    !teammate &&
+    !from.startsWith('orca:')
+  const botRequest = botRequestView(record, messageId, from, questionLinked)
+  if (passive) {
+    botRequest.next = 'Use it in your own work if it bears on it; there is nothing to answer.'
   }
+  const payload = JSON.stringify({
+    botRequest,
+    ...(passive ? { passive: true } : {}),
+    ...(images?.length ? { images } : {})
+  })
+  return { questionLinked, passive, payload }
 }
+
+/** Sender receipt copy: passive status notes next-turn delivery unless a failed turn holds the chat. */
+export const botRequestReceiptNext = (
+  record: BotRequestRecord,
+  held: HeldChat | null | undefined,
+  questionLinked: boolean,
+  passive: boolean
+) =>
+  passive && !held
+    ? `${record.toBotName} reads this on its next turn (nothing comes back; use --type question or --type handoff if ${record.toBotName} must act).`
+    : heldChatSentNext(record, held, questionLinked)

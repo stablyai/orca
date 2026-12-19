@@ -322,6 +322,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       return
     }
     try {
+      this.orchestrationMailboxNotifications.resetPassiveCursor(handBack.mailbox)
       if (db.db.isTransaction) {
         this.mailPointerRepointScheduler.schedule(handBack.mailbox)
         return

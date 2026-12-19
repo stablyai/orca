@@ -45,6 +45,11 @@ export class OrchestrationMailboxNotificationCoordinator<
 > {
   constructor(private readonly deps: NotificationCoordinatorDependencies<TWaiter>) {}
 
+  /** Reset a parked mailbox's passive watermark when older-sequence rows are handed back to it. */
+  resetPassiveCursor(handle: string): void {
+    this.deps.structuredPointerDelivery?.resetPassiveCursor(handle)
+  }
+
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
     offerMailToAnyAgent(handle)
     if (this.deps.structuredPointerDelivery?.deliverForHandle(handle, reservedTypes)) {
@@ -302,6 +307,7 @@ export class OrchestrationMailboxNotificationCoordinator<
 
   private notifyForwarded(forwarded: readonly RoutedOrchestrationMailbox[]): void {
     for (const routed of forwarded) {
+      this.resetPassiveCursor(routed.mailboxHandle)
       for (const messageType of routed.types) {
         this.deps.notifyMessageArrived(routed.mailboxHandle, messageType)
       }

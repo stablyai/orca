@@ -1,7 +1,10 @@
 /** What the chat's journal says of a mail card the lane admitted. */
 
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
+import { mailJoinsStructuredTurn } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
+import type { ChatMailAdmitFacts } from '../delivery-hold/mailbox-delivery-hold'
 
 /** The host that admitted the send answers for it; this lane only acts on that answer. */
 export async function observeMailSend(
@@ -30,4 +33,39 @@ export async function waitingMailCard(sessionId: string, operationId: string): P
   } catch {
     return false
   }
+}
+
+/** Whether a session's admit facts allow starting or joining a turn cleanly. */
+export const admitAllowsTurn = (a: ChatMailAdmitFacts | null, turnRunning: boolean) =>
+  a?.attached === true &&
+  a.turnRunning === turnRunning &&
+  a.fenced &&
+  a.refusal === null &&
+  !a.behindPrompt &&
+  !a.failedTurn
+
+/** Whether a queued card can join a running steerable turn on `sessionId` right now. */
+export async function canJoinStructuredTurn(
+  id: string,
+  readAdmit: (id: string) => Promise<ChatMailAdmitFacts | null>
+): Promise<boolean> {
+  const host = getStructuredAgentSessionHost()
+  return Boolean(
+    host &&
+    mailJoinsStructuredTurn(host.deps, id) &&
+    admitAllowsTurn(await readAdmit(id).catch(() => null), true)
+  )
+}
+
+/** Mutation-lane TOCTOU re-check for passive-only cards using direct journal reads (no lane re-entry). */
+export async function canPassiveJoin(
+  host: StructuredAgentSessionHost,
+  id: string,
+  running: boolean
+) {
+  const work =
+    running && mailJoinsStructuredTurn(host.deps, id)
+      ? await host.currentWork(id).catch(() => null)
+      : null
+  return Boolean(work?.activeTurnId() && !work.hasActionablePrompt())
 }
