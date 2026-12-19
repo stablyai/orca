@@ -63,7 +63,7 @@ async function snapTree(dir: string, assertCurrent?: () => void): Promise<string
   return lines.join('\n')
 }
 
-async function collectChildBrainIds(brainRoot: string, convId: string): Promise<string[]> {
+export async function collectChildBrainIds(brainRoot: string, convId: string): Promise<string[]> {
   const childIds = new Set<string>()
   const subs = await fs
     .readdir(join(brainRoot, convId, '.system_generated', 'subagents'), { withFileTypes: true })
@@ -95,27 +95,24 @@ export async function stageAntigravitySessionMigration(
   convId: string,
   move: boolean,
   plat: NodeJS.Platform,
-  assertCurrent?: () => void
+  assertCurrent?: () => void,
+  forkChildren?: string[]
 ): Promise<StagedAntigravityMigration | undefined> {
   assertCurrent?.()
   if (!isSafeAntigravityConversationId(convId) || resolve(srcDir) === resolve(slotDir)) {
     return
   }
-  const stage = (conversations: string, brain: string) =>
-    stageFiles(srcDir, slotDir, convId, move, plat, conversations, brain, assertCurrent)
+  const stage = (db: string, brain: string) =>
+    stageFiles(db, brain, srcDir, slotDir, convId, move, plat, assertCurrent, forkChildren)
   return destination.withHistoryDestination(srcDir, slotDir, stage)
 }
 
 async function stageFiles(
-  srcDir: string,
-  slotDir: string,
-  convId: string,
-  move: boolean,
-  plat: NodeJS.Platform,
   convDir: string,
   brainDir: string,
-  assertCurrent?: () => void
+  ...args: Parameters<typeof stageAntigravitySessionMigration>
 ) {
+  const [srcDir, slotDir, convId, move, plat, assertCurrent, forkChildren] = args
   const destDb = join(convDir, `${convId}.db`)
   const marker = `${destDb}.migrating`
   const [hasDest, hasMarker, srcConvDir, srcBrainDir] = await Promise.all([
@@ -140,18 +137,20 @@ async function stageFiles(
     assertCurrent?.()
     const srcBrain = join(srcDir, 'brain', id)
     const destBrain = join(brainDir, id)
-    await fs.rm(destBrain, { recursive: true, force: true })
     for (let attempt = 0; attempt < 3; attempt++) {
       assertCurrent?.()
       const before = await snapTree(srcBrain, assertCurrent)
       if (before === null) {
-        if (attempt === 0) {
+        if (attempt === 0 && (!forkChildren || id === convId)) {
           return false
         }
         throw new Error(BUSY_ERR)
       }
-      if (attempt > 0) {
+      if (!forkChildren || attempt > 0) {
         await fs.rm(destBrain, { recursive: true, force: true })
+      }
+      if (forkChildren) {
+        await fs.mkdir(destBrain, { mode: 0o700 })
       }
       await copyPath(srcBrain, destBrain, {
         recursive: true,
@@ -168,7 +167,8 @@ async function stageFiles(
   }
   const stagedOwnBrain = await copyBrain(convId)
   if (stagedOwnBrain) {
-    for (const child of await collectChildBrainIds(join(srcDir, 'brain'), convId)) {
+    for (const child of forkChildren ??
+      (await collectChildBrainIds(join(srcDir, 'brain'), convId))) {
       await copyBrain(child)
     }
   }

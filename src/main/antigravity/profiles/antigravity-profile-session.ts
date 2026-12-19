@@ -18,24 +18,15 @@ import { openDirectory } from '../../../shared/open-directory'
 import { privateFile } from './antigravity-history-destination'
 import { ANTIGRAVITY_AGY_CHAT_HOME_FOLDER } from '../antigravity-agy-orca-home'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../antigravity-chat-home'
-import {
-  findAntigravitySlotForConversation,
-  hasCommittedAntigravityConversationDb
-} from '../antigravity-session-slot-lookup'
+import * as slots from '../antigravity-session-slot-lookup'
 import { profileCredential } from './antigravity-profile-credential'
-import {
-  ANTIGRAVITY_PROFILES_DIR_NAME,
-  antigravityProfileAppDataDir,
-  isValidAntigravityAccountId,
-  profileDirectoryIdentity,
-  requireAntigravityProfile
-} from './antigravity-profile-paths'
+import * as profiles from './antigravity-profile-paths'
 
 export function isProfilePath(path: string) {
   return (
     isAbsolute(path) &&
-    basename(dirname(path)) === ANTIGRAVITY_PROFILES_DIR_NAME &&
-    isValidAntigravityAccountId(basename(path))
+    basename(dirname(path)) === profiles.ANTIGRAVITY_PROFILES_DIR_NAME &&
+    profiles.isValidAntigravityAccountId(basename(path))
   )
 }
 
@@ -49,26 +40,21 @@ export function profileHome(home?: AgentSessionAccountHome) {
 }
 
 export async function checkProfile(path: string, data: string, user: string) {
-  if ((await requireAntigravityProfile(data, basename(path), user)) !== path) {
+  if ((await profiles.requireAntigravityProfile(data, basename(path), user)) !== path) {
     throw new Error('Unexpected Antigravity account home')
   }
 }
 
 export async function ensurePrivateSlot(slot: string) {
-  for (const path of [
-    dirname(slot),
-    slot,
-    join(slot, 'conversations'),
-    join(slot, 'brain'),
-    join(slot, 'cache')
-  ]) {
+  for (const name of ['..', '', 'conversations', 'brain', 'cache']) {
+    const path = join(slot, name)
     await mkdir(path, { recursive: true, mode: 0o700 })
-    await profileDirectoryIdentity(path)
+    await profiles.profileDirectoryIdentity(path)
   }
-  const identity = await profileDirectoryIdentity(slot)
+  const identity = await profiles.profileDirectoryIdentity(slot)
   const dir = join(slot, 'conversations')
   for await (const { name } of await openDirectory(dir)) {
-    if (name.includes('.db')) {
+    if (name.toLowerCase().includes('.db')) {
       await privateFile(join(dir, name))
     }
   }
@@ -84,25 +70,22 @@ export async function profileHistorySource(
   previousSlot: string,
   assertCurrent?: () => void
 ) {
-  const canonical = antigravityProfileAppDataDir(profile)
+  const canonical = profiles.antigravityProfileAppDataDir(profile)
   for (const source of [
     canonical,
-    antigravityProfileAppDataDir(join(user, '.gemini')),
-    ...(user === homedir() ? [] : [antigravityProfileAppDataDir(join(homedir(), '.gemini'))]),
+    ...new Set([user, homedir()].map((home) => join(home, '.gemini', 'antigravity-cli'))),
     previousSlot,
     join(data, ANTIGRAVITY_AGY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME),
     join(data, ANTIGRAVITY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME)
   ]) {
     assertCurrent?.()
-    if (await hasCommittedAntigravityConversationDb(source, id)) {
+    if (await slots.hasCommittedAntigravityConversationDb(source, id)) {
       return source
     }
   }
-  return (
-    (await findAntigravitySlotForConversation(profile, id, { userHome: user, assertCurrent })) ??
-    (await findAntigravitySlotForConversation(data, id, { userHome: user, assertCurrent })) ??
-    canonical
-  )
+  const find = (root: string) =>
+    slots.findAntigravitySlotForConversation(root, id, { userHome: user, assertCurrent })
+  return (await find(profile)) ?? (await find(data)) ?? canonical
 }
 
 export function profileAcpSpec(
@@ -110,7 +93,7 @@ export function profileAcpSpec(
   profile: string,
   namingFolder?: string
 ): AcpLaunchSpec {
-  const app = antigravityProfileAppDataDir(profile)
+  const app = profiles.antigravityProfileAppDataDir(profile)
   const id = basename(profile)
   const home = { variable: 'GEMINI_HOME', path: profile }
   const args = (target: string) => {
