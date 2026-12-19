@@ -87,6 +87,8 @@ export type HookTrustApproval = {
   approvedContentHashes?: readonly string[]
   /** True when repo-wide trust applies on the resolved owner host (even if a hash is also returned). */
   repoWideTrusted?: true
+  /** Existing desktop project trust must remain revocable for unpinned automations. */
+  projectSetupApproved?: true
   skipReason?: HookTrustSkipReason
   /** True when inspection confirmed a non-empty shared script before skipping. */
   hasSharedScript?: boolean
@@ -131,11 +133,8 @@ function resolveConfirmHostId(
     return explicit
   }
   const group = state.projectGroups.find((entry) => projectGroupHookTrustKey(entry) === repoId)
-  if (group) {
-    return getRepoExecutionHostId(group)
-  }
   try {
-    return hookRepoOwnerHostId(state, repoId)
+    return group ? getRepoExecutionHostId(group) : hookRepoOwnerHostId(state, repoId)
   } catch {
     return null
   }
@@ -223,8 +222,11 @@ export async function confirmScriptContent(
     !scriptContent ||
     (skippedSetupReview !== 'settings' &&
       (scriptKind === 'setup' || versionOnly || sharedFolder !== null || pairedHost) &&
-      isOrcaHookContentApproved(trustedOrcaHooks, repoId, scriptKind, contentHash))
+      existingHashes.includes(contentHash))
   ) {
+    if (context === 'automation' && !pairedHost && !versionOnly && scriptContent) {
+      return { ...approvedWithHashes(existingHashes), projectSetupApproved: true }
+    }
     return approvedWithHashes(existingHashes)
   }
 

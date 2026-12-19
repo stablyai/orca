@@ -1,3 +1,5 @@
+import { useAppStore } from '@/store/index'
+import { confirmAutomationSaveSetup } from '../../components/automations/authoring/automation-setup-review'
 import { describe, expect, it, vi } from 'vitest'
 import { confirmWorkspaceSetupDecision } from '../../lib/workspace/creation/setup/workspace-setup-trust'
 import type { AppState } from '@/store/types'
@@ -58,6 +60,41 @@ it('leaves failed local inspection to committed host trust without forwarding re
     const unrelated = { r1: { archive: setupApproved.r1.setup } }
     expect(await inspect(stateWith('folder', unrelated))).toEqual({ setupDecision: 'skip' })
   } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('does not turn revocable desktop approval into a permanent automation pin', async () => {
+  const contentHash = 'd1c14b5d0a82d735762af44c27b4d28cccd066c56c44226696e267023cde858c'
+  const state = stateWith('git', { r1: { setup: { contentHash, approvedAt: 1 } } })
+  const snapshot = vi.spyOn(useAppStore, 'getState').mockReturnValue(state)
+  vi.stubGlobal('window', {
+    api: {
+      hooks: {
+        check: async () => ({
+          status: 'ok',
+          hasHooks: true,
+          hooks: { scripts: { setup: 'echo fixture' } }
+        })
+      }
+    }
+  })
+  try {
+    const result = await confirmAutomationSaveSetup(
+      { local: { editingRowKey: null, targetEdited: true }, list: { visibleRows: [] } },
+      {
+        prompt: true,
+        repoId: 'r1',
+        hostId: 'local',
+        baseBranch: 'main',
+        setupDecision: 'run',
+        automation: null
+      }
+    )
+    expect(result.trust?.approvedContentHash).toBe(contentHash)
+    expect(result.setupTrustHash).toBeUndefined()
+  } finally {
+    snapshot.mockRestore()
     vi.unstubAllGlobals()
   }
 })

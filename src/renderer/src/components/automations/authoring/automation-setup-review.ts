@@ -117,6 +117,14 @@ export async function confirmAutomationSaveSetup(
   const trust = args.prompt
     ? await approveAutomationSetup(args.repoId, args.hostId, args.baseBranch)
     : null
+  if (trust?.skipReason === 'inspection-failed') {
+    throw new Error(
+      translate(
+        'components.newWorkspace.setupCheckFailed',
+        'Could not check setup configuration. Try again.'
+      )
+    )
+  }
   const reviewTrust = trust
     ? null
     : await reconfirmSkippedSetup(
@@ -127,13 +135,14 @@ export async function confirmAutomationSaveSetup(
         args.baseBranch
       )
   const approval = trust ?? reviewTrust
+  // A saved pin survives revocation of project trust. Preserve the existing authority.
+  const keepUnpinned = trust?.projectSetupApproved && !args.automation?.setupTrustHash
   return {
     trust: approval,
-    setupTrustHash: automationSetupPin(approval)
+    setupTrustHash: keepUnpinned ? undefined : automationSetupPin(approval)
   }
 }
 
-/** Only a repo trusted for automations runs later setup unpinned; any other approval keeps its content pin. */
 function automationSetupPin(approval: HookTrustApproval | null) {
   return approval?.repoWideTrusted ? undefined : approval?.approvedContentHash
 }
