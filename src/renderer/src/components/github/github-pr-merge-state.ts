@@ -211,7 +211,7 @@ function presentMergeChipKind(
         label: t('auto.components.github.pr.merge.state.f958920f3a', 'Checking'),
         tooltip: t(
           'auto.components.github.pr.merge.state.a80132573b',
-          'GitHub is still computing this pull request merge status'
+          'GitHub is checking whether this pull request can be merged. Refresh to check again.'
         )
       }
   }

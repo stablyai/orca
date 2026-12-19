@@ -5145,7 +5145,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub todavía está calculando el estado de merge de este pull request",
+              "a80132573b": "GitHub está comprobando si este pull request se puede fusionar. Actualiza para volver a comprobarlo.",
               "f958920f3a": "Verificando",
               "9bd983ce8f": "GitHub dice que este PR se puede mergear, pero los checks siguen ejecutándose",
               "4e2507176b": "Checks pendientes",

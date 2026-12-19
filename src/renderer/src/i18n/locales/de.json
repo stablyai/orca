@@ -6137,7 +6137,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub ermittelt noch den Merge-Status dieses Pull Requests",
+              "a80132573b": "GitHub prüft, ob dieser Pull Request gemergt werden kann. Aktualisieren Sie, um erneut zu prüfen.",
               "f958920f3a": "Wird geprüft",
               "9bd983ce8f": "Laut GitHub ist ein Merge dieses PRs möglich, aber es laufen noch Checks",
               "4e2507176b": "Checks ausstehend",

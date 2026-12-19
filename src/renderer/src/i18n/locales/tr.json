@@ -6138,7 +6138,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub bu pull request'in merge durumunu hala hesaplıyor",
+              "a80132573b": "GitHub bu pull request'in merge edilip edilemeyeceğini kontrol ediyor. Tekrar kontrol etmek için yenileyin.",
               "f958920f3a": "Kontrol ediliyor",
               "9bd983ce8f": "GitHub bu PR'ın merge edilebileceğini söylüyor, ancak kontroller hala çalışıyor",
               "4e2507176b": "Kontroller bekliyor",
