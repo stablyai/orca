@@ -23,6 +23,7 @@ import {
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { setFrameDrawnServerWorkspaces } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { useAppStore } from '@/store/index'
+import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { ensureSimulatorTab } from '@/lib/simulator/tabs/ensure-simulator-tab'
 import {
@@ -167,6 +168,61 @@ describe('buildLayoutFrameStorePatch', () => {
     expect(active?.kind === 'addressed' && [...active.keys]).toEqual(['a'])
     const layouts = readRecordChanges(patch.terminalLayoutsByTabId!, state.terminalLayoutsByTabId)
     expect(layouts?.kind === 'addressed' && [...layouts.keys]).toEqual(['a2'])
+  })
+})
+
+describe('buildLayoutFrameStorePatch: a pending open main already replaced', () => {
+  const editorTab = (id: string, entityId: string): Tab => ({
+    id,
+    entityId,
+    groupId: 'g',
+    worktreeId: 'w',
+    contentType: 'editor',
+    label: entityId,
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0,
+    isPreview: true
+  })
+  const file = (id: string, isDirty: boolean) => ({
+    id,
+    filePath: id,
+    relativePath: id,
+    worktreeId: 'w',
+    language: 'plaintext',
+    isDirty,
+    isPreview: true,
+    mode: 'edit' as const
+  })
+  const settles: ((outcome: string | null) => void)[] = []
+  afterEach(() => {
+    for (const settle of settles.splice(0)) {
+      settle(null)
+    }
+  })
+
+  // A paired server answers c's open after the frame where d's preview replaced c's tab.
+  it.each([
+    ['drops a clean record', false, ['/d']],
+    ['keeps a dirty record', true, ['/c', '/d']]
+  ])('%s whose drawn tab the frame removes', (_case, isDirty, expected) => {
+    settles.push(
+      beginPendingTab('intent-c', 'w', '/c', { kind: 'open', wrapsTab: true }),
+      beginPendingTab('tab-c', 'w', '/c', { kind: 'open', groupId: 'g' }),
+      beginPendingTab('tab-d', 'w', '/d', { kind: 'open', groupId: 'g' })
+    )
+    const state = {
+      ...storeState({}),
+      openFiles: [file('/c', isDirty), file('/d', false)],
+      unifiedTabsByWorktree: { w: [editorTab('tab-c', '/c')] }
+    }
+    const built = {
+      ...frame({}),
+      unifiedTabsByWorktree: { w: [editorTab('tab-d', '/d')] }
+    }
+    const patch = buildLayoutFrameStorePatch(state, built, ['w'])
+    expect((patch.openFiles ?? state.openFiles).map((entry) => entry.id)).toEqual(expected)
   })
 })
 

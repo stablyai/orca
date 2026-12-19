@@ -113,24 +113,3 @@ it('asks again to promote a dirty preview whose promotion was lost before anothe
     { type: 'openEditorTab', tabId: expect.any(String), dirtyTabIds: ['tab-a'] }
   ])
 })
-
-// A paired server's reply settles an open after main's later frames: one of them may already have
-// replaced the preview it drew.
-it('drops the record of a preview main replaced before its open settled', async () => {
-  const store = mainOwnedStore()
-  const c = await store.getState().openFile(open('/repo/c.ts'), {
-    preview: true,
-    targetGroupId: GROUP
-  })
-  const d = await store.getState().openFile(open('/repo/d.ts'), {
-    preview: true,
-    targetGroupId: GROUP
-  })
-  const [cTab, dTab] = rpc.commands.map((command) => command.tabId!)
-  store.setState({ unifiedTabsByWorktree: { [WT]: [editorTab(dTab!, d!)] } })
-  rpc.replies[0]!({ ok: true, frameSeq: 1, result: { tabId: cTab } })
-  rpc.replies[1]!({ ok: true, frameSeq: 1, result: { tabId: dTab } })
-  noteLayoutFramePosition(1)
-  await vi.waitFor(() => expect(store.getState().openFiles.map((file) => file.id)).toEqual([d]))
-  expect(c).toBe('/repo/c.ts')
-})

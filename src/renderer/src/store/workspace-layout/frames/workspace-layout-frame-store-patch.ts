@@ -2,7 +2,8 @@ import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/b
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import {
   isEntityOpenPending,
-  pendingEditorEntityIds
+  pendingEditorEntityIds,
+  pendingOpensAllRemoved
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
@@ -175,7 +176,7 @@ export function buildLayoutFrameStorePatch(
     )
   const shown = editorEntities(state.unifiedTabsByWorktree)
   const stillShown = editorEntities(built.unifiedTabsByWorktree)
-  const pendingEntities = pendingEditorEntityIds()
+  const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
   const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const keeps = (file: AppState['openFiles'][number]): boolean => {
     const entity = file.id
@@ -272,4 +273,47 @@ export function buildLayoutFrameStorePatch(
     )
   }
   return patch
+}
+
+/**
+ * A paired server's reply settles an open after main's later frames, so a frame may remove the tab
+ * main drew for a still-pending open (a newer preview replaced it). Its clean record then leaves with
+ * the tab, as one whose open had settled would; a draft keeps it.
+ */
+function withoutSupersededOpens(
+  state: LayoutFrameStoreState,
+  built: LayoutFrameSlices,
+  keys: readonly string[],
+  pendingEntities: ReadonlySet<string>
+): ReadonlySet<string> {
+  if (pendingEntities.size === 0) {
+    return pendingEntities
+  }
+  const removedTabIds = new Set<string>()
+  for (const key of keys) {
+    const kept = new Set((built.unifiedTabsByWorktree[key] ?? []).map((tab) => tab.id))
+    for (const tab of state.unifiedTabsByWorktree[key] ?? []) {
+      if (!kept.has(tab.id) && pendingEntities.has(tab.entityId)) {
+        removedTabIds.add(tab.id)
+      }
+    }
+  }
+  if (removedTabIds.size === 0) {
+    return pendingEntities
+  }
+  const superseded = state.openFiles.filter(
+    (file) =>
+      pendingEntities.has(file.id) &&
+      !file.isDirty &&
+      state.editorDrafts?.[file.id] === undefined &&
+      pendingOpensAllRemoved(file.id, removedTabIds)
+  )
+  if (superseded.length === 0) {
+    return pendingEntities
+  }
+  const kept = new Set(pendingEntities)
+  for (const file of superseded) {
+    kept.delete(file.id)
+  }
+  return kept
 }
