@@ -1,16 +1,35 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { basename } from '@/lib/path'
+import {
+  getSshTargetIdForExecutionHost,
+  normalizeHostPart
+} from '../../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison as normalizeAbsolutePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
-type PausedFile = Pick<OpenFile, 'filePath' | 'runtimeEnvironmentId'>
+type PausedFile = Pick<
+  OpenFile,
+  'filePath' | 'runtimeEnvironmentId' | 'operationProvenance' | 'externalSshTargetId'
+>
 
 // Why: autosave must not convert a non-UTF-8 file unasked; a confirmed explicit save lifts the pause.
 const pausedFiles = new Set<string>()
 
 function pauseKey(file: PausedFile): string {
-  return `${file.runtimeEnvironmentId?.trim() || 'client'}::${normalizeAbsolutePathForComparison(file.filePath)}`
+  const generation = file.operationProvenance?.generation
+  const hostId = generation?.authority?.at ?? generation?.route.executionHostId
+  const environmentId = generation
+    ? generation.route.runtimeEnvironmentId
+    : normalizeHostPart(file.runtimeEnvironmentId)
+  const sshTargetId = hostId
+    ? getSshTargetIdForExecutionHost(hostId)
+    : normalizeHostPart(file.externalSshTargetId)
+  return JSON.stringify([
+    environmentId,
+    sshTargetId,
+    normalizeAbsolutePathForComparison(file.filePath)
+  ])
 }
 
 export function isAutosavePausedForNonUtf8File(file: PausedFile): boolean {
