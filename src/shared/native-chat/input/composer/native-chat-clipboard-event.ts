@@ -1,3 +1,5 @@
+import { escapeLiteralPercent } from '../../../file-links/file-uri-path'
+
 // Structural DataTransfer shapes so desktop and the phone's page read paste events with one rule.
 export type ClipboardFileLike = { readonly name: string }
 
@@ -30,7 +32,9 @@ function lastPathSegment(path: string): string {
 function labelledFileName(line: string): string {
   if (line.startsWith('file://')) {
     try {
-      return lastPathSegment(decodeURIComponent(line.replace(/^file:\/\/[^/]*/, '')))
+      return lastPathSegment(
+        decodeURIComponent(escapeLiteralPercent(line.replace(/^file:\/\/[^/]*/, '')))
+      )
     } catch {
       return line
     }
