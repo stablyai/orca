@@ -1,4 +1,3 @@
-import { bindAgentModelRouteStore } from '../agent-launch/model-routes/agent-model-route-store'
 import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
@@ -98,7 +97,6 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
     .catch((error) => console.warn('[skills] startup transaction recovery failed:', error))
   // Hydrate repo count before IPC/window tracking; cohort classification reads it synchronously.
   initCohortClassifier(store)
-  bindAgentModelRouteStore(store)
   initOnboardingCohortClassifier(store)
   core.stats = new StatsCollector()
   feedAgentSessionStats(core.stats, agentHookServer)

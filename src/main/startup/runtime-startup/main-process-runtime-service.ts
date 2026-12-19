@@ -1,3 +1,4 @@
+import { bindAgentModelRouteStore } from '../../agent-launch/model-routes/agent-model-route-store'
 import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker
@@ -234,6 +235,7 @@ export function configureRuntimeServices(
     isPackaged,
     getSettings: () => store.getSettings()
   })
+  bindAgentModelRouteStore(store)
   runtime.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
   installWslOrcadAccountShim(store)
   runtime.setCommitMessageAgentEnvironmentResolvers({
