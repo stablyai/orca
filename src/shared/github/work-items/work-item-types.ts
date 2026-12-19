@@ -67,6 +67,12 @@ export type GitHubWorkItem = {
   openBlockerCount?: number
   reviewDecision?: PRReviewDecision | null
   reviewRequests?: GitHubAssignableUser[]
+  /** Requested teams as `org/slug`; users stay in reviewRequests. */
+  reviewTeamRequests?: string[]
+  /** List reads set it when someone else's PR requests one of the viewer's teams on its host. */
+  viewerTeamReviewRequested?: boolean
+  /** Logins whose latest review still requests changes; absent when the read did not include reviews. */
+  changesRequestedBy?: string[]
   latestReviews?: GitHubPRReviewSummary[]
   assignees?: GitHubAssignableUser[]
   checksStatus?: CheckStatus
