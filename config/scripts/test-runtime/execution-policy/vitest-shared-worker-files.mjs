@@ -96,7 +96,7 @@ export function filesSafeToShareWorker(root, files, aliases = []) {
 }
 
 // Vitest checks every path against every pattern. Keep the root literal so it can prune other trees.
-export function sharedWorkerPatterns(files) {
+export function workerFilePatterns(files) {
   const patterns = []
   const byRoot = Map.groupBy(files, (file) => file.slice(0, file.indexOf('/') + 1))
   for (const [root, paths] of byRoot) {
