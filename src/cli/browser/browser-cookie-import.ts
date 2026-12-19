@@ -1,6 +1,7 @@
 import { BROWSER_FAMILY_LABELS } from '../../shared/browser/browser-family-labels'
 import type { BrowserCookieRefreshSource } from '../../shared/browser/cookies/browser-cookie-refresh'
 import type {
+  BrowserDetectedInfo,
   BrowserDetectProfilesResult,
   BrowserProfileImportFromBrowserResult,
   BrowserTabCurrentResult,
@@ -55,13 +56,15 @@ export function formatCookieSources(result: BrowserDetectProfilesResult): string
   if (result.browsers.length === 0) {
     return 'No browsers detected'
   }
-  const width = Math.max(...result.browsers.map((b) => b.label.length)) + 3
+  // --from takes the family id, not the label.
+  const name = (browser: BrowserDetectedInfo): string => `${browser.label} (${browser.family})`
+  const width = Math.max(...result.browsers.map((b) => name(b).length)) + 3
   return result.browsers
     .map((browser) => {
       const profiles = browser.profiles
         .map((p) => (p.name === p.directory ? p.name : `${p.name} (${p.directory})`))
         .join(', ')
-      return `${browser.label.padEnd(width)}${profiles}`
+      return `${name(browser).padEnd(width)}${profiles}`
     })
     .join('\n')
 }
