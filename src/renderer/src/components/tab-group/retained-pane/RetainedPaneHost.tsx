@@ -24,6 +24,8 @@ type RetainedPaneHostProps = {
   groupId: string | undefined
   isVisible: boolean
   measureWhileHidden?: boolean
+  /** Hide with content-visibility instead of display:none so showing it again reuses its layout. */
+  keepLayoutWhileHidden?: boolean
   fitTerminal?: boolean
   /** Outside its group's DOM, so it carries the group's unfocused state for its own styling. */
   unfocusedSplitGroup?: boolean
@@ -40,6 +42,7 @@ export function RetainedPaneHost({
   groupId,
   isVisible,
   measureWhileHidden = false,
+  keepLayoutWhileHidden = false,
   fitTerminal = false,
   unfocusedSplitGroup = false,
   onFocusOwningGroup,
@@ -100,6 +103,10 @@ export function RetainedPaneHost({
     }
   }, [anchorName, fitTerminal, isVisible, measuredFallbackRect])
 
+  const display = isVisible || measureWhileHidden || keepLayoutWhileHidden ? 'flex' : 'none'
+  // display:none drops the layout tree, so a large retained pane would lay out from scratch on every show.
+  const contentVisibility =
+    !isVisible && !measureWhileHidden && keepLayoutWhileHidden ? 'hidden' : undefined
   const style: React.CSSProperties = useMemo(
     () =>
       anchorName && shouldUseCssAnchorPositioning()
@@ -111,7 +118,8 @@ export function RetainedPaneHost({
             left: `anchor(${anchorName} left, 0px)`,
             width: `anchor-size(${anchorName} width, 0px)`,
             height: `anchor-size(${anchorName} height, 0px)`,
-            display: isVisible || measureWhileHidden ? 'flex' : 'none',
+            display,
+            contentVisibility,
             opacity: isVisible ? 1 : 0,
             pointerEvents: isVisible ? 'auto' : 'none'
           }
@@ -123,7 +131,8 @@ export function RetainedPaneHost({
               left: measuredFallbackRect?.left ?? 0,
               width: measuredFallbackRect?.width ?? '100%',
               height: measuredFallbackRect?.height ?? 'calc(100% - 32px)',
-              display: isVisible || measureWhileHidden ? 'flex' : 'none',
+              display,
+              contentVisibility,
               opacity: isVisible ? 1 : 0,
               pointerEvents: isVisible ? 'auto' : 'none'
             }
@@ -136,7 +145,7 @@ export function RetainedPaneHost({
               display: 'none',
               pointerEvents: 'none'
             },
-    [anchorName, isVisible, measuredFallbackRect, measureWhileHidden]
+    [anchorName, contentVisibility, display, isVisible, measuredFallbackRect]
   )
   useLayoutEffect(() => {
     if (isVisible && overlayRef.current) {
