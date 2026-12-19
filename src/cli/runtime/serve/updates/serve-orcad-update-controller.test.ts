@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -150,8 +150,12 @@ async function superviseProfile(
       })
       return Number(lines('generations')[n - 1])
     },
-    order: (pid: number, what: 'update' | 'crash'): void =>
-      writeFileSync(join(userDataPath, `order-${pid}`), what)
+    // Renamed into place: a poll between create and write would read '' and drop the order.
+    order: (pid: number, what: 'update' | 'crash'): void => {
+      const order = join(userDataPath, `order-${pid}`)
+      writeFileSync(`${order}.tmp`, what)
+      renameSync(`${order}.tmp`, order)
+    }
   }
 }
 
