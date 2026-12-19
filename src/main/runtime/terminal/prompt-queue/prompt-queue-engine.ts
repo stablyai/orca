@@ -36,6 +36,8 @@ export class TerminalPromptQueueEngine implements PromptQueueDriver {
   private readonly removed = new Set<string>()
   // Open streams per client: a client can hold an edit only while one is open.
   private readonly liveSubscribers = new Map<string, number>()
+  // One counter for every queue, so a pane's next queue outranks any frame of its last.
+  private revision = 0
   private publishScheduled = false
 
   constructor(
@@ -241,7 +243,7 @@ export class TerminalPromptQueueEngine implements PromptQueueDriver {
 
   changed(entry: QueueEntry, structural = true): void {
     if (structural) {
-      entry.record.revision += 1
+      entry.record.revision = ++this.revision
     }
     this.dirty.add(entry.record.paneKey)
     this.schedulePublish()

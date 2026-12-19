@@ -71,7 +71,10 @@ export type TerminalPromptQueueWaitReason =
 
 export type TerminalPromptQueueSnapshot = {
   paneKey: string
-  /** Bumped when items, order, edits or pause change; frames carrying a lower one are stale. */
+  /**
+   * Bumped when items, order, edits or pause change, and a pane's next queue starts above its last;
+   * frames carrying a lower one are stale.
+   */
   revision: number
   agent: TerminalPromptQueueAgent | null
   items: TerminalPromptQueueItem[]
