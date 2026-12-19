@@ -11,7 +11,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
+import { focusAtEnd, isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import {
   botItemPicksText,
   botItemQuestionLine,
@@ -24,6 +24,7 @@ import {
 } from '../../../../../shared/bots/bot-item-held-answers'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { botItemOtherSeed } from './bot-item-other-drafts'
+import { useSendAfterDictation } from '../../dictation/use-dictation-queued-send'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
@@ -116,6 +117,7 @@ export function BotItemQuestionStep({
 }): React.JSX.Element {
   const t = useTranslate()
   const rows = useRef<HTMLDivElement | null>(null)
+  const otherRow = useRef<HTMLDivElement | null>(null)
   const sendButton = useRef<HTMLButtonElement | null>(null)
   // After a pick, focus moves on: to the next open line's first control, else to Send.
   const moveFocus = useRef(false)
@@ -165,7 +167,9 @@ export function BotItemQuestionStep({
       return
     }
     onDropLine(index)
-    moveFocus.current = true
+    // Dictated words answer late: focus stays in a field the owner has moved on to.
+    const active = document.activeElement
+    moveFocus.current = !isEditableTarget(active) || rows.current?.contains(active) === true
   }
   // Keep the shown line's uncommitted picks/words before reopening another line, without auto-posting.
   const holdShown = (): boolean => {
@@ -229,6 +233,12 @@ export function BotItemQuestionStep({
       onDropLine(shown)
     }
   }
+  // Dropped if the question it was pressed on has gone by the time the words land.
+  const sendAfterWords = useSendAfterDictation<WeakRef<HTMLElement>>(otherRow, (pressedOn) => {
+    if (!pressedOn || pressedOn.deref()?.isConnected) {
+      send()
+    }
+  })
   const ownWords = (index: number, words: BotItemHeldAnswer | string): void => {
     // Your words for this line, in the box: they take over its pick, and Enter answers it. A held
     // answer stays held until the box's draft is saved, so a reload can't lose it.
@@ -327,6 +337,7 @@ export function BotItemQuestionStep({
           <BotItemQuickReplyRows
             key={shown}
             rowsRef={rows}
+            otherRowRef={otherRow}
             question={shownDecision.question}
             quickReplies={shownDecision.replies}
             multi={shownMulti}
@@ -373,7 +384,9 @@ export function BotItemQuestionStep({
           className="shrink-0"
           disabled={sending || !canSend}
           aria-busy={sending || undefined}
-          onClick={send}
+          onClick={() =>
+            sendAfterWords(otherRow.current ? new WeakRef(otherRow.current) : undefined)
+          }
         >
           {sending ? (
             <>

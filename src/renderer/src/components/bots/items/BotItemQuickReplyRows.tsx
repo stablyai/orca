@@ -1,6 +1,7 @@
 // An open question's answers: one row per quick reply, the recommended one first, starred, on the
 // card's surface, then an Other… field. Keys 1–n pick a row and n+1 goes to the field while
-// the item's pane has focus outside any text field; Enter in an empty field picks the recommended reply.
+// the item's pane has focus outside any text field; Enter in an empty field picks the recommended reply,
+// unless it was dictated into.
 // A pick-several question (`multi`) renders checkboxes and toggles rows on click or key 1–n until
 // Send/Next (or Enter in Other…) submits every checked option and any typed text as one reply.
 import { useRef, useState } from 'react'
@@ -14,6 +15,8 @@ import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { botItemPicksText, type BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
+import { wasDictatedInto } from '../../dictation/dictation-composer-registry'
+import { useSendAfterDictation } from '../../dictation/use-dictation-queued-send'
 import { NativeChatDictationButton } from '../../native-chat/composer/controls/NativeChatDictationButton'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
 import { useQuickReplyPaneKeys } from './bot-item-quick-reply-nav'
@@ -61,7 +64,8 @@ export function BotItemQuickReplyRows({
   current,
   other: draft,
   onOtherChange,
-  rowsRef
+  rowsRef,
+  otherRowRef
 }: {
   question: string
   quickReplies: readonly BotItemQuickReply[]
@@ -84,6 +88,7 @@ export function BotItemQuickReplyRows({
   other?: string
   onOtherChange?: (words: string) => void
   rowsRef?: React.RefObject<HTMLDivElement | null>
+  otherRowRef?: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
   const [ownOther, setOwnOther] = useState('')
@@ -95,7 +100,8 @@ export function BotItemQuickReplyRows({
   const ownRows = useRef<HTMLDivElement | null>(null)
   const rows = rowsRef ?? ownRows
   const optionButtons = useRef<(HTMLButtonElement | null)[]>([])
-  const otherRow = useRef<HTMLDivElement | null>(null)
+  const ownOtherRow = useRef<HTMLDivElement | null>(null)
+  const otherRow = otherRowRef ?? ownOtherRow
   const field = useRef<HTMLTextAreaElement | null>(null)
   const isMac = getShortcutPlatform() === 'darwin'
   const replies = orderedReplies(quickReplies)
@@ -167,13 +173,20 @@ export function BotItemQuickReplyRows({
       return
     }
     const words = other.trim()
-    if (words) {
-      // A controlled field is cleared by its owner once the answer is taken.
-      if (onOther(words) !== false) {
-        clearUncontrolled()
-      }
-    } else if (recommended) {
+    // A controlled field is cleared by its owner once the answer is taken.
+    if (words && onOther(words) !== false) {
+      clearUncontrolled()
+    }
+  }
+  const submitOther = useSendAfterDictation(otherRow, sendOther)
+
+  const enterOther = (): void => {
+    // Empty because spoken words haven't landed, or never did, is not a vote for the suggestion.
+    const spoken = dictation.isDictating || wasDictatedInto(otherRow.current)
+    if (!multi && recommended && !other.trim() && !spoken) {
       pick(recommended)
+    } else {
+      submitOther()
     }
   }
 
@@ -346,7 +359,7 @@ export function BotItemQuickReplyRows({
                   // The words go after the box's own draft, which stays.
                   sendToBox()
                 } else if (!event.repeat) {
-                  sendOther()
+                  enterOther()
                 }
               }}
             />
@@ -369,7 +382,7 @@ export function BotItemQuickReplyRows({
                   type="button"
                   aria-label={t('bots.items.ask.sendOther', 'Send answer')}
                   className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                  onClick={sendOther}
+                  onClick={() => submitOther()}
                 >
                   <Key label="↵" />
                 </button>
@@ -384,7 +397,7 @@ export function BotItemQuickReplyRows({
                 variant={multiAction === 'next' ? 'outline' : 'default'}
                 className="shrink-0"
                 disabled={!canSubmitMulti}
-                onClick={submitMulti}
+                onClick={() => submitOther()}
               >
                 {multiAction === 'next'
                   ? t('components.native-chat.question.next', 'Next')
