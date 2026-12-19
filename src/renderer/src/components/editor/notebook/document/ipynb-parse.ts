@@ -42,6 +42,7 @@ const DISPLAY_MIME_ORDER = [
   'image/jpg',
   'image/svg+xml',
   'application/json',
+  'text/latex',
   'text/markdown',
   'text/plain'
 ] as const

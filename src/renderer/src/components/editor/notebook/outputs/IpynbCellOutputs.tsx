@@ -15,6 +15,7 @@ import {
 } from './ipynb-mime-value'
 import { parseAnsiSegments } from './ipynb-ansi'
 import type { AnsiColor } from './ipynb-ansi'
+import { renderIpynbLatexHtml } from './ipynb-latex'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import type { ITheme } from '@xterm/xterm'
 import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '../document/ipynb-parse'
@@ -96,6 +97,18 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
         className="mx-3 max-h-[520px] max-w-full self-start object-contain"
       />
     ) : null
+  }
+  if (item.mime === 'text/latex') {
+    const source = ipynbMimeValueText(item.value)
+    const html = renderIpynbLatexHtml(source)
+    return html ? (
+      <div
+        className="overflow-x-auto px-3 py-1 text-foreground scrollbar-editor"
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    ) : (
+      <TextOutput text={source} />
+    )
   }
   if (item.mime === 'text/markdown') {
     return <IpynbMarkdownCell source={ipynbMimeValueText(item.value)} />
