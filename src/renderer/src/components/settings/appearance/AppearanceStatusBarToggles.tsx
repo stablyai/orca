@@ -25,7 +25,6 @@ function recordStatusBarToggleInteraction(
   } else if (
     id === 'claude' ||
     id === 'codex' ||
-    id === 'gemini' ||
     id === 'antigravity' ||
     id === 'opencode-go' ||
     id === 'kimi' ||

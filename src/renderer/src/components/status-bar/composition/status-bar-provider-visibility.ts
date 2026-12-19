@@ -30,7 +30,6 @@ export type UsageProviderSettings = Pick<
 type UsageProviderSnapshots = {
   claude: ProviderRateLimits | null | undefined
   codex: ProviderRateLimits | null | undefined
-  gemini: ProviderRateLimits | null | undefined
   opencodeGo: ProviderRateLimits | null | undefined
   kimi: ProviderRateLimits | null | undefined
   minimax: ProviderRateLimits | null | undefined
@@ -138,9 +137,7 @@ export function createPendingProviderSnapshot(providerId: UsageProviderId): Prov
     weekly: null,
     ...(providerId === 'opencode-go' ? { monthly: null } : {}),
     // Bucket-backed providers need bucket-shaped pending skeletons to avoid layout changes on their first reading.
-    ...(providerId === 'gemini' || providerId === 'cursor' || providerId === 'copilot'
-      ? { buckets: [] }
-      : {}),
+    ...(providerId === 'cursor' || providerId === 'copilot' ? { buckets: [] } : {}),
     updatedAt: 0,
     error: null,
     status: 'fetching'

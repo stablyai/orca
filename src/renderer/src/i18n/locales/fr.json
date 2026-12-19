@@ -860,7 +860,6 @@
       "statusBar": {
         "claudeToggleDescription": "Tokens et coûts de l’espace de travail actif.",
         "codexToggleDescription": "Tokens et coûts de l’espace de travail actif.",
-        "geminiToggleDescription": "Tokens et coûts de l’espace de travail actif.",
         "opencodeGoToggleDescription": "Tokens et coûts de l’espace de travail actif.",
         "kimiToggleDescription": "Utilisation de l’abonnement pour l’espace de travail actif.",
         "minimaxToggleDescription": "Utilisation de l’abonnement pour l’espace de travail actif.",
@@ -7118,7 +7117,6 @@
             "24ac89df1a": "Hôtes distants",
             "5e59007df4": "Utilisation Kimi",
             "8c86cd77b0": "Utilisation OpenCode Go",
-            "c1df0d67ec": "Utilisation Gemini",
             "c0909c686e": "Utilisation Codex",
             "3885eb74d8": "Utilisation Claude",
             "c8857b40f7": "Actualiser les données d'utilisation",
@@ -12689,7 +12687,6 @@
             "1b404ee6ad": "Afficher le bouton Orca Mobile",
             "183e6b8ef9": "Utilisation du code Z",
             "d408ece868": "Réduire dans la zone de notification à la fermeture",
-            "585be839e9": "Utilisation Gemini",
             "20e7d30150": "Utilisation OpenCode Go",
             "ca64c95969": "Utilisation Grok",
             "7f5d534f81": "Afficher le bouton Automatisations",
@@ -12708,8 +12705,6 @@
             "antigravityUsageDescription": "Afficher l'utilisation de l'abonnement Antigravity dans la barre d'état.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
-            "2804a920ad": "gemini",
-            "9660c5b2f1": "Afficher l'utilisation des tokens et des coûts de Gemini dans la barre d'état.",
             "copilot": {
               "description": "Afficher les crédits IA de GitHub Copilot CLI dans la barre d’état.",
               "title": "Utilisation de GitHub Copilot",

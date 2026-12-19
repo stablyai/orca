@@ -115,7 +115,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   })
   const visibleClaude = getVisibleUsageProvider('claude', rateLimits.claude, usageSettings)
   const visibleCodex = getVisibleUsageProvider('codex', rateLimits.codex, usageSettings)
-  const visibleGemini = getVisibleUsageProvider('gemini', rateLimits.gemini, usageSettings)
   const visibleKimi = getVisibleUsageProvider('kimi', rateLimits.kimi, usageSettings)
   const visibleAntigravity = getVisibleUsageProvider(
     'antigravity',
@@ -130,7 +129,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', rateLimits.deepseek, usageSettings)
   const showCliProvider = (
-    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
+    id: 'claude' | 'codex' | 'kimi' | 'grok' | 'muse',
     visible: ProviderRateLimits | null
   ): boolean =>
     visible !== null &&
@@ -138,7 +137,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     isStatusBarItemAvailable(id, detectedAgentIds)
   const showClaude = showCliProvider('claude', visibleClaude)
   const showCodex = showCliProvider('codex', visibleCodex)
-  const showGemini = showCliProvider('gemini', visibleGemini)
   const showKimi = showCliProvider('kimi', visibleKimi)
   const showAntigravity =
     visibleAntigravity !== null &&
@@ -180,7 +178,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     [
       showClaude ? visibleClaude : null,
       showCodex ? visibleCodex : null,
-      showGemini ? visibleGemini : null,
       showAntigravity ? visibleAntigravity : null,
       showOpencodeGo ? visibleOpencodeGo : null,
       showKimi ? visibleKimi : null,

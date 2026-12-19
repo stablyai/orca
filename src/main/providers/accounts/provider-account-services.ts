@@ -133,8 +133,7 @@ export function createProviderAccountServices(
     if (
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||
-      'codexManagedAccounts' in updates ||
-      'geminiCliOAuthEnabled' in updates
+      'codexManagedAccounts' in updates
     ) {
       rateLimits.reconcileProviderUsage()
     }
@@ -150,11 +149,6 @@ export function createProviderAccountServices(
             error
           )
         })
-    }
-    if (updates.geminiCliOAuthEnabled === true) {
-      void rateLimits.refresh().catch((error: unknown) => {
-        console.warn('[rate-limits] Failed to refresh Gemini usage after enabling it:', error)
-      })
     }
     // Auto runtime selection remains live as provider settings change.
     void syncAccountRuntimeTargets(updates, settings).catch((error) =>
@@ -248,7 +242,6 @@ export function createProviderAccountServices(
     const resolved = await readDeepSeekApiKey()
     return { apiKey: resolved.apiKey ?? '', source: resolved.source }
   })
-  rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())

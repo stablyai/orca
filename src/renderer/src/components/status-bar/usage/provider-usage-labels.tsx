@@ -60,7 +60,6 @@ export function formatResetCreditExpiry(
 }
 
 const AGENT_ICON_PROVIDERS = [
-  'gemini',
   'kimi',
   'antigravity',
   'grok',

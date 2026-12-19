@@ -15,7 +15,6 @@ export function useProviderSummaryUsage(
     'rateLimits',
     (rateLimits) => rateLimits.inactiveAntigravityReads
   )
-  const geminiUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.gemini)
   const openCodeUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.opencodeGo)
   const openCodeConfigured = useAppStoreKey(
     'rateLimits',
@@ -28,7 +27,6 @@ export function useProviderSummaryUsage(
   )
   return {
     credentials: {
-      geminiUsage: accountRuntime.runtime === 'host' ? geminiUsage : null,
       openCodeUsage: isRemoteAccountScope ? remoteRateLimits?.opencodeGo : openCodeUsage,
       openCodeConfigured: isRemoteAccountScope
         ? remoteRateLimits?.opencodeGoApiKeyConfigured

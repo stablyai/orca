@@ -207,7 +207,6 @@
       "statusBar": {
         "claudeToggleDescription": "Tokens y costo del espacio de trabajo activo.",
         "codexToggleDescription": "Tokens y costo del espacio de trabajo activo.",
-        "geminiToggleDescription": "Tokens y costo del espacio de trabajo activo.",
         "opencodeGoToggleDescription": "Tokens y costo del espacio de trabajo activo.",
         "kimiToggleDescription": "Uso de la suscripción del espacio de trabajo activo.",
         "minimaxToggleDescription": "Uso de la suscripción del espacio de trabajo activo.",
@@ -6477,7 +6476,6 @@
             "24ac89df1a": "Hosts remotos",
             "5e59007df4": "Uso de Kimi",
             "8c86cd77b0": "Uso de OpenCode Go",
-            "c1df0d67ec": "Uso de Gemini",
             "c0909c686e": "Uso del Codex",
             "3885eb74d8": "Uso de Claude",
             "c8857b40f7": "Actualizar datos de uso",
@@ -11988,7 +11986,6 @@
             "1b404ee6ad": "Mostrar botón de Orca Mobile",
             "183e6b8ef9": "Uso del código Z",
             "d408ece868": "Minimizar a la bandeja al cerrar",
-            "585be839e9": "Uso de Gemini",
             "20e7d30150": "Uso de OpenCode Go",
             "ca64c95969": "Uso de Grok",
             "7f5d534f81": "Mostrar botón de Automatizaciones",
@@ -12007,8 +12004,6 @@
             "antigravityUsageDescription": "Muestra el uso de suscripción de Antigravity en la barra de estado.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
-            "2804a920ad": "gemini",
-            "9660c5b2f1": "Muestra el consumo de tokens y el costo de Gemini en la barra de estado.",
             "copilot": {
               "description": "Mostrar los créditos de IA de GitHub Copilot CLI en la barra de estado.",
               "title": "Uso de GitHub Copilot",
