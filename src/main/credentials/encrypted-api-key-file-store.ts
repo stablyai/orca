@@ -1,4 +1,5 @@
 import type { BigIntStats } from 'node:fs'
+import { assertCredentialSaveAllowed } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { readFile, rm, stat } from 'node:fs/promises'
 import {
@@ -158,6 +159,7 @@ export function createEncryptedApiKeyFileStore({
     if (!trimmed) {
       throw new Error(`${providerLabel} API key is required`)
     }
+    assertCredentialSaveAllowed()
     // Leave cache empty after write so a concurrent writer in another process cannot be pinned to stale plaintext.
     cachedApiKey = null
     if (getSecretStore().isEncryptionAvailable()) {

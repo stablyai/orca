@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ShieldCheck } from 'lucide-react'
+import { KeyRound, ShieldCheck } from 'lucide-react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TelemetryConsentState } from '../../../../../shared/telemetry/telemetry-consent-types'
@@ -129,6 +129,42 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
           aria-describedby={blocked ? PRIVACY_PANE_BLOCKED_HELPER_ID : undefined}
           disabled={blocked !== null || inFlight}
           onCheckedChange={() => void handleToggle()}
+        />
+      </div>
+
+      <div
+        id={PRIVACY_SETTING_ANCHORS.credentials}
+        data-settings-row=""
+        className="flex items-center justify-between gap-4 py-2"
+      >
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2">
+            <KeyRound className="size-4" />
+            <Label>
+              {t(
+                'auto.components.settings.PrivacyPane.requireOsBackedTitle',
+                'Require OS-backed protection for credentials'
+              )}
+            </Label>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'auto.components.settings.PrivacyPane.requireOsBackedDescription',
+              'Refuse to save integration tokens and provider API keys unless an OS keychain can seal them. Existing credentials stay unchanged when a save is refused.'
+            )}
+          </p>
+        </div>
+        <Switch
+          checked={settings.requireOsBackedCredentialProtection === true}
+          aria-label={t(
+            'auto.components.settings.PrivacyPane.requireOsBackedTitle',
+            'Require OS-backed protection for credentials'
+          )}
+          onCheckedChange={(checked) =>
+            void appStoreActions.updateSettings({
+              requireOsBackedCredentialProtection: checked
+            })
+          }
         />
       </div>
 

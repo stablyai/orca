@@ -1,8 +1,12 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  _resetRequireOsBackedCredentialProtectionForTests,
+  setRequireOsBackedCredentialProtectionResolver
+} from '../../shared/secure-storage/credential-protection-requirement'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 
 const homeState = vi.hoisted(() => ({ dir: '' }))
@@ -52,6 +56,7 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    _resetRequireOsBackedCredentialProtectionForTests()
     _resetSecretStoreForTests()
     vi.restoreAllMocks()
     rmSync(homeState.dir, { recursive: true, force: true })
@@ -205,5 +210,56 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     const held = await runPoll(retryAfterUntilMs)
     expect(held.skipped).toBe(true)
     expect(sentAuthHeaders).toEqual(['Bearer sk-old-001', 'Bearer sk-new-002'])
+  })
+
+  it('refuses to save plaintext when OS-backed protection is required but unavailable, leaving the existing key intact', async () => {
+    const store = createStoreInstance()
+    await store.save('sk-existing-001')
+    const before = readFileSync(store.envelopeFile().path, 'utf8')
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      encryptString: () => {
+        throw new Error('unavailable')
+      },
+      decryptString: () => {
+        throw new Error('unavailable')
+      },
+      describeProtectionGap: () => 'no OS keyring',
+      describeSealing: () => ({ kind: 'none', reason: 'no OS keyring' })
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+
+    await expect(store.save('sk-replacement-002')).rejects.toThrow(
+      'OS-backed protection is required'
+    )
+    expect(readFileSync(store.envelopeFile().path, 'utf8')).toBe(before)
+    expect(warnSpy).not.toHaveBeenCalled()
+    warnSpy.mockRestore()
+  })
+
+  it('saves sealed keys when required protection is available and keeps the plaintext fallback when not required', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = createStoreInstance()
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    await store.save('sk-sealed-001')
+    expect(await store.protection()).toBe('sealed')
+    expect(await store.read()).toBe('sk-sealed-001')
+
+    await store.clear()
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      encryptString: () => Buffer.from('unused', 'utf8'),
+      decryptString: () => {
+        throw new Error('unavailable')
+      },
+      describeProtectionGap: () => 'no OS keyring',
+      describeSealing: () => ({ kind: 'none', reason: 'no OS keyring' })
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => false)
+    await store.save('sk-plain-001')
+    expect(await store.protection()).toBe('plaintext')
+    warnSpy.mockRestore()
   })
 })

@@ -1,4 +1,5 @@
 import { chmod, stat } from 'node:fs/promises'
+import { assertCredentialSaveAllowed } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
@@ -35,12 +36,13 @@ export async function credentialFileHasContent(path: string): Promise<boolean> {
   }
 }
 
-// Owner-only plaintext permits connections when the OS keyring is unavailable.
+// Owner-only plaintext permits connections when the OS keyring is unavailable, unless the user requires OS-backed protection.
 export async function writeEncryptedCredential(
   service: IntegrationCredentialService,
   path: string,
   value: string
 ): Promise<void> {
+  assertCredentialSaveAllowed('electron-sync')
   const store = getSecretStore()
   if (store.isEncryptionAvailable('electron-sync')) {
     const encryptAsync = store.encryptStringAsync

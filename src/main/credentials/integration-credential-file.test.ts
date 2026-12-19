@@ -1,7 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  _resetRequireOsBackedCredentialProtectionForTests,
+  setRequireOsBackedCredentialProtectionResolver
+} from '../../shared/secure-storage/credential-protection-requirement'
 import {
   _resetSecretStoreForTests,
   setSecretStore,
@@ -40,6 +44,7 @@ describe('integration-credential-file async secret sealing', () => {
   })
 
   afterEach(() => {
+    _resetRequireOsBackedCredentialProtectionForTests()
     _resetSecretStoreForTests()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -152,5 +157,34 @@ describe('integration-credential-file async secret sealing', () => {
     await expect(readStoredCredentialToken('Jira', sealed)).rejects.toBeInstanceOf(
       CredentialDecryptionError
     )
+  })
+
+  it('refuses integration saves when required OS-backed protection is unavailable, leaving the file intact; plaintext fallback stays when not required', async () => {
+    const tokenPath = join(dir, 'jira-token.enc')
+    await writeEncryptedCredential('Jira', tokenPath, 'jira_existing_token')
+    const before = readFileSync(tokenPath)
+
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      encryptString: () => {
+        throw new Error('unavailable')
+      },
+      decryptString: () => {
+        throw new Error('unavailable')
+      },
+      describeProtectionGap: () => 'no OS keyring',
+      describeSealing: () => ({ kind: 'none', reason: 'no OS keyring' })
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    await expect(writeEncryptedCredential('Jira', tokenPath, 'jira_new_token')).rejects.toThrow(
+      'OS-backed protection is required'
+    )
+    expect(readFileSync(tokenPath)).toEqual(before)
+
+    setRequireOsBackedCredentialProtectionResolver(() => false)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await writeEncryptedCredential('Jira', tokenPath, 'jira_new_token')
+    expect(readFileSync(tokenPath, 'utf8')).toBe('jira_new_token')
+    warnSpy.mockRestore()
   })
 })

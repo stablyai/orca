@@ -11571,6 +11571,8 @@
           "a2b3505c77": "Review file created"
         },
         "PrivacyPane": {
+          "requireOsBackedTitle": "Require OS-backed protection for credentials",
+          "requireOsBackedDescription": "Refuse to save integration tokens and provider API keys unless an OS keychain can seal them. Existing credentials stay unchanged when a save is refused.",
           "36e0e2e63b": "environment variable. Unset it and restart to re-enable.",
           "79a0f3c16c": "Telemetry is disabled by the",
           "e3970bbbf5": "Telemetry is disabled because a CI environment variable is set. Unset it and restart.",
@@ -13812,6 +13814,14 @@
         },
         "privacy": {
           "search": {
+            "requireOsBackedTitle": "Require OS-backed protection for credentials",
+            "requireOsBackedDescription": "Refuse to save credentials unless an OS keychain can seal them.",
+            "requireOsBackedKeywordKeychain": "keychain",
+            "requireOsBackedKeywordCredential": "credential",
+            "requireOsBackedKeywordEncryption": "encryption",
+            "requireOsBackedKeywordKeyring": "keyring",
+            "requireOsBackedKeywordToken": "token",
+            "requireOsBackedKeywordApiKey": "api key",
             "3922051573": "data",
             "e8bc614a18": "disable",
             "d8191ae5ca": "environment variable",

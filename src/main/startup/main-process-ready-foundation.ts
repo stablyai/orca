@@ -5,6 +5,7 @@ import { applyElectronProxySettings } from '../network/proxy-settings'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
+import { setRequireOsBackedCredentialProtectionResolver } from '../../shared/secure-storage/credential-protection-requirement'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
@@ -195,6 +196,9 @@ export async function initializeReadyFoundation(): Promise<void> {
     void import('../ssh/authentication/ssh2-module-load').then(({ preloadSsh2 }) => preloadSsh2())
   }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
+  setRequireOsBackedCredentialProtectionResolver(
+    () => store.getSettings().requireOsBackedCredentialProtection === true
+  )
   // Main-process-ready waits on interrupted moves being reset or finished, bounded.
   // Skip importing the move startup graph when no cutover journal, spool, or retained mark exists.
   state.wslMoveStartupRewriteReady = wslHostsServing()

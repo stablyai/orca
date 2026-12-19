@@ -5,6 +5,7 @@ import { publishHeadlessRuntimeGraph } from '../../runtime/session-graph/headles
 import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
 import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
+import { setRequireOsBackedCredentialProtectionResolver } from '../../../shared/secure-storage/credential-protection-requirement'
 import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
 import type { ServeOptions } from '../serve-launch/serve-options'
 import { printServeReady } from '../serve-launch/main-process-serve'
@@ -43,6 +44,9 @@ export async function launchServeMode(
     () => state.store?.getSettings().agentBrowserUseEnabled !== false
   )
   setGiteaApiBaseUrlResolver(() => state.store?.getSettings().giteaApiBaseUrl)
+  setRequireOsBackedCredentialProtectionResolver(
+    () => state.store?.getSettings().requireOsBackedCredentialProtection === true
+  )
   await state.initialProxyApplicationReady
   connectMainProcessConnectorCloud()
   // Give WSL registration brief migration time without letting slow repair hold all RPC readiness.

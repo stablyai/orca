@@ -97,6 +97,10 @@ export function updateSettings(
   if ('artifactSharingEnabled' in updates) {
     sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
   }
+  if ('requireOsBackedCredentialProtection' in updates) {
+    sanitizedUpdates.requireOsBackedCredentialProtection =
+      updates.requireOsBackedCredentialProtection === true
+  }
   if ('agentSkillSharingEnabled' in updates) {
     sanitizedUpdates.agentSkillSharingEnabled = updates.agentSkillSharingEnabled === true
   }
