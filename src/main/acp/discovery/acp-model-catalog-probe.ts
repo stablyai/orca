@@ -1,7 +1,4 @@
-import {
-  readAgentCliVersion,
-  type AgentCliVersionReader
-} from '../../agent-launch/preflight/agent-cli-version-probe'
+import { readAgentCliVersion } from '../../agent-launch/preflight/agent-cli-version-probe'
 import { observeAcpForkSupport } from '../capabilities/acp-fork-support'
 import {
   assertStructuredAgentResolutionCurrent,
@@ -20,14 +17,10 @@ import {
   runAgentModelCatalogListing,
   runAgentModelCatalogSession
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
-import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
 import { enterAcpListingGate } from './acp-listing-launch-gate'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import {
-  createAcpAgentConnection,
-  type AcpAgentConnectionOptions
-} from '../process/acp-agent-connection'
+import { createAcpAgentConnection } from '../process/acp-agent-connection'
 import { acpClientInfo } from '../launch/acp-client-info'
 import { acpRunFolder } from '../launch/acp-private-temp'
 import * as discoveryPolicy from './acp-model-discovery-policy'
@@ -35,36 +28,15 @@ import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { prepareAcpListingLaunchAccount, resolveAcpListingInvocation } from './acp-listing-account'
 import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
-import {
-  acpProcessCwd,
-  notifyAcpAuthObserved,
-  type AcpLaunchInvocationDeps
-} from '../launch/acp-launch-invocation'
-import {
-  readSessionModels,
-  type AcpModelCatalogConnection,
-  type AcpModelCatalogSessionConnection,
-  type AcpReadSessionModelsResult
-} from './acp-listing-session-models'
+import { acpProcessCwd, notifyAcpAuthObserved } from '../launch/acp-launch-invocation'
+import type { AcpModelCatalogProbeDeps } from './acp-model-catalog-probe-deps'
+export type { AcpModelCatalogProbeDeps } from './acp-model-catalog-probe-deps'
+import { readSessionModels, type AcpReadSessionModelsResult } from './acp-listing-session-models'
 import { AcpAgentExitedError } from '../transport/acp-errors'
 import { signedOutAsUnavailable } from './acp-listing-signed-out'
 import { cleanupAcpListingSession } from './acp-listing-session-discard'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-
-type AcpListingConnect<C> = (
-  launch: ProviderProcessLaunch,
-  options: AcpAgentConnectionOptions
-) => C & ProviderAcquisitionConnection
-
-export type AcpModelCatalogProbeDeps = AcpLaunchInvocationDeps & {
-  resolveSavedEnvironment?: () => Promise<Record<string, string>>
-  probeVersion?: AgentCliVersionReader
-  connect?: AcpListingConnect<AcpModelCatalogConnection>
-  connectSession?: AcpListingConnect<AcpModelCatalogSessionConnection>
-  runListing?: typeof runAgentModelCatalogListing
-  discardExitWaitMs?: number
-}
 
 /** Uses the same binary, account and scrubbed environment as chats. */
 export function createAcpModelCatalogProbe(
@@ -75,7 +47,9 @@ export function createAcpModelCatalogProbe(
     accountHome: Parameters<AgentModelCatalogProbe>[0],
     workspace: string,
     lookup: AgentModelCatalogLookup = 'recover',
-    operation?: StructuredAgentResolutionOperation
+    operation?: StructuredAgentResolutionOperation,
+    _launchDirectory?: string,
+    profile?: string
   ) => {
     assertStructuredAgentResolutionCurrent(operation)
     // A host install can list differently from Orca's managed one, so the account picks the spec.
@@ -86,11 +60,12 @@ export function createAcpModelCatalogProbe(
     }
     // Start in home; only explicit chat-folder discovery reads project config.
     const cwd = deps.homePath ?? homedir()
-    const resolved = await resolveAcpListingInvocation(accountSpec, accountHome, deps, {
-      lookup,
-      cwd,
-      operation
-    })
+    const resolved = await resolveAcpListingInvocation(
+      accountSpec,
+      accountHome,
+      profile ? { ...deps, chatProfile: profile } : deps,
+      { lookup, cwd, operation }
+    )
     const { command, prefixArgs, env, envToDelete, spec } = resolved
     assertStructuredAgentResolutionCurrent(operation)
     const { inputStamp, configEffortsInput } = await acpModelCatalogStampWithConfig(spec, {
@@ -291,7 +266,14 @@ export function createAcpModelCatalogProbe(
     }
   }
   const probe: AgentModelCatalogProbe = (home, options) =>
-    resolve(home, options?.workspacePath ?? '', 'recover', options?.operation).then((resolved) =>
+    resolve(
+      home,
+      options?.workspacePath ?? '',
+      'recover',
+      options?.operation,
+      undefined,
+      options?.profile
+    ).then((resolved) =>
       resolved
         .run(options?.signal, options?.operation, options?.selectedModels, options?.publish)
         .catch(signedOutAsUnavailable(agentSpec.dialect, resolved.answerSignIn))

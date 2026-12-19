@@ -8,6 +8,8 @@ export type ModelMenuReadScope = {
   agent: string
   worktree?: string
   selectedModel?: string
+  /** Named config profile whose model set this read selects. */
+  profile?: string
   /** Ask the host to re-list past any cached TTL; only set when the host supports relist. */
   relist?: boolean
 }
@@ -32,6 +34,7 @@ export async function readModelMenuCatalog(
     scope.agent,
     scope.worktree,
     scope.selectedModel,
+    scope.profile,
     scope.relist === true,
     modelMenuRequestContext(scope.target),
     waited
@@ -56,6 +59,7 @@ export async function readModelMenuCatalog(
               agent: scope.agent,
               ...(scope.worktree ? { worktree: scope.worktree } : {}),
               ...(scope.selectedModel ? { selectedModel: scope.selectedModel } : {}),
+              ...(scope.profile ? { profile: scope.profile } : {}),
               ...(waited ? { waitForListing: true } : {}),
               ...(scope.relist ? { relist: true } : {})
             },

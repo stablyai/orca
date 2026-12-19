@@ -59,7 +59,9 @@ export type AgentPickerAcquisitionReads = {
     /** The host lists this agent's models again before answering. */
     relist?: boolean,
     /** Model whose per-model efforts should be discovered on demand. */
-    selectedModel?: string
+    selectedModel?: string,
+    /** Named config profile whose model set this read selects. */
+    profile?: string
   ) => Promise<AgentPickerEntry['catalog'] | undefined>
   refreshOnInvalidation?: (entry: AgentPickerEntry) => boolean
   subscribeInvalidation?: (listener: () => void) => () => void

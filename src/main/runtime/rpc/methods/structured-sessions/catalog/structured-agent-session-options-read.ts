@@ -27,6 +27,12 @@ import { ContinuationContextParams } from '../../../../../../shared/rpc-contract
 import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
 import { optionCatalogAgent } from '../../../../../../shared/agent-session/options/option-catalog-agent'
 import {
+  AGENT_PROFILE_OPTION_ID,
+  agentProfileChangesModelCatalog,
+  isAgentProfileName,
+  supportsAgentProfiles
+} from '../../../../../../shared/agent-launch/profiles/agent-profiles'
+import {
   clientRequestsCommands,
   clientReadsOptionsWithoutModel,
   clientReadsStructuredSessionAgent
@@ -148,6 +154,16 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
           : await requireInstalledStructuredHost(ctx, params.sessionId)
       const record =
         params.sessionId === undefined ? null : host?.deps.store.getConversation(params.sessionId)
+      const profileAgent = optionCatalogAgent(params.agent)
+      const requestedProfile = params.profile ?? record?.options?.[AGENT_PROFILE_OPTION_ID]
+      const profile =
+        typeof requestedProfile === 'string' &&
+        supportsAgentProfiles(profileAgent) &&
+        agentProfileChangesModelCatalog(profileAgent) &&
+        isAgentProfileName(profileAgent, requestedProfile)
+          ? requestedProfile
+          : undefined
+      const { profile: _requestedProfile, ...catalogParams } = params
       const coherent =
         ctx.clientKind === undefined ||
         ctx.clientCapabilities?.includes(AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY) === true
@@ -171,8 +187,9 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
             : ctx.runtime.resolveStructuredAgentCatalogWorkspacePath(worktree)
         const later = !waits && isFloatingWorkspaceSelector(worktree)
         const request = {
-          ...params,
+          ...catalogParams,
           agent: optionCatalogAgent(params.agent),
+          ...(profile ? { profile } : {}),
           ...scope,
           progress:
             ctx.clientKind === undefined ||

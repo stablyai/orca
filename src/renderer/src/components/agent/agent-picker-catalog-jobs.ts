@@ -17,12 +17,17 @@ const hasUnknownEfforts = (view: AgentPickerEntry | undefined, model: string) =>
 export type AgentPickerCatalogJob = {
   index: number
   relist?: true
+  profile?: string
   selectedModel?: string
   pendingModels?: string[]
   demandedModels?: Set<string>
 }
 export function resetAgentPickerJob(job: AgentPickerCatalogJob): AgentPickerCatalogJob {
-  return { index: job.index, ...(job.relist ? { relist: job.relist } : {}) }
+  return {
+    index: job.index,
+    ...(job.relist ? { relist: job.relist } : {}),
+    ...(job.profile ? { profile: job.profile } : {})
+  }
 }
 export function clearAgentPickerJobDemand(job: AgentPickerCatalogJob): void {
   delete job.selectedModel
@@ -33,23 +38,31 @@ export function requeueAgentPickerCatalogs(
   jobs: AgentPickerCatalogJob[],
   queued: { catalog: Set<number>; refresh: Set<number> },
   matches: (view: AgentPickerEntry) => boolean,
-  mode?: 'relist' | 'invalidate'
+  mode?: 'relist' | 'invalidate' | 'profile',
+  profile?: string | null
 ): AgentPickerEntry[] {
   return jobs.reduce((next, job, index) => {
     const view = next[job.index]
     if ((!mode && view.catalogRead === 'pending') || !matches(view)) {
       return next
     }
+    const nextProfile = profile === undefined ? job.profile : (profile ?? undefined)
     jobs[index] =
       mode === 'invalidate'
         ? resetAgentPickerJob(job)
-        : mode === 'relist'
-          ? { index: job.index, relist: true }
+        : mode === 'relist' || mode === 'profile'
+          ? {
+              index: job.index,
+              relist: true,
+              ...(nextProfile ? { profile: nextProfile } : {})
+            }
           : job
     queued.refresh.delete(index)
     queued.catalog.add(index)
     return updateAgentPickerCatalog(next, job, {
-      ...(mode === 'invalidate' ? { catalog: { origin: 'unknown' as const } } : {}),
+      ...(mode === 'invalidate' || mode === 'profile'
+        ? { catalog: { origin: 'unknown' as const } }
+        : {}),
       catalogRead: 'pending'
     })
   }, entries)

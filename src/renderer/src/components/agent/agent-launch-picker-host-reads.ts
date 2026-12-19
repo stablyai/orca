@@ -6,9 +6,11 @@ import {
 } from './agent-launch-picker-cli-model-catalog'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import {
+  AGENT_SESSION_MODEL_CATALOG_PROFILE_RUNTIME_CAPABILITY,
   AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY,
   AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
 } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { agentProfileChangesModelCatalog } from '../../../../shared/agent-launch/profiles/agent-profiles'
 import { usesModelSpecificAcpEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import {
@@ -38,7 +40,8 @@ export function agentPickerModelCatalogReads(
       waitForListing: boolean,
       signal: AbortSignal,
       relist = false,
-      selectedModel?: string
+      selectedModel?: string,
+      profile?: string
     ) =>
       cliDiscoveryRuntime && agentPickerListsCliModels(entry)
         ? readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
@@ -67,6 +70,14 @@ export function agentPickerModelCatalogReads(
                   ...input,
                   target,
                   agent: entry.agent,
+                  ...(profile &&
+                  agentProfileChangesModelCatalog(entry.agent) &&
+                  (await structuredAgentSessionHostSupports(
+                    target,
+                    AGENT_SESSION_MODEL_CATALOG_PROFILE_RUNTIME_CAPABILITY
+                  ))
+                    ? { profile }
+                    : {}),
                   ...(canDiscoverEfforts &&
                   selectedModel &&
                   usesModelSpecificAcpEfforts(entry.agent)

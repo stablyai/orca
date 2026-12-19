@@ -92,6 +92,7 @@ export function agentModelCatalogRequestKey(
       deps.drivesRecord(record)
     ],
     released: agentModelCatalogReleasedOwner(record),
+    ...(params.profile ? { profile: params.profile } : {}),
     workspacePath: params.workspacePath,
     inSessionWorkspace:
       inWorkspace && record ? [record.location.workspaceId, record.launchDirectory] : undefined,
@@ -131,7 +132,12 @@ export function agentModelCatalogMemoryBinding(
     params.workspacePath === undefined
       ? agentSessionPinnedLaunchDirectory(record)
       : params.workspacePath
-  if (cwd && record.location.executionHostId === 'local' && record.location.wslDistro === null) {
+  if (
+    !params.profile &&
+    cwd &&
+    record.location.executionHostId === 'local' &&
+    record.location.wslDistro === null
+  ) {
     for (const bound of bindings.values()) {
       if (
         bound.agent === params.agent &&

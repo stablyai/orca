@@ -19,6 +19,11 @@ export function supportsAgentProfileChat(agent: string): agent is AgentProfileAg
   return supportsAgentProfiles(agent)
 }
 
+/** Agents whose profile changes the model catalog their picker should list. */
+export function agentProfileChangesModelCatalog(agent: string): boolean {
+  return agent === 'hermes' || agent === 'omp'
+}
+
 /** A saved or launch-supplied profile for an agent whose chat can start on it. */
 export function agentChatProfile(agent: string, value: unknown): string | undefined {
   if (!supportsAgentProfileChat(agent) || typeof value !== 'string') {
