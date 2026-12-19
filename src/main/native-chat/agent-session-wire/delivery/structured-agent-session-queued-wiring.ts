@@ -29,19 +29,6 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
-/** Whether queued mail joins a running turn instead of waiting for turn end. */
-export function mailJoinsStructuredTurn(
-  deps: Pick<StructuredAgentSessionMutationContext['deps'], 'store' | 'adapter' | 'agents'>,
-  sessionId: string
-): boolean {
-  const record = deps.store.getRecord(sessionId)
-  return (
-    !record ||
-    (deps.adapter.steeringMode?.(sessionId) ??
-      deps.agents.capabilities(record.provider)?.steering) !== 'queue'
-  )
-}
-
 /** Read host context lazily during field initialization; session touch renews idle activity. */
 export function wireStructuredAgentSessionQueuedMessages(
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession> & {
@@ -83,7 +70,10 @@ export function wireStructuredAgentSessionQueuedMessages(
       return {
         ...captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record?.provider),
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
-        mailJoinsTurn: mailJoinsStructuredTurn(ctx.deps, sessionId),
+        mailJoinsTurn:
+          !record ||
+          (ctx.deps.adapter.steeringMode?.(sessionId) ??
+            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
         ...(record ? { provider: record.provider } : {}),

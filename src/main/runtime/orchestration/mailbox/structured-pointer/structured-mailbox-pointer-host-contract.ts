@@ -42,8 +42,6 @@ export type StructuredMailboxPointerHost = {
     stillOwed: () => boolean
     /** Restored mail to it is refused at admission unless an agent is attached and answering. */
     mailboxHandle?: string
-    /** Passive-only batch: refuse admission unless a joinable turn is still running. */
-    passiveOnly?: boolean
     /** The chat's journal has it: called as admission returns, before any wait for the agent. */
     admitted?: () => void
   }) => Promise<StructuredPointerSendOutcome>
@@ -58,9 +56,6 @@ export type StructuredMailboxPointerHost = {
   /** A send would start a turn now: nothing running and nothing holding the queue. False when that
    *  can't be read. */
   idle?: (sessionId: string) => Promise<boolean>
-  /** A queued card can join a running steerable turn now: nothing holding the queue and steering is
-   *  not queue-only. False when idle, held, queue-only, or unreadable. */
-  canJoinTurn?: (sessionId: string) => Promise<boolean>
   /** Current lease fence; `null` when no record backs the session any more. */
   currentFence: (sessionId: string) => number | null
   /** Coalesced journal publications of a session; returns the unsubscribe. */
