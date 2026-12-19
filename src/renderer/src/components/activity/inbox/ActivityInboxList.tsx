@@ -1,6 +1,6 @@
 // The inbox rows as a virtual list: flat when grouping is off, one collapsible header per bot (plus the
 // no-bot remainder) when on. Owns the collapsed-groups state, which no other surface needs.
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import {
   activityInboxListRows,
@@ -85,6 +85,32 @@ export function ActivityInboxList({
   onOpened: (entry: ActivityInboxEntry) => void
   onOpenThread: (thread: AgentPaneThread) => void
 }): React.JSX.Element {
+  // Crossing the virtualization threshold remounts the header button and drops focus to the body.
+  const pendingGroupFocusRef = useRef<string | null>(null)
+  const handleToggleGroup = useCallback(
+    (groupKey: string) => {
+      pendingGroupFocusRef.current = groupKey
+      onToggleGroup(groupKey)
+    },
+    [onToggleGroup]
+  )
+  useEffect(() => {
+    const groupKey = pendingGroupFocusRef.current
+    if (groupKey === null) {
+      return
+    }
+    pendingGroupFocusRef.current = null
+    if (document.activeElement && document.activeElement !== document.body) {
+      return
+    }
+    // Compared raw, not through a selector: a group key may hold characters a selector must escape.
+    for (const header of listRef.current?.querySelectorAll('[data-group-key]') ?? []) {
+      if (header.getAttribute('data-group-key') === groupKey && header instanceof HTMLElement) {
+        header.focus({ preventScroll: true })
+        return
+      }
+    }
+  })
   const renderRow = useCallback(
     (row: ActivityInboxListRow) => {
       if (row.type === 'header') {
@@ -93,7 +119,7 @@ export function ActivityInboxList({
             key={`header:${row.group.key}`}
             group={row.group}
             collapsed={collapsedGroups.has(row.group.key)}
-            onToggle={onToggleGroup}
+            onToggle={handleToggleGroup}
           />
         )
       }
@@ -114,7 +140,7 @@ export function ActivityInboxList({
     },
     [
       collapsedGroups,
-      onToggleGroup,
+      handleToggleGroup,
       selectedKey,
       popoverItemKey,
       onPopoverOpenChange,

@@ -14,13 +14,13 @@ function agentEntry(key: string): Extract<ActivityInboxEntry, { kind: 'agent' }>
 }
 
 // Mirrors ActivityInbox with Unreads on: the kept set it builds, and the rows it lists once they read.
-function renderInbox(shownEntries: ActivityInboxEntry[]) {
+function renderInbox(displayedEntries: ActivityInboxEntry[]) {
   const kept = new Set<string>()
   const markThreadsRead = vi.fn()
   const markAllThreadsRead = vi.fn()
   const { result } = renderHook(() =>
     useActivityInboxActions({
-      shownEntries,
+      displayedEntries,
       itemsByBot: new Map(),
       unreadItemRows: [],
       threadActions: { markThreadsRead, markThreadsUnread: vi.fn(), markAllThreadsRead },
@@ -35,7 +35,7 @@ function renderInbox(shownEntries: ActivityInboxEntry[]) {
   )
   const listedOnceRead = (): string[] =>
     filterActivityInboxEntries(
-      shownEntries.map((entry) => ({ ...entry, read: true })),
+      displayedEntries.map((entry) => ({ ...entry, read: true })),
       { unreadsOnly: true, keptWhileUnreadsOnly: kept, statusFilter: 'all', searchQuery: '' }
     ).map((entry) => entry.key)
   return { actions: result.current, markThreadsRead, markAllThreadsRead, listedOnceRead }

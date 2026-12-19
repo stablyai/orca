@@ -3,7 +3,7 @@
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
-import { isActivityInboxEntryUnread } from './activity-inbox-entry-state'
+import { isActivityInboxEntryNews, isActivityInboxEntryUnread } from './activity-inbox-entry-state'
 
 export const UNGROUPED_ACTIVITY_INBOX_GROUP_KEY = 'ungrouped'
 const FLAT_ACTIVITY_INBOX_GROUP_KEY = 'all'
@@ -98,6 +98,29 @@ export function toggleActivityInboxGroupCollapsed(
     next.add(groupKey)
   }
   return next
+}
+
+/** The entries the list actually displays, in display order: a collapsed group's rows are hidden. */
+export function displayedActivityInboxEntries(
+  rows: readonly ActivityInboxListRow[]
+): ActivityInboxEntry[] {
+  const displayed: ActivityInboxEntry[] = []
+  for (const row of rows) {
+    if (row.type === 'entry') {
+      displayed.push(row.entry)
+    }
+  }
+  return displayed
+}
+
+/**
+ * The pickable rows in display order, so a shift-range picks the rows between its endpoints as shown.
+ * Grouping reorders them; a collapsed group's rows are hidden and never fall inside a range.
+ */
+export function pickableActivityInboxEntries(
+  rows: readonly ActivityInboxListRow[]
+): ActivityInboxEntry[] {
+  return displayedActivityInboxEntries(rows).filter(isActivityInboxEntryNews)
 }
 
 /** Every entry of the expanded groups, in display order: what keyboard navigation can reach. */

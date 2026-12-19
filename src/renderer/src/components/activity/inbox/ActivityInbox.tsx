@@ -43,6 +43,10 @@ import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import { ActivityInboxList, useActivityInboxGroups } from './ActivityInboxList'
 import { filterActivityInboxEntries } from './activity-inbox-filters'
+import {
+  displayedActivityInboxEntries,
+  pickableActivityInboxEntries
+} from './activity-inbox-grouping'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -52,7 +56,6 @@ import {
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
 import { holdActivityInboxOpen } from './activity-inbox-open'
-import { isActivityInboxEntryNews } from './activity-inbox-entry-state'
 import {
   createActivityInboxSelection,
   useActivityInboxPickedKeys
@@ -248,10 +251,9 @@ export default function ActivityInbox({
   )
 
   const [selection] = useState(createActivityInboxSelection)
-  const pickableEntries = useMemo(
-    () => shownEntries.filter(isActivityInboxEntryNews),
-    [shownEntries]
-  )
+  // Picks and keys act on the rows as displayed: grouped order, collapsed groups hidden.
+  const displayedEntries = useMemo(() => displayedActivityInboxEntries(listRows), [listRows])
+  const pickableEntries = useMemo(() => pickableActivityInboxEntries(listRows), [listRows])
   useLayoutEffect(() => {
     selection.setPickable(pickableEntries.map((entry) => entry.key))
   }, [selection, pickableEntries])
@@ -284,7 +286,7 @@ export default function ActivityInbox({
   const hasUnread = threadActions.hasUnreadThreads || unreadItemRows.length > 0
 
   const actions = useActivityInboxActions({
-    shownEntries,
+    displayedEntries,
     itemsByBot,
     unreadItemRows,
     threadActions,

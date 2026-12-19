@@ -4,11 +4,14 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
   activityInboxGroupKey,
   activityInboxListRows,
+  displayedActivityInboxEntries,
   groupActivityInboxEntries,
+  pickableActivityInboxEntries,
   toggleActivityInboxGroupCollapsed,
   UNGROUPED_ACTIVITY_INBOX_GROUP_KEY,
   visibleActivityInboxEntries
 } from './activity-inbox-grouping'
+import { createActivityInboxSelection } from './activity-inbox-selection'
 
 function makeBot(id: string, hostId: string, name: string): Bot {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fixture holding only the fields grouping reads.
@@ -236,5 +239,60 @@ describe('activityInboxListRows without headers', () => {
       expect([rows[0].entry, rows[1].entry]).toEqual(entries)
     }
     expect(keysOf(visibleActivityInboxEntries(groups, new Set<string>()))).toEqual(keysOf(entries))
+  })
+})
+
+describe('pickable entries follow the displayed order', () => {
+  const interleaved = [
+    makeAgentEntry('agent:a1', BOT_A),
+    makeAgentEntry('agent:b1', BOT_B),
+    makeAgentEntry('agent:a2', BOT_A)
+  ]
+
+  function rangeSelection(rows: ReturnType<typeof activityInboxListRows>, toKey: string) {
+    const selection = createActivityInboxSelection()
+    selection.setPickable(pickableActivityInboxEntries(rows).map((entry) => entry.key))
+    selection.toggle('agent:a1', false)
+    selection.toggle(toKey, true)
+    return [...selection.keys()].sort()
+  }
+
+  it('picks only the displayed interval when grouping reorders rows', () => {
+    const rows = activityInboxListRows(
+      groupActivityInboxEntries(interleaved, true),
+      new Set(),
+      true
+    )
+    expect(keysOf(displayedActivityInboxEntries(rows))).toEqual([
+      'agent:a1',
+      'agent:a2',
+      'agent:b1'
+    ])
+    expect(keysOf(pickableActivityInboxEntries(rows))).toEqual(['agent:a1', 'agent:a2', 'agent:b1'])
+    // Shift-selecting a2 must not sweep in b1, which the flat order placed between them.
+    expect(rangeSelection(rows, 'agent:a2')).toEqual(['agent:a1', 'agent:a2'])
+  })
+
+  it('keeps the flat order and range when grouping is off', () => {
+    const rows = activityInboxListRows(
+      groupActivityInboxEntries(interleaved, false),
+      new Set(),
+      false
+    )
+    expect(keysOf(pickableActivityInboxEntries(rows))).toEqual(['agent:a1', 'agent:b1', 'agent:a2'])
+    expect(rangeSelection(rows, 'agent:a2')).toEqual(['agent:a1', 'agent:a2', 'agent:b1'])
+  })
+
+  it('leaves collapsed groups and non-news rows out of the pickable sequence', () => {
+    const entries = [...interleaved, makeAccessEntry('access:a3', BOT_A)]
+    const collapsed = new Set([activityInboxGroupKey(BOT_B)])
+    const rows = activityInboxListRows(groupActivityInboxEntries(entries, true), collapsed, true)
+    expect(keysOf(displayedActivityInboxEntries(rows))).toEqual([
+      'agent:a1',
+      'agent:a2',
+      'access:a3'
+    ])
+    expect(keysOf(pickableActivityInboxEntries(rows))).toEqual(['agent:a1', 'agent:a2'])
+    expect(rangeSelection(rows, 'agent:a2')).toEqual(['agent:a1', 'agent:a2'])
   })
 })

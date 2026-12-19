@@ -20,6 +20,7 @@ export function ActivityInboxGroupHeader({
   return (
     <button
       type="button"
+      data-group-key={group.key}
       aria-expanded={!collapsed}
       aria-label={
         group.unreadCount > 0
