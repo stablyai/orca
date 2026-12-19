@@ -32,6 +32,14 @@ it('pairs emphasis around a bare url cut at CJK punctuation', () => {
   )
 })
 
+it('pairs strikethrough around a bare url cut at CJK punctuation', () => {
+  expect(inline('~~https://example.com/a~~。')).toBe(
+    'root(paragraph(delete(link(https://example.com/a))。))'
+  )
+  expect(inline('~https://a.com/x~、')).toBe('root(paragraph(delete(link(https://a.com/x))、))')
+  expect(inline('~~https://a.com/x~~')).toBe('root(paragraph(delete(link(https://a.com/x))))')
+})
+
 it('ends a bare url at a closing parenthesis glued to Korean prose', () => {
   expect(inline('시안(https://claude.ai/artifact/X7u2W9Fvkvu8WhiEnFKZeE)대로 구현')).toBe(
     'root(paragraph(시안(link(https://claude.ai/artifact/X7u2W9Fvkvu8WhiEnFKZeE))대로 구현))'
