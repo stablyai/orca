@@ -14,6 +14,7 @@ import {
   buildRuntimeSetupReceipt,
   resolveRuntimeSetupDecision
 } from './runtime-local-worktree-setup'
+import type { UnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
@@ -58,6 +59,7 @@ export async function prepareGroupFolderCreation(args: {
   group: ProjectGroup
   workspace: FolderWorkspace
   settings: ReturnType<RuntimeStore['getSettings']>
+  trust?: UnattendedSetupTrustContext
   ports: RuntimeLocalWorktreeTerminalPorts
   startupBuilders: Parameters<typeof resolveManagedWorktreeCreateStartup>[2]
   wait: (handle: string, signal: AbortSignal) => Promise<{ exitCode: number | null }>
@@ -86,6 +88,7 @@ export async function prepareGroupFolderCreation(args: {
           workspacePath: workspace.folderPath
         },
         settings: args.settings,
+        trust: args.trust,
         runtimeTarget: undefined,
         shouldUseSetupRunner: true
       })

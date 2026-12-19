@@ -623,7 +623,10 @@
       "codexModelRerouted": "Codex сменил модель: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Подтвердить учётную запись Google",
       "googleVerificationHelp": "Справка по подтверждению Google",
-      "harnessSwitched": "Сменился агент: {{from}} → {{to}}"
+      "harnessSwitched": "Переключено: {{from}} → {{to}}",
+      "changedFromCli": "Изменено из командной строки · {{when}}",
+      "changedInChat": "Изменено в этом чате · {{when}}",
+      "changedAt": "Изменено · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI с ошибками в",
@@ -1726,7 +1729,8 @@
       "allowToolCallTitle": "Разрешить этот вызов инструмента?"
     },
     "harnessSwitch": {
-      "pendingNextTurn": "Следующее сообщение получит агент {{agent}}",
+      "pendingNextTurn": "Со следующего сообщения: {{agent}}",
+      "viaCli": "через CLI",
       "queuedMessageSwitchesTo": "Сообщение в очереди переключит чат на агента {{agent}}",
       "currentAgent": "Текущий",
       "pillLabelWithModel": "Переключится на {{agent}} в следующем сообщении, {{model}}",

@@ -951,7 +951,10 @@
       "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google 계정 인증",
       "googleVerificationHelp": "Google 인증 도움말",
-      "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨"
+      "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨",
+      "changedFromCli": "명령줄에서 변경됨 · {{when}}",
+      "changedInChat": "이 채팅에서 변경됨 · {{when}}",
+      "changedAt": "변경됨 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 실패:",
@@ -1631,6 +1634,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "다음 메시지부터 {{agent}}(으)로 전환됩니다",
+      "viaCli": "CLI에서",
       "queuedMessageSwitchesTo": "대기열의 메시지가 {{agent}}(으)로 전환됩니다",
       "currentAgent": "현재",
       "pillLabelWithModel": "다음 메시지에서 {{agent}}(으)로 전환됩니다, {{model}}",
