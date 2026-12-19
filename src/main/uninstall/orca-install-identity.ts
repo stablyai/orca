@@ -30,6 +30,9 @@ const ORCA_CASKS = ['orca', 'orca@rc']
 const CASKROOMS = ['/opt/homebrew/Caskroom', '/usr/local/Caskroom']
 const LINUX_PACKAGE_NAME = 'orca-ide'
 const LINUX_PACKAGE_EXECUTABLE = '/opt/Orca/orca-ide'
+// Casks/orca-linux.rb unpacks the AppImage into its Caskroom, under any Homebrew prefix.
+const LINUX_CASK = /^(.+)\/Caskroom\/orca-linux\/[^/]+\//
+const LINUX_CASK_TOKEN = 'orca-linux'
 
 function pathExists(path: string): Promise<boolean> {
   return access(path).then(
@@ -108,6 +111,32 @@ async function hasLinuxPackage(input: Required<OrcaInstallIdentityInput>): Promi
   return (await input.exists(LINUX_PACKAGE_EXECUTABLE)) ? 'Orca (system package)' : null
 }
 
+// The default Linux Homebrew prefixes, plus a custom one exported by the user's shell.
+function linuxHomebrewPrefixes(input: Required<OrcaInstallIdentityInput>): string[] {
+  const custom = input.env.HOMEBREW_PREFIX?.trim()
+  const prefixes = [custom, '/home/linuxbrew/.linuxbrew', posix.join(input.homeDir, '.linuxbrew')]
+  return [...new Set(prefixes.filter((prefix): prefix is string => Boolean(prefix)))]
+}
+
+async function hasLinuxCask(input: Required<OrcaInstallIdentityInput>): Promise<string | null> {
+  for (const prefix of linuxHomebrewPrefixes(input)) {
+    if (await input.exists(posix.join(prefix, 'Caskroom', LINUX_CASK_TOKEN))) {
+      return 'Orca (Homebrew cask)'
+    }
+  }
+  return null
+}
+
+async function otherLinuxBuild(
+  input: Required<OrcaInstallIdentityInput>,
+  own: 'cask' | 'package' | null
+): Promise<string | null> {
+  return (
+    (own === 'package' ? null : await hasLinuxPackage(input)) ??
+    (own === 'cask' ? null : await hasLinuxCask(input))
+  )
+}
+
 export async function resolveOrcaInstallIdentity(
   raw: OrcaInstallIdentityInput
 ): Promise<OrcaInstallIdentity> {
@@ -151,7 +180,17 @@ export async function resolveOrcaInstallIdentity(
         ...none,
         installKind: 'linux-appimage',
         appPath: appImage,
-        otherOrcaBuildName: await hasLinuxPackage(input)
+        otherOrcaBuildName: await otherLinuxBuild(input, null)
+      }
+    }
+    const caskPrefix = input.isPackaged ? LINUX_CASK.exec(input.exePath)?.[1] : undefined
+    if (caskPrefix) {
+      return {
+        installKind: 'linux-homebrew',
+        appPath: dirname(input.exePath),
+        // The owning prefix's brew, so a different brew first on PATH cannot pick another prefix.
+        removeAppCommand: `${posix.join(caskPrefix, 'bin', 'brew')} uninstall --cask ${LINUX_CASK_TOKEN}`,
+        otherOrcaBuildName: await otherLinuxBuild(input, 'cask')
       }
     }
     if (input.isPackaged && input.linuxPackageType) {
@@ -160,14 +199,14 @@ export async function resolveOrcaInstallIdentity(
         installKind: 'linux-package',
         appPath: dirname(input.exePath),
         removeAppCommand: `sudo ${manager} remove ${LINUX_PACKAGE_NAME}`,
-        otherOrcaBuildName: null
+        otherOrcaBuildName: await otherLinuxBuild(input, 'package')
       }
     }
     return {
       ...none,
       installKind: 'unknown',
       appPath: null,
-      otherOrcaBuildName: input.isPackaged ? null : await hasLinuxPackage(input)
+      otherOrcaBuildName: input.isPackaged ? null : await otherLinuxBuild(input, null)
     }
   }
   return { ...none, installKind: 'unknown', appPath: null }

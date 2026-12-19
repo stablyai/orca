@@ -292,6 +292,9 @@ brew upgrade --cask stablyai/orca/orca
 # Release candidates (conflicts with the stable cask; uninstall it first)
 brew install --cask stablyai/orca/orca@rc
 
+# Linux (Homebrew): the AppImage, unpacked; update with `brew upgrade --cask stablyai/orca/orca-linux`
+brew install --cask stablyai/orca/orca-linux
+
 # Arch Linux (AUR) — or stably-orca-git to build from source
 yay -S stably-orca-bin
 ```

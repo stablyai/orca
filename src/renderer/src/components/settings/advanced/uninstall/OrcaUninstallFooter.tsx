@@ -75,6 +75,7 @@ function NextStep({
       )
       break
     case 'mac-homebrew':
+    case 'linux-homebrew':
       if (plan.removeAppCommand) {
         lead = t(
           'settings.uninstall.next.homebrew',
