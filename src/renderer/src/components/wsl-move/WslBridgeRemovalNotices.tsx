@@ -156,6 +156,7 @@ export function useWslBridgeRemovalNotices(
   const folders = useAppStore(selectFolderWorkspaces)
   const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
   const acceptsNewWork = useWslHostsAcceptNewWork()
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
   const legacyIds = useAppStoreKey(
     'settings',
     (settings) => settings?.wslDriveLegacyGitRepoIds ?? EMPTY
@@ -173,6 +174,7 @@ export function useWslBridgeRemovalNotices(
         folders: folders ?? [],
         settings: { wslDriveLegacyGitRepoIds: legacyIds },
         settingOn,
+        bridgeOffline,
         acceptsNewWork,
         records,
         recordsLoaded,
@@ -184,6 +186,7 @@ export function useWslBridgeRemovalNotices(
       folders,
       legacyIds,
       settingOn,
+      bridgeOffline,
       acceptsNewWork,
       records,
       recordsLoaded,

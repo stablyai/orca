@@ -1,5 +1,6 @@
 import React from 'react'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { restartOrcaFromUi } from '@/lib/app-restart/restart-orca-from-ui'
 import { Unplug } from 'lucide-react'
 import {
   DropdownMenu,
@@ -112,13 +113,7 @@ export function WslBridgeOfflineIndicator({
             </DropdownMenuItem>
           </>
         ) : step === 'restart' ? (
-          <DropdownMenuItem
-            onSelect={() =>
-              void window.api.app.relaunch().catch((error: unknown) => {
-                console.warn('[wsl-bridge-offline] Restart failed:', error)
-              })
-            }
-          >
+          <DropdownMenuItem onSelect={() => restartOrcaFromUi(t)}>
             {t('wslMove.offline.restart', 'Restart Orca')}
           </DropdownMenuItem>
         ) : step === 'move' ? (

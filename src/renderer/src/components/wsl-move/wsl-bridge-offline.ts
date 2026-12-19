@@ -82,7 +82,8 @@ export function wslBridgeOfflineFolderGroupRows(
 
 /**
  * `convert`: WSL 1 can't run a host, so the conversion command comes first, then Move.
- * `restart`: the WSL hosts switch went off mid-run; offline lasts until relaunch, which lifts it.
+ * `restart`: the WSL hosts switch went off mid-run; offline lasts until relaunch, which lifts it
+ * (even on WSL 1, so it comes first).
  * `move`: the existing move to the distro's host. `none`: moves are paused (serve-only or a
  * block), so only Remove is offered.
  */
@@ -94,11 +95,11 @@ export function wslBridgeOfflineNextStep(args: {
   settingOn: boolean
   acceptsNewWork: boolean
 }): WslBridgeOfflineNextStep {
-  if (args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro))) {
-    return 'convert'
-  }
   if (!args.settingOn) {
     return 'restart'
+  }
+  if (args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro))) {
+    return 'convert'
   }
   return args.acceptsNewWork ? 'move' : 'none'
 }

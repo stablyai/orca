@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Slice 10: a leftover \\wsl.localhost project shows offline with Move (or the WSL 1 conversion
-// command, or Turn on) and Remove, but only once main's gate says the bridge is offline.
+// command, or Restart) and Remove, but only once main's gate says the bridge is offline.
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
