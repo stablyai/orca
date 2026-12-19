@@ -517,8 +517,12 @@ describe('layout command effects', () => {
       [{ type: 'setTabProps', workspace: WS, tabId, isPinned: true }, open('/w/c.ts')],
       pinned.model
     )
-    const entities = next.model.workspaces[WS]!.tabs.map((tab) => tab.entityId)
-    expect(entities).toEqual(expect.arrayContaining(['/w/b.ts', '/w/c.ts']))
+    const tabs = next.model.workspaces[WS]!.tabs
+    expect(tabs.find((tab) => tab.id === tabId)).toMatchObject({
+      entityId: '/w/b.ts',
+      isPinned: true
+    })
+    expect(tabs.map((tab) => tab.entityId)).toContain('/w/c.ts')
   })
 
   it('refuses viewMode on non-terminal tabs with invalid_params and accepts it on terminal tabs', () => {
