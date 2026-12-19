@@ -22,9 +22,9 @@ import type { AcpStructuredPrompts } from './acp-structured-prompts'
 
 function isAcpPlanMode(
   child: Pick<childState.AcpStructuredChild, 'spec'>,
-  modeValue: string | undefined
+  modeValue: string | boolean | undefined
 ): boolean {
-  if (!modeValue) {
+  if (typeof modeValue !== 'string' || !modeValue) {
     return false
   }
   const dialectPlanId = child.spec.dialect.interactionModes?.plan
