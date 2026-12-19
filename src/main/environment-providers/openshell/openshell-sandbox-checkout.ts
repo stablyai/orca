@@ -40,6 +40,9 @@ export async function checkOutRepoInSandbox(
   try {
     // The default policy denies egress, so the repo travels as a bundle instead of a clone.
     const bundle = path.join(work, 'repo.bundle')
+    const projectRoot = `/sandbox/${path.basename(repoPath)}`
+    // Read HEAD before bundling, so a branch switched to mid-upload can't name a ref the bundle lacks.
+    const checkoutCommand = await buildRemoteCheckoutCommand(repoPath, projectRoot)
     await gitExecFileAsync(['bundle', 'create', bundle, '--all'], {
       cwd: repoPath,
       timeout: TRANSFER_TIMEOUT_MS,
@@ -63,7 +66,6 @@ export async function checkOutRepoInSandbox(
     }
 
     const scratchKnownHosts = path.join(work, 'known_hosts')
-    const projectRoot = `/sandbox/${path.basename(repoPath)}`
     const setup = await run(
       ssh,
       [
@@ -83,7 +85,7 @@ export async function checkOutRepoInSandbox(
         '-T',
         '--',
         `${sshConfig.user}@${sshConfig.alias}`,
-        await buildRemoteCheckoutCommand(repoPath, projectRoot)
+        checkoutCommand
       ],
       { timeoutMs: TRANSFER_TIMEOUT_MS }
     )
