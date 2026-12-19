@@ -5,7 +5,7 @@ import {
 } from '../../../agent-status/contracts/agent-status-types'
 import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
-import { previousDoneMainAgent } from '../../main-agent-turn-state'
+import { previousDoneVerdict } from '../../main-agent-turn-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
@@ -72,7 +72,7 @@ export function normalizeJcodeEvent(
       stateName === 'done' && hookPayload.status === 'error'
         ? failedMainAgentStatus()
         : eventName === 'session_end'
-          ? previousDoneMainAgent(state, paneKey, 'jcode')
+          ? previousDoneVerdict(state, paneKey, 'jcode').mainAgent
           : undefined
   })
 }
