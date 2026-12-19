@@ -2405,6 +2405,10 @@
         "readFailed": "No se pudo leer la configuración: {{message}}",
         "readFileFallback": "No se pudo leer el archivo de configuración"
       }
+    },
+    "openIn": {
+      "labelRequired": "Introduce una etiqueta de menú para guardar esta aplicación.",
+      "commandRequired": "Introduce un comando de terminal para guardar esta aplicación."
     }
   },
   "menu": {
@@ -5692,8 +5696,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "Alternar agregar Enter",
               "c936c2d6d2": "Enviar inmediatamente en lugar de solo insertar texto.",
-              "5fa607d807": "Agregar Enter",
-              "767e4be3e3": "Agregar Enter: ejecutar inmediatamente"
+              "5fa607d807": "Agregar Enter"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "Avanzado",
@@ -5718,7 +5721,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "Guardar",
-              "8dff838dea": "Guardar ({{value0}})",
               "28370f16b9": "Cancelar"
             },
             "TerminalQuickCommandLabelField": {
@@ -6052,7 +6054,6 @@
             "liveCapDetail": "Ya hay suficientes agentes en ejecución en este host. Tu sesión está guardada.",
             "pressureDetail": "El host está bajo mucha carga. Tu sesión está guardada.",
             "deadlineDetail": "El host estaba ocupado restaurando otras terminales. Tu sesión está guardada.",
-            "title": "En suspensión — haz clic para reanudar",
             "resume": "Reanudar",
             "resumeAutomaticRestores": "Reanudar las restauraciones automáticas"
           },
@@ -18898,7 +18899,6 @@
           "skippedConflictsExcluded_many": "Se excluyeron {{count}} conflictos no resueltos de esta vista de diff.",
           "820ec01f24": "Los archivos en conflicto se revisan por separado",
           "fd8892b120": "No hay cambios para mostrar",
-          "eb5f40e49c": "Esta vista de diff excluye los conflictos sin resolver porque el pipeline normal de diff de dos vías no es seguro para conflictos.",
           "ec5053c7f5": "Lado a lado",
           "f786fd54e1": "En línea",
           "ea08dae15b": "Contraer todo",
@@ -28513,7 +28513,26 @@
       "body": "Las alertas de pestañas y notificaciones siguen funcionando.",
       "gotIt": "Entendido"
     },
-    "inputAriaLabel": "Entrada de terminal"
+    "inputAriaLabel": "Entrada de terminal",
+    "close": {
+      "queuedTitle": "¿Detener el trabajo en estas pestañas?",
+      "queuedWarning": "Desactivar las confirmaciones afecta a todas las solicitudes de cierre pendientes.",
+      "stopAll": "Detener todas las pestañas ({{total}})",
+      "chat": "Chat"
+    },
+    "find": {
+      "tooLong": "Acortar búsqueda",
+      "invalidRegex": "Expresión regular no válida"
+    },
+    "sleep": {
+      "title": "Terminal en reposo",
+      "resumeThis": "Reanudar esta terminal"
+    },
+    "quick": {
+      "runHere": "Ejecutar de inmediato en la terminal actual.",
+      "insertHere": "Insertar en la terminal actual y esperar a que presiones Enter.",
+      "newTabRun": "La barra de pestañas siempre ejecuta este comando en una terminal nueva."
+    }
   },
   "quickOpen": {
     "moreMatchesAvailable": "Puede haber más coincidencias disponibles. Refina tu búsqueda para acotar los resultados.",
@@ -29160,7 +29179,9 @@
       "copyTooLarge": "Las celdas seleccionadas son demasiado grandes para copiarlas de forma segura.",
       "pasteExceedsTable": "El contenido para pegar excede la tabla. Añade filas o columnas primero.",
       "pasteTooManyCells": "Selecciona menos celdas para pegar a la vez."
-    }
+    },
+    "sortedAscending": "{{column}} en orden ascendente",
+    "sortedDescending": "{{column}} en orden descendente"
   },
   "worktree": {
     "nestedRemoval": {
@@ -31055,6 +31076,13 @@
     "externalManagers": {
       "onThisComputer": "{{providerLabel}} en este equipo",
       "cliNotOnPath": "Se encontraron tareas de {{providerLabel}}, pero la CLI de {{provider}} no está en el PATH."
+    },
+    "editor": {
+      "replaceTitle": "¿Reemplazar este borrador?",
+      "discardTitle": "¿Descartar los cambios sin guardar?",
+      "replaceDetails": "Se reemplazarán el nombre, el prompt, la programación y el período de gracia de la automatización.",
+      "discardNamed": "Se perderán los cambios de «{{name}}».",
+      "discardDetails": "Si cierras el editor, se eliminará este borrador."
     }
   },
   "codeHost": {
@@ -31654,7 +31682,7 @@
         "failed": "{{agent}} no pudo crear una imagen. Vuelve a intentarlo.",
         "face": "Generar una imagen",
         "agent": "Generar con {{agent}}",
-        "needsAgent": "Requiere tener sesión iniciada en Codex o Grok."
+        "setupAgents": "Configura Codex, Grok o Antigravity para generar imágenes."
       }
     },
     "linear": {
@@ -32527,10 +32555,8 @@
       "wslSettingUp": "Configurando…",
       "wslSetup": {
         "waiting": "Esperando a {{distro}}…",
-        "starting": "Iniciando {{distro}}",
         "installing": "Instalando el servidor de Orca en ~/.orca-remote",
         "connecting": "Conectando",
-        "findingAgents": "Buscando agentes en {{distro}}",
         "installingHint": "La primera vez también descarga su runtime de Node para Linux.",
         "failedTitle": "No se pudo configurar {{distro}}",
         "details": "Detalles",
@@ -32539,7 +32565,9 @@
         "title": "Configurando {{distro}} como host",
         "subtitle": "La primera vez tarda alrededor de un minuto. Tus archivos de Windows y otras distribuciones no se tocan.",
         "cancel": "Cancelar",
-        "failedGeneric": "El servidor de Orca no se inició en la distribución. Los detalles indican qué lo detuvo."
+        "failedGeneric": "El servidor de Orca no se inició en la distribución. Los detalles indican qué lo detuvo.",
+        "startingDistro": "Iniciando la distro",
+        "checkingAgents": "Buscando agentes"
       },
       "wslNoAgent": {
         "field": "No hay ningún agente en {{distro}}",
@@ -33001,7 +33029,8 @@
         "needsYou": "Nada requiere tu atención.",
         "title": "Aún no hay elementos",
         "short": "Aún no hay elementos. Cuando {{bot}} se encargue de algo, aparecerá aquí.",
-        "person": "No hay elementos de {{name}}."
+        "person": "No hay elementos de {{name}}.",
+        "openHome": "Abrir Home Chat"
       },
       "field": {
         "chat": "Chat",
@@ -33170,7 +33199,6 @@
       "pausedMatches_other": "{{count}} coincidencias en pausa",
       "pausedMatches_many": "{{count}} coincidencias en pausa",
       "showPaused": "Mostrar bots en pausa",
-      "show": "Mostrar",
       "matchCount_one": "{{count}} coincidencia",
       "matchCount_other": "{{count}} coincidencias",
       "matchCount_many": "{{count}} coincidencias",
@@ -33231,7 +33259,6 @@
       "onHost": "en {{host}}",
       "title": "Chats",
       "search": "Buscar chats y trabajadores",
-      "empty": "Aquí aparecen los chats laterales, los hilos de Slack y Linear y las ejecuciones de automatizaciones, cada uno con los trabajadores que inicia.",
       "searchRetry": "Probar de nuevo",
       "showMoreWorkers_one": "Mostrar {{count}} trabajador más",
       "showMoreWorkers_other": "Mostrar {{count}} trabajadores más",
@@ -33262,7 +33289,8 @@
         "you": "Tú",
         "everyone": "Todos"
       },
-      "kindConnector": "Chat de {{source}}"
+      "kindConnector": "Chat de {{source}}",
+      "emptyHint": "Aquí verás los chats nuevos, las ejecuciones de automatizaciones y sus trabajadores."
     },
     "needs": {
       "access": "{{person}} pidió acceso",
@@ -33341,7 +33369,6 @@
       "scrollRight": "Desplazar a la derecha · {{amount}} ocultos",
       "title": "Bots",
       "newBot": "Nuevo bot",
-      "startFromScratch": "Empezar de cero",
       "emptyCardTitle": "Tu compañero de equipo con IA",
       "emptySkip": "Omitir",
       "expand": "Expandir Bots",
@@ -33349,7 +33376,9 @@
       "summary": "{{action}}, total de bots: {{total}}, requieren tu atención: {{attention}}, sin leer: {{unread}}, en actividad: {{working}}",
       "new": "Nuevo bot o grupo",
       "expandAll": "Expandir todos los bots",
-      "collapseAll": "Contraer todos los bots"
+      "collapseAll": "Contraer todos los bots",
+      "emptyCardDetail": "Asigna tareas o programa el trabajo.",
+      "skipHint": "Desactivar los bots en este equipo"
     },
     "errors": {
       "nameTaken": "Otro bot ya tiene ese nombre.",
@@ -34046,7 +34075,7 @@
       "startAConversationWithThisGroupMentionBots": "Inicia una conversación con este grupo. Menciona a los bots con @Nombre o @everyone.",
       "repliesValue": "Respuestas: {{value0}}",
       "repliesPrefix": "Respuestas:",
-      "whoAnswers": "Quién responde a tus mensajes",
+      "whoAnswers": "Quién responde por defecto",
       "peerAsked": "{{from}} preguntó a {{to}}",
       "peerTold": "{{from}} avisó a {{to}}",
       "peerFollowedUp": "{{bot}} hizo un seguimiento",
@@ -34123,7 +34152,8 @@
       "continuedInNextMessage": "Continuó con tu siguiente mensaje",
       "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos.",
       "claimWindowFailed": "No se pudo añadir este grupo a esta ventana.",
-      "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo."
+      "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo.",
+      "needsTwo": "Crea al menos dos bots para formar un grupo."
     },
     "import": {
       "nudgeOne": "Hemos encontrado un bot en {{app}}.",
@@ -34153,7 +34183,6 @@
       "removePath": "Quitar {{name}}",
       "sendStep": "Envía este mensaje a tu bot antiguo",
       "copied": "Copiado",
-      "seeMessage": "Ver el mensaje",
       "addStep": "Agregar la carpeta que creó",
       "replyLabel": "Su respuesta",
       "rowDetail": "{{kind}} de {{app}}",
@@ -34162,7 +34191,8 @@
       "importing": "Importando…",
       "fromExport": "Desde una exportación",
       "back": "Atrás",
-      "chooseExport": "Elige una carpeta o suelta aquí los archivos exportados."
+      "chooseExport": "Elige una carpeta o suelta aquí los archivos exportados.",
+      "preview": "Vista previa"
     },
     "composio": {
       "connectedAs": "Conectada como {{label}}",
