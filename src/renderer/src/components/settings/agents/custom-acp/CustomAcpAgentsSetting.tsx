@@ -60,16 +60,19 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
     // A removed default would otherwise come back if an agent with its id were added again.
     const keepsDefault = next.some(({ id }) => id === settings.defaultCustomAcpAgent)
     setWriting(true)
-    try {
-      await updateSettings({
-        customAcpAgents: next,
-        ...(settings.defaultCustomAcpAgent && !keepsDefault ? { defaultCustomAcpAgent: null } : {})
-      })
-    } catch (error) {
-      console.error('Failed to save custom ACP agents:', error)
+    const written = await updateSettings({
+      customAcpAgents: next,
+      ...(settings.defaultCustomAcpAgent && !keepsDefault ? { defaultCustomAcpAgent: null } : {})
+    }).then(
+      () => true,
+      (error: unknown) => {
+        console.error('Failed to save custom ACP agents:', error)
+        return false
+      }
+    )
+    setWriting(false)
+    if (!written) {
       return false
-    } finally {
-      setWriting(false)
     }
     // New chats list this machine's agents from its runtime, which reads the saved settings.
     void reloadHostStructuredAgents()

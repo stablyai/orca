@@ -209,7 +209,7 @@ export function resolveStructuredAgentCommand(
     // A custom agent's path names one file; PATH lookup would try it under each PATH entry first.
     const resolved =
       !stock.resolve && isCustomAcpAgentId(agent) && /[\\/]|^[A-Za-z]:/.test(command)
-        ? (resolveExecutableCommand(command, options) ?? command)
+        ? (expandHomeArgs([command], options.homePath)[0] ?? command)
         : resolveGuestNativeProgram(command, options, stock.resolve)
     return finalizeStockCommand(agent, command, resolved, options)
   }
