@@ -1,3 +1,4 @@
+import { applyWorkspaceChatPlacements } from '../../../bots/bot-workspace-chat-placement'
 import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { BotChatOrigin, BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
@@ -116,6 +117,20 @@ export const BOT_CHAT_TREE_METHODS = [
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
       const parts = await readSharedBotChatTreeParts(runtime, read)
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
+      if (
+        params.chatId === undefined &&
+        viewer.person === 'owner' &&
+        !viewer.teammateReads &&
+        bot?.workspaceChatPlacements?.length
+      ) {
+        const store = runtime.requireStore()
+        applyWorkspaceChatPlacements(
+          view,
+          bot.workspaceChatPlacements,
+          parts.handedWorkspaces,
+          (id) => store.getWorktreeMeta(id)?.instanceId
+        )
+      }
       return botChatOriginsForClient(
         withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts)),
         context

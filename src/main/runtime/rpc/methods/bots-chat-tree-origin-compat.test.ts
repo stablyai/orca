@@ -87,7 +87,7 @@ function buildParts(): ChatTreeHost.BotChatTreeParts {
       })),
       workspaceChats: {}
     }
-    return { tree, placed: [], workerChats: [], rootOf: base.rootOf }
+    return { handedWorkspaces: new Set(), tree, placed: [], workerChats: [], rootOf: base.rootOf }
   } finally {
     db.close()
   }

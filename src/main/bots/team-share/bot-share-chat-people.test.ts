@@ -227,7 +227,13 @@ describe('a search of one person’s chats', () => {
       searchBotChats(
         {
           bots: () => [makeTestBot({ id: 'bot-1', shares: SHARES })],
-          treeParts: async () => ({ tree, placed: [], workerChats: [], rootOf: (id) => id }),
+          treeParts: async () => ({
+            tree,
+            handedWorkspaces: new Set(),
+            placed: [],
+            workerChats: [],
+            rootOf: (id) => id
+          }),
           contentMatches: async () => [],
           dispatchWorkers: async () => []
         },

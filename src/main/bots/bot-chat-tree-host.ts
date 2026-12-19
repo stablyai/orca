@@ -142,6 +142,7 @@ export async function readBotChatTree(
 /** The tree with what it was built from: every Dispatch placed under its chat, each worker chat
  *  omitted from `tree.chats` because it lists only as a worker row, and each session's chat. */
 export type BotChatTreeParts = {
+  handedWorkspaces: ReadonlySet<string>
   tree: BotChatHostTree
   placed: ReturnType<typeof placeBotChatDispatches>
   workerChats: readonly BotChatFacts[]
@@ -273,7 +274,7 @@ export async function readBotChatTreeParts(
         )
       }
     : built
-  return { tree, placed, workerChats, rootOf }
+  return { tree, handedWorkspaces, placed, workerChats, rootOf }
 }
 
 const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeParts>()

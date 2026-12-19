@@ -9,7 +9,11 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -128,6 +132,24 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const botToken = readInjectedBotToken()
     const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
     printResult(result, json, (value) => formatBotAsks(value))
+  },
+  'bot chats place': async ({ flags, client, json }) => {
+    const result = await callBots<{
+      bot: string
+      worktreeId: string
+      chatId: string | null
+      active: boolean
+    }>(client, 'bots.chats.place', {
+      ...callerChat(),
+      bot: getRequiredStringFlag(flags, 'bot'),
+      worktreeId: getRequiredStringFlag(flags, 'worktree').replace(/^id:/, ''),
+      chatId: getPresentStringFlag(flags, 'chat')
+    })
+    printResult(result, json, ({ bot, worktreeId, chatId, active }) => {
+      const choice = chatId ? `chat:${chatId}` : 'automatic'
+      const fallback = chatId && !active ? ' (unavailable, using automatic placement)' : ''
+      return `${bot} / ${worktreeId}: ${choice}${fallback}`
+    })
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')
