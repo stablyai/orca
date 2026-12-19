@@ -24,7 +24,7 @@ vi.mock('node:fs/promises', async (original) => {
     run: (...args: Args) => Promise<Result>
   ) => {
     return async (...args: Args): Promise<Result> => {
-      if (fault.call === call && String(args[0]).includes('com.stablyai.orca.ShipIt')) {
+      if (fault.call === call && String(args[0]).includes('dev.quibo.app.ShipIt')) {
         throw Object.assign(new Error(fault.code), { code: fault.code })
       }
       return run(...args)
@@ -69,7 +69,7 @@ vi.mock('./macos-update-running-instances', () => ({
 const requireHere = createRequire(import.meta.url)
 const electronId = createRequire(requireHere.resolve('electron-updater')).resolve('electron')
 const SHIPIT_RUNNING =
-  '/Applications/Quibo.app/Contents/Frameworks/Squirrel.framework/Resources/ShipIt com.stablyai.orca.ShipIt /state'
+  '/Applications/Quibo.app/Contents/Frameworks/Squirrel.framework/Resources/ShipIt dev.quibo.app.ShipIt /state'
 
 /** Squirrel.Mac as MacUpdater sees it. Electron announces the quit inside quitAndInstall, before closing windows. */
 class FakeSquirrel extends EventEmitter {
@@ -119,7 +119,7 @@ const { platform, execPath } = process
 
 beforeEach(async () => {
   home = mkdtempSync(join(tmpdir(), 'orca-mac-restart-'))
-  cache = join(home, 'Library', 'Caches', 'com.stablyai.orca.ShipIt')
+  cache = join(home, 'Library', 'Caches', 'dev.quibo.app.ShipIt')
   coordination = join(home, 'Library', 'Application Support', 'orca', 'bundle-coordination')
   vi.stubEnv('HOME', home)
   vi.stubEnv('USERPROFILE', home)

@@ -70,6 +70,11 @@ it('the build compatibility contract follows the daemon protocol', () => {
   }
 })
 
+// Packaging writes the JSON copy; the app rejects metadata that disagrees with the TS copy.
+it('the two build compatibility contract copies match', () => {
+  expect(contractJson).toEqual(LOCAL_BUILD_COMPATIBILITY_CONTRACT)
+})
+
 // A switch to a local build reads its metadata, written from this contract, back through the parser.
 // The parser must take what packaging writes, with room for the newer builds a running one switches to.
 it("the parser accepts our own build's compatibility metadata", () => {
