@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the head plus the read/write/append/upsert commands and their A1 and key matching share one schema and one cellsForInput classifier; splitting would spread each guard across files. */
 // `orca sheets create|read|write|append|upsert`: cells by tab and A1 range. Values go in the way a
 // person typing them would (numbers and dates understood), but text that would start a formula is
 // kept as text unless formulas were asked for.
@@ -12,7 +13,11 @@ import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
 import { pickTab } from './google-sheets-tab'
-import { createUpsertRowIndex, normalizeUpsertInputKey } from './google-sheets-upsert-keys'
+import {
+  createUpsertRowIndex,
+  normalizeUpsertInputKey,
+  type UpsertKey
+} from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -164,14 +169,38 @@ export async function readAllTabs(
   }
 }
 
+/** A number Sheets should keep numeric: optional sign, then digits with an optional fraction or a
+ *  leading dot, and an optional exponent — e.g. 1, -2.5, +.5, 1., -1e3, -2.E-4. */
+const NUMERIC_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+
+/** The key a stored cell holds: a number cell is a number as well as its text. */
+function storedUpsertKey(cell: Cell | undefined): UpsertKey {
+  if (typeof cell === 'number') {
+    return { number: cell, text: String(cell), label: String(cell) }
+  }
+  const text = asText(cell).trim()
+  return { text, label: text }
+}
+
+/** The key an input cell will read back as: USER_ENTERED stores a numeric literal as a number,
+ *  unless a leading apostrophe forces text. */
+function inputUpsertKey(cell: Cell | undefined): UpsertKey {
+  if (typeof cell === 'number') {
+    return { number: cell, text: String(cell), label: String(cell) }
+  }
+  const raw = asText(cell)
+  const text = normalizeUpsertInputKey(raw)
+  if (raw.startsWith("'") || !NUMERIC_LITERAL.test(text)) {
+    return { text, label: text }
+  }
+  return { number: Number(text), text, label: text }
+}
+
 /** Text that would start a formula stays text (a leading apostrophe), unless formulas are wanted. */
 export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
   return values.map((row) =>
     row.map((cell) =>
-      !formulas &&
-      typeof cell === 'string' &&
-      /^[=+\-@]/.test(cell) &&
-      !/^[+-]?\d+(\.\d+)?$/.test(cell)
+      !formulas && typeof cell === 'string' && /^[=+\-@]/.test(cell) && !NUMERIC_LITERAL.test(cell)
         ? `'${cell}`
         : cell
     )
@@ -227,40 +256,49 @@ export async function upsertSheet(
 ): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
   const tab = pickTab(sheet, args)
-  const current = await api.get(
-    'sheets',
-    valuesUrl(sheet.spreadsheetId, quotedTab(tab)).toString(),
-    parseGoogleJson(ValuesSchema)
-  )
+  // Unformatted: the key is matched against the value Sheets stored, so a number cell reads as a
+  // number and a text cell as its exact text, not as the display a person sees.
+  const currentUrl = valuesUrl(sheet.spreadsheetId, quotedTab(tab))
+  currentUrl.searchParams.set('valueRenderOption', 'UNFORMATTED_VALUE')
+  // A date cell's raw value is a serial number; its formatted string is what a person types as the key.
+  currentUrl.searchParams.set('dateTimeRenderOption', 'FORMATTED_STRING')
+  const current = await api.get('sheets', currentUrl.toString(), parseGoogleJson(ValuesSchema))
   const origin = splitA1(current.range)
-  const header = current.values[0]?.map((cell) => asText(cell).trim()) ?? []
+  const header = (current.values[0] ?? []).map((cell) => asText(cell).trim())
   const keyIndex = keyColumn(header, args.key, origin.column)
-  // Keys match the stored text; the formula escape applies only to what gets written.
   const formulas = args.formulas === true
   // A header row passed along with the data is not a row to add.
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
-  const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
+  const keys = rows.map((row) => inputUpsertKey(row[keyIndex]))
   const existing = createUpsertRowIndex(keys, args.key)
   let remaining = keys.length
   for (let i = 1; i < current.values.length && remaining > 0; i++) {
-    const key = asText(current.values[i][keyIndex]).trim()
+    const line = current.values[i] ?? []
+    const stored = storedUpsertKey(line[keyIndex])
     // Preserve the first stored row when the sheet already has duplicate keys.
-    if (existing.get(key) === -1) {
-      existing.set(key, i)
+    if (existing.get(stored) === -1) {
+      existing.set(stored, i)
       remaining--
     }
   }
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
+  const targeted = new Set<number>()
   for (const [rowIndex, row] of rows.entries()) {
-    const at = existing.get(keys[rowIndex]) ?? -1
+    const at = existing.get(keys[rowIndex]!) ?? -1
     if (at === -1) {
-      additions.push(row)
+      additions.push(cellsForInput([row], formulas)[0]!)
       continue
     }
+    if (targeted.has(at)) {
+      throw new GoogleToolError(
+        `Two input rows match the same existing row ${origin.row + at}. Nothing changed.`
+      )
+    }
+    targeted.add(at)
     updates.push({
       range: `${quotedTab(tab)}!${columnLetters(origin.column)}${origin.row + at}`,
-      values: cellsForInput([row], formulas)
+      values: [cellsForInput([row], formulas)[0]!]
     })
   }
   const ranges: string[] = []
@@ -277,7 +315,7 @@ export async function upsertSheet(
     ranges.push(...updates.map((update) => update.range))
   }
   if (additions.length > 0) {
-    ranges.push(await appendRows(api, sheet, tab, cellsForInput(additions, formulas)))
+    ranges.push(await appendRows(api, sheet, tab, additions))
   }
   return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
 }
