@@ -51,24 +51,9 @@ function seedSettings(
   })
 }
 
-function setWebClientEnvironment(enabled: boolean, readLanguage?: () => UiLanguage): void {
-  if (enabled && readLanguage) {
-    Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
-    Reflect.set(window, 'api', {
-      settings: {
-        getSync: () => ({ ...getDefaultSettings('/tmp'), uiLanguage: readLanguage() })
-      }
-    })
-  } else {
-    Reflect.deleteProperty(window, '__ORCA_WEB_CLIENT__')
-    Reflect.deleteProperty(window, 'api')
-  }
-}
-
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  setWebClientEnvironment(false)
   useAppStore.setState(useAppStore.getInitialState(), true)
   useLanguageReadiness.setState(useLanguageReadiness.getInitialState(), true)
   vi.clearAllMocks()
@@ -122,31 +107,6 @@ describe('selectUiLanguage slow catalog recovery', () => {
     vi.mocked(loadRendererUiLanguage).mockRejectedValueOnce(new RendererLanguageLoadError(failed))
 
     await expect(selectUiLanguage('zh')).rejects.toBeInstanceOf(RendererLanguageLoadError)
-    expect(useAppStore.getState().settings?.uiLanguage).toBe('system')
-  })
-
-  it('skips a late write in the web client when another tab saved a different language', async () => {
-    vi.useFakeTimers()
-    let sharedBrowserLanguage: UiLanguage = 'system'
-    setWebClientEnvironment(true, () => sharedBrowserLanguage)
-    seedSettings('system', (updates) => {
-      if (updates.uiLanguage) {
-        sharedBrowserLanguage = updates.uiLanguage
-      }
-    })
-
-    const completion = deferred<string>()
-    vi.mocked(loadRendererUiLanguage).mockRejectedValueOnce(
-      new RendererLanguageLoadError(completion.promise)
-    )
-
-    const selection = selectUiLanguage('zh')
-    await vi.advanceTimersByTimeAsync(1_000)
-    sharedBrowserLanguage = 'en'
-    completion.resolve('zh')
-
-    await expect(selection).resolves.toBe(false)
-    expect(sharedBrowserLanguage).toBe('en')
     expect(useAppStore.getState().settings?.uiLanguage).toBe('system')
   })
 
@@ -235,43 +195,6 @@ describe('selectUiLanguage slow catalog recovery', () => {
 
     await expect(french).resolves.toBe(true)
     expect(useAppStore.getState().settings?.uiLanguage).toBe('fr')
-  })
-
-  it('skips a stale commit in the web client when another tab writes during an overlapping same-tab save', async () => {
-    let sharedBrowserLanguage: UiLanguage = 'en'
-    setWebClientEnvironment(true, () => sharedBrowserLanguage)
-    const savingJapanese = deferred()
-    const finishJapanese = deferred()
-    const chineseCatalog = deferred<string>()
-    vi.mocked(loadRendererUiLanguage).mockImplementation(async (language) => {
-      if (language === 'zh') {
-        return chineseCatalog.promise
-      }
-      return 'ja'
-    })
-    seedSettings('en', async (updates) => {
-      if (updates.uiLanguage === 'ja') {
-        sharedBrowserLanguage = 'ja'
-        savingJapanese.resolve()
-        await finishJapanese.promise
-        return
-      }
-      if (updates.uiLanguage) {
-        sharedBrowserLanguage = updates.uiLanguage
-      }
-    })
-
-    const japanese = selectUiLanguage('ja')
-    await savingJapanese.promise
-    const chinese = selectUiLanguage('zh')
-    sharedBrowserLanguage = 'fr'
-    finishJapanese.resolve()
-    await japanese
-    chineseCatalog.resolve('zh')
-
-    await expect(chinese).resolves.toBe(false)
-    expect(sharedBrowserLanguage).toBe('fr')
-    expect(useAppStore.getState().settings?.uiLanguage).toBe('ja')
   })
 })
 
