@@ -18,6 +18,9 @@ type PluginPanelSession = PluginPanelSessionBinding & {
 export type ResolvedPluginPanelSession = PluginPanelSessionBinding & { publicId: string }
 
 const MAX_PANEL_SESSIONS = 1_024
+// One owner (a window, a phone's connection) holds a session per contribution it opened, so it
+// stays far below this; past it, it gives up its own oldest and never fills the shared pool.
+const MAX_SESSIONS_PER_OWNER = 64
 
 function bindingKey(ownerKey: string, binding: PluginPanelSessionBinding): string {
   return JSON.stringify([
@@ -43,6 +46,10 @@ export class PluginPanelSessions {
     const existing = this.tokensByBinding.get(key)
     if (existing) {
       return existing
+    }
+    const own = [...this.sessions].filter(([, session]) => session.ownerKey === ownerKey)
+    if (own.length >= MAX_SESSIONS_PER_OWNER) {
+      this.delete(...own[0])
     }
     while (this.sessions.size >= MAX_PANEL_SESSIONS) {
       const oldest = this.sessions.entries().next().value as
