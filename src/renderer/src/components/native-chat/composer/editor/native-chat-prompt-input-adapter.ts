@@ -1,10 +1,14 @@
 import type { Editor } from '@tiptap/core'
+import { NativeChatComposerVim, type ComposerVimMode } from './native-chat-composer-vim'
 import { closeHistory } from '@tiptap/pm/history'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Slice } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
-import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
+import {
+  hasPendingNativeChatComposerClear,
+  readNativeChatDraftSnapshot
+} from '../../drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import { attachmentOrder } from './native-chat-prompt-text-position'
@@ -39,6 +43,7 @@ type CreateNativeChatPromptInputArgs = {
   adopted: RefObject<NativeChatComposerDraft | undefined>
   applyPosition: (previousRange?: { from: number; to: number }) => void
   textPositions: TextPositions
+  onVimModeChange?: (mode: ComposerVimMode) => void
 }
 
 export function createNativeChatPromptInput({
@@ -46,8 +51,10 @@ export function createNativeChatPromptInput({
   scopeKey,
   adopted,
   applyPosition,
-  textPositions
+  textPositions,
+  onVimModeChange
 }: CreateNativeChatPromptInputArgs): NativeChatComposerInput {
+  const vim = onVimModeChange ? new NativeChatComposerVim(onVimModeChange) : undefined
   const whenLive =
     <Args extends unknown[]>(fn: (...args: Args) => void) =>
     (...args: Args): void => {
@@ -123,6 +130,23 @@ export function createNativeChatPromptInput({
     return insertion
   }
   const input: NativeChatComposerInput = {
+    get vimRevision() {
+      return vim?.revision
+    },
+    acceptVimSend:
+      vim &&
+      whenLive((revision?: number) =>
+        vim.acceptSend(input.value ? editor.state.doc : undefined, revision)
+      ),
+    handleVimKey: vim
+      ? (event) => {
+          const view = mountedEditorView(editor)
+          if (!view?.editable || view.composing) {
+            return event.key === 'Escape'
+          }
+          return vim.handle(view, event)
+        }
+      : undefined,
     captureInsertion: () =>
       isNativeChatComposerEditorDisposed(editor) ? undefined : capture(editor.state.selection.from),
     trackTextPosition: (offset, changed) =>
@@ -147,6 +171,16 @@ export function createNativeChatPromptInput({
         return
       }
       const { doc } = editor.state
+      // The store can publish a send clear before React has synchronized the editor.
+      const clearingSentDocument = vim?.takeSentDocument(doc)
+      if (
+        !clearingSentDocument &&
+        !value &&
+        !readNativeChatDraftSnapshot(scopeKey, value)?.images.length &&
+        (scopeKey === undefined || !hasPendingNativeChatComposerClear(scopeKey))
+      ) {
+        vim?.reset()
+      }
       const old = promptText(doc)
       if (old === value) {
         return

@@ -1,4 +1,5 @@
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { enterNativeChatComposerVimInsertAfterSend } from '../focus/native-chat-composer-mount'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
@@ -207,6 +208,7 @@ export function useNativeChatPtyComposerSend(args: {
             }
           })
         }
+        enterNativeChatComposerVimInsertAfterSend(args.draftScopeKey)
         args.setDraft('')
         args.setCaret(0)
         args.clearSkillOrigin()

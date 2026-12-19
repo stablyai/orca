@@ -1,3 +1,5 @@
+import { currentDraftScope } from './native-chat-launch-draft-source'
+import { submissions } from './native-chat-composer-draft-memory'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft,
@@ -68,4 +70,13 @@ export function writeNativeChatDraftDocument(
     return
   }
   updateNativeChatComposerDraft(scopeKey, { text, document, pastedTextFiles }, 'deferred')
+}
+
+export function hasPendingNativeChatComposerClear(scopeKey: string): boolean {
+  for (const submission of submissions.get(currentDraftScope(scopeKey)) ?? []) {
+    if (submission.clearedDraft) {
+      return true
+    }
+  }
+  return false
 }

@@ -72,6 +72,7 @@ export function ChatBehaviorSetting({
     entries.markNewMessages,
     entries.linkPreviews,
     entries.composerSpellcheck,
+    entries.composerVim,
     entries.composerMarkdown,
     entries.composerDetails,
     entries.continueInTerminalButton,
@@ -88,6 +89,7 @@ export function ChatBehaviorSetting({
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
+  const composerVim = settings.nativeChatComposerKeybindings === 'vim'
   const composerDetailsShown = settings.nativeChatComposerDetails === true
   const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton !== false
   const promptSuggestions = nativeChatShowsPromptSuggestions(settings)
@@ -290,6 +292,22 @@ export function ChatBehaviorSetting({
           ariaLabel={entries.composerSpellcheck.title}
           onChange={() =>
             updateSettings({ nativeChatComposerSpellcheck: !composerSpellcheckEnabled })
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.composerVim}
+        id={entries.composerVim.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.composerVim.title}
+          description={entries.composerVim.description}
+          checked={composerVim}
+          ariaLabel={entries.composerVim.title}
+          onChange={() =>
+            updateSettings({ nativeChatComposerKeybindings: composerVim ? 'default' : 'vim' })
           }
         />
       </SearchableSetting>
