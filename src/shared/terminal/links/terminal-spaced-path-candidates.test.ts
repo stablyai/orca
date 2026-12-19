@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal spaced path candidates', () => {
+  it('keeps an apostrophe inside a double-quoted Python traceback path', () => {
+    const frame = `  File "/home/O'Brien/main.py", line 2, in <module>`
+    expect(readingsAt(frame, frame.indexOf('main.py'))).toContainEqual({
+      pathText: "/home/O'Brien/main.py",
+      line: 2,
+      column: null
+    })
+  })
+
   it('keeps parenthesized folders in spaced stack frames and excludes wrappers and prose', () => {
     const posix = '    at fn (/tmp/demo (copy)/app.js:12:11)'
     expect(readingsAt(posix, posix.indexOf('app.js'))).toContainEqual({

@@ -102,7 +102,7 @@ export function growSpacedPathStartRanges(
 const QUOTED_TEXT_REGEX =
   /(?<![\p{L}\p{N}\p{M}_/\\])(?:[bBrRuUfF]{1,2})?(?:"([^"\r\n]*)"|'([^'\r\n]*)')/gu
 
-/** Quoted text with a space (`'my dir/a.txt'` from ls, Node, Python): the quotes mark where a spaced path starts, which growth alone cannot see. */
+/** Quotes preserve spaces and embedded apostrophes that split ordinary path tokens. */
 export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminalFileLinkRange[] {
   const ranges: DetectedTerminalFileLinkRange[] = []
   if (!lineText.includes('"') && !lineText.includes("'")) {
@@ -111,7 +111,7 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
   for (const match of lineText.matchAll(QUOTED_TEXT_REGEX)) {
     const text = match[1] ?? match[2]
     if (
-      !/\s/.test(text) ||
+      !/[\s']/.test(text) ||
       text.includes('://') ||
       (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
     ) {
