@@ -44,7 +44,6 @@ import {
 } from './agent-session-directories'
 
 export const DEFAULT_CODEX_HOME_DIR = join(homedir(), '.codex')
-const GEMINI_SESSIONS_DIR = join(homedir(), '.gemini', 'tmp')
 const COPILOT_SESSIONS_DIR = join(
   resolveAbsoluteDirOverride(process.env.COPILOT_HOME, join(homedir(), '.copilot')),
   'session-state'
@@ -146,10 +145,16 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   },
   gemini: {
     rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.geminiSessionsDir ?? GEMINI_SESSIONS_DIR, wslHomeDirs, [
-        '.gemini',
-        'tmp'
-      ]),
+      sessionRootDirs(
+        options.geminiSessionsDir ??
+          join(
+            resolveAbsoluteDirOverride(process.env.GEMINI_CLI_HOME, homedir()),
+            '.gemini',
+            'tmp'
+          ),
+        wslHomeDirs,
+        ['.gemini', 'tmp']
+      ),
     extensions: ['.json', '.jsonl'],
     // Sessions live in each project's chats folder; its logs and checkpoints are not sessions.
     directoryPredicate: (name, depth) => depth === 0 || (depth === 1 && name === 'chats'),

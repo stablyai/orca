@@ -8,4 +8,10 @@ describe('buildAiVaultServiceEnv', () => {
         .FACTORY_HOME_OVERRIDE
     ).toBe('/custom/droid')
   })
+
+  it('forwards GEMINI_CLI_HOME so the scan child finds Gemini sessions', () => {
+    expect(
+      buildAiVaultServiceEnv({ GEMINI_CLI_HOME: '/custom/gemini-home' }, 'linux').GEMINI_CLI_HOME
+    ).toBe('/custom/gemini-home')
+  })
 })
