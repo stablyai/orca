@@ -23639,7 +23639,8 @@
         "uploadNotSent": "Not sent: can't reach {{host}}.",
         "uploadHostUnreachable": "Can't reach {{host}}.",
         "uploadIncomplete": "{{name}} didn't finish uploading. {{reason}}",
-        "searchBotChats": "Search chats"
+        "searchBotChats": "Search chats",
+        "openCodeAgent": "OpenCode agent"
       },
       "tool": {
         "exitCode": "exit {{value0}}",

@@ -287,7 +287,15 @@ function HarnessSwitcherBody({
         ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...shownOptions } })
         : undefined
       const label = entry && choices ? switchModelLabel(entry, choices) : undefined
-      lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
+      const mode =
+        pickedTargetSelection?.agent === agent
+          ? pickedTargetSelection.options?.interactionMode
+          : undefined
+      lastSwitch.current = harnessSwitch.switchTo(
+        agent,
+        mode ? { ...picked, interactionMode: mode } : picked,
+        label
+      )
       return
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices

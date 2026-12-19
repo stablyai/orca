@@ -162,6 +162,9 @@ export async function readStructuredAgentSessionOptionsAtRest(
       : {}),
     ...(listedModelIds ? { listedModelIds } : {}),
     current: {
+      ...(catalog.origin !== 'unknown' && catalog.openCodeAgents
+        ? { openCodeAgents: catalog.openCodeAgents }
+        : {}),
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
       ...(typeof fastMode === 'boolean' ? { fastMode } : {}),

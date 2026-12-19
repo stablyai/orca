@@ -132,3 +132,15 @@ export function configuredDeclarationModels(
   })
   return changed ? observed : models
 }
+
+/** Display observations share listing lifetime but are never durable facts. */
+export function serializedAgentModelCatalogListing(
+  listing: AgentModelCatalogListing | null
+): AgentModelCatalogListing | null {
+  return (
+    listing && {
+      ...listing,
+      models: listing.models.map(({ declaredDefaultEffort: _declaration, ...model }) => model)
+    }
+  )
+}

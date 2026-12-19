@@ -139,10 +139,18 @@ function parseListing(
   if (models.some((model) => model === null)) {
     return null
   }
+  const menu = asRecord(row.openCodeAgents)
+  const currentValue = text(menu?.currentValue)
+  const choices = Array.isArray(menu?.choices)
+    ? menu.choices
+        .map(parseChoice)
+        .filter((choice): choice is AgentSessionOptionChoice => choice !== null)
+    : []
   const support = asRecord(row.fastModeSupport)
   const supported = support?.supported
   const supportReason = text(support?.reason)
   return {
+    ...(currentValue && choices.length ? { openCodeAgents: { currentValue, choices } } : {}),
     models: pool.internModelList(
       models.filter((model): model is AgentSessionModelOption => model !== null)
     ),

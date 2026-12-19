@@ -1,6 +1,8 @@
+import type { OpenCodeAgentMenu } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   configuredDeclarationModels,
   mergedAgentModelCatalogModels,
+  serializedAgentModelCatalogListing,
   withoutDefaultModelFlags
 } from './agent-model-catalog-models'
 import {
@@ -9,6 +11,7 @@ import {
   type AgentModelCatalogConfiguredChoice,
   type AgentModelCatalogConfiguredDefault
 } from './agent-model-catalog-configured-row'
+export { serializedAgentModelCatalogListing }
 export {
   unpickedSessionConfiguredChoice,
   type AgentModelCatalogConfiguredChoice,
@@ -32,6 +35,7 @@ export type AgentModelCatalogSuccess = {
   /** Transient probe progress; unvisited demands remain eligible for the next batch. */
   attemptedModels?: readonly string[]
   fastModeSupport?: AgentSessionFastModeSupport
+  openCodeAgents?: OpenCodeAgentMenu
   origin: 'live-session' | 'probe'
   complete?: boolean
   accountKnown?: boolean
@@ -48,6 +52,7 @@ export type AgentModelCatalogSuccess = {
 export type AgentModelCatalogListing = {
   models: AgentSessionModelOption[]
   fastModeSupport?: AgentSessionFastModeSupport
+  openCodeAgents?: OpenCodeAgentMenu
   origin: 'live-session' | 'probe'
   at: number
   complete?: boolean
@@ -108,6 +113,7 @@ export function agentModelCatalogResultFromEntry(
   return {
     origin: entry.origin,
     models: models.map((m) => (namesDefault ? { ...m } : withoutDefaultModelFlags(m, entry.agent))),
+    openCodeAgents: entry.discovered?.openCodeAgents,
     ...(entry.fastModeSupport ? { fastModeSupport: entry.fastModeSupport } : {}),
     fetchedAt: entry.fetchedAt,
     listingNamesConfiguredModel:
@@ -218,6 +224,7 @@ function buildEntryWithSuccess(
         origin: success.origin,
         at,
         complete: success.complete === true,
+        ...(success.openCodeAgents ? { openCodeAgents: success.openCodeAgents } : {}),
         ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {})
       },
       null,
@@ -248,6 +255,7 @@ function buildEntryWithSuccess(
       models.map((model) => ({ ...model })),
       choice
     ),
+    ...(success.openCodeAgents ? { openCodeAgents: success.openCodeAgents } : {}),
     ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {}),
     origin: success.origin,
     at,
@@ -300,18 +308,6 @@ export function entryWithConfiguredDefault(
   return withSeenRows(rebuilt, entry.seen)
 }
 
-/** Display observations share listing lifetime but are never durable facts. */
-export function serializedAgentModelCatalogListing(
-  listing: AgentModelCatalogListing | null
-): AgentModelCatalogListing | null {
-  return (
-    listing && {
-      ...listing,
-      models: listing.models.map(({ declaredDefaultEffort: _declaration, ...model }) => model)
-    }
-  )
-}
-
 /** Exclude clocks so unchanged catalog facts do not trigger disk writes. */
 export function agentModelCatalogListingKey(entry: AgentModelCatalogEntry): string {
   const facts = (listing: AgentModelCatalogListing | null): unknown =>
@@ -319,6 +315,7 @@ export function agentModelCatalogListingKey(entry: AgentModelCatalogEntry): stri
       listing.origin,
       serializedAgentModelCatalogListing(listing)?.models,
       listing.fastModeSupport ?? null,
+      listing.openCodeAgents ?? null,
       listing.complete ?? null
     ]
   return JSON.stringify([

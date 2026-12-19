@@ -12,6 +12,8 @@ import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
 } from '../../../../../../shared/native-chat/input/native-chat-session-options'
+import { NativeChatOpenCodeAgentPicker } from './NativeChatOpenCodeAgentPicker'
+import { isOpenCodeProvider } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { NativeChatComposerPlanChip, useNativeChatPlanMode } from './NativeChatComposerPlanChip'
 import {
   NativeChatComposerToolbar,
@@ -244,18 +246,31 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         />
       )
     },
-    ...(mode
+    ...(isOpenCodeProvider(harnessSwitch?.selectedAgent ?? agent)
       ? [
           {
-            id: 'plan',
-            priority: 4,
-            content: <NativeChatComposerPlanChip control={mode} />,
-            overflow: (close: () => void) => (
-              <NativeChatComposerPlanChip control={mode} onExit={close} />
+            id: 'opencode-agent',
+            content: (
+              <NativeChatOpenCodeAgentPicker
+                sessionOptionsSurface={sessionOptionsSurface}
+                sessionOptionsSnapshot={sessionOptionsSnapshot}
+                harnessSwitch={harnessSwitch}
+              />
             )
           }
         ]
-      : []),
+      : mode
+        ? [
+            {
+              id: 'plan',
+              priority: 4,
+              content: <NativeChatComposerPlanChip control={mode} />,
+              overflow: (close: () => void) => (
+                <NativeChatComposerPlanChip control={mode} onExit={close} />
+              )
+            }
+          ]
+        : []),
     ...(onExitGoalMode
       ? [
           {

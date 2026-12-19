@@ -1,3 +1,4 @@
+import type { OpenCodeAgentMenu } from '../permissions/agent-session-interaction-mode'
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
 import type { AgentJournalThreadGoal } from '../../journal/agent-session-journal-types'
 import type { AgentSessionConversationCommand } from '../../conversation-context/agent-session-conversation-command'
@@ -70,7 +71,8 @@ export type AgentSessionOptionsResult = {
     /** Next-turn service tier id where the model lists `serviceTiers`; `default` is standard. */
     serviceTier?: string
     /** Present only on hosts offering native Build/Plan; display alone is not accepted intent. */
-    interactionMode?: 'default' | 'plan'
+    interactionMode?: 'default' | 'plan' | `opencode:${string}`
+    openCodeAgents?: OpenCodeAgentMenu
     /** The permission mode a start runs now; absent from a host or agent with no picker. */
     permissionMode?: string
     /** Current startup report or accepted fresh-turn policy: null means reported but not a named Orca mode. */

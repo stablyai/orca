@@ -1,3 +1,4 @@
+import { effectiveInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
@@ -171,6 +172,7 @@ export async function readStructuredAgentSessionOptions(
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = live?.projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
+  const mode = saved.interactionMode ?? options.current.openCodeAgents?.currentValue
   const current = {
     ...selected.current,
     ...options.current,
@@ -187,10 +189,7 @@ export async function readStructuredAgentSessionOptions(
       (model === options.current.model ? options.current.fastMode : undefined),
     // The saved tier as the shared speed rule runs it under the saved model.
     ...(context.deps.agents.definition(agent)?.restingOptions.acceptsKey('interactionMode')
-      ? {
-          interactionMode:
-            saved.interactionMode === 'plan' ? ('plan' as const) : ('default' as const)
-        }
+      ? { interactionMode: effectiveInteractionMode(agent, mode) }
       : {}),
     serviceTier:
       saved.serviceTier !== undefined

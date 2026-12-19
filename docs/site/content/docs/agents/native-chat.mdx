@@ -34,6 +34,14 @@ Structured chat is available for eligible sessions on local macOS, Linux, and na
 - **Cursor**: uses the Cursor sign-in on the host. Choose **Sign in** if needed, then select a model and its available effort and Fast options in the composer. Ask mode prompts for commands; Full access approves them. See [Cursor CLI in Orca](/docs/agents/cursor-cli).
 - **Antigravity**: runs on Google's `agy` CLI (see [Antigravity CLI setup](/docs/agents/antigravity)). If `agy` is not installed on the chat host, the chat offers **Install** to run Google's installer in a terminal, then **Check again**. Under **Settings → Antigravity → Sign in with**, you can use a Google account, a **Gemini API key** (paste and save it, or supply `GEMINI_API_KEY` in the launch environment), or **Google Agent Platform** with Application Default Credentials (run `gcloud auth application-default login` on the chat host; project and location are optional). Orca stores a saved key encrypted on that host, and saving or removing it restarts running Antigravity chats.
 
+### Choose an OpenCode agent
+
+In a desktop structured chat, open the model menu and select **OpenCode** or **OpenCode 2**. On the left side of the composer, click the button with the robot icon and the current agent's name, such as **Build**. You can choose an agent before sending your first message.
+
+Choose **Plan** to explore a change, then open the same menu and choose **Build** when you're ready to implement it. The button shows which agent will handle your next turn. Changing the model keeps your agent selection. Use the shield button to adjust permissions separately.
+
+The menu also lists custom primary agents that OpenCode reports for the workspace. If you only see **Build** and **Plan**, check that OpenCode offers the custom agent as a primary agent in the same workspace and on the same host. Some versions only report the full list after the session starts.
+
 ### Environment, appearance, and permissions
 
 The **Use your shell environment** setting controls the variables passed to new or resumed structured chats. It is on by default, so they receive exports from your login shell. Turn it off to allow only selected variable names in addition to basic shell variables such as `PATH`, locale, and `SSH_AUTH_SOCK`. Terminal-backed chat continues to use its terminal shell.

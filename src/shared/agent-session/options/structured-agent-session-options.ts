@@ -63,6 +63,7 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   /** The permission mode the host or launch last stated; null shows no picker. */
   permissionMode: string | null
   interactionModeSupported?: boolean
+  openCodeAgents?: AgentSessionOptionsResult['current']['openCodeAgents']
   reportedPermissionMode?: string | null
   permissionOwnSupported?: boolean | null
   reportedEffort?: string
@@ -123,6 +124,10 @@ export function applyStructuredAgentSessionModelCatalog(
     state.catalogNamesConfiguredModel !== catalogNamesConfiguredModel
   ) {
     state = { ...state, listingInProgress, catalogNamesConfiguredModel }
+  }
+  const menu = catalog.origin === 'unknown' ? undefined : catalog.openCodeAgents
+  if (menu && (!state.openCodeAgents || state.sessionNeverStarted)) {
+    state = { ...state, openCodeAgents: menu }
   }
   if (state.catalogSource === 'live' && !installed) {
     return enrichStructuredAgentEfforts(state, catalog)
@@ -212,6 +217,7 @@ export function applyStructuredAgentSessionOptions(
     optionsAnswerPresent: true,
     acceptedInputsStale: undefined,
     interactionModeSupported: current.interactionMode !== undefined,
+    openCodeAgents: current.openCodeAgents ?? state.openCodeAgents,
     sessionNeverStarted: result.sessionNeverStarted,
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,
     fallbackModel: current.fallbackModel,
