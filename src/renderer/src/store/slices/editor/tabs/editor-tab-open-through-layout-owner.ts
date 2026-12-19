@@ -15,8 +15,7 @@ import type { AppState } from '../../../types'
 import type { EditorTabSelection, OpenFile } from '../types/open-file'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { restorableEditorFile } from './editor-tab-layout-owner'
-import { editorTabNeedsSavePrompt } from './editor-tab-close-target'
-import { pickPreviewTab } from './replaceable-preview-tab'
+import { previewHoldsDraft } from './replaceable-preview-tab'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
 import { editorTabFile } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
@@ -78,25 +77,22 @@ function placementGroupId(
 }
 
 /**
- * Before a preview open: the group's preview holding an unsaved draft lost its promotion (an edit
- * before its frame, a refused or failed ask), so it is asked again; main applies calls in order, so
- * it lands first. The group's draft-holding previews go with the open too, as main's own guard.
+ * Before a preview open: the group's previews holding an unsaved draft lost their promotion (an edit
+ * before its frame, a refused or failed ask), so they are asked again; main applies calls in order,
+ * so those land first. Their ids go with the open too, as main's own guard.
  */
 function keepDraftPreviewsBeforeOpen(
   state: AppState,
   worktreeId: string,
   groupId: string | undefined
 ): string[] {
-  const tabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).filter(
-    (tab) => (!groupId || tab.groupId === groupId) && isEditorTabContentType(tab.contentType)
+  const holdingDraft = (state.unifiedTabsByWorktree[worktreeId] ?? []).filter(
+    (tab) => (!groupId || tab.groupId === groupId) && previewHoldsDraft(state, tab)
   )
-  const { holdingDraft } = pickPreviewTab(state, tabs, groupId, () => true)
-  if (holdingDraft) {
-    state.makePreviewFilePermanent(holdingDraft.entityId, holdingDraft.id)
+  for (const tab of holdingDraft) {
+    state.makePreviewFilePermanent(tab.entityId, tab.id)
   }
-  return tabs
-    .filter((tab) => tab.isPreview && editorTabNeedsSavePrompt(state, tab))
-    .map((tab) => tab.id)
+  return holdingDraft.map((tab) => tab.id)
 }
 
 /** Return proposed tab ID; null for paired-owned layouts/missing OpenFile means caller draws directly. */
