@@ -94,12 +94,9 @@ export function restoreAutomaticAccountSwitchProviderMap<T>(
   provider: AutomaticAccountSwitchProvider,
   previous: T | undefined
 ): Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined {
-  const next = { ...current }
-  if (previous === undefined) {
-    delete next[provider]
-  } else {
-    next[provider] = previous
-  }
+  const source = current ?? {}
+  const { [provider]: _removed, ...rest } = source
+  const next = previous === undefined ? rest : { ...rest, [provider]: previous }
   return Object.keys(next).length > 0 ? next : undefined
 }
 export function nextAutomaticAccountSwitchState(
@@ -271,7 +268,8 @@ const HOST_SETTINGS_WRITABLE_WHEN_REPORTED: ReadonlySet<string> = new Set<HostOw
   'antigravityGoogleSignIn',
   'antigravityServerAutoUpdateEnabled',
   'providerAccountOrder',
-  'nativeChatAutoName'
+  'nativeChatAutoName',
+  'antigravityChatNaming'
 ])
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,

@@ -1,0 +1,119 @@
+/** Desktop state a paired remote host is given: the Antigravity chat naming switch, on connect and on change. */
+import {
+  getPreferredPairedRuntimeConnection,
+  isListedRemoteServer
+} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  listEnvironments,
+  resolveEnvironment
+} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { Store } from '../../../persistence/loading-store/store'
+import { onRemoteRuntimeConnectionReady } from '../connections/runtime-environment-connection-ready'
+import { isRemoteRuntimeConnectionReady } from '../connections/runtime-environment-request-connections'
+import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
+import {
+  pushRemoteRuntimeHostChatNaming,
+  type RemoteRuntimeHostCapabilityVerdict
+} from './remote-runtime-host-chat-naming-push'
+
+// A hung call must not hold that host's push queue.
+const CHAT_NAMING_PUSH_TIMEOUT_MS = 15_000
+
+function capabilitiesOf(result: unknown): readonly string[] | null {
+  if (typeof result !== 'object' || result === null || !('capabilities' in result)) {
+    return null
+  }
+  const { capabilities } = result
+  return Array.isArray(capabilities)
+    ? capabilities.filter((entry): entry is string => typeof entry === 'string')
+    : null
+}
+
+/** Probe failure is unknown, never proof of an older host. */
+async function remoteRuntimeHostSupports(
+  capability: string,
+  call: (method: string, params: unknown) => Promise<RuntimeRpcResponse<unknown>>
+): Promise<RemoteRuntimeHostCapabilityVerdict> {
+  try {
+    const response = await call('status.get', undefined)
+    if (!response.ok) {
+      return 'unknown'
+    }
+    const capabilities = capabilitiesOf(response.result)
+    if (!capabilities) {
+      return 'unknown'
+    }
+    return capabilities.includes(capability) ? 'supported' : 'unsupported'
+  } catch {
+    return 'unknown'
+  }
+}
+
+let stopPrevious: (() => void) | null = null
+
+export function registerRemoteRuntimeChatNamingPush(args: {
+  store: Pick<Store, 'getSettings' | 'onSettingsChanged'>
+  getUserDataPath: () => string
+}): void {
+  stopPrevious?.()
+  const pushTo = (environmentId: string): void => {
+    const call = (method: string, params: unknown) =>
+      callRuntimeEnvironment(
+        args.getUserDataPath(),
+        environmentId,
+        method,
+        params,
+        CHAT_NAMING_PUSH_TIMEOUT_MS
+      )
+    void pushRemoteRuntimeHostChatNaming(
+      {
+        environmentId,
+        call,
+        hostSupports: (capability) => remoteRuntimeHostSupports(capability, call)
+      },
+      () => ({
+        antigravityChatNaming: args.store.getSettings().antigravityChatNaming === true
+      })
+    )
+  }
+  const pushToReadyListed = async (): Promise<void> => {
+    const environments = await listEnvironments(args.getUserDataPath()).catch(() => [])
+    for (const environment of environments) {
+      if (!isListedRemoteServer(environment)) {
+        continue
+      }
+      let ready = false
+      try {
+        ready = isRemoteRuntimeConnectionReady(
+          environment.id,
+          getPreferredPairedRuntimeConnection(environment)
+        )
+      } catch {
+        continue
+      }
+      if (ready) {
+        pushTo(environment.id)
+      }
+    }
+  }
+  const offSettings =
+    args.store.onSettingsChanged?.((updates) => {
+      if ('antigravityChatNaming' in updates) {
+        void pushToReadyListed()
+      }
+    }) ?? (() => {})
+  const offReady = onRemoteRuntimeConnectionReady((environmentId) => {
+    void resolveEnvironment(args.getUserDataPath(), environmentId)
+      .then((environment) => {
+        if (isListedRemoteServer(environment)) {
+          pushTo(environment.id)
+        }
+      })
+      .catch(() => {})
+  })
+  stopPrevious = () => {
+    offSettings()
+    offReady()
+  }
+}
