@@ -12,9 +12,15 @@ import {
   makeBot,
   makeAuto,
   NO_TASK_CHAT,
-  attachChat
+  attachChat,
+  addOpenItem,
+  asyncItemsRemote,
+  BOT_ACTOR
 } from './bot-finished-chat-close.test-fixture'
 import type { RpcContext } from '../runtime/rpc/core'
+import type { BotItemsRemote } from './bot-items-ops'
+import { BotItemsStore } from './bot-items-store'
+import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import {
   ChatCloseParams,
   OptionsParams
@@ -49,6 +55,10 @@ async function setup() {
     getExistingOrchestrationDb: () => null,
     bots: { list: () => [makeBot(HOME)] },
     lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+    botItems: {
+      itemWrites: new BotItemWriteRevisions(),
+      existingStore: async (): Promise<BotItemsRemote | null> => null
+    },
     chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
     chatTabPersonOf: () => 'owner',
     closeChatTabs: async () => ({ hostList: true }),
@@ -248,4 +258,40 @@ it('reports a partial close when the exit cannot read the history it settles', a
       tabRetired: true
     }
   })
+})
+
+it('keeps a side chat with open items, including one added during the close', async () => {
+  const { ctx, runtime, r } = await setup()
+  const items = BotItemsStore.open(':memory:')
+  onTestFinished(() => items.dispose())
+  const { botItems } = runtime
+  let afterRead = () => {}
+  const remote = asyncItemsRemote(items)
+  botItems.existingStore = async () =>
+    asStub<BotItemsRemote>({
+      openInChats: async (...args: Parameters<BotItemsRemote['openInChats']>) => {
+        const open = await remote.openInChats(...args)
+        afterRead()
+        return open
+      }
+    })
+  const uid = addOpenItem(items, makeBot().id, TASK_CHAT)
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/open to-do items/)
+  items.close(uid, 'canceled', 'No longer needed', BOT_ACTOR, undefined)
+
+  afterRead = () => botItems.itemWrites.bump()
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/not confirmed/)
+  expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(true)
+
+  afterRead = () => {}
+  await expect(closeIdleChat(TASK_CHAT, ctx)).resolves.toMatchObject({ closed: true })
+})
+
+it('keeps a side chat whose items cannot be read', async () => {
+  const { ctx, runtime, r } = await setup()
+  runtime.botItems.existingStore = async () => {
+    throw new Error('items offline')
+  }
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/could not be checked/)
+  expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(true)
 })

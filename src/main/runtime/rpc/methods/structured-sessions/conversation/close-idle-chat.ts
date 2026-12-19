@@ -99,6 +99,21 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
   if (!work || work.working() || work.owesAnySend()) {
     throw refusal('This chat is working or cannot be confirmed idle.')
   }
+  const itemWrites = runtime.botItems.itemWrites.value
+  if (bot) {
+    const { lineage } = resolveLineageRunningSession(store, root)
+    const items = await runtime.botItems
+      .existingStore()
+      .then((db) => db?.openInChats(bot.id, lineage, 1))
+      .catch(() => {
+        throw refusal('Its to-do items could not be checked. Try again.')
+      })
+    if (items?.total) {
+      throw refusal(
+        'This chat still has open to-do items. Finish, cancel or move them to another chat first.'
+      )
+    }
+  }
   // Recheck under the session lane so a turn or question arriving during the read wins.
   let admitted = false
   let stopped = false
@@ -125,7 +140,11 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
       runtime,
       closesHeldTab: true,
       admitClose: (state) => {
-        admitted = state.sessionId === sessionId && state.state === 'idle' && eligible()
+        admitted =
+          state.sessionId === sessionId &&
+          state.state === 'idle' &&
+          (!bot || runtime.botItems.itemWrites.value === itemWrites) &&
+          eligible()
         return admitted
       },
       onStopped: (failure) => {
