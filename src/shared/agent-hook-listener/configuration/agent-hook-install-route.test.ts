@@ -4,7 +4,6 @@ import {
   isAgentHookInstallAllowed,
   parseAgentHookConsent,
   parseAgentHookRoute,
-  type AgentHookAdmission,
   type AgentHookConsentGlobalSettings
 } from './agent-hook-consent'
 
@@ -96,7 +95,7 @@ it("never applies this computer's new-profile record to a WSL guest, SSH host or
   expectTypeOf(agentHookSettingsForOtherHost(undefined, true)).toEqualTypeOf<undefined>()
   // A new profile that has not answered still leaves the other host on its own default.
   const forGuest = agentHookSettingsForOtherHost({ agentHookAdmission: born }, true)
-  expectTypeOf(forGuest.agentHookAdmission).toEqualTypeOf<AgentHookAdmission | undefined>()
+  expectTypeOf(forGuest.agentHookAdmission).toEqualTypeOf<typeof born | undefined>()
   expect(isAgentHookInstallAllowed(forGuest, 'claude', true)).toBe(true)
   expect(isAgentHookInstallAllowed({ agentHookAdmission: born }, 'claude', true)).toBe(false)
 })

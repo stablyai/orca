@@ -58,23 +58,27 @@ export function isAgentHookInstallAllowed(
   return decision === 'granted' || (decision === null && readAgentHookPrompt(settings) === 'all')
 }
 
-type OtherHostConsentSettings<T extends ConsentSettings> = T extends AgentHookConsentGlobalSettings
-  ? Omit<T, 'agentHookAdmission'> & { agentHookAdmission?: AgentHookAdmission }
-  : T
-
 /**
  * Settings as another host sees them: an SSH host, WSL guest or paired host sets up its own hooks by
  * default, so this computer's new-profile record never holds back or removes hooks there.
  */
+export function agentHookSettingsForOtherHost<T extends null | undefined>(
+  settings: T,
+  active?: boolean
+): T
+export function agentHookSettingsForOtherHost<T extends ConsentSettings>(
+  settings: T,
+  active?: boolean
+): T | (Omit<NonNullable<T>, 'agentHookAdmission'> & { agentHookAdmission: undefined })
 export function agentHookSettingsForOtherHost<T extends ConsentSettings>(
   settings: T,
   active = AGENT_HOOK_CONSENT_ACTIVE
-): OtherHostConsentSettings<T> {
-  return (
-    settings && isAgentHookConsentProfile(settings, active)
-      ? { ...settings, agentHookAdmission: undefined }
-      : settings
-  ) as OtherHostConsentSettings<T>
+): T | (Omit<NonNullable<T>, 'agentHookAdmission'> & { agentHookAdmission: undefined }) {
+  if (!settings || !isAgentHookConsentProfile(settings, active)) {
+    return settings
+  }
+  const { agentHookAdmission: _admission, ...rest } = settings
+  return { ...rest, agentHookAdmission: undefined }
 }
 
 /** A paired client sends only the agents it decided; answers already on the host stay. */
