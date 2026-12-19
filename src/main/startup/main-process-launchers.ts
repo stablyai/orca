@@ -39,6 +39,13 @@ async function runVersion(
   spec: ProcessSpec,
   outputCapture?: 'head' | 'tail'
 ): Promise<ProcessResult> {
+  let terminated = false
+  const reportTerminated = (): void => {
+    if (!terminated) {
+      terminated = true
+      spec.onChildTerminated?.()
+    }
+  }
   const timeout = spec.timeoutMs === undefined ? DEFAULT_PROCESS_TIMEOUT_MS : spec.timeoutMs
   const deadline = timeout === null ? null : Date.now() + timeout
   const ready = await waitForSpawnWorkerReady(timeout, spec.signal)
@@ -49,21 +56,24 @@ async function runVersion(
     spec.signal?.aborted ||
     (remaining !== null && remaining <= 0)
   ) {
+    reportTerminated()
     throw workerUnavailableError('Version worker unavailable or deadline expired')
   }
   return runProcess(
     {
       ...spec,
       timeoutMs: remaining,
+      ...(spec.onChildTerminated ? { onChildTerminated: reportTerminated } : {}),
       launch: (request, capture) => {
         const launched = launchProcessSpecOnWindowsWorker(
           request,
           undefined,
-          () => {},
-          true,
+          reportTerminated,
+          !spec.onChildTerminated,
           capture
         )
         if (!launched) {
+          reportTerminated()
           throw workerUnavailableError('Version worker unavailable')
         }
         return launched

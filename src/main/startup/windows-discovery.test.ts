@@ -487,3 +487,45 @@ it('refuses numeric Windows PID tree termination after the worker abandons a pip
   expect(verdict).toBe('unverifiable')
   expect(terminateWindowsTree).not.toHaveBeenCalled()
 })
+
+it('forwards onChildTerminated and waits for abandoned-root confirmation in windowsDiscovery.runVersion', async () => {
+  assert.isDefined(windowsDiscovery)
+  const preSpawnTerminated = vi.fn()
+  const coldRun = windowsDiscovery.runVersion({
+    program: 'C:\\tools\\grok.exe',
+    args: ['sessions', 'list'],
+    timeoutMs: 200,
+    onChildTerminated: preSpawnTerminated
+  })
+  const coldOutcome = coldRun.then(
+    () => 'resolved',
+    (error: unknown) =>
+      error instanceof Error && 'code' in error ? String(error.code) : String(error)
+  )
+  await vi.advanceTimersByTimeAsync(200)
+  expect(await coldOutcome).toBe('ERR_ORCA_WORKER_UNAVAILABLE')
+  expect(preSpawnTerminated).toHaveBeenCalledTimes(1)
+
+  send({ type: 'ready' })
+  await tick()
+  const abandonedTerminated = vi.fn()
+  const run = windowsDiscovery.runVersion({
+    program: 'C:\\tools\\grok.exe',
+    args: ['sessions', 'list'],
+    timeoutMs: 5_000,
+    onChildTerminated: abandonedTerminated
+  })
+  const runOutcome = run.then(
+    () => 'resolved',
+    (error: unknown) =>
+      error instanceof Error && 'code' in error ? String(error.code) : String(error)
+  )
+  await tick()
+  const { id } = latest('spawn')
+  send({ type: 'spawn', id, pid: 999999 })
+
+  transport.emit('exit', 1)
+  expect(abandonedTerminated).not.toHaveBeenCalled()
+  expect(await runOutcome).toBe('ERR_ORCA_WORKER_CHILD_ABANDONED')
+  await vi.waitFor(() => expect(abandonedTerminated).toHaveBeenCalledTimes(1), { timeout: 2_000 })
+})
