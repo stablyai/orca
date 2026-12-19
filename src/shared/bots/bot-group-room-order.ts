@@ -46,35 +46,54 @@ function orderRoomMessages<T extends Line>(
 
 export type BotGroupRoomRow = BotGroupMessage & { detached?: true }
 
+type HandoffPlacement = { root: string; afterReply?: string }
+
+function timelinePlacements(messages: readonly BotGroupMessage[]): Map<string, HandoffPlacement> {
+  const placements = new Map<string, HandoffPlacement>()
+  if (!messages.some((message) => message.id.startsWith('handoff:'))) {
+    return placements
+  }
+  const latestHandoff = new Map<string, string>()
+  const byOperation = new Map<string, HandoffPlacement>()
+  for (const message of messages) {
+    const root = message.rootRequestId ?? message.id
+    // Mail carries only the original root. Keep it after the last finished hand-off on that root.
+    let placement: HandoffPlacement = { root: latestHandoff.get(root) ?? root }
+    if (message.id.startsWith('handoff:')) {
+      const finished = message.turns.some(
+        (turn) =>
+          !turn.revoked &&
+          botGroupTurnHasSavedEnd(turn) &&
+          botGroupTurnReplyText(turn.reply, turn.answer)?.trim()
+      )
+      if (finished) {
+        placement = { root: message.id }
+        latestHandoff.set(root, message.id)
+      } else {
+        const operationId = message.id.slice(8, message.id.lastIndexOf(':'))
+        placement = byOperation.get(operationId) ?? { root, afterReply: operationId }
+      }
+    }
+    placements.set(message.id, placement)
+    for (const { operationId } of message.turns) {
+      // A revoked link can still have children. Keep the chain with the reply that started it.
+      byOperation.set(
+        operationId,
+        placement.afterReply ? placement : { root: placement.root, afterReply: operationId }
+      )
+    }
+  }
+  return placements
+}
+
 export function botGroupRoomTimeline(
   messages: readonly BotGroupMessage[],
   replies: readonly BotGroupPostedReply[] = []
 ): BotGroupRoomRow[] {
-  const requestingOperationId = (message: BotGroupMessage) =>
-    message.id.startsWith('handoff:') ? message.id.slice(8, message.id.lastIndexOf(':')) : ''
-  const completedHandoffs = new Set<string>()
-  const handoffByOperation = new Map<string, string>()
-  for (const message of messages) {
-    if (!message.id.startsWith('handoff:')) {
-      continue
-    }
-    for (const turn of message.turns) {
-      if (
-        !turn.revoked &&
-        botGroupTurnHasSavedEnd(turn) &&
-        botGroupTurnReplyText(turn.reply, turn.answer)?.trim()
-      ) {
-        completedHandoffs.add(message.id)
-        handoffByOperation.set(turn.operationId, message.id)
-      }
-    }
-  }
-  // A finished hand-off stays in sequence. Its pending children must follow it, even across pages.
-  const ordered = orderRoomMessages(messages, (message) =>
-    completedHandoffs.has(message.id)
-      ? undefined
-      : (handoffByOperation.get(requestingOperationId(message)) ?? message.rootRequestId)
-  )
+  const placements = timelinePlacements(messages)
+  const ordered = placements.size
+    ? orderRoomMessages(messages, (message) => placements.get(message.id)?.root)
+    : botGroupRoomOrder(messages)
   if (!replies.length) {
     return ordered
   }
@@ -97,10 +116,12 @@ export function botGroupRoomTimeline(
         (a.order.tie ?? 0) - (b.order.tie ?? 0)
     )
   const detached = new Set(placed.map(({ turn }) => turn.operationId))
-  const followsReply = (message: BotGroupMessage) =>
-    !completedHandoffs.has(message.id) && detached.has(requestingOperationId(message))
-  const handoffs = groupedBy(ordered.filter(followsReply), requestingOperationId)
-  const visible = ordered.filter((message) => !followsReply(message))
+  const handoffTo = (message: BotGroupMessage) => placements.get(message.id)?.afterReply ?? ''
+  const handoffs = groupedBy(
+    ordered.filter((message) => detached.has(handoffTo(message))),
+    handoffTo
+  )
+  const visible = ordered.filter((message) => !handoffs.has(handoffTo(message)))
   const positions = new Map(visible.map(({ sequence }, index) => [sequence, index]))
   let position = 0
   for (const { sequence } of messages) {
