@@ -23,6 +23,7 @@ import { MobilePanZoomImage } from './MobilePanZoomImage'
 import { REDUCED_MOTION_FADE_MS, SHEET_CURVE } from '../../../components/motion/sheet-motion-values'
 import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
 import { useBackClaim } from '../../../navigation/use-back-claim'
+import { useCloseWhileLockEnabled } from '../../../app-lock/use-close-while-lock-enabled'
 
 const VIEWER_EASING = Easing.bezier(...SHEET_CURVE)
 const VIEWER_OPEN_MS = 250
@@ -91,6 +92,7 @@ export function MobileImageViewer({
     [controlsTop, stepping, insets.right, insets.bottom, insets.left]
   )
   const { style, stageStyle, close } = useViewerPresence(onClose)
+  useCloseWhileLockEnabled(close)
   const [settled, setSettled] = useState<{ uri: string; loaded: boolean } | null>(null)
   // Keep pointer capture through a host read, but reset pan and zoom when stepping to another image.
   const selection = occurrence ?? uri
