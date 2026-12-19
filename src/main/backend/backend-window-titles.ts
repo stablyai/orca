@@ -21,6 +21,8 @@ export type BackendWindowTitlesDeps = {
   readonly runtime: OrcaRuntimeService
   readonly store?: BackendWindowTitlesStore
   readonly send: (action: BackendWindowHostAction) => void
+  /** Keeps saved-server names in titles current; the backend host always passes it. */
+  readonly userDataPath?: string
 }
 
 export type BackendWindowTitlesPublisher = {
@@ -34,7 +36,7 @@ export type BackendWindowTitlesPublisher = {
 export function createBackendWindowTitles(
   deps: BackendWindowTitlesDeps
 ): BackendWindowTitlesPublisher {
-  const { runtime, store, send } = deps
+  const { runtime, store, send, userDataPath } = deps
   const own = runtime.windowOwnership
   const needsYouByKey = new Map<string, WorkspaceIdentity>()
   let labels: BackendWindowLabels = {
@@ -107,6 +109,10 @@ export function createBackendWindowTitles(
     publish(true)
   })
 
+  const stopEnvironmentNames = userDataPath
+    ? runtime.environmentTitleNames.watch(userDataPath, () => publish())
+    : undefined
+
   const unsubscribeStore = store?.onStateWritten?.((domains, options) => {
     if (
       !own.hasSecondaryClaims() ||
@@ -139,6 +145,7 @@ export function createBackendWindowTitles(
       disposed = true
       unsubscribeOwnership()
       unsubscribeStore?.()
+      stopEnvironmentNames?.()
       botNeedsYouSync.dispose()
       needsYouByKey.clear()
     }

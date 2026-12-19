@@ -32,6 +32,7 @@ export type BackendWindowHostDeps = {
   }
   readonly registrar: AgentHookIpcRegistrar
   readonly callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+  readonly userDataPath?: string
 }
 export type BackendWindowHost = { dispose(): void }
 
@@ -39,7 +40,7 @@ const noop = () => {}
 
 /** Owns backend window/persistence ownership ports over the control channel. */
 export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWindowHost {
-  const { runtime, store, registrar, callHost } = deps
+  const { runtime, store, registrar, callHost, userDataPath } = deps
   const own = runtime.windowOwnership
   let table = new Map<string, BackendWindowTableRow>()
   let fifo: Promise<void> = Promise.resolve()
@@ -154,7 +155,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     clearWindowPayload: (windowKey) => send({ type: 'payload', windowKey })
   }
   own.setPorts({ windows, persistence })
-  const titles = createBackendWindowTitles({ runtime, store, send })
+  const titles = createBackendWindowTitles({ runtime, store, send, userDataPath })
 
   const onVisibility = (_event: unknown, payload: unknown): void => {
     const parsed = disposed ? null : BackendWindowVisibilityStateSchema.safeParse(payload)

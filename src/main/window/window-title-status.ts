@@ -8,6 +8,7 @@ import { installBotWindowTitleNeedsYouSync } from './bot-window-title-needs-you'
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState } from '../startup/main-process-state'
+import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from './app-window-registry'
 import { ownerOfTab } from './app-window-routing'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
@@ -147,6 +148,10 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
   const { coordinator } = core
 
   const botNeedsYouSync = installBotWindowTitleNeedsYouSync(runtime, coordinator)
+  const stopEnvironmentNames = runtime.environmentTitleNames.watch(
+    getRuntimeEnvironmentRegistryRoot(),
+    () => coordinator.invalidateBaseTitles()
+  )
   const unsubscribeOwnership = runtime.windowOwnership.onStateChanged(() => {
     botNeedsYouSync.syncOnOwnershipChanged()
     coordinator.invalidateBaseTitles()
@@ -168,6 +173,7 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
   return {
     dispose: () => {
       botNeedsYouSync.dispose()
+      stopEnvironmentNames()
       unsubscribeOwnership()
       unsubscribeStore?.()
       core.dispose()
