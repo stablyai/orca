@@ -1309,7 +1309,9 @@
           "statusItem": "Statuselement",
           "activity": "Aktivität"
         },
-        "026624e2ec": "Symbol in der Menüleiste anzeigen"
+        "026624e2ec": "Symbol in der Menüleiste anzeigen",
+        "linuxTitle": "Tray-Symbol anzeigen",
+        "linuxDescription": "Orca im Infobereich behalten. Solange das Symbol ausgeblendet ist, wird Orca beim Schließen des Fensters minimiert."
       },
       "chat": {
         "fontFamily": "Schriftfamilie",

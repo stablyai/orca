@@ -42,6 +42,7 @@ type AppearanceInterfaceSectionProps = {
   applyTheme: (theme: 'system' | 'dark' | 'light') => void
   fontSuggestions: string[]
   isDesktopMac: boolean
+  isDesktopLinux: boolean
   supportsSystemTray: boolean
   onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
@@ -53,6 +54,7 @@ export function AppearanceInterfaceSection({
   applyTheme,
   fontSuggestions,
   isDesktopMac,
+  isDesktopLinux,
   supportsSystemTray,
   onRequestFontSuggestions,
   forceVisiblePrimary = false
@@ -111,7 +113,7 @@ export function AppearanceInterfaceSection({
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
+    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac || isDesktopLinux })
   ]
   const showAdvanced = !isSearching || matchesSettingsSearch(searchQuery, advancedEntries)
 
@@ -349,6 +351,27 @@ export function AppearanceInterfaceSection({
                 description={t(
                   'settings.appearance.menuBarIcon.description',
                   'Access Orca and check activity from the macOS menu bar.'
+                )}
+                checked={settings.showMenuBarIcon !== false}
+                onChange={() =>
+                  updateSettings({ showMenuBarIcon: settings.showMenuBarIcon === false })
+                }
+              />
+            </SearchableSetting>
+          ) : null}
+
+          {isDesktopLinux ? (
+            <SearchableSetting
+              title={t('settings.appearance.menuBarIcon.linuxTitle', 'Show tray icon')}
+              description={menuBarIconEntry?.description}
+              keywords={menuBarIconEntry?.keywords}
+            >
+              <SettingsSwitchRow
+                label={t('settings.appearance.menuBarIcon.linuxTitle', 'Show tray icon')}
+                // With no tray icon, close falls back to minimize so the window stays reachable.
+                description={t(
+                  'settings.appearance.menuBarIcon.linuxDescription',
+                  'Keep Orca in the system tray. While it is hidden, closing the window minimizes Orca.'
                 )}
                 checked={settings.showMenuBarIcon !== false}
                 onChange={() =>

@@ -1300,7 +1300,9 @@
           "statusItem": "狀態項",
           "activity": "活動"
         },
-        "026624e2ec": "顯示選單列圖示"
+        "026624e2ec": "顯示選單列圖示",
+        "linuxTitle": "顯示系統匣圖示",
+        "linuxDescription": "在系統匣中保留 Orca。隱藏時，關閉視窗會將 Orca 最小化。"
       },
       "chat": {
         "fontFamily": "字型",
