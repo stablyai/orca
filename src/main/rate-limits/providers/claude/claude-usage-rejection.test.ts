@@ -94,10 +94,10 @@ it('keeps a 401 for surviving aliases and releases it when the last home is remo
   }
 })
 
-it.each(['earlier', 'newer'])(
-  're-reads live credentials when only the newer caller cancels and the %s read finishes first',
-  async (first) => {
-    const configDir = join(tmpdir(), `orca-cancel-${first}`)
+it.each(['cancel, A, B', 'cancel, B, A', 'A, cancel, B'])(
+  'rereads fresh credentials for A when B cancels (%s)',
+  async (order) => {
+    const configDir = join(tmpdir(), `orca-cancel-${order}`)
     const read = (signal: AbortSignal) =>
       fetchActiveClaudeRateLimits({
         signal,
@@ -131,15 +131,21 @@ it.each(['earlier', 'newer'])(
       const controller = new AbortController()
       const live = read(new AbortController().signal)
       const cancelled = read(controller.signal)
-      controller.abort()
-      if (first === 'earlier') {
+      if (order === 'A, cancel, B') {
         earlier.resolve(snapshot)
-        await live
-        newer.resolve(snapshot)
-      } else {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+      controller.abort()
+      if (order === 'cancel, B, A') {
         newer.resolve(snapshot)
         await cancelled
         earlier.resolve(snapshot)
+      } else {
+        if (order === 'cancel, A, B') {
+          earlier.resolve(snapshot)
+        }
+        await live
+        newer.resolve(snapshot)
       }
       expect((await cancelled).error).toBe('Rate-limit fetch aborted')
       expect((await live).session?.usedPercent).toBe(37)

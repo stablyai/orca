@@ -35,7 +35,7 @@ export async function fetchActiveClaudeRateLimits(
   )
 }
 
-const pendingReads = new Map<string, { count: number; sequence: number; signal?: AbortSignal }>()
+const pendingReads = new Map<string, { count: number; latest: PromiseWithResolvers<void> }>()
 
 async function readActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
@@ -55,32 +55,39 @@ async function readActiveClaudeRateLimits(
     return abortedClaudeRateLimitResult()
   }
   const home = options?.authPreparation?.configDir ?? ''
-  const reads = pendingReads.get(home) ?? { count: 0, sequence: 0 }
+  const done = Promise.withResolvers<void>()
+  const reads = pendingReads.get(home) ?? { count: 0, latest: done }
   pendingReads.set(home, reads)
   reads.count++
-  const sequence = ++reads.sequence
-  reads.signal = options?.signal
+  reads.latest = done
+  const signal = options?.signal
+  const cancel = (): void => done.resolve()
+  signal?.addEventListener('abort', cancel)
   let credentials: ClaudeOAuthCredentialReadResult
   try {
     credentials = await readClaudeOAuthCredentials({
       ...resolveClaudeOAuthCredentialReadOptions(options?.authPreparation),
       includeFileVersion: true
     })
+    let waited = done
+    while (waited !== reads.latest && !signal?.aborted && pendingReads.get(home) === reads) {
+      waited = reads.latest
+      await Promise.race([waited.promise, done.promise])
+    }
+    if (signal?.aborted || pendingReads.get(home) !== reads) {
+      return abortedClaudeRateLimitResult()
+    }
   } finally {
-    if (--reads.count === 0) {
+    signal?.removeEventListener('abort', cancel)
+    done.resolve()
+    if (--reads.count === 0 && pendingReads.get(home) === reads) {
       pendingReads.delete(home)
     }
   }
-  if (options?.signal?.aborted) {
-    return abortedClaudeRateLimitResult()
+  if (reads.latest !== done) {
+    return readActiveClaudeRateLimits(options)
   }
-  if (reads.sequence !== sequence) {
-    return reads.signal?.aborted
-      ? readActiveClaudeRateLimits(options)
-      : abortedClaudeRateLimitResult()
-  }
-  // Cancellation after observation must not reopen an older read.
-  reads.signal = undefined
+  pendingReads.delete(home)
   const generation = observeLogin(
     home,
     options?.authPreparation?.readingAccount?.accountId ?? null,
