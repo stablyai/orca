@@ -41,6 +41,31 @@ export function readParenthesizedTerminalPathRange(
   return null
 }
 
+function keepsTrailingCloser(value: string, start: number, closeIndex: number): boolean {
+  const close = value[closeIndex]!
+  const open = close === ')' ? '(' : close === ']' ? '[' : '{'
+  let depth = 0
+  for (let index = closeIndex; index >= start; index -= 1) {
+    if (value[index] === close) {
+      depth += 1
+    } else if (value[index] === open && --depth === 0) {
+      if (close !== ')') {
+        return true
+      }
+      // Why: MSVC/Nim `path(12)` line suffixes rely on the trailing `)` being trimmed so the line reader sees `(12`.
+      for (let inner = index + 1; inner < closeIndex; inner += 1) {
+        const char = value[inner]!
+        const code = value.charCodeAt(inner)
+        if ((code < 48 || code > 57) && char !== ',' && char !== '-' && char !== ' ') {
+          return true
+        }
+      }
+      return false
+    }
+  }
+  return false
+}
+
 export function trimTerminalPathBoundaryPunctuation(
   value: string,
   startIndex: number
@@ -50,7 +75,19 @@ export function trimTerminalPathBoundaryPunctuation(
   while (start < end && LEADING_TRIM_CHARS.has(value[start])) {
     start += 1
   }
-  while (end > start && TRAILING_TRIM_CHARS.has(value[end - 1])) {
+  while (end > start) {
+    const char = value[end - 1]!
+    if (char === ')' || char === ']' || char === '}') {
+      // Why: a balanced closer can belong to a framework route segment (`app/(shop)`, `app/[slug]`), not a prose wrapper.
+      if (keepsTrailingCloser(value, start, end - 1)) {
+        break
+      }
+      end -= 1
+      continue
+    }
+    if (!TRAILING_TRIM_CHARS.has(char)) {
+      break
+    }
     end -= 1
   }
   if (start >= end) {
