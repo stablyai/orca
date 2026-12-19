@@ -16,8 +16,6 @@ import {
 } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { withTerminalCloseAttribution } from '../../terminal/terminal-close-attribution'
 import {
-  AgentTeamsPrepareLaunch,
-  AgentTeamsTmuxCompat,
   TerminalCreateParams,
   TerminalFocus,
   TerminalHandle,
@@ -26,6 +24,8 @@ import {
 } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import { TerminalSplit } from '../../../../../shared/rpc-contract/terminal/terminal-split-params'
 import { TerminalResizeForClient } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
+import { TERMINAL_AGENT_TEAMS_METHODS } from './terminal-agent-teams-methods'
+import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
 
 export const TERMINAL_LIFECYCLE_METHODS = [
   defineMethod({
@@ -47,6 +47,11 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     params: TerminalCreateParams,
     handler: async (params, context) => {
       const { runtime, pairedDeviceId, clientId, clientKind } = context
+      if (params.command) {
+        await assertLegacyAiVaultResumeCommandAllowed(params.command, () =>
+          runtime.ensureStructuredAgentSessionHost()
+        )
+      }
       // Paired viewers create in the background; only caller-local session-tab navigation may select it, never the host renderer.
       const pairedViewer = clientKind !== undefined
       const focus = pairedViewer ? false : params.focus === true
@@ -163,6 +168,11 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     params: TerminalSplit,
     handler: async (params, context) => {
       const { runtime, caller } = context
+      if (params.command) {
+        await assertLegacyAiVaultResumeCommandAllowed(params.command, () =>
+          runtime.ensureStructuredAgentSessionHost()
+        )
+      }
       const viewerSupported = terminalImageViewerSupported(context)
       const viewer =
         viewerSupported === undefined ? {} : { terminalImageViewerSupported: viewerSupported }
@@ -289,22 +299,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       )
     })
   }),
-  defineLayoutWriteMethod({
-    name: 'agentTeams.tmuxCompat',
-    ...notShared('workspace'),
-    params: AgentTeamsTmuxCompat,
-    handler: async (params, { runtime, signal }) => ({
-      tmux: await runtime.handleAgentTeamsTmuxCompat(params, signal)
-    })
-  }),
-  defineMethod({
-    name: 'agentTeams.prepareLaunch',
-    ...notShared('workspace'),
-    params: AgentTeamsPrepareLaunch,
-    handler: async ({ paneKey, env, prepareAuth }, { runtime }) => ({
-      launch: await runtime.prepareClaudeAgentTeamsLeader({ paneKey, baseEnv: env, prepareAuth })
-    })
-  })
+  ...TERMINAL_AGENT_TEAMS_METHODS
 ]
 
 // Binding is best effort: a terminal that could not be bound still opens, as it always has.
