@@ -8,6 +8,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { AddAccountMenu } from './add-account-menu'
+import { ProviderStatusSummary } from './ProviderStatusSummary'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
 import { AccountQuery } from './account-filter'
@@ -160,6 +161,7 @@ export function AccountDirectory({
         )}
       </div>
       {location}
+      <ProviderStatusSummary model={model} />
       <AccountSwitchingBehavior model={model} automaticSwitching={automaticSwitching} />
       {model.isRemoteAccountScope ? (
         <>

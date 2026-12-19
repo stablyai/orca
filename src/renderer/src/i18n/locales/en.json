@@ -28553,7 +28553,17 @@
       "oldAgy": "Update agy to read this account's usage",
       "notReadInactive": "Updates when this account is active"
     },
-    "remoteScopeAccountsAddHere": "Accounts are saved on {{value0}}. Finish signing in with this device’s browser."
+    "remoteScopeAccountsAddHere": "Accounts are saved on {{value0}}. Finish signing in with this device’s browser.",
+    "providerStatus": {
+      "ready": "Available",
+      "signedOut": "Not signed in",
+      "checking": "Checking",
+      "noModel": "No Qwen model",
+      "unreachable": "Not running",
+      "defaultModel": "Default model",
+      "localQwen": "Local Qwen",
+      "title": "Provider status"
+    }
   },
   "fileSearch": {
     "failed": "Search failed. Try again.",
