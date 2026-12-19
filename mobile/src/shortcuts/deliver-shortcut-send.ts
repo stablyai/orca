@@ -14,6 +14,7 @@ import {
 } from '../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { SHARED_BOT_HOST_ERRORS } from '../../../src/shared/bots/shared-bot-hosts'
 import { structuredAgentSessionBlocksTooLarge } from '../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
 import { openBotHomeChat } from '../bots/host-bots-read'
 import { translate } from '../i18n/mobile-i18n'
 import { readHostStatusReply } from '../query/host-status-query'
@@ -30,6 +31,7 @@ export type ShortcutDelivery =
   | { kind: 'delivered' }
   /** Not taken, but a later try may be; `reason` is the computer's, when it gave one. */
   | { kind: 'waiting'; reason?: string }
+  | { kind: 'unpaired' }
   /** Not taken, and trying again under the same id wouldn't help. */
   | { kind: 'refused'; reason: string }
   /** The computer had it, and it was taken back before the bot got it. */
@@ -45,6 +47,19 @@ function isFinalRefusal(failure: AgentSessionWriteFailure): boolean {
     (failure.code === 'structured_agent_session_unsupported' ||
       agentSessionRefusalOperationState(failure.code) === 'settled-rejected')
   )
+}
+
+/** What stops a send before it goes: Orca closing, or its computer no longer being paired. */
+export async function shortcutSendStopped(
+  send: ShortcutSend,
+  signal: AbortSignal
+): Promise<ShortcutDelivery | null> {
+  // The saved pairings, not the usable ones: a key the keychain won't give up yet is still paired.
+  const paired = await loadStoredHostProfiles().catch(() => null)
+  if (!paired || signal.aborted) {
+    return { kind: 'waiting' }
+  }
+  return paired.some((host) => host.id === send.bot.pairedHostId) ? null : { kind: 'unpaired' }
 }
 
 /** Sent from the app, not the chat's page: that is the computer's web document and can't see the queue. */
@@ -72,8 +87,10 @@ export async function deliverShortcutSend(
       return { kind: 'maybe-sent' }
     }
     const capabilities = readProbedHostCapabilities(await readHostStatusReply(client, options))
-    if (signal.aborted) {
-      return { kind: 'waiting' }
+    // Again, as the computer may have been unpaired while it answered.
+    const stopped = await shortcutSendStopped(send, signal)
+    if (stopped) {
+      return stopped
     }
     // One id for every try, so a computer that has the message answers without taking it twice.
     const clientOperationId = createStructuredAgentSessionOperationId(() => send.id, send.createdAt)

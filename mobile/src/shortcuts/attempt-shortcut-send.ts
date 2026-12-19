@@ -5,15 +5,18 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { readAllListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
 import { hostBotsKey } from '../bots/host-bots-read'
-import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { deliverShortcutSend, type ShortcutDelivery } from './deliver-shortcut-send'
+import {
+  deliverShortcutSend,
+  shortcutSendStopped,
+  type ShortcutDelivery
+} from './deliver-shortcut-send'
 import type { ShortcutSend } from './pending-shortcut-sends'
 
 // Time for a just-connected computer's bots to be read; past it, the send uses the saved bot.
 const LISTING_WAIT_MS = 10_000
 
-export type ShortcutSendOutcome = ShortcutDelivery | { kind: 'unpaired' | 'too-old' | 'bot-gone' }
+export type ShortcutSendOutcome = ShortcutDelivery | { kind: 'too-old' | 'bot-gone' }
 
 type BotPlace = { pairedHostId: string; executionHost: ExecutionHostId }
 
@@ -56,13 +59,9 @@ export async function attemptShortcutSend(
   signal: AbortSignal,
   app: ShortcutSendApp
 ): Promise<ShortcutSendOutcome> {
-  // The saved pairings, not the usable ones: a key the keychain won't give up yet is still paired.
-  const paired = await loadStoredHostProfiles().catch(() => null)
-  if (!paired || signal.aborted) {
-    return { kind: 'waiting' }
-  }
-  if (!paired.some((host) => host.id === send.bot.pairedHostId)) {
-    return { kind: 'unpaired' }
+  const stopped = await shortcutSendStopped(send, signal)
+  if (stopped) {
+    return stopped
   }
   // After a day a message is likely out of date, and older computers refuse its id.
   if (Date.now() - send.createdAt > AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS) {

@@ -243,9 +243,9 @@ it('should say a message was withdrawn when it left the queue after a lost answe
   expect(finished).toEqual(['hello: withdrawn'])
 })
 
-it('should not send when stopped while the Home Chat is opening', async () => {
+/** Holds the computer's Home Chat reply until the returned function is called. */
+function holdHomeChat(host: ReturnType<typeof computer>): () => void {
   const opened = Promise.withResolvers<void>()
-  const host = computer()
   const sendRequest = host.client.sendRequest
   host.client.sendRequest = async (method: string, params?: unknown) => {
     if (method === 'bots.chat.open') {
@@ -253,11 +253,17 @@ it('should not send when stopped while the Home Chat is opening', async () => {
     }
     return sendRequest(method, params)
   }
+  return () => opened.resolve()
+}
+
+it('should not send when stopped while the Home Chat is opening', async () => {
+  const host = computer()
+  const openHomeChat = holdHomeChat(host)
   run(host)
   queue('ada', 'hello')
   await vi.advanceTimersByTimeAsync(0)
   stop()
-  opened.resolve()
+  openHomeChat()
   await vi.advanceTimersByTimeAsync(0)
   expect(host.received).toEqual([])
   expect(saved.sends).toHaveLength(1)
@@ -269,4 +275,17 @@ it('should say a message was rejected when the retry after a lost answer finds t
   queue('ada', 'hello')
   await vi.advanceTimersByTimeAsync(60_000)
   expect(finished).toEqual(['hello: rejected'])
+})
+
+it('should not send when the computer is unpaired while the Home Chat is opening', async () => {
+  const host = computer()
+  const openHomeChat = holdHomeChat(host)
+  const finished = run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  storage.set('orca:hosts', '[]')
+  openHomeChat()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.received).toEqual([])
+  expect(finished).toEqual(['hello: unpaired'])
 })
