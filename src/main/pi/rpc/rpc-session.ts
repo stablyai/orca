@@ -141,7 +141,8 @@ export class PiRpcSession {
       (frame) => this.connection.send(frame),
       (error) => this.fail(error),
       this.probeDirectory,
-      (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events)
+      (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events),
+      this.turns
     )
     this.connection = (
       deps.openConnection ??
