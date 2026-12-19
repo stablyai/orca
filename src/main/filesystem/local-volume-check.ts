@@ -109,8 +109,14 @@ function mountTable(): Promise<string | null> {
   return mounts
 }
 
+const WINDOWS_DRIVE_PREFIX = /^(?:\\\\\?\\)?([A-Za-z]):[\\/]/
+
+export function windowsDriveLetter(filePath: string): string | null {
+  return WINDOWS_DRIVE_PREFIX.exec(filePath)?.[1]?.toUpperCase() ?? null
+}
+
 async function volumeOnWindows(path: string): Promise<{ type: string; local: boolean } | null> {
-  const drive = /^([A-Za-z]):[\\/]/.exec(path)?.[1]?.toUpperCase()
+  const drive = windowsDriveLetter(path)
   // UNC paths (\\server\share, \\?\UNC\...) and anything without a drive letter are remote.
   if (!drive) {
     return { type: '', local: false }
