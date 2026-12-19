@@ -162,6 +162,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .transform((value) => normalizePRBotAuthorOverrides(value))
         .optional(),
       nativeChatResumeWorkOnRestart: z.boolean().optional(),
+      nativeChatAgentAutoRestart: z.boolean().optional(),
       nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
       botFollowUps: z.enum(['queue', 'steer']).optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),

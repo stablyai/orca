@@ -37,7 +37,7 @@ it('leaves goal mode with the draft kept when goals are off, so the next send is
         textareaRef: { current: null },
         imageAttachments: [],
         disabled: false,
-        sendPty: () => {},
+        sendPty: () => true,
         sendStructured,
         setDraft,
         setCaret: () => {}
@@ -92,7 +92,7 @@ it('reports the mention hold reason on Enter, clears it when the hold ends, and 
         disabled: false,
         held: props.held,
         heldReason: props.held ? "Checking the bot's chat…" : undefined,
-        sendPty: () => {},
+        sendPty: () => true,
         sendStructured,
         setDraft,
         setCaret: () => {}

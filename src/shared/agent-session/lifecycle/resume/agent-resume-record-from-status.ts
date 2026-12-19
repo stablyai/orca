@@ -47,6 +47,7 @@ export function copyLaunchConfig(config: SleepingAgentLaunchConfig): SleepingAge
     agentArgs: config.agentArgs,
     agentEnv: { ...config.agentEnv },
     ...(config.ompResumeFilePath ? { ompResumeFilePath: config.ompResumeFilePath } : {}),
+    ...(config.launchModelArgs ? { launchModelArgs: config.launchModelArgs } : {}),
     ...(config.forkParentSessionId ? { forkParentSessionId: config.forkParentSessionId } : {})
   }
 }

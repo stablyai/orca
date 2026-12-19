@@ -5,7 +5,8 @@ export type RuntimeTerminalSend = {
   handle: string
   accepted: boolean
   bytesWritten: number
-  refusedReason?: 'no-agent' | 'permission' | 'approval-unseen'
+  /** `agent-exited`: a chat write found the chat's agent gone (killed, crashed or ended), so the shell is in front. */
+  refusedReason?: 'no-agent' | 'permission' | 'approval-unseen' | 'agent-exited'
   prompt?: RuntimeTerminalPromptDelivery
   writeSettlement?: WriteSettlement
 }

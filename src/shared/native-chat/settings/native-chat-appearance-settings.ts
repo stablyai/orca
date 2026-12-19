@@ -20,6 +20,8 @@ export type NativeChatAppearanceSettings = {
 export type AgentDefaultSurface = 'chat' | 'terminal'
 
 export type NativeChatGlobalSettings = {
+  /** Resume a terminal chat's agent in its session when it is killed or crashes (not after /exit or Ctrl+C); absent means on. */
+  nativeChatAgentAutoRestart?: boolean
   /** Unlisted agents follow this default; absent means terminal. */
   agentDefaultSurface?: AgentDefaultSurface
   /** A paired client saved agentDefaultSurface here, so a headless host's Terminal is a choice, not its untouched default. */
