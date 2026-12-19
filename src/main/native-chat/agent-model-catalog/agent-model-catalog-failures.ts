@@ -115,11 +115,13 @@ export class AgentModelCatalogFailures {
     agent: string,
     reason?: AgentSessionUnavailable['reason'],
     account?: AgentSessionAccountKind
-  ): void {
-    if (reason === undefined || reason === 'notSignedIn') {
+  ): string[] {
+    // Only account-scoped sign-in clears fence pre-sign-in probes; provider-wide observations (account === undefined) stay failure-clearing only.
+    if (account !== undefined && (reason === undefined || reason === 'notSignedIn')) {
       this.clearSeq += 1
-      this.notSignedInClearedAt.set(`${agent}:${account ?? ''}`, this.clearSeq)
+      this.notSignedInClearedAt.set(`${agent}:${account}`, this.clearSeq)
     }
+    const cleared: string[] = []
     for (const [fingerprint, failure] of this.failures) {
       if (
         failure.agent === agent &&
@@ -130,8 +132,10 @@ export class AgentModelCatalogFailures {
       ) {
         this.failures.delete(fingerprint)
         this.consecutiveFailures.delete(fingerprint)
+        cleared.push(fingerprint)
       }
     }
+    return cleared
   }
 
   /** Ignore stale `notSignedIn` verdicts from probes started before that account's sign-in clear. */
@@ -149,14 +153,11 @@ export class AgentModelCatalogFailures {
   ): { failed: (error: unknown) => void; writeSuccess: (...args: TArgs) => TResult | null } {
     const startedSeq = this.clearSeq
     const isStale = (unavailable: AgentSessionUnavailable | undefined): boolean => {
-      if (unavailable?.reason !== 'notSignedIn') {
+      if (unavailable?.reason !== 'notSignedIn' || !unavailable.account) {
         return false
       }
-      const agentCleared = this.notSignedInClearedAt.get(`${agent}:`) ?? 0
-      const accountCleared = unavailable.account
-        ? (this.notSignedInClearedAt.get(`${agent}:${unavailable.account}`) ?? 0)
-        : 0
-      return startedSeq < Math.max(agentCleared, accountCleared)
+      const accountCleared = this.notSignedInClearedAt.get(`${agent}:${unavailable.account}`) ?? 0
+      return startedSeq < accountCleared
     }
     return {
       failed: (error) => {

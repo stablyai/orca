@@ -470,6 +470,35 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
     expect(store.failures.latestNotSignedInAt('claude', 'system', false)).toBeNull()
     expect(managedEntry?.models.map((m) => m.id)).toEqual(['claude-sonnet-4-6'])
     expect(agyEntry?.models.map((m) => m.id)).toEqual(['gemini-3-pro'])
+
+    // Provider-wide clear (account === undefined, used by Antigravity) never suppresses an in-flight probe's genuine notSignedIn.
+    const agyFailGate = Promise.withResolvers<void>()
+    const agyFailProbe = store.refresh('fp-agy-fail', 'antigravity', async () => {
+      await agyFailGate.promise
+      throw new AgentModelCatalogUnavailableError({ reason: 'notSignedIn' })
+    })
+    store.clearAgentUnavailable('antigravity', 'notSignedIn')
+    agyFailGate.resolve()
+    await agyFailProbe
+    expect(store.failure('fp-agy-fail')?.unavailable).toEqual({ reason: 'notSignedIn' })
+
+    // A cached entry whose last discovery reported System default unavailable becomes immediately due after clear.
+    await store.refresh('fp-claude-cached-unavail', 'claude', async () => ({
+      models: [
+        {
+          id: 'claude-sonnet-4-6',
+          label: 'Sonnet 4.6',
+          isDefault: true,
+          efforts: []
+        }
+      ],
+      defaultModel: 'claude-sonnet-4-6',
+      origin: 'probe',
+      unavailable: { reason: 'notSignedIn', account: 'system' }
+    }))
+    expect(store.get('fp-claude-cached-unavail')?.unavailable).toBe(true)
+    store.clearAgentUnavailable('claude', 'notSignedIn', 'system')
+    expect(store.probeDue('fp-claude-cached-unavail')).toBe(true)
   })
 
   it('still reports success and refreshes usage when post-login host pointer sync fails', async () => {

@@ -1,4 +1,7 @@
-import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
+import type {
+  AgentSessionAccountKind,
+  AgentSessionUnavailable
+} from '../../../shared/agent-session/failures/agent-session-availability'
 import { agentModelCatalogEntry, type AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
@@ -40,6 +43,19 @@ export class AgentModelCatalogInputs {
       probeFailed,
       writeSuccess
     )
+  }
+
+  clearAgentUnavailable(
+    agent: string,
+    reason?: AgentSessionUnavailable['reason'],
+    account?: AgentSessionAccountKind
+  ): void {
+    for (const fingerprint of this.state.failures.clearAgentUnavailable(agent, reason, account)) {
+      if (this.state.entries.get(fingerprint)?.unavailable) {
+        this.state.dueEntries.add(fingerprint)
+        this.state.partialAttempts.delete(fingerprint)
+      }
+    }
   }
 
   stampFor(fingerprint: string): string | null | undefined {
