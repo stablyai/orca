@@ -3491,6 +3491,21 @@ html.native-shell body > .status-bar-change-notice-card {
   --border: color-mix(in oklab, var(--worktree-sidebar-foreground) 5%, var(--worktree-sidebar));
 }
 
+/* Read cards sit between unread (100%) and sleeping (52%), far enough from both to tell apart. */
+[data-worktree-read-dim] {
+  color: color-mix(in oklab, var(--worktree-sidebar-foreground) 72%, var(--worktree-sidebar));
+  --foreground: color-mix(
+    in oklab,
+    var(--worktree-sidebar-foreground) 72%,
+    var(--worktree-sidebar)
+  );
+  --muted-foreground: color-mix(
+    in oklab,
+    var(--worktree-sidebar-foreground) 52%,
+    var(--worktree-sidebar)
+  );
+}
+
 /* Popped-out sidebar marker rows (bots, workspaces, projects): contrast-safe greys with 40% greyscale avatar and window icon that brighten on hover. */
 .window-marker-row {
   --window-marker-name: color-mix(
