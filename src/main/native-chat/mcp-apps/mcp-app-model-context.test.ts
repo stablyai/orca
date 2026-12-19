@@ -25,7 +25,7 @@ it('preserves later context across a delayed send acknowledgement and a stale re
   expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({ text: 'A', inFlight: false })
 })
 
-it('blocks removal from handoff until every writer declines or delivery consumes the entry', async () => {
+it('allows only one writer and prevents removal until release or delivery', async () => {
   const session = 'dispatch-race'
   const update = () =>
     setMcpAppModelContext(session, { itemId: 'row', server: 'server', tool: 'tool', text: 'A' })
@@ -37,11 +37,10 @@ it('blocks removal from handoff until every writer declines or delivery consumes
   const remove = () => inspectMcpAppModelContext(session, 'row', entry.id)
   {
     using first = await reserveMcpAppModelContext(session, async () => true)
-    {
-      using second = await reserveMcpAppModelContext(session, async () => true)
-      expect(second?.text).toBe(first?.text)
-      expect(remove()).toBe('not-removed')
-    }
+    expect(first?.text).toContain('\nA\n')
+    await expect(reserveMcpAppModelContext(session, async () => true)).rejects.toMatchObject({
+      outcome: { state: 'rejected' }
+    })
     expect(remove()).toBe('not-removed')
   }
   expect(remove()).toBeNull()
@@ -67,6 +66,9 @@ it('hands off a live replacement only within the same uninterrupted view', async
   publish('first')
   using send = await reserveMcpAppModelContext(session, async () => true)
   publish('second')
+  await expect(reserveMcpAppModelContext(session, async () => true)).rejects.toMatchObject({
+    outcome: { state: 'rejected' }
+  })
   expect(send?.text).toContain('\nsecond\n')
   expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({ inFlight: true })
   publish('third')
@@ -78,6 +80,7 @@ it('hands off a live replacement only within the same uninterrupted view', async
   using revoked = await reserveMcpAppModelContext(session, async () => true)
   publish('')
   publish('unrelated')
+  revoked?.checkAdmission()
   expect(revoked?.text).toBe('')
   revoked?.delivered()
   expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({ text: 'unrelated' })
@@ -184,27 +187,28 @@ it('holds pending context until overlapping epoch replacements commit or roll ba
   const session = 'epoch'
   const reserve = () => reserveMcpAppModelContext(session, async () => true)
   setMcpAppModelContext(session, { itemId: 'a', server: 's', tool: 't', text: 'keep' })
-  using send = await reserve()
   const first = Promise.withResolvers<{ inputChanged: boolean }>()
   const second = Promise.withResolvers<{ inputChanged: boolean }>()
-  replaceMcpAppEpoch(session, first.promise)
-  replaceMcpAppEpoch(session, second.promise)
-  first.reject(new Error('busy'))
-  await Promise.resolve()
-  using paused = await reserve()
-  expect(paused?.text).toBe('')
-  expect(send?.text).toBe('')
-  send?.delivered()
+  {
+    using send = await reserve()
+    replaceMcpAppEpoch(session, first.promise)
+    replaceMcpAppEpoch(session, second.promise)
+    first.reject(new Error('busy'))
+    await Promise.resolve()
+    expect(() => send?.checkAdmission()).toThrow()
+  }
+  await expect(reserve()).rejects.toMatchObject({ outcome: { state: 'rejected' } })
   second.reject(new Error('closed'))
   await Promise.resolve()
-  expect(paused?.text).toContain('keep')
   using recovered = await reserve()
-  expect(recovered?.text).toContain('keep')
+  recovered?.checkAdmission()
   replaceMcpAppEpoch(session, Promise.resolve({ inputChanged: false }))
+  expect(recovered?.text).toContain('keep')
   await Promise.resolve()
   expect(recovered?.text).toContain('keep')
   replaceMcpAppEpoch(session, Promise.resolve({ inputChanged: true }))
   await Promise.resolve()
+  expect(() => recovered?.checkAdmission()).toThrow()
   expect(recovered?.text).toBe('')
   expect(await reserve()).toBeNull()
 })
@@ -243,6 +247,8 @@ it('keeps reserved context under capacity pressure until dispatch releases it', 
     using send = await pending
     expect(send?.text).toContain('\nfirst\n')
     expect(inspectMcpAppModelContext(session, '1')).toBeNull()
+  }
+  {
     const validating = reserveMcpAppModelContext(session, async () => true)
     update('8')
     expect(() => update('overflow')).toThrow(/full/)
@@ -319,12 +325,14 @@ it('keeps a reserved legacy capture through a row edit but drops it on replaceme
     tool: 'tool',
     text: 'keep'
   })
-  using send = await reserveMcpAppModelContext(session, async () => true)
-  rewrite(2, 'a.json')
-  expect(send?.text).toContain('\nkeep\n')
-  expect(inspectMcpAppModelContext(session, 'row', undefined, undefined, '[1,2]')).toMatchObject({
-    text: 'keep'
-  })
+  {
+    using send = await reserveMcpAppModelContext(session, async () => true)
+    rewrite(2, 'a.json')
+    expect(send?.text).toContain('\nkeep\n')
+    expect(inspectMcpAppModelContext(session, 'row', undefined, undefined, '[1,2]')).toMatchObject({
+      text: 'keep'
+    })
+  }
   let revision = 2
   await expect(
     reserveMcpAppModelContext(session, async () => {
@@ -338,5 +346,5 @@ it('keeps a reserved legacy capture through a row edit but drops it on replaceme
   )
   expect(retry?.text).toContain('\nkeep\n')
   rewrite(5, 'b.json')
-  expect(send?.text).toBe('')
+  expect(retry?.text).toBe('')
 })

@@ -256,7 +256,7 @@ export async function dispatchCodexTurn(
       ...(context
         ? {
             mcpAppContext: () => {
-              context.checkHost()
+              context.checkAdmission()
               return context.text
             }
           }

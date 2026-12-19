@@ -52,11 +52,12 @@ function makeRoom<T>(
 }
 
 class McpAppModelContext {
+  retired = false
   private readonly latest = new Map<
     string,
     {
       id: string
-      owner: { pins: number }
+      owner: { pins: number; writer?: string }
       server: string
       tool: string
       itemId: string
@@ -65,7 +66,6 @@ class McpAppModelContext {
       capture?: McpAppModelContextUpdate['capture']
       raw: string
       quoted: string
-      writers: number
     }
   >()
 
@@ -78,13 +78,15 @@ class McpAppModelContext {
     const saved = this.latest.get(key)
     const entry = saved?.viewId === viewId && saved?.legacyRow === legacyRow ? saved : undefined
     if (removeIf !== undefined) {
-      if (!entry || entry.id !== removeIf || entry.writers > 0) {
+      if (!entry || entry.id !== removeIf || entry.owner.writer === entry.id) {
         return 'not-removed'
       }
       this.latest.delete(key)
       return null
     }
-    return entry ? { id: entry.id, text: entry.raw, inFlight: entry.writers > 0 } : null
+    return entry
+      ? { id: entry.id, text: entry.raw, inFlight: entry.owner.writer === entry.id }
+      : null
   }
 
   /** Replaces this app's context; empty text clears it. */
@@ -115,7 +117,6 @@ class McpAppModelContext {
       viewId,
       legacyRow,
       capture,
-      writers: 0,
       raw: text,
       quoted: `<mcp-app-context id="${id}">\nThe ${server} app (${tool}) in this chat reports:\n${body}\n</mcp-app-context>`
     })
@@ -143,6 +144,11 @@ class McpAppModelContext {
   /** `delivered` clears what was read, not what an app set since. */
   async reserve(sessionId: string, owns: CurrentView): Promise<McpAppModelContextSend | null> {
     const contexts = hostContexts()
+    const checkAdmission = () => {
+      if (contexts !== hostContexts() || this.retired || replacingMcpAppEpoch(sessionId)) {
+        rejectPartialContext()
+      }
+    }
     const read = new Map(this.latest)
     const current = await Promise.all(
       [...read.values()].map(async (entry) => {
@@ -163,9 +169,7 @@ class McpAppModelContext {
     for (const entry of read.values()) {
       entry.owner.pins--
     }
-    if (contexts !== hostContexts()) {
-      rejectPartialContext()
-    }
+    checkAdmission()
     if (contexts.get(sessionId) !== this) {
       return null
     }
@@ -193,8 +197,15 @@ class McpAppModelContext {
     if (read.size === 0) {
       return null
     }
-    const canSend = () => hostContexts().get(sessionId) === this && !replacingMcpAppEpoch(sessionId)
-    return reserveContextEntries(read, this.latest, canSend)
+    return reserveContextEntries(read, this.latest, {
+      checkAdmission,
+      current: () => hostContexts().get(sessionId) === this,
+      onDelivered: () => {
+        if (this.empty() && contexts.get(sessionId) === this) {
+          contexts.delete(sessionId)
+        }
+      }
+    })
   }
 }
 
@@ -277,11 +288,12 @@ export function reconcileMcpAppContext(
 }
 
 export function replaceMcpAppEpoch(sessionId: string, replaced: Promise<JournalEpochCommit>): void {
+  const contexts = hostContexts()
   const resume = pauseMcpAppActions(sessionId)
   void replaced.then((commit) => {
     // A stale rewind can write its receipt without changing the conversation.
     if (commit.inputChanged || commit.forkInstalled) {
-      dropMcpAppModelContext(sessionId)
+      retireContext(contexts, sessionId)
     }
     resume()
   }, resume)
@@ -289,7 +301,15 @@ export function replaceMcpAppEpoch(sessionId: string, replaced: Promise<JournalE
 
 export function dropMcpAppModelContext(sessionId: string): void {
   invalidateMcpAppActions(sessionId)
-  hostContexts().delete(sessionId)
+  retireContext(hostContexts(), sessionId)
+}
+
+function retireContext(contexts: Map<string, McpAppModelContext>, sessionId: string): void {
+  const context = contexts.get(sessionId)
+  if (context) {
+    context.retired = true
+    contexts.delete(sessionId)
+  }
 }
 
 /** The chat's pending app context, kept until the turn that carries it reaches the agent's
@@ -297,7 +317,7 @@ export function dropMcpAppModelContext(sessionId: string): void {
 export async function reserveMcpAppModelContext(
   sessionId: string | undefined,
   owns: CurrentView = currentView
-): Promise<(McpAppModelContextSend & { checkHost(): void }) | null> {
+): Promise<McpAppModelContextSend | null> {
   const contexts = hostContexts()
   const context = sessionId === undefined ? undefined : contexts.get(sessionId)
   if (sessionId === undefined || !context) {
@@ -308,22 +328,4 @@ export async function reserveMcpAppModelContext(
     contexts.delete(sessionId)
   }
   return send
-    ? {
-        checkHost() {
-          if (contexts !== hostContexts()) {
-            rejectPartialContext()
-          }
-        },
-        get text() {
-          return send.text
-        },
-        [Symbol.dispose]: () => send[Symbol.dispose](),
-        delivered: () => {
-          send.delivered()
-          if (context.empty() && contexts.get(sessionId) === context) {
-            contexts.delete(sessionId)
-          }
-        }
-      }
-    : null
 }

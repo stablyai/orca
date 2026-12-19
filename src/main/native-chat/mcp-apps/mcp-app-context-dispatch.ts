@@ -11,24 +11,46 @@ export function rejectPartialContext(): never {
   })
 }
 
-export type McpAppModelContextSend = Disposable & { readonly text: string; delivered: () => void }
+export type McpAppModelContextSend = Disposable & {
+  readonly text: string
+  checkAdmission(): void
+  delivered(): void
+}
 
-type DispatchEntry = { owner: { pins: number }; writers: number; quoted: string }
+type DispatchEntry = { id: string; owner: { pins: number; writer?: string }; quoted: string }
 
 export function reserveContextEntries<T extends DispatchEntry>(
   selected: Map<string, T>,
   latest: Map<string, T>,
-  current: () => boolean
+  {
+    checkAdmission,
+    current,
+    onDelivered
+  }: { checkAdmission(): void; current(): boolean; onDelivered(): void }
 ): McpAppModelContextSend {
+  // A same-view update can replace the entry until transport reads it. Claim the whole view.
+  for (const entry of selected.values()) {
+    if (entry.owner.writer) {
+      rejectPartialContext()
+    }
+  }
   for (const entry of selected.values()) {
     entry.owner.pins++
-    entry.writers++
+    entry.owner.writer = entry.id
   }
   let read = false
-  let closed = false
+  function release() {
+    for (const entry of selected.values()) {
+      entry.owner.pins--
+      delete entry.owner.writer
+    }
+    selected.clear()
+  }
   return {
+    checkAdmission,
+    // After admission a pending rewind has not yet revoked the current view.
     get text() {
-      read = !closed && current()
+      read = selected.size > 0 && current()
       if (!read) {
         return ''
       }
@@ -37,34 +59,28 @@ export function reserveContextEntries<T extends DispatchEntry>(
         if (next === previous) {
           continue
         }
-        previous.writers--
         if (next?.owner === previous.owner) {
-          next.writers++
+          next.owner.writer = next.id
           selected.set(key, next)
         } else {
           previous.owner.pins--
+          delete previous.owner.writer
           selected.delete(key)
         }
       }
       return [...selected.values()].map((entry) => entry.quoted).join('\n\n')
     },
     delivered() {
-      if (read && !closed) {
+      if (read) {
         for (const [key, entry] of selected) {
           if (latest.get(key) === entry) {
             latest.delete(key)
           }
         }
       }
-      closed = true
+      release()
+      onDelivered()
     },
-    [Symbol.dispose]() {
-      closed = true
-      for (const entry of selected.values()) {
-        entry.owner.pins--
-        entry.writers--
-      }
-      selected.clear()
-    }
+    [Symbol.dispose]: release
   }
 }
