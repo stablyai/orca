@@ -1,3 +1,4 @@
+import { NativeChatProse } from '@/components/native-chat/NativeChatProse'
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 
 import type React from 'react'
@@ -325,8 +326,8 @@ function ConversationTurnCard({
       <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
         {conversationRoleLabel(role, t)}
       </div>
-      <p className="line-clamp-4 select-text text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
-        {text}
+      <p className="line-clamp-4 select-text whitespace-pre-wrap text-start text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere] [unicode-bidi:plaintext]">
+        <NativeChatProse text={text} />
       </p>
     </div>
   )

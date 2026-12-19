@@ -25489,6 +25489,12 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "textDirection": {
+        "auto": "Automatic",
+        "rtl": "Right to left",
+        "ltr": "Left to right",
+        "label": "Text direction: {{direction}}"
       }
     },
     "tab": {
