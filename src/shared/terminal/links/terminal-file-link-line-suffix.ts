@@ -2,6 +2,7 @@ import { parseLineColumn } from '../../file-links/file-link-location'
 import { isPositiveSafeInteger } from '../../validation/positive-safe-integer'
 import type { ParsedTerminalFileLink } from './terminal-links'
 import { withFileLabelLocation } from './terminal-file-link-file-label-location'
+import { withoutRspecExampleId } from './terminal-rspec-example-id'
 
 // Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
 // VCS `"path", 12:`;
@@ -330,7 +331,8 @@ export function createTerminalLineSuffixReader(
 ): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
-    let resolved = withOdinLocationSuffix(link, lineText)
+    let resolved = withoutRspecExampleId(link, lineText)
+    resolved = withOdinLocationSuffix(resolved, lineText)
     resolved = withLineBeforePath(resolved, lineText)
     resolved = withQuotedLineSuffix(resolved, lineText)
     resolved = withEnclosedLineSuffix(
