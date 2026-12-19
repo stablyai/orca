@@ -42,6 +42,8 @@ type LaunchAgentSessionContinuationArgs = {
   sessionOptions?: Readonly<Record<string, string>>
   chatSessionOptions?: Readonly<Record<string, string>>
   agentArgs?: string | null
+  /** Leaves the prompt in the new session's composer for you to edit and send. */
+  keepPromptUnsent?: boolean
   replacedSessionId?: string
 }
 
@@ -105,10 +107,13 @@ async function ensureAgentAvailable(
 
 function resolveContinuationPromptDelivery(
   agent: TuiAgent,
-  route: AgentLaunchRoute
+  route: AgentLaunchRoute,
+  keepPromptUnsent: boolean | undefined
 ): NativeChatLaunchPromptDelivery {
   // An automatic Enter can accept Claude's TUI startup warning and exit it (#21912); native chat has no such screen.
-  return agent === 'claude' && route === 'terminal-tui' ? 'draft' : 'submit-after-ready'
+  return keepPromptUnsent || (agent === 'claude' && route === 'terminal-tui')
+    ? 'draft'
+    : 'submit-after-ready'
 }
 
 export async function launchAgentSessionContinuation({
@@ -123,6 +128,7 @@ export async function launchAgentSessionContinuation({
   sessionOptions,
   chatSessionOptions,
   agentArgs,
+  keepPromptUnsent,
   replacedSessionId
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
   const label = getAgentLabel(agent)
@@ -137,7 +143,7 @@ export async function launchAgentSessionContinuation({
     ...(groupId ? { groupId } : {}),
     prompt,
     // A chat the host declines reopens as a terminal with these arguments, so they keep its delivery.
-    promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui'),
+    promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui', keepPromptUnsent),
     launchSource,
     ...(initialCwd ? { initialCwd } : {}),
     onPromptDeliveryUnconfirmed: () => {
@@ -182,7 +188,7 @@ export async function launchAgentSessionContinuation({
     : planAgentSessionLaunch(useAppStore.getState(), request)
   const plan = adoptAgentSessionLaunchVerdict({
     ...planned,
-    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route)
+    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route, keepPromptUnsent)
   })
   // A dialog closed while detection ran must not start the session the user just left.
   if (!(await ensureAgentAvailable(agent, worktreeId, plan.route, signal)) || signal?.aborted) {

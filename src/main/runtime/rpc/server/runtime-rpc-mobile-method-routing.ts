@@ -1,3 +1,4 @@
+import { MOBILE_AI_VAULT_RPC_METHODS } from './runtime-rpc-mobile-ai-vault-methods'
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
@@ -71,13 +72,7 @@ export const EXECUTION_HOST_METHODS = [
   'connector.slackMirror.set',
   'connector.slackMirror.post',
   'connector.slackMirror.status',
-  // Transcripts live on the host that ran the agent, which is also where resume launches it.
-  'aiVault.listSessions',
-  'aiVault.prepareSessionHandoffPrompt',
-  'aiVault.prepareSessionResume',
-  'aiVault.resolveSessionTitles',
-  'aiVault.searchSessions',
-  'aiVault.searchStatus',
+  ...MOBILE_AI_VAULT_RPC_METHODS,
   'automation.list',
   'automation.show',
   'automation.create',
