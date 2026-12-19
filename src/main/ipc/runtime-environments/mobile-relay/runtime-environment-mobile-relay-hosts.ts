@@ -1,8 +1,5 @@
 import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
-import {
-  ephemeralVmHostLifecyclesFor,
-  onRecipeVmHostStateChanged
-} from '../../../ephemeral-vm/recipe-vm-asleep'
+import * as recipeVmAsleep from '../../../ephemeral-vm/recipe-vm-asleep'
 import {
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage
@@ -118,9 +115,9 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           sshConnectionStates.set(target.id, state)
         }
       }
-      const ephemeralVmHosts = await ephemeralVmHostLifecyclesFor(
+      const ephemeralVmHosts = await recipeVmAsleep.ephemeralVmHostLifecyclesFor(
         userDataPath,
-        relayable.map((entry) => entry.environment)
+        relayable.map((e) => e.environment)
       )
       return {
         sshTargetLabels,
@@ -280,7 +277,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         stopWsl()
       }
     },
-    onVmStateChanged: onRecipeVmHostStateChanged,
+    onVmStateChanged: recipeVmAsleep.onRecipeVmHostStateChanged,
     // Its own watch: serve has no window, so the renderer catalog broadcast never runs there.
     onCatalogChanged: (listener) =>
       watchRuntimeEnvironmentRegistry(userDataPath, listener, 'Phone server list', {
