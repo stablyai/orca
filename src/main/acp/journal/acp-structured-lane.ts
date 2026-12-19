@@ -41,6 +41,7 @@ export type AcpStructuredLaneDeps = {
   providerSessionId: string
   dialect: AcpDialect
   connection?: Pick<AcpStructuredConnection, 'requestExtension' | 'kept'>
+  awaitFailedPrompt?: () => boolean
   logger: StructuredAgentSessionLogger
   /** First provider event confirms receipt of an Orca send. */
   onInputAccepted: (clientMessageId: string) => void
@@ -80,7 +81,7 @@ export class AcpStructuredLane {
 
   constructor(private readonly deps: AcpStructuredLaneDeps) {
     this.logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
-    this.entries = new AcpLaneEntries(deps, this.logger, () => this.drain())
+    this.entries = new AcpLaneEntries(deps, this.logger, this)
     this.backlog = this.entries.backlog
     this.requestIdentity = createLegacyProviderTimelineIdentityScheme({
       agent: deps.agent,
@@ -89,6 +90,7 @@ export class AcpStructuredLane {
     this.translator = new AcpTimelineTranslator({
       sessionId: deps.providerSessionId,
       dialect: deps.dialect,
+      holdFailure: this.entries.holdFailure,
       agentName: deps.agentName,
       onTextDropped: (drop) => this.reportTextDrop(drop),
       numbersMessages: deps.requestGeneration !== undefined,
@@ -190,6 +192,7 @@ export class AcpStructuredLane {
       return
     }
     this.disposed = true
+    this.entries.clearHold()
     this.backpressure.close()
     this.translator.dispose()
     this.agentTurn.dispose()
@@ -284,6 +287,7 @@ export class AcpStructuredLane {
       return
     }
     this.failed = true
+    this.entries.clearHold()
     this.backpressure.close()
     this.translator.dispose()
     this.turnWatchers.close()

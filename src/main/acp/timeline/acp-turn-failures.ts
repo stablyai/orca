@@ -30,12 +30,13 @@ import {
   mergeAcpTurnFailureEvidence
 } from '../turns/acp-turn-failure-evidence'
 
+export type AcpFailedPromptHold = (turn: string, expire: () => ProviderTimelineEvent[]) => boolean
+
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
-  private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({
+  private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence & { sealed?: true }>({
     maxEntries: 128
   })
-  private resetDetails?: WeakMap<ProviderTimelineEvent, string>
   readonly provisional: AcpProvisionalFailureNotices
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
@@ -177,27 +178,36 @@ export class AcpTurnFailures {
   }
 
   row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
-    const evidence = mergeAcpTurnFailureEvidence(this.rows.peek(turn), report)
-    const events = this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
-    // A later RPC can establish the limit while the journal keeps the first diagnostic.
-    if (
-      this.dialect.usageLimitReset &&
-      events[0] &&
-      report.stopReason === 'rate_limit' &&
-      report.failureDetail &&
-      report.failureDetail !== evidence.text
-    ) {
-      const detail = providerDiagnostic(report.failureDetail, 'person')
-      if (detail) {
-        this.resetDetails ??= new WeakMap()
-        this.resetDetails.set(events[0], detail.text)
-      }
+    const previous = this.rows.peek(turn)
+    if (previous?.sealed) {
+      return []
     }
-    return events
+    const evidence = mergeAcpTurnFailureEvidence(previous, report)
+    // A later wait can fill an unknown reset, but moving a confirmed one would invalidate Cancel.
+    if (this.dialect.usageLimitReset && previous?.usageLimit?.resetsAt !== undefined) {
+      evidence.usageLimit = previous.usageLimit
+    }
+    return this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
   }
 
-  usageLimitResetDetail(event: ProviderTimelineEvent): string | undefined {
-    return this.resetDetails?.get(event)
+  /** The coordinator can now act on this failure. A late reply must not schedule another run. */
+  seal(turn: string): void {
+    const current = this.rows.peek(turn)
+    if (current) {
+      current.sealed = true
+    }
+  }
+
+  confirmReset(turn: string, reading: AcpTurnEnding['usageLimit']): AcpTurnEnding['usageLimit'] {
+    const current = this.rows.peek(turn)
+    if (!current?.usageLimited) {
+      return undefined
+    }
+    // A provider reply may have supplied the reset while billing was in flight.
+    if (current.usageLimit?.resetsAt === undefined && reading?.resetsAt !== undefined) {
+      current.usageLimit = reading
+    }
+    return current.usageLimit?.resetsAt === undefined ? undefined : current.usageLimit
   }
 
   /** Render already merged evidence; a host command passes its thread-only join. */

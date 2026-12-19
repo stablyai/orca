@@ -7,7 +7,8 @@ import {
 } from '../turns/acp-compaction-turn'
 import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
-import type { AcpTurnFailures } from './acp-turn-failures'
+import { acpStopReasonFailed } from '../turns/acp-turn-failure-evidence'
+import type { AcpFailedPromptHold, AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -40,7 +41,8 @@ export class AcpPromptTurns {
   constructor(
     private readonly sessionId: string,
     private readonly dialect: AcpDialect,
-    private readonly agentName?: string
+    private readonly agentName?: string,
+    private readonly holdFailure?: AcpFailedPromptHold
   ) {}
 
   failure(
@@ -94,20 +96,34 @@ export class AcpPromptTurns {
     return turn === this.current?.turn ? this.start(turn, at) : [{ type: 'turn.open', turn, at }]
   }
 
-  /** Hook refusal ends immediately; normal completion waits for the prompt reply. */
-  awaitsReply(
+  /** A matching prompt can still refine its failure before the coordinator sees an outcome. */
+  beforeReply(
     turn: string,
-    end: Pick<AcpTurnEnding, 'stopReason' | 'durationMs' | 'hookBlock'>
-  ): boolean {
+    end: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>,
+    failures: AcpTurnFailures,
+    finish: () => ProviderTimelineEvent[]
+  ): ProviderTimelineEvent[] | undefined {
+    if (this.current?.turn !== turn || end.hookBlock) {
+      return undefined
+    }
     if (
-      this.current?.turn !== turn ||
-      !['end_turn', 'cancelled'].includes(end.stopReason) ||
-      end.hookBlock
+      acpStopReasonFailed(end.stopReason) &&
+      this.holdFailure?.(turn, () => {
+        if (this.current?.turn !== turn) {
+          return []
+        }
+        failures.seal(turn)
+        return finish()
+      })
     ) {
-      return false
+      this.current.durationMs = end.durationMs
+      return failures.row(turn, end)
+    }
+    if (!['end_turn', 'cancelled'].includes(end.stopReason)) {
+      return undefined
     }
     this.current.durationMs = end.durationMs
-    return true
+    return []
   }
 
   compacting(turn: string | undefined): AcpPromptTurn | undefined {

@@ -28,7 +28,7 @@ import { AcpSubagents } from './acp-subagents'
 import { AcpChildSessions } from './acp-child-sessions'
 import { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { PromptResponse, SessionUpdate } from '../generated/acp-protocol.generated'
-import { AcpTurnFailures } from './acp-turn-failures'
+import { AcpTurnFailures, type AcpFailedPromptHold } from './acp-turn-failures'
 import { acpAuthenticationRequired, acpPromptErrorDetail } from '../turns/acp-prompt-failure'
 import type { AcpTextDrop } from './acp-turn-messages'
 import type { PendingAcpFailureNotice } from './acp-provisional-failure-notices'
@@ -37,6 +37,7 @@ import type { NativeChatSubagentState } from '../../../shared/native-chat/native
 export type AcpTimelineTranslatorOptions = {
   sessionId: string
   dialect?: AcpDialect
+  holdFailure?: AcpFailedPromptHold
   agentName?: string
   onTextDropped?: (drop: AcpTextDrop) => void
   /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
@@ -80,7 +81,7 @@ export class AcpTimelineTranslator {
     this.failures = new AcpTurnFailures(sessionId, this.dialect, agentName, activeTurn)
     const tools = this.ownership.tools
     this.backgroundTasks = new AcpBackgroundTaskTimeline(tools, options.probeLocalPid)
-    this.prompts = new AcpPromptTurns(sessionId, this.dialect, agentName)
+    this.prompts = new AcpPromptTurns(sessionId, this.dialect, agentName, options.holdFailure)
     this.children = new AcpChildSessions(sessionId, this.dialect, this.subagents, tools)
     this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks)
     this.updateContext = {
@@ -261,9 +262,8 @@ export class AcpTimelineTranslator {
     }
     const end = extension?.end
     if (end && turn) {
-      if (!this.prompts.awaitsReply(turn, end)) {
-        events.push(...this.endTurn(turn, { ...end, at }))
-      }
+      const finish = () => this.endTurn(turn, { ...end, at })
+      events.push(...(this.prompts.beforeReply(turn, end, this.failures, finish) ?? finish()))
       return events
     }
     if (standard) {

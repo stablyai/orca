@@ -62,11 +62,11 @@ const RATE_LIMITED_ERROR_CODE = -32003
 const FAILED_STOP_REASONS = ['error', 'rate_limit']
 const SESSION_NOTIFICATIONS = ['x.ai/session_notification', 'x.ai/session/update']
 
-function failureFields(stopReason: string, result: string | null | undefined) {
+function failureFields(stopReason: string, result: string | null | undefined, at: number) {
   if (!FAILED_STOP_REASONS.includes(stopReason) || !result?.trim()) {
     return { stopReason }
   }
-  return { stopReason, failureDetail: result, ...grokBalanceFailure(result) }
+  return { stopReason, failureDetail: result, ...grokBalanceFailure(result, at) }
 }
 const queueSchema = lazyZodSchema(() =>
   z.object({ sessionId: z.string(), runningPromptId: z.string().nullish() })
@@ -106,11 +106,12 @@ function hookBlock(meta: unknown): AcpHookBlock | undefined {
 
 function completionEnd(
   completion: z.infer<typeof completionSchema>,
-  meta: unknown
+  meta: unknown,
+  at: number
 ): NonNullable<Extract<AcpDialectNotification, { disposition: 'map' }>['end']> {
   const blocked = hookBlock(meta)
   return {
-    ...failureFields(completion.stop_reason, completion.agent_result),
+    ...failureFields(completion.stop_reason, completion.agent_result, at),
     durationMs: completion.elapsed_ms,
     ...(blocked ? { hookBlock: blocked } : {})
   }
@@ -156,7 +157,7 @@ function notification(
       ? {
           disposition: 'map',
           turn: parsed.data.promptId,
-          failure: failureFields(parsed.data.stopReason, parsed.data.agentResult)
+          failure: failureFields(parsed.data.stopReason, parsed.data.agentResult, at)
         }
       : { disposition: 'ignore' }
   }
@@ -214,8 +215,8 @@ function notification(
     ...(turn === undefined ? {} : { turn }),
     ...(meta.success && meta.data.turnStartMs !== undefined ? { at: meta.data.turnStartMs } : {}),
     replay: envelope._meta?.isReplay === true,
-    ...(completion.success ? { end: completionEnd(completion.data, envelope._meta) } : {}),
-    ...(retryFailure ? { failure: failureFields('error', retryFailure) } : {}),
+    ...(completion.success ? { end: completionEnd(completion.data, envelope._meta, at) } : {}),
+    ...(retryFailure ? { failure: failureFields('error', retryFailure, at) } : {}),
     ...(usage ? { usage } : {}),
     ...(responded ? { responded: true } : {}),
     ...(billed ? { billedUsed: billed } : {})
@@ -295,7 +296,7 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   compactionUsageIsStale: true,
   usageLimitReset: grokUsageLimitReset,
   promptErrorDetail: (error) => promptErrorDataSchema.safeParse(error.data).data?.message,
-  promptFailure: (error) => {
+  promptFailure: (error, at) => {
     if (error.code === RATE_LIMITED_ERROR_CODE) {
       return { stopReason: 'rate_limit' }
     }
@@ -305,6 +306,7 @@ export const GROK_ACP_DIALECT: AcpDialect = {
     const data = promptErrorDataSchema.safeParse(error.data).data
     return grokBalanceFailure(
       data?.message ?? acpErrorDataWords(error.data) ?? error.message,
+      at,
       data?.http_status ?? (error.code === 402 ? 402 : undefined)
     )
   },

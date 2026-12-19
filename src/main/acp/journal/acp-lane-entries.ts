@@ -5,7 +5,7 @@ import type { ProviderTimelineEvent } from '../../native-chat/agent-session-time
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { acpPromptTurnId } from '../timeline/acp-prompt-turns'
 import { AcpRequestTimeoutError, AcpRpcError } from '../transport/acp-errors'
-import type { AcpStructuredLaneDeps } from './acp-structured-lane'
+import type { AcpStructuredLane, AcpStructuredLaneDeps } from './acp-structured-lane'
 import { acpChildWorkEntries } from './acp-live-child-work'
 
 // Publish child-work evidence only after preceding journal events commit.
@@ -18,14 +18,57 @@ export type AcpLaneEntry =
 export class AcpLaneEntries {
   readonly backlog: AcpLaneEntry[] = []
   private readonly pending = new Set<AcpLaneEntry>()
+  private held?: {
+    turn: string
+    timer: ReturnType<typeof setTimeout>
+    expire: () => ProviderTimelineEvent[]
+  }
 
   constructor(
     private readonly deps: AcpStructuredLaneDeps,
     private readonly logger: AcpStructuredLaneDeps['logger'],
-    private readonly drain: () => void
+    private readonly lane: Pick<AcpStructuredLane, 'apply' | 'retry'>
   ) {}
 
+  /** Wait only for the current managed prompt, and never extend the deadline on duplicate notices. */
+  holdFailure = (turn: string, expire: () => ProviderTimelineEvent[]): boolean => {
+    if (this.held) {
+      return this.held.turn === turn
+    }
+    if (!this.deps.awaitFailedPrompt?.()) {
+      return false
+    }
+    const timer = setTimeout(() => this.clearHold(true), 2_000)
+    timer.unref?.()
+    this.held = { turn, expire, timer }
+    return true
+  }
+
+  clearHold(expired = false): void {
+    const held = this.held
+    if (!held) {
+      return
+    }
+    this.held = undefined
+    clearTimeout(held.timer)
+    if (expired) {
+      this.lane.apply(held.expire())
+    }
+  }
+
   append(translator: AcpTimelineTranslator, events: readonly ProviderTimelineEvent[]): void {
+    if (this.held) {
+      for (const event of events) {
+        if (event.type === 'turn.end' && event.turn === this.held.turn) {
+          this.clearHold()
+          break
+        }
+        if (event.type === 'session.ended') {
+          this.clearHold(true)
+          break
+        }
+      }
+    }
     // Before the batch: a turn end published first would read as a wait on a task still in the dock.
     this.backlog.push(
       ...acpChildWorkEntries(translator.backgroundTasks.drainRemovals()),
@@ -67,14 +110,15 @@ export class AcpLaneEntries {
     }
     const body = event.body
     const failure = readAgentSessionFailureFact(body.failure)
-    if (failure?.kind !== 'usageLimitReached' || failure.usageLimit?.resetsAt || !failure.detail) {
+    if (
+      failure?.kind !== 'usageLimitReached' ||
+      !failure.usageLimit ||
+      failure.usageLimit.resetsAt !== undefined
+    ) {
       return event
     }
-    const reading = dialect.usageLimitReset?.(
-      connection,
-      translator.failures.usageLimitResetDetail(event) ?? failure.detail.text,
-      this.deps.now?.() ?? Date.now()
-    )
+    const turn = event.join.turn
+    const reading = dialect.usageLimitReset?.(connection, this.deps.now?.() ?? Date.now())
     if (!reading) {
       return event
     }
@@ -82,34 +126,37 @@ export class AcpLaneEntries {
     const entry = { ...event }
     this.pending.add(entry)
     void reading
-      .then(
-        (limit) => {
-          if (limit && this.pending.has(entry)) {
-            entry.body = {
-              ...body,
-              ...agentSessionFailureWords(
-                { ...failure, usageLimit: limit },
-                { agentName: this.deps.agentName, surface: 'row' }
-              )
-            }
-          }
-        },
-        (error: unknown) => {
-          this.logger.warn('ACP usage limit reset unavailable; continue manually', {
-            scope: 'acp-usage-limit',
-            sessionId: this.deps.sessionId,
-            reason:
-              error instanceof AcpRpcError
-                ? error.code
-                : error instanceof AcpRequestTimeoutError
-                  ? 'timeout'
-                  : 'lookup failed'
-          })
+      .catch((error: unknown) => {
+        this.logger.warn('ACP usage limit reset unavailable', {
+          scope: 'acp-usage-limit',
+          sessionId: this.deps.sessionId,
+          reason:
+            error instanceof AcpRpcError
+              ? error.code
+              : error instanceof AcpRequestTimeoutError
+                ? 'timeout'
+                : 'lookup failed'
+        })
+        return undefined
+      })
+      .then((result) => {
+        if (!this.pending.has(entry)) {
+          return
         }
-      )
+        const limit = translator.failures.confirmReset(turn, result)
+        if (limit) {
+          entry.body = {
+            ...body,
+            ...agentSessionFailureWords(
+              { ...failure, usageLimit: limit },
+              { agentName: this.deps.agentName, surface: 'row' }
+            )
+          }
+        }
+      })
       .finally(() => {
         if (this.pending.delete(entry)) {
-          this.drain()
+          this.lane.retry()
         }
       })
     return entry

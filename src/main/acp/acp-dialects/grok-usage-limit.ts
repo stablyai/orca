@@ -10,7 +10,7 @@ const BALANCE = /^(?:Grok Build )?usage balance exhausted\b/i
 const STATUS =
   /^(?:API error \(status 402(?: Payment Required)?\)|Request failed \(402\)|(?:HTTP |status )?402(?: Payment Required)?)\s*[:/-]\s*/i
 
-export function grokBalanceFailure(words: string, status?: unknown) {
+export function grokBalanceFailure(words: string, at: number, status?: unknown) {
   if (status !== undefined && status !== 402) {
     return undefined
   }
@@ -22,7 +22,10 @@ export function grokBalanceFailure(words: string, status?: unknown) {
   ) {
     return undefined
   }
-  return { stopReason: 'rate_limit' }
+  const wait = providerResetWaitMs(message)
+  const resetsAt = wait === undefined ? undefined : usageLimitResetsAt(Math.ceil(at + wait), at)
+  // An empty limit is a confirmed balance stop with no reset, distinct from Grok's bare 429.
+  return { stopReason: 'rate_limit', usageLimit: resetsAt === undefined ? {} : { resetsAt } }
 }
 
 const billingSchema = lazyZodSchema(() =>
@@ -38,23 +41,8 @@ const billingSchema = lazyZodSchema(() =>
   })
 )
 
-// Resolve relative waits once, after the RPC and duplicate completion notices share a failure row.
-export function grokUsageLimitReset(
-  connection: Pick<AcpStructuredConnection, 'requestExtension'>,
-  words: string,
-  at: number
-) {
-  const message = words.replace(STATUS, '')
-  if (!BALANCE.test(message)) {
-    return undefined
-  }
-  const wait = providerResetWaitMs(message)
-  const resetsAt = wait === undefined ? undefined : usageLimitResetsAt(Math.ceil(at + wait), at)
-  return resetsAt ? Promise.resolve({ resetsAt }) : readBillingPeriod(connection, at)
-}
-
 // Ask the failing process: the host's usage widget can belong to a different Grok login.
-async function readBillingPeriod(
+export async function grokUsageLimitReset(
   connection: Pick<AcpStructuredConnection, 'requestExtension'>,
   at: number
 ) {

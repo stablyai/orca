@@ -85,7 +85,6 @@ export async function acquireAcpStructuredSession(input: {
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
-  const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
   const {
     connection,
     launch: spawnedLaunch,
@@ -103,7 +102,7 @@ export async function acquireAcpStructuredSession(input: {
     abandoned: input.abandoned,
     closedBeforeSpawn,
     slot,
-    whenLane,
+    whenLane: (deliver) => slot.whenReady(deliver),
     options,
     prompts,
     getSession: () => session,
@@ -114,7 +113,7 @@ export async function acquireAcpStructuredSession(input: {
   })
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
-    whenLane(() => {
+    slot.whenReady(() => {
       const update = event.kind === 'known' ? event.notification : event.raw
       relayed?.turns.observeSessionUpdate(update)
       let steeringChanged = false
@@ -193,6 +192,7 @@ export async function acquireAcpStructuredSession(input: {
       providerSessionId,
       dialect: spec.dialect,
       connection,
+      awaitFailedPrompt: () => spec.agent === 'grok' && !!session?.hasActiveWorkerDispatch?.(),
       probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,

@@ -21,6 +21,7 @@ import {
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
+import type { StructuredAgentSessionRequestFailure } from '../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
@@ -121,7 +122,13 @@ afterEach(async () => {
 
 async function backgroundChat(
   billing: unknown,
-  options: { answerAfterReset?: boolean; duplicateNotice?: boolean; afterGeneric?: string } = {}
+  options: {
+    answerAfterReset?: boolean
+    duplicateNotice?: boolean
+    afterGeneric?: string
+    earlyRetry?: boolean
+    worker?: boolean
+  } = {}
 ) {
   let clock = NOW
   const now = () => clock
@@ -177,8 +184,10 @@ async function backgroundChat(
     }
   }
   let chat: QueuedMessageTestRig
+  const failures: StructuredAgentSessionRequestFailure[] = []
   const adapter = new AcpStructuredSessionAdapter({
     spec,
+    hasActiveWorkerDispatch: () => options.worker === true,
     resolveLaunch: launch,
     readLaunch: () => launch(),
     dataDirectory: tmpdir(),
@@ -200,6 +209,7 @@ async function backgroundChat(
   } as const
   chat = await createQueuedMessageTestRig({
     now,
+    onRequestFailure: (request) => failures.push(request),
     attach,
     hostDeps: { agents, adapter: router },
     usageLimitAutoContinue: {
@@ -251,7 +261,27 @@ async function backgroundChat(
       runningPromptId: `prompt:${id}`
     })
     if (limited) {
-      const message = options.afterGeneric ?? (options.duplicateNotice ? RELATIVE : EXHAUSTED)
+      const message =
+        options.afterGeneric ??
+        (options.duplicateNotice || options.earlyRetry ? RELATIVE : EXHAUSTED)
+      if (options.earlyRetry) {
+        active().notify('_x.ai/session_notification', {
+          sessionId: providerId,
+          update: { sessionUpdate: 'retry_state', type: 'failed', message: EXHAUSTED }
+        })
+        await eventually(async () => {
+          const history = await chat.host.history({ sessionId, direction: 'tail' })
+          if (!history.ok) {
+            throw new Error('History refused')
+          }
+          expect(
+            history.page.items.some(
+              ({ body }) => body.kind === 'status' && body.failure?.kind === 'usageLimitReached'
+            )
+          ).toBe(true)
+        })
+        clock += 90
+      }
       if (options.duplicateNotice || options.afterGeneric) {
         active().notify('_x.ai/session/update', {
           sessionId: providerId,
@@ -262,7 +292,23 @@ async function backgroundChat(
             agent_result: options.afterGeneric ? 'Internal error' : message
           }
         })
-        await eventually(async () => expect(await outcomes(sessionId)).toEqual(['failure']))
+        if (options.worker) {
+          await eventually(async () => {
+            const history = await chat.host.history({ sessionId, direction: 'tail' })
+            if (!history.ok) {
+              throw new Error('History refused')
+            }
+            expect(
+              history.page.items.some(
+                ({ body }) => body.kind === 'status' && body.text === 'Internal error'
+              )
+            ).toBe(true)
+          })
+          expect(failures).toEqual([])
+          expect(await outcomes(sessionId)).toEqual([undefined])
+        } else {
+          await eventually(async () => expect(await outcomes(sessionId)).toEqual(['failure']))
+        }
         if (options.afterGeneric) {
           expect(await journal.reads.usageLimitCut()).toBeNull()
         } else {
@@ -287,7 +333,10 @@ async function backgroundChat(
       }
       await eventually(async () => expect(await outcomes(sessionId)).toEqual(['failure']))
       await eventually(async () =>
-        expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 0, turnEndedAt: NOW })
+        expect(await journal.reads.usageLimitCut()).toMatchObject({
+          chain: 0,
+          turnEndedAt: options.earlyRetry || options.worker ? NOW + 90 : NOW
+        })
       )
     } else {
       active().reply(prompt, { stopReason: 'end_turn' })
@@ -321,7 +370,19 @@ async function backgroundChat(
       userSend: true
     })
   }
-  return { chat, active, prompts, journal, tick, frames, cut, manualContinue, run, outcomes }
+  return {
+    chat,
+    active,
+    prompts,
+    journal,
+    tick,
+    frames,
+    cut,
+    manualContinue,
+    run,
+    outcomes,
+    failures
+  }
 }
 
 it('continues the original background chat once after its verified reset, then releases queued mail once', async () => {
@@ -461,6 +522,32 @@ it.each([
     await eventually(async () => expect(await outcomes(SESSION)).toEqual(['failure', 'success']))
   }
 )
+
+it.each([
+  { source: 'an unknown reset', billing: null, expected: NOW + 90 + 51 * 3_600_000 },
+  { source: 'a confirmed billing period', billing: BILLING, expected: RESET }
+])('only fills a missing reset when a wait follows $source', async ({ billing, expected }) => {
+  const { chat, cut } = await backgroundChat(billing, { earlyRetry: true })
+  expect(cut.resetsAt).toBe(expected)
+  expect(await chat.host.readUsageLimitContinue(SESSION)).toMatchObject({
+    state: 'scheduled',
+    resetsAt: expected
+  })
+})
+
+it('reports only the refined failure for an active Grok worker', async () => {
+  const { failures, cut, chat } = await backgroundChat(BILLING, {
+    afterGeneric: EXHAUSTED,
+    worker: true
+  })
+  await eventually(() => expect(failures).toHaveLength(1))
+  expect(failures[0]).toMatchObject({ id: cut.turnItemId, outcome: 'failure' })
+  expect(await failures[0]!.read()).toMatchObject({ quotaStop: { resetsAt: RESET } })
+  expect(await chat.host.readUsageLimitContinue(SESSION)).toMatchObject({
+    state: 'scheduled',
+    resetsAt: RESET
+  })
+})
 
 it('anchors the reset to the first notice even when the RPC repeats the wait later', async () => {
   const { chat, journal, tick, frames, prompts, cut } = await backgroundChat(null, {
