@@ -84,6 +84,7 @@ export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
     'console',
     'network'
   ],
+  'browser-record': ['record start', 'record stop'],
   'browser-env': [
     'viewport',
     'geolocation',

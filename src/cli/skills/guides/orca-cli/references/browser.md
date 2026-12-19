@@ -64,11 +64,29 @@ ORCA tab profile set-default --profile <profileId|default> --json
 ORCA tab profile use-default --page <browserPageId> --json
 ORCA cookie get --page <browserPageId> --json
 ORCA capture start --page <browserPageId> --json
+ORCA record start --page <browserPageId> --path <file.webm|file.mp4> --json
+ORCA record stop --page <browserPageId> --json
 ORCA console --page <browserPageId> --limit 50 --json
 ORCA network --page <browserPageId> --limit 50 --json
 ORCA exec --page <browserPageId> --command "read" --json
 ORCA exec --page <browserPageId> --command "get text @e3" --json
 ```
+
+Record a smoke test, when a screenshot can't show the flow (a transition, the order of steps, a bug repro, before and after for a PR):
+
+```text
+ORCA record start --page <browserPageId> --path ./smoke.webm --cursor --json
+ORCA click --page <browserPageId> --element @e3 --json
+ORCA wait --page <browserPageId> --text "Saved" --json
+ORCA record stop --page <browserPageId> --json
+```
+
+- Get the page ready first, keep the take short, and always run `record stop`, even when a step fails: the video is complete only after it. It returns the `path`, `durationSeconds` and, for a local caller, `sizeBytes`.
+- Both commands need `--page`, the same id for each. While a take runs, Orca keeps that page's idle browser session from closing, so a slow or paused flow still saves. It stops doing so an hour after `record start`; the session then closes about 10 minutes after the page's last command, which ends the take unsaved, so run `record stop` before then.
+- ffmpeg must be on PATH on the machine running Orca (`brew install ffmpeg`, `apt install ffmpeg` or `winget install ffmpeg`). Ask the user before installing it.
+- The file is written on the Orca host, in a folder that already exists. With `--environment`, pass an absolute `--path` on that host.
+- Recording is not available for client-hosted pages, or from an SSH host using the desktop's browser; use `screenshot` there.
+- The video shows everything on the page, so don't record passwords or private data.
 
 Browser rules:
 
