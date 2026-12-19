@@ -57,7 +57,7 @@ async function input(
     folderWorkspaces: [],
     hosts: [host([repo('repo-1', '/home/dev/repo-1/')])],
     unsettledDistroKeys: new Set(),
-    acceptedDistroGuids: new Map(),
+    acceptedDistroGuids: new Map([['move-1', GUID]]),
     now: RETAINED_AT + 15 * DAY_MS,
     ...overrides
   }
@@ -94,6 +94,10 @@ it("keeps a row while its host's listing is another distro's, or older than the 
 
   expect(planWslMovedRowPurge(await input({ hosts: [host(listed, otherGuid)] }))).toEqual([])
   expect(planWslMovedRowPurge(await input({ hosts: [host(listed, beforeMove)] }))).toEqual([])
+})
+
+it('keeps a row whose move recorded no distro GUID', async () => {
+  expect(planWslMovedRowPurge(await input({ acceptedDistroGuids: new Map() }))).toEqual([])
 })
 
 it('keeps a row inside the grace, and while a replaced distro waits for its re-take', async () => {

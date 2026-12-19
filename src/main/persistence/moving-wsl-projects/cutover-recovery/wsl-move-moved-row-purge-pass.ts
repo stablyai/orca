@@ -7,6 +7,7 @@ import { listEnvironments } from '../../../../shared/remote-runtime/host-store/r
 import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { listHostRepoCatalogSnapshots } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
+import { readWslDistroRegistrations } from '../../../wsl/discovery/wsl-distro-registry-id'
 import { isGatedOffWslHost } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import { wslMovedRowPurgeOn } from '../../../wsl/host-lifecycle/wsl-moved-row-purge-rollout'
 import type { Store } from '../../loading-store/store'
@@ -48,8 +49,8 @@ export async function runWslMovedRowPurgePass(
   try {
     return await purgeWslMovedRows(options)
   } catch (error) {
-    // The retention pass already landed; the next pass retries the purge.
-    console.warn('[wsl-move] Purging moved project rows paused:', error)
+    // The retention pass already landed; a failed flush may leave rows removed until the next save.
+    console.warn('[wsl-move] Purging moved project rows failed:', error)
     return []
   }
 }
@@ -68,10 +69,22 @@ async function purgeWslMovedRows({
   const environments = (await listEnvironments(userDataPath)).filter(
     (environment) => isWslHostRuntimeEnvironment(environment) && !isGatedOffWslHost(environment)
   )
+  // The distro as registered now (reg.exe, never a boot): a re-import the orchestrator hasn't seen yet
+  // keeps its old distroId on the environment and its stale stamp.
+  const registrations = await readWslDistroRegistrations()
+  if (!registrations) {
+    return []
+  }
   const snapshots = listHostRepoCatalogSnapshots(store, environments)
   const hosts: WslMovedRowPurgeHost[] = environments.flatMap((environment) => {
     const snapshot = snapshots[environment.id]
-    return snapshot && isWslHostRuntimeEnvironment(environment)
+    return snapshot &&
+      isWslHostRuntimeEnvironment(environment) &&
+      registrations.some(
+        (registration) =>
+          registration.id === environment.orcadDeployment.distroId &&
+          registration.distro.toLowerCase() === environment.orcadDeployment.distro.toLowerCase()
+      )
       ? [
           {
             environmentId: environment.id,

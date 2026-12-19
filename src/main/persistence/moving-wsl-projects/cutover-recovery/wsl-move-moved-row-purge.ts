@@ -69,7 +69,8 @@ function isCurrentAnswer(
     !!stamp.runtimeId &&
     !!host.distroId &&
     stamp.distroId === host.distroId &&
-    (!movedGuid || movedGuid.toLowerCase().replace(/[{}]/g, '') === host.distroId) &&
+    !!movedGuid &&
+    movedGuid.toLowerCase().replace(/[{}]/g, '') === host.distroId &&
     Date.parse(stamp.at) >= Date.parse(owner.updatedAt)
   )
 }

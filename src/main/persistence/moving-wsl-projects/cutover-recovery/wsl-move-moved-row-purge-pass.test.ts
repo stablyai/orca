@@ -14,6 +14,7 @@ import {
 
 const GUID = '0f0e0d0c-0b0a-0908-0706-050403020100'
 const records: WslMoveOrchestratorRecord[] = []
+let registeredGuid: string | null = GUID
 
 vi.mock('../../../wsl/host-lifecycle/wsl-moved-row-purge-rollout', () => ({
   wslMovedRowPurgeOn: () => true
@@ -36,6 +37,10 @@ vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store'
     }
   ]
 }))
+vi.mock('../../../wsl/discovery/wsl-distro-registry-id', () => ({
+  readWslDistroRegistrations: async () =>
+    registeredGuid === null ? null : [{ id: registeredGuid, distro: 'Ubuntu', version: 2 }]
+}))
 vi.mock('../orchestration/wsl-move-orchestrator-store', () => ({
   readWslMoveOrchestratorRecords: async () => records
 }))
@@ -49,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
   records.splice(0)
+  registeredGuid = GUID
   for (const cleanup of cleanups.splice(0)) {
     cleanup()
   }
@@ -85,16 +91,31 @@ async function purge(): Promise<string[]> {
   return refs.map((ref) => ref.id)
 }
 
-it("purges nothing while a distro's replacement is unsettled, however its saved catalog reads", async () => {
-  expect(await purge()).toEqual(['repo-1'])
-
-  records.push({
+function settledRecord(): WslMoveOrchestratorRecord {
+  return {
     distro: 'Ubuntu',
-    state: { kind: 'distro-replaced' },
+    state: { kind: 'done', migrationId: 'move-1' },
+    acceptedDistro: { migrationId: 'move-1', distroGuid: GUID },
     attempts: 0,
     appVersion: '1',
     updatedAt: 0
-  })
+  }
+}
 
+it("purges nothing while a distro's replacement is unsettled, however its saved catalog reads", async () => {
+  records.push(settledRecord())
+  expect(await purge()).toEqual(['repo-1'])
+
+  records.splice(0, 1, { ...settledRecord(), state: { kind: 'distro-replaced' } })
+
+  expect(await purge()).toEqual([])
+})
+
+it('purges nothing once the distro is registered under another GUID, or the registry is unreadable', async () => {
+  records.push(settledRecord())
+  registeredGuid = '1f0e0d0c-0b0a-0908-0706-050403020100'
+  expect(await purge()).toEqual([])
+
+  registeredGuid = null
   expect(await purge()).toEqual([])
 })
