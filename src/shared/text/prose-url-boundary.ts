@@ -40,6 +40,27 @@ const PROSE_URL_TERMINATOR_RUN = new RegExp(`((?:${PROSE_URL_TERMINATOR_SOURCE})
 const GLUED_CLOSER_SOURCE = String.raw`\)(?=(?![\0-\x7f])\p{L})`
 const GLUED_CLOSER = new RegExp(GLUED_CLOSER_SOURCE, 'u')
 const PAREN_OR_SCHEME = new RegExp(String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\/`, 'gu')
+// Why cut here: chat norms end a bare url before CJK prose (a hostname never mixes straight into
+// CJK letters). Requiring ascii alnum before the letter keeps `wiki/中文` (slash first) and
+// `]данные` (not CJK) whole.
+const GLUED_CJK_BOUNDARY_SOURCE = String.raw`[0-9A-Za-z](?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])`
+const GLUED_CJK_BOUNDARY = new RegExp(GLUED_CJK_BOUNDARY_SOURCE, 'gu')
+const HAS_GLUED_CJK_BOUNDARY = new RegExp(GLUED_CJK_BOUNDARY_SOURCE, 'u')
+
+function splitAtGluedCjk(text: string): string[] {
+  if (!HAS_GLUED_CJK_BOUNDARY.test(text)) {
+    return [text]
+  }
+  const pieces: string[] = []
+  let start = 0
+  for (const match of text.matchAll(GLUED_CJK_BOUNDARY)) {
+    const cut = match.index + 1
+    pieces.push(text.slice(start, cut))
+    start = cut
+  }
+  pieces.push(text.slice(start))
+  return pieces
+}
 
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
@@ -77,13 +98,21 @@ function cutAfterUnbalancedClosers(text: string): string[] {
 /** Index of the first whitespace, terminator or cut after an unbalanced glued `)`, where a url starting the text ends, or -1. */
 export function findProseUrlEnd(text: string): number {
   const end = text.search(PROSE_URL_END)
-  const [url, cut] = cutAfterUnbalancedClosers(end === -1 ? text : text.slice(0, end))
-  return cut === undefined ? end : url.length
+  const head = end === -1 ? text : text.slice(0, end)
+  const [url, cut] = cutAfterUnbalancedClosers(head)
+  if (cut === undefined) {
+    const [beforeCjk] = splitAtGluedCjk(head)
+    return beforeCjk !== undefined && beforeCjk.length < head.length ? beforeCjk.length : end
+  }
+  const [beforeCjk] = splitAtGluedCjk(url)
+  return beforeCjk !== undefined && beforeCjk.length < url.length ? beforeCjk.length : url.length
 }
 
 /** The text cut around each run of terminators; odd entries are the runs, empty after an unbalanced `)`. */
 export function splitAtProseUrlTerminators(text: string): string[] {
   return text
     .split(PROSE_URL_TERMINATOR_RUN)
-    .flatMap((piece, index) => (index % 2 === 1 ? [piece] : cutAfterUnbalancedClosers(piece)))
+    .flatMap((piece, index) =>
+      index % 2 === 1 ? [piece] : cutAfterUnbalancedClosers(piece).flatMap(splitAtGluedCjk)
+    )
 }
