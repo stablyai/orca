@@ -6,7 +6,7 @@ import {
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import type { Translate } from '../i18n/mobile-i18n'
 import { agentRowTimeAt } from '../worktree/agent-lineage/agent-row-display'
-import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import type { DrawnBotEntry } from './host-bot-entries-shared'
 import type { HostBotListing, ListedHostBots } from './host-bot-listing'
 import { parseForeignPairedBotHostId } from './foreign-paired-bot-host-id'
@@ -228,4 +228,18 @@ export function resolveEffectiveHostBotView(
     }
   }
   return hostsWithBots.size > 1 ? { ...view, sortBy: 'smart' } : view
+}
+
+/** Each bot or group after the first draws the divider above it. */
+export function withBotDividers(
+  entries: readonly DrawnBotEntry[]
+): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
+  return entries.map((entry, index) => ({
+    entry,
+    items: entry.items.map((item, at) =>
+      index > 0 && at === 0
+        ? { row: item.row, view: { ...item.view, botDivider: true as const } }
+        : item
+    )
+  }))
 }

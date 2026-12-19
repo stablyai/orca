@@ -34,7 +34,8 @@ import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
 import {
   alignHostBotSortActivity,
   dedupeDrawnBotEntries,
-  resolveEffectiveHostBotView
+  resolveEffectiveHostBotView,
+  withBotDividers
 } from './host-bot-multi-host'
 
 export type { HostBotListing } from './host-bot-listing'
@@ -247,20 +248,6 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     listedIdentities,
     ...(capped ? { capped } : {})
   }
-}
-
-/** Each bot or group after the first draws the divider above it. */
-function withBotDividers(
-  entries: readonly DrawnBotEntry[]
-): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
-  return entries.map((entry, index) => ({
-    entry,
-    items: entry.items.map((item, at) =>
-      index > 0 && at === 0
-        ? { row: item.row, view: { ...item.view, botDivider: true as const } }
-        : item
-    )
-  }))
 }
 
 /** The Paused section's header: how many, the first few faces, and what they need. */
