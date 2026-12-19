@@ -106,6 +106,25 @@ export function escapeAttr(value: string): string {
 }
 
 const ENTITY_AT = new RegExp(`&(${ENTITY});`, 'iy')
+/** Where the text spelled like a reference the reader decodes, with its `;` right before `end`, starts; -1 when none does. */
+export function entityStartBefore(text: string, end: number): number {
+  if (text.charCodeAt(end - 1) !== 59 /* ; */) {
+    return -1
+  }
+  let start = end - 2
+  for (; start >= 0; start--) {
+    const code = text.charCodeAt(start)
+    const alphanumeric = (code >= 48 && code <= 57) || ((code | 32) >= 97 && (code | 32) <= 122)
+    if (!alphanumeric && code !== 35 /* # */) {
+      break
+    }
+  }
+  if (text.charCodeAt(start) !== 38 /* & */) {
+    return -1
+  }
+  ENTITY_AT.lastIndex = start
+  return ENTITY_AT.test(text) && ENTITY_AT.lastIndex === end ? start : -1
+}
 
 // Streams just enough decoded characters to inspect the URL scheme without decoding full 1.5 MiB URLs.
 // Strips ASCII controls everywhere and leading spaces only, so workspace filenames with spaces stay valid.

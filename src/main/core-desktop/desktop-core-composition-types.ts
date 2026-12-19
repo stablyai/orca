@@ -44,6 +44,7 @@ export type DesktopCoreComposition = {
   store: Store
   paths: DesktopCorePaths
   native: DesktopCoreNative
+  awaitLocalPtyProviderStartup?: () => Promise<void>
   /** Runs at process quit; the composing process decides when that is. */
   registerCleanup: (cleanup: () => void) => void
 }

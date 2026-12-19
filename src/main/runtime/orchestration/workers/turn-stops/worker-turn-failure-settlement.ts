@@ -13,8 +13,10 @@ import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { workerReportObservation } from '../reports/worker-report-observation'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { isWorkerStateIn, SETTLEABLE_WORKER_STATES } from '../reports/worker-report-admission'
+import { chatWorkerErrorEscalationId } from './chat-worker-error-words'
 import { describeStop } from './worker-turn-stop-wording'
 import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
+import { remoteQuotaRetryDedupe, type QuotaRetry } from './chat-request-error-read'
 import { observeWorker } from './worker-presence-report'
 import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
 import {
@@ -71,7 +73,11 @@ export async function settleCurrentChatWorkerTurn(
     const record = deps.getDb() === db ? readStructuredAgentSessionRecord(sessionId) : null
     const current =
       deps.getDb() === db && !(record && clearedInto(record)) ? currentTarget() : undefined
-    if (current && settleFailedWorkerTurn(db, current, failure, deps) === 'refused') {
+    if (
+      current &&
+      (!endsWorkerAttempt(failure.requestError) ||
+        settleFailedWorkerTurn(db, current, failure, deps) === 'refused')
+    ) {
       reportRest(current)
     }
   })
@@ -82,17 +88,18 @@ export async function settleRemoteChatWorkerTurnFailure(
   request: StructuredAgentSessionRequestFailure,
   remote: { target: WorkerTurnStopDispatch; worker: string },
   turnFailure: { turnKey: string; requestError: WorkerRequestError },
-  deps: WorkerTurnStopReportDeps
+  deps: WorkerTurnStopReportDeps,
+  movedOn: () => boolean,
+  retry?: QuotaRetry
 ): Promise<void> {
   const dispatchId = workerTurnStopDispatchId(remote.target)
+  const quota = turnFailure.requestError.kind === 'usageLimitReached'
   const rest = {
     from: remote.worker,
     reason: 'errored' as const,
     lastOutput: undefined,
     requestError: turnFailure.requestError
   }
-  const key = `request:${request.kind}:${request.id}`
-  const fence = `request:${request.sessionId}:${request.kind}:${request.id}`
   await settleCurrentChatWorkerTurn(
     db,
     request,
@@ -100,12 +107,26 @@ export async function settleRemoteChatWorkerTurnFailure(
     deps,
     () => {
       const w = chatWorkerRemoteAttachment(request.sessionId, db)
-      return w?.worker === remote.worker && workerTurnStopDispatchId(w.target) === dispatchId
+      return w?.worker === remote.worker &&
+        workerTurnStopDispatchId(w.target) === dispatchId &&
+        (!quota || (!movedOn() && !db.hasPendingFederatedWorkerReport(dispatchId)))
         ? w.target
         : undefined
     },
     (target) =>
-      observeWorker(db, target, { presence: 'at-rest', fence, legacyStopKey: key, rest }, deps)
+      observeWorker(
+        db,
+        target,
+        {
+          presence: 'at-rest',
+          fence: `request:${request.sessionId}:${request.kind}:${request.id}`,
+          legacyStopKey: `request:${request.kind}:${request.id}`,
+          rest,
+          legacyReportId: quota ? chatWorkerErrorEscalationId(dispatchId, request) : undefined,
+          unreported: remoteQuotaRetryDedupe(db, dispatchId, rest.from, retry)
+        },
+        deps
+      )
   )
 }
 

@@ -14,6 +14,7 @@ import {
 } from '@/web/preload-api/gitlab/web-gitlab-routes'
 import { mapRepoPathArg } from '../source-control/forge/runtime-repo-selector-params'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { translate } from '@/i18n/i18n'
 
 export type GitLabApi = NonNullable<PreloadApi['gl']>
 
@@ -133,7 +134,13 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
         args.updates.readyForReview &&
         !(await transport.supportsCapability(GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY))
       ) {
-        return { ok: false, error: GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE }
+        return {
+          ok: false,
+          error: translate(
+            'codeHost.errors.gitlab.readyForReviewUpdateRequired',
+            GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE
+          )
+        }
       }
       return route<GitLabApiResult<'updateMR'>>(GITLAB_WEB_RPC_METHODS.updateMR, args)
     },

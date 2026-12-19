@@ -17,22 +17,30 @@ import {
   MERGED_REVIEW_STATE_TONE,
   OPEN_REVIEW_STATE_TONE
 } from '@/components/github/review-state-presentation'
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import {
+  getClosedIssueReason,
+  type GitHubWorkItem
+} from '../../../../shared/github/work-items/work-item-types'
+import type { GitHubIssueCloseReason } from '../../../../shared/work-items/issue-mutation-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Surfaces may treat closed issues without a reason as destructive or neutral; PR and close-reason tones stay fixed. */
 export type ClosedIssueTone = 'destructive' | 'neutral'
+
+const CLOSED_ISSUE_BADGE: Record<GitHubIssueCloseReason, { icon: LucideIcon; tone: string }> = {
+  completed: { icon: CircleCheck, tone: MERGED_REVIEW_STATE_TONE },
+  not_planned: { icon: CircleSlash, tone: DRAFT_REVIEW_STATE_TONE },
+  duplicate: { icon: Copy, tone: DRAFT_REVIEW_STATE_TONE }
+}
 
 export function getWorkItemStateTone(item: GitHubWorkItem, closedIssue: ClosedIssueTone): string {
   if (item.type === 'pr') {
     return getReviewStateTone(item.state)
   }
   if (item.state === 'closed') {
-    if (item.stateReason === 'completed') {
-      return MERGED_REVIEW_STATE_TONE
-    }
-    if (item.stateReason === 'not_planned' || item.stateReason === 'duplicate') {
-      return DRAFT_REVIEW_STATE_TONE
+    const reason = getClosedIssueReason(item)
+    if (reason) {
+      return CLOSED_ISSUE_BADGE[reason].tone
     }
     return closedIssue === 'neutral'
       ? 'border-ring/50 bg-primary/10 text-foreground'
@@ -48,16 +56,8 @@ export function getWorkItemStateIcon(
     return getReviewStateIcon(item.state) ?? GitPullRequest
   }
   if (item.state === 'closed') {
-    if (item.stateReason === 'completed') {
-      return CircleCheck
-    }
-    if (item.stateReason === 'not_planned') {
-      return CircleSlash
-    }
-    if (item.stateReason === 'duplicate') {
-      return Copy
-    }
-    return null
+    const reason = getClosedIssueReason(item)
+    return reason ? CLOSED_ISSUE_BADGE[reason].icon : null
   }
   return CircleDot
 }

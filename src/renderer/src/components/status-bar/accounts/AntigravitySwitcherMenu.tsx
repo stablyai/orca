@@ -3,9 +3,9 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
-  handleRunningAntigravityTerminalsAfterSelect,
+  loadAntigravityAccountSwitchSessions,
   readAntigravityRunningSessionsPolicy
-} from '@/lib/provider-accounts/antigravity-account-switch-sessions'
+} from '@/lib/provider-accounts/antigravity-account-switch-prompt'
 import {
   announceAntigravityAccountSwitch,
   announceAntigravityAccountSwitchFailure
@@ -27,7 +27,7 @@ import {
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
-import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-panel'
+import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-labels'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
@@ -37,8 +37,6 @@ import { AccountUsageGauge } from './AccountUsageGauge'
 import { AntigravityUnreadUsage, antigravityUnreadStatusResolver } from './AntigravityUnreadUsage'
 import { CodexResetCredits } from './CodexResetCredits'
 import { getAccountOwnerKey } from './owner-account-rows'
-import { isAccountPaused, useHostPausedAccounts } from './use-host-paused-accounts'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
 
 const noop = (): void => {}
@@ -155,10 +153,6 @@ function AntigravitySwitcherForOwner({
 
   const targetRuntime = runtimeTarget.runtime
   const darwinUsageMenu = isLocalDarwinDesktopHost(owner, runtimeTarget)
-  const pausedAccounts = useHostPausedAccounts(
-    runtimeTargetEnvironmentId(owner.target),
-    open && targetRuntime === 'host'
-  )
   const streamAccounts = antigravity.usageMetadata?.unverifiableOwner
     ? []
     : (ownerUsage.rateLimits.antigravityAccounts ?? [])
@@ -222,6 +216,11 @@ function AntigravitySwitcherForOwner({
         try {
           const previous = state
           const startedAt = captureSequence()
+          // Load in parallel with the switch RPC and contain chunk errors so a succeeded switch is never reported as failed.
+          const sessionsPromise = loadAntigravityAccountSwitchSessions().catch((error: unknown) => {
+            console.error('Failed to load Antigravity account switch session handler:', error)
+            return null
+          })
           const next = await selectAntigravityAccount(
             owner.target,
             runtimeTarget,
@@ -229,8 +228,10 @@ function AntigravitySwitcherForOwner({
             readAntigravityRunningSessionsPolicy()
           )
           apply(next, startedAt)
+          const sessions = await sessionsPromise
           if (
-            handleRunningAntigravityTerminalsAfterSelect({
+            !sessions ||
+            sessions.handleRunningAntigravityTerminalsAfterSelect({
               owner: owner.target,
               target: runtimeTarget,
               previous,
@@ -389,7 +390,10 @@ function AntigravitySwitcherForOwner({
               detail={row.detail}
               active={row.active}
               paused={
-                targetRuntime === 'host' && isAccountPaused(pausedAccounts, 'antigravity', row.id)
+                owner.wslHostDistro === null &&
+                targetRuntime === 'host' &&
+                row.id !== null &&
+                ownerUsage.pausedAccounts?.antigravity?.has(row.id)
               }
               disabled={isSwitching || row.current}
               onSelect={(event) => {

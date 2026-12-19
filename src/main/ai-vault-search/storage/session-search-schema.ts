@@ -161,6 +161,14 @@ const FILES_REPAIR_SQL =
     WHERE messages_fts MATCH 'assistant_text: ^"No response requested."'
   )`
   ) +
+  // Antigravity transcripts indexed with a user turn the model invented after its reply.
+  sessionFilesRepairSql(
+    'antigravity_invented_user_turn_files_version',
+    `sessions.agent = 'antigravity' AND sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH 'assistant_text: "USER_REQUEST_WAIT_END"'
+  )`
+  ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
   // first user message, not the title: agents such as OpenCode store a generated title.
   sessionFilesRepairSql(

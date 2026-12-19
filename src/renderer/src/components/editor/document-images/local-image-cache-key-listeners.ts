@@ -1,11 +1,23 @@
-const keyListeners = new Map<string, Set<() => void>>()
+const keyListeners = new Map<string, { listeners: Set<() => void>; retryRevision: number }>()
+
+export function getLocalImageRetryRevision(key: string): number {
+  return keyListeners.get(key)?.retryRevision ?? 0
+}
+
+export function requestLocalImageRetry(key: string): void {
+  const entry = keyListeners.get(key)
+  if (entry) {
+    entry.retryRevision += 1
+    notifyLocalImageCacheKeyListeners(key)
+  }
+}
 
 export function notifyLocalImageCacheKeyListeners(key: string): void {
-  const listeners = keyListeners.get(key)
-  if (!listeners) {
+  const entry = keyListeners.get(key)
+  if (!entry) {
     return
   }
-  for (const listener of listeners) {
+  for (const listener of entry.listeners) {
     listener()
   }
 }
@@ -16,21 +28,17 @@ export function notifyLocalImageCacheKeysListeners(keys: Iterable<string>): void
   }
 }
 
-/** Notifies only subscribers of `key` on insertion, eviction, invalidation, or grace-window expiry. */
+/** A retry belongs to the readers of this key and expires with the last subscription. */
 export function subscribeToLocalImageCacheKey(key: string, listener: () => void): () => void {
-  let listeners = keyListeners.get(key)
-  if (!listeners) {
-    listeners = new Set()
-    keyListeners.set(key, listeners)
+  let entry = keyListeners.get(key)
+  if (!entry) {
+    entry = { listeners: new Set(), retryRevision: 0 }
+    keyListeners.set(key, entry)
   }
-  listeners.add(listener)
+  entry.listeners.add(listener)
   return () => {
-    const current = keyListeners.get(key)
-    if (!current) {
-      return
-    }
-    current.delete(listener)
-    if (current.size === 0) {
+    entry.listeners.delete(listener)
+    if (entry.listeners.size === 0 && keyListeners.get(key) === entry) {
       keyListeners.delete(key)
     }
   }

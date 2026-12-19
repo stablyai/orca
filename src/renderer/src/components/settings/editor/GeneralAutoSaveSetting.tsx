@@ -18,7 +18,7 @@ export function getAutoSaveSearchEntry() {
       ...translateSearchKeyword('auto.components.settings.general.search.4469b6fa4e', 'save'),
       translate(
         'auto.components.settings.GeneralEditorSettingsSection.a37865966c',
-        'Auto save files'
+        'Save files automatically'
       )
     ]
   }

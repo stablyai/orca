@@ -69,7 +69,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
   senderSnapshot: SenderSnapshotResolver,
   admissionCache?: StructuredMailAdmissionCache,
-  options?: { fitPrefix?: boolean; attempted?: (message: MessageRow) => void }
+  options?: { fitPrefix?: boolean; passiveOnly?: boolean; attempted?: (m: MessageRow) => void }
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -82,6 +82,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   if (members.length === 0 || ctx.deps.host.chatGone?.(sessionId)) {
     return members.length === 0 ? 'next' : 'park'
   }
+  const canRetryStart = () =>
+    !ctx.deps.host.mailHeld?.(sessionId, mailboxHandle) &&
+    !restoredMailNeedsRunningAgent(mailboxHandle)
   const retryRefusal = () =>
     !again && !restoredMailNeedsRunningAgent(mailboxHandle)
       ? ctx.deps.escalationAdmission
@@ -98,7 +101,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         }
       }
     }
-    if (!ctx.deps.host.mailHeld?.(sessionId) && !restoredMailNeedsRunningAgent(mailboxHandle)) {
+    if (canRetryStart()) {
       ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId)
     }
     return 'park'
@@ -208,8 +211,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     if (db.reserveStructuredMailSend(attempt, previous, whole, !isEscalation)) {
       attempts.push(attempt)
       if (isEscalation) {
-        escalationIds ??= new Set()
-        escalationIds.add(message.id)
+        ;(escalationIds ??= new Set()).add(message.id)
       }
     }
   }
@@ -240,6 +242,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     operationId,
     expectedRuntimeFence: fence,
     mailboxHandle,
+    passiveOnly: options?.passiveOnly,
     body,
     stillOwed: () => {
       // Every message of the card, one by one: a check that took one makes the card obsolete.
@@ -285,7 +288,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           db.releaseStructuredMailSend(attempt)
         }
       }
-      if (!ctx.deps.host.mailHeld?.(sessionId) && !restoredMailNeedsRunningAgent(mailboxHandle)) {
+      if (canRetryStart()) {
         ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId, 'final' in outcome)
       }
       return 'park'

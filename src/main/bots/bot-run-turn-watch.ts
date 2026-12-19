@@ -6,7 +6,10 @@ import type {
   AgentJournalTurnLifecycle
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
+import {
+  structuredAgentSessionTurnFailureDetail,
+  structuredAgentSessionTurnFailureLine
+} from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
 import {
   readAgentJournalTurn,
@@ -16,7 +19,6 @@ import type { AgentSessionSubscribeEvent } from '../../shared/agent-session/agen
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
-import { refusalIsTransientStartFailure } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { BackgroundRunPower } from './bot-background-run'
 import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
@@ -39,29 +41,18 @@ export type BotTurnEnd =
       outcome: AgentJournalTurnOutcome
       message: string
       error?: string
+      /** The provider's redacted words behind a failed turn. */
+      providerDetail?: string
       /** Why the agent refused the prompt before any turn, such as a failed start. */
       refusal?: AgentJournalSubmission['rejection']
       /** True when the send was rejected before opening any turn. */
       refused?: true
       /** Run-owned background work outlasted the awake-time wait cap; settled with latest prose. */
       backgroundTimedOut?: true
+      /** Its turn was cut before recording an outcome, as when its agent exits with Orca. */
+      interrupted?: true
     }
   | { unavailable: BotRunUnavailable }
-
-/** Pre-start failure flags for a bot turn end rejected before any turn opened. */
-export function botTurnStartFailureFlags(
-  ended: Extract<BotTurnEnd, { outcome: AgentJournalTurnOutcome }>
-): { notStarted?: true; retryableStartFailure?: true } {
-  if (ended.refused !== true && ended.refusal === undefined) {
-    return {}
-  }
-  return {
-    notStarted: true,
-    ...(refusalIsTransientStartFailure(ended.refusal)
-      ? { retryableStartFailure: true as const }
-      : {})
-  }
-}
 
 /** The message a run sent, which names the turn it started, and its body's fingerprint, which a
  *  queued card keeps until it is edited. */
@@ -101,12 +92,13 @@ async function readRunTurn(
 ): Promise<BotTurnEnd | 'waiting-background' | null> {
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
+  const queued = observed.card !== null
   const { items } = observed.journal
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
-      return observed.card?.state === 'waiting' ? null : unavailable('removed')
+      return queued ? null : unavailable('removed')
     case 'edited':
       return unavailable('edited')
     case 'shared':
@@ -147,7 +139,9 @@ async function readRunTurn(
     return unavailable('shared')
   }
   if (!outcome) {
-    return unavailable('unread')
+    return sent.turn.state === 'interrupted'
+      ? { outcome: 'failure', message: '', interrupted: true }
+      : unavailable('unread')
   }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
     return resolveRunBackgroundWork(
@@ -162,7 +156,10 @@ async function readRunTurn(
     outcome,
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
     ...(outcome === 'failure'
-      ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
+      ? {
+          error: structuredAgentSessionTurnFailureLine(items, sent.itemId),
+          providerDetail: structuredAgentSessionTurnFailureDetail(items, sent.itemId)
+        }
       : {})
   }
 }

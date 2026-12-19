@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { appOpenedSettingProps } from './app-opened-setting-props'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 
 export type WindowsSigningProvider = 'signpath' | 'azure' | 'unsigned'
@@ -64,9 +65,7 @@ export function mergeAppOpenedProps(
 ): Record<string, unknown> {
   return {
     ...stripNonWindowsSigningProvider(callerProps),
-    agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true,
-    bun_aot_runtime_enabled: settings.experimentalBunAotRuntime === true,
-    automatic_account_switching: settings.automaticAccountSwitching === true
+    ...appOpenedSettingProps(settings)
   }
 }
 

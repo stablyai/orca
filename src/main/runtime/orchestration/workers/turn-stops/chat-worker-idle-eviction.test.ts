@@ -238,13 +238,13 @@ async function startWorker(options?: { asleep?: boolean }) {
       host: createStructuredMailboxPointerHost()
     })
 
-  const insertMail = (body: string, to = mailbox) =>
+  const insertMail = (body: string, to = mailbox, type: 'status' | 'worker_done' = 'status') =>
     database.insertMessage({
       from: 'term_coordinator',
       to,
       subject: 'Follow up',
       body,
-      type: 'status',
+      type,
       runId: run.id
     })
 
@@ -421,7 +421,7 @@ it('resumes a cleanly idle-evicted coordinator (run:) chat at launch to deliver 
   const coordinator = await startWorker()
   const runMailbox = `run:${coordinator.run.id}`
   coordinator.current.adapter.steeringMode = () => 'queue'
-  coordinator.insertMail('Worker status queued before restart', runMailbox)
+  coordinator.insertMail('Worker status queued before restart', runMailbox, 'worker_done')
   const preQuitDelivery = coordinator.createDelivery(runMailbox)
   await new Promise<void>((resolve) => {
     preQuitDelivery.deliverForHandle(runMailbox, undefined, resolve)

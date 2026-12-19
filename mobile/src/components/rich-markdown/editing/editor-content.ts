@@ -1,5 +1,5 @@
 import { blockMarkdown } from '../serialization/html-block-markdown'
-import { isBareUrl } from '../serialization/html-emphasis-delimiter'
+import { bareUrlLink, isBareUrl } from '../serialization/html-emphasis-delimiter'
 import { escapeLiteralHtml } from '../serialization/markdown-escaping'
 import { markdownToHtml } from '../serialization/markdown-to-html'
 import {
@@ -65,7 +65,7 @@ function syncBareUrlLinks(scope: RichMarkdownEditorScope) {
       if (!isBareUrl(link)) {
         return
       }
-      const url = (link.textContent ?? '').replace(/\u00a0/g, ' ')
+      const url = bareUrlLink(link)
       if (link.getAttribute('href') !== url) {
         link.setAttribute('href', url)
         link.setAttribute(BARE_URL_LINK_ATTRIBUTE, url)

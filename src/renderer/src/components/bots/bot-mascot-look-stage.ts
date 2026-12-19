@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BotMascotTileLook } from './bot-mascot-look'
 import {
   evictDecodedMascotLooksForUrl,
+  peekDecodedMascotLook,
   rememberDecodedMascotLook,
   touchDecodedMascotLook
 } from './bot-mascot-look-cache'
@@ -70,6 +71,7 @@ export function useMascotTileLayers({
 }): {
   visible: VisibleMascotLayer | null
   renderedLayers: readonly RenderedMascotLayer[]
+  checkCachedLayer: ((node: HTMLSpanElement | null) => void) | undefined
   registerStageNode: (stageId: number, node: HTMLSpanElement | null) => () => void
   onStageSlotLoad: (
     stage: ActiveMascotStage,
@@ -86,14 +88,18 @@ export function useMascotTileLayers({
     fallbackTarget && rawFallbackSig !== primarySignature ? fallbackTarget : null
   const fallbackSignature = distinctFallback ? rawFallbackSig : null
 
-  const [tileState, setTileState] = useState<MascotTileDisplayState>(() => ({
-    identityKey,
-    lastStageId: 0,
-    fallbackEngaged: false,
-    visible: null,
-    primaryStage: null,
-    fallbackStage: null
-  }))
+  const [tileState, setTileState] = useState<MascotTileDisplayState>(() => {
+    const cached = peekDecodedMascotLook(primaryTarget?.cacheKey ?? null)
+    const reusable = cached && primarySignature && mascotLookSignature(cached) === primarySignature
+    return {
+      identityKey,
+      lastStageId: 0,
+      fallbackEngaged: false,
+      visible: reusable ? { id: 0, signature: primarySignature, look: cached, attempts: {} } : null,
+      primaryStage: null,
+      fallbackStage: null
+    }
+  })
 
   const sameIdentity = tileState.identityKey === identityKey
   const previous = tileState.visible
@@ -245,9 +251,23 @@ export function useMascotTileLayers({
     }
   }, [visible])
 
+  // Verify the actual images before paint in case the browser evicted a previously decoded sheet.
+  function checkCachedLayer(node: HTMLSpanElement | null): void {
+    if (!node) {
+      return
+    }
+    for (const image of node.querySelectorAll<HTMLImageElement>('img[data-mascot-slot]')) {
+      if (!image.complete || !image.naturalWidth) {
+        setTileState((prev) => (prev.visible?.id === 0 ? { ...prev, visible: null } : prev))
+        return
+      }
+    }
+  }
+
   return {
     visible,
     renderedLayers: buildRenderedMascotLayers(visible, primaryStage, fallbackStage),
+    checkCachedLayer: visible?.id === 0 ? checkCachedLayer : undefined,
     registerStageNode: (stageId, node) => {
       if (node) {
         stageNodesRef.current.set(stageId, node)

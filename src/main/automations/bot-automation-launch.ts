@@ -25,7 +25,7 @@ import { captureAutomationRunMessage } from './automation-run-message-capture'
 import type { BotRunFields } from '../bots/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
 import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
-import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'
+import { watchAndDeliverBotRun } from './bot-run-watch-delivery'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { errorMessage } from '../../shared/errors/error-message'
 
@@ -224,53 +224,21 @@ export function createBotAutomationDispatcher(
           return completion
         }
       }
-      const watch = () => {
-        let completionSucceeded: boolean | undefined
-        return turns
-          .next(send)
-          .then(async (ended) => {
-            // A run that timed out before its prompt landed has already failed; nothing posts for it.
-            if (!gate.open()) {
-              return {
-                status: 'dispatch_failed' as const,
-                error: new AutomationLaunchWithdrawnError().message
-              }
-            }
-            const delivered = await results.deliver({
-              automation,
-              run,
-              bot: target.bot,
-              target: {
-                runsIn,
-                resultsTo,
-                letBotReact: automation.bot?.letBotReact === true,
-                ...(route.kind === 'take' ? {} : { threadPost: route.conversation })
-              },
-              sessionId: send.sessionId,
-              ended
-            })
-            completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined
-            return delivered
-          })
-          .finally(() => {
-            // Only a conversation the run started is its own to release.
-            if (route.kind === 'take' && runsIn === 'new') {
-              const reconcile =
-                resultsTo !== 'thread' &&
-                run.trigger !== 'event' &&
-                !automation.on?.length &&
-                completionSucceeded !== undefined
-                  ? {
-                      automationId: automation.id,
-                      bot: target.bot,
-                      scheduledFor: run.scheduledFor,
-                      succeeded: completionSucceeded
-                    }
-                  : undefined
-              void sessions.release(send.sessionId, reconcile)
-            }
-          })
-      }
+      const watch = () =>
+        watchAndDeliverBotRun({
+          turns,
+          send,
+          results,
+          sessions,
+          automation,
+          run,
+          bot: target.bot,
+          runsIn,
+          resultsTo,
+          ...(route.kind === 'take' ? {} : { threadPost: route.conversation }),
+          ownsConversation: route.kind === 'take' && runsIn === 'new',
+          isOpen: gate.open
+        })
       return launch
     }
     const fields: BotRunFields = {

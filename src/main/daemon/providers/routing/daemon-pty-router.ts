@@ -179,8 +179,8 @@ export class DaemonPtyRouter implements IPtyProvider {
   write = (id: string, data: string): boolean => this.adapterFor(id).write(id, data)
   writeWithSettlement = (id: string, data: string): Promise<WriteSettlement> =>
     this.adapterFor(id).writeWithSettlement(id, data)
-  resize = (id: string, cols: number, rows: number): void =>
-    this.adapterFor(id).resize(id, cols, rows)
+  resize: IPtyProvider['resize'] = (id, cols, rows, cell) =>
+    this.adapterFor(id).resize(id, cols, rows, cell)
   pauseProducer = (id: string): void => this.adapterFor(id).pauseProducer(id)
   resumeProducer = (id: string): void => this.adapterFor(id).resumeProducer(id)
   setPtyBackgrounded = (id: string, background: boolean): void =>

@@ -1,6 +1,8 @@
 // The record this host wrote beside a bot request when it admitted it.
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
+import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
+import type { MessagePriority } from '../../../../orchestration/db/orchestration-records'
+import { isPassive } from '../../../../orchestration/mailbox/structured-mail/structured-mail-coalesce'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -92,5 +94,35 @@ export function botRequestSender(
   return {
     fromBotId: bot?.id ?? null,
     fromBotName: bot?.name ?? null
+  }
+}
+
+/** Builds a bot request's mail payload, flagging same-bot question handoffs and passive plain status. */
+export function buildBotRequestMailPayload(
+  db: OrchestrationDb,
+  record: BotRequestRecord,
+  messageId: string,
+  args: {
+    from: string
+    params: { priority?: MessagePriority; threadId?: string }
+    images?: readonly string[]
+  }
+): { payload: string; questionLinked: boolean } {
+  const questionLinked =
+    record.fromBotId !== null &&
+    record.fromBotId === record.toBotId &&
+    record.purpose === 'handoff' &&
+    record.answersRequest !== undefined &&
+    db.getBotRequest(record.answersRequest)?.purpose === 'question'
+  const passive = isPassive(db, {
+    type: record.purpose,
+    priority: args.params.priority ?? 'normal',
+    thread_id: args.params.threadId ?? null,
+    reply_to: null,
+    from_handle: args.from
+  })
+  return {
+    questionLinked,
+    payload: botRequestPayload(record, messageId, args.from, args.images, questionLinked, passive)
   }
 }

@@ -16,11 +16,13 @@ import {
 } from './antigravity-question-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravity-child-sessions'
+import { ANTIGRAVITY_AGENT_TASK_KILL } from './antigravity-task-kill'
 import {
   ANTIGRAVITY_LOST_MODELS_MESSAGE,
   antigravityExecutorErrorWords,
   antigravityPredictionDeniedPromptWords,
   antigravityVerificationPromptWords,
+  isAntigravityMediaBudgetError,
   isAntigravityMissingPlanModelError,
   isAntigravityPlaceholderModel,
   isAntigravityPredictionPermissionDeniedText,
@@ -239,6 +241,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   usageEndsModelStep: true,
   // agy 1.5.10+ keeps session/prompt open while backgrounded run_command calls keep running (#54642).
   inTurnBackgroundExecute: true,
+  agentTaskKill: ANTIGRAVITY_AGENT_TASK_KILL,
   // Schedules and workflows start asynchronously in agy and survive non-cancel turn errors;
   // backgrounded run_command calls are already tracked by inTurnBackgroundExecute.
   canOutliveFailedTurn: (call) => call.name === 'schedule' || call.name === 'run_workflow',
@@ -265,9 +268,13 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     notice.includes(REBUILD_FAILED) ||
     isAntigravityMissingPlanModelError(notice) ||
     isAntigravityUnknownPlaceholderModelError(notice) ||
-    isCorruptedThoughtSignature(notice),
+    isCorruptedThoughtSignature(notice) ||
+    isAntigravityMediaBudgetError(notice),
   // An unknown model key is the process's stale model list; the saved session reopens in a new agy.
-  replacesPoisonedSession: isCorruptedThoughtSignatureError,
+  // Media over agy's budget stays in the saved session, so reopening it first proves nothing.
+  replacesPoisonedSession: (error, resumed) =>
+    isAntigravityMediaBudgetError(error.message) ||
+    (resumed && isCorruptedThoughtSignatureError(error)),
   sessionLossNeedsResume: isCorruptedThoughtSignatureError,
   invalidOptionValue: (key, value) =>
     key === 'model' && isAntigravityPlaceholderModel(value)

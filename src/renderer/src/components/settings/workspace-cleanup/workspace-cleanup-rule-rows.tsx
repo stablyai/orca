@@ -18,6 +18,7 @@ import {
 import { SettingsTitleWithBadge } from '../form-controls/SettingsTitleWithBadge'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
+import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
 import type { WorkspaceCleanupRuleKey } from './workspace-cleanup-rule-keys'
@@ -265,7 +266,7 @@ function InactiveRuleOptions({
   const setInactive = (patch: Partial<WorkspaceCleanupRules['inactive']>): void =>
     onChange((latest) => ({ ...latest, inactive: { ...latest.inactive, ...patch } }))
   return (
-    <div className="mb-2 ml-4 border-l border-border pl-4">
+    <SettingsGroupNestedRows className="mb-2">
       <NumberField
         label={t('components.settings.workspaceCleanup.rules.inactiveFor', 'Inactive for')}
         value={rules.inactive.afterDays}
@@ -312,6 +313,6 @@ function InactiveRuleOptions({
           }
         />
       ) : null}
-    </div>
+    </SettingsGroupNestedRows>
   )
 }

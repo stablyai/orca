@@ -21,10 +21,15 @@ export function registerOrcadRuntimeLifecycleHandlers(
   )
   ipc.handle(
     'runtimeEnvironments:getOrcadStatus',
-    (_event, args: { selector: string }): Promise<OrcadManagedRuntimeStatus> =>
+    (
+      _event,
+      args: { selector: string; terminalCensus?: false }
+    ): Promise<OrcadManagedRuntimeStatus> =>
       getManagedOrcadRuntimeStatus(
         options.getUserDataPath(),
-        requiredString(args?.selector, 'Server')
+        requiredString(args?.selector, 'Server'),
+        undefined,
+        args?.terminalCensus === false ? { terminalCensus: false } : {}
       )
   )
 }

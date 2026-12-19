@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -151,13 +152,17 @@ export const badges = defineFixture({
   )
 })
 
-export const hoverCards = defineFixture({
-  width: 360,
-  store: { repos: [FIXTURE_REPO] },
-  setup: () => {
-    window.api.gh.workItemByOwnerRepo = async ({ number }) => HOVER_CARD_ITEMS[number] ?? null
-  },
-  render: () => (
+function HoverCards(): React.JSX.Element {
+  useLayoutEffect(() => {
+    const { gh } = window.api
+    const original = gh.workItemByOwnerRepo
+    gh.workItemByOwnerRepo = async ({ number }) => HOVER_CARD_ITEMS[number] ?? null
+    return () => {
+      gh.workItemByOwnerRepo = original
+    }
+  }, [])
+
+  return (
     <div className="native-chat-appearance flex flex-col gap-3 bg-background p-4">
       {[101, 102, 103, 104].map((number) => (
         <div
@@ -175,7 +180,13 @@ export const hoverCards = defineFixture({
         </div>
       ))}
     </div>
-  ),
+  )
+}
+
+export const hoverCards = defineFixture({
+  width: 360,
+  store: { repos: [FIXTURE_REPO] },
+  render: () => <HoverCards />,
   interact: async () => {
     await new Promise((resolve) => setTimeout(resolve, 150))
   }

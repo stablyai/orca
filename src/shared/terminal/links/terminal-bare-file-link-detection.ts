@@ -12,12 +12,12 @@ import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './termina
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
 const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
 
-const BARE_FILENAME_PATTERN = /^\.?[A-Za-z0-9_][A-Za-z0-9._+-]*$/
+const BARE_FILENAME_PATTERN = /^\.?[\p{L}\p{N}_$][\p{L}\p{N}\p{M}._+$-]*$/u
 const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
 const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
 // pytest names a test by node id (`test_x.py::TestA::test_b`); the part before `::` is its file.
 const BARE_TEST_NODE_ID_FILE = /^([^:]+)::[A-Za-z_]/
-const LS_MARK_AFTER_FILENAME = /[A-Za-z0-9][*@]$/
+const LS_MARK_AFTER_FILENAME = /[\p{L}\p{N}\p{M}][*@]$/u
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
 
 function looksLikeFilename(token: string): boolean {
@@ -27,11 +27,11 @@ function looksLikeFilename(token: string): boolean {
   if (!BARE_FILENAME_PATTERN.test(token)) {
     return false
   }
-  if (/^\d+$/.test(token)) {
+  if (/^\p{N}+$/u.test(token) || /^\$+[\p{N}.]+$/u.test(token)) {
     return false
   }
   if (token.includes('.')) {
-    return !/^\.+$/.test(token)
+    return !/^[.$]+$/.test(token)
   }
   return isKnownExtensionlessFilename(token)
 }
@@ -102,8 +102,8 @@ export function detectBareFilenameLinks(
       const unglued = trimGluedNonAsciiProse(range)
       const link = readBareFilenameLink(unglued ?? withoutLsMark(range) ?? range)
       if (link) {
-        // `console.log를` is usually prose; only the host's existence check may make it a link.
-        const readings = unglued ? guesses : links
+        // `console.log를` and `$` names are ambiguous; only the host's existence check may make them links.
+        const readings = unglued || link.pathText.includes('$') ? guesses : links
         readings.push(link)
         continue
       }
@@ -116,7 +116,8 @@ export function detectBareFilenameLinks(
     const link = readBareFilenameLink(prefix)
     // A grep or gfortran prefix counts only with a line; a node id's file prefix has no location.
     if (link && (link.line !== null || link.displayText === link.pathText)) {
-      links.push(link)
+      const readings = link.pathText.includes('$') ? guesses : links
+      readings.push(link)
     }
   }
   return { links, guesses }

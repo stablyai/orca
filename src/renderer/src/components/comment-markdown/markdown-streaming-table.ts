@@ -58,7 +58,7 @@ export function appendToTable(
   }
   // A pipe starts every new row. HTML or references may affect other blocks.
   const suffix = source.slice(last.start + open.offset)
-  if (/\r|<|\[|\n(?!\||$)/.test(suffix)) {
+  if (/\r|<|\n(?!\||$)/.test(suffix) || (suffix.includes('[') && suffix.includes(']:'))) {
     return
   }
   const text = base > 0 ? ownRetainedString(source.slice(last.start)) : source.slice(last.start)

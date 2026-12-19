@@ -62,19 +62,24 @@ export function sendAcpTurnPrompt(
     ? { promptId, requestId: promptId }
     : undefined
   let settled = false
-  const onResult = (result: PromptResponse): void => {
-    if (settled) {
-      return
+  const once =
+    <T>(handle: (answer: T) => void) =>
+    (answer: T): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      try {
+        // This prompt answered first, so text held for a hidden command's reply was its own.
+        deps.lane.translator.context.hidden.release()
+      } finally {
+        handle(answer)
+      }
     }
-    settled = true
-    handlers.onResult(result)
-  }
-  const onError = (error: unknown): void => {
-    if (settled) {
-      return
-    }
-    settled = true
-    handlers.onError(error)
+  const onResult = once(handlers.onResult)
+  const onError = once(handlers.onError)
+  if (!earlier) {
+    deps.lane.translator.context.hidden.makeWay()
   }
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
   const answered = earlier
