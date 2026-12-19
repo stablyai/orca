@@ -93,6 +93,14 @@ export function setPluginServiceForRpc(
   pluginServiceWritesForRpc = writes ?? null
 }
 
+/** A runtime caller's panel sessions belong to its socket, so a sibling socket of one device keeps its own. */
+export const runtimePanelOwner = (connectionId: string): string => `runtime:${connectionId}`
+
+/** A socket that closed takes its panel sessions with it, even with no request of its still open. */
+export function revokeRuntimePanelOwner(connectionId: string): void {
+  pluginServiceForRpc?.panels.revokeOwner(runtimePanelOwner(connectionId))
+}
+
 export function getPluginServiceForRpc(): PluginService | null {
   return pluginServiceForRpc
 }

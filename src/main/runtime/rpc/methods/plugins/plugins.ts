@@ -33,7 +33,8 @@ import {
   getPluginServiceWritesForRpc,
   listIdlePluginsForRpc,
   setPluginServiceForRpc,
-  type PluginRuntimeLoaderOptions
+  type PluginRuntimeLoaderOptions,
+  runtimePanelOwner
 } from './plugin-rpc-slots'
 import { handleSetPluginSystemEnabledRpc } from './plugin-system-enabled-rpc'
 
@@ -92,7 +93,7 @@ async function listForRpc(): Promise<PluginHostListEntry[]> {
 
 function rpcPanelOwner(context: RpcContext): string {
   // Bind bearer sessions to individual paired connections, even for sibling sockets of one device.
-  return `runtime:${context.connectionId ?? context.clientId ?? 'local'}`
+  return runtimePanelOwner(context.connectionId ?? context.clientId ?? 'local')
 }
 
 function bindRpcPanelOwner(service: PluginService, context: RpcContext): string {
