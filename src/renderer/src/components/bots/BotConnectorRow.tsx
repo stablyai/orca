@@ -6,6 +6,7 @@ import { BotHowToAsk } from './BotHowToAsk'
 import { BotWhoCanAskList, type BotWhoCanAskService } from './BotWhoCanAskList'
 import { useWhoCanAskRequests } from './use-bot-who-can-ask'
 import { AttentionDot } from './AttentionDot'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { BotFoldChevron } from './BotFoldChevron'
 import {
   BotConnectorPageSections,
@@ -144,6 +145,8 @@ export function BotConnectorRow(props: {
   lead?: React.ReactNode
   /** Translated, with the text to type in <code>; see BotHowToAsk. */
   howToAsk: string
+  /** Copies the exact text to type; shown beside How to ask when set (a mention GitHub's @ menu omits). */
+  howToAskCopy?: { text: string; label: string }
   /** Who can ask the bot here, the owner aside. */
   people: BotWhoCanAskService
   defaultOpen?: boolean
@@ -199,7 +202,20 @@ export function BotConnectorRow(props: {
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
             <p className="mb-4 text-xs leading-5 text-muted-foreground">
               <BotHowToAsk text={props.howToAsk} />
+              {props.howToAskCopy ? (
+                <span className="ms-1 inline-flex align-baseline">
+                  <CopyTextButton text={props.howToAskCopy.text} label={props.howToAskCopy.label} />
+                </span>
+              ) : null}
             </p>
+            {props.howToAskCopy ? (
+              <p className="mb-4 text-xs leading-5 text-muted-foreground">
+                {t(
+                  'bots.connector.howToAskCopyHint',
+                  "GitHub's @ menu may not list the app here — pasting the copied text still reaches it."
+                )}
+              </p>
+            ) : null}
           </BotConnectorSection>
           <BotWhoCanAskList bot={bot} service={people} />
         </>

@@ -10,7 +10,7 @@ import { botErrorMessage } from '../bot-presentation'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { BotConnectorRow } from '../BotConnectorRow'
 import type { BotConnectorTitle } from '../bot-connector-titles'
-import { gitHubHowToAsk } from './bot-github-copy'
+import { gitHubHowToAsk, gitHubMention } from './bot-github-copy'
 import {
   type ConnectorGitHubInstallation,
   gitHubLoginFor
@@ -141,6 +141,12 @@ export function BotGitHubCard({
       }
       bot={bot}
       howToAsk={gitHubHowToAsk(bot)}
+      howToAskCopy={{
+        text: gitHubMention(bot),
+        label: t('bots.github.copyMention', 'Copy {{mention}}', {
+          mention: gitHubMention(bot)
+        })
+      }}
       people={people}
       defaultOpen={defaultOpen}
       add={

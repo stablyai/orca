@@ -31676,7 +31676,8 @@
         "status": "gh signed out on {{host}}",
         "line": "gh is signed out on {{host}}. Run <code>gh auth login</code> there.",
         "copy": "Copy {{text}}"
-      }
+      },
+      "copyMention": "Copy {{mention}}"
     },
     "automations": {
       "paused": "Paused",
@@ -31863,7 +31864,8 @@
       "actions": "{{name}} actions",
       "reconnecting": "Reconnecting…",
       "credentialsUnreadable": "Couldn’t read credentials",
-      "failedToStart": "Failed to start"
+      "failedToStart": "Failed to start",
+      "howToAskCopyHint": "GitHub's @ menu may not list the app here — pasting the copied text still reaches it."
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
