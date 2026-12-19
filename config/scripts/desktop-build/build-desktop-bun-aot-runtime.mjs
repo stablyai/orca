@@ -160,13 +160,22 @@ function waitForChildExit(child, signal) {
         resolveExit()
       }
     }
-    const fallbackTimer = setTimeout(finish, 3_000)
+    const fallbackTimer = setTimeout(() => {
+      if (signal === null) {
+        try {
+          child.kill('SIGKILL')
+        } catch {}
+      }
+      finish()
+    }, 3_000)
     fallbackTimer.unref?.()
     child.once('exit', finish)
-    try {
-      child.kill(signal)
-    } catch {
-      finish()
+    if (signal !== null) {
+      try {
+        child.kill(signal)
+      } catch {
+        finish()
+      }
     }
   })
 }
@@ -529,7 +538,13 @@ try {
               )
               return
             }
-            settle('SIGTERM')
+            try {
+              child.send({ type: 'shutdown' })
+            } catch {
+              settle('SIGTERM')
+              return
+            }
+            settle(null)
           } else if (raw.type === 'error' && raw.id === 1) {
             settle(
               'SIGKILL',
@@ -561,20 +576,15 @@ try {
         `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-ready=${backendMs}ms, utility-worker-load=${utilityMs}ms, scanner-search=${scannerMs}ms`
       )
       if (orderOutDir) {
-        const orderInputs = [
-          join(orderOutDir, 'daemon.order'),
-          join(orderOutDir, 'scanner.order'),
-          join(orderOutDir, 'backend.order'),
-          join(orderOutDir, 'utility.order'),
-          join(orderOutDir, 'relay.order'),
-          join(orderOutDir, 'cli.order')
-        ]
+        const orderInputs = ['daemon', 'scanner', 'backend', 'utility', 'relay', 'cli'].map(
+          (name) => join(orderOutDir, `${name}.order`)
+        )
         const missingOrders = orderInputs.filter(
-          (file) => !existsSync(file) || statSync(file).size === 0
+          (file) => !existsSync(file) || !/^F\s/m.test(readFileSync(file, 'utf8'))
         )
         if (missingOrders.length > 0) {
           throw new Error(
-            `--record-order expected all smoke probes to emit non-empty order files; missing/empty: ${missingOrders.join(', ')}`
+            `--record-order expected recorded functions in all order files; missing/header-only: ${missingOrders.join(', ')}`
           )
         }
         const summary = mergePortableAotOrderFiles(orderInputs, orderFilePath)
@@ -585,9 +595,7 @@ try {
     } finally {
       try {
         rmSync(isolatedCwd, { recursive: true, force: true })
-      } catch {
-        // Best-effort cleanup of temp smoke files.
-      }
+      } catch {}
     }
   }
 
@@ -605,8 +613,6 @@ try {
   if (stageDir) {
     try {
       rmSync(stageDir, { recursive: true, force: true })
-    } catch {
-      // Best-effort cleanup of temp staging dir.
-    }
+    } catch {}
   }
 }

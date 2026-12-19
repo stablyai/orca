@@ -2780,14 +2780,115 @@ F 999 10 b0 - 168:1 DrLc
 F 699 2 b0 - 6:1 gll
 F 792 1 b0 - 32:1 yml
 F 792 2 b0 - 63:1 RvY
-M 1003 src/main/ai-vault/scanners/codex/session-scanner-codex-session-meta.ts
-F 1003 0 b0 - 4:1 Bol
+F 792 3 b0 - 75:1 n3ta
+F 792 4 b0 - 94:1 Q0Va
+F 792 5 b0 - 91:40 
+F 9 25 b0 - 418:11 update
+F 21 16 b0 - 426:1 destroyer
+F 18 13 b0 - 218:1 isDestroyed
+F 18 12 b0 - 212:1 isPlainStreamDestroyed
+F 18 30 b0 - 359:1 isFinished
+F 18 18 b0 - 327:1 isReadable
+F 18 34 b0 - 451:1 isServerRequest
+F 21 17 b0 - 88:17 destroy
+F 19 56 b0 - 657:5 set
+F 21 2 b0 - 128:1 _destroy
+F 1001 31 b0 - 476:32 
+F 14 37 o1 - 710:24 removeListener
+F 14 37 b0 - 710:24 removeListener
+F 693 3 b0 - 102:1 aP5c
+F 998 12 b0 - 274:16 touchFile
+F 998 13 b0 - 277:15 finalize
+F 998 5 b0 - 215:1 JL2b
+F 998 5 o0 - 215:1 JL2b
+F 997 7 b0 - 167:31 iFmd
+F 997 7 o0 - 167:31 iFmd
+M 1003 src/main/ai-vault/parse-cache/session-scanner-sidecar-enrichment.ts
+F 1003 0 o0 37238425 70:1 zyY
+F 996 1 b0 - 27:1 b2ta
+F 989 3 b0 - 11:1 _6B
+F 9 22 b0 - 407:9 copy
+F 9 26 b0 - 422:11 digest
+F 879 10 b0 - 109:3 finishRead
+F 925 11 b0 - 165:3 finish
+F 953 15 b0 - 257:18 cancelled
+F 925 2 b0 - 210:1 eQf
+F 953 19 b0 - 273:15 commit
+F 953 13 b0 - 197:19 QHEh
+F 949 12 b0 - 157:3 rows
+F 949 12 o0 - 157:3 rows
+F 951 2 b0 - 120:1 lLuc
+M 1004 src/main/ai-vault-search/session-search-trace.ts
+F 1004 1 b0 - 3:1 Zpl
+F 951 6 b0 - 139:5 
+F 953 12 b0 - 186:21 _vth
+F 951 1 b0 - 50:1 Dql
+F 953 21 b0 - 219:22 dropSession
+F 953 7 b0 - 309:3 dropSession
+F 950 13 b0 - 182:3 upsertFile
+F 959 27 b0 - 84:31 sgsd
+F 107 25 b0 - 231:5 end
+F 107 20 b0 - 175:20 wVVc
+F 106 4 b0 - 292:1 zQNd
+F 106 2 b0 - 249:1 gHad
+F 106 7 b0 - 204:1 Zloc
+F 686 10 b0 - 49:9 push
+F 949 14 b0 - 186:3 clear
+F 953 10 b0 - 158:27 s86g
+F 949 13 b0 - 181:3 release
+F 953 11 b0 - 170:21 nKch
+F 959 14 b0 - 213:3 writeCommitted
+F 958 11 o1 - 203:3 writeCommitted
+F 958 11 b0 - 203:3 writeCommitted
+F 958 14 b0 - 216:3 setFileState
+F 744 1 b0 - 15:1 Vll
+F 891 14 b0 - 279:1 oEJf
+F 891 17 b0 - 311:1 RB9f
+F 894 3 o0 - 97:1 Pcxb
+F 858 4 b0 - 25:14 
+F 959 22 o0 - 249:3 flush
+F 686 25 b0 - 52:49 
+F 1001 62 b0 - 484:24 
+F 1001 7 b0 - 502:1 close
+F 1001 8 b0 - 524:1 closeAfterSync
+F 30 28 b0 - 100:11 close
+F 880 2 b0 - 38:14 Wg0c
+F 30 107 b0 - 103:18 
+F 1001 43 b0 - 525:34 
+F 21 18 b0 - 131:3 onDestroy
+F 21 1 o1 - 71:1 checkError
+F 21 1 b0 - 71:1 checkError
+F 21 3 b0 - 178:1 emitErrorCloseNT
+F 21 7 b0 - 228:1 emitErrorNT
+F 14 2 b0 - 294:1 emitError
+F 14 3 b0 - 334:1 applyHandlers
+F 20 20 b0 - 378:19 onerror
+F 20 13 e0 - 148:10 
+F 20 13 b0 - 148:10 
+F 20 12 e0 - 83:10 
+F 20 12 b0 - 83:10 
+F 33 43 b0 - 433:3 runInAsyncScope
+F 15 4 b0 - 23:5 [Symbol.dispose]
+F 16 110 b0 - 1803:5 
+F 22 1 b0 - 6:1 aggregateTwoErrors
+F 16 61 b0 - 46:13 nop
+F 21 6 b0 - 212:1 emitCloseNT
+F 21 5 b0 - 192:1 emitsToListeners
+F 20 21 b0 - 382:19 onclose
+F 20 5 b0 - 109:1 getEosOnCloseError
+F 20 4 b0 - 100:1 getEosErrored
+F 18 31 b0 - 379:1 isWritableErrored
+F 18 32 b0 - 394:1 isReadableErrored
+M 1005 src/main/ai-vault/scanners/codex/session-scanner-codex-session-meta.ts
+F 1005 0 b0 - 4:1 Bol
 F 709 16 o1 - 137:1 SmDd
 F 709 16 b0 - 137:1 SmDd
 F 709 22 b0 - 256:1 AHMg
 F 970 2 b0 - 22:1 yuY
-F 9 25 b0 - 418:11 update
-F 9 22 b0 - 407:9 copy
+F 880 5 o1 - 73:3 update
+F 880 5 b0 - 73:3 update
+F 880 1 b0 - 119:1 VOf
+F 880 6 b0 - 95:3 copy
 F 902 10 b0 - 143:14 drain
 F 879 6 b0 - 74:3 drain
 F 879 6 o0 - 74:3 drain
@@ -2795,10 +2896,9 @@ F 879 12 b0 - 78:42
 F 925 8 b0 - 140:3 drain
 F 925 8 o0 - 140:3 drain
 F 953 16 b0 - 258:14 drain
-F 989 3 b0 - 11:1 _6B
 F 970 3 b0 - 8:1 S6B
-M 1004 src/main/ai-vault/scanners/codex/session-scanner-codex-message-records.ts
-F 1004 0 b0 961787591 36:1 N71
+M 1006 src/main/ai-vault/scanners/codex/session-scanner-codex-message-records.ts
+F 1006 0 b0 961787591 36:1 N71
 F 875 1 b0 - 61:1 chFa
 F 874 1 b0 - 114:1 O2Va
 F 874 10 b0 - 172:36 
@@ -2807,9 +2907,9 @@ F 876 3 b0 - 47:29
 F 876 2 o1 - 14:1 DOf
 F 876 2 b0 - 14:1 DOf
 F 709 9 b0 - 62:1 mZlb
-M 1005 src/shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content.ts
-F 1005 3 b0 - 21:1 LuY
-F 1005 5 b0 - 6:1 xLf
+M 1007 src/shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content.ts
+F 1007 3 b0 - 21:1 LuY
+F 1007 5 b0 - 6:1 xLf
 F 709 13 b0 - 114:1 J1Qc
 F 709 14 b0 - 121:1 zd0c
 F 709 19 b0 - 210:1 i1bf
@@ -2841,7 +2941,6 @@ F 752 3 b0 - 127:1 wZId
 F 879 5 b0 - 57:3 push
 F 953 17 b0 - 265:12 add
 F 935 1 b0 - 14:1 nql
-F 9 26 b0 - 422:11 digest
 F 937 3 b0 - 43:1 tlda
 F 937 3 o0 - 43:1 tlda
 F 953 14 b0 - 232:19 hRfi
@@ -2859,9 +2958,6 @@ F 874 11 b0 - 182:33
 F 708 8 b0 - 219:1 bDhf
 F 708 18 e0 - 220:31 
 F 708 18 b0 - 220:31 
-M 1006 src/main/ai-vault/parsing/session-scanner-token-values.ts
-F 1006 2 b0 - 52:1 fgFa
-F 1006 4 b0 - 72:1 oBrb
 F 874 7 b0 - 139:26 
 F 873 1 b0 - 57:1 pvoa
 F 873 4 o1 - 59:15 
@@ -2881,48 +2977,16 @@ F 752 8 b0 - 36:1 bTia
 F 751 4 b0 - 97:32 [Symbol.iterator]
 F 751 3 b0 - 49:1 p51
 F 751 3 o0 - 49:1 p51
+M 1008 src/main/ai-vault/parsing/session-scanner-token-values.ts
+F 1008 2 b0 - 52:1 fgFa
+F 1008 4 b0 - 72:1 oBrb
 F 863 13 b0 - 138:1 Hgoc
 F 16 24 b0 - 1041:1 onEofChunk
 F 16 48 b0 - 2159:1 endReadable
 F 16 49 b0 - 2169:1 endReadableNT
 F 20 19 b0 - 360:17 onend
 F 16 101 b0 - 2181:19 endReadableNT
-F 21 17 b0 - 88:17 destroy
-F 21 2 b0 - 128:1 _destroy
-F 1001 31 b0 - 476:32 
-F 1001 7 b0 - 502:1 close
-F 1001 8 b0 - 524:1 closeAfterSync
-F 30 28 b0 - 100:11 close
-F 30 107 b0 - 103:18 
-F 1001 43 b0 - 525:34 
-F 21 18 b0 - 131:3 onDestroy
-F 21 1 o1 - 71:1 checkError
-F 21 1 b0 - 71:1 checkError
-F 21 6 b0 - 212:1 emitCloseNT
-F 21 5 b0 - 192:1 emitsToListeners
-F 20 21 b0 - 382:19 onclose
-F 20 5 b0 - 109:1 getEosOnCloseError
-F 20 4 b0 - 100:1 getEosErrored
-F 18 31 b0 - 379:1 isWritableErrored
-F 18 32 b0 - 394:1 isReadableErrored
-F 20 13 e0 - 148:10 
-F 20 13 b0 - 148:10 
-F 20 12 e0 - 83:10 
-F 20 12 b0 - 83:10 
-F 33 43 b0 - 433:3 runInAsyncScope
-F 15 4 b0 - 23:5 [Symbol.dispose]
-F 16 110 b0 - 1803:5 
 F 16 37 b0 - 1757:1 destroysItself
-F 21 16 b0 - 426:1 destroyer
-F 18 13 b0 - 218:1 isDestroyed
-F 18 12 b0 - 212:1 isPlainStreamDestroyed
-F 14 37 o1 - 710:24 removeListener
-F 14 37 b0 - 710:24 removeListener
-F 693 3 b0 - 102:1 aP5c
-F 998 12 b0 - 274:16 touchFile
-F 998 13 b0 - 277:15 finalize
-F 998 5 b0 - 215:1 JL2b
-F 998 5 o0 - 215:1 JL2b
 F 998 0 b0 23752760 104:1 hhFa
 F 1000 3 b0 - 41:57 
 F 872 2 b0 - 35:1 $LH
@@ -2936,53 +3000,31 @@ F 527 4 b0 - 29:3 run
 F 872 9 b0 - 87:76 
 F 872 6 b0 - 92:1 ZNCb
 F 872 6 o0 - 92:1 ZNCb
-M 1007 src/main/ai-vault/scanners/codex/session-scanner-codex-index-read.ts
-F 1007 0 b0 825414000 37:1 BJ7
-F 1007 0 o0 825414000 37:1 BJ7
+M 1009 src/main/ai-vault/scanners/codex/session-scanner-codex-index-read.ts
+F 1009 0 b0 825414000 37:1 BJ7
+F 1009 0 o0 825414000 37:1 BJ7
 F 872 8 b0 - 138:1 J4Qc
-F 1007 2 b0 - 64:21 PsQa
-F 1007 1 o0 - 37:1 xOf
+F 1009 2 b0 - 64:21 PsQa
+F 1009 1 o0 - 37:1 xOf
 F 16 20 b0 - 749:1 howMuchToRead
-F 16 61 b0 - 46:13 nop
-F 18 30 b0 - 359:1 isFinished
-F 18 18 b0 - 327:1 isReadable
-F 18 34 b0 - 451:1 isServerRequest
-F 19 56 b0 - 657:5 set
 F 872 10 b0 - 105:5 
 F 527 6 b0 - 43:16 
 F 999 4 b0 - 106:1 OKCb
-M 1008 src/shared/ai-vault/resume/ai-vault-resume-command.ts
-F 1008 0 b0 187231370 23:1 dll
-F 1008 5 b0 - 202:1 kHMg
+M 1010 src/shared/ai-vault/resume/ai-vault-resume-command.ts
+F 1010 0 b0 187231370 23:1 dll
+F 1010 5 b0 - 202:1 kHMg
 F 371 3 b0 - 9:1 Q3k
-F 1008 9 b0 - 292:1 WZ_h
+F 1010 9 b0 - 292:1 WZ_h
 F 695 3 b0 - 6:1 bll
 F 694 3 b0 - 26:1 yUS
 F 694 1 b0 - 12:1 all
-F 1008 6 b0 - 216:1 aTXg
-F 1008 1 b0 - 97:1 NFuc
-F 1008 3 b0 - 80:1 zWNb
-F 1008 7 b0 - 267:1 Ieih
-F 1008 8 b0 - 283:1 oCEh
-F 997 7 b0 - 167:31 iFmd
-F 997 7 o0 - 167:31 iFmd
-M 1009 src/main/ai-vault/parse-cache/session-scanner-sidecar-enrichment.ts
-F 1009 0 o0 37238425 70:1 zyY
-F 996 1 b0 - 27:1 b2ta
-F 879 10 b0 - 109:3 finishRead
-F 925 11 b0 - 165:3 finish
-F 953 15 b0 - 257:18 cancelled
-F 925 2 b0 - 210:1 eQf
-F 953 19 b0 - 273:15 commit
-F 953 13 b0 - 197:19 QHEh
-F 949 12 b0 - 157:3 rows
-F 949 12 o0 - 157:3 rows
-F 951 2 b0 - 120:1 lLuc
-M 1010 src/main/ai-vault-search/session-search-trace.ts
-F 1010 1 b0 - 3:1 Zpl
-F 951 6 b0 - 139:5 
-F 953 12 b0 - 186:21 _vth
-F 951 1 b0 - 50:1 Dql
+F 1010 6 b0 - 216:1 aTXg
+F 1010 1 b0 - 97:1 NFuc
+F 1010 3 b0 - 80:1 zWNb
+F 1010 7 b0 - 267:1 Ieih
+F 1010 8 b0 - 283:1 oCEh
+F 880 7 b0 - 104:3 digest
+F 880 9 b0 - 115:26 
 F 951 4 b0 - 74:28 rErb
 F 950 8 o1 - 104:3 createSessionRow
 F 950 8 b0 - 104:3 createSessionRow
@@ -2993,60 +3035,6 @@ F 936 4 b0 - 15:1 j0q
 F 951 5 b0 - 79:23 hQCb
 F 950 12 o1 - 157:3 updateSession
 F 950 12 b0 - 157:3 updateSession
-F 950 13 b0 - 182:3 upsertFile
-F 959 27 b0 - 84:31 sgsd
-F 107 25 b0 - 231:5 end
-F 107 20 b0 - 175:20 wVVc
-F 106 4 b0 - 292:1 zQNd
-F 106 2 b0 - 249:1 gHad
-F 106 7 b0 - 204:1 Zloc
-F 686 10 b0 - 49:9 push
-F 949 14 b0 - 186:3 clear
-F 953 10 b0 - 158:27 s86g
-F 949 13 b0 - 181:3 release
-F 953 11 b0 - 170:21 nKch
-F 959 14 b0 - 213:3 writeCommitted
-F 958 11 o1 - 203:3 writeCommitted
-F 958 11 b0 - 203:3 writeCommitted
-F 958 14 b0 - 216:3 setFileState
-F 744 1 b0 - 15:1 Vll
-F 891 14 b0 - 279:1 oEJf
-F 891 17 b0 - 311:1 RB9f
-F 894 3 o0 - 97:1 Pcxb
-F 858 4 b0 - 25:14 
-F 959 22 o0 - 249:3 flush
-F 686 25 b0 - 52:49 
-F 21 3 b0 - 178:1 emitErrorCloseNT
-F 21 7 b0 - 228:1 emitErrorNT
-F 14 2 b0 - 294:1 emitError
-F 14 3 b0 - 334:1 applyHandlers
-F 20 20 b0 - 378:19 onerror
-F 22 1 b0 - 6:1 aggregateTwoErrors
-F 792 3 b0 - 75:1 n3ta
-F 792 4 b0 - 94:1 Q0Va
-F 792 5 b0 - 91:40 
-F 953 21 b0 - 219:22 dropSession
-F 953 7 b0 - 309:3 dropSession
-F 1001 62 b0 - 484:24 
-F 874 3 b0 - 50:1 r_q
-F 419 4 b0 - 40:1 PLKa
-F 419 7 b0 - 28:1 mOia
-F 419 9 b0 - 31:10 
-F 857 1 b0 - 7:1 iol
-F 857 2 b0 - 12:5 
-F 857 3 b0 - 18:36 
-F 690 2 b0 - 11:1 Xkl
-F 880 2 b0 - 38:14 Wg0c
-F 880 5 o1 - 73:3 update
-F 880 5 b0 - 73:3 update
-F 880 1 b0 - 119:1 VOf
-F 880 6 b0 - 95:3 copy
-F 874 8 e0 - 156:13 
-F 874 8 b0 - 156:13 
-F 874 9 e0 - 157:12 
-F 874 9 b0 - 157:12 
-F 880 7 b0 - 104:3 digest
-F 880 9 b0 - 115:26 
 F 1000 5 b0 - 46:15 snapshot
 F 878 1 b0 - 50:1 Dol
 F 878 8 b0 - 60:56 
@@ -3077,217 +3065,588 @@ F 18 23 b0 - 464:1 willNodeStreamEmitClose
 F 18 17 b0 - 312:1 isReadableSideFinished
 F 18 20 b0 - 417:1 isNodeStreamClosed
 F 16 97 b0 - 1989:5 get
-F 937 4 o1 - 12:1 uQf
-F 937 4 b0 - 12:1 uQf
 F 16 85 b0 - 1864:5 get
-M 1011 node:inspector
-F 1011 0 b0 683380227 1:1 
+F 874 3 b0 - 50:1 r_q
+F 419 4 b0 - 40:1 PLKa
+F 419 7 b0 - 28:1 mOia
+F 419 9 b0 - 31:10 
+F 857 1 b0 - 7:1 iol
+F 857 2 b0 - 12:5 
+F 857 3 b0 - 18:36 
+F 690 2 b0 - 11:1 Xkl
+F 874 8 e0 - 156:13 
+F 874 8 b0 - 156:13 
+F 874 9 e0 - 157:12 
+F 874 9 b0 - 157:12 
+F 960 23 b0 - 297:30 
+F 960 21 b0 - 283:20 VL7
+F 920 1 b0 - 187:1 $h0c
+F 920 4 b0 - 69:1 l4Va
+F 917 1 b0 - 4:1 sbl
+F 947 9 b0 - 123:3 search
+F 947 9 o0 - 123:3 search
+F 944 2 b0 - 33:3 query
+F 944 4 b0 - 42:3 execute
+F 944 3 b0 - 36:3 pickSlot
+F 944 9 b0 - 38:23 
+F 938 5 b0 - 92:3 busy
+F 944 13 b0 - 79:24 
+F 944 18 b0 - 101:13 
+F 944 18 o0 - 101:13 
+F 944 20 b0 - 103:29 
+F 944 20 o0 - 103:29 
+F 938 7 b0 - 98:3 request
+F 938 22 b0 - 107:24 
+F 938 9 b0 - 115:3 post
+F 660 6 b0 - 52:3 ensure
+F 938 15 b0 - 56:28 
+F 938 1 b0 - 13:1 qql
+F 149 1 b0 - 100:1 Pxfb
+F 99 5 b0 - 41:1 Pmk
+F 149 6 b0 - 77:1 BOya
+F 149 2 b0 - 39:1 HHv
+F 149 7 b0 - 28:1 WVe
+F 664 2 b0 - 80:1 Uqca
+F 664 4 b0 - 71:1 m3R
+F 663 1 b0 - 72:1 vTG
+F 663 8 b0 - 62:1 UVe
+F 50 13 b0 - 813:1 getEnvironmentData
+F 50 14 b0 - 817:1 setEnvironmentData
+F 664 3 b0 - 42:1 VVe
+F 50 21 e0 - 876:14 Worker
+F 50 21 b0 - 876:14 Worker
+F 50 2 b0 - 36:1 validateWorkerFilename
+F 50 6 b0 - 478:1 packJSTransferables
+F 51 1 b0 - 24:1 makePortReadable
+F 16 5 e1 - 258:1 Readable
+F 16 78 b0 - 1520:53 
+F 16 32 b0 - 1549:1 resume
+F 52 8 b0 - 205:1 registerMainThreadPort
+F 52 1 b0 - 80:1 handleMessageFromThread
+F 50 56 b0 - 219:3 on
+F 50 55 b0 - 203:3 register
+M 1011 internal:trace_events
+F 1011 0 b0 634631586 1:1 
+M 1012 internal:trace_event_recorder
+F 1012 0 b0 172277114 1:1 
+F 1011 29 b0 - 344:1 emitWorkerThreadName
+F 14 9 b0 - 599:1 canSkipNewListenerEvent
+F 50 82 b0 - 1026:28 
+F 50 27 o1 - 1051:3 threadId
+F 50 27 b0 - 1051:3 threadId
+F 14 33 b0 - 615:21 addListener
+F 50 30 b0 - 1066:3 unref
+F 50 36 e0 - 1140:3 postMessage
+F 50 36 b0 - 1140:3 postMessage
+F 16 33 b0 - 1556:1 resume_
+F 51 5 b0 - 47:5 read
+F 16 34 b0 - 1568:1 finishResume
+F 50 26 b0 - 1305:3 #onOpen
+F 50 9 b0 - 378:1 setupWorkerStdio
+F 51 2 b0 - 93:1 makePortWritable
+F 27 3 e1 - 172:1 Writable
+F 27 3 b0 - 172:1 Writable
+F 27 22 b0 - 205:20 value
+F 27 1 b0 - 152:1 preallocatedEvents
+F 19 8 b0 - 1167:1 WritableState
+F 19 24 b0 - 105:34 getHighWaterMark
+F 51 3 b0 - 156:1 makeEndedReadable
+M 1013 node:console
+F 1013 0 b0 - 1:1 
+F 47 47 b0 - 793:3 inspect
+M 1014 internal:util/inspect
+F 1014 0 b0 206039131 1:1 
 F 23 11 e0 - 265:14 SafeSet
 F 23 11 b0 - 265:14 SafeSet
-F 47 47 b0 - 793:3 inspect
-M 1012 internal:util/inspect
-F 1012 0 b0 206039131 1:1 
-F 1012 73 b0 - 692:1 defineColorAlias
+F 1014 73 b0 - 692:1 defineColorAlias
 F 47 45 b0 - 777:3 formatWithOptions
-M 1013 internal:util/debuglog
-F 1013 0 b0 655582480 1:1 
-M 1014 src/packages/process-host/dist/isolated-detached-spawn.js
-F 1014 1 e0 - 1:1 
-F 1014 1 b0 - 1:1 
-F 1014 0 b0 737140782 1:1 
+M 1015 internal:util/debuglog
+F 1015 0 b0 655582480 1:1 
+F 52 10 b0 - 250:1 setupMainThreadPort
+F 50 12 b0 - 760:1 applyWorkerProcessOverrides
+F 51 8 b0 - 100:3 onAck
+M 1016 src/main/ai-vault-search/query/session-search-engine-types.ts
+F 1016 0 b0 - 1:1 
+M 1017 src/main/ai-vault-search/query/session-search-page-cursor.ts
+F 1017 0 b0 720261748 1:1 
+M 1018 src/main/ai-vault-search/query/session-search-postings.ts
+F 1018 0 b0 412029052 1:1 
+M 1019 src/main/ai-vault-search/query/session-search-typo-repair.ts
+F 1019 0 b0 833608655 1:1 
+M 1020 src/main/ai-vault-search/query/session-search-retrieval.ts
+F 1020 0 b0 229367615 1:1 
+M 1021 src/main/ai-vault-search/query/session-search-title-retrieval.ts
+F 1021 0 b0 690924103 1:1 
+M 1022 src/shared/clipboard/clipboard-text.ts
+F 1022 0 b0 222988118 1:1 
+M 1023 src/shared/quick-open/quick-open-identifier-boundaries.ts
+F 1023 0 b0 541275280 1:1 
+M 1024 src/shared/file-listing/file-name-sort.ts
+F 1024 0 b0 366669553 1:1 
+M 1025 src/shared/quick-open/quick-open-path-search.ts
+F 1025 0 b0 589059640 1:1 
+M 1026 src/shared/ai-vault/session-display/ai-vault-session-display.ts
+F 1026 0 b0 47390783 1:1 
+M 1027 src/shared/ai-vault/session-display/ai-vault-session-filters.ts
+F 1027 0 b0 439851219 1:1 
+M 1028 src/main/ai-vault-search/query/session-search-hit-ranking.ts
+F 1028 0 b0 905828322 1:1 
+M 1029 src/main/ai-vault-search/query/session-search-ranked-cursor.ts
+F 1029 0 b0 818318700 1:1 
+M 1030 src/main/ai-vault-search/query/session-search-row-filter.ts
+F 1030 0 b0 833841479 1:1 
+M 1031 src/main/ai-vault-search/query/session-search-snippet.ts
+F 1031 0 b0 993277454 1:1 
+M 1032 src/main/ai-vault-search/query/session-search-engine.ts
+F 1032 0 b0 151095695 1:1 
+M 1033 src/main/ai-vault-search/worker/session-search-worker-entry.ts
+F 1033 0 b0 988308276 1:1 
+F 663 2 b0 - 134:1 Rs7b
+F 663 12 b0 - 123:1 tVBb
+F 663 13 b0 - 168:1 QZ4c
+F 663 10 o1 - 103:1 zOya
+F 663 10 b0 - 103:1 zOya
+F 52 13 b0 - 256:25 
+F 50 92 b0 - 170:12 
+F 50 49 b0 - 157:3 messageEventHandler
+F 1033 10 b0 - 264:27 
+F 881 3 b0 - 22:3 clear
+F 1033 21 b0 - 267:20 
+F 1033 21 o0 - 267:20 
+F 1033 5 o0 - 75:1 xPza
+F 775 3 b0 - 122:3 isWalIndexMissing
+F 1032 3 b0 - 78:14 g3Ae
+F 1020 2 b0 - 79:14 _Xxd
+F 1019 6 o1 - 57:14 CT2b
+F 1019 6 b0 - 57:14 CT2b
+F 663 16 e0 - 152:12 value
+F 663 16 b0 - 152:12 value
+F 662 1 b0 - 41:1 Ovk
+F 662 3 b0 - 148:1 sVBb
+F 663 14 b0 - 172:1 G9fd
+F 50 24 b0 - 1295:3 #onMessage
+F 660 13 b0 - 61:25 Tt$c
+F 938 17 b0 - 60:18 onMessage
+F 938 14 b0 - 49:72 BIWc
+F 938 8 b0 - 109:3 postHeld
+F 938 10 b0 - 131:3 scheduleIdleTeardown
+M 1034 src/shared/timers/unref-timer.ts
+F 1034 0 b0 - 2:1 LBk
+F 944 21 b0 - 115:24 
+F 938 11 o1 - 142:3 clearIdleTimer
+F 938 11 b0 - 142:3 clearIdleTimer
+M 1035 src/main/ai-vault-search/session-search-service.ts
+F 1035 0 b0 17147341 24:1 Lwl
+F 107 8 o0 - 123:1 SvEa
+F 107 26 b0 - 134:93 
+F 1033 16 b0 - 150:54 
+F 1035 3 b0 - 34:13 search
+F 1035 3 o0 - 34:13 search
+F 1032 5 b0 - 95:3 search
+F 1032 6 b0 - 107:3 readPage
+F 948 4 b0 - 66:1 DSab
+F 918 2 o1 - 15:1 wbl
+F 918 2 b0 - 15:1 wbl
+F 918 5 b0 - 69:1 SMNb
+F 1030 1 b0 - 19:1 Hwl
+F 1032 1 b0 - 302:1 PWf
+F 918 1 b0 - 51:1 YFKa
+F 1017 3 b0 - 30:1 twl
+F 945 6 b0 - 53:1 Blda
+F 945 3 b0 - 33:1 xql
+F 945 2 b0 - 37:1 icC
+F 945 9 b0 - 61:41 
+F 1032 9 b0 - 233:3 text
+F 1020 3 b0 - 84:3 run
+F 1018 1 o1 - 21:14 oDoa
+F 1018 1 b0 - 21:14 oDoa
+F 1020 8 b0 - 245:3 phraseThenAnd
+F 1020 11 b0 - 93:19 PEGe
+F 1020 9 b0 - 265:3 match
+F 1018 3 b0 - 37:3 matching
+F 1018 3 o0 - 37:3 matching
+F 772 11 e0 - 150:3 iterate
+F 772 11 b0 - 150:3 iterate
+F 772 11 o0 - 150:3 iterate
+F 1020 10 b0 - 87:70 
+F 1020 6 o1 - 200:3 loadSessions
+F 1020 6 b0 - 200:3 loadSessions
+F 1020 19 b0 - 209:17 
+F 1030 7 b0 - 42:19 matchesScope
+F 1020 20 b0 - 215:24 
+F 1032 12 b0 - 304:12 
+F 1020 23 o1 - 280:39 
+F 1020 23 b0 - 280:39 
+F 945 8 b0 - 103:1 k9oc
+F 1020 7 b0 - 218:3 repair
+F 1020 21 o1 - 227:46 
+F 1020 21 b0 - 227:46 
+F 1020 22 b0 - 228:36 
+F 1019 8 b0 - 77:3 correct
+F 1019 13 b0 - 88:49 
+F 1019 7 b0 - 67:3 countRows
+F 1019 10 b0 - 126:3 ranked
+F 1019 11 o1 - 137:3 candidates
+F 1019 11 b0 - 137:3 candidates
+F 1019 17 b0 - 132:12 
+F 1019 2 b0 - 48:1 T3S
+F 1019 1 o1 - 32:1 AWf
+F 1019 1 b0 - 32:1 AWf
+F 1019 18 b0 - 133:15 
+F 1020 12 b0 - 98:25 AqXe
+F 1020 24 o1 - 99:28 
+F 1020 24 b0 - 99:28 
+F 1020 25 b0 - 100:9 
+F 1021 1 b0 - 65:1 rDoa
+F 919 4 b0 - 47:1 c4Ea
+F 919 8 b0 - 20:1 nnw
+F 919 16 b0 - 21:27 
+F 919 15 b0 - 51:26 
+F 919 9 b0 - 83:1 uKdc
+F 919 17 b0 - 86:10 
+F 1021 10 b0 - 151:56 
+F 919 6 b0 - 31:1 wIia
+F 1021 3 b0 - 60:1 GR7
+F 1021 7 b0 - 98:16 fRuc
+F 1028 1 b0 - 48:1 Fwl
+F 1028 5 b0 - 55:37 
+F 1028 7 b0 - 58:37 
+F 1021 6 b0 - 91:15 ET2b
+F 919 2 b0 - 56:1 F14a
+F 919 3 b0 - 90:1 a6zc
+F 919 14 b0 - 95:22 
+F 919 10 b0 - 98:1 D3$c
+F 1028 3 b0 - 90:1 IYab
+F 1028 8 b0 - 72:5 
+F 1028 2 b0 - 80:1 XaWa
+F 948 2 b0 - 48:1 Elda
+F 1032 14 b0 - 160:24 
+F 1032 7 b0 - 186:3 frozenPage
+F 1032 10 b0 - 261:3 hits
+F 1032 16 o1 - 268:16 
+F 1032 16 b0 - 268:16 
+M 1036 src/main/ai-vault-search/query/session-search-source-presence.ts
+F 1036 0 b0 914207573 5:1 Jwl
+F 1036 1 b0 - 10:23 
+F 1036 2 b0 - 18:53 
+F 1032 17 b0 - 270:21 
+F 1032 11 b0 - 273:3 hit
+F 1031 1 b0 - 31:1 Iwl
+F 1031 6 e0 - 43:14 
+F 1031 6 b0 - 43:14 
+F 1031 3 b0 - 83:1 _aWa
+F 1031 2 b0 - 75:1 npFa
+F 1031 8 b0 - 79:32 
+F 1031 7 e0 - 63:7 
+F 1031 7 b0 - 63:7 
+F 1031 4 b0 - 96:1 LYab
+F 1031 5 b0 - 121:1 ZHTb
+F 1032 2 b0 - 312:1 luN
+F 1029 2 b0 - 181:1 WcRc
+F 1032 15 b0 - 217:31 
+F 1035 4 b0 - 51:13 
+F 1033 6 b0 - 20:9 push
+F 107 5 b0 - 243:1 TZoe
+F 944 16 b0 - 81:22 n4gd
+F 962 1 o0 - 48:1 poN
+F 686 13 b0 - 66:27 r4Df
+F 960 4 b0 - 53:3 isIdle
+F 686 9 b0 - 229:1 YZdc
+F 686 9 o0 - 229:1 YZdc
+F 962 5 o1 - 29:3 clear
+F 962 5 b0 - 29:3 clear
+F 960 9 o1 - 248:3 close
+F 960 9 b0 - 248:3 close
+F 960 20 b0 - 249:52 
+F 960 10 b0 - 252:3 closeInstance
+F 960 10 o0 - 252:3 closeInstance
+F 947 6 o0 - 58:3 close
+F 947 6 b0 - 58:3 close
+F 947 17 b0 - 59:77 
+F 943 8 o1 - 175:3 close
+F 943 8 b0 - 175:3 close
+F 943 16 b0 - 329:3 resolveInitialCatchup
+F 942 4 b0 - 36:3 close
+F 17 4 b0 - 34:7 
+F 930 16 b0 - 154:3 clear
+F 959 24 b0 - 269:3 close
+F 958 20 o1 - 299:3 stopBackgroundWork
+F 958 20 b0 - 299:3 stopBackgroundWork
+F 957 12 b0 - 287:3 close
+F 950 3 b0 - 48:3 close
+F 953 5 b0 - 123:3 close
+F 959 25 o1 - 293:3 retired
+F 959 25 b0 - 293:3 retired
+F 943 10 o1 - 201:3 retired
+F 943 10 b0 - 201:3 retired
+F 944 7 b0 - 126:3 close
+F 938 12 b0 - 148:3 stop
+F 660 7 b0 - 87:3 destroy
+F 660 12 o1 - 192:3 clearIdleTimer
+F 660 12 b0 - 192:3 clearIdleTimer
+F 660 16 b0 - 67:31 
+F 50 83 b0 - 1029:31 
+F 14 39 e0 - 811:28 removeAllListeners
+F 14 39 b0 - 811:28 removeAllListeners
+F 660 18 b0 - 108:41 
+F 50 35 b0 - 1103:3 terminate
+F 660 8 b0 - 129:3 retired
+F 660 8 o0 - 129:3 retired
+F 944 14 o1 - 131:39 
+F 944 14 b0 - 131:39 
+F 938 6 b0 - 95:3 retired
+F 938 6 o0 - 95:3 retired
+F 943 23 b0 - 127:44 
+F 959 22 b0 - 249:3 flush
+F 959 32 b0 - 287:7 
+F 958 21 o1 - 315:3 close
+F 958 21 b0 - 315:3 close
+F 775 15 b0 - 265:3 close
+F 774 6 b0 - 68:1 j4Mb
+F 774 9 b0 - 59:1 I6kb
+F 50 51 b0 - 165:3 customEventHandler
+F 52 12 b0 - 95:24 
+F 50 22 o1 - 1221:3 #onClose
+F 50 22 b0 - 1221:3 #onClose
+F 52 9 b0 - 221:1 destroyMainThreadPort
+F 51 7 b0 - 74:25 
+F 50 19 b0 - 337:10 close
+F 660 19 b0 - 111:20 tYoe
+F 50 87 b0 - 1126:7 
+F 16 63 b0 - 347:31 
+F 51 6 b0 - 64:22 
+F 944 15 b0 - 131:72 
+F 893 1 b0 - 87:1 GmN
+F 893 1 o0 - 87:1 GmN
+F 893 17 b0 - 277:1 lePf
+F 785 1 b0 - 71:1 XeFa
+F 785 1 o0 - 71:1 XeFa
+F 782 3 o0 - 30:1 FvY
+F 686 16 b0 - 319:26 
+F 747 3 b0 - 18:1 Yll
+F 989 1 b0 - 51:1 AB$a
+F 858 5 b0 - 30:12 
+F 107 21 b0 - 214:5 setAttribute
+F 788 17 b0 - 195:5 dispose
+F 973 4 b0 - 59:1 jg5a
+F 973 7 b0 - 97:1 BWFc
+F 973 11 e0 - 78:26 
+F 973 11 b0 - 78:26 
+F 932 15 o1 - 188:32 
+F 932 15 b0 - 188:32 
+F 932 16 o1 - 190:23 
+F 932 16 b0 - 190:23 
+F 932 17 o1 - 190:59 
+F 932 17 b0 - 190:59 
+M 1037 src/main/ai-vault/session-scanner-types.ts
+F 1037 1 b0 - 137:1 T9B
+F 932 18 o1 - 194:45 
+F 932 18 b0 - 194:45 
+F 805 2 b0 - 94:1 QRKa
+F 960 24 b0 - 301:7 
+M 1038 src/main/ai-vault-search/discovery/session-search-degraded-roots.ts
+F 1038 1 b0 - 8:1 aql
+F 1038 0 b0 912965703 33:1 R6ta
+F 943 17 o1 - 334:3 retry
+F 943 17 b0 - 334:3 retry
+F 942 9 b0 - 30:13 
+M 1039 node:inspector
+F 1039 0 b0 683380227 1:1 
+M 1040 src/packages/process-host/dist/isolated-detached-spawn.js
+F 1040 1 e0 - 1:1 
+F 1040 1 b0 - 1:1 
+F 1040 0 b0 737140782 1:1 
 F 70 1 e0 - 1:1 
 F 70 1 b0 - 1:1 
-M 1015 src/main/backend/backend-entry.ts
-F 1015 1 b0 - 1:1 
-M 1016 src/shared/backend/backend-port-rpc-limits.ts
-F 1016 0 b0 854233324 1:1 
-M 1017 src/shared/backend/backend-service-constants.ts
-F 1017 0 b0 783060589 1:1 
-M 1018 src/shared/backend/backend-service-contract.ts
-F 1018 0 b0 785242853 1:1 
-M 1019 src/shared/backend/backend-worktree-ipc-channels.ts
-F 1019 0 b0 - 1:1 
-M 1020 src/shared/agent-session/options/permissions/agent-session-permission-modes-capability.ts
-F 1020 0 b0 - 1:1 
-M 1021 src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities.ts
-F 1021 0 b0 - 1:1 
-M 1022 src/shared/agent-session/view/structured-agent-cli-conversation-adoption.ts
-F 1022 0 b0 788528553 1:1 
-M 1023 src/shared/jira/jira-issue-url.ts
-F 1023 0 b0 972073822 1:1 
-M 1024 src/shared/linear/links.ts
-F 1024 0 b0 842245703 1:1 
-M 1025 src/shared/work-items/task-provider-identity.ts
-F 1025 0 b0 916369418 1:1 
-M 1026 src/shared/work-items/task-providers.ts
-F 1026 0 b0 313434905 1:1 
-M 1027 src/shared/work-items/task-source-context.ts
-F 1027 0 b0 186816295 1:1 
-M 1028 src/shared/clipboard/clipboard-text.ts
-F 1028 0 b0 222988118 1:1 
-M 1029 src/shared/new-workspace/work-item-link-query-bounds.ts
-F 1029 0 b0 204210196 1:1 
-M 1030 src/shared/new-workspace/gitlab-links.ts
-F 1030 0 b0 34462110 1:1 
-M 1031 src/shared/workspace-attachments/workspace-reference-identity.ts
-F 1031 0 b0 190861730 1:1 
-M 1032 src/shared/text/latin-accent-folding.ts
-F 1032 0 b0 602706887 1:1 
-M 1033 src/shared/workspace/naming/workspace-name.ts
-F 1033 0 b0 479530592 1:1 
-M 1034 src/shared/new-workspace/work-item-lookup-text.ts
-F 1034 0 b0 176032063 1:1 
-M 1035 src/shared/new-workspace/workspace-source.ts
-F 1035 0 b0 755724352 1:1 
-M 1036 src/shared/workspace-attachments/workspace-attachment-legacy.ts
-F 1036 0 b0 564329374 1:1 
-F 1036 4 b0 - 16:44 
-M 1037 src/shared/workspace-attachments/workspace-attachments.ts
-F 1037 0 b0 582026909 1:1 
-M 1038 src/shared/folder-workspaces/folder-workspace-worktree.ts
-F 1038 0 b0 294956951 1:1 
-M 1039 src/shared/workspace/identity/floating-workspace-id.ts
-F 1039 0 b0 - 1:1 
-M 1040 src/shared/window-ownership/window-claim-types.ts
-F 1040 0 b0 789573177 1:1 
-M 1041 src/shared/window-ownership/window-split-selection.ts
-F 1041 0 b0 379259010 1:1 
-M 1042 src/shared/window-ownership/window-ownership-agent-launch.ts
-F 1042 0 b0 141340927 1:1 
-M 1043 src/shared/window-ownership/window-ownership-contracts.ts
-F 1043 0 b0 - 1:1 
-M 1044 src/shared/remote-runtime/rpc/runtime-rpc-envelope.ts
-F 1044 0 b0 735533193 1:1 
-M 1045 src/shared/backend/backend-integration-ipc-channels.ts
+M 1041 src/main/backend/backend-entry.ts
+F 1041 1 b0 - 1:1 
+M 1042 src/shared/backend/backend-port-rpc-limits.ts
+F 1042 0 b0 854233324 1:1 
+M 1043 src/shared/backend/backend-service-constants.ts
+F 1043 0 b0 783060589 1:1 
+M 1044 src/shared/backend/backend-service-contract.ts
+F 1044 0 b0 785242853 1:1 
+M 1045 src/shared/backend/backend-worktree-ipc-channels.ts
 F 1045 0 b0 - 1:1 
-M 1046 src/shared/backend/backend-terminal-ipc-channels.ts
+M 1046 src/shared/agent-session/options/permissions/agent-session-permission-modes-capability.ts
 F 1046 0 b0 - 1:1 
-M 1047 src/shared/backend/backend-window-host-contract.ts
-F 1047 0 b0 67187539 1:1 
-M 1048 src/shared/backend/backend-runtime-contract.ts
-F 1048 0 b0 785091557 1:1 
-M 1049 src/shared/backend/backend-port-rpc-validator.ts
-F 1049 0 b0 711306927 1:1 
-M 1050 src/shared/backend/backend-port-rpc-core.ts
-F 1050 0 b0 269463674 1:1 
-M 1051 src/shared/backend/backend-port-rpc.ts
-F 1051 0 b0 54280748 1:1 
-M 1052 src/shared/telemetry/schemas/telemetry-agent-token-usage-schema.ts
-F 1052 0 b0 238179589 1:1 
-M 1053 src/shared/runtime/structured-json-codec.ts
-F 1053 0 b0 717665431 1:1 
-M 1054 src/shared/backend/backend-terminal-port-contract.ts
-F 1054 0 b0 702499447 1:1 
-M 1055 src/main/backend/backend-document-peers.ts
-F 1055 0 b0 606520386 1:1 
-M 1056 src/main/orcad/diagnostics/orcad-event-loop-watchdog.ts
-F 1056 0 b0 889802933 1:1 
-M 1057 src/main/backend/service-composition.ts
-F 1057 0 b0 66473210 1:1 
-M 1058 src/shared/secure-storage/secure-path-hardening-report.ts
-F 1058 0 b0 213254103 1:1 
-M 1059 src/shared/secure-storage/windows-secure-dacl.ts
-F 1059 0 b0 176093918 1:1 
-M 1060 src/shared/secure-storage/secure-path-windows-acl.ts
-F 1060 0 b0 928152434 1:1 
-M 1061 src/main/orcad/instance-lock/orcad-data-root-privacy.ts
-F 1061 0 b0 56313189 1:1 
-M 1062 src/main/orcad/instance-lock/orcad-data-root-locality.ts
-F 1062 0 b0 236737734 1:1 
-M 1063 src/main/orcad/host-lifecycle/orcad-unexpected-exit.ts
-F 1063 0 b0 375896853 1:1 
-M 1064 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
-F 1064 0 b0 19733373 1:1 
-M 1065 src/shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim.ts
-F 1065 0 b0 918283530 1:1 
-M 1066 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
-F 1066 0 b0 509567463 1:1 
-M 1067 src/main/orcad/instance-lock/orcad-instance-lock-record.ts
-F 1067 0 b0 179682825 1:1 
-M 1068 src/main/orcad/instance-lock/orcad-lock-timestamp.ts
-F 1068 0 b0 606839894 1:1 
-M 1069 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts
-F 1069 0 b0 13507387 1:1 
-M 1070 src/shared/shell/launch/cli-runtime-pairing-inputs.ts
-F 1070 0 b0 578067991 1:1 
-M 1071 src/shared/shell/command-resolution/windows-app-execution-alias.ts
-F 1071 0 b0 205756615 1:1 
-M 1072 src/shared/shell/command-resolution/windows-codex-msix-parsing.ts
-F 1072 0 b0 334263922 1:1 
-M 1073 src/shared/shell/command-resolution/windows-codex-app-dirs.ts
-F 1073 0 b0 49798164 1:1 
-F 1072 1 b0 - 24:1 Xlk
-M 1074 src/shared/shell/command-resolution/codex-app-launcher.ts
-F 1074 0 b0 519682845 1:1 
-M 1075 src/shared/shell/command-resolution/nvm-version-directories.ts
-F 1075 0 b0 517127455 1:1 
-M 1076 src/shared/shell/command-resolution/node-cli-command-resolution.ts
-F 1076 0 b0 238946479 1:1 
-M 1077 src/shared/shell/command-resolution/node-cli-command-async-resolution.ts
-F 1077 0 b0 440580510 1:1 
-M 1078 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
-F 1078 0 b0 897502370 1:1 
-M 1079 src/main/orcad/instance-lock/orcad-lock-ended-pid-namespace.ts
-F 1079 0 b0 276333658 1:1 
-M 1080 src/main/orcad/instance-lock/orcad-instance-lock.ts
-F 1080 0 b0 57082445 1:1 
-M 1081 src/main/orcad/host-lifecycle/managed-stop/orcad-stop-deadlines.ts
-F 1081 0 b0 - 1:1 
-M 1082 src/shared/remote-runtime/wsl-hosts/wsl-host-internal-gate.ts
-F 1082 0 b0 85589508 1:1 
-M 1083 src/main/crash-reporting/fatal-signal-listener-guard.ts
-F 1083 0 b0 780254601 1:1 
-M 1084 src/main/backend/backend-desktop-owner-watch.ts
-F 1084 0 b0 54948845 1:1 
-F 1015 0 b0 417074938 1:1 
-F 1083 1 b0 - 34:1 jsl
-M 1085 src/main/worker-threads/strip-electron-js-flags.ts
-F 1085 0 b0 - 6:1 ksl
-M 1086 src/main/startup/testing/e2e-spawn-log-env.ts
-F 1086 0 b0 - 8:1 isl
-M 1087 src/main/startup/windows-startup/windows-std-handle-inheritance.ts
-F 1087 0 b0 - 5:1 esl
-M 1088 src/main/startup/windows-startup/windows-isolated-spawner.ts
-F 1088 0 b0 - 6:1 hsl
-M 1089 src/main/backend/backend-ipc-port.ts
-F 1089 0 b0 901909916 115:1 TAjc
-F 1083 2 b0 - 43:14 value
-F 1057 2 b0 - 10:14 qI$a
-F 1089 8 b0 - 167:5 on
-F 1089 6 b0 - 136:25 
-F 1089 3 b0 - 30:1 W1q
-F 1089 33 b0 - 141:60 
-F 1089 4 b0 - 38:1 MdC
-F 1053 1 b0 - 300:1 GN7i
-F 1015 13 b0 - 259:22 
-F 1015 4 b0 - 127:1 OCY
-F 1015 4 o0 - 127:1 OCY
-F 1018 7 b0 - 83:53 
-F 1018 6 b0 - 81:51 
-F 1015 16 b0 - 137:7 
-F 1015 17 b0 - 143:20 fMza
-F 1084 3 o0 - 75:1 SkFa
-M 1090 src/main/backend/node-service-environment.ts
-F 1090 0 b0 929681067 6:1 Rmk
-F 1090 1 b0 - 23:1 xKG
+M 1047 src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities.ts
+F 1047 0 b0 - 1:1 
+M 1048 src/shared/agent-session/view/structured-agent-cli-conversation-adoption.ts
+F 1048 0 b0 788528553 1:1 
+M 1049 src/shared/jira/jira-issue-url.ts
+F 1049 0 b0 972073822 1:1 
+M 1050 src/shared/linear/links.ts
+F 1050 0 b0 842245703 1:1 
+M 1051 src/shared/work-items/task-provider-identity.ts
+F 1051 0 b0 916369418 1:1 
+M 1052 src/shared/work-items/task-providers.ts
+F 1052 0 b0 313434905 1:1 
+M 1053 src/shared/work-items/task-source-context.ts
+F 1053 0 b0 186816295 1:1 
+M 1054 src/shared/new-workspace/work-item-link-query-bounds.ts
+F 1054 0 b0 204210196 1:1 
+M 1055 src/shared/new-workspace/gitlab-links.ts
+F 1055 0 b0 34462110 1:1 
+M 1056 src/shared/workspace-attachments/workspace-reference-identity.ts
+F 1056 0 b0 190861730 1:1 
+M 1057 src/shared/text/latin-accent-folding.ts
+F 1057 0 b0 602706887 1:1 
+M 1058 src/shared/workspace/naming/workspace-name.ts
+F 1058 0 b0 479530592 1:1 
+M 1059 src/shared/new-workspace/work-item-lookup-text.ts
+F 1059 0 b0 176032063 1:1 
+M 1060 src/shared/new-workspace/workspace-source.ts
+F 1060 0 b0 755724352 1:1 
+M 1061 src/shared/workspace-attachments/workspace-attachment-legacy.ts
+F 1061 0 b0 564329374 1:1 
+F 1061 4 b0 - 16:44 
+M 1062 src/shared/workspace-attachments/workspace-attachments.ts
+F 1062 0 b0 582026909 1:1 
+M 1063 src/shared/folder-workspaces/folder-workspace-worktree.ts
+F 1063 0 b0 294956951 1:1 
+M 1064 src/shared/workspace/identity/floating-workspace-id.ts
+F 1064 0 b0 - 1:1 
+M 1065 src/shared/window-ownership/window-claim-types.ts
+F 1065 0 b0 789573177 1:1 
+M 1066 src/shared/window-ownership/window-split-selection.ts
+F 1066 0 b0 379259010 1:1 
+M 1067 src/shared/window-ownership/window-ownership-agent-launch.ts
+F 1067 0 b0 141340927 1:1 
+M 1068 src/shared/window-ownership/window-ownership-contracts.ts
+F 1068 0 b0 - 1:1 
+M 1069 src/shared/remote-runtime/rpc/runtime-rpc-envelope.ts
+F 1069 0 b0 735533193 1:1 
+M 1070 src/shared/backend/backend-integration-ipc-channels.ts
+F 1070 0 b0 - 1:1 
+M 1071 src/shared/backend/backend-terminal-ipc-channels.ts
+F 1071 0 b0 - 1:1 
+M 1072 src/shared/backend/backend-window-host-contract.ts
+F 1072 0 b0 67187539 1:1 
+M 1073 src/shared/backend/backend-runtime-contract.ts
+F 1073 0 b0 785091557 1:1 
+M 1074 src/shared/backend/backend-port-rpc-validator.ts
+F 1074 0 b0 711306927 1:1 
+M 1075 src/shared/backend/backend-port-rpc-core.ts
+F 1075 0 b0 269463674 1:1 
+M 1076 src/shared/backend/backend-port-rpc.ts
+F 1076 0 b0 54280748 1:1 
+M 1077 src/shared/telemetry/schemas/telemetry-agent-token-usage-schema.ts
+F 1077 0 b0 238179589 1:1 
+M 1078 src/shared/runtime/structured-json-codec.ts
+F 1078 0 b0 717665431 1:1 
+M 1079 src/shared/backend/backend-terminal-port-contract.ts
+F 1079 0 b0 702499447 1:1 
+M 1080 src/main/backend/backend-document-peers.ts
+F 1080 0 b0 606520386 1:1 
+M 1081 src/main/orcad/diagnostics/orcad-event-loop-watchdog.ts
+F 1081 0 b0 889802933 1:1 
+M 1082 src/main/backend/service-composition.ts
+F 1082 0 b0 66473210 1:1 
+M 1083 src/shared/secure-storage/secure-path-hardening-report.ts
+F 1083 0 b0 213254103 1:1 
+M 1084 src/shared/secure-storage/windows-secure-dacl.ts
+F 1084 0 b0 176093918 1:1 
+M 1085 src/shared/secure-storage/secure-path-windows-acl.ts
+F 1085 0 b0 928152434 1:1 
+M 1086 src/main/orcad/instance-lock/orcad-data-root-privacy.ts
+F 1086 0 b0 56313189 1:1 
+M 1087 src/main/orcad/instance-lock/orcad-data-root-locality.ts
+F 1087 0 b0 236737734 1:1 
+M 1088 src/main/orcad/host-lifecycle/orcad-unexpected-exit.ts
+F 1088 0 b0 375896853 1:1 
+M 1089 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
+F 1089 0 b0 19733373 1:1 
+M 1090 src/shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim.ts
+F 1090 0 b0 918283530 1:1 
+M 1091 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
+F 1091 0 b0 509567463 1:1 
+M 1092 src/main/orcad/instance-lock/orcad-instance-lock-record.ts
+F 1092 0 b0 179682825 1:1 
+M 1093 src/main/orcad/instance-lock/orcad-lock-timestamp.ts
+F 1093 0 b0 606839894 1:1 
+M 1094 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts
+F 1094 0 b0 13507387 1:1 
+M 1095 src/shared/shell/launch/cli-runtime-pairing-inputs.ts
+F 1095 0 b0 578067991 1:1 
+M 1096 src/shared/shell/command-resolution/windows-app-execution-alias.ts
+F 1096 0 b0 205756615 1:1 
+M 1097 src/shared/shell/command-resolution/windows-codex-msix-parsing.ts
+F 1097 0 b0 334263922 1:1 
+M 1098 src/shared/shell/command-resolution/windows-codex-app-dirs.ts
+F 1098 0 b0 49798164 1:1 
+F 1097 1 b0 - 24:1 Xlk
+M 1099 src/shared/shell/command-resolution/codex-app-launcher.ts
+F 1099 0 b0 519682845 1:1 
+M 1100 src/shared/shell/command-resolution/nvm-version-directories.ts
+F 1100 0 b0 517127455 1:1 
+M 1101 src/shared/shell/command-resolution/node-cli-command-resolution.ts
+F 1101 0 b0 238946479 1:1 
+M 1102 src/shared/shell/command-resolution/node-cli-command-async-resolution.ts
+F 1102 0 b0 440580510 1:1 
+M 1103 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
+F 1103 0 b0 897502370 1:1 
+M 1104 src/main/orcad/instance-lock/orcad-lock-ended-pid-namespace.ts
+F 1104 0 b0 276333658 1:1 
+M 1105 src/main/orcad/instance-lock/orcad-instance-lock.ts
+F 1105 0 b0 57082445 1:1 
+M 1106 src/main/orcad/host-lifecycle/managed-stop/orcad-stop-deadlines.ts
+F 1106 0 b0 - 1:1 
+M 1107 src/shared/remote-runtime/wsl-hosts/wsl-host-internal-gate.ts
+F 1107 0 b0 85589508 1:1 
+M 1108 src/main/crash-reporting/fatal-signal-listener-guard.ts
+F 1108 0 b0 780254601 1:1 
+M 1109 src/main/backend/backend-desktop-owner-watch.ts
+F 1109 0 b0 54948845 1:1 
+F 1041 0 b0 417074938 1:1 
+F 1108 1 b0 - 34:1 jsl
+M 1110 src/main/worker-threads/strip-electron-js-flags.ts
+F 1110 0 b0 - 6:1 ksl
+M 1111 src/main/startup/testing/e2e-spawn-log-env.ts
+F 1111 0 b0 - 8:1 isl
+M 1112 src/main/startup/windows-startup/windows-std-handle-inheritance.ts
+F 1112 0 b0 - 5:1 esl
+M 1113 src/main/startup/windows-startup/windows-isolated-spawner.ts
+F 1113 0 b0 - 6:1 hsl
+M 1114 src/main/backend/backend-ipc-port.ts
+F 1114 0 b0 901909916 115:1 TAjc
+F 1108 2 b0 - 43:14 value
+F 1082 2 b0 - 10:14 qI$a
+F 1114 8 b0 - 167:5 on
+F 1114 6 b0 - 136:25 
+F 1114 3 b0 - 30:1 W1q
+F 1114 33 b0 - 141:60 
+F 1114 4 b0 - 38:1 MdC
+F 1078 1 b0 - 300:1 GN7i
+F 1041 13 b0 - 259:22 
+F 1041 4 b0 - 127:1 OCY
+F 1041 4 o0 - 127:1 OCY
+F 1044 7 b0 - 83:53 
+F 1044 6 b0 - 81:51 
+F 1041 16 b0 - 137:7 
+F 1041 17 b0 - 143:20 fMza
+F 1109 3 o0 - 75:1 SkFa
+M 1115 src/main/backend/node-service-environment.ts
+F 1115 0 b0 929681067 6:1 Rmk
+F 1115 1 b0 - 23:1 xKG
 F 99 3 b0 - 46:1 Fyv
-M 1091 src/main/backend/backend-message-port.ts
-F 1091 0 b0 685112307 13:1 Zrl
-F 1050 2 b0 - 54:14 Yo8b
-F 1016 6 b0 - 79:14 Fvbd
-F 1016 13 b0 - 169:14 VbHg
-F 1091 2 b0 - 16:5 onMessage
-F 1089 27 b0 - 73:5 on
-F 1089 29 b0 - 85:5 start
-F 1089 24 b0 - 48:17 wwQa
-F 1091 3 b0 - 24:5 onClose
-F 1015 3 o0 - 82:1 q3q
-F 1080 1 b0 - 98:1 atq
-F 1080 2 b0 - 90:1 khf
+M 1116 src/main/backend/backend-message-port.ts
+F 1116 0 b0 685112307 13:1 Zrl
+F 1075 2 b0 - 54:14 Yo8b
+F 1042 6 b0 - 79:14 Fvbd
+F 1042 13 b0 - 169:14 VbHg
+F 1116 2 b0 - 16:5 onMessage
+F 1114 27 b0 - 73:5 on
+F 1114 29 b0 - 85:5 start
+F 1114 24 b0 - 48:17 wwQa
+F 1116 3 b0 - 24:5 onClose
+F 1041 3 o0 - 82:1 q3q
+F 1105 1 b0 - 98:1 atq
+F 1105 2 b0 - 90:1 khf
 F 525 5 b0 - 28:1 ktM
-M 1092 src/main/orcad/instance-lock/orcad-process-start-time.ts
-F 1092 4 e0 - 37:1 VSk
-F 1092 4 b0 - 37:1 VSk
+M 1117 src/main/orcad/instance-lock/orcad-process-start-time.ts
+F 1117 4 e0 - 37:1 VSk
+F 1117 4 b0 - 37:1 VSk
 F 298 8 b0 - 59:1 $ZJa
 F 298 4 b0 - 78:1 s7kb
 F 296 1 o1 - 26:1 U2R
@@ -3298,1489 +3657,1413 @@ F 296 2 o0 - 4:1 wvk
 F 298 7 b0 - 44:1 jOya
 F 298 2 b0 - 16:1 zvk
 F 32 8 b0 - 142:17 endianness
-F 1092 1 b0 - 44:1 GEB
-M 1093 src/main/orcad/instance-lock/parse-linux-start-ticks.ts
-F 1093 0 b0 - 2:1 USk
-F 1080 6 b0 - 136:33 
-F 1080 7 b0 - 137:32 
+F 1117 1 b0 - 44:1 GEB
+M 1118 src/main/orcad/instance-lock/parse-linux-start-ticks.ts
+F 1118 0 b0 - 2:1 USk
+F 1105 6 b0 - 136:33 
+F 1105 7 b0 - 137:32 
 F 32 11 b0 - 155:15 hostname
 F 525 1 b0 - 134:1 _GSb
-F 1080 8 b0 - 148:27 CXPa
-F 1069 1 b0 - 105:1 q7_a
-F 1064 5 b0 - 77:1 Sulb
-F 1057 3 b0 - 12:3 add
-F 1057 1 b0 - 42:1 dsl
-F 1057 1 o0 - 42:1 dsl
-F 1056 1 b0 - 75:1 csl
-F 1011 10 b0 - 126:1 url
-F 664 2 b0 - 80:1 Uqca
-F 664 4 b0 - 71:1 m3R
-F 663 1 b0 - 72:1 vTG
-F 663 8 b0 - 62:1 UVe
-F 50 13 b0 - 813:1 getEnvironmentData
-F 50 14 b0 - 817:1 setEnvironmentData
-F 664 3 b0 - 42:1 VVe
-F 50 21 e0 - 876:14 Worker
-F 50 21 b0 - 876:14 Worker
-F 50 6 b0 - 478:1 packJSTransferables
-F 51 1 b0 - 24:1 makePortReadable
-F 16 5 e1 - 258:1 Readable
-F 16 78 b0 - 1520:53 
-F 16 32 b0 - 1549:1 resume
-F 52 8 b0 - 205:1 registerMainThreadPort
-F 52 1 b0 - 80:1 handleMessageFromThread
-F 50 56 b0 - 219:3 on
-F 50 55 b0 - 203:3 register
-M 1094 internal:trace_events
-F 1094 0 b0 634631586 1:1 
-M 1095 internal:trace_event_recorder
-F 1095 0 b0 172277114 1:1 
-F 1094 29 b0 - 344:1 emitWorkerThreadName
-F 14 9 b0 - 599:1 canSkipNewListenerEvent
-F 50 82 b0 - 1026:28 
-F 50 27 o1 - 1051:3 threadId
-F 50 27 b0 - 1051:3 threadId
-F 14 33 b0 - 615:21 addListener
-F 50 30 b0 - 1066:3 unref
-F 1015 22 b0 - 201:22 registerCleanup
-F 1015 23 b0 - 202:15 activate
-F 1015 23 o0 - 202:15 activate
-M 1096 src/main/backend/usage-service.ts
-F 1096 2 b0 - 1:1 
-M 1097 src/main/usage/usage-scan-request-scheduler.ts
-F 1097 0 b0 657821095 1:1 
-M 1098 src/shared/json-stream/node-bounded-json-stringify.ts
-F 1098 0 b0 374508404 1:1 
-M 1099 src/main/usage/cache/usage-cache-json.ts
-F 1099 0 b0 2223106 1:1 
-M 1100 src/main/usage/cache/usage-cache-gzip.ts
-F 1100 0 b0 410217371 1:1 
-M 1101 src/main/wsl/filesystem/wsl-automount-roots.ts
-F 1101 0 b0 376677180 1:1 
-M 1102 src/main/usage/worktree-attribution/usage-attribution-invalidation.ts
-F 1102 0 b0 723536046 1:1 
-M 1103 src/main/usage/scan-worker/usage-scan-worker-client.ts
-F 1103 0 b0 208950659 1:1 
-M 1104 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
-F 1104 0 b0 612399339 1:1 
-M 1105 src/main/usage/cache/usage-cache-snapshot-writer.ts
-F 1105 0 b0 388299930 1:1 
-M 1106 src/main/usage/reporting/token-usage/agent-token-usage-reporter.ts
-F 1106 0 b0 469597384 1:1 
-M 1107 src/main/usage/cache/usage-inline-cache-preservation.ts
-F 1107 0 b0 187408965 1:1 
-M 1108 src/main/usage/provider-lifecycle/usage-provider-store-lifecycle.ts
-F 1108 0 b0 608265307 1:1 
-M 1109 src/main/claude-usage/claude-billable-tokens.ts
-F 1109 0 b0 581308068 1:1 
-M 1110 src/main/claude-usage/claude-model-pricing.ts
-F 1110 0 b0 14564537 1:1 
-M 1111 src/main/claude-usage/claude-usage-automation-attribution.ts
-F 1111 0 b0 10708668 1:1 
-M 1112 src/main/usage/cache/usage-cache-protected-json.ts
-F 1112 0 b0 955184938 1:1 
-M 1113 src/main/claude-usage/source-cache-compression.ts
-F 1113 0 b0 886849071 1:1 
-M 1114 src/main/claude-usage/transcript-projection-integrity.ts
-F 1114 0 b0 652903880 1:1 
-M 1115 src/main/usage/cache/usage-cache-json-integrity.ts
-F 1115 0 b0 301952510 1:1 
-M 1116 src/main/claude-usage/persisted-usage-report.ts
-F 1116 0 b0 437697974 1:1 
-M 1117 src/main/claude-usage/store.ts
-F 1117 0 b0 5799711 1:1 
-M 1118 src/main/codex-usage/codex-usage-provider.ts
-F 1118 0 b0 - 1:1 
-M 1119 src/main/codex-usage/codex-model-pricing.ts
-F 1119 0 b0 186007829 1:1 
-M 1120 src/main/codex-usage/store.ts
-F 1120 0 b0 274478954 1:1 
-M 1121 src/main/opencode-usage/persisted-state-normalization.ts
-F 1121 0 b0 984155086 1:1 
-M 1122 src/main/opencode-usage/store.ts
-F 1122 0 b0 619529516 1:1 
-M 1123 src/main/muse-usage/muse-usage-provider.ts
-F 1123 0 b0 - 1:1 
-M 1124 src/main/muse-usage/store.ts
-F 1124 0 b0 786289686 1:1 
-F 1096 0 b0 988317898 1:1 
-F 1096 1 b0 - 111:1 r0dc
-F 1117 3 b0 - 79:14 VBjc
-F 1108 2 b0 - 38:14 XI$a
-F 1105 1 b0 - 18:14 ZBY
-F 1117 1 b0 - 43:1 gTf
-F 1120 3 b0 - 76:14 bCjc
-F 1120 2 b0 - 34:1 oTf
-F 1122 1 b0 - 45:14 FETb
-F 1121 1 b0 - 12:1 ltl
-F 1124 1 b0 - 34:14 hHrb
-M 1125 src/main/muse-usage/persisted-state-normalization.ts
-F 1125 0 b0 634899458 5:1 rtl
-F 1096 3 b0 - 46:1 zTf
-F 1089 9 b0 - 170:5 postMessage
-F 1089 5 b0 - 121:24 EmAc
-F 1089 2 b0 - 24:1 eSf
-F 1053 14 b0 - 208:1 Lcke
-F 16 33 b0 - 1556:1 resume_
-F 51 5 b0 - 47:5 read
-F 16 34 b0 - 1568:1 finishResume
-F 50 26 b0 - 1305:3 #onOpen
-F 50 9 b0 - 378:1 setupWorkerStdio
-F 51 2 b0 - 93:1 makePortWritable
-F 1015 12 b0 - 100:21 L8yh
-F 1015 2 b0 - 82:1 ATf
-F 1015 14 b0 - 83:17 
-F 1015 14 o0 - 83:17 
-F 1055 8 o1 - 161:3 closeAll
-F 1055 8 b0 - 161:3 closeAll
-F 1057 4 b0 - 19:3 stop
-F 1057 7 b0 - 20:46 
-F 1057 7 o0 - 20:46 
-F 1015 34 b0 - 245:23 
-F 1096 9 b0 - 160:16 vX5c
-F 1096 9 o0 - 160:16 vX5c
-F 1104 6 o0 - 108:1 V8Qc
-F 27 3 e1 - 172:1 Writable
-F 1096 22 e0 - 168:31 
-F 1096 22 o1 - 168:31 
-F 1096 22 b0 - 168:31 
-F 1108 7 b0 - 75:3 settleScansForShutdown
-F 1108 7 o0 - 75:3 settleScansForShutdown
-F 27 3 b0 - 172:1 Writable
-F 27 22 b0 - 205:20 value
-F 1096 23 e0 - 169:31 
-F 27 1 b0 - 152:1 preallocatedEvents
-F 1096 23 o1 - 169:31 
-F 1096 23 b0 - 169:31 
-F 19 8 b0 - 1167:1 WritableState
-F 1108 8 b0 - 79:3 flush
-F 1108 8 o0 - 79:3 flush
-F 19 24 b0 - 105:34 getHighWaterMark
-F 1107 3 b0 - 31:3 settle
-F 1105 3 o1 - 44:3 flush
-F 1105 3 b0 - 44:3 flush
-F 1057 5 b0 - 50:29 
-F 1056 5 b0 - 127:11 stop
-F 50 35 b0 - 1103:3 terminate
-F 1015 21 b0 - 195:16 
-F 1090 9 b0 - 40:5 runQuitHandlers
-F 1015 20 b0 - 189:16 
-F 1069 7 b0 - 150:14 release
-F 1066 2 b0 - 222:1 M8gf
+F 1105 8 b0 - 148:27 CXPa
+F 1094 1 b0 - 105:1 q7_a
+F 1089 5 b0 - 77:1 Sulb
+F 1082 3 b0 - 12:3 add
+F 1082 1 b0 - 42:1 dsl
+F 1082 1 o0 - 42:1 dsl
+F 1081 1 b0 - 75:1 csl
+F 1039 10 b0 - 126:1 url
+F 1041 22 b0 - 201:22 registerCleanup
+F 1041 23 b0 - 202:15 activate
+F 1041 23 o0 - 202:15 activate
+M 1119 src/main/backend/usage-service.ts
+F 1119 2 b0 - 1:1 
+M 1120 src/main/usage/usage-scan-request-scheduler.ts
+F 1120 0 b0 657821095 1:1 
+M 1121 src/shared/json-stream/node-bounded-json-stringify.ts
+F 1121 0 b0 374508404 1:1 
+M 1122 src/main/usage/cache/usage-cache-json.ts
+F 1122 0 b0 2223106 1:1 
+M 1123 src/main/usage/cache/usage-cache-gzip.ts
+F 1123 0 b0 410217371 1:1 
+M 1124 src/main/wsl/filesystem/wsl-automount-roots.ts
+F 1124 0 b0 376677180 1:1 
+M 1125 src/main/usage/worktree-attribution/usage-attribution-invalidation.ts
+F 1125 0 b0 723536046 1:1 
+M 1126 src/main/usage/scan-worker/usage-scan-worker-client.ts
+F 1126 0 b0 208950659 1:1 
+M 1127 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
+F 1127 0 b0 612399339 1:1 
+M 1128 src/main/usage/cache/usage-cache-snapshot-writer.ts
+F 1128 0 b0 388299930 1:1 
+M 1129 src/main/usage/reporting/token-usage/agent-token-usage-reporter.ts
+F 1129 0 b0 469597384 1:1 
+M 1130 src/main/usage/cache/usage-inline-cache-preservation.ts
+F 1130 0 b0 187408965 1:1 
+M 1131 src/main/usage/provider-lifecycle/usage-provider-store-lifecycle.ts
+F 1131 0 b0 608265307 1:1 
+M 1132 src/main/claude-usage/claude-billable-tokens.ts
+F 1132 0 b0 581308068 1:1 
+M 1133 src/main/claude-usage/claude-model-pricing.ts
+F 1133 0 b0 14564537 1:1 
+M 1134 src/main/claude-usage/claude-usage-automation-attribution.ts
+F 1134 0 b0 10708668 1:1 
+M 1135 src/main/usage/cache/usage-cache-protected-json.ts
+F 1135 0 b0 955184938 1:1 
+M 1136 src/main/claude-usage/source-cache-compression.ts
+F 1136 0 b0 886849071 1:1 
+M 1137 src/main/claude-usage/transcript-projection-integrity.ts
+F 1137 0 b0 652903880 1:1 
+M 1138 src/main/usage/cache/usage-cache-json-integrity.ts
+F 1138 0 b0 301952510 1:1 
+M 1139 src/main/claude-usage/persisted-usage-report.ts
+F 1139 0 b0 437697974 1:1 
+M 1140 src/main/claude-usage/store.ts
+F 1140 0 b0 5799711 1:1 
+M 1141 src/main/codex-usage/codex-usage-provider.ts
+F 1141 0 b0 - 1:1 
+M 1142 src/main/codex-usage/codex-model-pricing.ts
+F 1142 0 b0 186007829 1:1 
+M 1143 src/main/codex-usage/store.ts
+F 1143 0 b0 274478954 1:1 
+M 1144 src/main/opencode-usage/persisted-state-normalization.ts
+F 1144 0 b0 984155086 1:1 
+M 1145 src/main/opencode-usage/store.ts
+F 1145 0 b0 619529516 1:1 
+M 1146 src/main/muse-usage/muse-usage-provider.ts
+F 1146 0 b0 - 1:1 
+M 1147 src/main/muse-usage/store.ts
+F 1147 0 b0 786289686 1:1 
+F 1119 0 b0 988317898 1:1 
+F 1119 1 b0 - 111:1 r0dc
+F 1140 3 b0 - 79:14 VBjc
+F 1131 2 b0 - 38:14 XI$a
+F 1128 1 b0 - 18:14 ZBY
+F 1140 1 b0 - 43:1 gTf
+F 1143 3 b0 - 76:14 bCjc
+F 1143 2 b0 - 34:1 oTf
+F 1145 1 b0 - 45:14 FETb
+F 1144 1 b0 - 12:1 ltl
+F 1147 1 b0 - 34:14 hHrb
+M 1148 src/main/muse-usage/persisted-state-normalization.ts
+F 1148 0 b0 634899458 5:1 rtl
+F 1119 3 b0 - 46:1 zTf
+F 1114 9 b0 - 170:5 postMessage
+F 1114 5 b0 - 121:24 EmAc
+F 1114 2 b0 - 24:1 eSf
+F 1078 14 b0 - 208:1 Lcke
+F 1041 12 b0 - 100:21 L8yh
+F 1041 2 b0 - 82:1 ATf
+F 1041 14 b0 - 83:17 
+F 1041 14 o0 - 83:17 
+F 1080 8 o1 - 161:3 closeAll
+F 1080 8 b0 - 161:3 closeAll
+F 1082 4 b0 - 19:3 stop
+F 1082 7 b0 - 20:46 
+F 1082 7 o0 - 20:46 
+F 1041 34 b0 - 245:23 
+F 1119 9 b0 - 160:16 vX5c
+F 1119 9 o0 - 160:16 vX5c
+F 1127 6 o0 - 108:1 V8Qc
+F 1119 22 e0 - 168:31 
+F 1119 22 o1 - 168:31 
+F 1119 22 b0 - 168:31 
+F 1131 7 b0 - 75:3 settleScansForShutdown
+F 1131 7 o0 - 75:3 settleScansForShutdown
+F 1119 23 e0 - 169:31 
+F 1119 23 o1 - 169:31 
+F 1119 23 b0 - 169:31 
+F 1131 8 b0 - 79:3 flush
+F 1131 8 o0 - 79:3 flush
+F 1130 3 b0 - 31:3 settle
+F 1128 3 o1 - 44:3 flush
+F 1128 3 b0 - 44:3 flush
+F 1082 5 b0 - 50:29 
+F 1081 5 b0 - 127:11 stop
+F 1041 21 b0 - 195:16 
+F 1115 9 b0 - 40:5 runQuitHandlers
+F 1041 20 b0 - 189:16 
+F 1094 7 b0 - 150:14 release
+F 1091 2 b0 - 222:1 M8gf
 F 523 2 b0 - 150:1 AaNb
 F 30 65 e0 - 537:14 readSync
 F 30 65 b0 - 537:14 readSync
-F 1067 2 b0 - 34:1 OEB
-F 1067 4 b0 - 5:45 
-F 1057 6 b0 - 10:54 TFrb
-M 1126 src/main/worker-threads/worker-heap-sample.ts
-F 1126 0 b0 58867158 1:1 
-M 1127 src/main/utility-worker-host/utility-worker-heap-sampler.ts
-F 1127 0 b0 352539645 1:1 
-M 1128 src/main/utility-worker-host/utility-worker-relay-budget.ts
-F 1128 0 b0 300818954 1:1 
-M 1129 src/main/utility-worker-host/utility-worker-host-entry.ts
-F 1129 0 b0 623045222 1:1 
+F 1092 2 b0 - 34:1 OEB
+F 1092 4 b0 - 5:45 
+F 1082 6 b0 - 10:54 TFrb
+M 1149 src/main/worker-threads/worker-heap-sample.ts
+F 1149 0 b0 58867158 1:1 
+M 1150 src/main/utility-worker-host/utility-worker-heap-sampler.ts
+F 1150 0 b0 352539645 1:1 
+M 1151 src/main/utility-worker-host/utility-worker-relay-budget.ts
+F 1151 0 b0 300818954 1:1 
+M 1152 src/main/utility-worker-host/utility-worker-host-entry.ts
+F 1152 0 b0 623045222 1:1 
 F 663 5 b0 - 86:1 YQ6
-F 1127 1 b0 - 48:1 maua
-F 1128 1 b0 - 39:14 dmFa
-F 1129 8 b0 - 230:22 
-F 1129 4 b0 - 137:1 xvgb
-F 149 2 b0 - 39:1 HHv
-F 149 7 b0 - 28:1 WVe
-F 50 2 b0 - 36:1 validateWorkerFilename
-F 1127 5 b0 - 98:21 workersChanged
-F 1127 3 b0 - 55:20 vvgb
-F 51 3 b0 - 156:1 makeEndedReadable
-M 1130 node:console
-F 1130 0 b0 - 1:1 
-F 52 10 b0 - 250:1 setupMainThreadPort
-F 50 12 b0 - 760:1 applyWorkerProcessOverrides
-F 51 8 b0 - 100:3 onAck
-M 1131 src/main/workspaces/catalog/worker/worktree-catalog-worker-entry.ts
-F 1131 2 b0 - 1:1 
-M 1132 src/shared/worktree/visibility/visibility-source-matcher.ts
-F 1132 0 b0 794948129 1:1 
-F 1132 4 b0 - 19:44 
-M 1133 src/shared/worktree/visibility/visibility-sources.ts
-F 1133 0 b0 817290016 1:1 
-M 1134 src/shared/worktree/visibility/external-worktree-visibility.ts
-F 1134 0 b0 996447746 1:1 
-M 1135 src/shared/worktree/visibility/agent-scratch-worktrees.ts
-F 1135 0 b0 542036445 1:1 
-F 1135 5 e0 - 57:3 
-F 1135 5 b0 - 57:3 
-M 1136 src/shared/worktree/visibility/external-worktree-inbox.ts
-F 1136 0 b0 324563790 1:1 
-M 1137 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
-F 1137 0 b0 818198281 1:1 
-M 1138 src/main/workspaces/catalog/path-equal-worktree-rows.ts
-F 1138 0 b0 530502238 1:1 
-M 1139 src/main/workspaces/catalog/worker/worktree-catalog-worker-protocol.ts
-F 1139 0 b0 210767563 1:1 
-F 1131 0 b0 580360910 1:1 
+F 1150 1 b0 - 48:1 maua
+F 1151 1 b0 - 39:14 dmFa
+F 1152 8 b0 - 230:22 
+F 1152 4 b0 - 137:1 xvgb
+F 1150 5 b0 - 98:21 workersChanged
+F 1150 3 b0 - 55:20 vvgb
+M 1153 src/main/workspaces/catalog/worker/worktree-catalog-worker-entry.ts
+F 1153 2 b0 - 1:1 
+M 1154 src/shared/worktree/visibility/visibility-source-matcher.ts
+F 1154 0 b0 794948129 1:1 
+F 1154 4 b0 - 19:44 
+M 1155 src/shared/worktree/visibility/visibility-sources.ts
+F 1155 0 b0 817290016 1:1 
+M 1156 src/shared/worktree/visibility/external-worktree-visibility.ts
+F 1156 0 b0 996447746 1:1 
+M 1157 src/shared/worktree/visibility/agent-scratch-worktrees.ts
+F 1157 0 b0 542036445 1:1 
+F 1157 5 e0 - 57:3 
+F 1157 5 b0 - 57:3 
+M 1158 src/shared/worktree/visibility/external-worktree-inbox.ts
+F 1158 0 b0 324563790 1:1 
+M 1159 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
+F 1159 0 b0 818198281 1:1 
+M 1160 src/main/workspaces/catalog/path-equal-worktree-rows.ts
+F 1160 0 b0 530502238 1:1 
+M 1161 src/main/workspaces/catalog/worker/worktree-catalog-worker-protocol.ts
+F 1161 0 b0 210767563 1:1 
+F 1153 0 b0 580360910 1:1 
 F 663 7 b0 - 93:1 JCna
-F 52 13 b0 - 256:25 
-F 50 24 b0 - 1295:3 #onMessage
-F 1129 12 b0 - 176:26 
-F 1128 5 b0 - 85:3 after
-F 1129 21 b0 - 178:26 
-F 1089 26 b0 - 68:5 postMessage
-M 1140 src/main/native-chat/agent-session-journal/writing/journal-write-guards.ts
-F 1140 0 b0 623412730 1:1 
-M 1141 src/shared/agent-launch/startup/tui-agent-launch-command-override.ts
-F 1141 0 b0 236578132 1:1 
-M 1142 src/shared/agent-session/lifecycle/launch/agent-session-sign-in-override.ts
-F 1142 0 b0 625643066 1:1 
-M 1143 src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.ts
-F 1143 0 b0 72234664 1:1 
-M 1144 src/shared/text/sentence-joining.ts
-F 1144 0 b0 96887743 1:1 
-M 1145 src/shared/agent-session/failures/agent-session-availability-sentences.ts
-F 1145 0 b0 88783845 1:1 
-M 1146 src/shared/agent-session/failures/agent-session-write-failure.ts
-F 1146 0 b0 726971272 1:1 
-M 1147 src/shared/agent-session/failures/agent-session-failure-copy.ts
-F 1147 0 b0 94414831 1:1 
-M 1148 src/shared/agent-session/view/agent-session-goal-control-copy.ts
-F 1148 0 b0 - 1:1 
-M 1149 src/shared/agent-session/failures/agent-session-start-refusal-resumable.ts
-F 1149 0 b0 - 1:1 
-M 1150 src/shared/agent-session/failures/agent-session-usage-limit-words.ts
-F 1150 0 b0 839187917 1:1 
-M 1151 src/shared/agent-session/failures/agent-session-command-refusal-words.ts
-F 1151 0 b0 497739262 1:1 
-M 1152 src/shared/agent-session/failures/agent-session-attachment-failure-words.ts
-F 1152 0 b0 47385547 1:1 
-M 1153 src/shared/agent-session/failures/agent-session-setup-refusal-words.ts
-F 1153 0 b0 977961287 1:1 
-M 1154 src/shared/agent-session/requests/structured-agent-session-dispatch-rejection.ts
-F 1154 0 b0 867382660 1:1 
-M 1155 src/shared/agent-session/failures/agent-session-failure-words.ts
-F 1155 0 b0 157636697 1:1 
-M 1156 src/shared/agent-session/failures/agent-session-write-notice-copy.ts
-F 1156 0 b0 - 1:1 
-M 1157 src/shared/agent-session/failures/agent-session-refusal-reason-words.ts
-F 1157 0 b0 777466450 1:1 
-M 1158 src/shared/agent-session/failures/agent-session-refusal-notice.ts
-F 1158 0 b0 102592148 1:1 
-M 1159 src/main/native-chat/agent-session-journal/replay/journal-open-failure.ts
-F 1159 0 b0 678443078 1:1 
-F 1158 14 b0 - 302:10 
-M 1160 src/main/native-chat/agent-session-journal/input-order/journal-input-lineage.ts
-F 1160 0 b0 244910490 1:1 
-M 1161 src/shared/agent-session/view/agent-session-answered-turn-schema.ts
-F 1161 0 b0 811449565 1:1 
-M 1162 src/shared/agent-session/options/protocol/agent-session-execution-options.ts
-F 1162 0 b0 624907233 1:1 
-M 1163 src/shared/agent-session/journal/agent-session-journal-submission-schema.ts
-F 1163 0 b0 937096880 1:1 
-M 1164 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-refusal-schema.ts
-F 1164 0 b0 913724541 1:1 
-M 1165 src/shared/i18n/english-translate.ts
-F 1165 0 b0 342936529 1:1 
-M 1166 src/shared/bots/bot-memory-updated-note.ts
-F 1166 0 b0 633859890 1:1 
-M 1167 src/shared/agent-launch/permissions/agent-chat-permission-support.ts
-F 1167 0 b0 257586325 1:1 
-M 1168 src/shared/agent-launch/permissions/tui-agent-permissions.ts
-F 1168 0 b0 138848870 1:1 
-F 1168 12 e0 - 59:3 
-F 1168 12 b0 - 59:3 
-M 1169 src/shared/agent-launch/permissions/tui-agent-permission-choice.ts
-F 1169 0 b0 546939535 1:1 
-F 1169 14 e0 - 104:3 
-F 1169 14 b0 - 104:3 
-F 1169 15 b0 - 99:42 
-F 1169 13 b0 - 89:1 Zh4a
-F 1169 4 b0 - 74:1 rWJa
-M 1170 src/shared/rpc-contract/agent-launch/agent-launch-settings-params.ts
-F 1170 0 b0 27080181 1:1 
-M 1171 src/shared/agent-session/identity/agent-session-id.ts
-F 1171 0 b0 811961723 1:1 
-M 1172 src/shared/agent-session/lifecycle/rewind/agent-session-rewind.ts
-F 1172 0 b0 339421342 1:1 
-M 1173 src/shared/agent-session/conversation-context/agent-session-conversation-command.ts
-F 1173 0 b0 351011770 1:1 
-M 1174 src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding.ts
-F 1174 0 b0 653290420 1:1 
-M 1175 src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-replacement.ts
-F 1175 0 b0 176901302 1:1 
-M 1176 src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle.ts
-F 1176 0 b0 346769277 1:1 
-M 1177 src/shared/remote-runtime/ssh/ssh-retained-payload-limits.ts
-F 1177 0 b0 949148166 1:1 
-M 1178 src/shared/agent-session/lifecycle/accounts/agent-session-account-home.ts
-F 1178 0 b0 770792974 1:1 
-M 1179 src/shared/agent-status/presentation/agent-type-label.ts
-F 1179 0 b0 868527775 1:1 
-M 1180 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-dsh.ts
-F 1180 0 b0 811449565 1:1 
-F 1180 1 b0 - 28:40 
-M 1181 src/shared/agent-launch/choices/agent-choice-cli-apply.ts
-F 1181 0 b0 916042438 1:1 
-M 1182 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-opencode.ts
-F 1182 0 b0 - 1:1 
-F 1181 5 b0 - 35:30 
-M 1183 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-codebuddy.ts
+F 1152 12 b0 - 176:26 
+F 1151 5 b0 - 85:3 after
+F 1152 21 b0 - 178:26 
+F 1114 26 b0 - 68:5 postMessage
+M 1162 src/main/native-chat/agent-session-journal/writing/journal-write-guards.ts
+F 1162 0 b0 623412730 1:1 
+M 1163 src/shared/agent-launch/startup/tui-agent-launch-command-override.ts
+F 1163 0 b0 236578132 1:1 
+M 1164 src/shared/agent-session/lifecycle/launch/agent-session-sign-in-override.ts
+F 1164 0 b0 625643066 1:1 
+M 1165 src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.ts
+F 1165 0 b0 72234664 1:1 
+M 1166 src/shared/text/sentence-joining.ts
+F 1166 0 b0 96887743 1:1 
+M 1167 src/shared/agent-session/failures/agent-session-availability-sentences.ts
+F 1167 0 b0 88783845 1:1 
+M 1168 src/shared/agent-session/failures/agent-session-write-failure.ts
+F 1168 0 b0 726971272 1:1 
+M 1169 src/shared/agent-session/failures/agent-session-failure-copy.ts
+F 1169 0 b0 94414831 1:1 
+M 1170 src/shared/agent-session/view/agent-session-goal-control-copy.ts
+F 1170 0 b0 - 1:1 
+M 1171 src/shared/agent-session/failures/agent-session-start-refusal-resumable.ts
+F 1171 0 b0 - 1:1 
+M 1172 src/shared/agent-session/failures/agent-session-usage-limit-words.ts
+F 1172 0 b0 839187917 1:1 
+M 1173 src/shared/agent-session/failures/agent-session-command-refusal-words.ts
+F 1173 0 b0 497739262 1:1 
+M 1174 src/shared/agent-session/failures/agent-session-attachment-failure-words.ts
+F 1174 0 b0 47385547 1:1 
+M 1175 src/shared/agent-session/failures/agent-session-setup-refusal-words.ts
+F 1175 0 b0 977961287 1:1 
+M 1176 src/shared/agent-session/requests/structured-agent-session-dispatch-rejection.ts
+F 1176 0 b0 867382660 1:1 
+M 1177 src/shared/agent-session/failures/agent-session-failure-words.ts
+F 1177 0 b0 157636697 1:1 
+M 1178 src/shared/agent-session/failures/agent-session-write-notice-copy.ts
+F 1178 0 b0 - 1:1 
+M 1179 src/shared/agent-session/failures/agent-session-refusal-reason-words.ts
+F 1179 0 b0 777466450 1:1 
+M 1180 src/shared/agent-session/failures/agent-session-refusal-notice.ts
+F 1180 0 b0 102592148 1:1 
+M 1181 src/main/native-chat/agent-session-journal/replay/journal-open-failure.ts
+F 1181 0 b0 678443078 1:1 
+F 1180 14 b0 - 302:10 
+M 1182 src/main/native-chat/agent-session-journal/input-order/journal-input-lineage.ts
+F 1182 0 b0 244910490 1:1 
+M 1183 src/shared/agent-session/view/agent-session-answered-turn-schema.ts
 F 1183 0 b0 811449565 1:1 
-F 1183 1 e0 - 44:9 
-F 1183 1 b0 - 44:9 
-M 1184 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-copilot.ts
-F 1184 0 b0 239465295 1:1 
-F 1184 2 b0 - 44:44 
-M 1185 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity.ts
-F 1185 0 b0 177949510 1:1 
-M 1186 src/shared/text-generation/launch/claude-background-run-isolation.ts
-F 1186 0 b0 373429939 1:1 
-M 1187 src/shared/json-stream/json-text-structure-limit.ts
-F 1187 0 b0 233009782 1:1 
-M 1188 src/shared/agent-session/options/model-catalog/model-id-label.ts
-F 1188 0 b0 56585891 1:1 
-M 1189 src/shared/agent-session/options/model-catalog/claude-model-list-probe.ts
-F 1189 0 b0 151752628 1:1 
-F 1189 1 b0 - 21:1 frk
-F 1186 1 b0 - 41:1 brk
-M 1190 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex.ts
-F 1190 0 b0 39618957 1:1 
-F 1190 3 b0 - 30:1 x1p
-F 1190 9 b0 - 38:34 
-F 1190 6 b0 - 179:1 cWJa
-F 1181 1 b0 - 30:1 pmca
-M 1191 src/shared/source-control/ai/generation/commit-message-model-parsers.ts
-F 1191 0 b0 42421739 1:1 
-M 1192 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor.ts
-F 1192 0 b0 392856498 1:1 
-F 1192 3 b0 - 48:47 
-M 1193 src/shared/agent-session/options/model-catalog/grok-model-list-probe.ts
-F 1193 0 b0 138674407 1:1 
-M 1194 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok.ts
-F 1194 0 b0 206553186 1:1 
-F 1194 2 b0 - 19:1 KRe
-M 1195 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-muse.ts
-F 1195 0 b0 - 1:1 
-M 1196 src/shared/agent-session/options/model-catalog/omp-model-list-probe.ts
-F 1196 0 b0 594377722 1:1 
-M 1197 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-omp.ts
-F 1197 0 b0 444094927 1:1 
-M 1198 src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership.ts
-F 1198 0 b0 188559867 1:1 
-M 1199 src/shared/agent-session/options/reconciliation/structured-agent-session-effective-effort.ts
-F 1199 0 b0 996228115 1:1 
-M 1200 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi.ts
-F 1200 0 b0 879617365 1:1 
-F 1200 4 b0 - 42:41 
-M 1201 src/shared/agent-session/options/agent-session-option-catalog.ts
-F 1201 0 b0 791757388 1:1 
-M 1202 src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch.ts
-F 1202 0 b0 957104361 1:1 
-M 1203 src/shared/agent-session/lifecycle/agent-session-record.ts
-F 1203 0 b0 859220124 1:1 
-M 1204 src/shared/agent-launch/choices/agent-launch-choices.ts
-F 1204 0 b0 559877756 1:1 
-M 1205 src/shared/agent-launch/permissions/grok-launch-option-names.ts
-F 1205 0 b0 - 1:1 
-M 1206 src/shared/agent-launch/permissions/copilot-launch-option-names.ts
-F 1206 0 b0 - 1:1 
-M 1207 src/shared/agent-launch/permissions/agent-permission-args.ts
-F 1207 0 b0 836177890 1:1 
-M 1208 src/shared/agent-launch/permissions/agent-chat-permission-mode-option-id.ts
-F 1208 0 b0 - 1:1 
-M 1209 src/shared/agent-session/options/selection/structured-agent-session-option-codec.ts
-F 1209 0 b0 362571638 1:1 
-M 1210 src/shared/agent-launch/choices/tui-agent-launch-defaults.ts
-F 1210 0 b0 824316060 1:1 
-M 1211 src/shared/agent-launch/permissions/agent-chat-permission-values.ts
-F 1211 0 b0 94372632 1:1 
-M 1212 src/shared/agent-launch/permissions/agent-chat-permission-mode.ts
-F 1212 0 b0 552805167 1:1 
-M 1213 src/shared/native-chat/input/session-options/structured-launch-seed-options.ts
-F 1213 0 b0 185002720 1:1 
-M 1214 src/shared/bots/bot-launch.ts
-F 1214 0 b0 324681478 1:1 
-M 1215 src/shared/bots/bot-request-card-view.ts
-F 1215 0 b0 36172035 1:1 
-M 1216 src/shared/native-chat/transcript/events/sent-session-request.ts
-F 1216 0 b0 714488268 1:1 
-M 1217 src/main/native-chat/agent-session-journal/journal-storage-bot-setup-schema.ts
-F 1217 0 b0 47673453 1:1 
-M 1218 src/main/native-chat/agent-session-journal/journal-storage-bot-schema.ts
-F 1218 0 b0 677101877 1:1 
-M 1219 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-schema.ts
-F 1219 0 b0 27080181 1:1 
-M 1220 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-row-schema.ts
-F 1220 0 b0 495901271 1:1 
-M 1221 src/main/native-chat/agent-session-journal/durable-rows/journal-row-schema.ts
-F 1221 0 b0 551956898 1:1 
-M 1222 src/main/native-chat/agent-session-journal/durable-rows/journal-row-table.ts
-F 1222 0 b0 112851589 1:1 
-M 1223 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format.ts
-F 1223 0 b0 514199503 1:1 
-M 1224 src/main/native-chat/agent-session-journal/database/journal-database-schema.ts
-F 1224 0 b0 712608430 1:1 
-M 1225 src/shared/agent-session/view/revised-in-place-lists.ts
-F 1225 0 b0 862093895 1:1 
-M 1226 src/shared/native-chat/transcript/notices/native-chat-pull-request-event.ts
-F 1226 0 b0 314537457 1:1 
-M 1227 src/main/github/pr-watch/pr-watch-tables.ts
-F 1227 0 b0 535070569 1:1 
-M 1228 src/main/native-chat/agent-session-journal/journal-fork-stage-state.ts
-F 1228 0 b0 128669209 1:1 
-M 1229 src/main/native-chat/agent-session-journal/database/journal-retire-pending.ts
-F 1229 0 b0 989181111 1:1 
-M 1230 src/main/native-chat/agent-session-journal/journal-domain-maintenance.ts
-F 1230 0 b0 39715129 1:1 
-M 1231 src/main/native-chat/agent-session-journal/journal-forgotten-chats.ts
-F 1231 0 b0 703290465 1:1 
-M 1232 src/main/native-chat/agent-session-journal/queued-messages/queued-message-schema.ts
-F 1232 0 b0 474805333 1:1 
-M 1233 src/main/native-chat/agent-session-journal/writing/command-receipt-schema.ts
-F 1233 0 b0 568566842 1:1 
-M 1234 src/main/native-chat/agent-session-attachments/agent-session-attachment-references.ts
-F 1234 0 b0 758740024 1:1 
-M 1235 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
-F 1235 0 b0 620343986 1:1 
-M 1236 src/main/native-chat/agent-session-journal/database/journal-database.ts
-F 1236 0 b0 42446907 1:1 
-M 1237 src/main/native-chat/agent-session-journal/writing/command-receipt-table.ts
-F 1237 0 b0 775101596 1:1 
-M 1238 src/main/native-chat/agent-session-journal/writing/command-receipt-transaction.ts
-F 1238 0 b0 866721700 1:1 
-M 1239 src/main/native-chat/agent-session-journal/journal-writer-host-facts.ts
-F 1239 0 b0 777784308 1:1 
-M 1240 src/main/native-chat/agent-session-journal/queued-messages/queued-message-consume-error.ts
-F 1240 0 b0 209793440 1:1 
-M 1241 src/main/native-chat/agent-session-journal/journal-sql-failure.ts
-F 1241 0 b0 929281395 1:1 
-M 1242 src/main/native-chat/agent-session-journal/journal-sql-reader-reply-limit.ts
-F 1242 0 b0 17395763 1:1 
-M 1243 src/main/native-chat/agent-session-journal/journal-provider-history-pages.ts
-F 1243 0 b0 325730380 1:1 
-M 1244 src/shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema.ts
-F 1244 0 b0 867413557 1:1 
-M 1245 src/main/native-chat/agent-session-journal/journal-legacy-retention-error.ts
-F 1245 0 b0 474302965 1:1 
-M 1246 src/main/native-chat/agent-session-journal/database/journal-domain-profile-columns.ts
-F 1246 0 b0 - 1:1 
-M 1247 src/main/native-chat/agent-session-journal/journal-legacy-source-columns.ts
-F 1247 0 b0 43759890 1:1 
-F 1247 3 b0 - 29:37 
-M 1248 src/shared/agent-session/journal/agent-session-reply-boundary.ts
-F 1248 0 b0 787499594 1:1 
-M 1249 src/main/native-chat/subagent-entry-id-bounds.ts
-F 1249 0 b0 867051925 1:1 
-M 1250 src/main/native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds.ts
-F 1250 0 b0 617912970 1:1 
-M 1251 src/shared/terminal/terminal-handle-prefix.ts
-F 1251 0 b0 554563412 1:1 
-M 1252 src/shared/agent-session/journal/agent-session-message-source.ts
-F 1252 0 b0 282179909 1:1 
-M 1253 src/main/native-chat/agent-session-journal/input-order/journal-input-order-registry.ts
-F 1253 0 b0 800627493 1:1 
-M 1254 src/shared/agent-status/lifecycle/agent-turn-outcome.ts
-F 1254 0 b0 573403645 1:1 
-M 1255 src/main/native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons.ts
-F 1255 0 b0 571744532 1:1 
-M 1256 src/main/native-chat/agent-session-journal/queued-messages/queued-message-stored-row.ts
-F 1256 0 b0 296062796 1:1 
-M 1257 src/main/native-chat/agent-session-journal/database/journal-legacy-source.ts
-F 1257 0 b0 428771728 1:1 
-M 1258 src/main/native-chat/agent-session-journal/database/journal-legacy-reconcile-marks.ts
-F 1258 0 b0 789893552 1:1 
-M 1259 src/main/native-chat/agent-session-journal/journal-legacy-proof-copies.ts
-F 1259 0 b0 970962969 1:1 
-M 1260 src/main/native-chat/agent-session-journal/queued-messages/queued-message-table.ts
-F 1260 0 b0 899823921 1:1 
-M 1261 src/main/native-chat/agent-session-journal/journal-legacy-original-version.ts
-F 1261 0 b0 134028742 1:1 
-M 1262 src/main/native-chat/agent-session-journal/journal-legacy-content-proof.ts
-F 1262 0 b0 75965646 1:1 
-M 1263 src/main/native-chat/agent-session-journal/journal-legacy-retirement-state.ts
-F 1263 0 b0 611362300 1:1 
-M 1264 src/main/native-chat/agent-session-journal/journal-legacy-source-proof.ts
-F 1264 0 b0 418048743 1:1 
-F 1264 4 b0 - 25:40 
-M 1265 src/main/native-chat/agent-session-journal/journal-conversion-storage.ts
-F 1265 0 b0 761667318 1:1 
-M 1266 src/shared/native-chat/transcript/subagents/native-chat-subagent-summary.ts
-F 1266 0 b0 341751769 1:1 
-M 1267 src/shared/native-chat/transcript/subagents/native-chat-subagent-items.ts
-F 1267 0 b0 773116703 1:1 
-M 1268 src/shared/native-chat/input/task-lists/native-chat-background-task-row.ts
-F 1268 0 b0 211130496 1:1 
-M 1269 src/main/native-chat/agent-session-wire/publication/history/agent-session-item-presentation-contract.ts
-F 1269 0 b0 - 1:1 
-M 1270 src/shared/agent-session/agent-session-history-limits.ts
-F 1270 0 b0 - 1:1 
-M 1271 src/shared/agent-session/agent-session-wire.ts
-F 1271 0 b0 931903415 1:1 
-M 1272 src/shared/remote-runtime/remote-runtime-client-error.ts
-F 1272 0 b0 131587102 1:1 
-M 1273 src/shared/remote-runtime/remote-runtime-memory-limits.ts
-F 1273 0 b0 957854632 1:1 
-M 1274 src/shared/mobile-bridge/mobile-bridge-frame-bytes.ts
-F 1274 0 b0 - 1:1 
-M 1275 src/shared/agent-session/view/agent-session-host-status-rows.ts
-F 1275 0 b0 596374731 1:1 
-M 1276 src/main/native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds.ts
-F 1276 0 b0 67802029 1:1 
-M 1277 src/main/native-chat/agent-session-wire/publication/history/json-string-shortening.ts
-F 1277 0 b0 517991682 1:1 
-M 1278 src/main/native-chat/agent-session-wire/publication/history/agent-session-item-wire-form.ts
-F 1278 0 b0 321360904 1:1 
-M 1279 src/main/native-chat/agent-session-journal/journal-item-detail-limit.ts
-F 1279 0 b0 - 1:1 
-M 1280 src/main/native-chat/agent-session-journal/journal-domain-item-wire.ts
-F 1280 0 b0 647953579 1:1 
-M 1281 src/shared/agent-session/view/structured-agent-session-stop-note-identity.ts
-F 1281 0 b0 267871843 1:1 
-M 1282 src/shared/agent-session/thread-goals/agent-session-thread-goal.ts
-F 1282 0 b0 921831685 1:1 
-M 1283 src/main/claude/background-tasks/claude-background-task-frames.ts
-F 1283 0 b0 798993577 1:1 
-M 1284 src/main/claude/subagents/claude-subagent-journaled-identities.ts
-F 1284 0 b0 429197774 1:1 
-M 1285 src/shared/native-chat/transcript/notices/native-chat-provider-frame-summary.ts
-F 1285 0 b0 902445470 1:1 
-M 1286 src/shared/native-chat/transcript/turns/native-chat-provider-turn-start.ts
-F 1286 0 b0 370818896 1:1 
-M 1287 src/shared/file-preview/raster-image-dimensions.ts
-F 1287 0 b0 315821189 1:1 
-M 1288 src/shared/bot-avatar.ts
-F 1288 0 b0 87219278 1:1 
-F 1288 9 b0 - 37:3 
-M 1289 src/shared/bots/bot-shared-from.ts
-F 1289 0 b0 571863658 1:1 
-M 1290 src/shared/bots/bot-template-catalog/coding.ts
-F 1290 0 b0 - 1:1 
-M 1291 src/shared/bots/bot-template-catalog/ops-personal.ts
+M 1184 src/shared/agent-session/options/protocol/agent-session-execution-options.ts
+F 1184 0 b0 624907233 1:1 
+M 1185 src/shared/agent-session/journal/agent-session-journal-submission-schema.ts
+F 1185 0 b0 937096880 1:1 
+M 1186 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-refusal-schema.ts
+F 1186 0 b0 913724541 1:1 
+M 1187 src/shared/i18n/english-translate.ts
+F 1187 0 b0 342936529 1:1 
+M 1188 src/shared/bots/bot-memory-updated-note.ts
+F 1188 0 b0 633859890 1:1 
+M 1189 src/shared/agent-launch/permissions/agent-chat-permission-support.ts
+F 1189 0 b0 257586325 1:1 
+M 1190 src/shared/agent-launch/permissions/tui-agent-permissions.ts
+F 1190 0 b0 138848870 1:1 
+F 1190 12 e0 - 59:3 
+F 1190 12 b0 - 59:3 
+M 1191 src/shared/agent-launch/permissions/tui-agent-permission-choice.ts
+F 1191 0 b0 546939535 1:1 
+F 1191 14 e0 - 104:3 
+F 1191 14 b0 - 104:3 
+F 1191 15 b0 - 99:42 
+F 1191 13 b0 - 89:1 Zh4a
+F 1191 4 b0 - 74:1 rWJa
+M 1192 src/shared/rpc-contract/agent-launch/agent-launch-settings-params.ts
+F 1192 0 b0 27080181 1:1 
+M 1193 src/shared/agent-session/identity/agent-session-id.ts
+F 1193 0 b0 811961723 1:1 
+M 1194 src/shared/agent-session/lifecycle/rewind/agent-session-rewind.ts
+F 1194 0 b0 339421342 1:1 
+M 1195 src/shared/agent-session/conversation-context/agent-session-conversation-command.ts
+F 1195 0 b0 351011770 1:1 
+M 1196 src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding.ts
+F 1196 0 b0 653290420 1:1 
+M 1197 src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-replacement.ts
+F 1197 0 b0 176901302 1:1 
+M 1198 src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle.ts
+F 1198 0 b0 346769277 1:1 
+M 1199 src/shared/remote-runtime/ssh/ssh-retained-payload-limits.ts
+F 1199 0 b0 949148166 1:1 
+M 1200 src/shared/agent-session/lifecycle/accounts/agent-session-account-home.ts
+F 1200 0 b0 770792974 1:1 
+M 1201 src/shared/agent-status/presentation/agent-type-label.ts
+F 1201 0 b0 868527775 1:1 
+M 1202 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-dsh.ts
+F 1202 0 b0 811449565 1:1 
+F 1202 1 b0 - 28:40 
+M 1203 src/shared/agent-launch/choices/agent-choice-cli-apply.ts
+F 1203 0 b0 916042438 1:1 
+M 1204 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-opencode.ts
+F 1204 0 b0 - 1:1 
+F 1203 5 b0 - 35:30 
+M 1205 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-codebuddy.ts
+F 1205 0 b0 811449565 1:1 
+F 1205 1 e0 - 44:9 
+F 1205 1 b0 - 44:9 
+M 1206 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-copilot.ts
+F 1206 0 b0 239465295 1:1 
+F 1206 2 b0 - 44:44 
+M 1207 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity.ts
+F 1207 0 b0 177949510 1:1 
+M 1208 src/shared/text-generation/launch/claude-background-run-isolation.ts
+F 1208 0 b0 373429939 1:1 
+M 1209 src/shared/json-stream/json-text-structure-limit.ts
+F 1209 0 b0 233009782 1:1 
+M 1210 src/shared/agent-session/options/model-catalog/model-id-label.ts
+F 1210 0 b0 56585891 1:1 
+M 1211 src/shared/agent-session/options/model-catalog/claude-model-list-probe.ts
+F 1211 0 b0 151752628 1:1 
+F 1211 1 b0 - 21:1 frk
+F 1208 1 b0 - 41:1 brk
+M 1212 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex.ts
+F 1212 0 b0 39618957 1:1 
+F 1212 3 b0 - 30:1 x1p
+F 1212 9 b0 - 38:34 
+F 1212 6 b0 - 179:1 cWJa
+F 1203 1 b0 - 30:1 pmca
+M 1213 src/shared/source-control/ai/generation/commit-message-model-parsers.ts
+F 1213 0 b0 42421739 1:1 
+M 1214 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor.ts
+F 1214 0 b0 392856498 1:1 
+F 1214 3 b0 - 48:47 
+M 1215 src/shared/agent-session/options/model-catalog/grok-model-list-probe.ts
+F 1215 0 b0 138674407 1:1 
+M 1216 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok.ts
+F 1216 0 b0 206553186 1:1 
+F 1216 2 b0 - 19:1 KRe
+M 1217 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-muse.ts
+F 1217 0 b0 - 1:1 
+M 1218 src/shared/agent-session/options/model-catalog/omp-model-list-probe.ts
+F 1218 0 b0 594377722 1:1 
+M 1219 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-omp.ts
+F 1219 0 b0 444094927 1:1 
+M 1220 src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership.ts
+F 1220 0 b0 188559867 1:1 
+M 1221 src/shared/agent-session/options/reconciliation/structured-agent-session-effective-effort.ts
+F 1221 0 b0 996228115 1:1 
+M 1222 src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi.ts
+F 1222 0 b0 879617365 1:1 
+F 1222 4 b0 - 42:41 
+M 1223 src/shared/agent-session/options/agent-session-option-catalog.ts
+F 1223 0 b0 791757388 1:1 
+M 1224 src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch.ts
+F 1224 0 b0 957104361 1:1 
+M 1225 src/shared/agent-session/lifecycle/agent-session-record.ts
+F 1225 0 b0 859220124 1:1 
+M 1226 src/shared/agent-launch/choices/agent-launch-choices.ts
+F 1226 0 b0 559877756 1:1 
+M 1227 src/shared/agent-launch/permissions/grok-launch-option-names.ts
+F 1227 0 b0 - 1:1 
+M 1228 src/shared/agent-launch/permissions/copilot-launch-option-names.ts
+F 1228 0 b0 - 1:1 
+M 1229 src/shared/agent-launch/permissions/agent-permission-args.ts
+F 1229 0 b0 836177890 1:1 
+M 1230 src/shared/agent-launch/permissions/agent-chat-permission-mode-option-id.ts
+F 1230 0 b0 - 1:1 
+M 1231 src/shared/agent-session/options/selection/structured-agent-session-option-codec.ts
+F 1231 0 b0 362571638 1:1 
+M 1232 src/shared/agent-launch/choices/tui-agent-launch-defaults.ts
+F 1232 0 b0 824316060 1:1 
+M 1233 src/shared/agent-launch/permissions/agent-chat-permission-values.ts
+F 1233 0 b0 94372632 1:1 
+M 1234 src/shared/agent-launch/permissions/agent-chat-permission-mode.ts
+F 1234 0 b0 552805167 1:1 
+M 1235 src/shared/native-chat/input/session-options/structured-launch-seed-options.ts
+F 1235 0 b0 185002720 1:1 
+M 1236 src/shared/bots/bot-launch.ts
+F 1236 0 b0 324681478 1:1 
+M 1237 src/shared/bots/bot-request-card-view.ts
+F 1237 0 b0 36172035 1:1 
+M 1238 src/shared/native-chat/transcript/events/sent-session-request.ts
+F 1238 0 b0 714488268 1:1 
+M 1239 src/main/native-chat/agent-session-journal/journal-storage-bot-setup-schema.ts
+F 1239 0 b0 47673453 1:1 
+M 1240 src/main/native-chat/agent-session-journal/journal-storage-bot-schema.ts
+F 1240 0 b0 677101877 1:1 
+M 1241 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-schema.ts
+F 1241 0 b0 27080181 1:1 
+M 1242 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-row-schema.ts
+F 1242 0 b0 495901271 1:1 
+M 1243 src/main/native-chat/agent-session-journal/durable-rows/journal-row-schema.ts
+F 1243 0 b0 551956898 1:1 
+M 1244 src/main/native-chat/agent-session-journal/durable-rows/journal-row-table.ts
+F 1244 0 b0 112851589 1:1 
+M 1245 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format.ts
+F 1245 0 b0 514199503 1:1 
+M 1246 src/main/native-chat/agent-session-journal/database/journal-database-schema.ts
+F 1246 0 b0 712608430 1:1 
+M 1247 src/shared/agent-session/view/revised-in-place-lists.ts
+F 1247 0 b0 862093895 1:1 
+M 1248 src/shared/native-chat/transcript/notices/native-chat-pull-request-event.ts
+F 1248 0 b0 314537457 1:1 
+M 1249 src/main/github/pr-watch/pr-watch-tables.ts
+F 1249 0 b0 535070569 1:1 
+M 1250 src/main/native-chat/agent-session-journal/journal-fork-stage-state.ts
+F 1250 0 b0 128669209 1:1 
+M 1251 src/main/native-chat/agent-session-journal/database/journal-retire-pending.ts
+F 1251 0 b0 989181111 1:1 
+M 1252 src/main/native-chat/agent-session-journal/journal-domain-maintenance.ts
+F 1252 0 b0 39715129 1:1 
+M 1253 src/main/native-chat/agent-session-journal/journal-forgotten-chats.ts
+F 1253 0 b0 703290465 1:1 
+M 1254 src/main/native-chat/agent-session-journal/queued-messages/queued-message-schema.ts
+F 1254 0 b0 474805333 1:1 
+M 1255 src/main/native-chat/agent-session-journal/writing/command-receipt-schema.ts
+F 1255 0 b0 568566842 1:1 
+M 1256 src/main/native-chat/agent-session-attachments/agent-session-attachment-references.ts
+F 1256 0 b0 758740024 1:1 
+M 1257 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
+F 1257 0 b0 620343986 1:1 
+M 1258 src/main/native-chat/agent-session-journal/database/journal-database.ts
+F 1258 0 b0 42446907 1:1 
+M 1259 src/main/native-chat/agent-session-journal/writing/command-receipt-table.ts
+F 1259 0 b0 775101596 1:1 
+M 1260 src/main/native-chat/agent-session-journal/writing/command-receipt-transaction.ts
+F 1260 0 b0 866721700 1:1 
+M 1261 src/main/native-chat/agent-session-journal/journal-writer-host-facts.ts
+F 1261 0 b0 777784308 1:1 
+M 1262 src/main/native-chat/agent-session-journal/queued-messages/queued-message-consume-error.ts
+F 1262 0 b0 209793440 1:1 
+M 1263 src/main/native-chat/agent-session-journal/journal-sql-failure.ts
+F 1263 0 b0 929281395 1:1 
+M 1264 src/main/native-chat/agent-session-journal/journal-sql-reader-reply-limit.ts
+F 1264 0 b0 17395763 1:1 
+M 1265 src/main/native-chat/agent-session-journal/journal-provider-history-pages.ts
+F 1265 0 b0 325730380 1:1 
+M 1266 src/shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema.ts
+F 1266 0 b0 867413557 1:1 
+M 1267 src/main/native-chat/agent-session-journal/journal-legacy-retention-error.ts
+F 1267 0 b0 474302965 1:1 
+M 1268 src/main/native-chat/agent-session-journal/database/journal-domain-profile-columns.ts
+F 1268 0 b0 - 1:1 
+M 1269 src/main/native-chat/agent-session-journal/journal-legacy-source-columns.ts
+F 1269 0 b0 43759890 1:1 
+F 1269 3 b0 - 29:37 
+M 1270 src/shared/agent-session/journal/agent-session-reply-boundary.ts
+F 1270 0 b0 787499594 1:1 
+M 1271 src/main/native-chat/subagent-entry-id-bounds.ts
+F 1271 0 b0 867051925 1:1 
+M 1272 src/main/native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds.ts
+F 1272 0 b0 617912970 1:1 
+M 1273 src/shared/terminal/terminal-handle-prefix.ts
+F 1273 0 b0 554563412 1:1 
+M 1274 src/shared/agent-session/journal/agent-session-message-source.ts
+F 1274 0 b0 282179909 1:1 
+M 1275 src/main/native-chat/agent-session-journal/input-order/journal-input-order-registry.ts
+F 1275 0 b0 800627493 1:1 
+M 1276 src/shared/agent-status/lifecycle/agent-turn-outcome.ts
+F 1276 0 b0 573403645 1:1 
+M 1277 src/main/native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons.ts
+F 1277 0 b0 571744532 1:1 
+M 1278 src/main/native-chat/agent-session-journal/queued-messages/queued-message-stored-row.ts
+F 1278 0 b0 296062796 1:1 
+M 1279 src/main/native-chat/agent-session-journal/database/journal-legacy-source.ts
+F 1279 0 b0 428771728 1:1 
+M 1280 src/main/native-chat/agent-session-journal/database/journal-legacy-reconcile-marks.ts
+F 1280 0 b0 789893552 1:1 
+M 1281 src/main/native-chat/agent-session-journal/journal-legacy-proof-copies.ts
+F 1281 0 b0 970962969 1:1 
+M 1282 src/main/native-chat/agent-session-journal/queued-messages/queued-message-table.ts
+F 1282 0 b0 899823921 1:1 
+M 1283 src/main/native-chat/agent-session-journal/journal-legacy-original-version.ts
+F 1283 0 b0 134028742 1:1 
+M 1284 src/main/native-chat/agent-session-journal/journal-legacy-content-proof.ts
+F 1284 0 b0 75965646 1:1 
+M 1285 src/main/native-chat/agent-session-journal/journal-legacy-retirement-state.ts
+F 1285 0 b0 611362300 1:1 
+M 1286 src/main/native-chat/agent-session-journal/journal-legacy-source-proof.ts
+F 1286 0 b0 418048743 1:1 
+F 1286 4 b0 - 25:40 
+M 1287 src/main/native-chat/agent-session-journal/journal-conversion-storage.ts
+F 1287 0 b0 761667318 1:1 
+M 1288 src/shared/native-chat/transcript/subagents/native-chat-subagent-summary.ts
+F 1288 0 b0 341751769 1:1 
+M 1289 src/shared/native-chat/transcript/subagents/native-chat-subagent-items.ts
+F 1289 0 b0 773116703 1:1 
+M 1290 src/shared/native-chat/input/task-lists/native-chat-background-task-row.ts
+F 1290 0 b0 211130496 1:1 
+M 1291 src/main/native-chat/agent-session-wire/publication/history/agent-session-item-presentation-contract.ts
 F 1291 0 b0 - 1:1 
-M 1292 src/shared/bots/bot-template-catalog/planning.ts
+M 1292 src/shared/agent-session/agent-session-history-limits.ts
 F 1292 0 b0 - 1:1 
-M 1293 src/shared/bots/bot-template-catalog/releases.ts
-F 1293 0 b0 - 1:1 
-M 1294 src/shared/bots/bot-template-catalog/support.ts
-F 1294 0 b0 - 1:1 
-M 1295 src/shared/bots/bot-templates.ts
-F 1295 0 b0 539155133 1:1 
-M 1296 src/shared/bots/bot-import.ts
-F 1296 0 b0 923254695 1:1 
-M 1297 src/shared/connector-asker-contract.ts
-F 1297 0 b0 601628399 1:1 
-M 1298 src/shared/connectors/external-conversation-link.ts
-F 1298 0 b0 893394949 1:1 
-M 1299 src/shared/connector-message-asker.ts
-F 1299 0 b0 7620217 1:1 
-M 1300 src/shared/automations/scheduling/automation-schedule-calendar.ts
-F 1300 0 b0 19675736 1:1 
-M 1301 src/shared/automations/scheduling/automation-cron-occurrence.ts
-F 1301 0 b0 842624915 1:1 
-M 1302 src/shared/bots/bot-look-around.ts
-F 1302 0 b0 804569337 1:1 
-M 1303 src/shared/bots/bot-tidy-up.ts
-F 1303 0 b0 600857288 1:1 
-F 1303 13 e0 - 28:81 
-F 1303 13 b0 - 28:81 
-M 1304 src/shared/bots/bot-offer-answers.ts
-F 1304 0 b0 229235345 1:1 
-M 1305 src/shared/bots/bot-cancelled-waits.ts
-F 1305 0 b0 766782510 1:1 
-M 1306 src/shared/bots/bot-avatar-color.ts
-F 1306 0 b0 387178254 1:1 
-M 1307 src/shared/bots/bot-avatar-outfit.ts
-F 1307 0 b0 892591096 1:1 
-M 1308 src/shared/bots/bot-agents.ts
-F 1308 0 b0 - 1:1 
-M 1309 src/shared/bots/bot-team-shares.ts
-F 1309 0 b0 884738417 1:1 
-M 1310 src/shared/connector-bot-discord-contract.ts
-F 1310 0 b0 196575308 1:1 
-M 1311 src/shared/connector-bot-telegram-contract.ts
-F 1311 0 b0 228470163 1:1 
-M 1312 src/shared/connector-bot-lark-contract.ts
-F 1312 0 b0 918360221 1:1 
-M 1313 src/shared/bots/bot-record-schemas.ts
-F 1313 0 b0 520285140 1:1 
-F 1313 1 b0 - 28:79 
-M 1314 src/shared/bots/bot-folder-name.ts
-F 1314 0 b0 366819527 1:1 
-M 1315 src/shared/bot-types.ts
-F 1315 0 b0 383376219 1:1 
-M 1316 src/shared/bots/bot-made-for-workspaces.ts
-F 1316 0 b0 888176761 1:1 
-M 1317 src/shared/remote-runtime/host-status/runtime-host-descriptor.ts
-F 1317 0 b0 - 1:1 
-M 1318 src/shared/bots/bot-proposal.ts
-F 1318 0 b0 770776713 1:1 
-F 1318 15 b0 - 24:14 ZQEj
-M 1319 src/shared/native-chat/bot-cards/native-chat-bot-card-kind.ts
-F 1319 0 b0 76442690 1:1 
-M 1320 src/shared/native-chat/input/task-lists/native-chat-task-list.ts
-F 1320 0 b0 468578397 1:1 
-M 1321 src/shared/native-chat/input/task-lists/native-chat-task-list-frames.ts
-F 1321 0 b0 74548187 1:1 
-M 1322 src/shared/native-chat/tools/native-chat-tool-pairs.ts
-F 1322 0 b0 324930378 1:1 
-M 1323 src/shared/native-chat/tools/native-chat-folded-tool-results.ts
-F 1323 0 b0 805563707 1:1 
-M 1324 src/shared/native-chat/transcript/row-content/native-chat-row-content.ts
-F 1324 0 b0 733309089 1:1 
-M 1325 src/shared/terminal/input/image-paste-following-text.ts
-F 1325 0 b0 432713896 1:1 
-M 1326 src/shared/native-chat/input/composer/agent-image-paste.ts
-F 1326 0 b0 712464700 1:1 
-M 1327 src/shared/native-chat/attachments/native-chat-image-reference.ts
-F 1327 0 b0 756813230 1:1 
-M 1328 src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers.ts
-F 1328 0 b0 307852186 1:1 
-M 1329 src/shared/agent-session/requests/agent-session-current-requests-capability.ts
-F 1329 0 b0 - 1:1 
-M 1330 src/shared/agent-session/requests/agent-session-current-requests.ts
-F 1330 0 b0 9497484 1:1 
-M 1331 src/shared/native-chat/transcript/turns/native-chat-turn-grouping.ts
-F 1331 0 b0 529801546 1:1 
-M 1332 src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start.ts
-F 1332 0 b0 501318877 1:1 
-M 1333 src/shared/automations/automation-run-message.ts
-F 1333 0 b0 411037947 1:1 
-M 1334 src/shared/native-chat/transcript/native-chat-transcript-projection.ts
-F 1334 0 b0 420237678 1:1 
-M 1335 src/shared/agent-session/failures/structured-agent-session-start-failure-row-key.ts
-F 1335 0 b0 678261048 1:1 
-M 1336 src/shared/hashing/sha256.ts
-F 1336 0 b0 89076508 1:1 
-M 1337 src/shared/agent-session/view/chat-pane-address.ts
-F 1337 0 b0 608886924 1:1 
-M 1338 src/shared/native-chat/tools/native-chat-tool-preview-prefix.ts
-F 1338 0 b0 919183927 1:1 
-M 1339 src/shared/native-chat/tools/native-chat-edit-model.ts
-F 1339 0 b0 360602178 1:1 
-M 1340 src/shared/git/paths/git-cquoted-path.ts
-F 1340 0 b0 633870461 1:1 
-M 1341 src/shared/source-control/diff/large-diff-render-limit.ts
-F 1341 0 b0 454751686 1:1 
-M 1342 src/shared/native-chat/tools/native-chat-diff.ts
-F 1342 0 b0 827277458 1:1 
-M 1343 src/shared/native-chat/tools/native-chat-unified-patch.ts
-F 1343 0 b0 237377876 1:1 
-M 1344 src/shared/native-chat/tools/native-chat-begin-patch.ts
-F 1344 0 b0 688944741 1:1 
-M 1345 src/shared/native-chat/tools/native-chat-tool-summary.ts
-F 1345 0 b0 461186901 1:1 
-M 1346 src/shared/agent-status/contracts/agent-status-subagent-snapshot.ts
-F 1346 0 b0 628326617 1:1 
-M 1347 src/shared/agent-status/contracts/agent-status-types.ts
-F 1347 0 b0 26147320 1:1 
-M 1348 src/shared/agent-session/journal/codex-browser-completion.ts
-F 1348 0 b0 874788505 1:1 
-M 1349 src/shared/connectors/slack-message-markup.ts
-F 1349 0 b0 779715103 1:1 
-M 1350 src/shared/connector-asker-prompt.ts
-F 1350 0 b0 282278526 1:1 
-M 1351 src/shared/agent-session/view/messages/codex-heartbeat-display-text.ts
-F 1351 0 b0 931934556 1:1 
-M 1352 src/shared/native-chat/transcript/notices/claude-model-fallback.ts
-F 1352 0 b0 726747417 1:1 
-M 1353 src/shared/agent-session/journal/agent-session-turn-notice.ts
-F 1353 0 b0 - 1:1 
-M 1354 src/shared/native-chat/transcript/notices/claude-unchecked-actions-result.ts
-F 1354 0 b0 474249032 1:1 
-M 1355 src/shared/agent-session/lifecycle/stopping/agent-session-orca-stop.ts
-F 1355 0 b0 398463445 1:1 
-M 1356 src/shared/bots/bot-automation-result-note.ts
-F 1356 0 b0 120549271 1:1 
-M 1357 src/shared/bots/bot-context-note.ts
-F 1357 0 b0 463121685 1:1 
-M 1358 src/shared/bots/bot-failure-copy.ts
-F 1358 0 b0 853848919 1:1 
-F 1358 6 b0 - 135:1 TAl
-M 1359 src/shared/bots/bot-look-around-off-note.ts
-F 1359 0 b0 662874519 1:1 
-M 1360 src/shared/google/google-scopes.ts
-F 1360 0 b0 154330816 1:1 
-F 1360 12 b0 - 61:20 
-M 1361 src/shared/google/google-setup-run.ts
-F 1361 0 b0 1124703 1:1 
-M 1362 src/shared/bots/connector-offer-directions.ts
-F 1362 0 b0 - 1:1 
-M 1363 src/shared/bots/bot-connector-offer.ts
-F 1363 0 b0 328645454 1:1 
-M 1364 src/shared/bots/bot-import-cards.ts
-F 1364 0 b0 212590757 1:1 
-M 1365 src/shared/bots/bot-request-card.ts
-F 1365 0 b0 403164905 1:1 
-M 1366 src/shared/google/google-setup-card.ts
-F 1366 0 b0 749952707 1:1 
-M 1367 src/shared/composio/composio-setup-card.ts
-F 1367 0 b0 609294892 1:1 
-M 1368 src/shared/agent-session/requests/structured-agent-session-assistant-prose.ts
-F 1368 0 b0 85100690 1:1 
-M 1369 src/shared/agent-session/journal/agent-journal-typed-by.ts
-F 1369 0 b0 591469233 1:1 
-M 1370 src/shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity.ts
-F 1370 0 b0 - 1:1 
-M 1371 src/shared/agent-session/view/structured-agent-session-projection.ts
-F 1371 0 b0 569127334 1:1 
-M 1372 src/shared/agent-session/requests/structured-agent-session-send-evidence.ts
-F 1372 0 b0 408390013 1:1 
-M 1373 src/shared/agent-session/view/structured-agent-session-echo-rows.ts
-F 1373 0 b0 686426616 1:1 
-M 1374 src/shared/agent-session/view/structured-agent-session-unread-steers.ts
-F 1374 0 b0 556658652 1:1 
-M 1375 src/shared/agent-session/view/messages/agent-session-conversation-outline.ts
-F 1375 0 b0 159424056 1:1 
-M 1376 src/main/native-chat/agent-session-journal/journal-domain-item-read-columns.ts
-F 1376 0 b0 398328471 1:1 
-M 1377 src/shared/native-chat/tools/native-chat-edit-patch-files.ts
-F 1377 0 b0 691938815 1:1 
-M 1378 src/shared/native-chat/tools/native-chat-edit-normalize.ts
-F 1378 0 b0 894378019 1:1 
-M 1379 src/main/native-chat/agent-session-journal/journal-stored-output.ts
-F 1379 0 b0 413916959 1:1 
-M 1380 src/main/native-chat/agent-session-journal/journal-text-tail-writes.ts
-F 1380 0 b0 629760651 1:1 
-M 1381 src/main/native-chat/agent-session-journal/journal-text-tail.ts
-F 1381 0 b0 325354933 1:1 
-M 1382 src/main/native-chat/agent-session-journal/journal-stored-output-rows.ts
-F 1382 0 b0 291491773 1:1 
-M 1383 src/main/native-chat/agent-session-journal/journal-fork-capture.ts
-F 1383 0 b0 458851076 1:1 
-M 1384 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batch.ts
-F 1384 0 b0 864379786 1:1 
-M 1385 src/main/native-chat/agent-session-timeline/provider-timeline-identity.ts
-F 1385 0 b0 315766614 1:1 
-M 1386 src/main/native-chat/agent-session-journal/journal-fork-presentation.ts
-F 1386 0 b0 897849064 1:1 
-M 1387 src/shared/agent-session/lifecycle/records/agent-session-last-turn.ts
-F 1387 0 b0 908282408 1:1 
-M 1388 src/shared/agent-session/lifecycle/records/agent-session-record-stored-form.ts
-F 1388 0 b0 120809974 1:1 
-M 1389 src/main/native-chat/conversation-adoption/agent-conversation-copy-error.ts
-F 1389 0 b0 830602694 1:1 
-M 1390 src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params.ts
-F 1390 0 b0 6064835 1:1 
-M 1391 src/shared/agent-session/lifecycle/stopping/agent-session-stopped-history.ts
-F 1391 0 b0 365498708 1:1 
-F 1391 12 b0 - 88:1 MIoa
-M 1392 src/main/native-chat/agent-session-journal/database/journal-producer-ordinal-index.ts
+M 1293 src/shared/agent-session/agent-session-wire.ts
+F 1293 0 b0 931903415 1:1 
+M 1294 src/shared/remote-runtime/remote-runtime-client-error.ts
+F 1294 0 b0 131587102 1:1 
+M 1295 src/shared/remote-runtime/remote-runtime-memory-limits.ts
+F 1295 0 b0 957854632 1:1 
+M 1296 src/shared/mobile-bridge/mobile-bridge-frame-bytes.ts
+F 1296 0 b0 - 1:1 
+M 1297 src/shared/agent-session/view/agent-session-host-status-rows.ts
+F 1297 0 b0 596374731 1:1 
+M 1298 src/main/native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds.ts
+F 1298 0 b0 67802029 1:1 
+M 1299 src/main/native-chat/agent-session-wire/publication/history/json-string-shortening.ts
+F 1299 0 b0 517991682 1:1 
+M 1300 src/main/native-chat/agent-session-wire/publication/history/agent-session-item-wire-form.ts
+F 1300 0 b0 321360904 1:1 
+M 1301 src/main/native-chat/agent-session-journal/journal-item-detail-limit.ts
+F 1301 0 b0 - 1:1 
+M 1302 src/main/native-chat/agent-session-journal/journal-domain-item-wire.ts
+F 1302 0 b0 647953579 1:1 
+M 1303 src/shared/agent-session/view/structured-agent-session-stop-note-identity.ts
+F 1303 0 b0 267871843 1:1 
+M 1304 src/shared/agent-session/thread-goals/agent-session-thread-goal.ts
+F 1304 0 b0 921831685 1:1 
+M 1305 src/main/claude/background-tasks/claude-background-task-frames.ts
+F 1305 0 b0 798993577 1:1 
+M 1306 src/main/claude/subagents/claude-subagent-journaled-identities.ts
+F 1306 0 b0 429197774 1:1 
+M 1307 src/shared/native-chat/transcript/notices/native-chat-provider-frame-summary.ts
+F 1307 0 b0 902445470 1:1 
+M 1308 src/shared/native-chat/transcript/turns/native-chat-provider-turn-start.ts
+F 1308 0 b0 370818896 1:1 
+M 1309 src/shared/file-preview/raster-image-dimensions.ts
+F 1309 0 b0 315821189 1:1 
+M 1310 src/shared/bot-avatar.ts
+F 1310 0 b0 87219278 1:1 
+F 1310 9 b0 - 37:3 
+M 1311 src/shared/bots/bot-shared-from.ts
+F 1311 0 b0 571863658 1:1 
+M 1312 src/shared/bots/bot-template-catalog/coding.ts
+F 1312 0 b0 - 1:1 
+M 1313 src/shared/bots/bot-template-catalog/ops-personal.ts
+F 1313 0 b0 - 1:1 
+M 1314 src/shared/bots/bot-template-catalog/planning.ts
+F 1314 0 b0 - 1:1 
+M 1315 src/shared/bots/bot-template-catalog/releases.ts
+F 1315 0 b0 - 1:1 
+M 1316 src/shared/bots/bot-template-catalog/support.ts
+F 1316 0 b0 - 1:1 
+M 1317 src/shared/bots/bot-templates.ts
+F 1317 0 b0 539155133 1:1 
+M 1318 src/shared/bots/bot-import.ts
+F 1318 0 b0 923254695 1:1 
+M 1319 src/shared/connector-asker-contract.ts
+F 1319 0 b0 601628399 1:1 
+M 1320 src/shared/connectors/external-conversation-link.ts
+F 1320 0 b0 893394949 1:1 
+M 1321 src/shared/connector-message-asker.ts
+F 1321 0 b0 7620217 1:1 
+M 1322 src/shared/automations/scheduling/automation-schedule-calendar.ts
+F 1322 0 b0 19675736 1:1 
+M 1323 src/shared/automations/scheduling/automation-cron-occurrence.ts
+F 1323 0 b0 842624915 1:1 
+M 1324 src/shared/bots/bot-look-around.ts
+F 1324 0 b0 804569337 1:1 
+M 1325 src/shared/bots/bot-tidy-up.ts
+F 1325 0 b0 600857288 1:1 
+F 1325 13 e0 - 28:81 
+F 1325 13 b0 - 28:81 
+M 1326 src/shared/bots/bot-offer-answers.ts
+F 1326 0 b0 229235345 1:1 
+M 1327 src/shared/bots/bot-cancelled-waits.ts
+F 1327 0 b0 766782510 1:1 
+M 1328 src/shared/bots/bot-avatar-color.ts
+F 1328 0 b0 387178254 1:1 
+M 1329 src/shared/bots/bot-avatar-outfit.ts
+F 1329 0 b0 892591096 1:1 
+M 1330 src/shared/bots/bot-agents.ts
+F 1330 0 b0 - 1:1 
+M 1331 src/shared/bots/bot-team-shares.ts
+F 1331 0 b0 884738417 1:1 
+M 1332 src/shared/connector-bot-discord-contract.ts
+F 1332 0 b0 196575308 1:1 
+M 1333 src/shared/connector-bot-telegram-contract.ts
+F 1333 0 b0 228470163 1:1 
+M 1334 src/shared/connector-bot-lark-contract.ts
+F 1334 0 b0 918360221 1:1 
+M 1335 src/shared/bots/bot-record-schemas.ts
+F 1335 0 b0 520285140 1:1 
+F 1335 1 b0 - 28:79 
+M 1336 src/shared/bots/bot-folder-name.ts
+F 1336 0 b0 366819527 1:1 
+M 1337 src/shared/bot-types.ts
+F 1337 0 b0 383376219 1:1 
+M 1338 src/shared/bots/bot-made-for-workspaces.ts
+F 1338 0 b0 888176761 1:1 
+M 1339 src/shared/remote-runtime/host-status/runtime-host-descriptor.ts
+F 1339 0 b0 - 1:1 
+M 1340 src/shared/bots/bot-proposal.ts
+F 1340 0 b0 770776713 1:1 
+F 1340 15 b0 - 24:14 ZQEj
+M 1341 src/shared/native-chat/bot-cards/native-chat-bot-card-kind.ts
+F 1341 0 b0 76442690 1:1 
+M 1342 src/shared/native-chat/input/task-lists/native-chat-task-list.ts
+F 1342 0 b0 468578397 1:1 
+M 1343 src/shared/native-chat/input/task-lists/native-chat-task-list-frames.ts
+F 1343 0 b0 74548187 1:1 
+M 1344 src/shared/native-chat/tools/native-chat-tool-pairs.ts
+F 1344 0 b0 324930378 1:1 
+M 1345 src/shared/native-chat/tools/native-chat-folded-tool-results.ts
+F 1345 0 b0 805563707 1:1 
+M 1346 src/shared/native-chat/transcript/row-content/native-chat-row-content.ts
+F 1346 0 b0 733309089 1:1 
+M 1347 src/shared/terminal/input/image-paste-following-text.ts
+F 1347 0 b0 432713896 1:1 
+M 1348 src/shared/native-chat/input/composer/agent-image-paste.ts
+F 1348 0 b0 712464700 1:1 
+M 1349 src/shared/native-chat/attachments/native-chat-image-reference.ts
+F 1349 0 b0 756813230 1:1 
+M 1350 src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers.ts
+F 1350 0 b0 307852186 1:1 
+M 1351 src/shared/agent-session/requests/agent-session-current-requests-capability.ts
+F 1351 0 b0 - 1:1 
+M 1352 src/shared/agent-session/requests/agent-session-current-requests.ts
+F 1352 0 b0 9497484 1:1 
+M 1353 src/shared/native-chat/transcript/turns/native-chat-turn-grouping.ts
+F 1353 0 b0 529801546 1:1 
+M 1354 src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start.ts
+F 1354 0 b0 501318877 1:1 
+M 1355 src/shared/automations/automation-run-message.ts
+F 1355 0 b0 411037947 1:1 
+M 1356 src/shared/native-chat/transcript/native-chat-transcript-projection.ts
+F 1356 0 b0 420237678 1:1 
+M 1357 src/shared/agent-session/failures/structured-agent-session-start-failure-row-key.ts
+F 1357 0 b0 678261048 1:1 
+M 1358 src/shared/hashing/sha256.ts
+F 1358 0 b0 89076508 1:1 
+M 1359 src/shared/agent-session/view/chat-pane-address.ts
+F 1359 0 b0 608886924 1:1 
+M 1360 src/shared/native-chat/tools/native-chat-tool-preview-prefix.ts
+F 1360 0 b0 919183927 1:1 
+M 1361 src/shared/native-chat/tools/native-chat-edit-model.ts
+F 1361 0 b0 360602178 1:1 
+M 1362 src/shared/git/paths/git-cquoted-path.ts
+F 1362 0 b0 633870461 1:1 
+M 1363 src/shared/source-control/diff/large-diff-render-limit.ts
+F 1363 0 b0 454751686 1:1 
+M 1364 src/shared/native-chat/tools/native-chat-diff.ts
+F 1364 0 b0 827277458 1:1 
+M 1365 src/shared/native-chat/tools/native-chat-unified-patch.ts
+F 1365 0 b0 237377876 1:1 
+M 1366 src/shared/native-chat/tools/native-chat-begin-patch.ts
+F 1366 0 b0 688944741 1:1 
+M 1367 src/shared/native-chat/tools/native-chat-tool-summary.ts
+F 1367 0 b0 461186901 1:1 
+M 1368 src/shared/agent-status/contracts/agent-status-subagent-snapshot.ts
+F 1368 0 b0 628326617 1:1 
+M 1369 src/shared/agent-status/contracts/agent-status-types.ts
+F 1369 0 b0 26147320 1:1 
+M 1370 src/shared/agent-session/journal/codex-browser-completion.ts
+F 1370 0 b0 874788505 1:1 
+M 1371 src/shared/connectors/slack-message-markup.ts
+F 1371 0 b0 779715103 1:1 
+M 1372 src/shared/connector-asker-prompt.ts
+F 1372 0 b0 282278526 1:1 
+M 1373 src/shared/agent-session/view/messages/codex-heartbeat-display-text.ts
+F 1373 0 b0 931934556 1:1 
+M 1374 src/shared/native-chat/transcript/notices/claude-model-fallback.ts
+F 1374 0 b0 726747417 1:1 
+M 1375 src/shared/agent-session/journal/agent-session-turn-notice.ts
+F 1375 0 b0 - 1:1 
+M 1376 src/shared/native-chat/transcript/notices/claude-unchecked-actions-result.ts
+F 1376 0 b0 474249032 1:1 
+M 1377 src/shared/agent-session/lifecycle/stopping/agent-session-orca-stop.ts
+F 1377 0 b0 398463445 1:1 
+M 1378 src/shared/bots/bot-automation-result-note.ts
+F 1378 0 b0 120549271 1:1 
+M 1379 src/shared/bots/bot-context-note.ts
+F 1379 0 b0 463121685 1:1 
+M 1380 src/shared/bots/bot-failure-copy.ts
+F 1380 0 b0 853848919 1:1 
+F 1380 6 b0 - 135:1 TAl
+M 1381 src/shared/bots/bot-look-around-off-note.ts
+F 1381 0 b0 662874519 1:1 
+M 1382 src/shared/google/google-scopes.ts
+F 1382 0 b0 154330816 1:1 
+F 1382 12 b0 - 61:20 
+M 1383 src/shared/google/google-setup-run.ts
+F 1383 0 b0 1124703 1:1 
+M 1384 src/shared/bots/connector-offer-directions.ts
+F 1384 0 b0 - 1:1 
+M 1385 src/shared/bots/bot-connector-offer.ts
+F 1385 0 b0 328645454 1:1 
+M 1386 src/shared/bots/bot-import-cards.ts
+F 1386 0 b0 212590757 1:1 
+M 1387 src/shared/bots/bot-request-card.ts
+F 1387 0 b0 403164905 1:1 
+M 1388 src/shared/google/google-setup-card.ts
+F 1388 0 b0 749952707 1:1 
+M 1389 src/shared/composio/composio-setup-card.ts
+F 1389 0 b0 609294892 1:1 
+M 1390 src/shared/agent-session/requests/structured-agent-session-assistant-prose.ts
+F 1390 0 b0 85100690 1:1 
+M 1391 src/shared/agent-session/journal/agent-journal-typed-by.ts
+F 1391 0 b0 591469233 1:1 
+M 1392 src/shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity.ts
 F 1392 0 b0 - 1:1 
-M 1393 src/main/native-chat/agent-session-journal/database/journal-submission-window-indexes.ts
-F 1393 0 b0 636493836 1:1 
-M 1394 src/main/native-chat/agent-session-journal/journal-sql-index-presence.ts
-F 1394 0 b0 336364532 1:1 
-M 1395 src/main/native-chat/agent-session-journal/journal-sql-continuation-payload.ts
-F 1395 0 b0 314524098 1:1 
-F 1395 9 e0 - 12:5 
-F 1395 9 b0 - 12:5 
-F 1395 10 b0 - 46:26 ikMe
-M 1396 src/main/native-chat/agent-session-journal/journal-stored-output-continuation.ts
-F 1396 0 b0 953789246 1:1 
-F 1396 9 e0 - 27:7 
-F 1396 9 b0 - 27:7 
-M 1397 src/main/native-chat/agent-session-journal/journal-sql-history-existence.ts
-F 1397 0 b0 168079083 1:1 
-M 1398 src/main/native-chat/agent-session-journal/journal-sql-continuation-message.ts
-F 1398 0 b0 764891752 1:1 
-F 1277 1 b0 - 11:1 Qzl
-M 1399 src/main/native-chat/agent-session-journal/journal-sql-continuation-fallback.ts
-F 1399 0 b0 520631133 1:1 
-M 1400 src/main/native-chat/agent-session-journal/database/journal-prompt-eligibility.ts
-F 1400 0 b0 566062801 1:1 
-F 1400 8 e0 - 15:24 
-F 1400 8 o1 - 15:24 
-F 1400 8 b0 - 15:24 
-M 1401 src/main/native-chat/agent-session-journal/journal-reads.ts
-F 1401 0 b0 - 1:1 
-M 1402 src/main/native-chat/agent-session-journal/journal-stored-output-excerpt.ts
-F 1402 0 b0 505167800 1:1 
-M 1403 src/main/native-chat/agent-session-journal/journal-sql-continuation-context.ts
-F 1403 0 b0 758897423 1:1 
-M 1404 src/main/native-chat/agent-session-journal/journal-sql-scope.ts
-F 1404 0 b0 449507602 1:1 
-M 1405 src/main/native-chat/agent-session-journal/journal-fork-preparation.ts
-F 1405 0 b0 454005812 1:1 
-M 1406 src/main/native-chat/agent-session-journal/input-order/journal-input-place-index.ts
-F 1406 0 b0 835019043 1:1 
-M 1407 src/main/native-chat/agent-session-journal/input-order/journal-queued-row-index.ts
-F 1407 0 b0 984937421 1:1 
-M 1408 src/main/native-chat/agent-session-journal/input-order/journal-submission-index.ts
-F 1408 0 b0 774735252 1:1 
-M 1409 src/main/native-chat/agent-session-journal/input-order/journal-newest-turn-tree.ts
-F 1409 0 b0 234955826 1:1 
-M 1410 src/main/native-chat/agent-session-journal/journal-memory-turn-sources.ts
-F 1410 0 b0 901024613 1:1 
-M 1411 src/main/native-chat/agent-session-journal/journal-memory-input-index-storage.ts
-F 1411 0 b0 239954976 1:1 
-M 1412 src/main/native-chat/agent-session-journal/queued-messages/journal-queue-failure-policy.ts
-F 1412 0 b0 645482331 1:1 
-M 1413 src/main/native-chat/agent-session-journal/input-order/journal-newest-turn.ts
-F 1413 0 b0 529640296 1:1 
-M 1414 src/main/native-chat/agent-session-journal/input-order/journal-input-observations.ts
-F 1414 0 b0 352658686 1:1 
-M 1415 src/main/native-chat/agent-session-journal/input-order/journal-submission-links.ts
-F 1415 0 b0 76482461 1:1 
-M 1416 src/main/native-chat/agent-session-journal/input-order/journal-input-evidence.ts
-F 1416 0 b0 760191788 1:1 
-M 1417 src/main/native-chat/agent-session-journal/queued-messages/queued-message-pause.ts
-F 1417 0 b0 866345259 1:1 
-M 1418 src/main/native-chat/agent-session-journal/input-order/journal-input-released-positions.ts
-F 1418 0 b0 768617402 1:1 
-M 1419 src/main/native-chat/agent-session-journal/input-order/legacy-queue-card-index.ts
-F 1419 0 b0 538965124 1:1 
-M 1420 src/main/native-chat/agent-session-journal/input-order/legacy-queue-order-reader.ts
-F 1420 0 b0 978163969 1:1 
-M 1421 src/main/native-chat/agent-session-journal/input-order/journal-input-card-index.ts
-F 1421 0 b0 915799319 1:1 
-M 1422 src/main/native-chat/agent-session-journal/input-order/journal-echo-claim-index.ts
-F 1422 0 b0 639097769 1:1 
-M 1423 src/main/native-chat/agent-session-journal/input-order/journal-input-order.ts
-F 1423 0 b0 958115944 1:1 
-M 1424 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-1.ts
-F 1424 0 b0 121768988 1:1 
-F 1424 11 b0 - 96:15 h2xd
-F 1424 12 b0 - 98:16 UPOd
-F 1424 13 b0 - 216:18 opfg
-F 1424 16 e0 - 217:39 
-F 1424 16 b0 - 217:39 
-M 1425 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-2.ts
-F 1425 0 b0 302464938 1:1 
-M 1426 src/shared/agent-session/requests/structured-agent-session-send-mutation.ts
-F 1426 0 b0 562238345 1:1 
-M 1427 src/main/native-chat/agent-session-journal/context-epochs/journal-stop-turn-end.ts
-F 1427 0 b0 571123335 1:1 
-M 1428 src/shared/native-chat/transcript/continuation/native-chat-usage-limit-cut.ts
-F 1428 0 b0 9945440 1:1 
-M 1429 src/main/native-chat/agent-session-journal/journal-memory-state-queries.ts
-F 1429 0 b0 92643449 1:1 
-M 1430 src/main/native-chat/agent-session-journal/journal-memory-index-storage.ts
-F 1430 0 b0 821465152 1:1 
-M 1431 src/main/native-chat/agent-session-journal/context-epochs/journal-history-origin.ts
-F 1431 0 b0 586613752 1:1 
-M 1432 src/main/native-chat/agent-session-journal/projection/journal-derived-turn-scope.ts
-F 1432 0 b0 677781922 1:1 
-M 1433 src/main/native-chat/agent-session-journal/projection/journal-reducer.ts
-F 1433 0 b0 260836066 1:1 
-M 1434 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-1-decode.ts
-F 1434 0 b0 788581522 1:1 
-M 1435 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-3.ts
-F 1435 0 b0 737138204 1:1 
-M 1436 src/main/native-chat/agent-session-journal/outcomes/journal-state-layout.ts
-F 1436 0 b0 444561435 1:1 
-M 1437 src/main/native-chat/agent-session-journal/journal-outcome-scalars.ts
-F 1437 0 b0 937972328 1:1 
-M 1438 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-codec.ts
-F 1438 0 b0 732775268 1:1 
-M 1439 src/main/native-chat/agent-session-journal/journal-domain-submission-columns.ts
-F 1439 0 b0 475059998 1:1 
-M 1440 src/main/native-chat/agent-session-journal/input-order/journal-input-source-schema.ts
-F 1440 0 b0 913724541 1:1 
-M 1441 src/main/native-chat/agent-session-journal/projection/journal-transition-collections.ts
-F 1441 0 b0 933108703 1:1 
-M 1442 src/main/native-chat/agent-session-journal/projection/journal-reducer-transition.ts
-F 1442 0 b0 878631515 1:1 
-M 1443 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-table.ts
-F 1443 0 b0 602499004 1:1 
-M 1444 src/main/native-chat/agent-session-journal/replay/journal-open.ts
-F 1444 0 b0 540509716 1:1 
-M 1445 src/main/native-chat/agent-session-journal/journal-domain-import.ts
-F 1445 0 b0 29241612 1:1 
-M 1446 src/shared/git/commands/git-command-classification.ts
-F 1446 0 b0 138530696 1:1 
-M 1447 src/shared/native-chat/tools/native-chat-shell-heredocs.ts
-F 1447 0 b0 558077921 1:1 
-M 1448 src/shared/native-chat/tools/native-chat-powershell-script.ts
-F 1448 0 b0 188872878 1:1 
-M 1449 src/shared/native-chat/tools/native-chat-tool-call-script.ts
-F 1449 0 b0 757792501 1:1 
-M 1450 src/shared/native-chat/tools/native-chat-opened-pull-requests.ts
-F 1450 0 b0 586231440 1:1 
-F 1450 16 e0 - 24:41 
-F 1450 16 b0 - 24:41 
-M 1451 src/main/github/pr-watch/git-push-update-lines.ts
-F 1451 0 b0 819943273 1:1 
-M 1452 src/main/github/pr-watch/pr-pending-actions.ts
-F 1452 0 b0 280463815 1:1 
-M 1453 src/shared/source-control/checks/provider-check-summary.ts
-F 1453 0 b0 754755651 1:1 
-M 1454 src/main/github/pr-watch/pr-head-evaluation.ts
-F 1454 0 b0 423803133 1:1 
-M 1455 src/main/native-chat/checkpoints/rewind-checkpoint-sqlite.ts
-F 1455 0 b0 581816637 1:1 
-M 1456 src/shared/agent-session/lifecycle/leases/agent-session-conversation-view.ts
-F 1456 0 b0 597969239 1:1 
-M 1457 src/main/runtime/agent-session/records/agent-session-record-lineage.ts
-F 1457 0 b0 6271764 1:1 
-M 1458 src/shared/agent-session/lifecycle/operations/agent-session-operation-ledger.ts
-F 1458 0 b0 998619759 1:1 
-M 1459 src/shared/agent-session/view/agent-session-surface-tab-id.ts
-F 1459 0 b0 63319347 1:1 
-M 1460 src/main/runtime/agent-session/records/agent-session-record-publication.ts
-F 1460 0 b0 767560138 1:1 
-M 1461 src/main/runtime/agent-session/records/agent-session-store-state.ts
-F 1461 0 b0 547334772 1:1 
-M 1462 src/main/runtime/agent-session/records/agent-session-tab-table.ts
-F 1462 0 b0 400424835 1:1 
-M 1463 src/main/runtime/agent-session/records/agent-session-record-rows.ts
-F 1463 0 b0 145619271 1:1 
-M 1464 src/main/native-chat/agent-session-journal/database/journal-legacy-source-receipt.ts
-F 1464 0 b0 320820645 1:1 
-M 1465 src/main/native-chat/agent-session-journal/database/journal-checkpoint-worker-source.ts
-F 1465 0 b0 - 1:1 
-M 1466 src/main/native-chat/agent-session-journal/database/journal-checkpoint-worker-thread.ts
-F 1466 0 b0 753170702 1:1 
-M 1467 src/main/native-chat/agent-session-journal/database/journal-checkpoint-owner.ts
-F 1467 0 b0 457443464 1:1 
-M 1468 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
-F 1468 0 b0 843878543 1:1 
-M 1469 src/main/native-chat/agent-session-journal/database/journal-legacy-source-damage.ts
-F 1469 0 b0 820975875 1:1 
-M 1470 src/main/native-chat/agent-session-journal/database/journal-legacy-reconcile.ts
-F 1470 0 b0 482699870 1:1 
-M 1471 src/main/native-chat/agent-session-journal/journal-deleted-chats.ts
-F 1471 0 b0 950743425 1:1 
-M 1472 src/shared/agent-session/journal/journal-connector-reply.ts
-F 1472 0 b0 334425931 1:1 
-M 1473 src/main/native-chat/agent-session-journal/connector-replies/journal-connector-replies-read.ts
-F 1473 0 b0 667552024 1:1 
-M 1474 src/main/native-chat/agent-session-journal/journal-item-record-bytes.ts
-F 1474 0 b0 333079774 1:1 
-M 1475 src/main/native-chat/agent-session-journal/journal-stored-output-rewrite.ts
-F 1475 0 b0 456331065 1:1 
-M 1476 src/main/native-chat/agent-session-journal/journal-stored-output-oversized.ts
-F 1476 0 b0 782352792 1:1 
-M 1477 src/main/native-chat/agent-session-journal/journal-sql-continuation-boundary.ts
-F 1477 0 b0 719763732 1:1 
-M 1478 src/main/native-chat/agent-session-journal/journal-sql-usage-limit-lookup.ts
-F 1478 0 b0 717635589 1:1 
-M 1479 src/shared/bots/bot-memory-source.ts
-F 1479 0 b0 166784683 1:1 
-M 1480 src/main/native-chat/agent-session-journal/journal-domain-bot-memory-sources.ts
-F 1480 0 b0 695445033 1:1 
-M 1481 src/main/native-chat/agent-session-journal/journal-domain-queue-rows.ts
-F 1481 0 b0 739509549 1:1 
-M 1482 src/main/native-chat/agent-session-journal/journal-operation-window-sends.ts
-F 1482 0 b0 806070058 1:1 
-M 1483 src/main/native-chat/agent-session-journal/journal-stored-json-bounds.ts
-F 1483 0 b0 388690241 1:1 
-M 1484 src/main/native-chat/agent-session-journal/database/journal-ended-turn-counts.ts
-F 1484 0 b0 314003074 1:1 
-M 1485 src/main/native-chat/agent-session-journal/journal-domain-send-and-prompt-reads.ts
-F 1485 0 b0 464378806 1:1 
-M 1486 src/main/native-chat/agent-session-journal/journal-sql-database-read.ts
-F 1486 0 b0 394367264 1:1 
-M 1487 src/main/native-chat/agent-session-journal/journal-domain-item-presentation.ts
-F 1487 0 b0 82564399 1:1 
-M 1488 src/main/native-chat/agent-session-journal/journal-domain-entity-read.ts
-F 1488 0 b0 332901950 1:1 
-M 1489 src/main/native-chat/agent-session-journal/journal-domain-codex-history.ts
-F 1489 0 b0 70469418 1:1 
-M 1490 src/main/native-chat/agent-session-journal/journal-domain-input-populations.ts
-F 1490 0 b0 827342344 1:1 
-M 1491 src/main/native-chat/agent-session-journal/journal-domain-stopped-inputs.ts
-F 1491 0 b0 431244379 1:1 
-M 1492 src/main/native-chat/agent-session-journal/journal-domain-rewind-membership.ts
-F 1492 0 b0 333890708 1:1 
-M 1493 src/main/native-chat/agent-session-journal/journal-sql-accepted-inputs.ts
-F 1493 0 b0 37973229 1:1 
-M 1494 src/main/native-chat/agent-session-timeline/provider-timeline-history.ts
-F 1494 0 b0 781001597 1:1 
-F 1385 3 b0 - 45:1 KBl
-M 1495 src/shared/native-chat/input/questions/codex-async-question-input.ts
-F 1495 0 b0 334494021 1:1 
-M 1496 src/main/native-chat/agent-session-journal/database/journal-async-question-index.ts
-F 1496 0 b0 - 1:1 
-M 1497 src/main/native-chat/agent-session-journal/journal-sql-status-items.ts
-F 1497 0 b0 208008182 1:1 
-M 1498 src/main/native-chat/agent-session-journal/journal-sql-status-request-items.ts
-F 1498 0 b0 708953951 1:1 
-M 1499 src/main/native-chat/agent-session-journal/journal-sql-status-context.ts
-F 1499 0 b0 347280104 1:1 
-M 1500 src/main/native-chat/agent-session-journal/journal-find-reads.ts
-F 1500 0 b0 256654795 1:1 
-M 1501 src/main/native-chat/agent-session-journal/journal-key-batches.ts
-F 1501 0 b0 697974095 1:1 
-M 1502 src/main/native-chat/agent-session-journal/journal-history-items.ts
-F 1502 0 b0 718028468 1:1 
-M 1503 src/main/native-chat/agent-session-journal/journal-sql-reads.ts
-F 1503 0 b0 295979415 1:1 
-M 1504 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain.ts
-F 1504 0 b0 888176288 1:1 
-M 1505 src/main/native-chat/agent-session-journal/writing/mail-withdrawal-receipts.ts
-F 1505 0 b0 172271674 1:1 
-M 1506 src/main/native-chat/agent-session-journal/journal-outline-budget.ts
-F 1506 0 b0 600783598 1:1 
-M 1507 src/main/native-chat/agent-session-journal/journal-domain-item-normalization.ts
-F 1507 0 b0 789644449 1:1 
-M 1508 src/main/native-chat/agent-session-journal/journal-domain-request-failure.ts
-F 1508 0 b0 50868866 1:1 
-M 1509 src/main/native-chat/agent-session-journal/journal-domain-latest-task-list.ts
-F 1509 0 b0 101737995 1:1 
-M 1510 src/shared/orchestration/mailbox/agent-status-rule.ts
-F 1510 0 b0 - 1:1 
-M 1511 src/shared/bot-soul.ts
-F 1511 0 b0 795249714 1:1 
-M 1512 src/shared/bot-roster.ts
-F 1512 0 b0 749914630 1:1 
-M 1513 src/shared/native-chat/tools/native-chat-tool-activity.ts
-F 1513 0 b0 189551988 1:1 
-M 1514 src/shared/cli/orca-cli-display-command.ts
-F 1514 0 b0 46223129 1:1 
-M 1515 src/shared/native-chat/transcript/images/native-chat-generated-image.ts
-F 1515 0 b0 748202299 1:1 
-M 1516 src/shared/agent-session/requests/tool-call-side-effects.ts
-F 1516 0 b0 233612523 1:1 
-M 1517 src/shared/agent-session/requests/turn-reply-task-teardown.ts
-F 1517 0 b0 907259526 1:1 
-M 1518 src/shared/bots/bot-group-mentions.ts
-F 1518 0 b0 249061992 1:1 
-M 1519 src/shared/bots/bot-group-turn-takeovers.ts
-F 1519 0 b0 696333341 1:1 
-M 1520 src/shared/bots/bot-group-journal.ts
-F 1520 0 b0 339424821 1:1 
-M 1521 src/shared/bots/bot-group-record-schema.ts
-F 1521 0 b0 785084984 1:1 
-M 1522 src/shared/bots/bot-group-schema.ts
-F 1522 0 b0 922308720 1:1 
-M 1523 src/shared/bots/bot-group-command-schemas.ts
-F 1523 0 b0 882854477 1:1 
-M 1524 src/shared/bots/bot-group-turn-end.ts
-F 1524 0 b0 449408960 1:1 
-M 1525 src/shared/bots/bot-group.ts
-F 1525 0 b0 769494502 1:1 
-M 1526 src/shared/bots/bot-mention-context.ts
-F 1526 0 b0 338592432 1:1 
-M 1527 src/shared/agent-session/requests/structured-agent-session-first-prompt.ts
-F 1527 0 b0 694014087 1:1 
-M 1528 src/main/native-chat/agent-session-journal/journal-operation-window-rows.ts
-F 1528 0 b0 676875198 1:1 
-F 1528 4 b0 - 19:67 
-M 1529 src/main/native-chat/agent-session-journal/journal-operation-window-held-sends.ts
-F 1529 0 b0 171930683 1:1 
-M 1530 src/main/native-chat/agent-session-journal/journal-domain-first-submitted-prompt.ts
-F 1530 0 b0 348500591 1:1 
-M 1531 src/main/native-chat/agent-session-journal/journal-preview-item-projection.ts
-F 1531 0 b0 940871822 1:1 
-M 1532 src/main/native-chat/agent-session-journal/journal-items-by-kind-page.ts
-F 1532 0 b0 226487360 1:1 
-F 1483 2 b0 - 15:1 xEl
-F 1483 3 b0 - 34:1 w9ia
-F 1483 4 b0 - 35:15 hXza
-M 1533 src/main/claude/structured/dispatch/claude-structured-dispatch-waiters.ts
-F 1533 0 b0 569501465 1:1 
-M 1534 src/shared/cli/orca-cli-invocations.ts
-F 1534 0 b0 816975445 1:1 
-M 1535 src/main/native-chat/agent-session-journal/journal-sql-item-reads.ts
-F 1535 0 b0 635123864 1:1 
-M 1536 src/main/native-chat/agent-session-journal/journal-domain-bot-asks.ts
-F 1536 0 b0 219069030 1:1 
-M 1537 src/main/native-chat/agent-session-wire/observations/structured-agent-session-work-policy.ts
-F 1537 0 b0 151905233 1:1 
-M 1538 src/main/native-chat/agent-session-journal/queued-messages/journal-queue-mail-eligibility.ts
-F 1538 0 b0 249081919 1:1 
-M 1539 src/main/native-chat/agent-session-journal/journal-domain-submission-consume.ts
-F 1539 0 b0 860121828 1:1 
-M 1540 src/main/native-chat/agent-session-journal/journal-domain-input-eligibility.ts
-F 1540 0 b0 70856655 1:1 
-M 1541 src/shared/text/html-entities.ts
-F 1541 0 b0 875880368 1:1 
-M 1542 src/shared/native-chat/input/questions/omp-ask-form-markup.ts
-F 1542 0 b0 654686314 1:1 
-M 1543 src/shared/native-chat/input/questions/omp-ask-form-sections.ts
-F 1543 0 b0 151062363 1:1 
-M 1544 src/shared/native-chat/input/questions/omp-ask-form-input.ts
-F 1544 0 b0 100448437 1:1 
-M 1545 src/shared/native-chat/input/questions/native-chat-ask-answer.ts
-F 1545 0 b0 564190291 1:1 
-M 1546 src/shared/native-chat/input/native-chat-ask.ts
-F 1546 0 b0 192464790 1:1 
-M 1547 src/main/native-chat/agent-session-journal/journal-sql-status-inputs.ts
-F 1547 0 b0 431492090 1:1 
-M 1548 src/main/native-chat/agent-session-journal/journal-sql-signed-out-continue.ts
-F 1548 0 b0 849825916 1:1 
-M 1549 src/main/native-chat/agent-session-journal/journal-domain-find.ts
-F 1549 0 b0 931869983 1:1 
-M 1550 src/main/native-chat/agent-session-journal/journal-domain-acp-history.ts
-F 1550 0 b0 160901380 1:1 
-M 1551 src/shared/agent-session/requests/approvals/codex-auto-review-denial.ts
-F 1551 0 b0 942113126 1:1 
-M 1552 src/shared/native-chat/transcript/notices/agent-account-switch-notice.ts
-F 1552 0 b0 11612040 1:1 
-M 1553 src/shared/agent-session/options/permissions/structured-agent-session-permission-option.ts
-F 1553 0 b0 272899724 1:1 
-M 1554 src/shared/native-chat/transcript/notices/agent-permission-next-message-notice.ts
-F 1554 0 b0 330082956 1:1 
-M 1555 src/shared/native-chat/transcript/notices/codex-model-reroute.ts
-F 1555 0 b0 483666198 1:1 
-M 1556 src/main/native-chat/agent-session-wire/publication/history/agent-session-bounded-frame-item.ts
-F 1556 0 b0 876942222 1:1 
-M 1557 src/main/native-chat/agent-session-wire/publication/history/agent-session-history-latest-turn.ts
-F 1557 0 b0 51863203 1:1 
-M 1558 src/main/native-chat/agent-session-wire/publication/subscribers/agent-session-subscriber-frame-capture.ts
-F 1558 0 b0 938053848 1:1 
-M 1559 src/main/native-chat/agent-session-wire/publication/history/agent-session-queued-image-reader.ts
-F 1559 0 b0 776080711 1:1 
-M 1560 src/main/native-chat/agent-session-wire/publication/history/agent-session-journal-item-index.ts
-F 1560 0 b0 720569728 1:1 
-M 1561 src/main/native-chat/agent-session-wire/delivery/structured-agent-session-handing-over.ts
-F 1561 0 b0 339563385 1:1 
-M 1562 src/main/native-chat/agent-session-wire/observations/agent-session-current-requests.ts
-F 1562 0 b0 424876168 1:1 
-M 1563 src/main/native-chat/agent-session-wire/observations/structured-agent-session-observed-work.ts
-F 1563 0 b0 911316988 1:1 
-M 1564 src/main/native-chat/agent-session-wire/operations/structured-agent-session-command-turn.ts
-F 1564 0 b0 43869143 1:1 
-M 1565 src/main/native-chat/agent-session-wire/publication/history/agent-session-journal-batch.ts
-F 1565 0 b0 138401967 1:1 
-M 1566 src/main/native-chat/agent-session-journal/journal-domain-history-window.ts
-F 1566 0 b0 429174763 1:1 
-M 1567 src/main/native-chat/agent-session-journal/journal-domain-history-image-admission.ts
-F 1567 0 b0 850655613 1:1 
-M 1568 src/main/native-chat/agent-session-journal/journal-domain-history-after.ts
-F 1568 0 b0 532848901 1:1 
-M 1569 src/main/native-chat/agent-session-wire/publication/history/agent-session-history-subagent-roster.ts
-F 1569 0 b0 622600218 1:1 
-M 1570 src/main/native-chat/agent-session-journal/journal-domain-history-roster.ts
-F 1570 0 b0 980512441 1:1 
-M 1571 src/main/native-chat/agent-session-journal/journal-domain-history-groups.ts
-F 1571 0 b0 519657756 1:1 
-M 1572 src/main/native-chat/agent-session-journal/journal-sql-reader-reply-credit.ts
-F 1572 0 b0 812625863 1:1 
-M 1573 src/main/native-chat/agent-session-journal/journal-sql-reader-wal-gap.ts
-F 1573 0 b0 541019343 1:1 
-M 1574 src/main/native-chat/agent-session-journal/journal-sql-reader-entry.ts
-F 1574 0 b0 64133102 1:1 
-F 663 2 b0 - 134:1 Rs7b
-F 663 12 b0 - 123:1 tVBb
-F 663 13 b0 - 168:1 QZ4c
-F 663 10 o1 - 103:1 zOya
-F 663 10 b0 - 103:1 zOya
-F 1573 1 b0 - 18:14 BpT
-F 1572 3 b0 - 133:1 S3rb
-F 775 3 b0 - 122:3 isWalIndexMissing
-F 1574 1 b0 - 46:1 jgg
-F 1379 11 b0 - 208:1 MjMe
-F 1242 4 b0 - 52:1 f$ab
+M 1393 src/shared/agent-session/view/structured-agent-session-projection.ts
+F 1393 0 b0 569127334 1:1 
+M 1394 src/shared/agent-session/requests/structured-agent-session-send-evidence.ts
+F 1394 0 b0 408390013 1:1 
+M 1395 src/shared/agent-session/view/structured-agent-session-echo-rows.ts
+F 1395 0 b0 686426616 1:1 
+M 1396 src/shared/agent-session/view/structured-agent-session-unread-steers.ts
+F 1396 0 b0 556658652 1:1 
+M 1397 src/shared/agent-session/view/messages/agent-session-conversation-outline.ts
+F 1397 0 b0 159424056 1:1 
+M 1398 src/main/native-chat/agent-session-journal/journal-domain-item-read-columns.ts
+F 1398 0 b0 398328471 1:1 
+M 1399 src/shared/native-chat/tools/native-chat-edit-patch-files.ts
+F 1399 0 b0 691938815 1:1 
+M 1400 src/shared/native-chat/tools/native-chat-edit-normalize.ts
+F 1400 0 b0 894378019 1:1 
+M 1401 src/main/native-chat/agent-session-journal/journal-stored-output.ts
+F 1401 0 b0 413916959 1:1 
+M 1402 src/main/native-chat/agent-session-journal/journal-text-tail-writes.ts
+F 1402 0 b0 629760651 1:1 
+M 1403 src/main/native-chat/agent-session-journal/journal-text-tail.ts
+F 1403 0 b0 325354933 1:1 
+M 1404 src/main/native-chat/agent-session-journal/journal-stored-output-rows.ts
+F 1404 0 b0 291491773 1:1 
+M 1405 src/main/native-chat/agent-session-journal/journal-fork-capture.ts
+F 1405 0 b0 458851076 1:1 
+M 1406 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batch.ts
+F 1406 0 b0 864379786 1:1 
+M 1407 src/main/native-chat/agent-session-timeline/provider-timeline-identity.ts
+F 1407 0 b0 315766614 1:1 
+M 1408 src/main/native-chat/agent-session-journal/journal-fork-presentation.ts
+F 1408 0 b0 897849064 1:1 
+M 1409 src/shared/agent-session/lifecycle/records/agent-session-last-turn.ts
+F 1409 0 b0 908282408 1:1 
+M 1410 src/shared/agent-session/lifecycle/records/agent-session-record-stored-form.ts
+F 1410 0 b0 120809974 1:1 
+M 1411 src/main/native-chat/conversation-adoption/agent-conversation-copy-error.ts
+F 1411 0 b0 830602694 1:1 
+M 1412 src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params.ts
+F 1412 0 b0 6064835 1:1 
+M 1413 src/shared/agent-session/lifecycle/stopping/agent-session-stopped-history.ts
+F 1413 0 b0 365498708 1:1 
+F 1413 12 b0 - 88:1 MIoa
+M 1414 src/main/native-chat/agent-session-journal/database/journal-producer-ordinal-index.ts
+F 1414 0 b0 - 1:1 
+M 1415 src/main/native-chat/agent-session-journal/database/journal-submission-window-indexes.ts
+F 1415 0 b0 636493836 1:1 
+M 1416 src/main/native-chat/agent-session-journal/journal-sql-index-presence.ts
+F 1416 0 b0 336364532 1:1 
+M 1417 src/main/native-chat/agent-session-journal/journal-sql-continuation-payload.ts
+F 1417 0 b0 314524098 1:1 
+F 1417 9 e0 - 12:5 
+F 1417 9 b0 - 12:5 
+F 1417 10 b0 - 46:26 ikMe
+M 1418 src/main/native-chat/agent-session-journal/journal-stored-output-continuation.ts
+F 1418 0 b0 953789246 1:1 
+F 1418 9 e0 - 27:7 
+F 1418 9 b0 - 27:7 
+M 1419 src/main/native-chat/agent-session-journal/journal-sql-history-existence.ts
+F 1419 0 b0 168079083 1:1 
+M 1420 src/main/native-chat/agent-session-journal/journal-sql-continuation-message.ts
+F 1420 0 b0 764891752 1:1 
+F 1299 1 b0 - 11:1 Qzl
+M 1421 src/main/native-chat/agent-session-journal/journal-sql-continuation-fallback.ts
+F 1421 0 b0 520631133 1:1 
+M 1422 src/main/native-chat/agent-session-journal/database/journal-prompt-eligibility.ts
+F 1422 0 b0 566062801 1:1 
+F 1422 8 e0 - 15:24 
+F 1422 8 o1 - 15:24 
+F 1422 8 b0 - 15:24 
+M 1423 src/main/native-chat/agent-session-journal/journal-reads.ts
+F 1423 0 b0 - 1:1 
+M 1424 src/main/native-chat/agent-session-journal/journal-stored-output-excerpt.ts
+F 1424 0 b0 505167800 1:1 
+M 1425 src/main/native-chat/agent-session-journal/journal-sql-continuation-context.ts
+F 1425 0 b0 758897423 1:1 
+M 1426 src/main/native-chat/agent-session-journal/journal-sql-scope.ts
+F 1426 0 b0 449507602 1:1 
+M 1427 src/main/native-chat/agent-session-journal/journal-fork-preparation.ts
+F 1427 0 b0 454005812 1:1 
+M 1428 src/main/native-chat/agent-session-journal/input-order/journal-input-place-index.ts
+F 1428 0 b0 835019043 1:1 
+M 1429 src/main/native-chat/agent-session-journal/input-order/journal-queued-row-index.ts
+F 1429 0 b0 984937421 1:1 
+M 1430 src/main/native-chat/agent-session-journal/input-order/journal-submission-index.ts
+F 1430 0 b0 774735252 1:1 
+M 1431 src/main/native-chat/agent-session-journal/input-order/journal-newest-turn-tree.ts
+F 1431 0 b0 234955826 1:1 
+M 1432 src/main/native-chat/agent-session-journal/journal-memory-turn-sources.ts
+F 1432 0 b0 901024613 1:1 
+M 1433 src/main/native-chat/agent-session-journal/journal-memory-input-index-storage.ts
+F 1433 0 b0 239954976 1:1 
+M 1434 src/main/native-chat/agent-session-journal/queued-messages/journal-queue-failure-policy.ts
+F 1434 0 b0 645482331 1:1 
+M 1435 src/main/native-chat/agent-session-journal/input-order/journal-newest-turn.ts
+F 1435 0 b0 529640296 1:1 
+M 1436 src/main/native-chat/agent-session-journal/input-order/journal-input-observations.ts
+F 1436 0 b0 352658686 1:1 
+M 1437 src/main/native-chat/agent-session-journal/input-order/journal-submission-links.ts
+F 1437 0 b0 76482461 1:1 
+M 1438 src/main/native-chat/agent-session-journal/input-order/journal-input-evidence.ts
+F 1438 0 b0 760191788 1:1 
+M 1439 src/main/native-chat/agent-session-journal/queued-messages/queued-message-pause.ts
+F 1439 0 b0 866345259 1:1 
+M 1440 src/main/native-chat/agent-session-journal/input-order/journal-input-released-positions.ts
+F 1440 0 b0 768617402 1:1 
+M 1441 src/main/native-chat/agent-session-journal/input-order/legacy-queue-card-index.ts
+F 1441 0 b0 538965124 1:1 
+M 1442 src/main/native-chat/agent-session-journal/input-order/legacy-queue-order-reader.ts
+F 1442 0 b0 978163969 1:1 
+M 1443 src/main/native-chat/agent-session-journal/input-order/journal-input-card-index.ts
+F 1443 0 b0 915799319 1:1 
+M 1444 src/main/native-chat/agent-session-journal/input-order/journal-echo-claim-index.ts
+F 1444 0 b0 639097769 1:1 
+M 1445 src/main/native-chat/agent-session-journal/input-order/journal-input-order.ts
+F 1445 0 b0 958115944 1:1 
+M 1446 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-1.ts
+F 1446 0 b0 121768988 1:1 
+F 1446 11 b0 - 96:15 h2xd
+F 1446 12 b0 - 98:16 UPOd
+F 1446 13 b0 - 216:18 opfg
+F 1446 16 e0 - 217:39 
+F 1446 16 b0 - 217:39 
+M 1447 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-2.ts
+F 1447 0 b0 302464938 1:1 
+M 1448 src/shared/agent-session/requests/structured-agent-session-send-mutation.ts
+F 1448 0 b0 562238345 1:1 
+M 1449 src/main/native-chat/agent-session-journal/context-epochs/journal-stop-turn-end.ts
+F 1449 0 b0 571123335 1:1 
+M 1450 src/shared/native-chat/transcript/continuation/native-chat-usage-limit-cut.ts
+F 1450 0 b0 9945440 1:1 
+M 1451 src/main/native-chat/agent-session-journal/journal-memory-state-queries.ts
+F 1451 0 b0 92643449 1:1 
+M 1452 src/main/native-chat/agent-session-journal/journal-memory-index-storage.ts
+F 1452 0 b0 821465152 1:1 
+M 1453 src/main/native-chat/agent-session-journal/context-epochs/journal-history-origin.ts
+F 1453 0 b0 586613752 1:1 
+M 1454 src/main/native-chat/agent-session-journal/projection/journal-derived-turn-scope.ts
+F 1454 0 b0 677781922 1:1 
+M 1455 src/main/native-chat/agent-session-journal/projection/journal-reducer.ts
+F 1455 0 b0 260836066 1:1 
+M 1456 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-1-decode.ts
+F 1456 0 b0 788581522 1:1 
+M 1457 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-3.ts
+F 1457 0 b0 737138204 1:1 
+M 1458 src/main/native-chat/agent-session-journal/outcomes/journal-state-layout.ts
+F 1458 0 b0 444561435 1:1 
+M 1459 src/main/native-chat/agent-session-journal/journal-outcome-scalars.ts
+F 1459 0 b0 937972328 1:1 
+M 1460 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-codec.ts
+F 1460 0 b0 732775268 1:1 
+M 1461 src/main/native-chat/agent-session-journal/journal-domain-submission-columns.ts
+F 1461 0 b0 475059998 1:1 
+M 1462 src/main/native-chat/agent-session-journal/input-order/journal-input-source-schema.ts
+F 1462 0 b0 913724541 1:1 
+M 1463 src/main/native-chat/agent-session-journal/projection/journal-transition-collections.ts
+F 1463 0 b0 933108703 1:1 
+M 1464 src/main/native-chat/agent-session-journal/projection/journal-reducer-transition.ts
+F 1464 0 b0 878631515 1:1 
+M 1465 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-table.ts
+F 1465 0 b0 602499004 1:1 
+M 1466 src/main/native-chat/agent-session-journal/replay/journal-open.ts
+F 1466 0 b0 540509716 1:1 
+M 1467 src/main/native-chat/agent-session-journal/journal-domain-import.ts
+F 1467 0 b0 29241612 1:1 
+M 1468 src/shared/git/commands/git-command-classification.ts
+F 1468 0 b0 138530696 1:1 
+M 1469 src/shared/native-chat/tools/native-chat-shell-heredocs.ts
+F 1469 0 b0 558077921 1:1 
+M 1470 src/shared/native-chat/tools/native-chat-powershell-script.ts
+F 1470 0 b0 188872878 1:1 
+M 1471 src/shared/native-chat/tools/native-chat-tool-call-script.ts
+F 1471 0 b0 757792501 1:1 
+M 1472 src/shared/native-chat/tools/native-chat-opened-pull-requests.ts
+F 1472 0 b0 586231440 1:1 
+F 1472 16 e0 - 24:41 
+F 1472 16 b0 - 24:41 
+M 1473 src/main/github/pr-watch/git-push-update-lines.ts
+F 1473 0 b0 819943273 1:1 
+M 1474 src/main/github/pr-watch/pr-pending-actions.ts
+F 1474 0 b0 280463815 1:1 
+M 1475 src/shared/source-control/checks/provider-check-summary.ts
+F 1475 0 b0 754755651 1:1 
+M 1476 src/main/github/pr-watch/pr-head-evaluation.ts
+F 1476 0 b0 423803133 1:1 
+M 1477 src/main/native-chat/checkpoints/rewind-checkpoint-sqlite.ts
+F 1477 0 b0 581816637 1:1 
+M 1478 src/shared/agent-session/lifecycle/leases/agent-session-conversation-view.ts
+F 1478 0 b0 597969239 1:1 
+M 1479 src/main/runtime/agent-session/records/agent-session-record-lineage.ts
+F 1479 0 b0 6271764 1:1 
+M 1480 src/shared/agent-session/lifecycle/operations/agent-session-operation-ledger.ts
+F 1480 0 b0 998619759 1:1 
+M 1481 src/shared/agent-session/view/agent-session-surface-tab-id.ts
+F 1481 0 b0 63319347 1:1 
+M 1482 src/main/runtime/agent-session/records/agent-session-record-publication.ts
+F 1482 0 b0 767560138 1:1 
+M 1483 src/main/runtime/agent-session/records/agent-session-store-state.ts
+F 1483 0 b0 547334772 1:1 
+M 1484 src/main/runtime/agent-session/records/agent-session-tab-table.ts
+F 1484 0 b0 400424835 1:1 
+M 1485 src/main/runtime/agent-session/records/agent-session-record-rows.ts
+F 1485 0 b0 145619271 1:1 
+M 1486 src/main/native-chat/agent-session-journal/database/journal-legacy-source-receipt.ts
+F 1486 0 b0 320820645 1:1 
+M 1487 src/main/native-chat/agent-session-journal/database/journal-checkpoint-worker-source.ts
+F 1487 0 b0 - 1:1 
+M 1488 src/main/native-chat/agent-session-journal/database/journal-checkpoint-worker-thread.ts
+F 1488 0 b0 753170702 1:1 
+M 1489 src/main/native-chat/agent-session-journal/database/journal-checkpoint-owner.ts
+F 1489 0 b0 457443464 1:1 
+M 1490 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
+F 1490 0 b0 843878543 1:1 
+M 1491 src/main/native-chat/agent-session-journal/database/journal-legacy-source-damage.ts
+F 1491 0 b0 820975875 1:1 
+M 1492 src/main/native-chat/agent-session-journal/database/journal-legacy-reconcile.ts
+F 1492 0 b0 482699870 1:1 
+M 1493 src/main/native-chat/agent-session-journal/journal-deleted-chats.ts
+F 1493 0 b0 950743425 1:1 
+M 1494 src/shared/agent-session/journal/journal-connector-reply.ts
+F 1494 0 b0 334425931 1:1 
+M 1495 src/main/native-chat/agent-session-journal/connector-replies/journal-connector-replies-read.ts
+F 1495 0 b0 667552024 1:1 
+M 1496 src/main/native-chat/agent-session-journal/journal-item-record-bytes.ts
+F 1496 0 b0 333079774 1:1 
+M 1497 src/main/native-chat/agent-session-journal/journal-stored-output-rewrite.ts
+F 1497 0 b0 456331065 1:1 
+M 1498 src/main/native-chat/agent-session-journal/journal-stored-output-oversized.ts
+F 1498 0 b0 782352792 1:1 
+M 1499 src/main/native-chat/agent-session-journal/journal-sql-continuation-boundary.ts
+F 1499 0 b0 719763732 1:1 
+M 1500 src/main/native-chat/agent-session-journal/journal-sql-usage-limit-lookup.ts
+F 1500 0 b0 717635589 1:1 
+M 1501 src/shared/bots/bot-memory-source.ts
+F 1501 0 b0 166784683 1:1 
+M 1502 src/main/native-chat/agent-session-journal/journal-domain-bot-memory-sources.ts
+F 1502 0 b0 695445033 1:1 
+M 1503 src/main/native-chat/agent-session-journal/journal-domain-queue-rows.ts
+F 1503 0 b0 739509549 1:1 
+M 1504 src/main/native-chat/agent-session-journal/journal-operation-window-sends.ts
+F 1504 0 b0 806070058 1:1 
+M 1505 src/main/native-chat/agent-session-journal/journal-stored-json-bounds.ts
+F 1505 0 b0 388690241 1:1 
+M 1506 src/main/native-chat/agent-session-journal/database/journal-ended-turn-counts.ts
+F 1506 0 b0 314003074 1:1 
+M 1507 src/main/native-chat/agent-session-journal/journal-domain-send-and-prompt-reads.ts
+F 1507 0 b0 464378806 1:1 
+M 1508 src/main/native-chat/agent-session-journal/journal-sql-database-read.ts
+F 1508 0 b0 394367264 1:1 
+M 1509 src/main/native-chat/agent-session-journal/journal-domain-item-presentation.ts
+F 1509 0 b0 82564399 1:1 
+M 1510 src/main/native-chat/agent-session-journal/journal-domain-entity-read.ts
+F 1510 0 b0 332901950 1:1 
+M 1511 src/main/native-chat/agent-session-journal/journal-domain-codex-history.ts
+F 1511 0 b0 70469418 1:1 
+M 1512 src/main/native-chat/agent-session-journal/journal-domain-input-populations.ts
+F 1512 0 b0 827342344 1:1 
+M 1513 src/main/native-chat/agent-session-journal/journal-domain-stopped-inputs.ts
+F 1513 0 b0 431244379 1:1 
+M 1514 src/main/native-chat/agent-session-journal/journal-domain-rewind-membership.ts
+F 1514 0 b0 333890708 1:1 
+M 1515 src/main/native-chat/agent-session-journal/journal-sql-accepted-inputs.ts
+F 1515 0 b0 37973229 1:1 
+M 1516 src/main/native-chat/agent-session-timeline/provider-timeline-history.ts
+F 1516 0 b0 781001597 1:1 
+F 1407 3 b0 - 45:1 KBl
+M 1517 src/shared/native-chat/input/questions/codex-async-question-input.ts
+F 1517 0 b0 334494021 1:1 
+M 1518 src/main/native-chat/agent-session-journal/database/journal-async-question-index.ts
+F 1518 0 b0 - 1:1 
+M 1519 src/main/native-chat/agent-session-journal/journal-sql-status-items.ts
+F 1519 0 b0 208008182 1:1 
+M 1520 src/main/native-chat/agent-session-journal/journal-sql-status-request-items.ts
+F 1520 0 b0 708953951 1:1 
+M 1521 src/main/native-chat/agent-session-journal/journal-sql-status-context.ts
+F 1521 0 b0 347280104 1:1 
+M 1522 src/main/native-chat/agent-session-journal/journal-find-reads.ts
+F 1522 0 b0 256654795 1:1 
+M 1523 src/main/native-chat/agent-session-journal/journal-key-batches.ts
+F 1523 0 b0 697974095 1:1 
+M 1524 src/main/native-chat/agent-session-journal/journal-history-items.ts
+F 1524 0 b0 718028468 1:1 
+M 1525 src/main/native-chat/agent-session-journal/journal-sql-reads.ts
+F 1525 0 b0 295979415 1:1 
+M 1526 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain.ts
+F 1526 0 b0 888176288 1:1 
+M 1527 src/main/native-chat/agent-session-journal/writing/mail-withdrawal-receipts.ts
+F 1527 0 b0 172271674 1:1 
+M 1528 src/main/native-chat/agent-session-journal/journal-outline-budget.ts
+F 1528 0 b0 600783598 1:1 
+M 1529 src/main/native-chat/agent-session-journal/journal-domain-item-normalization.ts
+F 1529 0 b0 789644449 1:1 
+M 1530 src/main/native-chat/agent-session-journal/journal-domain-request-failure.ts
+F 1530 0 b0 50868866 1:1 
+M 1531 src/main/native-chat/agent-session-journal/journal-domain-latest-task-list.ts
+F 1531 0 b0 101737995 1:1 
+M 1532 src/shared/orchestration/mailbox/agent-status-rule.ts
+F 1532 0 b0 - 1:1 
+M 1533 src/shared/bot-soul.ts
+F 1533 0 b0 795249714 1:1 
+M 1534 src/shared/bot-roster.ts
+F 1534 0 b0 749914630 1:1 
+M 1535 src/shared/native-chat/tools/native-chat-tool-activity.ts
+F 1535 0 b0 189551988 1:1 
+M 1536 src/shared/cli/orca-cli-display-command.ts
+F 1536 0 b0 46223129 1:1 
+M 1537 src/shared/native-chat/transcript/images/native-chat-generated-image.ts
+F 1537 0 b0 748202299 1:1 
+M 1538 src/shared/agent-session/requests/tool-call-side-effects.ts
+F 1538 0 b0 233612523 1:1 
+M 1539 src/shared/agent-session/requests/turn-reply-task-teardown.ts
+F 1539 0 b0 907259526 1:1 
+M 1540 src/shared/bots/bot-group-mentions.ts
+F 1540 0 b0 249061992 1:1 
+M 1541 src/shared/bots/bot-group-turn-takeovers.ts
+F 1541 0 b0 696333341 1:1 
+M 1542 src/shared/bots/bot-group-journal.ts
+F 1542 0 b0 339424821 1:1 
+M 1543 src/shared/bots/bot-group-record-schema.ts
+F 1543 0 b0 785084984 1:1 
+M 1544 src/shared/bots/bot-group-schema.ts
+F 1544 0 b0 922308720 1:1 
+M 1545 src/shared/bots/bot-group-command-schemas.ts
+F 1545 0 b0 882854477 1:1 
+M 1546 src/shared/bots/bot-group-turn-end.ts
+F 1546 0 b0 449408960 1:1 
+M 1547 src/shared/bots/bot-group.ts
+F 1547 0 b0 769494502 1:1 
+M 1548 src/shared/bots/bot-mention-context.ts
+F 1548 0 b0 338592432 1:1 
+M 1549 src/shared/agent-session/requests/structured-agent-session-first-prompt.ts
+F 1549 0 b0 694014087 1:1 
+M 1550 src/main/native-chat/agent-session-journal/journal-operation-window-rows.ts
+F 1550 0 b0 676875198 1:1 
+F 1550 4 b0 - 19:67 
+M 1551 src/main/native-chat/agent-session-journal/journal-operation-window-held-sends.ts
+F 1551 0 b0 171930683 1:1 
+M 1552 src/main/native-chat/agent-session-journal/journal-domain-first-submitted-prompt.ts
+F 1552 0 b0 348500591 1:1 
+M 1553 src/main/native-chat/agent-session-journal/journal-preview-item-projection.ts
+F 1553 0 b0 940871822 1:1 
+M 1554 src/main/native-chat/agent-session-journal/journal-items-by-kind-page.ts
+F 1554 0 b0 226487360 1:1 
+F 1505 2 b0 - 15:1 xEl
+F 1505 3 b0 - 34:1 w9ia
+F 1505 4 b0 - 35:15 hXza
+M 1555 src/main/claude/structured/dispatch/claude-structured-dispatch-waiters.ts
+F 1555 0 b0 569501465 1:1 
+M 1556 src/shared/cli/orca-cli-invocations.ts
+F 1556 0 b0 816975445 1:1 
+M 1557 src/main/native-chat/agent-session-journal/journal-sql-item-reads.ts
+F 1557 0 b0 635123864 1:1 
+M 1558 src/main/native-chat/agent-session-journal/journal-domain-bot-asks.ts
+F 1558 0 b0 219069030 1:1 
+M 1559 src/main/native-chat/agent-session-wire/observations/structured-agent-session-work-policy.ts
+F 1559 0 b0 151905233 1:1 
+M 1560 src/main/native-chat/agent-session-journal/queued-messages/journal-queue-mail-eligibility.ts
+F 1560 0 b0 249081919 1:1 
+M 1561 src/main/native-chat/agent-session-journal/journal-domain-submission-consume.ts
+F 1561 0 b0 860121828 1:1 
+M 1562 src/main/native-chat/agent-session-journal/journal-domain-input-eligibility.ts
+F 1562 0 b0 70856655 1:1 
+M 1563 src/shared/text/html-entities.ts
+F 1563 0 b0 875880368 1:1 
+M 1564 src/shared/native-chat/input/questions/omp-ask-form-markup.ts
+F 1564 0 b0 654686314 1:1 
+M 1565 src/shared/native-chat/input/questions/omp-ask-form-sections.ts
+F 1565 0 b0 151062363 1:1 
+M 1566 src/shared/native-chat/input/questions/omp-ask-form-input.ts
+F 1566 0 b0 100448437 1:1 
+M 1567 src/shared/native-chat/input/questions/native-chat-ask-answer.ts
+F 1567 0 b0 564190291 1:1 
+M 1568 src/shared/native-chat/input/native-chat-ask.ts
+F 1568 0 b0 192464790 1:1 
+M 1569 src/main/native-chat/agent-session-journal/journal-sql-status-inputs.ts
+F 1569 0 b0 431492090 1:1 
+M 1570 src/main/native-chat/agent-session-journal/journal-sql-signed-out-continue.ts
+F 1570 0 b0 849825916 1:1 
+M 1571 src/main/native-chat/agent-session-journal/journal-domain-find.ts
+F 1571 0 b0 931869983 1:1 
+M 1572 src/main/native-chat/agent-session-journal/journal-domain-acp-history.ts
+F 1572 0 b0 160901380 1:1 
+M 1573 src/shared/agent-session/requests/approvals/codex-auto-review-denial.ts
+F 1573 0 b0 942113126 1:1 
+M 1574 src/shared/native-chat/transcript/notices/agent-account-switch-notice.ts
+F 1574 0 b0 11612040 1:1 
+M 1575 src/shared/agent-session/options/permissions/structured-agent-session-permission-option.ts
+F 1575 0 b0 272899724 1:1 
+M 1576 src/shared/native-chat/transcript/notices/agent-permission-next-message-notice.ts
+F 1576 0 b0 330082956 1:1 
+M 1577 src/shared/native-chat/transcript/notices/codex-model-reroute.ts
+F 1577 0 b0 483666198 1:1 
+M 1578 src/main/native-chat/agent-session-wire/publication/history/agent-session-bounded-frame-item.ts
+F 1578 0 b0 876942222 1:1 
+M 1579 src/main/native-chat/agent-session-wire/publication/history/agent-session-history-latest-turn.ts
+F 1579 0 b0 51863203 1:1 
+M 1580 src/main/native-chat/agent-session-wire/publication/subscribers/agent-session-subscriber-frame-capture.ts
+F 1580 0 b0 938053848 1:1 
+M 1581 src/main/native-chat/agent-session-wire/publication/history/agent-session-queued-image-reader.ts
+F 1581 0 b0 776080711 1:1 
+M 1582 src/main/native-chat/agent-session-wire/publication/history/agent-session-journal-item-index.ts
+F 1582 0 b0 720569728 1:1 
+M 1583 src/main/native-chat/agent-session-wire/delivery/structured-agent-session-handing-over.ts
+F 1583 0 b0 339563385 1:1 
+M 1584 src/main/native-chat/agent-session-wire/observations/agent-session-current-requests.ts
+F 1584 0 b0 424876168 1:1 
+M 1585 src/main/native-chat/agent-session-wire/observations/structured-agent-session-observed-work.ts
+F 1585 0 b0 911316988 1:1 
+M 1586 src/main/native-chat/agent-session-wire/operations/structured-agent-session-command-turn.ts
+F 1586 0 b0 43869143 1:1 
+M 1587 src/main/native-chat/agent-session-wire/publication/history/agent-session-journal-batch.ts
+F 1587 0 b0 138401967 1:1 
+M 1588 src/main/native-chat/agent-session-journal/journal-domain-history-window.ts
+F 1588 0 b0 429174763 1:1 
+M 1589 src/main/native-chat/agent-session-journal/journal-domain-history-image-admission.ts
+F 1589 0 b0 850655613 1:1 
+M 1590 src/main/native-chat/agent-session-journal/journal-domain-history-after.ts
+F 1590 0 b0 532848901 1:1 
+M 1591 src/main/native-chat/agent-session-wire/publication/history/agent-session-history-subagent-roster.ts
+F 1591 0 b0 622600218 1:1 
+M 1592 src/main/native-chat/agent-session-journal/journal-domain-history-roster.ts
+F 1592 0 b0 980512441 1:1 
+M 1593 src/main/native-chat/agent-session-journal/journal-domain-history-groups.ts
+F 1593 0 b0 519657756 1:1 
+M 1594 src/main/native-chat/agent-session-journal/journal-sql-reader-reply-credit.ts
+F 1594 0 b0 812625863 1:1 
+M 1595 src/main/native-chat/agent-session-journal/journal-sql-reader-wal-gap.ts
+F 1595 0 b0 541019343 1:1 
+M 1596 src/main/native-chat/agent-session-journal/journal-sql-reader-entry.ts
+F 1596 0 b0 64133102 1:1 
+F 1595 1 b0 - 18:14 BpT
+F 1594 3 b0 - 133:1 S3rb
+F 1596 1 b0 - 46:1 jgg
+F 1401 11 b0 - 208:1 MjMe
+F 1264 4 b0 - 52:1 f$ab
 F 899 6 b0 - 63:3 attach
-F 663 16 e0 - 152:12 value
-F 663 16 b0 - 152:12 value
-F 662 1 b0 - 41:1 Ovk
-F 662 3 b0 - 148:1 sVBb
-F 663 14 b0 - 172:1 G9fd
-F 1053 4 b0 - 316:1 rzoj
-F 1053 2 b0 - 295:1 V$Si
-F 1128 4 b0 - 56:3 offer
-F 1129 5 o1 - 92:1 arN
-F 1129 5 b0 - 92:1 arN
-F 1129 10 b0 - 266:25 
-F 1129 9 b0 - 251:24 w$Xg
-F 1129 19 o1 - 259:55 
-F 1129 19 b0 - 259:55 
-F 50 92 b0 - 170:12 
-F 50 51 b0 - 165:3 customEventHandler
-F 52 12 b0 - 95:24 
-F 50 22 o1 - 1221:3 #onClose
-F 50 22 b0 - 1221:3 #onClose
-F 52 9 b0 - 221:1 destroyMainThreadPort
-F 51 7 b0 - 74:25 
-F 50 19 b0 - 337:10 close
+F 1078 4 b0 - 316:1 rzoj
+F 1078 2 b0 - 295:1 V$Si
+F 1151 4 b0 - 56:3 offer
+F 1152 5 o1 - 92:1 arN
+F 1152 5 b0 - 92:1 arN
+F 1152 10 b0 - 266:25 
+F 1152 9 b0 - 251:24 w$Xg
+F 1152 19 o1 - 259:55 
+F 1152 19 b0 - 259:55 
 F 14 30 o1 - 439:23 emit
 F 14 30 b0 - 439:23 emit
-F 50 83 b0 - 1029:31 
 F 663 4 b0 - 238:1 gEFe
-F 1129 15 b0 - 200:23 
-F 50 87 b0 - 1126:7 
-F 16 63 b0 - 347:31 
-F 51 6 b0 - 64:22 
+F 1152 15 b0 - 200:23 
 F 663 9 b0 - 67:1 K5p
-F 1129 20 b0 - 260:7 
-M 1575 src/main/daemon/daemon-relay-entry.ts
-F 1575 2 b0 - 1:1 
-M 1576 src/main/daemon/server/daemon-relay-server.ts
-F 1576 0 b0 444650495 1:1 
-F 1575 0 b0 611172641 1:1 
+F 1152 20 b0 - 260:7 
+M 1597 src/main/daemon/daemon-relay-entry.ts
+F 1597 2 b0 - 1:1 
+M 1598 src/main/daemon/server/daemon-relay-server.ts
+F 1598 0 b0 444650495 1:1 
+F 1597 0 b0 611172641 1:1 
 F 3 1 o0 - 1:1 mVf
-M 1577 src/cli/runtime/connection/types.ts
-F 1577 0 b0 276223657 1:1 
-M 1578 src/cli/runtime/app-launch/packaged-cli-interpreter.ts
-F 1578 0 b0 855181099 1:1 
-M 1579 src/cli/orchestration/recovery/runtime-compatibility.ts
-F 1579 0 b0 83791651 1:1 
-M 1580 src/cli/discovery/command-suggestion.ts
-F 1580 0 b0 667247187 1:1 
-M 1581 src/shared/cli/cli-argument-boundary.ts
-F 1581 0 b0 772520750 1:1 
-M 1582 src/cli/arguments/args.ts
-F 1582 0 b0 329625665 1:1 
-F 1582 13 b0 - 22:56 
-M 1583 src/cli/agents/agent-handler-groups.ts
-F 1583 0 b0 256503537 1:1 
-M 1584 src/cli/accounts/auth-handler-group.ts
-F 1584 0 b0 292957881 1:1 
-M 1585 src/cli/bots/bot-handler-groups.ts
-F 1585 0 b0 871687989 1:1 
-M 1586 src/shared/browser/automation/orca-browser-cli-commands.ts
-F 1586 0 b0 782857702 1:1 
-F 1586 3 o1 - 111:56 
-F 1586 3 b0 - 111:56 
-F 1586 5 b0 - 112:14 
-M 1587 src/cli/browser/browser-handler-groups.ts
-F 1587 0 b0 661499245 1:1 
-M 1588 src/cli/jira/jira-handler-group.ts
-F 1588 0 b0 292957881 1:1 
-M 1589 src/cli/linear/linear-handler-group.ts
-F 1589 0 b0 292957881 1:1 
-M 1590 src/cli/references/reference-handler-group.ts
-F 1590 0 b0 292957881 1:1 
-M 1591 src/cli/server/serve-pairing-handler-groups.ts
-F 1591 0 b0 990885581 1:1 
-M 1592 src/cli/plugins/plugin-handler-groups.ts
-F 1592 0 b0 256503537 1:1 
-M 1593 src/cli/hosts/host-handler-groups.ts
-F 1593 0 b0 118231541 1:1 
-M 1594 src/cli/workspaces/worktree-handler-groups.ts
-F 1594 0 b0 628309697 1:1 
-M 1595 src/cli/dispatch/handler-group-manifest.ts
-F 1595 0 b0 920257453 1:1 
-M 1596 src/cli/dispatch/dispatch.ts
-F 1596 0 b0 111150387 1:1 
-F 1596 2 b0 - 16:1 UBf
-M 1597 src/cli/hosts/host-selector-alternatives.ts
-F 1597 0 b0 957104528 1:1 
-M 1598 src/cli/hosts/local-environment-selector.ts
-F 1598 0 b0 172915234 1:1 
-M 1599 src/shared/remote-runtime/rpc/runtime-rpc-error-code.ts
-F 1599 0 b0 812761366 1:1 
-M 1600 src/shared/remote-runtime/ssh/ssh-target-generation.ts
-F 1600 0 b0 997038098 1:1 
-M 1601 src/shared/automations/ownership/automation-list-scope.ts
-F 1601 0 b0 279173997 1:1 
-M 1602 src/shared/automations/history/automation-run-content.ts
-F 1602 0 b0 885375619 1:1 
-M 1603 src/shared/automations/history/automation-run-failure-copy.ts
-F 1603 0 b0 326333953 1:1 
-M 1604 src/shared/automations/ownership/automation-owner-conflict.ts
-F 1604 0 b0 441641506 1:1 
-M 1605 src/cli/automations/automation-owner-conflict-recovery.ts
-F 1605 0 b0 847121620 1:1 
-M 1606 src/cli/arguments/quote-stripped-json-flag.ts
-F 1606 0 b0 344622180 1:1 
-M 1607 src/shared/browser/browser-mouse-buttons.ts
-F 1607 0 b0 640013234 1:1 
-M 1608 src/cli/workspaces/worktree-setup-decision-recovery.ts
-F 1608 0 b0 861710733 1:1 
-M 1609 src/cli/workspaces/worktree-selector-recovery.ts
-F 1609 0 b0 97156442 1:1 
-M 1610 src/cli/workspace-selection/selector-ambiguity-recovery.ts
-F 1610 0 b0 120452757 1:1 
-M 1611 src/shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold.ts
-F 1611 0 b0 31759867 1:1 
-M 1612 src/cli/hosts/wsl-distro-cli-refusal.ts
-F 1612 0 b0 980542979 1:1 
-M 1613 src/cli/output/cli-error-explanations.ts
-F 1613 0 b0 332699692 1:1 
-M 1614 src/shared/file-access/local-file-access.ts
-F 1614 0 b0 792027860 1:1 
-M 1615 src/cli/specs/file.ts
-F 1615 0 b0 - 1:1 
-M 1616 src/cli/output/cli-error.ts
-F 1616 0 b0 611445334 1:1 
-M 1617 src/cli/output/cli-exit-code.ts
-F 1617 0 b0 790572824 1:1 
-M 1618 src/shared/computer/computer-wait-timeout.ts
-F 1618 0 b0 - 1:1 
-M 1619 src/cli/discovery/command-scoped-flag-help.ts
-F 1619 0 b0 361416611 1:1 
-M 1620 src/cli/discovery/flag-help-text.ts
-F 1620 0 b0 - 1:1 
-M 1621 src/cli/discovery/root-help-text-primary.ts
-F 1621 0 b0 - 1:1 
-M 1622 src/cli/discovery/root-help-text-secondary.ts
-F 1622 0 b0 - 1:1 
-M 1623 src/cli/discovery/help.ts
-F 1623 0 b0 691043352 1:1 
-M 1624 src/cli/specs/account.ts
-F 1624 0 b0 - 1:1 
-M 1625 src/cli/specs/auth.ts
-F 1625 0 b0 - 1:1 
-M 1626 src/cli/specs/browser-page-target.ts
-F 1626 0 b0 326206600 1:1 
-M 1627 src/cli/specs/browser-cookie-import.ts
-F 1627 0 b0 - 1:1 
-M 1628 src/cli/specs/browser-advanced.ts
-F 1628 0 b0 - 1:1 
-F 1626 2 b0 - 62:20 
-M 1629 src/shared/browser/automation/browser-wait-timeout.ts
-F 1629 0 b0 355555713 1:1 
-M 1630 src/cli/specs/browser-basic.ts
-F 1630 0 b0 - 1:1 
-M 1631 src/cli/specs/browser-mouse.ts
-F 1631 0 b0 - 1:1 
-M 1632 src/cli/specs/browser-tab-profile.ts
-F 1632 0 b0 - 1:1 
-M 1633 src/cli/specs/automation-trigger-hints.ts
-F 1633 0 b0 - 1:1 
-M 1634 src/cli/specs/automations.ts
-F 1634 0 b0 - 1:1 
-M 1635 src/cli/specs/worktree-listing-scope-notes.ts
-F 1635 0 b0 - 1:1 
-M 1636 src/cli/specs/worktree-create.ts
-F 1636 0 b0 - 1:1 
-M 1637 src/cli/specs/worktree-set.ts
+M 1599 src/cli/runtime/connection/types.ts
+F 1599 0 b0 276223657 1:1 
+M 1600 src/cli/runtime/app-launch/packaged-cli-interpreter.ts
+F 1600 0 b0 855181099 1:1 
+M 1601 src/cli/orchestration/recovery/runtime-compatibility.ts
+F 1601 0 b0 83791651 1:1 
+M 1602 src/cli/discovery/command-suggestion.ts
+F 1602 0 b0 667247187 1:1 
+M 1603 src/shared/cli/cli-argument-boundary.ts
+F 1603 0 b0 772520750 1:1 
+M 1604 src/cli/arguments/args.ts
+F 1604 0 b0 329625665 1:1 
+F 1604 13 b0 - 22:56 
+M 1605 src/cli/agents/agent-handler-groups.ts
+F 1605 0 b0 256503537 1:1 
+M 1606 src/cli/accounts/auth-handler-group.ts
+F 1606 0 b0 292957881 1:1 
+M 1607 src/cli/bots/bot-handler-groups.ts
+F 1607 0 b0 871687989 1:1 
+M 1608 src/shared/browser/automation/orca-browser-cli-commands.ts
+F 1608 0 b0 782857702 1:1 
+F 1608 3 o1 - 111:56 
+F 1608 3 b0 - 111:56 
+F 1608 5 b0 - 112:14 
+M 1609 src/cli/browser/browser-handler-groups.ts
+F 1609 0 b0 661499245 1:1 
+M 1610 src/cli/jira/jira-handler-group.ts
+F 1610 0 b0 292957881 1:1 
+M 1611 src/cli/linear/linear-handler-group.ts
+F 1611 0 b0 292957881 1:1 
+M 1612 src/cli/references/reference-handler-group.ts
+F 1612 0 b0 292957881 1:1 
+M 1613 src/cli/server/serve-pairing-handler-groups.ts
+F 1613 0 b0 990885581 1:1 
+M 1614 src/cli/plugins/plugin-handler-groups.ts
+F 1614 0 b0 256503537 1:1 
+M 1615 src/cli/hosts/host-handler-groups.ts
+F 1615 0 b0 118231541 1:1 
+M 1616 src/cli/workspaces/worktree-handler-groups.ts
+F 1616 0 b0 628309697 1:1 
+M 1617 src/cli/dispatch/handler-group-manifest.ts
+F 1617 0 b0 920257453 1:1 
+M 1618 src/cli/dispatch/dispatch.ts
+F 1618 0 b0 111150387 1:1 
+F 1618 2 b0 - 16:1 UBf
+M 1619 src/cli/hosts/host-selector-alternatives.ts
+F 1619 0 b0 957104528 1:1 
+M 1620 src/cli/hosts/local-environment-selector.ts
+F 1620 0 b0 172915234 1:1 
+M 1621 src/shared/remote-runtime/rpc/runtime-rpc-error-code.ts
+F 1621 0 b0 812761366 1:1 
+M 1622 src/shared/remote-runtime/ssh/ssh-target-generation.ts
+F 1622 0 b0 997038098 1:1 
+M 1623 src/shared/automations/ownership/automation-list-scope.ts
+F 1623 0 b0 279173997 1:1 
+M 1624 src/shared/automations/history/automation-run-content.ts
+F 1624 0 b0 885375619 1:1 
+M 1625 src/shared/automations/history/automation-run-failure-copy.ts
+F 1625 0 b0 326333953 1:1 
+M 1626 src/shared/automations/ownership/automation-owner-conflict.ts
+F 1626 0 b0 441641506 1:1 
+M 1627 src/cli/automations/automation-owner-conflict-recovery.ts
+F 1627 0 b0 847121620 1:1 
+M 1628 src/cli/arguments/quote-stripped-json-flag.ts
+F 1628 0 b0 344622180 1:1 
+M 1629 src/shared/browser/browser-mouse-buttons.ts
+F 1629 0 b0 640013234 1:1 
+M 1630 src/cli/workspaces/worktree-setup-decision-recovery.ts
+F 1630 0 b0 861710733 1:1 
+M 1631 src/cli/workspaces/worktree-selector-recovery.ts
+F 1631 0 b0 97156442 1:1 
+M 1632 src/cli/workspace-selection/selector-ambiguity-recovery.ts
+F 1632 0 b0 120452757 1:1 
+M 1633 src/shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold.ts
+F 1633 0 b0 31759867 1:1 
+M 1634 src/cli/hosts/wsl-distro-cli-refusal.ts
+F 1634 0 b0 980542979 1:1 
+M 1635 src/cli/output/cli-error-explanations.ts
+F 1635 0 b0 332699692 1:1 
+M 1636 src/shared/file-access/local-file-access.ts
+F 1636 0 b0 792027860 1:1 
+M 1637 src/cli/specs/file.ts
 F 1637 0 b0 - 1:1 
-M 1638 src/cli/specs/serve.ts
-F 1638 0 b0 - 1:1 
-M 1639 src/cli/specs/repo.ts
-F 1639 0 b0 - 1:1 
-M 1640 src/cli/specs/terminal-send.ts
+M 1638 src/cli/output/cli-error.ts
+F 1638 0 b0 611445334 1:1 
+M 1639 src/cli/output/cli-exit-code.ts
+F 1639 0 b0 790572824 1:1 
+M 1640 src/shared/computer/computer-wait-timeout.ts
 F 1640 0 b0 - 1:1 
-M 1641 src/cli/specs/terminal-close.ts
-F 1641 0 b0 - 1:1 
-M 1642 src/cli/specs/terminal-set-pane-title.ts
+M 1641 src/cli/discovery/command-scoped-flag-help.ts
+F 1641 0 b0 361416611 1:1 
+M 1642 src/cli/discovery/flag-help-text.ts
 F 1642 0 b0 - 1:1 
-M 1643 src/cli/specs/core.ts
+M 1643 src/cli/discovery/root-help-text-primary.ts
 F 1643 0 b0 - 1:1 
-M 1644 src/cli/specs/chat.ts
+M 1644 src/cli/discovery/root-help-text-secondary.ts
 F 1644 0 b0 - 1:1 
-M 1645 src/cli/specs/project.ts
-F 1645 0 b0 - 1:1 
-M 1646 src/cli/specs/orchestration-send-flags.ts
+M 1645 src/cli/discovery/help.ts
+F 1645 0 b0 691043352 1:1 
+M 1646 src/cli/specs/account.ts
 F 1646 0 b0 - 1:1 
-M 1647 src/cli/specs/orchestration-send-spec.ts
+M 1647 src/cli/specs/auth.ts
 F 1647 0 b0 - 1:1 
-M 1648 src/cli/specs/orchestration-gate-specs.ts
-F 1648 0 b0 - 1:1 
-M 1649 src/cli/specs/orchestration-worker-specs.ts
+M 1648 src/cli/specs/browser-page-target.ts
+F 1648 0 b0 326206600 1:1 
+M 1649 src/cli/specs/browser-cookie-import.ts
 F 1649 0 b0 - 1:1 
-M 1650 src/cli/specs/orchestration.ts
+M 1650 src/cli/specs/browser-advanced.ts
 F 1650 0 b0 - 1:1 
-M 1651 src/cli/specs/computer.ts
-F 1651 0 b0 - 1:1 
-M 1652 src/cli/specs/environment.ts
+F 1648 2 b0 - 62:20 
+M 1651 src/shared/browser/automation/browser-wait-timeout.ts
+F 1651 0 b0 355555713 1:1 
+M 1652 src/cli/specs/browser-basic.ts
 F 1652 0 b0 - 1:1 
-M 1653 src/cli/specs/managed-server.ts
+M 1653 src/cli/specs/browser-mouse.ts
 F 1653 0 b0 - 1:1 
-M 1654 src/cli/specs/agent-hooks.ts
+M 1654 src/cli/specs/browser-tab-profile.ts
 F 1654 0 b0 - 1:1 
-M 1655 src/cli/specs/agent-launch.ts
+M 1655 src/cli/specs/automation-trigger-hints.ts
 F 1655 0 b0 - 1:1 
-M 1656 src/cli/specs/slack.ts
+M 1656 src/cli/specs/automations.ts
 F 1656 0 b0 - 1:1 
-M 1657 src/cli/specs/google.ts
+M 1657 src/cli/specs/worktree-listing-scope-notes.ts
 F 1657 0 b0 - 1:1 
-M 1658 src/cli/specs/google-read.ts
+M 1658 src/cli/specs/worktree-create.ts
 F 1658 0 b0 - 1:1 
-M 1659 src/cli/specs/google-files.ts
+M 1659 src/cli/specs/worktree-set.ts
 F 1659 0 b0 - 1:1 
-M 1660 src/shared/remote-runtime/paired-request-budget.ts
-F 1660 0 b0 86989232 1:1 
-M 1661 src/shared/google/gmail-draft-request-budget.ts
+M 1660 src/cli/specs/serve.ts
+F 1660 0 b0 - 1:1 
+M 1661 src/cli/specs/repo.ts
 F 1661 0 b0 - 1:1 
-F 1660 1 b0 - 13:1 ZZk
-M 1662 src/cli/specs/google-write.ts
+M 1662 src/cli/specs/terminal-send.ts
 F 1662 0 b0 - 1:1 
-M 1663 src/shared/connector-slack-card-limits.ts
-F 1663 0 b0 643340419 1:1 
-M 1664 src/shared/connector-slack-card-schema.ts
-F 1664 0 b0 287132278 1:1 
-M 1665 src/shared/connector-slack-card.ts
-F 1665 0 b0 757384712 1:1 
-M 1666 src/shared/connector-action-contract.ts
-F 1666 0 b0 867413557 1:1 
-M 1667 src/cli/specs/bot.ts
+M 1663 src/cli/specs/terminal-close.ts
+F 1663 0 b0 - 1:1 
+M 1664 src/cli/specs/terminal-set-pane-title.ts
+F 1664 0 b0 - 1:1 
+M 1665 src/cli/specs/core.ts
+F 1665 0 b0 - 1:1 
+M 1666 src/cli/specs/chat.ts
+F 1666 0 b0 - 1:1 
+M 1667 src/cli/specs/project.ts
 F 1667 0 b0 - 1:1 
-M 1668 src/cli/specs/bot-post.ts
+M 1668 src/cli/specs/orchestration-send-flags.ts
 F 1668 0 b0 - 1:1 
-M 1669 src/cli/specs/bot-items.ts
+M 1669 src/cli/specs/orchestration-send-spec.ts
 F 1669 0 b0 - 1:1 
-M 1670 src/cli/specs/bot-google-setup.ts
+M 1670 src/cli/specs/orchestration-gate-specs.ts
 F 1670 0 b0 - 1:1 
-M 1671 src/cli/specs/bot-composio.ts
+M 1671 src/cli/specs/orchestration-worker-specs.ts
 F 1671 0 b0 - 1:1 
-M 1672 src/cli/specs/webhooks.ts
+M 1672 src/cli/specs/orchestration.ts
 F 1672 0 b0 - 1:1 
-M 1673 src/cli/specs/agent-conversations.ts
+M 1673 src/cli/specs/computer.ts
 F 1673 0 b0 - 1:1 
-M 1674 src/cli/specs/diagnostics.ts
+M 1674 src/cli/specs/environment.ts
 F 1674 0 b0 - 1:1 
-M 1675 src/cli/specs/speech.ts
+M 1675 src/cli/specs/managed-server.ts
 F 1675 0 b0 - 1:1 
-M 1676 src/cli/specs/terminal-daemon.ts
+M 1676 src/cli/specs/agent-hooks.ts
 F 1676 0 b0 - 1:1 
-M 1677 src/cli/specs/emulator.ts
+M 1677 src/cli/specs/agent-launch.ts
 F 1677 0 b0 - 1:1 
-M 1678 src/cli/specs/introspection.ts
+M 1678 src/cli/specs/slack.ts
 F 1678 0 b0 - 1:1 
-M 1679 src/cli/specs/jira.ts
-F 1679 0 b0 811449565 1:1 
-F 1679 1 e0 - 173:35 
-F 1679 1 b0 - 173:35 
-M 1680 src/cli/specs/linear-mcp.ts
+M 1679 src/cli/specs/google.ts
+F 1679 0 b0 - 1:1 
+M 1680 src/cli/specs/google-read.ts
 F 1680 0 b0 - 1:1 
-M 1681 src/cli/specs/linear.ts
-F 1681 0 b0 811449565 1:1 
-F 1681 1 e0 - 187:9 
-F 1681 1 b0 - 187:9 
-M 1682 src/cli/specs/vm.ts
-F 1682 0 b0 - 1:1 
-M 1683 src/cli/specs/vm-env.ts
+M 1681 src/cli/specs/google-files.ts
+F 1681 0 b0 - 1:1 
+M 1682 src/shared/remote-runtime/paired-request-budget.ts
+F 1682 0 b0 86989232 1:1 
+M 1683 src/shared/google/gmail-draft-request-budget.ts
 F 1683 0 b0 - 1:1 
-M 1684 src/cli/specs/skills.ts
+F 1682 1 b0 - 13:1 ZZk
+M 1684 src/cli/specs/google-write.ts
 F 1684 0 b0 - 1:1 
-M 1685 src/cli/specs/artifacts.ts
-F 1685 0 b0 - 1:1 
-M 1686 src/cli/specs/search.ts
-F 1686 0 b0 - 1:1 
-M 1687 src/cli/specs/profile-state.ts
-F 1687 0 b0 - 1:1 
-M 1688 src/cli/specs/reference.ts
-F 1688 0 b0 - 1:1 
-M 1689 src/cli/specs/ports.ts
+M 1685 src/shared/connector-slack-card-limits.ts
+F 1685 0 b0 643340419 1:1 
+M 1686 src/shared/connector-slack-card-schema.ts
+F 1686 0 b0 287132278 1:1 
+M 1687 src/shared/connector-slack-card.ts
+F 1687 0 b0 757384712 1:1 
+M 1688 src/shared/connector-action-contract.ts
+F 1688 0 b0 867413557 1:1 
+M 1689 src/cli/specs/bot.ts
 F 1689 0 b0 - 1:1 
-M 1690 src/cli/plugins/authoring/plugin-template-names.ts
-F 1690 0 b0 975980230 1:1 
-M 1691 src/cli/specs/plugin-dev-request.ts
+M 1690 src/cli/specs/bot-post.ts
+F 1690 0 b0 - 1:1 
+M 1691 src/cli/specs/bot-items.ts
 F 1691 0 b0 - 1:1 
-M 1692 src/cli/specs/plugin.ts
+M 1692 src/cli/specs/bot-google-setup.ts
 F 1692 0 b0 - 1:1 
-M 1693 src/cli/specs/pair.ts
+M 1693 src/cli/specs/bot-composio.ts
 F 1693 0 b0 - 1:1 
-M 1694 src/cli/specs/plugin-view.ts
+M 1694 src/cli/specs/webhooks.ts
 F 1694 0 b0 - 1:1 
-M 1695 src/cli/specs/plugin-install.ts
+M 1695 src/cli/specs/agent-conversations.ts
 F 1695 0 b0 - 1:1 
-M 1696 src/cli/specs/workspace-cleanup.ts
+M 1696 src/cli/specs/diagnostics.ts
 F 1696 0 b0 - 1:1 
-M 1697 src/cli/specs/mcp.ts
+M 1697 src/cli/specs/speech.ts
 F 1697 0 b0 - 1:1 
-M 1698 src/cli/specs/window.ts
+M 1698 src/cli/specs/terminal-daemon.ts
 F 1698 0 b0 - 1:1 
-M 1699 src/cli/specs/index.ts
+M 1699 src/cli/specs/emulator.ts
 F 1699 0 b0 - 1:1 
-M 1700 src/cli/specs/orchestration-full-record-flag.ts
-F 1700 0 b0 - 4:1 x9k
-M 1701 src/shared/orchestration/mailbox/background-wake-sender.ts
-F 1701 0 b0 524255391 1:1 
-M 1702 src/cli/orchestration/identity/session-caller-flags.ts
-F 1702 0 b0 789952264 1:1 
-M 1703 src/cli/runtime/session-tool-caller.ts
-F 1703 0 b0 605097398 1:1 
-M 1704 src/shared/remote-runtime/host-store/runtime-environment-store-execution.ts
-F 1704 0 b0 349212008 1:1 
-M 1705 src/cli/cli-main.ts
-F 1705 0 b0 98053322 1:1 
-F 1705 7 b0 - 43:45 
-M 1706 src/cli/discovery/command-spec.ts
-F 1706 0 o1 - 29:1 nmk
-F 1706 0 b0 - 29:1 nmk
-F 1706 0 o0 - 29:1 nmk
-F 1705 1 b0 - 247:1 huWc
-F 1705 2 b0 - 50:1 TNq
-F 1705 2 o0 - 50:1 TNq
-M 1707 src/cli/cli-version.ts
-F 1707 0 b0 - 7:1 umk
+M 1700 src/cli/specs/introspection.ts
+F 1700 0 b0 - 1:1 
+M 1701 src/cli/specs/jira.ts
+F 1701 0 b0 811449565 1:1 
+F 1701 1 e0 - 173:35 
+F 1701 1 b0 - 173:35 
+M 1702 src/cli/specs/linear-mcp.ts
+F 1702 0 b0 - 1:1 
+M 1703 src/cli/specs/linear.ts
+F 1703 0 b0 811449565 1:1 
+F 1703 1 e0 - 187:9 
+F 1703 1 b0 - 187:9 
+M 1704 src/cli/specs/vm.ts
+F 1704 0 b0 - 1:1 
+M 1705 src/cli/specs/vm-env.ts
+F 1705 0 b0 - 1:1 
+M 1706 src/cli/specs/skills.ts
+F 1706 0 b0 - 1:1 
+M 1707 src/cli/specs/artifacts.ts
+F 1707 0 b0 - 1:1 
+M 1708 src/cli/specs/search.ts
+F 1708 0 b0 - 1:1 
+M 1709 src/cli/specs/profile-state.ts
+F 1709 0 b0 - 1:1 
+M 1710 src/cli/specs/reference.ts
+F 1710 0 b0 - 1:1 
+M 1711 src/cli/specs/ports.ts
+F 1711 0 b0 - 1:1 
+M 1712 src/cli/plugins/authoring/plugin-template-names.ts
+F 1712 0 b0 975980230 1:1 
+M 1713 src/cli/specs/plugin-dev-request.ts
+F 1713 0 b0 - 1:1 
+M 1714 src/cli/specs/plugin.ts
+F 1714 0 b0 - 1:1 
+M 1715 src/cli/specs/pair.ts
+F 1715 0 b0 - 1:1 
+M 1716 src/cli/specs/plugin-view.ts
+F 1716 0 b0 - 1:1 
+M 1717 src/cli/specs/plugin-install.ts
+F 1717 0 b0 - 1:1 
+M 1718 src/cli/specs/workspace-cleanup.ts
+F 1718 0 b0 - 1:1 
+M 1719 src/cli/specs/mcp.ts
+F 1719 0 b0 - 1:1 
+M 1720 src/cli/specs/window.ts
+F 1720 0 b0 - 1:1 
+M 1721 src/cli/specs/index.ts
+F 1721 0 b0 - 1:1 
+M 1722 src/cli/specs/orchestration-full-record-flag.ts
+F 1722 0 b0 - 4:1 x9k
+M 1723 src/shared/orchestration/mailbox/background-wake-sender.ts
+F 1723 0 b0 524255391 1:1 
+M 1724 src/cli/orchestration/identity/session-caller-flags.ts
+F 1724 0 b0 789952264 1:1 
+M 1725 src/cli/runtime/session-tool-caller.ts
+F 1725 0 b0 605097398 1:1 
+M 1726 src/shared/remote-runtime/host-store/runtime-environment-store-execution.ts
+F 1726 0 b0 349212008 1:1 
+M 1727 src/cli/cli-main.ts
+F 1727 0 b0 98053322 1:1 
+F 1727 7 b0 - 43:45 
+M 1728 src/cli/discovery/command-spec.ts
+F 1728 0 o1 - 29:1 nmk
+F 1728 0 b0 - 29:1 nmk
+F 1728 0 o0 - 29:1 nmk
+F 1727 1 b0 - 247:1 huWc
+F 1727 2 b0 - 50:1 TNq
+F 1727 2 o0 - 50:1 TNq
+M 1729 src/cli/cli-version.ts
+F 1729 0 b0 - 7:1 umk
 F 30 93 b0 - 1454:3 WriteStream
 F 1001 9 b0 - 531:1 WriteStream
 F 27 23 b0 - 214:10 value
 F 1001 19 b0 - 887:1 writeFast
 F 1001 29 b0 - 380:20 open
-F 1704 2 b0 - 26:1 t56
+F 1726 2 b0 - 26:1 t56
