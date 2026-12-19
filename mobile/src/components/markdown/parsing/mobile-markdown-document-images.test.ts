@@ -96,4 +96,13 @@ describe('parseMobileMarkdownTree document images', () => {
       }
     ])
   })
+
+  it('keeps an HTML image with a space in the first segment of its relative path', () => {
+    const source = '<img src="Setup Screens/Install dialog.png" alt="Installer" width="600">'
+    const tree = parseMobileMarkdownTree(source, false, false, undefined, true)
+
+    expect(tree.children.flatMap((node) => images(node))).toEqual([
+      { url: 'Setup Screens/Install dialog.png', link: undefined, centered: false }
+    ])
+  })
 })
