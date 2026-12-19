@@ -747,6 +747,7 @@
     "automation.create",
     "automation.delete",
     "automation.list",
+    "automation.promptCacheStats",
     "automation.runNow",
     "automation.runs",
     "automation.show",
