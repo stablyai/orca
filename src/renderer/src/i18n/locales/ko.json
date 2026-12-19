@@ -32424,6 +32424,7 @@
       "group": {
         "closed": "닫힘",
         "new": "새 항목 {{count}}개",
+        "showFewer": "간략히 표시",
         "showMore": "{{count}}개 더 보기",
         "stale": "오래됨",
         "snoozed": "다시 알림 예정"

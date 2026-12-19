@@ -32165,6 +32165,7 @@
       "group": {
         "closed": "Geschlossen",
         "new": "{{count}} neu",
+        "showFewer": "Weniger anzeigen",
         "showMore": "{{count}} weitere anzeigen",
         "stale": "Veraltet",
         "snoozed": "Zurückgestellt"

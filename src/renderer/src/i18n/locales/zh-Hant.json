@@ -32230,6 +32230,7 @@
       "group": {
         "closed": "已關閉",
         "new": "{{count}} 個新項目",
+        "showFewer": "顯示較少",
         "showMore": "再顯示 {{count}} 個",
         "stale": "已停滯",
         "snoozed": "已推遲"

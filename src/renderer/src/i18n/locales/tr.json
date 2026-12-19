@@ -31684,6 +31684,7 @@
       "group": {
         "new": "{{count}} yeni",
         "closed": "Kapalı",
+        "showFewer": "Daha az göster",
         "showMore": "{{count}} tane daha göster",
         "stale": "Güncel Değil",
         "snoozed": "Ertelendi"

@@ -32076,6 +32076,7 @@
       "group": {
         "closed": "已关闭",
         "new": "新增 {{count}} 项",
+        "showFewer": "收起",
         "showMore": "再显示 {{count}} 项",
         "stale": "长期无活动",
         "snoozed": "已暂缓"

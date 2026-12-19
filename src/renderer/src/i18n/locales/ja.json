@@ -32463,6 +32463,7 @@
       "group": {
         "closed": "クローズ",
         "new": "新着 {{count}} 件",
+        "showFewer": "表示数を減らす",
         "showMore": "さらに {{count}} 件を表示",
         "stale": "停滞中",
         "snoozed": "スヌーズ中"
