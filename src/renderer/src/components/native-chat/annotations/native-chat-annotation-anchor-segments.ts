@@ -1,6 +1,8 @@
 import {
+  elementPreservesNewlines,
   firstDirectSummary,
   isClosedDetails,
+  isCollapsibleWhitespaceOnly,
   isHiddenLeaf,
   isOwnSubtreeHidden,
   isSelectableElement,
@@ -8,22 +10,75 @@ import {
 } from '../../../../../shared/native-chat/input/quotes/selection-dom-visibility'
 
 export type StableAnnotationSegment =
-  | { kind: 'text'; node: Text; text: string }
-  | { kind: 'formula'; element: Element; text: string }
+  | { kind: 'text'; node: Text; text: string; breakBefore?: boolean }
+  | { kind: 'formula'; element: Element; text: string; breakBefore?: boolean }
 
 export const UNSELECTABLE_SELECTOR = '[data-native-chat-secret], .select-none'
 export const EXCLUDED_SELECTOR =
   '.select-none, .sr-only, [aria-hidden="true"], [hidden], [data-native-chat-secret], button, input, textarea, script, style, svg'
 
-function collectStableSegments(
-  node: Node,
-  caches: StyleCaches,
+const BLOCK_BOUNDARY_TAGS = new Set([
+  'P',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'DIV',
+  'BLOCKQUOTE',
+  'PRE',
+  'HR',
+  'SECTION',
+  'DETAILS',
+  'SUMMARY',
+  'DL',
+  'DT',
+  'DD',
+  'UL',
+  'OL',
+  'LI',
+  'TABLE',
+  'THEAD',
+  'TBODY',
+  'TFOOT',
+  'TR'
+])
+
+/** Whole-document markdown inserts `\n` text nodes between block siblings; block-by-block streaming does not. */
+export function isInterBlockWhitespace(node: Text, parent: Element, caches: StyleCaches): boolean {
+  if (!isCollapsibleWhitespaceOnly(node.data) || elementPreservesNewlines(parent, caches)) {
+    return false
+  }
+  const prev = node.previousSibling
+  const next = node.nextSibling
+  return (
+    (prev instanceof Element && BLOCK_BOUNDARY_TAGS.has(prev.tagName)) ||
+    (next instanceof Element && BLOCK_BOUNDARY_TAGS.has(next.tagName))
+  )
+}
+
+type SegmentCollector = {
   out: StableAnnotationSegment[]
-): void {
+  pendingBreak: boolean
+}
+
+function collectStableSegments(node: Node, caches: StyleCaches, collector: SegmentCollector): void {
   if (node instanceof Text) {
     const parent = node.parentElement
-    if (parent && !isHiddenLeaf(parent, caches) && node.data.length > 0) {
-      out.push({ kind: 'text', node, text: node.data })
+    if (
+      parent &&
+      !isHiddenLeaf(parent, caches) &&
+      node.data.length > 0 &&
+      !isInterBlockWhitespace(node, parent, caches)
+    ) {
+      collector.out.push({
+        kind: 'text',
+        node,
+        text: node.data,
+        ...(collector.pendingBreak && collector.out.length > 0 ? { breakBefore: true } : {})
+      })
+      collector.pendingBreak = false
     }
     return
   }
@@ -38,7 +93,18 @@ function collectStableSegments(
       isSelectableElement(node, caches) &&
       formula.length > 0
     ) {
-      out.push({ kind: 'formula', element: node, text: formula })
+      const displayBlock =
+        node.ownerDocument.defaultView?.getComputedStyle?.(node)?.display === 'block'
+      if (displayBlock) {
+        collector.pendingBreak = true
+      }
+      collector.out.push({
+        kind: 'formula',
+        element: node,
+        text: formula,
+        ...(collector.pendingBreak && collector.out.length > 0 ? { breakBefore: true } : {})
+      })
+      collector.pendingBreak = displayBlock
     }
     return
   }
@@ -49,15 +115,27 @@ function collectStableSegments(
   ) {
     return
   }
+  if (node.tagName === 'BR') {
+    collector.pendingBreak = true
+    return
+  }
+  const isBreakElement =
+    BLOCK_BOUNDARY_TAGS.has(node.tagName) || node.tagName === 'TD' || node.tagName === 'TH'
+  if (isBreakElement) {
+    collector.pendingBreak = true
+  }
   if (isClosedDetails(node)) {
     const summary = firstDirectSummary(node, caches)
     if (summary) {
-      collectStableSegments(summary, caches, out)
+      collectStableSegments(summary, caches, collector)
     }
-    return
+  } else {
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      collectStableSegments(child, caches, collector)
+    }
   }
-  for (let child = node.firstChild; child; child = child.nextSibling) {
-    collectStableSegments(child, caches, out)
+  if (isBreakElement) {
+    collector.pendingBreak = true
   }
 }
 
@@ -65,11 +143,11 @@ export function stableSourceSegments(
   source: Element,
   caches: StyleCaches
 ): StableAnnotationSegment[] {
-  const segments: StableAnnotationSegment[] = []
+  const collector: SegmentCollector = { out: [], pendingBreak: false }
   for (let child = source.firstChild; child; child = child.nextSibling) {
-    collectStableSegments(child, caches, segments)
+    collectStableSegments(child, caches, collector)
   }
-  return segments
+  return collector.out
 }
 
 export function stableSegmentsText(segments: readonly StableAnnotationSegment[]): string {

@@ -13,11 +13,16 @@ import { readNativeChatQuotableSelection } from '../../../../../shared/native-ch
 import {
   EXCLUDED_SELECTOR,
   UNSELECTABLE_SELECTOR,
+  isInterBlockWhitespace,
   offsetInStableSegments,
   rangeInStableSegments,
   stableSegmentsText,
   stableSourceSegments
 } from './native-chat-annotation-anchor-segments'
+import {
+  resolveFallbackAnnotationRange,
+  type AnnotationSourceEntry
+} from './native-chat-annotation-anchor-match'
 
 export type NativeChatAnnotationAnchor = {
   quote: string
@@ -47,6 +52,18 @@ function messageSources(root: HTMLElement, message: Element): Element[] {
   )
 }
 
+function findAnnotationMessages(root: HTMLElement, messageId: string): Element[] {
+  const messages = Array.from(root.querySelectorAll(MESSAGE_SELECTOR))
+  if (root.matches(MESSAGE_SELECTOR)) {
+    messages.unshift(root)
+  }
+  return messages.filter((message) => messageIdForAnnotation(message) === messageId)
+}
+
+export function hasNativeChatAnnotationMessage(root: HTMLElement, messageId: string): boolean {
+  return messageId.length > 0 && findAnnotationMessages(root, messageId).length > 0
+}
+
 function isSelectableText(node: Text, caches: StyleCaches): boolean {
   const element = node.parentElement
   if (
@@ -60,7 +77,11 @@ function isSelectableText(node: Text, caches: StyleCaches): boolean {
   if (formula) {
     return !isHiddenLeaf(formula, caches)
   }
-  return element.closest(EXCLUDED_SELECTOR) === null && !isHiddenLeaf(element, caches)
+  return (
+    element.closest(EXCLUDED_SELECTOR) === null &&
+    !isHiddenLeaf(element, caches) &&
+    !isInterBlockWhitespace(node, element, caches)
+  )
 }
 
 function selectedTextNodes(range: Range, caches: StyleCaches): Text[] {
@@ -192,7 +213,7 @@ export function resolveNativeChatAnnotationRange(
   anchor: NativeChatAnnotationAnchor
 ): Range | null {
   if (
-    !anchor.quote ||
+    !anchor.quote.trim() ||
     !Number.isSafeInteger(anchor.startOffset) ||
     anchor.startOffset < 0 ||
     (anchor.endOffset !== undefined &&
@@ -202,35 +223,32 @@ export function resolveNativeChatAnnotationRange(
   }
   const length =
     anchor.endOffset !== undefined ? anchor.endOffset - anchor.startOffset : anchor.quote.length
-  const messages = Array.from(root.querySelectorAll(MESSAGE_SELECTOR))
-  if (root.matches(MESSAGE_SELECTOR)) {
-    messages.unshift(root)
-  }
   const caches = createStyleCaches()
-  for (const message of messages) {
-    if (messageIdForAnnotation(message) !== anchor.messageId) {
-      continue
-    }
-    let offset = anchor.startOffset
+  for (const message of findAnnotationMessages(root, anchor.messageId)) {
+    const entries: AnnotationSourceEntry[] = []
+    let baseOffset = 0
     for (const source of messageSources(root, message)) {
       const segments = stableSourceSegments(source, caches)
       const text = stableSegmentsText(segments)
-      if (offset < text.length) {
-        if (offset + length > text.length) {
-          return null
-        }
-        // A changed reply must not move a note to another copy of the same words.
+      const localOffset = anchor.startOffset - baseOffset
+      if (localOffset >= 0 && localOffset + length <= text.length) {
         if (anchor.endOffset === undefined) {
-          return text.slice(offset, offset + length) === anchor.quote
-            ? rangeInStableSegments(source, segments, offset, length)
-            : null
+          if (text.slice(localOffset, localOffset + length) === anchor.quote) {
+            return rangeInStableSegments(source, segments, localOffset, length)
+          }
+        } else {
+          const candidate = rangeInStableSegments(source, segments, localOffset, length)
+          if (candidate && serializeVisibleRangeText(candidate, root).trim() === anchor.quote) {
+            return candidate
+          }
         }
-        const candidate = rangeInStableSegments(source, segments, offset, length)
-        return candidate && serializeVisibleRangeText(candidate, root).trim() === anchor.quote
-          ? candidate
-          : null
       }
-      offset -= text.length
+      entries.push({ source, segments, text, baseOffset })
+      baseOffset += text.length
+    }
+    const fallback = resolveFallbackAnnotationRange(root, entries, anchor.quote, anchor.startOffset)
+    if (fallback) {
+      return fallback
     }
   }
   return null

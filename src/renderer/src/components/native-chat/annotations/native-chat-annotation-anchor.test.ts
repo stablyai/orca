@@ -101,7 +101,7 @@ describe('native chat annotation anchors', () => {
     ).toBeNull()
   })
 
-  it('uses offsets across sources in a message and does not use a different message for stale text', () => {
+  it('uses offsets across sources in a message, recovers shifted quotes in the same message, and never matches another message', () => {
     const root = document.createElement('div')
     const first = reply(root, 'original', ['prefix '])
     const second = document.createElement('p')
@@ -117,6 +117,10 @@ describe('native chat annotation anchors', () => {
     expect(resolveNativeChatAnnotationRange(root, anchor)?.toString()).toBe('target')
     first.textContent = 'longer prefix '
     reply(root, 'other', ['prefix target'])
+    const shifted = resolveNativeChatAnnotationRange(root, anchor)
+    expect(shifted?.startContainer).toBe(second.firstChild?.firstChild)
+    expect(shifted?.toString()).toBe('target')
+    second.textContent = 'replaced'
     expect(resolveNativeChatAnnotationRange(root, anchor)).toBeNull()
     expect(resolveNativeChatAnnotationRange(root, { ...anchor, messageId: 'missing' })).toBeNull()
   })
@@ -298,5 +302,192 @@ describe('native chat annotation anchors', () => {
     expect(resolved).not.toBeNull()
     expect(resolved?.startContainer).toBe(passage.firstChild)
     expect(resolved?.endContainer).toBe(tail.firstChild)
+  })
+
+  it('keeps offsets identical across streamed and history paragraph boundaries and recovers drifted offsets (199 -> 201)', () => {
+    const heading = 'Summary heading'
+    const para1 = 'A'.repeat(184)
+    const target = 'Annotate this sentence in the second paragraph.'
+
+    const buildMultiParagraph = (withInterBlockNewlines: boolean) => {
+      const root = document.createElement('div')
+      document.body.append(root)
+      const row = document.createElement('div')
+      row.dataset.nativeChatAnnotationMessageId = 'reply-restart'
+      const source = document.createElement('div')
+      source.dataset.nativeChatQuoteSource = ''
+      const h = document.createElement('h2')
+      h.textContent = heading
+      const p1 = document.createElement('p')
+      p1.textContent = para1
+      const p2 = document.createElement('p')
+      p2.textContent = target
+      source.append(h)
+      if (withInterBlockNewlines) {
+        source.append(document.createTextNode('\n'))
+      }
+      source.append(p1)
+      if (withInterBlockNewlines) {
+        source.append(document.createTextNode('\n'))
+      }
+      source.append(p2)
+      row.append(source)
+      root.append(row)
+      return { root, p2 }
+    }
+
+    const streamed = buildMultiParagraph(false)
+    const streamedRange = document.createRange()
+    streamedRange.selectNodeContents(streamed.p2.firstChild!)
+    const streamedAnchor = readNativeChatAnnotationAnchor(streamed.root, streamedRange)
+    expect(streamedAnchor).toEqual({
+      messageId: 'reply-restart',
+      quote: target,
+      startOffset: 199
+    })
+
+    const history = buildMultiParagraph(true)
+    const historyRange = document.createRange()
+    historyRange.selectNodeContents(history.p2.firstChild!)
+    const historyAnchor = readNativeChatAnnotationAnchor(history.root, historyRange)
+    expect(historyAnchor).toEqual(streamedAnchor)
+
+    // Pre-fix persisted note with drifted offset (201 instead of 199) still resolves cleanly.
+    const drifted = resolveNativeChatAnnotationRange(history.root, {
+      messageId: 'reply-restart',
+      quote: target,
+      startOffset: 201
+    })
+    expect(drifted?.startContainer).toBe(history.p2.firstChild)
+    expect(drifted?.toString()).toBe(target)
+  })
+
+  it('picks the duplicate quote occurrence closest to the stored offset and rejects exact ties', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const row = document.createElement('div')
+    row.dataset.nativeChatMessageId = 'dup-reply'
+    const source = document.createElement('div')
+    source.dataset.nativeChatQuoteSource = ''
+    const p1 = document.createElement('p')
+    p1.textContent = `Repeated sentence here. ${'x'.repeat(175)}`
+    const p2 = document.createElement('p')
+    p2.textContent = 'Repeated sentence here.'
+    source.append(p1, document.createTextNode('\n'), p2)
+    row.append(source)
+    root.append(row)
+
+    // Paragraph 2 starts at 199; drifted stored startOffset 201 must pick paragraph 2, not paragraph 1.
+    const resolved = resolveNativeChatAnnotationRange(root, {
+      messageId: 'dup-reply',
+      quote: 'Repeated sentence here.',
+      startOffset: 201
+    })
+    expect(resolved?.startContainer).toBe(p2.firstChild)
+    expect(resolved?.toString()).toBe('Repeated sentence here.')
+
+    // Exact distance tie between two copies cannot be disambiguated.
+    const tieRoot = document.createElement('div')
+    reply(tieRoot, 'tie-reply', ['word      word'])
+    expect(
+      resolveNativeChatAnnotationRange(tieRoot, {
+        messageId: 'tie-reply',
+        quote: 'word',
+        startOffset: 5
+      })
+    ).toBeNull()
+  })
+
+  it('resolves multi-paragraph quotes via whitespace-normalized fallback when internal paragraph whitespace differs', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const row = document.createElement('div')
+    row.dataset.nativeChatMessageId = 'multi-para'
+    const source = document.createElement('div')
+    source.dataset.nativeChatQuoteSource = ''
+    const p1 = document.createElement('p')
+    p1.textContent = 'Intro prefix. End of first paragraph.'
+    const p2 = document.createElement('p')
+    p2.textContent = 'Start of second paragraph. Trailing text.'
+    source.append(p1, document.createTextNode('\n'), p2)
+    row.append(source)
+    root.append(row)
+
+    // Saved with single newline and drifted startOffset; DOM has <p> boundaries (\n\n when serialized).
+    const resolved = resolveNativeChatAnnotationRange(root, {
+      messageId: 'multi-para',
+      quote: 'End of first paragraph.\nStart of second paragraph.',
+      startOffset: 16
+    })
+    expect(resolved).not.toBeNull()
+    expect(resolved?.startContainer).toBe(p1.firstChild)
+    expect(resolved?.startOffset).toBe(14)
+    expect(resolved?.endContainer).toBe(p2.firstChild)
+    expect(resolved?.endOffset).toBe(26)
+
+    // Also works when saved with \n\n and a stale endOffset that no longer matches exact length.
+    const resolvedDouble = resolveNativeChatAnnotationRange(root, {
+      messageId: 'multi-para',
+      quote: 'End of first paragraph.\n\nStart of second paragraph.',
+      startOffset: 16,
+      endOffset: 68
+    })
+    expect(resolvedDouble?.startContainer).toBe(p1.firstChild)
+    expect(resolvedDouble?.startOffset).toBe(14)
+    expect(resolvedDouble?.endContainer).toBe(p2.firstChild)
+    expect(resolvedDouble?.endOffset).toBe(26)
+  })
+
+  it('recovers passages shifted by details toggle and rejects empty or whitespace-only quotes', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const row = document.createElement('div')
+    row.dataset.nativeChatMessageId = 'details-reply'
+    const source = document.createElement('div')
+    source.dataset.nativeChatQuoteSource = ''
+    const details = document.createElement('details')
+    const summary = document.createElement('summary')
+    summary.textContent = 'More info'
+    const body = document.createElement('p')
+    body.textContent =
+      'Expanded details content that shifts everything after it by many characters.'
+    details.append(summary, body)
+    const conclusion = document.createElement('p')
+    conclusion.textContent = 'Important conclusion.'
+    source.append(details, conclusion)
+    row.append(source)
+    root.append(row)
+
+    const range = document.createRange()
+    range.selectNodeContents(conclusion.firstChild!)
+    const anchor = readNativeChatAnnotationAnchor(root, range)
+    expect(anchor).toEqual({
+      messageId: 'details-reply',
+      quote: 'Important conclusion.',
+      startOffset: 9
+    })
+    if (!anchor) {
+      throw new Error('Missing anchor')
+    }
+
+    details.setAttribute('open', '')
+    const afterOpen = resolveNativeChatAnnotationRange(root, anchor)
+    expect(afterOpen?.startContainer).toBe(conclusion.firstChild)
+    expect(afterOpen?.toString()).toBe('Important conclusion.')
+
+    const insideRange = document.createRange()
+    insideRange.selectNodeContents(body.firstChild!)
+    const insideAnchor = readNativeChatAnnotationAnchor(root, insideRange)
+    expect(insideAnchor).not.toBeNull()
+    details.removeAttribute('open')
+    expect(resolveNativeChatAnnotationRange(root, insideAnchor!)).toBeNull()
+
+    expect(
+      resolveNativeChatAnnotationRange(root, {
+        messageId: 'details-reply',
+        quote: '   \n\t ',
+        startOffset: 0
+      })
+    ).toBeNull()
   })
 })

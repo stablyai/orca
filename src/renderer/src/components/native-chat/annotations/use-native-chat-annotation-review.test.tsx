@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-l
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRef } from 'react'
 import { TooltipProvider } from '../../ui/tooltip'
+import CommentMarkdown from '../../comment-markdown/CommentMarkdown'
+import { readNativeChatAnnotationAnchor } from './native-chat-annotation-anchor'
 import { useNativeChatAnnotationLocate } from './use-native-chat-annotation-locate'
 import { useNativeChatAnnotationReview } from './use-native-chat-annotation-review'
 import { getNativeChatAnnotationsStore } from './native-chat-annotations-store'
@@ -181,6 +183,57 @@ describe('useNativeChatAnnotationLocate', () => {
     expect(revealFindMatch).toHaveBeenCalledOnce()
     expect(revealFindMatch.mock.calls[0]?.[0].toString()).toBe('Visible passage')
   })
+
+  it('immediately reports missingOriginal when the target message is already mounted without the quote', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    createReplyDom(root, 'mounted-reply', 'Completely different reply text.')
+    const cancelNavigation = vi.fn()
+    const revealFindMatch = vi.fn()
+    // Mirrors useNativeChatNavigation: row is in slots so history jump lands without calling onFailed.
+    const revealMessageRow = vi.fn()
+    const { result } = renderHook(() =>
+      useNativeChatAnnotationLocate({ current: root }, 'locate-mounted-missing', true, {
+        current: { cancelNavigation, revealFindMatch, revealMessageRow }
+      })
+    )
+    act(() => {
+      result.current.locate({
+        messageId: 'mounted-reply',
+        quote: 'Quote no longer present in message',
+        startOffset: 10
+      })
+    })
+    expect(result.current.missingOriginal).toBe(true)
+    expect(cancelNavigation).toHaveBeenCalledOnce()
+    expect(revealMessageRow).not.toHaveBeenCalled()
+    expect(revealFindMatch).not.toHaveBeenCalled()
+  })
+
+  it('reports missingOriginal promptly when a paged message mounts without the saved quote', async () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const cancelNavigation = vi.fn()
+    const revealFindMatch = vi.fn()
+    const revealMessageRow = vi.fn((messageId: string) => {
+      createReplyDom(root, messageId, 'Paged reply whose content no longer matches.')
+    })
+    const { result } = renderHook(() =>
+      useNativeChatAnnotationLocate({ current: root }, 'locate-paged-missing', true, {
+        current: { cancelNavigation, revealFindMatch, revealMessageRow }
+      })
+    )
+    act(() => {
+      result.current.locate({
+        messageId: 'old-reply',
+        quote: 'Deleted quote text',
+        startOffset: 0
+      })
+    })
+    expect(revealMessageRow).toHaveBeenCalledWith('old-reply', expect.any(Function))
+    await waitFor(() => expect(result.current.missingOriginal).toBe(true))
+    expect(revealFindMatch).not.toHaveBeenCalled()
+  })
 })
 
 describe('useNativeChatAnnotationReview', () => {
@@ -291,5 +344,186 @@ describe('useNativeChatAnnotationReview', () => {
     fireEvent.click(remainingDelete)
     expect(store.getSnapshot().notes).toEqual([])
     expect(store.getSnapshot().editor).toBeUndefined()
+  })
+
+  it('preserves inline highlight, badge number and Locate across streamed-to-history CommentMarkdown reload and drifted offsets', async () => {
+    class TestHighlight extends Set<Range> {}
+    const registry = new Map<string, TestHighlight>()
+    vi.stubGlobal('Highlight', TestHighlight)
+    vi.stubGlobal('CSS', { highlights: registry })
+    vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 40, 120, 20))
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 800, 600)
+    )
+
+    const markdown = [
+      'First paragraph introduces the problem with enough characters to mirror a multi-paragraph reply.',
+      '',
+      'Second paragraph contains the exact target sentence that should stay anchored after restart.',
+      '',
+      'Third paragraph wraps up.'
+    ].join('\n')
+    const targetSentence = 'exact target sentence that should stay anchored'
+
+    // 1. Live streamed render (block-by-block growing=true, then settled).
+    const streamedView = render(
+      <div data-native-chat-root="">
+        <div data-native-chat-annotation-message-id="msg-restart">
+          <CommentMarkdown
+            content={markdown}
+            variant="document"
+            growing
+            data-native-chat-quote-source=""
+          />
+        </div>
+      </div>
+    )
+    streamedView.rerender(
+      <div data-native-chat-root="">
+        <div data-native-chat-annotation-message-id="msg-restart">
+          <CommentMarkdown
+            content={markdown}
+            variant="document"
+            growing={false}
+            data-native-chat-quote-source=""
+          />
+        </div>
+      </div>
+    )
+    const p2Streamed = streamedView.container.querySelectorAll('p')[1]!
+    const streamedIdx = p2Streamed.textContent!.indexOf(targetSentence)
+    const streamedRange = document.createRange()
+    streamedRange.setStart(p2Streamed.firstChild!, streamedIdx)
+    streamedRange.setEnd(p2Streamed.firstChild!, streamedIdx + targetSentence.length)
+    const streamedRoot =
+      streamedView.container.querySelector<HTMLElement>('[data-native-chat-root]')
+    if (!streamedRoot) {
+      throw new Error('Missing streamed root')
+    }
+    const savedAnchor = readNativeChatAnnotationAnchor(streamedRoot, streamedRange)
+    expect(savedAnchor).not.toBeNull()
+    streamedView.unmount()
+
+    // 2. Restart / history reload (whole-document growing=false) with BOTH exact saved anchor
+    // and a drifted pre-fix anchor (+2 offset gap).
+    const scopeKey = 'review-restart-recovery'
+    const store = getNativeChatAnnotationsStore(scopeKey)
+    store.add({ ...savedAnchor!, startOffset: savedAnchor!.startOffset + 2 }, 'Check this sentence')
+    const revealFindMatch = vi.fn()
+    const revealMessageRow = vi.fn()
+
+    function HistoryHarness() {
+      const rootRef = useRef<HTMLDivElement>(null)
+      const composerRef = useRef(null)
+      const messageListRef = useRef({ revealFindMatch, revealMessageRow })
+      const review = useNativeChatAnnotationReview({
+        scopeKey,
+        rootRef,
+        composerRef,
+        enabled: true,
+        messageListRef
+      })
+      return (
+        <TooltipProvider>
+          <div ref={rootRef} data-native-chat-root="">
+            <div data-native-chat-annotation-message-id="msg-restart">
+              <CommentMarkdown
+                content={markdown}
+                variant="document"
+                growing={false}
+                data-native-chat-quote-source=""
+              />
+            </div>
+            {review.tray}
+          </div>
+        </TooltipProvider>
+      )
+    }
+
+    const historyView = render(<HistoryHarness />)
+    // Confirm real CommentMarkdown history render emits inter-block newline text nodes and still produces identical offsets.
+    const historySource = historyView.container.querySelector('[data-native-chat-quote-source]')!
+    expect(
+      Array.from(historySource.childNodes).some(
+        (node) => node instanceof Text && node.data === '\n'
+      )
+    ).toBe(true)
+    const p2History = historyView.container.querySelectorAll('p')[1]!
+    const historyRange = document.createRange()
+    historyRange.setStart(p2History.firstChild!, streamedIdx)
+    historyRange.setEnd(p2History.firstChild!, streamedIdx + targetSentence.length)
+    const historyRoot = historyView.container.querySelector<HTMLElement>('[data-native-chat-root]')
+    if (!historyRoot) {
+      throw new Error('Missing history root')
+    }
+    expect(readNativeChatAnnotationAnchor(historyRoot, historyRange)).toEqual(savedAnchor)
+    // Inline highlight and numbered badge resolve immediately after restart.
+    await waitFor(() => {
+      const marker = historyView.container.querySelector<HTMLButtonElement>(
+        '[data-native-chat-annotation-marker="1"]'
+      )
+      expect(marker).not.toBeNull()
+    })
+    const highlightedRanges = [...registry.values()].flatMap((hl) => [...hl])
+    expect(highlightedRanges.some((r) => r.toString() === targetSentence)).toBe(true)
+
+    // Clicking Locate in the popover scrolls directly to the resolved passage.
+    fireEvent.click(historyView.getByRole('button', { name: /1 annotation/i }))
+    const locateButton = await waitFor(() =>
+      historyView.getByRole('button', { name: /Show original text/i })
+    )
+    fireEvent.click(locateButton)
+    expect(revealFindMatch).toHaveBeenCalledOnce()
+    expect(revealFindMatch.mock.calls[0]?.[0].toString()).toBe(targetSentence)
+    expect(revealMessageRow).not.toHaveBeenCalled()
+    expect(historyView.queryByText(/Original text is not currently displayed/i)).toBeNull()
+  })
+
+  it('shows the unavailable hint in the popover when Locate cannot find a missing quote in a rendered message', async () => {
+    const scopeKey = 'review-missing-quote-hint'
+    const store = getNativeChatAnnotationsStore(scopeKey)
+    store.add(
+      { messageId: 'reply-1', quote: 'Sentence no longer in reply', startOffset: 0 },
+      'Check missing'
+    )
+    const revealFindMatch = vi.fn()
+    const revealMessageRow = vi.fn()
+
+    function MissingQuoteHarness() {
+      const rootRef = useRef<HTMLDivElement>(null)
+      const composerRef = useRef(null)
+      const messageListRef = useRef({ revealFindMatch, revealMessageRow })
+      const review = useNativeChatAnnotationReview({
+        scopeKey,
+        rootRef,
+        composerRef,
+        enabled: true,
+        messageListRef
+      })
+      return (
+        <TooltipProvider>
+          <div ref={rootRef} data-native-chat-root="">
+            <div data-native-chat-annotation-message-id="reply-1">
+              <p data-native-chat-quote-source="">First passage and second passage.</p>
+            </div>
+            {review.tray}
+          </div>
+        </TooltipProvider>
+      )
+    }
+
+    const view = render(<MissingQuoteHarness />)
+    fireEvent.click(view.getByRole('button', { name: /1 annotation/i }))
+    const locateButton = await waitFor(() =>
+      view.getByRole('button', { name: /Show original text/i })
+    )
+    fireEvent.click(locateButton)
+    await waitFor(() =>
+      expect(view.getByRole('status').textContent).toContain(
+        'Original text is not currently displayed.'
+      )
+    )
+    expect(revealFindMatch).not.toHaveBeenCalled()
+    expect(revealMessageRow).not.toHaveBeenCalled()
   })
 })

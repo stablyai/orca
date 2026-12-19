@@ -5,6 +5,7 @@ import {
   nativeChatFindScrollDelta
 } from '../viewport/find/native-chat-find-visibility'
 import {
+  hasNativeChatAnnotationMessage,
   resolveNativeChatAnnotationRange,
   type NativeChatAnnotationAnchor
 } from './native-chat-annotation-anchor'
@@ -84,6 +85,12 @@ export function useNativeChatAnnotationLocate(
     if (reveal(true)) {
       return
     }
+    // Message is already in the DOM but the quote did not resolve: paging cannot bring it back.
+    if (hasNativeChatAnnotationMessage(root, anchor.messageId)) {
+      messageListRef?.current?.cancelNavigation?.()
+      setMissingScope(scopeKey)
+      return
+    }
     const requested =
       messageListRef?.current?.revealMessageRow ?? messageListRef?.current?.revealFindRow
     if (!requested) {
@@ -91,27 +98,50 @@ export function useNativeChatAnnotationLocate(
       return
     }
     let settled = false
-    const observer = new MutationObserver(() => {
-      if (reveal()) {
-        cancel()
+    let mountedCheckFrame = 0
+    const markMissing = (): void => {
+      if (settled) {
+        return
       }
-    })
-    const timeoutMs = messageListRef?.current?.revealMessageRow ? 10_000 : 2000
-    const timeout = window.setTimeout(() => {
       cancel()
       messageListRef?.current?.cancelNavigation?.()
       setMissingScope(scopeKey)
-    }, timeoutMs)
-    const frame = window.requestAnimationFrame(() => {
+    }
+    const checkOrFailIfMounted = (): void => {
+      if (settled) {
+        return
+      }
       if (reveal()) {
         cancel()
+        return
       }
-    })
+      if (!mountedCheckFrame && hasNativeChatAnnotationMessage(root, anchor.messageId)) {
+        mountedCheckFrame = window.requestAnimationFrame(() => {
+          mountedCheckFrame = 0
+          if (settled) {
+            return
+          }
+          if (reveal()) {
+            cancel()
+          } else if (hasNativeChatAnnotationMessage(root, anchor.messageId)) {
+            markMissing()
+          }
+        })
+      }
+    }
+    const observer = new MutationObserver(checkOrFailIfMounted)
+    const timeoutMs = messageListRef?.current?.revealMessageRow ? 10_000 : 2000
+    const timeout = window.setTimeout(markMissing, timeoutMs)
+    const frame = window.requestAnimationFrame(checkOrFailIfMounted)
     const cancel = (): void => {
       settled = true
       observer.disconnect()
       window.clearTimeout(timeout)
       window.cancelAnimationFrame(frame)
+      if (mountedCheckFrame) {
+        window.cancelAnimationFrame(mountedCheckFrame)
+        mountedCheckFrame = 0
+      }
       cancelRef.current = null
     }
     cancelRef.current = cancel
