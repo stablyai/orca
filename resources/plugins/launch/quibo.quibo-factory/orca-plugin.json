@@ -149,6 +149,7 @@
       "kind": "settings:own"
     },
     { "kind": "workspace:read" },
-    { "kind": "workspace:write" }
+    { "kind": "workspace:write" },
+    { "kind": "notifications:show" }
   ]
 }
