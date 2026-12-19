@@ -37,7 +37,7 @@ type WriteContext = {
   queues?: boolean
   capturePresentation?: () => () => boolean
   presentFailure?: (failure: AgentSessionWriteFailure) => void
-  revalidate: () => void
+  revalidate: () => void | Promise<void>
   revalidateOn: 'settled' | 'refused-current'
 }
 
@@ -68,9 +68,13 @@ export function admitsStructuredAgentSessionOption(
     !context.providerStarting &&
     id !== AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
     controller.isPending(id)
+  const provider = controller.current('modelProvider')
+  const providerChanging = provider && provider.outcome?.kind !== 'refused'
   return !(
     !context.isCurrentContext() ||
     !context.ready ||
+    ((id === 'model' || id === 'effort' || id === 'modelProvider') && providerChanging) ||
+    (id === 'modelProvider' && (context.providerStarting || controller.pending().length > 0)) ||
     (!view.catalog && id !== 'interactionMode') ||
     encoded === null ||
     (id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
@@ -84,8 +88,17 @@ export function admitsStructuredAgentSessionOption(
 export function structuredAgentSessionOptionAvailability(
   context: WriteAdmissionContext
 ): SessionOptionDescriptor[] {
-  return context.snapshot.map((descriptor) =>
-    descriptor.id === 'interactionMode' && descriptor.kind.type === 'select'
+  const provider = context.controller.current('modelProvider')
+  return context.snapshot.map((descriptor) => {
+    if (
+      provider &&
+      provider.outcome?.kind !== 'refused' &&
+      (descriptor.id === 'model' || descriptor.id === 'effort')
+    ) {
+      return { ...descriptor, settable: false }
+    }
+    return (descriptor.id === 'interactionMode' || descriptor.id === 'modelProvider') &&
+      descriptor.kind.type === 'select'
       ? {
           ...descriptor,
           settable:
@@ -97,7 +110,7 @@ export function structuredAgentSessionOptionAvailability(
             )
         }
       : descriptor
-  )
+  })
 }
 
 export type StructuredAgentSessionOptionWriteOptions = {
@@ -180,7 +193,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
           context.presentFailure?.(outcome.failure)
         }
         if (context.revalidateOn === 'settled' || (outcome.kind === 'refused' && isCurrent())) {
-          context.revalidate()
+          return context.revalidate()
         }
       }
       if (context.hold) {
@@ -216,7 +229,10 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         return operation.outcome?.kind !== 'refused'
       }
       const outcome = await operation.result
-      settled(outcome, presents?.() ?? true)
+      const refreshed = settled(outcome, presents?.() ?? true)
+      if (id === 'modelProvider') {
+        await refreshed
+      }
       if (options?.requireConfirmed) {
         if (outcome.kind === 'unknown') {
           options.onUnconfirmed?.()

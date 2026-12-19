@@ -2,9 +2,9 @@ import { rebindKeptStructuredAgentSessionAgent } from '../startup/structured-age
 import {
   cancelStructuredAgentSessionTurn,
   respondToStructuredAgentSessionPrompt,
-  setStructuredAgentSessionOption,
   changeStructuredAgentSessionThreadGoal
 } from '../operations/structured-agent-session-host-mutations'
+import { setStructuredAgentSessionOption } from '../operations/structured-agent-session-set-option'
 import { setStructuredAgentSessionTargetSelection } from '../operations/structured-agent-session-target-selection'
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'

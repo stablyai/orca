@@ -5,6 +5,7 @@ import {
   acpSelectByCategory,
   acpSelectChoices
 } from './acp-select-choices'
+import { resolveAcpModelProviderWrite } from './acp-model-provider'
 import type { AcpDialect, AcpModelVariantFamilies } from '../acp-dialects/acp-dialect'
 import type {
   ModelInfo,
@@ -41,6 +42,9 @@ export function resolveAcpOptionWrite(
   key: string,
   value: string
 ): AcpOptionWrite | null {
+  if (key === 'modelProvider') {
+    return resolveAcpModelProviderWrite(dialect, configOptions, value)
+  }
   if (key === 'fastMode' || key === 'thinking') {
     const id = key === 'fastMode' ? dialect.fastConfigId : dialect.thinkingConfigId
     const option = id ? configOptions.find((entry) => entry.id === id) : undefined

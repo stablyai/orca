@@ -84,7 +84,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
       return
     }
     // Coalesce within a lease; a new lease reads at once and the old lease's reply stays inert.
-    void run(attached.key, 'latest', async () => {
+    return run(attached.key, 'latest', async () => {
       if (lease !== attached || !dirty || !attached.isCurrent()) {
         return
       }
@@ -171,7 +171,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
     retries = 0
     version++
     dirty = true
-    schedule()
+    return schedule()
   }
   return {
     getSnapshot: () => snapshot,
@@ -206,6 +206,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
           record: cloneStructuredAgentSessionOptionRecord(current.record),
           reportedPermissionMode: undefined,
           reportedEffort: undefined,
+          modelProvider: undefined,
           fallbackModel: undefined,
           sessionNeverStarted: undefined,
           catalogNamesConfiguredModel: undefined,
@@ -228,6 +229,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
                 record: cloneStructuredAgentSessionOptionRecord(current.record),
                 reportedPermissionMode: undefined,
                 reportedEffort: undefined,
+                modelProvider: undefined,
                 fallbackModel: undefined,
                 sessionNeverStarted: undefined
               }

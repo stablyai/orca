@@ -119,8 +119,9 @@ function mergeLiveActiveCatalog(
   if (liveModel?.kind.type !== 'select' || liveModel.kind.choices.length === 0) {
     return entry
   }
+  const providerScoped = liveOptions?.some((row) => row.id === 'modelProvider')
   const hasCatalog = entry.catalog.origin !== 'unknown'
-  if (hasCatalog && independentAgentModelCatalog(entry.agent)) {
+  if (!providerScoped && hasCatalog && independentAgentModelCatalog(entry.agent)) {
     return entry
   }
   const toChoice = ({ value, label, description }: (typeof liveModel.kind.choices)[number]) => ({
@@ -168,7 +169,7 @@ function mergeLiveActiveCatalog(
       ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
     }
   }
-  if (entry.catalog.origin !== 'unknown') {
+  if (!providerScoped && entry.catalog.origin !== 'unknown') {
     const existingIds = new Set(entry.catalog.models.map((row) => row.id))
     const extras = liveModel.kind.choices
       .filter((choice) => choice.value.length > 0 && !existingIds.has(choice.value))

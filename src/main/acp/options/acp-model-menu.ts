@@ -2,8 +2,10 @@ import {
   acpEffortOption,
   acpListedModels,
   acpSelectByCategory,
+  acpSelectById,
   acpSelectChoices
 } from './acp-select-choices'
+import { acpModelProviderMenu } from './acp-model-provider'
 export {
   acpChatModel,
   acpConcreteModelId,
@@ -114,14 +116,6 @@ function toOrcaEffort(dialect: Pick<AcpDialect, 'wireEffortValue'>, value: strin
   return dialect.wireEffortValue ? dialect.wireEffortValue.toOrca(value) : value
 }
 
-function idSelect(
-  options: readonly SessionConfigOption[],
-  id: string | undefined
-): SelectOption | null {
-  const option = id ? options.find((entry) => entry.id === id) : undefined
-  return option?.type === 'select' ? option : null
-}
-
 export function acpCurrentModelAndEffort(
   dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariantFamilies' | 'wireEffortValue'>,
   configOptions: readonly SessionConfigOption[],
@@ -158,6 +152,13 @@ export function acpVariantModelEfforts(
     : undefined
 }
 
+export function acpReportedModelAndEffort({ model, effort }: { model?: string; effort?: string }) {
+  return {
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {})
+  }
+}
+
 export function acpEffortAvailability(
   dialect: Pick<
     AcpDialect,
@@ -191,20 +192,26 @@ export function buildAcpOptionsMenu(
     | 'modelVariantFamilies'
     | 'invalidOptionValue'
     | 'fastConfigId'
+    | 'modelProviderConfigId'
     | 'wireEffortValue'
   >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
   forkSupport: AgentSessionOptionsResult['forkSupport']
-): Pick<AgentSessionOptionsResult, 'models' | 'current' | 'forkSupport' | 'fastModeSupport'> {
+): Pick<
+  AgentSessionOptionsResult,
+  'models' | 'current' | 'forkSupport' | 'fastModeSupport' | 'modelProvider'
+> {
   const modelOption = acpSelectByCategory(configOptions, 'model')
   const effortOption = acpEffortOption(configOptions)
-  const current = acpCurrentModelAndEffort(dialect, configOptions, state)
+  const modelProvider = acpModelProviderMenu(dialect, configOptions)
+  const modelState = modelProvider ? null : state
+  const current = acpCurrentModelAndEffort(dialect, configOptions, modelState)
   const models = acpModelMenuModels({
     dialect,
     modelOption,
     effortOption,
-    state,
+    state: modelState,
     currentModel: current.model
   })
   const confirmed = [
@@ -215,12 +222,13 @@ export function buildAcpOptionsMenu(
     {
       models,
       forkSupport,
+      ...(modelProvider ? { modelProvider } : {}),
       current: {
         ...(current.model ? { model: current.model } : {}),
         ...(current.effort !== undefined ? { effort: current.effort } : {}),
         confirmed
       }
     },
-    idSelect(configOptions, dialect.fastConfigId)
+    acpSelectById(configOptions, dialect.fastConfigId)
   )
 }

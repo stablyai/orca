@@ -82,6 +82,7 @@ export const GOOSE_ACP_DIALECT: AcpDialect = {
   toolName: (update) =>
     gooseToolCallMetaSchema.safeParse(update._meta).data?.goose.toolCall.toolName,
   request: approvalRequest,
+  modelProviderConfigId: 'provider',
   authenticationRequired: (error) =>
     error.code === -32603 && typeof error.data === 'string' && NOT_CONFIGURED.test(error.data),
   // /clear would empty the session under the chat's transcript.

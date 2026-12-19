@@ -20,6 +20,7 @@ function emitOptionsReported(
   >,
   onEvent: AcpStructuredSessionAdapterDeps['onEvent']
 ): void {
+  const { models, modelProvider } = session.options.read()
   onEvent?.({
     type: 'options-reported',
     sessionId: session.sessionId,
@@ -29,7 +30,8 @@ function emitOptionsReported(
     ...(session.options.dialect.steerCommand
       ? { steering: session.options.hasSteerCommand ? ('inject' as const) : ('queue' as const) }
       : {}),
-    catalogListing: { models: session.options.read().models }
+    // A provider chosen inside this chat need not be the account catalog's provider.
+    ...(!modelProvider ? { catalogListing: { models } } : {})
   })
 }
 
@@ -55,7 +57,8 @@ export function reportAcpModelOptionSwitch(
   session: Parameters<typeof emitOptionsReported>[0],
   onEvent: AcpStructuredSessionAdapterDeps['onEvent']
 ): void {
-  if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
+  const { dialect } = session.options
+  if (dialect.effortChangesModel || dialect.probesModelEfforts || dialect.modelProviderConfigId) {
     emitOptionsReported(session, onEvent)
   }
 }

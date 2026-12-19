@@ -23523,6 +23523,7 @@
         "sessionAttachmentsFailed": "{{agent}} chat could not open. Use Retry in the chat, then attach the files again.",
         "pasteUnavailable": "Can't paste — this chat isn't accepting input right now.",
         "model": "Model",
+        "modelProvider": "Provider",
         "effort": "Effort",
         "fastMode": "Fast mode",
         "speed": "Speed",
