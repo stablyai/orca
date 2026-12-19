@@ -157,7 +157,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     const answersAsTab =
       childOpener === undefined
         ? isNewBrowserTabPopupIntent(request) && !waitsForPopupOpener(request, observed, options)
-        : childOpener === null && isBrowserTabPopupRequest(request)
+        : childOpener === null && isBrowserTabPopupRequest(request, { allowNamedFrame: true })
     if (!ownerContext || !newTabUrl || !answersAsTab) {
       return false
     }

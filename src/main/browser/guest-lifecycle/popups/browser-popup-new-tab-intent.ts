@@ -54,14 +54,18 @@ export function waitsForPopupOpener(
 
 // Reopening by URL drops the opener and POST body. Featureless new-window opens (e.g. Shift+Click or
 // OpenURL guest paths) behave like tabs when opener-less; explicit popup features stay popups.
-export function isBrowserTabPopupRequest(details: {
-  frameName: string
-  disposition: string
-  postBody?: Electron.PostBody | null
-  features?: string
-}): boolean {
+// Named targets (e.g. target="listing_123" with rel="noopener") also belong in tabs once proven opener-less.
+export function isBrowserTabPopupRequest(
+  details: {
+    frameName: string
+    disposition: string
+    postBody?: Electron.PostBody | null
+    features?: string
+  },
+  options?: { allowNamedFrame?: boolean }
+): boolean {
   return (
-    isUnnamedBrowserPopupFrame(details.frameName) &&
+    (options?.allowNamedFrame === true || isUnnamedBrowserPopupFrame(details.frameName)) &&
     (details.disposition === 'foreground-tab' ||
       details.disposition === 'background-tab' ||
       (details.disposition === 'new-window' &&
