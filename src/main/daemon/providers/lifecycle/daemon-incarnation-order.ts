@@ -1,4 +1,5 @@
 import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import { trackDaemonRespawnRefused } from '../../observability/daemon-lifecycle-event'
 import {
   incarnationFromOwner,
   ownerFromIncarnation,
@@ -187,7 +188,10 @@ export function pickNewerCandidate(
   return { ...newer, ...(supersededKeys.length > 0 ? { supersededKeys } : {}) }
 }
 
-/** Pick the newest known-live owner independently of telemetry retirement, skipping only proven-stopped incarnations. */
+/**
+ * Pick the newest owner this session saw alive, skipping proven-stopped incarnations. Telemetry
+ * queues are bookkeeping for events and never veto a launch.
+ */
 export function selectGuardOwner(
   handleInc: ObservedIncarnation | null,
   authInc: ObservedIncarnation | null,
@@ -197,10 +201,7 @@ export function selectGuardOwner(
     handleInc,
     tracker.lastObservedLive,
     ...tracker.unprovenGuards,
-    authInc,
-    ...tracker.pendingRestartStops.map((item) => item.target),
-    ...tracker.pending,
-    ...tracker.uncertainPredecessors
+    authInc
   ].filter(
     (item): item is ObservedIncarnation =>
       item !== null && item.pid !== null && (!item.key || !tracker.provenStoppedKeys.has(item.key))
@@ -247,5 +248,15 @@ export function recordUncertainPredecessor(
   const limit = options?.maxItems ?? 16
   while (tracker.uncertainPredecessors.length > limit) {
     tracker.uncertainPredecessors.shift()
+  }
+}
+
+/** Count an ownership-refused respawn once per outage, since a refused launch emits no `died_respawn`. */
+export function noteRespawnOutcome(tracker: DaemonDeathTracker, refused: boolean): void {
+  if (!refused) {
+    tracker.respawnRefusalReported = false
+  } else if (!tracker.respawnRefusalReported) {
+    tracker.respawnRefusalReported = true
+    trackDaemonRespawnRefused('owner_unconfirmed')
   }
 }

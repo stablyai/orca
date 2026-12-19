@@ -12,6 +12,11 @@ import type { QueuedCommand } from '../command-queue/agent-browser-queued-comman
 import type { SessionState } from '../session-lifecycle/agent-browser-session-state'
 import { assertAgentBrowserOperands } from '../protocol/agent-browser-operands'
 import { resolvePassthroughFrameScopeEffect } from '../observation/agent-browser-snapshot-dom-fallback'
+import {
+  toBrowserAuthNoticeProfile,
+  type BrowserAuthNoticeProfile
+} from '../observation/browser-auth-notice'
+import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 
 export abstract class AgentBrowserBridgeState {
   // Routes hold page IDs, so a page freed while hidden stays the target and restores on use.
@@ -125,6 +130,14 @@ export abstract class AgentBrowserBridgeState {
 
   protected isSessionScopedToChildFrame(sessionName: string): boolean {
     return this.sessions.get(sessionName)?.scopedToChildFrame === true
+  }
+
+  protected resolveAuthNoticeProfile(browserPageId: string): BrowserAuthNoticeProfile {
+    const rawProfileId = this.browserManager.getSessionProfileIdForTab(browserPageId)
+    const profile =
+      browserSessionRegistry.getProfile(rawProfileId ?? 'default') ??
+      browserSessionRegistry.getDefaultProfile()
+    return toBrowserAuthNoticeProfile(profile)
   }
 
   // Reject flag-like operands on typed commands and verify unpinned refs belong to the targeted page.

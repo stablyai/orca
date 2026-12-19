@@ -37,7 +37,6 @@ describe('the workspace tier’s method table', () => {
       'agentSession.restartResumable',
       'agentSession.restartResumableDismiss',
       'agentSession.restartResume',
-      'agentSession.subscribeTurnCompletions',
       'agentSession.toolCaller'
     ])
     const refusedChat = ALL_RPC_METHODS.filter(
@@ -155,15 +154,23 @@ describe('the workspace tier’s method table', () => {
     expect(combined.filter((name, index) => combined.indexOf(name) !== index)).toEqual([])
     for (const name of combined) {
       expect(byName.has(name), `unregistered viewOwnerWindow method: ${name}`).toBe(true)
-      expect(classOf.get(name), `viewOwnerWindow must only classify refused methods: ${name}`).toBe(
-        'refused'
-      )
     }
     for (const name of ownFacts) {
+      expect(
+        classOf.get(name),
+        `viewOwnerWindow.ownFacts must only classify refused methods: ${name}`
+      ).toBe('refused')
       expect(
         byName.get(name)?.permission,
         `viewOwnerWindow.ownFacts must stay workspace-read permission: ${name}`
       ).toBe('workspace')
+    }
+    for (const name of quietStreams) {
+      const method = byName.get(name)
+      expect(
+        method !== undefined && 'stream' in method && method.stream === true,
+        `viewOwnerWindow.quietStreams must name streaming methods: ${name}`
+      ).toBe(true)
     }
   })
 })

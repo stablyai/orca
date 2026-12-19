@@ -67,7 +67,11 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
   const copyableDestination = canCopyDestination
     ? (request?.copyValue ?? request?.destination ?? '')
     : ''
-  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(copyableDestination)
+  const {
+    copyText,
+    status: copyStatus,
+    feedbackId
+  } = useClipboardTextCopyFeedback(copyableDestination)
   const copyInFlightRef = useRef(false)
   const contentRef = useRef<HTMLDivElement>(null)
   const dismissOnOutsidePointerDown = useEffectEvent((event: PointerEvent): void => {
@@ -135,13 +139,14 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
     if (copyInFlightRef.current) {
       return
     }
+    const origin = contentRef.current
     copyInFlightRef.current = true
     try {
-      if (await copyText()) {
+      if (!(await copyText())) {
+        toast.error(copyFailedMessage)
+      } else if (!origin?.isConnected || origin !== contentRef.current) {
         toast.success(copiedMessage)
-        return
       }
-      toast.error(copyFailedMessage)
     } finally {
       copyInFlightRef.current = false
     }
@@ -185,6 +190,9 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
               title={request.destination}
             >
               {request.destination}
+            </span>
+            <span role="status" className="sr-only">
+              {copyStatus === 'copied' && <span key={feedbackId}>{copiedMessage}</span>}
             </span>
             {canCopyDestination ? (
               <Tooltip>

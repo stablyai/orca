@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import {
@@ -8,9 +8,27 @@ import {
 } from '../worktree/catalog/home-worktree-info'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import type { ConnectionState } from '../transport/connection/connection-state'
+import { buildAgentList, DEFAULT_AGENT_LIST_VIEW } from '../agents/agent-list-model'
 import { hostAgents, selectActiveAgents } from '../agents/agent-list-rows'
+import {
+  clearHostStaleRuntimeIds,
+  forgetHostInstallation,
+  noteHostEndpointReplaced,
+  readDirectPairingInstallations,
+  recordHostInstallation,
+  seedHostInstallations,
+  setHostUsesRelay,
+  STALE_RUNTIME_TTL_MS
+} from '../host-descriptors/direct-pairing-installations'
 import { HOME_ROWS_TOO_LARGE, pickHomeWslHosts, withWslHostAgents } from './home-wsl-host-agents'
 import { agentsByHome, homeAgentsKey } from './bots/home-bot-row-views'
+
+afterEach(() => {
+  vi.useRealTimers()
+  for (const hostId of ['A', 'B', 'clone']) {
+    forgetHostInstallation(hostId)
+  }
+})
 
 const wsl: MobileRelayHost = {
   hostId: 'runtime:wsl',
@@ -267,13 +285,141 @@ describe('Home WSL host agents', () => {
     const both = ['A:pane-1', ...viaB]
     expect(active('connected')).toEqual(direct)
     expect(active('connected', { relayedRuntime: 'run-a' })).toEqual(direct)
-    // While A redials its row is only last seen, so B's live relayed row shows beside it.
-    expect(active('reconnecting')).toEqual(both)
+    // While A redials, B's live relayed row replaces A's stale row rather than listing both.
+    expect(active('reconnecting')).toEqual(viaB)
     expect(active('disconnected')).toEqual(viaB)
     // Connected, but A's list has not landed yet.
     expect(active('connected', { info: { B: own.B } })).toEqual(viaB)
-    // A clone of A's store, served by another process, is another computer's agent.
+    // A clone of A's store, served by another process, is another computer's agent (#63444).
     expect(active('connected', { relayedRuntime: 'run-clone' })).toEqual(both)
+  })
+
+  it('deduplicates stale direct rows, seeded cold-start pairings, and TTL-bounded restarts without hiding clones (#63444)', () => {
+    const entries = (agents: RuntimeWorktreeAgentRow[]) =>
+      homeAgentEntries([
+        { worktreeId: 'wt-1', displayName: 'wt-1', repo: 'r', branch: 'b', agents }
+      ])
+    const live = (hostId: string, agents: RuntimeWorktreeAgentRow[]): HostWorktreeInfo => ({
+      hostId,
+      totalWorktrees: 1,
+      activeCount: 1,
+      agents: entries(agents)
+    })
+    const doneAgent: RuntimeWorktreeAgentRow = { ...agent, paneKey: 'pane-done', state: 'done' }
+    const picks = pickHomeWslHosts(['A', 'B'], {
+      A: [],
+      B: [
+        {
+          ...paired,
+          hostId: 'runtime:a',
+          label: 'Desktop A',
+          installationId: 'install-a',
+          runtimeId: 'run-old'
+        }
+      ]
+    })
+    const rows = [[row('runtime:a', 'wt-1')]]
+    const own = { A: live('A', [agent]), B: live('B', [{ ...agent, paneKey: 'pane-b' }]) }
+    const activeKeys = (
+      info: Readonly<Record<string, HostWorktreeInfo>>,
+      hostStates: Readonly<Record<string, ConnectionState>>,
+      hosts: readonly { id: string }[] = [{ id: 'A' }, { id: 'B' }]
+    ) =>
+      selectActiveAgents({
+        hosts,
+        hostStates,
+        worktreeInfo: withWslHostAgents(info, picks, rows, {
+          pairings: readDirectPairingInstallations(),
+          hostStates
+        }),
+        now: 0
+      })
+        .map((r) => r.key)
+        .sort()
+
+    const staleOpts = {
+      pairings: new Map([['A', { installationId: 'install-a', runtimeId: 'run-old' }]]),
+      hostStates: { A: 'reconnecting' as const, B: 'connected' as const }
+    }
+    const staleInfo: Record<string, HostWorktreeInfo> = {
+      A: {
+        hostId: 'A',
+        totalWorktrees: 2,
+        activeCount: 1,
+        lastSeenAgents: entries([agent, doneAgent])
+      },
+      B: own.B
+    }
+    const merged = withWslHostAgents(
+      staleInfo,
+      picks,
+      [[{ ...row('runtime:a', 'wt-1'), agents: [agent, doneAgent] }]],
+      staleOpts
+    )
+    expect(merged.A).toEqual({ hostId: 'A', totalWorktrees: 2, activeCount: 1 })
+    const list = buildAgentList(
+      {
+        hosts: [{ id: 'A' }, { id: 'B' }],
+        hostStates: staleOpts.hostStates,
+        worktreeInfo: merged,
+        now: 0
+      },
+      { view: DEFAULT_AGENT_LIST_VIEW, hostFilter: null, query: '' }
+    )
+    expect(list.sections.flatMap((s) => s.rows.map((r) => r.key)).sort()).toEqual([
+      'B:pane-b',
+      'B:runtime:a:pane-1',
+      'B:runtime:a:pane-done'
+    ])
+    expect(withWslHostAgents(staleInfo, picks, [[]], staleOpts).A?.lastSeenAgents).toBeUndefined()
+    expect(
+      withWslHostAgents(staleInfo, picks, [HOME_ROWS_TOO_LARGE], staleOpts).A?.lastSeenAgents
+    ).toHaveLength(2)
+
+    const both = ['A:pane-1', 'B:pane-b']
+    const seedA = [
+      { id: 'A', lastKnownInstallationId: 'install-a', endpoint: 'ws://10.0.0.1:6768' }
+    ]
+    seedHostInstallations(seedA)
+    expect(activeKeys(own, { A: 'connected', B: 'connected' })).toEqual(both)
+    expect(
+      withWslHostAgents({ B: own.B }, picks, rows, {
+        pairings: readDirectPairingInstallations(),
+        hostStates: { A: 'disconnected', B: 'reconnecting' }
+      }).B?.agents?.map((e) => e.executionHost?.id)
+    ).toEqual([undefined, 'runtime:a'])
+    noteHostEndpointReplaced('A')
+    seedHostInstallations(seedA)
+    expect(readDirectPairingInstallations().has('A')).toBe(false)
+
+    vi.useFakeTimers()
+    recordHostInstallation('A', 'install-a', 'run-old')
+    recordHostInstallation('A', 'install-a', 'run-new')
+    expect(activeKeys(own, { A: 'connected', B: 'connected' })).toEqual(both)
+    recordHostInstallation('clone', 'install-a', 'run-clone')
+    expect(
+      activeKeys(
+        { ...own, clone: live('clone', [{ ...agent, paneKey: 'pane-clone' }]) },
+        { A: 'disconnected', B: 'connected', clone: 'connected' },
+        [{ id: 'A' }, { id: 'B' }, { id: 'clone' }]
+      )
+    ).toEqual(['B:pane-b', 'B:runtime:a:pane-1', 'clone:pane-clone'])
+    expect(activeKeys(own, { A: 'connected', B: 'disconnected' })).toEqual(['A:pane-1'])
+    expect(activeKeys(own, { A: 'connected', B: 'connected' })).toEqual(both)
+    vi.advanceTimersByTime(STALE_RUNTIME_TTL_MS)
+    expect(activeKeys(own, { A: 'connected', B: 'connected' })).toEqual([
+      ...both,
+      'B:runtime:a:pane-1'
+    ])
+
+    setHostUsesRelay('A', true)
+    recordHostInstallation('A', 'install-a', 'run-v1')
+    expect(readDirectPairingInstallations().get('A')?.staleRuntimeIds).toBeUndefined()
+    setHostUsesRelay('A', false)
+    clearHostStaleRuntimeIds('A')
+    recordHostInstallation('A', 'install-a', 'run-v2')
+    recordHostInstallation('A', 'install-a', 'run-v3', { endpointReplacement: true })
+    expect(readDirectPairingInstallations().get('A')?.staleRuntimeIds).toBeUndefined()
   })
 
   it('names a server too large for one reply on its desktop’s card, with no agents or counts', () => {
