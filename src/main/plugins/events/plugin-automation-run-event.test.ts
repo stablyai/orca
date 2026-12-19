@@ -20,6 +20,7 @@ import {
 import { PLUGIN_SCHEMA_NEWEST_SINCE } from '../../../shared/plugins/installation/plugin-host-version'
 import { satisfiesOrcaEngineRange } from '../../../shared/plugins/manifest/plugin-manifest-engine-range'
 import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import type { PublishAutomationsChanged } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import {
   createAutomationRunWriter,
   type AutomationRunFinishedNotice
@@ -115,40 +116,37 @@ function createWriterHarness() {
   }
   operations.state.automations = [BASE_AUTOMATION]
   let flushImpl: () => Promise<void> = async () => {}
+  const flushPendingOrThrowAsync = vi.fn(async () => {
+    await flushImpl()
+    emitDurableWrite(writeGeneration)
+  })
+  const publish = vi.fn<PublishAutomationsChanged>()
   const finished: AutomationRunFinishedNotice[] = []
   const writer = createAutomationRunWriter(
     {
-      createAutomationRun: (automation, scheduledFor, trigger, event, id, startedBy) =>
-        createAutomationRun(operations, automation, scheduledFor, trigger, event, id, startedBy),
+      createAutomationRun: (...args) => createAutomationRun(operations, ...args),
       updateAutomationRun: (result) => updateAutomationRun(operations, result),
-      recordRepeatedAutomationSkip: (automationId, error, scheduledFor, event) =>
-        recordRepeatedAutomationSkip(operations, automationId, error, scheduledFor, event),
-      foldAutomationEvent: (automationId, event) =>
-        foldAutomationEvent(operations, automationId, event),
+      recordRepeatedAutomationSkip: (...args) => recordRepeatedAutomationSkip(operations, ...args),
+      foldAutomationEvent: (id, event) => foldAutomationEvent(operations, id, event),
       advanceAutomationNextRun: () => undefined,
       automationChangeSelector: () => undefined,
-      flushPendingOrThrowAsync: async () => {
-        await flushImpl()
-        emitDurableWrite(writeGeneration)
-      },
-      onDurableWrite: (listener: (generation: number) => void) => {
+      flushPendingOrThrowAsync,
+      onDurableWrite: (listener) => {
         durableWriteListeners.add(listener)
-        return () => {
-          durableWriteListeners.delete(listener)
-        }
+        return () => durableWriteListeners.delete(listener)
       },
       getWriteGeneration: () => writeGeneration,
       getDurableWriteGeneration: () => durableWriteGeneration
     },
-    null,
-    (notice) => {
-      finished.push(notice)
-    }
+    publish,
+    (notice) => finished.push(notice)
   )
   return {
     operations,
     writer,
     finished,
+    publish,
+    flushPendingOrThrowAsync,
     setFlush: (next: () => Promise<void>) => {
       flushImpl = next
     },
@@ -239,10 +237,9 @@ describe('automation.run.finished contract', () => {
       expect(parsed.success).toBe(true)
       if (parsed.success) {
         expect(parsed.data).toEqual({ ...base, status })
-        expect('prompt' in parsed.data).toBe(false)
-        expect('error' in parsed.data).toBe(false)
-        expect('outputSnapshot' in parsed.data).toBe(false)
-        expect('precheckResult' in parsed.data).toBe(false)
+        for (const key of ['prompt', 'error', 'outputSnapshot', 'precheckResult']) {
+          expect(key in parsed.data).toBe(false)
+        }
       }
     }
     for (const nonFinal of ['pending', 'dispatching', 'dispatched']) {
@@ -445,14 +442,86 @@ const expectNotice = (
   status: AutomationRun['status'],
   scheduledFor: number,
   finishedAt: number
-): void => {
-  expect(actual).toMatchObject({ scheduledFor, finishedAt, run: { id, status } })
+): void => expect(actual).toMatchObject({ scheduledFor, finishedAt, run: { id, status } })
+
+const setupHarness = () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
+  return createWriterHarness()
+}
+
+type WriterHarness = ReturnType<typeof createWriterHarness>
+
+const expectFail = (promise: Promise<unknown>, message = 'disk busy') =>
+  expect(promise).rejects.toThrow(message)
+
+const createSkippedRun = async (h: WriterHarness, at = SLOT) => {
+  const skipped = await h.writer.createRun(BASE_AUTOMATION, at, 'scheduled')
+  vi.setSystemTime(at + 1_000)
+  await h.writer.commitRun({
+    runId: skipped.id,
+    status: 'skipped_unavailable',
+    error: 'Host offline'
+  })
+  return skipped
+}
+
+const startFailedCompletedCommit = async (h: WriterHarness) => {
+  const created = await h.writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
+  h.publish.mockClear()
+  vi.setSystemTime(SLOT + 2_000)
+  h.setFlush(failFlush())
+  await expectFail(h.writer.commitRun({ runId: created.id, status: 'completed' }))
+  return { created, requiredGeneration: h.getWriteGeneration() }
+}
+
+const failRepeatSkip = async (h: WriterHarness, nextSlot: number) => {
+  h.publish.mockClear()
+  vi.setSystemTime(nextSlot + 500)
+  h.setFlush(failFlush())
+  await expectFail(h.writer.repeatSkip(BASE_AUTOMATION.id, 'Host offline', nextSlot))
+  return h.getWriteGeneration()
+}
+
+const startFailedPtyCompletion = async (h: WriterHarness) => {
+  const created = await h.writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
+  vi.setSystemTime(SLOT + 1_000)
+  await h.writer.commitRun({ runId: created.id, status: 'dispatched', terminalPtyId: 'pty-1' })
+  vi.setSystemTime(SLOT + 2_000)
+  h.setFlush(failFlush())
+  await expectFail(
+    h.writer.commitRun({ runId: created.id, status: 'completed', terminalPtyId: 'pty-1' })
+  )
+  expect(h.finished).toHaveLength(0)
+  return created
+}
+
+const finishPtyReplacement = async (h: WriterHarness, runId: string) => {
+  h.setFlush(okFlush)
+  vi.setSystemTime(SLOT + 4_000)
+  const replaced = await h.writer.commitRun({ runId, status: 'completed', terminalPtyId: null })
+  expect(replaced.committed).toBe(true)
+  expect(replaced.run.terminalPtyId).toBeNull()
+  expect(h.finished).toHaveLength(1)
+  expect(h.durableWriteListenerCount()).toBe(0)
+  h.emitDurableWrite(h.getWriteGeneration() + 1)
+  expect(h.finished).toHaveLength(1)
+  return replaced
+}
+
+const recoverFailedCompletion = async (h: WriterHarness) => {
+  const { created, requiredGeneration } = await startFailedCompletedCommit(h)
+  expect(h.publish).toHaveBeenCalledTimes(0)
+  expect(h.finished).toHaveLength(0)
+  h.emitDurableWrite(requiredGeneration)
+  expect(h.publish.mock.calls).toEqual([[{ reason: 'run' }]])
+  expect(h.finished).toHaveLength(1)
+  expectNotice(h.finished[0], created.id, 'completed', SLOT, SLOT + 2_000)
+  return created
 }
 
 describe('automation run-finished durable lifecycle', () => {
   it('fires onRunFinished exactly once on pending -> dispatched -> completed and ignores later usage updates', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
-    const { writer, finished } = createWriterHarness()
+    const { writer, finished } = setupHarness()
 
     const created = await writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
     expect(finished).toHaveLength(0)
@@ -464,11 +533,7 @@ describe('automation run-finished durable lifecycle', () => {
     vi.setSystemTime(SLOT + 5_000)
     await writer.commitRun({ runId: created.id, status: 'completed' })
     expect(finished).toHaveLength(1)
-    expect(finished[0]).toMatchObject({
-      scheduledFor: SLOT,
-      finishedAt: SLOT + 5_000,
-      run: { id: created.id, status: 'completed' }
-    })
+    expectNotice(finished[0], created.id, 'completed', SLOT, SLOT + 5_000)
 
     // Subsequent usage write on an already-final run must not emit again.
     vi.setSystemTime(SLOT + 8_000)
@@ -498,74 +563,51 @@ describe('automation run-finished durable lifecycle', () => {
   })
 
   it('survives a flush failure and emits exactly once after the retry flush succeeds', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
-    const { writer, finished, setFlush } = createWriterHarness()
+    const h = setupHarness()
+    const { created } = await startFailedCompletedCommit(h)
+    expect(h.finished).toHaveLength(0)
 
-    const created = await writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
-    vi.setSystemTime(SLOT + 2_000)
-    setFlush(failFlush())
-    await expect(writer.commitRun({ runId: created.id, status: 'completed' })).rejects.toThrow(
-      'disk busy'
-    )
-    expect(finished).toHaveLength(0)
-
-    setFlush(okFlush)
+    h.setFlush(okFlush)
     vi.setSystemTime(SLOT + 4_000)
-    await writer.commitRun({ runId: created.id, status: 'completed' })
-    expect(finished).toHaveLength(1)
-    expectNotice(finished[0], created.id, 'completed', SLOT, SLOT + 2_000)
+    await h.writer.commitRun({ runId: created.id, status: 'completed' })
+    expect(h.finished).toHaveLength(1)
+    expectNotice(h.finished[0], created.id, 'completed', SLOT, SLOT + 2_000)
   })
 
   it('emits for folded repeated skips with the new scheduledFor/finishedAt, but not duplicate skips or active foldEvent', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
-    const { writer, finished } = createWriterHarness()
-
-    const skipped = await writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
-    vi.setSystemTime(SLOT + 1_000)
-    await writer.commitRun({
-      runId: skipped.id,
-      status: 'skipped_unavailable',
-      error: 'Host offline'
-    })
-    expect(finished).toHaveLength(1)
+    const h = setupHarness()
+    const skipped = await createSkippedRun(h)
+    expect(h.finished).toHaveLength(1)
 
     const nextSlot = SLOT + 30 * 60_000
     vi.setSystemTime(nextSlot + 500)
-    await writer.repeatSkip(BASE_AUTOMATION.id, 'Host offline', nextSlot)
-    expect(finished).toHaveLength(2)
-    expectNotice(finished[1], skipped.id, 'skipped_unavailable', nextSlot, nextSlot + 500)
+    await h.writer.repeatSkip(BASE_AUTOMATION.id, 'Host offline', nextSlot)
+    expect(h.finished).toHaveLength(2)
+    expectNotice(h.finished[1], skipped.id, 'skipped_unavailable', nextSlot, nextSlot + 500)
 
     // Duplicate same-timestamp skip is ignored and must not emit.
     vi.setSystemTime(nextSlot + 900)
-    await writer.repeatSkip(BASE_AUTOMATION.id, 'Host offline', nextSlot)
-    expect(finished).toHaveLength(2)
+    await h.writer.repeatSkip(BASE_AUTOMATION.id, 'Host offline', nextSlot)
+    expect(h.finished).toHaveLength(2)
 
     // Folding an event into an active (non-final) event run must not emit run.finished.
-    const eventRun = await writer.createRun(
+    const eventRun = await h.writer.createRun(
       BASE_AUTOMATION,
       nextSlot + 1_000,
       'event',
       commentEvent('gh:pr:1:ev1', nextSlot + 1_000, 'pr:1')
     )
-    await writer.commitRun({ runId: eventRun.id, status: 'dispatched' })
-    await writer.foldEvent(
+    await h.writer.commitRun({ runId: eventRun.id, status: 'dispatched' })
+    await h.writer.foldEvent(
       BASE_AUTOMATION.id,
       commentEvent('gh:pr:1:ev2', nextSlot + 2_000, 'pr:1')
     )
-    expect(finished).toHaveLength(2)
+    expect(h.finished).toHaveLength(2)
   })
 
   it('delivers finished notice when background persistence recovers after a commitRun flush failure', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
-    const h = createWriterHarness()
-
-    const created = await h.writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
-    vi.setSystemTime(SLOT + 2_000)
-    h.setFlush(failFlush())
-    await expect(h.writer.commitRun({ runId: created.id, status: 'completed' })).rejects.toThrow(
-      'disk busy'
-    )
-    const requiredGeneration = h.getWriteGeneration()
+    const h = setupHarness()
+    const { created, requiredGeneration } = await startFailedCompletedCommit(h)
     expect(h.finished).toHaveLength(0)
     expect(h.durableWriteListenerCount()).toBe(1)
 
@@ -583,25 +625,12 @@ describe('automation run-finished durable lifecycle', () => {
   })
 
   it('delivers finished notice when background persistence recovers after a repeatSkip flush failure', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
-    const h = createWriterHarness()
-
-    const skipped = await h.writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
-    vi.setSystemTime(SLOT + 1_000)
-    await h.writer.commitRun({
-      runId: skipped.id,
-      status: 'skipped_unavailable',
-      error: 'Host offline'
-    })
+    const h = setupHarness()
+    const skipped = await createSkippedRun(h)
     expect(h.finished).toHaveLength(1)
 
     const nextSlot = SLOT + 30 * 60_000
-    vi.setSystemTime(nextSlot + 500)
-    h.setFlush(failFlush())
-    await expect(h.writer.repeatSkip(BASE_AUTOMATION.id, 'Host offline', nextSlot)).rejects.toThrow(
-      'disk busy'
-    )
-    const requiredGeneration = h.getWriteGeneration()
+    const requiredGeneration = await failRepeatSkip(h, nextSlot)
     expect(h.finished).toHaveLength(1)
     expect(h.durableWriteListenerCount()).toBe(1)
 
@@ -615,45 +644,18 @@ describe('automation run-finished durable lifecycle', () => {
   })
 
   it('carries pending finished metadata across a changed replacement write after a failed flush', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
-    const h = createWriterHarness()
-
-    const created = await h.writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
-    vi.setSystemTime(SLOT + 1_000)
-    await h.writer.commitRun({ runId: created.id, status: 'dispatched', terminalPtyId: 'pty-1' })
-
-    vi.setSystemTime(SLOT + 2_000)
-    h.setFlush(failFlush())
-    await expect(
-      h.writer.commitRun({ runId: created.id, status: 'completed', terminalPtyId: 'pty-1' })
-    ).rejects.toThrow('disk busy')
-    expect(h.finished).toHaveLength(0)
-
-    h.setFlush(okFlush)
-    vi.setSystemTime(SLOT + 4_000)
-    const replaced = await h.writer.commitRun({
-      runId: created.id,
-      status: 'completed',
-      terminalPtyId: null
-    })
-    expect(replaced.committed).toBe(true)
-    expect(replaced.run.terminalPtyId).toBeNull()
-    expect(h.finished).toHaveLength(1)
+    const h = setupHarness()
+    const created = await startFailedPtyCompletion(h)
+    const replaced = await finishPtyReplacement(h, created.id)
     expect(h.finished[0]).toEqual({
       run: { ...replaced.run, terminalPtyId: 'pty-1' },
       scheduledFor: SLOT,
       finishedAt: SLOT + 2_000
     })
-    expect(h.durableWriteListenerCount()).toBe(0)
-
-    h.emitDurableWrite(h.getWriteGeneration() + 1)
-    expect(h.finished).toHaveLength(1)
   })
 
   it('keeps concurrent cancel flush committed true while delivering completion notice once after failed flush', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
-    const h = createWriterHarness()
-
+    const h = setupHarness()
     const created = await h.writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
     vi.setSystemTime(SLOT + 1_000)
     await h.writer.commitRun({ runId: created.id, status: 'dispatched' })
@@ -672,6 +674,7 @@ describe('automation run-finished durable lifecycle', () => {
     )
 
     vi.setSystemTime(SLOT + 2_000)
+    h.publish.mockClear()
     const completionCommit = h.writer.commitRun({ runId: created.id, status: 'completed' })
     const cancelCommit = h.writer.commitRun({
       runId: created.id,
@@ -681,28 +684,63 @@ describe('automation run-finished durable lifecycle', () => {
     })
 
     rejectFlush1(new Error('disk busy'))
-    await expect(completionCommit).rejects.toThrow('disk busy')
+    await expectFail(completionCommit)
     expect(h.finished).toHaveLength(0)
+    expect(h.publish).not.toHaveBeenCalled()
 
     resolveFlush2()
     const cancelResult = await cancelCommit
     expect(cancelResult.committed).toBe(true)
+    expect(h.publish.mock.calls).toEqual([[{ reason: 'run' }]])
     expect(h.finished).toHaveLength(1)
     expectNotice(h.finished[0], created.id, 'completed', SLOT, SLOT + 2_000)
     expect(h.durableWriteListenerCount()).toBe(0)
   })
 
-  it('waits for a newer generation when profile maintenance prevents writeGeneration from advancing', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
-    const h = createWriterHarness()
+  it('announces automation changes when background persistence recovers after commitRun or repeatSkip flush failure', async () => {
+    const h = setupHarness()
+    await recoverFailedCompletion(h)
 
+    h.setFlush(okFlush)
+    const skipped = await createSkippedRun(h, SLOT + 10_000)
+    expect(h.finished).toHaveLength(2)
+
+    const nextSlot = SLOT + 30 * 60_000
+    const requiredSkipGen = await failRepeatSkip(h, nextSlot)
+    expect(h.publish).toHaveBeenCalledTimes(0)
+    expect(h.finished).toHaveLength(2)
+
+    h.emitDurableWrite(requiredSkipGen)
+    expect(h.publish.mock.calls).toEqual([[{ reason: 'run' }]])
+    expect(h.finished).toHaveLength(3)
+    expectNotice(h.finished[2], skipped.id, 'skipped_unavailable', nextSlot, nextSlot + 500)
+  })
+
+  it('returns committed false without flushing or re-emitting when an identical retry runs after background recovery', async () => {
+    const h = setupHarness()
+    const created = await recoverFailedCompletion(h)
+
+    h.setFlush(okFlush)
+    h.flushPendingOrThrowAsync.mockClear()
+    h.publish.mockClear()
+    vi.setSystemTime(SLOT + 4_000)
+    const retry = await h.writer.commitRun({ runId: created.id, status: 'completed' })
+    expect(retry.committed).toBe(false)
+    expect(h.flushPendingOrThrowAsync).not.toHaveBeenCalled()
+    expect(h.publish).not.toHaveBeenCalled()
+    expect(h.finished).toHaveLength(1)
+  })
+
+  it('waits for a newer generation when profile maintenance prevents writeGeneration from advancing', async () => {
+    const h = setupHarness()
     const created = await h.writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
     h.setGenerations(5, 5)
     h.setPauseWriteGeneration(true)
     h.setFlush(failFlush('maintenance active'))
 
     vi.setSystemTime(SLOT + 2_000)
-    await expect(h.writer.commitRun({ runId: created.id, status: 'completed' })).rejects.toThrow(
+    await expectFail(
+      h.writer.commitRun({ runId: created.id, status: 'completed' }),
       'maintenance active'
     )
     expect(h.getWriteGeneration()).toBe(5)
@@ -723,9 +761,7 @@ describe('automation run-finished durable lifecycle', () => {
   })
 
   it('delivers both distinct folded skip notices in order when a second skip folds before recovery', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
-    const h = createWriterHarness()
-
+    const h = setupHarness()
     const skipped = await h.writer.createRun(BASE_AUTOMATION, 500, 'event', commentEvent('e0', 500))
     vi.setSystemTime(SLOT + 1_000)
     await h.writer.commitRun({
@@ -738,9 +774,7 @@ describe('automation run-finished durable lifecycle', () => {
     const e1 = commentEvent('e1', 1_000)
     vi.setSystemTime(SLOT + 2_000)
     h.setFlush(failFlush())
-    await expect(
-      h.writer.repeatSkip(BASE_AUTOMATION.id, 'Host offline', e1.occurredAt, e1)
-    ).rejects.toThrow('disk busy')
+    await expectFail(h.writer.repeatSkip(BASE_AUTOMATION.id, 'Host offline', e1.occurredAt, e1))
     expect(h.finished).toHaveLength(1)
 
     const e2 = commentEvent('e2', 2_000)
@@ -760,20 +794,8 @@ describe('automation run-finished durable lifecycle', () => {
   })
 
   it('delivers the original finish notice even when workspace-name snapshot replaces the row before recovery', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
-    const h = createWriterHarness()
-
-    const created = await h.writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
-    vi.setSystemTime(SLOT + 1_000)
-    await h.writer.commitRun({ runId: created.id, status: 'dispatched', terminalPtyId: 'pty-1' })
-
-    vi.setSystemTime(SLOT + 2_000)
-    h.setFlush(failFlush())
-    await expect(
-      h.writer.commitRun({ runId: created.id, status: 'completed', terminalPtyId: 'pty-1' })
-    ).rejects.toThrow('disk busy')
-    expect(h.finished).toHaveLength(0)
-
+    const h = setupHarness()
+    const created = await startFailedPtyCompletion(h)
     const snapshotted = snapshotAutomationRunWorkspaceDisplayName(
       h.operations,
       { id: 'repo-1::/tmp/repo/wt1', hostId: 'local' },
@@ -781,22 +803,9 @@ describe('automation run-finished durable lifecycle', () => {
     )
     expect(snapshotted).toBe(1)
 
-    h.setFlush(okFlush)
-    vi.setSystemTime(SLOT + 4_000)
-    const updated = await h.writer.commitRun({
-      runId: created.id,
-      status: 'completed',
-      terminalPtyId: null
-    })
-    expect(updated.committed).toBe(true)
-    expect(updated.run.terminalPtyId).toBeNull()
+    const updated = await finishPtyReplacement(h, created.id)
     expect(updated.run.workspaceDisplayName).toBe('Renamed workspace')
-    expect(h.finished).toHaveLength(1)
     expectNotice(h.finished[0], created.id, 'completed', SLOT, SLOT + 2_000)
-    expect(h.durableWriteListenerCount()).toBe(0)
-
-    h.emitDurableWrite(h.getWriteGeneration() + 1)
-    expect(h.finished).toHaveLength(1)
   })
 
   it('notifies durableWriteListeners in markPrimaryStateWriteDurable and isolates throwing listeners', () => {
@@ -811,10 +820,7 @@ describe('automation run-finished durable lifecycle', () => {
       },
       (generation) => seenSecond.push(generation)
     ])
-    const runtime = {
-      lastDurableWriteGeneration: 1,
-      durableWriteListeners
-    }
+    const runtime = { lastDurableWriteGeneration: 1, durableWriteListeners }
 
     markPrimaryStateWriteDurable(runtime, 4)
 
@@ -866,13 +872,9 @@ describe('automation.run.finished capability gating', () => {
       })
     })
 
-    await vi.waitFor(() => {
-      expect(delivered).toHaveLength(1)
-    })
-    expect(delivered[0]).toEqual({
-      pluginKey: allowedPlugin.pluginKey,
-      event: 'automation.run.finished',
-      payload
-    })
+    await vi.waitFor(() => expect(delivered).toHaveLength(1))
+    expect(delivered).toEqual([
+      { pluginKey: allowedPlugin.pluginKey, event: 'automation.run.finished', payload }
+    ])
   })
 })

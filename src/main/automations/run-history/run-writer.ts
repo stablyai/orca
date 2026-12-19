@@ -57,6 +57,7 @@ export function createAutomationRunWriter(
   onRunFinished: OnAutomationRunFinished | null = null
 ): AutomationRunWriter {
   const pendingNotices = new Set<PendingFinishNotice>()
+  const inFlightFlushRuns = new Map<AutomationRun, number>()
   let stopRecovery: (() => void) | null = null
   // Scope to the run’s host; missing records fall back to an authority-wide event.
   const announce = (automationId: string, reason: 'run' | 'usage'): void => {
@@ -65,6 +66,16 @@ export function createAutomationRunWriter(
     }
     const selector = store.automationChangeSelector(automationId)
     publish({ reason, ...(selector ? { selector } : {}) })
+  }
+  const settleRecoveredRun = (
+    run: AutomationRun,
+    skipAnnounceAutomationId: string | null = null
+  ): void => {
+    if ((inFlightFlushRuns.get(run) ?? 0) === 0 && clearAutomationRunUnflushed(run)) {
+      if (run.automationId !== skipAnnounceAutomationId) {
+        announce(run.automationId, 'run')
+      }
+    }
   }
   const deliverNotice = (notice: PendingFinishNotice): void => {
     if (!pendingNotices.delete(notice) || !onRunFinished) {
@@ -93,6 +104,7 @@ export function createAutomationRunWriter(
   function drainRecovered(durableGeneration: number): void {
     for (const notice of Array.from(pendingNotices)) {
       if (durableGeneration >= notice.requiredGeneration) {
+        settleRecoveredRun(notice.run)
         deliverNotice(notice)
       }
     }
@@ -130,12 +142,38 @@ export function createAutomationRunWriter(
     }
     syncRecoverySubscription()
   }
+  const flushRun = async (
+    run: AutomationRun,
+    notice: PendingFinishNotice | null
+  ): Promise<void> => {
+    inFlightFlushRuns.set(run, (inFlightFlushRuns.get(run) ?? 0) + 1)
+    try {
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    } catch (error) {
+      const remaining = (inFlightFlushRuns.get(run) ?? 1) - 1
+      if (remaining <= 0) {
+        inFlightFlushRuns.delete(run)
+      } else {
+        inFlightFlushRuns.set(run, remaining)
+      }
+      queueForRecovery(notice)
+      throw error
+    }
+    const remaining = (inFlightFlushRuns.get(run) ?? 1) - 1
+    if (remaining <= 0) {
+      inFlightFlushRuns.delete(run)
+    } else {
+      inFlightFlushRuns.set(run, remaining)
+    }
+  }
   const deliverOnFlushSuccess = (
     notice: PendingFinishNotice | null,
-    flushedGeneration: number
+    flushedGeneration: number,
+    announcedAutomationId: string | null
   ): void => {
     for (const pending of Array.from(pendingNotices)) {
       if (pending.requiredGeneration <= flushedGeneration) {
+        settleRecoveredRun(pending.run, announcedAutomationId)
         deliverNotice(pending)
       }
     }
@@ -158,17 +196,13 @@ export function createAutomationRunWriter(
       return run
     }
     markAutomationRunUnflushed(run)
-    try {
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
-    } catch (error) {
-      queueForRecovery(notice)
-      throw error
-    }
+    await flushRun(run, notice)
     const flushedGeneration = store.getDurableWriteGeneration?.() ?? afterGen
-    if (clearAutomationRunUnflushed(run)) {
+    const announced = clearAutomationRunUnflushed(run)
+    if (announced) {
       announce(automationId, 'run')
     }
-    deliverOnFlushSuccess(notice, flushedGeneration)
+    deliverOnFlushSuccess(notice, flushedGeneration, announced ? automationId : null)
     return run
   }
   const commitRun: AutomationRunWriter['commitRun'] = async (result, onAccepted) => {
@@ -191,18 +225,13 @@ export function createAutomationRunWriter(
         console.warn('[automations] failed to notify about accepted run:', error)
       }
     }
-    try {
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
-    } catch (error) {
-      queueForRecovery(notice)
-      throw error
-    }
+    await flushRun(run, notice)
     const flushedGeneration = store.getDurableWriteGeneration?.() ?? afterGen
     const committed = clearAutomationRunUnflushed(run)
     if (committed) {
       announce(run.automationId, result.usage ? 'usage' : 'run')
     }
-    deliverOnFlushSuccess(notice, flushedGeneration)
+    deliverOnFlushSuccess(notice, flushedGeneration, committed ? run.automationId : null)
     return { run, committed }
   }
   return {
