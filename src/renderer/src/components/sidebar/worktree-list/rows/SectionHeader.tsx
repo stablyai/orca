@@ -178,6 +178,7 @@ export function renderWorktreeSectionHeaderRow(
       data-worktree-virtual-row-key={String(vItem.key)}
       data-worktree-sticky-header=""
       data-worktree-sticky-header-active={isActiveStickyHeader ? '' : undefined}
+      data-worktree-sticky-header-bottom={isActiveStickyHeader ? '' : undefined}
       data-index={vItem.index}
       ref={args.measureVirtualRowElement}
       className={cn(
