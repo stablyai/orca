@@ -1,4 +1,17 @@
 {
+  "cnbTasks": {
+    "source": "CNB",
+    "repository": "CNB repository",
+    "refresh": "Refresh",
+    "issues": "Issues",
+    "pulls": "Pull requests",
+    "open": "Open",
+    "closed": "Closed",
+    "busy": "CNB is busy. Refresh in a moment.",
+    "error": "Could not load CNB tasks. Check that the cnb CLI is installed, run cnb status and refresh.",
+    "loading": "Loading CNB tasks…",
+    "empty": "No matching tasks."
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

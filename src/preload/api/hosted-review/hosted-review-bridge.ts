@@ -3,6 +3,9 @@ import type { HostedReviewForBranchArgs } from '../../../shared/source-control/h
 import type { PreloadApi } from '../../api-types'
 
 export const hostedReviewApi = {
+  cancelCnbTasks: (requestId) => ipcRenderer.invoke('hostedReview:cancelCnbTasks', requestId),
+  listCnbTasks: (args, requestId) =>
+    ipcRenderer.invoke('hostedReview:listCnbTasks', args, requestId),
   forBranch: (args: HostedReviewForBranchArgs) =>
     ipcRenderer.invoke('hostedReview:forBranch', args),
   getCreationEligibility: (args: unknown) =>

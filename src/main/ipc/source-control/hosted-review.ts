@@ -1,3 +1,4 @@
+import { registerCnbTaskHandlers } from './cnb-task-handlers'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { resolve } from 'node:path'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -84,6 +85,7 @@ export function registerHostedReviewHandlers(
   stats: StatsCollector,
   ipc: IpcHandleRegistrar
 ): void {
+  registerCnbTaskHandlers(store, ipc)
   ipc.handle(
     'hostedReview:getCreationEligibility',
     async (_event, args: HostedReviewCreationEligibilityArgs) => {
