@@ -17,7 +17,9 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
     delivered: boolean,
     rules: BotLaunchedRules,
     resumed: boolean,
-    recordedKeys?: AgentSessionBotContextKeys
+    recordedKeys?: AgentSessionBotContextKeys,
+    /** The provider conversation it resumes (see `resumedThread`); null: unknown or fresh. */
+    thread?: string | null
   ) => void
   /** The launch's linked-skills section; `delivered` when its instructions carried it. */
   linkedSkillsLaunched: (sessionId: string, section: string | null, delivered: boolean) => void

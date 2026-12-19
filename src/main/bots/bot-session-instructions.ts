@@ -9,6 +9,29 @@ function startsFresh(record: BotSessionLaunch): boolean {
   return record.instructionsEachStart || record.providerHandleChain.length === 0
 }
 
+/** The provider conversation a resume carries on, without Claude's resume cursor, which moves
+ *  every turn within one conversation; null: nothing to resume or no id to tell it by. */
+function resumedThread(record: BotSessionLaunch): string | null {
+  const last = record.providerHandleChain.at(-1)
+  if (last === undefined) {
+    return null
+  }
+  const handle = typeof last === 'object' && last !== null && 'handle' in last ? last.handle : last
+  if (typeof handle !== 'object' || handle === null) {
+    return null
+  }
+  const field = (name: string): string | null => {
+    const value: unknown = Reflect.get(handle, name)
+    return typeof value === 'string' ? value : null
+  }
+  const id = field('nativeId') ?? field('sessionId') ?? field('threadId')
+  if (id === null) {
+    return null
+  }
+  const namespace = field('transport') ?? field('provider') ?? ''
+  return `${record.provider}:${namespace}:${field('agent') ?? ''}:${id}`
+}
+
 /** Orca's Tools and Rules reach the context only when its prompt is built now: a fork may carry on
  *  its source's thread, so only an agent that rebuilds its prompt or switched harness counts it as given. */
 function rulesDelivered(record: BotSessionLaunch): boolean {
@@ -74,7 +97,8 @@ export async function botSessionInstructions(
           rebuilt: record.instructionsEachStart
         },
         record.providerHandleChain.length > 0,
-        record.botContextKeys
+        record.botContextKeys,
+        resumedThread(record)
       )
     }
   )

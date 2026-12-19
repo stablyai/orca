@@ -86,6 +86,16 @@ function bot(
     recorded: () => ({ instructionsKey, botContextKeys }),
     started: () => launch([]),
     resumed: () => launch([{ nativeId: 'c1' }]),
+    resumedOn: (thread: string) => launch([{ handle: { provider: 'claude', sessionId: thread } }]),
+    /** Claude's live handle: the same conversation moves its resume cursor every turn. */
+    resumedAt: (nativeId: string, resumeCursor: string) =>
+      launch([
+        {
+          linkId: `l-${resumeCursor}`,
+          origin: 'resumed',
+          handle: { transport: 'claude-sdk', agent: 'claude', nativeId, resumeCursor }
+        }
+      ]),
     compacted: () => {
       context.compacted?.('s1')
       botContextKeys = undefined
@@ -201,6 +211,31 @@ it.each(['person', 'mail'] as const)(
     expect(sent?.note).toBeUndefined()
   }
 )
+
+it('a resume of another provider conversation sends the files again', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await chat.resumedOn('c1')
+  await chat.turn()
+  await chat.resumedOn('c1')
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  await chat.resumedOn('c2')
+  expect(await chat.turn()).toEqual({ soulSent: true, named: [] })
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+})
+
+it('a Claude resume keeps the files while its resume cursor moves within one conversation', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await chat.started()
+  await chat.turn()
+  // A completed turn persists a new cursor for the same conversation.
+  await chat.resumedAt('c1', 'leaf-1')
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  await chat.resumedAt('c1', 'leaf-2')
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  // Another conversation id is another conversation.
+  await chat.resumedAt('c2', 'leaf-1')
+  expect(await chat.turn()).toEqual({ soulSent: true, named: [] })
+})
 
 it('after compaction, whichever turn comes first resends the files, and only once', async () => {
   const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
