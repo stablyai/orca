@@ -1,4 +1,5 @@
 import { win32 as pathWin32 } from 'node:path'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   quoteStartupArg,
   tokenizeStartupCommand
@@ -8,6 +9,7 @@ import {
   quotePowerShellLiteral
 } from '../../../../shared/shell/launch/powershell-native-argument'
 import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '../../../../shared/agent-launch/startup/powershell-call-operator'
+import { escapeWindowsPowerShellPrompt } from '../../../../shared/agent-launch/startup/windows-powershell-prompt-quotes'
 import { stripSubmitTerminator } from '../../../../shared/shell/launch/startup-command-staging'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS, resolveWindowsShellLaunchArgs } from './shell-args'
 import type { WindowsShellWslContext } from './shell-args'
@@ -97,6 +99,21 @@ function toAttempt(
   }
 }
 
+function startupCommandForShell(
+  shellPath: string,
+  command: string,
+  launchAgent: TuiAgent | undefined
+): string {
+  const shell = pathWin32.basename(shellPath).toLowerCase()
+  if (shell === 'cmd.exe') {
+    // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
+    return convertPowerShellStartupCommandToCmd(command) ?? command
+  }
+  return shell === 'powershell.exe' && launchAgent
+    ? escapeWindowsPowerShellPrompt(command)
+    : command
+}
+
 /** Requested PowerShell → inbox PowerShell → cmd.exe, with absolute ConPTY-safe paths and per-shell argv.
  * Store alias stubs fail CreateProcessW (5); non-PowerShell requests retain their single-shell path. */
 export function buildWindowsPowerShellSpawnAttempts(args: {
@@ -105,6 +122,8 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   defaultCwd: string
   wslContext?: WindowsShellWslContext
   startupCommand?: string
+  /** Set when Orca built the line to launch this agent. */
+  launchAgent?: TuiAgent
   resolveOptions?: WindowsPowerShellResolveOptions
 }): WindowsShellSpawnAttempt[] {
   const basename = pathWin32.basename(args.shellPath).toLowerCase()
@@ -113,19 +132,11 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   }
   const chain = resolveWindowsPowerShellSpawnChain(args.shellPath, args.resolveOptions)
   return chain.map((candidate) => {
-    // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
-    const cmdStartupCommand =
-      args.startupCommand && pathWin32.basename(candidate).toLowerCase() === 'cmd.exe'
-        ? convertPowerShellStartupCommandToCmd(args.startupCommand)
-        : null
-    const attempt = toAttempt(
-      candidate,
-      args.cwd,
-      args.defaultCwd,
-      args.wslContext,
-      cmdStartupCommand ?? args.startupCommand
-    )
-    return cmdStartupCommand ? { ...attempt, startupCommand: cmdStartupCommand } : attempt
+    const startupCommand =
+      args.startupCommand &&
+      startupCommandForShell(candidate, args.startupCommand, args.launchAgent)
+    const attempt = toAttempt(candidate, args.cwd, args.defaultCwd, args.wslContext, startupCommand)
+    return startupCommand === args.startupCommand ? attempt : { ...attempt, startupCommand }
   })
 }
 

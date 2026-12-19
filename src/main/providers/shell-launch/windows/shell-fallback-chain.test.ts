@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
+import { withFreshOmpLaunch } from '../../../../shared/agent-launch/startup/omp-fresh-launch'
 import { buildShellCommandFromArgv } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
 import {
@@ -25,6 +27,48 @@ function attemptsFor(startupCommand: string) {
     resolveOptions
   })
 }
+
+describe('Windows PowerShell agent prompt quotes', () => {
+  const powershellLines = (startupCommand: string, launchAgent?: TuiAgent) =>
+    buildWindowsPowerShellSpawnAttempts({
+      shellPath: 'pwsh.exe',
+      cwd: 'C:\\repo',
+      defaultCwd: 'C:\\Users\\alice',
+      startupCommand,
+      launchAgent,
+      resolveOptions
+    })
+      .filter((attempt) => !attempt.shellPath.endsWith('cmd.exe'))
+      .map((attempt) => [
+        attempt.shellPath.split('\\').at(-1),
+        attempt.startupCommand ?? startupCommand
+      ])
+
+  it.each([
+    ['gemini -i \'say "hi" now\'', `gemini -i '"say ""hi"" now"'`],
+    ["& 'C:\\a b\\codex.exe' 'in C:\\my dir\\'", `& 'C:\\a b\\codex.exe' '"in C:\\my dir\\\\"'`],
+    [
+      withFreshOmpLaunch('omp', 'powershell', ` -- 'say "hi"'`),
+      withFreshOmpLaunch('omp', 'powershell', ` -- '"say ""hi"""'`)
+    ]
+  ])('escapes %j only for Windows PowerShell 5.1', (command, escaped) => {
+    const lines = Object.fromEntries(powershellLines(command, 'gemini'))
+    expect(lines['powershell.exe']).toBe(escaped)
+    expect(lines['pwsh.exe']).toBe(command)
+  })
+
+  it.each<[string, string, TuiAgent | undefined]>([
+    ['a prompt 5.1 already delivers', "gemini -i 'it''s $5 in C:\\x'", 'gemini'],
+    ['an agent whose Orca wrapper escapes', 'claude \'say "hi"\'', 'claude'],
+    ['a line PowerShell evaluates', 'gemini $(Get-Date) \'say "hi"\'', 'gemini'],
+    ['a line the user wrote', 'gemini -i \'say \\"hi\\"\'', undefined]
+  ])('keeps %s', (_label, command, launchAgent) => {
+    expect(powershellLines(command, launchAgent).map(([, line]) => line)).toEqual([
+      command,
+      command
+    ])
+  })
+})
 
 describe('Windows PowerShell spawn chain startup command', () => {
   it('re-quotes an Orca-built PowerShell launch line for the cmd.exe fallback only', () => {
