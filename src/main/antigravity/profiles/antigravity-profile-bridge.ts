@@ -58,10 +58,12 @@ const normLink = (p: string, platform: NodeJS.Platform) =>
   platform === 'win32' ? p.replace(/^\\\\\?\\|[\\/]+$/g, '').toLowerCase() : resolve(p)
 const isSameLink = (a: string, b: string, platform: NodeJS.Platform) =>
   normLink(a, platform) === normLink(b, platform)
+const errorCode = (error: unknown): unknown =>
+  typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
 const isNonEmptyDirError = (error: unknown): boolean =>
-  ['ENOTEMPTY', 'EEXIST'].includes((error as NodeJS.ErrnoException | null)?.code ?? '')
+  errorCode(error) === 'ENOTEMPTY' || errorCode(error) === 'EEXIST'
 const isSizeExceeded = (error: unknown): boolean =>
-  error instanceof FileTooLargeError || (error as NodeJS.ErrnoException | null)?.code === 'EFBIG'
+  error instanceof FileTooLargeError || errorCode(error) === 'EFBIG'
 const reject = (reason: string): ValidatedExternalSource => ({ status: 'rejected', reason })
 const isInsideGeminiRoot = (candidate: string, root: ExternalGeminiRoot): boolean =>
   root.status === 'ok' &&

@@ -1,6 +1,5 @@
-import type { Dir } from 'node:fs'
-import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
+import { openDirectory, type DirectoryHandle } from '../../../shared/open-directory'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../antigravity-cli-settings'
 import * as bridge from './antigravity-profile-bridge'
 
@@ -43,7 +42,7 @@ export type ScannedMirrorDir = {
   warnings: string[]
 }
 
-/** Streams an external directory via `opendir` with recursion-stack cycle detection and strict caps. */
+/** Streams an external directory via `openDirectory` with recursion-stack cycle detection and strict caps. */
 export async function scanMirrorDirBounded(
   ctx: MirrorScanContext,
   relRoot: string,
@@ -104,9 +103,9 @@ export async function scanMirrorDirBounded(
     ancestors.add(key)
     budget.visitedDirs += 1
     const bufferSize = Math.max(1, Math.min(32, cap.maxEntries - budget.visitedEntries + 1))
-    let dirHandle: Dir | null = null
+    let dirHandle: DirectoryHandle | null = null
     try {
-      dirHandle = await fs.opendir(realDir, { bufferSize }).catch((e: unknown) => {
+      dirHandle = await openDirectory(realDir, { bufferSize }).catch((e: unknown) => {
         recordErr(e, depth > 0 ? relDir : undefined)
         return null
       })

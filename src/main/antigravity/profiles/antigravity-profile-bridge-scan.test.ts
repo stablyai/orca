@@ -2,6 +2,7 @@ import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as openDirectoryModule from '../../../shared/open-directory'
 import { credential } from '../native-account-test-fixtures'
 import {
   ensureHistoryDirLink,
@@ -310,8 +311,9 @@ describe('antigravity-profile-bridge and scan', () => {
       if (freshFile.status !== 'ok' || freshBrain.status !== 'ok') {
         throw new Error('Expected valid external sources')
       }
-      await rm(extAgents)
-      await writeFile(extAgents, '# replaced at same path')
+      const nextAgents = join(extGemini, 'AGENTS.next.md')
+      await writeFile(nextAgents, '# replaced at same path')
+      await fsPromises.rename(nextAgents, extAgents)
       expect(
         await linkPosix(p1.profileDir, 'AGENTS.md', extAgents, geminiRoot, {
           expectedRealPath: freshFile.realPath,
@@ -320,8 +322,10 @@ describe('antigravity-profile-bridge and scan', () => {
       ).toMatchObject({ status: 'rejected', detached: false })
       await expectAbsent(join(p1.profileDir, 'AGENTS.md'))
 
+      const nextBrain = join(extApp, 'brain.next')
+      await mkdir(nextBrain, { recursive: true })
       await rm(extBrain, { recursive: true, force: true })
-      await mkdir(extBrain, { recursive: true })
+      await fsPromises.rename(nextBrain, extBrain)
       expect(
         await ensureHistoryDirLink(histCtx1, join(p1.appDataDir, 'brain'), extBrain, {
           expectedRealPath: freshBrain.realPath,
@@ -422,12 +426,12 @@ describe('antigravity-profile-bridge and scan', () => {
       await rm(join(skillsDir, 'tail-hard.md'))
       const cleanRoot = await resolveExternalGeminiRoot(extGemini)
       let stageOpens = 0
-      const realOpendir = fsPromises.opendir
-      vi.spyOn(fsPromises, 'opendir').mockImplementation(async (p, opts) => {
-        if (String(p) === stageDir) {
+      const realOpenDir = openDirectoryModule.openDirectory
+      vi.spyOn(openDirectoryModule, 'openDirectory').mockImplementation(async (p, opts) => {
+        if (p === stageDir) {
           stageOpens += 1
         }
-        return realOpendir(p, opts)
+        return realOpenDir(p, opts)
       })
       const cleanScan = await scanMirrorDirBounded(
         { geminiRoot: cleanRoot, budget: emptyBudget(), platform: 'linux' },
@@ -511,14 +515,14 @@ describe('antigravity-profile-bridge and scan', () => {
       }
     }
 
-    // Mid-scan disappearance: delete vanish.md right after opendir yields it.
+    // Mid-scan disappearance: delete vanish.md right after openDirectory yields it.
     const raceDir = join(extGemini, 'race-dir')
     await mkdir(raceDir, { recursive: true })
     await writeFile(join(raceDir, 'vanish.md'), 'gone-soon')
     await writeFile(join(raceDir, 'stay.md'), 'still-here')
-    const realOpendir = fsPromises.opendir
-    vi.spyOn(fsPromises, 'opendir').mockImplementation(async (p, opts) => {
-      const handle = await realOpendir(p, opts)
+    const realOpenDir = openDirectoryModule.openDirectory
+    vi.spyOn(openDirectoryModule, 'openDirectory').mockImplementation(async (p, opts) => {
+      const handle = await realOpenDir(p, opts)
       const origRead = handle.read.bind(handle)
       handle.read = async () => {
         const entry = await origRead()
@@ -553,6 +557,15 @@ describe('antigravity-profile-bridge and scan', () => {
         return handle
       })
 
+    const wrapRead = (
+      handle: fsPromises.FileHandle,
+      hook: (next: () => Promise<{ bytesRead: number }>) => Promise<unknown>
+    ) => {
+      handle.read = new Proxy(handle.read, {
+        apply: (target, thisArg, args) => hook(() => Reflect.apply(target, thisArg, args))
+      })
+    }
+
     // Mid-read growth: actual bytes returned by reads stay <= maxBytes across growing files.
     const growDir = join(extGemini, 'grow-dir')
     await mkdir(growDir, { recursive: true })
@@ -560,17 +573,16 @@ describe('antigravity-profile-bridge and scan', () => {
     await Promise.all(growNames.map((n) => writeFile(join(growDir, n), 'a'.repeat(16))))
     let growActualBytes = 0
     spyOpenFor(growNames, (handle, pathStr) => {
-      const origRead = handle.read.bind(handle)
       let grew = false
-      handle.read = (async (...args: Parameters<typeof handle.read>) => {
+      wrapRead(handle, async (next) => {
         if (!grew) {
           grew = true
           await fsPromises.appendFile(pathStr, 'b'.repeat(40))
         }
-        const res = await origRead(...args)
+        const res = await next()
         growActualBytes += res.bytesRead
         return res
-      }) as typeof handle.read
+      })
     })
     const growBudget = emptyBudget()
     const growScan = await scanMirrorDirBounded(
@@ -602,18 +614,18 @@ describe('antigravity-profile-bridge and scan', () => {
     await Promise.all(statNames.map((n) => writeFile(join(statErrDir, n), 'z'.repeat(20))))
     let statErrBytes = 0
     spyOpenFor(statNames, (handle) => {
-      const origRead = handle.read.bind(handle)
-      handle.read = (async (...args: Parameters<typeof handle.read>) => {
-        const res = await origRead(...args)
+      wrapRead(handle, async (next) => {
+        const res = await next()
         statErrBytes += res.bytesRead
         return res
-      }) as typeof handle.read
-      const origStat = handle.stat.bind(handle)
+      })
       let n = 0
-      handle.stat = (async (...args: Parameters<typeof handle.stat>) =>
-        ++n === 2
-          ? Promise.reject(Object.assign(new Error('post-read EIO'), { code: 'EIO' }))
-          : origStat(...args)) as typeof handle.stat
+      handle.stat = new Proxy(handle.stat, {
+        apply: (target, thisArg, args) =>
+          ++n === 2
+            ? Promise.reject(Object.assign(new Error('post-read EIO'), { code: 'EIO' }))
+            : Reflect.apply(target, thisArg, args)
+      })
     })
     const statErrBudget = emptyBudget()
     const statErrScan = await scanMirrorDirBounded(
@@ -640,18 +652,17 @@ describe('antigravity-profile-bridge and scan', () => {
     const hooksPath = join(truncDir, 'hooks.json')
     await writeFile(hooksPath, '{"hooks":["ok"]}')
     spyOpenFor(['hooks.json'], (handle, pathStr) => {
-      const origRead = handle.read.bind(handle)
       let truncated = false
-      handle.read = (async (...args: Parameters<typeof handle.read>) => {
+      wrapRead(handle, async (next) => {
         if (!truncated) {
           truncated = true
           await fsPromises.truncate(pathStr, 0)
-          const res = await origRead(...args)
+          const res = await next()
           await writeFile(pathStr, '{"hooks":["ok"]}')
           return res
         }
-        return origRead(...args)
-      }) as typeof handle.read
+        return next()
+      })
     })
     const directRead = await readExternalSourceFile(geminiRoot, hooksPath)
     expect(directRead.status).toBe('inconsistent')

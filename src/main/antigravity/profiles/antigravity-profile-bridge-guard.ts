@@ -2,6 +2,7 @@ import type { BigIntStats } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { dirname, join, relative, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '../../../shared/open-directory'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import * as slots from '../native-credential-slot'
@@ -102,8 +103,7 @@ async function scanCredentialDir(
     return false
   }
   const handle = dirInfo?.isDirectory()
-    ? await fs
-        .opendir(dirPath, { bufferSize: 32 })
+    ? await openDirectory(dirPath, { bufferSize: 32 })
         .catch(nullIfAbsent)
         .catch(() => 'err' as const)
     : null
