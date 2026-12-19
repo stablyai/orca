@@ -3,7 +3,7 @@ import type React from 'react'
 import {
   ChevronDown,
   LocateFixed,
-  MessageSquarePlus,
+  MessageSquareShare,
   MoreHorizontal,
   PanelTopOpen,
   Play
@@ -211,7 +211,7 @@ export function SessionRowTrailingActions({
                   data-testid="ai-vault-session-continue-in-new-session"
                   className="can-hover:pointer-events-none group-hover/session-row:pointer-events-auto group-focus-within/session-row:pointer-events-auto focus-visible:pointer-events-auto"
                 >
-                  <MessageSquarePlus className="size-3.5" />
+                  <MessageSquareShare className="size-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>

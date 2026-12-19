@@ -1,4 +1,4 @@
-import { GitBranch, MessageSquarePlus } from 'lucide-react-native'
+import { GitBranch, MessageSquareShare } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import type { MobilePalette } from '../theme/mobile-theme'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
@@ -76,7 +76,7 @@ export function buildWorktreeNavigationActions(args: Args): ActionSheetAction[] 
     actions.push({
       id: 'handoffAgentSession',
       label: args.t('agentHistory.handoff.title', 'Hand off to agent'),
-      icon: MessageSquarePlus,
+      icon: MessageSquareShare,
       onPress: () => openHistory('handoff')
     })
   }
