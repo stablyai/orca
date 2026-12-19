@@ -326,3 +326,5 @@ export async function isAllowedAntigravityWorkerOrchestrationCommand(
     ? !(await hasWindowsCwdShadowingLauncher(parsed.directories, parsed.stem, target.pathext))
     : true
 }
+
+export { COMMAND_INPUT_KEYS, CWD_INPUT_KEYS, readConsistentStringField }
