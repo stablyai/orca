@@ -251,19 +251,14 @@ function toTreeNode(
   depth: number,
   cache: DirectoryCache
 ): TreeNode {
-  const { name, isDirectory, isSymlink } = entry
-  const id = `${isDirectory ? 'dir' : 'file'}:${relativePath}`
-  if (!isDirectory) {
-    return { id, name, relativePath, depth, kind: getMobileFileKind(name), isSymlink }
-  }
-  const total = getDirectoryCacheState(cache, relativePath)?.total
+  const total = entry.isDirectory ? getDirectoryCacheState(cache, relativePath)?.total : undefined
   return {
-    id,
-    name,
+    id: `${entry.isDirectory ? 'dir' : 'file'}:${relativePath}`,
+    name: entry.name,
     relativePath,
     depth,
-    kind: 'directory',
-    isSymlink,
+    kind: entry.isDirectory ? 'directory' : getMobileFileKind(entry.name),
+    isSymlink: entry.isSymlink,
     ...(total !== undefined && total > DIRECTORY_PAGE_SIZE ? { entryCount: total } : {})
   }
 }
