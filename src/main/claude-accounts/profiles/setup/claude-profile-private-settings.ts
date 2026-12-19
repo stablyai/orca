@@ -140,6 +140,17 @@ export function selectSharedSettings(
   return shared
 }
 
+function differsFromShared(own: Record<string, unknown>): boolean {
+  try {
+    return !isDeepStrictEqual(own, selectSharedSettings(own, true))
+  } catch (error) {
+    if (error instanceof ClaudeProfileSurfaceError) {
+      return true
+    }
+    throw error
+  }
+}
+
 export function mergeSharedServers(
   current: unknown,
   shared: Record<string, unknown>
@@ -147,13 +158,13 @@ export function mergeSharedServers(
   if (!isRecord(current)) {
     return shared
   }
-  const servers = { ...shared }
-  for (const name of Object.keys(shared)) {
+  const servers = new Map(Object.entries(shared))
+  for (const name of new Set([...Object.keys(shared), ...Object.keys(current)])) {
     const own = current[name]
     // A change anywhere in the definition can redirect managed credentials.
-    if (isRecord(own) && !isDeepStrictEqual(own, selectSharedSettings(own, true))) {
-      servers[name] = own
+    if (isRecord(own) && differsFromShared(own)) {
+      servers.set(name, own)
     }
   }
-  return servers
+  return Object.fromEntries(servers)
 }

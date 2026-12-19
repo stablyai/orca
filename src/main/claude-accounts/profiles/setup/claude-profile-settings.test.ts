@@ -174,3 +174,32 @@ it('migrates the raw MCP digest without replacing profile edits or profile-only 
     mcpServers: digest({ tool: { url, headers: { Accept: 'text/plain' } } })
   })
 })
+
+it('keeps a credentialed profile-only server when default servers change', async () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const record = join(dir, 'sync.json')
+  const local = { url: 'https://local.invalid', headers: { Authorization: 'own' } }
+  const shared = { command: 'updated' }
+  writeFileSync(record, JSON.stringify({ mcpServers: digest({ old: { command: 'old' } }) }))
+  writeFileSync(target, JSON.stringify({ mcpServers: { local, old: { command: 'old' } } }))
+  writeFileSync(source, JSON.stringify({ mcpServers: { shared } }))
+
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ mcpServers: { shared, local } })
+})
+
+it('syncs preferences while preserving a malformed profile server', async () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const tool = { command: 'local', env: { PORT: 3000 } }
+  const preferences = { theme: 'dark', model: 'opus' }
+  writeFileSync(target, JSON.stringify({ theme: 'light', mcpServers: { tool } }))
+  writeFileSync(
+    source,
+    JSON.stringify({ ...preferences, mcpServers: { tool: { command: 'new' } } })
+  )
+
+  expect(await syncClaudeProfileSettings(source, target, join(dir, 'sync.json'))).toBe('synced')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ ...preferences, mcpServers: { tool } })
+})
