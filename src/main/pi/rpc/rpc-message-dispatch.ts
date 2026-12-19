@@ -59,7 +59,12 @@ export async function dispatchPiRpcMessage(
     return exited()
   }
   if (isPiReloadPrompt(prompt) && session.startup.commands === undefined) {
-    await session.startup.refreshCommands()
+    // The shared refresh keeps running for other readers; only this send stops with its signal.
+    await waitForPromiseWithSignal(session.startup.refreshCommands(), input.signal)
+    input.signal?.throwIfAborted()
+    if (!isCurrent() || session.connection.closed) {
+      return exited()
+    }
   }
   if (piReloadPromptUnavailable(prompt, session.startup.commands)) {
     logger.warn('Pi /reload refused: this chat has no reload command to run it', {
