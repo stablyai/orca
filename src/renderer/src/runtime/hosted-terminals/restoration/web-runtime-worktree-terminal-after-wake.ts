@@ -12,10 +12,18 @@ import {
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
+import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import {
+  seedEmptyServerWorkspaceSurface,
+  serverWorkspaceAwaitsFirstSurface,
+  takeServerWorkspaceUserOpen
+} from '@/runtime/web-session-tabs-sync/initial-terminal/empty-server-workspace-default-surface'
 import { toast } from 'sonner'
 import { shouldSeedDefaultSurface } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { SESSION_TABS_EMPTY_WORKTREE_ANSWER_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { isWebRuntimeInitialTerminalBootstrapInFlight } from '@/runtime/web-session-tabs-sync/initial-terminal/web-runtime-initial-terminal-bootstrap'
 
 export function ensureWebRuntimeWorktreeTerminalAfterWake(
   worktreeId: string,
@@ -26,6 +34,8 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
     activate?: boolean
     /** The caller knows an unlisted workspace is empty: it just created it, or the host never answers. */
     unknownHostCountIsEmpty?: boolean
+    /** A user-open activation: an empty workspace opens the default chat and an emptied one reseeds. */
+    seedUserDefaultSurface?: boolean
   }
 ): boolean {
   const state = useAppStore.getState()
@@ -56,7 +66,13 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
 
   if (!launchAgent) {
     const hasLivePty = tabs.some((tab) => tabHasLivePty(state.ptyIdsByTabId, tab.id))
-    if (hasLivePty) {
+    // Why: a default-chat wait or launch already owns this workspace's first surface.
+    if (
+      hasLivePty ||
+      (!opts?.startup &&
+        (isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
+          hasStructuredAgentLaunchInWorktree(worktreeId)))
+    ) {
       return false
     }
 
@@ -100,7 +116,7 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
         !shouldSeedDefaultSurface(
           worktreeId,
           renderableTabCount,
-          Object.hasOwn(state.tabsByWorktree, worktreeId)
+          Object.hasOwn(state.tabsByWorktree, worktreeId) && !opts?.seedUserDefaultSurface
         )
       ) {
         return false
@@ -110,11 +126,41 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
     }
   }
 
+  // The update seeder's bootstrap latch, including awaiting-mirror, already requested this empty workspace's shell.
+  if (
+    !opts?.startup &&
+    !launchAgent &&
+    tabs.length === 0 &&
+    isWebRuntimeInitialTerminalBootstrapInFlight(runtimeEnvironmentId, worktreeId)
+  ) {
+    return false
+  }
+
   if (!beginWebRuntimeWakeTerminalRespawn(worktreeId)) {
     return false
   }
 
   const startup = opts?.startup
+  if (!startup && !launchAgent) {
+    // Why: only an empty workspace's user open may swap the shell for the default chat.
+    const userOpened =
+      tabs.length === 0 && !!opts?.seedUserDefaultSurface && takeServerWorkspaceUserOpen(worktreeId)
+    void seedEmptyServerWorkspaceSurface(worktreeId, {
+      userOpened,
+      // Why: a switch during the preference wait must not open this workspace's chat behind the one the user selected.
+      stillEmpty: () =>
+        useAppStore.getState().activeWorktreeId === worktreeId &&
+        serverWorkspaceAwaitsFirstSurface(worktreeId),
+      seedShell: () => createWakeShell(worktreeId, runtimeEnvironmentId, opts?.activate !== false)
+    })
+      .catch((error) => {
+        console.error('web runtime default surface failed', worktreeId, error)
+      })
+      .finally(() => {
+        endWebRuntimeWakeTerminalRespawn(worktreeId)
+      })
+    return true
+  }
   // Why: sleep keeps tab rows but terminal.stop clears host PTYs, while a failed create receipt leaves a selected agent with no host surface.
   const creation =
     startup?.freshAgentLaunch && launchAgent
@@ -127,30 +173,26 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
           activate: opts?.activate !== false,
           selectWorktree: false
         }).then((result) => result.outcome)
-      : createWebRuntimeSessionTerminal(
-          {
-            worktreeId,
-            environmentId: runtimeEnvironmentId,
-            ...(startup
-              ? {
-                  command: startup.command,
-                  ...(startup.env ? { env: startup.env } : {}),
-                  ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
-                  ...(startup.launchToken ? { launchToken: startup.launchToken } : {}),
-                  ...(launchAgent ? { launchAgent, preparedAgentCommand: true } : {}),
-                  ...(startup.startupCommandDelivery
-                    ? { startupCommandDelivery: startup.startupCommandDelivery }
-                    : {})
-                }
-              : launchAgent
-                ? { agent: launchAgent }
-                : {}),
-            activate: opts?.activate !== false,
-            selectWorktree: false
-          },
-          // This flow toasts every failure itself, including a disconnected host.
-          { notifyFailure: false }
-        )
+      : createWakeTerminal({
+          worktreeId,
+          environmentId: runtimeEnvironmentId,
+          ...(startup
+            ? {
+                command: startup.command,
+                ...(startup.env ? { env: startup.env } : {}),
+                ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
+                ...(startup.launchToken ? { launchToken: startup.launchToken } : {}),
+                ...(launchAgent ? { launchAgent, preparedAgentCommand: true } : {}),
+                ...(startup.startupCommandDelivery
+                  ? { startupCommandDelivery: startup.startupCommandDelivery }
+                  : {})
+              }
+            : launchAgent
+              ? { agent: launchAgent }
+              : {}),
+          activate: opts?.activate !== false,
+          selectWorktree: false
+        })
   void creation
     .then((outcome) => {
       if (outcome.status === 'failed' && !startup?.freshAgentLaunch) {
@@ -162,5 +204,32 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
     .finally(() => {
       endWebRuntimeWakeTerminalRespawn(worktreeId)
     })
+  return true
+}
+
+// This flow toasts every failure itself, including a disconnected host.
+function createWakeTerminal(
+  params: Parameters<typeof createWebRuntimeSessionTerminal>[0]
+): ReturnType<typeof createWebRuntimeSessionTerminal> {
+  return createWebRuntimeSessionTerminal(params, { notifyFailure: false })
+}
+
+async function createWakeShell(
+  worktreeId: string,
+  environmentId: string,
+  activate: boolean
+): Promise<boolean> {
+  const outcome = await createWakeTerminal({
+    worktreeId,
+    environmentId,
+    activate,
+    selectWorktree: false
+  })
+  if (outcome.status === 'failed') {
+    toast.error(outcome.message, {
+      id: `web-runtime-worktree-terminal:${environmentId}:${worktreeId}`
+    })
+    return false
+  }
   return true
 }

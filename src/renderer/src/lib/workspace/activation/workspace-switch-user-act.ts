@@ -45,6 +45,24 @@ export function lastUserWorkspaceSwitchAt(workspaceKey: string): number | undefi
 /** How recent a switch must be for the mounts it causes to count as that switch (`withinMs`). */
 export const WORKSPACE_SWITCH_MOUNT_WINDOW_MS = 10_000
 
+function isLiveSwitchWake(
+  record: WorkspaceSwitchRecord | undefined,
+  consumer: string,
+  options: { withinMs?: number }
+): record is WorkspaceSwitchRecord {
+  if (!record || record.taken.has(consumer)) {
+    return false
+  }
+  return options.withinMs === undefined || Date.now() - record.at <= options.withinMs
+}
+
+/** `takeRecentWorkspaceSwitchWake` without consuming it. */
+export function hasRecentWorkspaceSwitchWake(workspaceKey: string, consumer: string): boolean {
+  return isLiveSwitchWake(switchesByWorkspace.get(workspaceKey), consumer, {
+    withinMs: WORKSPACE_SWITCH_MOUNT_WINDOW_MS
+  })
+}
+
 /**
  * True once per noted switch for each consumer; a remount or re-render with no new switch is false.
  * `withinMs` also requires the switch to be that recent (the mounts a switch itself causes).
@@ -55,10 +73,7 @@ export function takeWorkspaceSwitchWake(
   options: { withinMs?: number } = {}
 ): boolean {
   const record = switchesByWorkspace.get(workspaceKey)
-  if (!record || record.taken.has(consumer)) {
-    return false
-  }
-  if (options.withinMs !== undefined && Date.now() - record.at > options.withinMs) {
+  if (!isLiveSwitchWake(record, consumer, options)) {
     return false
   }
   if (record.taken.size >= MAX_CONSUMERS_PER_WORKSPACE) {
