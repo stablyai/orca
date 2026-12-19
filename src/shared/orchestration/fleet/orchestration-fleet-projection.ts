@@ -32,6 +32,7 @@ export type FleetDurableWorker = {
   worktreeId: string | null
   terminalState: FleetTerminalState | null
   pendingInput?: boolean
+  pendingQuestionId?: string | null
   pendingApproval?: boolean
   terminationReason?: 'operator_close' | 'signaled' | 'exited' | 'unknown' | null
   outcome?: FleetWorkerOutcome
@@ -146,6 +147,8 @@ export type OrchestrationFleetWorker = {
   autoReleaseAt?: string
   nextAction: FleetNextAction
   attention: OrchestrationFleetAttention
+  /** The question behind `input` attention, answered with `reply --id`. Absent from older hosts. */
+  pendingQuestionId?: string
 }
 
 export type OrchestrationFleetPage = {

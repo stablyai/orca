@@ -268,6 +268,7 @@ export function projectOrchestrationFleetWorker(
         worker.terminationReason === 'operator_close' ||
         worker.terminationReason === 'signaled',
       liveness
-    })
+    }),
+    ...(worker.pendingQuestionId ? { pendingQuestionId: worker.pendingQuestionId } : {})
   }
 }
