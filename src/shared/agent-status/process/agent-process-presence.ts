@@ -141,7 +141,11 @@ export function isSameAgentProcess(a: AgentProcessIdentity, b: AgentProcessIdent
     a.pid === b.pid &&
     a.platform === b.platform &&
     a.startTime === b.startTime &&
-    a.pidNamespace === b.pidNamespace
+    // An identity recorded before hooks reported their PID namespace has none; treat that as
+    // unknown so the same live process keeps matching after a managed-hook refresh.
+    (a.pidNamespace === undefined ||
+      b.pidNamespace === undefined ||
+      a.pidNamespace === b.pidNamespace)
   )
 }
 

@@ -12,6 +12,7 @@ import { readAgentProcessIdentity } from '../../../../shared/agent-status/proces
 import { probeAgentProcessPresence } from '../../../../shared/agent-status/process/agent-process-presence-probe'
 import {
   readHostHookAgentProcess,
+  primeHostLinuxPidNamespace,
   readHostLinuxPidNamespace
 } from '../../../../shared/agent-status/process/linux-pid-namespace'
 
@@ -213,6 +214,7 @@ describe('Linux hook process capture PID namespace', () => {
           },
           timeoutMs: 5000
         })
+        await primeHostLinuxPidNamespace()
         const hostNs = readHostLinuxPidNamespace()
         expect(hostNs).toMatch(/^pid:\[\d+\]$/)
         const identity = readAgentProcessIdentity(result.stdout)
@@ -285,6 +287,7 @@ describe('Linux hook process capture PID namespace', () => {
           },
           timeoutMs: 5000
         })
+        await primeHostLinuxPidNamespace()
         const hostNs = readHostLinuxPidNamespace()
         const identity = readAgentProcessIdentity(result.stdout)
         expect(identity).toBeDefined()

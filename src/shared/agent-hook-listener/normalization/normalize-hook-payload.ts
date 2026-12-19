@@ -1,4 +1,7 @@
-import { readHostHookAgentProcess } from '../../agent-status/process/linux-pid-namespace'
+import {
+  readHookAgentProcess,
+  readHostHookAgentProcess
+} from '../../agent-status/process/linux-pid-namespace'
 import { isInheritedHookStatus } from '../presence/agent-hook-presence-transition'
 import { readHookProcessAdmission } from '../presence/agent-hook-owner-presence'
 import { normalizeAgentStatusPayload } from '../../agent-status/contracts/agent-status-types'
@@ -164,7 +167,10 @@ export function normalizeHookPayload(
         connectionId: null,
         providerSession: providerSession ?? undefined,
         statusAdmissionSession,
-        agentPresence: agentProcess ? { agent: source, process: agentProcess } : undefined,
+        // Not recorded when from a foreign PID namespace, but still identifies its sender.
+        agentPresence: ((p) => (p ? { agent: source, process: p } : undefined))(
+          readHookAgentProcess(source, record.agentProcess)
+        ),
         payload: { agentType: source, state: 'working', prompt: '' }
       },
       admissionStatus,

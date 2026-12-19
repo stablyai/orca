@@ -5,6 +5,7 @@ import type { AgentHookSource } from '../transport/agent-hook-relay'
 import {
   hasOtherAgentProcessOwner,
   isSameAgentProcess,
+  readHookAgentProcess,
   type AgentProcessIdentity,
   type AgentProcessPresence
 } from '../../agent-status/process/agent-process-presence'
@@ -291,10 +292,16 @@ export function isOwnerProviderGuestHook(
   env: string
 ): boolean {
   const hook = readHookPaneOwner(state, source, body, env)
+  // Compare the reported identity, so a sender from another PID namespace is still a guest.
+  const sender = hook && {
+    agent: hook.sender.agent,
+    process: readHookAgentProcess(source, hook.envelope.record.agentProcess)
+  }
   return Boolean(
     hook &&
+    sender &&
     hook.owner?.agent === source &&
-    hasOtherAgentProcessOwner(hook.owner, hook.sender) &&
+    hasOtherAgentProcessOwner(hook.owner, sender) &&
     // A proved root replaces the owner's fallback rather than speaking as its guest.
     readHookProcessVerdict(state, hook.previous, {
       paneKey: hook.envelope.paneKey,

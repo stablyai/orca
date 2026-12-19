@@ -1,25 +1,35 @@
-import { readlinkSync } from 'node:fs'
+import { readlink } from 'node:fs/promises'
 import { readHookAgentProcess, type AgentProcessIdentity } from './agent-process-presence'
 
 let hostLinuxPidNamespace: string | null | undefined
+let hostLinuxPidNamespaceRead: Promise<void> | undefined
 
-/** This host's Linux PID namespace (`pid:[inode]`), cached because a process's own PID namespace
- *  never changes. Null outside Linux or when `/proc/self/ns/pid` cannot be read. */
-export function readHostLinuxPidNamespace(): string | null {
+/** Reads this host's Linux PID namespace (`pid:[inode]`) once, asynchronously so the hook path
+ *  never blocks on `/proc`. Null outside Linux or when `/proc/self/ns/pid` cannot be read. A hook
+ *  listener awaits this before it accepts hooks; until it settles, foreign namespaces read as unknown. */
+export function primeHostLinuxPidNamespace(): Promise<void> {
   if (hostLinuxPidNamespace !== undefined) {
-    return hostLinuxPidNamespace
+    return Promise.resolve()
   }
   if (process.platform !== 'linux') {
     hostLinuxPidNamespace = null
-    return null
+    return Promise.resolve()
   }
-  try {
-    const target = readlinkSync('/proc/self/ns/pid')
-    hostLinuxPidNamespace = /^pid:\[\d+\]$/.test(target) ? target : null
-  } catch {
-    hostLinuxPidNamespace = null
-  }
-  return hostLinuxPidNamespace
+  hostLinuxPidNamespaceRead ??= readlink('/proc/self/ns/pid').then(
+    (target) => {
+      hostLinuxPidNamespace = /^pid:\[\d+\]$/.test(target) ? target : null
+    },
+    () => {
+      hostLinuxPidNamespace = null
+    }
+  )
+  return hostLinuxPidNamespaceRead
+}
+
+/** This host's Linux PID namespace, or null outside Linux, when unreadable, or before
+ *  `primeHostLinuxPidNamespace` settles. A process's own PID namespace never changes. */
+export function readHostLinuxPidNamespace(): string | null {
+  return hostLinuxPidNamespace ?? null
 }
 
 /** True when a Linux process identity was captured in a different PID namespace than this host,
@@ -36,6 +46,8 @@ export function isForeignLinuxPidNamespace(
   )
 }
 
+export { readHookAgentProcess }
+
 /** Reads a hook's agent process only when it lives in a PID namespace this host can probe. */
 export function readHostHookAgentProcess(
   source: string,
@@ -45,3 +57,6 @@ export function readHostHookAgentProcess(
   const identity = readHookAgentProcess(source, value)
   return identity && !isForeignLinuxPidNamespace(identity, hostPidNamespace) ? identity : undefined
 }
+
+// Start the one-time read at load, before any hook listener accepts hooks or saved rows.
+void primeHostLinuxPidNamespace()
