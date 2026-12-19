@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nativeFileCredentials from './native-file-credentials'
 import * as nativeLinuxCredentials from './native-linux-credentials'
 import { createAntigravityHostCredentialBackend } from './native-credential-backend'
+import { resolveAgyCopySlot } from './native-linux-file-fallback'
 import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
 import { credential } from './native-account-test-fixtures'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
@@ -335,11 +336,11 @@ it.skipIf(process.platform === 'win32')(
     expect(await copyAgyLoginIntoOrcaHome(chatHome, home, true)).toBe(true)
     expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token-unified'), 'utf8')).toBe(tokenC)
 
-    // 4) Locked keyring must not fall back to copying the unified file into chat home.
+    // 4) Locked keyring must report pending and never copy unified or legacy files into chat home.
     linuxSpy.mockRejectedValueOnce(new Error('Your Linux keyring is locked'))
     const lockedChat = path.join(home, 'orca-chat-locked')
     await mkdir(path.join(lockedChat, 'antigravity-acp'), { recursive: true })
-    expect(await copyAgyLoginIntoOrcaHome(lockedChat, home, true)).toBe(true)
+    expect(await copyAgyLoginIntoOrcaHome(lockedChat, home, true)).toBe('pending')
     expect(
       existsSync(path.join(lockedChat, 'antigravity-acp', 'antigravity-oauth-token-unified'))
     ).toBe(false)
@@ -415,5 +416,197 @@ it.skipIf(process.platform === 'win32')(
     expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token'), 'utf8')).toBe(legacyA)
     expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified'))).toBe(false)
     expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified-session'))).toBe(false)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'recovers pre-commit .held/.tmp crash stages on keyringBypassed Linux reads',
+  async () => {
+    vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
+    const root = path.join(home, '.gemini', 'antigravity-cli')
+    const stageDir = path.join(root, '.orca-credential-switch')
+    await mkdir(stageDir, { recursive: true, mode: 0o700 })
+    const heldPath = path.join(stageDir, 'antigravity-oauth-token.deadbeef00000001.held')
+    const tmpPath = path.join(stageDir, 'antigravity-oauth-token.deadbeef00000001.tmp')
+    const recoveredToken = credential('recovered-bypassed')
+    const nextToken = credential('next-bypassed')
+    await writeFile(heldPath, recoveredToken, { mode: 0o600 })
+    await writeFile(tmpPath, credential('interrupted-next'), { mode: 0o600 })
+
+    const backend = createAntigravityHostCredentialBackend(home)
+    expect((await backend.read())?.contents).toBe(recoveredToken)
+    expect(readFileSync(path.join(root, 'antigravity-oauth-token'), 'utf8')).toBe(recoveredToken)
+    expect(existsSync(heldPath)).toBe(false)
+    expect(existsSync(tmpPath)).toBe(false)
+
+    await backend.write(nextToken, recoveredToken)
+    expect((await backend.read())?.contents).toBe(nextToken)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'preserves fallback file medium for unified file B -> D and cross-slot B -> A even when unified keyring is populated',
+  async () => {
+    const unified = (subject: string) =>
+      JSON.stringify({ ...JSON.parse(credential(subject)), unified: true })
+    const root = path.join(home, '.gemini', 'antigravity-cli')
+    const unifiedFile = path.join(root, 'antigravity-oauth-token-unified')
+    const appFlag = path.join(root, 'antigravity-oauth-token-unified-session')
+    await mkdir(root, { recursive: true })
+    const tokenB = unified('unified-b')
+    const tokenD = unified('unified-d')
+    const tokenE = unified('unified-e')
+    const unrelatedX = unified('keyring-x')
+    const legacyA = credential('legacy-a')
+    await writeFile(unifiedFile, tokenB, { mode: 0o600 })
+    await writeFile(appFlag, '', { mode: 0o600 })
+
+    const keyring: Partial<Record<'legacy' | 'unified', string>> = { unified: tokenB }
+    vi.spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential').mockImplementation(
+      async (options) => {
+        const raw = keyring[options?.slot ?? 'legacy']
+        return raw ? parseAntigravityNativeCredential(raw) : null
+      }
+    )
+    const writeKeyringSpy = vi
+      .spyOn(nativeLinuxCredentials, 'writeAntigravityLinuxCredential')
+      .mockImplementation(async (contents, beforeWrite, slot = 'legacy') => {
+        beforeWrite?.()
+        keyring[slot] = contents
+      })
+
+    const backend = createAntigravityHostCredentialBackend(home)
+    expect((await backend.read())?.contents).toBe(tokenB)
+
+    // Same-slot switch when unified keyring holds identical bytes B must update the unified file.
+    await backend.write(tokenD, tokenB)
+    expect(writeKeyringSpy).not.toHaveBeenCalled()
+    expect(keyring.unified).toBe(tokenB)
+    expect(readFileSync(unifiedFile, 'utf8')).toBe(tokenD)
+    expect((await backend.read())?.contents).toBe(tokenD)
+
+    // Same-slot switch when unified keyring holds different bytes X must still update the unified file.
+    keyring.unified = unrelatedX
+    await backend.write(tokenE, tokenD)
+    expect(writeKeyringSpy).not.toHaveBeenCalled()
+    expect(keyring.unified).toBe(unrelatedX)
+    expect(readFileSync(unifiedFile, 'utf8')).toBe(tokenE)
+    expect((await backend.read())?.contents).toBe(tokenE)
+
+    // Cross-slot switch from fallback file E -> legacy A writes legacy file without touching keyring.
+    await backend.write(legacyA, tokenE)
+    expect(writeKeyringSpy).not.toHaveBeenCalled()
+    expect(existsSync(appFlag)).toBe(false)
+    expect((await backend.read())?.contents).toBe(legacyA)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'reconciles both desktop and app-data unified markers when switching unified B -> legacy A while preserving cancellation',
+  async () => {
+    const unified = (subject: string) =>
+      JSON.stringify({ ...JSON.parse(credential(subject)), unified: true })
+    const root = path.join(home, '.gemini', 'antigravity-cli')
+    const desktopFlag = path.join(home, '.gemini', 'antigravity-unified-session')
+    const appFlag = path.join(root, 'antigravity-oauth-token-unified-session')
+    const unifiedFile = path.join(root, 'antigravity-oauth-token-unified')
+    const chatHome = path.join(home, 'orca-chat-both-markers')
+    const chatApp = path.join(chatHome, 'antigravity-acp')
+    await mkdir(root, { recursive: true })
+    await mkdir(chatApp, { recursive: true })
+    const tokenB = unified('unified-b')
+    const legacyA = credential('legacy-a')
+    await writeFile(unifiedFile, tokenB, { mode: 0o600 })
+    await writeFile(desktopFlag, '', { mode: 0o600 })
+    await writeFile(appFlag, '', { mode: 0o600 })
+
+    vi.spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
+    const backend = createAntigravityHostCredentialBackend(home)
+    expect((await backend.read())?.contents).toBe(tokenB)
+
+    // 1) Cancellation before publication leaves both markers intact and keeps reads on unified B.
+    const cancelError = await backend
+      .write(legacyA, tokenB, () => {
+        throw new Error('cancelled before flag removal')
+      })
+      .catch((caught: unknown) => caught)
+    expect(cancelError).toBeInstanceOf(Error)
+    expect(cancelError).not.toMatchObject({ published: true })
+    expect(existsSync(desktopFlag)).toBe(true)
+    expect(existsSync(appFlag)).toBe(true)
+    expect((await backend.read())?.contents).toBe(tokenB)
+
+    // 2) App-data marker removal failure aborts before removing desktop marker, staying unpublished on B.
+    await rm(appFlag)
+    await mkdir(appFlag)
+    const appFlagError = await backend.write(legacyA, tokenB).catch((caught: unknown) => caught)
+    expect(appFlagError).toBeInstanceOf(Error)
+    expect(appFlagError).not.toMatchObject({ published: true })
+    expect(existsSync(desktopFlag)).toBe(true)
+    expect((await backend.read())?.contents).toBe(tokenB)
+
+    // 3) Restoring app-data marker lets publication remove both markers and switch read + copy to A.
+    await rm(appFlag, { recursive: true })
+    await writeFile(appFlag, '', { mode: 0o600 })
+    await backend.write(legacyA, tokenB)
+    expect(existsSync(desktopFlag)).toBe(false)
+    expect(existsSync(appFlag)).toBe(false)
+    expect((await backend.read())?.contents).toBe(legacyA)
+    expect(await copyAgyLoginIntoOrcaHome(chatHome, home, true)).toBe(true)
+    expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token'), 'utf8')).toBe(legacyA)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified'))).toBe(false)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified-session'))).toBe(false)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'returns unreadable/pending in chat copy when Secret Service is locked instead of falling back to legacy',
+  async () => {
+    const unified = (subject: string) =>
+      JSON.stringify({ ...JSON.parse(credential(subject)), unified: true })
+    const root = path.join(home, '.gemini', 'antigravity-cli')
+    const chatHome = path.join(home, 'orca-chat-locked-slot')
+    const chatApp = path.join(chatHome, 'antigravity-acp')
+    await mkdir(root, { recursive: true })
+    await mkdir(chatApp, { recursive: true })
+    const legacyA = credential('legacy-a')
+    const tokenB = unified('unified-b')
+    await writeFile(path.join(root, 'antigravity-oauth-token'), legacyA, { mode: 0o600 })
+    await writeFile(path.join(root, 'antigravity-oauth-token-unified'), tokenB, { mode: 0o600 })
+    await writeFile(path.join(root, 'antigravity-oauth-token-unified-session'), '', { mode: 0o600 })
+
+    const linuxSpy = vi
+      .spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential')
+      .mockRejectedValue(new Error('Your Linux keyring is locked'))
+
+    // Locked keyring returns unreadable and chat copy stays pending without copying legacy or unified.
+    expect(
+      await resolveAgyCopySlot({ userHome: home, keyringBypassed: false, env: process.env })
+    ).toEqual({ slot: 'unreadable', needsFlag: false })
+    expect(await copyAgyLoginIntoOrcaHome(chatHome, home, true)).toBe('pending')
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token'))).toBe(false)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified'))).toBe(false)
+
+    // Any other non-secret-tool keyring error also returns unreadable/pending.
+    linuxSpy.mockRejectedValue(new Error('gdbus timed out'))
+    expect(
+      await resolveAgyCopySlot({ userHome: home, keyringBypassed: false, env: process.env })
+    ).toEqual({ slot: 'unreadable', needsFlag: false })
+    expect(await copyAgyLoginIntoOrcaHome(chatHome, home, true)).toBe('pending')
+
+    // Missing secret-tool continues to fall back to the unified token file with the session flag.
+    linuxSpy.mockRejectedValue(
+      new nativeLinuxCredentials.AntigravityKeyringToolMissingError(
+        'secret-tool',
+        'secret-tool missing'
+      )
+    )
+    expect(
+      await resolveAgyCopySlot({ userHome: home, keyringBypassed: false, env: process.env })
+    ).toEqual({ slot: 'unified', needsFlag: true })
+    expect(await copyAgyLoginIntoOrcaHome(chatHome, home, true)).toBe(true)
+    expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token-unified'), 'utf8')).toBe(tokenB)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified-session'))).toBe(true)
+    expect(existsSync(path.join(chatApp, 'antigravity-oauth-token'))).toBe(false)
   }
 )

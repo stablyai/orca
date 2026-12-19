@@ -9,6 +9,7 @@ import {
   antigravityTokenFileForSlot,
   antigravityUnifiedSessionFlagPath,
   probeLinuxAppDataUnifiedFlag,
+  removeUnifiedSessionFlag,
   resolveActiveAntigravitySlot,
   type AntigravityActiveSlot,
   type AntigravityCredentialSlot,
@@ -109,13 +110,19 @@ export async function readHostCredentialWithFallback(input: {
   readFallbackFile: () => Promise<AntigravityNativeCredential | null>
   env: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
+  allowMissingSecretTool?: boolean
 }): Promise<AntigravityNativeCredential | null> {
   const platform = input.platform ?? process.platform
+  const allowMissingSecretTool = input.allowMissingSecretTool ?? true
   let secretToolMissing: unknown
   const native = (await input.fileStoreOnly())
     ? null
     : await input.readKeyring().catch((error: unknown) => {
-        if (platform === 'linux' && isLinuxSecretToolMissingError(error)) {
+        if (
+          allowMissingSecretTool &&
+          platform === 'linux' &&
+          isLinuxSecretToolMissingError(error)
+        ) {
           secretToolMissing = error
           return null
         }
@@ -173,9 +180,19 @@ export async function observeLinuxFallbackPresence(
   }
 }
 
-/** Resolves the slot accessor and flag path for host writes, matching Linux app-data unified
- *  fallback reads when D-Bus is present, the legacy keyring is absent, and the app-data
- *  unified marker + token file are active. */
+async function removeOptionalUnifiedSessionFlag(flagPath: string): Promise<void> {
+  try {
+    await removeUnifiedSessionFlag(flagPath)
+  } catch (error: unknown) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  }
+}
+
+/** Resolves the slot accessor, flag path, legacy cleanup hook, and fallback file medium for host
+ *  writes, matching Linux app-data unified fallback reads and reconciling both unified markers
+ *  when publishing a switch back to legacy. */
 export async function resolveHostWriteSlotAccess(
   location: AntigravitySlotLocation,
   slotted: {
@@ -185,26 +202,45 @@ export async function resolveHostWriteSlotAccess(
   },
   readLegacyKeyring: () => Promise<AntigravityNativeCredential | null>,
   platform: NodeJS.Platform = process.platform
-): Promise<{ activeSlot: () => Promise<AntigravityActiveSlot>; flagPath: string }> {
-  if (
-    platform === 'linux' &&
-    !location.keyringBypassed &&
-    (await slotted.activeSlot()) === 'legacy' &&
-    (await readLegacyKeyring()) === null &&
-    (await observeLinuxFallbackCredential(location, 'legacy', slotted.env)).slot === 'unified'
-  ) {
+): Promise<{
+  activeSlot: () => Promise<AntigravityActiveSlot>
+  flagPath: string
+  removeFlag?: () => Promise<void>
+  fallbackFileMedium: boolean
+}> {
+  if (platform === 'linux' && !location.keyringBypassed) {
     const appLocation: AntigravitySlotLocation = { ...location, keyringBypassed: true }
-    return {
-      activeSlot: async () => {
-        const desktop = await slotted.activeSlot()
-        return desktop !== 'legacy'
-          ? desktop
-          : resolveActiveAntigravitySlot({ ...appLocation, env: slotted.env })
-      },
-      flagPath: antigravityUnifiedSessionFlagPath(appLocation)
+    const appFlagPath = antigravityUnifiedSessionFlagPath(appLocation)
+    const desktopSlot = await slotted.activeSlot()
+    if (
+      desktopSlot === 'legacy' &&
+      (await readLegacyKeyring()) === null &&
+      (await observeLinuxFallbackCredential(location, 'legacy', slotted.env)).slot === 'unified'
+    ) {
+      return {
+        activeSlot: async () => {
+          const desktop = await slotted.activeSlot()
+          return desktop !== 'legacy'
+            ? desktop
+            : resolveActiveAntigravitySlot({ ...appLocation, env: slotted.env })
+        },
+        flagPath: appFlagPath,
+        fallbackFileMedium: true
+      }
+    }
+    if (desktopSlot === 'unified') {
+      return {
+        activeSlot: slotted.activeSlot,
+        flagPath: slotted.flagPath,
+        removeFlag: async () => {
+          await removeOptionalUnifiedSessionFlag(appFlagPath)
+          await removeUnifiedSessionFlag(slotted.flagPath)
+        },
+        fallbackFileMedium: false
+      }
     }
   }
-  return { activeSlot: slotted.activeSlot, flagPath: slotted.flagPath }
+  return { activeSlot: slotted.activeSlot, flagPath: slotted.flagPath, fallbackFileMedium: false }
 }
 
 /** Resolves the login slot (and whether a copied app-data folder needs the unified session flag)
@@ -237,13 +273,17 @@ export async function resolveAgyCopySlot(input: {
   ) {
     return { slot: 'legacy', needsFlag: false }
   }
-  const keyringUnavailable =
-    (await readAntigravityKeyringFallback(userHome)) === 'active' ||
-    (await readAntigravityLinuxCredential({ slot: 'legacy' }).then(
-      (cred) => cred === null,
-      (error: unknown) => isLinuxSecretToolMissingError(error)
-    ))
-  if (!keyringUnavailable) {
+  const keyringState =
+    (await readAntigravityKeyringFallback(userHome)) === 'active'
+      ? 'unavailable'
+      : await readAntigravityLinuxCredential({ slot: 'legacy' }).then(
+          (cred) => (cred === null ? 'unavailable' : 'present'),
+          (error: unknown) => (isLinuxSecretToolMissingError(error) ? 'unavailable' : 'unreadable')
+        )
+  if (keyringState === 'unreadable') {
+    return { slot: 'unreadable', needsFlag: false }
+  }
+  if (keyringState === 'present') {
     return { slot: 'legacy', needsFlag: false }
   }
   return unifiedPresence === 'unreadable'

@@ -162,6 +162,8 @@ export async function writeSlottedAntigravityCredential(input: {
   env: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   flagPath: string
+  /** Optional legacy flag removal hook when multiple unified markers must be reconciled. */
+  removeFlag?: () => Promise<void>
   parse?: (contents: string) => AntigravityNativeCredential
   activeSlot: () => Promise<AntigravityActiveSlot>
   /** The login agy reads now, from whichever slot is active. */
@@ -236,7 +238,7 @@ export async function writeSlottedAntigravityCredential(input: {
   // flipping the active slot, so only post-flip readback errors are marked published.
   await (target === 'unified'
     ? writeUnifiedSessionFlag(input.flagPath)
-    : removeUnifiedSessionFlag(input.flagPath))
+    : (input.removeFlag ?? (() => removeUnifiedSessionFlag(input.flagPath)))())
   try {
     if ((await input.readActive())?.contents !== contents) {
       throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)

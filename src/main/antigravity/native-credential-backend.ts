@@ -35,7 +35,6 @@ import {
 } from './native-credential-slot'
 import {
   antigravityKeyringFallbackMarker,
-  observeAntigravityTokenFile,
   probeFilePresence,
   readAntigravityKeyringFallback,
   readHostCredentialWithFallback,
@@ -113,13 +112,9 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   }
   if (location.keyringBypassed) {
     const readActive = async () => files[await readableSlot()].read()
-    const read = async () =>
-      process.platform === 'linux'
-        ? observeAntigravityTokenFile(root, await readableSlot())
-        : files[await readableSlot()].read()
     return {
       automaticSelection: async () => true,
-      read,
+      read: readActive,
       write: (contents, expected, beforeWrite) => {
         let sourceSlot: AntigravityCredentialSlot | undefined
         const verifySource = async () => {
@@ -148,10 +143,9 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   const keyrings = { legacy: hostKeyring('legacy'), unified: hostKeyring('unified') }
   const marker = antigravityKeyringFallbackMarker(home)
   const fileStoreOnly = async () => (await readAntigravityKeyringFallback(home)) === 'active'
-  async function readSlot(slot: AntigravityCredentialSlot) {
-    return ((await fileStoreOnly()) ? null : await keyrings[slot].read()) ?? files[slot].read()
-  }
-  const read = async () => {
+  const readStoredSlot = async (slot: AntigravityCredentialSlot, fileOnly = false) =>
+    (fileOnly || (await fileStoreOnly()) ? null : await keyrings[slot].read()) ?? files[slot].read()
+  const readActiveCredential = async (allowMissingSecretTool: boolean) => {
     const slot = await readableSlot()
     return readHostCredentialWithFallback({
       location,
@@ -159,7 +153,8 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
       fileStoreOnly,
       readKeyring: () => keyrings[slot].read(),
       readFallbackFile: () => files[slot].read(),
-      env: process.env
+      env: process.env,
+      allowMissingSecretTool
     })
   }
   // The macOS keychain answers whether an item exists from its attributes, without a dialog.
@@ -169,13 +164,13 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
     slot: AntigravityCredentialSlot,
     contents: string,
     expected: string | null,
-    beforeWrite?: () => void
+    beforeWrite?: () => void,
+    fallbackFileMedium = false
   ) {
-    const keyring = keyrings[slot]
-    if ((await readSlot(slot))?.contents !== (expected ?? undefined)) {
+    if (((await readActiveCredential(false))?.contents ?? null) !== expected) {
       throw new Error(CONFLICT)
     }
-    const native = await keyring.read()
+    const native = fallbackFileMedium ? null : await keyrings[slot].read()
     if (await markerPresent(marker)) {
       throw new Error(CONFLICT)
     }
@@ -183,12 +178,12 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
       if (native.contents !== expected) {
         throw new Error(CONFLICT)
       }
-      await keyring.write(contents, beforeWrite)
+      await keyrings[slot].write(contents, beforeWrite)
     } else {
       await files[slot].write(contents, expected, beforeWrite)
     }
     try {
-      if ((await readSlot(slot))?.contents !== contents) {
+      if ((await readActiveCredential(false))?.contents !== contents) {
         throw new Error(CONFLICT)
       }
     } catch (error) {
@@ -217,7 +212,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
       )
       return otherPresence === 'timeout' ? otherPresence : otherPresence !== 'locked'
     },
-    read,
+    read: () => readActiveCredential(true),
     ...(process.platform === 'darwin'
       ? {
           async readWithoutPrompt() {
@@ -236,6 +231,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
           'Antigravity has a keyring fallback marker; Orca cannot verify which credential store agy will use.'
         )
       }
+      const writeAccess = await resolveHostWriteSlotAccess(location, slotted, keyrings.legacy.read)
       let sourceFingerprint: string | null | undefined
       let sourceSettled = false
       let sourceSlot: AntigravityCredentialSlot | undefined
@@ -258,19 +254,22 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
           ) {
             throw new Error(CONFLICT)
           }
-        } else if (((await readSlot(sourceSlot))?.contents ?? null) !== expected) {
+        } else if (
+          ((await readStoredSlot(sourceSlot, writeAccess.fallbackFileMedium))?.contents ?? null) !==
+          expected
+        ) {
           throw new Error(CONFLICT)
         }
       }
-      const writeAccess = await resolveHostWriteSlotAccess(location, slotted, keyrings.legacy.read)
       await writeSlottedAntigravityCredential({
         ...slotted,
         ...writeAccess,
         contents,
         expected,
         beforeWrite,
-        readActive: async () => readSlot(await readableSlot(writeAccess.activeSlot)),
-        writeSameSlot,
+        readActive: () => readActiveCredential(false),
+        writeSameSlot: (slot, next, current, publish) =>
+          writeSameSlot(slot, next, current, publish, writeAccess.fallbackFileMedium),
         prepareCrossSlot: async (source) => {
           sourceSlot = source
           const readRev = keyrings[source].revision
@@ -290,10 +289,11 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
         },
         targetMedium: async (target, source) =>
           chooseAntigravitySlotMedium<AntigravitySlotMedium>({
-            sourceInKeyring: () =>
-              sourceFingerprint !== undefined
-                ? Promise.resolve(sourceFingerprint !== null)
-                : inKeyring(source),
+            sourceInKeyring: async () =>
+              !writeAccess.fallbackFileMedium &&
+              (sourceFingerprint !== undefined
+                ? sourceFingerprint !== null
+                : await inKeyring(source)),
             targetInKeyring: () => inKeyring(target),
             // No compare-and-write in these keyrings, and reading the secret could prompt on macOS.
             keyring: { write: (next) => keyrings[target].write(next) },
