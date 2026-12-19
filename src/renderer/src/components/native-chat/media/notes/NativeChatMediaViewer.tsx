@@ -193,7 +193,7 @@ function ViewerBody({
   const focusMedia = useCallback(() => viewportRef.current?.focus({ preventScroll: true }), [])
   const { close, resumeClose, saveAndReturn } = useNativeChatNotesDelivery({
     opener,
-    saveToTab: videoTab?.onSave,
+    videoTab,
     loaded,
     editor,
     title,

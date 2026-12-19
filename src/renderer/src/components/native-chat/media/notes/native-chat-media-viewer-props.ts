@@ -34,6 +34,7 @@ export type NativeChatMediaViewerProps = {
   kind?: 'image' | 'video'
   videoTab?: {
     player: HTMLMediaElement
+    onDraft: (notes: readonly NativeChatMediaNote[]) => void
     onSave: (notes: readonly NativeChatMediaNote[]) => void
   }
   /** A video opened from a link: its editor tab, reached through Close so no note is dropped. */

@@ -166,7 +166,7 @@ export function EditorEditFileSurface({
     if (fileContent.mediaUrl && !fileContent.isImage) {
       return (
         <MediaViewer
-          key={fileContent.mediaUrl}
+          key={`${viewStateScopeId}\u0000${fileContent.mediaUrl}`}
           worktreeId={activeFile.worktreeId}
           src={fileContent.mediaUrl}
           mimeType={fileContent.mimeType ?? 'video/mp4'}

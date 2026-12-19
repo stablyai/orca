@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { nativeChatNotesCloseBlockedText } from './native-chat-notes-reasons'
 import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesPanel'
@@ -11,6 +11,7 @@ import {
   nativeChatNotesCopiedText,
   nativeChatNotesWithUnadded
 } from './native-chat-notes-copy'
+import type { NativeChatMediaViewerProps } from './native-chat-media-viewer-props'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
 import type {
   NativeChatNotesStatus,
@@ -53,7 +54,7 @@ function resolvePrimaryForScope(
  *  can't go to the message box now, Close says why and offers Discard. */
 export function useNativeChatNotesDelivery({
   opener,
-  saveToTab,
+  videoTab,
   loaded,
   editor,
   title,
@@ -61,7 +62,7 @@ export function useNativeChatNotesDelivery({
   showPanel,
   onRestored
 }: {
-  saveToTab?: (notes: readonly NativeChatMediaNote[]) => void
+  videoTab?: NativeChatMediaViewerProps['videoTab']
   opener: React.RefObject<Element | null>
   loaded: NativeChatMediaLoaded | null
   editor: Editor
@@ -73,7 +74,9 @@ export function useNativeChatNotesDelivery({
   onRestored: () => void
 }) {
   const t = useTranslate()
-  const notes = nativeChatNotesWithUnadded(editor)
+  const notes = useMemo(() => nativeChatNotesWithUnadded(editor), [editor])
+  // A refresh or rename can remount the tab without going through Close.
+  useLayoutEffect(() => videoTab?.onDraft(notes), [videoTab, notes])
   // One hand-off at a time: Esc or × while Close is still preparing must not start a second one.
   const busyRef = useRef(false)
   // One remembered chat root + original draft scope for the viewer's whole lifetime: captured from
@@ -124,7 +127,7 @@ export function useNativeChatNotesDelivery({
   const latest = useRef(snapshot)
   useLayoutEffect(() => {
     latest.current = snapshot
-    if (saveToTab || scopeKeyRef.current !== null) {
+    if (videoTab || scopeKeyRef.current !== null) {
       stopObservingPrimary()
       return
     }
@@ -256,8 +259,8 @@ export function useNativeChatNotesDelivery({
       editor.setConfirm({ reason: 'close' })
       return
     }
-    if (saveToTab) {
-      saveToTab(notes)
+    if (videoTab) {
+      videoTab.onSave(notes)
     } else if (notes.length > 0) {
       const destination = resolveDestination()
       const status = nativeChatNotesDestinationStatus(destination)

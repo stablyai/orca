@@ -68,8 +68,7 @@ export default function MediaViewer({
     () => (notes.length ? nativeChatNotesText(filePath, notes.map(withPosition), null) : ''),
     [filePath, notes]
   )
-  const saveNotes = (next: readonly NativeChatMediaNote[]): void => {
-    setNotes(next)
+  const rememberDraft = (next: readonly NativeChatMediaNote[]): void => {
     if (viewStateOwner) {
       saveVideoTabNotes(viewStateOwner, next)
     }
@@ -248,7 +247,7 @@ export default function MediaViewer({
             source={{ path: filePath }}
             opener={opener}
             initialNotes={notes}
-            videoTab={{ player: tabPlayer, onSave: saveNotes }}
+            videoTab={{ player: tabPlayer, onDraft: rememberDraft, onSave: setNotes }}
             onOpenChange={(open) => {
               if (!open) {
                 setTabPlayer(null)
