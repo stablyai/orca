@@ -8,9 +8,12 @@ import {
 } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {
   beginPendingTab,
-  isPendingTab
+  isPendingTab,
+  pendingNewGroupId
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
+import { contentTabOpenPlacement } from '../../tabs/content-tab-open-placement'
+import type { TabSplitTarget } from '../../tabs/tabs-slice-contract'
 import type { AppState } from '../../../types'
 import type { EditorTabSelection, OpenFile } from '../types/open-file'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
@@ -32,10 +35,12 @@ type EditorTabOpen = {
   isPreview: boolean
   /** The group the window resolved; a dead or missing one falls back as today's create does. */
   groupId: string | undefined
+  /** A new split group created atomically with the tab instead of targeting an existing group. */
+  split?: TabSplitTarget
   selection: EditorTabSelection
   index?: number
   /** Today's draw, for a twin main may route to a paired server. */
-  drawHere: (tabId: string) => Pick<Tab, 'id'> | undefined
+  drawHere: (tabId: string, splitGroupId?: string) => Pick<Tab, 'id'> | undefined
 }
 
 /** What lets a reload or a second client rebuild the tab: an edit file's record, any view. */
@@ -87,19 +92,36 @@ export function openEditorTabThroughLayoutOwner(
     return null
   }
   const tabId = open.fixedTabId ?? createBrowserUuid()
-  const groupId = placementGroupId(state, worktreeId, open.groupId)
+  const splitPlacement = open.split
+    ? contentTabOpenPlacement(state, worktreeId, tabId, { split: open.split })
+    : null
+  const groupId = splitPlacement
+    ? (pendingNewGroupId(
+        worktreeId,
+        new Set((state.groupsByWorktree[worktreeId] ?? []).map((group) => group.id))
+      ) ?? splitPlacement.groupId)
+    : placementGroupId(state, worktreeId, open.groupId)
+  const split = splitPlacement?.split
+    ? { split: splitPlacement.split }
+    : groupId
+      ? newGroupSplitOf(state, worktreeId, groupId, tabId)
+      : null
   const command: WindowLayoutCommand = {
     type: 'openEditorTab',
     tabId,
     fileId,
     contentType: open.contentType,
     ...editorTabContent(file, worktreeId),
-    ...(groupId ? { groupId, ...newGroupSplitOf(state, worktreeId, groupId, tabId) } : {}),
+    ...(groupId ? { groupId, ...split } : {}),
     ...(open.index !== undefined ? { index: open.index } : {}),
     // Main stamps the tab's time (ledger L186); the frame draws it.
     ...(open.isPreview ? { preview: true } : {})
   }
-  const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId })
+  const settle = beginPendingTab(tabId, worktreeId, fileId, {
+    kind: 'open',
+    groupId,
+    ...(splitPlacement ? { split: true } : {})
+  })
   const show = (shownId: string): void => {
     if (!isPendingTab(tabId)) {
       return
@@ -124,7 +146,7 @@ export function openEditorTabThroughLayoutOwner(
       }
       let shownId: string | null = null
       try {
-        shownId = open.drawHere(tabId)?.id ?? null
+        shownId = open.drawHere(tabId, splitPlacement ? groupId : undefined)?.id ?? null
       } finally {
         settle(shownId)
       }

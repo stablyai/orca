@@ -13,16 +13,27 @@ import {
 import { getBrowserSessionProfileHostId } from '../hosts/browser-host-state'
 import { resolveNewBrowserTabProfile } from '../profiles/browser-new-tab-profile'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
+import {
+  admitBrowserPageMount,
+  releaseBrowserPageMount
+} from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
 import {
   getRegisteredPairedBrowserTabCreator,
   loadPairedBrowserTabCreator
 } from './paired-browser-tab-creator'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
+import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type {
+  BrowserSlice,
+  BrowserSliceGet,
+  BrowserSliceSet,
+  CreateBrowserTab,
+  CreateBrowserTabOptions
+} from '../browser-slice-contract'
 
 export function createBrowserTabActions(
   set: BrowserSliceSet,
@@ -34,7 +45,12 @@ export function createBrowserTabActions(
   | 'openBrowserProfileTabInActiveWorkspace'
 > {
   return {
-    createBrowserTab: (worktreeId, url, options) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a split can be refused, so the no-split overload always returns a tab.
+    createBrowserTab: ((
+      worktreeId: string,
+      url: string,
+      options?: CreateBrowserTabOptions
+    ): BrowserWorkspace | undefined => {
       options?.validateLinkPlacement?.(get())
       assertManagedBrowserMaterializationAllowed(get(), options?.browserRuntimeEnvironmentId)
       const browserPageId = options?.browserPageId
@@ -82,7 +98,8 @@ export function createBrowserTabActions(
         sessionPartition
       )
 
-      const admitLinkPageMount = (): void => {
+      const showView = (): void => {
+        set((s) => browserTabOpenView(s, worktreeId, browserTab, page, options))
         if (
           options?.validateLinkPlacement &&
           !options.browserRuntimeEnvironmentId &&
@@ -92,7 +109,13 @@ export function createBrowserTabActions(
         }
       }
 
-      const drawHere = (): void => {
+      const cleanupFailedCreate = (): void => {
+        releaseBrowserPageMount(page.id)
+        // Why: the refused tab was never shown, so the worktree's surface type must not fall back.
+        get().closeBrowserTab(workspaceId, { reason: 'cleanup', preserveWorktreeSelection: true })
+      }
+
+      const drawHere = (): boolean => {
         set((s) => {
           options?.validateLinkPlacement?.(s)
           return {
@@ -103,8 +126,7 @@ export function createBrowserTabActions(
             browserPagesByWorkspace: {
               ...s.browserPagesByWorkspace,
               [workspaceId]: [page]
-            },
-            ...browserTabOpenView(s, worktreeId, browserTab, page, options)
+            }
           }
         })
 
@@ -112,6 +134,7 @@ export function createBrowserTabActions(
         const alreadyHasUnifiedTab = (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
           (t) => t.contentType === 'browser' && t.entityId === workspaceId
         )
+        let createdGroupId: string | undefined
         if (!alreadyHasUnifiedTab) {
           const shouldActivate = options?.activate ?? true
           let created
@@ -133,16 +156,23 @@ export function createBrowserTabActions(
             })
           } catch (error) {
             if (options?.validateLinkPlacement) {
-              get().closeBrowserTab(workspaceId, { reason: 'cleanup' })
+              cleanupFailedCreate()
             }
             throw error
           }
-          // Why: unified creation already selected the tab and recorded the visit; only the group moves.
-          if (shouldActivate && created) {
-            get().focusGroup(worktreeId, created.groupId)
+          if (!created) {
+            cleanupFailedCreate()
+            return false
           }
+          createdGroupId = created.groupId
         }
-        admitLinkPageMount()
+        // Why: show only after placement succeeds so a refused split never moves the selection.
+        showView()
+        // Why: unified creation already selected the tab and recorded the visit; only the group moves.
+        if (createdGroupId && (options?.activate ?? true)) {
+          get().focusGroup(worktreeId, createdGroupId)
+        }
+        return true
       }
       // Main opens the tab under these ids and its frame draws it.
       if (
@@ -151,16 +181,15 @@ export function createBrowserTabActions(
           browserTab,
           page,
           options,
-          showView: () => {
-            set((s) => browserTabOpenView(s, worktreeId, browserTab, page, options))
-            admitLinkPageMount()
-          },
+          showView,
           drawHere
         })
       ) {
         return browserTab
       }
-      drawHere()
+      if (!drawHere()) {
+        return undefined
+      }
       // Why: activating by creation must reach main like a tab switch does, or main's active tab lags the UI.
       // Main ignores a page id it never registered, so a paired-runtime page needs no owner lookup.
       if (
@@ -172,7 +201,7 @@ export function createBrowserTabActions(
         window.api.browser.notifyActiveTabChanged({ browserPageId: page.id }).catch(() => {})
       }
       return browserTab
-    },
+    }) as CreateBrowserTab,
 
     openNewBrowserTabInActiveWorkspace: async (groupId, splitDirection) => {
       const state = get()
@@ -223,13 +252,21 @@ export function createBrowserTabActions(
         }
         throw new Error('The paired runtime could not create a managed browser tab.')
       }
-      get().createBrowserTab(worktreeId, defaultUrl, {
+      const created = get().createBrowserTab(worktreeId, defaultUrl, {
         title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
         focusAddressBar: true,
         browserRuntimeEnvironmentId: null,
         ...(split ? { split } : { targetGroupId: target.groupId })
       })
-      get().recordFeatureInteraction('browser-tab-created')
+      // Why: a layout-owner open is only proposed here; count it once the tab is actually drawn.
+      if (created) {
+        afterPendingEntityTabs(worktreeId, created.id, () => {
+          const tabs = get().unifiedTabsByWorktree[worktreeId] ?? []
+          if (tabs.some((t) => t.contentType === 'browser' && t.entityId === created.id)) {
+            get().recordFeatureInteraction('browser-tab-created')
+          }
+        })
+      }
     },
 
     openBrowserProfileTabInActiveWorkspace: async (url, profileId) => {

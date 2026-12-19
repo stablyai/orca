@@ -7,6 +7,7 @@ import { areEditorPreviewTabsEnabled } from './editor-preview-tab-setting'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabSplitTarget } from '../../tabs/tabs-slice-contract'
 import {
   openEditorTabThroughLayoutOwner,
   sendReusedEditorTabToLayoutOwner
@@ -22,8 +23,9 @@ export function openWorkspaceEditorItem(
   targetGroupId?: string,
   selection: EditorTabSelection = 'focus',
   /** Where in its group a reopened tab goes back to. */
-  index?: number
-): string {
+  index?: number,
+  split?: TabSplitTarget
+): string | null {
   // A worktree shows one graph or PR tab; another workspace (a folder's repo cards) shows one per worktree.
   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
   const crossWorkspace =
@@ -40,30 +42,38 @@ export function openWorkspaceEditorItem(
   }
   const fixedTabId =
     isWorktreeSingleton && !crossWorkspace ? `${worktreeId}::${contentType}` : undefined
-  const resolvedGroupId = resolveEditorOpenTargetGroupId(state, worktreeId, targetGroupId)
-  if (resolvedGroupId) {
-    const existing = state.findTabForEntityInGroup?.(
-      worktreeId,
-      resolvedGroupId,
-      fileId,
-      contentType
-    )
-    if (existing) {
+  const resolvedGroupId = split
+    ? undefined
+    : resolveEditorOpenTargetGroupId(state, worktreeId, targetGroupId)
+  const reuseInGroup = (groupId: string, notifyLayoutOwner: boolean): Tab | null => {
+    const existing = state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, contentType)
+    if (!existing) {
+      return null
+    }
+    if (notifyLayoutOwner) {
       // An open that rewrote the tab's file record or view reaches main.
-
       sendReusedEditorTabToLayoutOwner(state, existing)
-
-      if (selection !== 'none') {
-        // Why: sidebar preview reopens focus the tab without promoting it; explicit activation still promotes previews by default.
-        state.activateTab?.(existing.id, {
-          preservePreview: isPreview,
-          ...(selection === 'background' ? { recordFocus: false } : {})
-        })
-      }
+    }
+    if (selection !== 'none') {
+      // Why: sidebar preview reopens focus the tab without promoting it; explicit activation still promotes previews by default.
+      state.activateTab?.(existing.id, {
+        preservePreview: isPreview,
+        ...(selection === 'background' ? { recordFocus: false } : {})
+      })
+    }
+    return existing
+  }
+  if (resolvedGroupId) {
+    const existing = reuseInGroup(resolvedGroupId, true)
+    if (existing) {
       return existing.id
     }
   }
-  const drawHere = (id?: string): Tab | undefined => {
+  const drawHere = (id?: string, splitGroupId?: string): Tab | undefined => {
+    const existing = splitGroupId ? reuseInGroup(splitGroupId, false) : null
+    if (existing) {
+      return existing
+    }
     const file = isEditorTabContentType(contentType)
       ? state.openFiles.find((entry) => entry.id === fileId)
       : undefined
@@ -76,7 +86,11 @@ export function openWorkspaceEditorItem(
       ...(file?.worktreeId === worktreeId
         ? { executionHostId: getOpenFileExecutionHostId(file) }
         : {}),
-      ...(resolvedGroupId ? { targetGroupId: resolvedGroupId } : {}),
+      ...(split
+        ? { split: splitGroupId ? { ...split, groupId: splitGroupId } : split }
+        : resolvedGroupId
+          ? { targetGroupId: resolvedGroupId }
+          : {}),
       ...(selection === 'none' ? { activate: false } : {}),
       ...(selection === 'background' ? { recordFocus: false } : {})
     })
@@ -90,6 +104,7 @@ export function openWorkspaceEditorItem(
     contentType,
     isPreview: isPreview === true,
     groupId: resolvedGroupId,
+    split,
     selection,
     index,
     drawHere
@@ -98,7 +113,11 @@ export function openWorkspaceEditorItem(
     return sent
   }
 
-  return drawHere(fixedTabId)?.id ?? fileId
+  const drawn = drawHere(fixedTabId)
+  if (drawn) {
+    return drawn.id
+  }
+  return typeof state.createUnifiedTab === 'function' && split ? null : fileId
 }
 export function getReplaceablePreviewFileId(
   state: Pick<AppState, 'openFiles' | 'unifiedTabsByWorktree' | 'settings'>,

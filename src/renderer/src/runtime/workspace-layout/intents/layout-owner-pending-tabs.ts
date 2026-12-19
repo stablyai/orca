@@ -3,8 +3,10 @@
 /** The tab main's frame shows (its own id for a repeat open), or null when main refused. */
 type Outcome = string | null
 
-/** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it. */
-type PendingAsk = { kind: 'open'; groupId?: string } | { kind: 'close'; cleansFile?: true }
+/** An open, with the group it asked for (and whether it splits a new one), or a close; `cleansFile`: a closeFile waits on it. */
+type PendingAsk =
+  | { kind: 'open'; groupId?: string; split?: true }
+  | { kind: 'close'; cleansFile?: true }
 
 type PendingTab = {
   worktreeId: string
@@ -83,6 +85,25 @@ export function isPendingTab(tabId: string): boolean {
 export function pendingTabGroupId(tabId: string): string | undefined {
   const ask = pending.get(tabId)?.ask
   return ask?.kind === 'open' ? ask.groupId : undefined
+}
+
+/** A split group a pending open in this workspace asked the layout owner to create (not yet live). */
+export function pendingNewGroupId(
+  worktreeId: string,
+  liveGroupIds: ReadonlySet<string>
+): string | undefined {
+  for (const entry of pending.values()) {
+    if (
+      entry.worktreeId === worktreeId &&
+      entry.ask.kind === 'open' &&
+      entry.ask.split &&
+      entry.ask.groupId &&
+      !liveGroupIds.has(entry.ask.groupId)
+    ) {
+      return entry.ask.groupId
+    }
+  }
+  return undefined
 }
 
 /** Whether main has yet to answer this tab's close: a repeat close joins it, sending nothing. */

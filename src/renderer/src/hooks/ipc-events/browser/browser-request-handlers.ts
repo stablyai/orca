@@ -184,6 +184,9 @@ export function createRequestedBrowserTab(
       browserRuntimeEnvironmentId: null,
       activate: data.activate === true
     })
+    if (!workspace) {
+      throw new Error('browser_tab_not_found')
+    }
     // Why: registerGuest fires with the page ID, not the workspace ID; return it so waitForTabRegistration can correlate.
     const pages = useAppStore.getState().browserPagesByWorkspace[workspace.id] ?? []
     // A layout-owner build draws the page once main's frame lands: answer the id it was opened under.

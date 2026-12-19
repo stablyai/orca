@@ -16,6 +16,7 @@ import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
 import {
   afterPendingEntityTabs,
+  afterPendingTab,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
@@ -93,20 +94,9 @@ export function createMarkdownPreviewActions(
       if (placement?.kind === 'refused') {
         return false
       }
+      const split = placement?.kind === 'split' ? placement.split : undefined
       const targetGroupId =
-        placement?.kind === 'group'
-          ? placement.groupId
-          : placement?.kind === 'split'
-            ? (initialState.createEmptySplitGroup?.(
-                placementWorkspaceId,
-                placement.split.sourceGroupId,
-                placement.split.splitDirection,
-                { activate: false }
-              ) ?? undefined)
-            : options?.targetGroupId
-      if (placement?.kind === 'split' && !targetGroupId) {
-        return false
-      }
+        placement?.kind === 'group' ? placement.groupId : split ? undefined : options?.targetGroupId
       intent.register(id)
       const anchor = options?.anchor || undefined
       let previewRelativePath = file.relativePath
@@ -200,15 +190,16 @@ export function createMarkdownPreviewActions(
         }
       })
       // Why: a reentrant update may remove the chosen group after selection; never recreate it.
+      const requiredGroupId = split?.sourceGroupId ?? targetGroupId
       if (
         linkIntent &&
-        targetGroupId &&
-        !isLiveLinkOpenGroup(get(), placementWorkspaceId, targetGroupId)
+        requiredGroupId &&
+        !isLiveLinkOpenGroup(get(), placementWorkspaceId, requiredGroupId)
       ) {
         intent.finish(null)
         return false
       }
-      intent.finish(() =>
+      const viewStateId = intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
           id,
@@ -216,12 +207,28 @@ export function createMarkdownPreviewActions(
           `${previewRelativePath} (preview)`,
           'editor',
           false,
-          targetGroupId
+          targetGroupId,
+          undefined,
+          undefined,
+          split
         )
       )
-      if (linkIntent && targetGroupId) {
-        // Like an editor link open: created and reused views land identically, with focus on them.
-        get().focusGroup?.(placementWorkspaceId, targetGroupId)
+      if (!viewStateId) {
+        return false
+      }
+      if (linkIntent && (targetGroupId || split)) {
+        afterPendingTab(viewStateId, (shownId) => {
+          const groupId =
+            shownId === null
+              ? undefined
+              : ((get().unifiedTabsByWorktree?.[placementWorkspaceId] ?? []).find(
+                  (tab) => tab.id === shownId && tab.entityId === id
+                )?.groupId ?? targetGroupId)
+          if (groupId) {
+            // Like an editor link open: created and reused views land identically, with focus on them.
+            get().focusGroup?.(placementWorkspaceId, groupId)
+          }
+        })
       }
       return true
     },

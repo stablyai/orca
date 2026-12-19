@@ -18,6 +18,8 @@ export type TabSplitDirection = 'left' | 'right' | 'up' | 'down'
 export type TabSplitTarget = {
   sourceGroupId: string
   splitDirection: TabSplitDirection
+  /** Reused when already live; otherwise the id of the split group to create. */
+  groupId?: string
   /** false leaves the worktree's active group where it was. */
   activate?: boolean
 }
@@ -27,6 +29,36 @@ export type TabDragActivationSnapshot = {
   activeTabIdByGroup: Record<string, string | null>
 }
 
+export type CreateUnifiedTabInit = Partial<
+  Pick<
+    Tab,
+    | 'id'
+    | 'entityId'
+    | 'executionHostId'
+    | 'agentSessionAgent'
+    | 'label'
+    | 'generatedLabel'
+    | 'quickCommandLabel'
+    | 'customLabel'
+    | 'color'
+    | 'isPreview'
+    | 'isPinned'
+  > & {
+    validatePlacement: (state: AppState) => void
+    targetGroupId: string
+    /** Creates the tab in a new split group instead; wins over targetGroupId. */
+    split: TabSplitTarget
+    /** Client-local unified tab id to insert after; an explicit targetGroupId still wins. */
+    afterTabId: string
+    activate: boolean
+    /** false selects an activated tab without stamping its focus time (the group history still updates). */
+    recordFocus: boolean
+    recordInteraction: boolean
+    /** With activate false: still the tab its pane shows, without becoming the active pane. */
+    showInGroup: boolean
+  }
+>
+
 export type TabsSlice = {
   unifiedTabsByWorktree: Record<string, Tab[]>
   groupsByWorktree: Record<string, TabGroup[]>
@@ -34,43 +66,18 @@ export type TabsSlice = {
   /** Window-only: group id to worktree id for groups a chat split opened as a chooser. Never saved or sent. */
   splitLandingGroupIds: Record<string, string>
   layoutByWorktree: Record<string, TabGroupLayoutNode>
-  createUnifiedTab: (
-    worktreeId: string,
-    contentType: TabContentType,
-    init?: Partial<
-      Pick<
-        Tab,
-        | 'id'
-        | 'entityId'
-        | 'executionHostId'
-        | 'agentSessionAgent'
-        | 'label'
-        | 'generatedLabel'
-        | 'quickCommandLabel'
-        | 'customLabel'
-        | 'color'
-        | 'isPreview'
-        | 'isPinned'
-      > & {
-        validatePlacement: (state: AppState) => void
-        targetGroupId: string
-        /** Creates the tab in a new split group instead; wins over targetGroupId. */
-        split: TabSplitTarget
-        /** Client-local unified tab id to insert after; an explicit targetGroupId still wins. */
-        afterTabId: string
-        activate: boolean
-        /** false selects an activated tab without stamping its focus time (the group history still updates). */
-        recordFocus: boolean
-        recordInteraction: boolean
-        /** With activate false: still the tab its pane shows, without becoming the active pane. */
-        showInGroup: boolean
-      }
-    >
-  ) => Tab
+  createUnifiedTab: {
+    (
+      worktreeId: string,
+      contentType: TabContentType,
+      init?: Omit<CreateUnifiedTabInit, 'split'> & { split?: undefined }
+    ): Tab
+    (worktreeId: string, contentType: TabContentType, init: CreateUnifiedTabInit): Tab | undefined
+  }
   createUnifiedTabInSplit: (
     worktreeId: string,
     contentType: TabContentType,
-    target: Omit<TabSplitTarget, 'activate'>,
+    target: Omit<TabSplitTarget, 'activate' | 'groupId'>,
     init?: Partial<
       Pick<
         Tab,

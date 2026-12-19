@@ -192,7 +192,7 @@ export function moveGroupLeafBeside(
   )
 }
 
-function holdsGroup(node: TabGroupLayoutNode, groupId: string): boolean {
+export function holdsGroup(node: TabGroupLayoutNode, groupId: string): boolean {
   return node.type === 'leaf'
     ? node.groupId === groupId
     : holdsGroup(node.first, groupId) || holdsGroup(node.second, groupId)

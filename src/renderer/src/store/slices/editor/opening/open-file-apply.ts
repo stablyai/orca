@@ -27,8 +27,7 @@ import {
   getReplaceablePreviewFileId,
   removeEditorStateForReplacedPreview
 } from '../tabs/workspace-editor-item'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions'
+import type { TabSplitTarget } from '../../tabs/tabs-slice-contract'
 import { translate } from '@/i18n/i18n'
 import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
 import { isLocalEditorFile } from './local-editor-file-alias'
@@ -37,6 +36,7 @@ export type OpenFileApplyScratch = {
   editorItemFileId: string
   editorItemRelativePath?: string
   editorItemTargetGroupId: string | undefined
+  editorItemSplit?: TabSplitTarget
   /** Resolved against the setting inside the reducer so the tab can't disagree with its OpenFile. */
   editorItemIsPreview: boolean
   /** Set when a link's explicit target failed revalidation; state was left untouched. */
@@ -131,21 +131,16 @@ export function applyOpenFileToState(
   const isPreview = resolveEditorPreviewIntent(s, options?.preview)
   scratch.editorItemIsPreview = isPreview
   const recordReplacedPreview = options?.recordReplacedPreview ?? false
-  const splitGroup =
-    linkPlacement?.kind === 'split' ? emptySplitGroup(worktreeId, createBrowserUuid()) : undefined
-  const splitState =
-    splitGroup && linkPlacement?.kind === 'split'
-      ? insertSplitGroup(s, worktreeId, linkPlacement.split, splitGroup)
-      : undefined
+  const split = linkPlacement?.kind === 'split' ? linkPlacement.split : undefined
+  scratch.editorItemSplit = split
   // Why: resolve the target group up-front so preview replacement is scoped to it (group B open must not evict group A's preview).
-  // The split group lives only in splitState until this update lands, so it bypasses the live-group check.
-  const targetGroupId =
-    splitGroup?.id ??
-    resolveEditorOpenTargetGroupId(
-      s,
-      placementId,
-      linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId
-    )
+  const targetGroupId = split
+    ? undefined
+    : resolveEditorOpenTargetGroupId(
+        s,
+        placementId,
+        linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId
+      )
   scratch.editorItemTargetGroupId = targetGroupId
   const activeResult =
     options?.selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
@@ -162,10 +157,9 @@ export function applyOpenFileToState(
       operationProvenance
     })
     if (!refreshed) {
-      return { ...splitState, ...activeResult }
+      return activeResult
     }
     return {
-      ...splitState,
       openFiles: s.openFiles.map((f) => (f.id === id ? refreshed : f)),
       ...activeResult
     }
@@ -173,7 +167,7 @@ export function applyOpenFileToState(
 
   // Why: scope preview replacement to worktreeId + targetGroupId so link clicks in group B don't evict group A's previews.
   let newFiles = s.openFiles
-  if (isPreview) {
+  if (isPreview && !split) {
     const replaceablePreviewId = getReplaceablePreviewFileId(s, placementId, targetGroupId)
     const existingPreviewIdx = s.openFiles.findIndex((f) => f.id === replaceablePreviewId)
     if (existingPreviewIdx !== -1) {
@@ -239,7 +233,6 @@ export function applyOpenFileToState(
         )
       }
       return {
-        ...splitState,
         openFiles: newFiles,
         editorDrafts: nextEditorDrafts,
         editorCursorLine: nextEditorCursorLine,
@@ -257,7 +250,6 @@ export function applyOpenFileToState(
   }
 
   return {
-    ...splitState,
     openFiles: [
       ...newFiles,
       {

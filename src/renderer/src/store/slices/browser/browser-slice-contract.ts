@@ -31,35 +31,11 @@ import type {
 } from '@/runtime/browser/closing/client-hosted-browser-close-intents'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { TabSplitDirection, TabSplitTarget } from '../tabs/tabs-slice-contract'
+import type { TabSplitDirection } from '../tabs/tabs-slice-contract'
 import type { RuntimeBrowserPlacement } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
+import type { CreateBrowserTab, CreateBrowserTabOptions } from './tabs/browser-tab-create-types'
 
-export type CreateBrowserTabOptions = {
-  /** Link-only guard, checked before records and again at the unified-tab mutation. */
-  validateLinkPlacement?: (state: AppState) => void
-  activate?: boolean
-  browserPageId?: string
-  title?: string
-  sessionProfileId?: string | null
-  sessionPartition?: string | null
-  // Place the new tab in a specific group (e.g. "Open Preview to the Side"); defaults to the worktree's active group.
-  targetGroupId?: string
-  /** Creates the tab in a new split group instead of targetGroupId. */
-  split?: TabSplitTarget
-  /** Client-local unified tab id of the source; the new tab lands right after it when still live. */
-  afterTabId?: string
-  /** Shows the tab in its pane without making it the active pane or browser surface. */
-  showInGroup?: boolean
-  /** Verified execution host for the new wrapper; unset keeps createUnifiedTab's active-workspace fallback. */
-  executionHostId?: ExecutionHostId
-  // Explicit "New Tab" focuses the address bar even with a real home URL; link-opened tabs leave it unset.
-  focusAddressBar?: boolean
-  browserRuntimeEnvironmentId?: string | null
-  /** Creates a page that shows a workspace document instead of a URL. */
-  docLocation?: BrowserPageDocLocation
-  /** A placeholder's own record and tab-bar id: a server names its tab by the page (layout owner). */
-  namedByPage?: true
-}
+export type { CreateBrowserTab, CreateBrowserTabOptions }
 
 export type CreateBrowserPageOptions = {
   activate?: boolean
@@ -163,11 +139,7 @@ export type BrowserSlice = {
   recentlyClosedBrowserPagesByWorkspace: Record<string, BrowserPage[]>
   pendingAddressBarFocusByTabId: Record<string, true>
   pendingAddressBarFocusByPageId: Record<string, true>
-  createBrowserTab: (
-    worktreeId: string,
-    url: string,
-    options?: CreateBrowserTabOptions
-  ) => BrowserWorkspace
+  createBrowserTab: CreateBrowserTab
   openNewBrowserTabInActiveWorkspace: (
     groupId: string,
     splitDirection?: TabSplitDirection
