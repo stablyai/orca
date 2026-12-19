@@ -1,6 +1,7 @@
 import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
 import type { ClaudeProjectPinRouter } from './claude-profile-project-pin'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -118,13 +119,18 @@ export async function refreshPinnedClaudePointers(
             (await retiredByUnfinishedRemoval(router, accountId, reconcileRetired))
           )
         let epoch = pointerEpochs.get(pointer)
+        let found = current
         let home = await refreshedHome(router, accountId)
-        let changed = !retired && current !== home
-        while (changed) {
-          await writePluginFileAtomically(pointer, home, { mode: 0o600 })
-          // A launch published meanwhile; rewrite what it found current, which this write replaced.
-          changed = pointerEpochs.get(pointer) !== epoch
+        while (!retired && found !== home) {
+          if (pointerEpochs.get(pointer) === epoch) {
+            // Synchronous, like a launch's publication, so none can land between this check and the
+            // write: a newer publication is never overwritten by this older route, even briefly.
+            writeFileAtomically(pointer, home, { mode: 0o600 })
+            break
+          }
+          // A launch published meanwhile; recheck from what it wrote.
           epoch = pointerEpochs.get(pointer)
+          found = await readFile(pointer, 'utf8')
           home = await refreshedHome(router, accountId)
         }
       } catch (error) {

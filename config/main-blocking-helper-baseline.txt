@@ -166,8 +166,9 @@
 3 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
-3 src/main/claude-accounts/profiles/routing/claude-profile-project-pin.ts # pointer write moved from claude-profile-router.ts; a pinned pane writes its own pointer beside the existing sync selection-pointer write
-12 src/main/claude-accounts/profiles/routing/claude-profile-router.ts # +2: inline sync pointer write moved into helpers, plus the pinned pointer beside it on the already-sync launch path
+2 src/main/claude-accounts/profiles/routing/claude-profile-pointer-refresh.ts # a refresh commits a changed pinned pointer synchronously, so a launch's newer sync publication can never land between its epoch check and its write; only when a route changes
+4 src/main/claude-accounts/profiles/routing/claude-profile-project-pin.ts # pointer write moved from claude-profile-router.ts; a pinned pane writes its own pointer beside the existing sync selection-pointer write; +1: publishClaudePointers now commits a changed pinned pointer synchronously
+13 src/main/claude-accounts/profiles/routing/claude-profile-router.ts # +2: inline sync pointer write moved into helpers, plus the pinned pointer beside it on the already-sync launch path; +1: publishClaudePointers now commits a changed pinned pointer synchronously
 1 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 14 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 10 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
