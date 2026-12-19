@@ -3029,6 +3029,10 @@
           "bots": "bots",
           "items": "éléments"
         }
+      },
+      "threadsView": {
+        "title": "Vue des fils",
+        "description": "Afficher dans la barre latérale les conversations avec les agents de tous les espaces de travail."
       }
     },
     "recoverServer": {
@@ -27662,6 +27666,9 @@
       "botRemoved": "Bot supprimé",
       "botUnavailable": "Impossible de charger le bot",
       "workspaceRemoved": "Espace de travail source supprimé"
+    },
+    "threadsSplit": {
+      "resize": "Redimensionner la section des fils"
     }
   },
   "editor": {
@@ -36519,5 +36526,40 @@
   "forms": {
     "required": "Ce champ est obligatoire.",
     "port": "Saisissez un port entre 1 et 65535."
+  },
+  "threads": {
+    "untitled": "Nouveau fil",
+    "error": "Impossible de démarrer le fil",
+    "reopenError": "Impossible de rouvrir le fil",
+    "new": "Nouveau fil",
+    "title": "Fils",
+    "expand": "Développer les fils",
+    "collapse": "Réduire les fils",
+    "reopen": "Rouvrir le fil",
+    "markDone": "Marquer comme terminé",
+    "doneError": "Impossible d’enregistrer l’état du fil.",
+    "closed": "Fermé",
+    "open": "Ouvert",
+    "done": "Terminés",
+    "location": "Nouveau fil dans…",
+    "search": "Rechercher un espace de travail…",
+    "noMatch": "Aucun espace de travail correspondant",
+    "home": "Accueil",
+    "currentLabel": "Actuel",
+    "noResume": "Cet agent de terminal n’a fourni aucune conversation pouvant être reprise.",
+    "missing": "Cette conversation n’est pas disponible dans l’historique des sessions.",
+    "unavailable": "Cet espace de travail est indisponible. Choisissez-en un autre.",
+    "loading": "Attendez le chargement des paramètres, puis réessayez.",
+    "host": "L’accueil n’est pas disponible sur cet hôte. Démarrez le fil dans un espace de travail ouvert.",
+    "homeError": "Impossible d’ouvrir l’accueil.",
+    "noAgent": "Pour démarrer un fil, choisissez un agent par défaut disponible dans les paramètres.",
+    "moved": "L’hôte de l’espace de travail a changé. Réessayez.",
+    "display": "Affichage des fils",
+    "projectBadge": "Badge du projet",
+    "workspaceName": "Nom de l’espace de travail",
+    "projectName": "Nom du projet",
+    "agentIcon": "Icône de l’agent",
+    "timestamp": "Heure de la dernière activité",
+    "status": "Indicateur d’état"
   }
 }

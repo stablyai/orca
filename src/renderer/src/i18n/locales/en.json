@@ -35946,6 +35946,13 @@
     "host": "Home is unavailable on this host. Start in an open workspace instead.",
     "homeError": "Could not open Home.",
     "noAgent": "Choose an available default agent in Settings to start a thread.",
-    "moved": "Workspace host changed. Try again."
+    "moved": "Workspace host changed. Try again.",
+    "display": "Thread display",
+    "projectBadge": "Project badge",
+    "workspaceName": "Workspace name",
+    "projectName": "Project name",
+    "agentIcon": "Agent icon",
+    "timestamp": "Last activity time",
+    "status": "Status indicator"
   }
 }
