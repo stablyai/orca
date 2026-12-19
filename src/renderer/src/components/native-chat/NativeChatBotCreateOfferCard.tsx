@@ -164,6 +164,8 @@ function OfferCard({
           sayNativeChatSessionOptionTranslated
         )
       : null
+  // The card and Create infer the proposer's agent when the offer omits one; Edit starts there too.
+  const offeredAgent = proposal.agent ?? proposer.agent
   const editLabel = say('edit')
   const createDisabled =
     creating || editing || (agent !== null && agent.create !== 'ready') || card.createBlocked
@@ -368,7 +370,7 @@ function OfferCard({
             proposal={proposal}
             offerAcceptance={card.dialog}
             initialSetup={
-              proposal.agent ? { agent: proposal.agent, launch: proposal.launch } : undefined
+              offeredAgent ? { agent: offeredAgent, launch: proposal.launch } : undefined
             }
             agentAskedBy={proposal.agent ? proposer.name : undefined}
             origin={botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
