@@ -32,7 +32,9 @@ export function getDevinConfigPath(): string {
     const appData = process.env.APPDATA?.trim() || join(homedir(), 'AppData', 'Roaming')
     return join(appData, 'devin', 'config.json')
   }
-  return join(homedir(), '.config', 'devin', 'config.json')
+  // Match the CLI's XDG_CONFIG_HOME resolution.
+  const xdg = process.env.XDG_CONFIG_HOME?.trim()
+  return join(xdg || join(homedir(), '.config'), 'devin', 'config.json')
 }
 
 export function getDevinManagedScriptFileName(): string {
