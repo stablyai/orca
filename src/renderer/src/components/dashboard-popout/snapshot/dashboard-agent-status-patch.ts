@@ -90,7 +90,7 @@ export function patchDashboardSnapshotFromAgentStatus(
     finishedAt:
       dotState === 'done' && stateChanged && !restatesTurn ? event.stateStartedAt : card.finishedAt,
     askSummary:
-      bucket === 'attention'
+      dotState === 'waiting' || dotState === 'blocked'
         ? event.interactivePrompt !== undefined
           ? interactivePromptLabel(
               event.interactivePrompt,
