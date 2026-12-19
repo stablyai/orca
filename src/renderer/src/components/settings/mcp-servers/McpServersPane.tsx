@@ -104,7 +104,7 @@ export function McpServersPane({
   const own = list.servers.filter((server) => !server.plugin)
   const fromPlugins = list.servers.filter((server) => server.plugin)
   const summary = (server: McpServerView): string => {
-    const agentWords = mcpAgentsSummary(server, agents, t)
+    const agentWords = mcpAgentsSummary(server, agents, t, list.agentFiles)
     const where = summarizeMcpWorkspaces(server.workspaces, workspaces)
     return where.kind === 'all'
       ? agentWords

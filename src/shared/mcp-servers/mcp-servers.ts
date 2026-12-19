@@ -87,6 +87,27 @@ export function mcpAgentFilesFrom(allowed: (agent: McpFileAgent) => boolean): Mc
   }
 }
 
+/** Whether `agent`'s terminal CLI reads servers only from its own MCP file. */
+export function isMcpFileAgent(agent: string): agent is McpFileAgent {
+  return MCP_FILE_AGENTS.some((entry) => entry === agent)
+}
+
+/**
+ * Whether a server is on for `agent`: not listed in `agentsOff`, and for a file-based agent
+ * (`MCP_FILE_AGENTS`) also allowed to edit that agent's own MCP file.
+ */
+export function isMcpServerAgentOn(
+  agentsOff: readonly string[],
+  agent: string,
+  agentFiles: Readonly<Partial<McpAgentFiles>>
+): boolean {
+  const normalized = normalizeMcpAgentId(agent)
+  if (agentsOff.includes(normalized) || agentsOff.includes(agent)) {
+    return false
+  }
+  return !isMcpFileAgent(normalized) || agentFiles[normalized] === true
+}
+
 /** Why no server from Orca reaches an agent's sessions, whichever server it is. */
 export type McpAgentProblem = {
   /** `blocked`: the agent's own (organization) settings refuse them; `terminal-off`: its terminal

@@ -12,7 +12,12 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { McpAgentFiles, McpFileAgent } from '../../../../../shared/mcp-servers/mcp-servers'
+import {
+  isMcpFileAgent,
+  isMcpServerAgentOn,
+  type McpAgentFiles,
+  type McpFileAgent
+} from '../../../../../shared/mcp-servers/mcp-servers'
 import {
   allowMcpAgentFile,
   setMcpServerAgent,
@@ -20,7 +25,6 @@ import {
   type McpServerView
 } from '@/runtime/mcp-servers/mcp-servers-client'
 import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
-import { isMcpFileAgent } from './mcp-server-agents'
 import { mcpAgentLabel, mcpAgentProblemText, mcpServerTitle } from './mcp-server-words'
 import { showMcpServerChangeToast } from './mcp-server-change-toast'
 
@@ -95,7 +99,7 @@ export function McpServerAgentsGroup({
   const [asking, setAsking] = useState<string | null>(null)
   // One change at a time: a second click builds on what the first left, not on what the page showed.
   const [busy, setBusy] = useState(false)
-  const isOn = (agent: string): boolean => !server.agentsOff.includes(agent)
+  const isOn = (agent: string): boolean => isMcpServerAgentOn(server.agentsOff, agent, agentFiles)
   const allOn = agents.every(isOn)
 
   /** Lets Orca keep servers in the agent's own file first, when it never has. */
