@@ -2133,7 +2133,7 @@
     "artifacts": {
       "teamDisabled": "Artifact paylaşımı ekibiniz tarafından kapatıldı.",
       "hostReadFailed": "{{host}} üzerinden Artifact yayımlama ayarları yüklenemedi.",
-      "hostUnsupported": "{{host}} üzerinde Artifact yayımlama kullanılamıyor."
+      "hostUnsupported": "{{host}} üzerinde Artifact yayımlamak için daha yeni bir Orca gerekiyor. {{host}} üzerinde Orca’yı güncelleyin."
     },
     "navigation": {
       "browse": "Ayarlara göz at",
@@ -3067,7 +3067,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "{{host}} üzerindeki beceri yayımlama ayarları yüklenemedi.",
-      "hostUnsupported": "{{host}} üzerinde beceri yayımlama kullanılamıyor."
+      "hostUnsupported": "{{host}} üzerinde beceri paylaşmak için daha yeni bir Orca gerekiyor. {{host}} üzerinde Orca’yı güncelleyin."
     },
     "linkedAccounts": {
       "unlink": "Bağlantıyı kes",

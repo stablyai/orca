@@ -49,11 +49,17 @@ export function inheritedHomeLaunch(
     agent === bot.agent && launch.model !== undefined && launch.model === bot.launch?.model
       ? bot.launch?.options
       : undefined
+  const {
+    fastMode: _defaultFast,
+    serviceTier: _defaultTier,
+    ...otherDefaults
+  } = compatibleDefaults ?? {}
   const { effort, ...inherited } = launch.options ?? {}
   return botLaunchFromChoices({
     model: launch.model,
     options: {
-      ...compatibleDefaults,
+      // For Claude and Codex, no speed pick must not start using a bot-pinned Fast or tier.
+      ...(unpickedFastModeIsOff(agent) ? otherDefaults : compatibleDefaults),
       ...inherited,
       // These models confirm effort only on send; an inherited pick can otherwise make reset
       // repeat the same failure. A separately configured bot default keeps its existing behavior.
