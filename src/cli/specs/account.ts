@@ -13,7 +13,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Runs the agent login (`claude login` / `codex login`) in this terminal, then registers the account with the local Orca runtime.',
       'Codex uses device authorization so the browser can complete sign-in from a different machine.',
-      'OpenCode 2 uses `opencode auth login --standalone` in private XDG directories. Devin uses `devin auth login --force-manual-token-flow`.',
+      'OpenCode 2 uses `opencode auth login --standalone` in private XDG directories. On macOS and Linux, Devin uses `devin auth login --force-manual-token-flow`; Devin on Windows always uses its System sign-in, so Orca cannot add separate Devin accounts there.',
       'Use --integration <id> to skip the OpenCode integration picker; --label names the saved OpenCode or Devin profile.',
       'Use --method <id> and repeated --answer <key=value> to pass OpenCode its login method and form answers, so sign-in can finish without an interactive terminal.',
       'Antigravity accounts are saved from the current `agy` login in Orca Settings > AI Provider Accounts.',
