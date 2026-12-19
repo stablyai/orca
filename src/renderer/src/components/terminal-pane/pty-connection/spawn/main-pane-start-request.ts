@@ -198,7 +198,13 @@ export function defersToMainPaneStart(
   session: ConnectPanePtySession,
   connect: () => void
 ): boolean {
-  if (waitsForMainPaneStart(session, connect)) {
+  const connectAfterMainStart = (): void => {
+    if (session.deps.restoredPtyIdByLeafId?.[session.pane.leafId]) {
+      session.pendingAfterMainStart = true
+    }
+    connect()
+  }
+  if (waitsForMainPaneStart(session, connectAfterMainStart)) {
     return true
   }
   if (!session.deps.restoredPtyIdByLeafId?.[session.pane.leafId]) {
@@ -256,7 +262,7 @@ export function defersToMainPaneStart(
           return
         }
       }
-      connect()
+      connectAfterMainStart()
     }
     const exited = (): void => {
       sleepingStartPaneSettled.add(session)

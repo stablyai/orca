@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => {
     folderWorkspaces: [],
     projectGroups: [],
     tabsByWorktree: {},
+    ptyIdsByTabId: {},
     terminalLayoutsByTabId,
     terminalPaneStartsByPaneKey,
     terminalPaneResumeOutcomesByPaneKey: {},
@@ -103,6 +104,7 @@ vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => (
 }))
 
 import { runDeferredSessionAttach } from '../deferred-session-attach'
+import { runDeferredSessionReattachChoice } from '../reattach/deferred-session-reattach-choice'
 import { reattachMainStartedPane } from './main-pane-attach'
 import { onPaneAttachMiss } from './main-pane-attach-miss'
 import {
@@ -453,5 +455,55 @@ describe('main-started pane attach and in-place restart', () => {
     expect(exitedResult).toBeNull()
     expect(exitedSession.transport.connect).not.toHaveBeenCalled()
     expect(mocks.reportedErrors).toEqual([])
+  })
+
+  it('propagates afterMainStart when defersToMainPaneStart resumes a sleeping local pane', async () => {
+    mocks.storeState.terminalPaneStartsByPaneKey = { [PANE_KEY]: { status: 'sleeping' } }
+    mocks.storeState.terminalLayoutsByTabId[TAB_ID] = {
+      ptyIdsByLeafId: { [LEAF_ID]: 'pty-woken' }
+    }
+    let sawMainStartAttach = false
+    const session = makeSession({
+      resetFreshSpawnFollowOutput: () => {},
+      getSleepingRecordForPane: () => undefined,
+      buildColdRestoreAgentResumeStartup: () => null,
+      handleReattachResult: vi.fn(() => Promise.resolve(true)),
+      settlePaneSerializerAfterReplay: vi.fn(() => Promise.resolve()),
+      deps: {
+        ...makeSession().deps,
+        restoredLeafId: LEAF_ID,
+        restoredPtyIdByLeafId: { [LEAF_ID]: 'pty-woken' }
+      }
+    })
+    vi.mocked(session.transport.connect).mockImplementation(() => {
+      sawMainStartAttach = Boolean(session.mainStartAttach)
+      return Promise.resolve({ id: 'pty-woken', isReattach: true })
+    })
+    const connect = (): void => {
+      if (defersToMainPaneStart(session, connect)) {
+        return
+      }
+      runDeferredSessionReattachChoice(session)
+    }
+
+    connect()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(
+      mocks.layoutApplyCalls.filter(
+        (c) =>
+          typeof c.command === 'object' &&
+          c.command !== null &&
+          'type' in c.command &&
+          c.command.type === 'startPane'
+      )
+    ).toHaveLength(1)
+    expect(session.transport.connect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: 'pty-woken',
+        verifyPreHandlerExitIncarnation: true
+      })
+    )
+    expect(sawMainStartAttach).toBe(true)
   })
 })

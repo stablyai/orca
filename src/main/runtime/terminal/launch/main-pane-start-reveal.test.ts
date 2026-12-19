@@ -305,4 +305,268 @@ describe('a main-held pane’s start', () => {
     expect(publishedStatus()).toBeUndefined()
     expect(fixture.ptyRecord('pty-early-rpc')).toBeDefined()
   })
+
+  it('marks resumed sleep record live before settling and refuses to retire a starter-owned PTY', async () => {
+    const fixture = await setupMainOwnedWorkspace()
+    const { runtime } = fixture
+    const paneKey = `${TAB}:${LEAF}`
+    await runtime.applyLayoutCommand({
+      type: 'createTerminalTab',
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      leafId: LEAF
+    })
+    type SessionWriter = {
+      store: { setWorkspaceSession: (next: unknown) => void }
+      resolveMobileSessionResumeCommand: () => unknown
+      paneStarter: () => { ownsStart: (key: string, ptyId: string) => boolean }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture exposes internal runtime hooks for regression verification.
+    const internals = runtime as unknown as SessionWriter
+    const current = fixture.session()
+    internals.store.setWorkspaceSession({
+      ...current,
+      sleepingAgentSessionsByPaneKey: {
+        ...current.sleepingAgentSessionsByPaneKey,
+        [paneKey]: {
+          paneKey,
+          tabId: TAB,
+          worktreeId: WORKTREE_ID,
+          agent: 'codex',
+          providerSession: { key: 'session_id', id: 'sess-codex-1' },
+          prompt: 'resume',
+          state: 'done',
+          origin: 'worktree-sleep',
+          capturedAt: 100,
+          updatedAt: 100
+        }
+      }
+    })
+    const kill = vi.fn(() => true)
+    runtime.setPtyController({
+      spawn: async () => {
+        const latest = fixture.session()
+        const layout = latest.terminalLayoutsByTabId[TAB]!
+        internals.store.setWorkspaceSession({
+          ...latest,
+          terminalLayoutsByTabId: {
+            ...latest.terminalLayoutsByTabId,
+            [TAB]: { ...layout, ptyIdsByLeafId: { [LEAF]: 'pty-woken' } }
+          }
+        })
+        runtime.registerPty('pty-woken', WORKTREE_ID, null, { tabId: TAB, leafId: LEAF })
+        return { id: 'pty-woken' }
+      },
+      write: () => true,
+      kill,
+      getForegroundProcess: async () => null
+    })
+    vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+      id: WORKTREE_ID,
+      path: REPO.path,
+      connectionId: null,
+      repo: null,
+      folderWorkspace: null
+    })
+    vi.spyOn(internals, 'resolveMobileSessionResumeCommand').mockReturnValue({
+      command: 'codex resume sess-codex-1',
+      launchAgent: 'codex',
+      resumeProviderSession: { key: 'session_id', id: 'sess-codex-1' }
+    })
+
+    const started = await runtime.ensureRestoredPaneStarted({
+      worktreeId: WORKTREE_ID,
+      tabId: TAB,
+      leafId: LEAF
+    })
+    expect(started?.id).toBe('pty-woken')
+    expect(fixture.session().sleepingAgentSessionsByPaneKey?.[paneKey]?.origin).toBe('live')
+    expect(internals.paneStarter().ownsStart(paneKey, 'pty-woken')).toBe(true)
+
+    // Even if sleepingAgentSessionsByPaneKey still reports worktree-sleep while lastOutputAt is null,
+    // an overlapping second startPane must not retire/kill the PTY that PaneStarter just started.
+    const afterResume = fixture.session()
+    const resumedRecord = afterResume.sleepingAgentSessionsByPaneKey?.[paneKey]
+    expect(resumedRecord).toBeDefined()
+    internals.store.setWorkspaceSession({
+      ...afterResume,
+      sleepingAgentSessionsByPaneKey: {
+        ...afterResume.sleepingAgentSessionsByPaneKey,
+        [paneKey]: {
+          ...resumedRecord!,
+          origin: 'worktree-sleep',
+          state: 'done'
+        }
+      }
+    })
+    const secondReply = await runtime.applyLayoutCommand({
+      type: 'startPane',
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      paneKey
+    })
+    expect(secondReply.ok).toBe(true)
+    expect(kill).not.toHaveBeenCalled()
+    expect(fixture.session().terminalLayoutsByTabId[TAB]?.ptyIdsByLeafId?.[LEAF]).toBe('pty-woken')
+  })
+
+  it('invalidates an in-flight start when restartPane stops the pane so a fresh replacement spawns', async () => {
+    const fixture = await setupMainOwnedWorkspace()
+    const { runtime } = fixture
+    const paneKey = `${TAB}:${LEAF}`
+    await runtime.applyLayoutCommand({
+      type: 'createTerminalTab',
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      leafId: LEAF
+    })
+    fixture.bindPane(TAB, LEAF, 'pty-old')
+    let releaseFirstSpawn!: () => void
+    let spawnCount = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture accesses runtime internals for overlap test.
+    const internals = runtime as unknown as {
+      store: { setWorkspaceSession: (next: unknown) => void }
+      layoutCommandRun: (command: unknown) => { stopBeforeWrite?: (ptyIds: string[]) => boolean }
+      paneStarter: () => { ownsStart: (key: string, ptyId: string) => boolean }
+    }
+    runtime.setPtyController({
+      spawn: async () => {
+        spawnCount += 1
+        const ptyId = spawnCount === 1 ? 'pty-first' : 'pty-replacement'
+        if (spawnCount === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirstSpawn = resolve
+          })
+        }
+        const latest = fixture.session()
+        const layout = latest.terminalLayoutsByTabId[TAB]!
+        internals.store.setWorkspaceSession({
+          ...latest,
+          terminalLayoutsByTabId: {
+            ...latest.terminalLayoutsByTabId,
+            [TAB]: { ...layout, ptyIdsByLeafId: { [LEAF]: ptyId } }
+          }
+        })
+        runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB, leafId: LEAF })
+        return { id: ptyId }
+      },
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null
+    })
+    vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+      id: WORKTREE_ID,
+      path: REPO.path,
+      connectionId: null,
+      repo: null,
+      folderWorkspace: null
+    })
+
+    const firstStart = runtime.ensureRestoredPaneStarted({
+      worktreeId: WORKTREE_ID,
+      tabId: TAB,
+      leafId: LEAF
+    })
+    await vi.waitFor(() => expect(spawnCount).toBe(1))
+
+    const restartCommand = {
+      type: 'restartPane' as const,
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      paneKey
+    }
+    expect(internals.layoutCommandRun(restartCommand).stopBeforeWrite?.(['pty-old'])).toBe(true)
+
+    const replacement = await runtime.ensureRestoredPaneStarted({
+      worktreeId: WORKTREE_ID,
+      tabId: TAB,
+      leafId: LEAF
+    })
+    releaseFirstSpawn()
+    await firstStart
+
+    expect(spawnCount).toBe(2)
+    expect(replacement?.id).toBe('pty-replacement')
+    expect(internals.paneStarter().ownsStart(paneKey, 'pty-first')).toBe(false)
+    expect(internals.paneStarter().ownsStart(paneKey, 'pty-replacement')).toBe(true)
+  })
+
+  it('keeps an in-flight start intact when a competing restartPane stop is refused', async () => {
+    const fixture = await setupMainOwnedWorkspace()
+    const { runtime } = fixture
+    const paneKey = `${TAB}:${LEAF}`
+    await runtime.applyLayoutCommand({
+      type: 'createTerminalTab',
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      leafId: LEAF
+    })
+    fixture.bindPane(TAB, LEAF, 'pty-old')
+    const publishedStatus = (): string | undefined => {
+      const { snapshot, unsubscribe } = runtime.subscribeWorkspaceLayouts(() => {})
+      unsubscribe()
+      const ws = snapshot.find((entry) => entry.key === WORKTREE_ID)?.layout
+      const tab = ws?.tabs.find((entry) => entry.entityId === TAB)
+      return tab?.terminal?.panes.find((pane) => pane.leafId === LEAF)?.status
+    }
+    let releaseSpawn!: () => void
+    let spawnCount = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture accesses runtime internals for refused-stop test.
+    const internals = runtime as unknown as {
+      store: { setWorkspaceSession: (next: unknown) => void }
+      layoutCommandRun: (command: unknown) => { stopBeforeWrite?: (ptyIds: string[]) => boolean }
+      paneStarter: () => { ownsStart: (key: string, ptyId: string) => boolean }
+    }
+    runtime.setPtyController({
+      spawn: async () => {
+        spawnCount += 1
+        await new Promise<void>((resolve) => {
+          releaseSpawn = resolve
+        })
+        const latest = fixture.session()
+        const layout = latest.terminalLayoutsByTabId[TAB]!
+        internals.store.setWorkspaceSession({
+          ...latest,
+          terminalLayoutsByTabId: {
+            ...latest.terminalLayoutsByTabId,
+            [TAB]: { ...layout, ptyIdsByLeafId: { [LEAF]: 'pty-kept' } }
+          }
+        })
+        runtime.registerPty('pty-kept', WORKTREE_ID, null, { tabId: TAB, leafId: LEAF })
+        return { id: 'pty-kept' }
+      },
+      write: () => true,
+      kill: () => false,
+      getForegroundProcess: async () => null
+    })
+    vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+      id: WORKTREE_ID,
+      path: REPO.path,
+      connectionId: null,
+      repo: null,
+      folderWorkspace: null
+    })
+
+    const inFlightStart = runtime.ensureRestoredPaneStarted({
+      worktreeId: WORKTREE_ID,
+      tabId: TAB,
+      leafId: LEAF
+    })
+    await vi.waitFor(() => expect(spawnCount).toBe(1))
+    expect(publishedStatus()).toBe('starting')
+
+    const restartCommand = {
+      type: 'restartPane' as const,
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      paneKey
+    }
+    expect(internals.layoutCommandRun(restartCommand).stopBeforeWrite?.(['pty-old'])).toBe(false)
+
+    releaseSpawn()
+    const started = await inFlightStart
+    expect(started?.id).toBe('pty-kept')
+    expect(internals.paneStarter().ownsStart(paneKey, 'pty-kept')).toBe(true)
+    expect(publishedStatus()).toBeUndefined()
+  })
 })

@@ -93,9 +93,10 @@ export function noteHiddenAgentResumePtyEnded(session: ConnectPanePtySession): v
 /** Wait for reveal only when the host proves a hidden session gone; live and unverifiable sessions still reattach. */
 export function startDeferredSessionReattachUnlessHiddenAgentResume(
   session: ConnectPanePtySession,
-  sessionId: string
+  sessionId: string,
+  options?: { afterMainStart?: true }
 ): void {
-  const reattach = (): void => startDeferredSessionReattach(session, sessionId)
+  const reattach = (): void => startDeferredSessionReattach(session, sessionId, options)
   if (
     // Why local only: hasPty answers for this machine's providers; a paired host's id reads unverifiable.
     isRemoteRuntimePtyId(sessionId) ||

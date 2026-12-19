@@ -100,16 +100,26 @@ export function sleep(model: WorkspaceLayoutModel, command: CommandOf<'sleep'>):
   for (const { paneKey, leafId } of targets) {
     const record = records.get(paneKey)
     if (record) {
-      leaves ??= { ...workspace.leaves }
-      const kept = omitStoredFields(leaves[leafId] ?? {}, ['sleeping', 'resume'])
+      const existingLeaf = workspace.leaves?.[leafId] ?? {}
       const stored = omitStoredFields(record, ['paneKey', 'tabId', 'worktreeId'])
+      // Never let a stale recordOnly sleep mirror replace or demote a pane already marked live.
+      if (
+        command.recordOnly === true &&
+        isPaneSleepRecord(stored) &&
+        existingLeaf.resume?.origin === 'live' &&
+        stored.capturedAt <= existingLeaf.resume.capturedAt
+      ) {
+        continue
+      }
+      leaves ??= { ...workspace.leaves }
+      const kept = omitStoredFields(existingLeaf, ['sleeping', 'resume'])
       // A recordOnly capture of a running agent ('live'/'quit') is a resume record, not a sleep.
       const next = isPaneSleepRecord(stored) ? { sleeping: stored } : { resume: stored }
       leaves[leafId] = { ...kept, ...next }
     }
   }
   return applied(
-    withWorkspace(model, command.workspace, leaves ? { ...workspace, leaves } : workspace),
+    leaves ? withWorkspace(model, command.workspace, { ...workspace, leaves }) : model,
     { slept: targets.map((pane) => pane.paneKey) },
     { stopPtyIds }
   )

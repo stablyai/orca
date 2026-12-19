@@ -190,8 +190,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
   }
 
   /** Main is stopping this terminal to restart its pane: its earlier start no longer stands. */
-  forgetRestoredPaneStart(ptyId: string): void {
-    this.restoredPanes?.forget(ptyId)
+  forgetRestoredPaneStart(ptyId: string, paneKey?: string): void {
+    this.restoredPanes?.forget(ptyId, paneKey)
   }
 
   /** Whether main's layout binds the pane to this terminal now: a view's ack names its current one. */
@@ -321,7 +321,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       if (created.tab.ptyId) {
         await claim.persistSiblingRestoreBindings()
         if (resumedRecord) {
-          void markResumedRecordLive(
+          await markResumedRecordLive(
             (e) => this.commitWorkspaceSessionEdit(hostId, e),
             paneKey,
             resumedRecord

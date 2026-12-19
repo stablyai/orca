@@ -74,6 +74,8 @@ export class PaneStarter {
   private readonly inFlight = new Map<string, Promise<StartedPty | null>>()
   /** Each pane's last started terminal: its bind write can land after the start resolves. */
   private readonly started = new Map<string, StartedPty>()
+  private readonly startedPtyIds = new Map<string, true>()
+  private readonly startGenerations = new Map<string, number>()
   /** Each pane's window-tab start, by the terminal it ran: that terminal's own end spends it. */
   private readonly windowStarts = new Map<string, string>()
   /** Terminals whose process ended on its own: no close, kill, sleep, restart or daemon replacement. */
@@ -114,12 +116,14 @@ export class PaneStarter {
     if (trigger.automatic && this.ports.isHeld?.(pane, bound)) {
       return Promise.reject(new Error(NEWER_DAEMON_HOLD_ERROR))
     }
+    const generation = this.startGenerations.get(key) ?? 0
     this.ports.starting?.(pane)
     const start = Promise.resolve()
       .then(() => this.ports.start(pane, restoredPaneStartPlan(pane, bound), trigger))
       .then((pty) => {
-        if (pty) {
+        if (pty && (this.startGenerations.get(key) ?? 0) === generation) {
           this.started.set(key, pty)
+          remember(this.startedPtyIds, pty.id, true)
           if (trigger.trackAsWindowStart) {
             remember(this.windowStarts, key, pty.id)
           } else if (this.windowStarts.get(key) === NO_TERMINAL) {
@@ -129,6 +133,9 @@ export class PaneStarter {
         return pty
       })
       .catch((error: unknown) => {
+        if ((this.startGenerations.get(key) ?? 0) !== generation) {
+          throw error
+        }
         const winner = this.ports.boundPtyId(pane)
         if (this.isOwnLive(pane, winner)) {
           this.ports.clearStatus?.(pane)
@@ -145,6 +152,8 @@ export class PaneStarter {
         if (this.inFlight.get(key) === start) {
           this.ports.startEnded?.(pane)
           this.inFlight.delete(key)
+        } else if (!this.inFlight.has(key)) {
+          this.ports.startEnded?.(pane)
         }
       })
     this.inFlight.set(key, start)
@@ -164,12 +173,16 @@ export class PaneStarter {
     if (this.inFlight.has(key)) {
       return null
     }
+    const generation = this.startGenerations.get(key) ?? 0
     // Published before the first await, so a view reloaded meanwhile waits rather than starting it.
     this.ports.starting?.(pane)
     const result = run()
     // A start that left no terminal on a pane main still holds (it failed) is spent as it ends; a refused tab leaves none.
     const ranWithout = (): void => {
-      if (this.ports.boundPtyId(pane) !== null) {
+      if (
+        (this.startGenerations.get(key) ?? 0) === generation &&
+        this.ports.boundPtyId(pane) !== null
+      ) {
         remember(this.windowStarts, key, NO_TERMINAL)
       }
     }
@@ -181,8 +194,11 @@ export class PaneStarter {
             ranWithout()
             return null
           }
-          this.started.set(key, { id })
-          remember(this.windowStarts, key, id)
+          if ((this.startGenerations.get(key) ?? 0) === generation) {
+            this.started.set(key, { id })
+            remember(this.startedPtyIds, id, true)
+            remember(this.windowStarts, key, id)
+          }
           return { id }
         },
         (error: unknown) => {
@@ -194,6 +210,8 @@ export class PaneStarter {
         if (this.inFlight.get(key) === start) {
           this.ports.startEnded?.(pane)
           this.inFlight.delete(key)
+        } else if (!this.inFlight.has(key)) {
+          this.ports.startEnded?.(pane)
         }
       })
     this.inFlight.set(key, start)
@@ -236,16 +254,30 @@ export class PaneStarter {
     return ended && !this.ports.hasResumeRecord?.(pane)
   }
 
+  /** Whether this starter currently owns an in-flight start on `paneKey` or started `ptyId`. */
+  ownsStart(paneKey: string, ptyId: string): boolean {
+    return this.inFlight.has(paneKey) || this.startedPtyIds.has(ptyId)
+  }
+
   /** Main is stopping this terminal to replace it: a start it made no longer answers for the pane. */
-  forget(ptyId: string): void {
+  forget(ptyId: string, paneKey?: string): void {
+    this.startedPtyIds.delete(ptyId)
+    const affectedKeys = new Set<string>(paneKey ? [paneKey] : [])
     for (const [key, started] of this.started) {
       if (started.id === ptyId) {
         this.started.delete(key)
+        affectedKeys.add(key)
       }
     }
     for (const [key, ran] of this.windowStarts) {
       if (ran === ptyId) {
         this.windowStarts.delete(key)
+        affectedKeys.add(key)
+      }
+    }
+    for (const key of affectedKeys) {
+      if (this.inFlight.delete(key)) {
+        remember(this.startGenerations, key, (this.startGenerations.get(key) ?? 0) + 1)
       }
     }
   }

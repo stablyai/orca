@@ -305,6 +305,98 @@ describe('layout command refusals', () => {
     })
     expect(cleared.ok && cleared.model.workspaces[WS]!.leaves![leafB]).toEqual({ ptyId: 'pty-b' })
   })
+
+  it('prevents a stale recordOnly sleep mirror from demoting a live resume record', () => {
+    const { model, tabB, leafB } = setup()
+    const paneKey = `${tabB}:${leafB}`
+    const workspace = model.workspaces[WS]!
+    const bound: WorkspaceLayoutModel = {
+      ...model,
+      workspaces: {
+        ...model.workspaces,
+        [WS]: { ...workspace, leaves: { ...workspace.leaves, [leafB]: { ptyId: 'pty-b' } } }
+      }
+    }
+    const baseRecord = {
+      paneKey,
+      tabId: tabB,
+      worktreeId: WS,
+      agent: 'codex' as const,
+      providerSession: { key: 'session_id' as const, id: 's' },
+      prompt: 'p',
+      state: 'done' as const,
+      capturedAt: 100,
+      updatedAt: 100
+    }
+    const live = applyLayoutCommand(
+      bound,
+      {
+        type: 'sleep',
+        workspace: WS,
+        paneKeys: [paneKey],
+        records: [{ ...baseRecord, origin: 'live' }],
+        recordOnly: true
+      },
+      context
+    )
+    const liveModel = live.ok ? live.model : bound
+
+    const staleMirror = applyLayoutCommand(
+      liveModel,
+      {
+        type: 'sleep',
+        workspace: WS,
+        paneKeys: [paneKey],
+        records: [
+          {
+            ...baseRecord,
+            origin: 'worktree-sleep',
+            capturedAt: 50,
+            updatedAt: 50,
+            providerSession: { key: 'session_id', id: 'stale' }
+          }
+        ],
+        recordOnly: true
+      },
+      context
+    )
+    expect(staleMirror.ok && staleMirror.model).toBe(liveModel)
+    expect(staleMirror.ok && staleMirror.model.workspaces[WS]!.leaves![leafB]).toMatchObject({
+      ptyId: 'pty-b',
+      resume: { origin: 'live', capturedAt: 100, providerSession: { key: 'session_id', id: 's' } }
+    })
+
+    const newerCapture = applyLayoutCommand(
+      liveModel,
+      {
+        type: 'sleep',
+        workspace: WS,
+        paneKeys: [paneKey],
+        records: [{ ...baseRecord, origin: 'worktree-sleep', capturedAt: 200, updatedAt: 200 }],
+        recordOnly: true
+      },
+      context
+    )
+    expect(newerCapture.ok && newerCapture.model.workspaces[WS]!.leaves![leafB]).toMatchObject({
+      ptyId: 'pty-b',
+      sleeping: { origin: 'worktree-sleep', capturedAt: 200 }
+    })
+
+    const explicitSleep = applyLayoutCommand(
+      liveModel,
+      {
+        type: 'sleep',
+        workspace: WS,
+        paneKeys: [paneKey],
+        records: [{ ...baseRecord, origin: 'worktree-sleep' }]
+      },
+      context
+    )
+    expect(explicitSleep.ok && explicitSleep.model.workspaces[WS]!.leaves![leafB]).toMatchObject({
+      ptyId: 'pty-b',
+      sleeping: { origin: 'worktree-sleep', capturedAt: 100 }
+    })
+  })
 })
 
 describe('closeTabs', () => {

@@ -70,7 +70,7 @@ export type OrphanPtyStopHost = {
   >
   ptyController: { kill(ptyId: string): boolean } | null
   getLeavesForPty(ptyId: string): readonly unknown[]
-  forgetRestoredPaneStart?(ptyId: string): void
+  forgetRestoredPaneStart?(ptyId: string, paneKey?: string): void
   isPtyStopRequested(ptyId: string): boolean
   markPtyStopRequested(ptyId: string): void
   clearPtyStopRequest(ptyId: string): void

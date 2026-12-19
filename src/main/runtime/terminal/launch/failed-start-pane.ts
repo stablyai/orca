@@ -114,6 +114,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
               paneKey
             ]
           return (
+            !this.paneStarter().ownsStart(paneKey, ptyId) &&
             pty?.connected === true &&
             pty.connectionId === null &&
             !isRemoteRuntimePtyId(ptyId) &&

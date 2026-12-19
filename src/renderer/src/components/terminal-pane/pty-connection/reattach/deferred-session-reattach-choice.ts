@@ -55,6 +55,8 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     session.startFreshSpawn()
     return
   }
+  const afterMainStart = session.pendingAfterMainStart === true
+  session.pendingAfterMainStart = false
   // Why: re-read session IDs here rather than at connect scheduling — cleanup during the caller's one-frame gap could otherwise reattach a dead session.
   const restoredPtyId =
     session.deps.restoredLeafId && session.deps.restoredPtyIdByLeafId
@@ -151,7 +153,14 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     return
   }
   if (deferredReattachSessionId) {
-    startDeferredSessionReattachUnlessHiddenAgentResume(session, deferredReattachSessionId)
+    if (afterMainStart) {
+      session.resetFreshSpawnFollowOutput?.()
+    }
+    startDeferredSessionReattachUnlessHiddenAgentResume(
+      session,
+      deferredReattachSessionId,
+      afterMainStart ? { afterMainStart: true } : undefined
+    )
   } else if (detachedRemoteLeafPtyId || detachedLivePtyId || eagerLivePtyId) {
     // Attach exact mirrored-leaf PTYs or adopt live eager agents; neither should spawn a replacement host tab.
     const attachPtyId = detachedRemoteLeafPtyId ?? detachedLivePtyId ?? eagerLivePtyId!
