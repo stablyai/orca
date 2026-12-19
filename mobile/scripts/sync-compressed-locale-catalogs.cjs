@@ -9,7 +9,7 @@ const localesDir = path.join(mobileRoot, 'src', 'i18n', 'locales')
 const enRuntimeRequiredPath = path.join(mobileRoot, 'src', 'i18n', 'en-runtime-required.json')
 const outputDir = path.join(mobileRoot, 'src', 'i18n', 'locales-compressed')
 
-const BUNDLED_LOCALES = ['de', 'es', 'fr', 'ja', 'ko', 'pt', 'ru', 'tr', 'zh', 'zh-Hant']
+const BUNDLED_LOCALES = ['de', 'es', 'fr', 'ja', 'ko', 'pt', 'ru', 'tr', 'vi', 'zh', 'zh-Hant']
 const RESOLVE_EXTS = [
   '.ts',
   '.tsx',

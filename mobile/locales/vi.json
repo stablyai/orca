@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Cho phép Orca dùng camera để quét mã QR.",
+    "NSLocalNetworkUsageDescription": "Orca kết nối với ứng dụng desktop qua mạng LAN của bạn.",
+    "NSMicrophoneUsageDescription": "Cho phép Orca dùng micro của bạn để đọc chính tả bằng giọng nói, được chuyển thành văn bản trên điện thoại này hoặc trên máy tính đã ghép nối.",
+    "NSPhotoLibraryAddUsageDescription": "Cho phép Orca lưu ảnh từ các phiên của bạn vào Ảnh.",
+    "NSPhotoLibraryUsageDescription": "Cho phép Orca đính kèm ảnh từ thư viện của bạn vào một phiên terminal trên máy tính đã ghép nối."
+  }
+}
