@@ -680,6 +680,7 @@
     "resources/plugins/launch/*/worker/quibo-core.mjs",
     "resources/plugins/launch/*/worker/quibo-herdr.mjs",
     "resources/plugins/launch/*/worker/quibo-usage.mjs",
+    "resources/plugins/launch/*/worker/quibo-engine-client.mjs",
     "**/node_modules",
     "**/dist",
     "**/out",

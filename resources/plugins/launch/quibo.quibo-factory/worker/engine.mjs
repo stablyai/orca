@@ -1,0 +1,66 @@
+import { createEngineClient } from './quibo-engine-client.mjs'
+import { createEngineReader, readEngineToken } from './quibo-core.mjs'
+import { openReader } from './reader.mjs'
+
+/**
+ * The orgs engine, used when the `engineUrl` setting is filled in.
+ * @param {import('orca/worker').OrcaWorker} orca
+ */
+export function createEngineSource(orca) {
+  let current = null
+  let revision = 0
+  const listeners = new Set()
+
+  async function setting(key) {
+    return String((await orca.settings.get(key)) ?? '').trim()
+  }
+
+  function close() {
+    current?.client.close()
+    current = null
+  }
+
+  /** Null when no engine is configured. An unreachable one fails on its first call. */
+  async function client() {
+    const url = await setting('engineUrl')
+    if (!url) {
+      close()
+      return null
+    }
+    const token = await readEngineToken(await setting('engineTokenFile'))
+    const key = `${url}\n${token}`
+    if (current?.key !== key) {
+      close()
+      const next = createEngineClient({ url, token, version: 'factory-plugin' })
+      next.onEvent(() => (revision += 1))
+      next.onState((state) => listeners.forEach((listener) => listener(state)))
+      current = { key, client: next }
+    }
+    const { client: used } = current
+    await used.connect().catch(() => {})
+    return used
+  }
+
+  return {
+    client,
+    async configured() {
+      return Boolean(await setting('engineUrl'))
+    },
+    /** Sample data wins over the engine, as it does over the factory. */
+    async openTickets(envFile, sample) {
+      const engine = sample ? null : await client()
+      return engine ? createEngineReader(engine) : openReader(envFile, sample)
+    },
+    /** Grows with every engine event, so panels reload without polling the list. */
+    revision: () => revision,
+    onState(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  }
+}
+
+/** Engine errors are written for people; anything else may quote a secret. */
+export function isEngineError(error) {
+  return error?.name === 'EngineError' || error?.name === 'EngineSettingsError'
+}
