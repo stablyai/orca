@@ -9,7 +9,6 @@ import {
   formatCandidateProvenance,
   formatCandidateSource,
   getDetectedSetupPreviewContent,
-  isSetupScriptPromptDismissed,
   isSilentSetupScriptPromptState
 } from '@/runtime/repo-hooks/setup-script-prompt'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
@@ -27,6 +26,7 @@ import {
   type SetupScriptPromptState
 } from './setup-script-prompt-render-state'
 import { useSetupScriptPromptRevalidation } from './useSetupScriptPromptRevalidation'
+import { useSetupScriptPromptDismissal } from './useSetupScriptPromptDismissal'
 import { useSetupScriptPromptInspection } from './useSetupScriptPromptInspection'
 import { invalidateCachedSetupScriptPromptState } from './setup-script-prompt-inspection-cache'
 import { useRenderedSetupScriptPromptState } from './useRenderedSetupScriptPromptState'
@@ -55,8 +55,6 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   const settings = useAppStoreKey('settings')
   const { updateRepo, openSettingsPage, openSettingsTarget, setSettingsSearchQuery } =
     appStoreActions
-  const dismissedRepoIds = useAppStoreKey('setupScriptPromptDismissedRepoIds')
-  const dismissSetupScriptPrompt = appStoreActions.dismissSetupScriptPrompt
   const [promptState, setPromptState] = useState<SetupScriptPromptState | null>(null)
   const [setupDraftEdit, setSetupDraftEdit] = useState<SetupScriptDraftEdit | null>(null)
   const [importingRepoHostIdentity, setImportingRepoHostIdentity] = useState<string | null>(null)
@@ -69,9 +67,15 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     [activeRepoId, activeWorktree, repos, settings]
   )
   const activeRepoHostIdentity = activeRepo ? getRepoHostIdentity(activeRepo) : null
-  const dismissed = activeRepoHostIdentity
-    ? isSetupScriptPromptDismissed(activeRepoHostIdentity, dismissedRepoIds)
-    : false
+  const editedSetupDraft =
+    setupDraftEdit?.repoHostIdentity === activeRepoHostIdentity ? setupDraftEdit.draft : null
+  const { dismissed, handleDismiss } = useSetupScriptPromptDismissal({
+    activeRepo,
+    activeWorktree,
+    activeRepoHostIdentity,
+    editedSetupDraft,
+    promptState
+  })
   const activeWorktrees = useAppStoreEntry(
     'worktreesByRepo',
     dismissed ? null : (activeRepo?.id ?? null)
@@ -80,9 +84,6 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     () => activeRepo && hasSecondWorktreeForRepo(activeWorktrees, activeRepo),
     [activeWorktrees, activeRepo]
   )
-  const editedSetupDraft =
-    setupDraftEdit?.repoHostIdentity === activeRepoHostIdentity ? setupDraftEdit.draft : null
-
   const waitingForWorktree = !hasSecondWorktree && editedSetupDraft === null
   const isSuppressed = dismissed || !activeRepo || waitingForWorktree
 
@@ -173,27 +174,6 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     }
     openLocalCommandSettings(activeRepo.id, getRepoExecutionHostId(activeRepo))
   }, [activeRepo, activeRepoHostIdentity, openLocalCommandSettings, promptState])
-
-  const handleDismiss = useCallback(() => {
-    if (activeRepo && activeRepoHostIdentity) {
-      if (
-        promptState?.repoId === activeRepo.id &&
-        promptState.repoHostIdentity === activeRepoHostIdentity &&
-        promptState.status === 'ok' &&
-        !promptState.hasEffectiveSetup
-      ) {
-        track(
-          'setup_script_prompt_action',
-          buildSetupScriptPromptActionTelemetry({
-            action: 'dismissed',
-            candidate: promptState.candidate,
-            hasSharedHooks: promptState.hasSharedHooks
-          })
-        )
-      }
-      dismissSetupScriptPrompt(activeRepoHostIdentity)
-    }
-  }, [activeRepo, activeRepoHostIdentity, dismissSetupScriptPrompt, promptState])
 
   const saveSetupCandidate = useCallback(
     async (input: {

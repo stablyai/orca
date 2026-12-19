@@ -164,7 +164,8 @@ export type UISliceContextual = {
     options?: { silent?: boolean }
   ) => void
   setupScriptPromptDismissedRepoIds: readonly string[]
-  dismissSetupScriptPrompt: (repoHostIdentity: string) => void
+  dismissSetupScriptPrompt: (repoHostIdentity: string, workspaceId?: string) => void
+  resolvePendingSetupScriptDismissals: () => void
   setupGuideSidebarDismissed: boolean
   setSetupGuideSidebarDismissed: (dismissed: boolean) => void
   setupGuideBrowserMilestoneMigrated: boolean

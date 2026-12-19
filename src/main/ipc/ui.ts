@@ -1,3 +1,4 @@
+import { withSetupScriptPromptDismissals } from '../../shared/workspace-setup/setup-script-prompt-dismissals'
 import { ipcMain, type WebContents } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
@@ -150,6 +151,23 @@ export function registerUIHandlers(
     } else if (args.appRailIntroSeen === true) {
       throw new Error('Cannot record App rail intro while moving workspaces')
     }
+  })
+
+  // A delayed VM attachment can complete after another window dismissed a different card.
+  ipcMain.handle('ui:addSetupScriptPromptDismissals', (_event, keys: unknown) => {
+    if (
+      isWslMoveWindowWriteHeld() ||
+      !Array.isArray(keys) ||
+      !keys.every((key) => typeof key === 'string')
+    ) {
+      return false
+    }
+    const saved = store.getUI().setupScriptPromptDismissedRepoIds
+    const next = withSetupScriptPromptDismissals(saved, keys)
+    if (next !== saved) {
+      store.updateUI({ setupScriptPromptDismissedRepoIds: next })
+    }
+    return true
   })
 
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.

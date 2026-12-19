@@ -31266,6 +31266,7 @@
     }
   },
   "setupScriptPrompt": {
+    "choiceFailed": "Impossible d'enregistrer votre choix. Réessayez.",
     "candidateLabels": {
       "codexEnvironment": "Environnement Codex",
       "packageManager": "gestionnaire de packages"
