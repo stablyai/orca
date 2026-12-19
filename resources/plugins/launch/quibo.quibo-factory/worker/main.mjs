@@ -1,14 +1,18 @@
 import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
-import { createPgReader, PgReaderError } from './quibo-core.mjs'
+import { registerInbox } from './inbox.mjs'
+import { PgReaderError } from './quibo-core.mjs'
+import { openReader } from './reader.mjs'
 
 const TICKET_LIMIT = 500
 
 /** @type {import('orca/worker').Activate} */
 export default async function activate(orca) {
+  registerInbox(orca)
+
   /** @param {string} envFile */
   async function readTickets(envFile) {
     // One reader per load: loads are user-driven, and a changed DSN applies at once.
-    const reader = await createPgReader({ envFile: envFile || undefined })
+    const reader = await openReader(envFile)
     try {
       return await reader.tickets(TICKET_LIMIT)
     } finally {

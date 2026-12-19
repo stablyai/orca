@@ -1,0 +1,46 @@
+import { PgReaderError } from './quibo-core.mjs'
+import { openReader } from './reader.mjs'
+
+const MESSAGE_LIMIT = 100
+// A panel refuses text over 16 KiB.
+const TEXT_LIMIT = 2000
+
+/** @param {import('orca/worker').OrcaWorker} orca */
+export function registerInbox(orca) {
+  // SQL only: MCP check_inbox would mark messages as read.
+  orca.panels.handle('messages', async () => {
+    const envFile = String((await orca.settings.get('envFile')) ?? '').trim()
+    try {
+      // One reader per load, so a changed setting applies at once.
+      const reader = await openReader(envFile)
+      try {
+        const rows = await reader.messages({ limit: MESSAGE_LIMIT })
+        const messages = rows.map((row) => ({
+          id: row.id,
+          sender: row.sender ?? '',
+          recipient: row.recipient ?? '',
+          ticket: row.ticket ?? '',
+          text: clip(row.text ?? ''),
+          urgent: row.urgent === true,
+          unread: !row.read_at,
+          at: Date.parse(row.created_at) || 0
+        }))
+        return { messages, error: null }
+      } finally {
+        await reader.close()
+      }
+    } catch (error) {
+      // Other errors may quote the connection string.
+      const message =
+        error instanceof PgReaderError
+          ? error.message
+          : 'Cannot connect to the database. Check the Database env file setting.'
+      return { messages: [], error: message }
+    }
+  })
+}
+
+/** @param {string} text */
+function clip(text) {
+  return text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT)}…` : text
+}
