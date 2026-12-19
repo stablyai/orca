@@ -26078,7 +26078,8 @@
           "auto": "Auto-detect",
           "rated": "The language you speak. Quality is rated for it.",
           "alwaysUses": "The language you speak. {{model}} always uses {{language}}.",
-          "detectsItself": "The language you speak. {{model}} detects it by itself."
+          "detectsItself": "The language you speak. {{model}} detects it by itself.",
+          "traditionalChinese": "The language you speak. Text comes out in Traditional Chinese as written in Taiwan."
         },
         "modelUnload": {
           "cloud": "Cloud models run on the provider’s servers, so nothing stays loaded here."

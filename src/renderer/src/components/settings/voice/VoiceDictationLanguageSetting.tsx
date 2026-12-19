@@ -1,12 +1,14 @@
 import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import {
   DICTATION_LANGUAGE_AUTO,
+  DICTATION_LANGUAGE_TRADITIONAL_CHINESE,
   DICTATION_LANGUAGES,
+  dictationLanguageChoices,
   engineDictationLanguage
 } from '../../../../../shared/speech/models/dictation-language'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { languageDisplayName, uiCollator } from '@/i18n/ui-intl-formatters'
+import { languageDisplayName, STANDARD_LANGUAGE_NAMES, uiCollator } from '@/i18n/ui-intl-formatters'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
 import { speechModelLabel } from './speech-model-label'
@@ -41,7 +43,16 @@ function describeLanguageSetting(
     return t(
       'components.settings.voice.dictationLanguage.unsupported',
       "{{model}} doesn't support {{language}}, so it detects the language itself.",
-      { model: speechModelLabel(model, t), language: languageDisplayName(language, intlLocale) }
+      {
+        model: speechModelLabel(model, t),
+        language: languageDisplayName(language, intlLocale, STANDARD_LANGUAGE_NAMES)
+      }
+    )
+  }
+  if (language === DICTATION_LANGUAGE_TRADITIONAL_CHINESE) {
+    return t(
+      'components.settings.voice.dictationLanguage.traditionalChinese',
+      'The language you speak. Text comes out in Traditional Chinese as written in Taiwan.'
     )
   }
   return t(
@@ -71,13 +82,18 @@ export function VoiceDictationLanguageSetting({
   const codes = [
     ...new Set([
       ...(language === DICTATION_LANGUAGE_AUTO ? [] : [language]),
-      ...DICTATION_LANGUAGES,
-      ...(selectedModel?.dictationLanguages ?? [])
+      ...dictationLanguageChoices([
+        ...DICTATION_LANGUAGES,
+        ...(selectedModel?.dictationLanguages ?? [])
+      ])
     ])
   ]
   const collator = uiCollator(NAME_COLLATOR, intlLocale)
   const options = codes
-    .map((code) => ({ code, name: languageDisplayName(code, intlLocale) }))
+    .map((code) => ({
+      code,
+      name: languageDisplayName(code, intlLocale, STANDARD_LANGUAGE_NAMES)
+    }))
     .sort((a, b) => collator.compare(a.name, b.name))
   const label = t('components.settings.voice.language.title', 'Language')
   const autoLabel = t('components.settings.voice.dictationLanguage.auto', 'Auto-detect')

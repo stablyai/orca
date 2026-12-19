@@ -1,0 +1,74 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { DICTATION_LANGUAGES, engineDictationLanguage } from '../models/dictation-language'
+import { createDictationTextPipeline } from './dictation-text-pipeline'
+import {
+  loadTraditionalChineseConverter,
+  type TraditionalChineseConverter
+} from './dictation-traditional-chinese'
+
+const whisper = { language: 'multilingual', dictationLanguages: DICTATION_LANGUAGES }
+const englishOnly = { language: 'en' }
+
+let toTraditional: TraditionalChineseConverter
+beforeAll(async () => {
+  toTraditional = await loadTraditionalChineseConverter()
+})
+
+function dictate(
+  text: string,
+  settings: { dictationLanguage: string; uiLocale?: string },
+  model: { language: string; dictationLanguages?: readonly string[] } = whisper
+): string {
+  const clean = createDictationTextPipeline(
+    model,
+    { ...settings, removeFillerWords: false },
+    [],
+    toTraditional
+  )
+  return clean ? clean(text) : text
+}
+
+describe('Traditional Chinese dictation', () => {
+  it('sends the model plain Chinese', () => {
+    expect(engineDictationLanguage(whisper, 'zh-Hant')).toBe('zh')
+  })
+
+  it.each([
+    ['干净', '乾淨'],
+    ['干部', '幹部'],
+    ['干扰', '干擾'],
+    ['皇后', '皇后'],
+    ['后来', '後來'],
+    ['挽救', '挽救'],
+    ['头发', '頭髮'],
+    ['发现', '發現'],
+    ['台湾的台风', '台灣的颱風'],
+    ['这台电脑', '這台電腦'],
+    ['软件', '軟體'],
+    ['视频', '影片'],
+    ['网络', '網路'],
+    ['信息', '資訊'],
+    ['帮我把这个 worktree 的 setup script 改一下', '幫我把這個 worktree 的 setup script 改一下'],
+    [
+      '我們今天在臺北討論專案進度，網路上的資訊很多。',
+      '我們今天在臺北討論專案進度，網路上的資訊很多。'
+    ],
+    ['Run pnpm test before you push.', 'Run pnpm test before you push.'],
+    // Japanese kanji are not Chinese to convert.
+    ['会議の資料を発見しました', '会議の資料を発見しました']
+  ])('writes %s as %s', (heard, written) => {
+    expect(dictate(heard, { dictationLanguage: 'zh-Hant' })).toBe(written)
+  })
+
+  it.each([
+    [{ dictationLanguage: 'auto', uiLocale: 'zh-Hant' }, whisper, '軟體'],
+    [{ dictationLanguage: 'auto', uiLocale: 'zh' }, whisper, '软件'],
+    [{ dictationLanguage: 'auto', uiLocale: 'en' }, whisper, '软件'],
+    [{ dictationLanguage: 'zh', uiLocale: 'zh-Hant' }, whisper, '软件'],
+    [{ dictationLanguage: 'ja', uiLocale: 'zh-Hant' }, whisper, '软件'],
+    [{ dictationLanguage: 'auto', uiLocale: 'zh-Hant' }, englishOnly, '软件'],
+    [{ dictationLanguage: 'zh-Hant' }, { language: 'zh-en' }, '軟體']
+  ])('converts only for Traditional Chinese: %o', (settings, model, written) => {
+    expect(dictate('软件', settings, model)).toBe(written)
+  })
+})

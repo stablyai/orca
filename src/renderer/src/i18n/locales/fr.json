@@ -25993,7 +25993,8 @@
           "auto": "Détection automatique",
           "rated": "La langue que vous parlez. La qualité est évaluée pour elle.",
           "alwaysUses": "La langue que vous parlez. {{model}} utilise toujours {{language}}.",
-          "detectsItself": "La langue que vous parlez. {{model}} la détecte seul."
+          "detectsItself": "La langue que vous parlez. {{model}} la détecte seul.",
+          "traditionalChinese": "La langue que vous parlez. Le texte est écrit en chinois traditionnel, comme à Taïwan."
         },
         "modelUnload": {
           "cloud": "Les modèles cloud tournent sur les serveurs du fournisseur, donc rien ne reste chargé ici."

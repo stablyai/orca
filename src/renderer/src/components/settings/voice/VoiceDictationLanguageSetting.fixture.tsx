@@ -62,3 +62,22 @@ export const parakeetIgnores = defineFixture({
   width: 640,
   render: render('ko', model('Parakeet TDT v3', 'transducer'))
 })
+
+export const whisperTraditionalChinese = defineFixture({
+  width: 640,
+  render: render('zh-Hant', model('Whisper Tiny', 'whisper', DICTATION_LANGUAGES))
+})
+
+export const whisperChineseSearch = defineFixture({
+  width: 640,
+  render: render('zh', model('Whisper Tiny', 'whisper', DICTATION_LANGUAGES)),
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[role="combobox"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const input = frame.ownerDocument.querySelector<HTMLInputElement>('[cmdk-input]')
+    if (input) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'chin')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  }
+})

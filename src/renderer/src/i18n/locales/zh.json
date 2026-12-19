@@ -24897,7 +24897,8 @@
           "auto": "自动检测",
           "rated": "你说的语言，质量按此语言评分",
           "alwaysUses": "你说的语言，{{model}} 始终使用{{language}}",
-          "detectsItself": "你说的语言，{{model}} 会自动识别"
+          "detectsItself": "你说的语言，{{model}} 会自动识别",
+          "traditionalChinese": "你说的语言，文字会以台湾惯用的繁体中文输出"
         },
         "modelUnload": {
           "cloud": "云端模型在服务商的服务器上运行，因此这里不会加载任何内容"

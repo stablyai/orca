@@ -13,6 +13,11 @@ const numberFormats = new WeakMap<FormatterOptions, CachedFormatter<Intl.NumberF
 const collators = new WeakMap<FormatterOptions, CachedFormatter<Intl.Collator>>()
 const displayNames = new WeakMap<FormatterOptions, CachedFormatter<Intl.DisplayNames>>()
 const LANGUAGE_NAMES: Intl.DisplayNamesOptions = { type: 'language' }
+/** Names a script or region after the language, as in "Chinese (Traditional)", so variants sort beside it. */
+export const STANDARD_LANGUAGE_NAMES: Intl.DisplayNamesOptions = {
+  type: 'language',
+  languageDisplay: 'standard'
+}
 
 // Module-level formatters would freeze the language active at import; key by options object and rebuild on switches.
 function cachedFormatter<T>(
@@ -88,14 +93,18 @@ export function uiCollator(options: Intl.CollatorOptions, intlLocale?: string): 
   )
 }
 
-export function languageDisplayName(locale: string, intlLocale?: string): string {
+export function languageDisplayName(
+  locale: string,
+  intlLocale?: string,
+  options: Intl.DisplayNamesOptions = LANGUAGE_NAMES
+): string {
   try {
     return (
       cachedFormatter(
         displayNames,
-        LANGUAGE_NAMES,
+        options,
         Intl.DisplayNames,
-        (uiLocale) => new Intl.DisplayNames(uiLocale, LANGUAGE_NAMES),
+        (uiLocale) => new Intl.DisplayNames(uiLocale, options),
         intlLocale
       ).of(locale) ?? locale
     )

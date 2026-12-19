@@ -8,6 +8,9 @@ import {
   type DictationCleanupResult
 } from '../../shared/speech/dictation/dictation-cleanup'
 import type { DictationTerm } from '../../shared/speech/dictation/dictation-dictionary'
+import { dictationOutputsTraditionalChinese } from '../../shared/speech/dictation/dictation-text-pipeline'
+import { loadTraditionalChineseConverter } from '../../shared/speech/dictation/dictation-traditional-chinese'
+import type { UiLanguage } from '../../shared/i18n/ui-language'
 import type { VoiceSettings } from '../../shared/speech/speech-types'
 import { getCommitMessageModel } from '../../shared/source-control/ai/generation/commit-message-agent-spec'
 import {
@@ -19,10 +22,16 @@ import { generateDictationCleanup } from '../text-generation/requests/dictation-
 import { textGenerationFailureCodeFields } from '../../shared/text-generation/text-generation-failure-copy'
 import { isCloudVoiceBlockedByTeam } from './voice-team-policy'
 import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
+import { dictationUiLocale } from './dictation-ui-locale'
+import { getCatalogModel } from './model-catalog'
 
 export type DictationCleanupDeps = {
-  getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] & { voice?: VoiceSettings }
+  getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] & {
+    voice?: VoiceSettings
+    uiLanguage?: UiLanguage
+  }
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
+  getSystemLocale?: () => string
 }
 
 const skipsByRequest = new Map<string, () => void>()
@@ -33,6 +42,17 @@ export function cancelDictationCleanup(requestId: string): void {
 
 // One folder for every run, so the agent reads no project and keeps one history bucket, not one per dictation.
 const cleanupFolder = (): string => join(tmpdir(), 'orca-dictation-cleanup')
+
+// The agent may answer in Simplified; cleaned text keeps the script dictation wrote.
+async function inDictatedScript(text: string, deps: DictationCleanupDeps): Promise<string> {
+  const settings = deps.getSettings()
+  const uiLocale = dictationUiLocale(settings, deps.getSystemLocale?.())
+  const voice = settings.voice && { ...settings.voice, uiLocale }
+  if (!voice || !dictationOutputsTraditionalChinese(getCatalogModel(voice.sttModel), voice)) {
+    return text
+  }
+  return (await loadTraditionalChineseConverter())(text)
+}
 
 /** Runs the user's agent on dictated text, on this computer, in an empty folder of its own. */
 export async function cleanUpDictatedText(
@@ -98,7 +118,7 @@ export async function cleanUpDictatedText(
     }
     return {
       status: 'cleaned',
-      text: outcome.text,
+      text: await inDictatedScript(outcome.text, deps),
       agentLabel: outcome.agentLabel ?? params.agentId,
       model:
         (params.agentId !== 'custom' &&

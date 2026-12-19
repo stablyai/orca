@@ -5,8 +5,10 @@ import {
 } from '../../shared/speech/dictation/dictation-dictionary'
 import {
   createDictationTextPipeline,
+  dictationOutputsTraditionalChinese,
   type DictationTextSettings
 } from '../../shared/speech/dictation/dictation-text-pipeline'
+import { loadTraditionalChineseConverter } from '../../shared/speech/dictation/dictation-traditional-chinese'
 import { getCatalogModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import { sileroVadLanded } from './speech-vad-model'
@@ -40,6 +42,22 @@ function cleanTranscriptEvents(sink: SttEventSink, clean: (text: string) => stri
         ? { ...event, text: event.text && clean(event.text) }
         : event
     )
+}
+
+// Holds events, in order, until the cleaner is ready; the first dictation loads the Chinese tables.
+function cleanTranscriptEventsOnceReady(
+  sink: SttEventSink,
+  ready: Promise<((text: string) => string) | null>
+): SttEventSink {
+  let deliver: SttEventSink | null = null
+  const held: SttEvent[] = []
+  void ready.then((clean) => {
+    deliver = clean ? cleanTranscriptEvents(sink, clean) : sink
+    for (const event of held.splice(0)) {
+      deliver(event)
+    }
+  })
+  return (event) => (deliver ? deliver(event) : void held.push(event))
 }
 
 export class SttService {
@@ -78,11 +96,26 @@ export class SttService {
     owner = 'desktop',
     voice?: Partial<DictationTextSettings>
   ): Promise<void> {
-    const clean = createDictationTextPipeline(getCatalogModel(modelId), voice, terms)
+    const model = getCatalogModel(modelId)
+    const clean = createDictationTextPipeline(model, voice, terms)
+    const cleanedSink = dictationOutputsTraditionalChinese(model, voice)
+      ? cleanTranscriptEventsOnceReady(
+          sink,
+          loadTraditionalChineseConverter().then(
+            (toTraditional) => createDictationTextPipeline(model, voice, terms, toTraditional),
+            (error: unknown) => {
+              console.warn('[speech] Traditional Chinese conversion unavailable:', error)
+              return clean
+            }
+          )
+        )
+      : clean
+        ? cleanTranscriptEvents(sink, clean)
+        : sink
     return startSttDictation(
       this.state,
       modelId,
-      clean ? cleanTranscriptEvents(sink, clean) : sink,
+      cleanedSink,
       dictationVocabulary(terms),
       owner,
       voice?.dictationLanguage

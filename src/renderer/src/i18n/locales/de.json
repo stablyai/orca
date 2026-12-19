@@ -25978,7 +25978,8 @@
           "auto": "Automatisch erkennen",
           "rated": "Die Sprache, die du sprichst. Die Qualität wird dafür bewertet.",
           "alwaysUses": "Die Sprache, die du sprichst. {{model}} nutzt immer {{language}}.",
-          "detectsItself": "Die Sprache, die du sprichst. {{model}} erkennt sie selbst."
+          "detectsItself": "Die Sprache, die du sprichst. {{model}} erkennt sie selbst.",
+          "traditionalChinese": "Die Sprache, die du sprichst. Der Text erscheint in traditionellem Chinesisch, wie es in Taiwan geschrieben wird."
         },
         "modelUnload": {
           "cloud": "Cloud-Modelle laufen auf den Servern des Anbieters, daher bleibt hier nichts geladen."
