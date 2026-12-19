@@ -1,9 +1,6 @@
 import { useSupportedGroupHookSettings } from '@/components/settings/repository/hooks/use-supported-group-hook-settings'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
-import type { GeneralSubPage } from '../general/general-sub-pages'
-import type { McpServerSubPage } from '../mcp-servers/mcp-server-sub-page'
-import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
 import { useCallback, useMemo, useState } from 'react'
 import type { SettingsRepoHooksMap } from '../navigation/use-settings-repo-hooks-inspection'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
@@ -37,6 +34,7 @@ import {
 import { useTerminalConfigImport } from '../terminal/configuration/useTerminalConfigImport'
 import { useWarpThemeImport } from '../terminal/themes/useWarpThemeImport'
 import { getInitialMountedSectionIds } from './settings-load-performance'
+import { useSettingsVisitState } from './use-settings-visit-state'
 import { useOptInOnlyExperimentRows } from '../advanced/use-opt-in-only-experiment-rows'
 import {
   buildRepoIdToHostSelection,
@@ -163,10 +161,7 @@ export function useSettingsStoreModel() {
     () => fontSuggestions.filter((font) => font !== DEFAULT_APP_FONT_FAMILY),
     [fontSuggestions]
   )
-  const [activeSectionId, setActiveSectionId] = useState('general')
-  const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
-  const [mcpServerSubPage, setMcpServerSubPage] = useState<McpServerSubPage | null>(null)
-  const [projectSubPage, setProjectSubPage] = useState<ProjectSettingsSubpage | null>(null)
+  const visit = useSettingsVisitState(settingsNavigationTarget)
   const [mountedSectionIds, setMountedSectionIds] = useState<Set<string>>(
     getInitialMountedSectionIds
   )
@@ -191,7 +186,7 @@ export function useSettingsStoreModel() {
     nativeAccounts,
     releaseNativeAccounts,
     consumeSettingsNavigation
-  } = useSettingsHostNavigation(settingsNavigationTarget)
+  } = useSettingsHostNavigation(settingsNavigationTarget, visit.returnPosition?.host)
   const defaultScope = defaultScopeHost(settings)
   const defaultRuntimeEnvironmentId =
     defaultScope.kind === 'environment' ? defaultScope.environmentId : null
@@ -217,12 +212,7 @@ export function useSettingsStoreModel() {
 
   return {
     hookSettingsGroups,
-    generalSubPage,
-    setGeneralSubPage,
-    mcpServerSubPage,
-    setMcpServerSubPage,
-    projectSubPage,
-    setProjectSubPage,
+    ...visit,
     settings,
     keybindings,
     updateSettings,
@@ -273,8 +263,6 @@ export function useSettingsStoreModel() {
     fontSuggestions,
     setFontSuggestions: setInstalledFontSuggestions,
     terminalFontSuggestions,
-    activeSectionId,
-    setActiveSectionId,
     mountedSectionIds,
     setMountedSectionIds,
     pendingNavRequestTick,
