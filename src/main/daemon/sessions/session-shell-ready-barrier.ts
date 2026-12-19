@@ -1,3 +1,4 @@
+import { isPowerShellExecutableName } from '../../pty/shell-startup/powershell-osc133-bootstrap'
 import { shellReadyMarkerComesFromLineEditor } from '../../../shared/terminal/output/shell-ready-marker-timing'
 import { extractOnlyTerminalQueryReplies } from '../../../shared/terminal/protocol/queries/terminal-query-reply'
 import {
@@ -17,7 +18,7 @@ import { basename } from 'node:path'
 import type { ShellReadyState } from '../protocol/daemon-rpc-contract'
 
 const SHELL_READY_TIMEOUT_MS = 15_000
-// Ctrl+U kills typed text left of the cursor in zsh, bash and fish, the only shells this barrier holds commands for.
+// Ctrl+U kills typed text left of the cursor in common interactive line editors.
 // The leading space keeps the cursor off column 0, where bash rings the bell on ^U (e.g. on an already empty line).
 const KILL_TYPED_LINE = ' \x15'
 
@@ -42,6 +43,7 @@ export type SessionShellReadyBarrierDeps = {
   sessionId: string
   subprocess: SubprocessHandle
   responderParser?: HeadlessEmulator['responderParser'] | undefined
+  hasAttachedClients?(): boolean
   shellReadySupported: boolean
   shellReadyTimeoutMs: number | undefined
   installDeviceAttributesFilter(): void
@@ -59,6 +61,7 @@ export class SessionShellReadyBarrier {
   private scanState: ShellStartupOutputScanState | null = null
   private readyTimer: ReturnType<typeof setTimeout> | null = null
   private releaseDeviceAttributesResponder: (() => void) | null = null
+  private cursorResponder?: { dispose(): void }
   private preReadyStdinQueue: string[] = []
   private typedAhead = false
   private readonly postReadyFlushGate: PostReadyFlushGate
@@ -78,6 +81,21 @@ export class SessionShellReadyBarrier {
         reply: (data) => this.deps.subprocess.write(data)
       })
       deps.installDeviceAttributesFilter()
+      // Headless pwsh waits for a cursor reply both before its prompt and when PSReadLine starts.
+      if (isPowerShellExecutableName(basename(deps.subprocess.shellPath ?? ''))) {
+        this.cursorResponder = responderParser.registerCsiHandler({ final: 'n' }, (params) => {
+          if (
+            params.length !== 1 ||
+            params[0] !== 6 ||
+            this.deps.hasAttachedClients?.() !== false ||
+            !this.isGatingWrites
+          ) {
+            return false
+          }
+          this.deps.subprocess.write('\x1b[1;1R')
+          return true
+        })
+      }
       this.readyTimer = setTimeout(() => {
         this.onShellReadyTimeout()
       }, deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS)
@@ -207,6 +225,7 @@ export class SessionShellReadyBarrier {
     this.scanState = null
     this.releaseDeviceAttributesResponder?.()
     this.releaseDeviceAttributesResponder = null
+    this.releaseCursorResponder()
     this.clearPendingWrites()
   }
 
@@ -215,6 +234,7 @@ export class SessionShellReadyBarrier {
     this.scanState = null
     this.clearReadyTimer()
     if (this.preReadyStdinQueue.length === 0) {
+      this.releaseCursorResponder()
       return
     }
     this.postReadyFlushGate.arm(postMarkerBytesObserved)
@@ -248,7 +268,13 @@ export class SessionShellReadyBarrier {
     this.flushPreReadyQueue()
   }
 
+  private releaseCursorResponder(): void {
+    this.cursorResponder?.dispose()
+    this.cursorResponder = undefined
+  }
+
   private flushPreReadyQueue(): void {
+    this.releaseCursorResponder()
     const queued = this.preReadyStdinQueue
     this.preReadyStdinQueue = []
     // Only clear a partial prompt line when the shell reached its line editor; on timeout an rc-file reader may still own stdin.

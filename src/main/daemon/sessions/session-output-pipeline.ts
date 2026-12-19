@@ -63,6 +63,7 @@ export function createSessionShellReady(
     // Read responderParser only when startup DA1 interception is needed so it never pins idle emulators.
     responderParser: opts.shellReadySupported ? output.responderParser : undefined,
     shellReadySupported: opts.shellReadySupported,
+    hasAttachedClients: () => output.hasAttachedClients,
     ...(opts.reportReadinessEvent ? { reportReadinessEvent: opts.reportReadinessEvent } : {}),
     shellReadyTimeoutMs: opts.shellReadyTimeoutMs,
     installDeviceAttributesFilter: () => output.installDeviceAttributesFilter(),

@@ -1,3 +1,4 @@
+import { isPowerShellExecutableName } from '../../pty/shell-startup/powershell-osc133-bootstrap'
 import { win32 as pathWin32 } from 'node:path'
 import { shouldUseShellReadyStartupDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import { expandWindowsPathEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
@@ -105,7 +106,10 @@ export function finalizeLocalPtySpawnEnvironment(args: {
           : undefined
       // Wrapped Codex runs from the prompt hook; no PTY command write needs line-editor double-echo protection.
       const waitsForShellReady =
-        Boolean(spawn.command) && (!isCodexStartupCommand || codexRequiresShellReady)
+        Boolean(spawn.command) &&
+        (!isCodexStartupCommand ||
+          codexRequiresShellReady ||
+          isPowerShellExecutableName(pathWin32.basename(shell)))
       return getShellLaunchConfig(
         shell,
         selectShellStartupFeatures({
