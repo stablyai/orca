@@ -3139,7 +3139,9 @@
     "start": {
       "title": "新建",
       "sideChatWith": "发起支线聊天",
-      "allBots": "所有 bots"
+      "allBots": "所有 bots",
+      "search": "搜索",
+      "noBots": "没有 bots"
     },
     "more": {
       "tasksNeedsComputer": "连接电脑后即可查看该电脑上的任务",

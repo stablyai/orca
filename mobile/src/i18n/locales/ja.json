@@ -3139,7 +3139,9 @@
     "start": {
       "title": "新規作成",
       "sideChatWith": "サイドチャットを始める",
-      "allBots": "すべての Bots"
+      "allBots": "すべての Bots",
+      "search": "検索",
+      "noBots": "ボットはありません"
     },
     "more": {
       "tasksNeedsComputer": "コンピュータに接続すると、そのタスクを確認できます",
