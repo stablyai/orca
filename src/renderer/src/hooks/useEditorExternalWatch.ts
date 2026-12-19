@@ -75,7 +75,7 @@ export function useEditorExternalWatch(): void {
   const isLinkWatched = useCallback(
     (file: OpenFile) =>
       symlinkedFiles.watchesTab(file.id) ||
-      symlinkedFolders.watchesFolder(parentDirForWatchPath(file.filePath)),
+      symlinkedFolders.watchesFolder(file.worktreeId, parentDirForWatchPath(file.filePath)),
     [symlinkedFiles, symlinkedFolders]
   )
   // Why: which window owns the floating panel lives outside the store and changes what is on screen.

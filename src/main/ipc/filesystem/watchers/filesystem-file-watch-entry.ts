@@ -131,11 +131,12 @@ function refresh(entry: FileWatchEntry, rebind = false): Promise<void> {
 }
 
 function pollWhileMissing(entry: FileWatchEntry): void {
+  const attempt = entry.attempt
   clearTimeout(entry.missingTimer)
   entry.missingTimer = setTimeout(() => {
     entry.missingTimer = undefined
     void readSnapshot(entry.realPath).then((snapshot) => {
-      if (entry.closed) {
+      if (entry.closed || entry.attempt !== attempt) {
         return
       }
       if (snapshot?.state === 'bound') {
@@ -151,10 +152,12 @@ function pollWhileMissing(entry: FileWatchEntry): void {
 }
 
 async function handleWatchEnd(entry: FileWatchEntry, error: Error): Promise<void> {
-  entry.attempt = null
+  const attempt = Symbol(entry.realPath)
+  entry.attempt = attempt
   entry.subscription = null
+  clearTimeout(entry.missingTimer)
   const snapshot = await readSnapshot(entry.realPath)
-  if (entry.closed) {
+  if (entry.closed || entry.attempt !== attempt) {
     return
   }
   if (snapshot?.state === 'missing') {

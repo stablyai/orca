@@ -113,11 +113,11 @@ export class SymlinkedTabFolderWatches {
     }
   }
 
-  /** Whether this tab folder sits behind a link, so a watch here reports changes to its files. */
-  watchesFolder(folderPath: string): boolean {
+  /** Whether this tab folder sits behind a link for this workspace, so a watch here reports changes to its files. */
+  watchesFolder(worktreeId: string, folderPath: string): boolean {
     for (const folder of this.foldersByPath.get(normalizeRuntimePathForComparison(folderPath)) ??
       []) {
-      if (folder.covered) {
+      if (folder.covered && folder.target.worktreeId === worktreeId) {
         return true
       }
     }
