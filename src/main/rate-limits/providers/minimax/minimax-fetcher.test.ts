@@ -64,7 +64,7 @@ function makeJsonResponse(body: unknown, status = 200): Response {
 
 function installFakeHttpClient(handlers: {
   sessionFetch?: (url: string, init?: RequestInit) => Response | Promise<Response>
-  apiKeyFetch?: (url: string) => Response | Promise<Response>
+  apiKeyFetch?: (url: string, init?: RequestInit) => Response | Promise<Response>
 }): {
   sessionRequests: RecordedRequest[]
   apiKeyRequests: RecordedRequest[]
@@ -106,7 +106,9 @@ function installFakeHttpClient(handlers: {
         url,
         referer: new Headers(init?.headers).get('Referer')
       })
-      return handlers.apiKeyFetch ? await handlers.apiKeyFetch(url) : makeJsonResponse({}, 500)
+      return handlers.apiKeyFetch
+        ? await handlers.apiKeyFetch(url, init)
+        : makeJsonResponse({}, 500)
     },
     proxySession: () => null,
     partitionSession: () => partitionSession
@@ -347,5 +349,41 @@ describe('fetchMiniMaxRateLimits (China endpoint & fallback)', () => {
 
     expect(result.status).toBe('ok')
     expect(cancelSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves the full 10s legacy timeout for CN API-key requests and still falls back', async () => {
+    vi.useFakeTimers()
+    const controllers: AbortController[] = []
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      const controller = new AbortController()
+      controllers.push(controller)
+      return controller.signal
+    })
+    const parent = new AbortController()
+    const signals: (AbortSignal | null | undefined)[] = []
+    const recorded = installFakeHttpClient({
+      apiKeyFetch: (url, init) => {
+        signals.push(init?.signal)
+        if (url === LEGACY_CN_URL) {
+          controllers[0]?.abort(new DOMException('timed out', 'TimeoutError'))
+          throw new DOMException('timed out', 'TimeoutError')
+        }
+        return makeJsonResponse(M_PLAN_CN_PAYLOAD)
+      }
+    })
+
+    const result = await fetchMiniMaxRateLimits({
+      apiKey: 'sk-cp-test-key',
+      endpointMode: 'cn',
+      signal: parent.signal
+    })
+
+    expect(result.status).toBe('ok')
+    expect(result.weekly?.usedPercent).toBe(19)
+    expect(timeoutSpy.mock.calls[0]?.[0]).toBe(10_000)
+    expect(timeoutSpy.mock.calls[1]?.[0]).toBe(15_000)
+    expect(recorded.apiKeyRequests.map((req) => req.url)).toEqual([LEGACY_CN_URL, M_PLAN_CN_URL])
+    expect(signals[0]?.aborted).toBe(true)
+    expect(signals[1]?.aborted).toBe(false)
   })
 })

@@ -22,6 +22,8 @@ import {
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 
 const API_TIMEOUT_MS = 15_000
+const CN_COOKIE_PRIMARY_MAX_TIMEOUT_MS = 7_500
+const CN_API_KEY_FALLBACK_TIMEOUT_MS = 5_000
 
 export type FetchMiniMaxRateLimitsOptions = {
   cookie?: string
@@ -66,22 +68,25 @@ async function fetchMiniMaxAcrossEndpoints(
   endpoints: readonly string[],
   parentSignal: AbortSignal | undefined,
   totalTimeoutMs: number,
+  primaryMaxMs: number,
   attempt: (endpoint: string, signal: AbortSignal) => Promise<ProviderRateLimits>
 ): Promise<ProviderRateLimits> {
-  const deadline = Date.now() + totalTimeoutMs
+  // Use monotonic time so wall-clock adjustments cannot shorten or extend the budget.
+  const deadline = performance.now() + totalTimeoutMs
   let primaryResult: ProviderRateLimits | null = null
   for (let index = 0; index < endpoints.length; index += 1) {
     if (parentSignal?.aborted) {
       break
     }
-    const remainingMs = deadline - Date.now()
+    const remainingMs = deadline - performance.now()
     if (remainingMs <= 0) {
       break
     }
-    // Split remaining budget across attempts so a stalled primary host still leaves room for fallback.
     const remainingAttempts = endpoints.length - index
     const attemptTimeoutMs =
-      remainingAttempts > 1 ? Math.max(1, Math.floor(remainingMs / remainingAttempts)) : remainingMs
+      remainingAttempts > 1
+        ? Math.max(1, Math.min(primaryMaxMs, Math.floor(remainingMs)))
+        : Math.max(1, Math.floor(remainingMs))
     const attemptSignal = abortSignalWithTimeout(parentSignal, attemptTimeoutMs)
     const result = await attempt(endpoints[index], attemptSignal)
     if (result.status === 'ok') {
@@ -110,9 +115,14 @@ export async function fetchMiniMaxRateLimits(
     : getMiniMaxEndpointUrls(endpointMode, useApiKey ? 'api-key' : 'session-cookie')
 
   if (useApiKey) {
+    const totalTimeoutMs =
+      endpoints.length > 1
+        ? MINIMAX_API_KEY_TIMEOUT_MS + CN_API_KEY_FALLBACK_TIMEOUT_MS
+        : MINIMAX_API_KEY_TIMEOUT_MS
     return await fetchMiniMaxAcrossEndpoints(
       endpoints,
       options.signal,
+      totalTimeoutMs,
       MINIMAX_API_KEY_TIMEOUT_MS,
       (endpoint, signal) =>
         fetchMiniMaxWithApiKeyFlow({
@@ -136,10 +146,12 @@ export async function fetchMiniMaxRateLimits(
   }
   const groupId =
     options.groupId?.trim() || extractMiniMaxCookieValue(cookie, 'minimax_group_id_v2')
+  const primaryMaxMs = endpoints.length > 1 ? CN_COOKIE_PRIMARY_MAX_TIMEOUT_MS : API_TIMEOUT_MS
   return await fetchMiniMaxAcrossEndpoints(
     endpoints,
     options.signal,
     API_TIMEOUT_MS,
+    primaryMaxMs,
     async (endpoint, signal) => {
       try {
         const fetchResult = await fetchMiniMaxResponseWithCookie({
