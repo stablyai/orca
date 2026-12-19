@@ -1,8 +1,9 @@
-import { lstat, opendir, realpath } from 'node:fs/promises'
+import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { openDirectory } from '../../../shared/open-directory'
 import { FISH_SNIPPET_SUFFIX } from '../../pty/shell-startup/shell-startup-env'
 import {
   collectFootprintCandidates,
@@ -112,7 +113,7 @@ async function checkDir(
   let overflow = false
   let opened = false
   try {
-    const dir = await opendir(probe.path)
+    const dir = await openDirectory(probe.path)
     opened = true
     for await (const entry of dir) {
       if (signal.aborted) {
