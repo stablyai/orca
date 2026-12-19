@@ -119,9 +119,7 @@ export function buildMobileWorkspacePlan(
     'in-progress': t('worktree.workspaceListSections.inProgress', 'In progress'),
     closed: t('worktree.workspaceListSections.closed', 'Closed')
   }
-  const query = nameSearch.prepareNameSearchQuery(search)
   const scopeGroups = groupMode === 'repo' ? projectCatalog.projectGroups : []
-  const groupSearch = buildProjectGroupSearchScope(scopeGroups, projectCatalog.repos, query)
   const hiddenProjects = indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID)
   const listedFilterIds = withoutHiddenFilterRepoIds(filters.filterRepoIds, hiddenProjects)
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
@@ -129,15 +127,39 @@ export function buildMobileWorkspacePlan(
     lineageStores,
     listedFilterIds
   )
-  const filtered = filterWorktrees(
-    worktrees,
-    filters,
-    search,
-    repoHostIdByRepoId,
-    hiddenProjects,
-    childrenByParentIdentity,
-    groupSearch.matchesRow
-  )
+  const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
+  const searchWith = (query: nameSearch.NameSearchQuery | null) => {
+    const groupSearch = buildProjectGroupSearchScope(scopeGroups, projectCatalog.repos, query)
+    const filtered = filterWorktrees(
+      worktrees,
+      filters,
+      query,
+      repoHostIdByRepoId,
+      hiddenProjects,
+      childrenByParentIdentity,
+      groupSearch.matchesRow
+    )
+    // An empty project lists when its name or its group matches.
+    const listsPlaceholder = (repo: SectionRepo) =>
+      !representedRepoIds.has(repo.id) &&
+      !isRepoHidden(repo) &&
+      (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
+      (!query ||
+        groupSearch.matchesRepoName(repo) ||
+        (repo.projectGroupId != null && groupSearch.matchedGroupIds.has(repo.projectGroupId)))
+    return { query, groupSearch, filtered, listsPlaceholder }
+  }
+  const exactQuery = nameSearch.prepareNameSearchQuery(search)
+  const exactPass = searchWith(exactQuery)
+  // Typo recovery only once rows, groups and empty projects all missed exactly, as one list.
+  const typoQuery =
+    exactQuery &&
+    exactPass.filtered.length === 0 &&
+    exactPass.groupSearch.matchedGroupIds.size === 0 &&
+    !projectCatalog.repos.some(exactPass.listsPlaceholder)
+      ? nameSearch.withNameSearchTypos(exactQuery)
+      : null
+  const { query, filtered, listsPlaceholder } = typoQuery ? searchWith(typoQuery) : exactPass
   const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
   const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))
   const visibleRows = hiddenProjects.any
@@ -180,18 +202,8 @@ export function buildMobileWorkspacePlan(
           childrenByParentIdentity,
           hiddenRows.isHidden
         )
-        const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
         const placeholderRepoIds = withoutUnlistedHostPlaceholders(
-          projectCatalog.repos.filter(
-            (repo) =>
-              !representedRepoIds.has(repo.id) &&
-              !isRepoHidden(repo) &&
-              (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
-              (!query ||
-                groupSearch.matchesRepoName(repo) ||
-                (repo.projectGroupId != null &&
-                  groupSearch.matchedGroupIds.has(repo.projectGroupId)))
-          ),
+          projectCatalog.repos.filter(listsPlaceholder),
           folderLane.projectRows,
           (w) => folderLane.groupingRootOf(w).repoId,
           projectCatalog.unlistedHostIds,

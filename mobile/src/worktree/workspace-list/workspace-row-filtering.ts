@@ -121,7 +121,8 @@ function phoneRowFacts(
 export function filterWorktrees(
   worktrees: Worktree[],
   filters: FilterState,
-  search: string,
+  /** A prepared query filters with it alone; text also retries with typos when nothing matched. */
+  search: string | NameSearchQuery | null,
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS,
   /** The list's nesting; a hidden project's row under a folder workspace stays listed. */
@@ -133,7 +134,7 @@ export function filterWorktrees(
     filters,
     phoneRowFacts(worktrees, repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
   )
-  const q = prepareNameSearchQuery(search)
+  const q = typeof search === 'string' ? prepareNameSearchQuery(search) : search
   if (!q) {
     return result
   }
@@ -159,6 +160,6 @@ export function filterWorktrees(
         extraDescendants?.has(getWorktreeRowIdentity(w)) === true
     )
   const exact = matches(q)
-  const typoQuery = exact.length === 0 ? withNameSearchTypos(q) : null
+  const typoQuery = typeof search === 'string' && exact.length === 0 ? withNameSearchTypos(q) : null
   return typoQuery ? matches(typoQuery) : exact
 }
