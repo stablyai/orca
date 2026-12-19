@@ -1,5 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
 import { clampTerminalViewport } from '../../../../../../shared/terminal/viewport/terminal-viewport'
+import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/read-terminal-stable-cell-size'
 import { terminalPreviewApiFor } from '../transport/terminal-preview-api'
 
 const FIT_REQUEST_DEBOUNCE_MS = 200
@@ -18,27 +19,14 @@ export function createPreviewGridClaim(args: {
     if (disposed || !terminal) {
       return
     }
-    const screen = args.container.querySelector<HTMLElement>('.xterm-screen')
     const box = args.container.parentElement
-    if (!screen || !box) {
-      return
-    }
-    // offsetWidth/Height are layout dims, unaffected by the scale transform.
-    const cellWidth = screen.offsetWidth / Math.max(1, terminal.cols)
-    const cellHeight = screen.offsetHeight / Math.max(1, terminal.rows)
-    if (
-      !Number.isFinite(cellWidth) ||
-      !Number.isFinite(cellHeight) ||
-      cellWidth <= 0 ||
-      cellHeight <= 0 ||
-      box.clientWidth <= 0 ||
-      box.clientHeight <= 0
-    ) {
+    const cell = readTerminalStableCellSize(terminal)
+    if (!box || !cell || box.clientWidth <= 0 || box.clientHeight <= 0) {
       return
     }
     const { cols, rows } = clampTerminalViewport(
-      Math.floor(box.clientWidth / cellWidth),
-      Math.floor(box.clientHeight / cellHeight)
+      Math.floor(box.clientWidth / cell.width),
+      Math.floor(box.clientHeight / cell.height)
     )
     const fitKey = `${cols}x${rows}`
     if (fitKey === lastRequestedFit) {

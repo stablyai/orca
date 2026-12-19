@@ -45,11 +45,20 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
+function describeTerminalInput(terminal: Terminal | null, noteId: string | undefined): void {
+  if (noteId) {
+    terminal?.textarea?.setAttribute('aria-describedby', noteId)
+  } else {
+    terminal?.textarea?.removeAttribute('aria-describedby')
+  }
+}
+
 /** Claim the dialog’s grid, retaining real PTY dimensions when another owner requires scaling; stream input/output through a DOM renderer without WebGL. */
 export function AgentTerminalPreview({
   ptyId,
   terminalInput = null,
   className,
+  describedBy,
   onRequestClose,
   linkSource,
   onBrowserForeground
@@ -58,6 +67,7 @@ export function AgentTerminalPreview({
   /** Host-input facts relayed with the card; null routes bytes by client OS. */
   terminalInput?: DashboardCardTerminalInput | null
   className?: string
+  describedBy?: string
   onRequestClose?: () => void
   linkSource?: DashboardPreviewLinkSource
   onBrowserForeground?: () => void
@@ -79,6 +89,7 @@ export function AgentTerminalPreview({
   const macOptionAsAltRef = useRef(macOptionAsAlt)
   const terminalInputRef = useRef(terminalInput)
   const onRequestCloseRef = useRef(onRequestClose)
+  const describedByRef = useRef(describedBy)
   const forcedColors = useForcedColorsPalette()
   const {
     terminalTheme: composedTheme,
@@ -127,6 +138,12 @@ export function AgentTerminalPreview({
     terminalMode,
     terminalForcedColors
   ])
+
+  // The focused element is xterm's textarea, which React does not render.
+  useLayoutEffect(() => {
+    describedByRef.current = describedBy
+    describeTerminalInput(terminalRef.current, describedBy)
+  }, [describedBy])
 
   // Mount once per PTY; appearance and font/ligature changes apply live below without reconnecting.
   useEffect(() => {
@@ -237,6 +254,7 @@ export function AgentTerminalPreview({
         }
         terminal = standalone.terminal
         terminalRef.current = terminal
+        describeTerminalInput(terminal, describedByRef.current)
         installLinks()
       } else if (replaceExisting) {
         // Why: keep the old frame visible during capture, then atomically replace it once the authoritative snapshot arrives.
