@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { createRef, useLayoutEffect } from 'react'
-import { act, cleanup, render, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, within } from '@testing-library/react'
 import { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { NativeChatComposer } from '../NativeChatComposer'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { NativeChatComposerEditorOwner } from './native-chat-composer-editor-owner'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
@@ -19,6 +21,7 @@ import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   clearNativeChatComposerDraftsForTests()
 })
 
@@ -283,6 +286,109 @@ describe('queued edit draft disposal lifecycle', () => {
     expect(staleInput.disabled).toBe(true)
     expect(staleInput.value).toBe('queued message')
   })
+})
+
+it('keeps both converted words until a separate Enter sends the whole message on macOS (#67896)', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh')
+  const sent: string[] = []
+  const { container } = render(
+    <NativeChatComposerEditorOwner>
+      <NativeChatComposer
+        terminalTabId="tab"
+        paneKey="chat"
+        targetPtyId={null}
+        agent="claude"
+        structuredTransport={{
+          runtime: 'local',
+          runtimeEnvironmentId: null,
+          sessionId: 'chat',
+          capturePresentation: () => () => true,
+          send: (text) => {
+            sent.push(text)
+            return true
+          },
+          dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
+          optionsSurface: {
+            getSnapshot: () => [],
+            subscribe: () => () => {},
+            invokeAction: vi.fn(),
+            setOption: vi.fn()
+          },
+          optionSnapshot: [],
+          onError: vi.fn()
+        }}
+      />
+    </NativeChatComposerEditorOwner>,
+    { wrapper: TooltipProvider }
+  )
+  const editor = mountedEditor(container)
+  const { dom } = editor.view
+  const compose = (text: string) => {
+    fireEvent.compositionStart(dom)
+    act(() => editor.view.dispatch(editor.state.tr.insertText(text)))
+    const event = new CompositionEvent('compositionend', { bubbles: true })
+    // happy-dom ignores CompositionEventInit.data.
+    return Object.defineProperty(event, 'data', { value: text })
+  }
+  const enter = { key: 'Enter', code: 'Enter', keyCode: 13, isComposing: false }
+
+  const firstCommit = compose('漢字')
+  await act(async () => {
+    fireEvent.keyDown(dom, { ...enter, keyCode: 229, isComposing: true })
+    fireEvent(dom, firstCommit)
+  })
+  expect(sent).toEqual([])
+
+  const secondCommit = compose('変換')
+  const confirm = createEvent.keyDown(dom, enter)
+  Object.defineProperty(confirm, 'timeStamp', { value: secondCommit.timeStamp })
+  await act(async () => {
+    fireEvent(dom, secondCommit)
+    fireEvent(dom, confirm)
+  })
+  expect(sent).toEqual([])
+  expect(editor.getText()).toBe('漢字変換')
+
+  const punctuationCommit = compose('。')
+  const confirmPunctuation = createEvent.keyDown(dom, enter)
+  Object.defineProperty(confirmPunctuation, 'timeStamp', { value: punctuationCommit.timeStamp })
+  await act(async () => {
+    fireEvent(dom, punctuationCommit)
+    fireEvent(dom, confirmPunctuation)
+  })
+  expect(sent).toEqual([])
+  expect(editor.getText()).toBe('漢字変換。')
+
+  await act(async () => {
+    fireEvent.keyDown(dom, enter)
+  })
+  expect(sent).toEqual(['漢字変換。'])
+  expect(editor.getText()).toBe('')
+
+  // Hangul and Vietnamese still send on the bare Enter that follows compositionend.
+  for (const text of ['안녕', 'xin chào']) {
+    const commit = compose(text)
+    const submit = createEvent.keyDown(dom, enter)
+    Object.defineProperty(submit, 'timeStamp', { value: commit.timeStamp })
+    await act(async () => {
+      fireEvent(dom, commit)
+      fireEvent(dom, submit)
+    })
+  }
+  expect(sent).toEqual(['漢字変換。', '안녕', 'xin chào'])
+  expect(editor.getText()).toBe('')
+
+  // A deliberate Enter after a post-composition pause sends immediately even with no echoed confirm.
+  const delayedCommit = compose('漢字')
+  const delayedEnter = createEvent.keyDown(dom, enter)
+  Object.defineProperty(delayedEnter, 'timeStamp', { value: delayedCommit.timeStamp + 60 })
+  await act(async () => {
+    fireEvent.keyDown(dom, { ...enter, keyCode: 229, isComposing: true })
+    fireEvent(dom, delayedCommit)
+    fireEvent(dom, delayedEnter)
+  })
+  expect(sent).toEqual(['漢字変換。', '안녕', 'xin chào', '漢字'])
+  expect(editor.getText()).toBe('')
 })
 
 describe('props that change during an IME composition', () => {

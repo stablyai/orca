@@ -201,9 +201,9 @@ export function TabBarQuickCommandsMenuContent({
           menuImeEnter.setComposing(true)
         }
       }}
-      onCompositionEnd={() => {
+      onCompositionEnd={(event) => {
         if (!showSearch) {
-          menuImeEnter.setComposing(false)
+          menuImeEnter.setComposing(false, event)
         }
       }}
       onKeyDown={(event) => {
