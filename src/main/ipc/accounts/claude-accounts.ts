@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
+import { assertHostSystemDefaultTarget } from '../../claude-accounts/sign-in/claude-system-default-login'
 import { openAccountSignInLink } from './account-sign-in-link-opener'
 import type { ClaudeHostRunningSessionsMove } from '../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
@@ -20,21 +21,28 @@ export function registerClaudeAccountIpcHandlers(
   ipc.handle('claudeAccounts:list', () => claudeAccounts.listAccountsAsync())
   ipc.handle(
     'claudeAccounts:add',
-    (_event, args?: ClaudeAccountSelectionTarget & { copyLink?: boolean }) =>
-      claudeAccounts.addAccount(args, args?.copyLink)
+    (
+      _event,
+      args?: ClaudeAccountSelectionTarget & { copyLink?: boolean; linkRequestId?: string }
+    ) => claudeAccounts.addAccount(args, args?.copyLink, args?.linkRequestId)
   )
-  ipc.handle('claudeAccounts:cancelPendingLogin', () => claudeAccounts.cancelPendingLogin())
+  ipc.handle('claudeAccounts:cancelPendingLogin', (_event, requestId?: string) =>
+    claudeAccounts.cancelPendingLogin(requestId)
+  )
   ipc.handle(
     'claudeAccounts:reauthenticate',
-    (_event, args: { accountId: string; copyLink?: boolean }) =>
-      claudeAccounts.reauthenticateAccount(args.accountId, args.copyLink)
+    (_event, args: { accountId: string; copyLink?: boolean; linkRequestId?: string }) =>
+      claudeAccounts.reauthenticateAccount(args.accountId, args.copyLink, args.linkRequestId)
   )
   ipc.handle(
     'claudeAccounts:signInSystemDefault',
     (
       _event,
       args?: ClaudeAccountSelectionTarget & { copyLink?: boolean; linkRequestId?: string }
-    ) => claudeAccounts.signInSystemDefault(args, args?.copyLink, args?.linkRequestId)
+    ) => {
+      assertHostSystemDefaultTarget(args)
+      return claudeAccounts.signInSystemDefault(args?.copyLink, args?.linkRequestId)
+    }
   )
   ipc.handle('claudeAccounts:waitForSignInLink', (_event, requestId?: string) =>
     claudeAccounts.waitForSignInLink(requestId)

@@ -9,18 +9,18 @@ import type { PreloadApi } from '../../api-types'
 
 export const claudeAccountsApi = {
   list: () => ipcRenderer.invoke('claudeAccounts:list'),
-  add: (args?: { runtime?: 'host' | 'wsl'; wslDistro?: string | null; copyLink?: boolean }) =>
-    ipcRenderer.invoke('claudeAccounts:add', args),
-  cancelPendingLogin: (): Promise<boolean> =>
-    ipcRenderer.invoke('claudeAccounts:cancelPendingLogin'),
-  reauthenticate: (args: { accountId: string; copyLink?: boolean }) =>
-    ipcRenderer.invoke('claudeAccounts:reauthenticate', args),
-  signInSystemDefault: (args?: {
+  add: (args?: {
     runtime?: 'host' | 'wsl'
     wslDistro?: string | null
     copyLink?: boolean
     linkRequestId?: string
-  }) => ipcRenderer.invoke('claudeAccounts:signInSystemDefault', args),
+  }) => ipcRenderer.invoke('claudeAccounts:add', args),
+  cancelPendingLogin: (requestId?: string): Promise<boolean> =>
+    ipcRenderer.invoke('claudeAccounts:cancelPendingLogin', requestId),
+  reauthenticate: (args: { accountId: string; copyLink?: boolean; linkRequestId?: string }) =>
+    ipcRenderer.invoke('claudeAccounts:reauthenticate', args),
+  signInSystemDefault: (args?: { copyLink?: boolean; linkRequestId?: string }) =>
+    ipcRenderer.invoke('claudeAccounts:signInSystemDefault', args),
   waitForSignInLink: (requestId?: string): Promise<string | null> =>
     ipcRenderer.invoke('claudeAccounts:waitForSignInLink', requestId),
   remove: (args: { accountId: string }) => ipcRenderer.invoke('claudeAccounts:remove', args),

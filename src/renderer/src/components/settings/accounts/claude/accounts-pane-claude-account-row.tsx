@@ -33,6 +33,7 @@ import {
   formatClaudeMismatchedLogin,
   getClaudeAccountOrganizationLabel
 } from '@/lib/provider-accounts/claude-account-label'
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 
 export function renderClaudeAccountRow(
   account: ClaudeRateLimitAccountsState['accounts'][number],
@@ -112,8 +113,9 @@ export function renderClaudeAccountRow(
   // A named row keeps its sign-in email visible, most of all when it needs signing in.
   const namedEmail = account.displayName ? account.email : null
   const organization = getClaudeAccountOrganizationLabel(account, t)
-  const reauthenticate = (copyLink: boolean): Promise<void> =>
-    runClaudeAccountAction(
+  const reauthenticate = (copyLink: boolean): Promise<void> => {
+    const linkRequestId = copyLink ? createNonSecureContextUuid() : undefined
+    return runClaudeAccountAction(
       `reauth:${account.id}`,
       () =>
         // A server's login runs there; its prompt in this section relays the link and code.
@@ -123,11 +125,15 @@ export function renderClaudeAccountRow(
               copyLink,
               window.api.claudeAccounts.reauthenticate({
                 accountId: account.id,
-                copyLink
-              })
+                copyLink,
+                linkRequestId
+              }),
+              undefined,
+              linkRequestId
             ),
       accountRuntimeView
     )
+  }
 
   const mismatchedLoginLabel = account.mismatchedLogin
     ? formatClaudeMismatchedLogin(account.mismatchedLogin, t)

@@ -17,8 +17,7 @@ import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accou
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type {
   HostAccountSignInChannel,
-  HostAccountSignInProvider,
-  HostAccountSignInStatus
+  HostAccountSignInProvider
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
 import type {
   CodexRateLimitResetOutcome,
@@ -292,11 +291,13 @@ export class RuntimeAccountController {
     provider: HostAccountSignInProvider,
     channel: HostAccountSignInChannel,
     accountId?: string | null
-  ): Promise<Pick<HostAccountSignInStatus, 'claude' | 'codex'>> {
+  ) {
     const { claudeAccounts, codexAccounts } = this.requireServices()
     return provider === 'claude'
       ? { claude: await claudeAccounts.signInWithPastedCode(channel, accountId) }
-      : { codex: await codexAccounts.signInWithDeviceCode(channel, accountId ?? undefined) }
+      : accountId === null
+        ? Promise.reject(new Error('Codex System default sign-in is not supported.'))
+        : { codex: await codexAccounts.signInWithDeviceCode(channel, accountId) }
   }
 
   removeCodex(accountId: string): Promise<CodexRateLimitAccountsState> {

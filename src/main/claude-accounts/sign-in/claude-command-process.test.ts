@@ -109,40 +109,23 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
     }
   })
 
-  it('unsets CLAUDE_CONFIG_DIR inside WSL guest shell for System default and keeps it for managed profiles', async () => {
-    const { wslClaudeCommand } = await import('./claude-command-env')
-    const systemCmd = wslClaudeCommand(
-      '/home/dev/.claude',
-      ['auth', 'login', '--claudeai'],
-      undefined,
-      null
+  it('rejects explicit WSL or malformed targets for host-only System default sign-in', async () => {
+    const { assertHostSystemDefaultTarget, CLAUDE_WSL_SYSTEM_DEFAULT_UNSUPPORTED_MESSAGE } =
+      await import('./claude-system-default-login')
+    expect(() => assertHostSystemDefaultTarget(undefined)).not.toThrow()
+    expect(() => assertHostSystemDefaultTarget(null)).not.toThrow()
+    expect(() => assertHostSystemDefaultTarget({ runtime: 'host' })).not.toThrow()
+    expect(() => assertHostSystemDefaultTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })).toThrow(
+      CLAUDE_WSL_SYSTEM_DEFAULT_UNSUPPORTED_MESSAGE
     )
-    expect(systemCmd).toContain(
-      'unset ORCA_CLAUDE_INJECTED_CONFIG_DIR ORCA_CLAUDE_PROFILE_POINTER ORCA_CLAUDE_USER_CONFIG_DIR CLAUDE_CONFIG_DIR;'
+    expect(() => assertHostSystemDefaultTarget({ wslDistro: 'Ubuntu' })).toThrow(
+      CLAUDE_WSL_SYSTEM_DEFAULT_UNSUPPORTED_MESSAGE
     )
-    expect(systemCmd).not.toContain("CLAUDE_CONFIG_DIR='/home/dev/.claude'")
-
-    const managedCmd = wslClaudeCommand(
-      '/home/dev/.orca/profile',
-      ['auth', 'login', '--claudeai'],
-      undefined
+    expect(() => assertHostSystemDefaultTarget('wsl')).toThrow(
+      CLAUDE_WSL_SYSTEM_DEFAULT_UNSUPPORTED_MESSAGE
     )
-    expect(managedCmd).toContain("CLAUDE_CONFIG_DIR='/home/dev/.orca/profile'")
-    expect(managedCmd).not.toContain(' CLAUDE_CONFIG_DIR;')
-
-    const { resolveWslSystemDefaultConfigDir } = await import('./claude-command-env')
-    expect(resolveWslSystemDefaultConfigDir('Ubuntu', '/home/dev', '')).toEqual({
-      linuxPath: '/home/dev/.claude',
-      envConfigDir: null
-    })
-    expect(
-      resolveWslSystemDefaultConfigDir('Ubuntu', '/home/dev', '/home/dev/claude-work ')
-    ).toEqual({
-      linuxPath: '/home/dev/claude-work ',
-      envConfigDir: '/home/dev/claude-work '
-    })
-    expect(() => resolveWslSystemDefaultConfigDir('Ubuntu', '/home/dev', null)).toThrow(
-      'could not read the shell environment'
+    expect(() => assertHostSystemDefaultTarget({ wslDistro: 123 })).toThrow(
+      CLAUDE_WSL_SYSTEM_DEFAULT_UNSUPPORTED_MESSAGE
     )
   })
 })

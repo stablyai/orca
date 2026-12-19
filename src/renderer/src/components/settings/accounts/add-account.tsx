@@ -15,6 +15,7 @@ import {
   cancelAccountAddition,
   trackAccountAddition
 } from './sign-in/account-add-cancel-target'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
 type ReceiveLink = (url: string) => void
@@ -62,10 +63,10 @@ export function useAddAccount(
       ? canOfferClaudeSignInLink(target.runtime)
       : target.runtime === 'wsl' || !isWindowsUserAgent()
   const cancel = () =>
-    void cancelAccountAddition(provider, () =>
+    void cancelAccountAddition(provider, (requestId) =>
       provider === 'codex'
         ? window.api.codexAccounts.cancelPendingLogin()
-        : window.api.claudeAccounts.cancelPendingLogin()
+        : window.api.claudeAccounts.cancelPendingLogin(requestId)
     )
   const add = () => {
     reveal(`accounts-${provider}`)
@@ -73,15 +74,26 @@ export function useAddAccount(
       return
     }
     if (provider === 'claude') {
+      const requestId = remote ? undefined : createNonSecureContextUuid()
       void runClaudeAccountAction('adding', () =>
-        trackAccountAddition(provider, accountOwner, accountRuntime, (receive) =>
-          remote
-            ? signInClaudeAccountOnHost(accountOwner)
-            : withCopiedClaudeLink(
-                linkSupported,
-                window.api.claudeAccounts.add({ ...target, copyLink: linkSupported }),
-                receive
-              )
+        trackAccountAddition(
+          provider,
+          accountOwner,
+          accountRuntime,
+          (receive) =>
+            remote
+              ? signInClaudeAccountOnHost(accountOwner)
+              : withCopiedClaudeLink(
+                  linkSupported,
+                  window.api.claudeAccounts.add({
+                    ...target,
+                    copyLink: linkSupported,
+                    linkRequestId: requestId
+                  }),
+                  receive,
+                  requestId
+                ),
+          requestId
         )
       )
     } else {

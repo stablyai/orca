@@ -69,7 +69,7 @@ export class ClaudeAccountRegistration {
     login: (folder: ClaudeCommandConfig) => Promise<void>
   ): Promise<ClaudeRateLimitAccountsState> {
     if ('systemDefault' in request) {
-      return runClaudeSystemDefaultSignIn(this.deps, request, login)
+      return runClaudeSystemDefaultSignIn(this.deps, login)
     }
     const { accountId, target, folder } = await this.prepare(request)
     const signIn = { accountId, ...target }

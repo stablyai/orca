@@ -7,7 +7,12 @@ import { isLostHostAnswer } from '@/runtime/provider-accounts/sign-in/host-sign-
 import type { HostAccountSignInProvider } from '../../../../../../shared/agent-accounts/host-account-sign-in-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-type Addition = { target: RuntimeClientTarget; runtime: LocalAccountRuntime; url: string | null }
+type Addition = {
+  target: RuntimeClientTarget
+  runtime: LocalAccountRuntime
+  url: string | null
+  requestId?: string
+}
 
 // Login outlives Settings. Keep the link and Cancel bound to the initiating host and runtime.
 const additions = new Map<HostAccountSignInProvider, Addition>()
@@ -28,9 +33,10 @@ export async function trackAccountAddition<T>(
   provider: HostAccountSignInProvider,
   target: RuntimeClientTarget,
   runtime: LocalAccountRuntime,
-  run: (receive: (url: string) => void) => Promise<T>
+  run: (receive: (url: string) => void) => Promise<T>,
+  requestId?: string
 ): Promise<T> {
-  let addition: Addition = { target, runtime, url: null }
+  let addition: Addition = { target, runtime, url: null, requestId }
   additions.set(provider, addition)
   listeners.forEach((listener) => listener())
   try {
@@ -64,10 +70,13 @@ export function showHostCancelFailure(error: unknown): void {
 
 export function cancelAccountAddition(
   provider: HostAccountSignInProvider,
-  cancelLocal: () => Promise<unknown>
+  cancelLocal: (requestId?: string) => Promise<unknown>
 ): Promise<unknown> {
-  const target = additions.get(provider)?.target
-  return target?.kind === 'environment'
-    ? cancelHostAccountSignIn(target, provider).catch(showHostCancelFailure)
-    : cancelLocal()
+  const addition = additions.get(provider)
+  if (!addition) {
+    return Promise.resolve(false)
+  }
+  return addition.target.kind === 'environment'
+    ? cancelHostAccountSignIn(addition.target, provider).catch(showHostCancelFailure)
+    : cancelLocal(addition.requestId)
 }

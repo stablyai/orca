@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type {
   ClaudeRateLimitAccountsState,
   ClaudeSignInRequest
@@ -13,29 +12,37 @@ import type {
   ClaudeAccountStore,
   ClaudeAccountUsage
 } from '../selection/claude-account-selection'
-import {
-  getSelectedClaudeAccountIdForTarget,
-  normalizeClaudeAccountSelectionTarget,
-  type ClaudeAccountSelectionTarget
-} from '../selection/runtime-selection'
+import { getSelectedClaudeAccountIdForTarget } from '../selection/runtime-selection'
 import { claudeStateFileAsync, invalidateClaudeFolderLoginCache } from './claude-account-folder'
 import type { ClaudeCommandConfig } from './claude-command-process'
 
-export type ClaudeSystemDefaultSignInRequest = ClaudeAccountSelectionTarget & {
+export type ClaudeSystemDefaultSignInRequest = {
+  runtime: 'host'
   systemDefault: true
 }
 
 export type ClaudeAnySignInRequest = ClaudeSignInRequest | ClaudeSystemDefaultSignInRequest
 
-export function systemDefaultLinkRequestId(
-  copyLink: boolean,
-  linkRequestId?: string
-): string | undefined {
-  if (!copyLink) {
-    return undefined
+export const CLAUDE_WSL_SYSTEM_DEFAULT_UNSUPPORTED_MESSAGE =
+  'WSL System default sign-in is not supported from Settings. Select System default and run `claude auth login` in a WSL terminal.'
+
+/** Reject explicit non-host targets so a WSL request can never fall through to host credentials. */
+export function assertHostSystemDefaultTarget(target?: unknown): void {
+  if (target === undefined || target === null) {
+    return
   }
-  const trimmed = linkRequestId?.trim()
-  return trimmed ? trimmed : randomUUID()
+  if (typeof target !== 'object') {
+    throw new Error(CLAUDE_WSL_SYSTEM_DEFAULT_UNSUPPORTED_MESSAGE)
+  }
+  const runtime: unknown = Reflect.get(target, 'runtime')
+  const wslDistro: unknown = Reflect.get(target, 'wslDistro')
+  const hasWslDistro =
+    typeof wslDistro === 'string'
+      ? Boolean(wslDistro.trim())
+      : wslDistro !== undefined && wslDistro !== null
+  if ((runtime !== undefined && runtime !== 'host') || hasWslDistro) {
+    throw new Error(CLAUDE_WSL_SYSTEM_DEFAULT_UNSUPPORTED_MESSAGE)
+  }
 }
 
 export function claudePastedCodeRequest(accountId?: string | null): ClaudeAnySignInRequest {
@@ -52,15 +59,11 @@ export type ClaudeSystemDefaultLoginRuntime = ClaudeAccountRuntime &
       Partial<Pick<ClaudeRuntimeAuthService['router'], 'userConfigDirAsSet' | 'waitForShellEnv'>>
   }
 
-async function resolveSystemDefaultSignInConfig(
-  runtimeAuth: ClaudeSystemDefaultLoginRuntime,
-  target: ClaudeAccountSelectionTarget
+async function resolveHostSystemDefaultSignInConfig(
+  runtimeAuth: ClaudeSystemDefaultLoginRuntime
 ): Promise<ClaudeCommandConfig> {
   if (runtimeAuth.prepareSystemDefaultSignIn) {
-    return runtimeAuth.prepareSystemDefaultSignIn(target)
-  }
-  if (target.runtime === 'wsl') {
-    throw new Error('WSL System default sign-in is unavailable on this host.')
+    return runtimeAuth.prepareSystemDefaultSignIn()
   }
   await runtimeAuth.router.waitForShellEnv?.()
   return {
@@ -71,7 +74,7 @@ async function resolveSystemDefaultSignInConfig(
   }
 }
 
-/** Re-authenticates the active host or WSL System default login, then clears stale auth and usage state. */
+/** Re-authenticates the active host System default login, then clears stale auth and usage state. */
 export async function runClaudeSystemDefaultSignIn(
   deps: {
     store: ClaudeAccountStore
@@ -79,36 +82,26 @@ export async function runClaudeSystemDefaultSignIn(
     rateLimits: ClaudeAccountUsage
     selection: ClaudeAccountSelection
   },
-  target: ClaudeAccountSelectionTarget,
   login: (folder: ClaudeCommandConfig) => Promise<void>
 ): Promise<ClaudeRateLimitAccountsState> {
-  const normalized = normalizeClaudeAccountSelectionTarget(target)
-  if (normalized.runtime === 'wsl' && !normalized.wslDistro) {
-    throw new Error('Choose a WSL distro before signing in.')
-  }
-  const effectiveTarget: ClaudeAccountSelectionTarget =
-    normalized.runtime === 'wsl'
-      ? { runtime: 'wsl', wslDistro: normalized.wslDistro }
-      : { runtime: 'host' }
-  if (getSelectedClaudeAccountIdForTarget(deps.store.getSettings(), effectiveTarget) !== null) {
+  const hostTarget = { runtime: 'host' } as const
+  if (getSelectedClaudeAccountIdForTarget(deps.store.getSettings(), hostTarget) !== null) {
     throw new Error('Select System default before signing in to it.')
   }
-  const folder = await resolveSystemDefaultSignInConfig(deps.runtimeAuth, effectiveTarget)
+  const folder = await resolveHostSystemDefaultSignInConfig(deps.runtimeAuth)
   await login(folder)
   invalidateClaudeLoginRenewalChecks()
-  if (effectiveTarget.runtime === 'host') {
-    const stateFile = await claudeStateFileAsync(
-      deps.runtimeAuth.router.userConfigDir(),
-      deps.runtimeAuth.router.userHome
-    )
-    invalidateClaudeFolderLoginCache(stateFile)
-    agentModelCatalogStore.clearAgentUnavailable('claude', 'notSignedIn', 'system')
-  }
-  const systemUsageId = hostSystemDefaultUsageId('claude', effectiveTarget)
+  const stateFile = await claudeStateFileAsync(
+    deps.runtimeAuth.router.userConfigDir(),
+    deps.runtimeAuth.router.userHome
+  )
+  invalidateClaudeFolderLoginCache(stateFile)
+  agentModelCatalogStore.clearAgentUnavailable('claude', 'notSignedIn', 'system')
+  const systemUsageId = hostSystemDefaultUsageId('claude', hostTarget)
   if (systemUsageId) {
     deps.rateLimits.evictInactiveClaudeCache(systemUsageId)
   }
-  await deps.runtimeAuth.syncForCurrentSelection(effectiveTarget, { throwOnWslError: true })
-  deps.selection.refreshUsage(undefined, effectiveTarget)
+  await deps.runtimeAuth.syncForCurrentSelection(hostTarget)
+  deps.selection.refreshUsage(undefined, hostTarget)
   return deps.selection.list()
 }

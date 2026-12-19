@@ -111,16 +111,11 @@ export class ClaudeRuntimeAuthService {
     }
   }
 
-  async syncForCurrentSelection(
-    target?: ClaudeAccountSelectionTarget,
-    options?: { throwOnWslError?: boolean }
-  ): Promise<void> {
+  async syncForCurrentSelection(target?: ClaudeAccountSelectionTarget): Promise<void> {
     await this.serializeMutation(async () => {
       const wsl = this.wslRouteFor(target)
       if (wsl) {
-        await (options?.throwOnWslError
-          ? wsl.router.publish(wsl.distro)
-          : this.publishWsl(wsl.router, wsl.distro))
+        await this.publishWsl(wsl.router, wsl.distro)
       } else {
         this.router.publish()
       }
@@ -139,25 +134,13 @@ export class ClaudeRuntimeAuthService {
     })
   }
 
-  async prepareSystemDefaultSignIn(
-    target?: ClaudeAccountSelectionTarget
-  ): Promise<ClaudeCommandConfig> {
-    const wsl = this.wslRouteFor(target)
-    if (!wsl) {
-      await this.router.waitForShellEnv()
-      return {
-        windowsPath: this.router.systemDefaultHome(),
-        linuxPath: null,
-        wslDistro: null,
-        envConfigDir: this.router.userConfigDirAsSet() ?? null
-      }
-    }
-    const { linuxPath, envConfigDir } = await wsl.router.systemDefaultSignInTarget(wsl.distro)
+  async prepareSystemDefaultSignIn(): Promise<ClaudeCommandConfig> {
+    await this.router.waitForShellEnv()
     return {
-      windowsPath: toWindowsWslPath(linuxPath, wsl.distro),
-      linuxPath,
-      wslDistro: wsl.distro,
-      envConfigDir
+      windowsPath: this.router.systemDefaultHome(),
+      linuxPath: null,
+      wslDistro: null,
+      envConfigDir: this.router.userConfigDirAsSet() ?? null
     }
   }
 

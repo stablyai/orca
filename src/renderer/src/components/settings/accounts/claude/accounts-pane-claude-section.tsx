@@ -133,6 +133,9 @@ function ClaudeAccounts({
     wslCapabilitiesLoading
   const isReauthingSystem = claudeAction === 'reauth:system'
   const signInAgainLabel = t('accounts.claude.signInAgain', 'Sign in again')
+  // System default sign-in is host-only; WSL terminals can export shell-specific CLAUDE_CONFIG_DIR.
+  const canSignInSystemDefault =
+    accountRuntime.runtime === 'host' && summary.systemActive && !shownLaneBlocked
   const offersSystemSignInLink =
     !isRemoteAccountScope && canOfferClaudeSignInLink(accountRuntime.runtime)
   const selectSystemDefault = (): void => {
@@ -151,12 +154,7 @@ function ClaudeAccounts({
         ? signInClaudeAccountOnHost(accountOwner, null)
         : withCopiedClaudeLink(
             copyLink,
-            window.api.claudeAccounts.signInSystemDefault({
-              runtime: accountRuntime.runtime,
-              wslDistro: accountRuntime.wslDistro,
-              copyLink,
-              linkRequestId
-            }),
+            window.api.claudeAccounts.signInSystemDefault({ copyLink, linkRequestId }),
             undefined,
             linkRequestId
           )
@@ -242,7 +240,7 @@ function ClaudeAccounts({
             {showSystem && (
               <AccountCard
                 label={systemIdentity}
-                stackActions={systemClaudeNeedsSignIn}
+                stackActions={canSignInSystemDefault && systemClaudeNeedsSignIn}
                 selecting={claudeAction === 'select:system'}
                 info={
                   !systemClaudeNeedsSignIn &&
@@ -296,10 +294,14 @@ function ClaudeAccounts({
                             )}
                   </span>
                 }
-                onSelect={systemClaudeNeedsSignIn ? undefined : selectSystemDefault}
+                onSelect={
+                  canSignInSystemDefault && systemClaudeNeedsSignIn
+                    ? undefined
+                    : selectSystemDefault
+                }
                 selectDisabled={isSystemBusy}
                 actions={
-                  shownLaneBlocked || !summary.systemActive ? undefined : (
+                  !canSignInSystemDefault ? undefined : (
                     <>
                       {systemClaudeNeedsSignIn ? (
                         offersSystemSignInLink ? (

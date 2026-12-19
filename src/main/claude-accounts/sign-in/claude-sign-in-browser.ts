@@ -1,5 +1,6 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, join, posix } from 'node:path'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, posix } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   CLAUDE_SIGN_IN_FAILED_MESSAGE,
@@ -47,16 +48,29 @@ export async function prepareClaudeSignInBrowser(
   if (!canCopyClaudeSignInLink(process.platform === 'win32', isWsl ? 'wsl' : 'host')) {
     throw new Error(CLAUDE_SIGN_IN_FAILED_MESSAGE)
   }
-  const helperPath = join(folder.windowsPath, HELPER_NAME)
-  const linkPath = `${helperPath}${LINK_SUFFIX}`
+  // Host System default uses a private temp directory so we never write helpers into ~/.claude
+  // or fail on unexpanded ~/... CLAUDE_CONFIG_DIR overrides.
+  const useTempDir = !isWsl && folder.envConfigDir !== undefined
+  let tempDir: string | null = null
+  let helperPath = join(folder.windowsPath, HELPER_NAME)
+  let linkPath = `${helperPath}${LINK_SUFFIX}`
   const dispose = async (): Promise<void> => {
+    if (tempDir) {
+      await rm(tempDir, { recursive: true, force: true })
+      return
+    }
     await Promise.all(
       [helperPath, linkPath, `${helperPath}.tmp`].map((path) => rm(path, { force: true }))
     )
   }
   try {
-    await dispose()
-    await mkdir(dirname(helperPath), { recursive: true, mode: 0o700 })
+    if (useTempDir) {
+      tempDir = await mkdtemp(join(tmpdir(), 'orca-claude-sign-in-'))
+      helperPath = join(tempDir, HELPER_NAME)
+      linkPath = `${helperPath}${LINK_SUFFIX}`
+    } else {
+      await dispose()
+    }
     await writeFile(helperPath, HELPER_SCRIPT, { mode: 0o700 })
   } catch (error) {
     console.warn('[claude-accounts] Could not prepare the Claude sign-in browser:', error)

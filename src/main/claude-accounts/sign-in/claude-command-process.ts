@@ -271,9 +271,7 @@ function resolveClaudeInvocation(
           args: buildWslExecArgs(configDir.wslDistro, [
             '/bin/sh',
             '-c',
-            buildWslLoginShellCommand(
-              wslClaudeCommand(configDir.linuxPath, args, browser, configDir.envConfigDir)
-            )
+            buildWslLoginShellCommand(wslClaudeCommand(configDir.linuxPath, args, browser))
           ]),
           env: inheritedEnv,
           windowsVerbatimArguments: false
