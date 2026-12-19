@@ -21,6 +21,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
+import { DatabaseSync } from 'node:sqlite'
 import { gzipSync } from 'node:zlib'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
@@ -159,13 +160,22 @@ function waitForChildExit(child, signal) {
         resolveExit()
       }
     }
-    const fallbackTimer = setTimeout(finish, 3_000)
+    const fallbackTimer = setTimeout(() => {
+      if (signal === null) {
+        try {
+          child.kill('SIGKILL')
+        } catch {}
+      }
+      finish()
+    }, 3_000)
     fallbackTimer.unref?.()
     child.once('exit', finish)
-    try {
-      child.kill(signal)
-    } catch {
-      finish()
+    if (signal !== null) {
+      try {
+        child.kill(signal)
+      } catch {
+        finish()
+      }
     }
   })
 }
@@ -334,6 +344,13 @@ try {
       })
       const backendMs = (performance.now() - backendStart).toFixed(1)
       const utilityStart = performance.now()
+      const smokeJournalDb = join(isolatedCwd, 'smoke-journal.db')
+      const smokeDb = new DatabaseSync(smokeJournalDb)
+      try {
+        smokeDb.exec('PRAGMA journal_mode = WAL')
+      } finally {
+        smokeDb.close()
+      }
       await new Promise((resolveUtility, rejectUtility) => {
         const child = spawn(buildBinPath, ['--orca-internal-child', 'utility-worker-host-entry'], {
           cwd: isolatedCwd,
@@ -368,6 +385,8 @@ try {
         child.stderr.on('data', (chunk) => {
           stderr += chunk.toString('utf8')
         })
+        const loadedPorts = new Set()
+        let lastWorkerMessage = ''
         child.on('message', (raw) => {
           if (settled || !raw || typeof raw !== 'object') {
             return
@@ -383,13 +402,47 @@ try {
                 filename: '/nonexistent/worktree-catalog-worker-entry.js'
               }
             })
+            child.send({
+              __orcaBackendIpc: 'parent',
+              portIds: [2],
+              data: {
+                type: 'spawn',
+                id: 2,
+                name: 'orca-journal-sql-reader',
+                filename: '/nonexistent/journal-sql-reader-entry.js',
+                workerData: {
+                  filename: smokeJournalDb,
+                  originalFilename: smokeJournalDb
+                }
+              }
+            })
           } else if (raw.__orcaBackendIpc === 'port-msg' && raw.data?.type === 'loaded') {
-            settle('SIGTERM')
-          } else if (raw.__orcaBackendIpc === 'port-msg' && raw.data?.type === 'error') {
+            loadedPorts.add(raw.portId)
+            if (loadedPorts.has(1) && loadedPorts.has(2)) {
+              settle('SIGTERM')
+            }
+          } else if (
+            raw.__orcaBackendIpc === 'port-msg' &&
+            raw.data?.type === 'json-message' &&
+            typeof raw.data.json === 'string'
+          ) {
+            lastWorkerMessage = raw.data.json
+            if (raw.data.json.includes('"type":"failed"')) {
+              settle(
+                'SIGKILL',
+                new Error(
+                  `utility-worker-host-entry worker (portId=${raw.portId}) reported failure: ${raw.data.json} stderr=${stderr}`
+                )
+              )
+            }
+          } else if (
+            raw.__orcaBackendIpc === 'port-msg' &&
+            (raw.data?.type === 'error' || raw.data?.type === 'exit')
+          ) {
             settle(
               'SIGKILL',
               new Error(
-                `utility-worker-host-entry worker failed to load: ${JSON.stringify(raw.data.error)} stderr=${stderr}`
+                `utility-worker-host-entry worker (portId=${raw.portId}) failed: ${JSON.stringify(raw.data)} lastMessage=${lastWorkerMessage} stderr=${stderr}`
               )
             )
           }
@@ -485,7 +538,13 @@ try {
               )
               return
             }
-            settle('SIGTERM')
+            try {
+              child.send({ type: 'shutdown' })
+            } catch {
+              settle('SIGTERM')
+              return
+            }
+            settle(null)
           } else if (raw.type === 'error' && raw.id === 1) {
             settle(
               'SIGKILL',
@@ -517,14 +576,17 @@ try {
         `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-ready=${backendMs}ms, utility-worker-load=${utilityMs}ms, scanner-search=${scannerMs}ms`
       )
       if (orderOutDir) {
-        const orderInputs = [
-          join(orderOutDir, 'daemon.order'),
-          join(orderOutDir, 'scanner.order'),
-          join(orderOutDir, 'backend.order'),
-          join(orderOutDir, 'utility.order'),
-          join(orderOutDir, 'relay.order'),
-          join(orderOutDir, 'cli.order')
-        ]
+        const orderInputs = ['daemon', 'scanner', 'backend', 'utility', 'relay', 'cli'].map(
+          (name) => join(orderOutDir, `${name}.order`)
+        )
+        const missingOrders = orderInputs.filter(
+          (file) => !existsSync(file) || !/^F\s/m.test(readFileSync(file, 'utf8'))
+        )
+        if (missingOrders.length > 0) {
+          throw new Error(
+            `--record-order expected recorded functions in all order files; missing/header-only: ${missingOrders.join(', ')}`
+          )
+        }
         const summary = mergePortableAotOrderFiles(orderInputs, orderFilePath)
         console.log(
           `[build-desktop-bun-aot] Recorded portable AOT order profile ${orderFilePath} (${summary.lineCount} lines, ${summary.moduleCount} modules, ${summary.functionCount} functions)`
@@ -533,9 +595,7 @@ try {
     } finally {
       try {
         rmSync(isolatedCwd, { recursive: true, force: true })
-      } catch {
-        // Best-effort cleanup of temp smoke files.
-      }
+      } catch {}
     }
   }
 
@@ -553,8 +613,6 @@ try {
   if (stageDir) {
     try {
       rmSync(stageDir, { recursive: true, force: true })
-    } catch {
-      // Best-effort cleanup of temp staging dir.
-    }
+    } catch {}
   }
 }
