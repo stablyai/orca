@@ -66,7 +66,19 @@ export async function releaseIdleChatsOnOtherAccount(
           return
         }
       }
-      await host.releaseOffAccount(id, committed).catch((error: unknown) => {
+      const releaseCommitted = matchesHome
+        ? () => {
+            if (!committed()) {
+              return false
+            }
+            const currentHome = host.childAccountHome(id, true)
+            return (
+              !currentHome ||
+              (isLegacyAgentSessionAccountHome(currentHome) && matchesHome(currentHome.path))
+            )
+          }
+        : committed
+      await host.releaseOffAccount(id, releaseCommitted).catch((error: unknown) => {
         console.warn('[structured-agent-session] an idle chat kept the previous account:', error)
       })
     })
