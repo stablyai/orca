@@ -79,6 +79,9 @@ async function purgeWslMovedRows({
   // yet keeps its old distroId on the environment and its stale stamp.
   const registrations = records && (await readWslDistroRegistrations())
   if (!records || !registrations) {
+    warnPurgeBlockedOnce(
+      records ? 'the WSL distro registry is unreadable' : 'the WSL move state file is unreadable'
+    )
     return []
   }
   const environments = (await listEnvironments(userDataPath)).filter(
@@ -137,6 +140,15 @@ async function purgeWslMovedRows({
   }
   console.info(`[wsl-move] Purged ${refs.length} moved project row(s) their hosts now hold.`)
   return refs
+}
+
+// Passes re-run on every journal change; a blocked purge is worth one line per launch per cause.
+const warnedBlocked = new Set<string>()
+function warnPurgeBlockedOnce(cause: string): void {
+  if (!warnedBlocked.has(cause)) {
+    warnedBlocked.add(cause)
+    console.warn(`[wsl-move] Moved project rows stay while ${cause}.`)
+  }
 }
 
 /** Exactly one registration has the host's distro name, under the GUID the host records. */
