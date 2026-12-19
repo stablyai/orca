@@ -24,7 +24,7 @@ export function notifyBotItemQuestion(
     bot.paused ||
     !bot.notifications.needsPermission ||
     !asked ||
-    actsForAccounts !== null
+    actsForAccounts != null
   ) {
     return
   }

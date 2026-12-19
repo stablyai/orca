@@ -370,12 +370,42 @@ it('does zero ownership DB reads when no agent has an account share and skips ow
     sharedRows.set(row.paneKey, [row])
     onSharedMutation?.({ before, after: row })
   }
+  const removeShared = (pane: string) => {
+    const before = sharedRows.get(pane)?.at(-1) ?? null
+    sharedRows.delete(pane)
+    onSharedMutation?.({ before, after: null })
+  }
   for (let i = 0; i < 20; i += 1) {
     emitShared(statusRow(paneKey, 'working', HOME, NOW + i))
   }
   expect(ownerCheck).toHaveBeenCalledTimes(1)
   emitShared(statusRow(paneKey, 'done', HOME, NOW + 100))
   expect(ownerCheck).toHaveBeenCalledTimes(2)
+
+  // Removing an owner terminal row still emits its departure to rest to host-list listeners
+  // without re-evaluating the ownership predicate.
+  const ownerTerminalPane = makePaneKey('tab-owner-term', '44444444-4444-4444-8444-444444444444')
+  const hostListMoves: string[] = []
+  sharedDetector.subscribeHostLists((change) => {
+    if (change.kind === 'moved' && change.paneKey === ownerTerminalPane) {
+      hostListMoves.push(`${change.from}->${change.to}`)
+    }
+  })
+  const termRow: AgentStatusIpcPayload = {
+    agentType: 'codex',
+    state: 'working',
+    prompt: '',
+    paneKey: ownerTerminalPane,
+    worktreeId: SHARED_WORKTREE,
+    connectionId: null,
+    receivedAt: NOW + 200,
+    stateStartedAt: NOW + 200
+  }
+  emitShared(termRow)
+  const callsAfterWorking = ownerCheck.mock.calls.length
+  removeShared(ownerTerminalPane)
+  expect(hostListMoves).toEqual(['rest->working', 'working->rest'])
+  expect(ownerCheck).toHaveBeenCalledTimes(callsAfterWorking)
 })
 
 it('filters agentSession.subscribeTurnCompletions and structured mobile pushes by work-person ownership', async () => {

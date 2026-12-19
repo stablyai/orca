@@ -82,7 +82,6 @@ export class AgentTransitionDetector {
   /** In subscription order; `true` for a host-lists-only listener. */
   private readonly listeners = new Map<(change: AgentPaneChange) => void, boolean>()
   private readonly freshnessListeners = new Set<(paneKey: string) => void>()
-  private readonly paneHostList = new Map<string, boolean>()
   private store: AgentTransitionStore | null = null
   isOwnerWorkPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
 
@@ -230,10 +229,6 @@ export class AgentTransitionDetector {
       this.track(paneKey, workspace, observed)
       return
     }
-    const prev = this.panes.get(paneKey)
-    if (!prev || prev.phase !== observed || !sameAgentPaneWorkspace(prev.workspace, workspace)) {
-      this.paneHostList.delete(paneKey)
-    }
     this.emit({ kind: 'observed', paneKey, workspace, phase: observed, at: now })
     this.advance(paneKey, row ? workspace : null, observed, now, (from, to) =>
       row ? hookRowTransition(from, to, row) : null
@@ -321,13 +316,13 @@ export class AgentTransitionDetector {
   }
 
   private emit(change: AgentPaneChange): void {
-    // Unchanged renewals reuse cached ownership so heartbeats do zero ownership DB reads.
-    const cached = change.kind === 'seeded' ? undefined : this.paneHostList.get(change.paneKey)
-    const hostList = cached ?? this.isHostListPane(change.paneKey, change.workspace?.worktreeId)
-    this.paneHostList.set(change.paneKey, hostList)
-    if (change.kind === 'moved' && change.to === 'rest') {
-      this.paneHostList.delete(change.paneKey)
-    }
+    // Evaluate ownership only on phase changes that can notify, never on renewals or row removal.
+    const checkOwnership =
+      (change.kind === 'moved' && change.to !== 'rest') ||
+      (change.kind === 'seeded' && change.phase !== 'rest')
+    const hostList = checkOwnership
+      ? this.isHostListPane(change.paneKey, change.workspace?.worktreeId)
+      : isHostListAgentPane(change.paneKey, change.workspace?.worktreeId)
     for (const [listener, hostListsOnly] of this.listeners) {
       if (hostListsOnly && !hostList) {
         continue
