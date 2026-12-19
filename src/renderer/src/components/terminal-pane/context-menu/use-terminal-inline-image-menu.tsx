@@ -14,12 +14,12 @@ function loadPreviewDialog(): Promise<{ default: typeof TerminalInlineImagePrevi
 
 type Selection = {
   image: TerminalMenuInlineImage
+  activePaneId: number | null
   release: () => void
 }
 type Preview = Selection & {
   requestId: symbol
   focusOwner: Element | null
-  activePaneId: number | null
   ready?: {
     Dialog: typeof TerminalInlineImagePreviewDialog
     canvas: HTMLCanvasElement
@@ -122,6 +122,11 @@ export function useTerminalInlineImageMenu(
     openAfterMenuClose: (allowOpen) => {
       const selection = pendingPreview.current
       pendingPreview.current = null
+      if (allowOpen && selection && selection.image.getActivePaneId() !== selection.activePaneId) {
+        selection.release()
+        // The new pane owns focus; don't fall back to restoring the old terminal.
+        return true
+      }
       if (
         !allowOpen ||
         !selection ||
@@ -136,7 +141,6 @@ export function useTerminalInlineImageMenu(
       const request = {
         ...selection,
         requestId: Symbol(),
-        activePaneId: selection.image.getActivePaneId(),
         focusOwner: document.activeElement
       }
       requestedPreview.current = request
@@ -147,7 +151,11 @@ export function useTerminalInlineImageMenu(
       <DropdownMenuItem
         onSelect={() => {
           pendingPreview.current?.release()
-          pendingPreview.current = { image: inlineImage, release: inlineImage.retain() }
+          pendingPreview.current = {
+            image: inlineImage,
+            activePaneId: inlineImage.getActivePaneId(),
+            release: inlineImage.retain()
+          }
         }}
       >
         <ImageIcon />
