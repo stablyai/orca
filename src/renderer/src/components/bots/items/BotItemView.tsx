@@ -318,7 +318,12 @@ export function BotItemBody({
                       <div
                         ref={scrollRef}
                         {...scrollerProps}
-                        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
+                        onWheel={(event) =>
+                          !headerRef.current?.querySelector('[data-bot-item-title]:active') &&
+                          scrollerProps.onWheel?.(event)
+                        }
+                        // Chromium autoscrolls toward the top edge while selecting the sticky title.
+                        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]"
                       >
                         <BotItemHeader
                           bot={bot}
