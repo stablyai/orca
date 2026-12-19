@@ -6,6 +6,7 @@ import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   isLocalWslMoveRow,
   isWslMoveFenceReadable,
+  isWslMoveProjectSessionFrozen,
   wslMoveHostDistro,
   wslMoveHostMappedDrives,
   wslMoveProjectRefForWorkspace,
@@ -59,9 +60,9 @@ export function isRecordedWslMovedFolder(folderWorkspaceId: string): boolean {
 }
 
 /**
- * Whether removing folder `row` must leave its session state alone: a moved folder's chats outlive
- * its row and the host owns its live copy. A readable journal names every moved folder; without it,
- * the record does, and without both any local folder whose path could be in WSL might be one.
+ * Whether removing folder `row` must leave its session state alone: a moving or moved folder's
+ * chats outlive its row and the host owns its live copy. A readable journal names every such
+ * folder; without it the record may lag, so any local folder whose path could be in WSL counts.
  */
 export function keepsWslMovedFolderSessions(
   row: (HostedRow & { folderPath: string }) | undefined
@@ -69,12 +70,16 @@ export function keepsWslMovedFolderSessions(
   if (!row) {
     return false
   }
+  const ref = { folderWorkspaceId: row.id }
   if (isWslMoveFenceReadable()) {
-    return wslMoveHostDistro({ folderWorkspaceId: row.id }) !== null
+    return (
+      isLocalWslMoveRow(row) &&
+      (isWslMoveProjectSessionFrozen(ref) || wslMoveHostDistro(ref) !== null)
+    )
   }
   return (
     isRecordedWslMovedFolder(row.id) ||
-    (!recordReadable && isLocalWslMoveRow(row) && mayBeInWslWithoutLookup(row.folderPath))
+    (isLocalWslMoveRow(row) && mayBeInWslWithoutLookup(row.folderPath))
   )
 }
 

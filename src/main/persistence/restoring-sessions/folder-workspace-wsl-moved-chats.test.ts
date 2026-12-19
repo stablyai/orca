@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { seedRecordedWslMove } from '../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import { seedWslMoveCutover } from '../__fixtures__/wsl-mover/wsl-move-journal-seeding'
+import { wslMoveCutoverFixture } from '../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { WSL_MOVER_DISTRO } from '../__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import {
   loadWslMovedChatRecord,
@@ -149,6 +151,27 @@ it("keeps a WSL folder's chats while neither the record nor the journal is reada
   await loadRecordAndJournal('{', 'unreadable')
 
   expectKept(removeFolder(WSL_PATH))
+})
+
+it('keeps a WSL folder missing from a readable record while the journal is unreadable', async () => {
+  await loadRecordAndJournal(READABLE_RECORD, 'unreadable')
+
+  expectKept(deleteFolderGroup(WSL_PATH))
+})
+
+it("deleting a mid-move folder's group keeps its chats and lineage", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-mid-move-folder-'))
+  cleanups.push(() => {
+    loadWslMoveFence(mkdtempSync(join(dir, 'empty-')))
+    rmSync(dir, { recursive: true, force: true })
+  })
+  seedWslMoveCutover(
+    dir,
+    wslMoveCutoverFixture('move-1', 'quiesced', {}, { folderWorkspaceIds: ['folder-1'] })
+  )
+  loadWslMoveFence(dir)
+
+  expectKept(deleteFolderGroup(WSL_PATH))
 })
 
 it('cleans a never-moved WSL folder when only the record is unreadable', async () => {
