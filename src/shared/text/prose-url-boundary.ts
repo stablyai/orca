@@ -41,8 +41,51 @@ const GLUED_CLOSER_SOURCE = String.raw`\)(?=(?![\0-\x7f])\p{L})`
 const GLUED_CLOSER = new RegExp(GLUED_CLOSER_SOURCE, 'u')
 const PAREN_OR_SCHEME = new RegExp(String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\/`, 'gu')
 
+const CJK_LETTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
+}
+
+// Why: GFM keeps CJK prose glued to a url (`example.com这是`, `/docs这是`); after `/`, `(` or a digit (`/2024年`) it stays in the url.
+function cjkProseCutIndex(text: string, hostStart: number): number {
+  let inHost = true
+  let previous = ''
+  for (let index = hostStart; index < text.length;) {
+    const char = String.fromCodePoint(text.codePointAt(index)!)
+    if (/\s/.test(char)) {
+      break
+    }
+    if (inHost && '/?#'.includes(char)) {
+      inHost = false
+    }
+    const boundary = inHost
+      ? /[A-Za-z0-9]/.test(previous)
+      : /\p{L}/u.test(previous) && !CJK_LETTER.test(previous)
+    if (previous && CJK_LETTER.test(char) && boundary) {
+      return index
+    }
+    previous = char
+    index += char.length
+  }
+  return -1
+}
+
+function cutBeforeCjkProse(text: string): string[] {
+  const cuts = [...text.matchAll(/https?:\/\/|www\./gi)]
+    .map((match) => cjkProseCutIndex(text, match.index + match[0].length))
+    .filter((cut, index, all) => cut !== -1 && all.indexOf(cut) === index)
+    .sort((a, b) => a - b)
+  if (!cuts.length) {
+    return [text]
+  }
+  let start = 0
+  const pieces: string[] = []
+  for (const cut of cuts) {
+    pieces.push(text.slice(start, cut), '')
+    start = cut
+  }
+  return [...pieces, text.slice(start)]
 }
 
 // Why count parens: `(https://x)대로` must end the url after its unbalanced `)`, while a title path
@@ -74,16 +117,26 @@ function cutAfterUnbalancedClosers(text: string): string[] {
   return pieces
 }
 
-/** Index of the first whitespace, terminator or cut after an unbalanced glued `)`, where a url starting the text ends, or -1. */
+/** Index of the first whitespace, terminator, unbalanced glued `)` or glued CJK prose, or -1. */
 export function findProseUrlEnd(text: string): number {
   const end = text.search(PROSE_URL_END)
-  const [url, cut] = cutAfterUnbalancedClosers(end === -1 ? text : text.slice(0, end))
-  return cut === undefined ? end : url.length
+  const bounded = end === -1 ? text : text.slice(0, end)
+  const [url, closer] = cutAfterUnbalancedClosers(bounded)
+  const closerEnd = closer === undefined ? end : url.length
+  const start = /^(?:https?:\/\/|www\.)/i.exec(bounded)
+  const cjkEnd = start ? cjkProseCutIndex(bounded, start[0].length) : -1
+  return cjkEnd === -1 || (closerEnd !== -1 && closerEnd < cjkEnd) ? closerEnd : cjkEnd
 }
 
-/** The text cut around each run of terminators; odd entries are the runs, empty after an unbalanced `)`. */
+/** The text cut around each run of terminators and glued CJK prose; odd entries are the runs, empty after a cut. */
 export function splitAtProseUrlTerminators(text: string): string[] {
   return text
     .split(PROSE_URL_TERMINATOR_RUN)
-    .flatMap((piece, index) => (index % 2 === 1 ? [piece] : cutAfterUnbalancedClosers(piece)))
+    .flatMap((piece, index) =>
+      index % 2 === 1
+        ? [piece]
+        : cutAfterUnbalancedClosers(piece).flatMap((part, partIndex) =>
+            partIndex % 2 === 1 ? [part] : cutBeforeCjkProse(part)
+          )
+    )
 }
