@@ -24,6 +24,8 @@ import {
 } from '../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
+import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
+import { isEditorContentAtBaseline } from '../model-lifetime/buffer-text/editor-content-dirty-state'
 import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-reload-from-disk-feedback'
 
 // External writes preserve unsaved drafts and mark a conflict; expose recovery before a later save can overwrite the newer disk content.
@@ -112,6 +114,12 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     if (result.isBinary) {
       return
     }
+    // A rich editor serializes typing after a delay, and the loaded text below would replace it.
+    try {
+      flushPendingEditorBuffer(useAppStore.getState(), file.id)
+    } catch {
+      // A pane that refuses to commit keeps its input, and the next save reports why.
+    }
     const current = useAppStore.getState()
     const liveFile = current.openFiles.find((openFile) => openFile.id === file.id)
     // Only stamp if dismissal still stands; newer conflicts and completed saves own the baseline.
@@ -130,6 +138,24 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
       current.setExternalMutation(tab.id, null)
       if (!modelDirty && current.editorDrafts[tab.id] === undefined) {
         notifyEditorFileCacheStale(tab.id)
+      }
+    }
+    if (modelDirty) {
+      // Dirty checks compare the buffer with loaded text, which must be the disk text the new baseline names.
+      for (const tab of editorModelSiblingTabs(current, liveFile)) {
+        notifyEditorFileCacheStale(tab.id, result.content)
+      }
+      // Typing can land on the disk text during the read, and no later edit would clear the flag.
+      const retained = current.editorDrafts[editorModelDraftHolder(current, liveFile)?.id ?? '']
+      if (
+        retained !== undefined &&
+        isEditorContentAtBaseline(
+          retained,
+          { content: result.content, isBinary: false },
+          liveFile.language === 'markdown'
+        )
+      ) {
+        current.markFileDirty(liveFile.id, false)
       }
     }
   })

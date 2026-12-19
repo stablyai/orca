@@ -198,6 +198,12 @@ export function trackEditorBaselineRestamp(fileId: string, restamp: Promise<void
   })
 }
 
+/** Whether a dirty model waits for Keep My Edits' read: its loaded text no longer says what is on disk. */
+export function isDirtyModelAwaitingRestamp(state: AppState, file: OpenFile): boolean {
+  const tabs = pendingBaselineRestamps.size > 0 ? editorModelSiblingTabs(state, file) : []
+  return tabs.some((tab) => pendingBaselineRestamps.has(tab.id)) && tabs.some((tab) => tab.isDirty)
+}
+
 export function waitForEditorBaselineRestamp(fileId: string): Promise<void> {
   return pendingBaselineRestamps.get(fileId) ?? Promise.resolve()
 }
