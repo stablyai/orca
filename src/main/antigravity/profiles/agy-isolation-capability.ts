@@ -13,10 +13,11 @@ import {
 } from '../../rate-limits/providers/antigravity/antigravity-usage-command'
 import { PromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import { isNativeExecutable, resolveAgyBinary } from './agy-isolation-binary'
-import {
-  ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME as APP_DIR,
-  assertOutsideGemini
-} from './antigravity-profile-paths'
+import { assertOutsideGemini } from './antigravity-profile-paths'
+
+const APP_DIR = 'probe-app-data'
+// Native launchers can switch runtimes without changing their own file metadata.
+const CACHE_TTL_MS = 60_000
 
 export const AGY_ISOLATION_MINIMUM_VERSION = '1.5.16'
 
@@ -26,7 +27,8 @@ export type AgyIsolationCapability =
   | { status: 'unsupported-wrapper' | 'unsupported-flag' | 'missing-binary' }
   | { status: 'probe-failed' | 'aborted' | 'timeout' | 'binary-changed' }
 
-const cache = new Map<string, Extract<AgyIsolationCapability, { status: 'supported' }>>()
+type Supported = Extract<AgyIsolationCapability, { status: 'supported' }>
+const cache = new Map<string, { result: Supported; expiresAt: number }>()
 
 async function probe(
   binaryPath: string,
@@ -172,7 +174,10 @@ export async function probeAgyIsolationCapability({
     const { binaryPath, generation } = binary
     const cached = cache.get(generation)
     if (cached) {
-      return cached
+      if (performance.now() < cached.expiresAt) {
+        return cached.result
+      }
+      cache.delete(generation)
     }
     const entry = acquireProbe(binaryPath, generation)
     const { controller, waiters } = entry
@@ -183,11 +188,11 @@ export async function probeAgyIsolationCapability({
         return { status: 'binary-changed' }
       }
       signal?.throwIfAborted()
-      if (result.status === 'supported') {
+      if (result.status === 'supported' && !cache.has(generation)) {
         if (cache.size >= 32) {
           cache.clear()
         }
-        cache.set(generation, result)
+        cache.set(generation, { result, expiresAt: performance.now() + CACHE_TTL_MS })
       }
       return result
     } finally {

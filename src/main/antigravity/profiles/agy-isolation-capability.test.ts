@@ -68,13 +68,13 @@ it('accepts stderr ACP help in a disposable private home and invalidates on same
     homes.add(cwd)
     if (
       args?.join('|') ===
-      ['--gemini_dir', cwd, '--app_data_dir', 'antigravity-cli', '--version'].join('|')
+      ['--gemini_dir', cwd, '--app_data_dir', 'probe-app-data', '--version'].join('|')
     ) {
       return output(version)
     }
     if (
       args?.join('|') ===
-      ['acp', '--gemini-dir', cwd, '--app-data-dir', 'antigravity-cli', '--help'].join('|')
+      ['acp', '--gemini-dir', cwd, '--app-data-dir', 'probe-app-data', '--help'].join('|')
     ) {
       return output('', help)
     }
@@ -82,9 +82,9 @@ it('accepts stderr ACP help in a disposable private home and invalidates on same
     if (
       target &&
       args?.join('|') ===
-        ['acp', '--gemini-dir', target, '--app-data-dir', 'antigravity-cli'].join('|')
+        ['acp', '--gemini-dir', target, '--app-data-dir', 'probe-app-data'].join('|')
     ) {
-      await mkdir(join(target, 'antigravity-cli', 'log'), { recursive: true })
+      await mkdir(join(target, 'probe-app-data', 'log'), { recursive: true })
       return output('')
     }
     throw new Error('unexpected arguments')
@@ -156,7 +156,7 @@ it.each([false, true])('rejects dropped ACP flags with version logs present: %s'
   runner.mockImplementation(async ({ args, cwd }) => {
     if (args?.includes('--version')) {
       if (logs) {
-        await mkdir(join(args[1]!, 'antigravity-cli', 'log'), { recursive: true })
+        await mkdir(join(args[1]!, 'probe-app-data', 'log'), { recursive: true })
       }
       return output('1.6.1')
     }
@@ -197,7 +197,7 @@ it('shares a cold probe and lets one waiter leave without cancelling the other',
     }
     controller.abort()
     signal?.throwIfAborted()
-    await mkdir(join(args![2]!, 'antigravity-cli', 'log'), { recursive: true })
+    await mkdir(join(args![2]!, 'probe-app-data', 'log'), { recursive: true })
     return output('')
   })
   const results = await Promise.all([
@@ -207,4 +207,57 @@ it('shares a cold probe and lets one waiter leave without cancelling the other',
   expect(results).toMatchObject([{ status: 'aborted' }, { status: 'supported' }])
   expect(homes.size).toBe(1)
   expect(runner).toHaveBeenCalledTimes(3)
+})
+
+function emulateRuntime(version: () => string, appDir = 'probe-app-data') {
+  runner.mockImplementation(async ({ args }) => {
+    if (args?.includes('--version')) {
+      return output(version())
+    }
+    if (args?.includes('--help')) {
+      return output('', help)
+    }
+    await mkdir(join(args![2]!, appDir, 'log'), { recursive: true })
+    return output('')
+  })
+}
+
+it('rejects ACP honoring only the Gemini directory', async () => {
+  emulateRuntime(() => '1.6.1', 'antigravity-cli')
+  expect(await probeAgyIsolationCapability({ command })).toEqual({ status: 'unsupported-flag' })
+})
+
+it('rechecks an unchanged native launcher after its runtime switches', async () => {
+  vi.useFakeTimers({ toFake: ['performance'] })
+  try {
+    let version = '1.6.1'
+    emulateRuntime(() => version)
+    const probe = () => probeAgyIsolationCapability({ command })
+    expect(await probe()).toMatchObject({ status: 'supported' })
+    version = '1.5.15'
+    vi.advanceTimersByTime(59_999)
+    expect(await probe()).toMatchObject({ status: 'supported' })
+    vi.advanceTimersByTime(1)
+    expect(await probe()).toEqual({ status: 'unsupported-version', version })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('keeps earlier successes when two waiters fill the last cache slot', async () => {
+  vi.resetModules()
+  const { probeAgyIsolationCapability: probe } = await import('./agy-isolation-capability')
+  let version = '1.6.1'
+  emulateRuntime(() => version)
+  for (let i = 0; i < 31; i++) {
+    const path = join(dir, `agy-${i}.exe`)
+    await writeBinary(path)
+    expect(await probe({ command: path })).toMatchObject({ status: 'supported' })
+  }
+  expect(await Promise.all([probe({ command }), probe({ command })])).toMatchObject([
+    { status: 'supported' },
+    { status: 'supported' }
+  ])
+  version = '1.5.15'
+  expect(await probe({ command: join(dir, 'agy-0.exe') })).toMatchObject({ status: 'supported' })
 })
