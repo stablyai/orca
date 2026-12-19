@@ -14439,11 +14439,6 @@
           }
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "用戶端預設值",
-          "2b3c4d5e6f": "套用於",
-          "3c4d5e6f7a": "覆寫用戶端預設值",
-          "4d5e6f7a8b": "繼承用戶端預設值",
-          "5e6f7a8b9c": "重設",
           "6f7a8b9cad": "使用 .orca/worktrees 等相對路徑讓各專案使用獨立位置，或使用絕對路徑共用資料夾。"
         },
         "agent-awake-copy": {
@@ -14589,8 +14584,6 @@
           "projectOnThisHost": "此主機上的專案",
           "repositorySourceControlAi": "在你覆寫前，此專案會沿用此裝置的原始碼控制 AI 預設值。",
           "agentLaunchDefaults": "所選主機會儲存代理程式預設值、命令、引數與啟動變數。",
-          "hostOverride": "主機覆寫",
-          "workspaceDirectory": "在主機需要自己的工作樹目錄之前，繼承用戶端預設值。",
           "providerHost": "供應商主機",
           "providerAccounts": "管理各整合的主機會儲存其憑證並檢查其帳戶。",
           "hostCollectionProjectScopes": "命令範圍",

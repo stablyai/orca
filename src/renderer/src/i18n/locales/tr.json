@@ -14449,11 +14449,6 @@
           }
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "İstemci varsayılanı",
-          "2b3c4d5e6f": "Şuna uygula",
-          "3c4d5e6f7a": "İstemci varsayılanını geçersiz kılar",
-          "4d5e6f7a8b": "İstemci varsayılanını devralır",
-          "5e6f7a8b9c": "Sıfırla",
           "6f7a8b9cad": "Proje başına .orca/worktrees gibi göreli bir yol veya paylaşılan klasör için mutlak bir yol kullanın."
         },
         "agent-awake-copy": {
@@ -14599,8 +14594,6 @@
           "projectOnThisHost": "Bu host'taki proje",
           "repositorySourceControlAi": "Siz değiştirmedikçe bu proje, bu cihazın Kaynak Kontrolü yapay zekâ varsayılanlarını devralır.",
           "agentLaunchDefaults": "Seçili ana makine, ajan varsayılanlarını, komutları, argümanları ve başlatma değişkenlerini kaydeder.",
-          "hostOverride": "Host geçersiz kılması",
-          "workspaceDirectory": "Bir host kendi worktree dizinine ihtiyaç duyana kadar istemci varsayılanı devralınır.",
           "providerHost": "Sağlayıcı host'u",
           "providerAccounts": "Her entegrasyonu yöneten ana makine, kimlik bilgilerini saklar ve hesaplarını kontrol eder.",
           "hostCollectionProjectScopes": "Komut kapsamı",

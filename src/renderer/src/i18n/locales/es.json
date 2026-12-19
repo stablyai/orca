@@ -13726,11 +13726,6 @@
           "permissionsTitle": "Completa la configuración para usar apps locales."
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Predeterminado del cliente",
-          "2b3c4d5e6f": "Aplicar a",
-          "3c4d5e6f7a": "Anula el valor predeterminado del cliente",
-          "4d5e6f7a8b": "Hereda el valor predeterminado del cliente",
-          "5e6f7a8b9c": "Restablecer",
           "6f7a8b9cad": "Usa una ruta relativa como .orca/worktrees por proyecto o una ruta absoluta para una carpeta compartida."
         },
         "ProviderHostScopeControl": {
@@ -13748,8 +13743,6 @@
           "projectOnThisHost": "Proyecto en este host",
           "repositorySourceControlAi": "Este proyecto hereda los valores predeterminados de IA de Control de código fuente de este dispositivo hasta que los cambies.",
           "agentLaunchDefaults": "El host seleccionado guarda los valores predeterminados de agentes, comandos, argumentos y variables de inicio.",
-          "hostOverride": "Anulación del host",
-          "workspaceDirectory": "Se hereda el valor predeterminado del cliente hasta que un host necesite su propio directorio de worktree.",
           "providerHost": "Host del proveedor",
           "providerAccounts": "El host que gestiona cada integración guarda sus credenciales y comprueba sus cuentas.",
           "hostCollectionProjectScopes": "Alcance de comandos",
