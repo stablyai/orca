@@ -1,14 +1,19 @@
 /**
  * The bridge's end state in the window: a local `\\wsl.localhost` (or mapped-drive) project that was
- * never moved is offline, and offers the one next step that can bring it back, or Remove. Pure, from state the
- * window already holds; deciding it never touches the distro (E9).
+ * never moved is offline, and offers the one next step that can bring it back, or Remove. A Windows
+ * drive seen through WSL (`\\wsl.localhost\<d>\mnt\<x>`) offers its drive path instead. Pure, from
+ * state the window already holds; deciding it never touches the distro (E9).
  */
 import type { AppState } from '@/store/types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
-import { wslHostMovableDistroOfPath } from '../../../../shared/file-access/wsl-paths'
+import {
+  wslHostMovableDistroOfPath,
+  wslUncDrivePathToWindows,
+  wslUncPathSubject
+} from '../../../../shared/file-access/wsl-paths'
 import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-share-path'
 import { wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
@@ -35,13 +40,19 @@ export function selectWslBridgeOfflineLocalPath(
   return getRepoExecutionHostId(owner) === LOCAL_EXECUTION_HOST_ID ? owner.path : null
 }
 
-/** The distro of a local `\\wsl.localhost` project while the bridge is offline. */
+/** The distro of a local `\\wsl.localhost` project (a Windows drive seen through WSL too) while the bridge is offline. */
 export function selectWslBridgeOfflineRepoDistro(
   state: Pick<AppState, 'wslBridgeOffline'>,
   owner: WslBridgeOfflineOwner
 ): string | null {
   const path = selectWslBridgeOfflineLocalPath(state, owner)
-  return path ? wslHostMovableDistroOfPath(path) : null
+  return path ? (wslUncPathSubject(path)?.distro ?? null) : null
+}
+
+/** The Windows path an offline `\\wsl.localhost\<d>\mnt\<x>` project opens at; null for any other path. */
+export function wslBridgeOfflineDrivePath(path: string | null): string | null {
+  const subject = path ? wslUncPathSubject(path) : null
+  return path && subject?.drive ? wslUncDrivePathToWindows(path, subject.distro) : null
 }
 
 /**
@@ -58,6 +69,22 @@ export function wslBridgeOfflineMappedDistro(
   }
   const unc = wslMappedDrivePathToShare(path, { letter, share })
   return unc ? wslHostMovableDistroOfPath(unc) : null
+}
+
+/** The group's folder workspaces on a Windows drive seen through `distro`, read when the user picks the drive path. */
+export function wslBridgeOfflineFolderGroupDriveIds(
+  state: Pick<AppState, 'folderWorkspaces'>,
+  group: Pick<ProjectGroup, 'id'>,
+  distro: string
+): string[] {
+  const key = wslMoveOrchestratorDistroKey(distro)
+  return selectFolderWorkspaces(state)
+    .filter((workspace) => workspace.projectGroupId === group.id)
+    .filter((workspace) => {
+      const own = wslUncPathSubject(workspace.folderPath)
+      return own?.drive === true && wslMoveOrchestratorDistroKey(own.distro) === key
+    })
+    .map((workspace) => workspace.id)
 }
 
 /** The group's folder workspaces under the bridge, read when the user picks Move. */
@@ -84,19 +111,25 @@ export function wslBridgeOfflineFolderGroupRows(
  * `convert`: WSL 1 can't run a host, so the conversion command comes first, then Move.
  * `restart`: the WSL hosts switch went off mid-run; offline lasts until relaunch, which lifts it
  * (even on WSL 1, so it comes first).
- * `move`: the existing move to the distro's host. `none`: moves are paused (serve-only or a
- * block), so only Remove is offered.
+ * `move`: the existing move to the distro's host. `drivePath`: a Windows drive seen through WSL
+ * reopens at its drive path (D1c), on WSL 1 too. `none`: moves are paused (serve-only or a block),
+ * so only Remove is offered.
  */
-export type WslBridgeOfflineNextStep = 'convert' | 'restart' | 'move' | 'none'
+export type WslBridgeOfflineNextStep = 'convert' | 'restart' | 'move' | 'drivePath' | 'none'
 
 export function wslBridgeOfflineNextStep(args: {
   distro: string
+  drive: boolean
   registry: WslBridgeDistroRegistry
   settingOn: boolean
   acceptsNewWork: boolean
 }): WslBridgeOfflineNextStep {
   if (!args.settingOn) {
     return 'restart'
+  }
+  // Main refuses D1c under the same pause as moves.
+  if (args.drive) {
+    return args.acceptsNewWork ? 'drivePath' : 'none'
   }
   if (args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro))) {
     return 'convert'

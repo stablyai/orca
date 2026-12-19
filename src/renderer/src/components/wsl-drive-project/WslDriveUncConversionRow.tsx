@@ -1,18 +1,10 @@
-import React, { useState } from 'react'
-import { toast } from 'sonner'
+import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslDriveUncConversionResult } from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import { parseWslUncPath, wslUncDrivePathToWindows } from '../../../../shared/file-access/wsl-paths'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
-import { wslDriveUncConversionMessages } from './wsl-drive-unc-conversion-copy'
-
-type Step =
-  | { kind: 'idle' }
-  | { kind: 'review' }
-  | { kind: 'converting' }
-  | { kind: 'problem'; messages: string[] }
+import { useWslDriveUncConversion } from './use-wsl-drive-unc-conversion'
 
 /**
  * A project Orca opens through WSL's view of a Windows drive (`\\wsl.localhost\<d>\mnt\c\x`): Git
@@ -25,27 +17,14 @@ export function WslDriveUncConversionRow({
   repo: Pick<Repo, 'id' | 'path'>
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const [step, setStep] = useState<Step>({ kind: 'idle' })
   const distro = parseWslUncPath(repo.path)?.distro
   const drivePath = distro ? wslUncDrivePathToWindows(repo.path, distro) : null
+  const { step, setStep, convert } = useWslDriveUncConversion(
+    distro ? { distro, repoIds: [repo.id] } : null,
+    drivePath
+  )
   if (!distro || !drivePath) {
     return null
-  }
-  const convert = async (): Promise<void> => {
-    setStep({ kind: 'converting' })
-    let result: WslDriveUncConversionResult
-    try {
-      result = await window.api.wslDriveUnc.convert({ distro, repoIds: [repo.id] })
-    } catch {
-      setStep({ kind: 'idle' })
-      toast.error(t('wslDriveUnc.failed', 'Orca could not convert this project.'))
-      return
-    }
-    if (result.outcome === 'restarting') {
-      toast(t('wslDriveUnc.restarting', 'Restarting Orca to convert this project…'))
-      return
-    }
-    setStep({ kind: 'problem', messages: wslDriveUncConversionMessages(result, drivePath) })
   }
   return (
     <div className="space-y-2">
