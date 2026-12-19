@@ -69,7 +69,7 @@ export function getPaneOwnedActiveHelperTextarea(
 export function releaseTerminalFocusForOutsidePointerDown(args: {
   container: HTMLElement
   activeElement: Element | null
-  pointerTarget: EventTarget | null
+  press: Pick<PointerEvent, 'button' | 'target'>
   syncFocused: TerminalInputFocusSync
   /** Skip redundant contains/closest walks when the caller already verified an outside non-focus-keeping press. */
   outsideVerified?: boolean
@@ -82,8 +82,8 @@ export function releaseTerminalFocusForOutsidePointerDown(args: {
 
   if (
     !args.outsideVerified &&
-    ((isNode(args.pointerTarget) && args.container.contains(args.pointerTarget)) ||
-      isFocusKeepingPress(args.pointerTarget))
+    ((isNode(args.press.target) && args.container.contains(args.press.target)) ||
+      isFocusKeepingPress(args.press))
   ) {
     return false
   }

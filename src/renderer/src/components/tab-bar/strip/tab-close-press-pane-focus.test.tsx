@@ -30,7 +30,7 @@ function Pane({ onFocusPane, children }: { onFocusPane: () => void; children: Re
   return (
     <div
       onPointerDown={(event) => {
-        if (!isFocusKeepingPress(event.target)) {
+        if (!isFocusKeepingPress(event)) {
           onFocusPane()
         }
       }}
