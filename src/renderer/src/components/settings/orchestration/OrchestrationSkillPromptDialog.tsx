@@ -1,6 +1,7 @@
 // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
-import { Copy } from 'lucide-react'
 import { useState } from 'react'
+import { Copy } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -20,32 +21,25 @@ export function OrchestrationSkillPromptDialog(props: {
   const t = useTranslate()
   const { command, open, onOpenChange } = props
 
-  const [feedback, setFeedback] = useState<{ message: string; failed: boolean } | null>(null)
-  if (!open && feedback) {
-    setFeedback(null)
+  const [copied, setCopied] = useState(false)
+  if (!open && copied) {
+    setCopied(false)
   }
 
   const copyCommand = async (): Promise<void> => {
     try {
       await window.api.ui.writeClipboardText(command)
-      setFeedback({
-        failed: false,
-        message: t(
-          'auto.components.settings.OrchestrationSkillPromptDialog.239bf9132b',
-          'Copied install command.'
-        )
-      })
+      setCopied(true)
     } catch (error) {
-      setFeedback({
-        failed: true,
-        message:
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.OrchestrationSkillPromptDialog.d3dc559225',
-                'Failed to copy install command.'
-              )
-      })
+      setCopied(false)
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t(
+              'auto.components.settings.OrchestrationSkillPromptDialog.d3dc559225',
+              'Failed to copy install command.'
+            )
+      )
     }
   }
 
@@ -88,16 +82,12 @@ export function OrchestrationSkillPromptDialog(props: {
               <Copy className="size-3.5" />
             </Button>
           </div>
-          {feedback && (
-            <p
-              role={feedback.failed ? 'alert' : 'status'}
-              className={
-                feedback.failed
-                  ? 'mt-2 text-xs text-destructive wrap-anywhere'
-                  : 'mt-2 text-xs text-muted-foreground'
-              }
-            >
-              {feedback.message}
+          {copied && (
+            <p role="status" className="mt-2 text-xs text-muted-foreground">
+              {t(
+                'auto.components.settings.OrchestrationSkillPromptDialog.239bf9132b',
+                'Copied install command.'
+              )}
             </p>
           )}
         </div>
