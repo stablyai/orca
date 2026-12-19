@@ -42,6 +42,9 @@ jobs:
       - name: Lint
         run: pnpm exec oxlint
 
+      - name: Bundled plugin is current
+        run: pnpm verify:quibo-factory-core
+
       - name: Unit tests
         run: |
           pnpm --filter @quibo/core test
