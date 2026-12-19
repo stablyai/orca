@@ -20,6 +20,7 @@ import {
   type PiSessionlessProbeConnection
 } from './rpc-model-catalog-probe'
 import { readPiRpcCommands } from './rpc-options'
+import { withPiReloadCommand } from '../reload/rpc-reload-extension'
 
 export type PiAtRestCommandDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
@@ -108,7 +109,10 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
               (connection) => readPiRpcCommands(connection),
               { label: 'pi-commands', signal, timeoutMs: PROBE_TIMEOUT_MS }
             )
-            return { commands: result.commands, fromAgent: true }
+            return {
+              commands: result.commands ? withPiReloadCommand(result.commands) : undefined,
+              fromAgent: true
+            }
           } finally {
             release()
           }

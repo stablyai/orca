@@ -21,7 +21,7 @@ import { interpretReplayedPiPromptReply, piTurnEndEvents } from './relay/pi-rela
 export class PiRpcTurns {
   readonly usage: PiRpcUsageReadBack
   private readonly messages: PiRpcMessages
-  private readonly delivery: PiRpcPromptDelivery
+  readonly delivery: PiRpcPromptDelivery
   private readonly idleCheck: PiRpcIdleCheck
   private revision = 0
   private turn = 0

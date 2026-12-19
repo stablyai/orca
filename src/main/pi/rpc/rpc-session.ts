@@ -8,10 +8,8 @@ import type {
 import { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { ReaderPauseHolds } from '../../jsonl-rpc/reader-pause-holds'
-import { JsonlRpcAgentConnection } from '../../jsonl-rpc/agent-connection'
 import { PiRpcTurns } from './rpc-turns'
 import { PiRpcJoinedTurns } from './rpc-joined-turns'
-import { PI_RPC_PEER_OPTIONS } from './prompts/rpc-prompt'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 import { PiRpcOptionObservations, type PiRpcOptionWrite } from './options/rpc-options'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
@@ -23,11 +21,16 @@ import {
   closeFailedPiSession,
   createPiSessionBackgroundCompaction,
   drainPiExitTimeline,
+  openPiSessionConnection,
   piBackgroundCompactionTurnHooks,
   piSessionEndedEvent
 } from './rpc-failure-cleanup'
 import type { PiBackgroundCompactionController } from './compaction/rpc-background-compaction'
 import { trackPiProbeFolder } from './background-work/rpc-background-work-bridge'
+import {
+  createPiSessionReloadCoordinator,
+  type PiRpcReloadCoordinator
+} from './reload/rpc-reload-session'
 import type { PiRelayedProcess } from './relay/pi-relay-launch'
 import { piSessionKeptForQuit } from './relay/pi-relay-reattach'
 
@@ -66,6 +69,7 @@ export class PiRpcSession {
   private unbindReadingControl?: () => void
   private readonly probeDirectory: string | null
   readonly endedBeforeAcquire: boolean
+  private readonly reloadCoordinator: PiRpcReloadCoordinator
 
   get shrinksImages(): boolean {
     return this.resolvedLaunch.shrinksImages === true
@@ -79,7 +83,8 @@ export class PiRpcSession {
     private readonly resolvedLaunch: PiRpcResolvedLaunch,
     readonly resolvesConfig = false,
     readonly relayed?: PiRelayedProcess,
-    private readonly isCurrentSession: () => boolean = () => true
+    private readonly isCurrentSession: () => boolean = () => true,
+    onReloaded?: () => void
   ) {
     void this.startupFailure.promise.catch(() => {})
     const sink = input.events && providerTimelineSink(input.events)
@@ -124,7 +129,10 @@ export class PiRpcSession {
       ...piBackgroundCompactionTurnHooks(this.backgroundCompaction),
       settled: (id, outcome) => this.settle(id, outcome),
       accepting: (id, opener) => this.joinedTurns.accepting(id, opener),
-      idle: () => this.dialogs.cancelAll('turnEnded'),
+      idle: () => {
+        this.dialogs.cancelAll('turnEnded')
+        this.reloadCoordinator.flushPending()
+      },
       claimHistory: () => this.history.claim(),
       showsIdleRow: this.history.showsIdleRow,
       failed: (error) => this.fail(error),
@@ -136,37 +144,30 @@ export class PiRpcSession {
         })
     })
     this.joinedTurns = new PiRpcJoinedTurns(this.turns, this.lane)
+    this.reloadCoordinator = createPiSessionReloadCoordinator(
+      this,
+      deps.logger,
+      this.isCurrentSession,
+      onReloaded
+    )
     this.dialogs = new PiRpcDialogCallbacks(
       this.lane,
       (frame) => this.connection.send(frame),
       (error) => this.fail(error),
       this.probeDirectory,
-      (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events)
+      (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events),
+      (status) => this.reloadCoordinator.receive(status)
     )
-    this.connection = (
-      deps.openConnection ??
-      ((spec, handlers) => new JsonlRpcAgentConnection(relayed?.managed ?? spec, handlers))
-    )(launch, {
-      peer: PI_RPC_PEER_OPTIONS,
-      onRecord: (frame) =>
-        frame.type === 'extension_ui_request'
-          ? this.dialogs.receive(frame)
-          : this.turns.receive(frame),
-      onOversizedEvent: (type, prefix) => this.turns.skipped(type, prefix),
-      onClose: (error) => this.fail(error),
-      onDiagnostic: (message) =>
-        deps.logger.warn(message, { scope: 'pi-rpc', sessionId: input.identity.sessionId }),
-      onExit: (error) => {
-        this.exitDelivery = this.exit(error)
-          .catch((cause: unknown) =>
-            deps.logger.error('Pi exit publication failed', {
-              scope: 'pi-exit',
-              sessionId: input.identity.sessionId,
-              error: cause
-            })
-          )
-          .finally(() => this.releaseAfterExit?.())
-      }
+    this.connection = openPiSessionConnection(this, launch, relayed, deps, (error) => {
+      this.exitDelivery = this.exit(error)
+        .catch((cause: unknown) =>
+          deps.logger.error('Pi exit publication failed', {
+            scope: 'pi-exit',
+            sessionId: input.identity.sessionId,
+            error: cause
+          })
+        )
+        .finally(() => this.releaseAfterExit?.())
     })
     if (relayed?.reattached && this.connection.requestIdPrefix) {
       relayed.setReplyPrefix(this.connection.requestIdPrefix)

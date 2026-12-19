@@ -1,5 +1,9 @@
+import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import { JsonlRpcAgentConnection } from '../../jsonl-rpc/agent-connection'
+import { PI_RPC_PEER_OPTIONS } from './prompts/rpc-prompt'
+import type { PiRelayedProcess } from './relay/pi-relay-launch'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
-import type { PiRpcSessionDeps, PiRpcTurnDeps } from './rpc-session-contracts'
+import type { PiRpcConnection, PiRpcSessionDeps, PiRpcTurnDeps } from './rpc-session-contracts'
 import { PiBackgroundCompactionController } from './compaction/rpc-background-compaction'
 import type { StructuredAgentSessionLifecycleEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -134,4 +138,28 @@ export function piBackgroundCompactionTurnHooks(
     onCompactionEnd: () => c.onCompactionEnd(),
     onInterrupt: () => c.onInterrupt()
   }
+}
+
+export function openPiSessionConnection(
+  session: Pick<PiRpcSession, 'input' | 'dialogs' | 'turns' | 'fail'>,
+  launch: ProviderProcessLaunch,
+  relayed: PiRelayedProcess | undefined,
+  deps: PiRpcSessionDeps,
+  onExit: (error: Error) => void
+): PiRpcConnection {
+  return (
+    deps.openConnection ??
+    ((spec, handlers) => new JsonlRpcAgentConnection(relayed?.managed ?? spec, handlers))
+  )(launch, {
+    peer: PI_RPC_PEER_OPTIONS,
+    onRecord: (frame) =>
+      frame.type === 'extension_ui_request'
+        ? session.dialogs.receive(frame)
+        : session.turns.receive(frame),
+    onOversizedEvent: (type, prefix) => session.turns.skipped(type, prefix),
+    onClose: (error) => session.fail(error),
+    onDiagnostic: (message) =>
+      deps.logger.warn(message, { scope: 'pi-rpc', sessionId: session.input.identity.sessionId }),
+    onExit
+  })
 }

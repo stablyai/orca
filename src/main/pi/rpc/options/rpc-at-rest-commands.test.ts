@@ -6,6 +6,10 @@ import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-se
 import { createStructuredAgentSessionCommandReads } from '../../../native-chat/agent-session-wire/options/structured-agent-session-command-reads'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
+import {
+  PI_RELOAD_COMMAND_DESCRIPTION,
+  PI_RELOAD_COMMAND_NAME
+} from '../reload/rpc-reload-extension'
 import { PiAtRestCommandCatalog, type PiAtRestCommandDeps } from './rpc-at-rest-commands'
 
 const piRecord = (sessionId = 'pi-chat') =>
@@ -71,7 +75,12 @@ describe('PiAtRestCommandCatalog', () => {
     const { catalog, launches, requests, closed } = rig()
     const commands = await catalog.settled(piRecord(), 5_000, true)
     expect(commands).toEqual([
-      { name: 'picker-probe', kind: 'command', description: 'Picker probe' }
+      { name: 'picker-probe', kind: 'command', description: 'Picker probe' },
+      {
+        name: PI_RELOAD_COMMAND_NAME,
+        kind: 'command',
+        description: PI_RELOAD_COMMAND_DESCRIPTION
+      }
     ])
     expect(launches).toHaveLength(1)
     expect(launches[0].cwd).toBe(workspace)
@@ -93,7 +102,10 @@ describe('PiAtRestCommandCatalog', () => {
     expect(launches).toHaveLength(0)
     // The menu open promotes the waiting eager scan instead of starting a second one.
     const commands = await catalog.settled(record, 5_000, true)
-    expect(commands?.map((command) => command.name)).toEqual(['picker-probe'])
+    expect(commands?.map((command) => command.name)).toEqual([
+      'picker-probe',
+      PI_RELOAD_COMMAND_NAME
+    ])
     expect(launches).toHaveLength(1)
     await catalog.closeAll()
   })
@@ -137,7 +149,10 @@ describe('PiAtRestCommandCatalog', () => {
         retryableFailure: false
       })
       const commands = await catalog.settled(record, 5_000, true)
-      expect(commands?.map((command) => command.name)).toEqual(['picker-probe'])
+      expect(commands?.map((command) => command.name)).toEqual([
+        'picker-probe',
+        PI_RELOAD_COMMAND_NAME
+      ])
       expect(launches).toHaveLength(1)
       await catalog.closeAll()
     } finally {
