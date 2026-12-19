@@ -170,7 +170,7 @@ export function isDeliberateRest(
       (db.awaitsAnswerToLatestQuestion(dispatchId) ||
         rejectedReportInTurn(db, dispatchId, stop.turnStartedAt) ||
         hasOutboundCoordinatorReport(db, target, stop) ||
-        (target.kind === 'local' && db.hasOpenHelperDispatch(dispatchId))))
+        db.hasOpenHelperDispatch(dispatchId)))
   )
 }
 

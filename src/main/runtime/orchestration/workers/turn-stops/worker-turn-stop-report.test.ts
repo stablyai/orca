@@ -11,7 +11,7 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { chatWorkerTurnStopReporter, observeChatWorkerWorking } from './chat-worker-turn-stops'
-import { observeWorker } from './worker-presence-report'
+import { observeWorker, reconsiderCreatorRest } from './worker-presence-report'
 import { approvalReportId, reportWorkerApprovalClosed } from './worker-turn-stop-report'
 import { describeStop } from './worker-turn-stop-wording'
 
@@ -673,6 +673,148 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
     sendCoordinatorMail('new work')
     completeTurn(reporter, 'turn-status-then-new-work')
     expect(stopEscalations()).toEqual(['Worker stopped without reporting'])
+  })
+
+  it('stays quiet when a sub-coordinator worker ends its turn waiting on open child Dispatches and escalates once none remain', () => {
+    const reporter = createReporter()
+    const childSession = createOrcaSessionId(() => '55555555-5555-4555-8555-555555555555')
+    const childTask = db.createTask({ spec: 'child helper', runId }).id
+    const childDispatch = db.createDispatchContext({
+      taskId: childTask,
+      assigneeHandle: formatOrcaSessionAddress(childSession),
+      creator: { kind: 'session', orcaSessionId: WORKER_SESSION },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    expect(childDispatch.creator_dispatch_id).toBe(dispatchId)
+
+    // Worker obeys "end your turn while helpers run": stays quiet.
+    completeTurn(reporter, 'turn-waiting-on-child')
+    expect(stopEscalations()).toEqual([])
+
+    // When the child reports worker_done (unread mail waiting to wake the sub-coordinator),
+    // reconsiderCreatorRest must not fire before the sub-coordinator wakes to read it.
+    db.db
+      .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
+      .run(childDispatch.id)
+    const reportMail = db.insertMessage({
+      from: formatOrcaSessionAddress(childSession),
+      to: `dispatch:${dispatchId}`,
+      subject: 'Child finished',
+      body: 'Done.',
+      type: 'worker_done',
+      runId
+    })
+    reconsiderCreatorRest(`dispatch:${childDispatch.id}`, {
+      getDb: () => db,
+      isWaitingForMail: () => false,
+      notify: () => {}
+    })
+    expect(stopEscalations()).toEqual([])
+
+    // Once the mail is read and all child Dispatches are settled, stopping without reporting escalates.
+    db.markAsRead([reportMail.id], { kind: 'session', sessionId: WORKER_SESSION })
+    startTurn()
+    completeTurn(reporter, 'turn-after-child-settled')
+    expect(stopEscalations()).toEqual(['Worker stopped without reporting'])
+  })
+
+  it('stays quiet when a sub-coordinator owns open child Dispatches linked only by session/handle or remote_dispatches', () => {
+    const reporter = createReporter()
+
+    // Child Dispatch in a separate Run the worker coordinates (creator_dispatch_id = NULL, creator_orca_session_id = WORKER_SESSION).
+    const subRunId = otherRun({ session: WORKER_SESSION })
+    const subTaskId = db.createTask({ spec: 'sub-run task', runId: subRunId }).id
+    const subChild = db.createDispatchContext({
+      taskId: subTaskId,
+      assigneeHandle: 'term_sub_worker',
+      creator: { kind: 'session', orcaSessionId: WORKER_SESSION },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    db.db
+      .prepare('UPDATE dispatch_contexts SET creator_dispatch_id = NULL WHERE id = ?')
+      .run(subChild.id)
+
+    completeTurn(reporter, 'turn-waiting-on-session-child')
+    expect(stopEscalations()).toEqual([])
+
+    // Settle the local child, then open a paired-server child in remote_dispatches.
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(subChild.id)
+    db.db
+      .prepare(
+        `INSERT INTO remote_dispatches (
+           dispatch_id, conversation_id, run_id, environment_id, task_id, status,
+           task_settled_here, creator_orca_session_id
+         ) VALUES (?, 'conv_1', ?, 'env_1', ?, 'dispatched', 0, ?)`
+      )
+      .run('ctx_remote_child', runId, subTaskId, WORKER_SESSION)
+
+    startTurn()
+    completeTurn(reporter, 'turn-waiting-on-remote-child')
+    expect(stopEscalations()).toEqual([])
+
+    // Once the remote child settles, stopping without reporting escalates normally.
+    db.db
+      .prepare("UPDATE remote_dispatches SET status = 'completed' WHERE dispatch_id = ?")
+      .run('ctx_remote_child')
+    startTurn()
+    completeTurn(reporter, 'turn-after-remote-child-settled')
+    expect(stopEscalations()).toEqual(['Worker stopped without reporting'])
+  })
+
+  it('keeps a remote sub-coordinator quiet while its local helper Dispatch is open and resolves terminal+session creators', () => {
+    const remoteTarget = {
+      kind: 'remote' as const,
+      attachment: { dispatch_id: 'ctx_remote_parent', task_id: 'task_remote_parent' }
+    }
+    const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+    const helperTask = db.createTask({ spec: 'local helper of remote worker', runId }).id
+    const helper = db.createDispatchContext({
+      taskId: helperTask,
+      assigneeHandle: 'term_local_helper',
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    db.db
+      .prepare('UPDATE dispatch_contexts SET creator_dispatch_id = ? WHERE id = ?')
+      .run('ctx_remote_parent', helper.id)
+
+    expect(
+      observeWorker(
+        db,
+        remoteTarget,
+        {
+          presence: 'at-rest',
+          fence: 'remote-waiting-helper',
+          legacyStopKey: 'remote-waiting-helper',
+          rest: { from: 'term_remote_parent', reason: 'finished', lastOutput: 'Waiting on helper.' }
+        },
+        deps
+      )
+    ).toBe(false)
+
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(helper.id)
+    expect(
+      observeWorker(
+        db,
+        remoteTarget,
+        {
+          presence: 'at-rest',
+          fence: 'remote-after-helper',
+          legacyStopKey: 'remote-after-helper',
+          rest: { from: 'term_remote_parent', reason: 'finished', lastOutput: 'Stopped silently.' }
+        },
+        deps
+      )
+    ).toBe(true)
+
+    // Structured worker creators whose terminal handle differs from assignee_handle still resolve via orcaSessionId.
+    expect(
+      db.resolveCreatorDispatchId({
+        kind: 'terminal',
+        handle: 'structworker_reissued',
+        orcaSessionId: WORKER_SESSION
+      })
+    ).toBe(dispatchId)
   })
 })
 
