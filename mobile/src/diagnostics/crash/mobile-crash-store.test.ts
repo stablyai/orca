@@ -4,6 +4,9 @@ import { normalizeCrashStack } from './crash-stack-frames'
 import { formatMobileCrashReportText } from './mobile-crash-report'
 import { createMobileCrashStore } from './mobile-crash-store'
 
+// A fixed clock: the store stamps reports and judges how fresh a hold is.
+const NOW = Date.parse('2026-12-01T10:00:00Z')
+
 function memoryStore() {
   let text: string | null = null
   let id = 0
@@ -16,7 +19,8 @@ function memoryStore() {
       osRelease: '35',
       device: 'Pixel 8'
     }),
-    newId: () => `report-${++id}`
+    newId: () => `report-${++id}`,
+    now: () => new Date(NOW)
   })
 }
 
@@ -197,10 +201,9 @@ describe('mobile crash reports', () => {
 
     // iOS reports each fatal's own abort as a native crash in a later period, repeats included: once each.
     expect(store.record({ ...fatalInput })).toBeNull()
-    const now = Date.now()
-    const period = { from: now + 60_000, to: now + 60_000 }
+    const period = { from: NOW + 60_000, to: NOW + 60_000 }
     // A diagnostic for a period that ended before the errors is some other crash.
-    expect(store.takeNativeEcho({ from: now - 3_600_000, to: now - 1_800_000 })).toBe(false)
+    expect(store.takeNativeEcho({ from: NOW - 3_600_000, to: NOW - 1_800_000 })).toBe(false)
     expect(store.takeNativeEcho(period)).toBe(true)
     expect(store.takeNativeEcho(period)).toBe(true)
     expect(store.takeNativeEcho(period)).toBe(false)
