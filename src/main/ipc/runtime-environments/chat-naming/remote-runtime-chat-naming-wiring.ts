@@ -8,6 +8,7 @@ import {
   resolveEnvironment
 } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { readHostOwnedSetting } from '../../../../shared/settings/host-owned-settings'
 import type { Store } from '../../../persistence/loading-store/store'
 import { onRemoteRuntimeConnectionReady } from '../connections/runtime-environment-connection-ready'
 import { isRemoteRuntimeConnectionReady } from '../connections/runtime-environment-request-connections'
@@ -50,6 +51,24 @@ async function remoteRuntimeHostSupports(
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+/** The host's reported switch, so a per-host edit is never overwritten blindly. */
+async function readHostNaming(
+  call: (method: string, params: unknown) => Promise<RuntimeRpcResponse<unknown>>
+): Promise<boolean | undefined> {
+  const response = await call('settings.get', undefined)
+  if (!response.ok) {
+    throw new Error(response.error.message)
+  }
+  if (!isRecord(response.result) || !isRecord(response.result.settings)) {
+    return undefined
+  }
+  return readHostOwnedSetting(response.result.settings, 'antigravityChatNaming')
+}
+
 let stopPrevious: (() => void) | null = null
 
 export function registerRemoteRuntimeChatNamingPush(args: {
@@ -70,6 +89,7 @@ export function registerRemoteRuntimeChatNamingPush(args: {
       {
         environmentId,
         call,
+        readHostNaming: () => readHostNaming(call),
         hostSupports: (capability) => remoteRuntimeHostSupports(capability, call)
       },
       () => ({

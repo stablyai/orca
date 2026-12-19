@@ -17,6 +17,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
       {
         environmentId: 'remote-ubuntu',
         call,
+        readHostNaming: async () => false,
         hostSupports: async (capability) =>
           advertised.includes(capability) ? 'supported' : 'unsupported'
       },
@@ -39,6 +40,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
       {
         environmentId: 'remote-old',
         call,
+        readHostNaming: async () => false,
         hostSupports: async () => 'unsupported'
       },
       () => ({ antigravityChatNaming: true }),
@@ -61,6 +63,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
       {
         environmentId: 'remote-unknown',
         call,
+        readHostNaming: async () => false,
         hostSupports: async () => 'unknown'
       },
       () => ({ antigravityChatNaming: true }),
@@ -73,5 +76,116 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
       expect.any(Error)
     )
     warn.mockRestore()
+  })
+
+  it('keeps a per-host edit on reconnect instead of overwriting it', async () => {
+    let hostValue: boolean | undefined = false
+    const call = vi.fn(async () => ({
+      id: 'push',
+      ok: true as const,
+      result: {},
+      _meta: { runtimeId: 'remote-reconnect' }
+    }))
+    const push = () =>
+      pushRemoteRuntimeHostChatNaming(
+        {
+          environmentId: 'remote-reconnect',
+          call,
+          readHostNaming: async () => hostValue,
+          hostSupports: async () => 'supported'
+        },
+        () => ({ antigravityChatNaming: false }),
+        []
+      )
+
+    await push()
+    expect(call).toHaveBeenCalledTimes(1)
+    call.mockClear()
+    hostValue = true // edited in Settings on the host itself
+    await push()
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('does not overwrite a divergent host value on a desktop change', async () => {
+    let hostValue: boolean | undefined = false
+    let desktop = true
+    const call = vi.fn(async () => ({
+      id: 'push',
+      ok: true as const,
+      result: {},
+      _meta: { runtimeId: 'remote-desktop-change' }
+    }))
+    const push = () =>
+      pushRemoteRuntimeHostChatNaming(
+        {
+          environmentId: 'remote-desktop-change',
+          call,
+          readHostNaming: async () => hostValue,
+          hostSupports: async () => 'supported'
+        },
+        () => ({ antigravityChatNaming: desktop }),
+        []
+      )
+
+    await push()
+    expect(call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
+    call.mockClear()
+    hostValue = false // per-host edit
+    desktop = false // desktop toggle
+    await push()
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('still pushes to an unchanged host on reconnect and on change', async () => {
+    let desktop = false
+    const call = vi.fn(async () => ({
+      id: 'push',
+      ok: true as const,
+      result: {},
+      _meta: { runtimeId: 'remote-unchanged' }
+    }))
+    const push = () =>
+      pushRemoteRuntimeHostChatNaming(
+        {
+          environmentId: 'remote-unchanged',
+          call,
+          readHostNaming: async () => false,
+          hostSupports: async () => 'supported'
+        },
+        () => ({ antigravityChatNaming: desktop }),
+        []
+      )
+
+    await push()
+    expect(call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: false })
+    call.mockClear()
+    await push()
+    expect(call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: false })
+    call.mockClear()
+    desktop = true
+    await push()
+    expect(call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
+  })
+
+  it('adopts a pre-existing per-host edit instead of overwriting it', async () => {
+    const call = vi.fn(async () => ({
+      id: 'push',
+      ok: true as const,
+      result: {},
+      _meta: { runtimeId: 'remote-preexisting' }
+    }))
+
+    await pushRemoteRuntimeHostChatNaming(
+      {
+        environmentId: 'remote-preexisting',
+        call,
+        readHostNaming: async () => true,
+        hostSupports: async () => 'supported'
+      },
+      () => ({ antigravityChatNaming: false }),
+      []
+    )
+
+    expect(call).not.toHaveBeenCalled()
   })
 })
