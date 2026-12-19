@@ -100,4 +100,29 @@ describe('AcpPromptRequest', () => {
     ).rejects.toBe(kimiBusy)
     expect(genericCalls).toBe(1)
   })
+
+  it('gives up a busy retry loop after a bounded window and reports the refusal', async () => {
+    const prompts = new AcpPromptRequest(KIMI_ACP_DIALECT.promptBusy)
+    const busy = new AcpAgentError(-32600, 'Invalid request: another turn is already in progress', {
+      code: 'turn.agent_busy'
+    })
+    let calls = 0
+    const pending = prompts.run(async () => {
+      calls += 1
+      throw busy
+    })
+    const rejection = expect(pending).rejects.toBe(busy)
+
+    // Retries stay quiet within the bound (1s + 2s + 4s + 8s + 16s backoffs land before it).
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(prompts.waitingToRetry).toBe(true)
+    const quietCalls = calls
+    expect(quietCalls).toBeGreaterThan(1)
+
+    // Past the bound the next refusal surfaces instead of waiting forever.
+    await vi.advanceTimersByTimeAsync(60_000)
+    await rejection
+    expect(calls).toBeLessThanOrEqual(quietCalls + 2)
+    expect(prompts.waitingToRetry).toBe(false)
+  })
 })

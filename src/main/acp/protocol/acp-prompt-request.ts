@@ -2,7 +2,9 @@ import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-dela
 import { AcpAgentError } from '../transport/acp-errors'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 
-/** Retain logical prompts; only an explicit busy refusal permits another wire attempt. */
+// Retain logical prompts; only an explicit busy refusal permits another wire attempt.
+const BUSY_RETRY_BOUND_MS = 30_000
+
 export class AcpPromptRequest {
   private readonly active = new Set<AbortController>()
   private closedWith?: Error
@@ -42,6 +44,7 @@ export class AcpPromptRequest {
     }
     try {
       let delayMs = 1_000
+      let busySince: number | undefined
       for (;;) {
         if (this.closedWith) {
           throw this.closedWith
@@ -54,6 +57,12 @@ export class AcpPromptRequest {
           return await request(release)
         } catch (error) {
           if (!this.willRetry(error)) {
+            throw error
+          }
+          // An agent refusing every retry is stuck; surface it instead of waiting forever.
+          const now = Date.now()
+          busySince ??= now
+          if (now - busySince >= BUSY_RETRY_BOUND_MS) {
             throw error
           }
         }
