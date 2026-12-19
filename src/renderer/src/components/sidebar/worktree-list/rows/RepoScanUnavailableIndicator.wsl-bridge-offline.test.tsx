@@ -8,10 +8,14 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR } from '../../../../../../shared/clipboard/clipboard-text'
 import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 
 const moveWslBridgeDistro = vi.hoisted(() => vi.fn(async () => {}))
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
+const writeClipboardText = vi.hoisted(() => vi.fn(async (_text: string) => {}))
 vi.mock('@/components/wsl-move/wsl-bridge-move-distro', () => ({ moveWslBridgeDistro }))
 
 const repo: Repo = {
@@ -49,7 +53,7 @@ function renderRepo(state: {
     runtimeEnvironments: { wslHosts: {} },
     wslMove: { distroRegistrations },
     wslDriveProject: { mappedDrives },
-    ui: { writeClipboardText: vi.fn(async () => {}) }
+    ui: { writeClipboardText }
   })
   const openModal = vi.fn()
   useAppStore.setState({
@@ -92,6 +96,11 @@ describe('a leftover bridge project', () => {
   it('shows offline, and Move routes to the existing move for this project', async () => {
     renderRepo({ offline: true, wsl1: false })
     await openMenu()
+    // The text names the step the menu offers.
+    expect(screen.getByText(/Move this project to the Ubuntu host/)).toBeTruthy()
+    expect(
+      screen.queryByText(/Turn on WSL hosts, then move this project to the Ubuntu host/)
+    ).toBeNull()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Ubuntu host…' }))
     expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', { kind: 'repo', id: 'repo-1' })
   })
@@ -127,8 +136,50 @@ describe('a leftover bridge project', () => {
       await screen.findByRole('menuitem', { name: 'Copy wsl --set-version Ubuntu 2' })
     ).toBeTruthy()
     expect(screen.getByText(/Convert it with wsl --set-version Ubuntu 2/)).toBeTruthy()
+    expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()
     expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
     expect(screen.getByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
+  })
+
+  it('on WSL 1, confirms the copy only after the write resolves', async () => {
+    renderRepo({ offline: true, wsl1: true })
+    await openMenu()
+    await act(async () => {
+      fireEvent.click(
+        await screen.findByRole('menuitem', { name: 'Copy wsl --set-version Ubuntu 2' })
+      )
+    })
+    expect(writeClipboardText).toHaveBeenCalledWith('wsl --set-version Ubuntu 2')
+    expect(toast.success).toHaveBeenCalledWith('Command copied')
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('on WSL 1, reports a failed copy instead of leaving the rejection unhandled', async () => {
+    writeClipboardText.mockRejectedValueOnce(
+      new Error(
+        `Error invoking remote method 'clipboard:writeText': Error: ${CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR}`
+      )
+    )
+    renderRepo({ offline: true, wsl1: true })
+    await openMenu()
+    await act(async () => {
+      fireEvent.click(
+        await screen.findByRole('menuitem', { name: 'Copy wsl --set-version Ubuntu 2' })
+      )
+    })
+    expect(toast.error).toHaveBeenCalledWith("Couldn't copy", {
+      description: 'The text is too large to copy.'
+    })
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('with moves paused, says so and offers only Remove', async () => {
+    renderRepo({ offline: true, acceptsNewWork: false, wsl1: false })
+    await openMenu()
+    expect(await screen.findByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
+    expect(screen.getByText(/moves to WSL hosts are paused for now/)).toBeTruthy()
+    expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()
   })
 
   it('with the WSL hosts switch off, stays offline and offers Turn on before Move', async () => {
@@ -136,5 +187,10 @@ describe('a leftover bridge project', () => {
     await openMenu()
     expect(await screen.findByRole('menuitem', { name: 'Turn on WSL hosts' })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
+    // The text names turning WSL hosts on first, not a Move the menu doesn't offer.
+    expect(
+      screen.getByText(/Turn on WSL hosts, then move this project to the Ubuntu host/)
+    ).toBeTruthy()
+    expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()
   })
 })

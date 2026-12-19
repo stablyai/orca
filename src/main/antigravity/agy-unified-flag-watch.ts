@@ -2,8 +2,11 @@
 // a file outside every watched store. Moving it switches agy's login with no token file touched, so
 // it is watched on its own; the slot it selects is tracked apart from the store snapshots.
 
-import { watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
+import {
+  watchDirectoryEntries,
+  type DirectoryEntryWatch
+} from '../filesystem/directory-entry-watch'
 import type { AgyFlagSlotLogin, AgyLoginStoreSnapshot } from './agy-login-store-snapshot'
 import { antigravitySignInReleased } from './antigravity-chat-sign-in'
 import { antigravityUsesFileStoreAsync } from './native-file-credentials'
@@ -18,13 +21,15 @@ import {
   type AntigravityActiveSlot
 } from './native-credential-slot'
 
-let watcher: FSWatcher | null = null
+let watcher: DirectoryEntryWatch | null = null
 let home = ''
 let seenSlot: AntigravityActiveSlot | undefined
 // The slot the flag moved to whose keyring item holds a login or couldn't be read; its token file
 // isn't agy's login.
 let keyringSlot: AntigravityActiveSlot | undefined
 let deferredSignIn: Promise<void> | null = null
+// The flag's watch failed since it was last attached, so a move may have gone unseen.
+let lost = false
 let notify = (): void => {}
 // Moves on release, so an attach still deciding then never starts a watch nobody follows.
 let generation = 0
@@ -34,6 +39,7 @@ let slotEpoch = 0
 let maskEpoch = 0
 
 export const agyUnifiedSlotEpoch = (): number => slotEpoch
+export const agyUnifiedFlagLost = (): boolean => lost
 
 const activeSlot = () => resolveActiveAntigravitySlot({ userHome: home, keyringBypassed: false })
 
@@ -49,25 +55,29 @@ export async function attachAgyUnifiedFlagWatch(
   if (watching() || !userHome || (await bypassed()) || watching()) {
     return
   }
-  let attached: FSWatcher
-  try {
-    attached = watch(join(userHome, '.gemini'), { persistent: false }, (_event, name) => {
-      if (!name || name.toString() === ANTIGRAVITY_DESKTOP_UNIFIED_SESSION_FILE) {
-        onChange()
+  // No ~/.gemini yet fails the watch: agy's first login shows on a sign-in's own re-read, Refresh or reopen.
+  let live = false
+  lost = false
+  const attached = watchDirectoryEntries(
+    join(userHome, '.gemini'),
+    [ANTIGRAVITY_DESKTOP_UNIFIED_SESSION_FILE],
+    onChange,
+    () => {
+      if (watcher === attached) {
+        lost = true
+        releaseAgyUnifiedFlagWatch()
+        // A watch lost once live may have missed a move: the stores are read again.
+        if (live) {
+          onChange()
+        }
       }
-    })
-  } catch {
-    // No ~/.gemini yet: agy's first login shows on a sign-in's own re-read, Refresh or reopen.
-    return
-  }
-  attached.on('error', () => {
-    if (watcher === attached) {
-      releaseAgyUnifiedFlagWatch()
     }
-  })
+  )
   watcher = attached
   notify = onChange
   home = userHome
+  await attached.ready
+  live = true
   const slot = await activeSlot()
   if (watcher === attached && seenSlot === undefined) {
     seenSlot = slot

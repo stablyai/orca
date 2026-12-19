@@ -10,6 +10,10 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  folderGroupIndex,
+  selectFolderWorkspaceCopies
+} from '@/store/folder-workspaces/folder-workspace-record-index'
 
 /** `groupHostId` is the host of the folder's own group row, absent while that row is missing or duplicated. */
 type ResolvedFolderWorkspaceHost = FolderWorkspaceHost & { groupHostId?: ExecutionHostId }
@@ -28,12 +32,14 @@ function resolveFolderWorkspaceHostWithGroup(
   state: FolderWorkspaceConnectionState,
   folderWorkspaceId: string
 ): ResolvedFolderWorkspaceHost {
-  const rows = selectFolderWorkspaces(state).filter((entry) => entry.id === folderWorkspaceId)
+  // Agent status replay resolves every folder with a status; id indexes keep that one catalog pass.
+  const rows = selectFolderWorkspaceCopies(state, folderWorkspaceId)
   if (rows.length !== 1) {
     return { kind: rows.length === 0 ? 'missing' : 'ambiguous' }
   }
-  const groups = state.projectGroups.filter((group) => group.id === rows[0].projectGroupId)
-  const host = resolveFolderWorkspaceRowHost(state, rows[0], groups)
+  const groupIndex = folderGroupIndex(state.projectGroups)
+  const groups = groupIndex.byId.get(rows[0].projectGroupId) ?? []
+  const host = resolveFolderWorkspaceRowHost(state, rows[0], groups, groupIndex.children)
   return groups.length === 1 ? { ...host, groupHostId: getRepoExecutionHostId(groups[0]) } : host
 }
 

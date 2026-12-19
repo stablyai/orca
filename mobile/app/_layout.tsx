@@ -17,7 +17,7 @@ import {
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
-import { startMobileAppearance } from '../src/theme/mobile-appearance'
+import { APPEARANCE_STORAGE_KEY, startMobileAppearance } from '../src/theme/mobile-appearance'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../src/theme/use-mobile-color-scheme'
 import { navigationThemeForScheme } from '../src/theme/navigation-theme'
@@ -41,10 +41,14 @@ import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-r
 import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/app-update-runtime'
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { SideSafeArea } from '../src/layout/side-safe-area'
+import { useBelowTopBarGestureResponseDistance } from '../src/navigation/below-top-bar-gesture-response-distance'
 import { BotLinkRouter } from '../src/bots/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
-import { startMobileUiLanguage } from '../src/i18n/ui-language-preference'
+import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
+import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
+import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
+import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
@@ -60,10 +64,22 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 
 // Keep splash visible until React content is ready to avoid a blank frame.
 SplashScreen.preventAutoHideAsync()
+// Batch splash-blocking appearance and UI language reads into one AsyncStorage.multiGet query.
+const bootPreferences = multiGetAsyncStorage([
+  APPEARANCE_STORAGE_KEY,
+  UI_LANGUAGE_STORAGE_KEY,
+  FEED_PREVIEW_LAYOUT_KEY,
+  HOME_TAB_ORDER_KEY
+]).catch((): readonly (string | null)[] => [null, null, null, null])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
-const appearanceReady = startMobileAppearance()
+const appearanceReady = startMobileAppearance(
+  bootPreferences.then(([appearance = null]) => appearance)
+)
 // Likewise the UI language: the saved choice and its catalog load under the splash.
-const languageReady = startMobileUiLanguage()
+const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = null]) => language))
+// Feed's last shape rides the same read, so its first frame keeps each section's room.
+seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
+seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})
@@ -106,6 +122,7 @@ function NotificationViewingTracker() {
 export default function RootLayout() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const belowTopBar = useBelowTopBarGestureResponseDistance()
   const colorScheme = useMobileColorScheme()
   useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
@@ -260,6 +277,7 @@ export default function RootLayout() {
                       options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
                     />
                     <Stack.Screen name="settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="host-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="terminal-font-settings" options={{ headerShown: false }} />
@@ -272,7 +290,11 @@ export default function RootLayout() {
                     <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
                     <Stack.Screen name="connection-log" options={{ headerShown: false }} />
                     <Stack.Screen name="about" options={{ headerShown: false }} />
-                    <Stack.Screen name="h" options={{ headerShown: false }} />
+                    {/* A session with nothing under it in the host stack (a bot opened from Home) pops this screen instead. */}
+                    <Stack.Screen
+                      name="h"
+                      options={{ headerShown: false, gestureResponseDistance: belowTopBar }}
+                    />
                     <Stack.Screen
                       name="new-workspace"
                       options={{

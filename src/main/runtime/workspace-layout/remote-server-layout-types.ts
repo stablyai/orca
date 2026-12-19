@@ -10,7 +10,10 @@ import type {
   PublishedPaneTree,
   WorkspaceLayoutRecordChange
 } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type {
+  WorkspaceLayoutSnapshotEntry,
+  WorkspaceLayoutStreamFrame
+} from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type {
   LayoutApplyReply,
   LayoutCommand,
@@ -60,13 +63,49 @@ export type SubscribeRemoteWindowOptions = {
   readonly refresh?: boolean
 }
 
+export type RemoteServerStreamStatus = 'connecting' | 'live' | 'reconnecting' | 'refused' | 'closed'
+
+export type RemoteCacheApplyResult =
+  | {
+      readonly kind: 'reset'
+      readonly epoch?: string
+      readonly seq?: number
+      readonly workspaces: WorkspaceLayoutSnapshotEntry[]
+    }
+  | {
+      readonly kind: 'records'
+      readonly epoch: string
+      readonly seq: number
+      readonly workspaces: WorkspaceLayoutRecordChange[]
+    }
+  | {
+      readonly kind: 'workspace'
+      readonly key: string
+      readonly layout: PublishedWorkspaceLayout
+      readonly seq?: number
+    }
+  | { readonly kind: 'removed'; readonly key: string; readonly seq?: number }
+  | { readonly kind: 'resync'; readonly reason: string }
+
+export type DesktopTranslatedLayout = {
+  readonly published: PublishedWorkspaceLayout
+  readonly layout: WorkspaceLayout
+}
+
 export type RemoteLayoutStructuralDelta =
-  | { readonly kind: 'replace' }
+  | { readonly kind: 'replace'; readonly notifyCommit?: boolean }
   | {
       readonly kind: 'delta'
       readonly updatedKeys: readonly string[]
       readonly removedKeys: readonly string[]
+      readonly notifyCommit?: boolean
     }
+
+const savedTerminalHandleOf = (pane: {
+  readonly terminalHandle?: string
+  readonly status?: string
+}): string | undefined =>
+  pane.status === undefined && pane.terminalHandle ? pane.terminalHandle : undefined
 
 /** Capture previous pane tree roots for workspaces with incoming paneTrees updates before cache mutation. */
 export function capturePrevPaneRoots(
@@ -93,6 +132,37 @@ export function capturePrevPaneRoots(
   return byWorkspace
 }
 
+/** Capture previous saved terminal handles for workspaces with incoming bindings updates before cache mutation. */
+export function capturePrevPaneHandles(
+  cache: ReadableRemoteLayoutCache,
+  changes: readonly WorkspaceLayoutRecordChange[]
+): Map<string, Map<string, string>> | undefined {
+  let byWorkspace: Map<string, Map<string, string>> | undefined
+  for (const change of changes) {
+    if (
+      change.change !== 'records' ||
+      ((change.bindings?.set?.length ?? 0) === 0 && (change.bindings?.removed?.length ?? 0) === 0)
+    ) {
+      continue
+    }
+    const prev = cache.get(change.key)
+    if (!prev) {
+      continue
+    }
+    const byLeaf = new Map<string, string>()
+    for (const tab of prev.tabs) {
+      for (const pane of tab.terminal?.panes ?? []) {
+        const handle = savedTerminalHandleOf(pane)
+        if (handle) {
+          byLeaf.set(pane.leafId, handle)
+        }
+      }
+    }
+    ;(byWorkspace ??= new Map()).set(change.key, byLeaf)
+  }
+  return byWorkspace
+}
+
 function hasStructuralPaneTreeChange(
   paneTrees: readonly PublishedPaneTree[],
   prevRoots: Map<string, unknown> | undefined
@@ -105,29 +175,47 @@ function hasStructuralPaneTreeChange(
   return false
 }
 
-/** Extract which workspaces structurally changed in an applied remote layout frame (S4). */
+function hasSavedTerminalHandleChange(
+  bindings: NonNullable<Extract<WorkspaceLayoutRecordChange, { change: 'records' }>['bindings']>,
+  prevHandles: Map<string, string> | undefined
+): boolean {
+  if (!prevHandles) {
+    return (bindings.set?.length ?? 0) > 0 || (bindings.removed?.length ?? 0) > 0
+  }
+  for (const binding of bindings.set ?? []) {
+    if (prevHandles.get(binding.leafId) !== savedTerminalHandleOf(binding)) {
+      return true
+    }
+  }
+  return (bindings.removed ?? []).some((leafId) => prevHandles.has(leafId))
+}
+
+/** Extract which workspaces structurally changed (or updated a saved terminalHandle) in an applied frame (S4). */
 export function extractRemoteStructuralDelta(
   applied:
     | { readonly kind: 'reset' }
     | { readonly kind: 'workspace'; readonly key: string }
     | { readonly kind: 'removed'; readonly key: string }
     | { readonly kind: 'records'; readonly workspaces: readonly WorkspaceLayoutRecordChange[] },
-  prevPaneRoots?: Map<string, Map<string, unknown>>
+  prevPaneRoots?: Map<string, Map<string, unknown>>,
+  prevPaneHandles?: Map<string, Map<string, string>>
 ): RemoteLayoutStructuralDelta | null {
   if (applied.kind === 'reset') {
-    return { kind: 'replace' }
+    return { kind: 'replace', notifyCommit: true }
   }
   if (applied.kind === 'workspace') {
-    return { kind: 'delta', updatedKeys: [applied.key], removedKeys: [] }
+    return { kind: 'delta', updatedKeys: [applied.key], removedKeys: [], notifyCommit: true }
   }
   if (applied.kind === 'removed') {
-    return { kind: 'delta', updatedKeys: [], removedKeys: [applied.key] }
+    return { kind: 'delta', updatedKeys: [], removedKeys: [applied.key], notifyCommit: true }
   }
   const updatedKeys: string[] = []
   const removedKeys: string[] = []
+  let hasStructural = false
   for (const change of applied.workspaces) {
     if (change.change === 'removed') {
       removedKeys.push(change.key)
+      hasStructural = true
     } else if (
       change.change === 'layout' ||
       change.workspace !== undefined ||
@@ -142,10 +230,16 @@ export function extractRemoteStructuralDelta(
       (change.browserTabs?.removed?.length ?? 0) > 0
     ) {
       updatedKeys.push(change.key)
+      hasStructural = true
+    } else if (
+      change.bindings &&
+      hasSavedTerminalHandleChange(change.bindings, prevPaneHandles?.get(change.key))
+    ) {
+      updatedKeys.push(change.key)
     }
   }
   return updatedKeys.length > 0 || removedKeys.length > 0
-    ? { kind: 'delta', updatedKeys, removedKeys }
+    ? { kind: 'delta', updatedKeys, removedKeys, notifyCommit: hasStructural }
     : null
 }
 

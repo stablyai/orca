@@ -4,7 +4,6 @@ import './diagnostics/react-commits/react-commit-cascade-observer'
 import './assets/renderer.css'
 
 import { StrictMode } from 'react'
-import { useTranslation } from 'react-i18next'
 import App from './App'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { installRendererCrashDiagnostics } from './diagnostics/crash-reporting/crash-diagnostics'
@@ -15,7 +14,6 @@ import {
   applyDocumentTheme,
   readCachedPluginAppTheme
 } from './app-shell/appearance/document-theme'
-import { installTypingLatencyDiagnostic } from './diagnostics/typing-latency/diagnostic'
 import { installFocusedHostGestureWake } from './runtime/rpc/calls/focused-host-gesture-wake'
 import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-status-install'
 import { installAppKeyboardRouter } from './lib/keyboard/app-keyboard-router'
@@ -42,7 +40,6 @@ const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 recordRendererCrashBreadcrumb('renderer_bootstrap_started', { dev: import.meta.env.DEV })
 installRendererCrashDiagnostics()
-installTypingLatencyDiagnostic()
 installFocusedHostGestureWake()
 const disposeRelayedWslHostStatuses = installRelayedWslHostStatuses()
 import.meta.hot?.dispose(disposeRelayedWslHostStatuses)
@@ -71,7 +68,6 @@ if (!rootElement) {
 
 function RendererRoot(): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   return (
     <RecoverableRenderErrorBoundary
       boundaryId="app.root"
@@ -96,16 +92,12 @@ getOrCreateRendererRoot(rootElement, import.meta.hot?.data).render(
   </StrictMode>
 )
 recordRendererCrashBreadcrumb('renderer_bootstrap_rendered')
+// Only lag-capture scripts drive this probe, long after boot.
+void import('./diagnostics/typing-latency/diagnostic')
+  .then(({ installTypingLatencyDiagnostic }) => installTypingLatencyDiagnostic())
+  .catch(() => {})
 
-// Defer pane-webgl-renderer and the 243KB WebGL addon until after first render; keeps pane-manager off boot’s import graph (matches web/main.tsx).
-const primeWebgl = (): void => {
-  void import('./lib/pane-manager/terminal-rendering/pane-webgl-renderer').then(
-    ({ primeTerminalWebglAddon }) => primeTerminalWebglAddon()
-  )
-}
 if (isBotWindow()) {
-  // Bot windows open straight to Home Chat; warm the lazy chat chunk in parallel with IPC hydration before WebGL.
-  void import('./components/native-chat/NativeChatView').catch(() => {}).finally(primeWebgl)
-} else {
-  primeWebgl()
+  // Bot windows open straight to Home Chat; warm the lazy chat chunk in parallel with IPC hydration.
+  void import('./components/native-chat/NativeChatView').catch(() => {})
 }

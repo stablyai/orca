@@ -9,7 +9,11 @@ import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { RestoredPane, StartedPty } from './restored-pane-start'
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
-import { markPaneSleeping, type PaneStartStatuses } from '../surface/pane-start-statuses'
+import {
+  clearPaneSleeping,
+  markPaneSleeping,
+  type PaneStartStatuses
+} from '../surface/pane-start-statuses'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/runtime-layout-apply'
 
@@ -141,11 +145,17 @@ export function withClosedTabPtyCleanup(
 
 /** Start written panes through the failure-reporting starter; retain wake records in pane-owned form so host crashes can resume again. */
 export function runLayoutPaneStarts(
-  command: Pick<LayoutCommand, 'type' | 'workspace'>,
+  command: Pick<LayoutCommand, 'type' | 'workspace'> & { paneKey?: string },
   effects: LayoutEffects,
-  start: LayoutPaneStart
+  start: LayoutPaneStart,
+  paneStartStatuses?: PaneStartStatuses
 ): void {
   if (!startsPanes(command)) {
+    return
+  }
+  if (command.type === 'startPane' && effects.startPaneKeys.length === 0 && command.paneKey) {
+    // startPane judged the pane live or its start consumed: drop stale sleeping so views stop retrying.
+    clearPaneSleeping(paneStartStatuses, command.paneKey)
     return
   }
   for (const paneKey of effects.startPaneKeys) {

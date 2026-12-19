@@ -4,13 +4,13 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as SystemCliInstallDirs from './system-cli-install-dirs'
 import {
-  findCodexAppBinDirectory,
+  firstCodexAppFallback,
   isCodexAppFallback,
   isCodexDesktopAppBinaryPath,
   peekCachedCodexAppBinDirectory,
-  peekFreshCodexAppBinDirectory,
   resetCodexAppDiscoveryCachesForTests
 } from './codex-app-launcher'
+import { runCliFsReadsAsync } from './cli-fs-reads'
 import { readWindowsCodexAppBinDirectoriesAsync } from './windows-codex-app-dirs'
 import {
   parseWindowsAppModelFamilySubkeys,
@@ -184,27 +184,38 @@ describe('desktop-app Codex discovery', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
-    'expires fresh bin-directory peeks after TTL while retaining last-known cache',
+    're-probes after TTL expiry while retaining last-known cached bin directory',
     async () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(10_000)
 
       const home = makeTemp()
-      const bundled = join(home, 'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex')
-      writeExe(bundled)
-      const expectedDir = dirname(bundled)
+      const chatGptCodex = join(
+        home,
+        'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex'
+      )
+      const codexAppCodex = join(
+        home,
+        'Applications/Codex.app/Contents/Resources/codex-cli/bin/codex'
+      )
+      writeExe(chatGptCodex)
+      writeExe(codexAppCodex)
 
       expect(peekCachedCodexAppBinDirectory('darwin', home)).toBeNull()
-      expect(peekFreshCodexAppBinDirectory('darwin', home)).toBeUndefined()
+      expect(
+        await runCliFsReadsAsync(firstCodexAppFallback('codex', 'darwin', home, ['codex']))
+      ).toBe(chatGptCodex)
+      expect(peekCachedCodexAppBinDirectory('darwin', home)).toBe(dirname(chatGptCodex))
 
-      expect(await findCodexAppBinDirectory('darwin', home)).toBe(expectedDir)
-      expect(peekCachedCodexAppBinDirectory('darwin', home)).toBe(expectedDir)
-      expect(peekFreshCodexAppBinDirectory('darwin', home)).toBe(expectedDir)
-
-      // Past the 30s TTL: fresh peek expires while last-known peek still serves without I/O.
+      // Past the 30s TTL: last-known peek still serves without I/O until the next fallback probe
+      // refreshes the cache.
+      rmSync(chatGptCodex)
       vi.setSystemTime(40_001)
-      expect(peekFreshCodexAppBinDirectory('darwin', home)).toBeUndefined()
-      expect(peekCachedCodexAppBinDirectory('darwin', home)).toBe(expectedDir)
+      expect(peekCachedCodexAppBinDirectory('darwin', home)).toBe(dirname(chatGptCodex))
+      expect(
+        await runCliFsReadsAsync(firstCodexAppFallback('codex', 'darwin', home, ['codex']))
+      ).toBe(codexAppCodex)
+      expect(peekCachedCodexAppBinDirectory('darwin', home)).toBe(dirname(codexAppCodex))
     }
   )
 
@@ -268,7 +279,7 @@ describe('desktop-app Codex discovery', () => {
           pathEnv: join(home, 'empty-path')
         })
       ).toBe('codex')
-      expect(peekFreshCodexAppBinDirectory('win32', home)).toBeUndefined()
+      expect(peekCachedCodexAppBinDirectory('win32', home)).toBe(dirname(oldCodex))
 
       // Subsequent async lookup refreshes windowsDirCache and discovers the updated MSIX binary.
       expect(
@@ -278,7 +289,7 @@ describe('desktop-app Codex discovery', () => {
           pathEnv: join(home, 'empty-path')
         })
       ).toBe(newCodex)
-      expect(peekFreshCodexAppBinDirectory('win32', home)).toBe(dirname(newCodex))
+      expect(peekCachedCodexAppBinDirectory('win32', home)).toBe(dirname(newCodex))
     }
   )
 })

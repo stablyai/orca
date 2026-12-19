@@ -49,6 +49,9 @@ export function suppressDevEducationForStore(store: DevEducationStore, now = Dat
   if (!sameArray(ui.contextualToursSeenIds, nextContextualToursSeenIds)) {
     updates.contextualToursSeenIds = nextContextualToursSeenIds
   }
+  if (ui.onboardingSettled === false) {
+    updates.onboardingSettled = true
+  }
   if (ui.contextualToursAutoEligible !== false) {
     updates.contextualToursAutoEligible = false
   }

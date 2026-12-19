@@ -53,6 +53,13 @@ export function legacySessionHold(
   const recorded =
     hasTable(source, 'agent_session_records') &&
     !!source.prepare('SELECT 1 FROM agent_session_records WHERE session_id=?').get(sessionId)
+  // Reconciliation follows records, so even a matching conversion cannot cover later recordless writes.
+  if (!recorded && !empty) {
+    throw new JournalLegacyRetentionError(
+      'an original nonempty chat has no record',
+      'source-history'
+    )
+  }
   const revision = journalLegacyChatRevision(source, sessionId) ?? 'null'
   const shown = meta(store, journalLegacyChatRevisionKey(sessionId))
   const here = store
@@ -72,20 +79,14 @@ export function legacySessionHold(
     hasQueue &&
     (assertLegacyQueueBounded(source, sessionId), !queueHeld(source, store, sessionId))
   if (!recorded) {
-    // The reconcile tracks chats by record (and a journal from before records has none), so history
-    // an older Orca added to a converted chat without one is read by no pass: it keeps the original.
-    // Conversions before the reconcile left no revision to compare.
+    // An empty chat can still differ from a previously converted revision.
     if (converted && shown !== undefined && shown !== revision) {
       throw new JournalLegacyRetentionError(
         'an original chat without a record has history this store lacks',
         'source-history'
       )
     }
-    return {
-      convert: true,
-      ready: converted,
-      original: queueDiffers ? originalVersion(source, sessionId, true) : undefined
-    }
+    return { convert: true, ready: converted }
   }
   if (!here?.recorded && !here?.cataloged) {
     // Deleted here after reading this revision (its revision key stays): the person's choice. No

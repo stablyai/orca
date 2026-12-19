@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
 import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
 import type { Store } from '../persistence/loading-store/store'
@@ -52,16 +51,6 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
   return typeof value === 'string' ? value : undefined
 }
 
-// Fixed per install, so exposure and use come from the same third of people.
-function isCreateMoreSampled(installId: string | undefined): boolean {
-  return (
-    installId !== undefined &&
-    createHash('sha256').update(`workspace_create_more:${installId}`).digest().readUInt32BE(0) %
-      3 ===
-      0
-  )
-}
-
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
@@ -80,9 +69,6 @@ export function telemetryEventSampleRate(
   }
   if (name === 'agent_prompt_sent' || name === 'native_chat_prompt_submitted') {
     return 0.01
-  }
-  if (name === 'workspace_create_more') {
-    return isCreateMoreSampled(savedTelemetry()?.installId) ? 1 : 0
   }
   if (name === 'daemon_audit_eligibility') {
     return 0.001

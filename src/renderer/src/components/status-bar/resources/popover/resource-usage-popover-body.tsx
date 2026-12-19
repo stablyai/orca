@@ -5,7 +5,6 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
 import type {
-  RuntimeHostResourceSample,
   UnifiedProjectGroup,
   UnifiedWorktreeRow,
   UnifiedSessionRow
@@ -21,8 +20,6 @@ import {
 } from './resource-usage-metrics'
 import type { getResourceMemoryMetricCopy } from './resource-memory-metric-copy'
 import { BrowserProcessesRow, SharedAgentProcessesRow } from './resource-usage-chat-row'
-import { HostNoticeRow } from './resource-usage-host-notice-row'
-import type { RuntimeHostResourceNotice } from '../../host-connections/runtime-host-resources'
 
 export function renderResourceUsagePopoverBody(
   {
@@ -48,8 +45,7 @@ export function renderResourceUsagePopoverBody(
     appCollapsed,
     setAppCollapsed,
     daemonUnreachable,
-    runtimeHostNotices,
-    runtimeHostResources = []
+    hostRecovery = null
   }: {
     setPopoverBodyNode: (node: HTMLDivElement | null) => void
     unifiedRepos: UnifiedProjectGroup[]
@@ -73,8 +69,7 @@ export function renderResourceUsagePopoverBody(
     appCollapsed: boolean
     setAppCollapsed: Dispatch<SetStateAction<boolean>>
     daemonUnreachable: boolean
-    runtimeHostNotices: readonly RuntimeHostResourceNotice[]
-    runtimeHostResources?: readonly RuntimeHostResourceSample[]
+    hostRecovery?: React.ReactNode
   },
   t: Translate = translate
 ): React.JSX.Element {
@@ -87,25 +82,15 @@ export function renderResourceUsagePopoverBody(
     unifiedRepos.length === 0 &&
     sharedAgentUsage === null &&
     browserProcesses === null &&
-    runtimeHostNotices.length === 0 &&
     !teammateRows
   const unattributedTerminalCount = resourceSnapshot?.unattributedTerminalCount ?? 0
-  const pairedUnattributedTerminals = runtimeHostResources.flatMap((host) =>
-    host.unattributedTerminalCount && host.unattributedTerminalCount > 0
-      ? [{ hostId: host.hostId, hostLabel: host.hostLabel, count: host.unattributedTerminalCount }]
-      : []
-  )
-  const unmeasuredNoteLineCount =
-    (unattributedTerminalCount > 0 ? 1 : 0) + pairedUnattributedTerminals.length
-  const hasUnattributedTerminals = unmeasuredNoteLineCount > 0
-  const unmeasuredNotesCanOverflow = unmeasuredNoteLineCount > 3
   return (
     <div
       ref={setPopoverBodyNode}
       tabIndex={-1}
       className="flex min-h-8 flex-1 flex-col outline-none"
     >
-      {(unifiedRepos.length > 0 || resourceSnapshot) && (
+      {(unifiedRepos.length > 0 || resourceSnapshot || hostRecovery) && (
         <div className="flex h-7 shrink-0 items-center gap-2 border-b border-border px-3 text-2xs text-muted-foreground">
           <div className="flex min-w-0 flex-1">
             <SortHeaderButton
@@ -132,6 +117,7 @@ export function renderResourceUsagePopoverBody(
         </div>
       )}
 
+      {hostRecovery}
       <div className={cn('min-h-0 flex-1', RESOURCE_LIST_CLS)}>
         {unifiedRepos.length > 0 && (
           <ResourceTree
@@ -149,9 +135,6 @@ export function renderResourceUsagePopoverBody(
             onOpenChat={openChat}
           />
         )}
-        {runtimeHostNotices.map((notice) => (
-          <HostNoticeRow key={notice.environmentId} notice={notice} />
-        ))}
         {sharedAgentUsage && <SharedAgentProcessesRow usage={sharedAgentUsage} />}
         {teammateRows && (
           <TeammateSection
@@ -180,7 +163,7 @@ export function renderResourceUsagePopoverBody(
           </p>
         )}
 
-        {!resourceSnapshot && !daemonUnreachable && (
+        {!resourceSnapshot && !daemonUnreachable && !hostRecovery && (
           <div
             role="status"
             className="flex h-7 shrink-0 items-center px-2 text-xs text-muted-foreground"
@@ -192,28 +175,13 @@ export function renderResourceUsagePopoverBody(
         )}
       </div>
 
-      {hasUnattributedTerminals && (
+      {unattributedTerminalCount > 0 && !hostRecovery && (
         <div
           role="region"
           aria-label={t('resourceManager.unmeasuredTerminals', 'Unmeasured terminals')}
-          tabIndex={unmeasuredNotesCanOverflow ? 0 : undefined}
-          className="scrollbar-sleek max-h-20 shrink-0 space-y-0.5 overflow-y-auto px-3 py-1.5 text-2xs text-muted-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="shrink-0 px-3 py-1.5 text-2xs text-muted-foreground tabular-nums"
         >
-          {unattributedTerminalCount > 0 && (
-            <p className="shrink-0 truncate">
-              {formatUnmeasuredTerminals(unattributedTerminalCount, t)}
-            </p>
-          )}
-          {pairedUnattributedTerminals.map((host) => (
-            <p key={host.hostId} className="flex min-w-0 shrink-0 items-center gap-1">
-              <span className="min-w-0 truncate" title={host.hostLabel}>
-                {host.hostLabel}
-              </span>
-              <span className="shrink-0 whitespace-nowrap">
-                {`· ${formatUnmeasuredTerminals(host.count, t)}`}
-              </span>
-            </p>
-          ))}
+          <p className="truncate">{formatUnmeasuredTerminals(unattributedTerminalCount, t)}</p>
         </div>
       )}
     </div>

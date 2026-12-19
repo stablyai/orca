@@ -78,6 +78,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'savedConversationMissing',
     'claudeBackgroundSessionOwned',
     'notSignedIn',
+    /** agy hit a network error reaching Google while refreshing its saved OAuth login. */
+    'antigravityAuthUnreachable',
     /** The agent's CLI is not installed on the host that would run it. */
     'cliMissing',
     'historyTooLarge',

@@ -1,6 +1,7 @@
 // The runtime each relayed WSL host last answered with, through its paired machine. A window that
 // read that host's status may expect the same runtime; any other expectation is refused.
 import {
+  isRelayedThroughAny,
   toRelayedWslHostEnvironmentId,
   type RelayedWslHostTarget
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -47,6 +48,16 @@ export function relayedWslHostRuntimeMatches(
 /** The runtime this host last answered with, if any answer named one. */
 export function relayedWslHostRuntimeId(target: RelayedWslHostTarget): string | undefined {
   return runtimeIds.get(toRelayedWslHostEnvironmentId(target))
+}
+
+/** A paired machine was removed: the runtimes its hosts answered with go with it. */
+export function forgetRelayedWslHostRuntimeIds(pairedEnvironmentId: string): void {
+  const machine = new Set([pairedEnvironmentId])
+  for (const environmentId of runtimeIds.keys()) {
+    if (isRelayedThroughAny(environmentId, machine)) {
+      runtimeIds.delete(environmentId)
+    }
+  }
 }
 
 export function clearRelayedWslHostRuntimeIdsForTests(): void {

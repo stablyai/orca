@@ -22,10 +22,15 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
     current = current.parent
   }
+  // Ruby namespaced declarations (`class Admin::UsersController`) name their `class`/`module` via a `scope_resolution`.
+  const scopeOwner = current.type === 'scope_resolution' ? current.parent : null
+  if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
+    current = scopeOwner
+  }
   return current
 }
 
-/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, C++ `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
+/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
   if (decl.type === 'property_element') {
     return decl.parent?.type === 'property_declaration'
@@ -38,10 +43,27 @@ export function isClassFieldDeclarator(decl: Node): boolean {
     decl.type === 'field_declaration' ||
     (decl.type === 'variable_declarator' &&
       (decl.parent?.type === 'field_declaration' ||
+        decl.parent?.type === 'constant_declaration' ||
         (decl.parent?.type === 'variable_declaration' &&
-          decl.parent.parent?.type === 'field_declaration')))
+          (decl.parent.parent?.type === 'field_declaration' ||
+            decl.parent.parent?.type === 'event_field_declaration'))))
   )
 }
+
+const CPP_MEMBER_WRAPPER_TYPES = new Set([
+  'declaration',
+  'field_declaration',
+  'function_definition',
+  'pointer_declarator',
+  'reference_declarator',
+  'template_declaration',
+  'preproc_if',
+  'preproc_ifdef',
+  'preproc_else',
+  'preproc_elif',
+  'preproc_elifdef'
+])
+const CPP_MEMBER_OWNER_TYPES = new Set(['class_specifier', 'struct_specifier', 'union_specifier'])
 
 export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   const parentType = declNode.type
@@ -59,10 +81,32 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
     }
     return 'variable'
   }
+  if (parentType === 'variable_assignment') {
+    // Bash `readonly NAME=...` / `declare -r NAME=...` cannot be reassigned.
+    const command = declNode.parent
+    const isReadonly =
+      command?.type === 'declaration_command' &&
+      (command.firstChild?.text === 'readonly' ||
+        command.namedChildren.some((child) => child?.type === 'word' && /^-\w*r/.test(child.text)))
+    return isReadonly ? 'constant' : 'variable'
+  }
   if (parentType === 'function_definition') {
     const memberContainer =
       declNode.parent?.type === 'decorated_definition' ? declNode.parent.parent : declNode.parent
     if (memberContainer?.type === 'block' && memberContainer.parent?.type === 'class_definition') {
+      return 'method'
+    }
+  }
+  if (parentType === 'function_declarator') {
+    // C++ member functions; friend, parameter and body scopes stop the walk and stay `function`.
+    let container = declNode.parent
+    while (container && CPP_MEMBER_WRAPPER_TYPES.has(container.type)) {
+      container = container.parent
+    }
+    if (
+      container?.type === 'field_declaration_list' &&
+      CPP_MEMBER_OWNER_TYPES.has(container.parent?.type ?? '')
+    ) {
       return 'method'
     }
   }
@@ -91,7 +135,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/class/.test(parentType)) {
     return 'class'
   }
-  if (/(?:^|_)struct|record/.test(parentType)) {
+  if (/(?:^|_)(?:struct|union)|record/.test(parentType)) {
     return 'struct'
   }
   if (/enum/.test(parentType)) {
@@ -112,7 +156,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/const|preproc/.test(parentType)) {
     return 'constant'
   }
-  if (/field|property/.test(parentType)) {
+  if (/field|property|event/.test(parentType)) {
     return 'property'
   }
   if (parentType === 'assignment' && declNode.childForFieldName('left')?.type === 'constant') {

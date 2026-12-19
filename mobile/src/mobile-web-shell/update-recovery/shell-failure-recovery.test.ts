@@ -489,4 +489,168 @@ describe('shell failure recovery invariants', () => {
       detailKind: 'page-ready-deadline'
     })
   })
+
+  it('rechecks the manifest before walling on route-unsupported, upgrades a stale cache, never falls back to the unsupported build, and waits offline until reconnect', () => {
+    // Cached old build + desktop already updated: rechecks manifest and downloads the new build.
+    const cachedOld = activateFromCache('build-old')
+    const recheck = reduceMobileWebShellSession(cachedOld, { type: 'route-unsupported' })
+    expect(recheck.session.state).toEqual({ kind: 'checking' })
+    expect(recheck.effects).toEqual([{ kind: 'open-cache' }])
+    const cacheForUpdate = reduceMobileWebShellSession(recheck.session, {
+      type: 'cache-read',
+      flow: recheck.session.flow,
+      generation: cached('build-old')
+    })
+    expect(cacheForUpdate.effects).toEqual([{ kind: 'read-manifest' }])
+    const newer = reduceMobileWebShellSession(cacheForUpdate.session, {
+      type: 'manifest-read',
+      flow: cacheForUpdate.session.flow,
+      manifest: manifest('build-new')
+    })
+    expect(newer.session.state.kind).toBe('fetching')
+    expect(newer.effects).toEqual([{ kind: 'download' }])
+
+    // If downloading the newer build fails, never reopen the unsupported cached build in a loop.
+    const dlFailed = reduceMobileWebShellSession(newer.session, {
+      type: 'download-failed',
+      flow: newer.session.flow,
+      cause: { reason: 'connection-lost', hostCode: null }
+    })
+    expect(dlFailed.session.state).toEqual({
+      kind: 'failed',
+      reason: 'download-failed',
+      retriedOnce: false
+    })
+
+    // Cached old build + desktop still serves the same old build: walls immediately with no remount or redownload.
+    const stillOld = reduceMobileWebShellSession(cacheForUpdate.session, {
+      type: 'manifest-read',
+      flow: cacheForUpdate.session.flow,
+      manifest: manifest('build-old')
+    })
+    expect(stillOld.session.state).toEqual({
+      kind: 'wall',
+      verdict: { kind: 'blocked', reason: 'page-route-unlisted' }
+    })
+    expect(stillOld.effects).toEqual([])
+
+    // Returning from background or reconnecting after a desktop update rechecks the manifest from the wall.
+    const resumedWall = reduceMobileWebShellSession(stillOld.session, { type: 'app-resumed' })
+    expect(resumedWall.session.state).toEqual({ kind: 'checking' })
+    expect(resumedWall.effects).toEqual([{ kind: 'open-cache' }])
+    const wallOffline = reduceMobileWebShellSession(stillOld.session, {
+      type: 'gates-changed',
+      gates: gates({ reachability: 'unreachable' })
+    })
+    expect(wallOffline.session.state).toEqual(stillOld.session.state)
+    const wallReconnected = reduceMobileWebShellSession(wallOffline.session, {
+      type: 'gates-changed',
+      gates: gates({ reachability: 'connected' })
+    })
+    expect(wallReconnected.session.state).toEqual({ kind: 'checking' })
+    expect(wallReconnected.effects).toEqual([{ kind: 'open-cache' }])
+
+    // If a foreground download must defer because another mounted page still holds the old build, wall cleanly with bundle-swap-deferred.
+    const stagedNewer = reduceMobileWebShellSession(newer.session, {
+      type: 'download-staged',
+      flow: newer.session.flow
+    })
+    const deferredNewer = reduceMobileWebShellSession(stagedNewer.session, {
+      type: 'download-deferred',
+      flow: stagedNewer.session.flow
+    })
+    expect(deferredNewer.session.state).toEqual({
+      kind: 'wall',
+      verdict: { kind: 'blocked', reason: 'bundle-swap-deferred' }
+    })
+
+    // A bundle-swap-deferred wall with no prior route refusal still rechecks on resume and reconnect.
+    const unlistedStart = reduceMobileWebShellSession(createMobileWebShellSession('/h/host-1'), {
+      type: 'gates-changed',
+      gates: gates()
+    })
+    const unlistedCache = reduceMobileWebShellSession(unlistedStart.session, {
+      type: 'cache-read',
+      flow: unlistedStart.session.flow,
+      generation: null
+    })
+    const unlistedManifest = reduceMobileWebShellSession(unlistedCache.session, {
+      type: 'manifest-read',
+      flow: unlistedCache.session.flow,
+      manifest: manifest('build-new')
+    })
+    const unlistedDeferred = reduceMobileWebShellSession(unlistedManifest.session, {
+      type: 'download-deferred',
+      flow: unlistedManifest.session.flow
+    })
+    expect(unlistedDeferred.session.unsupportedBuildId).toBeNull()
+    expect(
+      reduceMobileWebShellSession(unlistedDeferred.session, { type: 'app-resumed' }).session.state
+    ).toEqual({ kind: 'checking' })
+    const unlistedOffline = reduceMobileWebShellSession(unlistedDeferred.session, {
+      type: 'gates-changed',
+      gates: gates({ reachability: 'unreachable' })
+    })
+    expect(
+      reduceMobileWebShellSession(unlistedOffline.session, {
+        type: 'gates-changed',
+        gates: gates({ reachability: 'connected' })
+      }).session.state
+    ).toEqual({ kind: 'checking' })
+
+    // Freshly downloaded build that still refuses the route walls immediately without rechecking or remounting.
+    const freshOld = activateFromDownload('build-old')
+    const freshWall = reduceMobileWebShellSession(freshOld, { type: 'route-unsupported' })
+    expect(freshWall.session.state).toEqual({
+      kind: 'wall',
+      verdict: { kind: 'blocked', reason: 'page-route-unlisted' }
+    })
+    expect(freshWall.effects).toEqual([])
+
+    // If a newer manifest was already observed behind a downloaded build, route-unsupported rechecks instead of walling.
+    const superseded = reduceMobileWebShellSession(freshOld, {
+      type: 'manifest-read',
+      flow: freshOld.flow,
+      manifest: manifest('build-new')
+    })
+    const supersededRecheck = reduceMobileWebShellSession(superseded.session, {
+      type: 'route-unsupported'
+    })
+    expect(supersededRecheck.session.state).toEqual({ kind: 'checking' })
+    expect(supersededRecheck.effects).toEqual([{ kind: 'open-cache' }])
+
+    // Offline cached old build settles to offline (not a false update wall), then checks manifest on reconnect.
+    const offlineStart = reduceMobileWebShellSession(createMobileWebShellSession('/h/host-1'), {
+      type: 'gates-changed',
+      gates: gates({ reachability: 'unreachable' })
+    })
+    const offlineCache = reduceMobileWebShellSession(offlineStart.session, {
+      type: 'cache-read',
+      flow: offlineStart.session.flow,
+      generation: cached('build-old')
+    })
+    const offlineReady = reduceMobileWebShellSession(offlineCache.session, {
+      type: 'activated',
+      flow: offlineCache.session.flow,
+      generationDirectory: cached('build-old').directory,
+      sessionId: 'session-offline',
+      buildId: 'build-old',
+      totalBytes: 5_400_000,
+      elapsedMs: 10
+    })
+    const offlineUnsupported = reduceMobileWebShellSession(offlineReady.session, {
+      type: 'route-unsupported'
+    })
+    expect(offlineUnsupported.session.state).toEqual({ kind: 'offline' })
+    const reconnected = reduceMobileWebShellSession(offlineUnsupported.session, {
+      type: 'gates-changed',
+      gates: gates({ reachability: 'connected' })
+    })
+    const reconnectedCache = reduceMobileWebShellSession(reconnected.session, {
+      type: 'cache-read',
+      flow: reconnected.session.flow,
+      generation: cached('build-old')
+    })
+    expect(reconnectedCache.effects).toEqual([{ kind: 'read-manifest' }])
+  })
 })

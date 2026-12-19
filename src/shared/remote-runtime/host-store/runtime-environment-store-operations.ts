@@ -70,7 +70,7 @@ export function addEnvironmentFromPairingCode(
   return saveEnvironmentFromPairingCode(userDataPath, args, false).environment
 }
 
-/** Refresh in place only when the caller also retires app connections authenticated with the replaced pairing. */
+/** Refresh in place only for a code the host just accepted; open app streams keep the old pairing until they reconnect. */
 export function addOrUpdateEnvironmentFromPairingCode(
   userDataPath: string,
   args: AddEnvironmentArgs
@@ -100,7 +100,8 @@ function saveEnvironmentFromPairingCode(
     const environment = replaceEnvironmentPairing(userDataPath, samePaired.id, sameSpelling, {
       now,
       runtimeId: args.runtimeId,
-      connectionDependency: args.connectionDependency
+      // A caller that can't tell (the CLI) keeps a tunnel pairing's dependency while the code stays loopback.
+      connectionDependency: args.connectionDependency ?? samePaired.connectionDependency
     })
     return { environment, updatedExisting: true }
   }
@@ -155,7 +156,12 @@ export function removeEnvironment(userDataPath: string, selector: string): Known
 export function updateEnvironmentFromPairingCode(
   userDataPath: string,
   selector: string,
-  args: { pairingCode: string; now?: number; runtimeId?: string }
+  args: {
+    pairingCode: string
+    now?: number
+    runtimeId?: string
+    expectedPairingRevision?: number
+  }
 ): KnownRuntimeEnvironment {
   const offer = parseRemotePairingCode(userDataPath, args.pairingCode)
   const current = resolveEnvironmentFromStore(readEnvironmentStore(userDataPath), selector)
@@ -163,7 +169,8 @@ export function updateEnvironmentFromPairingCode(
   return replaceEnvironmentPairing(userDataPath, selector, offer, {
     now: args.now ?? Date.now(),
     runtimeId: args.runtimeId,
-    connectionDependency: current.connectionDependency
+    connectionDependency: current.connectionDependency,
+    expectedPairingRevision: args.expectedPairingRevision
   })
 }
 
@@ -172,11 +179,25 @@ export function replaceEnvironmentPairing(
   userDataPath: string,
   selector: string,
   offer: PairingOffer,
-  args: { now: number; runtimeId?: string; connectionDependency?: 'ssh-tunnel' }
+  args: {
+    now: number
+    runtimeId?: string
+    connectionDependency?: 'ssh-tunnel'
+    expectedPairingRevision?: number
+  }
 ): KnownRuntimeEnvironment {
   const store = readPersistedEnvironmentStore(userDataPath)
   const existing = resolveEnvironmentFromStore(store, selector)
   const previousPairingRevision = existing.pairingRevision ?? existing.createdAt
+  if (
+    args.expectedPairingRevision !== undefined &&
+    previousPairingRevision !== args.expectedPairingRevision
+  ) {
+    throw new RuntimeEnvironmentStoreError(
+      'invalid_argument',
+      'Environment pairing changed before the update could be saved.'
+    )
+  }
   const environment = createEnvironmentFromPairingOffer({
     id: existing.id,
     name: existing.name,

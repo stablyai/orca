@@ -6,7 +6,8 @@ import type { connectMobileRelayForPairing } from './mobile-relay-physical-clien
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('expo-crypto', () => ({
-  getRandomBytes: (length: number) => new Uint8Array(length).fill(7)
+  getRandomBytes: (length: number) => new Uint8Array(length).fill(7),
+  getRandomValues: <T extends Uint8Array>(array: T): T => array.fill(7)
 }))
 vi.mock('expo-constants', () => ({ default: {} }))
 vi.mock('../host-credentials/pairing-keychain', () => ({

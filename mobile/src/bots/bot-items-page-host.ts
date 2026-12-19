@@ -176,6 +176,25 @@ export function useBotItemsPageInFront(key: string | null): boolean {
   return useSyncExternalStore(subscribe, () => (key ? inFront.has(key) : false))
 }
 
+const ITEM_ONLY_COVER_MS = 8000
+
+/** Uncover once, even if the user later opens the underlying chat. Bound the wait for unavailable pages. */
+export function useCoverUntilBotItemsPage(pageKey: string, requested: boolean) {
+  const [coverBot, setCoverBot] = useState(requested)
+  const itemInFront = useBotItemsPageInFront(coverBot ? pageKey : null)
+  if (coverBot && itemInFront) {
+    setCoverBot(false)
+  }
+  useEffect(() => {
+    if (!coverBot) {
+      return
+    }
+    const timer = setTimeout(() => setCoverBot(false), ITEM_ONLY_COVER_MS)
+    return () => clearTimeout(timer)
+  }, [coverBot])
+  return coverBot
+}
+
 /** A pushed page's side: its Back, while it is mounted. */
 export function useBotItemsPageBack(key: string | null, back: () => void) {
   useEffect(() => (key ? addTo(pushed, key, back) : undefined), [key, back])

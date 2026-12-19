@@ -54,9 +54,9 @@ export type AgentListRow = Readonly<{
   stale: boolean
   /** Its desktop isn't connected, so the row can't open. */
   offline: boolean
-  /** The desktop's read verdict; undefined when it gave none, so the phone claims nothing. */
+  /** Its host's read verdict (a relayed host's is its own); undefined when it gave none, so the phone claims nothing. */
   unread?: boolean
-  /** A finished turn the desktop can clear from its Agents list. */
+  /** A finished turn its host can clear from its Agents list. */
   clearable: boolean
   depth: number
   /** Nested workers in tree order; empty when workers are hidden. */
@@ -70,14 +70,18 @@ export type AgentListInput = Readonly<{
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
   /** Writes sent but not yet read back, by row key. */
-  pendingActivity?: Readonly<Record<string, AgentActivityChange>>
+  pendingActivity?: Readonly<Record<string, { change: AgentActivityChange; through: number }>>
 }>
 
 /** A read or clear the phone asked its desktop for. */
 export type AgentActivityChange = Readonly<{ unread: boolean } | { cleared: true }>
 
-export function agentListRowKey(hostId: string, paneKey: string): string {
-  return `${hostId}:${paneKey}`
+function keyPart(value: string): string {
+  return value.replaceAll('%', '%25').replaceAll(':', '%3A')
+}
+
+export function agentListRowKey(hostId: string, paneKey: string, server?: string): string {
+  return `${keyPart(hostId)}:${server ? `${server}:` : ''}${keyPart(paneKey)}`
 }
 
 export type HostAgents = {
@@ -104,11 +108,22 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   const live = liveAgents !== undefined
   // A WSL host's pane keys are its own, so they never meet the desktop's.
   const rowKey = (server: string | undefined, paneKey: string) =>
-    agentListRowKey(hostId, server ? `${server}:${paneKey}` : paneKey)
-  const pending = (key: string) => input.pendingActivity?.[key]
+    agentListRowKey(hostId, paneKey, server)
+  const pending = (key: string, entry: HomeAgentEntry) => {
+    const write = input.pendingActivity?.[key]
+    const verdict = listedAgentVerdict(entry.agent)
+    if (
+      !write ||
+      !verdict ||
+      Math.max(verdict.sortAt, entry.agent.stateStartedAt) > write.through
+    ) {
+      return undefined
+    }
+    return 'cleared' in write.change && !verdict.clearable ? undefined : write.change
+  }
   // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
   const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
-    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey))
+    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey), entry)
     return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
   })
   const entryByKey = new Map(
@@ -126,9 +141,8 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     }
     const { agent } = entry
     const verdict = listedAgentVerdict(agent)
-    // The desktop reads and clears only its own agents, so a WSL host's rows offer neither.
-    const liveVerdict = live && !server ? verdict : undefined
-    const change = pending(key)
+    const liveVerdict = live ? verdict : undefined
+    const change = pending(key, entry)
     const title = verdict?.title.trim() || agentListTitle(agent)
     return {
       key,
@@ -140,13 +154,13 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       timeAt: verdict?.sortAt ?? agentRowTimeAt(agent),
       stale: !live,
       offline: !connected,
-      // Read state is the desktop's call; a host that sends none gets no bell and no actions.
+      // Read state is the host's call; a host that sends none gets no bell and no actions.
       unread: liveVerdict
         ? change && 'unread' in change
           ? change.unread
           : liveVerdict.unread
         : undefined,
-      clearable: liveVerdict?.clearable === true,
+      clearable: liveVerdict?.clearable === true && !agentListStatusNeedsYou(liveVerdict.status),
       depth,
       workers: node.children.flatMap((child) => descendants(child, depth + 1, server))
     }
@@ -189,11 +203,26 @@ export function everyRow(roots: readonly AgentListRow[]): AgentListRow[] {
 
 export const asTopLevel = (row: AgentListRow): AgentListRow => ({ ...row, depth: 0, workers: [] })
 
-export const newestFirst = (a: AgentListRow, b: AgentListRow): number => b.timeAt - a.timeAt
+const newestFirst = (a: AgentListRow, b: AgentListRow): number => b.timeAt - a.timeAt
 
-/** Desktop's status order, newest first within a status. */
+/**
+ * Desktop's status rank, except that every Done state shares `done`'s: a row cut to its first slice must
+ * show the agent that just finished, not older interrupted or unverifiable ones.
+ */
+function agentListSortRank(state: AgentDotState): number {
+  return agentStatusGroup(state) === 'done'
+    ? AGENT_LIST_STATUS_RANK.done
+    : AGENT_LIST_STATUS_RANK[state]
+}
+
+export const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+/** Desktop's status order, newest first within a status; ties by computer, then pane, so every view agrees. */
 export const byStatusThenRecent = (a: AgentListRow, b: AgentListRow): number =>
-  AGENT_LIST_STATUS_RANK[a.dotState] - AGENT_LIST_STATUS_RANK[b.dotState] || newestFirst(a, b)
+  agentListSortRank(a.dotState) - agentListSortRank(b.dotState) ||
+  newestFirst(a, b) ||
+  compareText(a.hostId, b.hostId) ||
+  compareText(a.key, b.key)
 
 export function rowNeedsYou(row: AgentListRow): boolean {
   return !row.stale && agentStatusGroup(row.dotState) === 'needs-you'
@@ -233,28 +262,6 @@ export function selectActiveAgents(
     )
     .map(asTopLevel)
     .sort(byStatusThenRecent)
-}
-
-/**
- * Active rows a computer will likely bring once its first read lands: the workspaces an earlier launch's
- * stored counts last called active. No agent is stored (K1), so a cold launch keeps only this much room;
- * counts read since `launchedAt`, or a read that failed, settle it.
- */
-export function storedActiveCount(
-  input: AgentListInput,
-  reaching: (hostId: string) => boolean,
-  launchedAt: number
-): number {
-  return input.hosts.reduce((total, host) => {
-    const info = input.worktreeInfo[host.id]
-    const stored =
-      info !== undefined &&
-      info.agents === undefined &&
-      info.lastSeenAgents === undefined &&
-      info.catalogUnavailable !== true &&
-      (info.countsProvenAt ?? launchedAt) < launchedAt
-    return stored && reaching(host.id) ? total + info.activeCount : total
-  }, 0)
 }
 
 export function countAgentsNeedingYouByHost(

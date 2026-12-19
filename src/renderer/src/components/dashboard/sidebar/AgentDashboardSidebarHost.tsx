@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentDashboardDrawer } from '@/components/dashboard/AgentDashboardDrawer'
 import { appStoreActions } from '@/store/actions'
 
@@ -18,7 +18,7 @@ export default function AgentDashboardSidebarHost({
   leftSidebarStyle,
   statusBarVisible
 }: AgentDashboardSidebarHostProps): React.JSX.Element | null {
-  const drawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
+  const drawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
   const setDrawerOpen = appStoreActions.setAgentDashboardDrawerOpen
 
   useEffect(() => {

@@ -27,6 +27,7 @@ import type { AgentActivityDisplayMode } from '../../../../src/shared/ui-chrome/
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { areStructurallyEqual } from '../catalog/structural-equality'
 import { projectGroupRowIndent } from '../project-sections/project-group-indent'
+import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
 import { getWorktreeMetaGlyphPresence } from './worktree-meta-glyph-presence'
 import { botSettingsPaneKey } from '../../bots/bot-items-page-host'
 import { MobileBotHomeRow } from '../../bots/MobileBotHomeRow'
@@ -112,6 +113,7 @@ function WorktreeListRowComponent({
   const now = useNow(30_000, Boolean(view.botWorkspace))
   // A bot worker line shows its own agents' state.
   const status = view.botFacts?.status ?? rowStatus
+  const isSleeping = status !== null && !isWorktreeActive(item)
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
   const folderMeta =
     item.comment?.trim() || item.path || t('components.worktreeListRow.folder', 'Folder')
@@ -168,6 +170,7 @@ function WorktreeListRowComponent({
         view={view}
         facts={view.botChatLine}
         status={status}
+        sleeping={isSleeping}
         isReadOnly={isReadOnly}
         onPress={onPress}
         onLongPress={onLongPress}
@@ -176,11 +179,8 @@ function WorktreeListRowComponent({
   }
 
   if (view.botFacts) {
-    const {
-      botId,
-      line: { chatSessionId }
-    } = view.botFacts
-    const homeChatPane = chatSessionId ? chatPaneKey(chatSessionId) : undefined
+    const { botId, line } = view.botFacts
+    const homeChatPane = line.chatSessionId ? chatPaneKey(line.chatSessionId) : undefined
     return (
       <MobileBotHomeRow
         item={item}
@@ -258,7 +258,7 @@ function WorktreeListRowComponent({
           delayLongPress={400}
         >
           <View style={styles.indicatorCol}>
-            <AgentSpinner status={status} workingMode={item.workingMode} />
+            <AgentSpinner status={status} workingMode={item.workingMode} sleeping={isSleeping} />
             {item.unread && (
               <Bell
                 size={10}
@@ -303,6 +303,7 @@ function WorktreeListRowComponent({
               <Text
                 style={[
                   styles.worktreeName,
+                  isSleeping && !view.dimmed && styles.worktreeNameSleeping,
                   item.unread && styles.worktreeNameUnread,
                   isReadOnly && styles.textReadOnly
                 ]}
@@ -314,7 +315,9 @@ function WorktreeListRowComponent({
               {!view.botWorkspace && cardDetails.pr && item.linkedPR && (
                 <View style={styles.prBadge}>
                   <PrStateIcon state={prState} size={10} color={prColor} />
-                  <Text style={[styles.prNumber, { color: prColor }]}>#{item.linkedPR.number}</Text>
+                  <Text style={[styles.prNumber, !isSleeping && { color: prColor }]}>
+                    #{item.linkedPR.number}
+                  </Text>
                 </View>
               )}
               {isFolderWorkspace && !view.botFacts && (

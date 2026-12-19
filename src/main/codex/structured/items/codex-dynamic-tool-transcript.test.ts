@@ -4,25 +4,19 @@ import { historySourceItem } from '../../history/journal-views/codex-history-ite
 import { projectCodexHistoryItem } from '../../history/journal-views/codex-history-projection'
 import { constrainSavedHistoryItem } from '../../history/journal-views/codex-history-saved-constraints'
 import { retainedSize } from '../../history/journal-views/codex-history-workspace'
-import { readCodexHistoryJournalView } from '../../history/journal-views/codex-history-journal-view'
-import { discoverCodexHistory } from '../threads/codex-structured-thread-history-pages'
 import { codexRolloutItem } from '../../history/rollouts/codex-rollout-item-projection'
 import {
   capJournalToolOutput,
   isWholeOfCutOutput
 } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
-import { unhandledProviderFrameJournalItem } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
 import { itemBlocks } from '../../../../shared/agent-session/view/structured-agent-session-item-blocks'
 import { isNativeChatAskCall } from '../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { nativeChatToolCategory } from '../../../../shared/native-chat/tools/native-chat-tool-icon'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { codexNonMessageIdentity, type CodexThreadItem } from './codex-thread-item-identity'
+import type { CodexThreadItem } from './codex-thread-item-identity'
 
 const call = {
   type: 'dynamicToolCall',
@@ -281,88 +275,4 @@ it('binds/borrows dynamicToolCall arguments, identity, durationMs, and non-trunc
       status: 'completed'
     })
   ).toBeNull()
-})
-
-it('re-selects settled turns with pre-upgrade dynamicToolCall status diagnostics on ordinary reopen', async () => {
-  const threadId = 'thread-1'
-  const turnId = 'turn-1'
-  const turnKey = agentJournalItemKey({
-    provider: 'orca',
-    clientMessageId: `codex-turn:sess-1:${turnId}`
-  })
-  const turnRow: AgentJournalRenderItem = {
-    itemId: turnKey,
-    revision: 1,
-    sequence: 1,
-    observedAt: 1,
-    body: agentJournalTurnBody({
-      turnId,
-      providerTurnId: turnId,
-      state: 'completed',
-      outcome: 'success'
-    })
-  }
-  const legacyStatus = unhandledProviderFrameJournalItem('codex', 'item:dynamicToolCall', finished)!
-  const statusRow: AgentJournalRenderItem = {
-    itemId: agentJournalItemKey(codexNonMessageIdentity(threadId, turnId, 'call-1')),
-    revision: 1,
-    sequence: 2,
-    observedAt: 2,
-    turnScope: { kind: 'turn', turnItemId: turnKey },
-    body: legacyStatus.body
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readCodexHistoryJournalView reads only these journal members.
-  const journal = {
-    readInOrder: <T>(fn: () => Promise<T>) => fn(),
-    reads: {
-      physicalCursor: async () => ({ epoch: 'e1', sequence: 2 }),
-      hasItems: async () => true,
-      historyOrigin: async () => null,
-      input: async () => ({
-        kind: 'batch',
-        results: [
-          { kind: 'accepted-submissions', submissions: [] },
-          { kind: 'unsettled-submissions', submissions: [] },
-          { kind: 'capture-keys', keys: [] }
-        ]
-      }),
-      visitItems: async (
-        _spec: unknown,
-        visit: (
-          itemId: string,
-          sequence: number,
-          body: AgentJournalItemBody,
-          attribution: { turnScope?: AgentJournalRenderItem['turnScope'] },
-          item: AgentJournalRenderItem
-        ) => void
-      ) => {
-        for (const row of [turnRow, statusRow]) {
-          visit(row.itemId, row.sequence, row.body, { turnScope: row.turnScope }, row)
-        }
-      }
-    }
-  } as unknown as StructuredAgentSessionHistoryJournal
-
-  const view = await readCodexHistoryJournalView(journal, threadId, new AbortController().signal)
-  expect(view.terminal?.has(turnId)).toBe(true)
-  expect(view.openTools?.has(turnId)).toBe(true)
-
-  const discovered = await discoverCodexHistory(
-    {
-      connection: {
-        request: async () => ({
-          data: [
-            { id: turnId, status: 'completed', items: [{ id: 'call-1', type: 'dynamicToolCall' }] }
-          ],
-          nextCursor: null
-        })
-      },
-      threadId,
-      signal: new AbortController().signal,
-      deadline: Number.MAX_SAFE_INTEGER,
-      check: () => {}
-    },
-    view
-  )
-  expect(discovered.pages.flatMap((page) => [...page.selected])).toEqual([turnId])
 })

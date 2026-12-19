@@ -7,9 +7,12 @@ import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
+  botGroupDraftAudience,
   botGroupQuotedReplyDraft,
-  botGroupSingleRecipient
+  botGroupSingleRecipient,
+  formatBotGroupAudience
 } from '../../../../shared/bots/bot-group-mentions'
 import { useNativeChatReplyTarget } from '../native-chat/composer/reply/native-chat-reply-target'
 import type { NativeChatComposerRoom } from '../native-chat/composer/native-chat-composer-types'
@@ -64,7 +67,7 @@ export function useBotGroupComposerRoom(
       ...localBots,
       ...(group?.remoteMembers ?? []).map((member) => ({
         id: member.botId,
-        hostId: `runtime:${member.environmentId}` as const,
+        hostId: toRuntimeExecutionHostId(member.environmentId),
         name: member.name,
         avatar: member.avatar,
         avatarColor: member.avatarColor,
@@ -80,14 +83,22 @@ export function useBotGroupComposerRoom(
   const room = useMemo<NativeChatComposerRoom | undefined>(
     () =>
       group && {
-        replies: (draft) => (
-          <BotGroupReplyPicker
-            group={group}
-            bots={localBots}
-            draft={sentDraft(draft)}
-            onChange={changeGroup}
-          />
-        ),
+        replies: {
+          label: (draft) => {
+            const text = sentDraft(draft)
+            const audience =
+              text === null ? 'invalid' : botGroupDraftAudience(text, group, localBots)
+            return formatBotGroupAudience(audience, group, localBots, t)
+          },
+          render: (label) => (
+            <BotGroupReplyPicker
+              group={group}
+              bots={localBots}
+              label={label}
+              onChange={changeGroup}
+            />
+          )
+        },
         mentions: [
           ...memberBots.map((bot) => ({
             name: bot.name,
@@ -96,7 +107,7 @@ export function useBotGroupComposerRoom(
           })),
           {
             name: 'everyone',
-            icon: <Users className="size-4 shrink-0 text-muted-foreground" />
+            icon: <Users className="size-5 shrink-0 p-0.5 text-muted-foreground" />
           }
         ],
         placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')

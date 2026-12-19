@@ -54,7 +54,7 @@ export function useTabWindowMenuModel(args: TabWindowMenuArgs): TabWindowMenuMod
   return buildTabWindowMenuModel(useWindowOwnershipSnapshot(), args)
 }
 
-function buildTabWindowMenuModel(
+export function buildTabWindowMenuModel(
   snapshot: WindowOwnershipSnapshot,
   { worktreeId: knownWorktreeId, tabId, groupId, scope }: TabWindowMenuArgs
 ): TabWindowMenuModel | null {

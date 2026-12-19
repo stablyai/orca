@@ -316,11 +316,16 @@ export function isWindowsProcessTableAvailable(): boolean {
 }
 
 /** PID-reuse protection requires the binary's creation-time capability: pnpm can patch the JS enum while retaining a prebuilt that ignores flag4. */
-export function isWindowsProcessStartTimeAvailable(): boolean {
+export function isWindowsProcessStartTimeAvailable({
+  requireCompleteWalk = false
+}: { requireCompleteWalk?: boolean } = {}): boolean {
   const native = moduleLoader()
   return (
     native !== null &&
-    ((native.supportedProcessDataFlags ?? 0) & PROCESS_DATA_FLAG.CreationTime) !== 0
+    ((native.supportedProcessDataFlags ?? 0) & PROCESS_DATA_FLAG.CreationTime) !== 0 &&
+    // A complete walk lets a missing PID prove absence. getProcessList rejects truncated walks
+    // since #54295, and this export landed later (#61659), so it marks such a binary.
+    (!requireCompleteWalk || typeof native.getSnapshotProcessCreationTime === 'function')
   )
 }
 

@@ -10,7 +10,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   dismissWorktreeBaseFallbackNotice,
   getWorktreeBaseFallbackNotice,
@@ -25,7 +25,7 @@ export default function WorktreeBaseFallbackDialogSurface(): React.JSX.Element {
     getWorktreeBaseFallbackNotice,
     getWorktreeBaseFallbackNotice
   )
-  const activeModal = useAppStore((state) => state.activeModal)
+  const activeModal = useAppStoreKey('activeModal')
   const setContextualToursBlockingSurfaceVisible =
     appStoreActions.setContextualToursBlockingSurfaceVisible
   const [lastNotice, setLastNotice] = useState(notice)

@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
-import { editorTabModelUri } from '../queue/editor-save-disk-precondition'
+import { editorTabModelUri } from '../queue/editor-code-view-tab'
 import { hasPendingEditorBufferChange } from '../flush/editor-pending-flush'
 import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
 import { normalizeToModelEol } from '../../model-lifetime/buffer-text/monaco-content-sync'
@@ -49,8 +49,9 @@ export function insertFinalNewlineBeforeSave(
   }
 
   const registry = editorModelRegistry.get()
-  const modelUri = editorTabModelUri(state, file)
-  const model = registry?.editor.getModel(registry.Uri.parse(modelUri))
+  const modelUri = registry ? editorTabModelUri(state, file, registry.Uri) : undefined
+  const model =
+    registry && modelUri ? registry.editor.getModel(registry.Uri.parse(modelUri)) : undefined
   const currentModel = model && !model.isDisposed() ? getModelText(model) : undefined
   const eol = finalLineEnding(content, model?.isDisposed() ? undefined : model?.getEOL())
   const next = needsNewline ? `${content}${eol}` : content
@@ -67,7 +68,7 @@ export function insertFinalNewlineBeforeSave(
     return next
   }
 
-  if (registry && model && currentModel !== undefined) {
+  if (registry && modelUri && model && currentModel !== undefined) {
     const uniformEol = isUniformLineEnding(next, eol)
     const modelText = uniformEol ? next : normalizeToModelEol(next, model, currentModel)
     const modelEol = uniformEol ? eol : model.getEOL()

@@ -123,6 +123,19 @@ export type RemoteOperationErrorOptions = {
   isRebase?: boolean
 }
 
+export class SyncRequiresReviewError extends Error {
+  // Whitespace-twin stops pass the next step; exact-copy stops keep the generic copy.
+  constructor(message?: string) {
+    super(
+      message ??
+        translate(
+          'sourceControl.remoteError.syncRequiresReview',
+          'Sync stopped. Review the diverged branches before pushing.'
+        )
+    )
+  }
+}
+
 export function markSyncPushStageError<T>(error: T): T {
   if (error instanceof Error) {
     Object.defineProperty(error, SYNC_PUSH_STAGE_ERROR, {
@@ -166,6 +179,9 @@ export function resolveRemoteOperationErrorMessage(
   error: unknown,
   options?: RemoteOperationErrorOptions
 ): string {
+  if (error instanceof SyncRequiresReviewError) {
+    return error.message
+  }
   if (!(error instanceof Error)) {
     return translate('sourceControl.remoteError.operationFailed', 'Remote operation failed')
   }

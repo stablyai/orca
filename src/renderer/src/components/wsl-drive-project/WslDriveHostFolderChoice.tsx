@@ -4,6 +4,7 @@ import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -27,7 +28,7 @@ function useHostFolderTarget(
   projectId: string,
   hostId: ExecutionHostId
 ): { linuxPath: string; drive: string; added: boolean } | null {
-  const windowsPath = useAppStore((s) => {
+  const windowsPath = useAppStoreFields(['projects', 'repos'], (s) => {
     const repoIds = s.projects.find((project) => project.id === projectId)?.sourceRepoIds ?? []
     return (
       s.repos.find(
@@ -39,10 +40,11 @@ function useHostFolderTarget(
     )
   })
   const linuxPath = windowsPath ? windowsDrivePathToLinux(windowsPath) : null
-  const added = useAppStore(
-    (s) =>
+  const added = useAppStoreKey(
+    'repos',
+    (repos) =>
       linuxPath !== null &&
-      s.repos.some((entry) => getRepoExecutionHostId(entry) === hostId && entry.path === linuxPath)
+      repos.some((entry) => getRepoExecutionHostId(entry) === hostId && entry.path === linuxPath)
   )
   const drive = windowsPath ? WINDOWS_DRIVE.exec(windowsPath)?.[1] : undefined
   return linuxPath && drive ? { linuxPath, drive, added } : null

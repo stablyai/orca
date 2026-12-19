@@ -2,6 +2,7 @@
 // (Add Project, clone, create, CLI, mobile), then drops its id so it never shows again.
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -22,12 +23,16 @@ const EMPTY: readonly string[] = []
 const shown = new Set<string>()
 
 export default function WslRuntimeRetiredNotices(): null {
-  const queued = useAppStore((s) => s.settings?.wslRuntimeRetiredNoticeRepoIds ?? EMPTY)
+  const queued = useAppStoreKey(
+    'settings',
+    (settings) => settings?.wslRuntimeRetiredNoticeRepoIds ?? EMPTY
+  )
   // The id can arrive before its repo does; showing waits for the repo.
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   // A notice queued while the desktop was closed waits for the host catalog, so its host-folder
   // offer isn't missed for a host that simply hasn't loaded yet.
-  const hostsKnown = useAppStore(
+  const hostsKnown = useAppStoreFields(
+    ['runtimeEnvironmentCatalogHydrated', 'wslHostServerFiles'],
     (s) => s.runtimeEnvironmentCatalogHydrated && s.wslHostServerFiles !== 'unknown'
   )
   useEffect(() => {

@@ -37,6 +37,11 @@ export function forgetRelayedWslHostIdleMarksExcept(
   }
 }
 
+/** A paired machine was removed: what it listed idle goes with it. */
+export function forgetRelayedWslHostIdleMarks(pairedEnvironmentId: string): void {
+  idleByMachine.delete(pairedEnvironmentId)
+}
+
 export function isRelayedWslHostListedIdle(target: RelayedWslHostTarget): boolean {
   return (
     idleByMachine.get(target.pairedEnvironmentId)?.has(toRelayedWslHostEnvironmentId(target)) ===

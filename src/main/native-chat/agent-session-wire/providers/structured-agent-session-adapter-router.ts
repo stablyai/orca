@@ -164,22 +164,18 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   promptCacheClock = (id: string) => this.live(id)?.promptCacheClock?.(id) ?? null
   keptLaunchOutgrown = (id: string, outdated: boolean, owes: () => Promise<boolean>) =>
     this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
+  requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
+    this.live(id)?.requiresCliUpgradeRestart?.(id, fence, owes) ?? false
   steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
-
-  requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (
-    input
-  ) => this.liveOwnerOrNull(input.sessionId)?.requiresModelTransitionRestart?.(input) ?? false
-
-  capturePendingOutput: Adapter['capturePendingOutput'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.capturePendingOutput?.(input)
-
-  heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
-    this.liveOwnerOrNull(sessionId)?.heldSends?.(sessionId)
-
-  holdsLiveProviderProcess = (sessionId: string, acquisitionGeneration: string): boolean =>
-    this.liveOwnerOrNull(sessionId)?.holdsLiveProviderProcess?.(sessionId, acquisitionGeneration) ??
-    false
+  queueBoundaryState = (id: string) => this.live(id)?.queueBoundaryState?.(id)
+  requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (i) =>
+    this.live(i.sessionId)?.requiresModelTransitionRestart?.(i) ?? false
+  capturePendingOutput: Adapter['capturePendingOutput'] = (i) =>
+    this.live(i.sessionId)?.capturePendingOutput?.(i)
+  heldSends = (id: string) => this.live(id)?.heldSends?.(id)
+  holdsLiveProviderProcess = (id: string, gen: string): boolean =>
+    this.live(id)?.holdsLiveProviderProcess?.(id, gen) ?? false
 
   // A start's owner outlives its route: exit acknowledgment may drop the route while the owner
   // still reads its ending, so both calls reach the adapters by exact generation, not by route.

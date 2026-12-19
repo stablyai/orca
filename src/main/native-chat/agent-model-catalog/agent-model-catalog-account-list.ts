@@ -27,8 +27,9 @@ export function seedAccountList(
   const listing = entry.discovered
   // Configured effort may already be folded into rows; only the folder can declare its default.
   const models = listing.models.map(
-    ({ defaultEffort: _effort, declaredDefaultEffort: _declared, ...model }) => ({
+    ({ defaultEffort: _effort, declaredDefaultEffort: _declared, defaultFastMode, ...model }) => ({
       ...model,
+      ...(agent !== 'codex' && defaultFastMode !== undefined ? { defaultFastMode } : {}),
       isDefault: false
     })
   )

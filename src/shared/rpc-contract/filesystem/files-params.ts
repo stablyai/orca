@@ -75,6 +75,7 @@ export const ResolveTerminalPath = lazyZodSchema(() =>
 // Why: only 'host'/'all' move the desktop; absent `navigation` (phones, older CLIs) opens like 'caller' (#33052).
 const FileOpenTarget = lazyZodSchema(() =>
   FileOpen.extend({
+    allowTaskFolderMembers: z.boolean().optional(),
     navigation: z.enum(RUNTIME_NAVIGATION_TARGETS).optional()
   })
 )

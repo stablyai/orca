@@ -303,13 +303,15 @@ export function syncRemoteAntigravityUsageToggle(
   return enqueueSyncTargets(selectRemoteAntigravitySyncTargets(state), enabled)
 }
 
-/** Coordinates local ui.set persistence with remote Antigravity sync (waiting for web-ui-api on paired web). */
+/** Coordinates local ui.set persistence with remote Antigravity sync (waiting for web-ui-api on paired web).
+ *  `clickedState` is the store when the user toggled, so a host switch before this runs can't retarget it. */
 export function scheduleRemoteAntigravityUsageToggleSync(
   getState: () => RemoteAntigravitySyncState & { statusBarItems?: readonly StatusBarItem[] },
   persisted: Promise<unknown>,
-  enabled: boolean
+  enabled: boolean,
+  clickedState: RemoteAntigravitySyncState = getState()
 ): Promise<void> {
-  const clickedTargets = selectRemoteAntigravitySyncTargets(getState())
+  const clickedTargets = selectRemoteAntigravitySyncTargets(clickedState)
   if (clickedTargets.length === 0) {
     return Promise.resolve()
   }

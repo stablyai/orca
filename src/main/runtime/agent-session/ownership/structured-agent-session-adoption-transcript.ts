@@ -30,7 +30,10 @@ export async function findStructuredAgentSessionAdoptionTranscript(
 ) {
   const source = input.resolveTranscriptSource?.()
   const transcriptPath = source?.kind === 'matched' ? source.transcriptPath : undefined
-  const candidates = await input.transcriptImport.accountHomeCandidates(input)
+  const candidates = await input.transcriptImport.accountHomeCandidates({
+    ...input,
+    transcriptPath
+  })
   // Resolve each account store once so lookup, hook path and re-admission agree despite environment changes.
   const stores = new Map<AgentSessionAccountHome, string | null>()
   const storeOf = (accountHome: AgentSessionAccountHome): string | null => {

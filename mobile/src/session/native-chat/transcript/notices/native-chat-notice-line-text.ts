@@ -83,6 +83,7 @@ export function noticeLineText(
   const surface =
     failure &&
     [
+      'antigravityAuthUnreachable',
       'savedConversationMissing',
       'autoPermissionUnavailable',
       'claudeBackgroundSessionOwned',

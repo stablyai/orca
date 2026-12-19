@@ -42,7 +42,8 @@ export function useSourceControlActionModel({
   conflictOperation,
   effectiveBaseRef,
   rebaseMenu,
-  suppressPullAfterRebase
+  suppressPullAfterRebase,
+  divergedTwinsNextStep
 }: {
   grouped: SourceControlEntryGroups
   hasCommitMessage: boolean
@@ -75,6 +76,7 @@ export function useSourceControlActionModel({
     'rebaseBehindCount' | 'rebaseBlockedByDirtyTree' | 'rebaseContinueState'
   >
   suppressPullAfterRebase: boolean
+  divergedTwinsNextStep: PrimaryInput['divergedTwinsNextStep']
 }) {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
@@ -119,10 +121,12 @@ export function useSourceControlActionModel({
         hasCurrentBranch: Boolean(branchName),
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
         isPrIntentInFlight: isCreatePrIntentInFlight,
-        suppressPullAfterRebase
+        suppressPullAfterRebase,
+        divergedTwinsNextStep
       }),
     [
       suppressPullAfterRebase,
+      divergedTwinsNextStep,
       hasCommitMessage,
       grouped.staged.length,
       hasStageableChanges,
@@ -252,15 +256,17 @@ export function useSourceControlActionModel({
         rebaseBlockedByDirtyTree,
         rebaseContinueReady: rebaseContinueState === 'ready',
         suppressPullAfterRebase,
-        primaryActionKind: primaryAction.disabled ? undefined : primaryAction.kind
+        divergedTwinsNextStep,
+        primaryActionKind: primaryAction.disabled ? undefined : primaryAction.kind,
+        primaryRequiresForceWithLease: primaryAction.requiresForceWithLease === true
       }),
     [
+      divergedTwinsNextStep,
+      primaryAction,
       rebaseBehindCount,
       rebaseContinueState,
       rebaseBlockedByDirtyTree,
       suppressPullAfterRebase,
-      primaryAction.disabled,
-      primaryAction.kind,
       hasCommitMessage,
       grouped.staged.length,
       hasStageableChanges,

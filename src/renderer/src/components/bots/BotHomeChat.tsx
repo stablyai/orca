@@ -5,6 +5,7 @@ import { useWorkspaceAgent } from './bot-workspace'
 import { botErrorMessage } from './bot-presentation'
 import { readAgentSessionErrorRefusal } from '../../../../shared/agent-session/failures/agent-session-write-failure'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAgentHomeDetection } from '@/lib/agent-session/launch/inventory/useAgentHomeDetection'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { isBotHomeTab, isHostedBotChatTab } from '../../../../shared/bots/bot-home-tab'
@@ -60,7 +61,10 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
   // A paired server's agent asks its host every time, which shows Home there without focus.
   const tracked = local || sharedEnvironmentId !== null
   const sessionId = tracked ? (bot?.chatSessionId ?? null) : null
-  const ready = useAppStore((state) => !tracked || (state.workspaceSessionReady && mirrored))
+  const ready = useAppStoreKey(
+    'workspaceSessionReady',
+    (workspaceSessionReady) => !tracked || (workspaceSessionReady && mirrored)
+  )
   const shown = useAppStore((state) => {
     if (!tracked) {
       return false

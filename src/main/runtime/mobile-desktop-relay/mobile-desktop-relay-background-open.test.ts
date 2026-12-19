@@ -59,12 +59,47 @@ function relayWithResolve(resolveImpl?: MobileDesktopRelayHosts['resolve']) {
 }
 
 describe('a relayed request opening a link to a WSL host', () => {
+  it('asks a phone’s refusal worded for the phone, and a desktop client’s for a computer', async () => {
+    const { relay, resolve, client, replies } = relayWithResolve()
+    const request = { id: 'r1', method: 'worktree.activate' }
+    const phone = {
+      ...client,
+      delegatedScope: undefined,
+      connectionId: 'phone-1',
+      deviceId: 'phone'
+    }
+    await relay.forward(phone, 'wsl-1', request, JSON.stringify(request))
+    await relay.forward(client, 'wsl-2', request, JSON.stringify(request))
+    await vi.waitFor(() => expect(replies).toHaveLength(2))
+    expect(resolve).toHaveBeenCalledWith(
+      'wsl-1',
+      'worktree.activate',
+      expect.any(AbortSignal),
+      false,
+      'phone'
+    )
+    expect(resolve).toHaveBeenCalledWith(
+      'wsl-2',
+      'worktree.activate',
+      expect.any(AbortSignal),
+      false,
+      'computer'
+    )
+    relay.dispose()
+  })
+
   it('asks the host prepared without a wake when its client tagged it a poll', async () => {
     const { relay, resolve, client, replies } = relayWithResolve()
     const request = { id: 'r1', method: 'repo.list', idlePassive: true }
     await relay.forward(client, 'wsl-1', request, JSON.stringify(request))
     await vi.waitFor(() => expect(replies).toHaveLength(1))
-    expect(resolve).toHaveBeenCalledWith('wsl-1', 'repo.list', expect.any(AbortSignal), true)
+    expect(resolve).toHaveBeenCalledWith(
+      'wsl-1',
+      'repo.list',
+      expect.any(AbortSignal),
+      true,
+      'computer'
+    )
     relay.dispose()
   })
 
@@ -77,7 +112,8 @@ describe('a relayed request opening a link to a WSL host', () => {
       'wsl-1',
       'worktree.activate',
       expect.any(AbortSignal),
-      false
+      false,
+      'computer'
     )
     relay.dispose()
   })
@@ -97,7 +133,8 @@ describe('a relayed request opening a link to a WSL host', () => {
       'wsl-1',
       'worktree.activate',
       expect.any(AbortSignal),
-      false
+      false,
+      'computer'
     )
     pollOpen.resolve(null)
     await vi.waitFor(() => expect(replies.length).toBeGreaterThanOrEqual(2))
@@ -118,5 +155,55 @@ describe('a relayed request opening a link to a WSL host', () => {
     await vi.waitFor(() => expect(replies).toHaveLength(2))
     expect(resolve).toHaveBeenCalledOnce()
     relay.dispose()
+  })
+})
+
+describe('how long a link’s open waits on a waking WSL host', () => {
+  // The host's wake (a distro boot plus Orca's start) takes 20-25 s; here it ends after 30 s.
+  async function openWhileWaking(
+    request: { id: string; method: string; idlePassive?: boolean },
+    scope: RelayedPhone['delegatedScope']
+  ): Promise<{ at30s: string[]; afterWake: string[] }> {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const wake = Promise.withResolvers<null>()
+      const { relay, client, replies } = relayWithResolve(() => wake.promise)
+      const messages = () => replies.map((frame) => JSON.parse(frame).error.message)
+      await relay.forward(
+        { ...client, delegatedScope: scope },
+        'wsl-1',
+        request,
+        JSON.stringify(request)
+      )
+      await vi.advanceTimersByTimeAsync(30_000)
+      const at30s = messages()
+      wake.resolve(null)
+      await vi.waitFor(() => expect(replies).toHaveLength(1))
+      const afterWake = messages()
+      relay.dispose()
+      return { at30s, afterWake }
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it('waits through the wake for a paired desktop’s own call', async () => {
+    const { at30s, afterWake } = await openWhileWaking(
+      { id: 'r1', method: 'status.get' },
+      'runtime'
+    )
+    expect(at30s).toEqual([])
+    // The wake finished and the open went on (this test's host is not configured, so it says so).
+    expect(afterWake).toEqual(['The server is not configured on this computer.'])
+  })
+
+  it('keeps a phone’s deadline, and a poll’s', async () => {
+    const phone = await openWhileWaking({ id: 'r1', method: 'status.get' }, undefined)
+    const poll = await openWhileWaking(
+      { id: 'r1', method: 'status.get', idlePassive: true },
+      'runtime'
+    )
+    expect(phone.at30s).toEqual(['The server did not answer in time.'])
+    expect(poll.at30s).toEqual(['The server did not answer in time.'])
   })
 })
