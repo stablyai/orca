@@ -38,18 +38,38 @@ function labelledFileName(line: string): string {
   return /^(?:\/|[A-Za-z]:[\\/])/.test(line) ? lastPathSegment(line) : line
 }
 
+// Finder labels a file whose extension it hides (screenshots, by default) without that extension.
+function nameWithoutExtension(name: string): string {
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? name.slice(0, dot) : name
+}
+
+function claimName(names: string[], matches: (name: string) => boolean): boolean {
+  const index = names.findIndex(matches)
+  if (index !== -1) {
+    names.splice(index, 1)
+  }
+  return index !== -1
+}
+
 /** Treat one filename/path/file URL per copied file as attachment labels, not prompt text. */
 export function textOnlyLabelsCopiedFiles(text: string, files: readonly string[]): boolean {
   if (files.length === 0) {
     return false
   }
-  const names = files.map(lastPathSegment).sort()
+  // macOS file paths decompose accents (NFD); Finder's label text keeps them composed.
+  const names = files.map((file) => lastPathSegment(file).normalize('NFC'))
   const labels = text
     .trim()
     .split(/\r\n|\r|\n/, names.length + 1)
-    .map((line) => labelledFileName(line.trim()))
-    .sort()
-  return labels.length === names.length && labels.every((label, i) => label === names[i])
+    .map((line) => labelledFileName(line.trim()).normalize('NFC'))
+  if (labels.length !== names.length) {
+    return false
+  }
+  // Full names claim their files first, so an extensionless label cannot take another label's file.
+  return labels
+    .filter((label) => !claimName(names, (name) => name === label))
+    .every((label) => claimName(names, (name) => nameWithoutExtension(name) === label))
 }
 
 /** The event's text/plain, unless it only labels the files being attached. */
