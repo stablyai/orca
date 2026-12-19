@@ -1,4 +1,8 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isFableModel } from '../../../../shared/agent-accounts/next-account-in-order'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getClaudeExhaustedLimits } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
@@ -38,7 +42,10 @@ export function withManualRetry(
   }
   const record = host.store.getRecord(id)
   const reading = holds.accountReading(id)
-  return record && reading && hasRefilledUsageLimit(cut, record, reading, now)
+  return record &&
+    reading &&
+    reading.updatedAt === holds.latestReadingAt(id) &&
+    hasRefilledUsageLimit(cut, record, reading, now)
     ? { ...published, manualReady: true }
     : published
 }
@@ -76,11 +83,16 @@ function hasRefilledUsageLimit(
   if (windows.some((w) => w && w.usedPercent >= 100)) {
     return false
   }
-  if (
-    reading.provider === 'claude' &&
-    (reading.claudeResetGrants?.atLimit || getClaudeExhaustedLimits(reading, now).length)
-  ) {
-    return false
+  if (reading.provider === 'claude') {
+    const model = record.options?.model
+    const ordinary = model && !isFableModel(model)
+    const exhausted = getClaudeExhaustedLimits(reading, now)
+    if (
+      (reading.claudeResetGrants?.atLimit && !exhausted.length) ||
+      exhausted.some((limit) => limit !== 'seven_day_overage_included' || !ordinary)
+    ) {
+      return false
+    }
   }
   // A near-full window can still reject a turn. Require a reset of every exact blocker.
   return (
@@ -89,7 +101,14 @@ function hasRefilledUsageLimit(
         return false
       }
       if (blocker.provider === 'codex') {
-        return windows.some((w) => w?.windowMinutes === blocker.minutes && w.usedPercent === 0)
+        return windows.some((w) => {
+          if (!w || !refilled(w, now)) {
+            return false
+          }
+          const minutes =
+            w.reportedWindowMinutes === undefined ? w.windowMinutes : w.reportedWindowMinutes
+          return minutes === blocker.minutes
+        })
       }
       const window = {
         '5h': reading.session,
@@ -97,7 +116,11 @@ function hasRefilledUsageLimit(
         fableWeekly: reading.fableWeekly,
         ordinaryWeekly: null
       }[blocker.scope]
-      return window?.usedPercent === 0
+      return refilled(window, now)
     }) === true
   )
+}
+
+function refilled(window: RateLimitWindow | null | undefined, now: number): boolean {
+  return window?.usedPercent === 0 && window.resetsAt !== null && window.resetsAt > now
 }

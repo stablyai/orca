@@ -10,6 +10,7 @@ import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/j
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { mapCodexRpcRateLimits } from '../../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import {
   HOST_TEST_NOW as NOW,
@@ -49,17 +50,20 @@ function reading(usedPercent: number, updatedAt: number): ProviderRateLimits {
   }
 }
 
-it.each(['codex', 'claude'] as const)(
+it.each(['codex', 'fable', 'sonnet'] as const)(
   'offers a manual %s retry on a matching refill without moving the automatic deadline',
-  async (provider) => {
-    const claude = provider === 'claude'
+  async (model) => {
+    const claude = model !== 'codex'
     const home = { variable: claude ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME', path: '/test/managed' }
     const account = { runtime: 'host' as const, wslDistro: null, accountId: 'first' }
     const quota = (used: number, at: number): ProviderRateLimits => {
       const snapshot = reading(used, at)
-      return claude
-        ? { ...snapshot, provider, fableWeekly: snapshot.weekly, weekly: null }
-        : snapshot
+      if (!claude) {
+        return snapshot
+      }
+      return model === 'fable'
+        ? { ...snapshot, provider: 'claude', fableWeekly: snapshot.weekly, weekly: null }
+        : { ...snapshot, provider: 'claude', fableWeekly: reading(100, at).weekly }
     }
     const fresh = {
       ...quota(0, NOW + 1_000),
@@ -69,7 +73,12 @@ it.each(['codex', 'claude'] as const)(
     let witness = 'original'
     rig = await createQueuedMessageTestRig({
       agent: claude ? 'claude' : undefined,
-      attach: { accountHome: home },
+      attach: {
+        accountHome: home,
+        ...(claude && {
+          options: { model: model === 'sonnet' ? 'claude-sonnet-4-6' : 'claude-fable-5-2' }
+        })
+      },
       now: () => NOW + 30_000,
       accountKey: () => account.accountId,
       acquiredAccountHome: () => home,
@@ -106,7 +115,11 @@ it.each(['codex', 'claude'] as const)(
         usageLimit: {
           blockers: [
             claude
-              ? { provider: 'claude', scope: 'fableWeekly', resetsAt: RESET }
+              ? {
+                  provider: 'claude',
+                  scope: model === 'fable' ? 'fableWeekly' : '7d',
+                  resetsAt: RESET
+                }
               : { provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: RESET }
           ]
         }
@@ -120,7 +133,15 @@ it.each(['codex', 'claude'] as const)(
     const waiting = published()
     expect(waiting).not.toHaveProperty('manualReady')
     const window = reading(0, NOW).weekly!
+    const expired = { ...window, resetsAt: NOW }
+    const daily = mapCodexRpcRateLimits({
+      rateLimits: {
+        secondary: { usedPercent: 0, windowDurationMins: 1_440, resetsAt: RESET / 1_000 }
+      }
+    })
     for (const unproven of [
+      { ...daily, updatedAt: fresh.updatedAt, usageMetadata: fresh.usageMetadata },
+      { ...fresh, weekly: expired, fableWeekly: expired },
       { ...fresh, updatedAt: NOW },
       { ...fresh, status: 'error' as const },
       { ...fresh, ...quota(98, NOW + 500) },
@@ -143,6 +164,9 @@ it.each(['codex', 'claude'] as const)(
     limits = { ...fresh, ...quota(100, NOW + 2_000) }
     await host.usageLimitContinue.tick()
     await eventually(() => expect(published()).toEqual(waiting))
+    limits = fresh
+    await host.usageLimitContinue.tick()
+    expect(await host.readUsageLimitContinue(SESSION)).toEqual(waiting)
   }
 )
 

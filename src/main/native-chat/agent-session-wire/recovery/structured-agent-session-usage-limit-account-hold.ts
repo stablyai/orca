@@ -284,6 +284,7 @@ export class UsageLimitAccountHolds {
     isMoveSchedulable(cut, now, this.movedSince.get(id), (l) => this.verdict(id, l, now))
 
   accountReading = (id: string) => this.scopes.get(id)?.account?.read()
+  latestReadingAt = (id: string) => this.holds.get(id)?.latestReadingAt
 
   movedAndDue(id: string, read: HostUsageLimitCut, now: number): boolean {
     const cut = this.withSwitchReset(id, read)

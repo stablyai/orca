@@ -23,6 +23,7 @@ export type UsageLimitAccountHold = {
   heldUntil?: number
   unknownReset?: boolean
   spentSeenAt?: number
+  latestReadingAt?: number
   refreshedFor?: number
   bootstrapSince?: { reset: number; at: number }
 }
@@ -64,6 +65,9 @@ export function accountHoldVerdict({
   hold.demand = dk ?? hold.demand
   const account = scope?.account
   const reading = account?.read()
+  if (reading?.status === 'ok' && reading.updatedAt <= now) {
+    hold.latestReadingAt = Math.max(hold.latestReadingAt ?? reading.updatedAt, reading.updatedAt)
+  }
   const fresh = (since: number) =>
     reading?.status === 'ok' &&
     reading.usageMetadata?.source !== 'live-session' &&
