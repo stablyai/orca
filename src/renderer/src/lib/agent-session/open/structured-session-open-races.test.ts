@@ -14,6 +14,8 @@ import {
   makeSnapshot,
   resetWebSessionTabsSyncTestState
 } from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
+import { captureWebSessionIntentOwner } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
+import { recordWebSessionCloseIntent } from '@/runtime/web-session-tabs-sync/closing/web-session-close-intent'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as RuntimeCapabilityProof from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -649,4 +651,29 @@ it('routes /resume picks of a group member session through room opening even whe
     'research-room'
   )
   expect(useAppStore.getState().getTab(currentTab.id)).toBeDefined()
+})
+
+it('accepts a republished paired chat after reveal despite stale close intents', async () => {
+  const intentOwner = captureWebSessionIntentOwner(ENV)
+  recordWebSessionCloseIntent(intentOwner, WT, `agent-session:${CHAT}`, Date.now())
+  recordWebSessionCloseIntent(intentOwner, WT, `structured-agent-session-${CHAT}`, Date.now())
+  let revealed = false
+  rpc.mockImplementation(async (method) => {
+    if (method === 'orchestration.partyLocation') {
+      return located(CHAT)
+    }
+    if (method === 'agentSession.reveal') {
+      revealed = true
+      return { ok: true, sessionId: CHAT, workspaceId: WT, agent: 'codex' }
+    }
+    return revealed ? listedChat(CHAT) : makeSnapshot([])
+  })
+
+  const result = await openDesktopStructuredSession(
+    { kind: 'history', structuredSession: { sessionId: CHAT, workspaceId: WT } },
+    { target: PAIRED }
+  )
+
+  expect(result).toMatchObject({ kind: 'opened', target: { sessionId: CHAT } })
+  expect(useAppStore.getState().getActiveTab(WT)?.entityId).toBe(CHAT)
 })
