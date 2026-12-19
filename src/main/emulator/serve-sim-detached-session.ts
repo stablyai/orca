@@ -5,6 +5,16 @@ import { EmulatorError } from './emulator-errors'
 import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
 import type { EmulatorSessionInfo } from './emulator-types'
 
+const MISSING_FRAMEBUFFER_RE = /No framebuffer display descriptor found/i
+
+export function isMissingFramebufferError(error: unknown): error is EmulatorError {
+  return (
+    error instanceof EmulatorError &&
+    error.code === 'emulator_error' &&
+    MISSING_FRAMEBUFFER_RE.test(error.message)
+  )
+}
+
 const MJPEG_STREAM_SUFFIX = '/stream.mjpeg'
 
 function streamUrlFromServeSimUrl(url: string): string {

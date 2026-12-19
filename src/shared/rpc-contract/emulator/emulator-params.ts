@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { EMULATOR_KEY_NAMES, normalizeEmulatorKeyName } from '../../emulator/emulator-key-name'
 
 export const WorktreeParam = lazyZodSchema(() =>
   z.object({ worktree: z.string().optional() }).partial()
@@ -38,6 +39,17 @@ export const TypeParams = lazyZodSchema(() =>
     text: z.string(),
     // The pane's paste: one pasteboard insert that keeps newlines as text.
     paste: z.boolean().optional(),
+    device: z.string().optional(),
+    emulator: z.string().optional(),
+    worktree: z.string().optional()
+  })
+)
+
+export const KeyParams = lazyZodSchema(() =>
+  z.object({
+    key: z.string().refine((value) => normalizeEmulatorKeyName(value) !== null, {
+      message: `Unknown emulator key; expected one of: ${EMULATOR_KEY_NAMES.join(', ')}`
+    }),
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()

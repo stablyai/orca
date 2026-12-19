@@ -241,6 +241,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  emulator attach <device>  Attach/start helper and make active for the worktree',
   '  emulator tap <x> <y>      Tap at normalized 0..1 coords (preferred for single taps)',
   '  emulator type <text>      Type any text (Android without a stream: US ASCII)',
+  '  emulator key <key>        Press a keyboard key (Backspace, Enter, Tab, Escape, arrows)',
   '  emulator gesture <json>   Send begin/move/end touch points',
   '  emulator button <name>    Hardware button (home, side_button, etc.)',
   '  emulator rotate <o>       Rotate device (portrait|landscape_left|...)',
