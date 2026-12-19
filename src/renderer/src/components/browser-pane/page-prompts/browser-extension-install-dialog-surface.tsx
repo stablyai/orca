@@ -151,8 +151,13 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
             })
           : t('browserExtensions.install.title', 'Add {{name}}?', { name })
 
+  // Why only the body scrolls: the focused approve button must stay visible.
+  // Why tabIndex: without a Details toggle, the keyboard has no other way to scroll the text.
   return (
-    <>
+    <div
+      tabIndex={asksAccess && !hasDetails ? 0 : undefined}
+      className="-m-1 min-h-0 space-y-3 overflow-y-auto p-1 scrollbar-sleek"
+    >
       <DialogHeader>
         <div className="flex items-start gap-3">
           {batch ? null : request.iconDataUrl ? (
@@ -240,7 +245,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
           ) : null}
         </div>
       ) : null}
-    </>
+    </div>
   )
 }
 
@@ -271,12 +276,10 @@ export function BrowserExtensionInstallDialogSurface({
       <DialogContent
         surface="security"
         size="form"
-        className="sm:max-w-md"
-        scrollable
+        className="max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] sm:max-w-md"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          // Why preventScroll: a tall access summary would scroll out of view to reach the footer.
-          confirmRef.current?.focus({ preventScroll: true })
+          confirmRef.current?.focus()
         }}
       >
         {displayed ? <PromptBody key={displayed.requestId} request={displayed} /> : null}
