@@ -1,5 +1,9 @@
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { isSshConfigSourcedTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-target-source'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 
 export type SshTargetGroupId = 'ssh-config' | 'manual'
 
@@ -34,14 +38,15 @@ export function countSshTargetsBySource(
 }
 
 export function filterSshTargets(targets: readonly SshTarget[], query: string): SshTarget[] {
-  const needle = query.trim().toLowerCase()
-  if (!needle) {
+  const trimmed = query.trim()
+  if (!trimmed) {
     return [...targets]
   }
+  const needle = toComposedSearchQuery(trimmed)
   return targets.filter((target) =>
     [target.label, target.host, target.username, target.configHost]
       .filter((value): value is string => typeof value === 'string')
-      .some((value) => value.toLowerCase().includes(needle))
+      .some((value) => includesComposedSearchText(value.toLowerCase(), needle))
   )
 }
 
