@@ -24900,7 +24900,12 @@
         "manage": "Manage MCP servers",
         "stillFailing": "Still failing after reconnecting.",
         "checking": "Checking…",
-        "notAvailable": "Not available for this chat"
+        "notAvailable": "Not available for this chat",
+        "claudeArtifacts": "Claude Artifacts",
+        "disabledInChatSettings": "Disabled in chat settings",
+        "openChatSettings": "Open chat settings",
+        "claudeArtifactsNextChat": "Start a new chat after enabling it.",
+        "settingsAction": "Settings"
       },
       "cardKindHidden": {
         "description": "You can change this anytime in",

@@ -52,7 +52,13 @@ export type AgentSessionMcpSignIn = {
 }
 
 export type AgentSessionMcpResult =
-  | { status: 'ok'; servers: AgentSessionMcpServer[]; signIn?: AgentSessionMcpSignIn }
+  | {
+      status: 'ok'
+      servers: AgentSessionMcpServer[]
+      signIn?: AgentSessionMcpSignIn
+      /** Launch-time fact from Claude; absent on older hosts and other providers. */
+      claudeArtifactsDisabledBySetting?: true
+    }
   /** The chat has no running agent; its servers connect when it next starts. `servers`: the ones
    *  that start would get, as the host reads them; older hosts send none. */
   | { status: 'not-running'; servers?: AgentSessionMcpServer[] }

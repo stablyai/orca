@@ -27,6 +27,8 @@ export type ClaudeStructuredSdkOptions = Pick<
   >
 
 export type ClaudeStructuredLaunch = {
+  /** This process was started with Artifacts off by the host's chat setting, not an agent override. */
+  artifactDisabledBySetting?: boolean
   /** Always Orca's resolved user CLI: the SDK's bundled binaries are excluded from the install. */
   pathToClaudeCodeExecutable: string
   prefixArgs?: readonly string[]

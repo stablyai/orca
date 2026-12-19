@@ -34,18 +34,10 @@ import {
   withClaudeAcquisitionUsage
 } from './claude-structured-acquisition-frames'
 
-export async function acquireClaudeSession({
-  input,
-  deps,
-  sessions,
-  acquisitions,
-  exits,
-  naming,
-  callbacks
-}: Omit<
-  Parameters<typeof resolveClaudeAcquisitionLaunch>[0],
-  'previous' | 'attempt'
->): Promise<AgentSessionAcquisition> {
+export async function acquireClaudeSession(
+  args: Omit<Parameters<typeof resolveClaudeAcquisitionLaunch>[0], 'previous' | 'attempt'>
+): Promise<AgentSessionAcquisition> {
+  const { input, deps, sessions, acquisitions, exits, naming, callbacks } = args
   const sessionId = input.identity.sessionId
   const prompts = new ClaudePromptRegistry()
   const { previous, attempt } = acquisitions.start(sessionId, prompts)
@@ -192,6 +184,7 @@ export async function acquireClaudeSession({
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
       openChat(
         {
+          artifactDisabledBySetting: launch.artifactDisabledBySetting,
           pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
           prefixArgs: launch.prefixArgs,
           options: launch.options,

@@ -20,12 +20,18 @@ import { withLostProviderOutcome } from '../../provider-process/provider-process
 import { withObservedProviderExit } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { createClaudeControlSurface } from '../sdk-transport/claude-agent-sdk-control-requests'
 import { relayedClaudeChildTree } from './claude-relayed-child-tree'
-import { claudeKeptLaunchOutgrown, feedClaudeKeptModeLines } from './claude-relay-kept-mode'
+import {
+  claudeKeptLaunchOutgrown,
+  feedClaudeKeptModeLines,
+  keptClaudeArtifactDisabledBySetting
+} from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
+import { isRecord, keptInitialization } from './claude-kept-initialization'
 import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
 
 /** Present on a connection to an agent that kept running while Orca was closed. */
 export type ClaudeKeptAgentRelay = {
+  artifactDisabledBySetting?: boolean
   /** Lets the kept output through once the chat can route it. */
   releaseOutput: () => void
   /** Background tasks open when the last app let go, and those that ended since: this app never
@@ -74,24 +80,6 @@ function isKeptConnection(
   connection: ClaudeStreamJsonConnection
 ): connection is ClaudeKeptAgentConnection {
   return 'kept' in connection
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** The kept agent's answer to the first app's `initialize`. */
-function keptInitialization(line: string | null): unknown {
-  if (line === null) {
-    return {}
-  }
-  try {
-    const message: unknown = JSON.parse(line)
-    const response = isRecord(message) && isRecord(message.response) ? message.response : null
-    return response && 'response' in response ? response.response : {}
-  } catch {
-    return {}
-  }
 }
 
 /**
@@ -302,6 +290,7 @@ export async function openKeptClaudeAgentConnection(
   return {
     ...createClaudeControlSurface(keptQuery),
     kept: {
+      artifactDisabledBySetting: keptClaudeArtifactDisabledBySetting(child),
       releaseOutput: () => child.releaseOutput(),
       taskIds: claudeRelayAttachTaskIds(child.attachResult),
       workCarried: child.attachResult?.openWork !== undefined,

@@ -79,6 +79,7 @@ export function claudeSessionInitialization(input: {
     .catch(() => {})
   return {
     proof,
+    ...(launch.artifactDisabledBySetting ? { artifactDisabledBySetting: true } : {}),
     ...(facts ? { facts } : {}),
     account: launch.account,
     launchSendsCustomAuthHeader,
@@ -96,6 +97,14 @@ export function claudeSessionInitialization(input: {
     onLateRefusal,
     startup
   }
+}
+
+export function claudeArtifactDisabledForConnection(
+  launch: ClaudeStructuredLaunch,
+  connection: ClaudeSession['connection']
+): boolean | undefined {
+  const kept = keptClaudeAgentRelay(connection)
+  return kept ? kept.artifactDisabledBySetting : launch.artifactDisabledBySetting
 }
 
 const mintClaudeAcquisitionGeneration = (deps: ClaudeStructuredSessionAdapterDeps) =>
@@ -135,13 +144,16 @@ export function createClaudeSessionPublication(input: {
       input.launch.resumeLeafUuid
       ? { providerSessionId: input.launch.providerSessionId, leafUuid: input.launch.resumeLeafUuid }
       : undefined
+  const kept = keptClaudeAgentRelay(input.connection)
   const initialization = claudeSessionInitialization({
     ...input.initialization,
-    launch: input.launch,
+    launch: {
+      ...input.launch,
+      artifactDisabledBySetting: claudeArtifactDisabledForConnection(input.launch, input.connection)
+    },
     connection: input.connection,
     requestTimeoutMs: input.deps.requestTimeoutMs
   })
-  const kept = keptClaudeAgentRelay(input.connection)
   return {
     acquisition: {
       process: input.process,

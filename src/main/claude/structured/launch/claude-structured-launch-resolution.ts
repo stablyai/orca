@@ -25,6 +25,7 @@ import {
   type ClaudeEnvDeps
 } from './claude-structured-child-env'
 import { withClaudeArtifactChoice } from './claude-artifact-env'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
@@ -217,6 +218,10 @@ export function claudeStructuredLaunchPart(
     // Resolve auth after awaited launch preparation; account routing is rechecked below.
     // Claude's agent runs under the terminal daemon wherever it can.
     const tools = await basis.toolServers(true)
+    const artifactToolEnabled = deps.artifactTool?.() ?? false
+    const artifactDisabledBySetting =
+      readEnvironmentVariable(sources.overlay ?? {}, 'CLAUDE_CODE_ARTIFACT', process.platform) ===
+        undefined && !artifactToolEnabled
     const {
       command,
       prefixArgs,
@@ -226,7 +231,7 @@ export function claudeStructuredLaunchPart(
       (base) =>
         withNativeChatVisualsEnv(
           {
-            ...withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
+            ...withClaudeArtifactChoice(base, sources.overlay, artifactToolEnabled),
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
             [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1',
             CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP:
@@ -271,6 +276,7 @@ export function claudeStructuredLaunchPart(
     }
     return {
       launch: {
+        artifactDisabledBySetting,
         pathToClaudeCodeExecutable: command,
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
