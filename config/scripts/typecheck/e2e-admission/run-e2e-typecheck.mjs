@@ -20,7 +20,7 @@ export function runE2eTypecheck({
   const command = resolveTypecheckCommand(CONFIG, {
     ...selection,
     root,
-    bunThreads: availableParallelism()
+    bunThreads: Math.min(16, availableParallelism())
   })
   const result = execute({
     ...command,

@@ -1,7 +1,6 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
-import { botHasSyncedConnector } from '../../../shared/bots/bot-synced-connector'
 import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
 import {
@@ -29,6 +28,7 @@ import {
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
   readHasBot,
+  readHasSyncedBot,
   readBotHostIds,
   readHostBots,
   stampBotHost,
@@ -86,7 +86,6 @@ export function useBots(enabled = true): readonly Bot[] {
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
-const readHasSyncedBot = (): boolean => readBots().some(botHasSyncedConnector)
 const readHasAnyBot = (): boolean => readBots().length > 0
 const readFalse = (): boolean => false
 

@@ -20,6 +20,7 @@ import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { agentCliPackageManager, type AgentCliPackageManager } from './agent-cli-package-manager'
 import { systemPackageFor } from './agent-cli-system-package'
+import { nixConfigurationPackage } from './agent-cli-nix-configuration'
 import {
   isMiseBinary,
   isMiseShim,
@@ -41,6 +42,8 @@ export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
 export type ManagedPackage = Omit<MiseTool, 'installedVersion'> & {
   /** Absent when the manager names the command itself, so versions needn't match to prove it. */
   installedVersion?: string
+  /** The manager's shim dispatches this command directly, so it always owns the plan and release check. */
+  ownsCommand?: true
 }
 
 export type OwnAgentCli = {
@@ -56,7 +59,7 @@ export type OwnAgentCli = {
   version: { prefixArgs: readonly string[]; env: Record<string, string> }
   /** The folder holding the installed file, when this account can't write to it. */
   unwritableDirectory?: string
-  /** Set when mise, Volta or a Linux system package manager owns the installed file. */
+  /** Set when mise, Volta, a Nix configuration or a Linux system package manager owns the installed file. */
   managedPackage?: ManagedPackage
 }
 
@@ -137,7 +140,7 @@ export async function findOwnAgentCli(
             pathEnv: effectivePathEnv,
             ...(homePath ? { homePath } : {})
           }))
-  const volta = await voltaShim(program, programRealPath ?? '', env)
+  const volta = await voltaShim(agent, program, programRealPath ?? '', env)
   const realPath =
     (volta && (await packagedFile(volta.target))) ??
     (await installedFile(program, programRealPath, findMise, env))
@@ -152,7 +155,14 @@ export async function findOwnAgentCli(
   const managedPackage =
     volta?.managedPackage ??
     (await miseToolFor(realPath, findMise, env)) ??
-    (await systemPackageOf(realPath))
+    (managedElsewhere(realPath)
+      ? null
+      : ((await nixConfigurationPackage(
+          program,
+          realPath,
+          // The PATH the command was found on, as the lookup falls back to Orca's own.
+          effectivePathEnv ?? process.env.PATH ?? process.env.Path ?? ''
+        )) ?? (await systemPackageOf(realPath))))
   const packageManager = await agentCliPackageManager(program, realPath, env)
   return {
     program,
@@ -167,7 +177,7 @@ export async function findOwnAgentCli(
 }
 
 async function systemPackageOf(realPath: string): Promise<ManagedPackage | null> {
-  const found = managedElsewhere(realPath) ? null : await systemPackageFor(realPath)
+  const found = await systemPackageFor(realPath)
   return found && { ...found, candidateVersion: async () => found.candidateVersion }
 }
 

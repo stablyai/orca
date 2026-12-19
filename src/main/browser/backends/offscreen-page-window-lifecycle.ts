@@ -67,10 +67,13 @@ export function resolveOffscreenCreateProfile(
   // Reuse desktop profile partitions to preserve cookies and storage.
   const profile = profileId
     ? browserSessionRegistry.getProfile(profileId)
-    : browserSessionRegistry.getDefaultProfile()
+    : browserSessionRegistry.getDefaultNewTabProfile()
   // A deleted profile must not fall back to Default's cookie jar, as on desktop.
   if (!profile || (expectedPartition !== undefined && profile.partition !== expectedPartition)) {
-    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+    throw new BrowserError(
+      'invalid_argument',
+      `Browser profile ${profileId ?? 'default'} was not found`
+    )
   }
   return profile
 }

@@ -1,19 +1,16 @@
 import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
-import * as botGroups from '../bots/bot-group-runtime'
-import * as botGroupRemote from '../bots/bot-group-remote-answers'
+import { loadBotSubsystems } from './construction/bot-subsystems-slot'
+import * as BotHosts from './construction/lazy-bot-runtime-hosts'
 import { chatReplyFollowUp } from './rpc/methods/orchestration/messaging/reply-follow-up'
 import type { SessionOptionValue } from '../../shared/native-chat/input/native-chat-session-options'
-import { botSessionHooks } from '../bots/bot-turn-ended'
 import type { RuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { installRuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { publishNativeChatPreferenceChanges } from './agent-session/launch/runtime-native-chat-preference-events'
 import { publishSettingsChanges } from './client/settings/runtime-settings-change-events'
 import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
-import { publishBotViewChanges } from '../bots/bot-view-change-publication'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
-import { followBotPermissionDefault } from '../bots/bot-home-permission-sync'
 import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
 import { OrcaRuntimeWithWindowOwnership } from './window-ownership/orca-runtime-window-ownership'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -62,20 +59,18 @@ import {
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
-import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
-import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
 import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lock'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
-    botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
+    BotHosts.assertBotGroupQueuedMessage(this, sessionId, messageId)
   }
 
   // Bot rules only for bot sessions; lazy, as the base builds its mail delivery first.
   protected override structuredMailOwner() {
-    return botGroups.botMailOwner(this)
+    return BotHosts.lazyBotMailOwner(this)
   }
 
   protected override structuredMailReplyFollowUp = chatReplyFollowUp(this)
@@ -85,14 +80,14 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   }
 
   protected override botGroupRoomMailArrived(groupId: string): void {
-    botGroupRemote.remoteRoomMailArrived(botGroups.runtimeBotGroups(this), groupId)
+    BotHosts.takeBotGroupRoomMail(this, groupId, () => this._orchestrationDb)
   }
 
   protected override async leaveBotGroups(botId: string): Promise<void> {
     const { forgetPairedServerAsksOf } =
       await import('./orchestration/federation/paired-server-asks/paired-server-ask-removal')
     forgetPairedServerAsksOf(this, botId)
-    return botGroups.runtimeBotGroups(this).removeBot(botId)
+    return (await loadBotSubsystems()).runtimeBotGroups(this).removeBot(botId)
   }
 
   /** Moves a bot's saved tool values out of its folder and Claude's config before its CLI runs. */
@@ -201,24 +196,30 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWindowOwnership>) {
     super(...args)
+    // Bot hosts install with the bot subsystems: at once for a profile that loaded them.
+    const withBotHosts = BotHosts.botHostInstaller(this)
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
     registerWorktreeChangeInvalidator((repoId) => this.invalidateWorktreeCatalog(repoId))
     onWorktreeCatalogHeadsPatched(() => this.invalidateResolvedWorktreeCache())
-    registerWorktreeCatalogRoutes(this.store)
+    registerWorktreeCatalogRoutes(this.store, (repoId) => this.notifyPublishedCatalog(repoId))
     publishWorkspaceViewChanges(this.store, (event) => this.emitClientEvent(event))
-    publishBotViewChanges(this.store, this)
+    withBotHosts((bots) => bots.publishBotViewChanges(this.store, this))
     publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
-    publishEveryonesActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
+    this.wireActivityMarkChanges()
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
-    this.botSessions = botSessionHooks(this)
-    this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
+    withBotHosts((bots) => {
+      this.botSessions = bots.botSessionHooks(this)
+      this.botChatTreeIndex = bots.runtimeBotChatTreeIndex(this)
+      this.automation.botChat = bots.withGroupRoomChats(this, this.automation.botChat)
+    })
     watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
-    this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
-    followBotPermissionDefault(this, this.store?.onSettingsChanged?.bind(this.store))
-    this.wireWindowOwnership(() => botGroups.listLocalBotGroupsForOwnership(this))
+    withBotHosts((bots) =>
+      bots.followBotPermissionDefault(this, this.store?.onSettingsChanged?.bind(this.store))
+    )
+    this.wireWindowOwnership(() => BotHosts.localBotGroupsForOwnership(this))
     this.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => this.bots))
 
     this.terminalIdentity.handleTouches.listenPty((ptyId) =>
@@ -305,7 +306,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   protected continueRestoredWorkerMail(db: OrchestrationDb): void {
     const isCurrent = () => this._orchestrationDb === db
     startRestoredWorkerMailLazy(this, db, isCurrent)
-    botGroups.startBotGroupsSoon(this, isCurrent)
+    BotHosts.restoreBotGroups(this, () => isCurrent() && !db.isClosed)
     this.startQuestionReconciler(db, (taker, ids, chat) =>
       notifyAgentQuestionLazy(this, taker, ids, chat)
     )

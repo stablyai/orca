@@ -60,6 +60,8 @@ export type StructuredAgentSessionTurnContext = {
   handedOver?: (sessionId: string, message: AgentJournalMessageItem) => void
   /** Releases host-scoped background watchers and timers on runtime teardown. */
   dispose?: () => void
+  /** A turn was observed running (including provider wake-ups that did not arrive via handover). */
+  turnRunning?: (sessionId: string) => void
   /** A turn in this conversation ended, whoever started it; `readItems` reads its journal. */
   turnEnded?: (
     sessionId: string,

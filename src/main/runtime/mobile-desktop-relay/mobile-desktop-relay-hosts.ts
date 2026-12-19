@@ -32,6 +32,8 @@ export type MobileDesktopRelayHostListing = {
   runtimeId: string | null
   /** The desktop's own device id on that server, as pairing recorded it. */
   pairedDeviceId?: string
+  /** Last verified store identity of that server, retained offline across desktop restarts. */
+  installationId?: string
   /** This desktop's own WSL host, confirmed stopped: only the desktop may start it. */
   stoppedOnDesktop?: true
   /** This desktop's own WSL host, not connected here (yet unconfirmed stopped). */

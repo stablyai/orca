@@ -11,13 +11,40 @@ import {
   isAgentSessionProviderContextBoundary,
   type AgentSessionProviderContextBoundary
 } from '../../conversation-context/agent-session-provider-context'
+import { formatAgentTypeLabel } from '../../../agent-status/presentation/agent-type-label'
+import { getAgentSessionOptionLaunchCatalog } from '../../options/agent-session-option-catalog'
+import { unlistedModelLabel } from '../../options/model-catalog/model-id-label'
+import { listedModelDescribing } from '../../options/model-catalog/structured-agent-session-listed-model'
 import type { StructuredAgentSessionTargetSelection } from '../../requests/structured-agent-session-send-mutation'
 
 export const AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION = 'harness-switched' as const
+export const AGENT_SESSION_MODEL_SWITCHED_PRESENTATION = 'model-switched' as const
 
 const MAX_OPTION_KEY_OR_VALUE = 512
 const MAX_OPTIONS_COUNT = 32
 const MAX_DIVIDER_ID_LENGTH = 256
+
+export type AgentSessionChangeSurface = 'composer' | 'settings' | 'cli'
+export type AgentSessionChangeActor =
+  | { kind: 'bot'; botId: string; sessionId?: string }
+  | { kind: 'session'; sessionId: string }
+  | { kind: 'device'; deviceId: string }
+export type AgentSessionChangeOrigin = {
+  at: number
+  via?: AgentSessionChangeSurface
+  by?: AgentSessionChangeActor
+}
+type SwitchModels = {
+  fromModel?: string
+  toModel?: string
+  fromModelLabel?: string
+  toModelLabel?: string
+}
+export type AgentSessionPendingModelChange = SwitchModels & { changedBy: AgentSessionChangeOrigin }
+export type StructuredAgentSessionStagedTargetSelection = StructuredAgentSessionTargetSelection & {
+  modelLabel?: string
+  changedBy?: AgentSessionChangeOrigin
+}
 
 /** Records that this chat switched harnesses with prior history, so the next ordinary turn carries
  *  budgeted conversation context into the new harness until accepted. */
@@ -39,11 +66,10 @@ export type AgentSessionProviderHandoff = {
   contextRequired: true
 }
 
-/** Structured metadata on an inline harness-switched status row in the journal and transcript. */
-export type AgentSessionHarnessSwitchRow = {
+export type AgentSessionHarnessSwitchRow = SwitchModels & {
   fromAgent: StructuredAgentId
   toAgent: StructuredAgentId
-  toModel?: string
+  changedBy?: AgentSessionChangeOrigin
 }
 
 export type AgentSessionProviderSwitchFields = {
@@ -53,14 +79,40 @@ export type AgentSessionProviderSwitchFields = {
   providerSwitchedAtFence?: number
   /** The divider that switch owes the transcript; the journal row is derived from it. */
   providerSwitchDivider?: AgentSessionHarnessSwitchRow
-  /** Passive next-turn agent pick staged from the composer; inherited by non-composer wakes. */
-  stagedTargetSelection?: StructuredAgentSessionTargetSelection
+  /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. */
+  stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection
+  defaultSwitchDismissedAt?: number
+  pendingModelChange?: AgentSessionPendingModelChange
 }
 
 /** Each committed switch owns one divider row, named by its fence, so repair is idempotent. */
 export function providerSwitchDividerItemId(switchedAtFence: number): string {
   return `harness-switch:fence-${switchedAtFence}`
 }
+
+export const modelSwitchDividerItemId = (fence: number, p: AgentSessionPendingModelChange) =>
+  `model-switch:${fence}:${p.changedBy.at}:${encodeURIComponent(p.fromModel ?? '')}:${encodeURIComponent(p.toModel ?? '')}`
+
+export function harnessSwitchModelLabel(agent: string, modelId?: string, label?: string): string {
+  const seed = !label && modelId ? getAgentSessionOptionLaunchCatalog(agent)?.models : null
+  const found = seed && modelId ? listedModelDescribing(seed, undefined, modelId)?.label : undefined
+  return (
+    label ||
+    (!modelId ? formatAgentTypeLabel(agent, agent) : found || unlistedModelLabel(agent, modelId))
+  )
+}
+
+export const isCrossProviderHarnessSwitchStatus = (b: {
+  kind: string
+  presentation?: string
+  harnessSwitch?: { fromAgent: string; toAgent: string }
+}) =>
+  b.kind === 'status' &&
+  b.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION &&
+  (!b.harnessSwitch || b.harnessSwitch.fromAgent !== b.harnessSwitch.toAgent)
+
+export const isExternalStagedTarget = (s?: { changedBy?: AgentSessionChangeOrigin }): boolean =>
+  s?.changedBy?.via === 'settings' || s?.changedBy?.via === 'cli'
 
 function isProviderSwitchObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -145,9 +197,56 @@ export function isAgentSessionProviderHandoff(
   )
 }
 
+const isStr = (v: unknown, max: number): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= max
+const isOptModel = (v: unknown): v is string | undefined =>
+  v === undefined || isStr(v, MAX_OPTION_KEY_OR_VALUE)
+const isNonNegInt = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
+
+export function isAgentSessionChangeOrigin(v: unknown): v is AgentSessionChangeOrigin {
+  const okId = (id: unknown) => isStr(id, MAX_DIVIDER_ID_LENGTH)
+  const vias: readonly unknown[] = [undefined, 'composer', 'settings', 'cli']
+  if (!isProviderSwitchObject(v) || !isNonNegInt(v.at) || !vias.includes(v.via)) {
+    return false
+  }
+  const by = v.by
+  if (by === undefined) {
+    return true
+  }
+  return (
+    isProviderSwitchObject(by) &&
+    ((by.kind === 'bot' && okId(by.botId) && (by.sessionId === undefined || okId(by.sessionId))) ||
+      (by.kind === 'session' && okId(by.sessionId)) ||
+      (by.kind === 'device' && okId(by.deviceId)))
+  )
+}
+
+export const isAgentSessionPendingModelChange = (v: unknown): v is AgentSessionPendingModelChange =>
+  isProviderSwitchObject(v) &&
+  [v.fromModel, v.toModel, v.fromModelLabel, v.toModelLabel].every(isOptModel) &&
+  isAgentSessionChangeOrigin(v.changedBy)
+
+export const agentSessionChangeOriginsEqual = (
+  a?: AgentSessionChangeOrigin,
+  b?: AgentSessionChangeOrigin,
+  compareAt = true
+): boolean => {
+  const k = (x?: AgentSessionChangeActor) =>
+    !x
+      ? ''
+      : x.kind === 'bot'
+        ? `b:${x.botId}\0${x.sessionId ?? ''}`
+        : `${x.kind}:${x.kind === 'session' ? x.sessionId : x.deviceId}`
+  return (
+    a === b ||
+    Boolean(a && b && (!compareAt || a.at === b.at) && a.via === b.via && k(a.by) === k(b.by))
+  )
+}
+
 export function isStructuredAgentSessionTargetSelection(
   value: unknown
-): value is StructuredAgentSessionTargetSelection {
+): value is StructuredAgentSessionStagedTargetSelection {
   if (!isProviderSwitchObject(value)) {
     return false
   }
@@ -157,7 +256,9 @@ export function isStructuredAgentSessionTargetSelection(
     (value.permissionMode === undefined ||
       (typeof value.permissionMode === 'string' &&
         value.permissionMode.length > 0 &&
-        value.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE))
+        value.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE)) &&
+    isOptModel(value.modelLabel) &&
+    (value.changedBy === undefined || isAgentSessionChangeOrigin(value.changedBy))
   )
 }
 
@@ -179,11 +280,21 @@ export function structuredTargetSelectionsEqual(
   )
 }
 
+export const stagedTargetSelectionsEqual = (
+  a?: StructuredAgentSessionStagedTargetSelection,
+  b?: StructuredAgentSessionStagedTargetSelection
+): boolean =>
+  structuredTargetSelectionsEqual(a, b) &&
+  a?.modelLabel === b?.modelLabel &&
+  agentSessionChangeOriginsEqual(a?.changedBy, b?.changedBy)
+
 export function hasValidOptionalProviderSwitchFields(record: {
   providerHandoff?: unknown
   providerSwitchedAtFence?: unknown
   providerSwitchDivider?: unknown
   stagedTargetSelection?: unknown
+  defaultSwitchDismissedAt?: unknown
+  pendingModelChange?: unknown
 }): boolean {
   return (
     (record.providerSwitchDivider === undefined ||
@@ -195,7 +306,11 @@ export function hasValidOptionalProviderSwitchFields(record: {
         Number.isSafeInteger(record.providerSwitchedAtFence) &&
         record.providerSwitchedAtFence > 0)) &&
     (record.stagedTargetSelection === undefined ||
-      isStructuredAgentSessionTargetSelection(record.stagedTargetSelection))
+      isStructuredAgentSessionTargetSelection(record.stagedTargetSelection)) &&
+    (record.defaultSwitchDismissedAt === undefined ||
+      isNonNegInt(record.defaultSwitchDismissedAt)) &&
+    (record.pendingModelChange === undefined ||
+      isAgentSessionPendingModelChange(record.pendingModelChange))
   )
 }
 
@@ -206,9 +321,7 @@ export function isAgentSessionHarnessSwitchRow(row: unknown): row is AgentSessio
   return (
     isStructuredAgentId(row.fromAgent) &&
     isStructuredAgentId(row.toAgent) &&
-    (row.toModel === undefined ||
-      (typeof row.toModel === 'string' &&
-        row.toModel.length > 0 &&
-        row.toModel.length <= MAX_OPTION_KEY_OR_VALUE))
+    [row.fromModel, row.toModel, row.fromModelLabel, row.toModelLabel].every(isOptModel) &&
+    (row.changedBy === undefined || isAgentSessionChangeOrigin(row.changedBy))
   )
 }

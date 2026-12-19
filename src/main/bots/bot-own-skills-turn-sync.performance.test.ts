@@ -5,6 +5,7 @@
 // - Delivery (`rideAlong.claim`) for queued turns, steers, and follow-ups must never block
 //   waiting on an in-flight own-skills copy sync.
 // - Editing 1 of K skills must scope the copy sync to only that skill rather than walking all K.
+import type * as FsModule from 'node:fs'
 import type * as FsPromisesModule from 'node:fs/promises'
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -85,6 +86,29 @@ const resetCounts = () => {
   counts.skillsRootLstatCalls = 0
   counts.lastLinkDone = null
 }
+
+// macOS can replay setup writes after measurement starts. Feed only the measured edit to the watcher.
+let notifyEdit: FsModule.WatchListener<string> | undefined
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsModule>()
+  if (process.platform !== 'darwin') {
+    return fs
+  }
+  return {
+    ...fs,
+    watch(
+      dir: string,
+      options: FsModule.WatchOptionsWithStringEncoding,
+      listener: FsModule.WatchListener<string>
+    ) {
+      if (classifySkillsPath(String(dir)) !== 'root') {
+        return fs.watch(dir, options, listener)
+      }
+      notifyEdit = listener
+      return fs.watch(dir, options)
+    }
+  }
+})
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromisesModule>()
@@ -188,6 +212,7 @@ import { initDataPath } from '../persistence/loading-store/user-data-path'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
+import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { makeTestBot } from './bot.test-fixture'
 
 const emptyReadItems = async () => ({ items: [], openerIds: new Map<string, string>(), head: 0 })
@@ -242,6 +267,7 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
     await counts.lastLinkDone?.catch(() => {})
     counts.lastLinkDone = null
     counts.trackedHomes = []
+    notifyEdit = undefined
     disposeWiring?.()
     disposeWiring = undefined
     vi.restoreAllMocks()
@@ -279,9 +305,6 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
     if (process.platform === 'win32') {
       // ast-grep-ignore: test-no-real-time-wait -- advance past the 20 ms Windows attach margin + 15.6 ms NTFS tick before fs.watch attaches
       await new Promise((resolve) => setTimeout(resolve, 60))
-    } else if (process.platform === 'darwin') {
-      // ast-grep-ignore: test-no-real-time-wait -- let macOS FSEvents settle setup writes before fs.watch attaches
-      await new Promise((resolve) => setTimeout(resolve, 150))
     }
     const wiring = botStructuredSessionWiring({
       store: () => ({ getBots: () => [bot], getRepos: () => [], getSettings: () => ({}) }),
@@ -290,11 +313,7 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
         memory: createBotMemoryRecord(localBotHomeFilesystem),
         setHome: async () => bot
       },
-      chats: {
-        sourcesAfter: async () => ({ places: [], urls: [] }),
-        latestTurn: async () => [],
-        turnRanSince: async () => false
-      },
+      chats: NO_BOT_CHAT_JOURNAL,
       work: { turnNote: async () => null, handedOver: () => {}, turnEnded: () => {} },
       lookAround: {
         botOfLook: () => null,
@@ -325,11 +344,11 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
       // ast-grep-ignore: test-no-real-time-wait -- proving no spurious post-launch sync fires past the 25 ms debounce window on Windows IOCP
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(counts.linkCalls).toBe(1)
-    } else if (process.platform === 'darwin') {
-      // ast-grep-ignore: test-no-real-time-wait -- drain any late macOS FSEvents setup replay (libuv 50 ms latency) before measuring
-      await new Promise((resolve) => setTimeout(resolve, 100))
-      wiring.turnContext.turnReplied?.(id, 'setup-drain', emptyReadItems)
-      await counts.lastLinkDone
+    }
+    const editSkill = async (content: string) => {
+      const relative = 'skill-0/note-0.txt'
+      await writeFile(join(home, 'skills', relative), content, 'utf8')
+      notifyEdit?.('change', relative)
     }
     const claimTurn = async (
       msgId: string,
@@ -349,6 +368,7 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
     }
     return {
       home,
+      editSkill,
       claimTurn,
       reply: (turnId: string) => wiring.turnContext.turnReplied?.(id, turnId, emptyReadItems)
     }
@@ -398,7 +418,7 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
 
     // Stall the next background copy sync indefinitely while triggering a real skill edit.
     counts.blockNextLink = true
-    await writeFile(join(s.home, 'skills/skill-0/note-0.txt'), 'edited-while-stalled\n', 'utf8')
+    await s.editSkill('edited-while-stalled\n')
     s.reply('t-edit')
 
     // Wait until the stalled sync is actually in flight.
@@ -427,7 +447,7 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
     const s = await setupBotWith10Skills('bot-perf-scoped')
     resetCounts()
 
-    await writeFile(join(s.home, 'skills/skill-0/note-0.txt'), 'scoped-v2\n', 'utf8')
+    await s.editSkill('scoped-v2\n')
     s.reply('t-scoped')
 
     // Wait for both the published file and full linkBotOwnSkills completion (including backup retirement).

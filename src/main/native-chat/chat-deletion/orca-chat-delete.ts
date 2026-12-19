@@ -261,9 +261,19 @@ export async function deleteOrcaChat(
   if (committed !== 'forgotten') {
     return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
   }
+  // Share one lookup only within synchronous cleanup. Handover can change Run bindings.
+  let db: ReturnType<OrcaRuntimeService['getExistingOrchestrationDb']> | undefined
+  const cleanup = {
+    getExistingOrchestrationDb: () => {
+      if (db === undefined) {
+        db = runtime.getExistingOrchestrationDb()
+      }
+      return db
+    }
+  }
   // What it asked agents on paired computers is withdrawn: no one is left to read the answers.
   withdrawClientAsksOf(
-    runtime,
+    cleanup,
     chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
   )
   if (bot) {
@@ -275,11 +285,12 @@ export async function deleteOrcaChat(
       chatTitle,
       reason: 'deleted'
     })
+    db = undefined
   }
   for (const record of chat.records) {
     // It never reads for its Runs again: their open worker asks are told now.
     // After a bot handover no Run is bound here, so this only covers an early return.
-    retireChatRuns(runtime, record.sessionId)
+    retireChatRuns(cleanup, record.sessionId)
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
     dropMcpAppModelContext(record.sessionId)

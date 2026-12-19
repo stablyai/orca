@@ -44,9 +44,11 @@ import { linkBotOwnSkills } from './bot-own-skills'
 import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
 import { isWindowsAccessOnlyStat } from './bot-own-skills-watch'
 import { createBotSkillsWatchEntry } from './bot-own-skills-watch-store'
+import { readManagedSkillCopies } from './bot-skill-copy-manifest'
 import { recoverPendingSkillCopyBackups } from './bot-skill-copy-recovery'
 import { pruneOrphanedSkillCopies } from './bot-skill-copy-staging-guard'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
+import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { makeTestBot } from './bot.test-fixture'
 
 const writeSkill = async (home: string, name: string, body: string) => {
@@ -124,11 +126,7 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
         memory: createBotMemoryRecord(localBotHomeFilesystem),
         setHome: async () => bot
       },
-      chats: {
-        sourcesAfter: async () => ({ places: [], urls: [] }),
-        latestTurn: async () => [],
-        turnRanSince: async () => false
-      },
+      chats: NO_BOT_CHAT_JOURNAL,
       work: { turnNote: async () => null, handedOver: noop, turnEnded: noop },
       lookAround: {
         botOfLook: (sid) => (opts.lookAround && sid === id ? bot.id : null),
@@ -280,12 +278,21 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
     watchControl.failAttach = true
     const s = await setupSession('bot-fallback', { initialSkills: { base: '# v1' } })
 
+    const realHome = await realpath(s.home)
+    const waitForCommittedCopy = (body: string) =>
+      vi.waitFor(async () => {
+        expect(await s.readCopy('base')).toContain(body)
+        // The directory swap makes the new file visible before the final manifest write.
+        const manifest = await readManagedSkillCopies(s.home, realHome)
+        const base = manifest.status === 'ok' ? manifest.entries.get('base') : undefined
+        expect(base).toBeDefined()
+        expect(base?.pendingBackup).toBeUndefined()
+      })
+
     // While fs.watch is unavailable, turnReplied still syncs edits in the background.
     await writeSkill(s.home, 'base', '# fallback-v2')
     s.reply('t1')
-    await vi.waitFor(async () => {
-      expect(await s.readCopy('base')).toContain('# fallback-v2')
-    })
+    await waitForCommittedCopy('# fallback-v2')
 
     // Re-attaches when fs.watch becomes available, then recovers if the live watcher emits an error.
     watchControl.failAttach = false
@@ -296,9 +303,7 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
     watchControl.lastWatcher?.emit('error', new Error('simulated watch failure'))
     await writeSkill(s.home, 'base', '# after-watch-error')
     s.reply('t3')
-    await vi.waitFor(async () => {
-      expect(await s.readCopy('base')).toContain('# after-watch-error')
-    })
+    await waitForCommittedCopy('# after-watch-error')
 
     // A transient manifest failure keeps the bot dirty and retries on the next reply once repaired.
     const manifestPath = join(s.home, '.orca', 'bot-skill-copies.json')
@@ -317,9 +322,7 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
       expect(await s.readCopy('base')).toContain('# after-watch-error')
       await writeFile(manifestPath, savedManifest, 'utf8')
       s.reply('t5')
-      await vi.waitFor(async () => {
-        expect(await s.readCopy('base')).toContain('# after-manifest-retry')
-      })
+      await waitForCommittedCopy('# after-manifest-retry')
     } finally {
       warnSpy.mockRestore()
     }

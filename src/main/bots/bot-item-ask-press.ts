@@ -28,10 +28,9 @@ import {
   type ParsedBotItemAskChoice,
   type SlackChannelThreadPlace
 } from './bot-item-question-origin-card'
-import type { BotItemQuestionOriginDeps } from './bot-item-question-origin-post'
 import {
-  markBotItemOriginAskPressed,
-  runtimeBotItemQuestionOrigin
+  runtimeBotItemQuestionOrigin,
+  type BotItemOriginRuntimeDeps
 } from './bot-item-question-origin-runtime'
 import { parseCanonicalSlackExternalId } from './bot-item-slack-origin'
 import type { BotItemOwnerActor } from './bot-items-input'
@@ -55,7 +54,7 @@ export type BotItemAskPressInput = {
 }
 
 export type BotItemAskPressDeps = Pick<
-  BotItemQuestionOriginDeps,
+  BotItemOriginRuntimeDeps,
   'enabled' | 'linkOfChat' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
 > & {
   viewRows: BotItemsRemote['viewRows']
@@ -65,7 +64,6 @@ export type BotItemAskPressDeps = Pick<
   bot: (botId: string) => Pick<Bot, 'members' | 'shares' | 'slack' | 'slackApps'> | undefined
   hostAccountId: () => string | null
   hostId: () => Promise<string | null> | string | null
-  markPressed: (uid: string, askEventId: number) => void
   changed: (items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'chatId'>[]) => void
   sendOwedMail: () => void
 }
@@ -246,7 +244,6 @@ export async function handleBotItemAskPress(
   // Check idempotency before status so a crash-redelivered press never posts a false stale notice.
   const recorded = await deps.ownerCommentByRequest(item.uid, input.deliveryId)
   if (recorded !== null) {
-    deps.markPressed(item.uid, parsed.askEventId)
     deps.sendOwedMail()
     return { outcome: 'accepted' }
   }
@@ -275,7 +272,6 @@ export async function handleBotItemAskPress(
         input.deliveryId,
         parsed.askEventId
       )
-      deps.markPressed(item.uid, parsed.askEventId)
       deps.changed([item])
       deps.sendOwedMail()
       return { outcome: 'accepted' }
@@ -309,7 +305,6 @@ export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskP
     bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
     hostAccountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
     hostId: resolveBotItemRuntimeHostId,
-    markPressed: (uid, askEventId) => markBotItemOriginAskPressed(runtime, uid, askEventId),
     changed: (items) => runtime.botItems.changed(items),
     sendOwedMail: () => {
       void runtime.botItems

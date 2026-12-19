@@ -100,11 +100,7 @@ function renderHostHeaderVirtualRow(
         hasHeaderTopSpacing && !isActiveStickyHost && 'pt-1',
         isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(
-        isActiveStickyHost,
-        vItem.start,
-        ctx.activeStickyRef.current.hostPush
-      )}
+      {...getStickyHeaderRowProps(vItem, isActiveStickyHost, ctx.activeStickyRef.current.hostPush)}
     >
       <HostSectionHeader
         row={row}

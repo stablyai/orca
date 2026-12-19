@@ -158,29 +158,38 @@ function createRebindingFileWatch(
     const current = read.snapshot
     if (!seeded) {
       seeded = true
-      lastSeen = current
       if (current && bind(current.identity) === 'missing') {
+        lastSeen = null
         reportLostBinding()
+      } else {
+        lastSeen = current
       }
       return
     }
     const previous = lastSeen
-    const changed = current?.identity !== previous?.identity || current?.stamp !== previous?.stamp
-    lastSeen = current
+    let next = current
     let bindResult: ReturnType<typeof bind> | undefined
-    if (current?.identity !== boundIdentity) {
+    if (next?.identity !== boundIdentity) {
       unbind()
-      if (current) {
+      if (next) {
         // Read identity before binding so a racing replacement produces a safe verification mismatch.
-        bindResult = bind(current.identity)
+        bindResult = bind(next.identity)
+        if (bindResult === 'missing') {
+          next = null
+        }
       }
     }
+    if (closed) {
+      return
+    }
+    const changed = next?.identity !== previous?.identity || next?.stamp !== previous?.stamp
+    lastSeen = next
     if (changed) {
       coalesceMs = EVENT_COALESCE_MS
       const changeType: RebindingFileChangeType =
-        previous === null ? 'create' : current === null ? 'delete' : 'update'
+        previous === null ? 'create' : next === null ? 'delete' : 'update'
       onChange(changeType)
-    } else if (current && watcher === null && bindResult === 'missing') {
+    } else if (bindResult === 'missing') {
       reportLostBinding()
     }
   }
