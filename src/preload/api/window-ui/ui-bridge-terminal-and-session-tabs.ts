@@ -1,4 +1,5 @@
 import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -202,6 +203,7 @@ export const uiTerminalAndSessionTabsApi = {
       paneKey?: string
       userInitiated?: boolean
       inPlace?: boolean
+      executionHostId?: ExecutionHostId
     }) => void
   ): (() => void) => {
     const listener = (
@@ -212,6 +214,7 @@ export const uiTerminalAndSessionTabsApi = {
         paneKey?: string
         userInitiated?: boolean
         inPlace?: boolean
+        executionHostId?: ExecutionHostId
       }
     ) => callback(data)
     return subscribeToIpc('ui:focusEditorTab', listener)

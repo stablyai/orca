@@ -16,7 +16,7 @@ import { retainNotificationUntilRelease } from '../ipc/notifications/native-noti
 import {
   type NotificationClickRoute,
   openNotificationClickRoute,
-  resolveChatNoticeClickRoute
+  resolveOwnerNoticeClickRoute
 } from '../ipc/notifications/notification-click-route'
 
 function openOnClick(notification: Notification, route: NotificationClickRoute): void {
@@ -40,7 +40,7 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
     if (!Notification.isSupported()) {
       return false
     }
-    const clickRoute = resolveChatNoticeClickRoute(worktreeId, paneKey)
+    const clickRoute = resolveOwnerNoticeClickRoute(worktreeId, paneKey)
     const show = ({ silent, play }: ChosenNotificationSound): void => {
       const notification = new Notification({ title, body, silent })
       if (clickRoute) {

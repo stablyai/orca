@@ -1,4 +1,5 @@
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type {
   RuntimeEditorTabReveal,
@@ -262,6 +263,7 @@ export type UiCommandEventApi = {
       userInitiated?: boolean
       /** The host selects a chat in its own worktree without showing that worktree. */
       inPlace?: boolean
+      executionHostId?: ExecutionHostId
     }) => void
   ) => () => void
   onCloseSessionTab: (callback: (data: { tabId: string; worktreeId: string }) => void) => () => void

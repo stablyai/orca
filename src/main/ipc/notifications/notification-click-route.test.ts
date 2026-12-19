@@ -11,32 +11,83 @@ const selectWorkspace = vi.fn((_ws, opts?: { afterSelect?: (win: unknown) => voi
 
 vi.mock('../../window/ownership/workspace-selection', () => ({ selectWorkspace }))
 
-const { openNotificationClickRoute, resolveChatNoticeClickRoute } =
+const { openNotificationClickRoute, resolveOwnerNoticeClickRoute } =
   await import('./notification-click-route')
 
-describe('resolveChatNoticeClickRoute', () => {
+describe('resolveOwnerNoticeClickRoute', () => {
   beforeEach(() => {
     send.mockReset()
+    selectWorkspace.mockClear()
   })
 
-  it('opens the notice chat as a user-initiated tab focus and gives item notices no route', async () => {
+  it('opens a bot chat notice as a user-initiated tab focus without seeding a terminal', async () => {
     const worktreeId = 'folder:bot-home'
     const paneKey = chatPaneKey('session-1')
-    const route = resolveChatNoticeClickRoute(worktreeId, paneKey)
+    const route = resolveOwnerNoticeClickRoute(worktreeId, paneKey)
 
     assert(route, 'chat notices route their click')
     await openNotificationClickRoute(route)
+    expect(selectWorkspace).toHaveBeenCalledWith(
+      'local|folder:bot-home',
+      expect.objectContaining({
+        focus: true,
+        ownerTabId: parsePaneKey(paneKey)?.tabId,
+        providesInitialSurface: true
+      })
+    )
     expect(send).toHaveBeenCalledExactlyOnceWith('ui:focusEditorTab', {
       tabId: parsePaneKey(paneKey)?.tabId,
       worktreeId,
       paneKey,
-      userInitiated: true
+      userInitiated: true,
+      executionHostId: 'local'
     })
-    expect(
-      resolveChatNoticeClickRoute(
-        worktreeId,
-        botItemPaneKey('0b6e2f1a-4c3d-4e5f-8a9b-1c2d3e4f5a6b')
-      )
-    ).toBeNull()
+  })
+
+  it('routes bot item notices to the bot home and item key without treating the key as a tab', async () => {
+    const worktreeId = 'folder:bot-home'
+    const paneKey = botItemPaneKey('0b6e2f1a-4c3d-4e5f-8a9b-1c2d3e4f5a6b')
+    const route = resolveOwnerNoticeClickRoute(worktreeId, paneKey)
+
+    assert(route, 'bot item notices route their click')
+    expect(route.botItemUid).toBe('0b6e2f1a-4c3d-4e5f-8a9b-1c2d3e4f5a6b')
+    expect(route.paneTarget).toBeNull()
+    await openNotificationClickRoute(route)
+    expect(selectWorkspace).toHaveBeenCalledWith(
+      'local|folder:bot-home',
+      expect.objectContaining({
+        focus: true,
+        providesInitialSurface: true
+      })
+    )
+    expect(selectWorkspace.mock.calls[0]?.[1]).not.toHaveProperty('ownerTabId')
+    expect(send).toHaveBeenCalledExactlyOnceWith('ui:focusEditorTab', {
+      tabId: '',
+      worktreeId,
+      paneKey,
+      userInitiated: true,
+      executionHostId: 'local'
+    })
+  })
+
+  it('routes home-only bot notices to the folder workspace without seeding a terminal', async () => {
+    const worktreeId = 'folder:bot-home'
+    const route = resolveOwnerNoticeClickRoute(worktreeId, undefined)
+
+    assert(route, 'home-only notices route their click')
+    expect(route.paneTarget).toBeNull()
+    await openNotificationClickRoute(route)
+    expect(selectWorkspace).toHaveBeenCalledWith(
+      'local|folder:bot-home',
+      expect.objectContaining({
+        focus: true,
+        providesInitialSurface: true
+      })
+    )
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('returns null for unrecognized owner notice pane keys', () => {
+    expect(resolveOwnerNoticeClickRoute('folder:bot-home', 'unknown:123')).toBeNull()
   })
 })
