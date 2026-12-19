@@ -17,11 +17,15 @@ import {
   FISH_CONFIG_FILE,
   FISH_SNIPPET_DIR,
   ZSH_AFTER_ENV_FILES,
+  parseAssignedValue,
   ZSH_ENV_FILE
 } from '../../pty/shell-startup/shell-startup-env'
 import { OPENCODE_PLUGIN_ENTRIES } from './local-agent-hook-footprint-markers'
 import { PI_EXTENSION_FILES } from './opencode-pi-plugin-hook-files'
-import { resolvePluginHookDirectoriesFromEnv } from './plugin-hook-directories'
+import {
+  resolvePluginHookDirectoriesFromEnv,
+  type PluginHookLocations
+} from './plugin-hook-directories'
 
 type DirectoryScanKind = 'profiles' | 'agents' | 'fish'
 export type FileProbe = { path: string; presenceOnly: boolean }
@@ -117,10 +121,15 @@ const AGENT_HOME_ENV_VARS = [
   ...Object.values(AGENT_SPECS).flatMap(envVarsOf)
 ]
 
+const HOME_VAR_RE = new RegExp(
+  `(?<![A-Za-z0-9_])(?:ZDOTDIR|${AGENT_HOME_ENV_VARS.join('|')})(?![A-Za-z0-9_])`
+)
+
 export function collectFootprintCandidates(
   home: string,
   env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  launchSettings?: PluginHookLocations['launchSettings']
 ) {
   const isWindows = platform === 'win32'
   const getEnv = (name: string) => readEnvironmentVariable(env, name, platform)
@@ -153,15 +162,20 @@ export function collectFootprintCandidates(
 
   const xdgHome = readOverride(getEnv('XDG_CONFIG_HOME'))
   const ompDir = getEnv('PI_CONFIG_DIR')?.trim()
-  const plugins = resolvePluginHookDirectoriesFromEnv(home, {
-    XDG_CONFIG_HOME: xdgHome,
-    PI_CODING_AGENT_DIR: readOverride(getEnv('PI_CODING_AGENT_DIR')),
-    PRIME_AGENT_CODING_AGENT_DIR: readOverride(getEnv('PRIME_AGENT_CODING_AGENT_DIR')),
-    PI_CONFIG_DIR: ompDir || undefined
-  })
-  const ompCount =
-    plugins.piAgentDirs.find((entry) => entry.agent === 'omp')?.extensionDirs.length ?? 0
-  hasInvalidOverride ||= Boolean(ompDir && (/^[\\/]/.test(ompDir) || ompCount < 2))
+  const plugins = resolvePluginHookDirectoriesFromEnv(
+    home,
+    {
+      XDG_CONFIG_HOME: xdgHome,
+      PI_CODING_AGENT_DIR: readOverride(getEnv('PI_CODING_AGENT_DIR')),
+      PRIME_AGENT_CODING_AGENT_DIR: readOverride(getEnv('PRIME_AGENT_CODING_AGENT_DIR')),
+      PI_CONFIG_DIR: ompDir || undefined
+    },
+    { launchSettings },
+    () => {
+      hasInvalidOverride = true
+    }
+  )
+  hasInvalidOverride ||= Boolean(ompDir && /^[\\/]/.test(ompDir))
 
   const xdgEnvs: Record<string, string>[] = xdgHome ? [{}, { XDG_CONFIG_HOME: xdgHome }] : [{}]
   const xdgDirs = (app: string) =>
@@ -212,14 +226,38 @@ export function collectFootprintCandidates(
     configPaths.push(join(dir, 'tui.json'), join(dir, 'tui.jsonc'))
   }
 
-  const unsetVars = isWindows
-    ? []
-    : AGENT_HOME_ENV_VARS.filter(
-        (name) => !(name === 'CLAUDE_CONFIG_DIR' ? claudeConfigDir : getEnv(name))?.trim()
-      )
-  const unsetPattern = unsetVars.length
-    ? `(?<![A-Za-z0-9_])(?:${unsetVars.join('|')})(?![A-Za-z0-9_])`
-    : ''
+  const zshDir = !isWindows && readOverride(getEnv('ZDOTDIR'))
+  hasInvalidOverride ||= Boolean(zshDir && zshDir !== home)
+  const checked = new Map(
+    AGENT_HOME_ENV_VARS.map((name) => {
+      const raw = name === 'CLAUDE_CONFIG_DIR' ? claudeConfigDir : getEnv(name)
+      return [name, raw?.trim() ? expandLeadingHomePath(raw.trim(), home) : undefined]
+    })
+  )
+  checked.set('ZDOTDIR', home)
+  const hasUncheckedHome = (text: string): boolean => {
+    if (!HOME_VAR_RE.test(text)) {
+      return false
+    }
+    for (const line of text.split('\n')) {
+      const match = HOME_VAR_RE.exec(line)
+      if (!match) {
+        continue
+      }
+      const name = match[0]
+      const expected = checked.get(name)
+      if (!expected || HOME_VAR_RE.test(line.slice(match.index + name.length))) {
+        return true
+      }
+      const actual =
+        parseAssignedValue(line, name, home, 'parameter') ??
+        parseAssignedValue(line, name, home, 'fish-set')
+      if (actual !== expected) {
+        return true
+      }
+    }
+    return false
+  }
   const fishDirs = isWindows ? [] : dedupe(xdgDirs('fish'))
   return {
     fileProbes: [...withBackups(presencePaths, true), ...withBackups(configPaths, false)],
@@ -231,7 +269,7 @@ export function collectFootprintCandidates(
           ...fishDirs.map((dir) => ({ path: join(dir, FISH_CONFIG_FILE), presenceOnly: false }))
         ],
     fishSnippetDirs: fishDirs.map((dir) => join(dir, FISH_SNIPPET_DIR)),
-    unsetHomeVarPattern: unsetPattern ? new RegExp(unsetPattern) : null,
+    hasUncheckedHome,
     hasInvalidOverride
   }
 }

@@ -86,7 +86,8 @@ function collectOpenCodeConfigDirs(
   home: string,
   env: NodeJS.ProcessEnv,
   shellEnv: ShellStartupEnv,
-  locations: PluginHookLocations
+  locations: PluginHookLocations,
+  onInvalid?: () => void
 ): string[] {
   if (locations.openCodeConfigDir !== undefined) {
     return [locations.openCodeConfigDir]
@@ -96,6 +97,8 @@ function collectOpenCodeConfigDirs(
     const xdg = usableAgentDir(value, home)
     if (xdg) {
       candidates.push(resolveOpenCodeConfigDirectory({ ...env, XDG_CONFIG_HOME: xdg }, home))
+    } else if (value?.trim()) {
+      onInvalid?.()
     }
   }
   if (locations.launchSettings) {
@@ -115,37 +118,45 @@ function collectPiAgentExtensionDirs(
   home: string,
   env: NodeJS.ProcessEnv,
   shellEnv: ShellStartupEnv,
-  launchSettings: AgentLaunchProfileSettings | undefined
+  launchSettings: AgentLaunchProfileSettings | undefined,
+  onInvalid?: () => void
 ): { agent: PluginHookAgent; dir: string }[] {
   const candidates: { agent: PluginHookAgent; dir: string }[] = PI_HOMES.map(({ agent, dir }) => ({
     agent,
     dir: join(home, dir, 'agent', 'extensions')
   }))
-  const add = (agent: PluginHookAgent, agentDir: string | null): void => {
+  const add = (
+    agent: PluginHookAgent,
+    value: string | undefined,
+    validate = usableAgentDir
+  ): void => {
+    const agentDir = validate(value, home)
     if (agentDir) {
       candidates.push({ agent, dir: join(agentDir, 'extensions') })
+    } else if (value?.trim()) {
+      onInvalid?.()
     }
   }
   if (launchSettings) {
     for (const { agent, envVar } of PI_HOMES) {
       const launchEnv = resolveTuiAgentLaunchEnv(agent, launchSettings)
-      add(agent, usableAgentDir(launchEnv[envVar], home))
+      add(agent, launchEnv[envVar])
       if (agent === 'omp') {
-        add('omp', usableOmpConfigDir(launchEnv.PI_CONFIG_DIR, home))
+        add('omp', launchEnv.PI_CONFIG_DIR, usableOmpConfigDir)
       }
     }
   }
-  add('pi', usableAgentDir(env.PI_CODING_AGENT_DIR, home))
-  add('omp', usableOmpConfigDir(env.PI_CONFIG_DIR, home))
-  add('prime-agent', usableAgentDir(env.PRIME_AGENT_CODING_AGENT_DIR, home))
+  add('pi', env.PI_CODING_AGENT_DIR)
+  add('omp', env.PI_CONFIG_DIR, usableOmpConfigDir)
+  add('prime-agent', env.PRIME_AGENT_CODING_AGENT_DIR)
   for (const value of shellEnv.PI_CODING_AGENT_DIR ?? []) {
-    add('pi', usableAgentDir(value, home))
+    add('pi', value)
   }
   for (const value of shellEnv.PI_CONFIG_DIR ?? []) {
-    add('omp', usableOmpConfigDir(value, home))
+    add('omp', value, usableOmpConfigDir)
   }
   for (const value of shellEnv.PRIME_AGENT_CODING_AGENT_DIR ?? []) {
-    add('prime-agent', usableAgentDir(value, home))
+    add('prime-agent', value)
   }
   return candidates
 }
@@ -162,15 +173,16 @@ function groupPiAgentExtensionDirs(
 export function resolvePluginHookDirectoriesFromEnv(
   home: string,
   env: NodeJS.ProcessEnv,
-  locations: PluginHookLocations = {}
+  locations: PluginHookLocations = {},
+  onInvalid?: () => void
 ): {
   openCodeConfigDirs: string[]
   piAgentDirs: { agent: PluginHookAgent; extensionDirs: string[] }[]
 } {
   return {
-    openCodeConfigDirs: collectOpenCodeConfigDirs(home, env, {}, locations),
+    openCodeConfigDirs: collectOpenCodeConfigDirs(home, env, {}, locations, onInvalid),
     piAgentDirs: groupPiAgentExtensionDirs(
-      collectPiAgentExtensionDirs(home, env, {}, locations.launchSettings)
+      collectPiAgentExtensionDirs(home, env, {}, locations.launchSettings, onInvalid)
     )
   }
 }

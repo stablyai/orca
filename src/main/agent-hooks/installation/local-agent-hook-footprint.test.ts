@@ -132,6 +132,7 @@ import { piTitlebarExtensionService } from '../../pi/managed-extensions/titlebar
 import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
 import { qwenCodeHookService } from '../../qwen-code/hook-service'
 import { zcodeHookService } from '../../zcode/hook-service'
+import { collectFootprintCandidates } from './local-agent-hook-footprint-candidates'
 import { readLocalAgentHookFootprint } from './local-agent-hook-footprint'
 
 type PluginAgent = 'opencode' | 'opencode2' | 'pi' | 'omp' | 'prime-agent'
@@ -399,6 +400,15 @@ describe('readLocalAgentHookFootprint', () => {
     }
   })
 
+  it('finds a Pi extension configured only in launch settings', async () => {
+    const { home, env } = makeTempHome()
+    const dir = join(home, 'custom-pi')
+    writeFile(join(dir, 'extensions', 'orca-titlebar-spinner.ts'), '')
+    const launchSettings = { agentDefaultEnv: { pi: { PI_CODING_AGENT_DIR: dir } } }
+    const options = { homeDir: home, env, launchSettings }
+    expect(await readLocalAgentHookFootprint(options)).toBe('present')
+  })
+
   it('returns absent for non-Orca scripts outside agent-hooks, partial names, and clean startup files', async () => {
     const { home, env } = makeTempHome()
     const benignPs = Buffer.from('Write-Output "user-hook"', 'utf16le').toString('base64')
@@ -432,22 +442,21 @@ describe('readLocalAgentHookFootprint', () => {
     writeFile(join(home, '.zshrc'), 'export PATH="$HOME/.local/bin:$PATH"\n')
     expect(await readLocalAgentHookFootprint({ homeDir: home, env })).toBe('absent')
 
-    // Startup file mentioning an unset agent-home override returns unknown.
+    const read = () => readLocalAgentHookFootprint({ homeDir: home, env })
+    if (process.platform !== 'win32') {
+      env.XDG_CONFIG_HOME = join(home, 'config')
+      writeFile(join(home, '.zshrc'), 'export XDG_CONFIG_HOME="$HOME/config"')
+      expect(await read()).toBe('absent')
+      writeFile(join(home, '.zshrc'), 'export XDG_CONFIG_HOME="$HOME/other"')
+      expect(await read()).toBe('unknown')
+    }
+
     const relocated = join(home, 'shell-only-claude')
     writeFile(join(home, '.zshrc'), `export CLAUDE_CONFIG_DIR="${relocated}"\n`)
-    writeFile(
-      join(relocated, 'settings.json'),
-      '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}}\n'
-    )
-    expect(await readLocalAgentHookFootprint({ homeDir: home, env })).toBe('unknown')
-
-    // Passing the same relocated directory through env finds it.
-    expect(
-      await readLocalAgentHookFootprint({
-        homeDir: home,
-        env: { ...env, CLAUDE_CONFIG_DIR: relocated }
-      })
-    ).toBe('present')
+    writeFile(join(relocated, 'settings.json'), '{"command":"~/.orca/agent-hooks/claude-hook.sh"}')
+    expect(await read()).toBe(process.platform === 'win32' ? 'absent' : 'unknown')
+    env.CLAUDE_CONFIG_DIR = relocated
+    expect(await read()).toBe('present')
   })
 
   it('returns absent for a clean home with empty startup files and no traces', async () => {
@@ -464,11 +473,16 @@ describe('readLocalAgentHookFootprint', () => {
     writeFile(join(home, '.zshrc'), `export CLAUDE_CONFIG_DIR="${join(home, 'custom-claude')}"\n`)
     writeFile(join(fishSnippetDir, 'prompt.fish'), 'set -g fish_greeting\n')
     writeFile(join(fishSnippetDir, 'agents.fish'), 'set -gx PI_CODING_AGENT_DIR ~/custom-pi\n')
-    const winEnv = { ...env, APPDATA: '', LOCALAPPDATA: '' }
-    expect(
-      await readLocalAgentHookFootprint({ homeDir: home, env: winEnv, platform: 'win32' })
-    ).toBe('absent')
+    env.APPDATA = ''
+    env.LOCALAPPDATA = ''
+    const read = () => readLocalAgentHookFootprint({ homeDir: home, env, platform: 'win32' })
+    expect(await read()).toBe('absent')
     expect(state.openedDirs).not.toContain(fishSnippetDir)
+    if (process.platform === 'win32') {
+      env.JCODE_HOME = join(home, 'custom-jcode')
+      writeFile(join(env.JCODE_HOME, 'config.toml'), '# BEGIN ORCA AGENT STATUS HOOKS')
+      expect(await read()).toBe('present')
+    }
   })
 
   it('returns unknown on damaged, over-cap, encoded-limit, relative-override, dangling-symlink, and timed-out inputs', async () => {
@@ -547,14 +561,18 @@ describe('readLocalAgentHookFootprint', () => {
       ['relative-COPILOT_HOME', (_h, e) => (e.COPILOT_HOME = 'local-copilot')],
       ['relative-XDG_CONFIG_HOME', (_h, e) => (e.XDG_CONFIG_HOME = 'local-xdg')],
       ['relative-PI_CODING_AGENT_DIR', (_h, e) => (e.PI_CODING_AGENT_DIR = 'local-pi')],
-      [
-        'fish-conf.d-unset-agent-home-var',
-        put('.config/fish/conf.d/agents.fish', 'set -gx PI_CODING_AGENT_DIR ~/custom-pi\n')
-      ],
-      ['damaged-startup-file', put('.zshenv', Buffer.from([0x7b, 0xff, 0xfe]))]
+      ['overlong-pi-home', (h, e) => (e.PI_CODING_AGENT_DIR = join(h, 'p'.repeat(32769)))]
     ]
 
     if (process.platform !== 'win32') {
+      cases.push(
+        ['relocated-zsh', put('.zshenv', 'ZDOTDIR="$HOME/.config/zsh"')],
+        [
+          'fish-conf.d-unset-agent-home-var',
+          put('.config/fish/conf.d/agents.fish', 'set -gx PI_CODING_AGENT_DIR ~/custom-pi\n')
+        ],
+        ['damaged-startup-file', put('.zshenv', Buffer.from([0x7b, 0xff, 0xfe]))]
+      )
       cases.push([
         'dangling-symlink',
         (h) => {
@@ -582,28 +600,11 @@ describe('readLocalAgentHookFootprint', () => {
       expect(await readLocalAgentHookFootprint({ homeDir: home, env }), label).toBe('unknown')
     }
 
-    // Windows overrides require drive-letter or server+share UNC; root-relative, drive-relative, and shareless UNC are unknown.
-    const winHome = makeTempHome()
-    const winEnv: NodeJS.ProcessEnv = { ...winHome.env, APPDATA: '', LOCALAPPDATA: '' }
-    const winCases: readonly [string, string][] = [
-      ['\\agents\\jcode', 'unknown'],
-      ['C:agents\\jcode', 'unknown'],
-      ['//server', 'unknown'],
-      ['\\\\server', 'unknown'],
-      ['//server/', 'unknown'],
-      ['C:\\agents\\jcode', 'absent'],
-      ['\\\\server\\share', 'absent'],
-      ['\\\\server\\share\\jcode', 'absent']
-    ]
-    for (const [value, expected] of winCases) {
-      expect(
-        await readLocalAgentHookFootprint({
-          homeDir: winHome.home,
-          env: { ...winEnv, JCODE_HOME: value },
-          platform: 'win32'
-        }),
-        `win32 JCODE_HOME=${value}`
-      ).toBe(expected)
+    const invalid = ['\\agents\\jcode', 'C:agents\\jcode', '//server', '\\\\server', '//server/']
+    const valid = ['C:\\agents\\jcode', '\\\\server\\share', '\\\\server\\share\\jcode']
+    for (const value of [...invalid, ...valid]) {
+      const plan = collectFootprintCandidates('C:\\home', { JCODE_HOME: value }, 'win32')
+      expect(plan.hasInvalidOverride, value).toBe(invalid.includes(value))
     }
 
     // Deadline fires on stalled I/O and cooperative post-await abort stops further filesystem work.

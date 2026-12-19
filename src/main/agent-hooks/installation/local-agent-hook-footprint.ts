@@ -12,9 +12,11 @@ import {
   type FileProbe
 } from './local-agent-hook-footprint-candidates'
 import { scanText, type LocalAgentHookFootprint } from './local-agent-hook-footprint-markers'
+import type { PluginHookLocations } from './plugin-hook-directories'
 
 export type { LocalAgentHookFootprint }
 export type LocalAgentHookFootprintOptions = {
+  launchSettings?: PluginHookLocations['launchSettings']
   homeDir?: string
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
@@ -152,9 +154,9 @@ async function scanAccount(
   options: LocalAgentHookFootprintOptions,
   signal: AbortSignal
 ): Promise<LocalAgentHookFootprint> {
-  // adoptLoginShellAgentHomes covers only GROK_HOME and KIRO_HOME; startup files cover unset overrides.
+  // adoptLoginShellAgentHomes covers only GROK_HOME and KIRO_HOME; startup files may override inherited paths.
   const { homeDir = homedir(), env = process.env, platform = process.platform } = options
-  const plan = collectFootprintCandidates(homeDir, env, platform)
+  const plan = collectFootprintCandidates(homeDir, env, platform, options.launchSettings)
   const files = await firstHit(plan.fileProbes, signal, (probe) => checkFile(probe, signal))
   if (files === 'present') {
     return 'present'
@@ -167,7 +169,7 @@ async function scanAccount(
     return 'unknown'
   }
   const scanRc = (text: string): LocalAgentHookFootprint =>
-    plan.unsetHomeVarPattern?.test(text) ? 'unknown' : 'absent'
+    plan.hasUncheckedHome(text) ? 'unknown' : 'absent'
   const rc = await firstHit(plan.startupFiles, signal, (probe) =>
     checkFile(probe, signal, scanRc, true)
   )
