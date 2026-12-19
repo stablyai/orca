@@ -100,8 +100,13 @@ function refresh(entry: FileWatchEntry): Promise<void> {
     do {
       entry.refreshAgain = false
       const snapshot = await readSnapshot(entry.realPath)
+      if (entry.closed) {
+        return
+      }
       if (snapshot) {
         publish(entry, snapshot)
+      } else {
+        closeFileWatchEntry(entry, entry.last !== null)
       }
     } while (entry.refreshAgain && !entry.closed)
   })().finally(() => {
@@ -120,8 +125,10 @@ function pollWhileMissing(entry: FileWatchEntry): void {
       }
       if (snapshot?.state === 'bound') {
         void subscribe(entry)
-      } else {
+      } else if (snapshot?.state === 'missing') {
         pollWhileMissing(entry)
+      } else {
+        closeFileWatchEntry(entry, entry.last !== null)
       }
     })
   }, MISSING_FILE_POLL_MS)

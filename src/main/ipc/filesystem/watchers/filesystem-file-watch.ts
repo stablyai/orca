@@ -152,9 +152,16 @@ export async function watchFile(
     entry.listeners.set(listenerKey, listener)
     owner.watches.set(id, { entry, listenerKey })
     await entry.ready
-    return entry.closed || !entry.last
-      ? { status: 'unavailable' }
-      : { status: 'watching', snapshot: entry.last }
+    if (
+      owner.pending.get(id) !== reservation ||
+      owner.signal.aborted ||
+      sender.isDestroyed() ||
+      entry.closed ||
+      !entry.last
+    ) {
+      return { status: 'unavailable' }
+    }
+    return { status: 'watching', snapshot: entry.last }
   } finally {
     if (owner.pending.get(id) === reservation) {
       owner.pending.delete(id)
