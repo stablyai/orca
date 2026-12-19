@@ -47,8 +47,15 @@ async function confirmMissingCwd(
 }
 
 // Keep the spawn fields callers match on; a bare `spawn git ENOENT` reads as Git not installed.
+const REPOSITORY_FOLDER_NOT_FOUND = 'Repository folder not found: '
+
 function repositoryFolderNotFound(cwd: string, spawnFailure: unknown): Error {
-  return Object.assign(new Error(`Repository folder not found: ${cwd}`), spawnFailure)
+  return Object.assign(new Error(`${REPOSITORY_FOLDER_NOT_FOUND}${cwd}`), spawnFailure)
+}
+
+/** Git's spawn fields alone cannot tell a missing folder from a missing Git binary. */
+export function isRepositoryFolderNotFound(error: unknown): boolean {
+  return error instanceof Error && error.message.startsWith(REPOSITORY_FOLDER_NOT_FOUND)
 }
 
 /** Answers a known-missing native cwd without starting Git; healthy repos pay one Set lookup. */

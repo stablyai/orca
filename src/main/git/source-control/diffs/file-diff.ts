@@ -1,6 +1,5 @@
 import * as path from 'node:path'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { gitReportedPath } from '../git-pathspec'
@@ -20,9 +19,9 @@ import {
   type GitBlobReadResult,
   type GitDiffReadOptions,
   readGitBlobAtIndexPath,
-  readGitBlobAtOidPath,
-  readWorkingTreeFile
+  readGitBlobAtOidPath
 } from './git-blob-read'
+import { readWorkingTreeSide } from './working-tree-side'
 import {
   findContainingSubmodule,
   listSubmodulePaths,
@@ -239,37 +238,25 @@ async function loadDiff(
       : conversion
 
   try {
-    if (staged) {
-      // HEAD and index blobs are independent; read them concurrently.
-      blobs = await Promise.all([
-        readGitBlobAtOidPath(
-          worktreePath,
-          'HEAD',
-          options.oldPath ?? filePath,
-          options,
-          leftConversion
-        ),
-        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
-      ])
-    } else {
-      // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
-      // WSL Git can use a Linux cwd while Node needs its Win32 spelling.
-      const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-      blobs = await Promise.all([
-        compareAgainstHead
-          ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
-          : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
-        hostWorktreePath
-          ? readWorkingTreeFile(
-              joinWslUncGitPath(
-                hostWorktreePath,
-                gitReportedPath(filePath, worktreePath, options)
-              ) ?? path.join(hostWorktreePath, filePath),
-              options
-            )
-          : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)
-      ])
-    }
+    // HEAD and index blobs are independent; read them concurrently.
+    // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
+    blobs = await (staged
+      ? Promise.all([
+          readGitBlobAtOidPath(
+            worktreePath,
+            'HEAD',
+            options.oldPath ?? filePath,
+            options,
+            leftConversion
+          ),
+          readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
+        ])
+      : Promise.all([
+          compareAgainstHead
+            ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
+            : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
+          readWorkingTreeSide(worktreePath, filePath, options)
+        ]))
   } catch {
     return notReusable(buildBlobDiffResult(undefined, undefined, filePath, options.maxContentBytes))
   }
@@ -292,14 +279,6 @@ async function loadDiff(
     result.modifiedUtf8DiskSignature = await rightBlob.utf8DiskSignature()
   }
   return { result, reusable }
-}
-
-/** A worktree path with no host spelling is a read failure, never a proven deletion. */
-const UNSPELLABLE_WORKING_TREE_READ: GitBlobReadResult = {
-  content: '',
-  isBinary: false,
-  exists: true,
-  failed: true
 }
 
 function canReuseBlob(blob: GitBlobReadResult): boolean {

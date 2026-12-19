@@ -32,6 +32,7 @@ import {
 import { useNativeChatImageRuntimeContext } from './media/images/native-chat-image-runtime-context'
 import { useStructuredNativeChatPaneCommands } from './pane/actions/use-structured-native-chat-pane-commands'
 import { useNativeChatSurface } from './use-native-chat-surface'
+import { useStructuredAgentSessionHostTurnDiffBounds } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { NativeChatHostFindContext } from './viewport/find/native-chat-host-find'
 import { useStructuredNativeChatHostFind } from './viewport/find/use-structured-native-chat-host-find'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from './NativeChatSurface'
@@ -169,9 +170,12 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hidePendingSwitchNotice: hidePreWorkSwitchUi
   })
   const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
+  // An older host has no turn checkpoints to ask about, so its changed-file rows open as they always did.
+  const boundsTurnDiffs = useStructuredAgentSessionHostTurnDiffBounds(props.target)
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,
+    turnDiffTarget: boundsTurnDiffs ? props.target : undefined,
     isVisible: props.isVisible,
     isFocusedGroup: props.isFocusedGroup,
     composerRef,

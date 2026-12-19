@@ -11,6 +11,8 @@ import type {
   EditorOpenResult
 } from '@/store/slices/editor/types/editor-open-link-intent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { TerminalFileOpenDeps } from './terminal-file-open-deps'
+import { diffEditorFileId } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
 
 /** An explicit group request may only end in an editor in the scope it was captured from. */
 export function isExplicitEditorScopeKept(
@@ -43,7 +45,8 @@ export function openLinkedFileInEditor(
   file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
   intent: EditorOpenLinkIntent | null,
   position: { line: number | null; column: number | null },
-  isCurrentRequest: () => boolean
+  isCurrentRequest: () => boolean,
+  diffView?: TerminalFileOpenDeps['diffView']
 ) {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
@@ -78,13 +81,20 @@ export function openLinkedFileInEditor(
       }
     )
   }
-  return useAppStore
-    .getState()
-    .openFileForLink(
-      { ...file, language, mode: 'edit' },
-      { forceContentReload: true },
-      intent,
-      reveal,
-      isCurrentRequest
-    )
+  const turnDiff =
+    diffView?.diffSource === 'turn'
+      ? diffEditorFileId(file.worktreeId, 'turn', file.relativePath, file.runtimeEnvironmentId)
+      : undefined
+  return useAppStore.getState().openFileForLink(
+    {
+      ...file,
+      language,
+      ...(diffView ? { mode: 'diff', readOnly: true, ...diffView } : { mode: 'edit' })
+    },
+    // Why: a turn's diff keeps a tab of its own instead of taking over another diff of the file.
+    { forceContentReload: true, ...(turnDiff ? { reopenId: turnDiff } : {}) },
+    intent,
+    reveal,
+    isCurrentRequest
+  )
 }

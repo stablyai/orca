@@ -481,6 +481,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.skipAsyncQuestions',
   'agentSession.threadGoal',
   'agentSession.toolCaller',
+  'agentSession.turnDiffBounds',
   'agentSession.unsubscribe'
 ])
 

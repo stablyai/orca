@@ -20,6 +20,7 @@ type UseEditorPanelContentReloadTriggersParams = {
   isVisibleRef: MutableRefObject<boolean>
   openFilesRef: MutableRefObject<OpenFile[]>
   invalidateDiffContent: (fileIds: string[]) => void
+  dropDiffContent: (fileIds: string[]) => void
   invalidateFileContent: (fileIds: string[]) => void
   loadDiffContent: EditorPanelDiffContentLoader
   loadFileContent: EditorPanelFileContentLoader
@@ -33,6 +34,7 @@ export function useEditorPanelContentReloadTriggers({
   isVisibleRef,
   openFilesRef,
   invalidateDiffContent,
+  dropDiffContent,
   invalidateFileContent,
   loadDiffContent,
   loadFileContent
@@ -115,7 +117,12 @@ export function useEditorPanelContentReloadTriggers({
     if (!current || !isReloadableSingleFileDiffTab(current)) {
       return
     }
-    invalidateDiffContent([current.id])
+    if (current.diffSource === 'turn') {
+      // A turn tab re-purposed for another comparison shows loading, not the previous diff.
+      dropDiffContent([current.id])
+    } else {
+      invalidateDiffContent([current.id])
+    }
     if (!isVisibleRef.current) {
       return
     }
@@ -123,6 +130,7 @@ export function useEditorPanelContentReloadTriggers({
   }, [
     activeFile?.diffContentReloadNonce,
     activeFile?.id,
+    dropDiffContent,
     invalidateDiffContent,
     loadDiffContent,
     isVisibleRef,

@@ -55,7 +55,11 @@ function inFlightDiffKey(
     file.diffSource === 'commit' && file.commitCompare
       ? `${file.commitCompare.parentOid ?? 'empty-tree'}..${file.commitCompare.commitOid}::${file.branchOldPath ?? ''}`
       : ''
-  return `${connectionId ?? ''}::${file.diffSource ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
+  const turn =
+    file.diffSource === 'turn' && file.turnDiff
+      ? `${file.turnDiff.beforeOid}..${file.turnDiff.afterOid ?? 'working-tree'}`
+      : ''
+  return `${connectionId ?? ''}::${file.diffSource ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}::${turn}`
 }
 
 export function useEditorPanelDiffContentLoader({
@@ -179,25 +183,41 @@ export function useEditorPanelDiffContentLoader({
                         },
                         readOptions
                       )
-                    : getRuntimeGitDiff(
-                        {
-                          target: fileTarget,
-                          worktreeId: taskFolderMember ? null : file.worktreeId,
-                          worktreePath: taskFolderMember?.checkoutPath ?? worktreePath,
-                          connectionId
-                        },
-                        {
-                          filePath: taskFolderMember?.relativePath ?? file.relativePath,
-                          staged: effectiveDiffSource === 'staged',
-                          compareAgainstHead,
-                          ...(effectiveDiffSource === 'staged' && file.branchOldPath
-                            ? { oldPath: file.branchOldPath }
-                            : {})
-                        },
-                        taskFolderMember
-                          ? { ...readOptions, taskFolderWorktreeId: file.worktreeId }
-                          : readOptions
-                      )
+                    : effectiveDiffSource === 'turn' && file.turnDiff
+                      ? getRuntimeGitCommitDiff(
+                          {
+                            target: fileTarget,
+                            worktreeId: file.worktreeId,
+                            worktreePath: taskFolderMember?.checkoutPath ?? worktreePath,
+                            connectionId
+                          },
+                          {
+                            commitOid: file.turnDiff.afterOid,
+                            parentOid: file.turnDiff.beforeOid,
+                            filePath: taskFolderMember?.relativePath ?? file.relativePath,
+                            oldPath: file.branchOldPath
+                          },
+                          readOptions
+                        )
+                      : getRuntimeGitDiff(
+                          {
+                            target: fileTarget,
+                            worktreeId: taskFolderMember ? null : file.worktreeId,
+                            worktreePath: taskFolderMember?.checkoutPath ?? worktreePath,
+                            connectionId
+                          },
+                          {
+                            filePath: taskFolderMember?.relativePath ?? file.relativePath,
+                            staged: effectiveDiffSource === 'staged',
+                            compareAgainstHead,
+                            ...(effectiveDiffSource === 'staged' && file.branchOldPath
+                              ? { oldPath: file.branchOldPath }
+                              : {})
+                          },
+                          taskFolderMember
+                            ? { ...readOptions, taskFolderWorktreeId: file.worktreeId }
+                            : readOptions
+                        )
               pending = { externalEventGeneration: options?.externalEventGeneration, promise }
               inFlightDiffReads.set(key, pending)
               queueMicrotask(() => {

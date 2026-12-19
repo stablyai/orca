@@ -76,7 +76,7 @@ export function registerFilesystemGitDiffHandlers(
       _event,
       args: {
         worktreePath: string
-        commitOid: string
+        commitOid: string | null
         parentOid?: string | null
         filePath: string
         oldPath?: string
@@ -86,7 +86,8 @@ export function registerFilesystemGitDiffHandlers(
         wakeWslDistro?: boolean
       }
     ): Promise<GitDiffResult> => {
-      const commitOid = validateFullGitObjectId(args.commitOid, 'commitOid')
+      const commitOid =
+        args.commitOid === null ? null : validateFullGitObjectId(args.commitOid, 'commitOid')
       const parentOid = args.parentOid ? validateFullGitObjectId(args.parentOid, 'parentOid') : null
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       return readWorktreeGitUnlessWslStopped(

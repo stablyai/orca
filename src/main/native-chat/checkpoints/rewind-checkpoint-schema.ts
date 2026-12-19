@@ -26,6 +26,13 @@ export type RewindCheckpointRead =
   | { kind: 'filter-deleting'; sessionId: string; itemIds: readonly string[] }
   | { kind: 'select-for-prune'; sessionId: string; itemIds: readonly string[] }
   | { kind: 'list-excess'; sessionId: string; maxReady: number; maxTotal: number }
+  | { kind: 'next-opener'; sessionId: string; itemId: string }
+
+/** Where the journal places an item among a session's turn-opening prompts. */
+export type RewindCheckpointNextOpener =
+  | { kind: 'unplaced' }
+  | { kind: 'latest' }
+  | { kind: 'next'; itemId: string }
 
 export type RewindCheckpointReadValues = {
   lookup: RewindCheckpointRow | null
@@ -36,6 +43,7 @@ export type RewindCheckpointReadValues = {
   'filter-deleting': string[]
   'select-for-prune': RewindCheckpointRow[]
   'list-excess': RewindCheckpointRow[]
+  'next-opener': RewindCheckpointNextOpener
 }
 
 export type RewindCheckpointEffect =

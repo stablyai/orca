@@ -133,7 +133,8 @@ export type GitInspectionApi = {
   }) => Promise<GitDiffResult>
   commitDiff: (args: {
     worktreePath: string
-    commitOid: string
+    /** Null compares the working tree's file. */
+    commitOid: string | null
     parentOid?: string | null
     filePath: string
     encoding?: GitDiffEncodingOptions

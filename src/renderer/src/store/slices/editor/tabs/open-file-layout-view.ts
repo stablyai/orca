@@ -9,6 +9,7 @@ const DIFF_VIEW_FIELDS = [
   'diffSource',
   'branchCompare',
   'commitCompare',
+  'turnDiff',
   'branchOldPath',
   'combinedAlternate',
   'combinedAreaFilter',

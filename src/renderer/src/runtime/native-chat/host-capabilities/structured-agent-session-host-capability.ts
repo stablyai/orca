@@ -15,7 +15,8 @@ import {
   AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
-  AGENT_SESSION_REWIND_RECOVERY_CAPABILITY
+  AGENT_SESSION_REWIND_RECOVERY_CAPABILITY,
+  AGENT_SESSION_TURN_DIFF_BOUNDS_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -190,6 +191,15 @@ export function useStructuredAgentSessionHostRewindsFiles(target: RuntimeClientT
   return useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
+    true
+  )
+}
+
+/** Whether the host names the checkpoints around a turn; only then may a changed-file row open a turn's diff. */
+export function useStructuredAgentSessionHostTurnDiffBounds(target: RuntimeClientTarget): boolean {
+  return useStructuredAgentSessionHostCapability(
+    target,
+    AGENT_SESSION_TURN_DIFF_BOUNDS_RUNTIME_CAPABILITY,
     true
   )
 }

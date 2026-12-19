@@ -14,12 +14,14 @@ import type {
 import type { GitLabProjectRef } from '../../gitlab/gitlab-types'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../github/checks/check-types'
 import type { GitHubRepositoryIdentity } from '../../github/repositories/repository-identity'
+import type { AgentSessionTurnDiffBounds } from '../../agent-session/lifecycle/rewind/agent-session-rewind'
 
 export type DiffSource =
   | 'unstaged'
   | 'staged'
   | 'branch'
   | 'commit'
+  | 'turn'
   | 'combined-all'
   | 'combined-uncommitted'
   | 'combined-branch'
@@ -40,6 +42,9 @@ export type CommitCompareSnapshot = Pick<
   subject?: string
   message?: string
 }
+
+/** One turn's checkpoints; the working tree stands in for the later one while no later turn has bounded it. */
+export type TurnDiffCompare = AgentSessionTurnDiffBounds
 
 export type CombinedDiffAlternate = {
   source: 'combined-all' | 'combined-branch'
@@ -92,6 +97,7 @@ export type EditorTabView =
       diffSource?: DiffSource
       branchCompare?: BranchCompareSnapshot
       commitCompare?: CommitCompareSnapshot
+      turnDiff?: TurnDiffCompare
       branchOldPath?: string
       combinedAlternate?: CombinedDiffAlternate
       combinedAreaFilter?: string
