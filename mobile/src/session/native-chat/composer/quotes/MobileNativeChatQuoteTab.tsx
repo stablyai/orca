@@ -1,4 +1,4 @@
-import { useContext, type RefObject } from 'react'
+import { useContext, useEffect, type RefObject } from 'react'
 import { Alert, Pressable, Text, View, type TextInputInstance } from 'react-native'
 import { Ellipsis } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -24,8 +24,7 @@ const KEEP_SELECTION_PROPS = {
   onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault()
 }
 
-/** What to do with the agent-reply passage the user selected, on the composer's top edge like the goal
- *  strip: Copy it, Quote it into the draft, Reply to it (quote, then type), or ⋯ for the reply's sheet. */
+/** Copy, Quote, Reply and ⋯ (the reply's sheet) for the selected reply passage, docked like the goal strip. */
 export function MobileNativeChatQuoteTab({
   value,
   onChangeText,
@@ -42,6 +41,8 @@ export function MobileNativeChatQuoteTab({
   const t = useMobileTranslation()
   const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const { replyActions } = useContext(MobileNativeChatRowOverlaysContext)
+  // Mounted even with nothing selected, so replies know a long press can leave their sheet to this tab.
+  useEffect(() => replyActions?.offerTab(), [replyActions])
   const quote = useMobileNativeChatSelectionQuote()
   if (quote === null) {
     return null

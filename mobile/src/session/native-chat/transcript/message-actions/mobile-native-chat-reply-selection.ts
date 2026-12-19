@@ -7,7 +7,7 @@ import { NATIVE_CHAT_QUOTE_SOURCE_DATASET } from '../../../../../../src/shared/n
 
 const REPLY_ID_ATTRIBUTE = 'data-native-chat-reply-id'
 
-/** A reply's quote marker, naming the reply so the selection's actions can open its sheet. */
+/** A reply's quote marker, naming the reply so the selection's ⋯ opens its sheet. */
 export function replyQuoteSourceDataSet(messageId: string): Record<string, string> {
   return { ...NATIVE_CHAT_QUOTE_SOURCE_DATASET, nativeChatReplyId: messageId }
 }
@@ -16,33 +16,41 @@ export function selectedReplyId(source: Element): string | null {
   return source.getAttribute(REPLY_ID_ATTRIBUTE) || null
 }
 
-/**
- * Whether a long press on this row selects its text in place rather than opening its actions sheet.
- * Only the chat page can read the selection to offer Copy, Quote, Reply and the sheet; an agent's
- * reply with nothing to select keeps the sheet, so Fork stays reachable on it.
- */
+/** Whether a long press selects this row's text in place; otherwise it opens the actions sheet. */
 export function replyLongPressSelectsText(row: {
   platform: string
+  /** A selection tab shares this row's actions, so Copy message and Fork stay one tap away. */
+  tabOffered: boolean
   role: NativeChatMessage['role']
   fromAgent: boolean
-  prose: readonly NativeChatBlock[]
+  /** The prose as drawn, after a bot's quiet marker is taken out. */
+  drawnProse: readonly NativeChatBlock[]
 }): boolean {
   return (
     row.platform === 'web' &&
+    row.tabOffered &&
     row.role === 'assistant' &&
     !row.fromAgent &&
-    row.prose.some((block) => isTextBlock(block) && block.text.trim() !== '')
+    row.drawnProse.some((block) => isTextBlock(block) && block.text.trim() !== '')
   )
 }
 
-/** Reply rows that select in place register here, so the selection's ⋯ opens the right sheet. */
-export function createReplyActionsRegistry(): {
-  register: (messageId: string, open: () => void) => () => void
-  open: (messageId: string) => boolean
-} {
+export type ReplyActionsRegistry = ReturnType<typeof createReplyActionsRegistry>
+
+/** Reply rows that select in place register here, so the selection tab's ⋯ opens the right sheet. */
+export function createReplyActionsRegistry() {
   const openers = new Map<string, () => void>()
+  const listeners = new Set<() => void>()
+  let tabs = 0
+  const setTabs = (next: number) => {
+    const changed = tabs > 0 !== next > 0
+    tabs = next
+    if (changed) {
+      listeners.forEach((listener) => listener())
+    }
+  }
   return {
-    register: (messageId, open) => {
+    register: (messageId: string, open: () => void) => {
       openers.set(messageId, open)
       return () => {
         // A remounted row for the same reply may have registered since.
@@ -51,10 +59,20 @@ export function createReplyActionsRegistry(): {
         }
       }
     },
-    open: (messageId) => {
+    open: (messageId: string): boolean => {
       const open = openers.get(messageId)
       open?.()
       return open !== undefined
+    },
+    /** A mounted selection tab; while none is, rows keep the long-press sheet. */
+    offerTab: () => {
+      setTabs(tabs + 1)
+      return () => setTabs(tabs - 1)
+    },
+    tabOffered: () => tabs > 0,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
     }
   }
 }

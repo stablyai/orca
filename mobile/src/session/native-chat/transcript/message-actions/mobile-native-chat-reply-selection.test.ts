@@ -39,20 +39,21 @@ it("names the reply a selected passage is from, so its ⋯ opens that reply's sh
 
 const text = (value: string): NativeChatBlock => ({ type: 'text', text: value })
 
-it('selects in place only for an agent reply with text, on the chat page', () => {
+it('selects in place only where the selection tab can still reach the reply sheet', () => {
   const row = {
     platform: 'web',
+    tabOffered: true,
     role: 'assistant',
     fromAgent: false,
-    prose: [text('Done.')]
+    drawnProse: [text('Done.')]
   } as const
   expect(replyLongPressSelectsText(row)).toBe(true)
-  // Native screens cannot offer Quote or the sheet from a selection.
+  // Native screens read no page selection.
   expect(replyLongPressSelectsText({ ...row, platform: 'ios' })).toBe(false)
-  expect(replyLongPressSelectsText({ ...row, platform: 'android' })).toBe(false)
-  // Your own message keeps its sheet (Edit, Copy & start new chat).
+  // No tab (a prompt owns the input, a queued edit, a group room): the sheet keeps Copy message and Fork.
+  expect(replyLongPressSelectsText({ ...row, tabOffered: false })).toBe(false)
   expect(replyLongPressSelectsText({ ...row, role: 'user' })).toBe(false)
   expect(replyLongPressSelectsText({ ...row, fromAgent: true })).toBe(false)
-  // Nothing to select, so a long press is the only way to its Fork.
-  expect(replyLongPressSelectsText({ ...row, prose: [text('  ')] })).toBe(false)
+  // Nothing to select, such as a bot's quiet result.
+  expect(replyLongPressSelectsText({ ...row, drawnProse: [text('  ')] })).toBe(false)
 })

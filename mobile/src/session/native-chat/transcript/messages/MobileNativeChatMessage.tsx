@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useContext, useMemo } from 'react'
 import { MobileNativeChatUnsentNoticeUpdate } from './MobileNativeChatUnsentNoticeUpdate'
 import { Text, View } from 'react-native'
 import { MobileNativeChatLongPressContent as Content } from '../message-content/MobileNativeChatLongPressContent'
@@ -141,29 +141,20 @@ function MobileNativeChatMessageImpl({
         disclosureKey={`ask:${rowKey ?? message.id}`}
       />
     ) : null
-  // A ref keeps the memoized Markdown context stable as the message streams.
-  const pressedMessage = useRef(message)
-  useLayoutEffect(() => {
-    pressedMessage.current = message
-  }, [message])
-  const openActions = useCallback(
-    (via: 'longPress' | 'press') =>
-      openSheet(pressedMessage.current, via, rewindable ? { rewindable } : undefined),
-    [openSheet, rewindable]
-  )
-  // An agent's reply selects in place on the chat page; elsewhere long-press opens the actions sheet.
-  const onLongPress = useMobileNativeChatReplyLongPress({
-    message,
-    fromAgent: agentFrom !== undefined,
-    prose: drawnProse,
-    openSheet: openActions
-  })
   const bubbleStyle = [styles.content, isUser && styles.userBubble]
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
   const growingBlock =
     message.role === 'assistant' && mayStillGrow && activeTurnIsWorking === true
       ? message.blocks.at(-1)
       : undefined
+  // An agent's reply selects in place on the chat page; elsewhere long-press opens the actions sheet.
+  const onLongPress = useMobileNativeChatReplyLongPress({
+    message,
+    fromAgent: agentFrom !== undefined,
+    prose: drawnProse,
+    growing: growingBlock !== undefined,
+    rewindable
+  })
 
   const statusRow = turnStatus ? (
     <View

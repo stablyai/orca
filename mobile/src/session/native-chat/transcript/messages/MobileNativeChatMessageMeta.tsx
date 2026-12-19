@@ -10,8 +10,7 @@ import { stylesSheet } from './mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 /** A settled reply's copy and ⋯ (its time, fork and the rest); your own message and interim or live
- *  replies show nothing (long-press opens their menu, or on a reply in the chat page selects text whose
- *  tab has ⋯), and screen readers get a "More actions" button. */
+ *  replies show nothing (long-press or the selection tab opens their menu), and screen readers get a "More actions" button. */
 export function MobileNativeChatMessageMeta({
   message,
   rewindable,
