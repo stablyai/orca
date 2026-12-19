@@ -3,7 +3,8 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { translate } from '@/i18n/i18n'
 import {
   assertManagedBrowserMaterializationAllowed,
-  getClientCreationActionPolicy
+  getClientCreationActionPolicy,
+  refreshUnknownPairedBrowserStatus
 } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import {
   assertBrowserPageIdUnused,
@@ -182,7 +183,11 @@ export function createBrowserTabActions(
       if (!worktreeId) {
         return
       }
-      const browserAvailability = getClientCreationActionPolicy(state, worktreeId)[
+      const refresh = refreshUnknownPairedBrowserStatus(get, worktreeId)
+      if (refresh) {
+        await refresh
+      }
+      const browserAvailability = getClientCreationActionPolicy(get(), worktreeId)[
         'managed-browser'
       ]
       if (browserAvailability.state !== 'enabled') {
@@ -207,7 +212,10 @@ export function createBrowserTabActions(
               get(),
               { workspaceId: worktreeId, targetGroupId: target.groupId, split },
               runtimeEnvironmentId
-            )
+            ),
+            ...(refresh && get().activeWorktreeId !== state.activeWorktreeId
+              ? { selectWorktree: false, focusOnCreate: false }
+              : {})
           })
           if (created) {
             get().recordFeatureInteraction('browser-tab-created')
@@ -223,9 +231,11 @@ export function createBrowserTabActions(
         }
         throw new Error('The paired runtime could not create a managed browser tab.')
       }
+      const reveal = !refresh || get().activeWorktreeId === state.activeWorktreeId
       get().createBrowserTab(worktreeId, defaultUrl, {
+        activate: reveal,
         title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
-        focusAddressBar: true,
+        focusAddressBar: reveal,
         browserRuntimeEnvironmentId: null,
         ...(split ? { split } : { targetGroupId: target.groupId })
       })
@@ -238,7 +248,15 @@ export function createBrowserTabActions(
       if (!worktreeId) {
         return false
       }
-      const browserAvailability = getClientCreationActionPolicy(state, worktreeId)[
+      try {
+        const refresh = refreshUnknownPairedBrowserStatus(get, worktreeId)
+        if (refresh) {
+          await refresh
+        }
+      } catch {
+        return false
+      }
+      const browserAvailability = getClientCreationActionPolicy(get(), worktreeId)[
         'managed-browser'
       ]
       if (browserAvailability.state !== 'enabled') {
@@ -256,7 +274,10 @@ export function createBrowserTabActions(
             worktreeId,
             environmentId: runtimeEnvironmentId,
             url,
-            profileId: profileId ?? 'default'
+            profileId: profileId ?? 'default',
+            ...(get().activeWorktreeId !== worktreeId
+              ? { selectWorktree: false, focusOnCreate: false }
+              : {})
           })
         } catch (error) {
           console.warn(
@@ -267,7 +288,7 @@ export function createBrowserTabActions(
         }
       }
       get().createBrowserTab(worktreeId, url, {
-        activate: true,
+        activate: get().activeWorktreeId === worktreeId,
         sessionProfileId: profileId,
         browserRuntimeEnvironmentId: null
       })
