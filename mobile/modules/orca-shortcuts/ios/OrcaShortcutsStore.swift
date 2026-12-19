@@ -5,6 +5,8 @@ public struct OrcaShortcutBot: Codable, Equatable, Sendable {
   public let id: String
   public let pairedHostId: String
   public let executionHostId: String
+  /// Which pairing with that computer the list was saved under; nil on pairings without an id.
+  public let pairingId: String?
   public let botId: String
   public let name: String
   public let computerName: String

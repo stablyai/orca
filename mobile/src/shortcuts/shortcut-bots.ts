@@ -3,12 +3,15 @@ import { parseBotAvatar } from '../../../src/shared/bot-avatar'
 import { botFallback } from '../../../src/shared/bots/bot-avatar-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { PhoneBot } from '../bots/host-bots-operations'
+import type { StoredHostProfile } from '../host-catalog/host-profile'
 
 // The shape OrcaShortcutsStore.swift decodes; a field Swift reads as optional is omitted, never null.
 export const shortcutBotSchema = z.object({
   id: z.string().min(1),
   pairedHostId: z.string().min(1),
   executionHostId: z.string().min(1),
+  // The computer's `pairingId`, so a message made from this list names its pairing.
+  pairingId: z.string().min(1).optional(),
   botId: z.string().min(1),
   name: z.string(),
   computerName: z.string(),
@@ -35,7 +38,7 @@ export function shortcutBotsPlace(key: string): { pairedHostId: string; executio
 
 export function shortcutBot(
   place: { pairedHostId: string; executionHostId: string },
-  computerName: string,
+  computer: Pick<StoredHostProfile, 'name' | 'pairingId'>,
   bot: PhoneBot
 ): ShortcutBot {
   const avatar = parseBotAvatar(bot.avatar)
@@ -43,9 +46,10 @@ export function shortcutBot(
     // Two computers can each have a bot with one id.
     id: JSON.stringify([place.pairedHostId, place.executionHostId, bot.id]),
     ...place,
+    ...(computer.pairingId ? { pairingId: computer.pairingId } : {}),
     botId: bot.id,
     name: bot.name,
-    computerName,
+    computerName: computer.name,
     folderWorkspaceId: bot.folderWorkspaceId,
     ...(avatar?.kind === 'mascot' ? { mascot: avatar.id } : {}),
     ...(bot.avatarColor ? { color: bot.avatarColor } : {}),

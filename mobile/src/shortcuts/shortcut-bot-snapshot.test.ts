@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 
 const saved = vi.hoisted((): { bots: string | null } => ({ bots: null }))
-const mac = vi.hoisted(() => ({ name: 'Test Mac' }))
+const mac = vi.hoisted((): { name: string; pairingId?: string } => ({ name: 'Test Mac' }))
 
 vi.mock('../../modules/orca-shortcuts/src/index', () => ({
   OrcaShortcuts: {
@@ -19,7 +19,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
         ? JSON.stringify([
             {
               id: 'mac',
-              name: mac.name,
+              ...mac,
               endpoint: 'ws://10.0.0.2:6768',
               publicKeyB64: 'a2V5',
               lastConnected: 0
@@ -145,7 +145,7 @@ it('should drop a computer’s bots when it turns Bots off, and bring them back 
   stop()
 })
 
-it('should rename the computer of bots not read since launch when it is renamed', async () => {
+it('should keep bots not read since launch up to date when their computer is renamed or paired again', async () => {
   const bot = {
     id: 'mac server ada',
     pairedHostId: 'mac',
@@ -170,11 +170,13 @@ it('should rename the computer of bots not read since launch when it is renamed'
     computerName: 'Renamed Mac'
   })
   mac.name = 'Renamed again'
+  mac.pairingId = 'again'
   app.changed('inactive')
   await vi.advanceTimersByTimeAsync(0)
   expect(shortcutBotSnapshotSchema.parse(JSON.parse(saved.bots)).bots).toContainEqual({
     ...bot,
-    computerName: 'Renamed again'
+    computerName: 'Renamed again',
+    pairingId: 'again'
   })
   stop()
 })

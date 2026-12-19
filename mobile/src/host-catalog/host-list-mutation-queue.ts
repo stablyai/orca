@@ -5,11 +5,11 @@ import type { StoredHostProfile } from './host-profile'
 // Why: serialize host metadata RMW so concurrent writers cannot drop updates.
 let hostListMutation: Promise<void> = Promise.resolve()
 
-// Known at once, where reading the saved list would come too late. Kept when a host is paired again.
-const hostRemovedAt = new Map<string, number>()
+let lastWritten: readonly StoredHostProfile[] | null = null
 
-export function hostWasRemovedSince(hostId: string, time: number): boolean {
-  return (hostRemovedAt.get(hostId) ?? -Infinity) >= time
+/** The saved list without waiting to read it; null until this launch first writes it. */
+export function lastWrittenHostProfiles(): readonly StoredHostProfile[] | null {
+  return lastWritten
 }
 
 /** Settles once every mutation queued so far has, so a reader never sees a half-written list. */
@@ -37,12 +37,7 @@ export async function mutateStoredHosts(
       return
     }
     await writeStoredHostProfiles(next)
-    const kept = new Set(next.map(({ id }) => id))
-    for (const { id } of current) {
-      if (!kept.has(id)) {
-        hostRemovedAt.set(id, Date.now())
-      }
-    }
+    lastWritten = next
     hostListLoads.dropSharedHostListLoad()
   })
 }

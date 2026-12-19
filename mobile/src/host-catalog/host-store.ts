@@ -26,6 +26,7 @@ import {
   getHostCredentialWriteRevision,
   markHostCredentialWrite
 } from '../host-credentials/host-credential-write-revision'
+import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { createUnpairedHostCredentialDeletion } from '../pairing/unpaired-host-credential-deletion'
 import { readStoredHostProfilesForMutation, toStoredHostProfile } from './host-metadata-store'
 import {
@@ -168,10 +169,15 @@ export async function savePairedHost(
         next = hosts
           .filter(({ id }) => !duplicateHostIds.has(id))
           .map((candidate) =>
-            candidate.id === stored.id ? mergeHostNameIdentity(stored, candidate) : candidate
+            candidate.id === stored.id
+              ? { ...mergeHostNameIdentity(stored, candidate), pairingId: candidate.pairingId }
+              : candidate
           )
       } else {
-        next = [...hosts.filter(({ id }) => !duplicateHostIds.has(id)), stored]
+        next = [
+          ...hosts.filter(({ id }) => !duplicateHostIds.has(id)),
+          { ...stored, pairingId: randomV4Uuid() }
+        ]
       }
       if (duplicateHostIds.size > 0) {
         if (index === -1) {

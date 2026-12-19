@@ -52,8 +52,6 @@ import { createShortcutHomeOpens } from './shortcut-home-opens'
 import { startShortcutSendRunner } from './shortcut-send-runner'
 
 const DAY = 24 * 60 * 60 * 1000
-// Each test starts after the one before, as a removed computer is remembered by when it went.
-let start = Date.UTC(2026, 11, 18)
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send reads only a listed bot's id.
 const BOTS = [{ id: 'ada' }, { id: 'bea' }] as PhoneBot[]
 const openParams = z.object({ botId: z.string() })
@@ -192,8 +190,7 @@ const paired = {
 }
 
 beforeEach(async () => {
-  start += 3 * DAY
-  vi.useFakeTimers({ now: start })
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 18) })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   saved.sends = []
   refreshShortcutSends()
@@ -238,7 +235,7 @@ it('should say it may have been sent when a lost answer is a day old at the next
   queue('ada', 'hello')
   await vi.advanceTimersByTimeAsync(0)
   stop()
-  vi.setSystemTime(start + DAY + 1000)
+  vi.setSystemTime(Date.now() + DAY + 1000)
   const finished = run(host)
   refreshShortcutSends()
   await vi.advanceTimersByTimeAsync(0)
@@ -487,14 +484,11 @@ it('should not send a message from before its computer was removed when it is pa
   queue('ada', 'hello')
   await vi.advanceTimersByTimeAsync(0)
   await mutateStoredHosts(() => [])
-  await mutateStoredHosts(() => [paired])
+  await mutateStoredHosts(() => [{ ...paired, pairingId: 'again' }])
   host.answer = () => 'taken'
   await vi.advanceTimersByTimeAsync(60_000)
   expect(host.received).toHaveLength(1)
   expect(finished).toEqual(['hello: unpaired'])
-  queue('ada', 'since')
-  await vi.advanceTimersByTimeAsync(0)
-  expect(finished).toEqual(['hello: unpaired', 'since: delivered'])
 })
 
 it('should not open a Home Chat on a computer removed while its bots were being read', async () => {

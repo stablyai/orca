@@ -10271,7 +10271,7 @@
   "shortcuts": {
     "send": {
       "notSent": "Message not sent",
-      "computerUnpaired": "Orca is no longer paired with {{computer}}, so your message to {{bot}} wasn’t sent.",
+      "computerUnpaired": "The pairing with {{computer}} ended before your message to {{bot}} could go, so it wasn’t sent.",
       "botGone": "{{bot}} is no longer on {{computer}}, so your message wasn’t sent.",
       "tooOld": "Your message to {{bot}} waited more than a day, so it wasn’t sent.",
       "withdrawn": "Your message to {{bot}} was taken back before the bot got it, so it wasn’t sent.",

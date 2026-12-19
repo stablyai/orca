@@ -15,8 +15,9 @@ import {
 } from '../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { SHARED_BOT_HOST_ERRORS } from '../../../src/shared/bots/shared-bot-hosts'
 import { structuredAgentSessionBlocksTooLarge } from '../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { hostWasRemovedSince } from '../host-catalog/host-list-mutation-queue'
+import { lastWrittenHostProfiles } from '../host-catalog/host-list-mutation-queue'
 import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
+import type { StoredHostProfile } from '../host-catalog/host-profile'
 import { openBotHomeChat } from '../bots/host-bots-read'
 import { translate } from '../i18n/mobile-i18n'
 import { readHostStatusReply } from '../query/host-status-query'
@@ -54,6 +55,17 @@ function isFinalRefusal(failure: AgentSessionWriteFailure): boolean {
   )
 }
 
+/** Whether the pairing the send was made under is still there; one made before they had ids has none. */
+function pairingKept({ bot }: ShortcutSend, hosts: readonly StoredHostProfile[]): boolean {
+  return hosts.some((host) => host.id === bot.pairedHostId && host.pairingId === bot.pairingId)
+}
+
+/** False once this launch has seen the send's pairing end, even if its computer is paired again. */
+export function shortcutPairingKeptNow(send: ShortcutSend): boolean {
+  const hosts = lastWrittenHostProfiles()
+  return !hosts || pairingKept(send, hosts)
+}
+
 /** As `shortcutSendStopped`, without waiting to read the saved pairings. */
 export function shortcutSendStoppedNow(
   send: ShortcutSend,
@@ -62,10 +74,10 @@ export function shortcutSendStoppedNow(
   if (signal.aborted) {
     return { kind: 'waiting' }
   }
-  return hostWasRemovedSince(send.bot.pairedHostId, send.createdAt) ? { kind: 'unpaired' } : null
+  return shortcutPairingKeptNow(send) ? null : { kind: 'unpaired' }
 }
 
-/** What stops a send before it goes: Orca closing, or its computer no longer being paired. */
+/** What stops a send before it goes: Orca closing, or the pairing it was made under ending. */
 export async function shortcutSendStopped(
   send: ShortcutSend,
   signal: AbortSignal
@@ -79,7 +91,7 @@ export async function shortcutSendStopped(
   if (stopped) {
     return stopped
   }
-  return paired.some((host) => host.id === send.bot.pairedHostId) ? null : { kind: 'unpaired' }
+  return pairingKept(send, paired) ? null : { kind: 'unpaired' }
 }
 
 /** The computer already has this id, so asking with the first request's choice can't send it twice. */

@@ -72,6 +72,8 @@ export const HostProfileSchema = z.object({
 // Never persist deviceToken in AsyncStorage; join it from Keychain when loading the host.
 export const StoredHostProfileSchema = z.object({
   id: z.string().min(1),
+  // Random, and new each time a removed computer is paired again; missing on pairings older than it.
+  pairingId: salvagedOptional('pairingId', z.string().min(1)).optional(),
   name: z.string().min(1),
   ...hostNameIdentityFields,
   endpoint: z.string().min(1),

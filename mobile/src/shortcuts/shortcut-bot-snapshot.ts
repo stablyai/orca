@@ -31,14 +31,12 @@ async function nextShortcutBots(): Promise<ShortcutBot[] | null> {
   if (!paired) {
     return null
   }
-  const names = new Map(paired.map((host) => [host.id, host.name]))
+  const computers = new Map(paired.map((host) => [host.id, host]))
   const listed = readAllListedHostBots()
   const fresh = [...listed].flatMap(([key, bots]) => {
     const place = shortcutBotsPlace(key)
-    const computerName = names.get(place.pairedHostId)
-    return computerName === undefined
-      ? []
-      : bots.map((bot) => shortcutBot(place, computerName, bot))
+    const computer = computers.get(place.pairedHostId)
+    return computer ? bots.map((bot) => shortcutBot(place, computer, bot)) : []
   })
   // With Bots off a computer lists none, so its saved ones go too.
   const readKeys = new Set(
@@ -50,10 +48,10 @@ async function nextShortcutBots(): Promise<ShortcutBot[] | null> {
   const saved = savedBots()
   // A computer not read since launch keeps its saved bots until it is unpaired.
   const kept = saved.flatMap((bot) => {
-    const computerName = names.get(bot.pairedHostId)
-    return computerName === undefined || readKeys.has(`${bot.pairedHostId}\n${bot.executionHostId}`)
+    const computer = computers.get(bot.pairedHostId)
+    return !computer || readKeys.has(`${bot.pairedHostId}\n${bot.executionHostId}`)
       ? []
-      : [{ ...bot, computerName }]
+      : [{ ...bot, pairingId: computer.pairingId, computerName: computer.name }]
   })
   const next = [...fresh, ...kept]
   return JSON.stringify(next) === JSON.stringify(saved) ? null : next

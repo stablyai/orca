@@ -3,12 +3,12 @@ import { useCallback, useEffect, useRef } from 'react'
 import { Alert, AppState } from 'react-native'
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
 import { botPlaceClient, useOpenBotHome } from '../bots/use-open-bot-home'
-import { hostWasRemovedSince } from '../host-catalog/host-list-mutation-queue'
 import { translate } from '../i18n/mobile-i18n'
 import { readWorkspaceRouteExecutionHost } from '../navigation/route-param-reader'
 import { workspaceOnScreen } from '../notifications/delivery-policy/notification-viewing-policy'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import { botPlaceOf, type ShortcutSendOutcome } from './attempt-shortcut-send'
+import { shortcutPairingKeptNow } from './deliver-shortcut-send'
 import { refreshShortcutSends, type ShortcutSend } from './pending-shortcut-sends'
 import { startShortcutBotSnapshot } from './shortcut-bot-snapshot'
 import { createShortcutHomeOpens } from './shortcut-home-opens'
@@ -22,7 +22,7 @@ function notSentLine(send: ShortcutSend, outcome: ShortcutSendOutcome): string |
     case 'unpaired':
       return translate(
         'shortcuts.send.computerUnpaired',
-        'Orca is no longer paired with {{computer}}, so your message to {{bot}} wasn’t sent.',
+        'The pairing with {{computer}} ended before your message to {{bot}} could go, so it wasn’t sent.',
         vars
       )
     case 'too-old':
@@ -140,7 +140,7 @@ export function ShortcutSendRouter() {
     const homes = createShortcutHomeOpens({
       open: (send, current, opened) => {
         const place = botPlaceOf(send)
-        const stillPaired = () => !hostWasRemovedSince(send.bot.pairedHostId, send.createdAt)
+        const stillPaired = () => shortcutPairingKeptNow(send)
         if (place && stillPaired()) {
           const { botId: id, name, folderWorkspaceId } = send.bot
           app.current.openBotHome(
