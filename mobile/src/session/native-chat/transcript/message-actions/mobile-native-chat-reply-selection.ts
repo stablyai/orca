@@ -8,8 +8,9 @@ import { isNativeChatDirectiveLine } from '../../../../../../src/shared/native-c
 
 const REPLY_ID_ATTRIBUTE = 'data-native-chat-reply-id'
 const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
-// One level of parentheses inside the URL, as in `chart_(1).png`.
-const IMAGES_ONLY = /^\s*(?:!\[[^\]]*\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)\s*)+$/
+// One level of parentheses inside the URL, as in `chart_(1).png`; titles in any CommonMark quoting.
+const IMAGES_ONLY =
+  /^\s*(?:!\[[^\]]*\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)\s*)+$/
 
 /** A reply's quote marker, naming the reply so the selection's ⋯ opens its sheet. */
 export function replyQuoteSourceDataSet(messageId: string): Record<string, string> {

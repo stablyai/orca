@@ -60,6 +60,8 @@ it('selects in place only where the selection tab can still reach the reply shee
     '---',
     '![chart](chart.png)',
     '![chart](https://example.com/chart_(1).png) ![b](b.png "B")',
+    "![chart](chart.png 'Chart')",
+    '![chart](chart.png (Chart))',
     '::orca-visual{file="chart.html"}'
   ]) {
     expect(replyLongPressSelectsText({ ...row, drawnProse: [text(silent)] })).toBe(false)
