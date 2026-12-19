@@ -10,6 +10,7 @@ import { getProviderDisplayName } from '../../../../shared/agent-usage/display/u
 import { ProviderIcon } from '../status-bar/usage/provider-usage-labels'
 import {
   USAGE_PACE_BAND_TEXT_CLASS,
+  usageIndicatorAccessibleLabel,
   usageResetLabel,
   usageWindowLengthLabel
 } from './usage-indicator-labels'
@@ -56,24 +57,17 @@ export const UsageRing = React.forwardRef<
   const marker = usagePaceMarkerPercent(window, state.now, state.display)
   const tickInner = marker === null ? null : ringPoint(RADIUS - STROKE / 2 - 1, marker / 100)
   const tickOuter = marker === null ? null : ringPoint(RADIUS + STROKE / 2, marker / 100)
-  const vars = {
+  const resets = usageResetLabel(window, state.now, t)
+  const windowLabel = usageWindowLengthLabel(window, t)
+  const compactLabel = usageResetLabel(window, state.now, t, true) ?? windowLabel
+  const label = usageIndicatorAccessibleLabel({
     provider: getProviderDisplayName(reading.provider),
-    window: usageWindowLengthLabel(window),
+    windowLabel,
     percent: shown,
-    resets: usageResetLabel(window, state.now)
-  }
-  const label =
-    state.display === 'remaining'
-      ? t(
-          'usageIndicators.ring.labelRemaining',
-          '{{provider}} {{window}} usage: {{percent}}% left, resets in {{resets}}. Show usage',
-          vars
-        )
-      : t(
-          'usageIndicators.ring.label',
-          '{{provider}} {{window}} usage: {{percent}}% used, resets in {{resets}}. Show usage',
-          vars
-        )
+    resets,
+    display: state.display,
+    t
+  })
   return (
     <button
       ref={ref}
@@ -130,7 +124,7 @@ export const UsageRing = React.forwardRef<
       >
         <ProviderIcon provider={reading.provider} size={11} />
         <span className="mt-px text-[7.5px] leading-[9px] text-muted-foreground tabular-nums">
-          {usageResetLabel(window, state.now, true)}
+          {compactLabel}
         </span>
       </span>
       <span

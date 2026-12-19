@@ -177,7 +177,8 @@ const AGENT_USAGE_PROVIDERS: Readonly<Record<string, ProviderRateLimits['provide
   grok: 'grok',
   cursor: 'cursor',
   zcode: 'zcode',
-  muse: 'muse'
+  muse: 'muse',
+  copilot: 'copilot'
 }
 
 /** The usage provider whose plan an agent spends; agents that bring their own keys have none. */

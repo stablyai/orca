@@ -11,6 +11,7 @@ import { getProviderDisplayName } from '../../../../shared/agent-usage/display/u
 import { UsageIndicatorMenu } from './UsageIndicatorMenu'
 import {
   USAGE_PACE_BAND_BG_CLASS,
+  usageIndicatorAccessibleLabel,
   usageResetLabel,
   usageWindowLengthLabel
 } from './usage-indicator-labels'
@@ -23,7 +24,7 @@ export function ComposerUsageMeter({
   agent: string | null | undefined
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const state = useUsageIndicatorProviders()
+  const state = useUsageIndicatorProviders({ followMachinePick: false })
   const provider = usageProviderForAgent(agent)
   const reading = provider ? state.readings.find((entry) => entry.provider === provider) : undefined
   if (!reading) {
@@ -33,25 +34,17 @@ export function ComposerUsageMeter({
   const shown = getDisplayedUsagePercentage(window.usedPercent, state.display)
   const band = usageWindowPaceBand(window, state.now, state.thresholds)
   const marker = usagePaceMarkerPercent(window, state.now, state.display)
-  const resets = usageResetLabel(window, state.now)
-  const vars = {
+  const resets = usageResetLabel(window, state.now, t)
+  const windowLabel = usageWindowLengthLabel(window, t)
+  const chipLabel = resets ?? windowLabel
+  const label = usageIndicatorAccessibleLabel({
     provider: getProviderDisplayName(reading.provider),
-    window: usageWindowLengthLabel(window),
+    windowLabel,
     percent: shown,
-    resets
-  }
-  const label =
-    state.display === 'remaining'
-      ? t(
-          'usageIndicators.ring.labelRemaining',
-          '{{provider}} {{window}} usage: {{percent}}% left, resets in {{resets}}. Show usage',
-          vars
-        )
-      : t(
-          'usageIndicators.ring.label',
-          '{{provider}} {{window}} usage: {{percent}}% used, resets in {{resets}}. Show usage',
-          vars
-        )
+    resets,
+    display: state.display,
+    t
+  })
   return (
     <UsageIndicatorMenu side="top" align="end">
       <button
@@ -61,7 +54,7 @@ export function ComposerUsageMeter({
         data-composer-usage-meter={reading.provider}
         className="inline-flex h-6 items-center gap-1.5 rounded-md px-1.5 text-[11px] text-muted-foreground tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent"
       >
-        <span aria-hidden>{resets}</span>
+        <span aria-hidden>{chipLabel}</span>
         <span aria-hidden className="relative flex h-3 w-14 items-center">
           <span className="block h-1.5 w-full overflow-hidden rounded-full bg-muted-foreground/20">
             <span

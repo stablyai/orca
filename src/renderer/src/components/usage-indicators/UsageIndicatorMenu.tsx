@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
-import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -87,13 +86,39 @@ function UsageIndicatorOptions(): React.JSX.Element {
     >
       <div className="flex items-center gap-1.5">
         <span>{t('usageIndicators.window.label', 'Rings and chat meter show')}</span>
-        <SettingsSegmentedControl<UsageWindowChoice>
-          value={choice}
-          onChange={setUsageWindowChoice}
-          ariaLabel={t('usageIndicators.window.label', 'Rings and chat meter show')}
-          size="sm"
-          options={choices}
-        />
+        <div
+          role="group"
+          aria-label={t('usageIndicators.window.label', 'Rings and chat meter show')}
+          className="inline-flex items-center rounded-md border border-border/70 bg-muted/40 p-0.5"
+        >
+          {choices.map((option) => {
+            const active = choice === option.value
+            return (
+              <DropdownMenuItem
+                key={option.value}
+                asChild
+                onSelect={(event) => {
+                  event.preventDefault()
+                  setUsageWindowChoice(option.value)
+                }}
+              >
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
+                  className={cn(
+                    'rounded px-2 py-0.5 text-[11px] leading-4 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                    active
+                      ? 'bg-background font-medium text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {option.label}
+                </button>
+              </DropdownMenuItem>
+            )
+          })}
+        </div>
       </div>
       <div
         className="flex items-center gap-2"

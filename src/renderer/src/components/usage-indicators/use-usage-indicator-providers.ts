@@ -31,10 +31,13 @@ export type UsageIndicatorState = {
 }
 
 /** The status bar's usage providers (same owner, machine pick and visibility), each at the chosen window. */
-export function useUsageIndicatorProviders(): UsageIndicatorState {
+export function useUsageIndicatorProviders(options?: {
+  followMachinePick?: boolean
+}): UsageIndicatorState {
   const local = useAppStoreKey('rateLimits')
   const usageMachine = useUsageMachine()
-  const { rateLimits, remoteOwner } = useOwnerUsageRateLimits(local, usageMachine.pickedHostId)
+  const hostId = options?.followMachinePick === false ? undefined : usageMachine.pickedHostId
+  const { rateLimits, remoteOwner } = useOwnerUsageRateLimits(local, hostId)
   const settings = useAppStoreKey('settings')
   const statusBarItems = useAppStoreKey('statusBarItems')
   const localDetectedAgentIds = useAppStoreKey('detectedAgentIds')
