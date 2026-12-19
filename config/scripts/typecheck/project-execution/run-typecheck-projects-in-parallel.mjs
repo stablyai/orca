@@ -8,7 +8,7 @@ import {
   readPinnedBunVersion,
   resolvePinnedBunExecutable
 } from '../../tool-invocation/pinned-bun-executable.mjs'
-import { bunIncrementalArgs } from './bun-typecheck-cache.mjs'
+import { prepareBunTypecheck } from './bun-typecheck-cache.mjs'
 import { resolveTsrsTypecheckCommand, supportsTsrs } from './tsrs-typecheck-compiler.mjs'
 import {
   acquireHostTypecheckLease,
@@ -223,8 +223,10 @@ export function resolveTypecheckCommand(
     )
   }
   if (compiler === 'bun') {
+    const cache = prepareBunTypecheck(config, root, bunThreads, cwd)
     return {
       program: bunExecutable,
+      publish: cache.publish,
       args: [
         'check',
         '-p',
@@ -233,7 +235,7 @@ export function resolveTypecheckCommand(
         String(bunThreads),
         '--no-pretty',
         '--all',
-        ...bunIncrementalArgs(config, root, bunThreads, cwd)
+        ...cache.args
       ],
       cwd
     }
@@ -250,10 +252,14 @@ function checkProject(
   { compiler, bunExecutable, bunThreads, checkers, root, spawnCompiler, onSpawn }
 ) {
   return new Promise((resolve, reject) => {
-    const child = spawnCompiler({
-      ...resolveTypecheckCommand(config, { compiler, bunExecutable, bunThreads, checkers, root }),
-      stdio: 'inherit'
+    const { publish, ...command } = resolveTypecheckCommand(config, {
+      compiler,
+      bunExecutable,
+      bunThreads,
+      checkers,
+      root
     })
+    const child = spawnCompiler({ ...command, stdio: 'inherit' })
     onSpawn?.(child)
     child.on('error', reject)
     child.on('close', (code, signal) => {
@@ -262,6 +268,7 @@ function checkProject(
       } else if (code !== 0) {
         reject(new Error(`${compiler} ${config} exited with code ${code}`))
       } else {
+        publish?.()
         resolve()
       }
     })

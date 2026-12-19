@@ -17,7 +17,7 @@ export function runE2eTypecheck({
   resolveBunExecutable = resolveTypecheckBunExecutable
 } = {}) {
   const selection = selectTypecheckCompiler(compiler, { root, resolveBunExecutable })
-  const command = resolveTypecheckCommand(CONFIG, {
+  const { publish, ...command } = resolveTypecheckCommand(CONFIG, {
     ...selection,
     root,
     bunThreads: Math.min(16, availableParallelism())
@@ -38,6 +38,9 @@ export function runE2eTypecheck({
     (result.code !== 0 && (!diagnosticExit || !/error TS\d+:/.test(output)))
   ) {
     throw new Error(`${compiler} ${CONFIG} failed to run: ${describeProcessFailure(result)}`)
+  }
+  if (result.code === 0) {
+    publish?.()
   }
   return { code: result.code, output }
 }

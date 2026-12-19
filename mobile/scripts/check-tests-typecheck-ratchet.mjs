@@ -161,6 +161,9 @@ export function collectTypecheckPass(root = process.cwd()) {
     timeoutMs: null,
     maxOutputBytes: 64 * 1024 * 1024
   })
+  if (result.code === 0 && !result.signal && !result.timedOut && !result.outputTruncated) {
+    command.publish?.()
+  }
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
   return {
     failing: parseFailingFiles(output),

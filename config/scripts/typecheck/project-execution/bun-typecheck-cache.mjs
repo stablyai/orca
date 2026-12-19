@@ -1,26 +1,35 @@
 import { runProcessSync } from '@orca/process-host'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
-  constants,
-  copyFileSync,
-  existsSync,
+  closeSync,
   linkSync,
   lstatSync,
   mkdirSync,
-  unlinkSync,
-  utimesSync
+  openSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
 } from 'node:fs'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { readPinnedBunVersion } from '../../tool-invocation/pinned-bun-executable.mjs'
 
 export function bunTypecheckCacheParent(root) {
   return join(root, '.cache', 'typecheck', 'bun')
 }
 
-const primaryRoots = new Map()
+const sharedRoots = new Map()
+const maxAgeMs = 7 * 24 * 60 * 60 * 1000
+const digestBytes = 32
+const maxBytes = 64 * 1024 * 1024
 
-function primaryRoot(root) {
-  if (!primaryRoots.has(root)) {
+function sharedRoot(root) {
+  if (!sharedRoots.has(root)) {
+    if (!lstatSync(join(root, '.git'), { throwIfNoEntry: false })) {
+      return null
+    }
     const result = runProcessSync({
       program: 'git',
       args: ['rev-parse', '--git-common-dir'],
@@ -28,30 +37,103 @@ function primaryRoot(root) {
       timeoutMs: 2000,
       maxOutputBytes: 4096
     })
-    const common = result.code === 0 && result.stdout && resolve(root, result.stdout.trimEnd())
-    primaryRoots.set(root, common && basename(common) === '.git' ? dirname(common) : null)
+    const common = result.code === 0 && result.stdout.trimEnd()
+    const dir = common && basename(common) === '.git' ? realpathSync(resolve(root, common)) : null
+    sharedRoots.set(root, dir)
   }
-  return primaryRoots.get(root)
+  return sharedRoots.get(root)
 }
 
-function seedFromPrimaryWorktree(root, cacheFile) {
-  if (process.env.CI || existsSync(cacheFile)) {
+function fileInfo(path, limit = maxBytes) {
+  const info = lstatSync(path, { throwIfNoEntry: false })
+  return info?.isFile() && info.size > 0 && info.size <= limit ? info : null
+}
+
+function atomicWrite(path, data, digest) {
+  const staging = `${path}.${randomUUID()}`
+  const fd = openSync(staging, 'wx', 0o600)
+  try {
+    try {
+      if (digest) {
+        writeFileSync(fd, digest)
+      }
+      writeFileSync(fd, data)
+    } finally {
+      closeSync(fd)
+    }
+    if (digest) {
+      renameSync(staging, path)
+    } else {
+      // A simultaneous local check may already have created its own build info.
+      linkSync(staging, path)
+    }
+  } finally {
+    rmSync(staging, { force: true })
+  }
+}
+
+function prepareSharedSeed({ root, config, cwd, version, file }) {
+  if (process.env.CI || process.env.ORCA_TYPECHECK_SHARED_CACHE === '0') {
     return
   }
   try {
-    const primary = lstatSync(join(root, '.git')).isFile() && primaryRoot(root)
-    if (!primary) {
+    const common = sharedRoot(root)
+    if (
+      !common ||
+      realpathSync(dirname(file)) !== join(realpathSync(root), relative(root, dirname(file)))
+    ) {
       return
     }
-    const source = join(primary, relative(root, cacheFile))
-    if (lstatSync(source).isFile()) {
-      // Publish a complete, independent copy only if another check hasn't won the race.
-      const staging = `${cacheFile}.${randomUUID()}`
-      copyFileSync(source, staging, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
+    const directory = join(common, 'orca-cache', 'bun-typecheck-v1')
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
+    if (realpathSync(directory) !== directory) {
+      return
+    }
+    const slot = join(directory, `${basename(file)}.seed`)
+    const project = relative(root, resolve(root, config))
+    const inputs = createHash('sha256')
+      .update(
+        JSON.stringify([
+          process.platform,
+          process.arch,
+          version,
+          basename(file),
+          project,
+          relative(root, cwd)
+        ])
+      )
+      .update(readFileSync(resolve(root, config)))
+      .update(readFileSync(join(root, 'pnpm-lock.yaml')))
+    if (project.startsWith(`mobile${sep}`)) {
+      inputs.update(readFileSync(join(root, 'mobile', 'pnpm-lock.yaml')))
+    }
+
+    // One bounded slot per project/thread count. The prefix covers both compatibility and contents.
+    const checksum = (data) => inputs.copy().update(data).digest()
+    const seed = fileInfo(slot, maxBytes + digestBytes)
+    const recent = seed && Date.now() - seed.mtimeMs < maxAgeMs
+    let before = fileInfo(file)
+    if (!before && recent) {
+      const bytes = readFileSync(slot)
+      const data = bytes.subarray(digestBytes)
+      if (data.length && checksum(data).equals(bytes.subarray(0, digestBytes))) {
+        atomicWrite(file, data)
+        before = fileInfo(file)
+      }
+    }
+
+    return () => {
       try {
-        linkSync(staging, cacheFile)
-      } finally {
-        unlinkSync(staging)
+        const after = fileInfo(file)
+        if (!after || (recent && before?.mtimeMs === after.mtimeMs)) {
+          return
+        }
+        const data = readFileSync(file)
+        if (after.size === data.length && fileInfo(file)?.mtimeMs === after.mtimeMs) {
+          atomicWrite(slot, data, checksum(data))
+        }
+      } catch {
+        // Publishing is optional even when the shared directory becomes unavailable.
       }
     }
   } catch {
@@ -59,8 +141,9 @@ function seedFromPrimaryWorktree(root, cacheFile) {
   }
 }
 
-export function bunIncrementalArgs(config, root, threads, cwd = root) {
-  const directory = join(bunTypecheckCacheParent(root), readPinnedBunVersion(root))
+export function prepareBunTypecheck(config, root, threads, cwd = root) {
+  const version = readPinnedBunVersion(root)
+  const directory = join(bunTypecheckCacheParent(root), version)
   const project = relative(root, resolve(root, config)).replaceAll(/[\\/]/g, '-')
   const stem = join(directory, `${project}-${threads}`)
   // Unchanged checks leave build info untouched. Refresh its age or recreate it after cleanup.
@@ -71,6 +154,9 @@ export function bunIncrementalArgs(config, root, threads, cwd = root) {
     mkdirSync(directory, { recursive: true })
   }
   // Bun inserts .bun-check before the build info extension.
-  seedFromPrimaryWorktree(root, `${stem}.bun-check.tsbuildinfo`)
-  return ['--incremental', '--tsBuildInfoFile', relative(cwd, `${stem}.tsbuildinfo`)]
+  const file = `${stem}.bun-check.tsbuildinfo`
+  return {
+    args: ['--incremental', '--tsBuildInfoFile', relative(cwd, `${stem}.tsbuildinfo`)],
+    publish: prepareSharedSeed({ root, config, cwd, version, file })
+  }
 }
