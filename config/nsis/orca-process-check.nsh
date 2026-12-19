@@ -11,7 +11,12 @@
 ; watchdog fires first: WINDOWS_UPDATE_INSTALL_EXIT_TIMEOUT_MS, update-install-exit-watchdog.ts;
 ; older releases allowed themselves 20 s, so the grace outlasts that too);
 ; a manual install asks first, then stops it at once. What still runs 2 s after that gets "cannot
-; be closed", whose silent default quits before any file has been changed.
+; be closed", whose silent default quits before any file has been changed. A silent install
+; instead retries the terminate/scan cycle a bounded number of times (processes spawned during
+; the restart window, e.g. CLI calls, are transient); if still blocked it leaves
+; %LOCALAPPDATA%\Orca\update-blocked.txt naming the install-folder process still blocking it,
+; relaunches the installed app without elevation so the user is not left closed, and only then
+; quits. The uninstaller keeps its previous silent behavior.
 ; A process this non-elevated installer cannot open (UAC-elevated, or another user's) is skipped,
 ; as the stock check skipped one whose path it could not read; the uninstaller's rollback still
 ; guards the files it holds. Before scanning, the installer writes %LOCALAPPDATA%\Orca\install.lock
@@ -20,6 +25,8 @@
 ; finds no openable process in $INSTDIR, a sharing-violation probe on Orca.exe waits out the
 ; initial grace window for an invisible sidecar to finish exiting without prompting or terminating.
 !define ORCA_UPDATE_EXIT_GRACE_MS 22000
+; Silent ("cannot be closed") retries: each cycle waits at least 2 s after a termination pass.
+!define ORCA_SILENT_BLOCKED_MAX_RETRIES 10
 
 ; PROCESSENTRY32W below is laid out for the 32-bit installer electron-builder builds.
 !if ${NSIS_PTR_SIZE} != 4
@@ -116,6 +123,29 @@
   !endif
 !macroend
 
+; Name the install-folder process that outlasted a silent install's retry budget, for the next
+; launch to report. Only called at the final give-up: a marker from a successful update would
+; wrongly report a block forever. UTF-16LE keeps non-ASCII image paths intact.
+!macro ORCA_WRITE_UPDATE_BLOCKED_MARKER PID_REG IMAGE_REG
+  Push $R4
+  ${If} $installMode == "all"
+    SetShellVarContext current
+  ${EndIf}
+  CreateDirectory "$LOCALAPPDATA\Orca"
+  ClearErrors
+  ; w truncates any stale marker from an earlier blocked attempt.
+  FileOpen $R4 "$LOCALAPPDATA\Orca\update-blocked.txt" w
+  ${IfNot} ${Errors}
+    FileWriteUTF16LE /BOM $R4 "pid=${PID_REG}$\r$\nimage=${IMAGE_REG}$\r$\n"
+    FileClose $R4
+  ${EndIf}
+  ClearErrors
+  ${If} $installMode == "all"
+    SetShellVarContext all
+  ${EndIf}
+  Pop $R4
+!macroend
+
 !macro customCheckAppRunning
   Push $0
   Push $1
@@ -124,6 +154,9 @@
   Push $4
   Push $5
   Push $6
+  Push $7
+  Push $8
+  Push $9
   Push $R0
   Push $R1
   Push $R2
@@ -144,6 +177,8 @@
   StrCpy $0 ""
   ; $2 is the tick count of the first pass that terminated something.
   StrCpy $2 ""
+  ; $9 counts silent cannot-be-closed retries; ${isUpdated} below overwrites $R9.
+  StrCpy $9 0
 
   ${Do}
     ; $3 is this pass's start; $1 is how far past the grace deadline it is.
@@ -151,6 +186,9 @@
     IntOp $1 $3 - $R8
     ; $R7 counts processes still running from $INSTDIR on this pass.
     StrCpy $R7 0
+    ; $7/$8 keep this pass's first install-folder process for the give-up marker.
+    StrCpy $7 ""
+    StrCpy $8 ""
     System::Call "kernel32::CreateToolhelp32Snapshot(i 2, i 0) p .R0"
     ; PROCESSENTRY32W: nine 4-byte fields, then WCHAR szExeFile[260].
     System::Alloc 556
@@ -176,10 +214,15 @@
             System::Call "kernel32::CloseHandle(p R4)"
             ${If} $R6 != 0
               ; StrCmp is case-insensitive; the separator keeps a sibling like "Orca-old" out.
+              ; $R4 is free here: compare a copy so $R5 keeps the full path for the marker.
               StrLen $R6 "$INSTDIR\"
-              StrCpy $R5 $R5 $R6
-              ${If} $R5 == "$INSTDIR\"
+              StrCpy $R4 $R5 $R6
+              ${If} $R4 == "$INSTDIR\"
                 IntOp $R7 $R7 + 1
+                ${If} $7 == ""
+                  StrCpy $7 $R3
+                  StrCpy $8 $R5
+                ${EndIf}
                 ; $0 is set only after a pass that found something (and, on a manual install,
                 ; after the user agreed), so nothing is terminated before that.
                 ${If} $1 >= 0
@@ -244,14 +287,40 @@
       ; refused or the app keeps starting again.
       IntOp $4 $3 - $2
       ${If} $4 >= 2000
-        ${If} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDCANCEL`
+        ${If} ${Silent}
+!ifndef BUILD_UNINSTALLER
+          ; No prompt can answer: keep terminating and rescanning a bounded number of cycles
+          ; (processes spawned during the restart window are transient), then relaunch and quit.
+          IntOp $9 $9 + 1
+          ${If} $9 <= ${ORCA_SILENT_BLOCKED_MAX_RETRIES}
+            System::Call "kernel32::GetTickCount() i .R8"
+            !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
+            !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
+            StrCpy $2 ""
+          ${Else}
+            ${If} $8 != ""
+              !insertmacro ORCA_WRITE_UPDATE_BLOCKED_MARKER $7 $8
+            ${EndIf}
+            !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
+            ; Exec would inherit a per-machine installer's elevation; ask the shell to run as the user.
+            ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
+            Quit
+          ${EndIf}
+!else
+          ; A silent uninstall keeps its previous default: quit without starting the app.
           !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
           Quit
+!endif
+        ${Else}
+          ${If} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDCANCEL`
+            !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
+            Quit
+          ${EndIf}
+          System::Call "kernel32::GetTickCount() i .R8"
+          !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
+          !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
+          StrCpy $2 ""
         ${EndIf}
-        System::Call "kernel32::GetTickCount() i .R8"
-        !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
-        !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
-        StrCpy $2 ""
       ${EndIf}
     ${ElseIf} $R0 = -1
     ${AndIf} $1 >= 2000
@@ -277,6 +346,9 @@
   Pop $R2
   Pop $R1
   Pop $R0
+  Pop $9
+  Pop $8
+  Pop $7
   Pop $6
   Pop $5
   Pop $4
