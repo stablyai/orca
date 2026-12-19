@@ -35852,7 +35852,8 @@
   },
   "rightSidebar": {
     "loadingNamedPanel": "Loading {{panel}}…",
-    "loadingPanel": "Loading panel…"
+    "loadingPanel": "Loading panel…",
+    "pluginPanelUnread": "{{count}} unread"
   },
   "projectSetup": {
     "absolutePath": "Project path must be an absolute path",

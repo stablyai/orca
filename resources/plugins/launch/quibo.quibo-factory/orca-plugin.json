@@ -19,6 +19,7 @@
       }
     ],
     "statusBarItems": [
+      { "id": "inbox" },
       { "id": "health", "text": "● Engine", "tooltip": "Engine health: checking" }
     ],
     "panels": [

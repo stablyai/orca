@@ -15,13 +15,17 @@ import {
   Stack,
   Text
 } from 'orca'
-import { ReplyBar } from './inbox-compose'
+import { AckButton, ReplyBar } from './inbox-compose'
 import type { InboxMessage } from './inbox-protocol'
 import { senderRole, type Thread } from './thread-grouping'
 
 const openKey = atom('')
 
-function Message({ message }: { message: InboxMessage }) {
+export function openThread(key: string): void {
+  set(openKey, key)
+}
+
+function Message({ message, onSent }: { message: InboxMessage; onSent: () => Promise<void> }) {
   return (
     <Stack gap="xs">
       <Row justify="between">
@@ -38,6 +42,7 @@ function Message({ message }: { message: InboxMessage }) {
         {message.urgent ? <Badge tone="warning">Urgent</Badge> : null}
       </Row>
       <Markdown content={message.text} />
+      {message.unread && message.mine ? <AckButton id={message.id} onSent={onSent} /> : null}
       <Separator />
     </Stack>
   )
@@ -70,7 +75,7 @@ export function Threads(props: {
           <Button onPress={() => set(openKey, '')}>All threads</Button>
         </Row>
         {open.messages.map((message) => (
-          <Message key={message.id} message={message} />
+          <Message key={message.id} message={message} onSent={onSent} />
         ))}
         <ReplyBar threadKey={open.key} messages={open.messages} onSent={onSent} />
       </Stack>
