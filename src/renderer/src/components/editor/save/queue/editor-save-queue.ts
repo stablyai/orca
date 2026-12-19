@@ -97,7 +97,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     // Explicit saves bypass autosave suspension but remain guarded; only Overwrite grants conflict consent.
     if (
       trigger === 'autosave' &&
-      (isAutosaveSuspendedForFile(liveFile) || holds.isHeld(state, liveFile))
+      (isAutosaveSuspendedForFile(liveFile, state) || holds.isHeld(state, liveFile))
     ) {
       return 'failed'
     }
