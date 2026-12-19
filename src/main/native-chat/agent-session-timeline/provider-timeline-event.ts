@@ -1,3 +1,4 @@
+import type { AgentSessionTurnActivity } from '../../../shared/agent-session/agent-session-turn-activity-wire'
 // Adapters provide stable provider keys; the assembler owns journal identities and lifecycle rules.
 // Only turn.open creates turns. Rejected admission changes nothing: retry backpressure, not failed/closed.
 // Settled rows never regress; external Stop cancels text/prompts but leaves calls for provider settlement.
@@ -75,6 +76,7 @@ export type ProviderTimelineEvent =
       /** A cancellation Orca made only to take a newer message (AgentJournalTurnLifecycle). */
       steered?: true
       durationMs?: number
+      outputTokens?: number
     }
   /** Background-task messages outlive their initiating call/turn and become unverifiable on session end. */
   | ({ type: 'item.open'; item: string; body: ProviderTimelineItemBody } & Produced &
@@ -119,7 +121,11 @@ export type ProviderTimelineEvent =
   | { type: 'request.subject'; request: string; subject: AgentJournalApprovalSubject }
   /** Use the named turn, otherwise open turn, otherwise last turn. */
   | ({ type: 'context.usage'; usage: AgentSessionContextUsage } & Joined)
-  | { type: 'activity'; text: string | null }
+  | {
+      type: 'activity'
+      text: string | null
+      outputSample?: AgentSessionTurnActivity['outputSample']
+    }
   /** Unmodeled traffic uses the bounded fallback row. */
   | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Produced & Joined)
   /** Record only host-provable session-end outcomes. */

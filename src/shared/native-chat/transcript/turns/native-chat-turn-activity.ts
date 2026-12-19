@@ -16,6 +16,7 @@ import {
 export type NativeChatTurnActivity = {
   kind: 'description'
   text: string
+  outputSample?: AgentSessionTurnActivity['outputSample']
   retry?: AgentSessionTurnRetryActivity
 }
 
@@ -113,6 +114,18 @@ export function selectStructuredAgentTurnActivity(
 ): NativeChatTurnActivity | null {
   if (!turnId || providerActivity?.turnId !== turnId) {
     return null
+  }
+  if (providerActivity.outputSample) {
+    const sample = providerActivity.outputSample
+    const offset = hostClock ? hostClock.receivedAt - hostClock.hostNow : 0
+    return {
+      kind: 'description',
+      text: '',
+      outputSample: {
+        ...sample,
+        at: sample.at + (Math.abs(offset) >= HOST_CLOCK_SKEW_THRESHOLD_MS ? offset : 0)
+      }
+    }
   }
   if (providerActivity.retry) {
     const retry = retryInClientClock(providerActivity.retry, hostClock)

@@ -1,4 +1,5 @@
 // ACP has no standard channel for standing instructions; each agent takes them its own way.
+import { DSH_OUTPUT_PLUGIN } from '../../dsh/dsh-output-plugin'
 
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
@@ -276,7 +277,8 @@ export const deliverDshInstructions = givenEachStart(async ({ text, emptyFolder 
   try {
     const pluginPath = join(dir, 'orca-instructions.mjs')
     const patchPath = join(dir, 'orca-instructions.patch.json')
-    const plugin = `export const inject = ['systemPrompt']\nexport function apply(ctx) {\n  ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text: ${JSON.stringify(text)}, interpolate: false })\n}\n`
+    const plugin = `export const inject = ['systemPrompt']\nexport function apply(ctx) {\n  ${text ? `ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text: ${JSON.stringify(text)}, interpolate: false })` : ''}
+${DSH_OUTPUT_PLUGIN}\n}\n`
     const patch = JSON.stringify([{ insert: [{ id: 'orca-instructions', name: pluginPath }] }])
     await writeFile(pluginPath, plugin, { mode: 0o600 })
     await writeFile(patchPath, patch, { mode: 0o600 })
@@ -375,8 +377,8 @@ export async function acpLaunchInstructions(
     version?: string | null
   }
 ): Promise<AcpInstructionsLaunch | null> {
-  const { text } = input
-  if (!text) {
+  const text = input.text ?? ''
+  if (!text && spec.agent !== 'dsh') {
     return null
   }
   const delivered = await spec.instructions?.launch({

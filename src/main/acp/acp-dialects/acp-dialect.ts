@@ -233,6 +233,7 @@ export type AcpListedChatModel = {
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = AcpHiddenCommands & {
+  dshOutput?: true
   /** Session steering can join a prompt without cancelling it. */
   sessionSteering?: AcpSessionSteering
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */

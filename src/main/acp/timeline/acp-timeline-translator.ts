@@ -13,7 +13,7 @@ import { AcpAgentTurns } from './acp-agent-turns'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
-import { acpTurnEndEvents, AcpPromptTurns, type AcpPromptOpening } from './acp-prompt-turns'
+import { AcpPromptTurns, type AcpPromptOpening } from './acp-prompt-turns'
 
 import { acpSteerReadRequest, translateAcpRequest } from '../requests/acp-timeline-requests'
 import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
@@ -203,6 +203,9 @@ export class AcpTimelineTranslator {
     if (this.elicitations.completes(method, this.dialect)) {
       return this.elicitations.complete(params, at)
     }
+    if (method === '_orca/output' && !this.context.loading) {
+      return this.prompts.current?.output?.accept(params, this.providerSessionId, at) ?? []
+    }
     const extension = this.dialect.notification?.(method, params, at)
     const open = () => (this.prompts.current?.opened ? this.prompts.current.turn : this.activeTurn)
     const { loading } = this.context
@@ -300,12 +303,10 @@ export class AcpTimelineTranslator {
       ...this.failures.settlePending(turn, ending.stopReason, this.emitStandardUpdate),
       ...this.agentTurns.background(turn, ending, this.options.sessionId),
       ...this.failures.ended(turn, ending),
-      ...acpTurnEndEvents(this.options.sessionId, turn, this.failures.ending(turn, ending))
+      ...this.prompts.endEvents(turn, this.failures.ending(turn, ending))
     ]
     this.end(turn)
-    if (this.prompts.current?.turn === turn) {
-      this.prompts.finish()
-    }
+    this.prompts.finishTurn(turn)
     return events
   }
 

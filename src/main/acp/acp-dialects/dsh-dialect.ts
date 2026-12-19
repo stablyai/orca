@@ -1,3 +1,4 @@
+import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect, AcpListedChatModel } from './acp-dialect'
 import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
@@ -124,6 +125,17 @@ function dshErrorDetail(error: AcpAgentError): string {
 }
 
 export const DSH_ACP_DIALECT: AcpDialect = {
+  dshOutput: true,
+  notification(method, params) {
+    if (
+      method === 'session/update' &&
+      acpNotificationEnvelopeSchema.safeParse(params).data?.update.sessionUpdate ===
+        'agent_thought_chunk'
+    ) {
+      return { disposition: 'ignore' }
+    }
+    return undefined
+  },
   clientCapabilities: { elicitation: { form: {} } },
   // DSH advertises model-specific reasoning_effort options and uses '' for Provider default.
   probesModelEfforts: 'eager',

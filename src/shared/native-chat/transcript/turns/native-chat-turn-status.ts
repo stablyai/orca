@@ -1,3 +1,4 @@
+import type { NativeChatLiveLine } from '../row-content/native-chat-live-line'
 // Shared turn status/copy for desktop translations and direct mobile rendering; platforms own their clocks.
 
 import type { AgentSessionTurnRetryActivity } from '../../../agent-session/agent-session-wire'
@@ -94,6 +95,17 @@ export type NativeChatActiveTurnLabel =
   /** The agent is compacting its context: the line is drawn as the compaction row, running. */
   | { source: 'compacting' }
 
+export function nativeChatVisibleActivity(
+  line: NativeChatLiveLine | null,
+  hasLiveTurnStatus: boolean
+): NativeChatLiveLine | null {
+  if (!line || !hasLiveTurnStatus) {
+    return line
+  }
+  const label = describeNativeChatActiveTurnLabel(line)
+  return label.source === 'status' && label.key === 'working' ? null : line
+}
+
 /** Label priority: Stop, provider retry, live provider activity, reasoning, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
 export function describeNativeChatActiveTurnLabel({
   activityText,
@@ -167,6 +179,7 @@ export type NativeChatTurnTiming = {
 }
 
 export type NativeChatTurnStatus = {
+  averageTokensPerSecond?: number
   startedAt: number | null
   thinking: boolean
   workedSeconds: number | null
@@ -251,6 +264,7 @@ export function reduceNativeChatTurnTiming(
 /** A turn duration the execution host recorded, which outranks anything this
  *  platform observed locally. */
 export type NativeChatSettledTurn = {
+  averageTokensPerSecond?: number
   startedAt: number
   workedSeconds: number
   verdict?: AgentTurnOutcome
@@ -291,10 +305,8 @@ export function selectNativeChatTurnStatuses(
       continue
     }
     completedByTurn[turnKey] = {
-      startedAt: settled.startedAt,
-      thinking: false,
-      workedSeconds: settled.workedSeconds,
-      ...(settled.verdict ? { verdict: settled.verdict } : {})
+      ...settled,
+      thinking: false
     }
   }
   const activeTiming = timingByTurn[activeTurnKey]

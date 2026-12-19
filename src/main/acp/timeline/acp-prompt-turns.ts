@@ -1,3 +1,4 @@
+import { DshOutput } from '../../dsh/dsh-output'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   absorbAcpCompactionFrame,
@@ -17,6 +18,7 @@ export type AcpPromptTurn = {
   turn: string
   requestedAt: number
   opened: boolean
+  output?: DshOutput
   durationMs?: number
   compaction?: AcpCompaction
 }
@@ -85,6 +87,9 @@ export class AcpPromptTurns {
     }
     const turn = acpPromptTurnId(clientMessageId)
     this.current = { clientMessageId, turn, requestedAt: at, opened: adopted }
+    if (this.dialect.dshOutput && !adopted) {
+      this.current.output = new DshOutput()
+    }
     const injected = this.dialect.injectedPromptIdentity === true
     return { promptId: turn, events: injected || adopted ? [] : this.start(turn, at) }
   }
@@ -146,6 +151,17 @@ export class AcpPromptTurns {
     })
   }
 
+  endEvents(turn: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
+    const output = this.current?.turn === turn ? this.current.output?.read() : undefined
+    return acpTurnEndEvents(this.sessionId, turn, ending, output)
+  }
+
+  finishTurn(turn: string): void {
+    if (this.current?.turn === turn) {
+      this.finish()
+    }
+  }
+
   finish(): void {
     this.last = this.current
     this.current = undefined
@@ -182,9 +198,13 @@ export class AcpPromptTurns {
 export function acpTurnEndEvents(
   thread: string,
   turn: string,
-  { stopReason, at, durationMs, hookBlock, cancel }: AcpTurnEnding
+  { stopReason, at, durationMs, hookBlock, cancel }: AcpTurnEnding,
+  outputTokens?: number
 ): ProviderTimelineEvent[] {
   const end = acpTurnEnd(turn, hookBlock ? 'end_turn' : stopReason, at, durationMs, cancel)
+  if (outputTokens && !hookBlock && end.type === 'turn.end' && end.outcome === 'success') {
+    end.outputTokens = outputTokens
+  }
   const body = hookBlock && hookOutcomeRowBody('blocked', [hookBlock.reason ?? ''])
   return body
     ? [{ type: 'item.update', item: `hook-block:${turn}`, body, join: { thread, turn } }, end]

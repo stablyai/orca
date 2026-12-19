@@ -1,5 +1,6 @@
 import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
 import { BotAvatarTile } from '../../../bots/BotAvatar'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
@@ -44,12 +45,29 @@ function turnStatusLabel(
   }
 }
 
+function LiveRate({ read }: { read: (now: number) => number | null }): React.JSX.Element | null {
+  const value = useNowSnapshot(1000, read)
+  const t = useTranslate()
+  return value ? (
+    <span
+      className="truncate text-xs"
+      title={t('components.native-chat.status.liveRateHint', 'Estimated from recent reply text')}
+    >
+      {t('components.native-chat.status.liveRate', '≈{{value0}} tok/s live', {
+        value0: String(value)
+      })}
+    </span>
+  ) : null
+}
+
 /** Run the clock beneath the prompt; after settlement its duration toggles turn details. */
 export function NativeChatWorkingStatus({
   bot,
   pendingLabel,
   startedAt,
   workedSeconds,
+  readRate,
+  averageTokensPerSecond,
   verdict,
   expanded = false,
   onToggleExpanded,
@@ -60,6 +78,8 @@ export function NativeChatWorkingStatus({
   pendingLabel?: string
   startedAt: number | null
   workedSeconds?: number | null
+  readRate?: (now: number) => number | null
+  averageTokensPerSecond?: number
   verdict?: AgentTurnOutcome
   expanded?: boolean
   onToggleExpanded?: () => void
@@ -111,12 +131,31 @@ export function NativeChatWorkingStatus({
       />
     ) : null
   const active = workedSeconds == null && !pendingLabel
+  const average =
+    !active && verdict === 'success' && averageTokensPerSecond
+      ? t('components.native-chat.status.turnRate', '{{value0}} tok/s avg', {
+          value0: String(averageTokensPerSecond)
+        })
+      : null
   const content = (
     <>
       {identity}
       {bot?.showName ? <span className="mr-1 text-chat-foreground">{bot.name}</span> : null}
       <span>{label}</span>
       {caret}
+      {active && readRate ? (
+        <LiveRate read={readRate} />
+      ) : average ? (
+        <span
+          className="truncate text-xs"
+          title={t(
+            'components.native-chat.status.turnRateHint',
+            'Output over the whole turn, including waits'
+          )}
+        >
+          {average}
+        </span>
+      ) : null}
     </>
   )
   // Built inline, not in a nested function, so the React Compiler memoizes this component.
@@ -129,7 +168,9 @@ export function NativeChatWorkingStatus({
           className,
           'w-full text-left hover:text-chat-foreground-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
         )}
-        aria-label={bot ? `${bot.name}, ${label}, ${detailsLabel}` : detailsLabel}
+        aria-label={[bot?.name, (bot || average) && label, average, detailsLabel]
+          .filter(Boolean)
+          .join(', ')}
         aria-expanded={expanded}
         onClick={onToggleExpanded}
       >

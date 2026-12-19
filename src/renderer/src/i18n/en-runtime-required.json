@@ -2958,6 +2958,10 @@
         "responding": "Agent is responding",
         "sendAfterStop": "Send a message to run after the stop",
         "toggleDetails": "Toggle turn details",
+        "liveRate": "≈{{value0}} tok/s live",
+        "liveRateHint": "Estimated from recent reply text",
+        "turnRate": "{{value0}} tok/s avg",
+        "turnRateHint": "Output over the whole turn, including waits",
         "workedFor": "Worked for {{value0}}",
         "workingFor": "Working for {{value0}}"
       },

@@ -1,3 +1,4 @@
+import { CodexTurnOutput } from './codex-turn-output'
 import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage
@@ -74,6 +75,7 @@ function resolveCodexContextTurnIdentity(
 
 /** Throttle mid-turn turn-row contextUsage rewrites while keeping live UI updates in memory. */
 export class CodexContextUsageTracker {
+  readonly output = new CodexTurnOutput()
   private readonly throttle = new TurnContextUsageThrottle<{
     identity: AgentJournalItemIdentity
     contextUsage: AgentSessionContextUsage
@@ -168,7 +170,12 @@ export class CodexContextUsageTracker {
       return null
     }
     const usage = this.forTurn(sessionId, turnId)
-    return usage ? { ...lifecycle, contextUsage: usage } : lifecycle
+    const outputTokens = lifecycle.outcome === 'success' ? this.output.read(turnId) : undefined
+    return {
+      ...lifecycle,
+      ...(usage && { contextUsage: usage }),
+      ...(outputTokens && { outputTokens })
+    }
   }
 
   turnSettledForScope(

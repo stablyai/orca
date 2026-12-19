@@ -20,6 +20,7 @@ type NativeChatTranscriptRowContextInput = Omit<
 
 export function useNativeChatTranscriptRowContext({
   session: { agent, sessionId },
+  readRate,
   turnBot,
   hostWork,
   expandSignal,
@@ -38,6 +39,7 @@ export function useNativeChatTranscriptRowContext({
   const actionablePromptIds = hostWork?.actionablePromptIds
   return useMemo<NativeChatTranscriptRowContext>(
     () => ({
+      readRate,
       turnBot,
       agentName: structuredAgentLabel(agent),
       hostAgentName: agentHostName(agent),
@@ -60,6 +62,7 @@ export function useNativeChatTranscriptRowContext({
     [
       agent,
       sessionId,
+      readRate,
       turnBot,
       actionablePromptIds,
       expandSignal,

@@ -1,3 +1,4 @@
+import { useLiveOutputRate } from './conversation/turns/native-chat-output-rate'
 import type { NativeChatMessageListProps } from './native-chat-message-list-props'
 import { nativeChatTranscriptOuterClass } from './appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
@@ -188,7 +189,7 @@ export function NativeChatMessageList({
       stopping,
       activityText: turnActivity?.text,
       retry: turnActivity?.retry ?? null,
-      waitingFor,
+      waitingFor: turnActivity?.outputSample ? null : waitingFor,
       delivering
     }
   })
@@ -309,7 +310,12 @@ export function NativeChatMessageList({
     slots: allSlots
   })
 
+  const atLiveEnd = isVisible && !session.returnToLive
+  const streaming = turnWorking && !stopping && !awaitingInput && !turnActivity?.retry
+  const live = atLiveEnd && streaming
+  const readRate = useLiveOutputRate(transcriptKey, turnRows, live, turnActivity?.outputSample)
   const rowContext = useNativeChatTranscriptRowContext({
+    readRate,
     session,
     turnBot,
     hostWork,
