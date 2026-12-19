@@ -1,5 +1,78 @@
-import { notImplemented, type EngineContext, type Database } from '../contracts'
+import { Client, Pool, types, type PoolClient } from 'pg'
+import TypeOverrides from 'pg/lib/type-overrides'
+import {
+  EngineError,
+  type Database,
+  type EngineConfig,
+  type Queryable,
+  type SqlRow
+} from '../contracts'
+import { readSchemaVersion, runMigrations } from './migrate'
 
-export function createDatabase(_context: EngineContext): Database {
-  return notImplemented<Database>('db')
+function refuseFactory(database: string | undefined): void {
+  if (database?.toLowerCase() === 'factory') {
+    throw new EngineError('invalid', 'The Quibo engine never uses the "factory" database')
+  }
+}
+
+function assertUsableDsn(dsn: string): void {
+  const url = URL.canParse(dsn) ? new URL(dsn) : null
+  if (!url || !['postgres:', 'postgresql:'].includes(url.protocol) || url.pathname.length < 2) {
+    throw new EngineError('invalid', 'The DSN must be a postgres:// URL that names a database')
+  }
+  // Ask pg itself, so the check sees the same database name the connection would.
+  refuseFactory(new Client({ connectionString: dsn }).database)
+}
+
+// int8 and numeric fit a JS number at this scale; the contracts type them as number.
+const numberTypes = new TypeOverrides()
+numberTypes.setTypeParser(types.builtins.INT8, Number)
+numberTypes.setTypeParser(types.builtins.NUMERIC, Number)
+
+function queryable(client: Pool | PoolClient): Queryable {
+  return {
+    query: async <Row extends SqlRow = SqlRow>(sql: string, params?: unknown[]) =>
+      (await client.query<Row>(sql, params)).rows
+  }
+}
+
+export function createDatabase(context: { config: Pick<EngineConfig, 'dsn'> }): Database {
+  const { dsn } = context.config
+  assertUsableDsn(dsn)
+  const pool = new Pool({ connectionString: dsn, types: numberTypes })
+  // Without a listener a dropped idle connection crashes the process.
+  pool.on('error', (error) => console.error('quibo-engine database:', error.message))
+  let closing: Promise<void> | undefined
+
+  const transaction = async <T>(work: (tx: Queryable) => Promise<T>): Promise<T> => {
+    const client = await pool.connect()
+    let broken = false
+    try {
+      await client.query('BEGIN')
+      const result = await work(queryable(client))
+      await client.query('COMMIT')
+      return result
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {
+        broken = true
+      })
+      throw error
+    } finally {
+      client.release(broken)
+    }
+  }
+
+  return {
+    ...queryable(pool),
+    transaction,
+    migrate: () =>
+      transaction(async (tx) => {
+        // A connection pooler can map another name onto factory.
+        const [row] = await tx.query<{ name: string }>('SELECT current_database() AS name')
+        refuseFactory(row?.name)
+        await runMigrations(tx)
+      }),
+    schemaVersion: () => readSchemaVersion(queryable(pool)),
+    close: () => (closing ??= pool.end())
+  }
 }
