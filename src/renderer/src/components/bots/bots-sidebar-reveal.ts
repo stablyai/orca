@@ -11,7 +11,6 @@ import {
   type ScrollToCurrentWorkspaceRevealRequestDetail
 } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
-import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import {
   botWorkerLineRowKey,
   sidebarRevealTargetKey
@@ -19,6 +18,7 @@ import {
 import {
   findBotsRevealElement,
   planBotsRevealTarget,
+  readBotsRevealTarget,
   wantedDepth,
   type BotsRevealEntry
 } from './bots-sidebar-reveal-dom'
@@ -200,6 +200,7 @@ export function useBotsSidebarReveal(
     [attempt, finish]
   )
 
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- stop() clears the entry's timers; the unmount effect below calls it.
   useEffect(() => {
     const onRequest = (event: Event): void => {
       const detail =
@@ -209,7 +210,8 @@ export function useBotsSidebarReveal(
       if (detail?.target?.type === 'sidebar-row') {
         return
       }
-      const target = readSidebarRevealTarget()
+      const botRowOnly = Boolean(detail && 'botRowOnly' in detail && detail.botRowOnly)
+      const target = readBotsRevealTarget(botRowOnly)
       if (target.section !== 'bots') {
         return
       }
@@ -229,7 +231,8 @@ export function useBotsSidebarReveal(
         beginRename:
           plan.homeOwned &&
           (detail as { beginRename?: boolean } | undefined)?.beginRename === true &&
-          target.worker !== undefined
+          target.worker !== undefined,
+        botRowOnly
       }
       const entry: LiveRequest = {
         request: next,
@@ -305,7 +308,7 @@ export function useBotsSidebarReveal(
       const entry = live.current
       if (
         entry?.request.nonce === request.nonce &&
-        sidebarRevealTargetKey(readSidebarRevealTarget()) !== key
+        sidebarRevealTargetKey(readBotsRevealTarget(request.botRowOnly)) !== key
       ) {
         stop(entry)
         setRequest((current) => (current?.nonce === request.nonce ? null : current))

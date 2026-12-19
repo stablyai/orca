@@ -9,6 +9,8 @@ export type BotsRevealRequest = {
   target: SidebarBotsRevealTarget
   nonce: number
   beginRename: boolean
+  /** It names the bot's row alone, whichever chat or worker is in front. */
+  botRowOnly: boolean
 }
 
 export type BotsRevealContextValue = {

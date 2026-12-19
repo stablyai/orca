@@ -1,4 +1,5 @@
 // Finding and flashing the Bots section's rows for "Reveal current", by the attributes each row carries.
+import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -6,12 +7,23 @@ import {
   getLineageGroupKey,
   getWorktreeLineageGroupKey
 } from '../../../../shared/sidebar-list/sections/group-keys'
-import type { SidebarBotsRevealTarget } from '../../../../shared/sidebar-list/sidebar-reveal-target'
+import type {
+  SidebarBotsRevealTarget,
+  SidebarRevealTarget
+} from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 export type BotsRevealEntry = {
   id: string
   home: { id: string; executionHostId?: ExecutionHostId | null }
+}
+
+/** What is in front; `botRowOnly` stops at its bot's row, with no chat or worker line to unfold for. */
+export function readBotsRevealTarget(botRowOnly: boolean): SidebarRevealTarget {
+  const target = readSidebarRevealTarget()
+  return botRowOnly && target.section === 'bots'
+    ? { ...target, chatId: undefined, worker: undefined }
+    : target
 }
 
 /** Scope a reveal target to what this window draws: a popped-out bot is a marker row with no fold. */
