@@ -59,33 +59,35 @@ describe('probeAgyIsolationCapability', () => {
     })
   })
 
-  it('ignores relative PATH entries and non-executables, resolves Windows PATHEXT, and fingerprints shims', async () => {
-    const [badDir, goodDir, winDir] = await Promise.all([makeTemp(), makeTemp(), makeTemp()])
-    await fs.writeFile(join(badDir, 'agy'), 'not-exec', { mode: 0o644 })
-    if (process.platform !== 'win32') {
+  it.skipIf(process.platform === 'win32')(
+    'ignores relative PATH entries and non-executables on POSIX',
+    async () => {
+      const [badDir, goodDir] = await Promise.all([makeTemp(), makeTemp()])
+      await fs.writeFile(join(badDir, 'agy'), 'not-exec', { mode: 0o644 })
       await fs.chmod(join(badDir, 'agy'), 0o644)
+      const posixBin = join(goodDir, 'agy')
+      await writeExec(posixBin, 'stub')
+
+      const posixRes = await probeAgyIsolationCapability({
+        command: 'agy',
+        env: { PATH: `.:./bin:${badDir}:${goodDir}` },
+        platform: 'linux',
+        runProbe: healthyRunner('1.6.1\n')
+      })
+      expect(posixRes).toMatchObject({
+        status: 'supported',
+        version: '1.6.1',
+        supportsUnified: true,
+        binaryPath: await fs.realpath(posixBin)
+      })
     }
-    const [posixBin, winCmd, winExe] = [
-      join(goodDir, 'agy'),
-      join(winDir, 'agy.cmd'),
-      join(winDir, 'agy.exe')
-    ]
-    await writeExec(posixBin, 'stub')
+  )
+
+  it('resolves Windows PATHEXT and fingerprints .cmd shims', async () => {
+    const winDir = await makeTemp()
+    const [winCmd, winExe] = [join(winDir, 'agy.cmd'), join(winDir, 'agy.exe')]
     await fs.writeFile(winCmd, '@echo off\r\n"%~dp0\\agy.exe" %*\r\n')
     await fs.writeFile(winExe, 'exe-v1')
-
-    const posixRes = await probeAgyIsolationCapability({
-      command: 'agy',
-      env: { PATH: `.:./bin:${badDir}:${goodDir}` },
-      platform: 'linux',
-      runProbe: healthyRunner('1.6.1\n')
-    })
-    expect(posixRes).toMatchObject({
-      status: 'supported',
-      version: '1.6.1',
-      supportsUnified: true,
-      binaryPath: await fs.realpath(posixBin)
-    })
 
     const winEnv = { PATH: `.;${winDir}`, PATHEXT: '.CMD;.EXE' }
     const winRes = await probeAgyIsolationCapability({
@@ -114,7 +116,7 @@ describe('probeAgyIsolationCapability', () => {
   })
 
   it('probes ACP flags, enforces strict version parsing, isolates env, and uses terminationBarrier', async () => {
-    const bin = join(await makeTemp(), 'agy')
+    const bin = join(await makeTemp(), process.platform === 'win32' ? 'agy.exe' : 'agy')
     await writeExec(bin, 'stub')
     const specs: Parameters<AgyProbeRunner>[0][] = []
     const makeRunner =
@@ -167,7 +169,9 @@ describe('probeAgyIsolationCapability', () => {
       ok('1.6.0 available\nagy 1.5.15\n'),
       ok('vv1.5.16\n'),
       ok('01.05.016\n'),
-      ok('1.5.16-rc.1\n')
+      ok('1.5.16-rc.1\n'),
+      ok('1.6.1\n', { stderr: 'v1.5.15\n' }),
+      ok('1.6.1\n', { stderr: 'agy 1.5.15\n' })
     ]) {
       expect(
         (await probeAgyIsolationCapability({ command: bin, runProbe: makeRunner(bad) })).status
@@ -228,6 +232,24 @@ describe('probeAgyIsolationCapability', () => {
       expect(await probeAgyIsolationCapability({ command: wrapper })).toMatchObject({
         status: 'unsupported-version',
         version: '1.5.5'
+      })
+
+      // Unresolved POSIX wrappers and oversized scripts never retain long-lived cache entries.
+      const [dynWrapper, bigScript] = [join(dir, 'agy-dyn'), join(dir, 'agy-big')]
+      await writeExec(target, makeTarget('1.6.1'))
+      await writeExec(dynWrapper, '#!/bin/sh\nDIR=$(dirname "$0")\nexec "$DIR/agy-real" "$@"\n')
+      await writeExec(bigScript, `#!/bin/sh\n#${'x'.repeat(66 * 1024)}\nexec "${target}" "$@"\n`)
+      expect(
+        (await resolveAndFingerprintAgyBinary(bigScript, process.env, 'linux'))?.cacheable
+      ).toBe(false)
+      expect(await probeAgyIsolationCapability({ command: dynWrapper })).toMatchObject({
+        status: 'supported',
+        version: '1.6.1'
+      })
+      await writeExec(target, makeTarget('1.5.15'))
+      expect(await probeAgyIsolationCapability({ command: dynWrapper })).toMatchObject({
+        status: 'unsupported-version',
+        version: '1.5.15'
       })
 
       let clock = 1_000

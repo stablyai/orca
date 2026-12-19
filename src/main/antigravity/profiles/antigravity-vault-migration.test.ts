@@ -1,3 +1,4 @@
+import { existsSync, writeFileSync } from 'node:fs'
 import { chmod, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -268,6 +269,35 @@ describe('antigravity-vault-migration', () => {
     expect(await readTok(appDirOf(userData, freshRace.id), UNIFIED)).toBe(freshWin)
     expect(await readTok(repairApp, UNIFIED)).toBe(repairWin)
     expect(await hasFile(repairApp, FLAG)).toBe(true)
+  })
+
+  it('does not delete absent sibling credentials created externally during migration seeding', async () => {
+    const root = await makeTemp()
+    const [userData, userHome] = [join(root, 'user-data'), join(root, 'home')]
+    const acct = account('acct-ext-sib', 'sub-legacy-old', false)
+    const appDir = appDirOf(userData, acct.id)
+    const extUnified = unifiedCred('sub-external-new')
+    let injected = false
+
+    const res = await migrateAntigravityVaultToProfiles({
+      userDataDir: userData,
+      userHome,
+      vault: { accounts: [acct], selectedAccountId: null },
+      systemDefaultLogin: null,
+      parseCredential: (raw) => {
+        const parsed = parseAntigravityNativeCredential(raw)
+        if (!injected && existsSync(join(appDir, LEGACY))) {
+          injected = true
+          writeFileSync(join(appDir, UNIFIED), extUnified, { mode: 0o600 })
+          writeFileSync(join(appDir, FLAG), '', { mode: 0o600 })
+        }
+        return parsed
+      }
+    })
+    expect(res.failed).toEqual([])
+    expect(injected).toBe(true)
+    expect(await readTok(appDir, UNIFIED)).toBe(extUnified)
+    expect(await hasFile(appDir, FLAG)).toBe(true)
   })
 
   it('uses the supplied Windows host decoder consistently through planning, publication, and rerun verification', async () => {

@@ -9,9 +9,16 @@ import { readEnvironmentVariable } from '../../../shared/shell/launch/environmen
 
 export const MAX_PROBE_OUTPUT_BYTES = 16 * 1024
 const [FULL_HASH_MAX, EDGE_HASH] = [128 * 1024, 64 * 1024]
-const STRICT_VER_RE =
-  /^(?:agy\s+|v)?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)$/i
-const VER_LIKE_RE = /\b\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\b/g
+const VER_SUFFIX =
+  '(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?'
+const STRICT_VER_RE = new RegExp(
+  `^(?:agy\\s+|v)?((?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)${VER_SUFFIX})$`,
+  'i'
+)
+const VER_CONFLICT_RE = new RegExp(
+  `(?:^|[^0-9A-Za-z.])(?:agy\\s+|v)?(\\d+\\.\\d+\\.\\d+${VER_SUFFIX})(?![0-9A-Za-z]|\\.\\d)`,
+  'gi'
+)
 const ACP_FLAGS = [/(?:^|\s)--gemini-dir(?:\s|$|=)/, /(?:^|\s)--app-data-dir(?:\s|$|=)/] as const
 const POSIX_EXEC_RE = /^\s*exec\s+(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'\r\n]+))/m
 
@@ -40,13 +47,13 @@ const isTruncated = (r: AgyProbeOutput): boolean =>
 
 /** Strict single-version parser; rejects truncated, multi-line, leading-zero, or malformed strings. */
 export function parseAgyVersionOutput(output: string): string | null {
-  const lines =
-    Buffer.byteLength(output, 'utf8') < MAX_PROBE_OUTPUT_BYTES
-      ? output
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(Boolean)
-      : []
+  if (Buffer.byteLength(output, 'utf8') >= MAX_PROBE_OUTPUT_BYTES) {
+    return null
+  }
+  const lines = output
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
   const ver = lines.length === 1 ? (STRICT_VER_RE.exec(lines[0]!)?.[1] ?? null) : null
   return ver && isValidAppVersion(ver) ? ver : null
 }
@@ -60,7 +67,7 @@ export function parseAgyVersionRun(run: AgyProbeOutput): string | null {
     return run.stderr.trim() ? parseAgyVersionOutput(run.stderr) : null
   }
   const ver = parseAgyVersionOutput(run.stdout)
-  return ver && !(run.stderr.match(VER_LIKE_RE) ?? []).some((v) => v !== ver) ? ver : null
+  return ver && ![...run.stderr.matchAll(VER_CONFLICT_RE)].some((m) => m[1] !== ver) ? ver : null
 }
 
 export const hasAcpIsolationFlags = (run: AgyProbeOutput): boolean =>
@@ -127,10 +134,14 @@ async function fingerprintFile(filePath: string, preStat?: Stats) {
   }
   let handle: fs.FileHandle | undefined
   try {
-    let [hash, sample]: [string, Buffer | null] = ['', null]
+    let [hash, sample, isShebang]: [string, Buffer | null, boolean] = ['', null, false]
     if (info.size <= FULL_HASH_MAX) {
       const buf = await fs.readFile(realPath)
-      ;[hash, sample] = [sha256(buf), buf.length <= EDGE_HASH ? buf : null]
+      ;[hash, sample, isShebang] = [
+        sha256(buf),
+        buf.length <= EDGE_HASH ? buf : null,
+        buf[0] === 0x23 && buf[1] === 0x21
+      ]
     } else {
       handle = await fs.open(realPath, fsConstants.O_RDONLY)
       const [head, tail] = [Buffer.alloc(EDGE_HASH), Buffer.alloc(EDGE_HASH)]
@@ -138,6 +149,7 @@ async function fingerprintFile(filePath: string, preStat?: Stats) {
         await handle.read(head, 0, EDGE_HASH, 0),
         await handle.read(tail, 0, EDGE_HASH, info.size - EDGE_HASH)
       ]
+      isShebang = h.bytesRead >= 2 && head[0] === 0x23 && head[1] === 0x21
       hash = createHash('sha256')
         .update(head.subarray(0, h.bytesRead))
         .update(tail.subarray(0, t.bytesRead))
@@ -146,6 +158,7 @@ async function fingerprintFile(filePath: string, preStat?: Stats) {
     return {
       realPath,
       sample,
+      isShebang,
       stamp: `${realPath}\0${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}:${info.mode}:${hash}`
     }
   } catch {
@@ -169,34 +182,32 @@ export async function resolveAndFingerprintAgyBinary(
   const pExt = platform === 'win32' ? (readEnvironmentVariable(env, 'PATHEXT', 'win32') ?? '') : ''
   const pathHash = sha256(`${readEnvironmentVariable(env, 'PATH', platform) ?? ''}\0${pExt}`)
   const parts = [primary.stamp]
+  const isCmd = /\.(?:cmd|bat)$/i.test(primary.realPath)
   let cacheable = true
-  if (/\.(?:cmd|bat)$/i.test(primary.realPath)) {
+  if (isCmd || primary.isShebang) {
     parts.push(`path:${pathHash}`)
-    const parsed = primary.sample ? parseWindowsCmdShim(primary.sample.toString('utf8')) : null
-    const rel = parsed ? (parsed.kind === 'direct' ? parsed.target : parsed.script) : null
-    const fp = rel ? await fingerprintFile(resolveRel(primary.realPath, rel, platform)) : null
+    const text = primary.sample?.toString('utf8')
+    let fp: Awaited<ReturnType<typeof fingerprintFile>> = null
+    if (text && isCmd) {
+      const p = parseWindowsCmdShim(text)
+      const rel = p ? (p.kind === 'direct' ? p.target : p.script) : null
+      fp = rel ? await fingerprintFile(resolveRel(primary.realPath, rel, platform)) : null
+    } else if (text) {
+      const m = POSIX_EXEC_RE.exec(text)
+      const target = m?.[1] ?? m?.[2] ?? m?.[3]
+      fp =
+        target && !/[$`]/.test(target)
+          ? target.includes('/') || target.startsWith('.')
+            ? await fingerprintFile(resolveRel(primary.realPath, target, platform))
+            : await resolveExec(target, env, platform, primary.realPath).then((r) =>
+                r ? fingerprintFile(r.binaryPath, r.info) : null
+              )
+          : null
+    }
     if (fp) {
       parts.push(`target:${fp.stamp}`)
     } else {
       cacheable = false
-    }
-  } else if (primary.sample) {
-    parts.push(`path:${pathHash}`)
-    const m =
-      primary.sample[0] === 0x23 && primary.sample[1] === 0x21
-        ? POSIX_EXEC_RE.exec(primary.sample.toString('utf8'))
-        : null
-    const target = m?.[1] ?? m?.[2] ?? m?.[3]
-    const fp =
-      target && !target.includes('$')
-        ? target.includes('/') || target.startsWith('.')
-          ? await fingerprintFile(resolveRel(primary.realPath, target, platform))
-          : await resolveExec(target, env, platform, primary.realPath).then((r) =>
-              r ? fingerprintFile(r.binaryPath, r.info) : null
-            )
-        : null
-    if (fp) {
-      parts.push(`target:${fp.stamp}`)
     }
   }
   return { binaryPath: primary.realPath, identity: parts.join('\n'), cacheable }

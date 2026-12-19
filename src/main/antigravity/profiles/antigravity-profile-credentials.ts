@@ -75,37 +75,31 @@ function withProfileCredLock<T>(profileDir: string, fn: () => Promise<T>): Promi
 async function inspectAppDataState(
   appDataDir: string,
   parse: typeof parseAntigravityNativeCredential
-): Promise<ManagedProfileCredentialState> {
-  const [legacyPath, unifiedPath, flagPath] = slots.ANTIGRAVITY_LOGIN_FILES.map((n) =>
-    join(appDataDir, n)
-  )
-  const [, , flagInfo] = await Promise.all(
-    [legacyPath, unifiedPath, flagPath].map(assertRegularOrAbsent)
-  )
+): Promise<{ state: ManagedProfileCredentialState; present: Set<string> }> {
+  const paths = slots.ANTIGRAVITY_LOGIN_FILES.map((n) => join(appDataDir, n))
+  const infos = await Promise.all(paths.map(assertRegularOrAbsent))
+  const present = new Set(paths.filter((_, i) => Boolean(infos[i])))
   const readSlot = async (p: string, slot: slots.AntigravityCredentialSlot) => {
     const raw = await readAntigravityCredentialFile(p)
-    if (!raw) {
-      return false
-    }
-    if (slots.antigravityCredentialSlotOf(parse(raw)) !== slot) {
+    if (raw && slots.antigravityCredentialSlotOf(parse(raw)) !== slot) {
       throw new Error(`Mismatched ${slot} profile credential: ${p}`)
     }
-    return true
+    return Boolean(raw)
   }
   const [hasLegacy, hasUnified] = await Promise.all([
-    readSlot(legacyPath, 'legacy'),
-    readSlot(unifiedPath, 'unified')
+    readSlot(paths[0]!, 'legacy'),
+    readSlot(paths[1]!, 'unified')
   ])
   if (hasLegacy && hasUnified) {
     throw new Error(`Ambiguous profile credential state in ${appDataDir}`)
   }
-  if (hasUnified) {
-    return { kind: flagInfo ? 'complete' : 'recover-unified-flag', slot: 'unified' }
-  }
-  if (hasLegacy) {
-    return { kind: flagInfo ? 'recover-legacy-stray-flag' : 'complete', slot: 'legacy' }
-  }
-  return { kind: 'absent' }
+  const flagInfo = infos[2]
+  const state: ManagedProfileCredentialState = hasUnified
+    ? { kind: flagInfo ? 'complete' : 'recover-unified-flag', slot: 'unified' }
+    : hasLegacy
+      ? { kind: flagInfo ? 'recover-legacy-stray-flag' : 'complete', slot: 'legacy' }
+      : { kind: 'absent' }
+  return { state, present }
 }
 
 /** Validates path safety and active slot contents without mutating the profile directory. */
@@ -116,7 +110,9 @@ export async function inspectManagedProfileCredentialState(
     antigravityProfileDir(input.userDataDir, input.accountId)
   )
   await assertContainedNonSymlinkPath(resolve(input.userDataDir), appDir)
-  return inspectAppDataState(appDir, input.parseCredential ?? parseAntigravityNativeCredential)
+  return (
+    await inspectAppDataState(appDir, input.parseCredential ?? parseAntigravityNativeCredential)
+  ).state
 }
 
 async function applySlot<S extends slots.AntigravityCredentialSlot>(
@@ -129,10 +125,13 @@ async function applySlot<S extends slots.AntigravityCredentialSlot>(
   const lockKey = antigravityProfileDir(userDataDir, accountId)
   return withProfileCredLock(lockKey, async () => {
     const { profileDir, appDataDir } = await ensureDir(userDataDir, accountId, { userHome })
+    const [legacy, unified, flag] = slots.ANTIGRAVITY_LOGIN_FILES.map((n) => join(appDataDir, n))
     let writeCreds = credentials
     let outcome: 'seeded' | 'recovered' | 'already-seeded' = 'seeded'
+    let presentAtInspect: Set<string> | null = null
     if (reconcile) {
-      const live = await inspectAppDataState(appDataDir, parse)
+      const { state: live, present } = await inspectAppDataState(appDataDir, parse)
+      presentAtInspect = present
       if (live.kind === 'complete') {
         return {
           profileDir,
@@ -151,9 +150,9 @@ async function applySlot<S extends slots.AntigravityCredentialSlot>(
         writeCreds = undefined
         outcome = 'recovered'
       }
+    } else {
+      await Promise.all([legacy, unified, flag].map(assertRegularOrAbsent))
     }
-    const [legacy, unified, flag] = slots.ANTIGRAVITY_LOGIN_FILES.map((n) => join(appDataDir, n))
-    await Promise.all([legacy, unified, flag].map(assertRegularOrAbsent))
     const tokenPath = join(appDataDir, slots.antigravityTokenFileForSlot(slot))
     if (writeCreds !== undefined) {
       await writeCredentialFileAtomic(tokenPath, Buffer.from(writeCreds, 'utf8'), undefined, true)
@@ -164,6 +163,9 @@ async function applySlot<S extends slots.AntigravityCredentialSlot>(
       await writeCredentialFileAtomic(flag, Buffer.alloc(0), undefined, true)
     }
     for (const stale of slot === 'unified' ? [legacy] : [flag, unified]) {
+      if (presentAtInspect && !presentAtInspect.has(stale)) {
+        continue
+      }
       await assertRegularOrAbsent(stale)
       await fs.rm(stale, { force: true })
     }
