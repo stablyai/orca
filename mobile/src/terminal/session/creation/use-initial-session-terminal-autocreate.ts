@@ -88,7 +88,8 @@ export function useInitialSessionTerminalAutoCreate(
   ])
 }
 
-// The route's newTerminal request (long-press "Open terminal") opens one shell once tabs load, even across a reconnect.
+// The page acknowledges this intent on receipt to avoid opening a second shell after a remount.
+// A reconnect keeps the pending intent in the same document. A remount before creation drops it.
 export function useRequestedSessionTerminal(args: {
   client: unknown
   connState: string

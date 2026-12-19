@@ -14,7 +14,7 @@ import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { translate } from '../i18n/mobile-i18n'
 import { useKeptByKey } from '../hooks/use-kept-by-key'
 import { useHostStatusGates } from '../transport/connection/host-status-gates'
-import { decodeHostStatusReply, sendHostStatusRead } from '../query/host-status-query'
+import { startRuntimeStatusProbe } from '../transport/connection/runtime-status-probe'
 import { useRelayHosts } from '../worktree/execution-hosts/relay-hosts-feed'
 import {
   relaysToServers,
@@ -68,28 +68,22 @@ export function useHomeHostTerminalTargets(args: {
     if (!client) {
       return
     }
-    let live = true
-    // status.get is execution-host routed, so each relayed server answers for itself.
-    for (const id of reads) {
+    const stop = reads.map((id) => {
       const target = id === OWN_HOST ? client : scopeRpcClientToExecutionHost(client, id)
-      void sendHostStatusRead(target)
-        .then((reply) => floatingWorkspaceSupportFromStatus(decodeHostStatusReply(reply)?.status))
-        .catch((): HostFloatingWorkspaceSupport => 'unsupported')
-        .then((answer) => {
-          if (live) {
-            setAnswers((current) => ({
-              client,
-              support: new Map(current.client === client ? current.support : EMPTY_SUPPORT).set(
-                id,
-                answer
-              )
-            }))
-          }
-        })
-    }
-    return () => {
-      live = false
-    }
+      return startRuntimeStatusProbe(target, (status) => {
+        if (!status) {
+          return
+        }
+        setAnswers((current) => ({
+          client,
+          support: new Map(current.client === client ? current.support : EMPTY_SUPPORT).set(
+            id,
+            floatingWorkspaceSupportFromStatus(status)
+          )
+        }))
+      })
+    })
+    return () => stop.forEach((cancel) => cancel())
   }, [client, reads])
   const relayServers = servers.map(
     (server) =>
