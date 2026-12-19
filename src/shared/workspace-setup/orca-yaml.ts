@@ -1,4 +1,5 @@
 import { parseDocument } from 'yaml'
+import { MAX_ARCHIVE_HOOK_TIMEOUT_SECONDS } from '../worktree/removal/archive-hook-removal-gate'
 import { isOrcaYamlConversionWithinLimit } from './orca-yaml-merge-expansion'
 import type { OrcaHooks, OrcaVmRecipe, OrcaVmRecipeDiagnostic } from './orca-yaml-hook-types'
 import {
@@ -219,6 +220,13 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
   const initialize = scriptsRecord ? asTrimmedString(scriptsRecord.initialize) : undefined
   const refresh = scriptsRecord ? asTrimmedString(scriptsRecord.refresh) : undefined
   const archive = scriptsRecord ? asTrimmedString(scriptsRecord.archive) : undefined
+  const archiveTimeoutSeconds =
+    typeof record.archiveTimeoutSeconds === 'number' &&
+    Number.isInteger(record.archiveTimeoutSeconds) &&
+    record.archiveTimeoutSeconds >= 1 &&
+    record.archiveTimeoutSeconds <= MAX_ARCHIVE_HOOK_TIMEOUT_SECONDS
+      ? record.archiveTimeoutSeconds
+      : undefined
   const setupAgentStartupPolicy =
     record.setupAgentStartupPolicy === 'start-immediately' ||
     record.setupAgentStartupPolicy === 'wait-for-setup'
@@ -256,6 +264,7 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
   }
 
   return {
+    ...(typeof archiveTimeoutSeconds === 'number' ? { archiveTimeoutSeconds } : {}),
     scripts: {
       ...(setup ? { setup } : {}),
       ...(initialize ? { initialize } : {}),
