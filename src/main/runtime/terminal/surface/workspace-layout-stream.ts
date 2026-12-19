@@ -222,7 +222,13 @@ export class WorkspaceLayoutStream {
       {
         onWritten: (hostId, workspaces, refs) => this.markDirty(hostId, workspaces, refs),
         onOperationEnded: () => this.flush(),
-        onCatalogWritten: () => this.projection.invalidateRoutes()
+        onCatalogWritten: () => this.projection.invalidateRoutes(),
+        onRetainedSourceVisibilityChanged: this.deps.refreshRetainedSourceExclusions
+          ? () =>
+              this.deps.refreshRetainedSourceExclusions?.((hostId) =>
+                this.invalidatePartitionExclusion(hostId)
+              )
+          : undefined
       },
       () => this.projection.clear()
     )

@@ -1,6 +1,7 @@
 import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Plus, Puzzle, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
@@ -255,11 +256,9 @@ function InheritedToolsRow(props: {
               ) : (
                 <BotToolLogo name={tool.name} size="sm" />
               )}
-              <span className="truncate">{botToolTitle(tool.name)}</span>
+              <span className="min-w-0 flex-1 wrap-anywhere">{botToolTitle(tool.name)}</span>
               {tool.plugin ? (
-                <span className="text-xs text-muted-foreground">
-                  {t('settings.bots.tools.plugin', 'Plugin')}
-                </span>
+                <Badge variant="compactMuted">{t('settings.bots.tools.plugin', 'Plugin')}</Badge>
               ) : null}
             </li>
           ))}

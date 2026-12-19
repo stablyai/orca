@@ -20,6 +20,7 @@ export const GitStatusParams = lazyZodSchema(() =>
     admissionTier: OptionalGitAdmissionTier,
     includeIgnored: z.boolean().optional(),
     includeLineStats: z.boolean().optional(),
+    includeUpstreamStatus: z.boolean().optional(),
     bypassEffectiveUpstreamNegativeCache: z.boolean().optional(),
     reuseLineStats: z.boolean().optional(),
     // Shape is re-validated host-side before it reaches a git argv.

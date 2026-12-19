@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
-import {
-  assertRasterImagePreviewWithinLimits,
-  RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
-} from '../../../../src/shared/file-preview/raster-image-preview-limits'
+import { RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
@@ -26,7 +23,10 @@ import {
   type MobileMediaRangeSource
 } from './mobile-file-media-range-source'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
-import { createMobileMediaSink } from './mobile-media-preview-cache'
+import {
+  assertMobileImagePreviewWithinLimits,
+  createMobileMediaSink
+} from './mobile-media-preview-cache'
 import {
   isProgressiveMp4Candidate,
   prepareProgressiveMp4Stream,
@@ -255,13 +255,7 @@ function MediaDownload({
                       }
                     },
                     beforeFinish: () => {
-                      const joined = new Uint8Array(headerBytes)
-                      let at = 0
-                      for (const bytes of header) {
-                        joined.set(bytes, at)
-                        at += bytes.length
-                      }
-                      assertRasterImagePreviewWithinLimits(joined, mimeType)
+                      assertMobileImagePreviewWithinLimits(header, headerBytes, mimeType)
                     }
                   }
                 : {}),
