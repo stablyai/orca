@@ -22,7 +22,10 @@ import type {
 } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
-import { MobileNativeChatPageScroll } from './MobileNativeChatPageScroll'
+import {
+  MobileNativeChatPageBottomSpacer,
+  MobileNativeChatPageScroll
+} from './MobileNativeChatPageScroll'
 import {
   mobileNativeChatRowBoxProps,
   type MobileNativeChatScrollNode
@@ -400,10 +403,9 @@ export function MobileNativeChatPageList({
 
   return (
     <MobileNativeChatPageScroll
-      {...{ ref: scroll, contentContainerStyle, onScroll: scrolled }}
+      {...{ ref: scroll, contentContainerStyle, onScroll: scrolled, scrollEventThrottle: 16 }}
       // Let link/file taps land while the composer keyboard is up instead of being swallowed by dismiss.
       keyboardShouldPersistTaps="handled"
-      scrollEventThrottle={16}
     >
       <MobileNativeChatGrowthHoldContext.Provider value={growth}>
         {header}
@@ -416,11 +418,7 @@ export function MobileNativeChatPageList({
           </div>
         )}
         {rows.length > 0 && bottomSpacerHeight > 0 && (
-          <div
-            aria-hidden="true"
-            data-chat-bottom-spacer=""
-            style={{ height: bottomSpacerHeight }}
-          />
+          <MobileNativeChatPageBottomSpacer height={bottomSpacerHeight} />
         )}
         {activeFooter}
       </MobileNativeChatGrowthHoldContext.Provider>

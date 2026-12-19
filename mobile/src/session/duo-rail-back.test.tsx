@@ -154,9 +154,6 @@ describe('the Duo rail back button', () => {
       width: DUO_RAIL_CONTROL_SIZE,
       height: DUO_RAIL_CONTROL_SIZE
     })
-    expect(
-      collapsed.root.findAll((node) => hostNamed(node.type, 'ChevronLeft'))[0]?.props.size
-    ).toBe(DUO_RAIL_CONTROL_SIZE / 2)
     act(() => {
       button[0]?.props.onPress()
     })

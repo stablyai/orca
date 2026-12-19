@@ -71,6 +71,7 @@ export function MobileSessionCommandDock({
   const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value }] }), [lift])
   // The field's ✕, which the held mic may be released over.
   const dictationCancelRef = useRef<HostInstance>(null)
+  const messageDictationCancelRef = useRef<HostInstance>(null)
   // The mic and attach buttons keep the field focused, like the key row: a closing keyboard ends a held mic.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   // The installed app on a phone-class window gets the fixed bar (its sessions run as the page in
@@ -142,14 +143,14 @@ export function MobileSessionCommandDock({
       isAttaching={isAttaching}
     />
   )
-  const mic = (buttonStyle: StyleProp<ViewStyle>) => (
+  const mic = (buttonStyle: StyleProp<ViewStyle>, cancelRef = dictationCancelRef) => (
     <MobileTerminalInputActions
       canSend={canSend}
       dictation={dictation}
       dictationMode={dictationMode}
       dictationEnabled={dictationEnabled}
       buttonStyle={buttonStyle}
-      dictationCancelRef={dictationCancelRef}
+      dictationCancelRef={cancelRef}
       disabledButtonStyle={inputStyles.disabled}
       onDictationToggle={handleDictationToggle}
       onDictationPressIn={handleDictationPressIn}
@@ -262,13 +263,15 @@ export function MobileSessionCommandDock({
         <View {...shown(Boolean(terminalMessageMode))}>
           <TerminalMessageField
             controller={controller}
-            actions={terminalMessageMode ? mic(inputStyles.controlButton) : null}
+            actions={
+              terminalMessageMode ? mic(inputStyles.controlButton, messageDictationCancelRef) : null
+            }
             leading={terminalMessageMode ? leading : null}
             status={
               terminalMessageMode ? (
                 <MobileTerminalLiveInputStatus
                   dictation={dictation}
-                  cancelRef={dictationCancelRef}
+                  cancelRef={messageDictationCancelRef}
                   dictationMode={dictationMode}
                   heard={messageDictationText}
                   isAttaching={isAttaching}

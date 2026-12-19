@@ -311,21 +311,22 @@ function MobileNativeChatNativeRowList({
             ref={flatRef}
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FlatList passes the native cell event and layout props its own cell forwards.
             CellRendererComponent={PreviousMessageCell as never}
-          data={rows}
-          keyExtractor={rowKeys.keyOf}
-          renderItem={renderItem}
-          initialNumToRender={16}
-          maxToRenderPerBatch={8}
-          windowSize={7}
-          updateCellsBatchingPeriod={50}
-          contentContainerStyle={contentContainerStyle}
-          // Let link/file taps land while the composer keyboard is up
-          // instead of being swallowed by the dismiss gesture.
-          keyboardShouldPersistTaps="handled"
+            data={rows}
+            keyExtractor={rowKeys.keyOf}
+            renderItem={renderItem}
+            initialNumToRender={16}
+            maxToRenderPerBatch={8}
+            windowSize={7}
+            updateCellsBatchingPeriod={50}
+            contentContainerStyle={contentContainerStyle}
+            // Let link/file taps land while the composer keyboard is up
+            // instead of being swallowed by the dismiss gesture.
+            keyboardShouldPersistTaps="handled"
             onScroll={(event) => {
               const y = event.nativeEvent.contentOffset.y
               jump.contentOffsetY = y
-              jump.viewportHeight = event.nativeEvent.layoutMeasurement?.height || jump.viewportHeight
+              jump.viewportHeight =
+                event.nativeEvent.layoutMeasurement?.height || jump.viewportHeight
               jump.offsetTrusted ||= y > 0
               onScroll(event)
             }}
@@ -397,10 +398,10 @@ function MobileNativeChatNativeRowList({
             maintainVisibleContentPosition={mobileNativeChatRowAnchor(hasHeader)}
             viewabilityConfig={VIEWABILITY_CONFIG}
             onViewableItemsChanged={onViewableItemsChanged}
-          ListHeaderComponent={header ?? undefined}
-          ListFooterComponent={footer ?? undefined}
-          ListEmptyComponent={emptyStateView ?? undefined}
-        />
+            ListHeaderComponent={header ?? undefined}
+            ListFooterComponent={footer ?? undefined}
+            ListEmptyComponent={emptyStateView ?? undefined}
+          />
         </NativeJumpContext.Provider>
       </MobileNativeChatPinchZoom>
     </MobileNativeChatRowVisibilityContext>
