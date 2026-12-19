@@ -1,9 +1,14 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import type { BrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
 
 const EXTENSION_ID = 'a'.repeat(32)
 
 type MockState = {
   supportEnabled: boolean
+  store: BrowserExtensionInstallStore | null
   profileExists: boolean
   installed: { name: string } | null
   enabledIds: string[]
@@ -12,13 +17,14 @@ type MockState = {
 
 const mocks = vi.hoisted((): MockState => ({
   supportEnabled: true,
+  store: null,
   profileExists: true,
   installed: null,
   enabledIds: [],
   download: vi.fn<(extensionId: string) => Promise<unknown>>()
 }))
 
-vi.mock('electron', () => ({ webContents: { fromId: vi.fn() } }))
+vi.mock('electron', () => ({ app: {}, webContents: { fromId: vi.fn() } }))
 vi.mock('../browser-extension-support', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   isBrowserExtensionSupportEnabled: () => mocks.supportEnabled
@@ -33,11 +39,13 @@ vi.mock('../../sessions/profiles/browser-session-registry', () => ({
     getEnabledExtensionIds: () => mocks.enabledIds
   }
 }))
-vi.mock('../installation/browser-extension-install-store', () => ({
-  getBrowserExtensionInstallStore: () => ({
-    get: () => mocks.installed,
-    getForWrite: () => mocks.installed
-  })
+vi.mock('../installation/browser-extension-install-store', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getBrowserExtensionInstallStore: () =>
+    mocks.store ?? {
+      get: () => mocks.installed,
+      getForWrite: () => mocks.installed
+    }
 }))
 vi.mock('../permissions/browser-extension-install-prompt', () => ({
   requestBrowserExtensionInstallPrompt: vi.fn()
@@ -80,6 +88,7 @@ function install(input = EXTENSION_ID): ReturnType<typeof installBrowserExtensio
 describe('Settings › Add from Chrome Web Store failures', () => {
   beforeEach(() => {
     mocks.supportEnabled = true
+    mocks.store = null
     mocks.profileExists = true
     mocks.installed = null
     mocks.enabledIds = []
@@ -127,5 +136,22 @@ describe('Settings › Add from Chrome Web Store failures', () => {
     const result = await install()
     expect(result).toEqual({ status: 'failed', error: 'Download is too large' })
     expect('failure' in result).toBe(false)
+  })
+
+  it('preserves the unreadable install-list reason from the real store', async () => {
+    const { BrowserExtensionInstallStore } =
+      await import('../installation/browser-extension-install-store')
+    const directory = mkdtempSync(join(tmpdir(), 'orca-extension-webstore-'))
+    try {
+      writeFileSync(join(directory, 'installed.json'), '{"broken"')
+      mocks.store = new BrowserExtensionInstallStore(directory)
+      expect(await install()).toMatchObject({
+        status: 'failed',
+        failure: { reason: 'install-list-unreadable' }
+      })
+      expect(mocks.store.listIfReadable()).toBeNull()
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 })
