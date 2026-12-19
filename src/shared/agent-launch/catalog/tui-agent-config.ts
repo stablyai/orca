@@ -305,6 +305,12 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     draftPasteReadySignal: 'grok-composer-prompt',
     ctrlEnterEncoding: 'csi-u'
   },
+  atomcode: {
+    detectCmd: 'grok',
+    promptInjectionMode: 'argv',
+    argvPromptSeparator: '--',
+    ctrlEnterEncoding: 'csi-u'
+  },
   muse: {
     detectCmd: 'muse',
     launchCmd: 'muse --trust-workspace',
