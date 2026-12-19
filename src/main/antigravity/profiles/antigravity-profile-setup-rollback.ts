@@ -1,16 +1,15 @@
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import * as durable from '../../filesystem/durable-file-write'
+import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../antigravity-cli-settings'
 import * as bridge from './antigravity-profile-bridge'
 import * as mirror from './antigravity-profile-mirror'
 import * as paths from './antigravity-profile-paths'
-import {
-  filterMirrorDirForReuse,
-  isExcludedCachedCopy,
-  type SetupLinkContext
-} from './antigravity-profile-setup-guard'
+import * as guard from './antigravity-profile-setup-guard'
 
 export type PriorOwnedCopy = { bytes: Buffer; mode: number }
 export type WrittenCopyRecord = {
@@ -19,7 +18,7 @@ export type WrittenCopyRecord = {
   nextHash: string
   prior: PriorOwnedCopy | null
 }
-export type CopyPassContext = SetupLinkContext & {
+export type CopyPassContext = guard.SetupLinkContext & {
   manifest: mirror.BridgeManifest
   initialManifest: Readonly<mirror.BridgeManifest>
   copyOpts: mirror.CopyOptions
@@ -27,6 +26,10 @@ export type CopyPassContext = SetupLinkContext & {
 }
 
 const sha256Hex = (b: Buffer): string => createHash('sha256').update(b).digest('hex')
+const isRO = (m: number) => (m & 0o222) === 0
+const wModeFor = (m: number) => (isRO(m) && process.platform === 'win32' ? 0o600 : m)
+const isEexist = (e: unknown) =>
+  typeof e === 'object' && e !== null && 'code' in e && e.code === 'EEXIST'
 
 async function capturePriorOwnedCopy(
   dir: string,
@@ -69,7 +72,7 @@ export async function applyWindowsMirrorDir(
   isReused: boolean
 ) {
   const { scanned: filtered, excludedRels } = isReused
-    ? await filterMirrorDirForReuse(scanned, ctx.extCtx.geminiRoot, ctx.warnings)
+    ? await guard.filterMirrorDirForReuse(scanned, ctx.extCtx.geminiRoot, ctx.warnings)
     : { scanned, excludedRels: [] }
   for (const exRel of excludedRels) {
     await mirror
@@ -82,15 +85,9 @@ export async function applyWindowsMirrorDir(
       priors.set(f.relPath, await capturePriorOwnedCopy(ctx.dir, f.relPath, ctx.manifest))
     }
   }
+  const { dir, manifest, extCtx, warnings } = ctx
   try {
-    await mirror.applyScannedMirrorDir(
-      ctx.dir,
-      rel,
-      filtered,
-      ctx.manifest,
-      ctx.extCtx,
-      ctx.warnings
-    )
+    await mirror.applyScannedMirrorDir(dir, rel, filtered, manifest, extCtx, warnings)
   } catch (e) {
     ctx.failPathOrWarn(e)
   } finally {
@@ -113,10 +110,9 @@ export async function applyManagedCopyFile(
   ctx: CopyPassContext,
   rel: string,
   read: bridge.BoundedReadOutcome | undefined,
-  mode: number,
-  removeIfAbsent: boolean
+  mode: number
 ) {
-  if (read?.status === 'ok' && (await isExcludedCachedCopy(ctx.extCtx.geminiRoot, read))) {
+  if (read?.status === 'ok' && (await guard.isExcludedCachedCopy(ctx.extCtx.geminiRoot, read))) {
     ctx.warnings.push(`Excluded credential inode: ${read.realPath}`)
     await mirror
       .sanitizeCopyDestination(ctx.dir, rel, ctx.manifest, ctx.copyOpts)
@@ -125,7 +121,7 @@ export async function applyManagedCopyFile(
   }
   if (read?.status !== 'ok') {
     const op =
-      removeIfAbsent && read?.status === 'absent'
+      read?.status === 'absent'
         ? mirror.removeOwnedCopyIfUnmodified(ctx.dir, rel, ctx.manifest, ctx.copyOpts)
         : mirror.sanitizeCopyDestination(ctx.dir, rel, ctx.manifest, ctx.copyOpts)
     await op.catch(ctx.failPathOrWarn)
@@ -143,6 +139,55 @@ export async function applyManagedCopyFile(
     if (ctx.manifest[rel] === nextHash && ctx.initialManifest[rel] !== nextHash) {
       ctx.writtenCopies.push({ rel, nextHash, prior })
     }
+  }
+}
+
+/** Seeds a one-time durable profile file when absent; never overwrites or removes an existing regular file. */
+export async function applySeedOnceFile(
+  ctx: CopyPassContext,
+  rel: string,
+  read: bridge.BoundedReadOutcome | undefined,
+  mode: number
+) {
+  try {
+    const dst = await mirror.sanitizeCopyDestination(ctx.dir, rel, ctx.manifest, ctx.copyOpts)
+    if (dst.existing && !dst.isRegular) {
+      throw new paths.AntigravityProfilePathError(`Non-regular copy destination: ${dst.target}`)
+    }
+    if (dst.existing || read?.status !== 'ok') {
+      return
+    }
+    if (await guard.isExcludedCachedCopy(ctx.extCtx.geminiRoot, read)) {
+      ctx.warnings.push(`Excluded credential inode: ${read.realPath}`)
+      return
+    }
+    await paths.mkdirPrivate(dirname(dst.target))
+    const tmp = durable.durableWriteTempPath(dst.target)
+    try {
+      await durable.writeTempFileDurable(tmp, read.bytes, wModeFor(mode))
+      try {
+        await fs.link(tmp, dst.target)
+      } catch (e) {
+        if (isEexist(e)) {
+          return
+        }
+        if (!isHardLinkUnsupported(e)) {
+          throw e
+        }
+        if (await lstatIfPresent(dst.target)) {
+          return
+        }
+        await renameFileWithWindowsRetryAsync(tmp, dst.target)
+      }
+    } finally {
+      await fs.rm(tmp, { force: true }).catch(() => undefined)
+    }
+    if (isRO(mode)) {
+      await fs.chmod(dst.target, mode)
+    }
+    await durable.syncDirectory(dirname(dst.target))
+  } catch (e) {
+    ;(e instanceof paths.AntigravityProfilePathError ? ctx.failPathOrWarn : ctx.recordFatal)(e)
   }
 }
 
@@ -167,13 +212,8 @@ async function rollbackWrittenCopies(dir: string, records: readonly WrittenCopyR
         await fs.rm(target, { force: true })
         await mirror.pruneEmptyManagedDirs(dir, rec.relRoot, rec.rel)
       } else {
-        const ro = (rec.prior.mode & 0o222) === 0
-        await paths.writeDurableFile(
-          target,
-          rec.prior.bytes,
-          ro && process.platform === 'win32' ? 0o600 : rec.prior.mode || 0o600
-        )
-        if (ro) {
+        await paths.writeDurableFile(target, rec.prior.bytes, wModeFor(rec.prior.mode || 0o600))
+        if (isRO(rec.prior.mode)) {
           await fs.chmod(target, rec.prior.mode)
         }
       }

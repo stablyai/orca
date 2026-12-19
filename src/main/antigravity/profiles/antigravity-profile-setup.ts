@@ -27,7 +27,6 @@ export const ANTIGRAVITY_BRIDGED_FILES = [
   'config/mcp_config.json',
   'config/config.json',
   HOOKS_REL,
-  `${APP}/mcp_oauth_tokens.json`,
   `${APP}/settings.json`
 ] as const
 export const ANTIGRAVITY_HISTORY_DIRS = [`${APP}/conversations`, `${APP}/brain`] as const
@@ -43,7 +42,7 @@ export type PreparedExternalBridge = {
   mirrorBudget: mirror.MirrorBudget
 }
 const isCopiedFile = (rel: string, platform: NodeJS.Platform) =>
-  platform === 'win32' || rel === HOOKS_REL
+  platform === 'win32' || rel === HOOKS_REL || rel === 'config/config.json'
 
 async function withCanonicalProfileLock<T>(
   userDataDir: string,
@@ -233,7 +232,7 @@ export async function prepareAntigravityProfile(input: {
       for (const rel of ANTIGRAVITY_BRIDGED_FILES) {
         if (isCopiedFile(rel, platform)) {
           const mode = rel === HOOKS_REL ? (platform === 'win32' ? 0o444 : 0o400) : 0o600
-          await rollback.applyManagedCopyFile(copyCtx, rel, scan.copies.get(rel), mode, true)
+          await rollback.applyManagedCopyFile(copyCtx, rel, scan.copies.get(rel), mode)
         } else {
           await syncLink(rel, false, (expected) =>
             bridge.ensurePosixFileLink({
@@ -247,12 +246,11 @@ export async function prepareAntigravityProfile(input: {
           )
         }
       }
-      await rollback.applyManagedCopyFile(
+      await rollback.applySeedOnceFile(
         copyCtx,
         INST_ID_REL,
         scan.copies.get(INST_ID_REL),
-        platform === 'win32' ? 0o600 : 0o400,
-        false
+        platform === 'win32' ? 0o600 : 0o400
       )
       const histCtx = { dir, realProfile: await fs.realpath(dir), platform, geminiRoot }
       for (const rel of ANTIGRAVITY_HISTORY_DIRS) {

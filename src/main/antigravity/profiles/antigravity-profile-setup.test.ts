@@ -24,6 +24,11 @@ const makeTemp = async () => {
 const unifiedCred = (sub: string) =>
   JSON.stringify({ ...JSON.parse(credential(sub)), unified: true })
 const expectAbsent = (p: string) => expect(fs.lstat(p)).rejects.toMatchObject({ code: 'ENOENT' })
+const expectPathErr = (p: Promise<unknown>) =>
+  expect(p).rejects.toThrow(paths.AntigravityProfilePathError)
+const readText = (p: string) => fs.readFile(p, 'utf8')
+const modeOf = async (p: string) => (await fs.lstat(p)).mode & 0o777
+const isLink = async (p: string) => (await fs.lstat(p)).isSymbolicLink()
 const isRoot = () => typeof process.getuid === 'function' && process.getuid() === 0
 const makeErrno = (code: string, message = code) => Object.assign(new Error(message), { code })
 
@@ -76,7 +81,9 @@ describe('antigravity-profile-setup', () => {
     await fs.mkdir(extApp, { recursive: true })
     await fs.writeFile(join(extGemini, 'config', 'skills', 'demo', 'SKILL.md'), '# v1')
     await fs.writeFile(join(extGemini, 'GEMINI.md'), '# rules')
+    await fs.writeFile(join(extGemini, 'config', 'config.json'), '{"swarm":false}')
     await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"hooks":[1]}')
+    await fs.writeFile(join(extApp, 'mcp_oauth_tokens.json'), '{"tok":"ext"}')
     await fs.writeFile(join(extApp, 'installation_id'), 'inst-win-1')
     await fs.writeFile(join(extApp, 'antigravity-oauth-token'), credential('external'))
     expect(isExcludedAntigravityProfileName('antigravity-oauth-token')).toBe(true)
@@ -86,24 +93,28 @@ describe('antigravity-profile-setup', () => {
     expect(first.warnings).toEqual([])
     const hooksPath = join(first.profileDir, 'config', 'hooks.json')
     const skillPath = join(first.profileDir, 'config', 'skills', 'demo', 'SKILL.md')
-    expect((await fs.lstat(hooksPath)).mode & 0o222).toBe(0)
-    expect(await fs.readFile(hooksPath, 'utf8')).toBe('{"hooks":[1]}')
-    expect(await fs.readFile(skillPath, 'utf8')).toBe('# v1')
-    expect(await fs.readFile(join(first.appDataDir, 'installation_id'), 'utf8')).toBe('inst-win-1')
+    expect((await modeOf(hooksPath)) & 0o222).toBe(0)
+    expect(await readText(hooksPath)).toBe('{"hooks":[1]}')
+    expect(await readText(join(first.profileDir, 'config', 'config.json'))).toBe('{"swarm":false}')
+    expect(await readText(skillPath)).toBe('# v1')
+    expect(await readText(join(first.appDataDir, 'installation_id'))).toBe('inst-win-1')
+    await expectAbsent(join(first.appDataDir, 'mcp_oauth_tokens.json'))
     await expectAbsent(join(first.appDataDir, 'antigravity-oauth-token'))
 
-    // Private edit to GEMINI.md is preserved while unmodified hooks & skill update on refresh
+    // Private edits & existing installation_id are preserved while unmodified hooks & skill update
     const geminiDst = join(first.profileDir, 'GEMINI.md')
     await fs.writeFile(geminiDst, '# private edit')
     await fs.writeFile(join(extGemini, 'GEMINI.md'), '# upstream v2')
     await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"hooks":[2]}')
     await fs.writeFile(join(extGemini, 'config', 'skills', 'demo', 'SKILL.md'), '# v2')
+    await fs.writeFile(join(extApp, 'installation_id'), 'inst-win-2')
     const second = await prep('acct-win', 'win32')
     expect(second.warnings).toEqual([])
-    expect(await fs.readFile(geminiDst, 'utf8')).toBe('# private edit')
-    expect(await fs.readFile(hooksPath, 'utf8')).toBe('{"hooks":[2]}')
-    expect((await fs.lstat(hooksPath)).mode & 0o222).toBe(0)
-    expect(await fs.readFile(skillPath, 'utf8')).toBe('# v2')
+    expect(await readText(geminiDst)).toBe('# private edit')
+    expect(await readText(hooksPath)).toBe('{"hooks":[2]}')
+    expect((await modeOf(hooksPath)) & 0o222).toBe(0)
+    expect(await readText(skillPath)).toBe('# v2')
+    expect(await readText(join(first.appDataDir, 'installation_id'))).toBe('inst-win-1')
 
     // Re-exported credential helpers seed & repair unified marker inside managed profile only
     const seeded = await seedManagedProfileCredential({
@@ -119,18 +130,17 @@ describe('antigravity-profile-setup', () => {
       userHome
     })
     expect(repaired.slot).toBe('unified')
-    expect(
-      (
-        await fs.lstat(join(repaired.appDataDir, 'antigravity-oauth-token-unified-session'))
-      ).isFile()
-    ).toBe(true)
+    const unifiedFlag = join(repaired.appDataDir, 'antigravity-oauth-token-unified-session')
+    expect((await fs.lstat(unifiedFlag)).isFile()).toBe(true)
 
-    // Removing external hooks removes unmodified managed copy without touching external tree
+    // Removing external hooks removes unmodified copy; removing external installation_id preserves profile ID
     await fs.rm(join(extGemini, 'config', 'hooks.json'))
+    await fs.rm(join(extApp, 'installation_id'))
     const third = await prep('acct-win', 'win32')
     expect(third.warnings).toEqual([])
     await expectAbsent(hooksPath)
-    expect(await fs.readFile(join(extApp, 'antigravity-oauth-token'), 'utf8')).toBe(
+    expect(await readText(join(first.appDataDir, 'installation_id'))).toBe('inst-win-1')
+    expect(await readText(join(extApp, 'antigravity-oauth-token'))).toBe(
       beforeExt['antigravity-cli/antigravity-oauth-token'].split(':').slice(4).join(':')
     )
   })
@@ -152,8 +162,10 @@ describe('antigravity-profile-setup', () => {
       }
       await fs.writeFile(join(extGemini, 'config', 'skills', 'demo', 'SKILL.md'), '# skill')
       await fs.writeFile(join(extGemini, 'GEMINI.md'), '# rules')
+      await fs.writeFile(join(extGemini, 'config', 'config.json'), '{"swarm":false}')
       await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"hooks":[1]}')
       await fs.writeFile(join(extApp, 'settings.json'), '{"theme":"dark"}')
+      await fs.writeFile(join(extApp, 'mcp_oauth_tokens.json'), '{"tok":"ext"}')
       await fs.writeFile(join(extApp, 'installation_id'), 'inst-123')
       await fs.writeFile(join(extApp, 'antigravity-oauth-token'), credential('external'), {
         mode: 0o600
@@ -180,30 +192,44 @@ describe('antigravity-profile-setup', () => {
       const scan = await scanExternalAntigravityBridgeSources(userHome, 'linux')
       const res = await prep('acct-posix', 'linux', { externalBridge: scan })
       expect(res.warnings).toEqual([])
-      expect(
-        (
-          await fs.lstat(join(res.profileDir, 'config', 'skills', 'demo', 'SKILL.md'))
-        ).isSymbolicLink()
-      ).toBe(true)
-      expect((await fs.lstat(join(res.profileDir, 'GEMINI.md'))).isSymbolicLink()).toBe(true)
-      expect((await fs.lstat(join(res.appDataDir, 'settings.json'))).isSymbolicLink()).toBe(true)
+      expect(await isLink(join(res.profileDir, 'config', 'skills', 'demo', 'SKILL.md'))).toBe(true)
+      expect(await isLink(join(res.profileDir, 'GEMINI.md'))).toBe(true)
+      expect(await isLink(join(res.appDataDir, 'settings.json'))).toBe(true)
 
-      const hooksStat = await fs.lstat(join(res.profileDir, 'config', 'hooks.json'))
-      expect(hooksStat.isFile() && !hooksStat.isSymbolicLink()).toBe(true)
-      expect(hooksStat.mode & 0o777).toBe(0o400)
-      const instStat = await fs.lstat(join(res.appDataDir, 'installation_id'))
-      expect(instStat.isFile() && !instStat.isSymbolicLink()).toBe(true)
-      expect(instStat.mode & 0o777).toBe(0o400)
+      const configDst = join(res.profileDir, 'config', 'config.json')
+      expect(await isLink(configDst)).toBe(false)
+      expect(await modeOf(configDst)).toBe(0o600)
+      expect(await readText(configDst)).toBe('{"swarm":false}')
+      const hooksDst = join(res.profileDir, 'config', 'hooks.json')
+      expect(await isLink(hooksDst)).toBe(false)
+      expect(await modeOf(hooksDst)).toBe(0o400)
+      const instDst = join(res.appDataDir, 'installation_id')
+      expect(await isLink(instDst)).toBe(false)
+      expect(await modeOf(instDst)).toBe(0o400)
 
-      expect((await fs.lstat(join(res.appDataDir, 'conversations'))).isSymbolicLink()).toBe(false)
-      expect(await fs.readFile(join(res.appDataDir, 'conversations', 'keep.json'), 'utf8')).toBe(
+      expect(await isLink(join(res.appDataDir, 'conversations'))).toBe(false)
+      expect(await readText(join(res.appDataDir, 'conversations', 'keep.json'))).toBe(
         '{"local":true}'
       )
-      expect((await fs.lstat(join(res.appDataDir, 'brain'))).isSymbolicLink()).toBe(true)
+      expect(await isLink(join(res.appDataDir, 'brain'))).toBe(true)
+      await expectAbsent(join(res.appDataDir, 'mcp_oauth_tokens.json'))
       await expectAbsent(join(res.appDataDir, 'antigravity-oauth-token'))
       await expectAbsent(join(res.appDataDir, '.cli-server.json'))
       await expectAbsent(join(res.appDataDir, 'cache'))
       expect(await snapshotTree(extGemini)).toEqual(beforeExt)
+
+      // Profile-local config rewrite & existing agy-created installation_id stay isolated on re-run
+      await fs.writeFile(configDst, '{"swarm":true}')
+      expect(await readText(join(extGemini, 'config', 'config.json'))).toBe('{"swarm":false}')
+      expect((await prep('acct-posix', 'linux', { externalBridge: scan })).warnings).toEqual([])
+      expect(await readText(configDst)).toBe('{"swarm":true}')
+      const ownApp = join(firstPre, '..', '..', 'acct-own-id', 'antigravity-cli')
+      await fs.mkdir(ownApp, { recursive: true })
+      await fs.writeFile(join(ownApp, 'installation_id'), 'own-agy-id', { mode: 0o644 })
+      const ownRes = await prep('acct-own-id', 'linux', { externalBridge: scan })
+      expect(ownRes.warnings).toEqual([])
+      expect(await readText(join(ownRes.appDataDir, 'installation_id'))).toBe('own-agy-id')
+      expect(await modeOf(join(ownRes.appDataDir, 'installation_id'))).toBe(0o644)
 
       // Hard-linking a newly created credential file to installation_id invalidates reused copy
       await fs.link(
@@ -231,6 +257,7 @@ describe('antigravity-profile-setup', () => {
 
     // Prepare new external items during manifest outage
     await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":2}')
+    await fs.writeFile(join(extGemini, 'config', 'config.json'), '{"v":1}')
     await fs.writeFile(join(extApp, 'installation_id'), 'inst-during-outage')
     await fs.mkdir(join(extGemini, 'skills'), { recursive: true })
     await fs.writeFile(join(extGemini, 'skills', 'fresh.md'), '# fresh')
@@ -241,9 +268,8 @@ describe('antigravity-profile-setup', () => {
     try {
       const during = await prep('acct-unreadable', plat)
       expect(during.warnings.length).toBeGreaterThan(0)
-      expect(await fs.readFile(join(first.profileDir, 'config', 'hooks.json'), 'utf8')).toBe(
-        '{"v":1}'
-      )
+      expect(await readText(join(first.profileDir, 'config', 'hooks.json'))).toBe('{"v":1}')
+      await expectAbsent(join(first.profileDir, 'config', 'config.json'))
       await expectAbsent(join(first.appDataDir, 'installation_id'))
       await expectAbsent(join(first.profileDir, 'skills', 'fresh.md'))
       await expectAbsent(join(first.profileDir, 'GEMINI.md'))
@@ -252,24 +278,21 @@ describe('antigravity-profile-setup', () => {
     }
 
     // Original manifest was preserved; recovery publishes items with full ownership
-    expect(await fs.readFile(mfPath, 'utf8')).toBe(originalManifest)
+    expect(await readText(mfPath)).toBe(originalManifest)
     const recovered = await prep('acct-unreadable', plat)
     expect(recovered.warnings).toEqual([])
-    expect(await fs.readFile(join(first.profileDir, 'config', 'hooks.json'), 'utf8')).toBe(
-      '{"v":2}'
-    )
-    expect(await fs.readFile(join(first.appDataDir, 'installation_id'), 'utf8')).toBe(
-      'inst-during-outage'
-    )
-    expect(await fs.readFile(join(first.profileDir, 'skills', 'fresh.md'), 'utf8')).toBe('# fresh')
+    expect(await readText(join(first.profileDir, 'config', 'hooks.json'))).toBe('{"v":2}')
+    expect(await readText(join(first.profileDir, 'config', 'config.json'))).toBe('{"v":1}')
+    expect(await readText(join(first.appDataDir, 'installation_id'))).toBe('inst-during-outage')
+    expect(await readText(join(first.profileDir, 'skills', 'fresh.md'))).toBe('# fresh')
 
-    // Subsequent update to installation_id proves ownership was recorded and not stranded as private
+    // Managed config updates on refresh, while one-time installation_id is never overwritten
+    await fs.writeFile(join(extGemini, 'config', 'config.json'), '{"v":2}')
     await fs.writeFile(join(extApp, 'installation_id'), 'inst-after-recovery')
     const updated = await prep('acct-unreadable', plat)
     expect(updated.warnings).toEqual([])
-    expect(await fs.readFile(join(first.appDataDir, 'installation_id'), 'utf8')).toBe(
-      'inst-after-recovery'
-    )
+    expect(await readText(join(first.profileDir, 'config', 'config.json'))).toBe('{"v":2}')
+    expect(await readText(join(first.appDataDir, 'installation_id'))).toBe('inst-during-outage')
   })
 
   it('enforces pre-publish manifest capacity and rejects when saving updated manifest fails', async () => {
@@ -280,12 +303,15 @@ describe('antigravity-profile-setup', () => {
 
     // Save failure rolls back fresh copy so retrying with v2 tracks ownership cleanly
     const origWrite = paths.writeDurableFile
-    vi.spyOn(paths, 'writeDurableFile').mockImplementation(async (target, data, mode) => {
-      if (target.endsWith(bridge.BRIDGE_MANIFEST_FILE)) {
-        throw makeErrno('ENOSPC', 'No space left on device')
-      }
-      return origWrite(target, data, mode)
-    })
+    const failManifestEnospc = (before?: () => Promise<void>) =>
+      vi.spyOn(paths, 'writeDurableFile').mockImplementation(async (target, data, mode) => {
+        if (target.endsWith(bridge.BRIDGE_MANIFEST_FILE)) {
+          await before?.()
+          throw makeErrno('ENOSPC', 'No space left on device')
+        }
+        return origWrite(target, data, mode)
+      })
+    failManifestEnospc()
     await expect(prep('acct-save-fail', 'win32')).rejects.toThrow('No space left on device')
     vi.restoreAllMocks()
     await expectAbsent(
@@ -295,39 +321,30 @@ describe('antigravity-profile-setup', () => {
     const afterFreshRetry = await prep('acct-save-fail', 'win32')
     expect(afterFreshRetry.warnings).toEqual([])
     const saveHooks = join(afterFreshRetry.profileDir, 'config', 'hooks.json')
-    expect(await fs.readFile(saveHooks, 'utf8')).toBe('{"v":2}')
+    expect(await readText(saveHooks)).toBe('{"v":2}')
 
     // Save failure during update v2 -> v3 restores v2 so retrying with v3 updates and deletion cleans up
     await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":3}')
-    vi.spyOn(paths, 'writeDurableFile').mockImplementation(async (target, data, mode) => {
-      if (target.endsWith(bridge.BRIDGE_MANIFEST_FILE)) {
-        throw makeErrno('ENOSPC', 'No space left on device')
-      }
-      return origWrite(target, data, mode)
-    })
+    failManifestEnospc()
     await expect(prep('acct-save-fail', 'win32')).rejects.toThrow('No space left on device')
     vi.restoreAllMocks()
-    expect(await fs.readFile(saveHooks, 'utf8')).toBe('{"v":2}')
+    expect(await readText(saveHooks)).toBe('{"v":2}')
     await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":4}')
     const afterUpdateRetry = await prep('acct-save-fail', 'win32')
     expect(afterUpdateRetry.warnings).toEqual([])
-    expect(await fs.readFile(saveHooks, 'utf8')).toBe('{"v":4}')
+    expect(await readText(saveHooks)).toBe('{"v":4}')
     await fs.rm(join(extGemini, 'config', 'hooks.json'))
     expect((await prep('acct-save-fail', 'win32')).warnings).toEqual([])
     await expectAbsent(saveHooks)
     // Concurrent private edit between copy write and manifest ENOSPC is preserved by conditional rollback
     await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":5}')
-    vi.spyOn(paths, 'writeDurableFile').mockImplementation(async (target, data, mode) => {
-      if (target.endsWith(bridge.BRIDGE_MANIFEST_FILE)) {
-        await fs.chmod(saveHooks, 0o600)
-        await fs.writeFile(saveHooks, '{"private":true}')
-        throw makeErrno('ENOSPC', 'No space left on device')
-      }
-      return origWrite(target, data, mode)
+    failManifestEnospc(async () => {
+      await fs.chmod(saveHooks, 0o600)
+      await fs.writeFile(saveHooks, '{"private":true}')
     })
     await expect(prep('acct-save-fail', 'win32')).rejects.toThrow('No space left on device')
     vi.restoreAllMocks()
-    expect(await fs.readFile(saveHooks, 'utf8')).toBe('{"private":true}')
+    expect(await readText(saveHooks)).toBe('{"private":true}')
     await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"v":1}')
 
     // Near-full manifest with retained incomplete-walk keys blocks publishing over-cap entries
@@ -346,10 +363,10 @@ describe('antigravity-profile-setup', () => {
     nearFull[`skills/${'p'.repeat(padLeft)}.md`] = 'a'.repeat(64)
     await mirror.saveBridgeManifest(base.profileDir, nearFull)
 
-    await fs.writeFile(join(extApp, 'installation_id'), 'inst-over-cap')
+    await fs.writeFile(join(extGemini, 'config', 'config.json'), '{"overCap":true}')
     const capped = await prep('acct-cap', 'win32', { mirrorLimits: { maxEntries: 0 } })
     expect(capped.warnings.some((w) => w.includes('size limit'))).toBe(true)
-    await expectAbsent(join(base.appDataDir, 'installation_id'))
+    await expectAbsent(join(base.profileDir, 'config', 'config.json'))
   })
 
   it.skipIf(process.platform === 'win32' || isRoot())(
@@ -357,8 +374,10 @@ describe('antigravity-profile-setup', () => {
     async () => {
       const { userDataDir, extGemini, extApp, prep } = await makeEnv()
       await fs.mkdir(join(extGemini, 'config'), { recursive: true })
+      await fs.mkdir(join(extGemini, 'skills'), { recursive: true })
       await fs.mkdir(extApp, { recursive: true })
       await fs.writeFile(join(extGemini, 'config', 'hooks.json'), '{"hooks":["safe"]}')
+      await fs.writeFile(join(extGemini, 'skills', 'sibling.md'), '# sibling')
       await fs.writeFile(join(extApp, 'installation_id'), 'inst-sibling')
 
       const profileDir = paths.antigravityProfileDir(userDataDir, 'acct-detach')
@@ -369,24 +388,21 @@ describe('antigravity-profile-setup', () => {
       await fs.chmod(configDir, 0o500)
 
       try {
-        await expect(prep('acct-detach', 'linux')).rejects.toThrow(
-          paths.AntigravityProfilePathError
-        )
-        expect((await fs.lstat(hooksLink)).isSymbolicLink()).toBe(true)
-        // Sibling installation_id persisted its ownership in manifest despite fatal hooks error
+        await expectPathErr(prep('acct-detach', 'linux'))
+        expect(await isLink(hooksLink)).toBe(true)
+        // Sibling bridge entry persisted its ownership in manifest despite fatal hooks error
         const afterFail = await mirror.loadBridgeManifest(profileDir)
         expect(afterFail.status).toBe('ok')
-        expect(afterFail.manifest['antigravity-cli/installation_id']).toBeDefined()
+        expect(afterFail.manifest['skills/sibling.md']).toBe('symlink')
       } finally {
         await fs.chmod(configDir, 0o700)
       }
 
       const recovered = await prep('acct-detach', 'linux')
       expect(recovered.warnings).toEqual([])
-      const hooksStat = await fs.lstat(hooksLink)
-      expect(hooksStat.isFile() && !hooksStat.isSymbolicLink()).toBe(true)
-      expect(hooksStat.mode & 0o777).toBe(0o400)
-      expect(await fs.readFile(hooksLink, 'utf8')).toBe('{"hooks":["safe"]}')
+      expect(await isLink(hooksLink)).toBe(false)
+      expect(await modeOf(hooksLink)).toBe(0o400)
+      expect(await readText(hooksLink)).toBe('{"hooks":["safe"]}')
     }
   )
 
@@ -487,7 +503,7 @@ describe('antigravity-profile-setup', () => {
       const loaded = await origLoad(r2.profileDir)
       expect(loaded.status).toBe('ok')
       expect(loaded.manifest['config/hooks.json']).toBeDefined()
-      expect(loaded.manifest['antigravity-cli/installation_id']).toBeDefined()
+      expect(await readText(join(r2.appDataDir, 'installation_id'))).toBe('inst-first-race')
     }
   )
 
@@ -505,16 +521,14 @@ describe('antigravity-profile-setup', () => {
       // Safe lockout profile leaves permissions untouched and skips creating antigravity-cli
       const safeRes = await prep('acct-lockout-unsafe', 'linux')
       expect(safeRes.warnings.length).toBeGreaterThan(0)
-      expect((await fs.lstat(profileDir)).mode & 0o777).toBe(0o755)
+      expect(await modeOf(profileDir)).toBe(0o755)
       await expectAbsent(paths.antigravityProfileAppDataDir(profileDir))
 
       // Pre-existing hooks symlink fails closed without detaching it
       const hooksLink = join(profileDir, 'config', 'hooks.json')
       await fs.symlink(join(extGemini, 'config', 'hooks.json'), hooksLink)
-      await expect(prep('acct-lockout-unsafe', 'linux')).rejects.toThrow(
-        paths.AntigravityProfilePathError
-      )
-      expect((await fs.lstat(hooksLink)).isSymbolicLink()).toBe(true)
+      await expectPathErr(prep('acct-lockout-unsafe', 'linux'))
+      expect(await isLink(hooksLink)).toBe(true)
 
       // Escaping history symlink fails closed during manifest lockout
       await fs.rm(hooksLink)
@@ -523,10 +537,8 @@ describe('antigravity-profile-setup', () => {
       const appDir = paths.antigravityProfileAppDataDir(profileDir)
       await fs.mkdir(appDir, { recursive: true })
       await fs.symlink(outside, join(appDir, 'brain'), 'dir')
-      await expect(prep('acct-lockout-unsafe', 'linux')).rejects.toThrow(
-        paths.AntigravityProfilePathError
-      )
-      expect((await fs.lstat(join(appDir, 'brain'))).isSymbolicLink()).toBe(true)
+      await expectPathErr(prep('acct-lockout-unsafe', 'linux'))
+      expect(await isLink(join(appDir, 'brain'))).toBe(true)
     }
   )
 
@@ -552,7 +564,7 @@ describe('antigravity-profile-setup', () => {
       const res1 = await prep('acct-win-excl', 'win32', { externalBridge: scan })
       expect(res1.warnings.some((w) => w.includes('Excluded credential inode'))).toBe(true)
       await expectAbsent(join(res1.profileDir, 'skills', 'demo.md'))
-      expect(await fs.readFile(join(res1.profileDir, 'skills', 'keep.md'), 'utf8')).toBe('# keep')
+      expect(await readText(join(res1.profileDir, 'skills', 'keep.md'))).toBe('# keep')
       expect(scan.mirrors.get('skills')?.files.length).toBe(origCount)
 
       // Incomplete .orca-credential-switch coverage rejects multiply-linked cached copies
@@ -567,7 +579,7 @@ describe('antigravity-profile-setup', () => {
       expect(res2.warnings.some((w) => w.includes('Excluded credential inode'))).toBe(true)
       await expectAbsent(join(res2.profileDir, 'skills', 'demo.md'))
       await expectAbsent(join(res2.appDataDir, 'installation_id'))
-      expect(await fs.readFile(join(res2.profileDir, 'skills', 'keep.md'), 'utf8')).toBe('# keep')
+      expect(await readText(join(res2.profileDir, 'skills', 'keep.md'))).toBe('# keep')
       expect(scan.mirrors.get('skills')?.files.length).toBe(origCount)
     }
   )
@@ -576,24 +588,23 @@ describe('antigravity-profile-setup', () => {
     const { root, userDataDir, userHome, extGemini } = await makeEnv()
     await fs.mkdir(extGemini, { recursive: true })
     const scan = await scanExternalAntigravityBridgeSources(userHome, 'win32')
-    await expect(
+    const base = { userDataDir, externalBridge: scan }
+    await expectPathErr(
       prepareAntigravityProfile({
-        userDataDir,
+        ...base,
         accountId: 'acct-mismatch-home',
         userHome: join(root, 'other-home'),
-        platform: 'win32',
-        externalBridge: scan
+        platform: 'win32'
       })
-    ).rejects.toThrow(paths.AntigravityProfilePathError)
-    await expect(
+    )
+    await expectPathErr(
       prepareAntigravityProfile({
-        userDataDir,
+        ...base,
         accountId: 'acct-mismatch-plat',
         userHome,
-        platform: 'linux',
-        externalBridge: scan
+        platform: 'linux'
       })
-    ).rejects.toThrow(paths.AntigravityProfilePathError)
+    )
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -617,16 +628,14 @@ describe('antigravity-profile-setup', () => {
         }
         return origUnlink(p)
       })
-      await expect(prep('acct-unlink-eio', 'linux')).rejects.toThrow(
-        paths.AntigravityProfilePathError
-      )
-      expect((await fs.lstat(instLink)).isSymbolicLink()).toBe(true)
+      await expectPathErr(prep('acct-unlink-eio', 'linux'))
+      expect(await isLink(instLink)).toBe(true)
       vi.restoreAllMocks()
 
       // 2. Rejected history link whose unlink & rmdir fail with EACCES must reject
       const histRes = await prep('acct-hist-eacces', 'linux')
       const brainLink = join(histRes.appDataDir, 'brain')
-      expect((await fs.lstat(brainLink)).isSymbolicLink()).toBe(true)
+      expect(await isLink(brainLink)).toBe(true)
       const outside = join(root, 'escaped-brain')
       await fs.mkdir(outside, { recursive: true })
       await fs.rm(join(extApp, 'brain'), { recursive: true, force: true })
@@ -644,10 +653,8 @@ describe('antigravity-profile-setup', () => {
         }
         return origRmdir(p, ...rest)
       })
-      await expect(prep('acct-hist-eacces', 'linux')).rejects.toThrow(
-        paths.AntigravityProfilePathError
-      )
-      expect((await fs.lstat(brainLink)).isSymbolicLink()).toBe(true)
+      await expectPathErr(prep('acct-hist-eacces', 'linux'))
+      expect(await isLink(brainLink)).toBe(true)
       vi.restoreAllMocks()
       await fs.rm(join(extApp, 'brain'))
 
@@ -668,7 +675,7 @@ describe('antigravity-profile-setup', () => {
       vi.restoreAllMocks()
       const recovered = await prep('acct-chmod-eperm', 'win32')
       expect(recovered.warnings).toEqual([])
-      expect((await fs.lstat(chmodTarget)).mode & 0o222).toBe(0)
+      expect((await modeOf(chmodTarget)) & 0o222).toBe(0)
 
       // 4. One-shot EIO on realpath through symlinked parent fails closed instead of splitting queue
       const realParent = join(root, 'eio-real')
@@ -676,14 +683,14 @@ describe('antigravity-profile-setup', () => {
       await fs.mkdir(realParent, { recursive: true })
       await fs.symlink(realParent, linkParent, 'dir')
       vi.spyOn(fs, 'realpath').mockRejectedValueOnce(makeErrno('EIO', 'realpath io failure'))
-      await expect(
+      await expectPathErr(
         prepareAntigravityProfile({
           userDataDir: join(linkParent, 'ud'),
           accountId: 'acct-eio-lock',
           userHome,
           platform: 'linux'
         })
-      ).rejects.toThrow(paths.AntigravityProfilePathError)
+      )
     }
   )
 })
