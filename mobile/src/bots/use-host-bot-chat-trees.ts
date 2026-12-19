@@ -122,6 +122,9 @@ export function useHostBotChatTrees(args: {
       } else if (event.type === 'botsChanged') {
         const scope = readBotChangeScope(event)
         readPaired((botId) => botChangeConcerns(scope, { botId, kinds: BOT_WORK_KINDS }))
+      } else if (event.type === 'agentListChanged') {
+        // A read mark moved: each chat's unread flag comes with its tree.
+        readPaired(() => true)
       }
     })
     return () => {
