@@ -1,8 +1,8 @@
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
-import { processesProvenGone } from './provider-relay-exit-probes'
 import { providerRelayInstanceClient } from './provider-relay-instance-signals'
+import { providerRelayChannel } from './provider-relay-channel'
 import {
   keptProviderRelayAttachable,
   keptProviderRelayOutstanding
@@ -13,7 +13,6 @@ import type {
   ProviderRelayRunLiveness,
   ProviderRelayRunRecord
 } from './provider-relay-run-liveness'
-import { lookupProviderRelayInstance } from './provider-relay-targeted-lookup'
 
 const EXIT_PROOF_WAIT_MS = 3_000
 
@@ -34,32 +33,36 @@ export async function observeRecordedProviderRelayExit(
   const client = route
     ? await providerRelayInstanceClient(route.all, daemon.instance, EXIT_PROOF_WAIT_MS)
     : null
-  if (client) {
-    const listed = await withTimeout(
-      lookupProviderRelayInstance(client, daemon.instance, relayId, true, true),
-      EXIT_PROOF_WAIT_MS,
-      null
-    )
-    if (listed?.sameStart) {
-      if (!listed.info) {
-        return 'gone'
-      }
-      const info = await settleEndedProviderRelayTree(
-        listed.info,
-        agent,
-        EXIT_PROOF_WAIT_MS,
-        record.location.wslDistro ? undefined : { client, instance: daemon.instance }
-      )
-      return keptProviderRelayOutstanding(info) ||
-        keptProviderRelayAttachable(info, listed.reportsOutputEnded, daemon.instance) ||
-        info.treeCloseUnproven === true
-        ? 'kept'
-        : 'gone'
-    }
-  }
-  if (record.location.wslDistro || agent.hostId !== LOCAL_EXECUTION_HOST_ID) {
+  if (!client) {
     return 'unknown'
   }
-  const proof = await processesProvenGone(record, null, placement, EXIT_PROOF_WAIT_MS, true)
-  return proof === 'daemon-and-agent-gone' ? 'gone' : 'unknown'
+  const listed = await withTimeout(
+    providerRelayChannel(client)
+      .list(EXIT_PROOF_WAIT_MS, [relayId])
+      .catch(() => null),
+    EXIT_PROOF_WAIT_MS,
+    null
+  )
+  if (
+    !listed ||
+    listed.daemonInstance !== daemon.instance ||
+    client.getDaemonIdentity()?.launchNonce !== daemon.instance
+  ) {
+    return 'unknown'
+  }
+  const info = listed.relays.find((relay) => relay.relayId === relayId)
+  if (!info) {
+    return listed.inventoryAuthoritative === true ? 'gone' : 'unknown'
+  }
+  const settled = await settleEndedProviderRelayTree(
+    info,
+    agent,
+    EXIT_PROOF_WAIT_MS,
+    record.location.wslDistro ? undefined : { client, instance: daemon.instance }
+  )
+  return keptProviderRelayOutstanding(settled) ||
+    keptProviderRelayAttachable(settled, listed.closesFinishedRelays === true, daemon.instance) ||
+    settled.treeCloseUnproven === true
+    ? 'kept'
+    : 'gone'
 }

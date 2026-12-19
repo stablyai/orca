@@ -450,6 +450,8 @@ export type ProviderRelayListResult = {
   closesFinishedRelays?: true
   /** This start will no longer accept a fenced spawn with a deadline at or before this time. */
   spawnFencedThroughMs?: number
+  /** Absence within the requested scope is authoritative for this daemon start. */
+  inventoryAuthoritative?: true
 }
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */

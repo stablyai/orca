@@ -18,6 +18,7 @@ export function releasedRelayExitCandidate(
   if (
     placement?.kind !== 'relayed' ||
     placement.workload ||
+    placement.outcomeLost === true ||
     placement.fence < 1 ||
     lease.minimumNextFence !== undefined ||
     agentSessionLeaseMayBeHeld(lease) ||
