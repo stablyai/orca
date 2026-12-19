@@ -8,10 +8,29 @@ import {
 export function providerGroupStopScript(reapTimeoutMs: number): string {
   return `
 let refreshBudget = ${CLAUDE_REFRESH_WAIT_MS}
-let refreshPending, cancelRefresh
+// The detached child leads a new session. Match a member across the probe by PID and start time.
+const groupMembers = () => {
+  try {
+    const select = process.platform === 'linux' ? ['-s', String(child.pid)] : ['-ax']
+    const rows = require('node:child_process').execFileSync('/bin/ps', [...select, '-o', 'pgid=,pid=,lstart='], {
+      encoding: 'utf8', timeout: 250, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'ignore'],
+      env: { LC_ALL: 'C', TZ: 'UTC0' }
+    })
+    return rows.trim().split('\\n').map(row => row.trim().replace(/\\s+/g, ' '))
+      .filter(row => {
+        const [group, pid, started] = row.split(' ')
+        return Number(group) === child.pid && Number(pid) !== child.pid && started
+      })
+  } catch { return [] }
+}
+let refreshPending, cancelRefresh, refreshMembers
 const waitForRefresh = () => {
   if (refreshPending) return refreshPending
   if (providerExited || refreshBudget <= 0) return
+  const beforeSnapshot = performance.now()
+  refreshMembers = new Set(groupMembers())
+  refreshBudget -= performance.now() - beforeSnapshot
+  if (refreshBudget <= 0) return
   const start = performance.now()
   refreshPending = new Promise(resolve => {
     let sleep, done = false
@@ -53,17 +72,15 @@ const waitForProviderGroupExit = async (timeoutMs, stopWaiting = () => false) =>
 }
 const reapOwnedProviderGroup = async () => {
   if (!child.pid) return false
-  if (providerExited && cancelRefresh) {
-    // A leaderless group observed after the wait may already belong to another launch.
-    cancelRefresh()
-    return !providerGroupExists()
-  }
+  const interrupted = providerExited && Boolean(cancelRefresh)
+  if (interrupted) cancelRefresh()
   if (!providerExited && spec.claudeRefreshLock) {
     await waitForRefresh()
     if (providerExited) return
   }
   if (providerExited) {
     if (!providerGroupExists()) return true
+    if (interrupted && !groupMembers().some(row => refreshMembers.has(row))) return false
     // A surviving helper keeps its leader's PGID reserved, but cannot occupy the leader's PID.
     try { process.kill(child.pid, 0); return false } catch (error) { if (error.code !== 'ESRCH') return false }
   }

@@ -294,6 +294,36 @@ describe.skipIf(process.platform === 'win32')('Claude credential save during can
     await expect(stat(join(dir, 'signalled'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
+  it('reaps a surviving helper when its leader exits during the owner-loss probe', async () => {
+    const provider = `
+      const helper = require('node:child_process').spawn('/bin/sleep', ['60'], { stdio: 'ignore' })
+      process.stdin.once('data', () => process.exit(23))
+      process.stdout.write(String(helper.pid))
+    `
+    const program = supervisedPosixLaunch(
+      { command: process.execPath, args: ['-e', provider] },
+      { HOME: dir },
+      { agentId: 'claude', ownerDeathFd: 3 }
+    )
+    program.args[program.args.indexOf('-e') + 1] += `
+      require('node:fs/promises').lstat = () => {
+        child.stdin.write('exit')
+        return new Promise(() => {})
+      }
+    `
+    const running = spawn(program.command, program.args, {
+      cwd: dir,
+      env: program.env,
+      stdio: ['pipe', 'pipe', 'pipe', 'pipe']
+    })
+    child = running
+    const exited = once(running, 'exit')
+    const [pid] = await once(running.stdout, 'data')
+    running.stdio[3]?.destroy()
+    expect(await exited).toEqual([23, null])
+    expect(() => process.kill(Number(pid), 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
+  })
+
   it('refuses to signal a leaderless recycled group on exit during a refresh probe', async () => {
     const program = supervisedPosixLaunch(
       {
