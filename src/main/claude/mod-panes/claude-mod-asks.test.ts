@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentSessionModAsk } from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+import { openModAsks } from '../../../shared/agent-session/mod-panes/answer-mod-ask'
 import { ClaudeModAsks } from './claude-mod-asks'
 
 it('lets a mod write the clipboard only as the result of a press, in the window that pressed', async () => {
@@ -8,7 +9,7 @@ it('lets a mod write the clipboard only as the result of a press, in the window 
     asked.push({ reader, ask })
     queueMicrotask(() => asks.answer(askId, { done: true }))
     return true
-  })
+  }, vi.fn())
   const { signal } = new AbortController()
   expect(await asks.take('ui_copy', { text: 'a' }, signal)).toEqual({ copied: false })
   expect(await asks.take('ui_copy', { text: 'a', answers_press: 'made-up' }, signal)).toEqual({
@@ -26,7 +27,7 @@ it('lets a mod write the clipboard only as the result of a press, in the window 
 it('lets one window act on an ask, and none once it is nearly over', async () => {
   vi.useFakeTimers()
   const ids: string[] = []
-  const asks = new ClaudeModAsks((askId) => ids.push(askId) > 0)
+  const asks = new ClaudeModAsks((askId) => ids.push(askId) > 0, vi.fn())
   const { signal } = new AbortController()
   const first = asks.take('ui_prompt_fill', { text: 'a' }, signal)
   expect([asks.claim(ids[0]), asks.claim(ids[0])]).toEqual([true, false])
@@ -39,4 +40,33 @@ it('lets one window act on an ask, and none once it is nearly over', async () =>
   vi.advanceTimersByTime(1_500)
   expect(await late).toEqual({ filled: false })
   vi.useRealTimers()
+})
+
+it('keeps a window from acting on an ask cancelled while its claim is answered', async () => {
+  const run = vi.fn(async () => ({ done: true }))
+  for (const cancels of [true, false]) {
+    let askId = ''
+    const asks: ClaudeModAsks = new ClaudeModAsks(
+      (id) => Boolean((askId = id)),
+      (id) => window.ended(id)
+    )
+    const cancel = new AbortController()
+    const window = openModAsks(async (operation) => {
+      if (operation.action === 'claim') {
+        const handled = asks.claim(operation.askId)
+        if (cancels) {
+          cancel.abort()
+        }
+        return { status: 'ok', handled }
+      }
+      if (operation.action === 'answer') {
+        asks.answer(operation.askId, operation)
+      }
+      return { status: 'ok' }
+    })
+    const taken = asks.take('ui_prompt_fill', { text: 'a' }, cancel.signal)
+    await window.answer(askId, run)
+    expect(await taken).toEqual({ filled: !cancels })
+    expect(run).toHaveBeenCalledTimes(cancels ? 0 : 1)
+  }
 })

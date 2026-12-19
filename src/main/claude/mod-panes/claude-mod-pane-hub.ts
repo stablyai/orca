@@ -109,11 +109,19 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
       return false
     }
     // Only the window that pressed learns the ask, so no other reads its text or can answer it.
-    const asked = [...(this.listeners.get(sessionId) ?? [])].filter(
-      (subscriber) => reader === null || subscriber.reader === reader
-    )
+    const asked = this.readersOf(sessionId, reader)
     this.tell(asked, { type: 'ask', askId, reader, ask })
     return asked.length > 0
+  }
+
+  askEnded({ sessionId }: ClaudeModPaneSurface, askId: string, reader: string | null): void {
+    this.tell(this.readersOf(sessionId, reader), { type: 'ask-ended', askId })
+  }
+
+  private readersOf(sessionId: string, reader: string | null): Subscriber[] {
+    return [...(this.listeners.get(sessionId) ?? [])].filter(
+      (subscriber) => reader === null || subscriber.reader === reader
+    )
   }
 
   placed(surface: ClaudeModPaneSurface): void {

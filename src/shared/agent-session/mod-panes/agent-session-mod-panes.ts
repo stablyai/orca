@@ -95,6 +95,8 @@ export type AgentSessionModPaneEvent =
   | { type: 'toast'; plugin: string; text: string; timeoutMs: number | null }
   /** `reader` is who pressed the button this comes from; null when no press did. */
   | { type: 'ask'; askId: string; reader: string | null; ask: AgentSessionModAsk }
+  /** The agent no longer waits for it: a window yet to act must not. */
+  | { type: 'ask-ended'; askId: string }
 
 /** What a drawn element carries so the agent can run its handler. */
 export type AgentSessionModPaneHandle = { plugin: string; handle: number; key?: string }

@@ -7,7 +7,7 @@ import {
   type AgentSessionModPaneRoster,
   type AgentSessionModPlacedRow
 } from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
-import { answerModAsk } from '../../../../../src/shared/agent-session/mod-panes/answer-mod-ask'
+import { openModAsks } from '../../../../../src/shared/agent-session/mod-panes/answer-mod-ask'
 import { useWindowDimensions } from 'react-native'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { randomV4Uuid } from '../../../platform/random-v4-uuid'
@@ -128,14 +128,15 @@ export function MobileModsProvider({
     () => act && { store: new MobileModSiteStore(act), Drawing: MobileModSiteDrawing },
     [act]
   )
-  const latest = useRef({ draft, onToast, copy: clipboard.writeText })
+  const latest = useRef({ draft, draftKey, onToast, copy: clipboard.writeText })
   useLayoutEffect(() => {
-    latest.current = { draft, onToast, copy: clipboard.writeText }
+    latest.current = { draft, draftKey, onToast, copy: clipboard.writeText }
   })
   useEffect(() => {
     if (!source || !sites) {
       return undefined
     }
+    const asks = openModAsks(sites.store.act)
     const update = (change: (mods: ChatMods) => ChatMods): void =>
       setRead((current) => ({
         source,
@@ -171,13 +172,20 @@ export function MobileModsProvider({
         }
         case 'ask':
           if (event.reader === reader) {
-            void answerModAsk(event.askId, sites.store.act, () =>
-              answerMobileModAsk(event.ask, latest.current.draft, latest.current.copy)
+            const asked = latest.current.draftKey
+            void asks.answer(event.askId, () =>
+              // Another chat's draft may stand in its place by now.
+              latest.current.draftKey === asked
+                ? answerMobileModAsk(event.ask, latest.current.draft, latest.current.copy)
+                : Promise.resolve({ done: false })
             )
           }
+          return
+        case 'ask-ended':
+          asks.ended(event.askId)
       }
     }
-    return openMobileModStream(
+    const stop = openMobileModStream(
       source.client,
       { sessionId: source.sessionId, reader },
       {
@@ -188,6 +196,10 @@ export function MobileModsProvider({
         }
       }
     )
+    return () => {
+      asks.close()
+      stop()
+    }
   }, [source, sites, reader])
   const { roster, revisions, placed } = mods
   const panes = useMemo(

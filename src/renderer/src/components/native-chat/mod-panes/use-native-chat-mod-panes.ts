@@ -1,8 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject
+} from 'react'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
-import { answerModAsk } from '../../../../../shared/agent-session/mod-panes/answer-mod-ask'
+import {
+  openModAsks,
+  type ModAsks
+} from '../../../../../shared/agent-session/mod-panes/answer-mod-ask'
 import { answerNativeChatModAsk } from './native-chat-mod-ask'
 import { AGENT_SESSION_MOD_PANES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
@@ -113,14 +124,21 @@ export function useNativeChatModPanes({
     paneIds: new Set()
   })
 
+  const shown = useRef(scope)
+  useLayoutEffect(() => {
+    shown.current = scope
+  }, [scope])
   const onAsk = useLatestHandler(
-    (event: Extract<AgentSessionModPaneEvent, { type: 'ask' }>): void => {
+    (event: Extract<AgentSessionModPaneEvent, { type: 'ask' }>, asks: ModAsks): void => {
       // The window that pressed answers; with no press, the one the person is in.
       if (event.reader === null ? !active : event.reader !== reader) {
         return
       }
-      void answerModAsk(event.askId, act, () =>
-        answerNativeChatModAsk(event.ask, composerRef.current, event.reader !== null)
+      void asks.answer(event.askId, () =>
+        // Another chat may have taken this one's place, and its composer.
+        shown.current === scope
+          ? answerNativeChatModAsk(event.ask, composerRef.current, event.reader !== null)
+          : Promise.resolve({ done: false })
       )
     }
   )
@@ -129,6 +147,7 @@ export function useNativeChatModPanes({
     if (!reads || scope === null || sessionId === null) {
       return
     }
+    const asks = openModAsks(act)
     // The first roster of each stream redraws the panes already held: the host replays no redraws.
     const onOpened = (): void => {
       setRevisions((current) => ({ ...current, all: current.all + 1 }))
@@ -145,7 +164,11 @@ export function useNativeChatModPanes({
         return
       }
       if (event.type === 'ask') {
-        onAsk(event)
+        onAsk(event, asks)
+        return
+      }
+      if (event.type === 'ask-ended') {
+        asks.ended(event.askId)
         return
       }
       if (event.type === 'invalidate') {
@@ -176,8 +199,12 @@ export function useNativeChatModPanes({
       }
       setRead({ scope, roster: next })
     }
-    return openNativeChatModPaneStream(host, { sessionId, reader }, { onEvent, onOpened })
-  }, [host, onAsk, reader, reads, scope, sessionId, sites])
+    const stop = openNativeChatModPaneStream(host, { sessionId, reader }, { onEvent, onOpened })
+    return () => {
+      asks.close()
+      stop()
+    }
+  }, [act, host, onAsk, reader, reads, scope, sessionId, sites])
   const revisionOf = useCallback(
     (paneId: string) => revisions.all + (revisions.byPane[paneId] ?? 0),
     [revisions]

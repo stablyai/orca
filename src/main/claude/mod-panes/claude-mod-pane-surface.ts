@@ -53,6 +53,7 @@ export type ClaudeModPaneHubPort = {
     reader: string | null,
     ask: AgentSessionModAsk
   ) => boolean
+  askEnded: (surface: ClaudeModPaneSurface, askId: string, reader: string | null) => void
   placed: (surface: ClaudeModPaneSurface) => void
   /** The attach answered: the agent now draws the chat's sites. */
   attached: (surface: ClaudeModPaneSurface) => void
@@ -72,8 +73,11 @@ export class ClaudeModPaneSurface {
   /** A phone's own surface, attached once one draws here. */
   private mobile: Promise<unknown> | null = null
   readonly placedRows = new ClaudeModPlacedRows()
-  private readonly asks = new ClaudeModAsks((askId, reader, ask) =>
-    this.hub.ask(this, askId, reader, ask)
+  /** Whether this surface's answers reach the agent, so an attach may offer them. */
+  private answersAsks = false
+  private readonly asks = new ClaudeModAsks(
+    (askId, reader, ask) => this.hub.ask(this, askId, reader, ask),
+    (askId, reader) => this.hub.askEnded(this, askId, reader)
   )
 
   constructor(
@@ -109,10 +113,11 @@ export class ClaudeModPaneSurface {
   // An attach that fails every try ends the surface; another attach from this client replaces it,
   // so a retry after a lost answer is safe.
   private async setUp(send: ClaudeUiRequest): Promise<void> {
-    const answers = this.connection.answerUiAsks?.((subtype, request, signal) =>
-      this.asks.take(subtype, request, signal)
-    )
-    const attach = claudeModAttachRequest('desktop', Boolean(answers))
+    this.answersAsks =
+      this.connection.answerUiAsks?.((subtype, request, signal) =>
+        this.asks.take(subtype, request, signal)
+      ) ?? false
+    const attach = claudeModAttachRequest('desktop', this.answersAsks)
     const attached = await this.attachWithRetries(() =>
       send(attach, { timeoutMs: REQUEST_TIMEOUT_MS })
     )
@@ -250,10 +255,9 @@ export class ClaudeModPaneSurface {
   }
 
   private attachMobile(send: ClaudeUiRequest): Promise<unknown> {
-    this.mobile ??= send(
-      claudeModAttachRequest('mobile', this.connection.answerUiAsks !== undefined),
-      { timeoutMs: REQUEST_TIMEOUT_MS }
-    ).catch((error: unknown) => {
+    this.mobile ??= send(claudeModAttachRequest('mobile', this.answersAsks), {
+      timeoutMs: REQUEST_TIMEOUT_MS
+    }).catch((error: unknown) => {
       this.mobile = null
       throw error
     })

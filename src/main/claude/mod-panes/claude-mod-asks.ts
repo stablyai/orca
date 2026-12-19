@@ -50,7 +50,10 @@ function wireAnswer(subtype: string, answer: AgentSessionModAskAnswer): Record<s
 /** What one agent's mods ask of the chat's window: which window pressed, and the answers awaited. */
 export class ClaudeModAsks {
   private readonly presses = new Map<string, { reader: string; at: number }>()
-  private readonly waiting = new Map<string, (answer: AgentSessionModAskAnswer) => void>()
+  private readonly waiting = new Map<
+    string,
+    { settle: (answer: AgentSessionModAskAnswer) => void; giveUp: () => void }
+  >()
   // Until when each ask no window has claimed may be.
   private readonly unclaimed = new Map<string, number>()
 
@@ -60,7 +63,9 @@ export class ClaudeModAsks {
       askId: string,
       reader: string | null,
       ask: AgentSessionModAsk
-    ) => boolean
+    ) => boolean,
+    /** Nobody waits for the ask any more, though a window may yet act on it. */
+    private readonly ended: (askId: string, reader: string | null) => void
   ) {}
 
   pressed(reader: string): string {
@@ -98,12 +103,12 @@ export class ClaudeModAsks {
   }
 
   answer(askId: string, answer: AgentSessionModAskAnswer): void {
-    this.waiting.get(askId)?.(answer)
+    this.waiting.get(askId)?.settle(answer)
   }
 
   end(): void {
-    for (const settle of this.waiting.values()) {
-      settle(UNDONE)
+    for (const { giveUp } of this.waiting.values()) {
+      giveUp()
     }
     this.presses.clear()
   }
@@ -115,7 +120,10 @@ export class ClaudeModAsks {
   ): Promise<AgentSessionModAskAnswer> {
     return new Promise((resolve) => {
       const askId = randomUUID()
-      const giveUp = (): void => settle(UNDONE)
+      const giveUp = (): void => {
+        settle(UNDONE)
+        this.ended(askId, reader)
+      }
       const timer = setTimeout(giveUp, ASK_TIMEOUT_MS)
       const settle = (answer: AgentSessionModAskAnswer): void => {
         clearTimeout(timer)
@@ -124,7 +132,7 @@ export class ClaudeModAsks {
         this.unclaimed.delete(askId)
         resolve(answer)
       }
-      this.waiting.set(askId, settle)
+      this.waiting.set(askId, { settle, giveUp })
       this.unclaimed.set(askId, performance.now() + MOD_ASK_CLAIM_MS)
       signal.addEventListener('abort', giveUp, { once: true })
       if (signal.aborted || !this.emit(askId, reader, ask)) {

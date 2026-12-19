@@ -11,7 +11,8 @@ const EVENT_TYPES: ReadonlySet<unknown> = new Set<AgentSessionModPaneEvent['type
   'chrome',
   'placed',
   'toast',
-  'ask'
+  'ask',
+  'ask-ended'
 ])
 
 function isFrame(value: unknown): value is { type: unknown } {
