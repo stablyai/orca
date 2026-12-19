@@ -1,10 +1,12 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import type { BridgeInitRoute } from '../../mobile-web-shell/bridge/protocol/bridge-init-route'
 import { SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
 import { SessionShellRequestScope } from '../session-shell-request'
+import type { OpenMobileNativeSessionOptions } from '../use-mobile-structured-session-opening'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { SwitchSessionTabOptions } from './use-mobile-session-tab-switching'
 import { useNotificationPaneNavigation } from './use-notification-pane-navigation'
@@ -68,7 +70,10 @@ function nextIntent(): string {
 function mountScreen(url: Record<string, string>, tabs: MobileSessionTab[] = [chat]) {
   shell.url = { hostId: 'host-1', ...url }
   const worktreeId = url.worktreeId
-  const openNativeSession = vi.fn(async () => undefined)
+  const openNativeSession = vi.fn(
+    async (_source: StructuredSessionOpenSource, _options?: OpenMobileNativeSessionOptions) =>
+      undefined
+  )
   const switchSessionTab = vi.fn(
     (_tab: MobileSessionTab, _options?: SwitchSessionTabOptions) => undefined
   )
@@ -162,7 +167,7 @@ it('falls back to openNativeSession with failedTabId on rejected activation and 
   firstFallback?.()
   expect(openNativeSession).not.toHaveBeenCalled()
 
-  // A rejection for the active attempt falls back to openNativeSession with its failedTabId.
+  // A rejection for the active attempt falls back to openNativeSession with its failedTabId and cancellation guard.
   const secondFallback = switchSessionTab.mock.calls[1]?.[1]?.onActivationFailed
   secondFallback?.()
   expect(openNativeSession).toHaveBeenCalledWith(
@@ -172,6 +177,10 @@ it('falls back to openNativeSession with failedTabId on rejected activation and 
       worktreeId: 'wt-1',
       agent: chat.agent
     },
-    { failedTabId: chat.id }
+    expect.objectContaining({ failedTabId: chat.id, isCancelled: expect.any(Function) })
   )
+  const isCancelled = openNativeSession.mock.calls[0]?.[1]?.isCancelled
+  expect(isCancelled?.()).toBe(false)
+  publish({ paneKey: chatPaneKey('chat-2'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
+  expect(isCancelled?.()).toBe(true)
 })

@@ -87,17 +87,23 @@ export function useNotificationPaneNavigation({
                   worktreeId,
                   agent: tab.agent
                 },
-                { failedTabId: tab.id }
+                {
+                  failedTabId: tab.id,
+                  isCancelled: () => optimisticAttemptRef.current !== attempt
+                }
               )
             }
           })
         } else {
-          void openNativeSession({
-            kind: 'notification',
-            sessionId: tab.sessionId,
-            worktreeId,
-            agent: tab.agent
-          })
+          void openNativeSession(
+            {
+              kind: 'notification',
+              sessionId: tab.sessionId,
+              worktreeId,
+              agent: tab.agent
+            },
+            { isCancelled: () => optimisticAttemptRef.current !== attempt }
+          )
         }
       } else {
         switchSessionTab(tab)
@@ -106,8 +112,11 @@ export function useNotificationPaneNavigation({
       const sessionId = structuredSessionIdFromNotificationPane(paneKey)
       if (sessionId) {
         applied.current = request
-        optimisticAttemptRef.current += 1
-        void openNativeSession({ kind: 'notification', sessionId, worktreeId })
+        const attempt = ++optimisticAttemptRef.current
+        void openNativeSession(
+          { kind: 'notification', sessionId, worktreeId },
+          { isCancelled: () => optimisticAttemptRef.current !== attempt }
+        )
       }
     }
   }, [
