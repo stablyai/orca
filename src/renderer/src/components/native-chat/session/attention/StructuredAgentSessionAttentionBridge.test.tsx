@@ -3,6 +3,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { notePresence } from '@/attention/agent-auto-ack-presence'
 import {
   NO_ACTIVITY_STAMPS,
   selectWorkspaceLastActivityAt
@@ -124,4 +125,77 @@ it('leaves an environment-owned worker to its owning host', () => {
 
   act(() => complete('worker-session', 1))
   expect(readStamp()).toBe(1)
+})
+
+function mountLocalChat(options: {
+  viewed?: boolean
+  isUnread?: boolean
+}): () => number | undefined {
+  const chat = makeStructuredChatTab({
+    id: structuredAgentSessionTabId('chat-session'),
+    entityId: 'chat-session',
+    worktreeId: 'repo::/a',
+    executionHostId: 'local'
+  })
+  useAppStore.setState({
+    activeView: 'terminal',
+    activeWorktreeId: options.viewed ? 'repo::/a' : 'repo::/b',
+    activeTabId: options.viewed ? chat.id : null,
+    groupsByWorktree: options.viewed
+      ? {
+          'repo::/a': [
+            {
+              id: 'group-a',
+              worktreeId: 'repo::/a',
+              activeTabId: chat.id,
+              tabOrder: [chat.id]
+            }
+          ]
+        }
+      : {},
+    worktreeActivityStamps: NO_ACTIVITY_STAMPS,
+    worktreesByRepo: {
+      repo: [
+        makeWorktree({
+          id: 'repo::/a',
+          repoId: 'repo',
+          lastActivityAt: 1,
+          isUnread: options.isUnread ?? false
+        }),
+        makeWorktree({ id: 'repo::/b', repoId: 'repo', lastActivityAt: 2 })
+      ]
+    },
+    unifiedTabsByWorktree: {
+      'repo::/a': [chat]
+    },
+    runtimeAgentOrchestrationByPaneKey: {},
+    remoteAgentOrchestrationByHost: {}
+  })
+  render(<StructuredAgentSessionAttentionBridge />)
+  return () => {
+    const state = useAppStore.getState()
+    const row = state.worktreesByRepo.repo?.find((w) => w.id === 'repo::/a')
+    return row && selectWorkspaceLastActivityAt(state.worktreeActivityStamps, row)
+  }
+}
+
+it('stamps a viewed native chat workspace when a turn finishes', () => {
+  vi.useFakeTimers({ now: 1_000_000 })
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  notePresence()
+  const readStamp = mountLocalChat({ viewed: true })
+
+  act(() => complete('chat-session', 1))
+  expect(readStamp()).toBe(1_000_000)
+  expect(
+    useAppStore.getState().worktreesByRepo.repo?.find((w) => w.id === 'repo::/a')?.isUnread
+  ).toBe(false)
+})
+
+it('advances lastActivityAt when an already-unread native chat workspace finishes another turn', () => {
+  vi.useFakeTimers({ now: 1_000_000 })
+  const readStamp = mountLocalChat({ isUnread: true })
+
+  act(() => complete('chat-session', 1))
+  expect(readStamp()).toBe(1_000_000)
 })

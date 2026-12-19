@@ -177,10 +177,12 @@ function dispatchStructuredAttention(
     surface
   )
   if (!decision.admitted) {
-    // A worker's finish raises no unread and a chat has no PTY, so stamp Recent here (#50660).
-    // A remote or environment-owned worker is left to its owning host, as the PTY path skips remote mirrors.
+    // A worker's or muted workspace's finish raises no unread and a chat has no PTY, so stamp Recent here (#50660).
+    // A remote or environment-owned session is left to its owning host, as the PTY path skips remote mirrors.
     if (
-      (decision.cause === 'coordinator-only-news' || decision.cause === 'bot-spawned-news') &&
+      (decision.cause === 'coordinator-only-news' ||
+        decision.cause === 'bot-spawned-news' ||
+        decision.cause === 'muted-workspace') &&
       subscriptionTarget?.kind === 'local'
     ) {
       noteWorktreeAgentActivity(state, tab.worktreeId)
@@ -272,4 +274,8 @@ function dispatchStructuredAttention(
       )
     }
   })
+  // Viewed, tabless, or already-unread native chats raise no new unread stamp and have no PTY.
+  if (subscriptionTarget?.kind === 'local') {
+    noteWorktreeAgentActivity(useAppStore.getState(), tab.worktreeId)
+  }
 }
