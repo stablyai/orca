@@ -22,13 +22,18 @@ import {
 afterEach(cleanupAntigravityReconcileHarnesses)
 
 const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString()
-const agyLine = (step: number, type: 'USER_INPUT' | 'PLANNER_RESPONSE', text: string) =>
+const agyLine = (
+  step: number,
+  type: 'USER_INPUT' | 'PLANNER_RESPONSE',
+  text: string,
+  seconds = step
+) =>
   JSON.stringify({
     step_index: step,
     source: type === 'USER_INPUT' ? 'USER_EXPLICIT' : 'MODEL',
     type,
     status: 'DONE',
-    created_at: at(step),
+    created_at: at(seconds),
     content: type === 'USER_INPUT' ? `<USER_REQUEST>${text}</USER_REQUEST>` : text
   })
 /** agy's record: each message a step, then one reply to all the messages before it. */
@@ -483,5 +488,57 @@ it('ignores unrecognized notAnswered values on a normal turn so its outside rewi
   expect(await messagesAfterReopen(harness, agyTranscript('Tell a story', '> Once.'))).toEqual([
     'user:Tell a story',
     'assistant:Once.'
+  ])
+})
+
+it('keeps the retry tool when an unanswered steer shifts its reply onto an earlier step', async () => {
+  const sessionId = 'retry-after-stop'
+  const harness = await setupHarness(sessionId)
+  const live = await harness.openForWrite()
+  const prompt = 'Continue'
+  const fail = async (id: string) => {
+    const options = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    await live.appendItem(
+      { provider: 'orca', clientMessageId: id },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: prompt }] },
+      options
+    )
+    await live.appendItem(
+      {
+        provider: 'legacy',
+        agent: 'antigravity',
+        sessionId,
+        recordId: `item:p:${PROVIDER_SESSION_ID}:err:${id}`
+      },
+      { kind: 'status', text: 'plan model not specified', tone: 'error' },
+      options
+    )
+  }
+  await admitUserSubmission(live, sessionId, 'stopped', prompt, AGENT_JOURNAL_THREAD_SCOPE)
+  await acceptUserSubmission(live, 'stopped', { notAnswered: 'stop' })
+  await fail('first')
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'retry',
+    prompt,
+    reply: 'Done.',
+    turnIndex: 3,
+    toolCall: { id: 'migration', name: 'run_command' }
+  })
+  await fail('last')
+  await live.close()
+
+  await harness.writeTranscript(
+    [
+      agyLine(0, 'USER_INPUT', prompt, 3.1),
+      agyLine(1, 'PLANNER_RESPONSE', 'Done.', 3.4),
+      agyLine(2, 'USER_INPUT', prompt, 4)
+    ],
+    10
+  )
+  const { journal } = await harness.openAtRest()
+  const items = await harness.readItems(journal)
+  expect(items.flatMap(({ body }) => (body.kind === 'tool-call' ? [body.callId] : []))).toEqual([
+    'migration'
   ])
 })

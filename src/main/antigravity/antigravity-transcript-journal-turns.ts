@@ -25,6 +25,7 @@ export type CompactRootJournalItem =
       sequenceIndex: number
       turnId: string
       failed: boolean
+      successWindow?: AntigravityJournalTurn['successWindow']
       userItemId?: string
       commandTurn: boolean
       importedTurn?: true
@@ -241,6 +242,7 @@ export async function buildAntigravityJournalTurns(input: {
           associated !== undefined &&
           input.turnsWithProviderOutput?.has(associated.itemId) === true,
         hasFailedTurn: associated?.failed === true,
+        successWindow: nativeTurn ? associated.successWindow : undefined,
         hasErrorStatus: false
       }
       builders.push(entry)
