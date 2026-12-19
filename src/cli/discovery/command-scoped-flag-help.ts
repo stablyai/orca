@@ -32,6 +32,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item cancel': { force: BOT_ITEM_FORCE_HELP },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
+  'telegram find': { query: '--query <text>         Part of a name, an @username or an id' },
+  'telegram post': {
+    ref: '--ref <target|ref>     owner (the default), an @username, name or id, or a ref',
+    text: '--text <text>          The message, as Markdown',
+    'text-file': '--text-file <path|->   Read the message from a file, or - for stdin'
+  },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },

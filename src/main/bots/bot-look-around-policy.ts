@@ -39,6 +39,7 @@ const READ_COMMANDS: Record<string, readonly (readonly string[])[]> = {
     ['slack', 'find'],
     ['slack', 'read'],
     ['slack', 'check'],
+    ['telegram', 'find'],
     ['bot', 'connectors'],
     ['bot', 'list'],
     ['bot', 'chats'],

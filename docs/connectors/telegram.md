@@ -30,6 +30,24 @@ By default, only the Telegram account that created the bot can ask it questions,
 
 When a new group conversation starts, recent messages from people who aren't on **Who can ask** are shown to the agent as labeled context, never as instructions. The same applies to their messages in active forum topics (not ongoing reply chains in ordinary groups). They can't start or steer its work.
 
+## Writing to Telegram from the CLI
+
+From its own chat or one of its automation runs, a bot can write first to its owner, or to a person on **Who can ask**:
+
+```bash
+orca telegram find
+# telegram:7001/4242  Maya (@maya, owner)
+# telegram:7001/5151  Sam (@sam)
+orca telegram post @sam --text 'The build is green.'
+# Posted: telegram:7001/5151:118  Sam (@sam)
+orca telegram post telegram:7001/5151:118 --text 'Deployed too.'
+```
+
+- Without a target, `post` writes to the owner. Anyone `find` doesn't list is refused.
+- Posting to a printed ref replies to that message.
+- A message takes up to 4,096 characters. Telegram lets a bot write only to someone who has messaged it before.
+- Run the commands on the computer that runs the bot. A chat in WSL or on an SSH host can't use them.
+
 ## Troubleshooting
 
 - **Polling conflict (`409 Conflict`)**: Another app or computer is polling the same bot token. Stop the other poller and click **Retry** on the connector card.

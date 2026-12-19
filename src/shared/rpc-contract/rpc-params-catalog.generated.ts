@@ -314,6 +314,7 @@ import {
   BotShareStop
 } from './bots-share-params'
 import { BotTeamSharesAdd, BotTeamSharesRemove } from './bots-team-shares-params'
+import { BotTelegramFind, BotTelegramPost } from './bots-telegram-action-params'
 import {
   BotToolAdd,
   BotToolFinishSignIn,
@@ -1648,8 +1649,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.telegram.connectToken': BotTelegramConnectToken,
   'bots.telegram.disconnect': BotTelegramDisconnect,
   'bots.telegram.exportDiagnostics': BotTelegramId,
+  'bots.telegram.find': BotTelegramFind,
   'bots.telegram.people': BotTelegramPeople,
   'bots.telegram.pollPairing': BotTelegramPairingId,
+  'bots.telegram.post': BotTelegramPost,
   'bots.telegram.retry': BotTelegramId,
   'bots.telegram.startPairing': BotTelegramStartPairing,
   'bots.telegram.state': null,
