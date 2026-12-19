@@ -1,9 +1,6 @@
 // What a chat's MCP Apps told its agent since the last turn: the next turn carries it once, after which it is in the agent's history.
 
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
-import { StructuredAgentSessionInputNotAdmitted } from '../agent-session-wire/delivery/structured-agent-session-input-admission'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalEpochCommit } from '../agent-session-journal/context-epochs/journal-epoch-replacements'
 import {
@@ -20,7 +17,8 @@ import { type CurrentView, currentView, reconcileContextView } from './mcp-app-c
 import { randomUUID } from 'node:crypto'
 import type { McpAppContextInspection } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 
-import { reserveContextEntries, type McpAppModelContextSend } from './mcp-app-context-dispatch'
+import { rejectPartialContext, reserveContextEntries } from './mcp-app-context-dispatch'
+import type { McpAppModelContextSend } from './mcp-app-context-dispatch'
 export type { McpAppModelContextSend } from './mcp-app-context-dispatch'
 
 const MAX_APPS = 8
@@ -165,7 +163,7 @@ class McpAppModelContext {
     for (const entry of read.values()) {
       entry.owner.pins--
     }
-    if (contexts.get(sessionId) !== this) {
+    if (hostContexts().get(sessionId) !== this) {
       return null
     }
     let failed = false
@@ -187,15 +185,7 @@ class McpAppModelContext {
       }
     }
     if (failed) {
-      throw new StructuredAgentSessionInputNotAdmitted({
-        state: 'rejected',
-        ...agentSessionFailureWords(
-          agentSessionFailureFact('hostFault', { neverReachedAgent: true }),
-          {
-            surface: 'rejection'
-          }
-        )
-      })
+      rejectPartialContext()
     }
     if (read.size === 0) {
       return null
@@ -205,19 +195,31 @@ class McpAppModelContext {
       this.latest,
       () =>
         host === getStructuredAgentSessionHost() &&
-        contexts.get(sessionId) === this &&
+        hostContexts().get(sessionId) === this &&
         !replacingMcpAppEpoch(sessionId)
     )
   }
 }
 
 // Kept per chat on its host, so a turn that starts its agent again still carries it.
-const contexts = new Map<string, McpAppModelContext>()
+const uninstalled = {}
+const pendingByHost = new WeakMap<object, Map<string, McpAppModelContext>>()
+
+function hostContexts() {
+  const host = getStructuredAgentSessionHost() ?? uninstalled
+  let entries = pendingByHost.get(host)
+  if (!entries) {
+    entries = new Map()
+    pendingByHost.set(host, entries)
+  }
+  return entries
+}
 
 // Chats whose apps spoke but that never sent again; the least recent unreserved chat is let go past this.
 const MAX_CHATS = 64
 
 export function setMcpAppModelContext(sessionId: string, update: McpAppModelContextUpdate): void {
+  const contexts = hostContexts()
   const context = contexts.get(sessionId) ?? new McpAppModelContext()
   invalidateMcpAppActions(sessionId, update.itemId, update)
   context.set(update)
@@ -236,6 +238,7 @@ export function inspectMcpAppModelContext(
   viewId?: string,
   legacyRow?: string
 ): McpAppContextInspection {
+  const contexts = hostContexts()
   const context = contexts.get(sessionId)
   const text = context
     ? context.inspect(itemId, removeIf, viewId, legacyRow)
@@ -253,6 +256,7 @@ export function reconcileMcpAppContext(
   changes: readonly { itemId: string; deleted: boolean }[],
   rows: readonly AgentJournalRenderItem[] = []
 ): void {
+  const contexts = hostContexts()
   const context = contexts.get(sessionId)
   const active = hasMcpAppActions(sessionId)
   if (!context && !active) {
@@ -288,7 +292,7 @@ export function replaceMcpAppEpoch(sessionId: string, replaced: Promise<JournalE
 
 export function dropMcpAppModelContext(sessionId: string): void {
   invalidateMcpAppActions(sessionId)
-  contexts.delete(sessionId)
+  hostContexts().delete(sessionId)
 }
 
 /** The chat's pending app context, kept until the turn that carries it reaches the agent's
@@ -300,6 +304,7 @@ export async function reserveMcpAppModelContext(
   if (sessionId === undefined) {
     return null
   }
+  const contexts = hostContexts()
   const context = contexts.get(sessionId)
   if (!context) {
     return null
