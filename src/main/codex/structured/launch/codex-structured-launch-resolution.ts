@@ -1,7 +1,11 @@
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { waitForConfirmedCodexThreadUnload } from '../../app-server/codex-thread-closings'
 import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
-import { routedAgentCommand } from '../../../agent-launch/model-routes/agent-model-route-claude-command'
+import {
+  overlayRoutedEnv,
+  routedAgentCommand,
+  routedAgentEnv
+} from '../../../agent-launch/model-routes/agent-model-route-claude-command'
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
 import { pooledRelayRunOf as codexPooledRunOf } from '../../../provider-relay/provider-relay-pooled-runs'
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
@@ -161,13 +165,15 @@ export function codexStructuredLaunchPart(
   return async (basis) => {
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
+    const routeEnv = routedAgentEnv('codex', basis)
+    const resolveEnvironment = async () => overlayRoutedEnv(await basis.environment(), routeEnv)
     const { command, prefixArgs, configuredProgram } = await resolveCodexStructuredInvocation({
       ...routedAgentCommand('codex', basis, deps.resolveCommand),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
-      resolveEnvironment: basis.environment
+      resolveEnvironment
     })
-    const environment = await basis.environment()
+    const environment = await resolveEnvironment()
     const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null

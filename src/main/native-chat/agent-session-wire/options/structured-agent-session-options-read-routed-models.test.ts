@@ -52,6 +52,7 @@ const liveRoutedIds = new Set(['NemoChonk-Nano-95B', 'Qwen3.8-30B', 'omni-pro'])
 
 vi.mock('../../../agent-launch/model-routes/agent-model-route-store', () => ({
   agentModelRouteSettings: () => routeSettings,
+  sessionLaunchedRouteEndpoint: () => undefined,
   agentModelRouteLiveSync: () => ({
     liveModels: async () => liveRoutedIds,
     lastLiveModels: () => liveRoutedIds

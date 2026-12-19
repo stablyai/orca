@@ -1,4 +1,9 @@
-import { launchModelFromArgs, withAgentModelRouteCommand } from '../model-routes/agent-model-routes'
+import {
+  agentModelRoute,
+  launchModelFromArgs,
+  withAgentModelRouteCommand
+} from '../model-routes/agent-model-routes'
+import { overlayEnvironmentVariables } from '../../shell/launch/environment-overlay'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -57,37 +62,51 @@ export function resolveAgentStartupPlanInputs(args: {
   suppressStartupUpdatePrompt?: boolean
 }): AgentStartupPlanInputs {
   const { agent, platform, isRemote, sessionOptions } = args
-  const routedModel =
-    typeof sessionOptions?.model === 'string'
-      ? sessionOptions.model
-      : launchModelFromArgs(args.agentArgs ?? args.settings.agentDefaultArgs?.[agent])
-  const settings = agentLaunchPermissionSettings(
-    agent,
-    withAgentModelRouteCommand(args.settings, agent, routedModel),
-    sessionOptions
-  )
+  const baseSettings = agentLaunchPermissionSettings(agent, args.settings, sessionOptions)
   const shell =
     args.shell ??
     resolveLocalWindowsAgentStartupShell({
       platform,
       isRemote,
-      terminalWindowsShell: settings.terminalWindowsShell
+      terminalWindowsShell: baseSettings.terminalWindowsShell
     })
-  const options = terminalSessionOptionInputs({
+  const startupShell = resolveStartupShell(platform, shell)
+  const initialOptions = terminalSessionOptionInputs({
     agent,
-    settings,
+    settings: baseSettings,
     agentArgs: args.agentArgs,
     sessionOptions,
     yieldToAgentArgs: args.sessionOptionsYieldToAgentArgs,
-    command: settings.agentCmdOverrides?.[agent],
+    command: baseSettings.agentCmdOverrides?.[agent],
     extraAgentArgs: args.extraAgentArgs,
-    shell: resolveStartupShell(platform, shell)
+    shell: startupShell
   })
+  const routedModel =
+    typeof initialOptions.sessionOptions?.model === 'string'
+      ? initialOptions.sessionOptions.model
+      : launchModelFromArgs(initialOptions.agentArgs)
+  const route = agentModelRoute(baseSettings, agent, routedModel)
+  const settings = route
+    ? withAgentModelRouteCommand(baseSettings, agent, routedModel)
+    : baseSettings
+  const options = route
+    ? terminalSessionOptionInputs({
+        agent,
+        settings,
+        agentArgs: args.agentArgs,
+        sessionOptions,
+        yieldToAgentArgs: args.sessionOptionsYieldToAgentArgs,
+        command: settings.agentCmdOverrides?.[agent],
+        extraAgentArgs: args.extraAgentArgs,
+        shell: startupShell
+      })
+    : initialOptions
+  const baseEnv = resolveTuiAgentLaunchEnv(agent, settings, platform)
   return {
     agent,
     cmdOverrides: settings.agentCmdOverrides ?? {},
     agentArgs: options.agentArgs ?? null,
-    agentEnv: resolveTuiAgentLaunchEnv(agent, settings, platform),
+    agentEnv: route?.env ? overlayEnvironmentVariables(baseEnv, route.env, platform) : baseEnv,
     platform,
     shell,
     isRemote,

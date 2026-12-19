@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import {
+  agentModelRouteLiveKey,
   normalizeAgentModelRoutes,
   normalizeAgentModelRouteSources,
   routesFromLiveModels,
@@ -27,7 +28,24 @@ async function authHeader(source: AgentModelRouteSource): Promise<Record<string,
   return key ? { Authorization: `Bearer ${key}` } : {}
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase()
+  return (
+    host === 'localhost' ||
+    host === '::1' ||
+    host === '[::1]' ||
+    host === '127.0.0.1' ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
+  )
+}
+
 async function getJson<T>(url: string, headers: Record<string, string>): Promise<T> {
+  if (headers.Authorization) {
+    const parsed = new URL(url)
+    if (parsed.protocol === 'http:' && !isLoopbackHost(parsed.hostname)) {
+      throw new Error(`Refusing to send API key over unencrypted HTTP to ${parsed.hostname}`)
+    }
+  }
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   if (!response.ok) {
     throw new Error(`${url} answered ${response.status}`)
@@ -52,8 +70,14 @@ function runsMtp(model: ListedModel | undefined): boolean {
   return spec?.method === 'mtp' && spec.runtime_state === 'active'
 }
 
-/** Listed entries alike in every field but the id are one model under two names; the
- *  path-shaped id (`org/name`) is the one shadowed. */
+function isPathAliasOf(pathId: string, shortId: string): boolean {
+  const base = pathId.slice(pathId.lastIndexOf('/') + 1).toLowerCase()
+  const short = shortId.toLowerCase()
+  return base === short || base.startsWith(`${short}-`) || base.startsWith(`${short}_`)
+}
+
+/** Listed entries alike in every field but the id whose path basename matches the short alias are
+ *  one model under two names; distinct model names with identical metadata are kept separate. */
 function shadowsByLikeness(listed: readonly ListedModel[]): AgentModelRouteLiveModel[] {
   const fingerprint = ({ id: _id, created: _created, ...rest }: ListedModel) => JSON.stringify(rest)
   const models = listed.flatMap((model) => (str(model.id) ? [model] : []))
@@ -63,7 +87,10 @@ function shadowsByLikeness(listed: readonly ListedModel[]): AgentModelRouteLiveM
         (model) =>
           String(model.id).includes('/') &&
           models.some(
-            (other) => !String(other.id).includes('/') && fingerprint(other) === fingerprint(model)
+            (other) =>
+              !String(other.id).includes('/') &&
+              isPathAliasOf(String(model.id), String(other.id)) &&
+              fingerprint(other) === fingerprint(model)
           )
       )
       .map((model) => String(model.id))
@@ -74,7 +101,10 @@ function shadowsByLikeness(listed: readonly ListedModel[]): AgentModelRouteLiveM
       const id = String(model.id)
       const shadows = models
         .filter(
-          (other) => shadowed.has(String(other.id)) && fingerprint(other) === fingerprint(model)
+          (other) =>
+            shadowed.has(String(other.id)) &&
+            isPathAliasOf(String(other.id), id) &&
+            fingerprint(other) === fingerprint(model)
         )
         .map((other) => String(other.id))
       return {
@@ -158,7 +188,8 @@ export function createAgentModelRouteLiveSync(deps: LiveSyncDeps) {
     for (const source of unreached) {
       for (const agent of source.agents) {
         const kept = (saved[agent] ?? []).filter(
-          (route) => !next[agent]?.some((r) => r.model === route.model)
+          (route) =>
+            route.source === source.id && !next[agent]?.some((r) => r.model === route.model)
         )
         if (kept.length) {
           next[agent] = [...(next[agent] ?? []), ...kept]
@@ -168,7 +199,11 @@ export function createAgentModelRouteLiveSync(deps: LiveSyncDeps) {
     if (JSON.stringify(next) !== JSON.stringify(saved)) {
       deps.saveRoutes(next)
     }
-    live = new Set(reached.flatMap((answer) => answer.models.map((model) => model.id)))
+    live = new Set(
+      reached.flatMap((answer) =>
+        answer.models.map((model) => agentModelRouteLiveKey(answer.source.id, model.id))
+      )
+    )
     checkedAt = Date.now()
     return live
   }

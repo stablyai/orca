@@ -9,21 +9,56 @@ import type { AgentModelCatalogService } from './agent-model-catalog-service-con
 
 type Result = Parameters<typeof withAgentModelRouteModels>[2]
 
+async function waitLiveModelsBounded(
+  sync: NonNullable<ReturnType<typeof agentModelRouteLiveSync>>,
+  deadline?: number
+): Promise<ReadonlySet<string>> {
+  if (deadline === undefined) {
+    return sync.liveModels()
+  }
+  const remainingMs = deadline - Date.now()
+  if (remainingMs <= 0) {
+    return sync.lastLiveModels()
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      sync.liveModels(),
+      new Promise<ReadonlySet<string>>((resolve) => {
+        timer = setTimeout(() => resolve(sync.lastLiveModels()), remainingMs)
+      })
+    ])
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
+  }
+}
+
 /** Every answer lists the agent's live routed models beside its own listing. */
 export function withRoutedModelsInCatalog(
   service: AgentModelCatalogService
 ): AgentModelCatalogService {
-  const add = async (agent: string, result: Result, preserveUnknown: boolean) => {
+  const add = async (
+    agent: string,
+    result: Result,
+    preserveUnknown: boolean,
+    deadline?: number
+  ) => {
     const sync = agentModelRouteLiveSync()
-    return sync
-      ? withAgentModelRouteModels(
-          agentModelRouteSettings(),
-          agent,
-          result,
-          await sync.liveModels(),
-          preserveUnknown ? { preserveUnknown: true } : undefined
-        )
-      : result
+    if (!sync) {
+      return result
+    }
+    const live = preserveUnknown
+      ? sync.lastLiveModels()
+      : await waitLiveModelsBounded(sync, deadline)
+    return withAgentModelRouteModels(
+      agentModelRouteSettings(),
+      agent,
+      result,
+      live,
+      preserveUnknown ? { preserveUnknown: true } : undefined
+    )
   }
   return {
     ...service,
@@ -45,13 +80,15 @@ export function withRoutedModelsInCatalog(
       add(
         params.agent,
         await service.read(params),
-        params.savedOnly === true || params.verifiedOnly === true || params.waitForListing !== true
+        params.savedOnly === true || params.verifiedOnly === true || params.waitForListing !== true,
+        params.deadline
       ),
     demandAndRead: async (params) =>
       add(
         params.agent,
         await service.demandAndRead(params),
-        params.savedOnly === true || params.verifiedOnly === true
+        params.savedOnly === true || params.verifiedOnly === true,
+        params.deadline
       )
   }
 }
@@ -64,11 +101,12 @@ export async function mergeLiveRoutedModels<
   if (!sync) {
     return options
   }
+  const live = await waitLiveModelsBounded(sync, Date.now() + 500)
   const merged = withAgentModelRouteModels(
     agentModelRouteSettings(),
     agent,
     { origin: 'live-session', models: options.models, fetchedAt: Date.now() },
-    await sync.liveModels()
+    live
   )
   if (merged.origin === 'unknown' || merged.models === options.models) {
     return options

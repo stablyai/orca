@@ -75,8 +75,10 @@ export function agentModelRouteNames(
     counts.set(name, (counts.get(name) ?? 0) + 1)
   }
   for (const model of models) {
-    const override = overrides[model.id] ?? (model.path ? overrides[model.path] : undefined)
-    if (override?.trim()) {
+    const ownOverride = (key: string | undefined): string | undefined =>
+      key && Object.hasOwn(overrides, key) ? overrides[key] : undefined
+    const override = ownOverride(model.id) ?? ownOverride(model.path)
+    if (typeof override === 'string' && override.trim()) {
       names.set(model.id, override.trim())
     } else if ((counts.get(names.get(model.id) ?? '') ?? 0) > 1) {
       names.set(model.id, model.id)
