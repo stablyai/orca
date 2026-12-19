@@ -102,14 +102,23 @@ export async function enrollWebRuntimeSubscription({
   throwIfSignalAborted(options?.signal)
   options?.assertCurrent?.()
   const id = nextId()
-  const subscription = { id, method, params, callbacks, needsReplay: false }
+  const executionHost = options?.executionHost
+  const subscription = {
+    id,
+    method,
+    params,
+    ...(executionHost ? { executionHost } : {}),
+    callbacks,
+    needsReplay: false
+  }
   subscriptions.set(id, subscription)
   if (
     !sendEncrypted({
       id,
       deviceToken: deviceToken,
       method,
-      params
+      params,
+      ...(executionHost ? { executionHost } : {})
     })
   ) {
     subscriptions.delete(id)
@@ -124,7 +133,8 @@ export async function enrollWebRuntimeSubscription({
           id: nextId(),
           deviceToken: deviceToken,
           method: teardown.method,
-          params: teardown.params
+          params: teardown.params,
+          ...(executionHost ? { executionHost } : {})
         })
       }
     },

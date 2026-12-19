@@ -24,7 +24,6 @@ import type {
 } from '../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 import { droppedDelegatedPhones, mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
-import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
 import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
 import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
@@ -262,8 +261,9 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     if (!registry || !parent || !mayMintDelegatedDevices(parent)) {
       throw new Error('delegated_device_parent_unavailable')
     }
-    // Runtime children only on a desktop's own WSL orcad; elsewhere they are dropped, never minted.
-    const wanted = hostsRuntimeChildren() ? phones : phones.filter((p) => p.scope !== 'runtime')
+    // Any Orca host may mint one-hop runtime children for a directly-paired desktop/server;
+    // mayMintDelegatedDevices(parent) and !browser still prevent phones, browsers, or 2-hop mints.
+    const wanted = phones
     const dropped = droppedDelegatedPhones(
       registry.listDevices(),
       parentDeviceId,

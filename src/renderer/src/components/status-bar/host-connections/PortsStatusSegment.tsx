@@ -102,7 +102,9 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
         )
         ?.name.trim()
       return relay
-        ? formatRelayedWslHostLabel(relay.distro, name || relay.pairedName, t)
+        ? relay.pairedServer
+          ? relay.label
+          : formatRelayedWslHostLabel(relay.distro, name || relay.pairedName, t)
         : name || host.environmentId
     },
     [hostSettingOverrides, relayedHosts, runtimeEnvironments, scansByKey, t]

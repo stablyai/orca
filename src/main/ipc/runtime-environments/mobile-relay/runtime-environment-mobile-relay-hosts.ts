@@ -142,9 +142,10 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         statusByEnvironmentId
       }
     },
-    // A WSL listing carries its reach; any other server's is null, and a hidden host is not listed.
+    // Every relayable paired server (WSL hosts and paired remote servers) may be relayed one hop
+    // to directly-paired desktop/web clients; shared/teammate hosts and hidden WSL hosts stay out.
     isOwnWslHost: async (environmentId) =>
-      (await findRelayableEnvironment(userDataPath, environmentId))?.reach != null,
+      (await findRelayableEnvironment(userDataPath, environmentId)) !== undefined,
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
     resolve: async (environmentId, openingMethod, signal, openingBackground, audience) => {

@@ -1,10 +1,15 @@
 // Capability-based mode selection and ownership subscription helpers for paired server layout streams.
 
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import { isFollowableRelayedWslHost } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
 } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import {
@@ -30,13 +35,45 @@ import { createServerViewReport, type ServerViewReport } from './server-layout-v
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
 
+export type ServerLayoutStreamEnvironment = Pick<
+  PublicKnownRuntimeEnvironment,
+  'id' | 'createdAt' | 'pairingRevision'
+>
+
+/** Paired servers plus followable relayed hosts (inheriting their parent machine's pairing revision). */
+export function serverLayoutStreamEnvironments(
+  environments: readonly ServerLayoutStreamEnvironment[],
+  relayed: ReadonlyMap<string, RelayedWslHostView>
+): readonly ServerLayoutStreamEnvironment[] {
+  if (relayed.size === 0) {
+    return environments
+  }
+  const byId = new Map(environments.map((env) => [env.id, env]))
+  const extra: ServerLayoutStreamEnvironment[] = []
+  for (const view of relayed.values()) {
+    if (!isFollowableRelayedWslHost(view) || byId.has(view.environmentId)) {
+      continue
+    }
+    const paired = byId.get(view.pairedEnvironmentId)
+    if (!paired) {
+      continue
+    }
+    extra.push({
+      id: view.environmentId,
+      createdAt: paired.createdAt,
+      pairingRevision: paired.pairingRevision
+    })
+  }
+  return extra.length > 0 ? [...environments, ...extra] : environments
+}
+
 export type WantedServerStream = {
   readonly identity: string
 }
 
 /** Determine which paired servers want a layout stream (desktop main's pure-client fanout). */
 export function resolveWantedServerStreams(
-  environments: readonly PublicKnownRuntimeEnvironment[],
+  environments: readonly ServerLayoutStreamEnvironment[],
   statuses: RuntimeStatuses
 ): Map<string, WantedServerStream> {
   const wanted = new Map<string, WantedServerStream>()
@@ -63,6 +100,18 @@ export function resolveWantedServerStreams(
 }
 
 /** Notify a pure-client paired server stream whenever desktop window ownership changes for this server's workspaces. */
+/** Orca Web has no local main and desktop main tracks only directly-paired servers. */
+export function serverLayoutStreamTarget(environmentId: string): {
+  target: { kind: 'environment'; environmentId: string } | { kind: 'local' }
+  subscribeParams?: { environmentId: string }
+} {
+  return isPairedWebClientWindow() ||
+    isWebClientLocation() ||
+    parseRelayedWslHostEnvironmentId(environmentId) !== null
+    ? { target: { kind: 'environment', environmentId } }
+    : { target: { kind: 'local' }, subscribeParams: { environmentId } }
+}
+
 export function watchPairedServerOwnershipChanges(
   environmentId: string,
   onChanged: () => void
@@ -168,7 +217,7 @@ export function createServerStreamReconciler(
   ) => ServerLayoutStreamHandle
 ): {
   reconcile: (
-    environments: readonly PublicKnownRuntimeEnvironment[],
+    environments: readonly ServerLayoutStreamEnvironment[],
     statuses: RuntimeStatuses
   ) => void
   closeAll: () => void
