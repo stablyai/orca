@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { windowsDiscovery } from '../../../worker-thread-child-process/windows-discovery'
 import type { GrokAuthSession } from './grok-auth'
 import {
   markGrokUsageSubcommandUnsupported,
@@ -118,7 +119,7 @@ export async function fetchGrokCliUsage(
           return { kind: 'unsupported' }
         }
         const proc = await runGrokSubprocess(
-          options.runCommand ?? runProcess,
+          options.runCommand ?? windowsDiscovery?.runVersion ?? runProcess,
           { ...resolved, args: ['usage', '--json'], timeoutMs: GROK_CLI_TIMEOUT_MS },
           signal
         )
@@ -191,7 +192,7 @@ export async function refreshGrokCliSession(
         return false
       }
       const proc = await runGrokSubprocess(
-        options.runCommand ?? runProcess,
+        options.runCommand ?? windowsDiscovery?.runVersion ?? runProcess,
         { ...resolved, args: ['sessions', 'list'], timeoutMs: GROK_CLI_TIMEOUT_MS },
         signal
       )

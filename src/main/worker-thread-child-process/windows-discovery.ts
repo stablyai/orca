@@ -1,4 +1,6 @@
+import type { ChildProcess } from 'node:child_process'
 import type { runProcess } from '@orca/process-host'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
 import type { WorkerThreadChildProcess } from './worker-thread-child-stdin'
 import type {
   WorkerThreadChildSpec,
@@ -10,6 +12,10 @@ import type {
 type WindowsDiscovery = {
   abandoned: (error: unknown) => boolean
   runVersion: typeof runProcess
+  preparePipedProbe: (
+    timeoutMs: number | null,
+    signal?: AbortSignal
+  ) => Promise<(spec: ProcessSpec) => ChildProcess>
   spawnShell: (spec: WorkerThreadChildSpec) => WorkerThreadChildProcess
   query: (query: DiscoveryQuery, signal?: AbortSignal) => Promise<DiscoveryResult>
 }

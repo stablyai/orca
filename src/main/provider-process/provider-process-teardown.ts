@@ -186,6 +186,9 @@ async function terminateOnce(
     return 'unverifiable'
   }
   if ((deps.platform ?? process.platform) === 'win32') {
+    if (child.numericIdentityRetired) {
+      return 'unverifiable'
+    }
     const terminate = deps.terminateWindowsTree ?? terminateWindowsProcessTree
     const treeTerminated = await terminate(rootPid, { site: deps.site })
     // Always stop the held root, even when taskkill fails.

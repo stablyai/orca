@@ -7,9 +7,13 @@ import {
 } from '../acp/process/acp-agent-connection'
 import { ORCA_ACP_CLIENT_INFO } from '../acp/launch/acp-client-info'
 import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
-import { runAgentModelCatalogSession } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import {
+  AgentModelCatalogProbeError,
+  runAgentModelCatalogSession
+} from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { waitForProviderExitUntil } from '../provider-process/provider-process-exit-deadline'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
+import { windowsDiscovery } from '../worker-thread-child-process/windows-discovery'
 
 // A close can return before agy's exit is seen; a check that answered still waits for that proof.
 const EXIT_PROOF_WAIT_MS = 5_000
@@ -51,6 +55,7 @@ async function initializeFromDisposableFolder(
   let connection: AcpAgentConnection | undefined
   const outcome: InitializeOutcome = { initialized: null, failed: false, failure: null }
   try {
+    const deadline = Date.now() + timeoutMs
     const args = [
       ...launch.args,
       ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome, {
@@ -58,14 +63,31 @@ async function initializeFromDisposableFolder(
         env: resolveProviderChildEnv(launch, process.env)
       }))
     ]
+    const beforePrepareMs = deadline - Date.now()
+    if (beforePrepareMs <= 0) {
+      throw new AgentModelCatalogProbeError('Antigravity listing timed out', 'timeout')
+    }
+    const spawnImpl = windowsDiscovery
+      ? await windowsDiscovery.preparePipedProbe(beforePrepareMs)
+      : undefined
+    const remainingTimeoutMs = deadline - Date.now()
+    if (remainingTimeoutMs <= 0) {
+      throw new AgentModelCatalogProbeError('Antigravity listing timed out', 'timeout')
+    }
     const probeAbort = new AbortController()
     const launchedAtMs = Date.now()
     outcome.initialized = await runAgentModelCatalogSession(
       () => {
-        connection = createAcpAgentConnection(
-          { ...launch, args, cwd: folder.path },
-          { clientInfo: ORCA_ACP_CLIENT_INFO }
-        )
+        connection = spawnImpl
+          ? createAcpAgentConnection(
+              { ...launch, args, cwd: folder.path },
+              { clientInfo: ORCA_ACP_CLIENT_INFO },
+              spawnImpl
+            )
+          : createAcpAgentConnection(
+              { ...launch, args, cwd: folder.path },
+              { clientInfo: ORCA_ACP_CLIENT_INFO }
+            )
         return connection
       },
       async (started, ready) => {
@@ -80,7 +102,7 @@ async function initializeFromDisposableFolder(
         })
         return response
       },
-      { label: 'Antigravity', timeoutMs }
+      { label: 'Antigravity', timeoutMs: remainingTimeoutMs }
     )
   } catch (error) {
     outcome.failed = true
