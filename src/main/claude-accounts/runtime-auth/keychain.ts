@@ -249,23 +249,27 @@ export async function writeActiveClaudeKeychainCredentials(
   const payload = compactKeychainCredentials(credentials)
   const hex = Buffer.from(payload, 'utf8').toString('hex')
   const command = `add-generic-password -U -a "${account}" -s "${service}" -X ${hex}\n`
-  // Keep secrets off process argv; refuse payloads that exceed security -i's 4096-byte line buffer.
-  if (Buffer.byteLength(command) > SECURITY_INTERACTIVE_MAX_BYTES) {
-    throw new Error('Claude credentials exceed the macOS Keychain interactive command limit.')
-  }
+  // Prefer stdin to keep secrets off argv; fall back to one execFile arg (no shell/line buffer) when oversized.
+  const exceedsInteractiveLimit = Buffer.byteLength(command) > SECURITY_INTERACTIVE_MAX_BYTES
   beforeWrite?.()
   try {
-    await execSecurityCommand(
-      ['-i'],
-      ({ stdin }) => {
-        if (!stdin) {
-          throw new Error('Could not open macOS Keychain command streams.')
-        }
-        stdin.on('error', () => {})
-        stdin.end(command)
-      },
-      KEYCHAIN_WRITE_TIMEOUT_MS
-    )
+    await (exceedsInteractiveLimit
+      ? execSecurityCommand(
+          ['add-generic-password', '-U', '-a', account, '-s', service, '-X', hex],
+          undefined,
+          KEYCHAIN_WRITE_TIMEOUT_MS
+        )
+      : execSecurityCommand(
+          ['-i'],
+          ({ stdin }) => {
+            if (!stdin) {
+              throw new Error('Could not open macOS Keychain command streams.')
+            }
+            stdin.on('error', () => {})
+            stdin.end(command)
+          },
+          KEYCHAIN_WRITE_TIMEOUT_MS
+        ))
   } catch {
     throw new Error('Could not update the macOS Keychain item for the Claude login.')
   }
