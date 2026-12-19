@@ -44,17 +44,28 @@ const isReleaseAsset = argv.includes('--release-asset')
 const recordOrder = argv.includes('--record-order')
 const disableAotOrder = argv.includes('--no-aot-order')
 const defaultOrderFilePath = join(ROOT, 'config/scripts/desktop-build/orca-runtime-aot.order')
-const explicitOrderFilePath = argValue('--aot-order') ? resolve(argValue('--aot-order')) : null
+const hasExplicitOrderFlag = argv.includes('--aot-order')
+const rawExplicitOrderArg = argValue('--aot-order')
+if (hasExplicitOrderFlag && (!rawExplicitOrderArg || rawExplicitOrderArg.startsWith('--'))) {
+  throw new Error('--aot-order requires a file path (pass ./--name if the file starts with --).')
+}
+const explicitOrderFilePath = rawExplicitOrderArg ? resolve(rawExplicitOrderArg) : null
 const orderFilePath = explicitOrderFilePath ?? defaultOrderFilePath
-const useAotOrder =
+const bunSupportsOrder = supportsBunAotOrder(bunExecutable, ROOT)
+if (
+  explicitOrderFilePath &&
   !recordOrder &&
   !disableAotOrder &&
-  existsSync(orderFilePath) &&
-  supportsBunAotOrder(bunExecutable)
+  !existsSync(explicitOrderFilePath)
+) {
+  throw new Error(`--aot-order profile not found: ${explicitOrderFilePath}`)
+}
+const useAotOrder =
+  !recordOrder && !disableAotOrder && existsSync(orderFilePath) && bunSupportsOrder
 if (recordOrder && process.platform !== 'linux') {
   throw new Error('--record-order is only supported on Linux (Bun --aot-record-order limitation).')
 }
-if (recordOrder && !supportsBunAotOrder(bunExecutable)) {
+if (recordOrder && !bunSupportsOrder) {
   throw new Error('--record-order requires Bun 1.5.0 or newer.')
 }
 const exeSuffix = process.platform === 'win32' ? '.exe' : ''
@@ -77,10 +88,12 @@ const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json
 
 const buildHashPath = join(outDir, '.build-hash')
 const sha256Path = `${runtimeBinPath}.sha256`
-mkdirSync(outDir, { recursive: true })
-rmSync(runtimeBinPath, { force: true })
-rmSync(sha256Path, { force: true })
-rmSync(buildHashPath, { force: true })
+if (!recordOrder) {
+  mkdirSync(outDir, { recursive: true })
+  rmSync(runtimeBinPath, { force: true })
+  rmSync(sha256Path, { force: true })
+  rmSync(buildHashPath, { force: true })
+}
 
 // Stage in a separate temp dir when --smoke or --record-order is enabled so outDir has zero assets until validated.
 const stageDir =

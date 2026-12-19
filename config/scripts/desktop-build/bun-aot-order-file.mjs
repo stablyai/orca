@@ -2,8 +2,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 /** `--aot-order` / `--aot-record-order` were introduced in Bun 1.5.0. */
-export function supportsBunAotOrder(bunExecutable) {
-  const res = spawnSync(bunExecutable, ['--version'], { encoding: 'utf8' })
+export function supportsBunAotOrder(bunExecutable, cwd) {
+  const res = spawnSync(bunExecutable, ['--version'], { cwd, encoding: 'utf8' })
   if (res.error || res.status !== 0) {
     return false
   }
@@ -14,6 +14,16 @@ export function supportsBunAotOrder(bunExecutable) {
   const major = Number(match[1])
   const minor = Number(match[2])
   return major > 1 || (major === 1 && minor >= 5)
+}
+
+function isPortableOrderPath(value) {
+  return (
+    value.length > 0 &&
+    !value.startsWith('..') &&
+    !value.startsWith('/') &&
+    !value.startsWith('\\') &&
+    !/^[A-Za-z]:[\\/]/.test(value)
+  )
 }
 
 /**
@@ -37,7 +47,7 @@ export function mergePortableAotOrderFiles(inputPaths, outputPath) {
     for (const line of lines) {
       if (line.startsWith('E ')) {
         const entry = line.slice(2)
-        if (!entry.startsWith('..') && !entry.startsWith('/') && !entries.has(entry)) {
+        if (isPortableOrderPath(entry) && !entries.has(entry)) {
           entries.add(entry)
           out.push(line)
         }
@@ -48,11 +58,7 @@ export function mergePortableAotOrderFiles(inputPaths, outputPath) {
         }
         const localId = line.slice(2, spaceIdx)
         const modPath = line.slice(spaceIdx + 1)
-        if (
-          modPath.startsWith('..') ||
-          modPath.startsWith('/') ||
-          /^[A-Za-z]:[\\/]/.test(modPath)
-        ) {
+        if (!isPortableOrderPath(modPath)) {
           continue
         }
         localIdToPath.set(localId, modPath)
