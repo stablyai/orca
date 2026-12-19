@@ -45,10 +45,18 @@ export function withoutClaudeVendor(label: string): string {
   return label.replace(/^Claude (?=[a-z])/i, '')
 }
 
+const MODEL_WINDOW_SUFFIX = /\[[^\]]*\]$/u
+
+export function hasWindowSuffix(model: string): boolean {
+  return MODEL_WINDOW_SUFFIX.test(model)
+}
+
+/** A model id without its window suffix (`claude-opus-5-5[1m]` -> `claude-opus-5-5`). */
+export function withoutWindowSuffix(model: string): string {
+  return model.replace(MODEL_WINDOW_SUFFIX, '')
+}
+
 /** Window suffixes (`[1m]`) and casing do not change model identity. */
 export function baseModelId(model: string): string {
-  return model
-    .replace(/\[[^\]]*\]$/u, '')
-    .trim()
-    .toLowerCase()
+  return withoutWindowSuffix(model).trim().toLowerCase()
 }
