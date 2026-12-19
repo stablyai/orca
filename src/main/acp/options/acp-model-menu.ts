@@ -186,6 +186,7 @@ export function acpEffortAvailability(
 export function buildAcpOptionsMenu(
   dialect: Pick<
     AcpDialect,
+    | 'openCodeAgents'
     | 'modelEfforts'
     | 'familyEfforts'
     | 'modelVariantFamilies'
@@ -207,6 +208,18 @@ export function buildAcpOptionsMenu(
     state,
     currentModel: current.model
   })
+  const mode = dialect.openCodeAgents ? acpSelectByCategory(configOptions, 'mode') : null
+  const encode = (id: string) =>
+    id === 'build' ? 'default' : id === 'plan' ? 'plan' : `opencode:${id}`
+  const openCodeAgents = mode
+    ? {
+        currentValue: encode(mode.currentValue),
+        choices: acpSelectChoices(mode).map(({ value, name }) => ({
+          value: encode(value),
+          label: name
+        }))
+      }
+    : undefined
   const confirmed = [
     ...(current.model ? ['model'] : []),
     ...(current.effort !== undefined ? ['effort'] : [])
@@ -218,6 +231,7 @@ export function buildAcpOptionsMenu(
       current: {
         ...(current.model ? { model: current.model } : {}),
         ...(current.effort !== undefined ? { effort: current.effort } : {}),
+        ...(openCodeAgents ? { openCodeAgents } : {}),
         confirmed
       }
     },

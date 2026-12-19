@@ -432,6 +432,7 @@ export type AcpDialect = AcpHiddenCommands & {
   fastConfigId?: string
   /** This agent's on/off thinking parameter, written only for a CLI model id that names it. */
   thinkingConfigId?: string
+  openCodeAgents?: boolean
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
   interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
   /** Translate ACP `plan`, `plan_update` and `plan_removed` into structured task lists. */

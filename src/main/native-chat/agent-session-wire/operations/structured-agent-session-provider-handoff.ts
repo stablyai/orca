@@ -21,7 +21,7 @@ import {
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { acceptsInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
@@ -111,7 +111,7 @@ export function filterSupportedSwitchOptions(
     if (!definition.restingOptions.acceptsKey(key)) {
       continue
     }
-    if (key === 'interactionMode' && !isAgentSessionInteractionMode(value)) {
+    if (key === 'interactionMode' && !acceptsInteractionMode(provider, value)) {
       continue
     }
     // One bad value drops only itself, never the valid choices the queue would reject with it.

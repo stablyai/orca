@@ -1,3 +1,4 @@
+import type { OpenCodeAgentMenu } from './options/permissions/agent-session-interaction-mode'
 import type { AgentSessionUnavailable } from './failures/agent-session-availability'
 import type { AgentSessionModelOption } from './options/model-catalog/agent-session-model-option'
 
@@ -27,6 +28,7 @@ export type AgentSessionModelCatalogResult = {
       /** What produced the listing; any age is served, `fetchedAt` carries it. */
       origin: 'live-session' | 'probe'
       models: AgentSessionModelOption[]
+      openCodeAgents?: OpenCodeAgentMenu
       fastModeSupport?: AgentSessionFastModeSupport
       fetchedAt: number
       /** The listed default is the model a new chat here launches with: the agent's listing names

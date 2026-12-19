@@ -89,6 +89,12 @@ export function resolveAcpOptionWrite(
   }
   if (key === 'interactionMode') {
     const option = acpSelectByCategory(configOptions, 'mode')
+    if (dialect.openCodeAgents && option && value.startsWith('opencode:')) {
+      const id = value.slice('opencode:'.length)
+      return acpSelectChoices(option).some((choice) => choice.value === id)
+        ? { method: 'config', configId: option.id, value: id }
+        : null
+    }
     const native = acpInteractionModeValue(dialect.interactionModes, option, value)
     return option && native ? { method: 'config', configId: option.id, value: native } : null
   }

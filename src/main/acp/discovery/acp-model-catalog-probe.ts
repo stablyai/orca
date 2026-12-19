@@ -30,7 +30,7 @@ import {
 } from '../process/acp-agent-connection'
 import { acpClientInfo } from '../launch/acp-client-info'
 import { acpRunFolder } from '../launch/acp-private-temp'
-import * as discoveryPolicy from './acp-model-discovery-policy'
+import * as policy from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { prepareAcpListingLaunchAccount, resolveAcpListingInvocation } from './acp-listing-account'
@@ -115,17 +115,18 @@ export function createAcpModelCatalogProbe(
         const release = await checkAcpLaunchVersion(
           spec,
           { command, prefixArgs, cwd, env, operation },
-          discoveryPolicy.acpListingDependsOnRelease(discovery),
+          policy.acpListingDependsOnRelease(discovery),
           deps.probeVersion ?? ((input) => readAgentCliVersion({ ...input, timeoutMs: null }))
         )
         assertStructuredAgentResolutionCurrent(operation)
-        const listing = discoveryPolicy.requireAcpModelListingForRelease(
+        const listing = policy.requireAcpModelListingForRelease(
           spec.agent,
           command,
           discovery,
           release
         )
         const gate = await enterAcpListingGate(spec.launchGate, signal, accountHome)
+        let openCodeAgents: AcpReadSessionModelsResult['openCodeAgents']
         let models: AgentSessionModelOption[], attemptedModels: string[] | undefined
         let configured: { model?: string; effort?: string } | undefined
         const authSnapshot = resolved.authSnapshot ?? spec.captureAuthSnapshot?.(resolved)
@@ -161,13 +162,13 @@ export function createAcpModelCatalogProbe(
               { site: `${spec.agent}-model-catalog-probe`, signal: gate.signal, timeoutMs: null }
             )
             current()
-            models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
+            models = await policy.applyLazyCommandConfigModelEfforts(
               listing.parse(withoutLeadingTerminalEscapes(stdout)),
               spec.modelConfigEfforts,
               configEffortsInput
             )
           } else if (listing.kind === 'session') {
-            const configEfforts = await discoveryPolicy.readAcpModelConfigEfforts(
+            const configEfforts = await policy.readAcpModelConfigEfforts(
               spec.modelConfigEfforts,
               configEffortsInput
             )
@@ -204,7 +205,7 @@ export function createAcpModelCatalogProbe(
                       )
                     )),
                   (connection, ready) => {
-                    const hooks = discoveryPolicy.acpSessionPublishHooks(publish)
+                    const hooks = policy.acpSessionPublishHooks(publish)
                     const sessionReady =
                       spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts
                         ? ready
@@ -256,6 +257,7 @@ export function createAcpModelCatalogProbe(
               result = { ...(await listInSession(undefined)), attemptedModels: [launchedModel] }
             }
             models = result.models
+            openCodeAgents = result.openCodeAgents
             attemptedModels = result.attemptedModels
             configured = result.configured
           } else {
@@ -286,7 +288,8 @@ export function createAcpModelCatalogProbe(
           throw new Error(`${spec.agent} listed no models`)
         }
         notifyAcpAuthObserved(spec, true, resolved, authSnapshot)
-        return discoveryPolicy.acpModelCatalogProbeResult(models, attemptedModels, configured)
+        const catalog = policy.acpModelCatalogProbeResult(models, attemptedModels, configured)
+        return openCodeAgents ? { ...catalog, openCodeAgents } : catalog
       }
     }
   }

@@ -71,6 +71,7 @@ async function startListingSession(
 }
 
 export type AcpReadSessionModelsResult = {
+  openCodeAgents?: ReturnType<AcpStructuredOptions['read']>['current']['openCodeAgents']
   models: AgentSessionModelOption[]
   attemptedModels: string[]
   /** What the agent's new chats start on, from its settings or a listing that names its configured model; `{}` when unknown. */
@@ -145,7 +146,8 @@ export async function readSessionModels(
     (spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
       ? options.configuredDefault()
       : undefined
-  let models = applyConfigModelEfforts(options.read().models, configEfforts, 'unknown-only')
+  const menu = options.read()
+  let models = applyConfigModelEfforts(menu.models, configEfforts, 'unknown-only')
   const attemptedModels: string[] = []
   const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
   const partial = () => {
@@ -285,7 +287,7 @@ export async function readSessionModels(
       stopped = true
     }
     if ((!authContext || !spec.configuredModel) && !listing.listingNamesConfiguredModel) {
-      return { models, attemptedModels }
+      return { models, attemptedModels, openCodeAgents: menu.current.openCodeAgents }
     }
     // Chats start on the settings model when the session lists it, else where the session opened
     // (the built-in default, or the configured model for listings that name it), so a removed

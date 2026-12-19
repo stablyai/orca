@@ -9,25 +9,68 @@ export function isAgentSessionInteractionMode(
   return value === 'default' || value === 'plan'
 }
 
+export type OpenCodeAgentMenu = {
+  currentValue: string
+  choices: { value: string; label: string }[]
+}
+
+export const openCodeDefaultAgents = [
+  { value: 'default', label: 'Build' },
+  { value: 'plan', label: 'Plan' }
+]
+
+export function isOpenCodeProvider(agent: string | undefined) {
+  return agent === 'opencode' || agent === 'opencode2'
+}
+
+export function isOpenCodeMode(value: unknown): value is `opencode:${string}` {
+  return (
+    typeof value === 'string' &&
+    value.startsWith('opencode:') &&
+    value.length > 'opencode:'.length &&
+    value.length <= 256
+  )
+}
+
+export function effectiveInteractionMode(agent: string, value: unknown) {
+  return acceptsInteractionMode(agent, value) ? value : ('default' as const)
+}
+
+export function acceptsInteractionMode(
+  agent: string,
+  value: unknown
+): value is AgentSessionInteractionMode | `opencode:${string}` {
+  return (
+    isAgentSessionInteractionMode(value) || (isOpenCodeProvider(agent) && isOpenCodeMode(value))
+  )
+}
+
 export function structuredAgentSessionInteractionDescriptor(
   state: StructuredAgentSessionOptionState
 ): SessionOptionDescriptor | null {
-  if (!state.interactionModeSupported) {
+  if (
+    !state.interactionModeSupported &&
+    !(isOpenCodeProvider(state.record.agent) && !state.optionsAnswerPresent)
+  ) {
     return null
   }
   const tracked = state.record.values.interactionMode
+  const openCode = isOpenCodeProvider(state.record.agent)
   return {
     id: 'interactionMode',
-    label: 'Mode',
+    label: openCode ? 'Agent' : 'Mode',
     description: 'Applies to the next turn',
     category: 'mode',
     kind: {
       type: 'select',
-      currentValue: isAgentSessionInteractionMode(tracked?.value) ? tracked.value : 'default',
-      choices: [
-        { value: 'default', label: 'Build' },
-        { value: 'plan', label: 'Plan' }
-      ]
+      currentValue: effectiveInteractionMode(
+        state.record.agent,
+        tracked?.value ?? state.openCodeAgents?.currentValue
+      ),
+      choices:
+        openCode && state.openCodeAgents?.choices.length
+          ? state.openCodeAgents.choices
+          : openCodeDefaultAgents
     },
     valueSource: state.acceptedInputSources?.interactionMode
       ? (tracked?.source ?? 'dispatched')
