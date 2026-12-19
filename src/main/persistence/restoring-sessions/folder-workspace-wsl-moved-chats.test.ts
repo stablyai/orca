@@ -1,5 +1,5 @@
 // A moved folder's chats survive removing its retained row, as a moved repo's do.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -113,16 +113,25 @@ async function seedMovedFolderWithUnreadableJournal(): Promise<void> {
   loadWslMoveFence(seeded.userDataPath)
 }
 
-async function loadRecord(contents: string): Promise<void> {
+/** Loads `record` as the moved-chat record and a journal that is empty or unreadable. */
+async function loadRecordAndJournal(record: string, journal: 'readable' | 'unreadable') {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const dir = mkdtempSync(join(tmpdir(), 'orca-moved-folder-record-'))
   cleanups.push(() => {
     rememberWslMovedChatRecord([])
+    loadWslMoveFence(mkdtempSync(join(dir, 'empty-')))
     rmSync(dir, { recursive: true, force: true })
   })
-  writeFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), contents)
+  if (journal === 'unreadable') {
+    mkdirSync(join(dir, 'orcad-migration-cutovers-wsl'))
+    writeFileSync(join(dir, 'orcad-migration-cutovers-wsl', 'corrupt.json'), '{')
+  }
+  loadWslMoveFence(dir)
+  writeFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), record)
   await loadWslMovedChatRecord(dir)
 }
+
+const READABLE_RECORD = JSON.stringify({ version: 1, projects: [] })
 
 it("removing a moved folder's row keeps its chats while the journal is unreadable", async () => {
   await seedMovedFolderWithUnreadableJournal()
@@ -136,18 +145,24 @@ it("deleting a moved folder's group keeps its chats while the journal is unreada
   expectKept(deleteFolderGroup(WSL_PATH))
 })
 
-it("keeps a WSL folder's chats while the moved-chat record is unreadable", async () => {
-  await loadRecord('{')
+it("keeps a WSL folder's chats while neither the record nor the journal is readable", async () => {
+  await loadRecordAndJournal('{', 'unreadable')
 
   expectKept(removeFolder(WSL_PATH))
 })
 
+it('cleans a never-moved WSL folder when only the record is unreadable', async () => {
+  await loadRecordAndJournal('{', 'readable')
+
+  expectCleaned(removeFolder(WSL_PATH))
+})
+
 describe.each([
-  ['readable', JSON.stringify({ version: 1, projects: [] })],
-  ['unreadable', '{']
-])('with the moved-chat record %s', (_label, record) => {
+  ['readable', READABLE_RECORD, 'readable'],
+  ['unreadable', '{', 'unreadable']
+] as const)('with the record and journal %s', (_label, record, journal) => {
   it("fully cleans an ordinary folder's state", async () => {
-    await loadRecord(record)
+    await loadRecordAndJournal(record, journal)
 
     expectCleaned(removeFolder('/home/dev/notes'))
   })

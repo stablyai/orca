@@ -60,18 +60,21 @@ export function isRecordedWslMovedFolder(folderWorkspaceId: string): boolean {
 
 /**
  * Whether removing folder `row` must leave its session state alone: a moved folder's chats outlive
- * its row and the host owns its live copy. While the record can't prove it, any local folder whose
- * path could be in WSL might be one (its retained row keeps its UNC or mapped-drive path).
+ * its row and the host owns its live copy. A readable journal names every moved folder; without it,
+ * the record does, and without both any local folder whose path could be in WSL might be one.
  */
 export function keepsWslMovedFolderSessions(
   row: (HostedRow & { folderPath: string }) | undefined
 ): boolean {
+  if (!row) {
+    return false
+  }
+  if (isWslMoveFenceReadable()) {
+    return wslMoveHostDistro({ folderWorkspaceId: row.id }) !== null
+  }
   return (
-    !!row &&
-    (isRecordedWslMovedFolder(row.id) ||
-      (isLocalWslMoveRow(row) &&
-        !canProveRepoIdsNotWslMoved() &&
-        mayBeInWslWithoutLookup(row.folderPath)))
+    isRecordedWslMovedFolder(row.id) ||
+    (!recordReadable && isLocalWslMoveRow(row) && mayBeInWslWithoutLookup(row.folderPath))
   )
 }
 
