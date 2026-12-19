@@ -1,4 +1,4 @@
-import { access, readdir, rm, rmdir } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   getAgentHookConfigPaths,
@@ -25,6 +25,7 @@ import {
   type PluginHookRemoval
 } from '../agent-hooks/installation/opencode-pi-plugin-hook-files'
 import type { OrcaInstallIdentity } from './orca-install-identity'
+import { removeOrcaOwnedAgentHookDirs } from './orca-uninstall-agent-hook-dirs'
 import { forgetClaudeAgentViewMarkers } from '../claude/agent-view/agent-view-uninstall'
 import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
 import { describeOrcaUninstallPath } from './orca-uninstall-path-display'
@@ -241,12 +242,7 @@ async function runHookScripts(
     return { ...entry, state: 'kept-shared', detail: stillUsedByAgentsDetail(names) }
   }
   try {
-    const dir = join(host.homeDir, '.orca', 'agent-hooks')
-    await rm(dir, { recursive: true, force: true })
-    const orcaDir = join(host.homeDir, '.orca')
-    if ((await readdir(orcaDir).catch(() => ['?'])).length === 0) {
-      await rmdir(orcaDir)
-    }
+    await removeOrcaOwnedAgentHookDirs({ homeDir: host.homeDir })
     return { ...entry, state: 'removed', detail: null }
   } catch (error) {
     return { ...entry, state: 'error', detail: errorText(error) }

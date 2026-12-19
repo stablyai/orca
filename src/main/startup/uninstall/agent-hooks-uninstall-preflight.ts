@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { app } from 'electron'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -23,29 +24,38 @@ function pluginRemovalStatuses(
   }))
 }
 
-/** Exit code 0 only when every agent's managed hooks were removed or never there. */
+/** Exit code 0 only when every agent's managed hooks were removed or never there and owned dirs are gone. */
 export async function removeAgentHooksForUninstall(
-  removeHooks: () => Promise<readonly UninstallRemovalStatus[]>
+  removeHooks: () => Promise<readonly UninstallRemovalStatus[]>,
+  removeOwnedDirs?: () => Promise<void>
 ): Promise<number> {
+  let statuses: readonly UninstallRemovalStatus[]
   try {
-    const statuses = await removeHooks()
-    const failed = statuses.filter((status) => status.state === 'error')
-    for (const status of failed) {
-      console.warn(
-        `[agent-hooks] uninstall left ${status.agent} hooks: ${status.detail ?? 'error'}`
-      )
-    }
-    return failed.length === 0 ? 0 : 1
+    statuses = await removeHooks()
   } catch (error) {
     console.warn('[agent-hooks] uninstall could not remove managed agent hooks:', error)
     return 1
   }
+  const failed = statuses.filter((status) => status.state === 'error')
+  for (const status of failed) {
+    console.warn(`[agent-hooks] uninstall left ${status.agent} hooks: ${status.detail ?? 'error'}`)
+  }
+  if (failed.length > 0) {
+    return 1
+  }
+  try {
+    await removeOwnedDirs?.()
+  } catch (error) {
+    console.warn('[agent-hooks] uninstall could not remove Orca-owned agent-hook dirs:', error)
+    return 1
+  }
+  return 0
 }
 
 /**
  * Uninstall only: Windows hook entries call the ~/.orca scripts by bare path, so once that folder
- * is removed every agent would fail a hook per event; the last install takes them out. File edits
- * only; no window or shell.
+ * is removed every agent would fail a hook per event; the last install takes the entries out, then
+ * deletes Orca's script and runtime dirs. File edits only; no window or shell.
  */
 export function runAgentHooksUninstallPreflight(argv: readonly string[] = process.argv): boolean {
   if (!argv.includes(AGENT_HOOKS_UNINSTALL_FLAG)) {
@@ -53,10 +63,14 @@ export function runAgentHooksUninstallPreflight(argv: readonly string[] = proces
   }
   // Armed first: nothing below may leave the uninstaller waiting on an error box.
   const timeout = setTimeout(() => app.exit(1), UNINSTALL_HOOK_REMOVAL_TIMEOUT_MS)
+  let homeDir: string
+  let userDataPath: string
   try {
     process.env.ORCA_BACKGROUND_LAUNCH = '1'
     // The same userData the app's managed runtime homes live under.
     ensureWindowsAppDataPath(app)
+    userDataPath = app.getPath('userData')
+    homeDir = homedir()
     // Removers read userData through this port (Claude's profile homes); the app's own preflight is skipped.
     setAppEnvironment(new ElectronAppEnvironment())
   } catch (error) {
@@ -66,16 +80,24 @@ export function runAgentHooksUninstallPreflight(argv: readonly string[] = proces
     return true
   }
   // Loaded only here, so ordinary startup never pays for every agent's hook module.
-  void removeAgentHooksForUninstall(async () => {
-    const [{ removeManagedAgentHooks }, { removePluginHookFiles }] = await Promise.all([
-      import('../../agent-hooks/installation/managed-agent-hook-controls'),
-      import('../../agent-hooks/installation/opencode-pi-plugin-hook-files')
-    ])
-    return [
-      ...(await removeManagedAgentHooks()),
-      ...pluginRemovalStatuses(await removePluginHookFiles())
-    ]
-  }).then((code) => {
+  void removeAgentHooksForUninstall(
+    async () => {
+      const [{ removeManagedAgentHooks }, { removePluginHookFiles }] = await Promise.all([
+        import('../../agent-hooks/installation/managed-agent-hook-controls'),
+        import('../../agent-hooks/installation/opencode-pi-plugin-hook-files')
+      ])
+      return [
+        ...(await removeManagedAgentHooks()),
+        ...pluginRemovalStatuses(await removePluginHookFiles())
+      ]
+    },
+    // Runs only after every entry/plugin removal succeeded; NSIS invokes this last-install-only.
+    async () => {
+      const { removeOrcaOwnedAgentHookDirs } =
+        await import('../../uninstall/orca-uninstall-agent-hook-dirs')
+      await removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath })
+    }
+  ).then((code) => {
     clearTimeout(timeout)
     app.exit(code)
   })
