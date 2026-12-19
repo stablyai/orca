@@ -1,10 +1,7 @@
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { beginHostQualifiedRemoval } from './host-qualified-worktree-removal'
-import {
-  classifyWorktreeRemovalFailure,
-  getLockedWorktreeRemovalReason
-} from '../../../../../../shared/worktree/removal/removal'
-import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { getLockedWorktreeRemovalReason } from '../../../../../../shared/worktree/removal/removal'
+import { classifyThrownWorktreeRemovalFailure } from './worktree-removal-failure'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import type { WorktreeSlice } from '../worktree-slice-contract'
@@ -71,16 +68,17 @@ export function createRemoveWorktree(
       console.warn('Failed to remove worktree:', err)
       // Strip IPC/channel wrappers so the user-facing refusal leads the toast.
       const error = readIpcErrorDetail(err) ?? (err instanceof Error ? err.message : String(err))
-      const sessionRefusal = err instanceof StructuredSessionTeardownRefusedError ? err.data : null
       // Only archive-hook refusal can be retried via waiver rather than state repair; expose that toast choice (#19334).
-      const { forceDeleteReason, canWaiveArchiveHook, locked } = classifyWorktreeRemovalFailure(
-        error,
-        {
-          force: policy.force === true,
-          allowUnverifiedPtyStop: policy.options?.allowUnverifiedPtyStop === true
-        },
-        sessionRefusal
-      )
+      const {
+        forceDeleteReason,
+        canWaiveArchiveHook,
+        locked,
+        workspaceProcesses,
+        workspaceProcessesNested
+      } = classifyThrownWorktreeRemovalFailure(err, error, {
+        force: policy.force === true,
+        allowUnverifiedPtyStop: policy.options?.allowUnverifiedPtyStop === true
+      })
       set((s) => ({
         deleteStateByWorktreeId: {
           ...s.deleteStateByWorktreeId,
@@ -91,6 +89,8 @@ export function createRemoveWorktree(
             canForceDelete: forceDeleteReason !== null,
             forceDeleteReason,
             ...(canWaiveArchiveHook ? { canWaiveArchiveHook: true } : {}),
+            ...(workspaceProcesses ? { workspaceProcesses } : {}),
+            ...(workspaceProcessesNested ? { workspaceProcessesNested } : {}),
             ...(locked ? { lockReason: getLockedWorktreeRemovalReason(error) } : {})
           }
         }

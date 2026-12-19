@@ -45,6 +45,7 @@ type RemovalFlag =
   | 'allowUnverifiedPtyStop'
   | 'allowFailedArchiveHook'
   | 'requireMissingCheckout'
+  | 'checkWorkspaceProcesses'
 
 export function workspaceLifecycleKey(hostId: ExecutionHostId, worktreeId: string): string {
   return hostSleepKey(hostId, worktreeId)
@@ -251,7 +252,7 @@ export function queueWorkspaceDelete<T>(
   selector: string,
   hostId: string | undefined,
   requested: Partial<Record<RemovalFlag, boolean>> &
-    Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
+    Pick<RemoveManagedWorktreeOptions, 'deleteBranch' | 'stopWorkspaceProcesses'> & {
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
       replyBeforeCallerStop?: boolean
     },
@@ -259,7 +260,7 @@ export function queueWorkspaceDelete<T>(
   run: (
     target: RuntimeWorktreeRemovalTarget,
     removal: Record<RemovalFlag, boolean> &
-      Pick<RemoveManagedWorktreeOptions, 'hostId' | 'deleteBranch'>
+      Pick<RemoveManagedWorktreeOptions, 'hostId' | 'deleteBranch' | 'stopWorkspaceProcesses'>
   ) => Promise<T>
 ): Promise<T> {
   const removal = {
@@ -268,7 +269,11 @@ export function queueWorkspaceDelete<T>(
     runHooks: requested.runHooks === true,
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true,
-    requireMissingCheckout: requested.requireMissingCheckout === true
+    requireMissingCheckout: requested.requireMissingCheckout === true,
+    checkWorkspaceProcesses: requested.checkWorkspaceProcesses === true,
+    ...(requested.stopWorkspaceProcesses
+      ? { stopWorkspaceProcesses: requested.stopWorkspaceProcesses }
+      : {})
   }
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.

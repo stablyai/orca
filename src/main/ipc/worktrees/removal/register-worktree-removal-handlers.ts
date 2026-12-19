@@ -1,3 +1,4 @@
+import { WorkspaceProcessesRefusedError } from '../../../../shared/worktree/removal/workspace-processes-refusal'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
@@ -187,7 +188,10 @@ export function registerWorktreeRemovalHandlers(
           : remove(args))
       } catch (error) {
         // Electron forwards only the message; the refusal's proof must cross as data.
-        if (error instanceof StructuredSessionTeardownRefusedError) {
+        if (
+          error instanceof StructuredSessionTeardownRefusedError ||
+          error instanceof WorkspaceProcessesRefusedError
+        ) {
           return { refused: error.data, message: error.message }
         }
         throw error

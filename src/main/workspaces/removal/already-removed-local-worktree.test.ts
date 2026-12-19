@@ -32,6 +32,8 @@ vi.mock('../../workspace-hooks/hooks', async (importOriginal) => ({
 }))
 vi.mock('../../ipc/worktrees/removal/worktree-removal-ownership', () => ({
   stopPtysForDestructiveWorktreeRemoval: async () => void calls.push('stopPtys'),
+  // The desktop path checks for outside processes, then stops PTYs, in this one step.
+  stopProcessesForLocalRemoval: async () => void calls.push('stopPtys'),
   removeDeletedCheckoutMetadataAndTransientState: async () => void calls.push('purge')
 }))
 

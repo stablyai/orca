@@ -41,7 +41,7 @@ import { runWorktreePs } from './worktree-ps'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { annotateShown } from './worktree-address-annotation'
 import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
-import { findCallerInRemovalTarget } from './worktree-removal-caller-in-target'
+import { readRemovalCallerAndProcesses } from './worktree-removal-processes'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -283,7 +283,10 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
       )
     }
-    const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
+    const { caller, workspaceProcesses } = await readRemovalCallerAndProcesses(flags, cwd, {
+      client,
+      worktree: resolved.result.worktree
+    })
     const result = await requestWorktreeRemoval(
       client,
       {
@@ -294,7 +297,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         deleteBranch: flags.get('delete-branch') === true,
         runHooks: flags.get('run-hooks') === true,
         // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
-        allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
+        allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true,
+        ...workspaceProcesses
       },
       followUpServerFlag(flags)
     )

@@ -7,6 +7,7 @@ import {
 } from '../../../shared/worktree/create-types'
 import { assertWorktreeUnlockedForRemoval } from '../../../shared/worktree/removal/removal'
 import { StructuredSessionTeardownRefusedError } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { WorkspaceProcessesRefusedError } from '../../../shared/worktree/removal/workspace-processes-refusal'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
   containsPath,
@@ -99,10 +100,16 @@ export async function removeNestedWorktreePlanChildren(
         preserved.length > 0
           ? ` Branches kept after earlier deletions: ${preserved.map((item) => item.branchName).join(', ')}.`
           : ''
-      throw new Error(
-        `Could not delete nested worktree ${child.path}: ${error instanceof Error ? error.message : String(error)}${kept}`,
-        { cause: error }
-      )
+      const message = `Could not delete nested worktree ${child.path}: ${error instanceof Error ? error.message : String(error)}${kept}`
+      // The parent's retry checks its whole folder, so consent to these processes still applies.
+      if (error instanceof WorkspaceProcessesRefusedError) {
+        throw new WorkspaceProcessesRefusedError(error.data.processes, {
+          cause: error,
+          message,
+          nested: { childPath: child.path, keptBranches: preserved.map((item) => item.branchName) }
+        })
+      }
+      throw new Error(message, { cause: error })
     }
   }
   return { preserved }
@@ -117,10 +124,17 @@ export function withNestedPreservedBranches(
     return error
   }
   const message = `${error instanceof Error ? error.message : String(error)} Branches kept after nested deletions: ${preserved.map((item) => item.branchName).join(', ')}.`
-  // The parent's own gate refused; keep its proof. A child's refusal above stays a plain Error.
+  // The parent's own gate refused; keep its proof. A child's session refusal above stays a plain Error.
   if (error instanceof StructuredSessionTeardownRefusedError) {
     return new StructuredSessionTeardownRefusedError(message, error.data.observation, {
       cause: error
+    })
+  }
+  if (error instanceof WorkspaceProcessesRefusedError) {
+    return new WorkspaceProcessesRefusedError(error.data.processes, {
+      cause: error,
+      message,
+      nested: { keptBranches: preserved.map((item) => item.branchName) }
     })
   }
   return new Error(message, { cause: error })

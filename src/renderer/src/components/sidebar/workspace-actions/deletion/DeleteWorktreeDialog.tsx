@@ -33,7 +33,7 @@ import { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-chang
 import { useDeleteWorktreeAtRiskLocalFiles } from './use-delete-worktree-at-risk-local-files'
 import { useConfirmedWorktreeDeleteTargets } from './use-confirmed-worktree-delete-targets'
 import { runLineageDeleteAll } from './delete-worktree-lineage-delete-all'
-import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
+import { canOfferForceDelete, runDialogForceDelete } from './delete-worktree-dialog-force-delete'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
 import { useSidebarHostScopeOptions } from '../../worktree-list/controls/use-sidebar-host-scope-options'
 import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
@@ -181,7 +181,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     )
   const unsavedFiles = useRemovalUnsavedFiles(deleteTargets, isOpen)
   const canForceDelete =
-    !worktree?.taskFolderRoot && !isBatchDelete && (deleteState?.canForceDelete ?? false)
+    !worktree?.taskFolderRoot && !isBatchDelete && canOfferForceDelete(deleteState)
   const dialogError = resolveWorktreeDeleteDialogError({
     isMainWorktree,
     isBatchDelete,

@@ -1,4 +1,5 @@
 import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
+import type { StopWorkspaceProcesses } from '../../../shared/worktree/removal/workspace-processes-refusal'
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
@@ -135,6 +136,9 @@ export type WorktreeApi = {
     skipArchive?: boolean
     // Waives a failed hook, unlike skipArchive; force does not imply this approval.
     allowFailedArchiveHook?: boolean
+    // Refuse while processes outside Orca's terminals use the folder; consent stops only the listed ones.
+    checkWorkspaceProcesses?: boolean
+    stopWorkspaceProcesses?: StopWorkspaceProcesses
     snapshotPruneBatchId?: string
     requireMissingCheckout?: boolean
   }) => Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply>

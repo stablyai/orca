@@ -1,5 +1,9 @@
 import { showNestedWorktreePreservedBranchesToast } from '@/components/sidebar/workspace-actions/deletion/nested-worktree-preserved-branches-toast'
 import {
+  readWorkspaceProcessesRefusal,
+  WorkspaceProcessesRefusedError
+} from '../../../../../../shared/worktree/removal/workspace-processes-refusal'
+import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -47,6 +51,13 @@ export async function dispatchWorktreeRemoval(args: {
           cause: error
         })
       }
+      const processesRefusal = readWorkspaceProcessesRefusal(error.response.error.data)
+      if (processesRefusal) {
+        throw new WorkspaceProcessesRefusedError(processesRefusal.processes, {
+          cause: error,
+          nested: processesRefusal.nested
+        })
+      }
     }
     // Without valid proof, an RPC runtime_error or any other thrown error still faces lost-reply recovery.
     if (args.options?.mode === 'forget-local' || !isWorktreeRemovalReplyLost(error)) {
@@ -77,6 +88,12 @@ function readWorktreeRemovalReply(
   const refusal = readStructuredSessionTeardownRefusal(reply.refused)
   if (refusal && typeof reply.message === 'string') {
     throw new StructuredSessionTeardownRefusedError(reply.message, refusal.observation)
+  }
+  const processesRefusal = readWorkspaceProcessesRefusal(reply.refused)
+  if (processesRefusal) {
+    throw new WorkspaceProcessesRefusedError(processesRefusal.processes, {
+      nested: processesRefusal.nested
+    })
   }
   // Malformed proof is no proof: a plain failure, never a session reason and never a lost reply.
   throw new Error(
@@ -110,6 +127,7 @@ async function requestWorktreeRemoval(
         : {}),
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
       allowFailedArchiveHook: options?.allowFailedArchiveHook === true,
+      ...workspaceProcessesParams(options),
       skipArchive,
       ...snapshotPruneBatch,
       ...(options?.requireMissingCheckout === true ? { requireMissingCheckout: true } : {})
@@ -127,6 +145,8 @@ async function requestWorktreeRemoval(
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
       // Send waiver only when true; older hosts silently strip unknown params at this version boundary.
       ...(options?.allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
+      // Older hosts strip these and delete as before.
+      ...workspaceProcessesParams(options),
       ...(options?.approvedNestedWorktrees
         ? { approvedNestedWorktrees: options.approvedNestedWorktrees }
         : {}),
@@ -160,4 +180,15 @@ export function qualifyRuntimeCallHost(
     return undefined
   }
   return hostId
+}
+
+function workspaceProcessesParams(
+  options: RemoveWorktreeOptions | undefined
+): Pick<RemoveWorktreeOptions, 'checkWorkspaceProcesses' | 'stopWorkspaceProcesses'> {
+  return {
+    ...(options?.checkWorkspaceProcesses === true ? { checkWorkspaceProcesses: true } : {}),
+    ...(options?.stopWorkspaceProcesses
+      ? { stopWorkspaceProcesses: options.stopWorkspaceProcesses }
+      : {})
+  }
 }
