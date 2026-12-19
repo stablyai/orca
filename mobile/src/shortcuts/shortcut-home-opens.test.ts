@@ -140,3 +140,30 @@ it('should read the workspace a computer’s page shows when the route names onl
     worktreeId: 'x'
   })
 })
+
+it('should wait for Home to come up before opening it again, when the message got there first', () => {
+  const { homes, opens, screen } = phone()
+  screen.workspace = null
+  homes.open(FIRST)
+  homes.finished(FIRST, 'delivered')
+  // Home is asked for here, but the app shows it a moment later.
+  opens[0].answer(false)
+  expect(opens).toHaveLength(1)
+  screen.workspace = ADA_HOME
+  homes.screenChanged()
+  expect(opens).toHaveLength(2)
+  homes.screenChanged()
+  expect(opens).toHaveLength(2)
+})
+
+it('should not open Home again when the user comes back to it after leaving', () => {
+  const { homes, opens, screen } = phone()
+  homes.open(FIRST)
+  opens[0].answer(false)
+  screen.workspace = null
+  homes.screenChanged()
+  homes.finished(FIRST, 'delivered')
+  screen.workspace = ADA_HOME
+  homes.screenChanged()
+  expect(opens).toHaveLength(1)
+})

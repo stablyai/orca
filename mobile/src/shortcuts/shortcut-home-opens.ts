@@ -20,63 +20,71 @@ const LOOK_IN_CHAT: ReadonlySet<ShortcutSendOutcome['kind']> = new Set([
 
 /**
  * Opens each send's Home once a launch, so a retry never takes the user off another screen, and once
- * more when the send is done with if that Home had no chat and is still on screen.
+ * more when the send is done with if that Home had no chat and the user hasn't left it.
  */
 export function createShortcutHomeOpens(app: ShortcutHomeApp) {
-  const opens = new Map<string, 'opening' | 'finished' | 'no-chat' | 'done'>()
-  let newest: ShortcutSend | null = null
+  const asked = new Set<string>()
+  // With sends to two bots, the later one's Home stays on screen.
+  let home: { send: ShortcutSend; noChat: boolean; shown: boolean; finished: boolean } | null = null
 
-  const isNewest = (send: ShortcutSend) => newest?.id === send.id
-  const stillOnHome = (send: ShortcutSend) => {
+  const onHome = (send: ShortcutSend) => {
     const shown = app.onScreen()
     return (
-      isNewest(send) &&
       shown !== null &&
       hostParamMatches(shown.hostId, send.bot.pairedHostId) &&
       hostParamMatches(shown.worktreeId, botHomeWorktreeId(send.bot)) &&
       (shown.executionHost ?? LOCAL_EXECUTION_HOST_ID) === send.bot.executionHostId
     )
   }
-  // Asked again as the computer answers: the user may have left while it did.
-  const showAgain = (send: ShortcutSend) =>
-    app.open(
-      send,
-      () => stillOnHome(send),
-      () => {}
-    )
+
+  const openAgainIfDue = () => {
+    if (!home?.noChat) {
+      return
+    }
+    const { send, shown } = home
+    const here = onHome(send)
+    home.shown ||= here
+    // Not shown yet: the app is still bringing it up.
+    if (!home.finished || (!here && !shown)) {
+      return
+    }
+    home.noChat = false
+    if (here) {
+      app.open(
+        send,
+        // Asked again as the computer answers: the user may have left while it did.
+        () => home?.send.id === send.id && onHome(send),
+        () => {}
+      )
+    }
+  }
 
   return {
     open(send: ShortcutSend): void {
-      if (opens.has(send.id)) {
+      if (asked.has(send.id)) {
         return
       }
-      opens.set(send.id, 'opening')
-      // With sends to two bots, the later one's Home stays on screen.
-      if (newest && newest.createdAt > send.createdAt) {
+      asked.add(send.id)
+      if (home && home.send.createdAt > send.createdAt) {
         return
       }
-      newest = send
+      const opening = { send, noChat: false, shown: false, finished: false }
+      home = opening
       app.open(
         send,
-        () => isNewest(send),
+        () => home === opening,
         (chat) => {
-          const finished = opens.get(send.id) === 'finished'
-          opens.set(send.id, chat || finished ? 'done' : 'no-chat')
-          if (!chat && finished) {
-            showAgain(send)
-          }
+          opening.noChat = !chat
+          openAgainIfDue()
         }
       )
     },
     finished(send: ShortcutSend, outcome: ShortcutSendOutcome['kind']): void {
-      if (!LOOK_IN_CHAT.has(outcome)) {
-        return
+      if (home?.send.id === send.id && LOOK_IN_CHAT.has(outcome)) {
+        home.finished = true
+        openAgainIfDue()
       }
-      const before = opens.get(send.id)
-      opens.set(send.id, before === 'opening' ? 'finished' : 'done')
-      if (before === 'no-chat' && stillOnHome(send)) {
-        showAgain(send)
-      }
-    }
+    },
+    screenChanged: openAgainIfDue
   }
 }

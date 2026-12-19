@@ -138,8 +138,10 @@ export function ShortcutSendRouter() {
   )
   // The newest of each, so the sends under way don't restart when one changes.
   const app = useRef({ openBotHome, clients, onScreen })
+  const homesRef = useRef<ReturnType<typeof createShortcutHomeOpens> | null>(null)
   useEffect(() => {
     app.current = { openBotHome, clients, onScreen }
+    homesRef.current?.screenChanged()
   }, [openBotHome, clients, onScreen])
 
   useEffect(() => {
@@ -159,6 +161,7 @@ export function ShortcutSendRouter() {
       },
       onScreen: () => app.current.onScreen()
     })
+    homesRef.current = homes
     const isConnected = (hostId: string) =>
       app.current.clients.getKnownState(hostId) === 'connected'
     const stopRunner = startShortcutSendRunner({
@@ -194,6 +197,7 @@ export function ShortcutSendRouter() {
     })
     refreshShortcutSends()
     return () => {
+      homesRef.current = null
       stopSnapshot()
       stopRunner()
       queued.remove()
