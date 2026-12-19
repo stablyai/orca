@@ -14,6 +14,7 @@ import { providerStderrDetail } from '../../provider-process/provider-stderr-tai
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { recoverHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
+import { withFileBufferedStdout } from './file-buffered-listing-launch'
 
 // Allow cold network-backed listings; timed-out pickers retain their existing catalog.
 export const AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS = 15_000
@@ -51,6 +52,8 @@ function probeClosePolicy(supervised: boolean): ProviderProcessClosePolicy {
 export type AgentModelCatalogListingLaunch = ProviderProcessLaunch & {
   /** End stdin after the request; absent requests still receive immediate EOF. */
   stdin?: string
+  /** For CLIs that exit before a slow reader drains stdout; output arrives only after exit. */
+  bufferStdoutInFile?: boolean
 }
 
 export type AgentModelCatalogRunnerOptions = {
@@ -96,7 +99,11 @@ async function runAgentModelCatalogListingOnce(
   const timeoutMs =
     options.timeoutMs === undefined ? AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS : options.timeoutMs
   throwIfStopped(options.signal, launch.command)
-  const managed = spawnManagedProviderProcess(launch, {
+  const maxOutputBytes = options.maxOutputBytes ?? AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES
+  const spawned = launch.bufferStdoutInFile
+    ? withFileBufferedStdout(launch, maxOutputBytes, options.platform)
+    : launch
+  const managed = spawnManagedProviderProcess(spawned, {
     site: options.site,
     // Request EOF completes input without requesting process shutdown.
     lifetime: 'one-shot',
@@ -107,9 +114,7 @@ async function runAgentModelCatalogListingOnce(
   })
   const progressDecoder = options.onOutput ? new StringDecoder('utf8') : undefined
   const { child } = managed
-  const output = createOutputSink(
-    options.maxOutputBytes ?? AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES
-  )
+  const output = createOutputSink(maxOutputBytes)
   const stderrDetail = (): string => providerStderrDetail(managed.stderrTail())
   let timer: ReturnType<typeof setTimeout> | undefined
   let partialTimer: ReturnType<typeof setTimeout> | undefined
