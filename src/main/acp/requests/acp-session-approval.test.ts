@@ -159,9 +159,12 @@ describe('safeExecuteCommandPrefix & acpSessionAllowKey', () => {
     ])
     expect(safeExecuteCommandPrefix('git diff src/a.ts')).toEqual(['git', 'diff'])
     expect(safeExecuteCommandPrefix('git.exe status --short')).toEqual(['git.exe', 'status'])
+    expect(safeExecuteCommandPrefix('GIT status')).toEqual(['GIT', 'status'])
     expect(safeExecuteCommandPrefix('pnpm test src/a.test.ts')).toEqual(['pnpm', 'test'])
 
     for (const unsafe of [
+      'constructor x',
+      'toString x',
       'gh pr view 123 && rm -rf /',
       'gh pr view 123\nid',
       'gh pr view 123 | sh',
@@ -170,9 +173,11 @@ describe('safeExecuteCommandPrefix & acpSessionAllowKey', () => {
       'git branch -D victim',
       'git push origin main',
       'git diff --output /tmp/pwn src/a.ts',
+      'git diff --output=/tmp/pwn src/a.ts',
       'git diff -o/tmp/pwn src/a.ts',
       'git diff --no-index /etc/passwd /dev/null',
       'git grep -Osh pattern',
+      'git grep -nOsh needle',
       'git -c core.fsmonitor=evil status',
       'go test -exec sh ./...',
       'python3.11 myscript',

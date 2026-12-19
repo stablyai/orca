@@ -85,10 +85,15 @@ export function acpWithCurrentMode(
   options: readonly SessionConfigOption[],
   modeId: string
 ): SessionConfigOption[] | null {
-  const isMode = (option: SessionConfigOption): option is SelectOption =>
-    option.category === 'mode' && option.type === 'select'
-  return options.some(isMode)
-    ? options.map((option) => (isMode(option) ? { ...option, currentValue: modeId } : option))
+  const modeOption =
+    acpSelectByCategory(options, 'mode') ??
+    options.find(
+      (option): option is SelectOption => option.type === 'select' && option.id === 'mode'
+    )
+  return modeOption
+    ? options.map((option) =>
+        option === modeOption ? { ...option, currentValue: modeId } : option
+      )
     : null
 }
 

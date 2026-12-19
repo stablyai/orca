@@ -23,62 +23,61 @@ const SAFE_SUBCOMMAND_TOKEN = /^[a-z][a-z0-9-]*$/
 // Explicit allowlist of non-destructive (executable, subcommand...) prefixes eligible for session
 // prefix grants. Interpreters, shells, dual-purpose commands (e.g. git branch), and unknown tools
 // are excluded by default and fall back to exact command matching.
-const ALLOWED_PREFIX_SUBCOMMANDS: Readonly<Record<string, readonly (readonly string[])[]>> = {
-  git: [
-    ['status'],
-    ['diff'],
-    ['log'],
-    ['show'],
-    ['rev-parse'],
-    ['rev-list'],
-    ['ls-files'],
-    ['ls-tree'],
-    ['blame'],
-    ['grep'],
-    ['describe'],
-    ['merge-base'],
-    ['shortlog'],
-    ['check-ignore']
+const ALLOWED_PREFIX_SUBCOMMANDS: ReadonlyMap<string, readonly (readonly string[])[]> = new Map([
+  [
+    'git',
+    [
+      ['status'],
+      ['diff'],
+      ['log'],
+      ['show'],
+      ['rev-parse'],
+      ['rev-list'],
+      ['ls-files'],
+      ['ls-tree'],
+      ['blame'],
+      ['grep'],
+      ['describe'],
+      ['merge-base'],
+      ['shortlog'],
+      ['check-ignore']
+    ]
   ],
-  gh: [
-    ['pr', 'view'],
-    ['pr', 'list'],
-    ['pr', 'checks'],
-    ['pr', 'diff'],
-    ['pr', 'status'],
-    ['issue', 'view'],
-    ['issue', 'list'],
-    ['issue', 'status'],
-    ['run', 'view'],
-    ['run', 'list'],
-    ['release', 'view'],
-    ['release', 'list'],
-    ['repo', 'view'],
-    ['repo', 'list'],
-    ['workflow', 'list'],
-    ['workflow', 'view'],
-    ['search', 'issues'],
-    ['search', 'prs'],
-    ['search', 'code'],
-    ['search', 'repos'],
-    ['search', 'commits']
+  [
+    'gh',
+    [
+      ['pr', 'view'],
+      ['pr', 'list'],
+      ['pr', 'checks'],
+      ['pr', 'diff'],
+      ['pr', 'status'],
+      ['issue', 'view'],
+      ['issue', 'list'],
+      ['issue', 'status'],
+      ['run', 'view'],
+      ['run', 'list'],
+      ['release', 'view'],
+      ['release', 'list'],
+      ['repo', 'view'],
+      ['repo', 'list'],
+      ['workflow', 'list'],
+      ['workflow', 'view'],
+      ['search', 'issues'],
+      ['search', 'prs'],
+      ['search', 'code'],
+      ['search', 'repos'],
+      ['search', 'commits']
+    ]
   ],
-  pnpm: [
-    ['test'],
-    ['tc'],
-    ['typecheck'],
-    ['lint'],
-    ['check'],
-    ['list'],
-    ['ls'],
-    ['outdated'],
-    ['why']
+  [
+    'pnpm',
+    [['test'], ['tc'], ['typecheck'], ['lint'], ['check'], ['list'], ['ls'], ['outdated'], ['why']]
   ],
-  npm: [['test'], ['lint'], ['list'], ['ls'], ['outdated']],
-  yarn: [['test'], ['lint'], ['list'], ['why']],
-  cargo: [['test'], ['check'], ['clippy'], ['metadata'], ['tree']],
-  go: [['test'], ['vet'], ['list'], ['doc'], ['version']]
-}
+  ['npm', [['test'], ['lint'], ['list'], ['ls'], ['outdated']]],
+  ['yarn', [['test'], ['lint'], ['list'], ['why']]],
+  ['cargo', [['test'], ['check'], ['clippy'], ['metadata'], ['tree']]],
+  ['go', [['test'], ['vet'], ['list'], ['doc'], ['version']]]
+])
 
 // Flags that can write files, override config/cwd, mutate state, or run helper programs stay exact-match only.
 const RESTRICTED_PREFIX_FLAGS = new Set([
@@ -165,7 +164,7 @@ export function safeExecuteCommandPrefix(command: string): readonly string[] | n
   const normalizedExec = executable.toLowerCase()
   const baseExec = normalizedExec.replace(/\.exe$/, '')
   const allowedSubcommands = SAFE_EXECUTABLE_TOKEN.test(executable)
-    ? ALLOWED_PREFIX_SUBCOMMANDS[baseExec]
+    ? ALLOWED_PREFIX_SUBCOMMANDS.get(baseExec)
     : undefined
   if (!allowedSubcommands) {
     return null
@@ -183,11 +182,18 @@ export function safeExecuteCommandPrefix(command: string): readonly string[] | n
   for (let index = 1 + matched.length; index < tokens.length; index += 1) {
     const token = tokens[index]!
     const lower = token.toLowerCase()
-    if (RESTRICTED_PREFIX_FLAGS.has(lower) || /^-[oO]/.test(token)) {
+    const flagName = lower.split('=', 1)[0]!
+    if (
+      RESTRICTED_PREFIX_FLAGS.has(lower) ||
+      RESTRICTED_PREFIX_FLAGS.has(flagName) ||
+      /^-[oO]/.test(token) ||
+      (baseExec !== 'go' && /^-[^-].+/.test(token))
+    ) {
       return null
     }
   }
-  return [normalizedExec, ...matched]
+  // Keep the executable's typed case so case-sensitive POSIX systems never alias `GIT` with `git`.
+  return [executable, ...matched]
 }
 
 /** Fail-closed key for remembering an ACP permission approval within the current session. */
