@@ -181,5 +181,8 @@ export function reviewForegroundFreshnessMs(
   input: Parameters<typeof reviewRefreshIntervalMs>[0],
   cadence: PRAutoRefreshCadence = processCadence
 ): number {
-  return defaultReviewRefreshIntervalMs(input) ?? settledForegroundAgeMs(cadence)
+  return (
+    defaultReviewRefreshIntervalMs({ ...input, mergeabilityPending: false }) ??
+    settledForegroundAgeMs(cadence)
+  )
 }

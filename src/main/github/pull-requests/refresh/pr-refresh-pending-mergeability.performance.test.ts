@@ -142,3 +142,36 @@ it.each([10, 100])(
     }
   }
 )
+
+it('keeps foreground re-exposure freshness at 60s for a pending PR under Reduced and Off', async () => {
+  vi.resetModules()
+  const policy =
+    await import('../../../../shared/source-control/hosted-review/review-refresh-policy')
+  const candidatePolicy = await import('./pr-refresh-candidate-policy')
+  const candidate: GitHubPRRefreshCandidate = {
+    cacheKey: 'local::/repo::pending',
+    repoId: 'repo-1',
+    repoPath: '/repo',
+    repoKind: 'git',
+    worktreeId: 'wt-pending',
+    branch: 'pending',
+    isBare: false,
+    isSelected: true,
+    cachedFetchedAt: START,
+    cachedHasPR: true,
+    cachedPRState: 'open',
+    cachedChecksStatus: 'success',
+    cachedMergeable: 'UNKNOWN',
+    cachedMergeStateStatus: 'UNKNOWN'
+  }
+  policy.setPRAutoRefreshCadence('default')
+  expect(candidatePolicy.refreshIntervalForCandidate(candidate)).toBe(30_000)
+  expect(candidatePolicy.foregroundAgeMs(candidate)).toBe(60_000)
+  expect(candidatePolicy.foregroundExposureAgeMs(candidate, 'visible', 80, true)).toBeNull()
+
+  for (const cadence of ['reduced', 'off'] as const) {
+    policy.setPRAutoRefreshCadence(cadence)
+    expect(candidatePolicy.foregroundAgeMs(candidate)).toBe(60_000)
+    expect(candidatePolicy.foregroundExposureAgeMs(candidate, 'visible', 80, true)).toBe(60_000)
+  }
+})

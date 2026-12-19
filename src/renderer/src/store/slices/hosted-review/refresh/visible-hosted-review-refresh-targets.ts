@@ -186,17 +186,17 @@ export function getVisibleHostedReviewRefreshTargets(
     // The host that runs the read owns the cadence: a paired host's setting, else this app's.
     const cadenceHost = getPRRefreshOwnerRuntimeEnvironmentId(candidate)
     const cadence = hostPRAutoRefreshCadence(cadenceHost)
-    const intervalInput = {
+    const base = {
       state: review?.state,
       checksStatus: usePR ? prEntry.data?.checksStatus : hostedEntry?.data?.status,
       hasReview: review ? true : fetchedAt !== null ? false : null,
-      selected,
-      // Other providers always report UNKNOWN, so only GitHub's pending answer shortens the interval.
-      mergeabilityPending:
-        !!review &&
-        (usePR || hostedEntry?.data?.provider === 'github') &&
-        isMergeabilityPending(review)
+      selected
     }
+    // Other providers always report UNKNOWN, so only GitHub's pending answer shortens the interval.
+    const poll =
+      review && (usePR || hostedEntry?.data?.provider === 'github') && isMergeabilityPending(review)
+        ? { ...base, mergeabilityPending: true }
+        : base
     const target = withBridgeFlag(repo, {
       key,
       revision: `${candidate.currentHeadOid ?? ''}|${linkedReviewHintKey(hints)}`,
@@ -212,8 +212,9 @@ export function getVisibleHostedReviewRefreshTargets(
       cadenceHost,
       refreshOnForeground:
         !!runtime && knownGitHub && (review?.state === 'open' || review?.state === 'draft'),
-      intervalMs: reviewRefreshIntervalMs(intervalInput, cadence),
-      foregroundIntervalMs: reviewRefreshIntervalMs(intervalInput, 'default'),
+      intervalMs: reviewRefreshIntervalMs(poll, cadence),
+      defaultPollingIntervalMs: reviewRefreshIntervalMs(poll, 'default'),
+      foregroundIntervalMs: reviewRefreshIntervalMs(base, 'default'),
       refresh: async (force = true, signal, intent) => {
         // A timer's read and a failed read's backoff are polls: no use of an idle WSL host (#46567).
         const background = intent === 'timer' || intent === 'retry' || undefined

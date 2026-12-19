@@ -171,11 +171,11 @@ export function automaticDueAt(candidate: GitHubPRRefreshCandidate): number | nu
     : null
 }
 
-/** How old data may be when a foreground return reads it again: its Default interval (the
- *  validated quiet one where that applies), or the settled age for data Default runs no timer for.
- *  The same age decides whether a return earns a read and whether a cached answer satisfies it. */
+/** How old data may be when a foreground return reads it again: its non-pending Default interval
+ *  (the validated quiet one where that applies), or the settled age for data Default runs no timer
+ *  for. The same age decides whether a return earns a read and whether a cached answer satisfies it. */
 export function foregroundAgeMs(candidate: GitHubPRRefreshCandidate): number {
-  const defaultInterval = refreshIntervalForCandidate(candidate, 'default')
+  const defaultInterval = refreshIntervalForCandidate(candidate, 'default', false)
   return Number.isFinite(defaultInterval) ? defaultInterval : settledForegroundAgeMs()
 }
 
@@ -245,21 +245,21 @@ export function hasStaleHead(candidate: GitHubPRRefreshCandidate): boolean {
 
 export function refreshIntervalForCandidate(
   candidate: GitHubPRRefreshCandidate,
-  cadence?: PRAutoRefreshCadence
+  cadence?: PRAutoRefreshCadence,
+  includePending = true
 ): number {
   const fresh = candidate.cachedFetchedAt != null && !hasStaleHead(candidate)
-  const mergeabilityPending =
+  const pending =
+    includePending &&
     fresh &&
     isMergeabilityPending({
       state: candidate.cachedPRState,
       mergeable: candidate.cachedMergeable,
       mergeStateStatus: candidate.cachedMergeStateStatus
     })
-  if (fresh && !mergeabilityPending) {
-    const quiet = quietPRIntervalForCandidate(candidate)
-    if (quiet !== null) {
-      return scaleReviewRefreshInterval(quiet, cadence) ?? Number.POSITIVE_INFINITY
-    }
+  const quiet = fresh && !pending ? quietPRIntervalForCandidate(candidate) : null
+  if (quiet !== null) {
+    return scaleReviewRefreshInterval(quiet, cadence) ?? Number.POSITIVE_INFINITY
   }
   return (
     reviewRefreshIntervalMs(
@@ -268,7 +268,7 @@ export function refreshIntervalForCandidate(
         checksStatus: candidate.cachedChecksStatus,
         hasReview: candidate.cachedHasPR,
         selected: candidate.isSelected,
-        mergeabilityPending
+        mergeabilityPending: pending
       },
       cadence
     ) ?? Number.POSITIVE_INFINITY
@@ -309,7 +309,7 @@ export function foregroundExposureAgeMs(
   priority: number,
   reexposed: boolean
 ): number | null {
-  const defaultInterval = refreshIntervalForCandidate(candidate, 'default')
+  const defaultInterval = refreshIntervalForCandidate(candidate, 'default', false)
   if (!Number.isFinite(defaultInterval)) {
     return reexposed ? foregroundAgeMs(candidate) : null
   }
