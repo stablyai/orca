@@ -12,6 +12,7 @@ import {
   type OptInOnlyExperimentVisibility
 } from './experimental-search'
 import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
+import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
 import { NumberField } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
@@ -67,7 +68,6 @@ export function ExperimentalPane({
   const showSharedCodexServers =
     sharedCodexServersSettingAvailable() &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().sharedCodexServers])
-  const sharedCodexServersEnabled = settings.experimentalSharedCodexServers === true
   const showAppRail = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().appRail])
   const showActivityCenter = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().activityCenter
@@ -223,49 +223,11 @@ export function ExperimentalPane({
         ) : null}
 
         {showSharedCodexServers ? (
-          <SearchableSetting
-            title={t(
-              'auto.components.settings.ExperimentalPane.sharedCodexServers.title',
-              'Shared Codex servers'
-            )}
-            description={t(
-              'auto.components.settings.ExperimentalPane.sharedCodexServers.description',
-              'Run Codex chats with matching settings in one process.'
-            )}
-            keywords={getExperimentalSearchEntry().sharedCodexServers.keywords}
-            className="space-y-3 py-3"
-            id="experimental-shared-codex-servers"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0 shrink space-y-0.5">
-                <Label>
-                  {t(
-                    'auto.components.settings.ExperimentalPane.sharedCodexServers.title',
-                    'Shared Codex servers'
-                  )}
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.settings.ExperimentalPane.sharedCodexServers.copy',
-                    'New local chats start faster and use less memory. If the process crashes, all shared chats reconnect. Remote and WSL chats keep separate processes.'
-                  )}
-                </p>
-              </div>
-              <Switch
-                checked={sharedCodexServersEnabled}
-                aria-label={t(
-                  'auto.components.settings.ExperimentalPane.sharedCodexServers.toggleLabel',
-                  'Toggle shared Codex servers'
-                )}
-                onCheckedChange={(checked) =>
-                  updateSettings({
-                    experimentalSharedCodexServers: checked,
-                    experimentalSharedCodexServersUserSet: true
-                  })
-                }
-              />
-            </div>
-          </SearchableSetting>
+          <SharedCodexServersExperimentalSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            hostScope={hostScope}
+          />
         ) : null}
 
         {showAppRail ? (

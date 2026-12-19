@@ -25,8 +25,7 @@ export function structuredAgentSettingGates(
     nativeChatBackgroundCompaction: () => getSettings().nativeChatBackgroundCompaction === true,
     piManagedExtensionsEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'pi'),
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
-    // Offered for this computer's chats only: a remote or WSL server runs plain Node, not Electron.
-    sharedCodexServers: () =>
-      process.versions.electron !== undefined && sharedCodexServersEnabled(getSettings())
+    // Every host reads its own switch: a remote or WSL server too, though it runs plain Node.
+    sharedCodexServers: () => sharedCodexServersEnabled(getSettings())
   }
 }
