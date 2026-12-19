@@ -239,3 +239,27 @@ export async function readAntigravityHostPointer(
     }
   }
 }
+
+export async function reserveAntigravityProfile(userDataDir: string, id: string, userHome: string) {
+  const profileDir = antigravityProfileDir(userDataDir, id)
+  const { root } = await profileContext(userDataDir, userHome)
+  await privateDirectory(root, true)
+  await fs.mkdir(profileDir, { mode: 0o700 })
+  const created = await fs.lstat(profileDir, { bigint: true })
+  assertPrivate(created, true)
+  const assertReserved = async () => {
+    await profileContext(userDataDir, userHome)
+    const current = await fs.lstat(profileDir, { bigint: true })
+    if (current.dev !== created.dev || current.ino !== created.ino) {
+      fail('Sign-in directory was replaced')
+    }
+  }
+  return { dir: profileDir, assertReserved }
+}
+
+export async function requireAntigravityProfile(userDataDir: string, id: string, userHome: string) {
+  const { root } = await profileContext(userDataDir, userHome)
+  const profileDir = antigravityProfileDir(userDataDir, id)
+  await validateProfile(root, profileDir)
+  return profileDir
+}
