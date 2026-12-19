@@ -74,6 +74,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
         : (sessionId: string) => isOwnerWorkSession(ctx.runtime, sessionId)
       const stopCompletions = host.subscribeTurnCompletions({
         id: subscriptionId,
+        userNotifications: true,
         // A client that cannot read an agent's rows is not told that agent's edges either.
         emit: (event) => {
           const deliver = (): void => {

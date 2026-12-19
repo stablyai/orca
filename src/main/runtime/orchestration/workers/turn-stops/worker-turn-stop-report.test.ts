@@ -67,6 +67,64 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
     }
   }
 
+  it.each([
+    { enabled: true, personOnly: false, delegated: true },
+    { enabled: false, personOnly: false, delegated: false },
+    { enabled: true, personOnly: true, delegated: false }
+  ])(
+    'reports the worker approval but defers only a coordinator decision ($enabled, $personOnly)',
+    async ({ enabled, personOnly, delegated }) => {
+      const reporter = chatWorkerTurnStopReporter(
+        {
+          getDb: () => db,
+          isWaitingForMail: () => false,
+          notify: () => {},
+          coordinatorApprovals: () => enabled
+        },
+        undefined,
+        async () => ({
+          revision: 1,
+          body: {
+            kind: 'approval',
+            title: 'Run command?',
+            detail: null,
+            ...(personOnly ? { personOnly: true } : {}),
+            options: [
+              { id: 'yes', label: 'Yes', intent: 'allow_once' },
+              { id: 'no', label: 'No', intent: 'reject_once' }
+            ],
+            resolution: {
+              state: 'pending',
+              selectedOptionId: null,
+              resolvedAt: null,
+              resolvedBy: null
+            }
+          }
+        }),
+        () => () => {},
+        () => clock
+      )
+      try {
+        const routed = await reporter.onTurnAttention(
+          {
+            type: 'prompt',
+            prompt: {
+              sessionId: WORKER_SESSION,
+              promptId: 'p',
+              scope: SESSION_SCOPE,
+              raisedAt: clock
+            }
+          },
+          () => ({ status: 'attention' })
+        )
+        expect(db.getMessageById(approvalReportId(dispatchId, 'p'))).toBeDefined()
+        expect(routed).toBe(delegated)
+      } finally {
+        reporter.stop()
+      }
+    }
+  )
+
   function createReporter() {
     return chatWorkerTurnStopReporter(
       {

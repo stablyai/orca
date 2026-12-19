@@ -101,7 +101,7 @@ export function chatWorkerTurnStopReporter(
     readStatus: (
       sessionId: string
     ) => Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMessage'> | undefined
-  ): void => {
+  ): void | Promise<boolean> => {
     try {
       if (lifetime.signal.aborted) {
         return
@@ -162,10 +162,11 @@ export function chatWorkerTurnStopReporter(
           }
         }
       }
-      if (!stop || !db || !seen) {
+      if (!stop || !db || !seen?.size) {
         return
       }
       let approval: AgentJournalApprovalItem | null = null
+      let delegated = false
       const deliver = (): void => {
         try {
           if (lifetime.signal.aborted) {
@@ -209,7 +210,7 @@ export function chatWorkerTurnStopReporter(
                 : undefined
             // A prompt Orca can't answer either way is a plain prompt: only the worker's chat can.
             const payload = candidate?.allowedActions.length ? candidate : undefined
-            observeWorker(
+            const reported = observeWorker(
               current,
               { kind: 'local', dispatch },
               {
@@ -230,6 +231,15 @@ export function chatWorkerTurnStopReporter(
               deps
             )
             if (payload) {
+              if (
+                reported &&
+                !payload.personOnly &&
+                payload.allowedActions.includes('allow') &&
+                payload.allowedActions.includes('deny') &&
+                deps.coordinatorApprovals?.() === true
+              ) {
+                delegated = true
+              }
               approvals.track(stop.sessionId, payload.approvalId, dispatch.id)
               // Answered between the read and this report: no later journal change would say so.
               void approvals.check(stop.sessionId)
@@ -244,14 +254,17 @@ export function chatWorkerTurnStopReporter(
       } else if (stop.promptId) {
         // A permission prompt is reported with what it asks; anything else as a plain prompt.
         const promptId = stop.promptId
-        void readPrompt(stop.sessionId, promptId)
+        return readPrompt(stop.sessionId, promptId)
           .then((prompt) => {
             if (!lifetime.signal.aborted) {
               approval = prompt?.body.resolution.state === 'pending' ? prompt.body : null
             }
           })
           .catch(() => undefined)
-          .finally(deliver)
+          .then(() => {
+            deliver()
+            return delegated
+          })
       } else {
         deliver()
       }
