@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import { panelActionsSchema, PANEL_NAME_PATTERN, type PanelAction } from './actions'
 
 /** The bin/panel contract: a hub panel is a script that answers these verbs. */
 export const PANEL_VERBS = ['meta', 'rows', 'data', 'fetch', 'run'] as const
 export type PanelVerb = (typeof PANEL_VERBS)[number]
 
-export const PANEL_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/i
+export { PANEL_NAME_PATTERN }
 export const DEFAULT_PANEL_POLL_SECONDS = 5
 export const DEFAULT_PANEL_REFRESH_SECONDS = 60
 const MIN_BACKGROUND_SECONDS = 15
@@ -36,6 +37,7 @@ export type PanelMeta = {
   /** Who pays for --fetch (for example "claude"); set means never fetch unasked. */
   cost?: string
   backgroundSeconds?: number
+  actions?: PanelAction[]
 }
 
 export class PanelContractError extends Error {
@@ -58,7 +60,10 @@ const metaFields = {
   cost: z.union([shortText, z.literal(false), z.null()]).optional(),
   background: z.union([seconds, z.literal(false), z.null(), z.literal('')]).optional()
 }
-const metaSchema = z.looseObject(metaFields)
+const metaSchema = z.looseObject({
+  ...metaFields,
+  actions: panelActionsSchema.optional()
+})
 const overrideSchema = z.strictObject(metaFields)
 export type PanelMetaOverride = z.infer<typeof overrideSchema>
 
@@ -127,7 +132,9 @@ export function parsePanelMeta(name: string, stdout: string): PanelMeta {
   if (!parsed.success) {
     throw new PanelContractError('meta', z.prettifyError(parsed.error))
   }
-  return applyFields(defaultPanelMeta(name), parsed.data)
+  const { actions, ...fields } = parsed.data
+  const meta = applyFields(defaultPanelMeta(name), fields)
+  return actions?.length ? { ...meta, actions } : meta
 }
 
 /** A hub override wins over the script; a costly panel never refreshes in the background. */
