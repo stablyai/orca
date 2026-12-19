@@ -226,3 +226,14 @@ export const WorktreePrefetchCreateBase = lazyZodSchema(() =>
     baseBranch: OptionalString
   })
 )
+
+export const WorktreeCreateInitialBranch = lazyZodSchema(() =>
+  z.object({
+    repo: z
+      .unknown()
+      .transform((v) => (typeof v === 'string' ? v : ''))
+      .pipe(z.string().min(1, 'Missing repo selector')),
+    repoHostId: OptionalExecutionHostId,
+    selectedGitMemberIds: z.array(z.string().min(1).max(256)).min(1).max(128).optional()
+  })
+)

@@ -10,6 +10,7 @@ import { promptTextContent } from '@/components/native-chat/composer/editor/nati
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   isInstantFolderWorktreeCreation,
+  isWorktreeCreationSelected,
   showWorktreeCreationError
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import type * as WorktreeCreationExecuteModule from '@/lib/workspace/creation/worktree-creation-flow-execute'
@@ -19,6 +20,7 @@ import {
   getWorktreeCreationIndeterminate
 } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
+import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 
 type ContinueBackgroundWorktreeCreationOptions = {
   revealCreationSurface?: boolean
@@ -45,8 +47,11 @@ export function preloadWorktreeCreationExecute(): void {
 }
 
 // Contain fire-and-forget rejections or pending creation UI remains stuck without errors.
-function startWorktreeCreation(creationId: string, request: WorktreeCreationRequest): void {
-  const originView = useAppStore.getState().activeView
+function startWorktreeCreation(
+  creationId: string,
+  request: WorktreeCreationRequest,
+  originView: UISlice['activeView'] = useAppStore.getState().activeView
+): void {
   const execution = creationExecute
     ? creationExecute.executeWorktreeCreation(creationId, request, originView)
     : loadWorktreeCreationExecute().then((module) =>
@@ -160,6 +165,7 @@ export function continueBackgroundWorktreeCreation(
     startedAt: Date.now(),
     error: undefined,
     errorHelp: undefined,
+    errorRecovery: undefined,
     provisioningLog: undefined,
     checkoutProgress: undefined,
     request
@@ -175,20 +181,27 @@ export function continueBackgroundWorktreeCreation(
 }
 
 /** Re-run a failed creation from its panel, reusing the captured request. */
-export function retryBackgroundWorktreeCreation(creationId: string): void {
+export function retryBackgroundWorktreeCreation(
+  creationId: string,
+  options: { revealSurface?: boolean; originView?: UISlice['activeView'] } = {}
+): void {
   const store = useAppStore.getState()
   const entry = store.pendingWorktreeCreations[creationId]
   if (!entry) {
     return
   }
+  const revealSurface = options.revealSurface !== false
   if (entry.chatInputHandedOff && entry.worktreeId) {
     store.updatePendingWorktreeCreation(creationId, {
       status: 'creating',
       error: undefined,
-      errorHelp: undefined
+      errorHelp: undefined,
+      errorRecovery: undefined
     })
-    store.setActivePendingWorktreeCreation(creationId)
-    store.setActiveView('terminal')
+    if (revealSurface) {
+      store.setActivePendingWorktreeCreation(creationId)
+      store.setActiveView('terminal')
+    }
     void retryCreatedWorktreeChat(creationId, entry.worktreeId, entry.request)
     return
   }
@@ -199,16 +212,55 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     phase: getInitialWorktreeCreationPhase(entry.request),
     error: undefined,
     errorHelp: undefined,
+    errorRecovery: undefined,
     provisioningLog: undefined,
     environmentCheck: undefined,
     checkoutProgress: undefined,
     worktreeId: undefined,
     chatHandedOffAt: undefined
   })
-  store.setActivePendingWorktreeCreation(creationId)
-  store.setActiveView('terminal')
-  store.setSidebarOpen(true)
-  startWorktreeCreation(creationId, entry.request)
+  if (revealSurface) {
+    store.setActivePendingWorktreeCreation(creationId)
+    store.setActiveView('terminal')
+    store.setSidebarOpen(true)
+  }
+  startWorktreeCreation(creationId, entry.request, options.originView)
+}
+
+/** Initialize any unborn Git repository in a failed creation, then retry creation immediately. */
+export async function createInitialBranchAndRetryWorktreeCreation(
+  creationId: string
+): Promise<void> {
+  const initialStore = useAppStore.getState()
+  const entry = initialStore.pendingWorktreeCreations[creationId]
+  if (!entry) {
+    return
+  }
+  const originView = initialStore.activeView
+  try {
+    const { createInitialBranchForCreationRequest } =
+      await import('./worktree-creation-initial-branch')
+    await createInitialBranchForCreationRequest(entry.request)
+  } catch (error) {
+    const store = useAppStore.getState()
+    if (!store.pendingWorktreeCreations[creationId]) {
+      return
+    }
+    const formatted = formatWorkspaceCreateError(error)
+    // Preserve the recovery action so the user can retry one-click after fixing e.g. Git user config.
+    showWorktreeCreationError(store, creationId, originView, {
+      ...formatted,
+      recovery: formatted.recovery ?? entry.errorRecovery
+    })
+    return
+  }
+  const currentStore = useAppStore.getState()
+  if (!currentStore.pendingWorktreeCreations[creationId]) {
+    return
+  }
+  // Preserve navigation and origin view if the user moved away while the initial commit ran.
+  const revealSurface = isWorktreeCreationSelected(currentStore, creationId, originView)
+  retryBackgroundWorktreeCreation(creationId, { revealSurface, originView })
 }
 
 async function retryCreatedWorktreeChat(

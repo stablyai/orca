@@ -39,6 +39,7 @@ import { PendingCreationStatusLine } from './PendingCreationStatusLine'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
 import { useFailedSetupRepair } from '../runtime-access/rejected-host-repair'
+import { useInitialBranchRecovery } from './use-initial-branch-recovery'
 import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
 import { useWorktreeCreationClock } from './worktree-creation-clock'
 import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
@@ -98,6 +99,7 @@ export default function PendingNativeChatCreation({
     status === 'error',
     t
   )
+  const initialBranch = useInitialBranchRecovery(creationId, entry, Boolean(repair.state))
 
   const transport = React.useMemo((): NativeChatStructuredComposerTransport => {
     const sendBlockedReason =
@@ -213,6 +215,12 @@ export default function PendingNativeChatCreation({
         agentLabel={agentLabel}
         error={isError ? (repair.message ?? failureText(entry, t)) : null}
         errorHelp={repair.state ? undefined : entry.errorHelp}
+        onCreateInitialBranch={
+          initialBranch.available ? initialBranch.onCreateInitialBranch : undefined
+        }
+        initialBranchName={initialBranch.branchName}
+        creatingInitialBranch={initialBranch.creating}
+        showCreateInitialBranchSpinner={initialBranch.showSpinner}
         onRetry={() => retryBackgroundWorktreeCreation(creationId)}
         onRepair={repair.state === 'rejected' ? repair.openRepair : undefined}
         onDismiss={dismiss}

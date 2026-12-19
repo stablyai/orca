@@ -1,5 +1,5 @@
 import React from 'react'
-import { Circle, CircleCheck, CircleX, Link2, Loader2, RotateCcw } from 'lucide-react'
+import { Circle, CircleCheck, CircleX, GitBranch, Link2, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/class-names'
@@ -48,6 +48,10 @@ export function WorktreeSetupSteps({
   agentLabel,
   error,
   errorHelp,
+  onCreateInitialBranch,
+  initialBranchName,
+  creatingInitialBranch = false,
+  showCreateInitialBranchSpinner = false,
   onRetry,
   onRepair,
   onDismiss
@@ -57,6 +61,11 @@ export function WorktreeSetupSteps({
   /** Set once creation failed; the card then says why and offers Retry. */
   error: string | null
   errorHelp?: string
+  /** Set when creation failed because the repo has no commits yet. */
+  onCreateInitialBranch?: () => void
+  initialBranchName?: string
+  creatingInitialBranch?: boolean
+  showCreateInitialBranchSpinner?: boolean
   onRetry: () => void
   /** Set when the host refused this computer: Re-pair takes Retry's place. */
   onRepair?: () => void
@@ -108,17 +117,49 @@ export function WorktreeSetupSteps({
           {errorHelp ? (
             <p className="break-words text-xs text-muted-foreground">{errorHelp}</p>
           ) : null}
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {onRepair ? (
               <Button type="button" variant="outline" size="xs" onClick={onRepair}>
                 <Link2 />
                 {t('auto.components.sidebar.HostSectionHeaderMenu.repair', 'Re-pair…')}
               </Button>
             ) : (
-              <Button type="button" variant="outline" size="xs" onClick={onRetry}>
-                <RotateCcw />
-                {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
-              </Button>
+              <>
+                {onCreateInitialBranch ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    onClick={onCreateInitialBranch}
+                    disabled={creatingInitialBranch}
+                  >
+                    {showCreateInitialBranchSpinner ? (
+                      <Loader2 className="animate-spin motion-reduce:animate-none" />
+                    ) : (
+                      <GitBranch />
+                    )}
+                    {initialBranchName
+                      ? t(
+                          'auto.components.worktree.creation.WorktreeCreationPanel.createNamedInitialBranch',
+                          'Create {{branch}} branch',
+                          { branch: initialBranchName }
+                        )
+                      : t(
+                          'auto.components.worktree.creation.WorktreeCreationPanel.createInitialBranch',
+                          'Create initial branch'
+                        )}
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={onRetry}
+                  disabled={creatingInitialBranch}
+                >
+                  <RotateCcw />
+                  {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
+                </Button>
+              </>
             )}
             <Button type="button" variant="ghost" size="xs" onClick={onDismiss}>
               {t('auto.components.worktree.creation.WorktreeCreationPanel.dabd226118', 'Dismiss')}

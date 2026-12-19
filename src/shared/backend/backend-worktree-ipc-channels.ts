@@ -1,5 +1,6 @@
 export const WORKTREE_CREATE_CHANNELS = [
   'worktrees:create',
+  'worktrees:createInitialBranch',
   'worktrees:runApprovedSetup',
   'worktrees:adoptProvisionedRoot'
 ] as const

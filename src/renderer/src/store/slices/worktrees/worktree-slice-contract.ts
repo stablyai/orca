@@ -200,6 +200,7 @@ export type WorktreeSlice = {
       startedAt?: number
       error?: string
       errorHelp?: string
+      errorRecovery?: PendingWorktreeCreation['errorRecovery']
       loaderVisible?: boolean
       request?: PendingWorktreeCreation['request']
       chatSessionOptions?: Readonly<Record<string, string>>

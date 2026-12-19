@@ -6840,7 +6840,9 @@
             "532aea14ce": "Отмена",
             "767951265d": "Произошла ошибка при создании рабочего дерева.",
             "cancelProvisioning": "Отмена",
-            "vmProvisioningLogEmpty": "Ожидание вывода рецепта…"
+            "vmProvisioningLogEmpty": "Ожидание вывода рецепта…",
+            "createInitialBranch": "Создать начальную ветку",
+            "createNamedInitialBranch": "Создать ветку {{branch}}"
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Чтобы отправить, повторите создание рабочего дерева",
@@ -27806,7 +27808,13 @@
       "dropPathsTooLarge": "Список перетащенных путей слишком велик.",
       "fileOwnerResolveFailed": "Не удалось определить владельца файла.",
       "undoCreateKeptContent": "Не удалось отменить создание «{{name}}»: после создания добавлено содержимое.",
-      "redoDeleteKeptChanges": "«{{name}}» изменился после восстановления отменой, поэтому повтор действия сохранил его."
+      "redoDeleteKeptChanges": "«{{name}}» изменился после восстановления отменой, поэтому повтор действия сохранил его.",
+      "unbornRepoTitle": "В репозитории ещё нет коммитов",
+      "unbornRepoTitleNamed": "В репозитории «{{name}}» ещё нет коммитов",
+      "unbornRepoHelp": "Создайте начальный коммит, чтобы создать из него рабочее дерево.",
+      "unbornRepoHelpWithBranch": "Создайте начальный коммит в {{branch}}, чтобы создать из него рабочее дерево.",
+      "createInitialBranchUnsupportedHost": "Обновите Orca на хосте рабочего пространства, чтобы автоматически создавать начальную ветку.",
+      "createInitialBranchUnresolvedHost": "Не удалось определить хост рабочего пространства. Выберите хост и повторите попытку."
     },
     "agentNotes": {
       "targetSelected": "выбранный",

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Link2, Loader2, RotateCcw } from 'lucide-react'
+import { GitBranch, Link2, Loader2, RotateCcw } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { retryBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
@@ -14,6 +14,7 @@ import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation
 import { VmBuildSheet } from './VmBuildSheet'
 import { PaneCard } from '@/components/tab-group/panel/PaneCard'
 import { useFailedSetupRepair } from '../runtime-access/rejected-host-repair'
+import { useInitialBranchRecovery } from './use-initial-branch-recovery'
 
 /** Debounced in-frame creation placeholder: tab strip names the workspace while body shows status, enabling same-frame handoff without duplicating labels. */
 export default function WorktreeCreationPanel({
@@ -34,6 +35,7 @@ export default function WorktreeCreationPanel({
     entry?.status === 'error',
     t
   )
+  const initialBranch = useInitialBranchRecovery(creationId, entry, Boolean(repair.state))
   if (!entry) {
     return null
   }
@@ -114,14 +116,41 @@ export default function WorktreeCreationPanel({
                 {t('auto.components.sidebar.HostSectionHeaderMenu.repair', 'Re-pair…')}
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => retryBackgroundWorktreeCreation(creationId)}
-                className="inline-flex items-center gap-1 text-foreground hover:underline"
-              >
-                <RotateCcw className="size-3" />
-                {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
-              </button>
+              <>
+                {initialBranch.available ? (
+                  <button
+                    type="button"
+                    onClick={initialBranch.onCreateInitialBranch}
+                    disabled={initialBranch.creating}
+                    className="inline-flex items-center gap-1 font-medium text-foreground hover:underline disabled:opacity-50"
+                  >
+                    {initialBranch.showSpinner ? (
+                      <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
+                    ) : (
+                      <GitBranch className="size-3" />
+                    )}
+                    {initialBranch.branchName
+                      ? t(
+                          'auto.components.worktree.creation.WorktreeCreationPanel.createNamedInitialBranch',
+                          'Create {{branch}} branch',
+                          { branch: initialBranch.branchName }
+                        )
+                      : t(
+                          'auto.components.worktree.creation.WorktreeCreationPanel.createInitialBranch',
+                          'Create initial branch'
+                        )}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => retryBackgroundWorktreeCreation(creationId)}
+                  disabled={initialBranch.creating}
+                  className="inline-flex items-center gap-1 text-foreground hover:underline disabled:opacity-50"
+                >
+                  <RotateCcw className="size-3" />
+                  {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
+                </button>
+              </>
             )}
             <button
               type="button"

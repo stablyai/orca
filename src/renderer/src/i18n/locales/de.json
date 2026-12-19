@@ -6564,7 +6564,9 @@
             "532aea14ce": "Abbrechen",
             "767951265d": "Beim Erstellen des Worktrees ist ein Fehler aufgetreten.",
             "cancelProvisioning": "Abbrechen",
-            "vmProvisioningLogEmpty": "Warten auf Rezeptausgabe…"
+            "vmProvisioningLogEmpty": "Warten auf Rezeptausgabe…",
+            "createInitialBranch": "Ersten Branch erstellen",
+            "createNamedInitialBranch": "Branch {{branch}} erstellen"
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Erstelle den Worktree erneut, um zu senden",
@@ -26824,7 +26826,13 @@
       "dropTooManyPaths": "Die abgelegten Elemente enthalten zu viele Pfade.",
       "dropPathsTooLarge": "Die Liste der abgelegten Pfade ist zu groß.",
       "fileOwnerResolveFailed": "Der Eigentümer der Datei konnte nicht ermittelt werden.",
-      "redoDeleteKeptChanges": "„{{name}}“ wurde nach dem Wiederherstellen durch Rückgängig geändert und beim Wiederholen daher beibehalten."
+      "redoDeleteKeptChanges": "„{{name}}“ wurde nach dem Wiederherstellen durch Rückgängig geändert und beim Wiederholen daher beibehalten.",
+      "unbornRepoTitle": "Repository hat noch keine Commits",
+      "unbornRepoTitleNamed": "Repository „{{name}}“ hat noch keine Commits",
+      "unbornRepoHelp": "Erstelle einen ersten Commit, um daraus ein Worktree zu erstellen.",
+      "unbornRepoHelpWithBranch": "Erstelle einen ersten Commit auf {{branch}}, um daraus ein Worktree zu erstellen.",
+      "createInitialBranchUnsupportedHost": "Aktualisiere Orca auf dem Arbeitsbereich-Host, um automatisch einen ersten Branch zu erstellen.",
+      "createInitialBranchUnresolvedHost": "Der Arbeitsbereich-Host konnte nicht aufgelöst werden. Wähle einen Host aus und versuche es erneut."
     },
     "agentNotes": {
       "targetSelected": "ausgewählte",

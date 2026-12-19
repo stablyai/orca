@@ -16,6 +16,8 @@ import {
   readDefaultBaseRefWithLocalGit,
   type LocalGitExecOptions
 } from '../../../git/refs/resolution/repo-default-base-ref'
+import { probeUnbornGitRepo } from '../../../git/repositories/unborn-repo-initial-branch'
+import { formatUnbornRepoCreateError } from '../../../../shared/worktree/creation/unborn-repo-error'
 
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import {
@@ -166,6 +168,10 @@ async function performRuntimeLocalWorktreeCreate<T>(
   })
   const [username, baseBranch] = await Promise.all([usernamePromise, baseBranchPromise])
   if (!baseBranch) {
+    const unborn = await probeUnbornGitRepo(repo.path, worktreeGitOptions)
+    if (unborn) {
+      throw new Error(formatUnbornRepoCreateError(unborn.branchName))
+    }
     throw new Error(
       'Could not resolve a default base ref for this repo. Pass an explicit --base-branch and try again.'
     )

@@ -6230,7 +6230,9 @@
             "532aea14ce": "Annuler",
             "767951265d": "Un problème est survenu lors de la création du worktree.",
             "cancelProvisioning": "Annuler",
-            "vmProvisioningLogEmpty": "En attente de la sortie de la recette…"
+            "vmProvisioningLogEmpty": "En attente de la sortie de la recette…",
+            "createInitialBranch": "Créer la branche initiale",
+            "createNamedInitialBranch": "Créer la branche {{branch}}"
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Relancez la création du worktree pour envoyer",
@@ -26844,7 +26846,13 @@
       "dropTooManyPaths": "Les éléments déposés contiennent trop de chemins.",
       "dropPathsTooLarge": "La liste des chemins déposés est trop volumineuse.",
       "fileOwnerResolveFailed": "Impossible de déterminer le propriétaire du fichier.",
-      "redoDeleteKeptChanges": "Le rétablissement a conservé « {{name}} », car son contenu a changé après sa restauration par l’annulation."
+      "redoDeleteKeptChanges": "Le rétablissement a conservé « {{name}} », car son contenu a changé après sa restauration par l’annulation.",
+      "unbornRepoTitle": "Le dépôt n’a encore aucun commit",
+      "unbornRepoTitleNamed": "Le dépôt « {{name}} » n’a encore aucun commit",
+      "unbornRepoHelp": "Créez un premier commit pour créer un worktree à partir de celui-ci.",
+      "unbornRepoHelpWithBranch": "Créez un premier commit sur {{branch}} pour créer un worktree à partir de celui-ci.",
+      "createInitialBranchUnsupportedHost": "Mettez à jour Orca sur l’hôte de l’espace de travail pour créer automatiquement une branche initiale.",
+      "createInitialBranchUnresolvedHost": "L’hôte de l’espace de travail n’a pas pu être résolu. Choisissez un hôte et réessayez."
     },
     "agentNotes": {
       "targetSelected": "sélectionné",

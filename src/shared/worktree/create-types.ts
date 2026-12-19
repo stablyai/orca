@@ -51,6 +51,16 @@ export type RunApprovedWorktreeSetupResult =
   // The content changed again since the prompt; nothing ran.
   | { status: 'mismatch'; setupTrustMismatch: SetupTrustMismatch }
 
+export type CreateInitialBranchArgs = {
+  repoId: string
+  selectedGitMemberIds?: string[]
+}
+
+export type CreateInitialBranchResult = {
+  initializedCount: number
+  branchNames: string[]
+}
+
 export type WorktreeCreateTimingPhase = {
   phase: string
   startedAtMs: number

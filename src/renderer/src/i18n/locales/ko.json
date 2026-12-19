@@ -5475,7 +5475,9 @@
             "532aea14ce": "취소",
             "767951265d": "워크트리를 만드는 중에 문제가 발생했습니다.",
             "cancelProvisioning": "취소",
-            "vmProvisioningLogEmpty": "레시피 출력을 기다리는 중…"
+            "vmProvisioningLogEmpty": "레시피 출력을 기다리는 중…",
+            "createInitialBranch": "초기 브랜치 만들기",
+            "createNamedInitialBranch": "{{branch}} 브랜치 만들기"
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "보내려면 워크트리 생성을 다시 시도하세요",
@@ -25677,7 +25679,13 @@
       "dropTooManyPaths": "놓은 항목에 경로가 너무 많습니다.",
       "dropPathsTooLarge": "드롭 경로 목록이 너무 큽니다.",
       "fileOwnerResolveFailed": "파일 소유자를 확인하지 못했습니다.",
-      "redoDeleteKeptChanges": "실행 취소로 복원한 뒤 '{{name}}' 항목이 변경되어 다시 실행할 때 삭제하지 않고 유지했습니다."
+      "redoDeleteKeptChanges": "실행 취소로 복원한 뒤 '{{name}}' 항목이 변경되어 다시 실행할 때 삭제하지 않고 유지했습니다.",
+      "unbornRepoTitle": "저장소에 아직 커밋이 없습니다",
+      "unbornRepoTitleNamed": "저장소 \"{{name}}\"에 아직 커밋이 없습니다",
+      "unbornRepoHelp": "워크트리를 만들려면 먼저 초기 커밋을 만드세요.",
+      "unbornRepoHelpWithBranch": "워크트리를 만들려면 먼저 {{branch}}에 초기 커밋을 만드세요.",
+      "createInitialBranchUnsupportedHost": "초기 브랜치를 자동으로 만들려면 워크스페이스 호스트의 Orca를 업데이트하세요.",
+      "createInitialBranchUnresolvedHost": "워크스페이스 호스트를 확인할 수 없습니다. 호스트를 선택한 후 다시 시도하세요."
     },
     "agentNotes": {
       "targetSelected": "선택된",
