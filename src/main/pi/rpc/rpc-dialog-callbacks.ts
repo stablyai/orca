@@ -144,21 +144,27 @@ export class PiRpcDialogCallbacks {
       return
     }
     const callback: Callback = { presentation, claimed: false, bytes }
+    const scheduleTimeout = (targetTimeMs: number) => {
+      const remainingMs = targetTimeMs - Date.now()
+      if (remainingMs <= 0) {
+        if (this.pending.get(key) !== callback || callback.claimed) {
+          return
+        }
+        this.pending.delete(key)
+        this.pendingBytes -= callback.bytes
+        this.lane.apply([{ type: 'request.withdrawn', request: key }])
+        return
+      }
+      const delay = Math.min(2_147_483_647, remainingMs)
+      callback.timer = setTimeout(() => {
+        scheduleTimeout(targetTimeMs)
+      }, delay)
+      callback.timer.unref()
+    }
     const resetTimer = () => {
       if (presentation.timeoutMs !== undefined && Number.isFinite(presentation.timeoutMs)) {
-        const ms = Math.min(2_147_483_647, Math.max(1, presentation.timeoutMs))
-        callback.timer = setTimeout(
-          () => {
-            if (this.pending.get(key) !== callback || callback.claimed) {
-              return
-            }
-            this.pending.delete(key)
-            this.pendingBytes -= callback.bytes
-            this.lane.apply([{ type: 'request.withdrawn', request: key }])
-          },
-          ms
-        )
-        callback.timer.unref()
+        const targetTimeMs = Date.now() + Math.max(1, presentation.timeoutMs)
+        scheduleTimeout(targetTimeMs)
       }
     }
     resetTimer()
@@ -232,19 +238,25 @@ export class PiRpcDialogCallbacks {
     } catch (error) {
       callback.claimed = false
       if (this.pending.get(key) === callback && callback.presentation.timeoutMs !== undefined && Number.isFinite(callback.presentation.timeoutMs)) {
-        const ms = Math.min(2_147_483_647, Math.max(1, callback.presentation.timeoutMs))
-        callback.timer = setTimeout(
-          () => {
+        const targetTimeMs = Date.now() + Math.max(1, callback.presentation.timeoutMs)
+        const scheduleRetryTimeout = (targetMs: number) => {
+          const remainingMs = targetMs - Date.now()
+          if (remainingMs <= 0) {
             if (this.pending.get(key) !== callback || callback.claimed) {
               return
             }
             this.pending.delete(key)
             this.pendingBytes -= callback.bytes
             this.lane.apply([{ type: 'request.withdrawn', request: key }])
-          },
-          ms
-        )
-        callback.timer.unref()
+            return
+          }
+          const delay = Math.min(2_147_483_647, remainingMs)
+          callback.timer = setTimeout(() => {
+            scheduleRetryTimeout(targetMs)
+          }, delay)
+          callback.timer.unref()
+        }
+        scheduleRetryTimeout(targetTimeMs)
       }
       throw error
     }
