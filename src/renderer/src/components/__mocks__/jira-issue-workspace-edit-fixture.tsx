@@ -92,7 +92,11 @@ vi.mock('@/i18n/i18n', async (importOriginal) => ({
 vi.mock('@/components/comment-markdown/CommentMarkdown', () => ({
   default: ({ content }: { content: string }) => <div>{content}</div>
 }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+const toastMocks: { error: Mock; success: Mock } = vi.hoisted(() => ({
+  error: vi.fn(),
+  success: vi.fn()
+}))
+vi.mock('sonner', () => ({ toast: toastMocks }))
 
 export function jiraIssue(title: string, overrides: Partial<JiraIssue> = {}): JiraIssue {
   return {
@@ -222,4 +226,4 @@ afterEach(async () => {
   })
 })
 
-export { runtimeMocks, store }
+export { runtimeMocks, store, toastMocks }

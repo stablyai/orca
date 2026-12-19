@@ -154,7 +154,7 @@ export default function JiraIssueWorkspace({
                 'auto.components.JiraIssueWorkspace.ea21952aa3',
                 'Failed to update Jira issue.'
               )
-        if (field !== 'transition') {
+        if (field !== 'transition' && requestId === requestIdRef.current) {
           toast.error(message)
         }
         return { ok: false, error: message }
