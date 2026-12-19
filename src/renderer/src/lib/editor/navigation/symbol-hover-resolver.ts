@@ -1,4 +1,5 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
+import { bashExpansionColumn } from './bash-variable-resolver'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile } from './language-grammar-registry'
 import {
@@ -218,10 +219,7 @@ export async function resolveSymbolHoverPreview(
   detectFenceLanguage: (relativePath: string) => string,
   cachedContents?: ReadonlyMap<string, string>
 ): Promise<SymbolHoverPreview | null> {
-  if (!request.symbolName || request.symbolName.length < 2 || /^\d/.test(request.symbolName)) {
-    return null
-  }
-  if (request.signal?.aborted) {
+  if (!request.symbolName || /^\d/.test(request.symbolName) || request.signal?.aborted) {
     return null
   }
 
@@ -229,7 +227,11 @@ export async function resolveSymbolHoverPreview(
     request.relativePath || request.filePath,
     request.languageId
   )
-  if (!grammar) {
+  if (
+    !grammar ||
+    (request.symbolName.length < 2 &&
+      (grammar.id !== 'bash' || bashExpansionColumn(request) === null))
+  ) {
     return null
   }
 
@@ -278,18 +280,13 @@ export async function resolveSymbolHoverPreview(
     return null
   }
 
-  let targetText: string | null = null
-  if (isSameFile) {
-    targetText = request.sourceText
-  } else {
-    const cached = cachedContents?.get(primary.filePath)
-    if (cached !== undefined) {
-      targetText = cached
-    } else {
-      const read = await host.readFile(primary.filePath).catch(() => null)
-      if (read && !read.isBinary) {
-        targetText = read.content
-      }
+  let targetText = isSameFile
+    ? request.sourceText
+    : (primary.sourcePreview?.content ?? cachedContents?.get(primary.filePath))
+  if (targetText === undefined) {
+    const read = await host.readFile(primary.filePath).catch(() => null)
+    if (read && !read.isBinary) {
+      targetText = read.content
     }
   }
 

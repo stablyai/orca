@@ -16,6 +16,9 @@ import { resetWslStoppedDistroHoldsForTests } from './wsl-stopped-distro-hold'
 import { splitStoppedWslDistroRoots } from '../../skills/discovery/skill-discovery-stopped-wsl-roots'
 import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
 import { resolveWorkspacePortProbesWithRealpath } from '../../ports/workspace-port-probe-realpath'
+import { RuntimeFileReads } from '../../runtime/files/file-reads'
+import type { ResolvedRuntimeFileWorktree } from '../../runtime/files/file-target'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 
 const platform = process.platform
 // Module-wide gate state outlives a test's fake clock: each test asks about its own distro.
@@ -36,6 +39,20 @@ afterEach(() => {
 })
 
 describe('passive readers of a stopped bridge project, refocused every 3 s for a minute', () => {
+  it('refuses a passive source read before the filesystem can wake the distro', async () => {
+    const files = new RuntimeFileReads({
+      requireStore: () => partialRuntimeStore({}),
+      resolveRuntimeFileTarget: async () => ({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: path resolution only needs the workspace id and root.
+        worktree: { id: 'wt', path: repoPath } as ResolvedRuntimeFileWorktree,
+        executionHostId: 'local'
+      })
+    })
+    await expect(
+      files.readDocPreviewFile('id:wt', 'env.sh', 'env.sh', null, [], undefined, true)
+    ).rejects.toMatchObject({ code: 'WSL_DISTRO_STOPPED' })
+  })
+
   it('skill discovery with repo roots makes one gate read', async () => {
     const root = {
       id: 'repo-skills',

@@ -1,6 +1,6 @@
 import { constants, type Stats } from 'node:fs'
 import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
-import { extname } from 'node:path'
+import { extname, sep } from 'node:path'
 import { isBinaryBuffer } from '../file-preview/binary-buffer'
 import { isPathInsideOrEqual } from '../file-access/cross-platform-path'
 import { IMAGE_FILE_MIME_TYPES } from '../file-preview/image-mime-types'
@@ -17,6 +17,7 @@ export const DOC_PREVIEW_FILE_CHANGED_MESSAGE =
   'This document changed while it was loading. Reload the preview to see the latest version.'
 
 export type DocPreviewFileTarget = {
+  passiveSource?: boolean
   boundaryPath: string
   entryPath: string
   implicitRootPath: string | null
@@ -101,6 +102,15 @@ export async function openAuthorizedDocPreviewTarget(
     request.authorizedRootPaths.map((root) => realpath(root))
   )
 
+  // A script can name a source without user interaction. Don't fold distinct realpath spellings.
+  if (
+    request.passiveSource &&
+    !canonicalTarget.startsWith(
+      canonicalBoundary.endsWith(sep) ? canonicalBoundary : canonicalBoundary + sep
+    )
+  ) {
+    throw authorizationError()
+  }
   const entryAuthorized =
     isPathInsideOrEqual(canonicalBoundary, canonicalEntry) && canonicalTarget === canonicalEntry
   const implicitRootAuthorized =

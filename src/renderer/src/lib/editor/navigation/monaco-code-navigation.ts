@@ -27,6 +27,7 @@ import {
 } from './monaco-navigation-history-controller'
 import {
   disposeNavigationPreviewModels,
+  ensureNavigationPreviewModel,
   getNavigationModelInstanceId,
   hydrateCrossFilePreviewModels
 } from './monaco-navigation-preview-models'
@@ -209,6 +210,7 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
             const isSameFile =
               areSameFilePaths(target.filePath, filePath, ctx?.worktreePath) ||
               areSameFilePaths(target.relativePath, relativePath, ctx?.worktreePath)
+            const owner = target.sourcePreview?.owner
             const targetUri =
               isSameFile || !ctx
                 ? model.uri
@@ -216,22 +218,29 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                     monaco,
                     target.filePath,
                     ctx.worktreePath,
-                    ctx.worktreeId,
-                    ctx.runtimeEnvironmentId
+                    owner?.worktreeId ?? ctx.worktreeId,
+                    owner?.runtimeEnvironmentId ?? ctx.runtimeEnvironmentId
                   )
             if (!isSameFile && ctx) {
               rememberCrossFileTarget(targetUri.toString(), {
                 filePath: target.filePath,
                 relativePath: target.relativePath,
-                worktreeId: ctx.worktreeId,
-                runtimeEnvironmentId: ctx.runtimeEnvironmentId,
+                worktreeId: owner?.worktreeId ?? ctx.worktreeId,
+                runtimeEnvironmentId: owner?.runtimeEnvironmentId ?? ctx.runtimeEnvironmentId,
                 line: target.line,
                 column: target.column,
                 matchLength:
                   target.line === target.endLine ? Math.max(0, target.endColumn - target.column) : 0
               })
               // Peek resolves locations through Monaco's model registry.
-              if (!monaco.editor.getModel(targetUri)) {
+              if (target.sourcePreview) {
+                ensureNavigationPreviewModel(
+                  monaco,
+                  targetUri,
+                  target.sourcePreview.content,
+                  target.relativePath
+                )
+              } else if (!monaco.editor.getModel(targetUri)) {
                 crossFilePreviewTargets.push({
                   filePath: target.filePath,
                   relativePath: target.relativePath,
