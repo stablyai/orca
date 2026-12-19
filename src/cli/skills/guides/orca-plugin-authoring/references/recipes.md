@@ -44,7 +44,7 @@ plugin is `trusted-worker`. `ORCA plugin create <dir> --template worker-panel` s
 agent events with `on(...)` (frames: `orca.on`) without `contributes.events`.
 
 1. In `setup(ctx)`, `host.call('agents.list')` once: each agent's `terminalId`, `title`, `agent`,
-   `state` and `stateStartedAt` in the focused workspace.
+   `state` and `stateStartedAt` in the focused workspace (the one the panel's own window shows).
 2. Push `on('agent.status.changed', ({ terminalId, title, state }) => ...)` into
    `ctx.subscriptions` and update the row with that `terminalId` (the id `workspace.readContext`
    lists and `terminal.sendText` takes; `paneKey` is Orca's own id).

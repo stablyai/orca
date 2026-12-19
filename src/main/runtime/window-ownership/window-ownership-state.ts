@@ -319,5 +319,7 @@ export class WindowOwnershipState {
         this.computeRootsForClaims(ports, this.currentWindowClaims())
       )
     }
+    // Why: the menu and plugin panels read a window's active workspace; no claim change reports it.
+    this.notifyStateChanged()
   }
 }
