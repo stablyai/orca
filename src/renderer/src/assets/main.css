@@ -1780,6 +1780,35 @@ body[data-modal-overlay-open]
   overflow: hidden;
 }
 
+@media (pointer: coarse) {
+  html.web-shell :is([data-main-settings], [data-settings-navigation-sheet]) {
+    /* Rounded displays can report zero insets. Use some of the empty title row for clearance. */
+    --settings-safe-top: max(2 * var(--spacing), env(safe-area-inset-top, 0px));
+    --settings-safe-bottom: max(2 * var(--spacing), env(safe-area-inset-bottom, 0px));
+    --settings-safe-left: env(safe-area-inset-left, 0px);
+    --settings-safe-right: env(safe-area-inset-right, 0px);
+  }
+
+  html.web-shell [data-main-settings] {
+    padding: var(--settings-safe-top) var(--settings-safe-right) var(--settings-safe-bottom)
+      var(--settings-safe-left);
+    background-color: var(--shell-frame);
+  }
+
+  /* Main web Settings has its own header. Hidden workspace tabs can still be mounted here. */
+  html.web-shell [data-main-settings] .titlebar {
+    display: none;
+  }
+
+  /* The navigation sheet is portaled outside .app-layout. */
+  html.web-shell [data-settings-navigation-sheet] {
+    top: var(--settings-safe-top);
+    bottom: var(--settings-safe-bottom);
+    left: var(--settings-safe-left);
+    max-width: calc(100% - var(--settings-safe-left) - var(--settings-safe-right));
+  }
+}
+
 /* An app theme's image (lib/theme-background.ts): one static layer, veiled toward --background by its opacity. */
 :root[data-theme-background] body {
   --orca-theme-background-veil: color-mix(
