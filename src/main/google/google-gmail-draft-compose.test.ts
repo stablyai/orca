@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest'
-import { composeForward, composeNew, composeReply } from './google-gmail-draft-compose'
+import {
+  composeForward,
+  composeNew,
+  composeReply,
+  composeRevision
+} from './google-gmail-draft-compose'
+import type { Message } from './google-gmail-message'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
 
 const unexpected = async (): Promise<never> => {
@@ -264,4 +270,194 @@ it('refuses new and forwarded drafts with no recipients', async () => {
   await expect(composeForward(replyApi([], {}), { ...noRecipients, forward })).rejects.toThrow(
     GoogleToolError
   )
+})
+
+it('composes HTML-only and combined new drafts', () => {
+  const htmlOnly = composeNew({
+    ...noRecipients,
+    to: ['a@example.com'],
+    subject: 'HTML',
+    html: '<p>Hello</p>'
+  })
+  expect(htmlOnly.mime.body).toBeUndefined()
+  expect(htmlOnly.mime.html).toBe('<p>Hello</p>')
+
+  const both = composeNew({
+    ...noRecipients,
+    to: ['a@example.com'],
+    subject: 'Both',
+    body: 'Hello',
+    html: '<p>Hello</p>'
+  })
+  expect(both.mime.body).toBe('Hello')
+  expect(both.mime.html).toBe('<p>Hello</p>')
+})
+
+it('composes HTML-only and combined replies and forwards while fetching original body once', async () => {
+  let bodyFetches = 0
+  const message: Message = {
+    id: '1234567890abcdef',
+    threadId: 'fedcba0987654321',
+    labelIds: ['INBOX'],
+    payload: {
+      mimeType: 'text/plain',
+      headers: [
+        { name: 'From', value: 'Alice <alice@example.com>' },
+        { name: 'To', value: 'reader@example.com' },
+        { name: 'Date', value: 'Mon, 1 Jan 2026' },
+        { name: 'Subject', value: 'Plan & Budget' }
+      ],
+      body: { attachmentId: 'body-ext' }
+    }
+  }
+  const api: GoogleApi = {
+    email: 'reader@example.com',
+    get: async (_service, url, read) => {
+      if (url.includes('/attachments/body-ext')) {
+        bodyFetches += 1
+        return read({ data: Buffer.from('Original <script>').toString('base64url') })!
+      }
+      return read(message)!
+    },
+    find: unexpected,
+    send: unexpected,
+    bytes: unexpected
+  }
+
+  const replyHtmlOnly = await composeReply(api, {
+    ...noRecipients,
+    replyTo: forward,
+    html: '<html><body><p>Sounds good.</p></body></html>'
+  })
+  expect(replyHtmlOnly.mime.body).toBeUndefined()
+  expect(replyHtmlOnly.mime.html).toContain(
+    '<p>Sounds good.</p>\n<div class="gmail_quote"><div>On Mon, 1 Jan 2026, Alice &lt;alice@example.com&gt; wrote:</div><blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">Original &lt;script&gt;</blockquote></div>\n</body>'
+  )
+  expect(bodyFetches).toBe(1)
+
+  bodyFetches = 0
+  const replyBoth = await composeReply(api, {
+    ...noRecipients,
+    replyTo: forward,
+    body: 'Sounds good.',
+    html: '<p>Sounds good.</p>'
+  })
+  expect(replyBoth.mime.body).toContain('Sounds good.\n\nOn Mon, 1 Jan 2026')
+  expect(replyBoth.mime.html).toContain('Original &lt;script&gt;')
+  expect(bodyFetches).toBe(1)
+
+  bodyFetches = 0
+  const forwardHtmlOnly = await composeForward(api, {
+    ...noRecipients,
+    to: ['bob@example.com'],
+    forward,
+    html: '<p>FYI</p>'
+  })
+  expect(forwardHtmlOnly.mime.body).toBeUndefined()
+  expect(forwardHtmlOnly.mime.html).toContain('---------- Forwarded message ---------')
+  expect(forwardHtmlOnly.mime.html).toContain('Subject: Plan &amp; Budget')
+  expect(forwardHtmlOnly.mime.html).toContain('Original &lt;script&gt;')
+  expect(bodyFetches).toBe(1)
+
+  bodyFetches = 0
+  const forwardBoth = await composeForward(api, {
+    ...noRecipients,
+    to: ['bob@example.com'],
+    forward,
+    body: 'FYI',
+    html: '<p>FYI</p>'
+  })
+  expect(forwardBoth.mime.body).toContain('FYI\n\n---------- Forwarded message ---------')
+  expect(forwardBoth.mime.html).toContain('<p>FYI</p>')
+  expect(forwardBoth.mime.html).toContain('Original &lt;script&gt;')
+  expect(bodyFetches).toBe(1)
+})
+
+it('preserves existing parts on metadata-only revisions and replaces cleanly when body or html is passed', async () => {
+  const b64 = (text: string) => Buffer.from(text).toString('base64url')
+  const headers = [
+    { name: 'To', value: 'sam@example.com' },
+    { name: 'Subject', value: 'Old subject' }
+  ]
+  const multipartDraft: Message = {
+    id: 'm1',
+    threadId: 't1',
+    payload: {
+      mimeType: 'multipart/alternative',
+      headers,
+      parts: [
+        { mimeType: 'text/plain', body: { data: b64('  Keep plain  \n') } },
+        { mimeType: 'text/html', body: { data: b64('<p>Keep <b>HTML</b></p>') } }
+      ]
+    }
+  }
+  const htmlOnlyDraft: Message = {
+    id: 'm2',
+    threadId: 't2',
+    payload: {
+      mimeType: 'text/html',
+      headers,
+      body: { data: b64('<p>Only HTML</p>') }
+    }
+  }
+  const emptyDraft: Message = {
+    id: 'm3',
+    threadId: 't3',
+    payload: { mimeType: 'multipart/mixed', headers, parts: [] }
+  }
+  const api: GoogleApi = {
+    email: 'reader@example.com',
+    get: unexpected,
+    find: unexpected,
+    send: unexpected,
+    bytes: unexpected
+  }
+
+  const keptBoth = await composeRevision(
+    api,
+    { ...noRecipients, subject: 'New subject' },
+    multipartDraft
+  )
+  expect(keptBoth.mime.body).toBe('  Keep plain  \n')
+  expect(keptBoth.mime.html).toBe('<p>Keep <b>HTML</b></p>')
+
+  const keptHtml = await composeRevision(
+    api,
+    { ...noRecipients, subject: 'New subject' },
+    htmlOnlyDraft
+  )
+  expect(keptHtml.mime.body).toBeUndefined()
+  expect(keptHtml.mime.html).toBe('<p>Only HTML</p>')
+
+  const keptEmpty = await composeRevision(
+    api,
+    { ...noRecipients, subject: 'New subject' },
+    emptyDraft
+  )
+  expect(keptEmpty.mime.body).toBe('')
+  expect(keptEmpty.mime.html).toBeUndefined()
+
+  const replacedWithHtml = await composeRevision(
+    api,
+    { ...noRecipients, html: '<p>New HTML only</p>' },
+    multipartDraft
+  )
+  expect(replacedWithHtml.mime.body).toBeUndefined()
+  expect(replacedWithHtml.mime.html).toBe('<p>New HTML only</p>')
+
+  const replacedWithPlain = await composeRevision(
+    api,
+    { ...noRecipients, body: 'New plain only' },
+    multipartDraft
+  )
+  expect(replacedWithPlain.mime.body).toBe('New plain only')
+  expect(replacedWithPlain.mime.html).toBeUndefined()
+
+  const replacedWithBoth = await composeRevision(
+    api,
+    { ...noRecipients, body: 'New plain', html: '<p>New HTML</p>' },
+    multipartDraft
+  )
+  expect(replacedWithBoth.mime.body).toBe('New plain')
+  expect(replacedWithBoth.mime.html).toBe('<p>New HTML</p>')
 })

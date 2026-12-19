@@ -1261,7 +1261,7 @@ const ORCA_CLI_GOOGLE_REFERENCE_MARKDOWN = [
   "| Show or change default Google account | `ORCA google default` / `ORCA google default <email>` (one of the connected accounts) |",
   "| Set up Google from scratch (setup card asked, or `--offer google` says Google isn't set up here) | `ORCA skills get orca-cli --reference google-setup` first, then `ORCA bot google-setup show` |",
   "| Search or read Gmail | `ORCA gmail search \"<Gmail search>\"`, then `ORCA gmail read <gmail:thread:…>` (`--offset` pages long threads; `--download <gmail:att:…>` saves attachments) |",
-  "| Draft, reply to, or forward Gmail | `ORCA gmail draft --to <email> --subject '<text>' --body-file -` (`--reply-to <gmail:msg:…> [--reply-all]`, `--forward <msg>`, `--draft <ref>` to revise after feedback) |",
+  "| Draft, reply to, or forward Gmail | `ORCA gmail draft --to <email> --subject '<text>' --body-file -` (`--html` / `--html-file <path\\|->` for HTML or combined multipart/alternative; `--reply-to <gmail:msg:…> [--reply-all]`, `--forward <msg>`, `--draft <ref>` to revise after feedback) |",
   "| Send Gmail | `ORCA gmail send <gmail:draft:…>` only when the person asked you to send it; otherwise leave the draft for your owner. Automations draft unless told to send. |",
   "| Archive, mark read, or label Gmail | `ORCA gmail archive\\|mark-read <refs>`, `ORCA gmail label <refs> --add <label> --remove <label>` |",
   "| Read Calendar | `ORCA calendar list [--from <day> --to <day>]`, `ORCA calendar get <ref>`, `--calendars` lists shared ones (times use the calendar's zone shown after \"Now:\") |",

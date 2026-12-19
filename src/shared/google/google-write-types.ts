@@ -14,6 +14,7 @@ export type GmailDraftView = {
   kind: 'new' | 'reply' | 'forward'
   /** True when --draft revised an existing draft. */
   updated: boolean
+  bodyParts?: ('text/plain' | 'text/html')[]
   attachments: string[]
   link: string
 }

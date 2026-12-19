@@ -65,7 +65,7 @@ export async function readTextOrFileFlag(
     return getRequiredStringFlagAllowingEmpty(flags, flag)
   }
   const path = getRequiredStringFlag(flags, fileFlag)
-  const text = await readFileInput(path, cwd)
+  const text = await readFileInput(path, cwd, flag)
   // A failed pipe or a wrong file must not send an empty message; inline `--<flag> ""` stays deliberate.
   if (!text.trim()) {
     const source = path === '-' ? 'stdin' : path
@@ -74,7 +74,7 @@ export async function readTextOrFileFlag(
   return text
 }
 
-async function readBodyFile(path: string, cwd: string): Promise<string> {
+async function readBodyFile(path: string, cwd: string, flag = 'body'): Promise<string> {
   if (path !== '-') {
     const isWslLinuxPath = Boolean(
       getWslCallerDistro(cwd) && path.startsWith('/') && !path.startsWith('//')
@@ -87,5 +87,5 @@ async function readBodyFile(path: string, cwd: string): Promise<string> {
     })
     return decodeInputText(bytes, resolved)
   }
-  return readStdin('body')
+  return readStdin(flag)
 }

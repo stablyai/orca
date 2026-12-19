@@ -1,6 +1,8 @@
 // google.gmail.draft|send|modify and google.calendar.create|update|delete|respond|suggestTime: changes
 // made as a Google account signed in on this host, for its owner or a bot whose Google is on. Text a
 // bot writes for someone other than its owner ends with who asked, as on Linear.
+import { appendAskedByLine } from '../../../bots/bot-owner-writes'
+import { withAskedByHtml } from '../../../google/gmail-html-body'
 import {
   createCalendarEvent,
   deleteCalendarEvent,
@@ -20,7 +22,7 @@ import {
   GmailSendParams
 } from '../../../../shared/rpc-contract/google-write-params'
 import { defineMethod } from '../core'
-import { attributedGoogleText, googleApiForCaller } from '../google-caller-api'
+import { attributedGoogleText, googleApiForCaller, googleWriteAskedBy } from '../google-caller-api'
 
 export const GOOGLE_WRITE_METHODS = [
   defineMethod({
@@ -30,8 +32,17 @@ export const GOOGLE_WRITE_METHODS = [
     params: GmailDraftParams,
     handler: async (params, context) => {
       const api = await googleApiForCaller(params, context, [params.replyTo, params.forward])
-      const body = await attributedGoogleText(params.body, params, context)
-      return saveGmailDraft(api, { ...params, ...(body === undefined ? {} : { body }) })
+      const askedBy =
+        params.body !== undefined || params.html !== undefined
+          ? await googleWriteAskedBy(params, context)
+          : null
+      const body = params.body === undefined ? undefined : appendAskedByLine(params.body, askedBy)
+      const html = params.html === undefined ? undefined : withAskedByHtml(params.html, askedBy)
+      return saveGmailDraft(api, {
+        ...params,
+        ...(body === undefined ? {} : { body }),
+        ...(html === undefined ? {} : { html })
+      })
     }
   }),
   defineMethod({
