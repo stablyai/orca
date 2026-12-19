@@ -4,6 +4,17 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { WorkerReportOutcome } from '../orchestration-records'
 import { WORKER_RESTART_RESUMED_STAGE } from '../worker-dispatch/worker-restart-resume'
+import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
+
+type SupervisorSettlementParams = {
+  dispatchId: string
+  outcome: WorkerReportOutcome
+  result: string
+  supervisor: OrchestrationCoordinatorKey
+  /** The assignment the authorizing access rule saw; a rebind since then voids this settlement. */
+  expectedConsumerGeneration?: number
+  expectedProcessIncarnation?: string | null
+}
 
 export type SupervisorWorkerSettlementResult = {
   dispatchId: string
@@ -14,15 +25,17 @@ export type SupervisorWorkerSettlementResult = {
 
 export function settleWorkerDispatchAsSupervisor(
   this: OrchestrationDb,
-  params: {
-    dispatchId: string
-    outcome: WorkerReportOutcome
-    result: string
-    supervisor: OrchestrationCoordinatorKey
-    /** The assignment the authorizing access rule saw; a rebind since then voids this settlement. */
-    expectedConsumerGeneration?: number
-    expectedProcessIncarnation?: string | null
-  }
+  params: SupervisorSettlementParams
+): SupervisorWorkerSettlementResult {
+  // One write transaction, so no other connection can rebind the Dispatch between the assignment fence and the settlement write.
+  return runLifecycleWriteTransaction(this.db, 'supervisor_worker_settlement', () =>
+    settleWorkerDispatchAsSupervisorInTransaction.call(this, params)
+  )
+}
+
+function settleWorkerDispatchAsSupervisorInTransaction(
+  this: OrchestrationDb,
+  params: SupervisorSettlementParams
 ): SupervisorWorkerSettlementResult {
   const dispatch = this.getDispatchContextById(params.dispatchId)
   if (!dispatch) {
