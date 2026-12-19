@@ -212,7 +212,9 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
       ...(options.forkFile ? ['--fork', options.forkFile] : [])
     ],
     env: {
-      ...options.env,
+      ...Object.fromEntries(
+        Object.entries(options.env ?? {}).filter(([key]) => key !== PI_PROMPT_SUGGESTION_ENV)
+      ),
       ...(options.promptSuggestionWidget
         ? { [PI_PROMPT_SUGGESTION_ENV]: PI_PROMPT_SUGGESTION_WIDGET }
         : {}),
@@ -221,6 +223,10 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
         : {}),
       ...(options.botTools ? { [PI_BOT_TOOLS_ENV]: options.botTools.servers } : {})
     },
-    envToDelete: [...(options.envToDelete ?? [])]
+    envToDelete: [
+      ...(options.envToDelete ?? []),
+      // An inherited value would tell extensions a disabled Orca shows suggestions.
+      ...(options.promptSuggestionWidget ? [] : [PI_PROMPT_SUGGESTION_ENV])
+    ]
   }
 }
