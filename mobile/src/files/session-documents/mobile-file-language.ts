@@ -2,10 +2,12 @@ import { detectLanguage } from '../../../../src/shared/editor-language/editor-la
 
 // Desktop leaves these as plaintext so plugin suggestions apply; mobile has no plugins.
 const MOBILE_ONLY_EXT_TO_LANGUAGE = new Map([
+  ['.bsl', '1c'],
   ['.ets', 'ets'],
   ['.j2', 'jinja'],
   ['.jinja', 'jinja'],
-  ['.jinja2', 'jinja']
+  ['.jinja2', 'jinja'],
+  ['.os', '1c']
 ])
 
 function fileExtension(filePath: string): string {
@@ -63,7 +65,10 @@ const LANGUAGE_ALIASES = new Map([
   ['liquid', 'xml'],
   ['twig', 'xml'],
   // lowlight common has no dockerfile grammar; bash covers comments, strings and RUN lines.
-  ['dockerfile', 'bash']
+  ['dockerfile', 'bash'],
+  ['bsl', '1c'],
+  ['onescript', '1c'],
+  ['os', '1c']
 ])
 
 export function mobileSyntaxAlias(language: string): string {
