@@ -1,11 +1,13 @@
 ---
 name: orca-cli
 description: >-
+  Use orchestration for tasks assigned to a named agent, including audits,
+  investigations and reviews. A separate chat requires an explicit request.
   Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree
   comments, and Orca's embedded browser through the `orca` CLI. Use when the user says
-  "$orca-cli", "Orca worktree", "child worktree", "spawn codex/claude in a worktree",
-  "read/wait/send Orca terminal", "handoff" / "handover" / "give this to another agent",
-  "ask/tell/message another agent" (including an agent on a paired Orca server), or
+  "$orca-cli", "Orca worktree", "child worktree", "start a standalone chat",
+  "read/wait/send Orca terminal", "one-way handoff",
+  "ask/tell/message an existing agent" (including an agent on a paired Orca server), or
   "Orca browser". Also use for opening, testing, screenshotting, or checking how a local or
   external web page renders while working in Orca, unless the user or project names another
   browser tool; plain HTTP or API calls (curl, fetch) do not need it. Prefer it over raw git
@@ -16,6 +18,11 @@ description: >-
 # Orca CLI
 
 This discovery stub loads the version-matched guide from the Orca executable used for this session.
+
+Use `orchestration` for agent pairing and subagent tasks. Asking a named agent to investigate, audit, review or implement a task
+implies a result here, even without “report back”. Use `worker-start`. The launching agent owns follow-up and returns the result.
+Respect explicit built-in subagents and standalone chats. Use `orca-cli` for a
+one-way handoff. Pairing with the user or ordinary research needs no worker.
 
 ## Resolve the CLI for this session
 
