@@ -10,6 +10,7 @@ import type {
   LinearFilter
 } from '../mobile-tasks-view-state-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import { giteaOrStoredStatusLabel } from '../providers/gitea/mobile-gitea-status-label'
 import type { MobilePalette } from '../../theme/mobile-theme'
 import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
 import type {
@@ -255,7 +256,7 @@ export function taskStatusLabel(item: TaskItem, t: Translate = translate): strin
       ? gitLabStatusLabel(item.source, t)
       : item.provider === 'gitlabTodo'
         ? gitLabTodoActionLabel(item.source.actionName, t)
-        : item.status
+        : giteaOrStoredStatusLabel(item, t)
 }
 
 export function gitLabTodoTargetRef(todo: Pick<GitLabTodo, 'targetType' | 'targetIid'>): string {

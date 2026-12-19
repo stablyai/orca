@@ -6198,7 +6198,12 @@
       "status": "Status",
       "team": "Equipe",
       "updated": "Atualizado",
-      "updatedSortDescription": "Atividade mais recente primeiro"
+      "updatedSortDescription": "Atividade mais recente primeiro",
+      "giteaOpenDescription": "Issues e pull requests em aberto",
+      "giteaAssignedDescription": "Issues e pull requests em aberto atribuídos a você",
+      "giteaCreatedDescription": "Issues e pull requests em aberto criados por você",
+      "giteaClosedDescription": "Issues e pull requests fechados",
+      "giteaDescription": "Issues e pull requests"
     },
     "pickerProjection": {
       "allRepos": "Todos os repositórios",
@@ -6368,7 +6373,8 @@
       "noGitLabTasks": "Nenhuma tarefa do GitLab",
       "noJiraTasks": "Nenhuma tarefa do Jira",
       "noLinearTasks": "Nenhuma tarefa do Linear",
-      "reportedSubtitle": "Issues não resolvidas que você relatou"
+      "reportedSubtitle": "Issues não resolvidas que você relatou",
+      "noGiteaTasks": "Nenhuma tarefa do Gitea"
     },
     "tasksCreateDrawers": {
       "connect": "Conectar",
@@ -6503,6 +6509,7 @@
       "gitlabTodoKind": "Pendência de {{target}}",
       "linearTicket": "Ticket do Linear",
       "openInGitLab": "Abrir no GitLab",
+      "openInGitea": "Abrir no Gitea",
       "openInJira": "Abrir no Jira",
       "openInLinear": "Abrir no Linear",
       "reopenIssue": "Reabrir issue",
@@ -6677,6 +6684,9 @@
       "target": {
         "gitlabTodo": "Pendência do GitLab"
       }
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Falha ao carregar tarefas do Gitea"
     }
   },
   "terminal": {

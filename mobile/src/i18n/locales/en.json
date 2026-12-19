@@ -5971,7 +5971,8 @@
       "assignedSubtitle": "Unresolved issues assigned to you",
       "reportedSubtitle": "Unresolved issues you reported",
       "allSubtitle": "Unresolved issues across the selected sites",
-      "doneSubtitle": "Your recently resolved issues"
+      "doneSubtitle": "Your recently resolved issues",
+      "noGiteaTasks": "No Gitea tasks"
     },
     "tasksCreateDrawers": {
       "repository": "Repository",
@@ -6197,7 +6198,12 @@
       "updatedSortDescription": "Newest activity first",
       "repository": "Repository",
       "repositorySortDescription": "Group by repository, then newest activity",
-      "pullRequestsKind": "Pull requests"
+      "pullRequestsKind": "Pull requests",
+      "giteaOpenDescription": "Open issues and pull requests",
+      "giteaAssignedDescription": "Open issues and pull requests assigned to you",
+      "giteaCreatedDescription": "Open issues and pull requests you created",
+      "giteaClosedDescription": "Closed issues and pull requests",
+      "giteaDescription": "Issues and pull requests"
     },
     "projectComments": {
       "comments_one": "{{count}} comment",
@@ -6467,6 +6473,7 @@
       "gitlabTodoKind": "{{target}} todo",
       "linearTicket": "Linear ticket",
       "openInGitLab": "Open in GitLab",
+      "openInGitea": "Open in Gitea",
       "openInJira": "Open in Jira",
       "openInLinear": "Open in Linear",
       "reopenPullRequest": "Reopen pull request",
@@ -6642,6 +6649,9 @@
         "okToMerge": "ok to merge",
         "memberAccessRequested": "member access requested"
       }
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Failed to load Gitea tasks"
     }
   },
   "terminal": {

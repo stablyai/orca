@@ -5840,6 +5840,7 @@
       "gitlabTodoKind": "{{target}}待辦",
       "linearTicket": "Linear 工單",
       "openInGitLab": "在 GitLab 中開啟",
+      "openInGitea": "在 Gitea 中開啟",
       "openInJira": "在 Jira 中開啟",
       "openInLinear": "在 Linear 中開啟",
       "reopenPullRequest": "重新開啟 PR",
@@ -6128,7 +6129,12 @@
       "status": "狀態",
       "team": "團隊",
       "updated": "更新時間",
-      "updatedSortDescription": "最新活動優先"
+      "updatedSortDescription": "最新活動優先",
+      "giteaOpenDescription": "開放的議題與 PR",
+      "giteaAssignedDescription": "指派給你的開放議題與 PR",
+      "giteaCreatedDescription": "由你建立的開放議題與 PR",
+      "giteaClosedDescription": "已關閉的議題與 PR",
+      "giteaDescription": "議題與 PR"
     },
     "pickerProjection": {
       "allRepos": "所有存放庫",
@@ -6294,7 +6300,8 @@
       "noGitLabTasks": "沒有 GitLab 任務",
       "noJiraTasks": "沒有 Jira 任務",
       "noLinearTasks": "沒有 Linear 任務",
-      "reportedSubtitle": "你回報的未解決議題"
+      "reportedSubtitle": "你回報的未解決議題",
+      "noGiteaTasks": "沒有 Gitea 任務"
     },
     "tasksCreateDrawers": {
       "connect": "連線",
@@ -6504,6 +6511,9 @@
         "okToMerge": "可以合併",
         "memberAccessRequested": "要求成員權限"
       }
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "無法載入 Gitea 任務"
     }
   },
   "terminal": {

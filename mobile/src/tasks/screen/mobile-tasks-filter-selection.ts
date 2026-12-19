@@ -13,6 +13,8 @@ import {
   scopeGitHubTaskSearch
 } from '../../../../src/shared/work-items/task-github-search'
 import { normalizeJiraFilter } from '../providers/jira/mobile-jira-issue-filters'
+import { giteaFiltersChanged, resetGiteaFilters } from '../providers/gitea/mobile-gitea-filters'
+import { githubPresetIsDefault, reposNarrowed } from './mobile-tasks-filter-defaults'
 import { linearWorkspaceSelect } from '../screen-state/mobile-task-runtime-operations'
 import {
   TrackerAccountDestinationError,
@@ -217,17 +219,6 @@ export function selectMobileTasksLinearWorkspace(
     })
 }
 
-function githubPresetIsDefault(model: ConnectionPresentationModel): boolean {
-  return (
-    model.githubPreset === getDefaultPresetForGitHubTaskKind(model.githubKind) ||
-    model.githubPreset === model.defaultGitHubPreset
-  )
-}
-
-function reposNarrowed(model: ConnectionPresentationModel): boolean {
-  return model.effectiveRepoIds.size > 0 && model.effectiveRepoIds.size < model.hostedRepos.length
-}
-
 /** How many filters differ from their defaults; the bar's filter button shows it. */
 export function mobileTasksFilterCount(model: ConnectionPresentationModel): number {
   const { provider } = model
@@ -243,6 +234,9 @@ export function mobileTasksFilterCount(model: ConnectionPresentationModel): numb
     return model.gitlabView === 'todos'
       ? count(model.selectedGitLabTodoRepoId !== null, model.taskSort !== 'updated')
       : count(reposNarrowed(model), model.gitlabFilter !== 'opened', model.taskSort !== 'updated')
+  }
+  if (provider === 'gitea') {
+    return count(reposNarrowed(model), ...giteaFiltersChanged(model), model.taskSort !== 'updated')
   }
   if (provider === 'linear') {
     const teams = model.selectedLinearTeamIds.size
@@ -275,7 +269,7 @@ export function resetMobileTasksFilters(model: ConnectionPresentationModel): voi
     model.setTaskSort('updated')
     return
   }
-  if (provider === 'github' || provider === 'gitlab') {
+  if (provider === 'github' || provider === 'gitlab' || provider === 'gitea') {
     if (reposNarrowed(model)) {
       const all = new Set<string>()
       model.setSelectedRepoIds(all)
@@ -289,6 +283,9 @@ export function resetMobileTasksFilters(model: ConnectionPresentationModel): voi
     }
     if (provider === 'gitlab') {
       model.setGitlabFilter('opened')
+    }
+    if (provider === 'gitea') {
+      resetGiteaFilters(model)
     }
     model.setTaskSort('updated')
     return

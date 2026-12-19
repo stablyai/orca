@@ -42,6 +42,7 @@ export type ComposerSourceState = {
     ComposerModel,
     | 'handleSmartLinearIssueSelect'
     | 'handleSmartJiraIssueSelect'
+    | 'handleSmartGiteaItemSelect'
     | 'handleClearSmartNameSelection'
     | 'smartNameSelection'
   >

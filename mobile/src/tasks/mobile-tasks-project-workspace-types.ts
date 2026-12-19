@@ -1,6 +1,7 @@
 import type { OrcaHookTrustPrompt } from '../components/hook-trust/OrcaHookTrustDrawer'
 import type { CreatedWorkspaceWarning } from '../host-new-worktree-session-route'
 import type {
+  GiteaTaskWorkItem,
   GitHubWorkItem,
   GitLabWorkItem,
   GitLabTodo,
@@ -32,6 +33,15 @@ export type TaskItem =
       status: string
       updatedAt: string
       source: GitLabWorkItem
+    }
+  | {
+      key: string
+      provider: 'gitea'
+      title: string
+      subtitle: string
+      status: string
+      updatedAt: string
+      source: GiteaTaskWorkItem
     }
   | {
       key: string
@@ -82,7 +92,10 @@ export type PendingProjectGitHubMerge = {
 export type PendingHostedStateChange =
   | {
       source: 'task'
-      item: Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }>
+      item:
+        | Extract<TaskItem, { provider: 'github' }>
+        | Extract<TaskItem, { provider: 'gitlab' }>
+        | Extract<TaskItem, { provider: 'gitea' }>
       nextState: 'open' | 'opened' | 'closed'
     }
   | {

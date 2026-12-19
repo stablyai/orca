@@ -28,6 +28,7 @@ import { DEFAULT_LINEAR_DISPLAY_PROPERTIES } from '../task-list/mobile-tasks-opt
 import type {
   GitHubPreset,
   GitHubProjectRow,
+  GiteaView,
   GitHubTaskKind,
   GitLabFilter,
   GitLabView,
@@ -58,7 +59,12 @@ import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-dra
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
-import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
+import {
+  GITEA_MOBILE_ITEM_DETAIL_RUNTIME_CAPABILITY,
+  GITEA_MOBILE_TASKS_RUNTIME_CAPABILITY,
+  JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY
+} from '../../../../src/shared/work-items/task-source-runtime-capabilities'
+import type { GiteaWorkItemFilter } from '../../../../src/shared/gitea/gitea-types'
 
 export function useMobileTasksRouteAndItemState() {
   const { hostId, taskSource } = useLocalSearchParams<{ hostId: string; taskSource?: string }>()
@@ -111,6 +117,8 @@ export function useMobileTasksRouteAndItemState() {
     setTodoSourceHostId(hostId)
     setSelectedGitLabTodoRepoId(null)
   }
+  const [giteaView, setGiteaView] = useState<GiteaView>('all')
+  const [giteaFilter, setGiteaFilter] = useState<GiteaWorkItemFilter>('all')
   const [linearFilter, setLinearFilter] = useState<LinearFilter>('all')
   const [linearViewMode, setLinearViewMode] = useState<LinearViewMode>('list')
   const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('none')
@@ -134,6 +142,10 @@ export function useMobileTasksRouteAndItemState() {
       : null
   }, [client, hostCapabilities, hostId])
   const jiraConnectSupported = hostCapabilities.includes(JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY)
+  const giteaTasksSupported = hostCapabilities.includes(GITEA_MOBILE_TASKS_RUNTIME_CAPABILITY)
+  const giteaItemDetailSupported = hostCapabilities.includes(
+    GITEA_MOBILE_ITEM_DETAIL_RUNTIME_CAPABILITY
+  )
   const [showJiraConnect, setShowJiraConnect] = useState(false)
   const jiraAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
   // Called as Jira setup opens; its connect and the status read after it share one host.
@@ -256,6 +268,10 @@ export function useMobileTasksRouteAndItemState() {
     setGitlabFilter,
     selectedGitLabTodoRepoId,
     setSelectedGitLabTodoRepoId,
+    giteaView,
+    setGiteaView,
+    giteaFilter,
+    setGiteaFilter,
     linearFilter,
     setLinearFilter,
     linearViewMode,
@@ -280,6 +296,8 @@ export function useMobileTasksRouteAndItemState() {
     linearAccountBindingRef,
     bindLinearAccountHost,
     jiraConnectSupported,
+    giteaTasksSupported,
+    giteaItemDetailSupported,
     showJiraConnect,
     setShowJiraConnect,
     jiraAccountBindingRef,

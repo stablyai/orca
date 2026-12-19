@@ -182,6 +182,8 @@ export function readTaskList(
 type TaskListInput = Pick<
   ProviderLoadActionsModel,
   | 'appliedQuery'
+  | 'giteaFilter'
+  | 'giteaView'
   | 'githubKind'
   | 'githubMode'
   | 'gitlabFilter'
@@ -216,6 +218,9 @@ export function taskListParams(
         return todoSourceId ? { provider, view: 'todos', inboxSource: todoSourceId } : null
       }
       return { provider, view: input.gitlabView, filter: input.gitlabFilter, query, repos: repoKey }
+    // Gitea lists have no search on desktop either.
+    case 'gitea':
+      return { provider, view: input.giteaView, filter: input.giteaFilter, repos: repoKey }
     case 'jira':
       return input.jiraConnection.connected
         ? {

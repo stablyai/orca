@@ -28,6 +28,7 @@ import {
   JiraSections,
   LinearSections
 } from './mobile-tasks-filter-sections'
+import { GiteaSections } from '../providers/gitea/mobile-gitea-filter-sections'
 
 function FilterSheetContent({
   model,
@@ -89,6 +90,8 @@ function FilterSheetContent({
         <GitHubItemsSections model={model} pager={pager} />
       ) : provider === 'gitlab' ? (
         <GitLabSections model={model} pager={pager} />
+      ) : provider === 'gitea' ? (
+        <GiteaSections model={model} pager={pager} />
       ) : provider === 'linear' ? (
         <LinearSections model={model} pager={pager} />
       ) : (
