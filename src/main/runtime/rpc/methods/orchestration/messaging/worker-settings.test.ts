@@ -5,6 +5,7 @@ import {
   workerIncarnation
 } from '../worker/release/worker-release.test-fixture'
 import { bindWorkerRuntime } from '../../../../orchestration/workers/launch/worker-runtime'
+import type { WorkerTokenBinding } from '../../../../../native-chat/agent-session-wire/observations/worker-token-usage'
 import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 
 it('binds once, skips unchanged writes and stamps only admitted settings on completion', async () => {
@@ -24,7 +25,8 @@ it('binds once, skips unchanged writes and stamps only admitted settings on comp
       worktreeId: 'repo::worktree',
       hostScope: { kind: 'local', hostId: 'local' }
     })
-    const record = bindWorkerRuntime(sessionId, existing)
+    const binding: WorkerTokenBinding = {}
+    const record = bindWorkerRuntime(sessionId, existing, binding)
     if (!record) {
       throw new Error('missing worker binding')
     }
@@ -72,11 +74,27 @@ it('binds once, skips unchanged writes and stamps only admitted settings on comp
     })
     const finalRuntime = { ...runtime, effort: 'low' }
     record(finalRuntime)
+    const total = { inputTokens: 1100, cachedInputTokens: 400, outputTokens: 130 }
+    const last = { inputTokens: 100, cachedInputTokens: 40, outputTokens: 30 }
+    binding.current?.observeCumulative(total, {
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0
+    })
+    binding.current?.observeCumulative(total, last)
+    bindWorkerRuntime(sessionId, existing, binding)
+    binding.current?.observeCumulative(total, last)
+    binding.current?.observeCumulative(
+      { inputTokens: 1150, cachedInputTokens: 420, outputTokens: 140 },
+      { inputTokens: 50, cachedInputTokens: 20, outputTokens: 10 }
+    )
     const payload = {
       taskId,
       dispatchId,
       outcome: 'succeeded',
       workerSettings: { runtime: { effort: 'high' } },
+      workerUsage: { tokens: { totalTokens: 99999 }, accountQuota: { fake: true } },
+      'workerUsage.tokens.totalTokens': 99999,
       'workerSettings.runtime.effort': 'high',
       'phase=done workerSettings.runtime.effort': 'high',
       a: { 'b workerSettings.runtime.effort': 'high' }
@@ -95,6 +113,12 @@ it('binds once, skips unchanged writes and stamps only admitted settings on comp
     expect(reports).toHaveLength(1)
     const stored = JSON.parse(reports[0].payload ?? '{}')
     expect(stored.workerSettings.runtime).toEqual(finalRuntime)
+    expect(stored.workerUsage).toEqual({
+      tokens: { inputTokens: 150, cachedInputTokens: 60, outputTokens: 40, totalTokens: 190 }
+    })
+    expect(Object.keys(stored)).not.toContain('workerUsage.tokens.totalTokens')
+    bindWorkerRuntime(sessionId, existing, binding)
+    expect(binding.current).toBeUndefined()
     expect(Object.keys(stored)).not.toContain('workerSettings.runtime.effort')
     record({ effort: 'high' })
     expect(JSON.parse(db.getWorkerDispatch(dispatchId)!.start_options).runtime).toEqual(

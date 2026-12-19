@@ -1,7 +1,13 @@
 import { workerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { workerStartOptions } from '../launch/worker-launch-observation'
-import type { MessageType } from '../../db/orchestration-records'
+import {
+  workerStartOptions,
+  workerStartOptionsAgentValue
+} from '../launch/worker-launch-observation'
+import type { DispatchContextRow, MessageType } from '../../db/orchestration-records'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { workerReportUsage } from './worker-usage'
 
 export function bindCoordinatorMutationPayload(
   type: MessageType,
@@ -25,14 +31,22 @@ export function bindCoordinatorMutationPayload(
   }
 }
 
-export function workerReportSettings(
+export function workerReportFacts(
   db: OrchestrationDb,
+  runtime: Pick<OrcaRuntimeService, 'getUsageRateLimits'>,
   type: MessageType,
-  senderDispatchId: string | undefined
+  dispatch: DispatchContextRow | undefined,
+  to: string
 ) {
-  if (type !== 'worker_done' || !senderDispatchId) {
-    return undefined
+  if (type !== 'worker_done' || !dispatch) {
+    return {}
   }
-  const json = db.getWorkerDispatch(senderDispatchId)?.start_options
-  return json ? workerSettings(workerStartOptions(json)) : undefined
+  const json = db.getWorkerDispatch(dispatch.id)?.start_options
+  const options = json ? workerStartOptions(json) : undefined
+  const agent = workerStartOptionsAgentValue(options)
+  const settings = workerSettings(options)
+  return {
+    workerSettings: isTuiAgent(agent) ? { agent, ...settings } : settings,
+    workerUsage: workerReportUsage(db, dispatch, to, () => runtime.getUsageRateLimits?.())
+  }
 }
