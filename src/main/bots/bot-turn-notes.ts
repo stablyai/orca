@@ -114,13 +114,15 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const scope = botTurnScope(audience)
       const agent = sources.agent(botId, sessionId)
       const automationRun = Boolean(message?.automationRun) || message?.origin === 'automation-run'
-      const backgroundUpdate = Boolean(message?.memorySource && !message.origin && !message.from)
+      const backgroundUpdate = Boolean(message?.memorySource && !message.from)
       const personTurn = Boolean(
         message &&
         !message.from &&
         !automationRun &&
         !backgroundUpdate &&
         !message.command &&
+        message.origin !== 'bot-created' &&
+        message.origin !== 'took-over' &&
         message.origin !== 'restart-continuation'
       )
       const unanswered = scope.ownerAsks

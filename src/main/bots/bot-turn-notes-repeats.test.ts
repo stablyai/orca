@@ -601,3 +601,126 @@ it('does not advance the unanswered-question counter on automation-run origin or
   // Still fires on the 5th real person turn.
   expect(await chat.sendAndComplete(personMsg('Person 5'))).toContain(BOT_UNANSWERED_QUESTION_NOTE)
 })
+
+const addNeedsYouItem = (now: number, title: string): void => {
+  const { uid } = items!.add(
+    {
+      ownerBotId: BOT_ID,
+      chatId: SESSION,
+      source: { kind: 'home', title: null },
+      title,
+      status: 'working',
+      links: []
+    },
+    BOT_ACTOR,
+    now
+  )
+  items!.set(
+    uid,
+    {
+      expectedVersion: items!.get(uid)!.version,
+      status: 'needs_you',
+      comment: 'Need your sign-off',
+      decisions: [{ question: 'Proceed now?' }]
+    },
+    BOT_ACTOR,
+    now
+  )
+}
+
+it('excludes connector-delivered memory events from person turns and Needs you consumption', async () => {
+  const chat = await setupWiredChat()
+  addNeedsYouItem(chat.now(), 'Approve release')
+
+  const connectorMemoryEvent: AgentJournalMessageItem = {
+    ...personMsg('Slack ops event'),
+    origin: 'connector',
+    memorySource: 'Slack #ops'
+  }
+  const firstEvent = await chat.sendAndComplete(connectorMemoryEvent, { internal: true })
+  expect(firstEvent).not.toContain('your items in Needs you from this chat')
+  expect(firstEvent).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+
+  // Real person turn 1 still receives the unconsumed Needs you note.
+  const person1 = await chat.sendAndComplete(personMsg('Person 1'))
+  expect(person1).toContain('your items in Needs you from this chat')
+  expect(person1).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+
+  for (let i = 2; i <= 4; i += 1) {
+    expect(await chat.sendAndComplete(personMsg(`Person ${i}`))).not.toContain(
+      BOT_UNANSWERED_QUESTION_NOTE
+    )
+  }
+
+  // Another connector memory event at count 4 must not trigger or advance the 5-turn counter.
+  const lateEvent = await chat.sendAndComplete(connectorMemoryEvent, { internal: true })
+  expect(lateEvent).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+  expect(lateEvent).not.toContain('your items in Needs you from this chat')
+
+  expect(await chat.sendAndComplete(personMsg('Person 5'))).toContain(BOT_UNANSWERED_QUESTION_NOTE)
+})
+
+it('excludes host-written bot-created and took-over turns from person turns and Needs you consumption', async () => {
+  const chat = await setupWiredChat()
+  addNeedsYouItem(chat.now(), 'Approve handover')
+
+  const botCreatedMsg: AgentJournalMessageItem = {
+    ...personMsg('Welcome kickoff'),
+    origin: 'bot-created'
+  }
+  const tookOverMsg: AgentJournalMessageItem = {
+    ...personMsg('Workspace handover'),
+    origin: 'took-over'
+  }
+  for (const hostMsg of [botCreatedMsg, tookOverMsg]) {
+    const sent = await chat.sendAndComplete(hostMsg, { internal: true })
+    expect(sent).not.toContain('your items in Needs you from this chat')
+    expect(sent).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+  }
+
+  // First real person turn still gets the unconsumed Needs you note.
+  const person1 = await chat.sendAndComplete(personMsg('Person 1'))
+  expect(person1).toContain('your items in Needs you from this chat')
+  expect(person1).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+
+  for (let i = 2; i <= 4; i += 1) {
+    expect(await chat.sendAndComplete(personMsg(`Person ${i}`))).not.toContain(
+      BOT_UNANSWERED_QUESTION_NOTE
+    )
+  }
+
+  // Neither host notice advances or triggers the 5-turn counter at count 4.
+  for (const hostMsg of [botCreatedMsg, tookOverMsg]) {
+    expect(await chat.sendAndComplete(hostMsg, { internal: true })).not.toContain(
+      BOT_UNANSWERED_QUESTION_NOTE
+    )
+  }
+
+  expect(await chat.sendAndComplete(personMsg('Person 5'))).toContain(BOT_UNANSWERED_QUESTION_NOTE)
+})
+
+it('counts interactive owner connector messages without memorySource as person turns', async () => {
+  const chat = await setupWiredChat()
+  addNeedsYouItem(chat.now(), 'Approve deploy')
+
+  const ownerConnectorMsg = (text: string): AgentJournalMessageItem => ({
+    ...personMsg(text),
+    origin: 'connector'
+  })
+
+  const first = await chat.sendAndComplete(ownerConnectorMsg('Owner Slack 1'), { internal: true })
+  expect(first).toContain('your items in Needs you from this chat')
+  expect(first).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+
+  for (let i = 2; i <= 4; i += 1) {
+    const sent = await chat.sendAndComplete(ownerConnectorMsg(`Owner Slack ${i}`), {
+      internal: true
+    })
+    expect(sent).not.toContain('your items in Needs you from this chat')
+    expect(sent).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+  }
+
+  const fifth = await chat.sendAndComplete(ownerConnectorMsg('Owner Slack 5'), { internal: true })
+  expect(fifth).toContain(BOT_UNANSWERED_QUESTION_NOTE)
+  expect(fifth).not.toContain('your items in Needs you from this chat')
+})
