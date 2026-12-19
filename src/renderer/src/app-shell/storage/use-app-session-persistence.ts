@@ -5,7 +5,7 @@ import { useAppStore } from '../../store/index'
 import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
 import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
 import { installWindowOwnershipReleaseListener } from '../../runtime/window-ownership/window-ownership-release-listener'
-import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
+import { buildUiUnloadPatch } from '../shutdown/shutdown-ui-patch'
 import {
   isIntentionalAppRestartInProgress,
   registerUpdaterBeforeUnloadBypass
@@ -121,7 +121,7 @@ export function useAppSessionPersistence(): void {
         )
         return snapshots
       },
-      buildUiPatch: () => buildActiveViewUnloadPatch(useAppStore.getState()),
+      buildUiPatch: () => buildUiUnloadPatch(useAppStore.getState()),
       hasDirtyOpenFiles: () => useAppStore.getState().openFiles.some((file) => file.isDirty),
       // Allow quit fallback too; SIGKILL to escape a blocked quit loses more state (#15352).
       isDegradableShutdownInProgress: () =>

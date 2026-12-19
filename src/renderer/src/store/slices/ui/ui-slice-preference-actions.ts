@@ -57,7 +57,6 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     sortBy: 'recent',
     setSortBy: (s) => set({ sortBy: s }),
 
-    // Why: bare set — persists only via the debounced window.api.ui.set writer in App.tsx, not on its own.
     projectOrderBy: 'manual',
     setProjectOrderBy: (p) => set({ projectOrderBy: p }),
 
@@ -71,8 +70,10 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     // Why: host scope is presentation/filtering only — must never trigger resource teardown (terminals, browser pages).
     setWorkspaceHostScope: (scope) => {
       const normalized = normalizeExecutionHostScope(scope)
-      const visibleWorkspaceHostIds = normalized === 'all' ? null : [normalized]
-      set({ workspaceHostScope: normalized, visibleWorkspaceHostIds })
+      set({
+        workspaceHostScope: normalized,
+        visibleWorkspaceHostIds: normalized === 'all' ? null : [normalized]
+      })
     },
     visibleWorkspaceHostIds: null,
     setVisibleWorkspaceHostIds: (ids) => {
@@ -82,6 +83,8 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
         workspaceHostScope: workspaceHostScopeForVisibleHosts(normalized, get().workspaceHostScope)
       })
     },
+    groupProjectsByHost: false,
+    setGroupProjectsByHost: (value) => set({ groupProjectsByHost: value }),
     workspaceHostOrder: [],
     setWorkspaceHostOrder: (ids) => {
       const workspaceHostOrder = normalizeExecutionHostOrder(ids)
@@ -276,16 +279,12 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     setUsagePercentageDisplay: (display) => {
       const normalized = normalizeUsagePercentageDisplay(display)
       // Why: changing the control is the discovery path, so permanently dismiss the one-time change notice.
-      window.api.ui
-        .set({
-          usagePercentageDisplay: normalized,
-          usagePercentageDisplayChangeNoticeDismissed: true
-        })
-        .catch(console.error)
-      set({
+      const updates = {
         usagePercentageDisplay: normalized,
         usagePercentageDisplayChangeNoticeDismissed: true
-      })
+      }
+      window.api.ui.set(updates).catch(console.error)
+      set(updates)
     },
     statusBarUsageFormat: { ...DEFAULT_STATUS_BAR_USAGE_FORMAT },
     setStatusBarUsageFormat: (format) => {

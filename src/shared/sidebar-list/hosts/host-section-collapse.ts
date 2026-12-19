@@ -68,11 +68,18 @@ function getGroupsUnderCollapsedGroup(
   return hidden
 }
 
+export function hasHostScopedGroups(rows: readonly HostSectionRow[]): boolean {
+  return rows.some(
+    (row) => row.type === 'host-header' || (row.type === 'header' && row.collapseKey !== undefined)
+  )
+}
+
 export function scopeHostSectionCollapse(args: {
   rows: readonly HostSectionRow[]
   /** The rows addHostSectionRows sectioned: every project group header the plan listed. */
   plannedRows: readonly Row[]
   collapsedGroups: ReadonlySet<string>
+  scopeLaneKeys: boolean
 }): HostSectionRow[] {
   const groupsUnderCollapsedGroup = getGroupsUnderCollapsedGroup(
     args.plannedRows,
@@ -102,6 +109,10 @@ export function scopeHostSectionCollapse(args: {
       collapsedGroupDepth = null
       sectionCollapsed = false
       if (!isHostLaneSectionKey(row.key)) {
+        return [row]
+      }
+      if (!args.scopeLaneKeys) {
+        sectionCollapsed = args.collapsedGroups.has(row.key)
         return [row]
       }
       const hostId =

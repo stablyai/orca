@@ -49,6 +49,8 @@ When creating a worktree, choose an SSH target instead of Local. Orca will:
 
 On the first connect, Orca installs its managed server on the host over your own SSH connection; Settings lists these under **Orca on your SSH hosts**. Your code and files stay where they are. Only Orca's list of projects, tabs, and terminals moves to the host.
 
+In the left sidebar's **Projects** view, open **Workspace options → Group by → Group by host** to list local and remote projects under their host headings. This changes the layout without filtering out any hosts.
+
 ## Advanced connection options
 
 Open **Settings → SSH**, edit a target, and expand **Advanced Connection** when the host needs a proxy, jump host, or SSH multiplexing override. Orca enables **Reuse SSH connection for faster setup** by default, which uses OpenSSH connection reuse on macOS and Linux so setup commands do not each pay a fresh SSH handshake. Turn it off only for hosts whose SSH policy rejects multiplexed sessions.

@@ -85,6 +85,7 @@
       "resize": "調整機器人與專案的大小"
     },
     "projectsSection": {
+      "groupByHost": "依主機分組",
       "collapse": "收合 {{title}}",
       "expand": "展開 {{title}}"
     },

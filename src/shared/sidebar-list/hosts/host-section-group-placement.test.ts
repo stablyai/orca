@@ -4,6 +4,7 @@ import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
 import { renderSidebarFeedRows } from '../feed/sidebar-feed-rows'
 import { planSidebarRows } from '../sidebar-row-plan'
+import { usesSidebarHostSections } from './host-filtering'
 
 const repo = (id: string, extra: Partial<Repo> = {}): Repo => ({
   id,
@@ -47,8 +48,16 @@ const group = (id: string, extra: Partial<ProjectGroup> = {}): ProjectGroup => (
 })
 const SSH = { connectionId: 'box' }
 
-/** The rendered rows with both hosts in the filter. */
-function hostSectionRows(repos: Repo[], worktrees: Worktree[], projectGroups: ProjectGroup[]) {
+function hostSectionRows(
+  repos: Repo[],
+  worktrees: Worktree[],
+  projectGroups: ProjectGroup[],
+  options: {
+    visibleWorkspaceHostIds: ('local' | 'ssh:box')[] | null
+    groupProjectsByHost?: boolean
+  } = { visibleWorkspaceHostIds: ['local', 'ssh:box'] },
+  collapsed = new Set<string>()
+) {
   const plan = planSidebarRows({
     groupBy: 'repo',
     sortBy: 'manual',
@@ -71,22 +80,23 @@ function hostSectionRows(repos: Repo[], worktrees: Worktree[], projectGroups: Pr
     pinnedDisplayPolicy: 'single-location',
     filterRepoIds: []
   })
+  const view = {
+    workspaceHostScope: 'all',
+    defaultHostId: 'local',
+    localHostLabel: 'local',
+    ...options
+  } as const
   const { sectionRows } = renderSidebarFeedRows(
     {
       plan,
-      hostScoped: true,
+      hostScoped: usesSidebarHostSections(view),
       orderedHostOptions: [
         { id: 'local', kind: 'local', label: 'local', detail: '', health: 'local' },
         { id: 'ssh:box', kind: 'ssh', label: 'box', detail: '', health: 'available' }
       ]
     },
-    {
-      workspaceHostScope: 'all',
-      visibleWorkspaceHostIds: ['local', 'ssh:box'],
-      defaultHostId: 'local',
-      localHostLabel: 'local'
-    },
-    new Set()
+    view,
+    collapsed
   )
   return sectionRows
 }
@@ -109,6 +119,69 @@ function groupPlacement(repos: Repo[], worktrees: Worktree[], projectGroups: Pro
 describe('project groups without rows in host sections', () => {
   const ungrouped = [repo('a'), repo('b', SSH)]
   const ungroupedRows = [worktree('a1', 'a'), worktree('b1', 'b')]
+
+  it('groups all hosts without a filter and omits workspaces under a collapsed host', () => {
+    const rows = hostSectionRows(
+      ungrouped,
+      ungroupedRows,
+      [],
+      { visibleWorkspaceHostIds: null, groupProjectsByHost: true },
+      new Set(['host:local'])
+    )
+    expect(
+      rows.flatMap((row) => {
+        if (row.type === 'host-header') {
+          return [row.hostId]
+        }
+        return row.type === 'item' ? [row.worktree.id] : []
+      })
+    ).toEqual(['local', 'ssh:box', 'b1'])
+  })
+
+  it('preserves the unscoped pinned collapse until host headers are drawn', () => {
+    const worktrees = [worktree('b1', 'b', true), worktree('b2', 'b')]
+    const view = { visibleWorkspaceHostIds: null, groupProjectsByHost: true }
+    const collapsed = new Set(['pinned'])
+    const singleHost = hostSectionRows(ungrouped, worktrees, [], view, collapsed)
+    expect(singleHost.map((row) => (row.type === 'item' ? row.worktree.id : row.key))).toEqual([
+      'pinned',
+      'repo:b',
+      'b2'
+    ])
+    expect(singleHost[0]).not.toHaveProperty('collapseKey')
+
+    const mixedHosts = hostSectionRows(
+      ungrouped,
+      [...worktrees, worktree('a1', 'a')],
+      [],
+      view,
+      collapsed
+    )
+    expect(mixedHosts.find((row) => row.type === 'header' && row.key === 'pinned')).toMatchObject({
+      collapseKey: 'pinned:host:ssh:box'
+    })
+    expect(mixedHosts.some((row) => row.type === 'item' && row.worktree.id === 'b1')).toBe(true)
+  })
+
+  it('keeps an explicitly selected SSH host’s pinned lane collapsed across grouping toggles', () => {
+    const worktrees = [worktree('b1', 'b', true), worktree('b2', 'b')]
+    const collapsed = new Set(['pinned:host:ssh:box'])
+    for (const groupProjectsByHost of [false, true]) {
+      const rows = hostSectionRows(
+        ungrouped,
+        worktrees,
+        [],
+        { visibleWorkspaceHostIds: ['ssh:box'], groupProjectsByHost },
+        collapsed
+      )
+      expect(rows.map((row) => (row.type === 'item' ? row.worktree.id : row.key))).toEqual([
+        'pinned',
+        'repo:b',
+        'b2'
+      ])
+      expect(rows[0]).toMatchObject({ collapseKey: 'pinned:host:ssh:box' })
+    }
+  })
 
   it('draws the group where its projects are, not above every section', () => {
     expect(

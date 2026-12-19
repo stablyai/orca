@@ -25,6 +25,7 @@ export type SidebarListModelArgs = {
   sortBy: SortBy
   groupBy: WorktreeGroupBy
   projectOrderBy: ProjectOrderBy
+  groupProjectsByHost?: boolean
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   defaultHostId: ExecutionHostId
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
@@ -56,6 +57,7 @@ export type SectionRowsArgs = {
   groupBy: WorktreeGroupBy
   sortBy: SortBy
   projectOrderBy: ProjectOrderBy
+  groupProjectsByHost?: boolean
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   defaultHostId: ExecutionHostId
   worktrees: Worktree[]

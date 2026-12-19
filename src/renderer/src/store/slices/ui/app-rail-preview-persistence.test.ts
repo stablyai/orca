@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buildActiveViewUnloadPatch } from '@/app-shell/startup/active-view-persist'
+import { buildUiUnloadPatch } from '@/app-shell/shutdown/shutdown-ui-patch'
 import { selectAppRailAutoHide } from '@/components/app-rail/app-rail-layout'
 import { capturePersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import { buildActivationStateTransition } from '@/lib/workspace/activation/worktree-activation-visit'
@@ -52,10 +52,18 @@ it('keeps preview navigation out of both the debounced sidebar write and the qui
   store.getState().hydratePersistedUI(saved)
   expect(store.getState().sidebarOpen).toBe(true)
   expect(capturePersistedUIWriteBaseline(store.getState()).sidebarOpen).toBe(false)
-  expect(buildActiveViewUnloadPatch(store.getState())).toEqual({ activeView: 'tasks' })
+  store.getState().setGroupProjectsByHost(true)
+  expect(buildUiUnloadPatch(store.getState())).toEqual({
+    activeView: 'tasks',
+    groupProjectsByHost: true
+  })
   store.getState().setAppRailIntroStage(null)
+  store.getState().setGroupProjectsByHost(false)
   expect(capturePersistedUIWriteBaseline(store.getState()).sidebarOpen).toBe(true)
-  expect(buildActiveViewUnloadPatch(store.getState())).toEqual({ activeView: 'terminal' })
+  expect(buildUiUnloadPatch(store.getState())).toEqual({
+    activeView: 'terminal',
+    groupProjectsByHost: false
+  })
 })
 
 it('retains sidebar workspace visits independently of pages opened during preview', () => {

@@ -211,7 +211,9 @@ export function computeRenderedSidebarRows(
   })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
-  const hostScoped = visibleHostIdSet !== null
+  const groupProjectsByHost =
+    !projectWindowScope && state.groupBy === 'repo' && state.groupProjectsByHost
+  const hostScoped = visibleHostIdSet !== null || groupProjectsByHost === true
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
   return hostScoped
     ? renderSidebarFeedRows(
@@ -234,6 +236,7 @@ export function computeRenderedSidebarRows(
         {
           workspaceHostScope: state.workspaceHostScope,
           visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
+          groupProjectsByHost,
           defaultHostId,
           localHostLabel: getLocalExecutionHostLabel()
         },

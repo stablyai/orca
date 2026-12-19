@@ -333,6 +333,7 @@
       "resize": "Botlar ve projeler bölümlerini yeniden boyutlandır"
     },
     "projectsSection": {
+      "groupByHost": "Ana makineye göre grupla",
       "collapse": "{{title}} bölümünü daralt",
       "expand": "{{title}} bölümünü genişlet"
     },

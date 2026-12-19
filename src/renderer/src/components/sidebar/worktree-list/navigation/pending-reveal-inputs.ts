@@ -29,6 +29,7 @@ import {
   rowKeyMatchesRenderRow
 } from './render-row-lookup'
 import { getWorktreeRevealCollapsedGroupKeys } from './worktree-reveal-group-keys'
+import { hasHostScopedGroups } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
@@ -79,9 +80,7 @@ export function expandGroupsForWorktreeReveal(
   worktreeId: string,
   executionHostId?: ExecutionHostId
 ): void {
-  const hostScopedGroups = args.renderRows.some(
-    (row) => row.type === 'host-header' || (row.type === 'header' && row.collapseKey !== undefined)
-  )
+  const hostScopedGroups = hasHostScopedGroups(args.renderRows)
   const folderGroupKeys = getFolderWorkspaceRevealGroupKeys(
     worktreeId,
     args.folderWorkspaces,

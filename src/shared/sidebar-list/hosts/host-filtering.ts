@@ -22,6 +22,17 @@ export function getVisibleSidebarHostIds(
   )
 }
 
+export function usesSidebarHostSections(args: {
+  workspaceHostScope: ExecutionHostScope
+  visibleWorkspaceHostIds?: readonly ExecutionHostId[] | null
+  groupProjectsByHost?: boolean
+}): boolean {
+  return (
+    args.groupProjectsByHost === true ||
+    getVisibleSidebarHostIds(args.visibleWorkspaceHostIds, args.workspaceHostScope) !== null
+  )
+}
+
 export function getVisibleSidebarHostIdSet(
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null | undefined,
   workspaceHostScope: ExecutionHostScope

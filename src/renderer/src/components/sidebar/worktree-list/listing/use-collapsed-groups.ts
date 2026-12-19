@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
+import { renderSidebarFeedRows } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
+import { hasHostScopedGroups } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { getWorktreeRevealCollapsedGroupKeys } from '../navigation/worktree-reveal-group-keys'
 import type { AppState } from '@/store/types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
@@ -17,8 +18,8 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 
 // While the agent send picker targets a workspace, force open every section that hides it.
 export function useEffectiveCollapsedGroups(args: {
-  occurrencePlan?: WorktreeOccurrencePlan<Worktree>
-  hostScopedGroups?: boolean
+  planned: Parameters<typeof renderSidebarFeedRows>[0]
+  view: Parameters<typeof renderSidebarFeedRows>[1]
   collapsedGroups: Set<string>
   agentSendTargetWorktreeId: string | null
   groupBy: WorktreeGroupBy
@@ -37,9 +38,9 @@ export function useEffectiveCollapsedGroups(args: {
   defaultHostId: ExecutionHostId
 }): Set<string> {
   const {
-    occurrencePlan,
     collapsedGroups,
-    hostScopedGroups = false,
+    planned,
+    view,
     agentSendTargetWorktreeId,
     groupBy,
     pinnedDisplayPolicy,
@@ -60,6 +61,9 @@ export function useEffectiveCollapsedGroups(args: {
     if (!agentSendTargetWorktreeId) {
       return collapsedGroups
     }
+    const hostScopedGroups = view.groupProjectsByHost
+      ? hasHostScopedGroups(renderSidebarFeedRows(planned, view, collapsedGroups).sectionRows)
+      : planned.hostScoped
     const targetWorktree = worktreeMap.get(agentSendTargetWorktreeId)
     if (!targetWorktree) {
       // Folder workspaces are absent from worktreeMap but still need picker-driven section reveal.
@@ -80,7 +84,7 @@ export function useEffectiveCollapsedGroups(args: {
     }
     const next = new Set(collapsedGroups)
     for (const groupKey of getWorktreeRevealCollapsedGroupKeys({
-      occurrencePlan,
+      occurrencePlan: planned.plan.occurrencePlan,
       worktree: targetWorktree,
       worktrees,
       visibleWorktrees,
@@ -102,9 +106,9 @@ export function useEffectiveCollapsedGroups(args: {
     return next
   }, [
     agentSendTargetWorktreeId,
-    occurrencePlan,
     collapsedGroups,
-    hostScopedGroups,
+    planned,
+    view,
     groupBy,
     pinnedDisplayPolicy,
     worktrees,

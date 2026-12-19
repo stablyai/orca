@@ -212,6 +212,8 @@ export function updatePersistedUI(
       sanitizedUpdates.botsVisibleHostIds !== undefined
         ? normalizeVisibleExecutionHostIds(sanitizedUpdates.botsVisibleHostIds)
         : previousUI.botsVisibleHostIds,
+    groupProjectsByHost:
+      (sanitizedUpdates.groupProjectsByHost ?? previousUI.groupProjectsByHost) === true,
     workspaceHostOrder:
       sanitizedUpdates.workspaceHostOrder !== undefined
         ? normalizeExecutionHostOrder(sanitizedUpdates.workspaceHostOrder)

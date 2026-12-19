@@ -114,6 +114,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     groupBy: args.groupBy,
     sortBy: args.sortBy,
     projectOrderBy: args.projectOrderBy,
+    groupProjectsByHost: args.groupProjectsByHost,
     pinnedDisplayPolicy: args.pinnedDisplayPolicy,
     defaultHostId,
     worktrees: visibleWorktrees,
