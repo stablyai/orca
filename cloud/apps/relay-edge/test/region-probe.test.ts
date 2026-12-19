@@ -1,7 +1,7 @@
 // Region probe hosts (<prefix>.<DIRECTOR_HOSTNAME>): /health makes one call to a fixed object
 // created in that region; every other hostname's /health is unchanged and touches no object.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { DIRECTOR_HOST, DIRECTOR_VARS, EDGE_URL, baseEnv, stubUpgradeGlobals } from './director-fixture'
+import { ALIAS_HOST, DIRECTOR_HOST, DIRECTOR_VARS, EDGE_URL, baseEnv, stubUpgradeGlobals } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -77,6 +77,18 @@ describe('region probe hosts', () => {
     const h = harness()
     expect((await h.send(`us.probe.${DIRECTOR_HOST}`, { method: 'POST' })).status).toBe(405)
     expect(h.calls).toEqual([])
+  })
+
+  it('answers the probe hosts under each director alias too', async () => {
+    const h = harness({ ...DIRECTOR_VARS, DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST })
+    expect(await h.send(`us.probe.${ALIAS_HOST}`)).toEqual({ status: 200, body: '{"ok":true}', cache: 'no-store' })
+    expect(await h.send(`asia.probe.${ALIAS_HOST}`)).toEqual({ status: 200, body: '{"ok":true}', cache: 'no-store' })
+    expect(await h.send(`us.probe.${DIRECTOR_HOST}`)).toEqual({ status: 200, body: '{"ok":true}', cache: 'no-store' })
+    expect(h.metrics).toEqual(['region_probe:enam:ok', 'region_probe:apac:ok', 'region_probe:enam:ok'])
+    // Without the alias, its probe hosts are plain /health.
+    const off = harness()
+    expect(await off.send(`us.probe.${ALIAS_HOST}`)).toEqual({ status: 200, body: PLAIN, cache: null })
+    expect(off.calls).toEqual([])
   })
 
   it('leaves /health on every other hostname, and with the director off, unchanged', async () => {

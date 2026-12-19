@@ -180,6 +180,7 @@ export function renderCodexAccountRow(
 
   return (
     <AccountCard
+      accountId={account.id}
       key={account.id}
       title={
         isEditing ? (

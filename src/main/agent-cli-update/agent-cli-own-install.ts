@@ -187,6 +187,17 @@ const SHIM_LAUNCHER = /\/(?:mise|volta-shim)$/
 const managedElsewhere = (realPath: string): boolean =>
   /\/(?:Cellar|Caskroom)\//.test(realPath) || SHIM_LAUNCHER.test(realPath)
 
+// Native Claude Code on macOS may run from a signed App Management-protected .app;
+// `claude update` adds a sibling bundle and repoints the version link.
+const CLAUDE_MACOS_NATIVE_BUNDLE =
+  /^(.*\/claude\/versions)\/bundles\/[^/]+\/claude\.app\/Contents\/MacOS\/claude$/
+
+function installDirectoriesToCheck(realPath: string, platform: NodeJS.Platform): readonly string[] {
+  const claudeVersions =
+    platform === 'darwin' ? CLAUDE_MACOS_NATIVE_BUNDLE.exec(realPath)?.[1] : undefined
+  return claudeVersions ? [claudeVersions, `${claudeVersions}/bundles`] : [dirname(realPath)]
+}
+
 // A self-updater replaces the installed file, which takes write access to its folder. Homebrew
 // keeps its own kegs writable only to itself, and Windows ACLs aren't what access() reads.
 export async function unwritableInstallDirectory(
@@ -196,12 +207,15 @@ export async function unwritableInstallDirectory(
   if (platform === 'win32' || managedElsewhere(realPath)) {
     return undefined
   }
-  const directory = dirname(realPath)
-  return access(directory, constants.W_OK).then(
-    () => undefined,
-    (error: NodeJS.ErrnoException) =>
-      error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EROFS'
-        ? directory
-        : undefined
-  )
+  for (const directory of installDirectoriesToCheck(realPath, platform)) {
+    const blocked = await access(directory, constants.W_OK).then(
+      () => false,
+      (error: NodeJS.ErrnoException) =>
+        error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EROFS'
+    )
+    if (blocked) {
+      return directory
+    }
+  }
+  return undefined
 }
