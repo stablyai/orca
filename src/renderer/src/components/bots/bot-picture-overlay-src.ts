@@ -14,15 +14,17 @@ export function botPictureSourceKey(hostId: string, botId: string, version: stri
   return `${hostId}\u0000${botId}\u0000${version ?? ''}`
 }
 
-/** The overlay's picture: this source's fresh read when it has one, else the picture the tile
- *  already shows for this source, else null (the caller falls back to the large initial). A fresh
- *  read or a failure kept from another source never shows. */
+/** The overlay's picture: while this source fresh read is still pending, the picture the tile
+ *  already shows for it; once that read settles, its answer alone (null when it has no picture or
+ *  failed, so the caller falls back to the large initial). A fresh read or a failure kept from
+ *  another source never shows. */
 export function botPictureOverlaySrc(input: {
   key: string
   fresh: BotPictureFreshRead | null
   shownSrc: string | null
   failed: BotPictureFailedRead | null
 }): string | null {
-  const src = (input.fresh?.key === input.key ? input.fresh.src : null) ?? input.shownSrc
+  const settled = input.fresh?.key === input.key ? input.fresh : null
+  const src = settled ? settled.src : input.shownSrc
   return src && !(input.failed?.key === input.key && input.failed.src === src) ? src : null
 }
