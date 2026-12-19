@@ -59,7 +59,11 @@ const CONNECTION_ERROR_CODES: ReadonlySet<string> = new Set([
   'socket_hang_up'
 ])
 
-const SERVER_BUSY_MESSAGE_RE = /\b529\b|\b503\s+service\s+unavailable\b|\boverloaded(?:_error)?\b/i
+const RATE_LIMIT_MESSAGE_RE =
+  /(?:\b(?:http|status(?:\s+code)?|error(?:\s+code)?)\s*[:=]?\s*429\b|\b429\s+too\s+many\s+requests\b)/i
+
+const SERVER_BUSY_MESSAGE_RE =
+  /(?:\b(?:http|status(?:\s+code)?|error(?:\s+code)?)\s*[:=]?\s*(?:503|529)\b|\b529\s+overloaded\b|\b503\s+service\s+unavailable\b|\boverloaded(?:_error)?\b)/i
 
 const CONNECTION_ERROR_MESSAGE_RE =
   /\b(?:enotfound|econnrefused|econnreset|etimedout|eai_again|ehostunreach|enetunreach|epipe|fetch failed|timed?\s*out|timeout|dns|socket|disconnect(?:ed)?|reconnect(?:ing)?|can't reach|cannot reach|unable to reach|network|connection|transport error)\b/i
@@ -142,7 +146,7 @@ function classifyRetryKind(
   if (
     status === 429 ||
     (normalizedError !== undefined && RATE_LIMIT_ERROR_CODES.has(normalizedError)) ||
-    (status === undefined && rawMessage !== undefined && /\b429\b/.test(rawMessage))
+    (status === undefined && rawMessage !== undefined && RATE_LIMIT_MESSAGE_RE.test(rawMessage))
   ) {
     return 'rate_limited'
   }

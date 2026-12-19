@@ -288,16 +288,66 @@ describe('provider retry classification', () => {
   })
 
   it('honors message fallbacks when HTTP status is absent', () => {
-    expect(mapProviderRetryTurnActivity({ rawMessage: 'HTTP 429 rate limit hit' }).retry.kind).toBe(
-      'rate_limited'
-    )
-    expect(
-      mapProviderRetryTurnActivity({ rawMessage: '503 Service Unavailable from proxy' }).retry.kind
-    ).toBe('server_busy')
+    const rateLimitMessages = ['HTTP 429', 'status code 429', '429 Too Many Requests']
+    for (const rawMessage of rateLimitMessages) {
+      expect(mapProviderRetryTurnActivity({ rawMessage }).retry.kind).toBe('rate_limited')
+    }
+
+    const serverBusyMessages = [
+      'HTTP 529',
+      'status: 529',
+      '529 Overloaded',
+      'HTTP 503',
+      '503 Service Unavailable',
+      'overloaded_error'
+    ]
+    for (const rawMessage of serverBusyMessages) {
+      expect(mapProviderRetryTurnActivity({ rawMessage }).retry.kind).toBe('server_busy')
+    }
+
     expect(
       mapProviderRetryTurnActivity({ error: 'api_error', rawMessage: 'fetch failed: ETIMEDOUT' })
         .retry.kind
     ).toBe('connection_error')
+  })
+
+  it('does not misclassify status-less connection errors containing bare 429 or 529 numbers', () => {
+    const bareNumberConnectionErrors = [
+      'connect ECONNREFUSED 127.0.0.1:529',
+      'connect ECONNREFUSED 127.0.0.1:429',
+      'socket hang up after 429 bytes',
+      'socket hang up after 529 bytes'
+    ]
+
+    for (const message of bareNumberConnectionErrors) {
+      expect(mapProviderRetryTurnActivity({ error: 'unknown', rawMessage: message })).toEqual({
+        text: 'Connection problem · retrying',
+        retry: {
+          kind: 'connection_error',
+          rawMessage: message
+        }
+      })
+
+      expect(
+        claudeProviderFrameActivity(
+          'message:system:api_retry',
+          {
+            type: 'system',
+            subtype: 'api_retry',
+            error_status: null,
+            error: 'unknown',
+            error_message: message
+          },
+          BASE_TIME
+        )
+      ).toEqual({
+        text: 'Connection problem · retrying',
+        retry: {
+          kind: 'connection_error',
+          rawMessage: message
+        }
+      })
+    }
   })
 
   it('treats an httpStatus change on retry activity as a non-noop batch in the session reducer', () => {
