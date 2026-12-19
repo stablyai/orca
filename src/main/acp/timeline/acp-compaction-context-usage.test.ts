@@ -93,4 +93,63 @@ describe('ACP compaction context usage', () => {
       ])
     }
   })
+
+  it('classifies agy standalone /compact fallthrough prose as skipped and compaction errors as failed', () => {
+    const skippedLane = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: ANTIGRAVITY_ACP_DIALECT
+    })
+    skippedLane.openPrompt('compact-1', 4, 'compact:1')
+    const skippedEvents = [
+      ...skippedLane.notification(
+        'session/update',
+        reply('`/compact` came through as a regular message.'),
+        5
+      ),
+      ...skippedLane.notification('session/update', usage(17761), 5),
+      ...skippedLane.promptResult('compact-1', { stopReason: 'end_turn' }, 6)
+    ]
+    expect(skippedEvents.some((event) => event.type === 'context.usage')).toBe(false)
+    expect(skippedEvents).toMatchObject([
+      {
+        type: 'item.close',
+        body: {
+          kind: 'status',
+          tone: 'warning',
+          text: 'Nothing to compact',
+          presentation: 'compaction-skipped'
+        }
+      },
+      { type: 'turn.end', outcome: 'success' }
+    ])
+
+    const failedCases = [
+      ['\u26a0 context summarization: model overloaded', 'context summarization: model overloaded'],
+      ['Agent execution terminated due to error.', 'Agent execution terminated due to error.']
+    ] as const
+    for (const [text, expectedDetail] of failedCases) {
+      const failedLane = new AcpTimelineTranslator({
+        sessionId: SESSION,
+        dialect: ANTIGRAVITY_ACP_DIALECT
+      })
+      failedLane.openPrompt('compact-2', 4, 'compact:2')
+      const failedEvents = [
+        ...failedLane.notification('session/update', reply(text), 5),
+        ...failedLane.notification('session/update', usage(195000), 5),
+        ...failedLane.promptResult('compact-2', { stopReason: 'end_turn' }, 6)
+      ]
+      expect(failedEvents.some((event) => event.type === 'context.usage')).toBe(false)
+      expect(failedEvents).toMatchObject([
+        {
+          type: 'item.close',
+          body: {
+            kind: 'status',
+            tone: 'error',
+            failure: { detail: { text: expectedDetail } }
+          }
+        },
+        { type: 'turn.end', outcome: 'failure' }
+      ])
+    }
+  })
 })
