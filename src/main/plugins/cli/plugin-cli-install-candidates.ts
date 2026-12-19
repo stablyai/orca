@@ -89,6 +89,25 @@ export function gitFailure(
   )
 }
 
+/** A catalog preview failure: a Git sign-in failure stays `git_auth_failed`; anything else (a
+ *  refusal, an incompatible release, a network error) names the plugin, not a download URL. */
+export function catalogPreviewFailure(
+  host: Pick<PluginCliCandidateHost, 'executionHost'>,
+  pluginKey: string,
+  action: 'installed' | 'updated',
+  pluginUrl: string,
+  error: unknown
+): PluginCliError {
+  const failure = gitFailure(host, pluginUrl, error)
+  if (failure.code === GIT_AUTH_FAILED_CODE) {
+    return failure
+  }
+  const message = error instanceof Error ? error.message : String(error)
+  return installFailed(`${pluginKey} could not be ${action} from its catalog: ${message}`, {
+    pluginKey
+  })
+}
+
 /** Refuses kill-listed keys and reserved names before anyone is asked to approve them. */
 export function assertInstallAllowed(
   host: PluginCliCandidateHost,
