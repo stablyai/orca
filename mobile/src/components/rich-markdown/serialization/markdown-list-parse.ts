@@ -28,6 +28,17 @@ export function isThematicBreak(line: string): boolean {
   return /^\s*([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(line)
 }
 
+/** Whether this line starts its own block instead of continuing a paragraph or table. */
+export function isBlockStart(line: string): boolean {
+  return (
+    /^( {0,3}#{1,6}[^\S\r\n\u2028\u2029]+| {0,3}>|\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+)/.test(
+      line
+    ) ||
+    openingFence(line) !== null ||
+    isThematicBreak(line)
+  )
+}
+
 // A top-level bullet whose text would read as a rule (`- --`) saves with a CommonMark backslash escape (`- \--`).
 // Leading backslashes are ignored in the check so a typed `\--` gains one too and reads back unchanged.
 function bulletReadsAsRule(text: string): boolean {
@@ -44,13 +55,13 @@ function unescapeBulletRuleText(text: string): string {
 
 // An indented rule inside a list stays an item, as before: an item here cannot hold a rule, so reading one would split the list.
 export function parseListLine(line: string): ParsedListItem | null {
-  const match = line.match(/^(\s*)((?:[-*+])|(?:\d+[.)]))\s+(.+)$/)
+  const match = line.match(/^(\s*)((?:[-*+])|(?:\d+[.)]))[^\S\r\n\u2028\u2029]+([\s\S]+)$/)
   if (!match || (!match[1] && isThematicBreak(line))) {
     return null
   }
   const marker = match[2] ?? ''
   const rawText = match[3] ?? ''
-  const task = rawText.match(/^\[([ xX])\](?:\s+(.*))?$/)
+  const task = rawText.match(/^\[([ xX])\](?:[^\S\r\n\u2028\u2029]+([\s\S]*))?$/)
   const ordered = /^\d/.test(marker)
   return {
     indent: indentationWidth(match[1] ?? ''),
