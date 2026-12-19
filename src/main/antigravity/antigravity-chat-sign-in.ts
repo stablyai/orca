@@ -149,14 +149,10 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
     }
   } catch (error) {
     if (!current.ended.signal.aborted) {
-      console.warn('[antigravity] agy sign-in failed:', error)
-      publish(current, {
-        phase: 'failed',
-        error:
-          error instanceof Error && error.message
-            ? error.message
-            : signInFailure.agyLoginFailure('')
-      })
+      const message =
+        (!host.profile && error instanceof Error && error.message) || signInFailure.SIGN_IN_FAILED
+      console.warn('[antigravity] agy sign-in failed:', message)
+      publish(current, { phase: 'failed', error: message })
     }
   } finally {
     clearTimeout(deadline)
