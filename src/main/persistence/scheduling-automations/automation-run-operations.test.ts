@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
-import { createAutomationRun, type AutomationRunOperations } from './automation-run-operations'
+import {
+  createAutomationRun,
+  updateAutomationRun,
+  type AutomationRunOperations
+} from './automation-run-operations'
 
 const slot = Date.parse('2026-11-30T09:30:00Z')
 
@@ -31,14 +35,33 @@ const automation: Automation = {
   updatedAt: slot
 }
 
-it('keeps a scheduled run distinct from a Run Now row at the same timestamp', () => {
-  const operations: AutomationRunOperations = {
+function runOperations(): AutomationRunOperations {
+  return {
     state: getDefaultPersistedState('/home/test'),
     flush: () => {},
     recordManualRun: () => {},
     getWorkspaceDisplayName: () => null
   }
+}
 
+it('retries a skipped one-time precheck at the same deadline and deduplicates the pending retry', () => {
+  const operations = runOperations()
+  const wait = {
+    ...automation,
+    createdAt: slot - 60_000,
+    once: { by: slot },
+    precheck: { command: 'check', timeoutSeconds: 5 }
+  }
+  const first = createAutomationRun(operations, wait, slot)
+  updateAutomationRun(operations, { runId: first.id, status: 'skipped_precheck' })
+
+  const retry = createAutomationRun(operations, wait, slot)
+  expect(retry).toMatchObject({ status: 'pending', runNumber: 2 })
+  expect(createAutomationRun(operations, wait, slot).id).toBe(retry.id)
+})
+
+it('keeps a scheduled run distinct from a Run Now row at the same timestamp', () => {
+  const operations = runOperations()
   const manual = createAutomationRun(operations, automation, slot, 'manual')
   const scheduled = createAutomationRun(operations, automation, slot, 'scheduled')
 
