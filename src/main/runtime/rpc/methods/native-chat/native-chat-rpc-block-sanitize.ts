@@ -10,6 +10,7 @@ import {
 } from '../../../../../shared/native-chat/input/questions/omp-ask-form-input'
 import type {
   NativeChatBlock,
+  NativeChatMessage,
   NativeChatSubagentState
 } from '../../../../../shared/native-chat/native-chat-types'
 import { boundSubagentEntryId } from '../../../../native-chat/subagent-entry-id-bounds'
@@ -162,3 +163,22 @@ function sanitizeToolInput(
   }
   return result
 }
+
+function sanitizeMessage(
+  message: NativeChatMessage,
+  clientKind: RpcContext['clientKind']
+): NativeChatMessage {
+  return {
+    ...message,
+    blocks: message.blocks.map((block) => sanitizeNativeChatRpcBlock(block, clientKind))
+  }
+}
+
+export function sanitizeNativeChatRpcMessages(
+  messages: readonly NativeChatMessage[],
+  clientKind: RpcContext['clientKind']
+): NativeChatMessage[] {
+  return messages.map((message) => sanitizeMessage(message, clientKind))
+}
+
+/** Window every RPC client by message count; apply mobile-only character clipping separately. */
