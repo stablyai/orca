@@ -48,4 +48,17 @@ describe('remapDiffCommentDraft', () => {
     expect(remapDiffCommentDraft({ lineNumber: 4 }, before, after)).toEqual({ lineNumber: 5 })
     expect(remapDiffCommentDraft({ lineNumber: 2 }, before, after)).toEqual({ lineNumber: 3 })
   })
+
+  it('grows a range around inserted lines and follows deletions above it', () => {
+    const before = ['a', 'b', 'c', 'd']
+    const range = { startLine: 2, lineNumber: 3 }
+    expect(remapDiffCommentDraft(range, before, ['a', 'b', 'new', 'c', 'd'])).toEqual({
+      startLine: 2,
+      lineNumber: 4
+    })
+    expect(remapDiffCommentDraft(range, before, ['b', 'c', 'd'])).toEqual({
+      startLine: 1,
+      lineNumber: 2
+    })
+  })
 })
