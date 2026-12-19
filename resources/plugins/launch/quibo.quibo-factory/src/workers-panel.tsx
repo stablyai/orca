@@ -13,6 +13,7 @@ import {
   Stack,
   Text
 } from 'orca'
+import { AuditLog, WorkerControls } from './worker-controls'
 import type {
   Architect,
   ContextRow,
@@ -51,6 +52,9 @@ async function load(): Promise<void> {
       architect: null,
       context: {},
       idle: [],
+      targets: {},
+      paused: [],
+      audit: [],
       error: 'The plugin worker did not answer'
     })
   } finally {
@@ -137,12 +141,16 @@ function WorkerRow({
   worker,
   tone,
   context,
-  idleMs
+  idleMs,
+  target,
+  paused
 }: {
   worker: Worker
   tone: (typeof GROUPS)[number]['tone']
   context: ContextRow | undefined
   idleMs: number | undefined
+  target: ContextRow['target'] | undefined
+  paused: boolean
 }) {
   const agent = [worker.runtime, worker.provider, worker.model ?? 'model unknown']
   return (
@@ -160,7 +168,13 @@ function WorkerRow({
       {idleMs === undefined ? null : (
         <Text size="sm" tone="warning" weight="semibold">{`Idle for ${duration(idleMs)}`}</Text>
       )}
+      {paused ? (
+        <Text size="sm" tone="warning">
+          Paused
+        </Text>
+      ) : null}
       {context ? <ContextMeter row={context} /> : null}
+      {target ? <WorkerControls worker={worker} target={target} reload={load} /> : null}
     </Stack>
   )
 }
@@ -289,12 +303,15 @@ export default function Panel() {
                   tone={group.tone}
                   context={current!.context[worker.paneId]}
                   idleMs={current!.idle.find((w) => w.target.paneId === worker.paneId)?.idleMs}
+                  target={current!.targets[worker.paneId]}
+                  paused={current!.paused.includes(worker.paneId)}
                 />
               ))}
             </Stack>
           ))
         : null}
       {list?.hidden ? <Text muted>{`${list.hidden} more not shown`}</Text> : null}
+      {current ? <AuditLog entries={current.audit} /> : null}
     </Stack>
   )
 }

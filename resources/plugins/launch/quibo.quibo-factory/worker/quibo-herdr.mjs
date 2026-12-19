@@ -21641,6 +21641,9 @@ function createHerdrAdapter(options = {}) {
       }
       return "running";
     },
+    interrupt: async (target) => {
+      await run(["agent", "send-keys", requireArgument("target", target), "esc"]);
+    },
     tell: async (target, text) => {
       requireArgument("target", target);
       if (!text) {
@@ -21979,6 +21982,39 @@ function createIdleTracker({ activityAt, now = Date.now }) {
   }
   return { idleWorkers, closeIdle };
 }
+
+// src/packages/quibo/src/workers/worker-actions.ts
+var RESUME_PROMPT = "Continue where you left off.";
+function workerTarget(agent) {
+  return { paneId: agent.paneId, name: agent.name ?? "", session: agent.session?.value ?? null };
+}
+function workerActionError(agents, action, target) {
+  const agent = agents.find((candidate) => candidate.paneId === target.paneId);
+  if (!agent?.name || !parseWorkerName(agent.name) || agent.name !== target.name || (agent.session?.value ?? null) !== target.session) {
+    return "That worker is no longer in this pane";
+  }
+  if (action === "pause") {
+    return agent.status === "working" ? null : "Only a running worker can be paused";
+  }
+  if (action === "resume") {
+    return agent.status === "idle" || agent.status === "done" ? null : "Only an idle worker can be resumed";
+  }
+  return action === "stop" ? null : "Unknown action";
+}
+async function runWorkerAction(host, action, target) {
+  const refused = workerActionError(await host.agents(), action, target);
+  if (refused) {
+    return refused;
+  }
+  if (action === "pause") {
+    await host.interrupt(target.paneId);
+  } else if (action === "resume") {
+    await host.tell(target.paneId, RESUME_PROMPT);
+  } else {
+    await host.close(target.paneId);
+  }
+  return null;
+}
 export {
   HerdrError,
   MAX_WORKERS,
@@ -21988,5 +22024,7 @@ export {
   createContextReader,
   createHerdrAdapter,
   createIdleTracker,
-  parseWorkerName
+  parseWorkerName,
+  runWorkerAction,
+  workerTarget
 };
