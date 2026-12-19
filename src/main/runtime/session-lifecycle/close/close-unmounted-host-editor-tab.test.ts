@@ -1,0 +1,269 @@
+// Unmounted host editor tabs (markdown, media, deleted files) must retire from saved layout on
+// session_tab_not_found / renderer_unavailable (#72360) while preserving unsaved drafts (#71253),
+// live host-window refusals, and atomic last-view protection under concurrent split-view closes.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  SESSION_TAB_CLOSE_CANCELED_ERROR,
+  SESSION_TAB_NOT_FOUND_ERROR
+} from '../../../../shared/workspace-layout/client-views/session-tab-close'
+import {
+  closeTrackedTopologyStores,
+  openTopologyStore
+} from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
+import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR } from '../../session-tabs/restoration/headless-editor-tabs'
+
+const HOST_WINDOW_ID = 1
+
+describe('closing unmounted host editor tabs (#72360)', () => {
+  const tempDirs: string[] = []
+
+  afterEach(async () => {
+    await closeTrackedTopologyStores()
+    while (tempDirs.length > 0) {
+      rmSync(tempDirs.pop()!, { recursive: true, force: true })
+    }
+  })
+
+  async function createHostRuntime(
+    closeSessionTab: NonNullable<RuntimeNotifier['closeSessionTab']>
+  ) {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-host-editor-close-'))
+    tempDirs.push(dir)
+    const store = await openTopologyStore(dir)
+    const repo = {
+      id: 'repo-1',
+      path: dir,
+      displayName: 'home',
+      badgeColor: 'blue',
+      addedAt: 1,
+      kind: 'folder' as const
+    }
+    store.addRepo(repo)
+    const wt = `${repo.id}::${dir}`
+    const runtime = new OrcaRuntimeService(store)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closeMobileSessionTab calls only closeSessionTab on notifier for editor rows.
+    runtime.setNotifier({ closeSessionTab } as RuntimeNotifier)
+    await runtime.syncWindowGraph(HOST_WINDOW_ID, { tabs: [], leaves: [] })
+    return { dir, store, wt, runtime }
+  }
+
+  it('retires unmounted markdown and deleted media tabs on session_tab_not_found and renderer_unavailable', async () => {
+    let windowError = SESSION_TAB_NOT_FOUND_ERROR
+    const closeSessionTab = async () => {
+      throw new Error(windowError)
+    }
+    const { dir, store, wt, runtime } = await createHostRuntime(closeSessionTab)
+    const mdPath = join(dir, 'NOTES.md')
+    const missingMediaPath = join(dir, 'deleted-clip.mp4')
+
+    await runtime.applyLayoutCommand({
+      type: 'openEditorTab',
+      workspace: wt,
+      tabId: 'tab-md-1',
+      contentType: 'editor',
+      file: { filePath: mdPath, relativePath: 'NOTES.md', language: 'markdown' }
+    })
+    await runtime.applyLayoutCommand({
+      type: 'openEditorTab',
+      workspace: wt,
+      tabId: 'tab-mp4-1',
+      contentType: 'editor',
+      file: { filePath: missingMediaPath, relativePath: 'deleted-clip.mp4', language: 'plaintext' }
+    })
+
+    await expect
+      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs.map((t) => t.id))
+      .toEqual(['tab-md-1', 'tab-mp4-1'])
+
+    const closedMd = await runtime.closeMobileSessionTab(`id:${wt}`, 'tab-md-1', {
+      reason: 'user',
+      person: 'owner'
+    })
+    expect(closedMd).toMatchObject({ closed: true, retirementConfirmed: true })
+
+    windowError = 'renderer_unavailable'
+    const closedMedia = await runtime.closeMobileSessionTab(`id:${wt}`, 'tab-mp4-1', {
+      reason: 'user',
+      person: 'owner'
+    })
+    expect(closedMedia).toMatchObject({ closed: true, retirementConfirmed: true })
+
+    await expect
+      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs)
+      .toEqual([])
+    const saved = store.getWorkspaceSession()
+    expect(saved.unifiedTabs?.[wt] ?? []).toEqual([])
+    expect(saved.openFilesByWorktree?.[wt] ?? []).toEqual([])
+  })
+
+  it('protects unsaved drafts and live cancellations while allowing preview, concurrent split-view, and forced closes', async () => {
+    let windowError = SESSION_TAB_NOT_FOUND_ERROR
+    const closeSessionTab = async () => {
+      throw new Error(windowError)
+    }
+    const { dir, store, wt, runtime } = await createHostRuntime(closeSessionTab)
+    const filePath = join(dir, 'DRAFT.md')
+
+    await runtime.applyLayoutCommand({
+      type: 'openEditorTab',
+      workspace: wt,
+      tabId: 'tab-dirty-1',
+      contentType: 'editor',
+      file: { filePath, relativePath: 'DRAFT.md', language: 'markdown' }
+    })
+    const groupId = store.getWorkspaceSession().tabGroups?.[wt]?.[0]?.id
+    expect(groupId).toBeTruthy()
+    const split = await runtime.applyLayoutCommand({
+      type: 'createEmptyGroup',
+      workspace: wt,
+      groupId: 'group-split',
+      split: { besideGroupId: groupId!, direction: 'right' }
+    })
+    expect(split.ok).toBe(true)
+    await runtime.applyLayoutCommand({
+      type: 'openEditorTab',
+      workspace: wt,
+      tabId: 'tab-dirty-split',
+      groupId: 'group-split',
+      contentType: 'editor',
+      file: { filePath, relativePath: 'DRAFT.md', language: 'markdown' }
+    })
+    await runtime.applyLayoutCommand({
+      type: 'openEditorTab',
+      workspace: wt,
+      tabId: 'tab-preview',
+      fileId: `markdown-preview::${filePath}`,
+      contentType: 'editor',
+      view: {
+        view: { mode: 'markdown-preview', markdownPreviewSourceFileId: filePath },
+        file: { worktreeId: wt, filePath, relativePath: 'DRAFT.md', language: 'markdown' }
+      }
+    })
+
+    const session = store.getWorkspaceSession()
+    store.setWorkspaceSession({
+      ...session,
+      openFilesByWorktree: {
+        ...session.openFilesByWorktree,
+        [wt]: (session.openFilesByWorktree?.[wt] ?? []).map((entry) =>
+          entry.filePath === filePath ? { ...entry, dirtyDraftContent: '# Unsaved draft' } : entry
+        )
+      }
+    })
+
+    await expect
+      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs.map((t) => t.id))
+      .toEqual(['tab-dirty-1', 'tab-preview', 'tab-dirty-split'])
+
+    // Live host-window cancellation must never fall back to main layout removal.
+    windowError = SESSION_TAB_CLOSE_CANCELED_ERROR
+    await expect(
+      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-1', {
+        reason: 'user',
+        person: 'owner',
+        force: true
+      })
+    ).rejects.toThrow(SESSION_TAB_CLOSE_CANCELED_ERROR)
+
+    windowError = SESSION_TAB_NOT_FOUND_ERROR
+
+    // Closing a markdown preview must not be blocked by the source draft.
+    await expect(
+      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-preview', { reason: 'user', person: 'owner' })
+    ).resolves.toMatchObject({ closed: true, retirementConfirmed: true })
+
+    // Concurrent unforced closes of both split views must close only one and keep the draft on the survivor.
+    const concurrent = await Promise.allSettled([
+      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-1', { reason: 'user', person: 'owner' }),
+      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-split', {
+        reason: 'user',
+        person: 'owner'
+      })
+    ])
+    const fulfilled = concurrent.filter((r) => r.status === 'fulfilled')
+    const rejected = concurrent.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    expect(fulfilled).toHaveLength(1)
+    expect(rejected).toHaveLength(1)
+    expect(rejected[0]?.reason).toMatchObject({
+      message: HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR
+    })
+
+    const remainingTabs = store.getWorkspaceSession().unifiedTabs?.[wt] ?? []
+    expect(remainingTabs).toHaveLength(1)
+    expect(store.getWorkspaceSession().openFilesByWorktree?.[wt]?.[0]?.dirtyDraftContent).toBe(
+      '# Unsaved draft'
+    )
+
+    // Confirmed discard (force: true) retires the surviving dirty view.
+    await expect(
+      runtime.closeMobileSessionTab(`id:${wt}`, remainingTabs[0]!.id, {
+        reason: 'user',
+        person: 'owner',
+        force: true
+      })
+    ).resolves.toMatchObject({ closed: true, retirementConfirmed: true })
+    await expect
+      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs)
+      .toEqual([])
+    expect(store.getWorkspaceSession().unifiedTabs?.[wt] ?? []).toEqual([])
+    expect(store.getWorkspaceSession().openFilesByWorktree?.[wt] ?? []).toEqual([])
+  })
+
+  it('rethrows the window error instead of reporting committed close when the tab is absent from main layout', async () => {
+    let releaseWindow!: () => void
+    let notifyAwaiting!: () => void
+    const awaitingWindow = new Promise<void>((resolve) => {
+      notifyAwaiting = resolve
+    })
+    const windowGate = new Promise<void>((resolve) => {
+      releaseWindow = resolve
+    })
+    const closeSessionTab = async () => {
+      notifyAwaiting()
+      await windowGate
+      throw new Error(SESSION_TAB_NOT_FOUND_ERROR)
+    }
+    const { dir, store, wt, runtime } = await createHostRuntime(closeSessionTab)
+    const filePath = join(dir, 'GONE.md')
+    const keepPath = join(dir, 'KEEP.md')
+
+    await runtime.applyLayoutCommand({
+      type: 'openEditorTab',
+      workspace: wt,
+      tabId: 'tab-gone',
+      contentType: 'editor',
+      file: { filePath, relativePath: 'GONE.md', language: 'markdown' }
+    })
+    await runtime.applyLayoutCommand({
+      type: 'openEditorTab',
+      workspace: wt,
+      tabId: 'tab-keep',
+      contentType: 'editor',
+      file: { filePath: keepPath, relativePath: 'KEEP.md', language: 'markdown' }
+    })
+    await expect
+      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs.map((t) => t.id))
+      .toEqual(['tab-gone', 'tab-keep'])
+
+    const closePromise = runtime.closeMobileSessionTab(`id:${wt}`, 'tab-gone', {
+      reason: 'user',
+      person: 'owner'
+    })
+    await awaitingWindow
+    await runtime.applyLayoutCommand({
+      type: 'closeTabs',
+      workspace: wt,
+      tabIds: ['tab-gone'],
+      force: true
+    })
+    releaseWindow()
+
+    await expect(closePromise).rejects.toThrow(SESSION_TAB_NOT_FOUND_ERROR)
+    expect(store.getWorkspaceSession().unifiedTabs?.[wt]?.map((t) => t.id)).toEqual(['tab-keep'])
+  })
+})

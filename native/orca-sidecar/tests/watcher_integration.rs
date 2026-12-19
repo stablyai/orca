@@ -357,3 +357,173 @@ fn delivery_canary_proves_healthy_when_configured() {
     fs::remove_dir_all(&canary_dir).expect("rmdir canary_dir after shutdown");
     let _ = fs::remove_dir_all(&root);
 }
+
+fn collect_for(sidecar: &TestSidecar, window: Duration) -> Vec<Value> {
+    let deadline = Instant::now() + window;
+    let mut seen = Vec::new();
+    while let Ok(msg) = sidecar
+        .rx
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+    {
+        seen.push(msg);
+    }
+    seen
+}
+
+fn event_lines(msgs: &[Value], id: u64) -> usize {
+    msgs.iter()
+        .filter(|m| m["op"] == "events" && m["id"] == id)
+        .count()
+}
+
+/// Windows loader worker threads come and go on their own; there the folder delete proves release.
+fn thread_count(pid: u32) -> usize {
+    #[cfg(target_os = "linux")]
+    return fs::read_dir(format!("/proc/{pid}/task")).unwrap().count();
+    #[cfg(target_os = "macos")]
+    {
+        let pid = pid.to_string();
+        let out = Command::new("ps")
+            .args(["-M", "-p", &pid])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).lines().count() - 1
+    }
+    #[cfg(windows)]
+    {
+        let _ = pid;
+        0
+    }
+}
+
+fn wait_thread_count(pid: u32, expected: usize) -> usize {
+    if cfg!(windows) {
+        return expected;
+    }
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let count = thread_count(pid);
+        if count == expected || Instant::now() > deadline {
+            return count;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn subscribe_file(sidecar: &mut TestSidecar, id: u64, file: &Path) {
+    sidecar.send(json!({
+        "op": "subscribe",
+        "id": id,
+        "dir": file.to_string_lossy(),
+        "opts": { "mode": "file" }
+    }));
+}
+
+#[test]
+fn file_mode_costs_one_thread_and_ignores_siblings() {
+    let root = unique_temp_dir("file-mode-cost");
+    let dist = root.join("dist");
+    fs::create_dir_all(&dist).unwrap();
+    let file = dist.join("watched.js");
+    fs::write(&file, "v1").unwrap();
+    let t = Duration::from_secs(10);
+
+    let mut sidecar = TestSidecar::spawn();
+    sidecar.wait_for("ready", t, |m| m["op"] == "delivery-health");
+    let pid = sidecar.child.id();
+    let baseline = thread_count(pid);
+    subscribe_file(&mut sidecar, 1, &file);
+    sidecar.wait_for("subscribed", t, |m| m["op"] == "subscribed" && m["id"] == 1);
+    assert_eq!(wait_thread_count(pid, baseline + 1), baseline + 1);
+
+    for i in 0..1_000 {
+        fs::write(dist.join(format!("chunk-{i}.js")), format!("{i}")).unwrap();
+    }
+    let siblings = collect_for(&sidecar, Duration::from_millis(600));
+    assert_eq!(event_lines(&siblings, 1), 0, "sibling writes: {siblings:?}");
+
+    fs::write(&file, "v2").unwrap();
+    sidecar.wait_for("update", t, |m| {
+        has_event(m, 1, "/watched.js", Some("update"))
+    });
+    let after = collect_for(&sidecar, Duration::from_millis(600));
+    assert_eq!(
+        event_lines(&after, 1),
+        0,
+        "one write is one events line: {after:?}"
+    );
+
+    // Appending every 20 ms for 2 s reports while writing, at a backed-off rate.
+    let mut during = Vec::new();
+    let start = Instant::now();
+    let mut n = 0;
+    while start.elapsed() < Duration::from_secs(2) {
+        n += 1;
+        fs::write(&file, format!("v{n}")).unwrap();
+        during.extend(collect_for(&sidecar, Duration::from_millis(20)));
+    }
+    let tail = collect_for(&sidecar, Duration::from_secs(2));
+    let (while_writing, total) = (
+        event_lines(&during, 1),
+        event_lines(&during, 1) + event_lines(&tail, 1),
+    );
+    assert!(while_writing >= 1, "no events while writing");
+    assert!(total <= 12, "{total} events lines for continuous writes");
+
+    sidecar.send(json!({ "op": "unsubscribe", "id": 1 }));
+    sidecar.wait_for("unsubscribed", t, |m| {
+        m["op"] == "unsubscribed" && m["id"] == 1
+    });
+    assert_eq!(wait_thread_count(pid, baseline), baseline);
+    fs::remove_dir_all(&dist).expect("folder is free after unsubscribe");
+    sidecar.shutdown();
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn file_mode_follows_replacement_and_reports_deletion() {
+    let root = unique_temp_dir("file-mode-replace");
+    let dist = root.join("dist");
+    fs::create_dir_all(&dist).unwrap();
+    let file = dist.join("watched.js");
+    fs::write(&file, "v1").unwrap();
+    let t = Duration::from_secs(10);
+
+    let mut sidecar = TestSidecar::spawn();
+    sidecar.wait_for("ready", t, |m| m["op"] == "delivery-health");
+    subscribe_file(&mut sidecar, 1, &dist.join("missing.js"));
+    sidecar.wait_for("missing fails", t, |m| {
+        m["op"] == "subscribe-failed" && m["id"] == 1
+    });
+    subscribe_file(&mut sidecar, 2, &file);
+    sidecar.wait_for("subscribed", t, |m| m["op"] == "subscribed" && m["id"] == 2);
+
+    for save in ["atomic-1", "atomic-2"] {
+        let tmp = dist.join(format!("{save}.tmp"));
+        fs::write(&tmp, save).unwrap();
+        fs::rename(&tmp, &file).unwrap();
+        sidecar.wait_for(save, t, |m| has_event(m, 2, "/watched.js", Some("update")));
+        let extra = collect_for(&sidecar, Duration::from_millis(600));
+        assert_eq!(event_lines(&extra, 2), 0, "{save}: {extra:?}");
+    }
+    fs::write(&file, "in place after re-arm").unwrap();
+    sidecar.wait_for("in-place", t, |m| {
+        has_event(m, 2, "/watched.js", Some("update"))
+    });
+
+    let moved = root.join("dist.old");
+    fs::rename(&dist, &moved).expect("rename the watched file's folder");
+    fs::rename(&moved, &dist).expect("rename it back");
+    sidecar.drain();
+
+    fs::remove_dir_all(&dist).expect("delete the watched file's folder");
+    fs::create_dir_all(&dist).expect("recreate it while watched");
+    sidecar.wait_for("delete", t, |m| {
+        has_event(m, 2, "/watched.js", Some("delete"))
+    });
+    sidecar.wait_for("root deleted", t, |m| {
+        m["op"] == "watch-error" && m["id"] == 2 && m["message"] == "File watcher root was deleted"
+    });
+    sidecar.shutdown();
+    let _ = fs::remove_dir_all(&root);
+}

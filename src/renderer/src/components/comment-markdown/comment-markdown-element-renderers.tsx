@@ -253,7 +253,8 @@ export function createCompactCommentMarkdownComponents(
 export function createDocumentCommentMarkdownComponents(
   onLinkClick?: CommentMarkdownLinkClickHandler,
   renderCodeBlock?: DocumentCodeBlockRenderer,
-  embedMedia = true
+  embedMedia = true,
+  expandImages = false
 ): Components {
   return {
     p: ({ node, children }) => (
@@ -285,7 +286,12 @@ export function createDocumentCommentMarkdownComponents(
       <CommentMarkdownDocumentPre
         renderCodeBlock={renderCodeBlock}
         renderDefaultCarouselImage={(image) => (
-          <DocumentMarkdownImage alt={image.alt} src={image.src} onLinkClick={onLinkClick} />
+          <DocumentMarkdownImage
+            alt={image.alt}
+            src={image.src}
+            onLinkClick={onLinkClick}
+            expandImages={expandImages}
+          />
         )}
         node={node}
       >
@@ -325,7 +331,14 @@ export function createDocumentCommentMarkdownComponents(
         </blockquote>
       )
     },
-    img: ({ alt, src }) => <DocumentMarkdownImage alt={alt} src={src} onLinkClick={onLinkClick} />,
+    img: ({ alt, src }) => (
+      <DocumentMarkdownImage
+        alt={alt}
+        src={src}
+        onLinkClick={onLinkClick}
+        expandImages={expandImages}
+      />
+    ),
     // Contain document GFM tables even in wider dashboard dialogs.
     table: ({ node, children }) => (
       <div className="my-3 max-w-full overflow-x-auto rounded-md border border-border/60">
@@ -358,7 +371,7 @@ export function selectCommentMarkdownComponents({
 }): Components {
   if (variant === 'document') {
     return onLinkClick || renderCodeBlock
-      ? createDocumentCommentMarkdownComponents(onLinkClick, renderCodeBlock)
+      ? createDocumentCommentMarkdownComponents(onLinkClick, renderCodeBlock, true, expandImages)
       : documentCommentMarkdownComponents
   }
   return onLinkClick || expandImages

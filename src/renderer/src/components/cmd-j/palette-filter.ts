@@ -1,8 +1,5 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { indexExecutionHostsById } from '../../../../shared/execution-host/managed-orcad-execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type { SidebarHostOption } from '../sidebar/worktree-list/controls/sidebar-host-options'
-import { getVisibleWorkspaceHostIdSet } from '../sidebar/worktree-list/listing/visible-worktree-host-scope'
 import {
   resolveWorktreeFilterHostId,
   type PaletteFilterModel,
@@ -18,35 +15,6 @@ export type PaletteFilterState = {
 }
 
 export const EMPTY_PALETTE_FILTER: PaletteFilterState = { hostIds: [], repoIds: [] }
-
-export type PaletteFilterSelection =
-  | PaletteFilterState
-  | { hostId: ExecutionHostId }
-  | { sidebar: PaletteFilterState }
-
-export function resolvePaletteFilterSelection(
-  selection: PaletteFilterSelection,
-  hostOptions: readonly Pick<SidebarHostOption, 'id' | 'mergedIntoHostId'>[],
-  pickerHosts: readonly Pick<PaletteFilterModel['hosts'][number], 'id'>[]
-): PaletteFilterState | ExecutionHostId {
-  if ('hostIds' in selection) {
-    return selection
-  }
-  if (pickerHosts.length <= 1) {
-    return EMPTY_PALETTE_FILTER
-  }
-  if ('sidebar' in selection) {
-    return selection.sidebar
-  }
-  const row = indexExecutionHostsById(hostOptions).get(selection.hostId)
-  return row && pickerHosts.some((host) => host.id === row.id) ? row.id : EMPTY_PALETTE_FILTER
-}
-
-export function paletteFilterForResolvedSelection(
-  selection: PaletteFilterState | ExecutionHostId
-): PaletteFilterState {
-  return typeof selection === 'string' ? { hostIds: [selection], repoIds: [] } : selection
-}
 
 export function isPaletteFilterActive(filter: PaletteFilterState): boolean {
   return filter.hostIds.length > 0 || filter.repoIds.length > 0
@@ -112,25 +80,8 @@ export function clearPaletteFilterField(
   return field === 'host' ? { ...filter, hostIds: [] } : { ...filter, repoIds: [] }
 }
 
-type SidebarScopeForPaletteFilter = Parameters<typeof getVisibleWorkspaceHostIdSet>[0] & {
-  filterRepoIds: readonly string[]
-}
-
 function sortedUnique(values: Iterable<string>): string[] {
   return [...new Set(values)].sort()
-}
-
-export function buildPaletteFilterFromSidebarScope(
-  scope: SidebarScopeForPaletteFilter
-): PaletteFilterState {
-  const visibleHostIds = getVisibleWorkspaceHostIdSet(scope)
-  const hostIds = visibleHostIds ? sortedUnique(visibleHostIds) : []
-  const repoIds = sortedUnique(scope.filterRepoIds)
-
-  if (hostIds.length === 0 && repoIds.length === 0) {
-    return EMPTY_PALETTE_FILTER
-  }
-  return { hostIds, repoIds }
 }
 
 export type PaletteFilterPredicate = {

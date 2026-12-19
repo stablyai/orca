@@ -25,8 +25,10 @@ export function useAiVaultPanelSessionResume(args: {
   allWorktrees: readonly Worktree[]
   workspaceId: string | null
   resumeTargetState: AiVaultSessionResumeTargetState
+  getSessionPaneOwnerWorkspaceId: (session: AiVaultSession) => string | null
 }) {
-  const { repos, allWorktrees, workspaceId, resumeTargetState } = args
+  const { repos, allWorktrees, workspaceId, resumeTargetState, getSessionPaneOwnerWorkspaceId } =
+    args
   // Folder workspaces also own sessions by cwd for resume and jump.
   const ownerWorkspaces = useAiVaultSessionOwnerWorkspaces(allWorktrees, resumeTargetState)
   const resolveSessionWorktree = useAiVaultSessionWorktreeResolver({
@@ -34,21 +36,40 @@ export function useAiVaultPanelSessionResume(args: {
     worktrees: ownerWorkspaces
   })
   // Stamp current per row to preserve the cached ownership resolver across streaming batches.
-  const getSessionWorktreeInfo = useCallback(
-    (session: AiVaultSession) =>
-      withAiVaultCurrentWorktreeStatus(resolveSessionWorktree(session), workspaceId),
+  const resolveWorktreeInfo = useCallback(
+    (session: AiVaultSession, paneOwnerWorkspaceId: string | null) =>
+      withAiVaultCurrentWorktreeStatus(
+        resolveSessionWorktree(session, paneOwnerWorkspaceId),
+        workspaceId
+      ),
     [workspaceId, resolveSessionWorktree]
   )
+  const getSessionWorktreeInfo = useCallback(
+    (session: AiVaultSession) =>
+      resolveWorktreeInfo(session, getSessionPaneOwnerWorkspaceId(session)),
+    [resolveWorktreeInfo, getSessionPaneOwnerWorkspaceId]
+  )
   const getSessionRowResumeArgs = useCallback(
-    (session: AiVaultSession) => ({
-      session,
-      worktreeInfo: getSessionWorktreeInfo(session),
-      activeWorktreeId: workspaceId,
-      worktrees: ownerWorkspaces,
+    (session: AiVaultSession) => {
+      const paneOwnerWorkspaceId = getSessionPaneOwnerWorkspaceId(session)
+      return {
+        session,
+        worktreeInfo: resolveWorktreeInfo(session, paneOwnerWorkspaceId),
+        activeWorktreeId: workspaceId,
+        worktrees: ownerWorkspaces,
+        repos,
+        targetState: resumeTargetState,
+        paneOwnerWorkspaceId
+      }
+    },
+    [
+      workspaceId,
+      resolveWorktreeInfo,
+      ownerWorkspaces,
       repos,
-      targetState: resumeTargetState
-    }),
-    [workspaceId, getSessionWorktreeInfo, ownerWorkspaces, repos, resumeTargetState]
+      resumeTargetState,
+      getSessionPaneOwnerWorkspaceId
+    ]
   )
   const getSessionResumeState = useCallback(
     (session: AiVaultSession) =>

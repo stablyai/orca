@@ -153,6 +153,8 @@ export type GitUpstreamStatus = {
   behindCommitsArePatchEquivalent?: boolean
   // True when a local commit shares a whitespace-insensitive patch-id with upstream without matching its exact diff; pull --rebase could drop it.
   hasPatchIdCollision?: boolean
+  // Set only with a collision: pull.ff=only makes Pull refuse the twin merge.
+  pullFastForwardOnly?: boolean
   // Set only with a collision: plain `git push` lands on this upstream (pushRemote/pushDefault resolved).
   pushesToUpstream?: boolean
   // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
