@@ -53,6 +53,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     useAppStoreKey('usagePercentageDisplay')
   )
   const statusBarUsageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
+  const usageUnitLabelHidden = useAppStoreKey('statusBarUsageUnitLabelHidden')
   const [usageMenuOpen, setUsageMenuOpen] = useState(false)
   const usageMenuFocusHandoff = useStatusBarMenuFocusHandoff()
   const statusBarVisible = useAppStoreKey('statusBarVisible')
@@ -308,6 +309,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     toggleStatusBarItem,
     usageMachine,
     usageSurface,
+    usageUnitLabelHidden,
     usageMenuFocusHandoff,
     usageMenuOpen,
     usagePercentageDisplay

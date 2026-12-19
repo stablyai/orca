@@ -32,3 +32,25 @@ export const getUsagePercentageDisplayEntry = createLocalizedCatalog(() => ({
     ...translateSearchKeyword('auto.components.settings.appearance.search.896eb53fd4', 'status bar')
   ]
 }))
+
+export const getUsageUnitLabelEntry = createLocalizedCatalog(() => ({
+  title: translate(
+    'auto.components.settings.appearance.search.usageUnitLabelTitle',
+    'Used/Remaining label'
+  ),
+  description: translate(
+    'auto.components.settings.appearance.search.usageUnitLabelDescription',
+    'Show the Used or Remaining word before the usage percentages in the status bar.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.896eb53fd4',
+      'status bar'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.usageUnitLabelKeyword',
+      'label'
+    )
+  ]
+}))
