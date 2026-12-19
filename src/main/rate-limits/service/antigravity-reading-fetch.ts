@@ -74,7 +74,7 @@ export type AntigravityAccountRead = {
   snapshotGen: number
 }
 
-export function beforeUsage(
+<export function beforeUsage(
   read: Pick<AntigravityAccountRead, 'readDirect' | 'isStillValid' | 'login' | 'recorder'> | null
 ) {
   if (!read?.readDirect) {

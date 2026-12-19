@@ -68,21 +68,22 @@ export function agyAccountView(
     }
   }
   // The unsaved current login has no saved id to key a reading by, so a reading stamped with a
-  // null id belongs to it only while its email still matches the login agy reports now; a login
-  // change or sign-out leaves the old stamp behind until the next read, and it must not show.
-  const stamped = limits?.usageMetadata?.account
-  const loginEmail = state?.currentAccount?.email
+  // null id belongs to it only when its stamp carries the exact email agy reports now; a login
+  // change, sign-out, or unresolvable email leaves identity unverified, and the reading must not show.
+  const stampedEmail = limits?.usageMetadata?.account?.email?.trim().toLowerCase()
+  const loginEmail = state?.currentAccount?.email?.trim().toLowerCase()
   const currentReading =
     limits &&
-    stamped?.id === null &&
+    limits.usageMetadata?.account?.id === null &&
+    stampedEmail &&
+    stampedEmail === loginEmail &&
     !limits.usageMetadata?.unverifiableOwner &&
     !limits.usageMetadata?.chatBilledMethod &&
     state?.currentAccount &&
     !state.currentAccount.unread &&
     !state.activeAccountId &&
     !state.agyAdcAuth &&
-    currentExpiredAt === undefined &&
-    !(stamped.email && loginEmail && stamped.email.toLowerCase() !== loginEmail.toLowerCase())
+    currentExpiredAt === undefined
       ? limits
       : undefined
   const unreadStatus = antigravityUnreadStatusResolver(

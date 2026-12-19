@@ -105,8 +105,58 @@ describe('agyAccountView unsaved current reading', () => {
     expect(agyAccountView(state(), reading(undefined), []).currentReading).toBeUndefined()
   })
 
-  it('accepts a null-id stamp whose email agy could not resolve', () => {
-    const live = reading({ id: null, email: null })
+  it('hides a null-id stamp whose email agy could not resolve', () => {
+    expect(
+      agyAccountView(state(), reading({ id: null, email: null }), []).currentReading
+    ).toBeUndefined()
+    expect(
+      agyAccountView(state(), reading({ id: null, email: '  ' }), []).currentReading
+    ).toBeUndefined()
+  })
+
+  it('hides the reading when the reported current login email is missing', () => {
+    const live = unsavedReading()
+    const noEmail = state({
+      currentAccount: {
+        email: null,
+        subject: 'personal-sub',
+        authMethod: 'consumer',
+        identityKnown: true
+      }
+    })
+    expect(agyAccountView(noEmail, live, []).currentReading).toBeUndefined()
+    const blankEmail = state({
+      currentAccount: {
+        email: ' ',
+        subject: 'personal-sub',
+        authMethod: 'consumer',
+        identityKnown: true
+      }
+    })
+    expect(agyAccountView(blankEmail, live, []).currentReading).toBeUndefined()
+  })
+
+  it('matches the stamped email case- and whitespace-insensitively', () => {
+    const live = reading({ id: null, email: ' Personal@Example.Test ' })
     expect(agyAccountView(state(), live, []).currentReading).toBe(live)
+  })
+
+  it('hides chat-billed and unverifiable-owner readings', () => {
+    const billed = {
+      ...unsavedReading(),
+      usageMetadata: {
+        account: { id: null, email: 'personal@example.test' },
+        chatBilledMethod: 'gemini-api-key' as const
+      }
+    }
+    expect(agyAccountView(state(), billed, []).currentReading).toBeUndefined()
+    const unverifiable = {
+      ...unsavedReading(),
+      usageMetadata: {
+        account: { id: null, email: 'personal@example.test' },
+        unverifiableOwner: true
+      }
+    }
+    expect(agyAccountView(state(), unverifiable, []).currentReading).toBeUndefined()
   })
 })

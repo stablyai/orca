@@ -135,20 +135,18 @@ export async function executeAntigravityTargetUsageRead(
   if (timeoutSignal.aborted) {
     return timeoutErrorRead()
   }
-  const isStillValid = () => !isAborted() && !timeoutSignal.aborted
+<  const isStillValid = () => !isAborted() && !timeoutSignal.aborted
+  // Keep the snapshot's direct read for host targets too, exactly like the live lane spread:
+  // a deferred host login is sampled only after the CLI and credentials pass preflight.
   const read =
     ctx.recorder && beforeSnapshot
-      ? {
-          ...beforeSnapshot,
-          readDirect: ctx.target.runtime === 'wsl' ? beforeSnapshot.readDirect : undefined,
-          recorder: ctx.recorder,
-          isStillValid
-        }
+      ? { ...beforeSnapshot, recorder: ctx.recorder, isStillValid }
+      : null
       : null
   const rawReading = await raceDeadline(
     fetchAntigravityReadingForTarget({
       signal: combinedSignal,
-      beforeUsage: beforeUsage(read),
+<      beforeUsage: beforeUsage(read),
       target: ctx.target,
       targetKey: ctx.targetKey,
       networkProxySettings: ctx.networkProxySettings,
@@ -166,14 +164,14 @@ export async function executeAntigravityTargetUsageRead(
   if (!rawReading) {
     return EMPTY_READ
   }
-  if (!read) {
+<  if (!read) {
     return { reading: rawReading, accounts: beforeSnapshot?.accounts ?? [] }
   }
   let finish: Awaited<ReturnType<AntigravityAccountUsageRecorder['finish']>>
   try {
     finish =
       (await raceDeadline(
-        finishAccountRead(read, ctx.target, rawReading, combinedSignal),
+<        finishAccountRead(read, ctx.target, rawReading, combinedSignal),
         combinedSignal
       )) ?? null
   } catch (error) {
