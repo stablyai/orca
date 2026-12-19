@@ -1,3 +1,4 @@
+import { HERMES_TRANSCRIPT_RUNTIME_CAPABILITY } from '../../../../../src/shared/native-chat/native-chat-hermes-capability'
 import { useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import { encodeNativeChatTranscriptIdentity } from '../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -14,6 +15,7 @@ export function useMobileNativeChatActiveResolution(args: {
   activeSessionTab: MobileNativeChatTab | null
   activeSessionTabId: string | null
   activeHandleRef: MutableRefObject<string | null>
+  hostCapabilities?: readonly string[] | null
   nativeChatTranscriptIsLocalReadable: boolean
   onSelectTerminalView?: (tabId: string) => void
   client?: RpcClient | null
@@ -57,7 +59,11 @@ export function useMobileNativeChatActiveResolution(args: {
     (activeSessionTabId ? isTabChatView(activeSessionTabId) : false)
   const tabResolution =
     activeSessionTab && activeSessionTabId && tabWantsChat
-      ? resolveMobileNativeChat(activeSessionTab, nativeChatTranscriptIsLocalReadable)
+      ? resolveMobileNativeChat(
+          activeSessionTab,
+          nativeChatTranscriptIsLocalReadable,
+          args.hostCapabilities?.includes(HERMES_TRANSCRIPT_RUNTIME_CAPABILITY) === true
+        )
       : null
   const activeChatSessionId = tabResolution?.sessionId ?? null
   const activeChatStructured = tabResolution != null && activeSessionTab?.type === 'agent-session'

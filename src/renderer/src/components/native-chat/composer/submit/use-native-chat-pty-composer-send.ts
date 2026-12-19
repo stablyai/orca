@@ -65,6 +65,7 @@ export function useNativeChatPtyComposerSend(args: {
   resolveTarget: () => NativeChatResolvedTarget | null
   classifySend: NativeChatPickerState['classifySend']
   onOptimisticSend?: (text: string, imagePaths?: string[], recovery?: boolean) => string | undefined
+  enqueueTerminalMessage?: (text: string) => Promise<boolean>
   optimisticSendOutcome?: NativeChatOptimisticSendOutcome
   onSlashCommand?: (command: string, output?: string) => void
   onCommandSent?: (command: string, delivery: NativeChatSendHandle) => void
@@ -116,6 +117,42 @@ export function useNativeChatPtyComposerSend(args: {
           : null
       if (reply) {
         text = withNativeChatReplyContext(text, reply, formatAgentTypeLabel(args.agent))
+      }
+      if (
+        !retry &&
+        args.enqueueTerminalMessage &&
+        classification === 'chat' &&
+        imagePaths.length === 0
+      ) {
+        args.setDraft('')
+        args.setCaret(0)
+        args.clearSkillOrigin()
+        args.onSubmitted?.()
+        const replyTaken = reply !== null && settleNativeChatReplySend(args.draftScopeKey, reply.id)
+        const takenAt = nativeChatReplyCustody(args.draftScopeKey)
+        void args
+          .enqueueTerminalMessage(text)
+          .then((accepted) => {
+            if (accepted) {
+              return
+            }
+            if (readNativeChatComposerDraft(args.draftScopeKey).text === '') {
+              args.setDraft(submitted.text)
+            }
+            if (replyTaken && reply) {
+              restoreNativeChatReplyTarget(args.draftScopeKey, reply, takenAt)
+            }
+            args.setNotice(translate('components.native-chat.messageNotSent', 'Message not sent'))
+          })
+          .catch(() => {
+            args.setNotice(
+              translate(
+                'components.native-chat.deliveryUnconfirmed',
+                'Delivery unconfirmed — check chat before retrying'
+              )
+            )
+          })
+        return true
       }
       const { sendOptions: launchSendOptions } = resolveNativeChatLaunchDraftSend({
         launchDraft: args.launchDraft,

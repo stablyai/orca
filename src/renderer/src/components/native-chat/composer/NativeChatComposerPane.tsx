@@ -53,6 +53,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onStop,
       escapeStops = true,
       onOptimisticSend,
+      enqueueTerminalMessage,
       optimisticSendOutcome,
       onOptimisticSendCanceled,
       onSlashCommand,
@@ -107,9 +108,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     )
 
     // Why inputOwnedByCard: the hidden field can still hold keyboard focus for a frame.
-    const [hasPty, disabled] = structuredTransport
-      ? [true, !canSend || unavailableHint !== undefined]
-      : [targetPtyId !== null, targetPtyId === null || !canSend || inputOwnedByCard]
+    // prettier-ignore
+    const [hasPty, disabled] = structuredTransport ? [true, !canSend || unavailableHint !== undefined] : [targetPtyId !== null, targetPtyId === null || !canSend || inputOwnedByCard]
     const attachDisabled =
       disabled ||
       (structuredTransport?.runtime === 'remote' && structuredTransport.sessionPending === true)
@@ -257,6 +257,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       launchDraftResolved: launchSeed?.launchDraftResolved === true,
       classifySend: picker.classifySend,
       onOptimisticSend,
+      enqueueTerminalMessage,
       optimisticSendOutcome,
       terminalTabId
     })
