@@ -6,6 +6,23 @@ import { botHostTarget } from '../../bot-hosts'
 import { openExistingStructuredSession } from './open-existing-structured-session'
 import { revealStructuredSession } from './structured-session-restore'
 
+/** Opens a shared bot's chat and resolves whether it actually activated (false for other hosts). */
+export async function openSharedBotChat(
+  bot: { hostId: ExecutionHostId },
+  worktreeId: string,
+  sessionId: string,
+  options?: { current?: () => boolean }
+): Promise<boolean> {
+  if (!sharedBotHostOf(bot.hostId)) {
+    return false
+  }
+  const outcome = await openExistingStructuredSession(
+    { workspaceId: worktreeId, sessionId },
+    { target: botHostTarget(bot.hostId), present: () => {} }
+  )
+  return outcome === 'activated' && options?.current?.() !== false
+}
+
 /** False for any other host's chat, which its host's own activation reveals. `activate: false` only
  *  adds the tab to this window's list, leaving its selected tab as it is here and on the host. */
 export function revealSharedBotChat(

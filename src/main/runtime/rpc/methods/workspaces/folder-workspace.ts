@@ -1,9 +1,11 @@
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { defineMethod } from '../../core'
-import { guardedWorkspaceRemoval } from './guarded-workspace-removal'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/bot-group-runtime'
+import {
+  removeAnsweringCallerFirst,
+  type BeforeCallerStop
+} from '../../../workspaces/removal/reply-before-caller-stop'
 import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
@@ -64,25 +66,19 @@ export const FOLDER_WORKSPACE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: FolderWorkspaceDelete,
-    handler: async (params, context) => {
-      const { runtime } = context
+    handler: async (params, { runtime }) => {
       assertNotBotGroupHomeFolderWorkspace(runtime, params.folderWorkspaceId)
-      const remove = () =>
+      const remove = (beforeCallerStop?: BeforeCallerStop) =>
         runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
           requireUniqueId: params.requireUniqueId,
           runHooks: params.runHooks,
           allowFailedArchiveHook: params.allowFailedArchiveHook,
-          reportDetachedChildren: params.reportDetachedChildren
+          ...(beforeCallerStop ? { beforeCallerStop } : {})
         })
-      return params.guardChildWorkers
-        ? guardedWorkspaceRemoval(
-            context,
-            folderWorkspaceKey(params.folderWorkspaceId),
-            undefined,
-            params.reportDetachedChildren === true,
-            remove
-          )
-        : remove()
+      const outcome = await removeAnsweringCallerFirst(params, params.folderWorkspaceId, remove)
+      return outcome.kind === 'accepted'
+        ? { ...outcome.fields, deleted: false, removing: true as const, stopsCaller: true as const }
+        : outcome.result
     }
   }),
   defineMethod({

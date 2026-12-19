@@ -41,19 +41,25 @@ export const claudeReadOnlyPreToolUse: HookCallback = preToolUse('look-around')
 
 export type ClaudeReadOnlyOptions = Pick<
   ClaudeAgentSdkOptions,
-  'hooks' | 'disallowedTools' | 'tools' | 'strictMcpConfig' | 'settings'
+  'hooks' | 'disallowedTools' | 'tools' | 'strictMcpConfig' | 'settings' | 'persistSession'
 >
 
-/** A reply-only run also gets no built-in tools, no MCP servers from any config, and none of the
- *  hooks the user's settings or plugins configure. */
+/** Read-only runs never save a transcript on disk; a reply-only run also gets no built-in tools,
+ *  no MCP servers from any config, and none of the hooks the user's settings or plugins configure. */
 export function claudeReadOnlyOptions(
   mode: ReadOnlySessionMode = 'look-around'
 ): ClaudeReadOnlyOptions {
   const guarded = {
     hooks: { PreToolUse: [{ hooks: [preToolUse(mode)] }] },
-    disallowedTools: [...LOOK_AROUND_DISALLOWED_TOOLS]
+    disallowedTools: [...LOOK_AROUND_DISALLOWED_TOOLS],
+    persistSession: false
   }
   return mode === 'look-around'
     ? guarded
-    : { ...guarded, tools: [], strictMcpConfig: true, settings: { disableAllHooks: true } }
+    : {
+        ...guarded,
+        tools: [],
+        strictMcpConfig: true,
+        settings: { disableAllHooks: true }
+      }
 }

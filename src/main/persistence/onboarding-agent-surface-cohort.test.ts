@@ -1,12 +1,22 @@
 import { build } from 'esbuild'
 import type * as crypto from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
 import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
 import { getOrcaProfileDataFile } from '../orca-profiles/profile-storage-paths'
+import { createInitialHomeProject } from './loading-store/profile-loading/initial-home-workspace'
 import { initializeNewOrcaProfileState } from '../orca-profiles/storage/new-profile-state'
 import { sanitizeRendererSettingsUpdate } from '../ipc/settings/renderer-settings-update'
 import { experimentCohortProps } from '../telemetry/experiment-cohort-props'
@@ -14,9 +24,9 @@ import { commonPropsSchema, validate } from '../telemetry/validator'
 import type { Store } from './loading-store/store'
 import { initDataPath } from './loading-store/user-data-path'
 import { readPersistedState } from './persistence-test-harness'
-import { openProfileStateDatabase } from './profile-state/database/profile-state-database'
 import { profileStateLegacyBackupPath } from './profile-state/legacy-json/profile-state-legacy-backup-path'
 import { updateAgentHookSettingsFromProfileState } from './profile-state/offline-access/profile-state-offline-settings'
+import { bootstrapProfileStateAuthority } from './profile-state/startup/profile-state-authority-bootstrap'
 import {
   createProfileStateStoreForStartup,
   type ProfileStateStartupAuthorityOptions
@@ -89,6 +99,119 @@ async function close(store: Store): Promise<void> {
   stores.delete(store)
 }
 
+it('reserves a new Home without adopting existing files or reseeding on restart', async () => {
+  const options = { ...profile(), initializeHomeWorkspace: true }
+  const projects = join(dirname(options.dataFile), 'orca', 'projects')
+  mkdirSync(join(projects, 'Home'), { recursive: true })
+  writeFileSync(join(projects, 'Home', 'private.txt'), 'existing')
+  const fresh = await start(options)
+  const [repo] = fresh.getRepos()
+  const path = join(projects, 'Home 2')
+  expect(repo).toMatchObject({ kind: 'folder', path })
+  expect(readdirSync(path)).toEqual([])
+  await close(fresh)
+
+  const reopened = await start(options)
+  expect(reopened.getWorkspaceSession('local').activeWorktreeId).toBe(`${repo.id}::${path}`)
+  expect(readdirSync(projects).sort()).toEqual(['Home', 'Home 2'])
+})
+
+it('reuses the Home a launch reserved before it died without saving', async () => {
+  const options = { ...profile(), initializeHomeWorkspace: true }
+  const projects = join(dirname(options.dataFile), 'orca', 'projects')
+  const reservation = `${options.databaseFile}.initial-home`
+  const first = await createInitialHomeProject(reservation)
+  expect(first?.path).toBe(join(projects, 'Home'))
+
+  const relaunched = await start(options)
+  expect(relaunched.getRepos()[0]?.path).toBe(first?.path)
+  expect(readdirSync(projects)).toEqual(['Home'])
+
+  // A reserved folder that gained files is never adopted.
+  writeFileSync(join(projects, 'Home', 'private.txt'), 'existing')
+  expect((await createInitialHomeProject(reservation))?.path).toBe(join(projects, 'Home 2'))
+})
+
+it('opens the home directory when no Home folder can be created', async () => {
+  const home = join(dirname(profile().dataFile), 'missing')
+  installFakeAppEnvironment({ getPath: () => home })
+  expect(await createInitialHomeProject()).toMatchObject({
+    kind: 'folder',
+    path: home,
+    displayName: '~'
+  })
+  expect(existsSync(home)).toBe(false)
+})
+
+it('keeps a fresh workspace outside a redirected projects directory', async () => {
+  const options = { ...profile(), initializeHomeWorkspace: true }
+  const home = dirname(options.dataFile)
+  const target = join(home, 'elsewhere')
+  mkdirSync(target)
+  mkdirSync(join(home, 'orca'))
+  symlinkSync(target, join(home, 'orca', 'projects'), 'junction')
+  mkdirSync(join(home, 'Orca Home'))
+
+  const fresh = await start(options)
+  const path = join(home, 'Orca Home 2')
+  expect(fresh.getRepos()[0]).toMatchObject({ kind: 'folder', path })
+  expect(readdirSync(path)).toEqual([])
+  expect(readdirSync(target)).toEqual([])
+})
+
+it('does not create projects inside an existing Orca checkout', async () => {
+  const options = { ...profile(), initializeHomeWorkspace: true }
+  const home = dirname(options.dataFile)
+  const checkout = join(home, 'orca')
+  mkdirSync(checkout)
+  writeFileSync(join(checkout, '.git'), 'gitdir: ../main/.git/worktrees/orca')
+
+  const fresh = await start(options)
+  expect(fresh.getRepos()[0]?.path).toBe(join(home, 'Orca Home'))
+  expect(readdirSync(checkout)).toEqual(['.git'])
+})
+
+it('preserves the original home folder and active workspace through migration and restart', async () => {
+  const options = { ...profile(), initializeHomeWorkspace: true }
+  const home = dirname(options.dataFile)
+  const repo = {
+    id: 'original',
+    path: home,
+    kind: 'folder',
+    displayName: '~',
+    addedAt: 1,
+    badgeColor: '#737373'
+  }
+  const session = { activeRepoId: repo.id, activeWorktreeId: `original::${home}` }
+  writeFileSync(
+    options.dataFile,
+    JSON.stringify({
+      schemaVersion: 1,
+      repos: [repo],
+      settings: { workspaceDir: join(home, 'custom') },
+      workspaceSession: { ...getDefaultWorkspaceSession(), ...session }
+    })
+  )
+
+  for (let launch = 0; launch < 2; launch++) {
+    const store = await start(options)
+    expect(store.getRepos()).toMatchObject([repo])
+    expect(store.getWorkspaceSession('local')).toMatchObject(session)
+    expect(store.getSettings().workspaceDir).toBe(join(home, 'custom'))
+    await close(store)
+  }
+  expect(existsSync(join(home, 'orca'))).toBe(false)
+  expect(existsSync(join(home, 'Orca Home'))).toBe(false)
+})
+
+it('leaves a saved empty profile empty without creating a Home directory', async () => {
+  const options = profile()
+  await close(await start(options))
+  const reopened = await start({ ...options, initializeHomeWorkspace: true })
+  expect(reopened.getRepos()).toEqual([])
+  expect(existsSync(join(dirname(options.dataFile), 'orca'))).toBe(false)
+})
+
 it('enrolls once with a forced background E2E identity and inherits both across profiles', async () => {
   const options = { ...profile(), onboardingAgentSurfaceLaunch: 'background' as const }
   vi.stubEnv('ORCA_E2E_HEADLESS', '1')
@@ -104,7 +227,7 @@ it('enrolls once with a forced background E2E identity and inherits both across 
   await close(reopened)
 
   const root = dirname(options.dataFile)
-  initializeNewOrcaProfileState('secondary', first, root)
+  await initializeNewOrcaProfileState('secondary', first, root)
   const inherited = readPersistedState(getOrcaProfileDataFile('secondary', root), 'secondary')
   expect(inherited.settings.telemetry).toMatchObject({
     installId: first?.installId,
@@ -156,14 +279,12 @@ it('commits an ordinary renderer setting with the original telemetry identity an
   expect(settings.telemetry).toEqual(original)
 })
 
-it.each(['cli', 'orcad', 'serve', 'empty SQLite', 'legacy JSON', 'legacy JSON recovery'])(
+it.each(['cli', 'orcad', 'serve', 'legacy JSON', 'legacy JSON recovery'])(
   'leaves %s first profiles unassigned on interactive startup',
   async (firstWriter) => {
     const options = profile()
     if (firstWriter === 'cli') {
       updateAgentHookSettingsFromProfileState(options, true)
-    } else if (firstWriter === 'empty SQLite') {
-      openProfileStateDatabase(options.databaseFile, options.profileId).db.close()
     } else if (firstWriter === 'legacy JSON') {
       writeFileSync(options.dataFile, JSON.stringify({ settings: { theme: 'dark' } }))
     } else if (firstWriter === 'legacy JSON recovery') {
@@ -188,6 +309,29 @@ it.each(['cli', 'orcad', 'serve', 'empty SQLite', 'legacy JSON', 'legacy JSON re
     expect(desktop.getSettings().telemetry?.onboardingAgentSurfaceCohort).toBeUndefined()
   }
 )
+
+it('enrolls a first boot that published its empty database but never committed', async () => {
+  const options = profile()
+  vi.stubEnv('ORCA_E2E_HEADLESS', undefined)
+  vi.stubEnv('ORCA_E2E_USER_DATA_DIR', undefined)
+  // What an interrupted first launch leaves: the empty revision-0 database, and no commit.
+  bootstrapProfileStateAuthority({
+    ...options,
+    allowEmptyProfileState: true,
+    verifyBootstrapReadIntegrity: false
+  }).authority?.close()
+  const first = await start(options)
+  const enrolled = first.getSettings().telemetry
+  expect(enrolled?.installId).toMatch(/^[\da-f-]{36}$/)
+  expect(enrolled?.onboardingAgentSurfaceCohort).toBe('control')
+  await close(first)
+
+  // Once committed, the arm is never drawn again, even by an assigner that would pick the other one.
+  vi.stubEnv('ORCA_E2E_HEADLESS', '1')
+  vi.stubEnv('ORCA_E2E_ONBOARDING_AGENT_SURFACE_ARM', 'treatment')
+  const reopened = await start(options)
+  expect(reopened.getSettings().telemetry).toEqual(enrolled)
+})
 
 it('keeps a valid arm during consent migration and clears it when its ID is replaced', async () => {
   for (const installId of ['a'.repeat(64), 'b'.repeat(65)]) {

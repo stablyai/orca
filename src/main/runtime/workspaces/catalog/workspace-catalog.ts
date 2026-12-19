@@ -1,3 +1,4 @@
+import { getIndexedCatalogWorktreeIds } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
 import { OrcaRuntimeWithReadKittyFile } from '../../files/paths/orca-runtime-read-kitty-file'
 import type { RuntimeWorkspaceRepoScanRefresh } from './workspace-repo-scan-refresh'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
@@ -17,7 +18,7 @@ import {
 import { WorktreeRowProjectionMemo } from './worktree-row-projection-memo'
 import {
   resolveScopedWorktreeIdRow,
-  type ScopedWorktreeIdArgs
+  type ScopedWorktreeReads
 } from './scoped-worktree-row-resolution'
 import {
   joinResolvedWorktreeScans,
@@ -31,7 +32,9 @@ import {
   listRuntimeFolderWorkspaces,
   projectRuntimeFolderWorkspaces
 } from './runtime-worktree-filesystem'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { isWslMoveRepoHostOwned } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import {
@@ -40,7 +43,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { withUnregisteredRemovalCheckouts } from '../../../workspaces/removal/worktree-removal-listing'
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
-import { preserveFolderUpgradeWorktreePath } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
+import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import { collapsePathEqualWorktreeRows } from '../../../workspaces/catalog/path-equal-worktree-rows'
 import { readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -86,19 +89,22 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       return [targetWorktree]
     }
     const allMeta = this.store.getAllWorktreeMeta()
-    const worktreeIds = new Set<string>()
-    for (const worktreeId in allMeta) {
-      if (!Object.hasOwn(allMeta, worktreeId)) {
-        continue
-      }
-      const parsed = splitWorktreeIdForFilesystem(worktreeId)
-      if (
-        parsed?.repoId === target.repoId &&
-        Boolean(parsed.worktreePath) &&
-        (isPathInsideOrEqual(target.worktreePath, parsed.worktreePath) ||
-          isPathInsideOrEqual(parsed.worktreePath, target.worktreePath))
-      ) {
-        worktreeIds.add(worktreeId)
+    const indexed = getIndexedCatalogWorktreeIds(allMeta, target)
+    const worktreeIds = new Set(indexed)
+    if (!indexed) {
+      for (const worktreeId in allMeta) {
+        if (!Object.hasOwn(allMeta, worktreeId)) {
+          continue
+        }
+        const parsed = splitWorktreeIdForFilesystem(worktreeId)
+        if (
+          parsed?.repoId === target.repoId &&
+          Boolean(parsed.worktreePath) &&
+          (isPathInsideOrEqual(target.worktreePath, parsed.worktreePath) ||
+            isPathInsideOrEqual(parsed.worktreePath, target.worktreePath))
+        ) {
+          worktreeIds.add(worktreeId)
+        }
       }
     }
     worktreeIds.add(targetWorktreeId)
@@ -200,6 +206,19 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       : null
   }
 
+  protected getCachedSuccessfulScan(repo: Repo, purpose: 'listing' | 'notification') {
+    const known = this.peekRepoWorktreeObservation(repo)
+    if (
+      !known?.current ||
+      (purpose === 'notification' && !ScanCache.isFreshForNotification(repo, known))
+    ) {
+      return undefined
+    }
+    const result = runtimeResultForObservation(known.observation)
+    const listing = runtimeWorktreeListingFor(result) ?? result
+    return listing.ok ? listing : undefined
+  }
+
   /** The listing a client last saw for this repo, current or not, for path spelling. */
   protected peekRepoWorktreeListing(repo: Repo): RuntimeWorktreeScanResult | undefined {
     const known = this.peekRepoWorktreeObservation(repo)
@@ -229,15 +248,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       store,
       scanRepo: (repo, projectRuntimeByRepoId) =>
         this.listRepoWorktreesForListing(repo, projectRuntimeByRepoId),
-      getCachedSuccessfulScan: (repo) => {
-        const known = this.peekRepoWorktreeObservation(repo)
-        if (!known?.current) {
-          return undefined
-        }
-        const result = runtimeResultForObservation(known.observation)
-        const listing = runtimeWorktreeListingFor(result) ?? result
-        return listing.ok ? listing : undefined
-      },
+      getCachedSuccessfulScan: (repo) => this.getCachedSuccessfulScan(repo, 'listing'),
       claimLineagePrune: claimRuntimeLineagePrune,
       listFolderWorkspaces: (repo, repoOwnerCount) =>
         listRuntimeFolderWorkspaces(store, repo, repoOwnerCount),
@@ -246,7 +257,9 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
   }
 
   protected async resolveExplicitWorktreeIdScoped(
-    ...args: ScopedWorktreeIdArgs
+    worktreeId: string,
+    requiredHostId?: ExecutionHostId,
+    reads?: ScopedWorktreeReads
   ): Promise<ResolvedWorktree | null> {
     if (!this.store) {
       return null
@@ -254,7 +267,9 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     // Narrowed projections can't prune the memo, so they don't fill it either.
     return await resolveScopedWorktreeIdRow(
       { ...this.repoWorktreeRowDeps(), rowMemo: undefined },
-      ...args
+      worktreeId,
+      requiredHostId,
+      reads
     )
   }
 
@@ -271,12 +286,15 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       ...cached,
       worktrees: collapsePathEqualWorktreeRows(
         repo,
-        preserveFolderUpgradeWorktreePath(repo, cached.worktrees),
+        await preserveFolderUpgradeWorktreePathAsync(repo, cached.worktrees),
         (worktreeId) => readRuntimeWorktreeMetadata(store, repo, worktreeId) !== undefined
       )
     }
-    const listing =
-      scan.ok && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    const local = getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    // Last-good or stored rows from a failed scan can name a checkout still being created, too.
+    const listing: RuntimeWorktreeScanResult = !local
+      ? scan
+      : scan.ok
         ? {
             ok: true,
             worktrees: await withUnregisteredRemovalCheckouts(
@@ -284,7 +302,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
               withoutInFlightWorktreeCreates(repo.id, scan.worktrees)
             )
           }
-        : scan
+        : { ...scan, worktrees: withoutInFlightWorktreeCreates(repo.id, scan.worktrees) }
     rememberRuntimeWorktreeListing(cached, listing)
     return listing
   }
@@ -299,9 +317,10 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       repo,
       projectRuntimeByRepoId
     )
-    // Why: this process serves no SSH git, so an SSH repo answers from its stored rows.
-    if (sshConnectionId) {
-      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+    // Why: this process serves no SSH git, so an SSH repo answers from its stored rows. A moved
+    // project's retained local row is its WSL host's now: still listed, never read with Git here.
+    if (sshConnectionId || isWslMoveRepoHostOwned(repo)) {
+      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
     return await this.readRepoWorktreeCatalog(
       repo,

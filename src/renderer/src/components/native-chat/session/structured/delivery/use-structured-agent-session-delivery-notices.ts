@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -35,6 +36,7 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
   const held = args.heldNotices
+  const languageRevision = useUiLanguageRevision()
   const own = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({
@@ -44,7 +46,8 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         startFailures,
         commandItemIds
       }),
-    [pending, submissions, agentName, startFailures, commandItemIds]
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- notice text is translated.
+    [pending, submissions, agentName, startFailures, commandItemIds, languageRevision]
   )
   const notices = useMemo(() => (held?.size ? new Map([...held, ...own]) : own), [own, held])
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.
@@ -98,11 +101,14 @@ function sameNoticesKept(
     const before = previous.get(id)
     const same =
       before !== undefined &&
+      before.sending === notice.sending &&
+      before.targetAgent === notice.targetAgent &&
       before.text === notice.text &&
       before.failureKind === notice.failureKind &&
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&
       before.waiting === notice.waiting &&
+      (before.onRetry === undefined) === (notice.onRetry === undefined) &&
       (before.onSendAgain === undefined) === (notice.onSendAgain === undefined) &&
       (before.onDismiss === undefined) === (notice.onDismiss === undefined)
     allKept &&= same

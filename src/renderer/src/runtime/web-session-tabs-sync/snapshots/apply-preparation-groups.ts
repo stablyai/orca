@@ -9,6 +9,7 @@ import { peekWebSessionTerminalPlacementGroup } from '../../hosted-terminals/pla
 import { reconcileClientOwnedTabPlacement } from '../placement/web-session-client-owned-tab-placement'
 import {
   buildMirroredHostGroups,
+  collectHostPredecessors,
   placeUngroupedLinkedChats,
   retainClientPlacedMirroredTabs
 } from '../placement/layout-groups'
@@ -118,21 +119,12 @@ export function prepareWebSessionTabsSnapshotGroups(
         })
       }
     }
-    // The nearest mirrored tab before each one in its host group, so a new tab keeps the host's place.
-    const hostPredecessor = new Map<string, string>()
-    for (const group of snapshot.tabGroups ?? []) {
-      let previous: string | undefined
-      for (const hostTabId of group.tabOrder) {
-        const localTabId = hostToLocalTabId.get(hostTabId)
-        if (localTabId === undefined) {
-          continue
-        }
-        if (previous !== undefined) {
-          hostPredecessor.set(localTabId, previous)
-        }
-        previous = localTabId
-      }
-    }
+    const hostPredecessor = collectHostPredecessors(
+      snapshot,
+      hostToLocalTabId,
+      knownGroupTabIds,
+      options?.contentScope === 'agent-session'
+    )
     const adoptedTabs = mirroredUnifiedTabs
       .filter((tab) => !knownGroupTabIds.has(tab.id))
       .map((tab) => {

@@ -7,6 +7,7 @@ import {
   AiVaultSetSearchEnabledParamsSchema
 } from '../../../../../shared/ai-vault/search/ai-vault-search-contract'
 import { sessionSearchTransportForClient } from '../../../../../shared/ai-vault/search/ai-vault-search-transport'
+import type { AiVaultSearchNamedSession } from '../../../../../shared/ai-vault/search/ai-vault-search-title-match'
 import {
   searchSessionService,
   sessionSearchServiceStatus
@@ -17,8 +18,13 @@ import { conditionalAiVaultListResult } from '../../../../ai-vault/listing/sessi
 import { restampAiVaultListResult } from '../../../../ai-vault/listing/session-list-results'
 import { copyStructuredChatConversation } from '../../../../ai-vault/structured-sessions/structured-chat-conversation-copy'
 import type { AiVaultPrepareSessionResumeArgs } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { hasAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import {
+  ensureAntigravitySlotDeleteOwnership,
+  prepareAntigravitySlotTerminalResume
+} from '../../../../ai-vault/deletion/host-session-delete'
 import { describeAiVaultScanError } from '../../../../../shared/ai-vault/scanning/ai-vault-scan-error-message'
 import {
   assertLegacyAiVaultResumeAllowed,
@@ -52,10 +58,12 @@ export const AI_VAULT_METHODS = [
     params: AiVaultSearchRequestSchema,
     handler: async (params, context) => {
       const transport = sessionSearchTransportForClient(context.clientKind)
-      const response = searchSessionService(params, transport, undefined, { redact: false })
+      const search = (chatNamed?: AiVaultSearchNamedSession[]) =>
+        searchSessionService(params, transport, undefined, { redact: false, chatNamed })
       // Suppress unowned journal hits before transport redaction strips source.filePath.
       return supportsStructuredAgentSessions(context)
-        ? searchWithStructuredOwners(response, {
+        ? searchWithStructuredOwners(search, {
+            query: params.titles === false ? undefined : params.query,
             ensureHost: () =>
               ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
                 context.runtime.ensureStructuredAgentSessionHost()
@@ -63,7 +71,7 @@ export const AI_VAULT_METHODS = [
             transport,
             opensChat: (agent) => clientOpensStructuredChatFromHistory(context, agent)
           })
-        : finalizeUnprojectedSearchResponse(await response, transport)
+        : finalizeUnprojectedSearchResponse(await search(), transport)
     }
   }),
   defineMethod({
@@ -180,9 +188,12 @@ export const AI_VAULT_METHODS = [
           : ensureHost())
         assertLegacyAiVaultResumeAllowed(args)
       }
-      return (
-        (await copyStructuredChatConversation(args)) ?? runtime.prepareAiVaultSessionResume(args)
-      )
+      const copied = await copyStructuredChatConversation(args)
+      if (copied) {
+        return copied
+      }
+      await prepareAntigravitySlotTerminalResume(args)
+      return runtime.prepareAiVaultSessionResume(args)
     }
   }),
   defineMethod({
@@ -204,6 +215,15 @@ export const AI_VAULT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AiVaultDeleteSessionParams,
-    handler: (params, { runtime }) => runtime.deleteAiVaultSession(params)
+    handler: async (params, { runtime }) => {
+      const hostFailed = hasAppEnvironment()
+        ? await ensureAntigravitySlotDeleteOwnership(params, () =>
+            ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+              runtime.ensureStructuredAgentSessionHost()
+            )
+          )
+        : null
+      return hostFailed ?? runtime.deleteAiVaultSession(params)
+    }
   })
 ]

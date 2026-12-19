@@ -11,12 +11,12 @@ import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   appendChatTabOrder,
+  clearAppendToGroup,
   getMobileSessionSnapshotTabIdentityKeys,
   mergeMobileSessionSnapshotTabs,
   mergeMobileSessionTabGroups
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
 import { terminalLayoutContainsLeaf } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { terminalIsOfTab } from '../../session-lifecycle/close/closed-tab-terminal'
 import { getHeadlessMobileSessionGroupId } from '../../terminal/surface/mobile-session-layout-projection'
 import {
@@ -52,10 +52,15 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     if (!existing) {
       return normalizeMobileSessionTabSelection(snapshot)
     }
-    const preservedTabs = this.collectPreservedHeadlessMobileSessionTabs(existing, snapshot)
-    if (preservedTabs.length === 0) {
+    const preserved = this.collectPreservedHeadlessMobileSessionTabs(existing, snapshot)
+    if (preserved.length === 0) {
       return normalizeMobileSessionTabSelection(snapshot)
     }
+    // Why: once the window lists a chat it has placed it, so the host order now holds its real place.
+    const preservedTabs = clearAppendToGroup(
+      preserved,
+      () => new Set(incoming.tabGroups?.flatMap((group) => group.tabOrder))
+    )
     const tabs = mergeMobileSessionSnapshotTabs(snapshot.tabs, preservedTabs)
     const activeTab =
       snapshot.tabGroups !== undefined
@@ -197,18 +202,15 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab
   ): boolean {
-    return (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      getMobileTerminalLeafPtyIds(tab).some((ptyId) => {
-        const pty = this.ptysById.get(ptyId)
-        return (
-          pty?.worktreeId === worktreeId &&
-          pty.connected &&
-          pty.runtimeSessionOwned &&
-          this.paneOfPty(pty).tabId === null
-        )
-      })
-    )
+    return getMobileTerminalLeafPtyIds(tab).some((ptyId) => {
+      const pty = this.ptysById.get(ptyId)
+      return (
+        pty?.worktreeId === worktreeId &&
+        pty.connected &&
+        pty.runtimeSessionOwned &&
+        this.paneOfPty(pty).tabId === null
+      )
+    })
   }
 
   protected buildPreservedHeadlessMobileSessionSnapshot(

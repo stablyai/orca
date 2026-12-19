@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BotSchema } from '../bot-types'
+import { OWNER_VIEW_ACCOUNT } from '../workspace/identity/person-workspace-key'
 import {
   BOT_MAX_SHARES,
   BOT_SHARES_FULL,
@@ -13,8 +14,10 @@ import {
   automationActsFor,
   botHome,
   botHomeName,
+  botHomeAgent,
   botSharePersonName,
-  withBotHome
+  withBotHome,
+  withUnrecordedBotHomeAgents
 } from './bot-home-of'
 
 let next = 0
@@ -121,23 +124,88 @@ describe('a Home Chat for each person, as the bot file keeps them', () => {
 
   it('keeps a teammate’s Home pointer through a save and read', () => {
     const bot = BotSchema.parse(OLD_BOT_FILE)
-    const saved = { ...bot, ...withBotHome(bot, ALICE, 'alice-home') }
+    const saved = {
+      ...bot,
+      ...withBotHome(bot, ALICE, { sessionId: 'alice-home', agent: 'codex' })
+    }
     const read = BotSchema.parse(JSON.parse(JSON.stringify(saved)))
     expect(botHome(read, ALICE)).toBe('alice-home')
     expect(read.chatSessionId).toBe('owner-home')
   })
 
+  it('trusts a teammate Home’s agent only while it names the current Home', () => {
+    const bot = BotSchema.parse(OLD_BOT_FILE)
+    const home = withBotHome(bot, ALICE, { sessionId: 'alice-home', agent: 'codex' })
+    const read = BotSchema.parse(JSON.parse(JSON.stringify({ ...bot, ...home })))
+    expect(botHomeAgent(read, ALICE)).toBe('codex')
+    // An older host moves the pointer and keeps the field it doesn't know as stored.
+    const moved = {
+      ...read,
+      shares: read.shares?.map((share) =>
+        share.kind === 'account' ? { ...share, homeSessionId: 'alice-next' } : share
+      )
+    }
+    expect(botHomeAgent(moved, ALICE)).toBeUndefined()
+  })
+
+  it('stamps unrecorded owner and usable teammate Homes without overwriting recorded ones or touching declined shares', () => {
+    const bot = BotSchema.parse({
+      ...OLD_BOT_FILE,
+      shares: [
+        { ...OLD_BOT_FILE.shares[0], homeSessionId: 'alice-home' },
+        {
+          kind: 'account',
+          shareId: 'share-bo',
+          accountId: 'acct-bo',
+          name: 'Bo',
+          email: 'bo@example.com',
+          addedAt: 1,
+          acceptedAt: 2,
+          homeSessionId: 'bo-home',
+          homeAgent: { sessionId: 'bo-home', agent: 'claude' }
+        },
+        {
+          kind: 'account',
+          shareId: 'share-dec',
+          accountId: 'acct-dec',
+          name: 'Dec',
+          email: 'dec@example.com',
+          addedAt: 1,
+          declinedAt: 3,
+          homeSessionId: 'dec-home'
+        }
+      ]
+    })
+    const stamped = withUnrecordedBotHomeAgents(bot, 'codex')
+    expect(botHomeAgent(stamped, 'owner')).toBe('codex')
+    expect(botHomeAgent(stamped, ALICE)).toBe('codex')
+    expect(botHomeAgent(stamped, { accountId: 'acct-bo' })).toBe('claude')
+    expect(stamped.shares?.[2]).toEqual(bot.shares?.[2])
+    expect(withUnrecordedBotHomeAgents(stamped, 'gemini')).toBe(stamped)
+    const noOwnerHome = BotSchema.parse({ ...OLD_BOT_FILE, chatSessionId: null })
+    expect(withUnrecordedBotHomeAgents(noOwnerHome, 'codex')).toBe(noOwnerHome)
+  })
+
   it('never writes a Home for a removed or declined share, leaving the list as it was', () => {
     const bot = BotSchema.parse(OLD_BOT_FILE)
     const removed = { ...bot, shares: [] }
-    expect(() => withBotHome(removed, ALICE, 'alice-home')).toThrow('bot_not_shared')
+    expect(() => withBotHome(removed, ALICE, { sessionId: 'alice-home', agent: 'codex' })).toThrow(
+      'bot_not_shared'
+    )
     expect(removed.shares).toEqual([])
     const declined = BotSchema.parse({
       ...OLD_BOT_FILE,
       shares: [{ ...OLD_BOT_FILE.shares[0], acceptedAt: undefined, declinedAt: 3 }]
     })
-    expect(() => withBotHome(declined, ALICE, 'alice-home')).toThrow('bot_not_shared')
-    expect(botHome({ ...declined, ...withBotHome(declined, 'owner', 'x') }, ALICE)).toBeNull()
+    expect(() => withBotHome(declined, ALICE, { sessionId: 'alice-home', agent: 'codex' })).toThrow(
+      'bot_not_shared'
+    )
+    expect(
+      botHome(
+        { ...declined, ...withBotHome(declined, 'owner', { sessionId: 'x', agent: 'codex' }) },
+        ALICE
+      )
+    ).toBeNull()
   })
 
   it('an automation saved before stamping acts for the owner; a stamped one never does', () => {
@@ -151,7 +219,7 @@ describe('a Home Chat for each person, as the bot file keeps them', () => {
 })
 
 describe('a teammate share stored before names', () => {
-  it('reads as a teammate, never by its email, until a repeat resolve names it; a repeat never clears or rewrites', () => {
+  it('falls back to its email until a repeat resolve names it; falls back to Teammate when email is also absent', () => {
     // A row an older build wrote: an account share with no name.
     const stored = BotSharesSchema.parse([
       {
@@ -162,8 +230,41 @@ describe('a teammate share stored before names', () => {
         addedAt: 1
       }
     ])
-    expect(botSharePersonName({ shares: stored }, 'acct-alice')).toBe('Teammate')
+    expect(botSharePersonName({ shares: stored }, 'acct-alice')).toBe('alice@example.com')
     expect(botHomeName({ shares: stored }, { accountId: 'acct-alice' })).toBe('Teammate’s Home')
+    // An old record without the email field still falls back to the plain label.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulating a stored share record lacking email.
+    const noEmail = {
+      kind: 'account',
+      shareId: 'old',
+      accountId: 'acct-old',
+      addedAt: 1
+    } as unknown as (typeof stored)[number]
+    expect(botSharePersonName({ shares: [noEmail] }, 'acct-old')).toBe('Teammate')
+    expect(
+      botSharePersonName(
+        { shareViewer: { accountId: 'acct-alice', ownerName: 'host@example.com', teammates: [] } },
+        OWNER_VIEW_ACCOUNT
+      )
+    ).toBe('host@example.com')
+    expect(
+      botSharePersonName(
+        { shareViewer: { accountId: 'acct-alice', ownerName: null, teammates: [] } },
+        OWNER_VIEW_ACCOUNT
+      )
+    ).toBe('Owner')
+
+    // Reading shareViewer normalizes whitespace-only names once at the boundary.
+    const parsedViewer = BotSchema.shape.shareViewer.parse({
+      accountId: 'acct-alice',
+      ownerName: '   ',
+      teammates: [{ accountId: 'acct-alice', name: '   ', joined: true }]
+    })
+    expect(parsedViewer).toEqual({
+      accountId: 'acct-alice',
+      ownerName: null,
+      teammates: [{ accountId: 'acct-alice', name: '', joined: true }]
+    })
 
     const again = { shareId: 'a', email: 'alice@example.com', accountId: 'acct-alice' }
     expect(withBotShareResolved(stored, again)).toBe(stored)

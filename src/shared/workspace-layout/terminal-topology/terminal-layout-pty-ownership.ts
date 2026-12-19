@@ -183,6 +183,22 @@ function resolveOwnedActiveLeafId(
 export function normalizeTerminalLayoutPtyOwnership(
   snapshot: TerminalLayoutSnapshot
 ): TerminalLayoutPtyOwnershipNormalization {
+  const bindings = snapshot.ptyIdsByLeafId
+  if (!bindings) {
+    return { snapshot, changed: false }
+  }
+  let boundCount = 0
+  for (const leafId in bindings) {
+    if (Object.hasOwn(bindings, leafId) && bindings[leafId]) {
+      boundCount += 1
+      if (boundCount > 1) {
+        break
+      }
+    }
+  }
+  if (boundCount <= 1) {
+    return { snapshot, changed: false }
+  }
   const { orderedLeafIds, retainedLeafIdByRemovedLeafId } =
     findDuplicatePtyLeafReplacements(snapshot)
   if (retainedLeafIdByRemovedLeafId.size === 0) {

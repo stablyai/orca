@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { hashKey, useQueries, type QueryObserverResult } from '@tanstack/react-query'
+import {
+  hashKey,
+  useQueries,
+  type QueryObserverResult,
+  type QueryState
+} from '@tanstack/react-query'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { hostObserverOptions } from '../../query/host-query'
@@ -26,8 +31,11 @@ import {
   subscribeKeptHomeComputers
 } from './kept-home-computers'
 
-const combine = (results: QueryObserverResult<HomeComputerBots>[]) =>
-  results.map((result) => result.data)
+// A read that failed and isn't retrying ends that computer's first listing.
+const combine = (results: QueryObserverResult<HomeComputerBots>[]) => ({
+  data: results.map((result) => result.data),
+  failed: results.map((result) => result.isError && result.fetchStatus === 'idle')
+})
 const combineOwnWork = (results: QueryObserverResult<HomeBotOwnWork | null>[]) =>
   results.map((result) => result.data ?? null)
 
@@ -49,18 +57,33 @@ export function useHomeBots(args: {
   const t = useMobileTranslation()
   const queries = useMemo(
     () =>
-      homeHosts.map((host) =>
-        hostObserverOptions(
+      homeHosts.map((host) => ({
+        ...hostObserverOptions(
           homeBotsQuery,
           host.client,
           host.hostId,
           HOST_LIST_TARGET,
           NO_HOST_LIST_INPUT
-        )
-      ),
+        ),
+        // A snooze can end without a botsChanged notice, even when no bot currently has a badge.
+        refetchInterval: ({ state }: { state: QueryState<HomeComputerBots> }) => {
+          if (!state.data || state.status === 'error') {
+            return false
+          }
+          let delay = Infinity
+          for (const { answer } of state.data.answers) {
+            if (answer.kind === 'bots' && answer.needsYouChangeInMs !== undefined) {
+              delay = Math.min(delay, answer.needsYouChangeInMs)
+            }
+          }
+          return Number.isFinite(delay)
+            ? Math.min(2 ** 31 - 1, Math.max(3000, state.data.readAt + delay + 1000 - Date.now()))
+            : false
+        }
+      })),
     [homeHosts]
   )
-  const results = useQueries({ queries, combine, subscribed })
+  const { data: results, failed } = useQueries({ queries, combine, subscribed })
   // Each computer's own agents' chats and other people's work, re-read on its own changes (workers too).
   const ownWorkQueries = useMemo(
     () =>
@@ -126,6 +149,15 @@ export function useHomeBots(args: {
     }
     return { kept: byHost, hydrated: done }
   }, [hostIds, records])
+  // Every computer's first listing is in: a kept copy, a fresh answer, or one that can't come.
+  const firstListed = homeHosts.every(
+    ({ hostId }, at) =>
+      hydrated.has(hostId) &&
+      (kept[hostId] !== undefined ||
+        fresh.has(hostId) ||
+        unreachableHosts.has(hostId) ||
+        failed[at] === true)
+  )
   const computedRelayedTargets = useMemo(
     () =>
       selectHomeRelayedGroupTargets({
@@ -217,11 +249,12 @@ export function useHomeBots(args: {
   )
   const shared = useHomeSharedAgentRows(homeHosts, hostStates, botsReadAt)
   const listed = useMemo(
-    () =>
-      shared.length === 0
-        ? bots
-        : { ...bots, rows: [...bots.rows, ...shared].sort(compareHomeBotRows) },
-    [bots, shared]
+    () => ({
+      ...bots,
+      rows: shared.length === 0 ? bots.rows : [...bots.rows, ...shared].sort(compareHomeBotRows),
+      firstListed
+    }),
+    [bots, shared, firstListed]
   )
-  return { bots: listed, botsByHost: reads }
+  return listed
 }

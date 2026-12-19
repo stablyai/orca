@@ -86,6 +86,9 @@ const HOST_INDEX_ROUTE = '[hostId]/index'
 
 // A session opened in its host list's place (Home's agent and bot rows), so Back leaves the host instead of showing the list.
 export const STANDALONE_SESSION_PARAM = 'standalone'
+// A bot session opened only to show one of its items (Activity's rows), and that item's page: the page shows at
+// once over the session, and its Back leaves the bot too.
+export const ITEM_ONLY_PARAM = 'itemOnly'
 
 export function isStandaloneSessionHref(href: string): boolean {
   const [path = '', query = ''] = (href.split('#')[0] ?? '').split('?')
@@ -170,7 +173,7 @@ function mountedHostStack(
   return { key: hostState.key, routeKey: hostRoute.key }
 }
 
-// Mount the host first, then open the target after its stack commits; a cold nested push otherwise resolves to a blank index without hostId.
+// A screen that takes the host list's place opens in one push (mounting the list first flashed it); a session mounts its host's list first, then opens over it.
 export function navigateToHostStackRoute(
   navigation: HostStackRootNavigation,
   router: HostStackRouter,
@@ -230,20 +233,23 @@ export function navigateToHostStackRoute(
     }
     return SETTLED_NAVIGATION
   }
-  return open === null
-    ? openWhenHostStackCommits(
-        navigation,
-        router,
-        hostId,
-        () => router.push(hostStackHostRoute(hostId)),
-        [target, openInHostDocument]
-      )
-    : openWhenHostStackCommits(navigation, router, hostId, () =>
-        router.push({
-          pathname: '/h/[hostId]',
-          params: { hostId, [BRIDGE_OPEN_ROUTE_PARAM]: open }
-        })
-      )
+  // Activity has no host list to return to. Start its document on the session itself.
+  const itemOnly = target.params[ITEM_ONLY_PARAM] === '1' && !opensOverHostList(target)
+  if (!opensInHostStack(target) || itemOnly) {
+    router.push(hostStackRouteHref(target))
+    return SETTLED_NAVIGATION
+  }
+  const hostHref =
+    open === null
+      ? hostStackHostRoute(hostId)
+      : { pathname: '/h/[hostId]' as const, params: { hostId, [BRIDGE_OPEN_ROUTE_PARAM]: open } }
+  return openWhenHostStackCommits(
+    navigation,
+    router,
+    hostId,
+    () => router.push(hostHref),
+    open === null ? [target, openInHostDocument] : null
+  )
 }
 
 // Push the host, then open the latest target on its stack once it commits; another tap for this host retargets instead of pushing a second document.

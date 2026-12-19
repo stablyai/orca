@@ -6,6 +6,7 @@ import {
   decryptBytes,
   deriveSharedKey,
   encrypt,
+  encryptBytes,
   generateKeyPair,
   publicKeyFromBase64,
   publicKeyToBase64
@@ -32,9 +33,11 @@ export function pair(
 export async function connectPhone(
   desktop: OrcaRuntimeRpcServer,
   name: string,
-  cleanups: (() => Promise<void> | void)[]
+  cleanups: (() => Promise<void> | void)[],
+  // A paired desktop/web client signs in as `runtime` and declares its capabilities.
+  client: { scope?: 'mobile' | 'runtime'; clientCapabilities?: readonly string[] } = {}
 ) {
-  const pairing = pair(desktop, 'mobile', name)
+  const pairing = pair(desktop, client.scope ?? 'mobile', name)
   const keys = generateKeyPair()
   const sharedKey = deriveSharedKey(keys.secretKey, publicKeyFromBase64(pairing.publicKeyB64))
   const ws = new WebSocket(pairing.endpoint)
@@ -51,7 +54,13 @@ export async function connectPhone(
       if (text.includes('e2ee_ready')) {
         ws.send(
           encrypt(
-            JSON.stringify({ type: 'e2ee_auth', deviceToken: pairing.deviceToken }),
+            JSON.stringify({
+              type: 'e2ee_auth',
+              deviceToken: pairing.deviceToken,
+              ...(client.clientCapabilities
+                ? { clientCapabilities: client.clientCapabilities }
+                : {})
+            }),
             sharedKey
           )
         )
@@ -78,13 +87,15 @@ export async function connectPhone(
     frames,
     binaries,
     close: () => ws.close(),
+    sendBinary: (bytes: Uint8Array) => ws.send(encryptBytes(bytes, sharedKey)),
     send(
       id: string,
       method: string,
       params: unknown,
       executionHost: string | null = TARGET,
       expectedRuntimeSource?: { sourceId: string; runtimeId: string },
-      untrustedScope?: { callerScope: string; clientKind: string }
+      untrustedScope?: { callerScope: string; clientKind: string },
+      envelope?: Record<string, unknown>
     ) {
       ws.send(
         encrypt(
@@ -95,7 +106,8 @@ export async function connectPhone(
             method,
             params,
             executionHost: executionHost ?? undefined,
-            ...(expectedRuntimeSource ? { expectedRuntimeSource } : {})
+            ...(expectedRuntimeSource ? { expectedRuntimeSource } : {}),
+            ...envelope
           }),
           sharedKey
         )

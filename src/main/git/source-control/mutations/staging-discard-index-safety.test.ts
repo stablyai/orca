@@ -3,10 +3,36 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
+import type * as GitDiscardPathSafety from '../../../../shared/git/paths/git-discard-path-safety'
 import { bulkUnstageFiles, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
+import { applyEmptyIndexRemovals } from './intent-to-add-discard'
+
+const concurrentStageHook = vi.hoisted((): { beforeRemove: (() => Promise<void>) | null } => ({
+  beforeRemove: null
+}))
+
+vi.mock('../../../../shared/git/paths/git-discard-path-safety', async (importOriginal) => {
+  const actual = await importOriginal<typeof GitDiscardPathSafety>()
+  return {
+    ...actual,
+    removeSafeUntrackedDiscardTarget: async (worktreePath, filePath, removePath) => {
+      if (concurrentStageHook.beforeRemove) {
+        await concurrentStageHook.beforeRemove()
+      }
+      return actual.removeSafeUntrackedDiscardTarget(worktreePath, filePath, removePath)
+    },
+    removeSafeUntrackedDiscardTargets: async (worktreePath, filePaths, removePaths, beforeRemove) =>
+      actual.removeSafeUntrackedDiscardTargets(worktreePath, filePaths, removePaths, async () => {
+        await beforeRemove?.()
+        if (concurrentStageHook.beforeRemove) {
+          await concurrentStageHook.beforeRemove()
+        }
+      })
+  }
+})
 
 function gitInit(dir: string): void {
   execFileSync('git', ['init'], { cwd: dir, stdio: 'pipe' })
@@ -32,6 +58,7 @@ describe('staging and discard preserve index authority', () => {
   })
 
   afterEach(async () => {
+    concurrentStageHook.beforeRemove = null
     await rm(repo, { recursive: true, force: true })
   })
 
@@ -150,6 +177,82 @@ describe('staging and discard preserve index authority', () => {
 
     expect(await readFile(path.join(repo, 'empty.txt'), 'utf8')).toBe('')
     expect(await git(['status', '--porcelain'])).toBe('')
+  })
+
+  it.each(modes)(
+    'preserves an intent-to-add file staged concurrently before bulk=$bulk discard removes it',
+    async (mode) => {
+      await writeFile(path.join(repo, 'tracked.txt'), 'committed\n')
+      gitCommit(repo, 'initial')
+      await writeFile(path.join(repo, 'tracked.txt'), 'modified\n')
+      await writeFile(path.join(repo, 'race-staged.txt'), 'just staged\n')
+      await writeFile(path.join(repo, 'still-ita.txt'), 'discard me\n')
+      await git(['add', '--intent-to-add', 'race-staged.txt', 'still-ita.txt'])
+
+      concurrentStageHook.beforeRemove = async () => {
+        await git(['add', 'race-staged.txt'])
+      }
+
+      const targets = mode.bulk
+        ? ['tracked.txt', 'race-staged.txt', 'still-ita.txt']
+        : ['race-staged.txt']
+      await mutate(mode, 'discard', targets)
+
+      expect(await readFile(path.join(repo, 'race-staged.txt'), 'utf8')).toBe('just staged\n')
+      expect(await git(['show', ':race-staged.txt'])).toBe('just staged\n')
+      if (mode.bulk) {
+        expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('committed\n')
+        await expect(readFile(path.join(repo, 'still-ita.txt'), 'utf8')).rejects.toMatchObject({
+          code: 'ENOENT'
+        })
+        expect(await git(['status', '--porcelain'])).toBe('A  race-staged.txt\n')
+      } else {
+        expect(await git(['status', '--porcelain', '--', 'race-staged.txt'])).toBe(
+          'A  race-staged.txt\n'
+        )
+      }
+    }
+  )
+
+  it('atomically refuses to drop a staged non-empty entry while removing intent-to-add siblings', async () => {
+    gitCommit(repo, 'initial')
+    const specialPath = 'dir with space/quote-é.txt'
+    await mkdir(path.join(repo, 'dir with space'))
+    await writeFile(path.join(repo, 'ita-a.txt'), 'a\n')
+    await writeFile(path.join(repo, 'staged.txt'), 'staged content\n')
+    await writeFile(path.join(repo, 'ita-b.txt'), 'b\n')
+    await writeFile(path.join(repo, specialPath), 'special\n')
+    await git(['add', '--intent-to-add', 'ita-a.txt', 'ita-b.txt', specialPath])
+    await git(['add', 'staged.txt'])
+
+    const removed = await applyEmptyIndexRemovals(repo, [
+      { repoRelativePath: 'ita-a.txt', mode: '100644', filePaths: ['ita-a.txt'] },
+      { repoRelativePath: 'staged.txt', mode: '100644', filePaths: ['staged.txt'] },
+      { repoRelativePath: 'ita-b.txt', mode: '100644', filePaths: ['ita-b.txt'] },
+      { repoRelativePath: specialPath, mode: '100644', filePaths: [specialPath] }
+    ])
+
+    expect(removed).toEqual(['ita-a.txt', 'ita-b.txt', specialPath])
+    expect(await git(['show', ':staged.txt'])).toBe('staged content\n')
+    expect(await git(['diff', '--cached', '--name-only'])).toBe('staged.txt\n')
+  })
+
+  it('propagates fatal index lock errors from applyEmptyIndexRemovals', async () => {
+    gitCommit(repo, 'initial')
+    await writeFile(path.join(repo, 'locked.txt'), 'content\n')
+    await git(['add', '--intent-to-add', 'locked.txt'])
+    const lockPath = path.join(repo, '.git', 'index.lock')
+    await writeFile(lockPath, '')
+
+    try {
+      await expect(
+        applyEmptyIndexRemovals(repo, [
+          { repoRelativePath: 'locked.txt', mode: '100644', filePaths: ['locked.txt'] }
+        ])
+      ).rejects.toThrow()
+    } finally {
+      await rm(lockPath, { force: true })
+    }
   })
 
   it.each(modes)('unstages selected unborn paths on bulk=$bulk', async (mode) => {

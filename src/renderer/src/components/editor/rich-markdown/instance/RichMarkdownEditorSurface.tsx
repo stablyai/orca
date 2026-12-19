@@ -1,7 +1,12 @@
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import type React from 'react'
+import 'katex/dist/katex.min.css'
+import '@/assets/rich-markdown-editor.css'
 import { EditorContent } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
+import { RichMarkdownTableOfContentsCollapse } from '../viewport/RichMarkdownTableOfContentsCollapse'
+import { useRichMarkdownCodeWrap } from '../code-blocks/rich-markdown-code-wrap'
+import { RichMarkdownEditorShell } from './RichMarkdownEditorShell'
 import { RichMarkdownToolbar } from '../commands/RichMarkdownToolbar'
 import { RichMarkdownSearchBar } from '../search/RichMarkdownSearchBar'
 import { RichMarkdownSlashMenu } from '../commands/RichMarkdownSlashMenu'
@@ -195,22 +200,28 @@ export function RichMarkdownEditorSurface({
   onNavigateTableOfContentsItem,
   onCloseTableOfContents
 }: RichMarkdownEditorSurfaceProps): React.JSX.Element {
+  const wrapCode = useRichMarkdownCodeWrap(editor)
   return (
-    <div className="rich-markdown-editor-layout">
-      {showTableOfContents ? (
+    <div className="rich-markdown-editor-layout" data-wrap-code={wrapCode}>
+      <RichMarkdownTableOfContentsCollapse
+        open={showTableOfContents}
+        editor={editor}
+        scrollContainerRef={scrollContainerRef}
+      >
         <MarkdownTableOfContentsPanel
           items={tableOfContentsItems}
           onClose={onCloseTableOfContents ?? (() => {})}
           onNavigate={onNavigateTableOfContentsItem}
         />
-      ) : null}
-      <div
-        ref={rootRef}
-        onBlur={onFocusLeave}
-        className={`rich-markdown-editor-shell ${
-          reviewRailExpanded ? 'has-rich-markdown-review-notes' : ''
-        }`.trim()}
-        style={{ '--editor-font-zoom-level': editorFontZoomLevel } as React.CSSProperties}
+      </RichMarkdownTableOfContentsCollapse>
+      <RichMarkdownEditorShell
+        editor={editor}
+        editorFontZoomLevel={editorFontZoomLevel}
+        rootRef={rootRef}
+        onFocusLeave={onFocusLeave}
+        scrollContainerRef={scrollContainerRef}
+        reviewRailExpanded={reviewRailExpanded}
+        annotationPopoverFrom={annotationPopover?.from}
       >
         <RichMarkdownToolbar
           editor={editor}
@@ -345,7 +356,7 @@ export function RichMarkdownEditorSurface({
           onCopyNotes={onCopyReviewNotes}
           onDelivered={onReviewNotesDelivered}
         />
-      </div>
+      </RichMarkdownEditorShell>
     </div>
   )
 }

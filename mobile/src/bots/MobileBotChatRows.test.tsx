@@ -128,7 +128,7 @@ function makeHomeChat(runningCount: number, waitingCount = 0): BotChatTreeChat {
 
 function renderRow(
   facts: MobileBotChatRowFacts,
-  onOpen: (home: Worktree, paneKey: string) => void
+  onOpen: (home: Worktree, paneKey?: string) => void
 ) {
   let renderer: ReactTestRenderer
   act(() => {

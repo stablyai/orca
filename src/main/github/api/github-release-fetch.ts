@@ -39,6 +39,15 @@ function isPrimaryRateLimited(res: Response): boolean {
   )
 }
 
+/** GitHub's secondary limit: a retry-after header, or its message when the header is absent. Reads the body. */
+async function isSecondaryRateLimited(res: Response): Promise<boolean> {
+  if (res.headers.get('retry-after') !== null) {
+    return true
+  }
+  const text = await res.text().catch(() => '')
+  return /secondary rate limit/i.test(text)
+}
+
 function resetAtMsFromHeaders(headers: Headers, nowMs: number): number | null {
   const retryAfterMs = parseRetryAfterHeaderMs(
     headers.get('retry-after'),
@@ -113,6 +122,13 @@ export async function fetchGitHubPublicApiJson(
     if (resetAtMs !== null && credential) {
       recordGhPrimaryRateLimit('core', resetAtMs, credential.rateLimitScope)
     }
+    await res.body?.cancel().catch(() => undefined)
+    usedToken = false
+    res = await doFetch(null)
+  } else if (token && res.status === 403 && !(await isSecondaryRateLimited(res))) {
+    // Why: a non-quota 403 (SSO enforcement, a token scoped away from this repo) says nothing against
+    // public metadata; read it as before auth was added, and keep the token. A secondary limit asks
+    // callers to wait, so it fails like any other error.
     await res.body?.cancel().catch(() => undefined)
     usedToken = false
     res = await doFetch(null)

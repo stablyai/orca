@@ -92,13 +92,15 @@ export function mutateQueued<TValue>(
 }
 
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
-export function sendQueuedStructuredAgentMessage(
+export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: { envelope: AgentSessionMutationEnvelope; messageId: string }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
-  const { messageId } = params
+  const { messageId, envelope } = params
   const operationId = params.envelope.clientOperationId
+  /** Sending a pick now while a turn runs ends that turn once the card is marked to go next. */
+  let interruptTurnId: string | null = null
   const plan: MutationPlan<AgentSessionSendResult> = {
     method: 'agentSession.queuedMessageSend',
     fields: { messageId },
@@ -140,37 +142,36 @@ export function sendQueuedStructuredAgentMessage(
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
-      const picksOtherAgent = queuedPick.queuedCardPicksOtherAgent(context, record, row)
-      const pickRefusal = picksOtherAgent
-        ? queuedPick.queuedSendPickRefusal(caller, record, row, work)
-        : null
-      if (pickRefusal) {
-        return invalid(pickRefusal)
+      const prepared = await queuedPick.prepareQueuedSendDispatch({
+        context,
+        caller,
+        sessionId: ctx.sessionId,
+        record,
+        row,
+        work,
+        journal: ctx.journal
+      })
+      if (prepared.kind === 'refused') {
+        return { ok: false, refusal: prepared.refusal }
       }
-      if (
-        await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, picksOtherAgent)
-      ) {
-        const card =
-          (await ctx.journal.queuedMessages.steerWhenReady(messageId, picksOtherAgent)) ?? row
-        return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
+      if (prepared.kind === 'wait') {
+        interruptTurnId = prepared.interruptTurnId
+        return {
+          ok: true,
+          value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
+        }
       }
       const submissionId = operationId
-      const unstaged = picksOtherAgent
-        ? await queuedPick.stageQueuedSendPick(context, ctx.sessionId, row, submissionId)
-        : null
-      if (unstaged) {
-        return invalid(unstaged)
-      }
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        const effectiveOptions = queuedPick.queuedSendOptions(context, record, row, picksOtherAgent)
         await ctx.journal.appendSubmission(
           {
             clientMessageId: submissionId,
             origin: 'client',
             payloadFingerprint: row.fingerprint,
             body: row.body,
-            ...(effectiveOptions ? { options: effectiveOptions } : {}),
+            ...(prepared.options ? { options: prepared.options } : {}),
+            ...(prepared.targetSelection ? { targetSelection: prepared.targetSelection } : {}),
             fence: ctx.fence,
             handoverRecorded: true
           },
@@ -178,9 +179,6 @@ export function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt
         )
       } catch (error) {
-        if (picksOtherAgent) {
-          await queuedPick.unstageQueuedSendPick(context, ctx.sessionId, submissionId)
-        }
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
         }
@@ -238,7 +236,10 @@ export function sendQueuedStructuredAgentMessage(
         : null
     }
   }
-  return mutateQueued(context, caller, params.envelope, plan)
+  const result = await mutateQueued(context, caller, params.envelope, plan)
+  // Outside the lane, once the card is marked: the turn's end is written on that lane.
+  queuedPick.interruptTurnForPick(context, envelope.sessionId, result.ok ? interruptTurnId : null)
+  return result
 }
 
 /** Discard with no text in the reply; published removal is the client’s outcome. */

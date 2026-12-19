@@ -179,7 +179,11 @@ export function TaskPageSourceBar({
                 })
               }}
             >
-              <SelectTrigger size="xs" className="max-w-55 min-w-0">
+              <SelectTrigger
+                size="xs"
+                aria-label={t('auto.components.TaskPage.jiraSiteLabel', 'Jira site')}
+                className="max-w-55 min-w-0"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

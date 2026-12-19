@@ -116,7 +116,11 @@ export class WorkspacePortPathIndex {
         break
       }
       node = child
-      if (node.value && (i + 1 === cwd.length || cwd.charCodeAt(i + 1) === 47)) {
+      // Why: a filesystem-root workspace path already ends in a separator.
+      if (
+        node.value &&
+        (i + 1 === cwd.length || cwd.charCodeAt(i + 1) === 47 || cwd.charCodeAt(i) === 47)
+      ) {
         best = node.value
       }
     }

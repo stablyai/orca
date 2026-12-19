@@ -15,8 +15,8 @@ export function sendSharedControlRequest(args: {
   channel: Parameters<
     typeof sharedControlProtocol.sendSharedControlEncryptedSerialized
   >[0]['channel']
-}): void {
-  sharedControlSend.sendSharedControlRequest({
+}): boolean {
+  return sharedControlSend.sendSharedControlRequest({
     pendingRequests: args.pendingRequests,
     requestId: args.requestId,
     send: (serialized) =>

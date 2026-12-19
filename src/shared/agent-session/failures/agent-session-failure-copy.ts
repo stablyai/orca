@@ -41,6 +41,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   sendAgainToTryOnceMore: 'Send your message again to try once more.',
   couldNotStart: "{{agent}} couldn't start.",
   couldNotRestart: "{{agent}} couldn't restart.",
+  mcpServerFailed: 'The {{server}} MCP server failed to connect. Reconnect it or remove it.',
   cliTooOld:
     'Your {{agent}} CLI on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.',
   startTimedOut: '{{agent}} took too long to start (no response to {{method}} after {{seconds}}s).',
@@ -66,6 +67,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity. Then send your message again.",
   antigravitySystemNotSignedIn:
     "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat, then send your message again.",
+  antigravityAuthUnreachable: "Antigravity couldn't reach Google to verify your sign-in.",
   agentCommandNotSignedIn:
     'Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.',
   interactiveAgentNotSignedIn:
@@ -111,7 +113,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   launchPreparationFailed:
     "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
   conversationOpenElsewhere:
-    'Codex is still holding this conversation open. Try again in a moment, or close other Codex terminals.',
+    'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
   claudeBackgroundSessionOwned:
     'Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.',
   conversationOpenInTerminal:
@@ -137,6 +139,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   providerResponseFailed:
     "{{agent}} couldn't finish this response. Open Details for more information.",
   providerResponseFailedQuoted: "{{agent}} couldn't finish this response: {{detail}}.",
+  permissionCheckUnavailable:
+    "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
   modelNotSelected:
     '{{agent}} has no model selected. Check your model selection and {{agent}} sign-in, then send again.',
   modelUnavailableUpdate:
@@ -218,7 +222,16 @@ export const AGENT_SESSION_FAILURE_COPY = {
   sessionRestoredWithHistory:
     "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
   sessionBackendChanged:
-    'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
+    'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.',
+  sessionReplacedForMcpServers:
+    "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages.",
+  agentSwitchUnavailable:
+    "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
+  agentSwitchNoAccount:
+    "Couldn't switch to {{targetAgent}}: it isn't signed in here. Sign in to {{targetAgent}}, then send this message again. This chat is still on {{agent}}.",
+  agentSwitchDropsApprovals:
+    "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
+  agentSwitchFailed: "Couldn't switch agents, so this chat stays on {{agent}}."
 } as const
 
 export type AgentSessionFailureCopyId = keyof typeof AGENT_SESSION_FAILURE_COPY
@@ -229,6 +242,7 @@ export type AgentSessionFailureCopyValues = {
   installedVersion?: string
   minimumVersion?: string
   agent?: string
+  targetAgent?: string
   plugin?: string
   command?: string
   loginCommand?: string
@@ -245,6 +259,8 @@ export type AgentSessionFailureCopyValues = {
   size?: string
   attempt?: string
   maxRetries?: string
+  /** The MCP server the agent's own start rejection blamed (`failedMcpServer`). */
+  server?: string
   /** A provider protocol method that got no answer, e.g. `thread/start`. */
   method?: string
   seconds?: string

@@ -5,6 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { BotItemsHostDeps } from './bot-items-runtime'
 import { BotItemsHost } from './bot-items-runtime'
 import { botItemsStoreFile } from './bot-items-input'
+import { BotItemsStore } from './bot-items-store'
+import type { BotItemsRemote } from './bot-items-ops'
 
 const state = vi.hoisted(() => ({ directory: '/profile' }))
 const directories: string[] = []
@@ -34,6 +36,95 @@ function hostWith(deps: Partial<BotItemsHostDeps>): BotItemsHost {
 
 afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true })))
+})
+
+it('counts old unanswered items on the host and refreshes at the next snooze expiry', async () => {
+  const store = BotItemsStore.open(':memory:')
+  const day = 86_400_000
+  const now = 20 * day
+  const wakeAt = now + day
+  const actor = { kind: 'bot', botId: 'bot', chatId: 'home' } as const
+  const addQuestion = (title: string) => {
+    const { uid } = store.add(
+      {
+        ownerBotId: actor.botId,
+        chatId: actor.chatId,
+        source: { kind: 'home', title: null },
+        title,
+        status: 'working',
+        links: []
+      },
+      actor,
+      now - 7 * day
+    )
+    const { eventId } = store.set(
+      uid,
+      // A real open question: the owner's plain comment leaves it waiting, so it still counts.
+      { status: 'needs_you', ask: { questions: [{ prompt: title, options: [] }] } },
+      actor,
+      now - 6 * day
+    )
+    return { uid, othersLastEventId: eventId! }
+  }
+  try {
+    const old = addQuestion('Which release?')
+    const snoozed = addQuestion('Which headline?')
+    store.ownerSnooze({ items: [snoozed], until: wakeAt }, { kind: 'owner' }, now - day)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the count only reads the bot's identity and the original code's stale setting.
+    const host = hostWith({ bots: () => [{ id: actor.botId, itemsStale: 5 }] as never })
+    const needsYou: BotItemsRemote['needsYou'] = async (...args) => store.needsYou(...args)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host only asks this worker adapter for Needs you counts.
+    vi.spyOn(host, 'existingStore').mockResolvedValue({ needsYou } as BotItemsRemote)
+
+    expect(await host.needsYouCounts(now)).toEqual({
+      counts: { bot: 1 },
+      othersLast: { bot: old.othersLastEventId },
+      staleInMs: day,
+      at: now
+    })
+    expect(await host.needsYouCounts(now, { legacy: true })).toEqual({
+      counts: {},
+      othersLast: {},
+      staleInMs: day,
+      at: now
+    })
+    expect(await host.needsYouCounts(wakeAt)).toEqual({
+      counts: { bot: 2 },
+      othersLast: { bot: snoozed.othersLastEventId },
+      at: wakeAt
+    })
+    expect(await host.needsYouCounts(wakeAt, { legacy: true })).toEqual({
+      counts: { bot: 1 },
+      othersLast: { bot: snoozed.othersLastEventId },
+      staleInMs: 5 * day,
+      at: wakeAt
+    })
+    expect(await host.needsYouCounts(wakeAt + 5 * day, { legacy: true })).toEqual({
+      counts: {},
+      othersLast: {},
+      at: wakeAt + 5 * day
+    })
+    const commentAt = wakeAt + 6 * day
+    store.ownerComment(
+      old.uid,
+      'I will respond this week.',
+      { kind: 'owner' },
+      [],
+      commentAt,
+      undefined,
+      undefined,
+      true
+    )
+    expect(await host.needsYouCounts(commentAt, { legacy: true })).toEqual({
+      counts: { bot: 1 },
+      othersLast: { bot: old.othersLastEventId },
+      staleInMs: 5 * day,
+      at: commentAt
+    })
+  } finally {
+    store.dispose()
+  }
 })
 
 it('keeps item-mail attachment retention unknown only while an existing store cannot read', async () => {

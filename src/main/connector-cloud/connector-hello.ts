@@ -20,6 +20,7 @@ import {
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE
 } from '../../shared/connector-cloud-features'
 import type { ConnectorResult } from './connector-cloud-request'
@@ -38,7 +39,8 @@ import { jsonBytes } from './connector-snapshot'
 // handles every share delivery (share_resolved, share_accept, share_send); said whether or not
 // sharing is on, since while it is off each one is answered unsupported and the cloud keeps it.
 // answers.itemLinks: an agent's item link reaches the cloud only for an item this machine has
-// (connector-item-links.ts).
+// (connector-item-links.ts). item.ask.card: Slack item-question cards and standalone item_answer
+// deliveries, listed only while enabled and this machine handles itemAnswer.
 const FEATURES = [
   'answer',
   CONNECTOR_ANSWER_TEXT_FEATURE,
@@ -61,7 +63,7 @@ const FEATURES = [
 ]
 const PROMPT_KINDS = ['approval', 'question']
 // Listed by hand: a source joins only once this build's seam handles its conversations.
-const SOURCES = ['slack', 'linear', 'github']
+const SOURCES = ['slack', 'linear', 'github', 'discord']
 
 // The answer as this machine reads it: the shared contract's wake offer beside the rest.
 export const ConnectorHelloAnswer = lazyZodSchema(() =>
@@ -80,6 +82,8 @@ export type ConnectorHelloSaid = {
   triggers: ConnectorTrigger[]
   /** The key teammates seal held messages to; null from a machine without one (it holds nothing). */
   hostKey: string | null
+  /** Whether this machine advertises `item.ask.card` (host setting opted in and itemAnswer wired). */
+  itemAskCard: boolean
 }
 
 /**
@@ -96,16 +100,37 @@ export function connectorHelloSaid(
   const triggers = machine.triggers()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
   const hostKey = machine.shareSend?.hostKey() ?? null
+  const itemAskCard = Boolean(machine.itemAnswer && machine.itemAskCardsEnabled?.() === true)
   const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   if (bots.length <= maxHelloBots) {
-    return { bots, paged: false, cut: false, triggers, hostKey }
+    return { bots, paged: false, cut: false, triggers, hostKey, itemAskCard }
   }
   if (cloudFeatures === null) {
-    return { bots: null, paged: false, cut: false, triggers, hostKey }
+    return { bots: null, paged: false, cut: false, triggers, hostKey, itemAskCard }
   }
   return cloudFeatures.has('bots.pages' satisfies ConnectorCloudFeature)
-    ? { bots, paged: true, cut: false, triggers, hostKey }
-    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, triggers, hostKey }
+    ? { bots, paged: true, cut: false, triggers, hostKey, itemAskCard }
+    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, triggers, hostKey, itemAskCard }
+}
+
+function helloBotPages(said: ConnectorHelloSaid) {
+  // Fresh each hello: the cloud takes the staged pages it names.
+  return said.paged && said.bots
+    ? {
+        inventoryId: randomUUID(),
+        pages: Math.ceil(said.bots.length / CONNECTOR_CLIENT_LIMITS.maxHelloBots)
+      }
+    : undefined
+}
+
+/** What this host would have to omit now. Use the same projection for both the rule and byte limits. */
+export function omittedTriggers(
+  machine: ConnectorMachine,
+  features: ReadonlySet<string> | null
+): ConnectorTrigger[] {
+  const said = connectorHelloSaid(machine, features)
+  const { body } = connectorHello(machine, said, helloBotPages(said))
+  return body.triggersTruncated ? said.triggers.slice(body.triggers.length) : []
 }
 
 /** Says `said`, after staging a paged hello's bots: the cloud's answer, and whether it left any out. */
@@ -115,11 +140,9 @@ export async function sayConnectorHello(
   transport: ConnectorTransport,
   signal: AbortSignal
 ): Promise<ConnectorResult<{ answer: z.infer<typeof ConnectorHelloAnswer>; trimmed: boolean }>> {
-  let botPages: { inventoryId: string; pages: number } | undefined
-  if (said.paged && said.bots) {
+  const botPages = helloBotPages(said)
+  if (botPages && said.bots) {
     const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
-    // Fresh each hello: the cloud's hello takes the pages it names, so a retry stages them again.
-    botPages = { inventoryId: randomUUID(), pages: Math.ceil(said.bots.length / maxHelloBots) }
     for (let index = 0; index < botPages.pages; index++) {
       const bots = said.bots.slice(index * maxHelloBots, (index + 1) * maxHelloBots)
       const staged = await transport.call(
@@ -156,7 +179,10 @@ export function connectorHello(
   said: ConnectorHelloSaid,
   /** For a paged hello: the staged pages it names. */
   botPages?: { inventoryId: string; pages: number }
-): { body: unknown; trimmed: boolean } {
+): {
+  body: Record<string, unknown> & { triggers: ConnectorTrigger[]; triggersTruncated: boolean }
+  trimmed: boolean
+} {
   const envelope = {
     v: 1,
     contract: CONNECTOR_CONTRACT_VERSION,
@@ -171,7 +197,11 @@ export function connectorHello(
     agents: [],
     projects: [],
     promptKinds: PROMPT_KINDS,
-    features: machine.prEvent ? [...FEATURES, 'prEvents'] : FEATURES,
+    features: [
+      ...FEATURES,
+      ...(machine.prEvent ? ['prEvents'] : []),
+      ...(said.itemAskCard ? [CONNECTOR_ITEM_ASK_CARD_FEATURE] : [])
+    ],
     sources: SOURCES,
     ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {})
   }

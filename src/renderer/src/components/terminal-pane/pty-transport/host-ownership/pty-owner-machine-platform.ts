@@ -1,5 +1,8 @@
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { relayedWslHostPlatform } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { AppState } from '@/store/types'
 import {
   runtimeHostStatusEntry,
@@ -21,14 +24,14 @@ export function sshTargetRemotePlatform(
   return connectionState?.remotePlatform ?? null
 }
 
-/** Last-verified OS of a paired server; outages keep it (ssh-execution-boundary.md). */
+/** Last-verified OS of a paired server, kept across outages; a relayed WSL host's id implies Linux. */
 export function runtimeHostPlatform(
   statuses: RuntimeStatuses,
   runtimeEnvironmentId: string
 ): NodeJS.Platform | null {
   return (
     lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, runtimeEnvironmentId))
-      ?.hostPlatform ?? null
+      ?.hostPlatform ?? relayedWslHostPlatform(runtimeEnvironmentId)
   )
 }
 
@@ -71,6 +74,16 @@ export function resolveRemotePtyOwnerMachine(
     }
   }
   return null
+}
+
+/** The remote machine a PTY id itself names, or null for a PTY this desktop spawned. */
+export function remotePtyOwnerMachineForPtyId(ptyId: string): RemotePtyOwnerMachine | null {
+  const sshPty = parseAppSshPtyId(ptyId)
+  if (sshPty) {
+    return { kind: 'ssh', targetId: sshPty.connectionId, runtimeEnvironmentId: null }
+  }
+  const environmentId = parseRemoteRuntimePtyId(ptyId)?.environmentId
+  return environmentId ? { kind: 'runtime', environmentId } : null
 }
 
 /** OS of a remote PTY owner, or null until its SSH state or server status reports it. */

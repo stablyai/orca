@@ -58,6 +58,9 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   if (selected.kind === 'needs-custody') {
     return empty({ kind: 'needs-custody', source: selected.source })
   }
+  if (selected.kind === 'needs-owed-work') {
+    return empty({ kind: 'needs-owed-work' })
+  }
   if (selected.card && selected.owed === 'stale') {
     return queueChange(
       { kind: 'queue-withdraw', messageIds: [selected.card.messageId], systemMail: true },
@@ -67,7 +70,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   const { card, steer } = selected
   const effectiveCardOptions = card
     ? queuedCardTurnOptions(card, selection.cardPicksApply === true, {
-        providerSwitchedAt: selection.ignoreCardOptionsBefore
+        provider: selection.provider ?? selection.picks?.owner,
+        providerSwitchedAtFence: selection.providerSwitchedAtFence
       })
     : undefined
   if (
@@ -117,7 +121,10 @@ export function applyJournalSqlAutomaticSubmissionCommand(
           ...(card.body.from?.kind === 'agent' ? { source: { kind: 'agent' as const } } : {}),
           body: card.body,
           payloadFingerprint: card.fingerprint,
-          ...(effectiveCardOptions !== undefined ? { options: effectiveCardOptions } : {})
+          ...(effectiveCardOptions !== undefined ? { options: effectiveCardOptions } : {}),
+          ...(selection.cardPicksApply && card.targetSelection
+            ? { targetSelection: card.targetSelection }
+            : {})
         }
       },
       facts,

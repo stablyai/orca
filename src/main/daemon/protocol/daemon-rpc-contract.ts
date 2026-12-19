@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
 import type { ToolRelayFrontRequest } from './daemon-tool-relay-front-protocol'
@@ -28,6 +29,7 @@ import type {
 } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type * as HistorySeedProtocol from '../history/seed-transfer/terminal-history-seed-transfer-protocol'
 import type * as PtyOwnerQueryProtocol from './daemon-pty-owner-query-protocol'
+import type { DaemonHandoverRequest } from './daemon-handover-protocol'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from './terminal-snapshot'
 import type { SetLaunchNoteRequest } from './daemon-launch-note-protocol'
 
@@ -42,6 +44,7 @@ export type CreateOrAttachRequest = {
     sessionId: string
     cols: number
     rows: number
+    cell?: PtyCellSize
     cwd?: string
     env?: Record<string, string>
     envToDelete?: string[]
@@ -99,6 +102,7 @@ export type ResizeRequest = {
     sessionId: string
     cols: number
     rows: number
+    cell?: PtyCellSize
   }
 }
 
@@ -288,6 +292,7 @@ export type DaemonRequest =
   | PtyOwnerQueryProtocol.CloseStartupQueryAuthorityRequest
   | PtyOwnerQueryProtocol.SetColorQueryReplyColorsRequest
   | SetLaunchNoteRequest
+  | DaemonHandoverRequest
 
 export type RpcResponseOk<T = unknown> = {
   id: string

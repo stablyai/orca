@@ -12,7 +12,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
-  getRepeatedStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -94,12 +94,12 @@ function formatFind(result: RuntimeReferenceFindResult): string {
 async function mutateReferences(context: HandlerContext, operation: 'add' | 'remove') {
   const { flags, client, json } = context
   const target = workspaceTarget(context)
-  const values = getRepeatedStringFlag(flags, 'url')
+  const values = getPresentNonBlankRepeatedStringFlag(flags, 'url')
   const input =
     operation === 'add'
       ? await resolveReferenceInputs(context, parseReferenceInputs(values))
       : parseReferenceUrls(values)
-  const keys = operation === 'remove' ? getRepeatedStringFlag(flags, 'key') : []
+  const keys = operation === 'remove' ? getPresentNonBlankRepeatedStringFlag(flags, 'key') : []
   if (input.length === 0 && keys.length === 0) {
     throw new RuntimeClientError(
       'invalid_argument',

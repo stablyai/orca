@@ -25,6 +25,13 @@ export function isUnsettledQueuedMessage(row: Pick<QueuedMessageRow, 'state'>): 
   return row.state === 'waiting' || row.state === 'returned'
 }
 
+/** Whether an attempt admitted from this selected current card counts as the person's own input. */
+export function journalDomainAdmittedPersonal(
+  card: Pick<QueuedMessageRow, 'body' | 'unattended'>
+): boolean {
+  return card.unattended !== true && card.body.from === undefined
+}
+
 export type QueuedMessageRow = {
   messageId: string
   position: number
@@ -43,7 +50,10 @@ export type QueuedMessageRow = {
    *  it. Null on cards from builds before it was recorded, which read as queued before any Stop. */
   queuedAt: AgentJournalCursor | null
   options?: AgentSessionExecutionOptions
+  /** Agent whose execution options were saved in `options`; absent on legacy cards. */
+  optionsAgent?: string
   targetSelection?: StructuredAgentSessionTargetSelection
+  steerIntoTurnItemId?: string
   deliveryMode?: 'queue' | 'steer'
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean

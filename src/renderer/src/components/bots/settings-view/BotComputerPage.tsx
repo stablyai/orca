@@ -1,11 +1,11 @@
 // Where the bot runs, read-only: its computer, the Orca account that computer runs as, and its folder.
 import { Copy, Folder, Laptop, Server, UserRound } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount, useBotHostOrcaAccountSettled } from '@/lib/bot-host-orca-account'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { Bot } from '../../../../../shared/bot-types'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { botFolderDisplay } from '../bot-presentation'
@@ -33,7 +33,7 @@ export function BotComputerPage({
   const name = useBotComputerName(bot)
   const serverAccount = useBotHostOrcaAccount(bot.hostId)
   const serverAccountSettled = useBotHostOrcaAccountSettled(bot.hostId)
-  const ownAccount = useAppStore((state) => state.orcaProfileAuthStatus)
+  const ownAccount = useAppStoreKey('orcaProfileAuthStatus')
   const offline = useBotHostOffline(bot.hostId)
   // Checking… until the sign-in is read; nothing when it can't be (offline, an older server).
   const accountLine = (): string | undefined => {
@@ -51,8 +51,7 @@ export function BotComputerPage({
   }
   const copyPath = (): void => {
     if (folderPath) {
-      void window.api.ui.writeClipboardText(folderPath)
-      toast.success(t('bots.settingsView.pathCopied', 'Path copied'))
+      void copyPathText(folderPath, t('bots.settingsView.pathCopied', 'Path copied'))
     }
   }
   return (

@@ -11,6 +11,7 @@ import {
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import { withPluginPublisher } from '../../../shared/plugins/installation/plugin-publisher-derivation'
 import { splitQualifiedPluginKey } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { releaseAuthorRepository } from '../../../shared/plugins/catalog/plugin-repository-link'
 import { pluginManifestCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
 import { fingerprintPluginConsent } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
 import {
@@ -150,6 +151,8 @@ export async function installStagedPluginTree(input: {
   blockedPluginReason?: (pluginKey: string) => string | null
   /** A refusal decided by the inspected manifest itself, e.g. full access being off. */
   manifestError?: (manifest: PluginManifest) => string | null
+  /** Runs inside the install lock only after all validation succeeds, right before publication. */
+  beforePublish?: () => Promise<void>
 }): Promise<PluginInstallResult> {
   const sourceInspection = await inspectPluginInstallTree({
     rootDir: input.stagingDir,
@@ -272,15 +275,12 @@ export async function installStagedPluginTree(input: {
     }
   }
   const consentFingerprint = fingerprintPluginConsent(manifest, sourceInspection.contentHash)
+  const authorRepository = releaseAuthorRepository(input.release)
   const entry: PluginLockEntry = {
     pluginKey,
     version: manifest.version,
     source: input.source,
-    ...(input.source.kind === 'marketplace' &&
-    !input.release?.sourceUnavailable &&
-    input.release?.repository
-      ? { authorRepository: input.release.repository }
-      : {}),
+    ...(input.source.kind === 'marketplace' && authorRepository ? { authorRepository } : {}),
     resolvedCommit: input.resolvedCommit,
     contentHash: sourceInspection.contentHash,
     consentFingerprint,
@@ -290,6 +290,7 @@ export async function installStagedPluginTree(input: {
         ?.installedAt ?? Date.now()
   }
   try {
+    await input.beforePublish?.()
     await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }

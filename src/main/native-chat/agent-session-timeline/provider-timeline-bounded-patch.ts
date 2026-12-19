@@ -1,5 +1,5 @@
 import { createPatch, formatPatch, structuredPatch } from 'diff'
-import { replacementPatch } from './provider-timeline-replacement-patch'
+import { replacementHunk, replacementPatch } from './provider-timeline-replacement-patch'
 
 const PATCH_CONTEXT_LINES = 4
 // Shared lines kept past the context help jsdiff align repeated lines close to how it would on the
@@ -10,6 +10,7 @@ const FULL_DIFF_TEXT_LIMIT = 256 * 1024
 const FULL_DIFF_EDIT_LIMIT = 1024
 const SPAN_TEXT_LIMIT = 64 * 1024
 const SPAN_EDIT_LIMIT = 256
+const DIFF_TIMEOUT_MS = 25
 const SCAN_CHUNK = 4096
 
 /** Chunked compare: a char loop over a multi-MB file costs more than the diff it trims. */
@@ -43,12 +44,17 @@ function linesBefore(text: string, index: number): number {
   return count
 }
 
-/** Patch for an edit: the full diff of small texts, otherwise only the lines between shared ends. */
-export function boundedPatch(path: string, oldText: string, newText: string): string {
+/** Patch for an edit: the full diff of small texts, otherwise only the lines between shared ends.
+ *  A null oldText is a new file, a `/dev/null` old side over one whole-file hunk. */
+export function boundedPatch(path: string, oldText: string | null, newText: string): string {
+  if (oldText === null) {
+    return `--- /dev/null\n+++ ${path}\n${replacementHunk('', newText)}`
+  }
   if (oldText.length + newText.length <= FULL_DIFF_TEXT_LIMIT) {
     return (
       createPatch(path, oldText, newText, undefined, undefined, {
-        maxEditLength: FULL_DIFF_EDIT_LIMIT
+        maxEditLength: FULL_DIFF_EDIT_LIMIT,
+        timeout: DIFF_TIMEOUT_MS
       }) ?? replacementPatch(path, oldText, newText)
     )
   }
@@ -90,7 +96,8 @@ export function boundedPatch(path: string, oldText: string, newText: string): st
           undefined,
           {
             context: PATCH_CONTEXT_LINES,
-            maxEditLength: SPAN_EDIT_LIMIT
+            maxEditLength: SPAN_EDIT_LIMIT,
+            timeout: DIFF_TIMEOUT_MS
           }
         )
       : undefined

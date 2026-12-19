@@ -2,7 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import {
+  claudeProviderHandle,
+  codexProviderHandle
+} from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionRecordFixture } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { resolveAutomationRunUsage } from '../../claude-usage/claude-usage-automation-attribution'
 import {
@@ -13,6 +16,12 @@ import {
   botRunClaudeUsageState,
   claudeUsageStateAccess
 } from '../../claude-usage/claude-usage-automation-attribution.test-fixture'
+import { resolveCodexAutomationRunUsage } from '../../codex-usage/codex-automation-run-attribution'
+import {
+  BOT_CODEX_THREAD_ID,
+  botRunCodexUsageState,
+  codexUsageStateAccess
+} from '../../codex-usage/codex-automation-run-attribution.test-fixture'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { collectAutomationRunUsage } from './run-usage-collection'
 
@@ -112,4 +121,66 @@ it("matches a chat run's Claude usage by the head of its record's provider handl
     providerSessionId: BOT_CLAUDE_SESSION_ID,
     totalTokens: 1500
   })
+})
+
+it.each(['codex', 'claude'] as const)(
+  "matches a folder chat run's Codex usage by its record's thread id when the automation's agent is %s",
+  async (agentId) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: BOT_RUN_COMPLETED_AT })
+    const record = agentSessionRecordFixture()
+    const view = agentSessionConversationView({
+      ...record,
+      provider: 'codex',
+      providerHandleChain: [
+        { ...record.providerHandleChain[0], handle: codexProviderHandle(BOT_CODEX_THREAD_ID) }
+      ]
+    })
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+      getRecord: (sessionId) => (sessionId === view.sessionId ? view : null),
+      listRecords: () => [view]
+    })
+    const state = botRunCodexUsageState()
+
+    const usage = await collectAutomationRunUsage({
+      automation: { ...AUTOMATION, agentId },
+      run: CHAT_RUN,
+      claudeUsage: null,
+      codexUsage: {
+        getAutomationRunUsage: (input) =>
+          resolveCodexAutomationRunUsage(input, codexUsageStateAccess(state))
+      }
+    })
+
+    expect(usage).toMatchObject({
+      status: 'known',
+      provider: 'codex',
+      providerSessionId: BOT_CODEX_THREAD_ID,
+      totalTokens: 1250
+    })
+  }
+)
+
+it('keeps a chat run launched on an agent without usage unsupported after a switch to Codex', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: BOT_RUN_COMPLETED_AT })
+  const view = agentSessionConversationView({
+    ...agentSessionRecordFixture(),
+    provider: 'antigravity'
+  })
+  vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+    getRecord: (sessionId) => (sessionId === view.sessionId ? view : null),
+    listRecords: () => [view]
+  })
+  const state = botRunCodexUsageState()
+
+  const usage = await collectAutomationRunUsage({
+    automation: { ...AUTOMATION, agentId: 'codex' },
+    run: CHAT_RUN,
+    claudeUsage: null,
+    codexUsage: {
+      getAutomationRunUsage: (input) =>
+        resolveCodexAutomationRunUsage(input, codexUsageStateAccess(state))
+    }
+  })
+
+  expect(usage).toMatchObject({ provider: null, unavailableReason: 'provider_unsupported' })
 })

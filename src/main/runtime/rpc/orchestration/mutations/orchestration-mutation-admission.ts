@@ -6,6 +6,7 @@ import { retryNotReplayable } from '../../../orchestration/db/mutation-receipts/
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { AgentConversationRefusal } from '../../../agent-conversations/agent-conversation-refusal'
+import { orchestrationDbClassLoading } from '../../../orchestration/db/orchestration-db-class'
 
 /** Validates method-specific request IDs and opens the orchestration DB without creating one on a miss or cold refusal. */
 export async function openMutationReceiptAccess(
@@ -22,14 +23,18 @@ export async function openMutationReceiptAccess(
       'Invalid orchestrationRequestId for `agent.send`: expected a UUID.'
     )
   }
-  const existingDb = runtime.getExistingOrchestrationDb()
+  const loading = orchestrationDbClassLoading()
+  if (loading) {
+    await loading
+  }
+  const existingDb = runtime.getExistingOrchestrationDbForReceipts()
   if (!existingDb && requireExisting) {
     throw retryNotReplayable(requestId, 'receipt_absent')
   }
   if (!existingDb && method === 'agent.send') {
     await refuseUnsupportedFreshAgentSend(runtime, params)
   }
-  const db = existingDb ?? runtime.getOrchestrationDb()
+  const db = existingDb ?? runtime.getOrchestrationDbForReceipts()
   const callerFingerprint =
     callerFingerprintOverride ??
     (requireExisting

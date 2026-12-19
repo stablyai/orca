@@ -1,9 +1,10 @@
 import {
   nativeChatTaskListTool,
-  normalizeNativeChatTaskList,
   type NativeChatTaskList,
   type NativeChatTaskListTool
 } from './native-chat-task-list'
+import { removedTaskListPlanId } from './native-chat-task-list-frames'
+import { nativeChatTaskListFromCall } from './native-chat-task-list-state'
 import type {
   NativeChatBlock,
   NativeChatMessage,
@@ -17,10 +18,18 @@ export type NativeChatTaskListPredecessors = Partial<
 export type NativeChatTaskListRow = { list: NativeChatTaskList; previous?: NativeChatTaskList }
 
 function taskListFromCall(call: NativeChatToolCallBlock): NativeChatTaskList | null {
-  return call.state === 'failed' ? null : normalizeNativeChatTaskList(call.name, call.input)
+  return call.state === 'failed' ? null : nativeChatTaskListFromCall(call)
 }
 
-type AcceptedTaskCall = { tool: NativeChatTaskListTool; call: NativeChatToolCallBlock }
+function planKey(tool: NativeChatTaskListTool, list: NativeChatTaskList): string {
+  return list.planId ? `plan:${list.planId}` : tool
+}
+
+type AcceptedTaskCall = {
+  tool: NativeChatTaskListTool
+  key: string
+  call: NativeChatToolCallBlock
+}
 const acceptedTaskCalls = new WeakMap<NativeChatMessage, readonly AcceptedTaskCall[]>()
 
 function taskCalls(message: NativeChatMessage): readonly AcceptedTaskCall[] {
@@ -30,7 +39,8 @@ function taskCalls(message: NativeChatMessage): readonly AcceptedTaskCall[] {
   }
   const calls = pairToolBlocks(message.blocks).flatMap(({ call, result }) => {
     const tool = call && nativeChatTaskListTool(call.name)
-    return call && tool && !result?.isError && taskListFromCall(call) ? [{ tool, call }] : []
+    const list = call && tool && !result?.isError ? taskListFromCall(call) : null
+    return call && tool && list ? [{ tool, key: planKey(tool, list), call }] : []
   })
   acceptedTaskCalls.set(message, calls)
   return calls
@@ -42,13 +52,31 @@ export function nativeChatTaskListPredecessors(
 ): Map<string, NativeChatTaskListPredecessors> {
   const history = new Map<string, NativeChatTaskListPredecessors>()
   const previous: NativeChatTaskListPredecessors = {}
+  const activeByKey = new Map<string, NativeChatToolCallBlock>()
   for (const message of messages) {
-    history.set(message.id, { ...previous })
-    if (message.role === 'user') {
+    const clearedPlanId = removedTaskListPlanId(message)
+    if (clearedPlanId) {
+      const key = `plan:${clearedPlanId}`
+      if (previous.update_plan && previous.update_plan === activeByKey.get(key)) {
+        delete previous.update_plan
+      }
+      activeByKey.delete(key)
       continue
     }
-    for (const { tool, call } of taskCalls(message)) {
+    if (message.role === 'user') {
+      history.set(message.id, { ...previous })
+      continue
+    }
+    const calls = taskCalls(message)
+    const firstPlanCall = calls.find((call) => call.tool === 'update_plan')
+    const rowPredecessors: NativeChatTaskListPredecessors = { ...previous }
+    if (firstPlanCall) {
+      rowPredecessors.update_plan = activeByKey.get(firstPlanCall.key)
+    }
+    history.set(message.id, rowPredecessors)
+    for (const { tool, key, call } of calls) {
       previous[tool] = call
+      activeByKey.set(key, call)
     }
   }
   return history
@@ -63,7 +91,7 @@ export function buildNativeChatTaskListRows(
 } {
   const rows = new Map<NativeChatBlock, NativeChatTaskListRow>()
   const consumedResults = new Set<NativeChatBlock>()
-  const previous = new Map<NativeChatTaskListTool, NativeChatTaskList>()
+  const previous = new Map<string, NativeChatTaskList>()
   for (const call of Object.values(predecessors)) {
     if (!call) {
       continue
@@ -71,7 +99,7 @@ export function buildNativeChatTaskListRows(
     const tool = nativeChatTaskListTool(call.name)
     const list = taskListFromCall(call)
     if (tool && list) {
-      previous.set(tool, list)
+      previous.set(planKey(tool, list), list)
     }
   }
   for (const { call, result } of pairToolBlocks(blocks)) {
@@ -83,8 +111,9 @@ export function buildNativeChatTaskListRows(
     if (!tool || !list) {
       continue
     }
-    rows.set(call, { list, previous: previous.get(tool) })
-    previous.set(tool, list)
+    const key = planKey(tool, list)
+    rows.set(call, { list, previous: previous.get(key) })
+    previous.set(key, list)
     if (result) {
       consumedResults.add(result)
     }

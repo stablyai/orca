@@ -53,7 +53,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       const activate = pairedViewer ? false : params.activate === true
       const presentation =
         pairedViewer && params.presentation === 'focused' ? 'background' : params.presentation
-      // Switch point: the window's own new tab, which main starts; refused as a pane-named split is.
+      // The window's own new tab, which main starts; refused as a pane-named split is.
       if (params.windowTab) {
         // Only transport-proven local IPC owns these host tabs; paired viewers create tabs on their own hosts.
         if (
@@ -129,6 +129,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             presentation,
             tabId: params.tabId,
             leafId: params.leafId,
+            ...(params.callerPaneKey ? { callerPaneKey: params.callerPaneKey } : {}),
             ...(params.spawnIntent ? { spawnIntent: params.spawnIntent } : {}),
             // A paired window starts its mounted panes here, activation spawns included, and can't tell them apart.
             ...(clientKind === 'runtime' ? { reopensPane: true as const } : {}),
@@ -204,7 +205,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     name: 'terminal.resizeForClient',
     ...notShared('workspace'),
     params: TerminalResizeForClient,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before resize can reach the wrong PTY (#7718).
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
@@ -213,7 +214,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       const result = await runtime.resizeForClient(
         leaf.ptyId,
         params.mode,
-        params.clientId,
+        pairedDeviceId ?? params.clientId,
         params.mode === 'mobile-fit' ? params.cols : undefined,
         params.mode === 'mobile-fit' ? params.rows : undefined
       )
@@ -292,8 +293,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     name: 'agentTeams.tmuxCompat',
     ...notShared('workspace'),
     params: AgentTeamsTmuxCompat,
-    handler: async (params, { runtime }) => ({
-      tmux: await runtime.handleAgentTeamsTmuxCompat(params)
+    handler: async (params, { runtime, signal }) => ({
+      tmux: await runtime.handleAgentTeamsTmuxCompat(params, signal)
     })
   }),
   defineMethod({

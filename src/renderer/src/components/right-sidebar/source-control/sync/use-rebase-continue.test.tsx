@@ -282,3 +282,30 @@ it('ignores an inspection superseded by staging and unstaging during the read', 
     indexObservation: 'index-a'
   })
 })
+
+it('keeps the host reason, not Electron’s IPC wrapper, when the inspection rejects', async () => {
+  const operationStore = getWorktreeOperationStore('wt-inspect-ipc', 'local', 'instance-1')
+  git.continueRebase.mockRejectedValueOnce(
+    new Error("Error invoking remote method 'git:continueRebase': Error: WSL distro is stopped")
+  )
+  const noop = async () => {}
+  renderHook(() =>
+    useSourceControlRebaseContinue({
+      activeRepoTarget: { kind: 'local' as const },
+      activeWorktreeId: 'wt-inspect-ipc',
+      conflictOperation: 'rebase',
+      operationStore,
+      rebaseStopUnread: true,
+      rebaseStop: null,
+      inspectFailure: null,
+      indexObservation: null,
+      refreshActiveGitStatusAfterMutation: noop,
+      refreshBranchCompareRef: { current: noop },
+      refreshGitHistoryRef: { current: noop },
+      statusHead: 'S1',
+      worktreePath: '/repo'
+    })
+  )
+  await act(flush)
+  expect(operationStore.getState().rebaseStopInspectFailure?.message).toBe('WSL distro is stopped')
+})

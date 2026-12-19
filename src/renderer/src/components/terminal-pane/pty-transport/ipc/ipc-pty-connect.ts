@@ -20,6 +20,7 @@ import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdic
 import { PaneAttachMissError, spawnIpcPty } from './ipc-pty-spawn-request'
 import { rememberLocalPtyEffectiveShell } from './local-pty-effective-shell'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
+import { isWindowsCodexRestartKeptRunning } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
 
 const SSH_PTY_CONNECTION_MISMATCH_MARKER = 'belongs to SSH connection'
@@ -144,6 +145,17 @@ export async function connectIpcPty(
     }
     context.bind(spawnResult.id)
     if (!spawnResult.isReattach && !spawnResult.coldRestore) {
+      // Older hosts and late or changed measurements still need a resize.
+      if (!isWindows && !transportOptions.connectionId && options.cols && options.rows) {
+        const cell = transportOptions.getCellSize?.()
+        if (
+          cell &&
+          (spawnResult.appliedCell?.width !== cell.width ||
+            spawnResult.appliedCell.height !== cell.height)
+        ) {
+          window.api.pty.resize(spawnResult.id, options.cols, options.rows, cell)
+        }
+      }
       onPtySpawn?.(spawnResult.id)
       if (context.isDestroyed()) {
         return
@@ -195,7 +207,17 @@ export async function connectIpcPty(
   } catch (error) {
     settleAgentLaunchPaneStart(transportOptions.tabId, transportOptions.leafId, null)
     // The caller already has main's answer for an attach that found nothing.
-    if (context.isDestroyed() || error instanceof PaneAttachMissError) {
+    if (error instanceof PaneAttachMissError) {
+      return
+    }
+    const message =
+      readIpcErrorDetail(error) ?? (error instanceof Error ? error.message : String(error))
+    // The previous PTY was never stopped, so the restart caller must reconnect it instead of
+    // treating this as a terminal error.
+    if (isWindowsCodexRestartKeptRunning(message)) {
+      throw error
+    }
+    if (context.isDestroyed()) {
       return
     }
     return handleConnectError(error, options, context)

@@ -33,9 +33,6 @@ export function installProjectionInvalidations(db: OrchestrationDb): void {
     { table: 'coordinator_runs', mark: () => tracked("'legacy'") },
     {
       table: 'worker_dispatches',
-      // Early checkout publication changes only removal-guard identity and its timestamp.
-      columns:
-        'dispatch_id, runtime_epoch, state, stage, agent_terminal_handle, setup_state, effects, residual_resources, start_options, last_error, created_at',
       mark: (r: string) =>
         tracked(`'dispatch:' || ${r}.dispatch_id`) +
         tracked(`'task:' || (SELECT task_id FROM dispatch_contexts WHERE id = ${r}.dispatch_id)`)

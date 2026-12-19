@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { nativeChatMarksNewMessages } from '../../shared/native-chat/settings/native-chat-appearance-settings'
+import { nativeChatQueueFollowUps } from '../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import { isOrcaChatHistoryNoticeEligible } from '../../shared/perf-notices/perf-notice-settings'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   closeTestStores,
@@ -35,6 +37,7 @@ vi.mock('electron', () => ({
 describe('existing-profile default cohorts', () => {
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-default-cohorts-'))
+    installFakeAppEnvironment({ getPath: () => testState.dir })
   })
 
   afterEach(async () => {
@@ -52,23 +55,66 @@ describe('existing-profile default cohorts', () => {
     workspaceSession: {}
   })
 
-  it('starts App rail and the sidebar Mobile item off for a new profile, across restart, and keeps an opt-in', async () => {
+  it('keeps a status bar selection saved on a fresh profile when the profile is reopened', async () => {
     const store = createStore()
-    expect(store.getSettings().experimentalAppRail).toBe(false)
-    expect(store.getSettings().showMobileButton).toBe(false)
+    store.updateUI({ statusBarItems: ['claude', 'ssh'] })
+    await store.flushAsync()
+    await closeTestStores()
+    expect(createStore().getUI().statusBarItems).toEqual(['claude', 'ssh'])
+  })
+
+  it('starts App rail and Activity Center on and the sidebar Mobile item off for a new profile, and keeps turning them off across restart', async () => {
+    const store = createStore()
+    expect(store.getSettings()).toMatchObject({
+      experimentalAppRail: true,
+      experimentalActivityCenter: true,
+      showMobileButton: false
+    })
     await store.flushAsync()
     await closeTestStores()
 
     const reopened = createStore()
-    expect(reopened.getSettings().experimentalAppRail).toBe(false)
-    expect(reopened.getSettings().showMobileButton).toBe(false)
-    reopened.updateSettings({ experimentalAppRail: true, showMobileButton: true })
+    expect(reopened.getSettings()).toMatchObject({
+      experimentalAppRail: true,
+      experimentalActivityCenter: true,
+      showMobileButton: false
+    })
+    reopened.updateSettings({ experimentalActivityCenter: false })
     await reopened.flushAsync()
     await closeTestStores()
 
-    const afterOptIn = createStore()
-    expect(afterOptIn.getSettings().experimentalAppRail).toBe(true)
-    expect(afterOptIn.getSettings().showMobileButton).toBe(true)
+    const afterActivityOff = createStore()
+    expect(afterActivityOff.getSettings()).toMatchObject({
+      experimentalAppRail: true,
+      experimentalActivityCenter: false
+    })
+    afterActivityOff.updateSettings({ experimentalActivityCenter: true })
+    afterActivityOff.updateSettings({ experimentalAppRail: false })
+    await afterActivityOff.flushAsync()
+    await closeTestStores()
+
+    expect(createStore().getSettings()).toMatchObject({
+      experimentalAppRail: false,
+      experimentalActivityCenter: false
+    })
+  })
+
+  it('starts App rail and Activity Center on for a profile created before its first load, through that load', async () => {
+    await initializeNewOrcaProfileState('persistence-test', undefined, testState.dir)
+    const createdFile = getOrcaProfileDataFile('persistence-test', testState.dir)
+    expect(readPersistedState(createdFile).settings).toMatchObject({
+      experimentalAppRail: true,
+      experimentalActivityCenter: true
+    })
+    for (let run = 0; run < 2; run++) {
+      const store = createSqliteTestStore(Store, { dataFile: createdFile })
+      expect(store.getSettings()).toMatchObject({
+        experimentalAppRail: true,
+        experimentalActivityCenter: true
+      })
+      await store.flushAsync()
+      await closeTestStores()
+    }
   })
 
   it('keeps first-session Recent sort, Option as Alt and card choices of a new profile across restart', async () => {
@@ -84,11 +130,10 @@ describe('existing-profile default cohorts', () => {
     expect(reopened.getSettings().terminalMacOptionAsAlt).toBe('true')
   })
 
-  it('defaults Activity Center off and keeps it coupled to App rail on settings updates', () => {
+  it('keeps Activity Center coupled to App rail on settings updates', () => {
     const store = createStore()
-    expect(store.getSettings().experimentalActivityCenter).toBe(false)
-
     store.updateSettings({ experimentalAppRail: false })
+    expect(store.getSettings().experimentalActivityCenter).toBe(false)
     store.updateSettings({ experimentalActivityCenter: true })
     expect(store.getSettings().experimentalActivityCenter).toBe(false)
 
@@ -101,17 +146,38 @@ describe('existing-profile default cohorts', () => {
     expect(store.getSettings().experimentalActivityCenter).toBe(false)
   })
 
-  it('keeps App rail off for an existing profile without a choice, keeps explicit opt-in, and starts telemetry-only secondary profiles off', async () => {
+  it('keeps App rail and Activity Center off for an existing profile without a choice, keeps saved choices, and starts telemetry-only secondary profiles on', async () => {
+    const railAndActivity = (store: Store) => {
+      const { experimentalAppRail, experimentalActivityCenter } = store.getSettings()
+      return [experimentalAppRail, experimentalActivityCenter]
+    }
     writeDataFile(legacyProfile({ theme: 'dark' }))
     const existing = createStore()
-    expect(existing.getSettings().experimentalAppRail).toBe(false)
+    expect(railAndActivity(existing)).toEqual([false, false])
     await existing.flushAsync()
     await closeTestStores()
-    expect(createStore().getSettings().experimentalAppRail).toBe(false)
+    expect(readPersistedState().settings).toMatchObject({
+      experimentalAppRail: false,
+      experimentalActivityCenter: false
+    })
+    expect(railAndActivity(createStore())).toEqual([false, false])
     await closeTestStores()
 
+    writeDataFile(legacyProfile({ experimentalAppRail: false }))
+    expect(railAndActivity(createStore())).toEqual([false, false])
+    await closeTestStores()
+
+    // Rail opted in before Activity Center existed: Activity Center stays off.
     writeDataFile(legacyProfile({ experimentalAppRail: true }))
-    expect(createStore().getSettings().experimentalAppRail).toBe(true)
+    expect(railAndActivity(createStore())).toEqual([true, false])
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ experimentalAppRail: true, experimentalActivityCenter: true }))
+    expect(railAndActivity(createStore())).toEqual([true, true])
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ experimentalAppRail: false, experimentalActivityCenter: false }))
+    expect(railAndActivity(createStore())).toEqual([false, false])
     await closeTestStores()
 
     writeDataFile({
@@ -123,7 +189,7 @@ describe('existing-profile default cohorts', () => {
         }
       }
     })
-    expect(createStore().getSettings().experimentalAppRail).toBe(false)
+    expect(railAndActivity(createStore())).toEqual([true, true])
   })
 
   it('keeps the sidebar Mobile item shown for an existing profile without a choice and keeps a saved choice', async () => {
@@ -156,11 +222,42 @@ describe('existing-profile default cohorts', () => {
     expect(createStore().getSettings().showMobileButton).toBe(false)
   })
 
+  it('marks the Agent Dashboard as enabled before only for profiles that turned it on', async () => {
+    const everEnabled = (settings: Record<string, unknown>) => {
+      writeDataFile(legacyProfile(settings))
+      return createStore().getSettings().experimentalAgentDashboardEverEnabled
+    }
+    expect(everEnabled({ theme: 'dark' })).toBe(false)
+    await closeTestStores()
+    // v1.4.156-v1.4.175 saved 'in-window' into every profile as the default.
+    expect(everEnabled({ experimentalAgentDashboardMode: 'in-window' })).toBe(false)
+    await closeTestStores()
+    expect(
+      everEnabled({
+        experimentalAgentDashboardPopout: false,
+        experimentalAgentDashboardMode: 'popout'
+      })
+    ).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ experimentalAgentDashboardPopout: true }))
+    const enabled = createStore()
+    expect(enabled.getSettings().experimentalAgentDashboardEverEnabled).toBe(true)
+    enabled.updateSettings({ experimentalAgentDashboardPopout: false })
+    expect(enabled.getSettings().experimentalAgentDashboardEverEnabled).toBe(true)
+    await enabled.flushAsync()
+    await closeTestStores()
+    expect(createStore().getSettings()).toMatchObject({
+      experimentalAgentDashboardPopout: false,
+      experimentalAgentDashboardEverEnabled: true
+    })
+  })
+
   it('deletes Orca chats with their workspace only for new profiles or an earlier opt-in', async () => {
     expect(createStore().getSettings().deleteOrcaChatsWithWorkspace).toBe(true)
     await closeTestStores()
 
-    initializeNewOrcaProfileState('created', undefined, testState.dir)
+    await initializeNewOrcaProfileState('created', undefined, testState.dir)
     expect(
       readPersistedState(getOrcaProfileDataFile('created', testState.dir), 'created').settings
         .deleteOrcaChatsWithWorkspace
@@ -259,8 +356,7 @@ describe('existing-profile default cohorts', () => {
   ] as const)(
     'starts a profile created with %s on the new cards without notices',
     async (_, telemetry) => {
-      installFakeAppEnvironment({ getPath: () => testState.dir })
-      initializeNewOrcaProfileState('persistence-test', telemetry, testState.dir)
+      await initializeNewOrcaProfileState('persistence-test', telemetry, testState.dir)
       const createdFile = getOrcaProfileDataFile('persistence-test', testState.dir)
       expect(readPersistedState(createdFile).chatUiLaunchTipAudience).toEqual(
         excludedNewProfileAudience
@@ -598,6 +694,51 @@ describe('existing-profile default cohorts', () => {
     expect(nativeChatMarksNewMessages(createStore().getSettings())).toBe(false)
   })
 
+  it('queues chat follow-ups only for existing profiles without a choice', async () => {
+    const fresh = createStore()
+    expect(nativeChatQueueFollowUps(fresh.getSettings())).toBe(false)
+    await fresh.flushAsync()
+    await closeTestStores()
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(false)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ theme: 'dark' }))
+    const existing = createStore()
+    expect(nativeChatQueueFollowUps(existing.getSettings())).toBe(true)
+    await existing.flushAsync()
+    await closeTestStores()
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ nativeChatQueueFollowUps: true }))
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ nativeChatQueueFollowUps: false }))
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(false)
+  })
+
+  it('shows the chat Continue in terminal button only for existing profiles without a choice', async () => {
+    const shown = () => createStore().getSettings().nativeChatContinueInTerminalButton
+    const fresh = createStore()
+    expect(fresh.getSettings().nativeChatContinueInTerminalButton).toBe(false)
+    await fresh.flushAsync()
+    await closeTestStores()
+    expect(shown()).toBe(false)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ theme: 'dark' }))
+    const existing = createStore()
+    expect(existing.getSettings().nativeChatContinueInTerminalButton).toBe(true)
+    await existing.flushAsync()
+    await closeTestStores()
+    expect(shown()).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ nativeChatContinueInTerminalButton: false }))
+    expect(shown()).toBe(false)
+  })
+
   it('keeps New messages on for an existing profile after an offline write that spreads defaults', async () => {
     writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
     updateAgentHookSettingsFromProfileState(
@@ -614,7 +755,7 @@ describe('existing-profile default cohorts', () => {
   })
 
   it('starts New messages off for profiles created before their first load', async () => {
-    initializeNewOrcaProfileState('created', undefined, testState.dir)
+    await initializeNewOrcaProfileState('created', undefined, testState.dir)
     expect(
       readPersistedState(getOrcaProfileDataFile('created', testState.dir), 'created').settings
         .nativeChatMarkNewMessages
@@ -645,6 +786,37 @@ describe('existing-profile default cohorts', () => {
     expect(createStore().getSettings().showMobileButton).toBe(true)
   })
 
+  it('keeps App rail and Activity Center off for an existing profile after an offline write that spreads defaults', () => {
+    writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
+    updateAgentHookSettingsInProfileState(
+      {
+        dataFile: dataFile(),
+        databaseFile: profileStateDatabaseFile(testState.dir),
+        profileId: 'persistence-test'
+      },
+      true
+    )
+    const persisted = readPersistedState().settings
+    expect(Object.hasOwn(persisted, 'experimentalAppRail')).toBe(false)
+    expect(Object.hasOwn(persisted, 'experimentalActivityCenter')).toBe(false)
+    expect(createStore().getSettings()).toMatchObject({
+      experimentalAppRail: false,
+      experimentalActivityCenter: false
+    })
+  })
+
+  it('starts App rail and Activity Center on for a never-loaded profile first written offline', () => {
+    updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+    expect(readPersistedState().settings).toMatchObject({
+      experimentalAppRail: true,
+      experimentalActivityCenter: true
+    })
+    expect(createStore().getSettings()).toMatchObject({
+      experimentalAppRail: true,
+      experimentalActivityCenter: true
+    })
+  })
+
   it('keeps the sidebar Mobile item hidden for a telemetry-only profile written offline before its first load', () => {
     writeDataFile({
       settings: {
@@ -661,5 +833,49 @@ describe('existing-profile default cohorts', () => {
     )
     expect(readPersistedState().settings.showMobileButton).toBe(false)
     expect(createStore().getSettings().showMobileButton).toBe(false)
+  })
+
+  it('gates the large chat history tip to existing profiles whose deletion switch is off', async () => {
+    // New profile: deleteOrcaChatsWithWorkspace starts on and tip cohort is frozen off even if later disabled.
+    const fresh = createStore()
+    expect(fresh.getSettings()).toMatchObject({
+      deleteOrcaChatsWithWorkspace: true,
+      orcaChatHistoryNoticeEligible: false
+    })
+    expect(isOrcaChatHistoryNoticeEligible(fresh.getSettings())).toBe(false)
+    fresh.updateSettings({ deleteOrcaChatsWithWorkspace: false })
+    expect(isOrcaChatHistoryNoticeEligible(fresh.getSettings())).toBe(false)
+    await fresh.flushAsync()
+    await closeTestStores()
+
+    // Existing profile with setting off: eligible for the tip.
+    rmSync(testState.dir, { recursive: true, force: true })
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-default-cohorts-'))
+    writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
+    const existingOff = createStore()
+    expect(existingOff.getSettings()).toMatchObject({
+      deleteOrcaChatsWithWorkspace: false,
+      orcaChatHistoryNoticeEligible: true
+    })
+    expect(isOrcaChatHistoryNoticeEligible(existingOff.getSettings())).toBe(true)
+    // Turning the setting on immediately suppresses the tip.
+    existingOff.updateSettings({ deleteOrcaChatsWithWorkspace: true })
+    expect(isOrcaChatHistoryNoticeEligible(existingOff.getSettings())).toBe(false)
+    await existingOff.flushAsync()
+    await closeTestStores()
+
+    // Existing profile with combined setting already on: never eligible.
+    rmSync(testState.dir, { recursive: true, force: true })
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-default-cohorts-'))
+    writePersistedStateJson(
+      dataFile(),
+      JSON.stringify(legacyProfile({ deleteChatHistoryWithWorkspace: true }))
+    )
+    const existingOn = createStore()
+    expect(existingOn.getSettings()).toMatchObject({
+      deleteOrcaChatsWithWorkspace: true,
+      orcaChatHistoryNoticeEligible: true
+    })
+    expect(isOrcaChatHistoryNoticeEligible(existingOn.getSettings())).toBe(false)
   })
 })

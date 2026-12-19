@@ -48,6 +48,10 @@ export type NativeChatTranscriptSlotsInput = {
    *  updates fold (`nativeChatBotChatFolds`). */
   botChat?: boolean
   unfoldBotUpdates?: boolean
+  /** A subagent's sheet: read-only history whose replies draw no action row. */
+  inSubagentSheet?: boolean
   foldedRequestMail?: ReadonlySet<string>
+  /** Ask messages whose live items no longer wait on that ask, so they fold with updates. */
+  resolvedAskMessageIds?: ReadonlySet<string>
   timedRows?: readonly { key: string; at: number }[]
 }

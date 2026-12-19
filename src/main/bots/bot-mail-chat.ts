@@ -3,12 +3,12 @@
 // member's chat closes.
 import type { Bot } from '../../shared/bot-types'
 import type { BotGroupMember } from '../../shared/bots/bot-group'
-import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
-import { handOverCoordinatorChatRuns } from '../runtime/orchestration/db/runs/run-coordinator-handover'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botChatTakingMail, botChatTakingMailNow } from '../runtime/rpc/methods/bots-chats'
 import { runtimeBotChats } from './bot-chat-session'
+import { handOverBotChatToHome, isBotHandoverSuppressed } from './bot-side-chat-handover'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome } from '../../shared/bots/bot-home-of'
 
@@ -62,20 +62,31 @@ export async function closeMemberChat(
 ): Promise<void> {
   // A closed host would skip the close, leaving the chat taking mail and its Runs where they are.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  await closeStructuredAgentSessionChild(member.sessionId, { runtime })
-  const db = runtime.getOrchestrationDb()
-  const bot = runtime.bots.list().find((entry) => entry.id === member.botId)
-  const from = member.sessionId
-  if (
-    !bot ||
-    !isOrcaSessionId(from) ||
-    db.runsBoundToCoordinator({ orcaSessionId: from, paneKey: null, terminalHandle: null })
-      .length === 0
-  ) {
+  const suppressed = isBotHandoverSuppressed(member.botId)
+  const chatTitle =
+    readAgentSessionRecordStore()?.getRecord(member.sessionId)?.conversationName ?? null
+  const closed = await closeStructuredAgentSessionChild(member.sessionId, {
+    runtime,
+    skipBotHandover: true
+  })
+  if (suppressed || isBotHandoverSuppressed(member.botId)) {
     return
   }
-  const to = await botMailSession(runtime, bot, from)
-  if (isOrcaSessionId(to)) {
-    handOverCoordinatorChatRuns(db, from, to)
+  const finish = async () => {
+    const bot = runtime.bots.list().find((entry) => entry.id === member.botId)
+    if (!bot) {
+      return
+    }
+    await handOverBotChatToHome(runtime, bot, {
+      sessionIds: [member.sessionId],
+      chatId: member.sessionId,
+      chatTitle,
+      reason: 'closed'
+    })
+  }
+  if (closed.stopped) {
+    await finish()
+  } else if (closed.whenStartEnds) {
+    void closed.whenStartEnds.then((settled) => (settled ? finish() : undefined))
   }
 }

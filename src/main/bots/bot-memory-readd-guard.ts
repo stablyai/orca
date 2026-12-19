@@ -67,11 +67,30 @@ export async function readdGuard(
     return undefined
   }
   return async (added) => {
-    const owner = ownerTypedWords([{ title: null, lines: ownerChatLines(turn, 0) }])
+    // Only the owner's lines are read, and those need no turn records.
+    const lines = ownerChatLines({ items: turn, submissions: [] }, 0)
+    const owner = ownerTypedWords([{ title: null, lines }])
     const rows = await record.history(botId).catch(() => [])
     const out = linesToKeepOut(added, rows, owner.flat().join('\n'), now)
     const today = botMemoryDate(new Date(now))
     return out.length > 0 && (await fileKeptOutLines(fs, folder, out, today)) ? out : []
+  }
+}
+
+/** What a turn end keeps out of the lines it added: those a change took out after `version`, back
+ *  from a copy the agent read before (their removal is in history), then what `guard` keeps out of
+ *  the rest. */
+export function turnEndKeepOut(
+  record: Pick<BotMemoryRecord, 'removedSince'>,
+  { botId }: { botId: string },
+  version: number,
+  guard: ((added: string[]) => Promise<string[]>) | undefined
+): (added: string[]) => Promise<string[]> {
+  return async (added) => {
+    const removed = record.removedSince(botId, version, added)
+    const out = new Set(removed)
+    const rest = added.filter((line) => !out.has(line))
+    return [...removed, ...(guard && rest.length > 0 ? await guard(rest) : [])]
   }
 }
 

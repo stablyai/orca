@@ -13,10 +13,13 @@ import type {
   RuntimeSyncedLeaf
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import { sharedHomeAgent } from '../../../bots/team-share/chat-tab-person'
 import type { TabListRef } from '../../../bots/team-share/teammate-rules'
-import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/runtime-mobile-session-projection'
+import {
+  hasValidMobileTerminalTabIdentity,
+  mobileTerminalTabPaneKey
+} from '../../session-lifecycle/projection/runtime-mobile-session-projection'
 import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -171,9 +174,14 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       ? getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
       : undefined
     if (sessionId && conversation) {
-      const person = this.chatTabPerson(sessionId)
+      const workspaceId = conversation.location.workspaceId
+      // Only a shared agent's Home has teammate tab lists; everywhere else every chat belongs to
+      // the workspace's own host list, so skip the per-chat SQLite reads while still owing its version.
+      const person = sharedHomeAgent(workspaceId, this.store?.getBots?.() ?? [])
+        ? this.chatTabPerson(sessionId)
+        : 'owner'
       return {
-        workspaceId: conversation.location.workspaceId,
+        workspaceId,
         holder: person === 'owner' ? undefined : person
       }
     }
@@ -212,7 +220,12 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       candidates.find((candidate) =>
         this.mobileSessionTabsByWorktree
           .get(candidate)
-          ?.tabs.some((tab) => tab.type === 'terminal' && mobileTerminalTabPaneKey(tab) === paneKey)
+          ?.tabs.some(
+            (tab) =>
+              tab.type === 'terminal' &&
+              hasValidMobileTerminalTabIdentity(tab) &&
+              mobileTerminalTabPaneKey(tab) === paneKey
+          )
       ) ?? null
     )
   }
@@ -267,9 +280,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   protected reconcileMobileSessionRetirementFences(
     leaves: readonly RuntimeSyncedLeaf[]
   ): RuntimeSyncedLeaf[] {
-    const mainOwns = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? startedMainTerminalSurfaces(this)?.ownedWorkspaces()
-      : null
+    const mainOwns = startedMainTerminalSurfaces(this)?.ownedWorkspaces()
     return leaves.filter(
       (leaf) =>
         mainOwns?.has(leaf.worktreeId) ||

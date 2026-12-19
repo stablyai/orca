@@ -4,9 +4,18 @@ import type { AgentSessionConversationCommand } from '../conversation-context/ag
 import { nativeChatPickerCommands } from '../../native-chat/input/commands/native-chat-skill-visibility'
 import { buildNativeChatPickerItems } from '../../native-chat/input/composer/native-chat-picker-items'
 import { queuedMessageEditAcceptsText } from '../../native-chat/input/queued-messages/queued-message-edit-command'
+import { createStructuredAgentSessionOptionState } from '../options/structured-agent-session-options'
+import { structuredAgentSessionOptionSnapshot } from '../options/view/structured-agent-session-option-snapshot'
+import {
+  agentSessionInteractionCommand,
+  parseAgentSessionInteractionCommand
+} from '../options/permissions/agent-session-interaction-mode'
 import {
   dispatchStructuredAgentSessionComposerCommand,
+  isBareStructuredAgentSessionClearCommand,
+  isBareStructuredAgentSessionCompactCommand,
   isStructuredAgentSessionComposerCommand,
+  isStructuredAgentSessionHostCommand,
   structuredAgentSessionCommandChangesConversation,
   type StructuredAgentSessionComposerOptions
 } from './structured-agent-session-composer'
@@ -33,6 +42,28 @@ function makeController(overrides: Partial<StructuredAgentSessionComposerOptions
     }
   }
 }
+
+it('treats only a bare /compact, in any case, as the compaction command', () => {
+  for (const text of ['/compact', '/COMPACT', '/Compact  \n']) {
+    expect(isBareStructuredAgentSessionCompactCommand(text)).toBe(true)
+  }
+  for (const text of [' /compact', '/compact now', '/compacted', 'compact']) {
+    expect(isBareStructuredAgentSessionCompactCommand(text)).toBe(false)
+  }
+})
+
+it('treats only a bare /clear (and /new on clear-alias agents) as the clear command', () => {
+  for (const text of ['/clear', '/CLEAR', '/Clear  \n']) {
+    expect(isBareStructuredAgentSessionClearCommand(text)).toBe(true)
+  }
+  for (const text of [' /clear', '/clear now', '/cleared', 'clear']) {
+    expect(isBareStructuredAgentSessionClearCommand(text)).toBe(false)
+  }
+  expect(isBareStructuredAgentSessionClearCommand('/new', 'codex')).toBe(true)
+  expect(isBareStructuredAgentSessionClearCommand('/NEW  ', 'antigravity')).toBe(true)
+  expect(isBareStructuredAgentSessionClearCommand('/new', 'claude')).toBe(false)
+  expect(isBareStructuredAgentSessionClearCommand('/new now', 'codex')).toBe(false)
+})
 
 describe('/new alias for clear', () => {
   it('resolves /new to host clear on antigravity and codex without claiming other agents', async () => {
@@ -144,5 +175,139 @@ describe('/new alias for clear', () => {
       { kind: 'command', token: '/new' },
       { kind: 'skill', token: '/new' }
     ])
+  })
+})
+
+describe('agent-advertised /compact pass-through', () => {
+  // What an agent reports for its `/` menu; Orca adds the same rows for Claude and Codex.
+  const advertisedCommands = [
+    { name: 'clear', kind: 'command' as const, description: 'Clear context' },
+    { name: 'compact', kind: 'command' as const, description: 'Compact conversation context' }
+  ]
+
+  it('sends an advertised /compact, with or without instructions, as prompt text', async () => {
+    const { controller, ran } = makeController({
+      agent: 'kiro',
+      conversationCommands: ['clear'],
+      sessionCommands: advertisedCommands
+    })
+    for (const text of ['/compact', '/compact retain API decisions']) {
+      expect(isStructuredAgentSessionHostCommand(text, false, 'kiro', [], false, controller)).toBe(
+        false
+      )
+      expect(await dispatchStructuredAgentSessionComposerCommand(text, controller)).toEqual({
+        handled: false,
+        accepted: false,
+        error: null
+      })
+    }
+    expect(ran).toEqual([])
+  })
+
+  it('keeps /clear with the host even when the agent advertises it', async () => {
+    const { controller, ran } = makeController({
+      agent: 'kiro',
+      conversationCommands: ['clear'],
+      sessionCommands: advertisedCommands
+    })
+    expect(
+      isStructuredAgentSessionHostCommand('/clear', false, 'kiro', [], false, controller)
+    ).toBe(true)
+    await dispatchStructuredAgentSessionComposerCommand('/clear', controller)
+    expect(ran).toEqual([{ command: 'clear', instructions: undefined }])
+  })
+
+  it('does not pass through while the host has not reported its conversation commands', async () => {
+    const { controller, ran } = makeController({
+      agent: 'codex',
+      conversationCommands: undefined,
+      sessionCommands: advertisedCommands
+    })
+    expect(
+      isStructuredAgentSessionHostCommand('/compact', false, 'codex', [], false, controller)
+    ).toBe(true)
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/compact', controller)
+    ).toMatchObject({ handled: true, accepted: false, errorCode: 'commandUnsupportedByHost' })
+    expect(ran).toEqual([])
+  })
+
+  it('runs /compact on the host when the host reports it', async () => {
+    const { controller, ran } = makeController({
+      agent: 'codex',
+      conversationCommands: ['clear', 'compact'],
+      sessionCommands: advertisedCommands
+    })
+    expect(
+      isStructuredAgentSessionHostCommand('/compact', false, 'codex', [], false, controller)
+    ).toBe(true)
+    await dispatchStructuredAgentSessionComposerCommand('/compact', controller)
+    expect(ran).toEqual([{ command: 'compact', instructions: undefined }])
+  })
+
+  it('still refuses /compact the agent did not advertise', async () => {
+    const { controller, ran } = makeController({
+      agent: 'kiro',
+      conversationCommands: ['clear'],
+      sessionCommands: [{ name: 'goal', kind: 'command', description: 'Set a goal' }]
+    })
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/compact', controller)
+    ).toMatchObject({
+      handled: true,
+      accepted: false,
+      errorCode: 'commandUnsupportedByHost',
+      errorParams: { name: 'compact' }
+    })
+    expect(ran).toEqual([])
+  })
+})
+
+describe('interaction mode prefix parsing', () => {
+  const interactionSnapshot = structuredAgentSessionOptionSnapshot({
+    ...createStructuredAgentSessionOptionState('claude', null),
+    interactionModeSupported: true
+  })
+
+  it('parses line-leading /plan and Codex /default with optional multiline prompts', () => {
+    const cases: [string, string, ReturnType<typeof parseAgentSessionInteractionCommand>][] = [
+      ['claude', '/plan', { mode: 'plan', token: '/plan', prompt: '' }],
+      ['claude', '/PLAN   ', { mode: 'plan', token: '/plan', prompt: '' }],
+      ['claude', '/plan describe it', { mode: 'plan', token: '/plan', prompt: 'describe it' }],
+      [
+        'claude',
+        '/plan\n  line 1\n  line 2  ',
+        { mode: 'plan', token: '/plan', prompt: '  line 1\n  line 2' }
+      ],
+      ['codex', '/DEFAULT ship it', { mode: 'default', token: '/default', prompt: 'ship it' }],
+      ['claude', '/default ship it', null]
+    ]
+    for (const [agent, draft, expected] of cases) {
+      expect(parseAgentSessionInteractionCommand(agent, draft)).toEqual(expected)
+    }
+    for (const draft of [' /plan foo', '/planning foo', '/plan/foo', 'hello /plan foo']) {
+      expect(parseAgentSessionInteractionCommand('codex', draft)).toBeNull()
+    }
+  })
+
+  it('treats only bare mode commands as no-message host commands while rejecting both in queued edits', () => {
+    expect(agentSessionInteractionCommand('claude', '/PLAN')).toBe('plan')
+    expect(agentSessionInteractionCommand('claude', '/plan foo')).toBeNull()
+    expect(isStructuredAgentSessionComposerCommand('/plan', 'claude', interactionSnapshot)).toBe(
+      true
+    )
+    expect(
+      isStructuredAgentSessionComposerCommand('/plan foo', 'claude', interactionSnapshot)
+    ).toBe(false)
+
+    expect(queuedMessageEditAcceptsText('/plan', 'claude', undefined, false, true)).toBe(false)
+    expect(queuedMessageEditAcceptsText('/plan foo', 'claude', undefined, false, true)).toBe(false)
+    expect(queuedMessageEditAcceptsText('/default foo', 'codex', undefined, false, true)).toBe(
+      false
+    )
+    expect(queuedMessageEditAcceptsText('/default foo', 'claude', undefined, false, true)).toBe(
+      true
+    )
+    expect(queuedMessageEditAcceptsText('/plan foo', 'claude', undefined, false, false)).toBe(true)
   })
 })

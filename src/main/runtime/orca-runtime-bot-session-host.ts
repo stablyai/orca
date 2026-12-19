@@ -1,15 +1,23 @@
+import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
+import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
+import type { BotAgent } from '../../shared/bot-types'
+import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
-import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
+import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
+import type { botStructuredSessionWiring, WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
+import { noteBotHomePermissionPicked } from '../bots/bot-home-permission-sync'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
+import { isOwnerWorkSession } from '../bots/team-share/work-person'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
-import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime-registry'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -20,7 +28,25 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
-  protected abstract scrubBotToolSecrets(bot: WiredBot): Promise<void>
+  protected abstract scrubBotToolSecrets(bot: WiredBot, agent?: BotAgent): Promise<void>
+
+  protected abstract readonly restoredMailRedrive: RestoredMailRedrive
+
+  redriveVerifiedGroupMail(sessionId: string, handles: ReadonlySet<string>): void {
+    const restored: string[] = []
+    const delivery = this.orchestrationStructuredMailboxPointerDelivery
+    for (const handle of handles) {
+      // An active pass owns its admission slot until all its queued reruns settle.
+      if (restoredMailNeedsRunningAgent(handle) && !delivery.handingOver(handle)) {
+        restored.push(handle)
+      } else if (this.resolveStructuredMailboxTarget(handle)?.sessionId === sessionId) {
+        void delivery.deliverRestoredForHandle(handle)
+      }
+    }
+    if (restored.length) {
+      this.restoredMailRedrive.start(restored)
+    }
+  }
 
   /** A bot session's gate on a queued message; the runtime overrides it. */
   protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}
@@ -30,8 +56,14 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   /** The linked-project skills folder every chat of the bot homed at this workspace loads. */
   botLinkedSkillsFolderOfHome(workspaceId: string | null | undefined): string | null {
     const bot = this.wiredBotLookup.byHome(workspaceId)
+    if (!bot) {
+      return null
+    }
+    const effective = this.store
+      ? mergeBotEffectiveSkillRepoIds(bot, this.store)
+      : (bot.skillProjects ?? [])
     // Unlinking every project hides its skills at once, before the folder's links are removed.
-    return bot?.skillProjects?.length ? botLinkedSkillsFolder(bot.id) : null
+    return effective.length > 0 ? botLinkedSkillsFolder(bot.id) : null
   }
 
   /** The bots on this host's store, read per call. */
@@ -39,15 +71,20 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     return this.store?.getBots?.() ?? []
   }
 
-  /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
-  protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
+  /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate.
+   *  The lazily loaded host bootstrap passes `wire`, keeping the bot wiring off the boot bundle. */
+  protected botStructuredSessionHostDeps(
+    store: () => RuntimeStore,
+    wire: typeof botStructuredSessionWiring
+  ) {
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
-      ...botStructuredSessionWiring({
+      ...wire({
         store,
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
+        rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
         chats: botChatJournal(),
         work: this.botWork,
         lookAround: this.lookAround,
@@ -59,11 +96,15 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
         pairedBotRosters: this.pairedBotRosters.read,
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot) => this.scrubBotToolSecrets(bot)
+        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent)
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
+      onPermissionPicked: (sessionId: string, callerKey: string) =>
+        noteBotHomePermissionPicked(this.bots, sessionId, callerKey),
+      teammateListsChat: (sessionId: string, workspaceId: string) =>
+        this.teammateListsChat(sessionId, workspaceId),
       // The read gate's group membership, so published command availability follows it.
       sessionMembershipCurrent: (sessionId: string) =>
         botGroupSessionMembershipCurrent(
@@ -102,6 +143,9 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       readBotWorkspacePlace: (scope: Muted[1]) =>
         this.readBotWorkspacePlace(scope.workspaceId, scope.executionHostId),
       readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
+      isBotHome: (workspaceId: string) =>
+        this.wiredBotLookup.byHome(physicalWorkspaceOf(workspaceId)) !== null,
+      isOwnerSession: (sessionId: string) => isOwnerWorkSession(this, sessionId),
       repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
     }
   }

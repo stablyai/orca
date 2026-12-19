@@ -9,7 +9,7 @@ import { RelayAssignRateGate } from '../../../../src/main/runtime/mobile-cloud-r
 import { fetchRelayRegionCatalog } from '../../../../src/main/runtime/mobile-cloud-relay/region-selection/relay-region-catalog-fetch'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
-import { DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
+import { ALIAS_HOST, DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -34,8 +34,8 @@ beforeAll(async () => {
 
 // One Worker environment with real host objects; `fetchFrom(country)` is what a client's fetch
 // reaches from that country (the platform's request.cf.country).
-function director() {
-  const env: Record<string, unknown> = { ...baseEnv(signer.jwks), ...DIRECTOR_VARS }
+function director(vars: Record<string, string> = {}) {
+  const env: Record<string, unknown> = { ...baseEnv(signer.jwks), ...DIRECTOR_VARS, ...vars }
   const hosts = hostNamespace((ctx) => new HostRelay(ctx, env))
   env.HOST_RELAY = hosts.namespace
   const bodies: (string | null)[] = []
@@ -85,6 +85,18 @@ describe('desktop: POST /v1/assign through the shipped client', () => {
     expect(d.hosts.hints.get(HOST)).toBe('apac')
   })
 
+  it('places a front-door host in apac whatever region its probes preferred', async () => {
+    const d = director()
+    expect(await assign(d, { fetch: d.fetchFrom('CN'), preferredRegion: 'us-central1' })).toMatchObject({ cellUrl: FRONT_DOOR_URL })
+    expect(d.hosts.hints.get(HOST)).toBe('apac')
+  })
+
+  it('places a front-door host in apac when its probes were inconclusive', async () => {
+    const d = director()
+    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toMatchObject({ cellUrl: FRONT_DOOR_URL })
+    expect(d.hosts.hints.get(HOST)).toBe('apac')
+  })
+
   it('keeps the epoch across asks and bumps it when the caller country moves the host to the front door', async () => {
     const d = director()
     expect((await assign(d)).assignmentEpoch).toBe(1)
@@ -106,10 +118,56 @@ describe('desktop: POST /v1/assign through the shipped client', () => {
   })
 })
 
+// Parity with the legacy director's edgeAuthOrigin (cloud/apps/relay/src/edge-relay-route.ts).
+describe('desktop: POST /v1/assign authOrigin', () => {
+  const AUTH_ON = { DIRECTOR_FRONT_DOOR_AUTH: 'on' }
+  const rawAssign = async (d: Director, country: string, capabilities?: string) => {
+    const token = await signer.mint({ user: USER, host: HOST })
+    const headers: Record<string, string> = { authorization: `Bearer ${token}`, ...(capabilities ? { 'x-orca-host-capabilities': capabilities } : {}) }
+    const response = await d.fetchFrom(country)(`${DIRECTOR_URL}/v1/assign`, { method: 'POST', headers, body: JSON.stringify({ v: 1, relayHostId: HOST }) })
+    expect(response.status).toBe(200)
+    return response.json()
+  }
+
+  it('a front-door-auth-v1 desktop handed the front door gets it as authOrigin, through the shipped client', async () => {
+    const d = director(AUTH_ON)
+    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toEqual({ v: 1, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1, lease: expect.any(String), authOrigin: FRONT_DOOR_URL })
+    expect(Object.keys(await rawAssign(d, 'CN', 'origin-alternates-v1, front-door-auth-v1')).sort()).toEqual(['assignmentEpoch', 'authOrigin', 'cellUrl', 'lease', 'v'])
+  })
+
+  it('no authOrigin key without the capability, off the front door, or with the flag off, unset or invalid', async () => {
+    const d = director(AUTH_ON)
+    expect(await rawAssign(d, 'CN')).not.toHaveProperty('authOrigin')
+    expect(await rawAssign(d, 'CN', 'origin-alternates-v1')).not.toHaveProperty('authOrigin')
+    expect(await rawAssign(d, 'US', 'front-door-auth-v1')).not.toHaveProperty('authOrigin')
+    // Invalid: reported, treated as off, and assign still answers.
+    for (const vars of [{}, { DIRECTOR_FRONT_DOOR_AUTH: 'off' }, { DIRECTOR_FRONT_DOOR_AUTH: 'yes' }]) {
+      const off = director(vars)
+      const raw = await rawAssign(off, 'CN', 'front-door-auth-v1')
+      expect(raw).toMatchObject({ cellUrl: FRONT_DOOR_URL })
+      expect(raw).not.toHaveProperty('authOrigin')
+    }
+  })
+})
+
 describe('desktop: GET /v1/regions through the shipped catalog fetch', () => {
   it('accepts the catalog, including its probe-origin ownership check', async () => {
     const catalog = await fetchRelayRegionCatalog(DIRECTOR_URL, director().fetch, 1_000)
     expect(catalog.regions.map((r) => r.region)).toEqual(['us-central1', 'asia-east2'])
+  })
+
+  it('accepts the catalog dialled on a director alias: its probe origins are under the alias', async () => {
+    const d = director({ DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST })
+    const catalog = await fetchRelayRegionCatalog(`https://${ALIAS_HOST}`, d.fetch, 1_000)
+    expect(catalog.regions.flatMap((r) => r.probeOrigins)).toEqual([`https://us.probe.${ALIAS_HOST}`, `https://asia.probe.${ALIAS_HOST}`])
+    // The primary's catalog is unchanged, and still accepted on the primary.
+    expect((await fetchRelayRegionCatalog(DIRECTOR_URL, d.fetch, 1_000)).regions.flatMap((r) => r.probeOrigins)).toEqual([`https://us.probe.${new URL(DIRECTOR_URL).hostname}`, `https://asia.probe.${new URL(DIRECTOR_URL).hostname}`])
+  })
+
+  it('assigns through a director alias with the same answer the primary gives', async () => {
+    const d = director({ DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST })
+    expect(await assign(d, { directorUrl: `https://${ALIAS_HOST}` })).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
+    expect(await assign(d)).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
   })
 })
 
@@ -126,12 +184,64 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
     expect(ResolveResponseSchema.parse(raw)).toEqual(raw)
   })
 
-  it('an unknown token, or a host never placed, is a 401 as from the legacy director', async () => {
+  it('a host not held here is a paced retry, never a credential refusal, as from the legacy director', async () => {
     const d = director()
-    const unknown = { relay: endpoint, resumeToken: 'B'.repeat(43), fetchImpl: d.fetch }
-    await expect(resolveRelayEndpoint(unknown)).rejects.toMatchObject({ status: 401 })
+    const ask = { relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch }
+    // Phones and desktops latch a refused credential only on a director 401.
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 503, retryAfterMs: 15_000 })
+    const raw = await d.fetch(`${DIRECTOR_URL}/v1/resolve`, { method: 'POST', body: JSON.stringify({ v: 1, relayHostId: HOST, resumeToken: RESUME_TOKEN }) })
+    expect(await raw.json()).toEqual({ error: 'host_unassigned' })
     await assign(d)
-    await expect(resolveRelayEndpoint(unknown)).rejects.toMatchObject({ status: 401 })
+    await pairPhone(d)
+    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('a host erased while held here is a 401; one erased after moving away or mid-move stays a retry', async () => {
+    const d = director()
+    const ask = { relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch }
+    await assign(d)
+    await pairPhone(d)
+    const relay = d.hosts.namespace.get(HOST)
+    const state = d.hosts.objects.get(HOST)!.state
+    expect(await relay.adminErase(USER)).toEqual({ outcome: 'erased' })
+    // Nothing but the marker: no tables, no alarm.
+    expect([...state.kv.keys()]).toEqual(['erased'])
+    expect(state.tables()).toBe(0)
+    expect(await state.ctx.storage.getAlarm()).toBeNull()
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 401 })
+    // The erasure job's re-run, and the sweep's wipe once something re-arms the alarm, keep it.
+    expect(await relay.adminErase(USER)).toEqual({ outcome: 'erased' })
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 401 })
+    expect(await relay['sweep'](Date.now())).toBe('wiped')
+    expect([...state.kv.keys()]).toEqual(['erased'])
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 401 })
+    // Placed again: the marker is inert, the old token is unknown to the new placement.
+    await assign(d)
+    await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 401 })
+    await pairPhone(d)
+    expect(await resolveRelayEndpoint(ask)).toMatchObject({ assignmentEpoch: expect.any(Number) })
+
+    const moved = director()
+    await assign(moved)
+    await pairPhone(moved)
+    await moved.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })
+    expect(await moved.hosts.namespace.get(HOST).adminErase(USER)).toEqual({ outcome: 'erased' })
+    await expect(resolveRelayEndpoint({ ...ask, fetchImpl: moved.fetch })).rejects.toMatchObject({ status: 503, retryAfterMs: 15_000 })
+
+    // Erased mid-move (frozen for export): its devices may already be on the next cell.
+    const frozen = director()
+    await assign(frozen)
+    await pairPhone(frozen)
+    frozen.store().freezeForExport()
+    expect(await frozen.hosts.namespace.get(HOST).adminErase(USER)).toEqual({ outcome: 'erased' })
+    await expect(resolveRelayEndpoint({ ...ask, fetchImpl: frozen.fetch })).rejects.toMatchObject({ status: 503, retryAfterMs: 15_000 })
+  })
+
+  it('an unknown token for a host held here is a 401', async () => {
+    const d = director()
+    await assign(d)
+    await expect(resolveRelayEndpoint({ relay: endpoint, resumeToken: 'B'.repeat(43), fetchImpl: d.fetch })).rejects.toMatchObject({ status: 401 })
   })
 })
 

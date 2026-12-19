@@ -50,19 +50,26 @@ export const PAIRED_DESKTOP_METHODS = [
   // The Mac republishes host changes it already observes.
   'runtime.clientEvents.subscribe',
   'runtime.clientEvents.unsubscribe',
+  // Its shell has no network: the host that served the page fetches a Markdown file's remote images.
+  'linkPreview.image',
   'diagnostics.memory',
   'stats.summary',
   'ui.get',
   'ui.recordFeatureInteraction',
   'ui.set',
+  'ui.setWorkspaceNotificationMuted',
   // The desktop's accounts pane and project pickers target its active runtime, not a workspace's host.
   'accounts.consumeCodexResetCredit',
+  'accounts.useClaudeResetGrant',
   // Adds or re-authenticates a Claude/Codex account on the Mac whose accounts.list the phone shows.
   'accounts.hostSignInCancel',
   'accounts.hostSignInStart',
   'accounts.hostSignInSubmitCode',
   'accounts.hostSignInWait',
   'accounts.list',
+  // The paired desktop owns the cloud session. Phones may only read the library.
+  'artifacts.mobileAvailability',
+  'artifacts.mobileList',
   'accounts.renameClaude',
   'accounts.renameCodex',
   'accounts.selectClaude',

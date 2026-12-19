@@ -10,6 +10,7 @@ import {
   STRUCTURED_AGENT_SESSION_START_WAIT_MS,
   type SendSettlementWaitOptions
 } from '../delivery/structured-agent-session-send-settlement'
+import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../startup/structured-agent-session-startup-attempt-contract'
 
 export type StructuredAgentSessionRestartResumeSurfaces = {
@@ -19,6 +20,7 @@ export type StructuredAgentSessionRestartResumeSurfaces = {
   send: (input: {
     envelope: AgentSessionMutationEnvelope
     body: AgentJournalMessageItem
+    restartAccount?: RestartAccountCheck
     beforeRun?: () => void | Promise<void>
   }) => Promise<AgentSessionMutationResult<AgentSessionSendResult>>
   awaitSendSettlement: (
@@ -55,6 +57,7 @@ type RestartResumeHostBindings = {
     params: {
       envelope: AgentSessionMutationEnvelope
       body: AgentJournalMessageItem
+      restartAccount?: RestartAccountCheck
       beforeRun?: () => void | Promise<void>
     }
   ) => Promise<AgentSessionMutationResult<AgentSessionSendResult>>
@@ -93,5 +96,21 @@ export function structuredAgentSessionRestartResumeSurfaces(
         ...(signal ? { signal } : {})
       }),
     now
+  }
+}
+
+export function structuredAgentSessionHostRestartResumeSurfaces(
+  host: RestartResumeHostBindings,
+  clientDelivery: Pick<
+    StructuredAgentSessionRestartResumeSurfaces,
+    'readChildWork' | 'childWorkOpen'
+  > & { publishStatusAndSettlement: (sessionId: string) => void },
+  now: () => number
+): StructuredAgentSessionRestartResumeSurfaces {
+  return {
+    ...structuredAgentSessionRestartResumeSurfaces(host, now),
+    readChildWork: clientDelivery.readChildWork,
+    childWorkOpen: clientDelivery.childWorkOpen,
+    publishStatus: clientDelivery.publishStatusAndSettlement
   }
 }

@@ -16,6 +16,7 @@ import {
 } from './use-mobile-prompt-typing-deferral'
 import { useMobileNativeChatWorkerApprovalSlot } from './MobileNativeChatWorkerApproval'
 import type { MobileWorkerApprovals } from './use-mobile-worker-approvals'
+import { useMobileNativeChatPromptCardState } from '../../transcript/messages/mobile-native-chat-prompt-card-state'
 
 /** Coordinates prompt deferral while composing, worker approvals, input ownership, and error routing. */
 export function useMobileNativeChatPromptSlot(
@@ -70,6 +71,15 @@ export function useMobileNativeChatPromptSlot(
       ? { title: active.title, expand: () => deferral.expand() }
       : null
   const promptShown = !collapsed && (prompt.ask ?? prompt.permission ?? prompt.question) != null
+  // Scope the card's shown/folded state to the question it renders (approvals and OMP's card never own a question row).
+  const promptCardState = useMobileNativeChatPromptCardState({
+    ask: prompt.ask,
+    askRequiresTerminal: prompt.askRequiresTerminal,
+    permission: prompt.permission,
+    question: prompt.question,
+    promptShown,
+    collapsed
+  })
   const workerApproval = useMobileNativeChatWorkerApprovalSlot(
     chat.workerApprovals,
     (prompt.ask ?? prompt.permission ?? prompt.question ?? prompt.collapsedPrompt) != null,
@@ -98,6 +108,7 @@ export function useMobileNativeChatPromptSlot(
   return {
     collapsed,
     promptShown,
+    promptCardState,
     promptDeferred,
     promptOwnsInput,
     workerApproval,

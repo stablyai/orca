@@ -1,7 +1,9 @@
-import { stat } from 'node:fs/promises'
+import { lstat, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  macosCredentialTargetForSlot,
   readAntigravityMacOSCredential,
+  readAntigravityMacOSCredentialPresence,
   readAntigravityMacOSCredentialRevision,
   writeAntigravityMacOSCredential,
   type AntigravityKeychainRevision
@@ -22,6 +24,16 @@ import {
   isAntigravityFileStorageHost
 } from './native-file-credentials'
 import { markPublishedError } from './native-file-credential-stage'
+import {
+  antigravityTokenFileForSlot,
+  antigravityUnifiedSessionFlagPath,
+  chooseAntigravitySlotMedium,
+  fileSlotMedium,
+  resolveActiveAntigravitySlot,
+  writeSlottedAntigravityCredential,
+  type AntigravityCredentialSlot,
+  type AntigravitySlotMedium
+} from './native-credential-slot'
 export {
   createAntigravityFileCredentialBackend,
   isAntigravityFileStorageHost
@@ -36,28 +48,54 @@ const markerPresent = (path: string): Promise<boolean> =>
 const CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
 
-function hostKeyring(): {
+function hostKeyring(slot: AntigravityCredentialSlot): {
   read: () => Promise<AntigravityNativeCredential | null>
-  write: (contents: string) => Promise<void>
+  write: (contents: string, beforeWrite?: () => void) => Promise<void>
   /** Only where reading the secret can raise a dialog: the Linux keyring refuses when locked. */
   revision?: () => Promise<AntigravityKeychainRevision | null>
 } {
   if (process.platform === 'darwin') {
+    const target = macosCredentialTargetForSlot(slot)
     return {
-      read: () => readAntigravityMacOSCredential(),
-      write: writeAntigravityMacOSCredential,
-      revision: readAntigravityMacOSCredentialRevision
+      read: () => readAntigravityMacOSCredential(target),
+      write: (contents, beforeWrite) =>
+        writeAntigravityMacOSCredential(contents, target, beforeWrite),
+      revision: () => readAntigravityMacOSCredentialRevision(target)
     }
   }
   if (process.platform === 'linux') {
-    return { read: readAntigravityLinuxCredential, write: writeAntigravityLinuxCredential }
+    return {
+      read: () => readAntigravityLinuxCredential({ slot }),
+      write: (contents, beforeWrite) => writeAntigravityLinuxCredential(contents, beforeWrite, slot)
+    }
   }
   throw new Error('Native Antigravity account switching is not supported on this host.')
 }
 
-/** agy writes this after a keyring timeout and may read its file store for a while after. */
+// agy keeps to its token file this long after a keyring timeout, then removes the marker and retries.
+export const KEYRING_FALLBACK_MS = 60 * 60_000
+// Tolerates float mtimeMs vs integer Date.now() and brief NTP jitter without pinning future-dated markers.
+export const KEYRING_FALLBACK_FUTURE_SKEW_MS = 5_000
+
+export function isKeyringFallbackActiveAt(mtimeMs: number, now = Date.now()): boolean {
+  const age = now - mtimeMs
+  return age >= -KEYRING_FALLBACK_FUTURE_SKEW_MS && age < KEYRING_FALLBACK_MS
+}
+
+/** agy writes this after a keyring timeout and reads only its file store until it expires. */
 export function antigravityKeyringFallbackMarker(home: string): string {
   return join(home, '.gemini', 'antigravity-cli', 'cache', 'antigravity-keyring-unavailable')
+}
+
+/** `active` while agy reads only its token file; `expired` once agy would retry the keyring. */
+export async function readAntigravityKeyringFallback(
+  home: string
+): Promise<'active' | 'expired' | null> {
+  const marker = await lstat(antigravityKeyringFallbackMarker(home)).catch(() => null)
+  if (!marker?.isFile()) {
+    return null
+  }
+  return isKeyringFallbackActiveAt(marker.mtimeMs) ? 'active' : 'expired'
 }
 
 export function createAntigravityHostCredentialBackend(home: string): AntigravityCredentialBackend {
@@ -65,62 +103,204 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
     return createAntigravityWindowsCredentialBackend(getAntigravityWindowsHome(process.env))
   }
   const root = join(home, '.gemini', 'antigravity-cli')
-  const file = createAntigravityFileCredentialBackend(join(root, 'antigravity-oauth-token'))
-  if (
-    isAntigravityFileStorageHost(process.env) ||
-    (process.platform === 'linux' && isAntigravityContainerOrWslHost())
-  ) {
-    return file
+  const fileFor = (slot: AntigravityCredentialSlot) =>
+    createAntigravityFileCredentialBackend(join(root, antigravityTokenFileForSlot(slot)))
+  const files = { legacy: fileFor('legacy'), unified: fileFor('unified') }
+  const location = {
+    userHome: home,
+    appDataDir: root,
+    keyringBypassed:
+      isAntigravityFileStorageHost(process.env) ||
+      (process.platform === 'linux' && isAntigravityContainerOrWslHost())
   }
-  const keyring = hostKeyring()
-  const marker = antigravityKeyringFallbackMarker(home)
-  async function refuseMarker() {
-    if (await markerPresent(marker)) {
-      throw new Error(
-        'Antigravity has a keyring fallback marker; Orca cannot verify which credential store agy will use.'
-      )
+  const activeSlot = () => resolveActiveAntigravitySlot(location)
+  async function readableSlot() {
+    const slot = await activeSlot()
+    if (slot === 'unreadable') {
+      throw new Error('Orca cannot tell which Antigravity login agy uses; refresh before retrying.')
+    }
+    return slot
+  }
+  const slotted = {
+    env: process.env,
+    flagPath: antigravityUnifiedSessionFlagPath(location),
+    activeSlot
+  }
+  if (location.keyringBypassed) {
+    const read = async () => files[await readableSlot()].read()
+    return {
+      automaticSelection: async () => true,
+      read,
+      write: (contents, expected, beforeWrite) => {
+        let sourceSlot: AntigravityCredentialSlot | undefined
+        const verifySource = async () => {
+          if (sourceSlot && ((await files[sourceSlot].read())?.contents ?? null) !== expected) {
+            throw new Error(CONFLICT)
+          }
+        }
+        return writeSlottedAntigravityCredential({
+          ...slotted,
+          contents,
+          expected,
+          beforeWrite,
+          readActive: read,
+          writeSameSlot: (slot, next, current, publish) =>
+            files[slot].write(next, current, publish),
+          prepareCrossSlot: async (source) => {
+            sourceSlot = source
+          },
+          targetMedium: async (target) => fileSlotMedium(files[target]),
+          verifyBeforeFlip: verifySource,
+          verifyAfterFlip: verifySource
+        })
+      }
     }
   }
-  async function read() {
-    await refuseMarker()
-    return (await keyring.read()) ?? (await file.read())
+  const keyrings = { legacy: hostKeyring('legacy'), unified: hostKeyring('unified') }
+  const marker = antigravityKeyringFallbackMarker(home)
+  const fileStoreOnly = async () => (await readAntigravityKeyringFallback(home)) === 'active'
+  async function readSlot(slot: AntigravityCredentialSlot) {
+    return ((await fileStoreOnly()) ? null : await keyrings[slot].read()) ?? files[slot].read()
   }
-  const { revision } = keyring
+  const read = async () => readSlot(await readableSlot())
+  // The macOS keychain answers whether an item exists from its attributes, without a dialog.
+  const inKeyring = async (slot: AntigravityCredentialSlot) =>
+    (await (keyrings[slot].revision ?? keyrings[slot].read)()) !== null
+  async function writeSameSlot(
+    slot: AntigravityCredentialSlot,
+    contents: string,
+    expected: string | null,
+    beforeWrite?: () => void
+  ) {
+    const keyring = keyrings[slot]
+    if ((await readSlot(slot))?.contents !== (expected ?? undefined)) {
+      throw new Error(CONFLICT)
+    }
+    const native = await keyring.read()
+    if (await markerPresent(marker)) {
+      throw new Error(CONFLICT)
+    }
+    if (native) {
+      if (native.contents !== expected) {
+        throw new Error(CONFLICT)
+      }
+      await keyring.write(contents, beforeWrite)
+    } else {
+      await files[slot].write(contents, expected, beforeWrite)
+    }
+    try {
+      if ((await readSlot(slot))?.contents !== contents) {
+        throw new Error(CONFLICT)
+      }
+    } catch (error) {
+      throw markPublishedError(error)
+    }
+  }
   return {
+    automaticSelection: async () => {
+      if (process.platform !== 'darwin') {
+        return true
+      }
+      const slot = await activeSlot()
+      if (slot === 'unreadable') {
+        return false
+      }
+      const presence = await readAntigravityMacOSCredentialPresence(
+        macosCredentialTargetForSlot(slot)
+      )
+      if (presence !== 'absent') {
+        return presence === 'timeout' ? presence : presence !== 'locked'
+      }
+      // A cross-slot switch from a file-backed slot still writes into an existing keychain item.
+      const other: AntigravityCredentialSlot = slot === 'unified' ? 'legacy' : 'unified'
+      const otherPresence = await readAntigravityMacOSCredentialPresence(
+        macosCredentialTargetForSlot(other)
+      )
+      return otherPresence === 'timeout' ? otherPresence : otherPresence !== 'locked'
+    },
     read,
-    ...(revision
+    ...(process.platform === 'darwin'
       ? {
           async readWithoutPrompt() {
-            await refuseMarker()
-            const item = await revision()
+            const slot = await readableSlot()
+            const revision = keyrings[slot].revision
+            const item = (await fileStoreOnly()) || !revision ? null : await revision()
             // With no keychain item agy uses its token file, which reads without a prompt.
-            return item ?? { credential: await file.read() }
+            return item ?? { credential: await files[slot].read() }
           }
         }
       : {}),
-    async write(contents, expected) {
-      if ((await read())?.contents !== (expected ?? undefined)) {
-        throw new Error(CONFLICT)
-      }
-      const native = await keyring.read()
+    async write(contents, expected, beforeWrite) {
+      // agy returns to the keyring once the marker expires, so a switch saved now may not hold.
       if (await markerPresent(marker)) {
-        throw new Error(CONFLICT)
+        throw new Error(
+          'Antigravity has a keyring fallback marker; Orca cannot verify which credential store agy will use.'
+        )
       }
-      if (native) {
-        if (native.contents !== expected) {
+      let sourceFingerprint: string | null | undefined
+      let sourceSettled = false
+      let sourceSlot: AntigravityCredentialSlot | undefined
+      const verifySource = async () => {
+        if (await markerPresent(marker)) {
           throw new Error(CONFLICT)
         }
-        await keyring.write(contents)
-      } else {
-        await file.write(contents, expected)
-      }
-      try {
-        if ((await read())?.contents !== contents) {
+        if (!sourceSlot) {
+          return
+        }
+        const revision = keyrings[sourceSlot].revision
+        if (revision && sourceSettled) {
+          const currentFingerprint = (await revision())?.fingerprint ?? null
+          if (currentFingerprint !== sourceFingerprint) {
+            throw new Error(CONFLICT)
+          }
+          if (
+            currentFingerprint === null &&
+            ((await files[sourceSlot].read())?.contents ?? null) !== expected
+          ) {
+            throw new Error(CONFLICT)
+          }
+        } else if (((await readSlot(sourceSlot))?.contents ?? null) !== expected) {
           throw new Error(CONFLICT)
         }
-      } catch (error) {
-        throw markPublishedError(error)
       }
+      await writeSlottedAntigravityCredential({
+        ...slotted,
+        contents,
+        expected,
+        beforeWrite,
+        readActive: read,
+        writeSameSlot,
+        prepareCrossSlot: async (source) => {
+          sourceSlot = source
+          const readRev = keyrings[source].revision
+          if (!readRev) {
+            return
+          }
+          // Capture a settled baseline before `readActive()` validates `expected`, waiting out the
+          // current `mdat` second so a same-second rewrite cannot keep an equal fingerprint.
+          let rev = await readRev()
+          const wait = rev && !rev.settled ? rev.stableFrom - Date.now() : 0
+          if (wait > 0 && wait <= 1000) {
+            await new Promise((resolve) => setTimeout(resolve, wait))
+            rev = await readRev()
+          }
+          sourceFingerprint = rev?.fingerprint ?? null
+          sourceSettled = rev ? rev.settled : true
+        },
+        targetMedium: async (target, source) =>
+          chooseAntigravitySlotMedium<AntigravitySlotMedium>({
+            sourceInKeyring: () =>
+              sourceFingerprint !== undefined
+                ? Promise.resolve(sourceFingerprint !== null)
+                : inKeyring(source),
+            targetInKeyring: () => inKeyring(target),
+            // No compare-and-write in these keyrings, and reading the secret could prompt on macOS.
+            keyring: { write: (next) => keyrings[target].write(next) },
+            file: fileSlotMedium(files[target])
+          }),
+        verifyBeforeFlip: verifySource,
+        verifyAfterFlip: verifySource
+      })
     }
   }
 }

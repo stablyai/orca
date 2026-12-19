@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   antigravityVerificationTarget,
   antigravityVerificationUrl,
+  antigravityVerificationUrlFromLoginOutput,
   GOOGLE_ACCOUNT_VERIFICATION_HELP,
-  isAntigravityVerificationNotice
+  isAntigravityVerificationNotice,
+  isAntigravityVerificationRequiredText
 } from './antigravity-account-verification'
 
 const SUCCESS =
@@ -58,6 +60,16 @@ describe('antigravityVerificationUrl', () => {
     ).toBeNull()
   })
 
+  it('accepts the authuser account index Google appends to the challenge', () => {
+    const reported = `https://accounts.google.com/v3/signin/continue?plt=example&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini&sarp=1&scc=1&flowName=GlifWebSignIn&authuser`
+    expect(
+      antigravityVerificationUrl(
+        `Details: [map[reason:VALIDATION_REQUIRED validation_url:${reported}]]`
+      )
+    ).toBe(reported)
+    expect(antigravityVerificationUrl(`validation_url:${URL}&authuser=1`)).toBe(`${URL}&authuser=1`)
+  })
+
   it('falls back to Google Account Help when the frame lacks a trusted challenge or is truncated', () => {
     expect(
       antigravityVerificationTarget({
@@ -96,5 +108,39 @@ describe('antigravityVerificationUrl', () => {
       false
     )
     expect(isAntigravityVerificationNotice(`⚠ Verification Required${' '.repeat(300)}`)).toBe(false)
+  })
+
+  it('extracts only trusted Google verification URLs from agy login output', () => {
+    const challenge =
+      'https://accounts.google.com/v3/signin/continue?plt=AKgnsbExample&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini&sarp=1&scc=1&flowName=GlifWebSignIn&authuser'
+    expect(
+      antigravityVerificationUrlFromLoginOutput(
+        `Account verification is required for your personal Antigravity plan.\nVerify:\n${challenge}\nVerification links expire after a few minutes.`
+      )
+    ).toBe(challenge)
+    expect(
+      antigravityVerificationUrlFromLoginOutput(
+        'Verify:\nhttps://evil.example/v3/signin/continue?plt=AKgnsb&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini'
+      )
+    ).toBeNull()
+    expect(
+      antigravityVerificationUrlFromLoginOutput(
+        'Verify:\nhttps://accounts.google.com/v3/signin/continue?plt=AKgnsb&continue=https://evil.example'
+      )
+    ).toBeNull()
+    // A rejected structured validation_url must never fall back to a shortened plain-text match.
+    expect(
+      antigravityVerificationUrlFromLoginOutput(
+        '{"validation_url":"https://accounts.google.com/v3/signin/continue?plt=AKgnsb&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini,unexpected"}'
+      )
+    ).toBeNull()
+    expect(
+      isAntigravityVerificationRequiredText(
+        'Account verification is required for your personal Antigravity plan. Verify your account to continue.'
+      )
+    ).toBe(true)
+    expect(isAntigravityVerificationRequiredText('token exchange failed: dial tcp timeout')).toBe(
+      false
+    )
   })
 })

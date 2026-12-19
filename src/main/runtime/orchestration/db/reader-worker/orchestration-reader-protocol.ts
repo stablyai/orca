@@ -1,13 +1,24 @@
 // Electron-free: shared by the orchestration reader thread and its client.
 import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
-import type { LiveWorkerWorktree } from '../worker-dispatch/live-workers-by-worktree'
 import type {
   WorkerTerminalListPageReadArgs,
   WorkerTerminalListPageReadResult,
   WorkerTerminalListRow
 } from '../worker-terminal/worker-terminal-list-page-read'
 import type { WorkerCreatedWorktree } from '../worker-dispatch/worker-created-worktrees'
+import type { BatchedDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
+import type {
+  DispatchWorkerListing,
+  WorkerLineageRows
+} from '../dispatch-context/dispatch-worker-reads'
+import type { CreatedDispatch } from '../dispatch-context/dispatches-created-by-any-read'
+import type { WorkerAttentionInput } from '../worker-terminal/worker-terminal-attention-query'
 import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import type {
+  LinkedWorkerPrintEntry,
+  PrintedRows
+} from '../../../../bots/bot-items-linked-worker-print-reads'
+import type { LinkedWorkerState } from '../../../../bots/bot-items-linked-worker-states'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -23,10 +34,6 @@ export type OrchestrationReads = {
     args: { runId: string }
     value: WorkerTerminalListRow[][]
   }
-  liveWorkerWorktrees: {
-    args: undefined
-    value: LiveWorkerWorktree[]
-  }
   workerCreatedWorktrees: {
     args: { worktreeIds?: readonly string[] }
     value: Map<string, WorkerCreatedWorktree>
@@ -35,6 +42,40 @@ export type OrchestrationReads = {
     args: { worktreeIds: readonly string[] }
     value: BotOrchestrationRawRows | null
   }
+  dispatchesCreatedByAny: {
+    args: {
+      creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] }
+      recentLimit: number
+    }
+    value: CreatedDispatch[]
+  }
+  dispatchWorkerListing: {
+    args: { dispatchIds: readonly string[]; now: number }
+    value: DispatchWorkerListing
+  }
+  dispatchWorkerRows: {
+    args: { dispatchIds: readonly string[]; structuredHandles?: readonly string[] }
+    value: BatchedDispatchWorkerRows
+  }
+  workerLineageRows: {
+    args: { dispatchIds: readonly string[] }
+    value: WorkerLineageRows
+  }
+  workerAttentionInputs: {
+    args: { dispatchIds: readonly string[] }
+    value: Map<string, WorkerAttentionInput>
+  }
+  linkedWorkerPrints: {
+    args: { kept: readonly PrintedRows[] }
+    value: Map<string, LinkedWorkerPrintEntry>
+  }
+  linkedWorkerReportsAndReasons: {
+    args: { reportDispatchIds: readonly string[]; reasonDispatchIds: readonly string[] }
+    value: {
+      reports: Map<string, LinkedWorkerState['report']>
+      reasons: Map<string, string>
+    }
+  }
 }
 
 export type OrchestrationReadName = keyof OrchestrationReads
@@ -42,7 +83,7 @@ export type OrchestrationReadName = keyof OrchestrationReads
 export type OrchestrationReaderRequest = {
   [K in OrchestrationReadName]: {
     id: number
-    /** An existing orchestration database file. */
+    /** The orchestration database file; main opens and migrates it first. */
     path: string
     read: K
     args: OrchestrationReads[K]['args']

@@ -19,6 +19,7 @@ import {
   writeOpenCodeInstructionsConfigDir
 } from '../../opencode/opencode-instructions-config-dir'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
@@ -113,8 +114,8 @@ export function antigravityTakesSystemPrompt(initialized: InitializeResponse): b
 // in a new process too (checked live on 1.5.20).
 export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
   ...keptWithSession(async ({ text, cwd }) => {
-    // agy also reads the folder's GEMINI.md, where Gemini CLI chats (bots now on Antigravity) left
-    // Orca's old copy of these instructions.
+    // agy also reads the folder's GEMINI.md, where a bot that ran on Gemini CLI before moving to
+    // Antigravity left Orca's copy of these instructions.
     await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
     return {
       sessionMeta: { antigravity: { systemPrompt: { append: text } } },
@@ -130,7 +131,10 @@ export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
  *  replacing them. */
 function inlineConfigInstructions(variable: string): AcpInstructionsLaunchInput {
   return async ({ env, file }) => {
-    const content = withOpenCodeInstructionsFile(env[variable], await file())
+    const content = withOpenCodeInstructionsFile(
+      readEnvironmentVariable(env, variable),
+      await file()
+    )
     return content === null ? null : { env: { [variable]: content } }
   }
 }
@@ -177,10 +181,12 @@ export const deliverKiroInstructions = keptWithSession(async ({ text }) => ({
   sessionMeta: { kiro: { steering: [{ name: 'orca', inclusion: 'always', content: text }] } }
 }))
 
-// Droid rebuilds its system prompt at every start from the file each launch passes.
-export const deliverDroidInstructions = givenEachStart(async ({ file }) => ({
+// Rebuilds its system prompt at every start from the file each launch passes via `--append-system-prompt-file`.
+export const deliverAppendSystemPromptFileInstructions = givenEachStart(async ({ file }) => ({
   args: ['--append-system-prompt-file', await file()]
 }))
+
+export const deliverDroidInstructions = deliverAppendSystemPromptFileInstructions
 
 // Cursor reads its folder's rules once per process, at its first open, and keeps none with the
 // session, so every open places them.
@@ -209,6 +215,13 @@ export const deliverKimiInstructions = keptWithSession(async ({ text, cwd }) => 
 export const deliverGooseInstructions = givenEachStart(async ({ text, cwd }) => {
   await writeFolderContextFile(cwd, '.goosehints', 'Goose', text)
   return {}
+})
+
+// Gemini ignores `_meta` and builds its context from the folder's GEMINI.md at every start, a
+// reopen and each compression included, but reads it only in a trusted folder, so the launch trusts it.
+export const deliverGeminiInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, 'GEMINI.md', 'Gemini', text)
+  return { env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } }
 })
 
 // Qwen rebuilds its system prompt from the folder's QWEN.md at every start, reopens included
@@ -251,7 +264,7 @@ export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, 
   if (dir.includes(',')) {
     return null
   }
-  const inherited = env.COPILOT_CUSTOM_INSTRUCTIONS_DIRS?.trim()
+  const inherited = readEnvironmentVariable(env, 'COPILOT_CUSTOM_INSTRUCTIONS_DIRS')?.trim()
   return { env: { COPILOT_CUSTOM_INSTRUCTIONS_DIRS: inherited ? `${inherited},${dir}` : dir } }
 })
 

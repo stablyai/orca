@@ -7,11 +7,12 @@ import type {
 
 import {
   closedApproval,
-  type WorkerApprovalAnswerer,
+  type WorkerApprovalAnswerDecision,
   type WorkerApprovalDecision,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
 /** Masks dispatch capability tokens in an approval summary and reports whether any match crossed a line break. */
@@ -108,22 +109,6 @@ export function antigravityApprovalPayload(
   return redactWorkerApprovalPayload(outcome ? closedApproval(open, outcome) : open)
 }
 
-/** The outcome of a chat prompt Orca answered: its reason is told only when it went to the worker
- *  as mail. */
-export function chatAnswerOutcome(input: {
-  by: WorkerApprovalAnswerer
-  decision: WorkerApprovalDecision
-  reason: string | null
-  reasonMailed: boolean
-}): WorkerApprovalOutcome {
-  return {
-    by: input.by,
-    decision: input.decision,
-    reason: input.reasonMailed ? input.reason : null,
-    reasonDelivered: false
-  }
-}
-
 const INTENT_OF: Record<WorkerApprovalDecision, AgentJournalPromptOption['intent']> = {
   allow: 'allow_once',
   deny: 'reject_once'
@@ -132,13 +117,17 @@ const INTENT_OF: Record<WorkerApprovalDecision, AgentJournalPromptOption['intent
 // Bounds the escalation, not the prompt: the full text stays in the worker's chat.
 const SUMMARY_DETAIL_MAX_CHARS = 2_000
 
-/** The one option a decision may pick: allow once or reject once. Never a standing rule, a stop,
- *  or a guess by position; none, or more than one, means Orca cannot answer it. */
+/** The one option a decision may pick: allow once, allow for the session when the provider marks a
+ *  session-scoped option, or reject once. Never a standing rule, a stop, or a guess by position;
+ *  none, or more than one, means Orca cannot answer it. */
 export function workerApprovalOption(
   options: readonly AgentJournalPromptOption[],
-  decision: WorkerApprovalDecision
+  decision: WorkerApprovalAnswerDecision
 ): AgentJournalPromptOption | null {
-  const matching = options.filter((option) => option.intent === INTENT_OF[decision])
+  const matching =
+    decision === 'allowForSession'
+      ? options.filter((option) => option.intent === 'allow_always' && option.sessionOnly === true)
+      : options.filter((option) => option.intent === INTENT_OF[decision])
   return matching.length === 1 ? matching[0] : null
 }
 
@@ -150,16 +139,28 @@ export function workerApprovalActions(
   )
 }
 
+export function workerApprovalAllowsForSession(
+  options: readonly AgentJournalPromptOption[]
+): boolean {
+  return Boolean(workerApprovalOption(options, 'allowForSession'))
+}
+
 /** What the picked option meant, read back from a settled prompt. */
-export function workerApprovalDecisionOf(
-  item: AgentJournalApprovalItem
-): WorkerApprovalDecision | null {
+export function workerApprovalDecisionOf(item: AgentJournalApprovalItem): {
+  decision: WorkerApprovalDecision | null
+  forSession?: true
+} {
   const selected = item.options.find((option) => option.id === item.resolution.selectedOptionId)
-  return selected?.intent === 'allow_once' || selected?.intent === 'allow_always'
-    ? 'allow'
-    : selected?.intent === 'reject_once' || selected?.intent === 'reject_always'
-      ? 'deny'
-      : null
+  if (selected?.intent === 'allow_once') {
+    return { decision: 'allow' }
+  }
+  if (selected?.intent === 'allow_always') {
+    return { decision: 'allow', ...(selected.sessionOnly ? { forSession: true as const } : {}) }
+  }
+  if (selected?.intent === 'reject_once' || selected?.intent === 'reject_always') {
+    return { decision: 'deny' }
+  }
+  return { decision: null }
 }
 
 export function workerApprovalPayload(input: {
@@ -170,10 +171,7 @@ export function workerApprovalPayload(input: {
 }): WorkerApprovalPayload {
   const { item, outcome } = input
   const detailMask = item.detail === null ? null : replaceWrappedDispatchCapabilities(item.detail)
-  const detail =
-    detailMask && detailMask.value.length > SUMMARY_DETAIL_MAX_CHARS
-      ? `${detailMask.value.slice(0, SUMMARY_DETAIL_MAX_CHARS)}…`
-      : (detailMask?.value ?? null)
+  const detail = detailMask ? ellipsizeCodeUnits(detailMask.value, SUMMARY_DETAIL_MAX_CHARS) : null
   const rawTitle = item.displayName ? `Allow ${item.displayName}?` : item.title
   const titleMask = replaceWrappedDispatchCapabilities(rawTitle)
   const reasonMask =
@@ -182,6 +180,9 @@ export function workerApprovalPayload(input: {
       : null
   const wrapped = detailMask?.wrapped === true || titleMask.wrapped || reasonMask?.wrapped === true
   const actions = workerApprovalActions(item.options)
+  // Emit allowForSession only alongside at least one v1 action so older clients never see an empty card.
+  const allowForSession =
+    !wrapped && actions.length > 0 && workerApprovalAllowsForSession(item.options)
   const open: WorkerApprovalPayload = {
     v: 1,
     approvalId: input.approvalId,
@@ -194,7 +195,8 @@ export function workerApprovalPayload(input: {
       reason: reasonMask?.value ?? null
     },
     // Refuse automatic allow whenever cross-line capability redaction touched the prompt text.
-    allowedActions: wrapped ? actions.filter((action) => action !== 'allow') : actions,
+    allowedActions: wrapped ? actions.filter((action) => action === 'deny') : actions,
+    ...(allowForSession ? { allowForSession: true as const } : {}),
     ...(item.personOnly || wrapped ? { personOnly: true } : {})
   }
   return outcome ? redactWorkerApprovalPayload(closedApproval(open, outcome)) : open

@@ -2,7 +2,8 @@ import { writeSelectiveProfileState } from './profile-state-selective-write'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import {
   canReuseDurableProfileState,
-  markPrimaryStateWriteDurable
+  markPrimaryStateWriteDurable,
+  markSessionDomainsDurable
 } from './primary-state-write-runtime'
 
 export function writeToDiskSync(
@@ -28,6 +29,8 @@ export function writeToDiskSync(
       ? undefined
       : () => runtime.writeGeneration === opts.expectedGeneration
   const currentRuns = runtime.state.automationRuns
+  const committedDomains =
+    runtime.dirtyProfileStateDomains === null ? null : [...runtime.dirtyProfileStateDomains]
   let selective: ReturnType<typeof writeSelectiveProfileState>
   try {
     selective = writeSelectiveProfileState(
@@ -54,6 +57,15 @@ export function writeToDiskSync(
     runtime.lastWrittenStateHash = null
     runtime.protectedSecrets.commitRetentionUpdates(selective.protectedSecretUpdates)
     markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+    markSessionDomainsDurable(runtime, committedDomains)
+    if (!isCurrent || isCurrent()) {
+      if (runtime.writeTimer) {
+        clearTimeout(runtime.writeTimer)
+        runtime.writeTimer = null
+      }
+      runtime.writeTimerKind = null
+      runtime.firstPendingSaveAt = null
+    }
     authority.scheduleBackup?.()
     return true
   }
@@ -69,6 +81,7 @@ export function writeToDiskSync(
     runtime.dirtyProfileStateDomains = new Set()
     runtime.automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
     markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+    markSessionDomainsDurable(runtime, null)
     return true
   }
   try {
@@ -86,10 +99,18 @@ export function writeToDiskSync(
   if (!isCurrent || isCurrent()) {
     runtime.lastWrittenStateHash = stateHash
     runtime.protectedSecrets.commitRetentionUpdates(protectedSecretUpdates)
+
+    if (runtime.writeTimer) {
+      clearTimeout(runtime.writeTimer)
+      runtime.writeTimer = null
+    }
+    runtime.writeTimerKind = null
+    runtime.firstPendingSaveAt = null
   } else {
     runtime.lastWrittenStateHash = null
   }
   markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+  markSessionDomainsDurable(runtime, null)
   authority.scheduleBackup?.()
   return true
 }

@@ -1,5 +1,7 @@
-import React, { useCallback, useMemo, useRef } from 'react'
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
+import React, { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getWorkspaceFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { getRouteForLocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
@@ -35,19 +37,24 @@ import { useFileExplorerTree } from '../tree/useFileExplorerTree'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisibleRowProjection'
 import { useFileExplorerBackgroundMenu } from './use-file-explorer-background-menu'
 import { useFileExplorerTreePaneState } from '../tree/use-file-explorer-tree-pane-state'
 import { useWslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
-import { useTranslate } from '@/i18n/use-translate'
+import { EmptyFileExplorer } from './EmptyFileExplorer'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { appStoreActions } from '@/store/actions'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
+function useExpandedDirectories(expanded: Set<string>, root: string | null): Set<string> {
+  return useMemo(() => getExplorerEffectiveExpanded(expanded, root), [expanded, root])
+}
+
 function FileExplorerFiles(): React.JSX.Element {
-  const t = useTranslate()
   useUiLanguageRevision()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // An agent's folder shared with this account: browsed and opened here, never changed.
   const readOnly = useAppStore((s) =>
     fileExplorerOwnerReadOnly(getFileExplorerOperationOwnerFromState(s, activeWorktreeId))
@@ -66,31 +73,64 @@ function FileExplorerFiles(): React.JSX.Element {
       runtimeEnvironmentId
     })
   )
-  const activeExpandedDirs = useAppStore((s) =>
-    activeWorktreeId ? s.expandedDirs[activeWorktreeId] : undefined
+  const activeExpandedDirs = useAppStoreKey('expandedDirs', (expandedDirs) =>
+    activeWorktreeId ? expandedDirs[activeWorktreeId] : undefined
   )
-  const collapseAllDirs = useAppStore((s) => s.collapseAllDirs)
-  const activeFileId = useAppStore((s) => s.activeFileId)
-  const openFiles = useAppStore((s) => s.openFiles)
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const showDotfiles = useAppStore((s) =>
-    activeWorktreeId ? (s.showDotfilesByWorktree[activeWorktreeId] ?? true) : true
+  const collapseAllDirs = appStoreActions.collapseAllDirs
+  const activeFileId = useAppStoreKey('activeFileId')
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const showDotfiles = useAppStoreKey('showDotfilesByWorktree', (showDotfilesByWorktree) =>
+    activeWorktreeId ? (showDotfilesByWorktree[activeWorktreeId] ?? true) : true
   )
-  const toggleShowDotfilesForWorktree = useAppStore((s) => s.toggleShowDotfilesForWorktree)
+  const toggleShowDotfilesForWorktree = appStoreActions.toggleShowDotfilesForWorktree
 
-  const savedRoot = useAppStore((s) =>
-    activeWorktreeId ? s.explorerDisplayRootByWorktree[activeWorktreeId] : undefined
+  const savedRoot = useAppStoreKey(
+    'explorerDisplayRootByWorktree',
+    (explorerDisplayRootByWorktree) =>
+      activeWorktreeId ? explorerDisplayRootByWorktree[activeWorktreeId] : undefined
   )
   const rootOptions = useMemo(() => getExplorerDisplayRootOptions(activeWorktree), [activeWorktree])
   const rootChoice = resolveExplorerDisplayRootChoice(rootOptions, savedRoot)
   const rootNavigation = useFileExplorerRootNavigation(activeWorktreeId, rootChoice, rootOptions)
-  const worktreePath = activeWorktree?.path ?? null
+  const worktreePath = workspaceFileRoot(activeWorktree)
   const displayRootPath = getExplorerDisplayRootPath(worktreePath, rootChoice)
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
   // Search results cover the tree; treat that like the old search view so hidden tree work pauses.
-  const searchActive = useAppStore((s) =>
-    activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId]?.active === true : false
+  const searchActive = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
+    activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId]?.active === true : false
   )
+  const hasPendingSearchTrigger = useAppStoreKey(
+    'fileSearchStateByWorktree',
+    (fileSearchStateByWorktree) => {
+      const state = activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : undefined
+      return state?.seedRequestId !== undefined || state?.focusRequestId !== undefined
+    }
+  )
+  const hasActiveSearchFilters = useAppStoreKey(
+    'fileSearchStateByWorktree',
+    (fileSearchStateByWorktree) => {
+      const state = activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : undefined
+      return Boolean(state?.includePattern.trim() || state?.excludePattern.trim())
+    }
+  )
+  const [searchOpenState, setSearchOpenState] = useState<{
+    worktreeId: string | null
+    open: boolean
+  }>(() => ({ worktreeId: activeWorktreeId, open: searchActive || hasPendingSearchTrigger }))
+  if (searchOpenState.worktreeId !== activeWorktreeId) {
+    setSearchOpenState({
+      worktreeId: activeWorktreeId,
+      open: searchActive || hasPendingSearchTrigger
+    })
+  } else if (hasPendingSearchTrigger && !searchOpenState.open) {
+    setSearchOpenState({ worktreeId: activeWorktreeId, open: true })
+  }
+  const searchOpen =
+    searchOpenState.worktreeId === activeWorktreeId
+      ? searchOpenState.open || hasPendingSearchTrigger
+      : searchActive || hasPendingSearchTrigger
+  const searchRegionId = useId()
+  const searchToggleRef = useRef<HTMLButtonElement>(null)
   const treeView = searchActive ? 'search' : 'files'
   const visibleFilesWorktreePath = getVisibleFileExplorerWorktreePath({
     explorerView: treeView,
@@ -111,17 +151,36 @@ function FileExplorerFiles(): React.JSX.Element {
 
   const expanded = useMemo(() => activeExpandedDirs ?? new Set<string>(), [activeExpandedDirs])
 
-  const effectiveExpanded = useMemo(
-    () =>
-      getExplorerEffectiveExpanded(
-        expanded,
-        visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
-      ),
-    [expanded, visibleFilesWorktreePath, displayRootPath, worktreePath]
-  )
+  const expandedRoot =
+    visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
+  const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot)
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
+  const openSearch = useCallback(
+    (options?: OpenExplorerSearchOptions) => {
+      setSearchOpenState({ worktreeId: activeWorktreeId, open: true })
+      searchControlRef.current?.open(options)
+    },
+    [activeWorktreeId]
+  )
+  const closeSearch = useCallback(
+    (restoreFocus = true) => {
+      setSearchOpenState({ worktreeId: activeWorktreeId, open: false })
+      if (restoreFocus) {
+        searchToggleRef.current?.focus({ preventScroll: true })
+      }
+    },
+    [activeWorktreeId]
+  )
+  const toggleSearch = useCallback(() => {
+    if (searchOpen) {
+      searchControlRef.current?.clear()
+      setSearchOpenState({ worktreeId: activeWorktreeId, open: false })
+    } else {
+      openSearch()
+    }
+  }, [activeWorktreeId, openSearch, searchOpen])
   const hasNameFilter = searchActive
 
   const { rowProjection, ignoredByRelativePath, showGitIgnoredFiles, toggleGitIgnoredFiles } =
@@ -166,9 +225,9 @@ function FileExplorerFiles(): React.JSX.Element {
     effectiveExpanded,
     expanded,
     activeFileId,
-    openFiles,
     hasNameFilterQuery: searchActive,
     clearNameFilter: clearSearch,
+    onOpenSearch: openSearch,
     tree,
     selection,
     selectedNode,
@@ -177,7 +236,10 @@ function FileExplorerFiles(): React.JSX.Element {
     visibleRowCount,
     pathOwner: openInOwner
   })
-  const { inlineInputState, rowScrolling } = paneState
+  const {
+    inlineInputState,
+    rowScrolling: { setExplorerShellRef }
+  } = paneState
   const {
     bgMenuOpen,
     setBgMenuOpen,
@@ -218,27 +280,21 @@ function FileExplorerFiles(): React.JSX.Element {
   })
 
   if (!worktreePath) {
-    return (
-      <div className="flex h-full items-center justify-center text-[11px] text-muted-foreground px-4 text-center">
-        {t(
-          'auto.components.right.sidebar.FileExplorer.79b1537dd3',
-          'Select a workspace to browse files'
-        )}
-      </div>
-    )
+    return <EmptyFileExplorer />
   }
 
   return (
     <>
       <div
-        ref={rowScrolling.setExplorerShellRef}
+        ref={setExplorerShellRef}
+        tabIndex={-1}
         data-orca-explorer-shell
         data-selected-folder-include-glob={
           selectedNode?.isDirectory
             ? folderRelativePathToIncludeGlob(selectedNode.relativePath, worktreePath)
             : undefined
         }
-        className="flex min-h-0 flex-1 flex-col"
+        className="flex min-h-0 flex-1 flex-col outline-none"
       >
         <FileExplorerToolbar
           repoName={repoName}
@@ -255,6 +311,11 @@ function FileExplorerFiles(): React.JSX.Element {
           onToggleGitIgnoredFiles={toggleGitIgnoredFiles}
           showDotfiles={showDotfiles}
           onToggleDotfiles={handleToggleDotfiles}
+          searchOpen={searchOpen}
+          hasActiveSearchFilters={hasActiveSearchFilters}
+          searchRegionId={searchRegionId}
+          searchToggleRef={searchToggleRef}
+          onToggleSearch={toggleSearch}
         />
         {activeWorktree?.isSparse && (
           <FileExplorerScopeNotice
@@ -289,6 +350,9 @@ function FileExplorerFiles(): React.JSX.Element {
           showGitIgnoredFiles={showGitIgnoredFiles}
           activeRepoSupportsGit={activeRepoSupportsGit}
           scopeLabel={rootOptions?.find((option) => option.value === rootChoice)?.label}
+          searchOpen={searchOpen}
+          searchRegionId={searchRegionId}
+          onCloseSearch={closeSearch}
           rowActions={nameRowActions}
           tree={
             // Kept mounted under results so clearing the query restores its scroll and caches.
@@ -332,7 +396,8 @@ function FileExplorerFiles(): React.JSX.Element {
 
 const FileExplorerFilesMemo = React.memo(FileExplorerFiles)
 
-function FileExplorer(): React.JSX.Element {
+function FileExplorer({ onMount }: { onMount?: () => void }): React.JSX.Element {
+  React.useLayoutEffect(() => onMount?.(), [onMount])
   const ownerKey = useAppStore((state) =>
     JSON.stringify(getFileExplorerOperationOwnerFromState(state, state.activeWorktreeId))
   )

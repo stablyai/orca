@@ -123,11 +123,15 @@ function installAcpHandlers(
       agentCapabilities: { sessionCapabilities: { resume: {}, close: {} } }
     })
   )
+  const listedModels = {
+    currentModelId: 'gemini-4-neon-high',
+    availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+  }
   agent.on('session/new', (req) => {
     sessionCounter += 1
-    agent.reply(req, { sessionId: `sess-${sessionCounter}` })
+    agent.reply(req, { sessionId: `sess-${sessionCounter}`, models: listedModels })
   })
-  agent.on('session/resume', (req) => agent.reply(req, {}))
+  agent.on('session/resume', (req) => agent.reply(req, { models: listedModels }))
   agent.on('session/prompt', (req) => agent.reply(req, { stopReason: 'end_turn' }))
   agent.confirmConfigOptions([])
   agent.on('session/close', (req) => {
@@ -172,6 +176,12 @@ function createTestAdapter(input: {
   const accountHome = hostAccountHome(join(input.home, '.gemini'))
   const spec = {
     ...ANTIGRAVITY_LAUNCH_SPEC,
+    sharedServer: true as const,
+    sharedToolProcess: {
+      publishSessionEnv: async () => async () => undefined,
+      sessionEnvGap: async () => null
+    },
+    prepareSessionStore: undefined,
     launchGate: input.gate,
     account: { ...ANTIGRAVITY_LAUNCH_SPEC.account, prepare: async () => undefined },
     launchAccount: {
@@ -417,6 +427,8 @@ describe('STA-22445: unproven session/close retires shared ACP root and frees re
       pid: 52_500,
       spawned: Promise.resolve(),
       closed: false,
+      loginInvalidated: false,
+      authRetired: false,
       exited: false,
       hasActiveLeases: false,
       spawnAbsence: null,

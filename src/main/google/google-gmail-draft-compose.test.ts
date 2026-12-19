@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { composeForward, composeReply } from './google-gmail-draft-compose'
+import { composeForward, composeNew, composeReply } from './google-gmail-draft-compose'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
 
 const unexpected = async (): Promise<never> => {
@@ -195,4 +195,73 @@ it('replies to incoming mail through its Reply-To', async () => {
   const { mime } = await reply(incoming, { replyAll: true })
   expect(mime.to).toEqual(['support@example.net'])
   expect(mime.cc).toEqual(['partner@example.net'])
+})
+
+it.each([
+  [
+    'extends the parent References',
+    { References: '<a@x> <b@x>', 'In-Reply-To': '<b@x>', 'Message-ID': '<c@x>' },
+    '<c@x>',
+    '<a@x> <b@x> <c@x>'
+  ],
+  [
+    'falls back to a single parent In-Reply-To',
+    { 'In-Reply-To': '<b@x> (sent by b)', 'Message-ID': '<c@x>' },
+    '<c@x>',
+    '<b@x> <c@x>'
+  ],
+  [
+    'skips a parent In-Reply-To naming several messages',
+    { 'In-Reply-To': '<a@x> <b@x>', 'Message-ID': '<c@x>' },
+    '<c@x>',
+    '<c@x>'
+  ],
+  [
+    'keeps the ancestry of a parent without a Message-ID',
+    { References: '<a@x> <b@x>' },
+    undefined,
+    '<a@x> <b@x>'
+  ],
+  ['adds nothing when the parent has no ancestry or Message-ID', {}, undefined, undefined]
+])('%s', async (_name, headers: Record<string, string>, inReplyTo, references) => {
+  const { mime } = await reply(
+    replyApi(['INBOX'], { From: 'external@example.net', Subject: 'Hi', ...headers })
+  )
+  expect(mime.inReplyTo).toBe(inReplyTo)
+  expect(mime.references).toBe(references)
+})
+
+it('replies all to the mailboxes inside recipient groups', async () => {
+  const grouped = replyApi(['INBOX'], {
+    From: 'sender@example.net',
+    To: 'Team: reader@example.com, alice@example.com, bob@example.com;',
+    Cc: 'Undisclosed recipients:;',
+    Subject: 'Plan'
+  })
+  const { mime } = await reply(grouped, { replyAll: true })
+  expect(mime.to).toEqual(['sender@example.net'])
+  expect(mime.cc).toEqual(['alice@example.com', 'bob@example.com'])
+})
+
+const noRecipients = { to: [], cc: [], bcc: [], attachments: [] }
+const forward = 'gmail:msg:1234567890abcdef'
+
+it.each(['cc', 'bcc'] as const)(
+  'saves new and forwarded drafts addressed only by %s',
+  async (field) => {
+    const only = { ...noRecipients, [field]: ['only@example.test'] }
+    const drafted = composeNew({ ...only, subject: 'S' })
+    const forwarded = await composeForward(replyApi([], {}), { ...only, forward })
+    for (const { mime } of [drafted, forwarded]) {
+      expect(mime.to).toEqual([])
+      expect(mime[field]).toEqual(['only@example.test'])
+    }
+  }
+)
+
+it('refuses new and forwarded drafts with no recipients', async () => {
+  expect(() => composeNew({ ...noRecipients, subject: 'S' })).toThrow(GoogleToolError)
+  await expect(composeForward(replyApi([], {}), { ...noRecipients, forward })).rejects.toThrow(
+    GoogleToolError
+  )
 })

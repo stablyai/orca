@@ -1,5 +1,6 @@
-import type { Store } from '../../persistence/loading-store/store'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { spawnProcessOnWorkerThread } from '../../worker-thread-child-process/worker-thread-child-process'
+import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceScanProgress
@@ -91,12 +92,13 @@ async function readLocalDuDepthOne(rootPath: string, signal?: AbortSignal): Prom
 }
 
 export async function analyzeWorkspaceSpace(
-  store: Store,
+  store: RuntimeStore,
   options: WorkspaceSpaceAnalyzeOptions = {}
 ): Promise<WorkspaceSpaceAnalysis> {
   throwIfWorkspaceSpaceScanAborted(options.signal)
   const scannedAt = Date.now()
-  const reposToScan = store.getRepos()
+  const allRepos = store.getRepos()
+  const reposToScan = options.hostOwnedOnly ? allRepos.filter(isRepoOnCatalogHost) : allRepos
   const progress: WorkspaceSpaceScanProgress = {
     scanId: options.scanId ?? String(scannedAt),
     state: 'running',

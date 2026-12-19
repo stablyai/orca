@@ -43,6 +43,7 @@ export function validProviderRelaySpawnSpec(
         typeof spec.spawnFence.instance === 'string' &&
         spec.spawnFence.instance.length > 0 &&
         Number.isSafeInteger(spec.spawnFence.deadlineAtMs))) &&
-    (spec.entryPath === undefined || typeof spec.entryPath === 'string')
+    (spec.entryPath === undefined || typeof spec.entryPath === 'string') &&
+    (spec.exclusive === undefined || spec.exclusive === true)
   )
 }

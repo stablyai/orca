@@ -13,6 +13,32 @@ const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const HEADER_LINE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+:/
 const URL_LIKE = /^https?:\/\//i
 
+function splitLongFlag(token: string): [string, string | undefined] {
+  if (!token.startsWith('--')) {
+    return [token, undefined]
+  }
+  const eq = token.indexOf('=')
+  return eq === -1 ? [token, undefined] : [token.slice(0, eq), token.slice(eq + 1)]
+}
+
+/** The non-empty value of the flag at `index`: its inline `=value` or else the next word. */
+function requiredValue(
+  tokens: readonly string[],
+  index: number,
+  inline: string | undefined
+): string {
+  const value = inline ?? tokens[index + 1]
+  if (value === undefined || value === '') {
+    throw new McpAddCommandError('invalid')
+  }
+  return value
+}
+
+// A pre-registered OAuth client of the agent's own; Orca signs in with its own client.
+function isOAuthClientFlag(flag: string): boolean {
+  return flag === '--client-id' || flag === '--client-secret' || flag === '--callback-port'
+}
+
 /** The `mcp add` words a pasted line starts with, or null when it is no such line. */
 export function mcpAddCommandKind(
   tokens: readonly string[]
@@ -75,23 +101,14 @@ function parseClaudeAdd(tokens: readonly string[]): AgentMcpConfigEntry {
       index += 1
       continue
     }
-    const [flag, inline] =
-      token.startsWith('--') && token.includes('=')
-        ? [token.slice(0, token.indexOf('=')), token.slice(token.indexOf('=') + 1)]
-        : [token, undefined]
+    const [flag, inline] = splitLongFlag(token)
     const value = (): string => {
-      const next = inline ?? tokens[index + 1]
-      if (next === undefined) {
-        throw new McpAddCommandError('invalid')
-      }
+      const next = requiredValue(tokens, index, inline)
       index += inline === undefined ? 2 : 1
       return next
     }
     const values = (matches: (word: string) => boolean): string[] => {
-      const first = inline ?? tokens[index + 1]
-      if (first === undefined) {
-        throw new McpAddCommandError('invalid')
-      }
+      const first = requiredValue(tokens, index, inline)
       index += inline === undefined ? 2 : 1
       if (inline !== undefined) {
         return [first]
@@ -112,11 +129,6 @@ function parseClaudeAdd(tokens: readonly string[]): AgentMcpConfigEntry {
       case '--scope':
         value()
         break
-      case '--client-id':
-      case '--client-secret':
-      case '--callback-port':
-        // A pre-registered OAuth client of the agent's own; Orca signs in with its own client.
-        throw new McpAddCommandError('unsupported')
       case '-e':
       case '--env':
         for (const word of values((next) => ENV_ASSIGNMENT.test(next))) {
@@ -132,7 +144,7 @@ function parseClaudeAdd(tokens: readonly string[]): AgentMcpConfigEntry {
         }
         break
       default:
-        throw new McpAddCommandError('invalid')
+        throw new McpAddCommandError(isOAuthClientFlag(flag) ? 'unsupported' : 'invalid')
     }
   }
   const [name, target, ...args] = positional
@@ -165,15 +177,25 @@ function parseClaudeAddJson(tokens: readonly string[]): AgentMcpConfigEntry {
   const positional: string[] = []
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index]!
-    if (token === '-s' || token === '--scope') {
-      if (index + 1 >= tokens.length) {
-        throw new McpAddCommandError('invalid')
-      }
-      index += 1
-    } else if (token === '--client-secret' || token.startsWith('--client-secret=')) {
-      throw new McpAddCommandError('unsupported')
-    } else if (!token.startsWith('--scope=')) {
+    if (token === '--') {
+      positional.push(...tokens.slice(index + 1))
+      break
+    }
+    if (!token.startsWith('-')) {
       positional.push(token)
+      continue
+    }
+    const [flag, inline] = splitLongFlag(token)
+    switch (flag) {
+      case '-s':
+      case '--scope':
+        requiredValue(tokens, index, inline)
+        if (inline === undefined) {
+          index += 1
+        }
+        break
+      default:
+        throw new McpAddCommandError(isOAuthClientFlag(flag) ? 'unsupported' : 'invalid')
     }
   }
   const [name, json, ...rest] = positional
@@ -209,20 +231,19 @@ function parseCodexAdd(tokens: readonly string[]): AgentMcpConfigEntry {
         ...(Object.keys(env).length > 0 ? { env } : {})
       })
     }
-    const [flag, inline] =
-      token.includes('=') && token.startsWith('--')
-        ? [token.slice(0, token.indexOf('=')), token.slice(token.indexOf('=') + 1)]
-        : [token, undefined]
-    const value = (): string | undefined => inline ?? tokens[++index]
+    const [flag, inline] = splitLongFlag(token)
+    const value = (): string => {
+      const next = requiredValue(tokens, index, inline)
+      if (inline === undefined) {
+        index += 1
+      }
+      return next
+    }
     if (flag === '--env') {
       const [key, item] = assignment(value())
       env[key] = item
     } else if (flag === '--url') {
-      const next = value()
-      if (next === undefined) {
-        throw new McpAddCommandError('invalid')
-      }
-      url = next
+      url = value()
     } else if (flag === '--bearer-token-env-var') {
       // The token comes from Codex's own environment, which Orca can't carry.
       throw new McpAddCommandError('unsupported')

@@ -6,6 +6,7 @@ import {
 } from '../../../dsh/dsh-session-transcript'
 import { dshSessionIdFromFilePath } from '../../../../shared/dsh-session-log'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
+import { isZstdTranscriptPath } from '../../transcript-streaming/transcript-zstd-decompression'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import {
   assertAdoptedSourceIdentity,
@@ -67,6 +68,7 @@ export async function prepareDshImport(
         )
       }
     },
+    salvageTrailingZstdError: isZstdTranscriptPath(filePath),
     signal: options.signal,
     limits,
     retainedBytes

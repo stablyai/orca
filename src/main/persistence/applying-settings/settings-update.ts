@@ -64,9 +64,9 @@ export function updateSettings(
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
   if (
-    'providerAccountOrder' in updates &&
-    sanitizedUpdates.providerAccountOrder === undefined &&
-    Object.keys(updates).length === 1
+    Object.keys(updates).length === 1 &&
+    (('providerAccountOrder' in updates && sanitizedUpdates.providerAccountOrder === undefined) ||
+      ('pausedAccounts' in updates && sanitizedUpdates.pausedAccounts === undefined))
   ) {
     return operations.state.settings
   }
@@ -82,6 +82,9 @@ export function updateSettings(
     sanitizedUpdates.windowBackgroundBlur = windowMaterial !== 'off'
   }
   // Normalize at the store boundary so every writer rejects truthy non-booleans.
+  if ('keepScreenOn' in updates) {
+    sanitizedUpdates.keepScreenOn = updates.keepScreenOn === true
+  }
   if ('minimizeToTrayOnClose' in updates) {
     sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true
   }
@@ -102,6 +105,9 @@ export function updateSettings(
     if (!sanitizedUpdates.experimentalAppRail) {
       sanitizedUpdates.experimentalActivityCenter = false
     }
+  }
+  if ('appRailAutoHide' in updates) {
+    sanitizedUpdates.appRailAutoHide = updates.appRailAutoHide === true
   }
   if ('experimentalActivityCenter' in updates) {
     const railEnabled =

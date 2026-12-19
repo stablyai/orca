@@ -26,16 +26,29 @@ export function entryStaticClosure(metafile, entryOutputPath) {
 // 18 KiB (was 16): ListGroup's shared chunk outgrew 16 and un-merged 16 chunks; owner approved.
 const MERGED_SHARED_CHUNK_MAX_BYTES = 18 * 1024
 
-// Small route-shared chunks whose static imports already load at boot or merge too, so merging adds only their own bytes.
+// A chunk most routes already load merges past the size cap while bytes x (routes not loading it) / routes stays under this;
+// a hard cap alone un-merges every chunk importing it once it crosses.
+const MERGED_WIDELY_SHARED_UNUSED_MAX_BYTES = 4 * 1024
+
+// Small or widely loaded route-shared chunks whose static imports already load at boot or merge too, so merging adds only their own bytes.
 // ESM only: a bare import runs a CommonJS module's body at route load, not where its importer first needs it.
 export function sharedModulesToMerge(metafile, entryOutputPath) {
   const { inputs, outputs } = metafile
   const boot = entryStaticClosure(metafile, entryOutputPath)
-  const routeReached = new Set(
-    Object.entries(outputs)
-      .filter(([, output]) => output.entryPoint?.startsWith(`${ROUTE_ENTRY_NAMESPACE}:`))
-      .flatMap(([path]) => [...entryStaticClosure(metafile, path)])
+  const routeEntries = Object.entries(outputs).filter(([, output]) =>
+    output.entryPoint?.startsWith(`${ROUTE_ENTRY_NAMESPACE}:`)
   )
+  // How many routes statically load each output; merging makes every route load it.
+  const routeReach = new Map()
+  for (const [routePath] of routeEntries) {
+    for (const path of entryStaticClosure(metafile, routePath)) {
+      routeReach.set(path, (routeReach.get(path) ?? 0) + 1)
+    }
+  }
+  const costsLittleMerged = (path, bytes) =>
+    bytes <= MERGED_SHARED_CHUNK_MAX_BYTES ||
+    (bytes * (routeEntries.length - routeReach.get(path))) / routeEntries.length <=
+      MERGED_WIDELY_SHARED_UNUSED_MAX_BYTES
   const merged = new Set(
     Object.entries(outputs)
       .filter(
@@ -43,8 +56,8 @@ export function sharedModulesToMerge(metafile, entryOutputPath) {
           isScriptOutput(path) &&
           !output.entryPoint &&
           !boot.has(path) &&
-          routeReached.has(path) &&
-          output.bytes <= MERGED_SHARED_CHUNK_MAX_BYTES &&
+          routeReach.has(path) &&
+          costsLittleMerged(path, output.bytes) &&
           Object.keys(output.inputs).every((input) => inputs[input]?.format === 'esm')
       )
       .map(([path]) => path)
@@ -71,7 +84,7 @@ export function sharedModulesToMerge(metafile, entryOutputPath) {
 
 // A lazy module sharing boot code gives those modules a new importer set, so esbuild would split the boot chunks;
 // anchor it like a route. Modules boot imports lazily (routes, catalogs) stay as they are: anchoring them is an output cycle.
-// esbuild's runtime helper chunk has no inputs and every chunk imports it, so self-contained engines (mermaid) keep their bytes.
+// esbuild's runtime helper chunk has no inputs and every chunk imports it, so self-contained engines (pele, KaTeX) keep their bytes.
 export function lazyModulesToAnchor(metafile, entryOutputPath) {
   const { outputs } = metafile
   const boot = entryStaticClosure(metafile, entryOutputPath)

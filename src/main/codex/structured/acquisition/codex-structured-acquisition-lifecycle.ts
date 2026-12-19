@@ -12,10 +12,27 @@ import {
   AgentSessionAcquisitionRootExitObservedError
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { isCodexAppServerHandshakeExitUnprovenError } from '../../app-server/codex-app-server-handshake-exit-proof'
+import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
+import { snapshotCodexCliFreshness } from '../launch/codex-launched-cli-freshness'
 import type {
   CodexAcquisitionAttempt,
   CodexAcquisitionRegistry
 } from '../session-lifecycle/codex-structured-session-state'
+
+export function createCodexAcquisitionAttempt(): CodexAcquisitionAttempt {
+  let finish = (): void => {}
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  return {
+    window: new CodexAcquisitionWindow(),
+    freshness: snapshotCodexCliFreshness(),
+    cancelled: false,
+    exitProven: false,
+    finished,
+    finish
+  }
+}
 
 export async function stopSupersededCodexAcquisition(input: {
   sessionId: string
@@ -91,6 +108,15 @@ export async function cancelCodexAcquisitionAttempt(
     attempt.dispose?.()
   }
   return closed
+}
+
+export function codexAcquisitionOutcomeLost(
+  error: Error,
+  connection?: { readonly relay?: { outcomeLost?: () => boolean } } | null
+): { outcomeLost?: true } {
+  return providerOutcomeLost(error) || connection?.relay?.outcomeLost?.()
+    ? { outcomeLost: true as const }
+    : {}
 }
 
 /** Lost transport outcomes cannot be attributed to the agent. */

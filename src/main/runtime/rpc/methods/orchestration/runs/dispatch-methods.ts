@@ -1,12 +1,4 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import {
-  admitWorkspaceWorker,
-  executionHostOfScope
-} from '../../../../workspaces/lifecycle/workspace-worker-lifecycle'
-import {
-  readAgentSessionRecordStore,
-  resolveLineageRunningSession
-} from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
@@ -15,7 +7,10 @@ import {
   shouldUseWindowsDispatchBriefPointer
 } from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
 import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
-import { resolveDispatchCliTarget } from '../../../../orchestration/workers/launch/orchestration-cli-command'
+import {
+  localOrchestrationCliCommand,
+  resolveDispatchCliTarget
+} from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
 import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
 import {
@@ -87,7 +82,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
           workerHandle: assignee ? orcaSessionIdOrHandle(assignee, db) : 'worker',
           devMode: params.devMode,
-          ...(assignee ? runtime.getTerminalOrchestrationCliTarget(assignee) : {})
+          ...(assignee
+            ? runtime.getTerminalOrchestrationCliTarget(assignee)
+            : { cliCommand: localOrchestrationCliCommand() })
         })
         return { dispatch: null, injected: false, dryRun: true, preamble }
       }
@@ -161,35 +158,18 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
-      const locate = () => {
-        if (chatAssignee) {
-          const session = resolveLineageRunningSession(readAgentSessionRecordStore(), chatAssignee)
-          if (session.kind !== 'unverifiable') {
-            return {
-              id: session.record.location.workspaceId,
-              hostId: session.record.location.executionHostId
-            }
-          }
-        }
-        const id =
-          (assigneePaneKey && runtime.getTerminalWorktreeIdForPaneKey(assigneePaneKey)) ||
-          runtime.getTerminalWorktreeIdForHandle(to)
-        return id ? { id, hostId: executionHostOfScope(dispatchAuthority?.hostScope) } : null
-      }
-      const ctx = await admitWorkspaceWorker(runtime, locate, () => {
-        revalidateLegacyCoordinator?.()
-        return db.createDispatchContext({
-          taskId: params.task,
-          assigneeHandle: to,
-          assigneePaneKey,
-          launchTokenHash: dispatchAuthority?.launchTokenHash ?? undefined,
-          processIncarnation,
-          hostScope: dispatchAuthority?.hostScope
-            ? JSON.stringify(dispatchAuthority.hostScope)
-            : null,
-          creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
-          maxDepth: runtime.getNestedWorkerMaxDepth()
-        })
+      revalidateLegacyCoordinator?.()
+      const ctx = db.createDispatchContext({
+        taskId: params.task,
+        assigneeHandle: to,
+        assigneePaneKey,
+        launchTokenHash: dispatchAuthority?.launchTokenHash ?? undefined,
+        processIncarnation,
+        hostScope: dispatchAuthority?.hostScope
+          ? JSON.stringify(dispatchAuthority.hostScope)
+          : null,
+        creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
+        maxDepth: runtime.getNestedWorkerMaxDepth()
       })
 
       // Build after ctx so worker_done carries this Dispatch's real id.
@@ -309,7 +289,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           coordinatorHandle,
           workerHandle: orcaSessionIdOrHandle(workerHandle, db),
           devMode: params.devMode,
-          ...(ctx ? runtime.getTerminalOrchestrationCliTarget(workerHandle) : {})
+          ...(ctx
+            ? runtime.getTerminalOrchestrationCliTarget(workerHandle)
+            : { cliCommand: localOrchestrationCliCommand() })
         })
         return { dispatch: ctx ?? null, preamble }
       }

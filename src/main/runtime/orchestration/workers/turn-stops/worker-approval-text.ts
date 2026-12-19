@@ -1,7 +1,23 @@
 /** What a coordinator is told about a worker's permission prompt: who may answer, and how it closed. */
-import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import {
+  workerApprovalOfferedDecisions,
+  type WorkerApprovalAnswerDecision,
+  type WorkerApprovalPayload
+} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
+
+export function describeApprovalAction(action: WorkerApprovalAnswerDecision): string {
+  return action === 'allow'
+    ? 'Allow'
+    : action === 'allowForSession'
+      ? 'Allow for this session'
+      : 'Deny'
+}
+
+export function describeOfferedActions(approval: WorkerApprovalPayload): string {
+  return workerApprovalOfferedDecisions(approval).map(describeApprovalAction).join('/')
+}
 
 /** A helper's prompt is held from the worker's terminal: Claude shows it there only after Orca lets go. */
 export function describeHelperHold(chatCoordinator: boolean | undefined): string {
@@ -10,10 +26,11 @@ export function describeHelperHold(chatCoordinator: boolean | undefined): string
 
 /** With the user's setting on: the coordinator may answer too, and the first answer wins. */
 export function describeCoordinatorAnswer(
-  { approvalId, allowedActions, personOnly, worker, fromHelper }: WorkerApprovalPayload,
+  approval: WorkerApprovalPayload,
   { dispatchId, chatCoordinator }: { dispatchId: string; chatCoordinator?: boolean }
 ): string[] {
-  const shown = allowedActions.map((action) => (action === 'allow' ? 'Allow' : 'Deny')).join('/')
+  const { approvalId, allowedActions, personOnly, worker, fromHelper } = approval
+  const shown = describeOfferedActions(approval)
   const where = worker.handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
     ? ` in the worker's chat`
     : ` in the worker's terminal`
@@ -56,10 +73,54 @@ const CLOSED_BY: Record<NonNullable<WorkerApprovalPayload['outcome']>['by'], str
   unknown: 'without an answer Orca can name'
 }
 
+export function describeApprovalNextStep(
+  approval: WorkerApprovalPayload,
+  {
+    dispatchId,
+    from,
+    coordinatorApprovals,
+    chatCoordinator
+  }: { dispatchId: string; from: string; coordinatorApprovals?: boolean; chatCoordinator?: boolean }
+): string[] {
+  const { summary, approvalId, allowedActions } = approval
+  const where = from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ? 'chat' : 'terminal'
+  const shown = describeOfferedActions(approval)
+  const given = [
+    ...(summary.detail ? [replaceWrappedDispatchCapabilities(summary.detail).value] : []),
+    ...(summary.reason
+      ? [`Reason given: ${replaceWrappedDispatchCapabilities(summary.reason).value}`]
+      : [])
+  ]
+  if (coordinatorApprovals) {
+    return [...given, ...describeCoordinatorAnswer(approval, { dispatchId, chatCoordinator })]
+  }
+  return [
+    ...given,
+    `${
+      approval.fromHelper
+        ? describeHelperHold(chatCoordinator)
+        : chatCoordinator
+          ? `The user has been shown ${shown} in your chat in Orca.`
+          : where === 'chat'
+            ? `Your chat has no approval card for it; only the worker's own chat in Orca shows it. Tell the user that worker ${from} is waiting for permission in its chat.`
+            : `No one has been shown this prompt in Orca. Tell the user that worker ${from} is waiting for permission in its terminal.`
+    } Don't block on it: carry on with other work. You'll get a message when it's answered. Don't message this worker until then.`,
+    allowedActions.includes('deny')
+      ? `If this is holding up the task, deny it with a reason so the worker continues another way: \`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\`.`
+      : 'If this is holding up the task, stop the worker or tell the user.'
+  ]
+}
+
 export function describeApprovalClosed(approval: WorkerApprovalPayload): string {
   const { outcome, approvalId, worker } = approval
-  const decision =
-    outcome?.decision === 'allow' ? 'Allowed' : outcome?.decision === 'deny' ? 'Denied' : 'Closed'
+  const allowed = outcome?.decision === 'allow'
+  const decision = allowed
+    ? outcome?.forSession
+      ? 'Allowed for this session'
+      : 'Allowed'
+    : outcome?.decision === 'deny'
+      ? 'Denied'
+      : 'Closed'
   const title = replaceWrappedDispatchCapabilities(approval.summary.title).value
   const reason = outcome?.reason ? replaceWrappedDispatchCapabilities(outcome.reason).value : null
   return [
@@ -70,7 +131,9 @@ export function describeApprovalClosed(approval: WorkerApprovalPayload): string 
           ...(outcome?.reasonDelivered
             ? []
             : [
-                "The agent's answer could not carry the reason, so it was sent to the worker as mail."
+                allowed
+                  ? "The agent's answer could not carry the reason, so it is only offered to the worker as mail while the dispatch runs."
+                  : "The agent's answer could not carry the reason, so it was sent to the worker as mail."
               ])
         ]
       : []),

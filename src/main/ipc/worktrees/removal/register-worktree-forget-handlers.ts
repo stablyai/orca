@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   RemoveWorktreeResult,
@@ -19,7 +18,9 @@ import { clearProviderPtyState } from '../../pty/provider/state-cleanup'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
-import { notifyWorktreesChanged, cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
+import { FOLDER_WORKSPACE_MESSAGE } from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
+import { cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { forceDeleteLocalBranch } from '../../../git/worktrees/removal/worktree-branch-removal'
@@ -46,7 +47,7 @@ import { teardownStops } from '../../../runtime/workspaces/removal/owned-session
 
 export function registerWorktreeForgetHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { mainWindow, store, runtime, worktreeRemovalsInFlight } = context
 
@@ -88,16 +89,12 @@ export function registerWorktreeForgetHandlers(
       const forget = (async (): Promise<RemoveWorktreeResult> => {
         const isFolderRootOf = (candidate: Repo): boolean =>
           isFolderRepo(candidate) && args.worktreeId === getFolderWorkspaceRootId(candidate)
-        const isFolderRoot = repo
-          ? isFolderRootOf(repo)
-          : store
+        const fallbackRepos = args.hostId
+          ? store
               .getRepos()
-              .some(
-                (candidate) =>
-                  (!args.hostId || getRepoExecutionHostId(candidate) === args.hostId) &&
-                  isFolderRootOf(candidate)
-              )
-        if (isFolderRoot) {
+              .filter((candidate) => getRepoExecutionHostId(candidate) === args.hostId)
+          : store.getRepos()
+        if (repo ? isFolderRootOf(repo) : fallbackRepos.some(isFolderRootOf)) {
           throw new Error(
             'Cannot delete the project root workspace. Remove the folder project instead.'
           )
@@ -187,7 +184,7 @@ export function registerWorktreeForgetHandlers(
       }
       assertWslMoveRepoWritable(store, repo)
       if (isFolderRepo(repo)) {
-        throw new Error('Folder workspaces do not have local Git branches.')
+        throw new Error(FOLDER_WORKSPACE_MESSAGE)
       }
 
       if (repo.connectionId) {

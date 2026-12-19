@@ -3,7 +3,6 @@ import path from 'node:path'
 import { expect, vi } from 'vitest'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../../../../orca-runtime'
-import { mockWorkerWorkspaceStore } from '../../../../../workspaces/lifecycle/worker-workspace-store.test-fixture'
 import { isStreamingMethod, eraseRpcMethods, type RpcContext } from '../../../../core'
 import { ORCHESTRATION_METHODS } from '../../orchestration'
 import { recordWorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
@@ -39,12 +38,9 @@ export function deferred<T>(): {
 }
 
 /** A runtime with one coordinator and a worker terminal `term_worker`, its pane and process stubbed. */
-export function createWorkerReleaseFixture(
-  settings?: Parameters<typeof mockWorkerWorkspaceStore>[1]
-) {
+export function createWorkerReleaseFixture() {
   const db = new OrchestrationDb(':memory:')
   const runtime = new OrcaRuntimeService()
-  mockWorkerWorkspaceStore(runtime, settings)
   runtime.setOrchestrationDb(db)
   vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === 'term_coord' ? coordinatorPaneKey : handle === 'term_worker' ? workerPaneKey : null

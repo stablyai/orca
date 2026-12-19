@@ -1,4 +1,7 @@
+import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { sharedPromiseSettlementWaiters } from '../../../../src/shared/concurrency/promise-settlement-waiters'
+import { recomputeOn } from '../../hooks/recompute-on'
+import type { ConnectionState } from '../../transport/connection/connection-state'
 import { hostStatusProbe } from '../../transport/connection/host-status-probe-operations'
 import { readHostStatusReply } from '../../query/host-status-query'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
@@ -26,9 +29,61 @@ const textRead = bindDeferredRpcOperation(
 type AttachmentReaderClient = UnvalidatedRpcRequestPort &
   Pick<RpcClient, 'getState' | 'getLastConnectedAt' | 'getGeneration'>
 
+type LiveAttachmentReaderClient = AttachmentReaderClient &
+  Pick<RpcClient, 'onStateChange' | 'onConnectionPathChange'>
+
 /** The host predates text attachment reads from a phone; the preview shows the shared update notice. */
 export const TEXT_ATTACHMENT_HOST_UPDATE_ERROR =
   'This host cannot open text attachments yet. Update Orca on that host, then retry.'
+
+function attachmentReaderEpoch(client: AttachmentReaderClient | null): string {
+  if (!client) {
+    return ''
+  }
+  return `${client.getState()}:${client.getLastConnectedAt() ?? ''}:${client.getGeneration?.() ?? ''}`
+}
+
+export function useMobileChatAttachmentReader(
+  client: LiveAttachmentReaderClient | null,
+  clientState: ConnectionState
+): AttachmentTextRead {
+  // Read mutable client getters via external-store snapshot so React Compiler never freezes them on client identity.
+  const epoch = useSyncExternalStore(
+    (onStoreChange) => {
+      if (!client) {
+        return () => {}
+      }
+      const unsubState = client.onStateChange(onStoreChange)
+      const unsubPath = client.onConnectionPathChange?.(onStoreChange)
+      return () => {
+        unsubState()
+        unsubPath?.()
+      }
+    },
+    () => attachmentReaderEpoch(client)
+  )
+  return useMemo(
+    () => recomputeOn([epoch, clientState], () => createMobileChatAttachmentReader(client)),
+    [client, clientState, epoch]
+  )
+}
+
+/** Keeps one reader identity for paged text sources while routing each read through the latest epoch. */
+export function useStableMobileChatAttachmentReader(read: AttachmentTextRead): AttachmentTextRead {
+  const readRef = useRef(read)
+  useLayoutEffect(() => {
+    readRef.current = read
+  })
+  return useMemo(
+    () =>
+      Object.assign(
+        (request: Parameters<AttachmentTextRead>[0], signal?: AbortSignal) =>
+          readRef.current(request, signal),
+        { assertCurrent: () => readRef.current.assertCurrent?.() }
+      ),
+    []
+  )
+}
 
 export function createMobileChatAttachmentReader(
   client: AttachmentReaderClient | null

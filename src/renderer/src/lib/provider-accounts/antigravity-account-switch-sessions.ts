@@ -14,6 +14,7 @@ import type {
 } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
+import { getOptionalEmailAccountInlineLabel } from '../../../../shared/agent-accounts/managed-account-display-names'
 import type { AppState } from '@/store/types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { antigravityAccountSwitchCopy } from './account-switch-copy'
@@ -22,53 +23,31 @@ import {
   announceHostAccountMove,
   dismissHostAskToast
 } from './account-switch-toasts'
-import {
-  applySmartSwitchSessions,
-  createAccountSwitchPromptStore,
-  currentPtyIds,
-  pickedSwitchSessions,
-  type AccountSwitchPrompt,
-  type AccountSwitchPromptAnswer,
-  type AccountSwitchPromptSessions,
-  type AccountSwitchSessionCandidate
+import type {
+  AccountSwitchPromptSessions,
+  AccountSwitchSessionCandidate
 } from './account-switch-prompt'
+import { applySmartSwitchSessions } from './account-switch-smart-sessions'
+import {
+  antigravityAccountSwitchPromptStore as promptStore,
+  answerAntigravityAccountSwitchPrompt,
+  getAntigravityAccountSwitchPrompt,
+  readAntigravityRunningSessionsPolicy,
+  subscribeAntigravityAccountSwitchPrompt
+} from './antigravity-account-switch-prompt'
+
+export {
+  answerAntigravityAccountSwitchPrompt,
+  getAntigravityAccountSwitchPrompt,
+  readAntigravityRunningSessionsPolicy,
+  subscribeAntigravityAccountSwitchPrompt
+}
 
 const HELD_TOAST_ID = 'antigravity-account-switch-held'
 let switchGeneration = 0
-const promptStore = createAccountSwitchPromptStore<AccountSwitchPrompt>()
-export const getAntigravityAccountSwitchPrompt = promptStore.get
-export const subscribeAntigravityAccountSwitchPrompt = promptStore.subscribe
-
-export function readAntigravityRunningSessionsPolicy(
-  madeElsewhere?: true
-): ClaudeAccountSwitchRunningSessions {
-  const policy = useAppStore.getState().settings?.antigravityAccountSwitchRunningSessions ?? 'ask'
-  // Why: no one at the CLI or another client sees a dialog here.
-  return policy === 'ask' && madeElsewhere ? 'restart' : policy
-}
 
 function queueAntigravityRestarts(ptyIds: string[]): void {
   useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'antigravity')
-}
-
-/** Answers the open dialog. "Don't ask again" only turns restarts on, as Claude's does. */
-export const answerAntigravityAccountSwitchPrompt: AccountSwitchPromptAnswer = (
-  answer,
-  options = {}
-) => {
-  const request = promptStore.get()
-  if (!request) {
-    return
-  }
-  promptStore.set(null)
-  if (answer === 'restart') {
-    queueAntigravityRestarts(currentPtyIds(pickedSwitchSessions(request.sessions, options.ptyIds)))
-  }
-  if (options.dontAskAgain) {
-    void useAppStore
-      .getState()
-      .updateSettings({ antigravityAccountSwitchRunningSessions: 'restart' })
-  }
 }
 
 export function antigravityAccountLabel(
@@ -256,9 +235,12 @@ function savedAccountLabel(
   const account = state?.accounts.find((entry) => entry.id === accountId)
   return accountId === null
     ? antigravityAccountLabel(null, {})
-    : (account?.email ??
-        account?.subject ??
-        translate('accounts.antigravity.saved', 'Saved Google account'))
+    : account
+      ? getOptionalEmailAccountInlineLabel(
+          account,
+          account.subject ?? translate('accounts.antigravity.saved', 'Saved Google account')
+        )
+      : translate('accounts.antigravity.saved', 'Saved Google account')
 }
 
 /** What a select's reply says about the host's running agy terminals: this window's to restart, or

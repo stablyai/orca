@@ -4,7 +4,7 @@ import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 /** A wall-clock time without an offset (2026-11-04T10:00), read in the calendar's zone. */
-export const LOCAL_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/
+export const LOCAL_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/
 const TIME_WITH_OFFSET =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i
 
@@ -53,23 +53,55 @@ export function windowBound(value: string, timeZone: string, end: boolean): stri
   if (DATE.test(trimmed)) {
     return zonedMidnight(end ? addDays(trimmed, 1) : trimmed, timeZone)
   }
-  const ms = timeInstant(trimmed, timeZone)
+  // Why: a window bound at a skipped clock (02:30 as daylight saving starts) still has a clear
+  // edge: the jump, since every instant before it reads earlier and every one after reads later.
+  const ms = timeInstant(trimmed, timeZone, 'jump')
   // Why: Google's timeMin/timeMax need RFC 3339; this also turns -0500 into a form it takes.
   return ms === null ? null : new Date(ms).toISOString()
 }
 
 /** The instant a time names: a bare wall-clock time is read in the zone, otherwise it needs an
- *  offset. Null when it is neither, or not a real clock time. */
-export function timeInstant(value: string, timeZone: string): number | null {
+ *  offset. Null when it is neither, or not a real clock time. A clock the zone skips is null too,
+ *  unless `skipped` is 'jump', which reads it as the instant the clocks jump past it. */
+export function timeInstant(
+  value: string,
+  timeZone: string,
+  skipped: 'reject' | 'jump' = 'reject'
+): number | null {
   const local = LOCAL_TIME.exec(value)
   if (local?.[1] && local[2]) {
-    // Why: a clock like 25:00 would otherwise reach Intl in zonedInstant and throw a RangeError.
-    return Number.isNaN(Date.parse(`${local[1]}T${local[2]}:00Z`))
-      ? null
-      : zonedInstant(local[1], local[2], timeZone)
+    const wall = Date.parse(`${local[1]}T${local[2]}Z`)
+    // Why: a clock like 25:00 would otherwise reach Intl in zonedWallInstant and throw a RangeError.
+    if (Number.isNaN(wall)) {
+      return null
+    }
+    const ms = zonedWallInstant(wall, timeZone)
+    // A clock the zone skips (02:30 as daylight saving starts) reads back as another clock.
+    if (ms + zoneOffsetMs(ms, timeZone) === wall) {
+      return ms
+    }
+    return skipped === 'jump' ? clockJump(wall, ms, timeZone) : null
   }
   const ms = TIME_WITH_OFFSET.test(value) ? Date.parse(value) : Number.NaN
   return Number.isNaN(ms) ? null : ms
+}
+
+/** The first instant whose wall clock reads at or after a skipped `wall`: the clock change itself.
+ *  `guess` is zonedWallInstant's answer, which lands on one side of the change. */
+function clockJump(wall: number, guess: number, timeZone: string): number {
+  const other = wall - zoneOffsetMs(guess, timeZone)
+  // A skipped fractional time still resolves to the exact second the clock jumps.
+  let before = Math.floor(Math.min(guess, other) / 1000) * 1000
+  let after = Math.floor(Math.max(guess, other) / 1000) * 1000
+  while (after - before > 1000) {
+    const mid = before + Math.floor((after - before) / 2000) * 1000
+    if (mid + zoneOffsetMs(mid, timeZone) < wall) {
+      before = mid
+    } else {
+      after = mid
+    }
+  }
+  return after
 }
 
 /** How far the zone's wall clock is ahead of UTC at an instant, in ms. */
@@ -98,7 +130,10 @@ function zoneOffsetMs(epochMs: number, timeZone: string): number {
 
 /** The instant a wall-clock time (YYYY-MM-DD, HH:MM) falls on in the zone. */
 export function zonedInstant(date: string, time: string, timeZone: string): number {
-  const wall = Date.parse(`${date}T${time}:00Z`)
+  return zonedWallInstant(Date.parse(`${date}T${time}Z`), timeZone)
+}
+
+function zonedWallInstant(wall: number, timeZone: string): number {
   const first = wall - zoneOffsetMs(wall, timeZone)
   // Once more from the first guess, for a day the clocks change.
   return wall - zoneOffsetMs(first, timeZone)

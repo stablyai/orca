@@ -32,6 +32,9 @@ export type RuntimeDesktopSurface = {
     title: string
     body: string
     sound?: DesktopNotificationSound
+    /** The chat a click opens, as on phones; other targets only bring Orca forward. */
+    worktreeId?: string
+    paneKey?: string
   }): boolean
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void
@@ -51,14 +54,18 @@ export type RuntimeDesktopSurface = {
   readScreenState?(): 'active' | 'idle' | 'locked'
   /** Calls `listener` when this machine's screen locks, until the returned stop runs. */
   onScreenLocked?(listener: () => void): () => void
+  /** The open window's id for a window-ownership key (`main` or a secondary window's); absent on Node hosts. */
+  windowIdOfKey?(windowKey: string): number | null
+  /** True when `windowId`'s renderer is already accepting browser tab IPC requests. */
+  isBrowserTabsReady?(windowId: number): boolean
+  /** Resolves once `windowId`'s renderer accepts browser tab IPC requests (or false if closed or timed out). */
+  whenBrowserTabsReady?(windowId: number, timeoutMs: number): Promise<boolean>
   /** The window's renderer id, which browser page retention records as a page's creator. */
   rendererIdOfWindow?(windowId: number): number | null
   /** Whether the window holding this renderer is shown; absent on Node hosts, which have no resource view. */
   isResourceViewVisible?(rendererId: number): boolean
   /** Re-encodes as a PNG fitting `maxEdge`; null if undecodable. Absent on Node hosts. */
   encodeRepoIconPng?(bytes: Uint8Array, maxEdge: number): Uint8Array | null
-  /** A GET answering redirects with the 3xx, without proxy login; absent where fetch already does. */
-  fetchRepoIcon?(url: string, init: RequestInit): Promise<Response>
   /** A GET on the page's own browser session, so the icon leaves by the page's route; null without a live guest here. */
   browserTabFaviconFetch?(
     browserPageId: string

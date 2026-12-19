@@ -1,15 +1,21 @@
 // Budgeted context handoff and option/permission sanitization for in-chat harness switches.
 import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
+  AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
+  providerSwitchDividerItemId,
   type AgentSessionProviderHandoff
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { unlistedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
+import { listedModelDescribing } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import { savedAgentSessionCatalogModels } from '../options/structured-agent-session-pick-reply'
 import {
   encodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
@@ -17,13 +23,16 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
-import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import {
+  agentChatPermissionModes,
+  chatAsksNoApprovals,
+  savedChatPermissionMode
+} from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { buildAgentSessionHandoffContext } from '../../../../shared/native-chat/transcript/agent-session-handoff-context'
-import {
-  agentSessionSendCarriesStoppedHistory,
-  messageWords
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { formatAgentSessionHandoffState } from '../../../../shared/native-chat/transcript/agent-session-handoff-state'
 import { projectSavedChatContextItems } from '../../conversation-context/agent-session-saved-prompt-text'
 import {
   readMissingContinuedExcerpts,
@@ -53,11 +62,10 @@ export function buildProviderSwitchHandoff(args: {
   previousHandoff: AgentSessionProviderHandoff | undefined
   fromProvider: StructuredAgentId
   targetProvider: StructuredAgentId
-  dividerItemId: string | undefined
   switchBoundaryOperationId: string
   now: number
 }): AgentSessionProviderHandoff {
-  const { record, previousHandoff, fromProvider, targetProvider, dividerItemId, now } = args
+  const { record, previousHandoff, fromProvider, targetProvider, now } = args
   const preservedHandleChain =
     previousHandoff?.previousHandleChain ??
     (record.providerHandleChain.length > 0
@@ -75,7 +83,6 @@ export function buildProviderSwitchHandoff(args: {
     fromProvider,
     toProvider: targetProvider,
     switchedAt: now,
-    ...(dividerItemId ? { dividerItemId } : {}),
     ...(preservedHandleChain ? { previousHandleChain: preservedHandleChain } : {}),
     ...(preservedContextBoundary ? { previousContextBoundary: preservedContextBoundary } : {}),
     ...(preservedHandleChain ? { previousAccountHome: preservedAccountHome } : {}),
@@ -132,22 +139,43 @@ export function resolveCompatiblePermissionMode(
   if (accepts(explicitMode)) {
     return explicitMode
   }
-  // Never silently carry full-access across providers; require per-destination opt-in.
-  if (currentMode === 'full-access') {
-    return accepts('ask') ? 'ask' : undefined
-  }
-  return accepts(currentMode) ? currentMode : undefined
+  return isAgentChatPermissionChoice(currentMode)
+    ? savedChatPermissionMode(supported, currentMode)
+    : undefined
 }
 
 // 'own' defers to the agent's own configuration, which can be unrestricted.
 const PERMISSION_BREADTH = ['ask', 'accept-edits', 'auto', 'full-access', 'own']
 
+/** Why a pick can't move this chat: an agent with no approval modes would drop the approvals the
+ *  chat asks for. Undefined when it can. */
+export function queuedPickApprovalRefusal(
+  agent: StructuredAgentId,
+  current: { provider: StructuredAgentId; permissionMode?: string }
+): string | undefined {
+  // An unset mode on an agent that asks runs as Ask, so it counts as asking here too.
+  const support = agentChatPermissionModes(current.provider)
+  const mode = support
+    ? savedChatPermissionMode(support, current.permissionMode)
+    : current.permissionMode
+  if (agentChatPermissionModes(agent) || !mode || mode === 'own' || mode === 'full-access') {
+    return undefined
+  }
+  const name = (id: StructuredAgentId) => tuiAgentDisplayName(id) ?? providerDisplayName(id)
+  return `${name(agent)} can't ask before it acts, so this chat stays on ${name(current.provider)} while it asks for approval.`
+}
+
 /** A queued pick never widens what the chat may do: the cards behind it run under the same mode. */
 export function queuedPickPermissionMode(
   agent: StructuredAgentId,
   pickedMode: string | undefined,
-  currentMode: string | undefined
+  current: AgentSessionRecord,
+  configuredMode?: (agent: StructuredAgentId, record: AgentSessionRecord) => string | null
 ): string | undefined {
+  // An agent that asks no approvals has no mode to carry, so `agent` gets its configured default.
+  const currentMode = chatAsksNoApprovals(current.provider)
+    ? (configuredMode?.(agent, current) ?? undefined)
+    : current.permissionMode
   const picked = resolveCompatiblePermissionMode(agent, pickedMode, currentMode)
   const breadth = (mode: string | undefined) => PERMISSION_BREADTH.indexOf(mode ?? '')
   return breadth(picked) > Math.max(breadth(currentMode), 0)
@@ -155,51 +183,49 @@ export function queuedPickPermissionMode(
     : picked
 }
 
-export async function appendHarnessSwitchDivider(
+export async function resolveSwitchModelDisplayLabel(
+  deps: Parameters<typeof savedAgentSessionCatalogModels>[0],
+  agent: StructuredAgentId,
+  modelId: string | undefined,
+  sessionId?: string,
+  workspacePath?: string | null
+): Promise<string | undefined> {
+  type R = { id: string; label?: string; isDefault?: boolean; resolvedModel?: string | null }
+  const pick = (r?: readonly R[]) =>
+    (modelId ? listedModelDescribing(r ?? [], undefined, modelId) : r?.find((m) => m.isDefault))
+      ?.label
+  const live = await savedAgentSessionCatalogModels(deps, agent, sessionId, workspacePath, false)
+  const seed = getAgentSessionOptionLaunchCatalog(agent)?.models
+  const raw = pick(live) ?? pick(seed) ?? (modelId ? unlistedModelLabel(agent, modelId) : undefined)
+  return raw ? raw.slice(0, 512) : undefined
+}
+
+/** Writes the divider the record's last switch owes when the journal lacks it. Idempotent. */
+export async function writeOwedProviderSwitchDivider(
   journal: AgentSessionJournal,
-  args: {
-    dividerItemId: string
-    fromProvider: StructuredAgentId
-    toProvider: StructuredAgentId
-    toModel?: string
-    fence: number
+  record: Pick<AgentSessionRecord, 'providerSwitchDivider' | 'providerSwitchedAtFence' | 'lease'>
+): Promise<boolean> {
+  const divider = record.providerSwitchDivider
+  if (!divider || record.providerSwitchedAtFence === undefined) {
+    return false
   }
-): Promise<void> {
+  const identity = {
+    provider: 'orca' as const,
+    clientMessageId: providerSwitchDividerItemId(record.providerSwitchedAtFence)
+  }
+  if (await journal.reads.itemBody(agentJournalItemKey(identity))) {
+    return false
+  }
   await journal.appendItem(
-    { provider: 'orca', clientMessageId: args.dividerItemId },
+    identity,
     {
       kind: 'status',
       presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
-      text: `Switched from ${providerDisplayName(args.fromProvider)} to ${providerDisplayName(args.toProvider)}`,
-      harnessSwitch: {
-        fromAgent: args.fromProvider,
-        toAgent: args.toProvider,
-        ...(args.toModel ? { toModel: args.toModel } : {})
-      }
+      text: `Switched from ${providerDisplayName(divider.fromAgent)} to ${providerDisplayName(divider.toAgent)}`,
+      harnessSwitch: divider
     },
-    { fence: args.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    { fence: record.lease.runtimeFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
-}
-
-/** Heals a divider omitted if the process crashed between committing the switch record and appending the divider. */
-export async function ensureCommittedProviderSwitchDivider(
-  journal: AgentSessionJournal,
-  record: AgentSessionRecord
-): Promise<boolean> {
-  const handoff = record.providerHandoff
-  if (
-    !handoff?.dividerItemId ||
-    (await journal.reads.itemBody(agentJournalSubmissionKey(handoff.dividerItemId)))
-  ) {
-    return false
-  }
-  await appendHarnessSwitchDivider(journal, {
-    dividerItemId: handoff.dividerItemId,
-    fromProvider: handoff.fromProvider,
-    toProvider: record.provider,
-    toModel: record.options?.model,
-    fence: record.lease.runtimeFence
-  })
   return true
 }
 
@@ -217,14 +243,14 @@ export async function hasConversationHistorySinceClear(
 
 export async function hasProviderHandoffBeenConsumed(
   journal: Pick<AgentSessionJournal, 'reads'>,
-  switchedAtSequence: number,
+  switchedAtFence: number,
   currentClientMessageId: string,
   currentFence: number
 ): Promise<boolean> {
   const context = await journal.reads.continuationContext({
     beforeFence: currentFence + 1,
     excludeSubmission: currentClientMessageId,
-    checkConsumedAfterSequence: switchedAtSequence
+    checkConsumedAtOrAfterFence: switchedAtFence
   })
   return context.handoffAlreadyConsumed === true
 }
@@ -256,7 +282,8 @@ export async function buildStructuredAgentSessionProviderHandoffText(
       item.itemId !== currentItemId &&
       !(
         item.body.kind === 'status' &&
-        item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+        (item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION ||
+          item.body.presentation === AGENT_SESSION_MODEL_SWITCHED_PRESENTATION)
       )
   )
   if (priorItems.length === 0) {
@@ -265,35 +292,37 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   const priorSubmissions = context.submissions.filter(
     (submission) => submission.clientMessageId !== currentClientMessageId
   )
-  const messages = projectStructuredAgentSessionMessages(
-    priorItems,
-    [],
-    priorSubmissions,
-    projectSavedChatContextItems
-  )
-  const excerpt = buildAgentSessionHandoffContext(messages).trim()
-  if (!excerpt) {
+  const project = (entries: typeof priorItems) =>
+    projectStructuredAgentSessionMessages(
+      entries,
+      [],
+      priorSubmissions,
+      projectSavedChatContextItems
+    )
+  const stateMessages = project(priorItems)
+  const excerptItems = priorItems.filter((item) => item.body.kind !== 'status')
+  const excerptMessages =
+    excerptItems.length === priorItems.length ? stateMessages : project(excerptItems)
+  const goalSource = await journal.reads.threadGoalSource()
+  const id = goalSource.row?.identity
+  const goalProvider =
+    id?.provider === 'legacy' ? id.agent : id && id.provider !== 'orca' ? id.provider : null
+  const stateHeader = formatAgentSessionHandoffState({
+    goal: goalSource.goal,
+    goalProvider,
+    messages: stateMessages
+  })
+  const excerpt = buildAgentSessionHandoffContext(
+    excerptMessages,
+    stateHeader ? stateHeader.length + 2 : 0
+  ).trim()
+  if (!excerpt && !stateHeader) {
     return null
   }
-  return [PROVIDER_HANDOFF_PREAMBLE, excerpt, PROVIDER_HANDOFF_CLOSER].join('\n\n')
-}
-
-/** Prepends handoff context to the outgoing prompt without altering the persisted journal item. */
-export function withProviderHandoffContext(
-  body: AgentJournalMessageItem,
-  handoffText: string
-): AgentJournalMessageItem {
-  if (!handoffText) {
-    return body
-  }
-  if (agentSessionSendCarriesStoppedHistory(body)) {
-    return {
-      ...body,
-      blocks: [{ type: 'text', text: [handoffText, messageWords(body)].join('\n\n') }]
-    }
-  }
-  return {
-    ...body,
-    blocks: [{ type: 'text', text: handoffText }, ...body.blocks]
-  }
+  return [
+    PROVIDER_HANDOFF_PREAMBLE,
+    ...(stateHeader ? [stateHeader] : []),
+    ...(excerpt ? [excerpt] : []),
+    PROVIDER_HANDOFF_CLOSER
+  ].join('\n\n')
 }
