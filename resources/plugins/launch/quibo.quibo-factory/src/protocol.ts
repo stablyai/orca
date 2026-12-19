@@ -6,6 +6,8 @@ export type TicketCard = {
   title: string
   phase: string
   workflow: string
+  /** Null when no auto-close rule is known for the ticket. */
+  autoClose: boolean | null
   worker: string
   pr: { label: string; href: string | null } | null
   morePrs: number

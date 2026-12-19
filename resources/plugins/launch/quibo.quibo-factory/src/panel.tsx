@@ -63,6 +63,11 @@ function Card({ card, showPhase }: { card: TicketCard; showPhase?: boolean }) {
             </Text>
             {card.workflow ? <Badge>{card.workflow}</Badge> : null}
           </Row>
+          {card.autoClose === null ? null : (
+            <Row justify="start">
+              <Badge>{card.autoClose ? 'Auto close' : 'Manual close'}</Badge>
+            </Row>
+          )}
           {card.title ? <Text size="sm">{card.title}</Text> : null}
           {showPhase && card.phase ? <Text size="xs" muted>{`Phase: ${card.phase}`}</Text> : null}
           {card.worker || (pr && !pr.href) || card.usage ? (

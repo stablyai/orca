@@ -65,3 +65,6 @@ queried.
 The panel searches ID, title, workflow and owner, and filters by workflow, owner and status. Active
 excludes the done column. A ticket needs a human when `body.humanGates` is not empty or
 `body.waitsOn` names one of the configured waiters. The canary filter appears once an ID pattern is set.
+
+Set **Auto-close workflows** to the workflows the engine closes by itself (`AUTO_CLOSE`): their
+tickets show **Auto close** and tickets on any other workflow show **Manual close**. No badge while empty.
