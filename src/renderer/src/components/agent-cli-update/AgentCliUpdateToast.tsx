@@ -1,7 +1,6 @@
-import { CircleAlert, CircleCheck, Download, Loader2 } from 'lucide-react'
+import { CircleAlert, CircleCheck, Download, Loader2, Minus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentCliUpdateToastList, type AgentCliUpdateToastItem } from './AgentCliUpdateToastList'
 
@@ -66,6 +65,7 @@ export function AgentCliUpdateToast({
   // Announced once per view, not per finished CLI.
   const announcement =
     view === 'updating' ? t('agentCliUpdate.statusUpdating', 'Updating CLIs') : title
+  const minimizeLabel = t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')
 
   return (
     <Card
@@ -75,10 +75,6 @@ export function AgentCliUpdateToast({
       onKeyDown={onKeyDown}
       className="relative"
     >
-      {view !== 'done' ? (
-        // While updating, closing hides the toast while updates keep running in the status bar.
-        <NoticeCloseButton label={t('agentCliUpdate.toastClose', 'Close')} onClick={onClose} />
-      ) : null}
       <p role="status" className="sr-only">
         {announcement}
       </p>
@@ -119,6 +115,20 @@ export function AgentCliUpdateToast({
           ) : view === 'failed' && retryable > 0 ? (
             <Button type="button" size="sm" onClick={onRetry}>
               {t('agentCliUpdate.toastRetry', 'Retry {{failed}}', { failed: retryable })}
+            </Button>
+          ) : null}
+          {view !== 'done' ? (
+            // Matches App Updater minimize button; while updating, updates keep running in the status bar.
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-7 shrink-0 min-w-[44px] min-h-[44px] -my-2 -mr-2"
+              onClick={onClose}
+              aria-label={minimizeLabel}
+              title={minimizeLabel}
+            >
+              <Minus className="size-3.5" aria-hidden="true" />
             </Button>
           ) : null}
         </div>

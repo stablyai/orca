@@ -149,7 +149,8 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     const card = await screen.findByRole('complementary', { name: 'Agent CLI updates' })
     expect(card.textContent).toContain('1 CLI update')
     expect(screen.getByRole('button', { name: 'Update 1' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Minimize to status bar' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Later' })).toBeNull()
   })
 
@@ -183,7 +184,7 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     // Acting on Update persists the offered keys immediately so other windows clear stale offers.
     const saved = JSON.parse(window.localStorage.getItem('orca.agentCliUpdateCard.v1') ?? 'null')
     expect(saved?.seen).toEqual(['\ncodex\n0.115.0'])
-    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Minimize to status bar' })).toBeTruthy()
 
     act(() => {
       useAppStore.setState({
@@ -196,7 +197,7 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     expect(screen.getByRole('complementary', { name: 'Agent CLI updates' }).textContent).toContain(
       '1 CLI updated'
     )
-    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Minimize to status bar' })).toBeNull()
 
     act(() => {
       useAppStore.getState().clearAgentCliUpdates()
@@ -312,7 +313,7 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     })
   })
 
-  it('dismisses the failed CLI update toast via the close button without a Later button', async () => {
+  it('minimizes the failed CLI update toast via the minimize button without a Later or Close button', async () => {
     const runAgentCliUpdate = vi.fn(async () => {
       useAppStore.setState({
         agentCliUpdates: new Map<string, AgentCliUpdateHost>([
@@ -347,8 +348,9 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     ).toContain('1 update failed')
     expect(screen.getByRole('button', { name: 'Retry 1' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Later' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize to status bar' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
