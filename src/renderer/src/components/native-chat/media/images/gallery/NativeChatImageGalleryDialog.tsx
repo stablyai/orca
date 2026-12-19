@@ -13,6 +13,7 @@ import {
 } from '@/components/editor/document-images/useLocalImageSrc'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { basename } from '@/lib/path'
 import { keybindingMatchesInput } from '../../../../../../../shared/keybindings/matching-input'
 import type { NativeChatFileLinkContext } from '../../../links/actions/native-chat-file-link-context'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from '../native-chat-image-copy'
@@ -217,11 +218,16 @@ export function NativeChatImageGalleryDialog({
     })
   }
   const annotateLabel = t('components.native-chat.notes.annotate', 'Annotate')
+  const downloadFilename =
+    (image.source.kind === 'local' ? basename(image.source.filePath) : '') || image.title
 
   return (
     <PanZoomImageDialog
       gallery
       canCopy={Boolean(loadedOriginal)}
+      canDownload
+      downloadSrc={loadedOriginal ?? null}
+      downloadFilename={downloadFilename}
       data-native-chat-image-gallery=""
       aria-describedby={descriptionId}
       open={open}

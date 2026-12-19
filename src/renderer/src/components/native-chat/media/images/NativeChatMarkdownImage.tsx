@@ -252,6 +252,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
     external || attachment || (localImageStatus === 'ready' && decodedSrc === displaySrc)
       ? displaySrc
       : undefined
+  const downloadFilename = (target ? basename(target.absolutePath) : '') || title
   const copyAttributes = {
     'data-native-chat-copy-image-src': copyableNativeChatImageSrc(copySrc)
   }
@@ -329,6 +330,9 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       dialogProps={{
         fallback,
         canCopy: Boolean(copySrc),
+        canDownload: true,
+        downloadSrc: copySrc ?? null,
+        downloadFilename,
         onCloseAutoFocus: (event) => {
           if (handingOff.current) {
             event.preventDefault()

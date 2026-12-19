@@ -544,3 +544,136 @@ it('leaves GitHub attachment images out of the image set', () => {
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Next image' })).toBeNull()
 })
+
+const expectDisabledDownload = () => {
+  expect(screen.queryByRole('link', { name: 'Download' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Download' }).hasAttribute('disabled')).toBe(true)
+}
+
+const expectDownloadLink = (href: string, filename: string) => {
+  expect(screen.queryByRole('button', { name: 'Download' })).toBeNull()
+  const link = screen.getByRole('link', { name: 'Download' })
+  expect(link.getAttribute('href')).toBe(href)
+  expect(link.getAttribute('download')).toBe(filename)
+  expect(link.getAttribute('rel')).toBe(/^https?:/i.test(href) ? 'noopener noreferrer' : null)
+}
+
+it('exposes Download in the gallery once loaded, across steps, and disables it on error', async () => {
+  vi.mocked(readLocalImagePreview).mockResolvedValue(PNG)
+  render(
+    <Chat
+      messages={[
+        { id: 'first', images: [{ type: 'image-ref', path: '/w/shot.png' }] },
+        { id: 'second', images: [image('other.png')] },
+        { id: 'third', images: [image('broken.png')] }
+      ]}
+    />
+  )
+  await screen.findByRole('button', { name: 'View image: shot.png' })
+  open('shot.png')
+  expectDisabledDownload()
+  const firstFrame = dialog().querySelector('img')!
+  const firstUrl = firstFrame.src
+  loadImage(firstFrame)
+  expectDownloadLink(firstUrl, 'shot.png')
+
+  right()
+  expect(shown()).toBe('other.png')
+  expectDisabledDownload()
+  loadImage(dialog().querySelector('img')!)
+  expectDownloadLink('https://example.invalid/other.png', 'other.png')
+
+  left()
+  expect(shown()).toBe('shot.png')
+  expectDisabledDownload()
+  loadImage(dialog().querySelector('img')!)
+  expectDownloadLink(firstUrl, 'shot.png')
+
+  right()
+  right()
+  expect(shown()).toBe('broken.png')
+  fireEvent.error(dialog().querySelector('img')!)
+  expectDisabledDownload()
+})
+
+it('disables gallery Download while an expired local blob rereads and restores it on resolve', async () => {
+  const reread = delayReread()
+  const { rerender } = render(
+    <Chat
+      messages={[
+        { id: 'first', images: [{ type: 'image-ref', path: '/w/shot.png' }] },
+        { id: 'second', images: [image('other.png')] }
+      ]}
+    />
+  )
+  await screen.findByRole('button', { name: 'View image: shot.png' })
+  open('shot.png')
+  const frame = dialog().querySelector('img')!
+  const url = frame.src
+  loadImage(frame)
+  expectDownloadLink(url, 'shot.png')
+
+  rerender(<Chat messages={[]} loaded={['first', 'second']} />)
+  expireOriginals()
+  expectDisabledDownload()
+
+  await act(async () => reread.resolve(PNG))
+  expectDownloadLink(url, 'shot.png')
+})
+
+it('exposes Download in the standalone Markdown lightbox and tracks local blob rereads', async () => {
+  const reread = delayReread()
+  render(
+    <NativeChatMarkdownImageOwnerContext
+      value={{
+        ...OWNER,
+        runtimeContext: LOCAL,
+        fileLinkContext: { worktreeId: 'w', worktreePath: '/w', runtimeEnvironmentId: null }
+      }}
+    >
+      <NativeChatMarkdownImage src="/w/shot.png" alt="shot" />
+    </NativeChatMarkdownImageOwnerContext>
+  )
+  const preview = await screen.findByRole('img')
+  const url = preview.getAttribute('src')!
+  fireEvent.load(preview)
+  fireEvent.click(screen.getByRole('button', { name: 'View image: shot' }))
+  expectDisabledDownload()
+  loadImage(dialog().querySelector('img')!)
+  expectDownloadLink(url, 'shot.png')
+
+  expireOriginals()
+  expectDisabledDownload()
+
+  await act(async () => reread.resolve(PNG))
+  expectDownloadLink(url, 'shot.png')
+})
+
+it('uses the local basename for Download when a Markdown image has non-filename alt text', async () => {
+  vi.mocked(readLocalImagePreview).mockResolvedValue(PNG)
+  const localOwner = {
+    ...OWNER,
+    runtimeContext: LOCAL,
+    fileLinkContext: { worktreeId: 'w', worktreePath: '/w', runtimeEnvironmentId: null }
+  }
+  render(
+    <NativeChatMarkdownImageOwnerContext value={localOwner}>
+      <NativeChatImageGallery loadedMessageIds={new Set(['first', 'second'])}>
+        <div data-native-chat-gallery-root="">
+          <NativeChatGalleryMessageContext value="first">
+            <NativeChatMarkdownImage src="/w/diagram.png" alt="Diagram preview" />
+          </NativeChatGalleryMessageContext>
+          <NativeChatGalleryMessageContext value="second">
+            <NativeChatMarkdownImage src="https://example.invalid/other.png" alt="other.png" />
+          </NativeChatGalleryMessageContext>
+        </div>
+      </NativeChatImageGallery>
+    </NativeChatMarkdownImageOwnerContext>
+  )
+  const preview = await screen.findByRole('img')
+  const url = preview.getAttribute('src')!
+  fireEvent.load(preview)
+  open('Diagram preview')
+  loadImage(dialog().querySelector('img')!)
+  expectDownloadLink(url, 'diagram.png')
+})

@@ -1,9 +1,18 @@
 import React, { useRef, useState } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
-import { ChevronLeft, ChevronRight, Copy, Maximize, X, ZoomIn, ZoomOut } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  Maximize,
+  X,
+  ZoomIn,
+  ZoomOut
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -21,12 +30,7 @@ import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
 import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-commands'
 import { useImagePreviewCloseShortcut } from '../viewer-viewport/use-image-preview-close-shortcut'
 
-type PanZoomImageDialogProps = Omit<
-  React.ComponentProps<typeof DialogContent>,
-  'children' | 'className' | 'showCloseButton' | 'onOpenAutoFocus' | 'size' | 'surface'
-> & {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+type PanZoomImageCanvasSharedProps = {
   src: string | null | undefined
   /** For an image with no intrinsic size, like an SVG sized only by its viewBox; read on load otherwise. */
   size?: PanZoomSize | null
@@ -44,20 +48,32 @@ type PanZoomImageDialogProps = Omit<
    *  omitted for a lone image, which shows no arrows. */
   onPrevious?: (() => void) | null
   onNext?: (() => void) | null
-  /** Identifies the image shown when its source can repeat: two equal URLs still start fitted. */
-  imageKey?: string
   /** Beside the arrows, e.g. the set's position. */
   stepStatus?: React.ReactNode
-  /** Stays mounted while images change, e.g. a live region that announces each step. */
-  liveContent?: React.ReactNode
   /** Steps across a chat's images: keeps room for the title and wraps toolbar controls on narrow windows. */
   gallery?: boolean
   canCopy?: boolean
+  canDownload?: boolean
+  downloadSrc?: string | null
+  downloadFilename?: string
   /** The image failed to load or decode; it shows `fallback` from then on. */
   onImageError?: () => void
   /** The shown image finished loading, e.g. to offer Copy only once it is on screen. */
   onImageLoad?: () => void
 }
+
+type PanZoomImageDialogProps = Omit<
+  React.ComponentProps<typeof DialogContent>,
+  'children' | 'className' | 'showCloseButton' | 'onOpenAutoFocus' | 'size' | 'surface'
+> &
+  PanZoomImageCanvasSharedProps & {
+    open: boolean
+    onOpenChange: (open: boolean) => void
+    /** Identifies the image shown when its source can repeat: two equal URLs still start fitted. */
+    imageKey?: string
+    /** Stays mounted while images change, e.g. a live region that announces each step. */
+    liveContent?: React.ReactNode
+  }
 
 export async function copyImageAsPng(
   src: string,
@@ -113,6 +129,9 @@ export function PanZoomImageDialog({
   liveContent,
   gallery = false,
   canCopy = true,
+  canDownload = false,
+  downloadSrc,
+  downloadFilename,
   onImageError,
   onImageLoad,
   onCloseAutoFocus,
@@ -191,6 +210,9 @@ export function PanZoomImageDialog({
           stepStatus={stepStatus}
           gallery={gallery}
           canCopy={canCopy}
+          canDownload={canDownload}
+          downloadSrc={downloadSrc}
+          downloadFilename={downloadFilename}
           onImageError={onImageError}
           onImageLoad={onImageLoad}
           onClose={close}
@@ -216,28 +238,17 @@ function PanZoomImageCanvas({
   stepStatus,
   gallery,
   canCopy,
+  canDownload,
+  downloadSrc,
+  downloadFilename,
   onImageError,
   onImageLoad,
   onClose,
   closeOnBackdrop
-}: Pick<
-  PanZoomImageDialogProps,
-  | 'src'
-  | 'size'
-  | 'title'
-  | 'showTitle'
-  | 'background'
-  | 'fallback'
-  | 'loadingFallback'
-  | 'toolbarActions'
-  | 'onPrevious'
-  | 'onNext'
-  | 'stepStatus'
-  | 'gallery'
-  | 'canCopy'
-  | 'onImageError'
-  | 'onImageLoad'
-> & { onClose: () => void; closeOnBackdrop: boolean }): React.JSX.Element {
+}: PanZoomImageCanvasSharedProps & {
+  onClose: () => void
+  closeOnBackdrop: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const [loaded, setLoaded] = useState<{ src: string; size: PanZoomSize } | null>(null)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
@@ -246,6 +257,17 @@ function PanZoomImageCanvas({
   const imageSrc = src && src !== failedSrc ? src : null
   const loading = loadingFallback !== undefined && imageSrc !== null && imageSrc !== settledSrc
   const content = size ?? (loaded && loaded.src === imageSrc ? loaded.size : null)
+  const downloadLabel = t('components.native-chat.notes.download', 'Download')
+  const rawDownloadSrc = downloadSrc !== undefined ? downloadSrc : imageSrc
+  const downloadReady = Boolean(imageSrc && (settledSrc === imageSrc || size))
+  const safeDownloadHref =
+    canDownload &&
+    downloadReady &&
+    rawDownloadSrc &&
+    /^(?:blob:|data:image\/|https?:)/i.test(rawDownloadSrc)
+      ? rawDownloadSrc
+      : null
+  const downloadName = downloadFilename?.trim() || title
   // Fitted images stay clear of the toolbar row above them.
   const panZoom = usePanZoomViewport({
     content,
@@ -363,6 +385,30 @@ function PanZoomImageCanvas({
             >
               <Copy />
             </ToolbarButton>
+            {canDownload ? (
+              safeDownloadHref ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <a
+                      href={safeDownloadHref}
+                      download={downloadName}
+                      aria-label={downloadLabel}
+                      rel={/^https?:/i.test(safeDownloadHref) ? 'noopener noreferrer' : undefined}
+                      className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }))}
+                    >
+                      <Download />
+                    </a>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" sideOffset={4}>
+                    {downloadLabel}
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <ToolbarButton label={downloadLabel} disabled>
+                  <Download />
+                </ToolbarButton>
+              )
+            ) : null}
             {toolbarActions}
             <ToolbarButton
               label={t('auto.components.editor.PanZoomImageDialog.close', 'Close')}
