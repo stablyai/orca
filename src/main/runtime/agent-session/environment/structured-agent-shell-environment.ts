@@ -6,6 +6,7 @@ import {
 import { refreshAtRestCommandContext } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import {
   cachedPersistedWindowsPathSegments,
+  cachedPrunedWindowsPathMissingKeys,
   mergePersistedWindowsPathAsync,
   readPersistedWindowsPathSegmentsAsync
 } from '../../../pty/environment/windows-environment-path'
@@ -100,7 +101,8 @@ export async function hostShellEnvironment(cachedOnly = false): Promise<NodeJS.P
       withSavedPath,
       cachedPersistedWindowsPathSegments(),
       process.platform,
-      process.env
+      process.env,
+      cachedPrunedWindowsPathMissingKeys()
     )
   } else {
     await mergePersistedWindowsPathAsync(withSavedPath)
@@ -142,13 +144,14 @@ export async function captureHostShellEnvironment<T>(
 ): Promise<T | undefined> {
   const cachedShell = resolveLoginShellEnvironment({ cachedOnly: true })
   const cachedPath = cachedPersistedWindowsPathSegments()
+  const cachedMissing = cachedPrunedWindowsPathMissingKeys()
   const comparisons = [...servingEnvironmentCaptures].map((capture) => ({
     capture,
     project: capture()
   }))
   const before = { ...(await cachedShell) }
   if (process.platform === 'win32') {
-    mergeWindowsPathSegments(before, cachedPath, process.platform, process.env)
+    mergeWindowsPathSegments(before, cachedPath, process.platform, process.env, cachedMissing)
   }
   const previous = comparisons.map(({ project }) => project(before))
   try {
@@ -165,7 +168,8 @@ export async function captureHostShellEnvironment<T>(
         after,
         cachedPersistedWindowsPathSegments(),
         process.platform,
-        process.env
+        process.env,
+        cachedPrunedWindowsPathMissingKeys()
       )
     }
     comparisons.forEach(({ capture }, index) => {

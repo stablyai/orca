@@ -4,6 +4,11 @@ import {
   expandWindowsPathEnvironmentVariables
 } from '../../../shared/shell/launch/windows-environment-expansion'
 import { getWindowsAppendOnlySeedDirectories } from '../../../shared/shell/command-resolution/windows-append-only-seed-dirs'
+import {
+  boundWindowsPathEnv,
+  fitWindowsPathSegments,
+  normalizeWindowsPathSegmentKey
+} from '../../../shared/shell/launch/windows-path-budget'
 
 export function resolvePathEnvKey(
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
@@ -30,9 +35,7 @@ function firstWindowsPathEnvKey(
 }
 
 function normalizeSegmentKey(segment: string): string {
-  const trimmed = segment.replace(/[\\/]+$/, '')
-  // Preserve a root separator: C: is drive-relative, unlike C:\.
-  return (/^[a-z]:$/i.test(trimmed) && trimmed !== segment ? `${trimmed}\\` : trimmed).toLowerCase()
+  return normalizeWindowsPathSegmentKey(segment)
 }
 
 function dedupeSegments(segments: string[]): string[] {
@@ -58,7 +61,8 @@ export function mergeWindowsPathSegments(
   env: NodeJS.ProcessEnv,
   persistedSegments: string[],
   platform: NodeJS.Platform,
-  sourceEnv: NodeJS.ProcessEnv
+  sourceEnv: NodeJS.ProcessEnv,
+  excludedKeys?: ReadonlySet<string>
 ): void {
   expandWindowsPathEnvironmentVariables(env, platform)
   const pathKey = resolvePathEnvKey(env, platform, sourceEnv)
@@ -66,16 +70,35 @@ export function mergeWindowsPathSegments(
   const currentPath =
     env[pathKey] ?? expandWindowsEnvironmentVariables(sourceEnv[pathKey] ?? '', sourceEnv)
   const currentSegments = splitPathSegments(currentPath, pathDelimiter)
+  const excluded = excludedKeys && excludedKeys.size > 0 ? excludedKeys : undefined
 
   if (persistedSegments.length === 0) {
+    if (excluded) {
+      const kept = currentSegments.filter((segment) => !excluded.has(normalizeSegmentKey(segment)))
+      const next = (
+        platform === 'win32' ? fitWindowsPathSegments(kept, { env: sourceEnv }) : kept
+      ).join(pathDelimiter)
+      if (next !== currentPath) {
+        env[pathKey] = next
+      }
+      return
+    }
+    boundWindowsPathEnv(env, { platform })
     return
   }
 
-  const persisted = dedupeSegments(persistedSegments)
+  const persisted = dedupeSegments(
+    excluded
+      ? persistedSegments.filter((segment) => !excluded.has(normalizeSegmentKey(segment)))
+      : persistedSegments
+  )
   const persistedKeys = new Set(persisted.map(normalizeSegmentKey))
   // Why: keep launch-time and Orca-injected entries that have no persisted position.
   const injected = dedupeSegments(
-    currentSegments.filter((segment) => !persistedKeys.has(normalizeSegmentKey(segment)))
+    currentSegments.filter((segment) => {
+      const key = normalizeSegmentKey(segment)
+      return !persistedKeys.has(key) && !excluded?.has(key)
+    })
   )
   // Why: append-only seeds must not outrank the user PATH on re-merge either (#64287).
   const appendOnlyKeys = new Set(
@@ -83,11 +106,16 @@ export function mergeWindowsPathSegments(
   )
   const isAppendOnly = (segment: string): boolean =>
     appendOnlyKeys.has(normalizeSegmentKey(segment))
-  const merged = [
+  const mergedSegments = [
     ...injected.filter((segment) => !isAppendOnly(segment)),
     ...persisted,
     ...injected.filter(isAppendOnly)
-  ].join(pathDelimiter)
+  ]
+  const merged = (
+    platform === 'win32'
+      ? fitWindowsPathSegments(mergedSegments, { env: sourceEnv, lowPriorityKeys: appendOnlyKeys })
+      : mergedSegments
+  ).join(pathDelimiter)
 
   if (merged !== currentPath) {
     env[pathKey] = merged
