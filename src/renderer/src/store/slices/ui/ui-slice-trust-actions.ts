@@ -267,7 +267,7 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
       const preview = state.appRailPreview
       if (!preview) {
         void state.updateSettings(updates)
-      } else if (!preview.saving) {
+      } else {
         const preferenceEdits = new Map(preview.preferenceEdits)
         for (const key of Object.keys(updates)) {
           preferenceEdits.set(key, Symbol())

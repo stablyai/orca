@@ -34,7 +34,7 @@ import {
 } from '../workspace-layout-model'
 import { admitsInitialSurface } from './workspace-layout-initial-surface'
 import { adoptedLeaf, appliedHeldAdoption } from './workspace-layout-terminal-adoption'
-import { removeTabFromWorkspace, withWorkspace } from './workspace-layout-removal'
+import { closeTabRefusal, removeTabFromWorkspace, withWorkspace } from './workspace-layout-removal'
 
 type RefusedClose = NonNullable<LayoutCommandResult['refused']>[number]
 
@@ -134,21 +134,18 @@ export function closeTabs(
   const stopPtyIds: string[] = []
   const stoppedPtys: LayoutStoppedPty[] = []
   for (const tabId of command.tabIds) {
-    const tab = findTab(next.workspaces[command.workspace]!, tabId)
+    const workspace = next.workspaces[command.workspace]!
+    const tab = findTab(workspace, tabId)
     if (!tab) {
       closed.push(tabId)
       recorded.push(tabId)
       continue
     }
-    if (!command.force && command.refusePinned && tab.isPinned) {
-      refused.push({ tabId, code: 'tab_pinned' })
+    const refusal = closeTabRefusal(workspace, tab, command)
+    if (refusal) {
+      refused.push({ tabId, code: refusal })
       continue
     }
-    if (!command.force && command.dirtyTabIds?.includes(tabId)) {
-      refused.push({ tabId, code: 'editor_tab_has_unsaved_draft' })
-      continue
-    }
-    const workspace = next.workspaces[command.workspace]!
     stopPtyIds.push(...boundPtyIds(workspace, tab))
     stoppedPtys.push(...boundStoppedPtys(workspace, tab))
     next = closeTab(next, command.workspace, tabId)
@@ -274,10 +271,12 @@ export function placeContentTab(
   // A host's open names no group; a window's names one from main's own frame.
   const group =
     workspace.groups.find((entry) => entry.id === placement.groupId) ?? workspace.groups[0]
+  // A pinned preview awaits its promotion (a second round trip after the pin): never replace it.
   const preview = tab.isPreview
     ? workspace.tabs.find(
         (entry) =>
           entry.isPreview &&
+          !entry.isPinned &&
           (!context.visibility || context.visibility.tab(entry)) &&
           group?.tabOrder.includes(entry.id) &&
           canReplacePreviewContentType(tab.kind, entry.kind)
@@ -296,7 +295,9 @@ export function placeContentTab(
         index: placement.index
       },
       context,
-      preview && !placement.dirtyTabIds?.includes(preview.id) ? preview.id : undefined
+      preview && !closeTabRefusal(workspace, preview, { dirtyTabIds: placement.dirtyTabIds })
+        ? preview.id
+        : undefined
     )
   )
   if (!preview) {

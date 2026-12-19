@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import * as incarnation from '../../endpoint/identity/daemon-endpoint-incarnation'
+import * as incarnationEvidence from '../../endpoint/identity/daemon-incarnation-evidence'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import * as endpointProbe from '../../endpoint/publication/daemon-endpoint-probe'
 import {
@@ -61,6 +62,19 @@ function cleanupRelocatedSocketDir(dir: string): void {
   }
 }
 
+// A signal-live PID alone proves nothing; argv and start time identify the live daemon.
+const proveSignalLivePidsAreDaemons = () => {
+  const spies = [
+    vi.spyOn(pidIdentity, 'inspectDaemonProcessIdentity').mockResolvedValue('match'),
+    vi.spyOn(incarnationEvidence, 'probeDaemonProcessIdentity').mockResolvedValue({
+      state: 'present',
+      reason: 'macos_identity_match',
+      evidenceSources: ['process_command_line']
+    })
+  ]
+  return { mockRestore: () => spies.forEach((spy) => spy.mockRestore()) }
+}
+
 it('preserves live guards across acked-unexited timeouts, draining idle retirement, unknown probes, PID reuse, reversed wall clocks, and ESRCH unknown-probe teardown', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-guard-order-'))
   const socketPath = getDaemonSocketPath(dir)
@@ -72,6 +86,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
     const liveAckA = { pid: 9_301, startedAtMs: 1_000, launchNonce: 'r38-h1-ack-A' }
     await rm(pidPath, { force: true })
     const killH1 = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    const identityH1 = proveSignalLivePidsAreDaemons()
     const warnH1 = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const trackH1 = vi
       .spyOn(daemonLifecycleEvent, 'trackDaemonRetired')
@@ -116,6 +131,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       expect(trackH1).not.toHaveBeenCalled()
     } finally {
       killH1.mockRestore()
+      identityH1.mockRestore()
       warnH1.mockRestore()
       trackH1.mockRestore()
     }
@@ -315,6 +331,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
         }
         throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
       })
+      const identityM2 = proveSignalLivePidsAreDaemons()
       const warnM2 = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const trackM2 = vi
         .spyOn(daemonLifecycleEvent, 'trackDaemonRetired')
@@ -370,6 +387,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
         expect(trackM2.mock.calls).toEqual([['died_respawn']])
       } finally {
         killM2.mockRestore()
+        identityM2.mockRestore()
         warnM2.mockRestore()
         trackM2.mockRestore()
         clearDaemonExitRecords()
@@ -423,6 +441,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       }
       return true
     })
+    const identityR39 = proveSignalLivePidsAreDaemons()
     const warnR39 = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const trackR39 = vi
       .spyOn(daemonLifecycleEvent, 'trackDaemonRetired')
@@ -493,6 +512,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       expect(trackR39).not.toHaveBeenCalled()
     } finally {
       killR39.mockRestore()
+      identityR39.mockRestore()
       warnR39.mockRestore()
       trackR39.mockRestore()
     }
@@ -509,6 +529,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       }
       return true
     })
+    const identityR40H1 = proveSignalLivePidsAreDaemons()
     const spawnerR40H1 = new DaemonSpawner({
       runtimeDir: dir,
       launcher: async () => ({
@@ -584,6 +605,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       ).toBeNull()
     } finally {
       killR40H1.mockRestore()
+      identityR40H1.mockRestore()
     }
 
     // Round 40 H2: Automatic retry observes still-live B captured ONLY by preflight (pidPath vanishes after
@@ -598,6 +620,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       }
       throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
     })
+    const identityR40H2 = proveSignalLivePidsAreDaemons()
     const warnR40H2 = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const r40H2Guards: unknown[] = []
     let r40H2Spawns = 0
@@ -648,6 +671,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       expect(r40H2Spawns).toBe(1)
     } finally {
       killR40H2.mockRestore()
+      identityR40H2.mockRestore()
       warnR40H2.mockRestore()
     }
 
@@ -727,6 +751,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
     const r41DiscB = { pid: 9_392, startedAtMs: 2_000, launchNonce: 'r41-h2-B' }
     await rm(pidPath, { force: true })
     const killR41H2 = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    const identityR41H2 = proveSignalLivePidsAreDaemons()
     const warnR41H2 = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const r41H2Guards: unknown[] = []
     let r41H2Calls = 0
@@ -773,6 +798,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
     } finally {
       readPidSpy.mockRestore()
       killR41H2.mockRestore()
+      identityR41H2.mockRestore()
       warnR41H2.mockRestore()
     }
 

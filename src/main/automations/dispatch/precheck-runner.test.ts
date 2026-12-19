@@ -213,6 +213,27 @@ function mockSshConnection() {
   return { channel, execWithClosedStdin }
 }
 
+it('withdraws an open SSH precheck without waiting for a close acknowledgement', async () => {
+  vi.useFakeTimers()
+  const { channel } = mockSshConnection()
+  const controller = new AbortController()
+  const result = runAutomationPrecheck({
+    precheck: { command: 'check', timeoutSeconds: 5 },
+    target: { type: 'ssh', cwd: '/repo', connectionId: 'host' },
+    signal: controller.signal
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  channel.emit('data', Buffer.from('partial'))
+  controller.abort(new Error('withdrawn'))
+
+  expect(channel.close).toHaveBeenCalled()
+  await expect(result).resolves.toMatchObject({
+    exitCode: null,
+    error: 'withdrawn',
+    stdout: 'partial'
+  })
+})
+
 async function sshPrecheckCommand(cwd: string, command: string): Promise<string> {
   const { channel, execWithClosedStdin } = mockSshConnection()
   const result = runAutomationPrecheck({
