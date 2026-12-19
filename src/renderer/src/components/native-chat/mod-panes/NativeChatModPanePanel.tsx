@@ -8,7 +8,11 @@ import { NativeChatModPaneTree } from './NativeChatModPaneTree'
 import { readModPaneTree } from './mod-pane-tree'
 import type { ModPaneNode } from './mod-pane-tree-model'
 import type { NativeChatModPanes } from './use-native-chat-mod-panes'
-import { NativeChatModPanesContext } from './native-chat-mod-panes-context'
+import {
+  NativeChatModPanesContext,
+  NativeChatModSitesContext,
+  NativeChatModStatusContext
+} from './native-chat-mod-panes-context'
 
 const RESIZE_SETTLE_MS = 150
 
@@ -261,10 +265,14 @@ export function NativeChatModPaneLayout({
   // Not positioned: the screen's absolute header and sheets still place against the chat root.
   return (
     <NativeChatModPanesContext value={panes}>
-      <div className="flex min-h-0 flex-1">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
-        <NativeChatModPanePanel panes={panes} />
-      </div>
+      <NativeChatModSitesContext value={panes.sites}>
+        <NativeChatModStatusContext value={panes.status}>
+          <div className="flex min-h-0 flex-1">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+            <NativeChatModPanePanel panes={panes} />
+          </div>
+        </NativeChatModStatusContext>
+      </NativeChatModSitesContext>
     </NativeChatModPanesContext>
   )
 }

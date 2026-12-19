@@ -146,7 +146,7 @@
   }
 }
 
-:is([data-composer-field], [data-native-chat-composer-tray-stack]) {
+:is([data-composer-field], [data-native-chat-composer-tray-stack], [data-native-chat-mod-band]) {
   --composer-atomic-width: calc(var(--spacing) * 10);
 }
 

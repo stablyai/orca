@@ -1,7 +1,10 @@
 import {
   AGENT_SESSION_MOD_PANE_ID_PATTERN,
+  AGENT_SESSION_MOD_SITE_COMPONENTS,
   type AgentSessionModPane,
-  type AgentSessionModPaneRoster
+  type AgentSessionModPaneRoster,
+  type AgentSessionModSite,
+  type AgentSessionModStatusLine
 } from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
 import { isProviderRecord } from '../../provider-process/provider-json-record'
 
@@ -47,11 +50,25 @@ export function isClaudeModPaneRosterFrame(message: Record<string, unknown>): bo
   return message.type === 'system' && message.subtype === 'ui_panes'
 }
 
-/** The panes a `ui_invalidate` push asks to draw again: null for all; undefined when it is not one
- *  for panes. */
+const MAX_LINE = 2_000
+
+export type ClaudeModInvalidation = {
+  paneIds: string[] | null
+  sites: AgentSessionModSite[] | null
+}
+
+function readSite(entry: Record<string, unknown>): AgentSessionModSite | null {
+  const component = AGENT_SESSION_MOD_SITE_COMPONENTS.find((name) => name === entry.component)
+  return component && typeof entry.instance_id === 'string'
+    ? { component, instanceId: entry.instance_id }
+    : null
+}
+
+/** What a `ui_invalidate` push asks to draw again: null for all; undefined when it is not one for
+ *  drawings. */
 export function readClaudeModPaneInvalidation(
   message: Record<string, unknown>
-): string[] | null | undefined {
+): ClaudeModInvalidation | undefined {
   if (
     message.type !== 'system' ||
     message.subtype !== 'ui_invalidate' ||
@@ -60,9 +77,47 @@ export function readClaudeModPaneInvalidation(
     return undefined
   }
   if (!Array.isArray(message.instances)) {
-    return null
+    return { paneIds: null, sites: null }
   }
-  return message.instances.flatMap((entry) =>
-    isProviderRecord(entry) && entry.component === 'Pane' ? (paneId(entry.instance_id) ?? []) : []
-  )
+  const instances = message.instances.filter(isProviderRecord)
+  return {
+    paneIds: instances.flatMap((entry) =>
+      entry.component === 'Pane' ? (paneId(entry.instance_id) ?? []) : []
+    ),
+    sites: instances.flatMap((entry) => readSite(entry) ?? [])
+  }
+}
+
+function readPluginLine(
+  message: Record<string, unknown>,
+  subtype: string
+): AgentSessionModStatusLine | null {
+  return message.type === 'system' &&
+    message.subtype === subtype &&
+    typeof message.plugin === 'string' &&
+    message.plugin !== ''
+    ? {
+        plugin: message.plugin,
+        text: typeof message.text === 'string' ? message.text.trim().slice(0, MAX_LINE) : ''
+      }
+    : null
+}
+
+/** A mod's `$.ui.status`; empty text clears its line. */
+export function readClaudeModStatus(
+  message: Record<string, unknown>
+): AgentSessionModStatusLine | null {
+  return readPluginLine(message, 'ui_status')
+}
+
+export function readClaudeModToast(
+  message: Record<string, unknown>
+): (AgentSessionModStatusLine & { timeoutMs: number | null }) | null {
+  const line = readPluginLine(message, 'ui_toast')
+  return line?.text
+    ? {
+        ...line,
+        timeoutMs: Number.isFinite(message.timeout_ms) ? Number(message.timeout_ms) : null
+      }
+    : null
 }

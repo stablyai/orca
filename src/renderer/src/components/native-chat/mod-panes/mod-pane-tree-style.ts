@@ -3,6 +3,7 @@ import { cn } from '@/lib/class-names'
 import type {
   ModPaneBoxLayout,
   ModPaneLength,
+  ModPanePlace,
   ModPaneSides,
   ModPaneSpace,
   ModPaneTextStyle,
@@ -45,8 +46,21 @@ function sides(prefix: 'padding' | 'margin', value: ModPaneSides): CSSProperties
   }
 }
 
+function placed(place: ModPanePlace): CSSProperties {
+  const at = (cells: number | null, axis: 'width' | 'height'): string | undefined =>
+    cells === null ? undefined : `calc(var(--mod-pane-cell-${axis}) * ${cells})`
+  return {
+    position: 'absolute',
+    top: at(place.top, 'height'),
+    right: at(place.right, 'width'),
+    bottom: at(place.bottom, 'height'),
+    left: at(place.left, 'width')
+  }
+}
+
 export function boxStyle(layout: ModPaneBoxLayout): CSSProperties {
   return {
+    ...(layout.place && placed(layout.place)),
     flexDirection: layout.direction,
     flexWrap: layout.wrap ?? undefined,
     flexGrow: layout.grow ?? undefined,
@@ -68,6 +82,7 @@ export function boxStyle(layout: ModPaneBoxLayout): CSSProperties {
 
 const TEXT_TONES: Record<ModPaneTone, string> = {
   default: 'text-chat-foreground',
+  accent: 'text-(--chat-link)',
   faint: 'text-chat-foreground-faint',
   success: 'text-chat-diff-added',
   danger: 'text-destructive',
@@ -76,6 +91,7 @@ const TEXT_TONES: Record<ModPaneTone, string> = {
 
 export const SURFACE_TONES: Record<ModPaneTone, string> = {
   default: '',
+  accent: 'bg-(--chat-link)/10',
   faint: 'bg-muted',
   success: 'bg-chat-diff-added/10',
   danger: 'bg-destructive/10',
@@ -84,6 +100,7 @@ export const SURFACE_TONES: Record<ModPaneTone, string> = {
 
 export const BORDER_TONES: Record<ModPaneTone, string> = {
   default: 'border-border',
+  accent: 'border-(--chat-link)',
   faint: 'border-border',
   success: 'border-chat-diff-added',
   danger: 'border-destructive',
@@ -106,7 +123,8 @@ export function textClasses(style: ModPaneTextStyle): string {
     style.strikethrough && 'line-through',
     style.mono && 'font-mono',
     style.tabular && 'tabular-nums',
-    style.truncate && style.maxLines === null && 'truncate'
+    // Gives up its width first, so a figure beside it never wraps.
+    style.truncate && style.maxLines === null && 'shrink-[999] truncate'
   )
 }
 

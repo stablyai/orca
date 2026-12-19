@@ -5,6 +5,7 @@ import type {
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatDiffCard } from '../diffs/NativeChatDiffCard'
 import { NativeChatTaskList } from '../tasks/NativeChatTaskList'
+import { NativeChatModToolSite } from '../../mod-panes/NativeChatModToolSite'
 import { NativeChatToolLine } from '../lines/NativeChatToolLine'
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatToolRunAsides } from './NativeChatToolRun'
@@ -80,13 +81,17 @@ export function NativeChatToolRunMemberList({
           ))
         case 'line':
           return (
-            <NativeChatToolLine
-              block={row.block}
-              result={row.result}
-              disclosureKey={
-                disclosureId === undefined ? undefined : `line:${disclosureId}:${row.lineIdentity}`
-              }
-            />
+            <NativeChatModToolSite block={row.block} result={row.result}>
+              <NativeChatToolLine
+                block={row.block}
+                result={row.result}
+                disclosureKey={
+                  disclosureId === undefined
+                    ? undefined
+                    : `line:${disclosureId}:${row.lineIdentity}`
+                }
+              />
+            </NativeChatModToolSite>
           )
       }
     },

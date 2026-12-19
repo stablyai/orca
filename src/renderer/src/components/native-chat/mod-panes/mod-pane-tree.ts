@@ -16,7 +16,7 @@ const MAX_DEPTH = 32
 const MAX_NODES = 4000
 const MAX_SVG_SOURCE = 131_072
 const SVG_DOCUMENT = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i
-type Budget = { nodes: number }
+type Budget = { nodes: number; engine: boolean }
 type WireNode = {
   type: string
   props: Record<string, unknown>
@@ -171,16 +171,20 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
   const { props } = node
   const key = text(props.key)
   switch (node.type) {
-    case 'Box':
-      return props.display === 'none'
+    case 'Box': {
+      const hidden = props.display === 'none'
+      const onHover = hidden && isRecord(props.hover) && props.hover.display === 'flex'
+      return hidden && !onHover
         ? null
         : {
             id,
             kind: 'box',
             key,
             layout: readBoxLayout(props),
+            onHover,
             children: readChildren(node.children, depth + 1, budget, id)
           }
+    }
     case 'Text':
       return {
         id,
@@ -293,7 +297,13 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
             height: finite(props.height, 1, 4096)
           }
     }
-    // `engine` (the CLI's own drawing), `Client`, `Shader`, `Raster`, `Image` and anything newer.
+    case 'engine': {
+      // Orca's own drawing goes in once: a second copy would mount the same row twice.
+      const place = budget.engine
+      budget.engine = false
+      return place ? { id, kind: 'engine' } : null
+    }
+    // `Client`, `Shader`, `Raster`, `Image` and anything newer.
     default:
       return null
   }
@@ -302,6 +312,15 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
 /** What the panel draws for a pane's wire tree; null when nothing in it can be drawn. A keyed
  *  root takes its key, so another field drawn at the root starts afresh. */
 export function readModPaneTree(tree: unknown): ModPaneNode | null {
+  return readRoot(tree, false)
+}
+
+/** The same for a chat site, whose tree may hold Orca's own drawing. */
+export function readModSiteTree(tree: unknown): ModPaneNode | null {
+  return readRoot(tree, true)
+}
+
+function readRoot(tree: unknown, engine: boolean): ModPaneNode | null {
   const key = text(readWireNode(tree)?.props.key)
-  return readNode(tree, 0, { nodes: MAX_NODES }, key === null ? '0' : `0/${key}`)
+  return readNode(tree, 0, { nodes: MAX_NODES, engine }, key === null ? '0' : `0/${key}`)
 }

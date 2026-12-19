@@ -23,10 +23,29 @@ export const EMPTY_AGENT_SESSION_MOD_PANE_ROSTER: AgentSessionModPaneRoster = {
   focusRequestedId: null
 }
 
+/** The parts of the chat itself a mod may draw over or around (`ui.render` components). */
+export const AGENT_SESSION_MOD_SITE_COMPONENTS = [
+  'AbovePrompt',
+  'SessionMode',
+  'UserMessage',
+  'AssistantMessage',
+  'ToolUse'
+] as const
+export type AgentSessionModSiteComponent = (typeof AGENT_SESSION_MOD_SITE_COMPONENTS)[number]
+
+/** One drawn instance of a site: a transcript row's own id, or a fixed name for a single one. */
+export type AgentSessionModSite = { component: AgentSessionModSiteComponent; instanceId: string }
+
+/** A mod's one-line `$.ui.status`. */
+export type AgentSessionModStatusLine = { plugin: string; text: string }
+
 export type AgentSessionModPaneEvent =
   | { type: 'roster'; roster: AgentSessionModPaneRoster }
-  /** Draw these panes again; null means every pane. */
-  | { type: 'invalidate'; paneIds: string[] | null }
+  /** Draw these panes and chat sites again; null means every one. */
+  | { type: 'invalidate'; paneIds: string[] | null; sites?: AgentSessionModSite[] | null }
+  /** `live` while the agent answers for the chat's sites. Sent once on subscribe, then on change. */
+  | { type: 'chrome'; live: boolean; status: AgentSessionModStatusLine[] }
+  | { type: 'toast'; plugin: string; text: string; timeoutMs: number | null }
 
 /** What a drawn element carries so the agent can run its handler. */
 export type AgentSessionModPaneHandle = { plugin: string; handle: number; key?: string }
@@ -34,22 +53,37 @@ export type AgentSessionModPaneHandle = { plugin: string; handle: number; key?: 
 export type AgentSessionModPaneOperation =
   /** The panel's size in monospace cells: the agent lays its tree out in these. */
   | { action: 'render'; paneId: string; columns: number; rows: number }
+  /** `props` is what Orca would draw there, in Claude Code's own prop names. */
+  | ({
+      action: 'render-site'
+      props: Record<string, unknown>
+      columns: number
+      rows: number
+    } & AgentSessionModSite)
   | ({ action: 'press'; href?: string } & AgentSessionModPaneHandle)
+  /** With a `component`, `paneId` is that site's instance id. */
   | ({
       action: 'input'
       paneId: string
+      component?: AgentSessionModSiteComponent
       kind: 'change' | 'submit'
       value: string
     } & AgentSessionModPaneHandle)
-  | ({ action: 'select'; paneId: string; value: string } & AgentSessionModPaneHandle)
+  | ({
+      action: 'select'
+      paneId: string
+      component?: AgentSessionModSiteComponent
+      value: string
+    } & AgentSessionModPaneHandle)
   | { action: 'close'; paneId: string }
   | { action: 'show'; paneId: string }
   /** null hands the keyboard back to the composer, or declines a pane's request for it. */
   | { action: 'focus'; paneId: string | null }
 
 export type AgentSessionModPaneResult =
-  /** `tree` answers `render`: the agent's drawing, unchecked until the panel reads it. */
-  | { status: 'ok'; tree?: unknown }
+  /** `tree` answers a render: the agent's drawing, unchecked until the panel reads it. For a site,
+   *  `props` are Orca's as the mods rewrote them, and `hooked` is false when no mod draws there. */
+  | { status: 'ok'; tree?: unknown; props?: Record<string, unknown>; hooked?: boolean }
   | { status: 'not-running' }
   | { status: 'unsupported' }
   | { status: 'failed'; message: string | null }

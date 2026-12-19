@@ -19,7 +19,9 @@ import {
   CLAUDE_UI_SURFACE_CAPABILITY,
   isClaudeModPaneRosterFrame,
   readClaudeModPaneInvalidation,
-  readClaudeModPaneRoster
+  readClaudeModPaneRoster,
+  readClaudeModToast,
+  type ClaudeModInvalidation
 } from './claude-mod-pane-frames'
 
 const SURFACE = 'desktop'
@@ -40,7 +42,13 @@ export type ClaudeModPaneConnection = Pick<ClaudeControlSurface, 'uiRequest'> & 
 
 export type ClaudeModPaneHubPort = {
   publish: (surface: ClaudeModPaneSurface, roster: AgentSessionModPaneRoster) => void
-  invalidate: (surface: ClaudeModPaneSurface, paneIds: string[] | null) => void
+  invalidate: (surface: ClaudeModPaneSurface, stale: ClaudeModInvalidation) => void
+  toast: (
+    surface: ClaudeModPaneSurface,
+    toast: NonNullable<ReturnType<typeof readClaudeModToast>>
+  ) => void
+  /** The attach answered: the agent now draws the chat's sites. */
+  attached: (surface: ClaudeModPaneSurface) => void
   ended: (surface: ClaudeModPaneSurface) => void
 }
 
@@ -54,6 +62,16 @@ function paneRequest(operation: AgentSessionModPaneOperation): ClaudeRawControlR
         component: 'Pane',
         instance_id: operation.paneId,
         props: { bodyColumns: operation.columns, placement: 'dock' },
+        viewport: { columns: operation.columns, rows: operation.rows, isFullscreen: true }
+      }
+    case 'render-site':
+      return {
+        subtype: 'ui_render',
+        surface: SURFACE,
+        client_id: CLIENT_ID,
+        component: operation.component,
+        instance_id: operation.instanceId,
+        props: operation.props,
         viewport: { columns: operation.columns, rows: operation.rows, isFullscreen: true }
       }
     case 'press':
@@ -75,7 +93,7 @@ function paneRequest(operation: AgentSessionModPaneOperation): ClaudeRawControlR
         ...(operation.key === undefined ? {} : { key: operation.key }),
         ...(operation.action === 'input' ? { kind: operation.kind } : {}),
         value: operation.value,
-        component: 'Pane',
+        component: operation.component ?? 'Pane',
         instance_id: operation.paneId,
         surface: SURFACE
       }
@@ -114,6 +132,11 @@ export class ClaudeModPaneSurface {
     return this.current
   }
 
+  /** True while the agent answers for the chat's own sites. */
+  get drawsSites(): boolean {
+    return this.live && this.attached
+  }
+
   /** `isFullscreen` is what makes the CLI place panes on this client at all. */
   attach(): void {
     const send = this.connection.uiRequest
@@ -145,6 +168,7 @@ export class ClaudeModPaneSurface {
     }
     this.attached = true
     this.unansweredFocus = null
+    this.hub.attached(this)
     await this.readRoster(send)
   }
 
@@ -222,6 +246,12 @@ export class ClaudeModPaneSurface {
     const invalidated = readClaudeModPaneInvalidation(message)
     if (invalidated !== undefined) {
       this.hub.invalidate(this, invalidated)
+      return false
+    }
+    const toast = readClaudeModToast(message)
+    if (toast) {
+      this.hub.toast(this, toast)
+      return true
     }
     return false
   }
@@ -234,6 +264,16 @@ export class ClaudeModPaneSurface {
     }
     try {
       const answer = await send(paneRequest(operation), { timeoutMs: REQUEST_TIMEOUT_MS })
+      if (operation.action === 'render-site') {
+        return isProviderRecord(answer)
+          ? {
+              status: 'ok',
+              tree: answer.tree,
+              hooked: answer.hooked === true,
+              ...(isProviderRecord(answer.props) ? { props: answer.props } : {})
+            }
+          : { status: 'ok', hooked: false }
+      }
       if (operation.action !== 'render') {
         return { status: 'ok' }
       }

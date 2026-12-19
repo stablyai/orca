@@ -3,13 +3,15 @@ import {
   type AgentSessionModPaneEvent,
   type AgentSessionModPaneOperation,
   type AgentSessionModPaneResult,
-  type AgentSessionModPaneRoster
+  type AgentSessionModPaneRoster,
+  type AgentSessionModStatusLine
 } from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
 import {
   ClaudeModPaneSurface,
   type ClaudeModPaneConnection,
   type ClaudeModPaneHubPort
 } from './claude-mod-pane-surface'
+import { readClaudeModStatus, type ClaudeModInvalidation } from './claude-mod-pane-frames'
 
 type Listener = (event: AgentSessionModPaneEvent) => void
 
@@ -18,6 +20,8 @@ type Listener = (event: AgentSessionModPaneEvent) => void
 export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
   private readonly surfaces = new Map<string, ClaudeModPaneSurface>()
   private readonly listeners = new Map<string, Set<Listener>>()
+  // Each process's status lines by plugin; a mod may set one before its chat attaches.
+  private readonly status = new WeakMap<object, Map<string, string>>()
 
   /** Once a chat's process opens: from then on a pane's ask for the keyboard opens it in the panel
    *  instead of ending the turn. A CLI that draws no panes for a surface is left as it was. */
@@ -48,6 +52,21 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
     unhandledFocus?: () => void
   ): boolean {
     const surface = this.surfaces.get(sessionId)
+    const status = readClaudeModStatus(message)
+    if (status && typeof connection === 'object' && connection !== null) {
+      const lines = this.status.get(connection) ?? new Map<string, string>()
+      this.status.set(connection, lines)
+      if (status.text) {
+        lines.set(status.plugin, status.text)
+      } else {
+        lines.delete(status.plugin)
+      }
+      if (surface?.connection !== connection) {
+        return false
+      }
+      this.emit(sessionId, this.chrome(surface))
+      return true
+    }
     return (
       surface !== undefined &&
       surface.connection === connection &&
@@ -61,9 +80,33 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
     }
   }
 
-  invalidate(surface: ClaudeModPaneSurface, paneIds: string[] | null): void {
+  invalidate(surface: ClaudeModPaneSurface, stale: ClaudeModInvalidation): void {
     if (this.surfaces.get(surface.sessionId) === surface) {
-      this.emit(surface.sessionId, { type: 'invalidate', paneIds })
+      this.emit(surface.sessionId, { type: 'invalidate', ...stale })
+    }
+  }
+
+  toast(
+    surface: ClaudeModPaneSurface,
+    toast: AgentSessionModStatusLine & { timeoutMs: number | null }
+  ): void {
+    if (this.surfaces.get(surface.sessionId) === surface) {
+      this.emit(surface.sessionId, { type: 'toast', ...toast })
+    }
+  }
+
+  attached(surface: ClaudeModPaneSurface): void {
+    if (this.surfaces.get(surface.sessionId) === surface) {
+      this.emit(surface.sessionId, this.chrome(surface))
+    }
+  }
+
+  private chrome(surface: ClaudeModPaneSurface | undefined): AgentSessionModPaneEvent {
+    const lines = surface && this.status.get(surface.connection)
+    return {
+      type: 'chrome',
+      live: surface?.drawsSites ?? false,
+      status: [...(lines ?? [])].map(([plugin, text]) => ({ plugin, text }))
     }
   }
 
@@ -73,6 +116,7 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
     }
     this.surfaces.delete(surface.sessionId)
     this.emit(surface.sessionId, { type: 'roster', roster: EMPTY_AGENT_SESSION_MOD_PANE_ROSTER })
+    this.emit(surface.sessionId, this.chrome(undefined))
   }
 
   subscribe(sessionId: string, listener: Listener): () => void {
@@ -86,6 +130,7 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
       type: 'roster',
       roster: this.surfaces.get(sessionId)?.roster ?? EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
     })
+    listener(this.chrome(this.surfaces.get(sessionId)))
     return () => {
       set.delete(listener)
       if (set.size === 0 && this.listeners.get(sessionId) === set) {

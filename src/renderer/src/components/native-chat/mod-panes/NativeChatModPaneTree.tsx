@@ -1,3 +1,4 @@
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -74,6 +75,59 @@ const BUTTON_VARIANTS = {
   dismiss: 'ghost'
 } as const
 
+/** Orca's own drawing of a chat site, for the tree's `engine` node. */
+export const ModSiteEngineContext = createContext<ReactNode>(null)
+
+/** Set where a site shares a line of Orca's own small text. */
+export const ModSiteCompactContext = createContext(false)
+
+function ModSiteEngine(): React.JSX.Element {
+  return <div className="min-w-0 flex-auto">{useContext(ModSiteEngineContext)}</div>
+}
+
+// Whether the pointer is over the nearest keyed box, which reveals what is drawn on hover.
+const ModPaneHoverContext = createContext(false)
+
+function ModPaneBox({
+  node,
+  paneId,
+  act
+}: {
+  node: Extract<ModPaneNode, { kind: 'box' }>
+  paneId: string
+  act: ModPaneAct
+}): React.JSX.Element | null {
+  const scopeHovered = useContext(ModPaneHoverContext)
+  const [hovered, setHovered] = useState(false)
+  const { layout } = node
+  if (node.onHover && !scopeHovered) {
+    return null
+  }
+  const keyed = node.key !== null
+  return (
+    <ModPaneHoverContext value={keyed ? hovered : scopeHovered}>
+      <div
+        className={cn(
+          'relative flex min-w-0',
+          layout.border && 'rounded-md border',
+          layout.border?.dashed && 'border-dashed',
+          layout.border && BORDER_TONES[layout.border.tone ?? 'default'],
+          layout.surface && SURFACE_TONES[layout.surface],
+          layout.surface && layout.surface !== 'default' && 'rounded-md',
+          layout.clips && 'overflow-hidden',
+          layout.scrollsX && 'scrollbar-sleek overflow-x-auto',
+          layout.mono && 'font-mono'
+        )}
+        style={boxStyle(layout)}
+        onPointerEnter={keyed ? () => setHovered(true) : undefined}
+        onPointerLeave={keyed ? () => setHovered(false) : undefined}
+      >
+        <ModPaneChildren nodes={node.children} paneId={paneId} act={act} />
+      </div>
+    </ModPaneHoverContext>
+  )
+}
+
 function ModPaneNodeView({
   node,
   paneId,
@@ -83,33 +137,16 @@ function ModPaneNodeView({
   paneId: string
   act: ModPaneAct
 }): React.JSX.Element {
+  const compact = useContext(ModSiteCompactContext)
   switch (node.kind) {
-    case 'box': {
-      const { layout } = node
-      return (
-        <div
-          className={cn(
-            'flex min-w-0',
-            layout.border && 'rounded-md border',
-            layout.border?.dashed && 'border-dashed',
-            layout.border && BORDER_TONES[layout.border.tone ?? 'default'],
-            layout.surface && SURFACE_TONES[layout.surface],
-            layout.surface && layout.surface !== 'default' && 'rounded-md',
-            layout.clips && 'overflow-hidden',
-            layout.scrollsX && 'scrollbar-sleek overflow-x-auto',
-            layout.mono && 'font-mono'
-          )}
-          style={boxStyle(layout)}
-        >
-          <ModPaneChildren nodes={node.children} paneId={paneId} act={act} />
-        </div>
-      )
-    }
+    case 'box':
+      return <ModPaneBox node={node} paneId={paneId} act={act} />
     case 'text':
       return (
         <div
           className={cn(
-            'min-w-0 text-sm break-words whitespace-pre-wrap',
+            'min-w-0 break-words whitespace-pre-wrap',
+            compact ? 'text-2xs' : 'text-sm',
             node.style.tone === null && 'text-chat-foreground',
             textClasses(node.style)
           )}
@@ -124,7 +161,7 @@ function ModPaneNodeView({
           type="button"
           // A dim Button is a secondary control: muted until the pointer or focus is on it.
           variant={node.dim ? 'ghost-muted' : BUTTON_VARIANTS[node.variant]}
-          size="sm"
+          size={compact ? 'xs-compact' : node.variant === 'plain' ? 'xs' : 'sm'}
           disabled={node.press === null}
           // Its own width, as on Claude Code's other surfaces, even in a stretching column.
           className="w-fit max-w-full justify-start"
@@ -179,6 +216,8 @@ function ModPaneNodeView({
           {node.source}
         </pre>
       )
+    case 'engine':
+      return <ModSiteEngine />
     case 'svg':
       return (
         <img

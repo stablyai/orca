@@ -5,14 +5,21 @@ import {
   type AgentSessionModPaneEvent,
   type AgentSessionModPaneOperation,
   type AgentSessionModPaneResult,
-  type AgentSessionModPaneRoster
+  type AgentSessionModPaneRoster,
+  type AgentSessionModStatusLine
 } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { openNativeChatModPaneStream } from './native-chat-mod-pane-stream'
+import { ModSiteStore } from './mod-site-store'
+import { showNativeChatModToast } from './native-chat-mod-toast'
+
+const NO_STATUS: AgentSessionModStatusLine[] = []
 
 export type NativeChatModPanes = {
+  sites: ModSiteStore
+  status: readonly AgentSessionModStatusLine[]
   roster: AgentSessionModPaneRoster
   /** Moves each time the agent asks to draw that pane again. */
   revisionOf: (paneId: string) => number
@@ -59,6 +66,25 @@ export function useNativeChatModPanes({
   )
   const roster =
     read !== null && read.scope === scope ? read.roster : EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
+  const [statusRead, setStatusRead] = useState<{
+    scope: string
+    lines: AgentSessionModStatusLine[]
+  } | null>(null)
+  const status = statusRead !== null && statusRead.scope === scope ? statusRead.lines : NO_STATUS
+  const act = useCallback(
+    (operation: AgentSessionModPaneOperation): Promise<AgentSessionModPaneResult> =>
+      sessionId === null
+        ? Promise.resolve({ status: 'not-running' })
+        : callStructuredAgentSession<AgentSessionModPaneResult>(host, 'agentSession.modPane', {
+            sessionId,
+            operation
+          }).catch((error: unknown): AgentSessionModPaneResult => ({
+            status: 'failed',
+            message: error instanceof Error ? error.message : null
+          })),
+    [host, sessionId]
+  )
+  const sites = useMemo(() => new ModSiteStore(act), [act])
   const [revisions, setRevisions] = useState<{ all: number; byPane: Record<string, number> }>({
     all: 0,
     byPane: {}
@@ -74,9 +100,22 @@ export function useNativeChatModPanes({
       return
     }
     // The first roster of each stream redraws the panes already held: the host replays no redraws.
-    const onOpened = (): void => setRevisions((current) => ({ ...current, all: current.all + 1 }))
+    const onOpened = (): void => {
+      setRevisions((current) => ({ ...current, all: current.all + 1 }))
+      sites.invalidate(null)
+    }
     const onEvent = (event: AgentSessionModPaneEvent): void => {
+      if (event.type === 'chrome') {
+        sites.setLive(event.live)
+        setStatusRead({ scope, lines: event.status })
+        return
+      }
+      if (event.type === 'toast') {
+        showNativeChatModToast(sessionId, event)
+        return
+      }
       if (event.type === 'invalidate') {
+        sites.invalidate(event.sites ?? null)
         const paneIds = event.paneIds
         setRevisions((current) =>
           paneIds === null
@@ -100,21 +139,7 @@ export function useNativeChatModPanes({
       setRead({ scope, roster: next })
     }
     return openNativeChatModPaneStream(host, sessionId, { onEvent, onOpened })
-  }, [host, reads, scope, sessionId])
-
-  const act = useCallback(
-    (operation: AgentSessionModPaneOperation): Promise<AgentSessionModPaneResult> =>
-      sessionId === null
-        ? Promise.resolve({ status: 'not-running' })
-        : callStructuredAgentSession<AgentSessionModPaneResult>(host, 'agentSession.modPane', {
-            sessionId,
-            operation
-          }).catch((error: unknown): AgentSessionModPaneResult => ({
-            status: 'failed',
-            message: error instanceof Error ? error.message : null
-          })),
-    [host, sessionId]
-  )
+  }, [host, reads, scope, sessionId, sites])
   const revisionOf = useCallback(
     (paneId: string) => revisions.all + (revisions.byPane[paneId] ?? 0),
     [revisions]
@@ -122,7 +147,7 @@ export function useNativeChatModPanes({
   const active = isVisible && isFocusedGroup
   const focusRequest = roster.focusRequestedId
   return useMemo(
-    () => ({ roster, revisionOf, act, hidden, setHidden, focusRequest, active }),
-    [act, active, focusRequest, hidden, revisionOf, roster]
+    () => ({ roster, revisionOf, act, hidden, setHidden, focusRequest, active, sites, status }),
+    [act, active, focusRequest, hidden, revisionOf, roster, sites, status]
   )
 }

@@ -3,7 +3,7 @@
 export type ModPanePress = { plugin: string; handle: number; key?: string }
 
 /** Claude Code's theme keys, as the chat's own state colors. */
-export type ModPaneTone = 'default' | 'faint' | 'success' | 'danger' | 'warning'
+export type ModPaneTone = 'default' | 'accent' | 'faint' | 'success' | 'danger' | 'warning'
 
 export type ModPaneTextStyle = {
   tone: ModPaneTone | null
@@ -58,10 +58,14 @@ export type ModPaneBoxLayout = {
   border: { dashed: boolean; tone: ModPaneTone | null } | null
   /** backgroundColor, as a theme tone. */
   surface: ModPaneTone | null
+  /** Out of the flow at these cells from its parent's edges (`position: "absolute"`). */
+  place: ModPanePlace | null
   clips: boolean
   scrollsX: boolean
   mono: boolean
 }
+
+export type ModPanePlace = Record<'top' | 'right' | 'bottom' | 'left', number | null>
 
 export type ModPaneSides = {
   top: ModPaneSpace | null
@@ -74,7 +78,14 @@ export type ModPaneSelectOption = { value: string; label: string }
 
 /** `id` is the element's place in the tree, or its `key` among its siblings. */
 export type ModPaneNode = { id: string } & (
-  | { kind: 'box'; key: string | null; layout: ModPaneBoxLayout; children: ModPaneNode[] }
+  | {
+      kind: 'box'
+      key: string | null
+      layout: ModPaneBoxLayout
+      /** Shown only while the pointer is over the nearest keyed box. */
+      onHover: boolean
+      children: ModPaneNode[]
+    }
   | { kind: 'text'; key: string | null; style: ModPaneTextStyle; children: ModPaneInline[] }
   | {
       kind: 'button'
@@ -112,6 +123,8 @@ export type ModPaneNode = { id: string } & (
       valueText: string | null
     }
   | { kind: 'code'; key: string | null; source: string }
+  /** Where a chat site's mod put Orca's own drawing (its `await next(e)`). */
+  | { kind: 'engine' }
   | {
       kind: 'svg'
       key: string | null

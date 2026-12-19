@@ -30,6 +30,9 @@ export function oneOf<T extends string>(value: unknown, allowed: readonly T[]): 
 // Claude Code's theme keys that have a tone in the chat.
 const TONES: ReadonlyMap<string, ModPaneTone> = new Map([
   ['text', 'default'],
+  ['suggestion', 'accent'],
+  ['claude', 'accent'],
+  ['permission', 'accent'],
   ['inactive', 'faint'],
   ['subtle', 'faint'],
   ['success', 'success'],
@@ -127,6 +130,15 @@ export function readBoxLayout(props: Record<string, unknown>): ModPaneBoxLayout 
         }
       : null,
     surface: tone(props.backgroundColor),
+    place:
+      props.position === 'absolute'
+        ? {
+            top: finite(props.top, -400, 400),
+            right: finite(props.right, -400, 400),
+            bottom: finite(props.bottom, -400, 400),
+            left: finite(props.left, -400, 400)
+          }
+        : null,
     clips: props.overflow === 'hidden',
     scrollsX: props.overflowX === 'scroll',
     mono: props.mono === true

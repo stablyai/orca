@@ -20,7 +20,8 @@ describe('readModPaneTree', () => {
       id: '0',
       kind: 'box',
       key: null,
-      layout: expect.objectContaining({ direction: 'column', surface: null }),
+      layout: expect.objectContaining({ direction: 'column', surface: null, place: null }),
+      onHover: false,
       children: [
         {
           id: '0.0',
