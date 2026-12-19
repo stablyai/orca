@@ -100,6 +100,7 @@ function SettingsNavigation({
       onOpenChange={(open) => (open ? setNavigationOpen(true) : closeNavigation())}
     >
       <SheetContent
+        data-settings-navigation-sheet=""
         side="left"
         aria-describedby={undefined}
         className="top-(--app-header-height) h-auto w-72 max-w-full"

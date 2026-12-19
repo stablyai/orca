@@ -1780,6 +1780,33 @@ body[data-modal-overlay-open]
   overflow: hidden;
 }
 
+@media (pointer: coarse) {
+  html.web-shell {
+    /* Some mobile browsers report zero insets even on rounded displays. */
+    --web-safe-top: max(0.5rem, env(safe-area-inset-top, 0px));
+    --web-safe-right: max(0.5rem, env(safe-area-inset-right, 0px));
+    --web-safe-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+    --web-safe-left: max(0.5rem, env(safe-area-inset-left, 0px));
+  }
+
+  html.web-shell .app-layout {
+    padding: var(--web-safe-top) var(--web-safe-right) var(--web-safe-bottom) var(--web-safe-left);
+  }
+
+  /* Settings has its own header. Keep any titlebar that provides controls. */
+  html.web-shell .titlebar:has(+ * > [data-shell-card-settings]):not(:has(button)) {
+    display: none;
+  }
+
+  /* The compact navigation sheet is portaled outside .app-layout. */
+  html.web-shell [data-settings-navigation-sheet] {
+    top: var(--web-safe-top);
+    bottom: var(--web-safe-bottom);
+    left: var(--web-safe-left);
+    max-width: calc(100% - var(--web-safe-left) - var(--web-safe-right));
+  }
+}
+
 /* An app theme's image (lib/theme-background.ts): one static layer, veiled toward --background by its opacity. */
 :root[data-theme-background] body {
   --orca-theme-background-veil: color-mix(
