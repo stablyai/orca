@@ -962,7 +962,19 @@
       "serverBusyRetryingInAttempts": "Servidor ocupado · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}})",
       "serverBusyRetryingIn": "Servidor ocupado · reintentando en {{duration}}",
       "serverBusyRetryingAttempts": "Servidor ocupado · reintentando ({{attempt}}/{{maxAttempts}})",
-      "serverBusyRetrying": "Servidor ocupado · reintentando"
+      "serverBusyRetrying": "Servidor ocupado · reintentando",
+      "connectionProblemRetryingInAttempts": "Problema de conexión · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetryingIn": "Problema de conexión · reintentando en {{duration}}",
+      "connectionProblemRetryingAttempts": "Problema de conexión · reintentando ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetrying": "Problema de conexión · reintentando",
+      "temporaryErrorRetryingInAttempts": "Error temporal · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetryingIn": "Error temporal · reintentando en {{duration}}",
+      "temporaryErrorRetryingAttempts": "Error temporal · reintentando ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetrying": "Error temporal · reintentando",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "Error temporal · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingIn": "Error temporal · reintentando en {{duration}} (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "Error temporal · reintentando ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetrying": "Error temporal · reintentando (HTTP {{httpStatus}})"
     },
     "usageLimit": {
       "reached": "{{agent}} alcanzó su límite de uso.",
@@ -3226,7 +3238,16 @@
     },
     "more": {
       "tasksNeedsComputer": "Conecta un equipo para ver sus tareas",
-      "settings": "Ajustes"
+      "settings": "Ajustes",
+      "artifacts": "Artefactos",
+      "artifactsOn": "Abrir artefactos en",
+      "alwaysFirst": "Siempre primero",
+      "artifactsNeedsComputer": "Conecta un equipo con artefactos para verlos",
+      "hostsChanged": "Los equipos conectados cambiaron. Inténtalo de nuevo.",
+      "inMore": "En «Más»",
+      "reorderExplainer": "Arrastra para reordenar. Los 3 primeros aparecen en la barra de pestañas.",
+      "saveFailed": "No se pudo guardar el orden de las pestañas. Se restauró el orden anterior.",
+      "resetOrder": "Restablecer"
     }
   },
   "hooks": {
@@ -7383,6 +7404,9 @@
           "antigravityNoQuotaReportedExit": "El uso de Antigravity no está disponible. Antigravity CLI no informó de ninguna cuota (código {{code}}).",
           "antigravitySignedOut": "El uso de Antigravity no está disponible. Inicia sesión con `agy` para informar la cuota de esta cuenta.",
           "antigravityRefreshCancelled": "Se canceló la actualización del uso de Antigravity.",
+          "antigravityCliTooOld": "El uso de Antigravity requiere agy {{minVersion}} o posterior (versión detectada: {{detectedVersion}}). Actualiza la CLI de agy para mostrar la cuota en la barra de estado.",
+          "antigravityCliVersionUnreadable": "El uso de Antigravity no está disponible porque no se pudo leer la versión de la CLI de agy. Actualiza agy a {{minVersion}} o posterior.",
+          "antigravityUnifiedSessionCliTooOld": "El uso de Antigravity requiere agy {{minVersion}} o posterior para la sesión unificada activa (versión detectada: {{detectedVersion}}). Ejecuta `agy update` para mostrar la cuota exacta.",
           "zcodeAccountChanged": "La cuenta de ZCode Coding Plan cambió durante la actualización"
         }
       },
@@ -10399,6 +10423,28 @@
     "commandNotStarted": "El comando aún no ha comenzado.",
     "piDialogTooLarge": "Pi solicitó un diálogo demasiado grande o que superó el límite de diálogos abiertos, por lo que Orca lo canceló."
   },
+  "workspaceRepos": {
+    "defaults": "Valores predeterminados del proyecto",
+    "load": "No se pudieron cargar los repos. Al crear se usarán los valores predeterminados del proyecto.",
+    "retry": "Reintentar",
+    "title": "Repos",
+    "baseLabel": "Base",
+    "base": "Rama base de {{repo}}",
+    "default": "Rama predeterminada"
+  },
+  "taskReview": {
+    "repos": "Repos",
+    "conflict": "Conflicto",
+    "new": "Sin seguimiento",
+    "both": "Preparado parcialmente",
+    "staged": "En el área de preparación",
+    "modified": "Fuera del área de preparación",
+    "noDiff": "Vista previa de texto no disponible",
+    "retry": "Reintentar",
+    "summary": "Repos: {{repos}} · Cambios: {{files}}",
+    "unavailable": "No hay checkouts disponibles",
+    "clean": "Sin cambios"
+  },
   "activity": {
     "access": {
       "title": "{{person}} quiere preguntar a {{bot}}"
@@ -10420,6 +10466,40 @@
     "filter": {
       "unread": "Sin leer"
     }
+  },
+  "artifacts": {
+    "checkFailed": "No se pudo comprobar el uso compartido de artefactos. Inténtalo de nuevo para comprobar este equipo.",
+    "openError": "No se pudo abrir el enlace",
+    "back": "Volver a los artefactos",
+    "phone": "Usar diseño para teléfono",
+    "desktop": "Usar diseño de escritorio",
+    "browser": "Abrir en el navegador",
+    "previewError": "Vista previa no disponible",
+    "previewHint": "Comprueba tu conexión o abre el enlace en el navegador.",
+    "retry": "Reintentar",
+    "previewLoading": "Abriendo artefacto…",
+    "results": "Resultados de la búsqueda",
+    "today": "Hoy",
+    "week": "7 días anteriores",
+    "older": "Anteriores",
+    "close": "Cerrar artefactos",
+    "refresh": "Actualizar artefactos",
+    "search": "Buscar artefactos",
+    "loading": "Cargando artefactos…",
+    "signIn": "Inicia sesión en tu equipo",
+    "error": "No se pudieron cargar los artefactos",
+    "disabled": "El uso compartido de artefactos está desactivado en este equipo.",
+    "unconfigured": "Los artefactos no están configurados en este equipo.",
+    "signInHint": "Inicia sesión en Orca en {{host}} y vuelve a intentarlo.",
+    "noResults": "Sin coincidencias en los artefactos cargados",
+    "clear": "Borrar búsqueda",
+    "empty": "Aún no hay artefactos",
+    "emptyHint": "Aquí aparecerán los archivos HTML y Markdown que publiques desde Orca.",
+    "retryMore": "Reintentar cargar más",
+    "more": "Cargar más artefactos",
+    "expired": "Enlace caducado",
+    "offline": "Equipo desconectado",
+    "reconnect": "Vuelve a conectar tu equipo para ver sus artefactos."
   },
   "homeSessions": {
     "search": "Buscar sesiones",

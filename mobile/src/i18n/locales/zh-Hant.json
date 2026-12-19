@@ -934,7 +934,19 @@
       "serverBusyRetryingInAttempts": "伺服器忙碌 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",
       "serverBusyRetryingIn": "伺服器忙碌 · {{duration}} 後重試",
       "serverBusyRetryingAttempts": "伺服器忙碌 · 正在重試（{{attempt}}/{{maxAttempts}}）",
-      "serverBusyRetrying": "伺服器忙碌 · 正在重試"
+      "serverBusyRetrying": "伺服器忙碌 · 正在重試",
+      "connectionProblemRetryingInAttempts": "連線問題 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",
+      "connectionProblemRetryingIn": "連線問題 · {{duration}} 後重試",
+      "connectionProblemRetryingAttempts": "連線問題 · 正在重試（{{attempt}}/{{maxAttempts}}）",
+      "connectionProblemRetrying": "連線問題 · 正在重試",
+      "temporaryErrorRetryingInAttempts": "暫時性錯誤 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",
+      "temporaryErrorRetryingIn": "暫時性錯誤 · {{duration}} 後重試",
+      "temporaryErrorRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）",
+      "temporaryErrorRetrying": "暫時性錯誤 · 正在重試",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "暫時性錯誤 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
+      "temporaryErrorWithHttpStatusRetryingIn": "暫時性錯誤 · {{duration}} 後重試（HTTP {{httpStatus}}）",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
+      "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）"
     },
     "usageLimit": {
       "reached": "{{agent}} 已達用量上限。",
@@ -3143,7 +3155,16 @@
     },
     "more": {
       "tasksNeedsComputer": "請先連線電腦，才能查看其任務",
-      "settings": "設定"
+      "settings": "設定",
+      "artifacts": "成品",
+      "artifactsOn": "選擇開啟成品的主機",
+      "alwaysFirst": "固定在最前",
+      "artifactsNeedsComputer": "請先連線支援成品的電腦，才能查看成品",
+      "hostsChanged": "已連線的電腦有變動。請再試一次。",
+      "inMore": "在「更多」中",
+      "reorderExplainer": "拖曳以調整順序。前 3 項會顯示在分頁列中。",
+      "saveFailed": "無法儲存分頁順序，已還原先前的順序。",
+      "resetOrder": "重設"
     }
   },
   "hooks": {
@@ -10228,6 +10249,40 @@
     "filter": {
       "unread": "未讀"
     }
+  },
+  "artifacts": {
+    "checkFailed": "無法檢查成品分享狀態。請再試一次以檢查這台電腦。",
+    "openError": "無法開啟連結",
+    "back": "返回成品",
+    "phone": "使用手機版面",
+    "desktop": "使用電腦版面",
+    "browser": "在瀏覽器中開啟",
+    "previewError": "無法預覽",
+    "previewHint": "請檢查連線，或在瀏覽器中開啟連結。",
+    "retry": "再試一次",
+    "previewLoading": "正在開啟成品…",
+    "results": "搜尋結果",
+    "today": "今天",
+    "week": "過去 7 天",
+    "older": "更早",
+    "close": "關閉成品",
+    "refresh": "重新整理成品",
+    "search": "搜尋成品",
+    "loading": "正在載入成品…",
+    "signIn": "請在電腦上登入",
+    "error": "無法載入成品",
+    "disabled": "這台電腦已關閉成品分享。",
+    "unconfigured": "這台電腦尚未設定成品功能。",
+    "signInHint": "請在 {{host}} 上登入 Orca，然後再試一次。",
+    "noResults": "已載入的成品中沒有符合項目",
+    "clear": "清除搜尋",
+    "empty": "尚無成品",
+    "emptyHint": "你從 Orca 發佈的 HTML 和 Markdown 檔案會顯示在這裡。",
+    "retryMore": "重試載入更多",
+    "more": "載入更多成品",
+    "expired": "連結已過期",
+    "offline": "電腦已中斷連線",
+    "reconnect": "請重新連線電腦，才能查看其成品。"
   },
   "homeSessions": {
     "search": "搜尋工作階段",

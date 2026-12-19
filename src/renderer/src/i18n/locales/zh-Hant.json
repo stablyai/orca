@@ -658,7 +658,8 @@
         "fileNoValidCookies_one": "找不到有效的 Cookie。因欄位缺漏或無效，已略過 {{count}} 筆資料。",
         "noCookiesForSites": "找不到 {{sites}} 的 Cookie。",
         "serverCantImportSites": "請更新此伺服器上的 Orca 以匯入所選網站。",
-        "noRefreshSource": "此設定檔沒有可重新整理的瀏覽器匯入記錄。"
+        "noRefreshSource": "此設定檔沒有可重新整理的瀏覽器匯入記錄。",
+        "blockedByTeamPolicy": "你的團隊已關閉 Cookie 匯入功能。"
       },
       "notice": {
         "failed": "Cookie 匯入失敗：{{reason}}",
@@ -1160,7 +1161,8 @@
         "antigravityApiKey": "Antigravity 使用第一則訊息為聊天命名，費用計入你的 Gemini API 金鑰。",
         "antigravityAgentPlatform": "Antigravity 使用第一則訊息為聊天命名，費用計入你的 Google Cloud 專案。",
         "antigravityGoogle": "Antigravity 使用第一則訊息為聊天命名，會使用你的 Google 帳戶的 Antigravity 配額。",
-        "followsThisComputer": "{{host}} 沿用這台電腦的設定。請在「主機」選單中選擇這台電腦以編輯。"
+        "followsThisComputer": "{{host}} 沿用這台電腦的設定。請在「主機」選單中選擇這台電腦以編輯。",
+        "antigravityRemoteHost": "Antigravity 使用第一則訊息為聊天命名，會使用 {{host}} 的 Antigravity 帳戶。"
       },
       "providers": {
         "title": "提供者",
@@ -5996,7 +5998,9 @@
         "changedFileCount_one": "{{count}} 個檔案",
         "shownCount_one": "已顯示 {{count}} 項",
         "gitlabSearchIssues": "搜尋 GitLab 議題或 #123",
-        "gitlabSearchMrs": "搜尋 GitLab 合併請求"
+        "gitlabSearchMrs": "搜尋 GitLab 合併請求",
+        "blockedBadge": "已阻塞",
+        "blockedByOpenIssues_other": "被 {{count}} 個未關閉的議題阻塞"
       },
       "Terminal": {
         "73768427cf": "關閉",
@@ -7311,7 +7315,10 @@
             "7c129b08ff": "正在載入主機…"
           },
           "nativeChatCliFork": {
-            "cannotOpenInCli": "無法在 CLI 中開啟此工作階段。"
+            "cannotOpenInCli": "無法在 CLI 中開啟此工作階段。",
+            "queuedPromptsTitle": "佇列中的提示詞不會移至終端機",
+            "queuedPromptsDescription_other": "此聊天的佇列中有 {{count}} 則提示詞。終端機工作階段無法帶走 Orca 的提示詞佇列，這些提示詞會留在聊天中，之後仍可能在聊天中執行。",
+            "queuedPromptsUnknownDescription": "Orca 無法確認此聊天的佇列中是否有提示詞。終端機工作階段無法帶走 Orca 的提示詞佇列，佇列中的提示詞會留在聊天中，之後仍可能在聊天中執行。"
           },
           "tabCreateEntry": {
             "fileNotFound": "找不到檔案：{{path}}",
@@ -20588,6 +20595,9 @@
           "cloudLimitReached": "已達 10 分鐘雲端上限。聽寫已停止。",
           "retryUnmatched": "重試時無法判斷哪些字詞已輸入，因此已全部插入。"
         },
+        "queued-send": {
+          "canceled": "你已離開草稿，因此取消傳送。你的文字仍儲存為草稿。"
+        },
         "dictation-transcript-delivery": {
           "copiedAfterFailedInsert": "無法插入聽寫內容，已複製到剪貼簿。",
           "copiedWithoutTarget": "沒有聚焦的文字欄位，已將聽寫內容複製到剪貼簿。",
@@ -23737,6 +23747,18 @@
         "serverBusyRetryingIn": "伺服器忙碌 · {{duration}} 後重試",
         "serverBusyRetryingAttempts": "伺服器忙碌 · 正在重試（{{attempt}}/{{maxAttempts}}）",
         "serverBusyRetrying": "伺服器忙碌 · 正在重試",
+        "connectionProblemRetryingInAttempts": "連線問題 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",
+        "connectionProblemRetryingIn": "連線問題 · {{duration}} 後重試",
+        "connectionProblemRetryingAttempts": "連線問題 · 正在重試（{{attempt}}/{{maxAttempts}}）",
+        "connectionProblemRetrying": "連線問題 · 正在重試",
+        "temporaryErrorRetryingInAttempts": "暫時性錯誤 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",
+        "temporaryErrorRetryingIn": "暫時性錯誤 · {{duration}} 後重試",
+        "temporaryErrorRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）",
+        "temporaryErrorRetrying": "暫時性錯誤 · 正在重試",
+        "temporaryErrorWithHttpStatusRetryingInAttempts": "暫時性錯誤 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
+        "temporaryErrorWithHttpStatusRetryingIn": "暫時性錯誤 · {{duration}} 後重試（HTTP {{httpStatus}}）",
+        "temporaryErrorWithHttpStatusRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
+        "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）",
         "switchingAccounts": "{{agent}} 已達到用量上限 · 正在切換帳戶…"
       },
       "backgroundTasks": {
@@ -26351,6 +26373,7 @@
         "keywordApproval": "核准",
         "keywordApprove": "允許",
         "keywordRevoke": "撤銷",
+        "orcaYamlPartiallyApproved": "部分已核准",
         "keywordTrust": "信任",
         "orcaYamlApprovalDescription": "核准共用的儲存庫指令碼，讓它們無需再次確認即可執行。",
         "orcaYamlApprovalTitle": "orca.yaml 指令碼",
@@ -26524,6 +26547,9 @@
       "integrations": {
         "hostBadgeShowing": "正在顯示來自 {{value0}} 的整合。",
         "hostBadgeLocalUnchanged": "這台電腦上的登入狀態保持不變。"
+      },
+      "plugins": {
+        "localOnlyNotice": "安裝在這台電腦上的外掛程式。{{host}} 有自己的外掛程式。"
       }
     },
     "agentChildRow": {
@@ -28285,7 +28311,17 @@
       "chatsUseKey": "新聊天會使用此金鑰",
       "chatsUseLogin": "新聊天會使用此登入身分",
       "terminalUses": "終端機中的 agy 會使用此帳戶",
-      "chatsUseActive": "新聊天會使用目前的帳戶"
+      "chatsUseActive": "新聊天會使用目前的帳戶",
+      "verificationTitle": "需要驗證帳戶",
+      "verificationOpenedBody": "已在瀏覽器中完成驗證了嗎？請重新登入以完成設定，或要求新的連結。",
+      "verificationBody": "Google 要求驗證才能使用此 Antigravity 方案。請在瀏覽器中完成 Google 的驗證，然後重新登入。",
+      "verificationHelpBody": "Google 要求驗證才能使用此 Antigravity 方案。請更新 agy CLI 以在此取得直接驗證連結，或查看 Google 驗證說明，然後重新登入。",
+      "openVerificationAgain": "開啟驗證連結",
+      "verifyGoogleAccount": "驗證 Google 帳戶",
+      "googleVerificationHelp": "Google 驗證說明",
+      "copyVerificationLink": "複製連結",
+      "verificationLinkMeta": "{{host}} · 驗證連結會在幾分鐘後過期。",
+      "dismissVerification": "關閉"
     },
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",
@@ -28369,7 +28405,10 @@
         "about": "關於 Claude 用量檢查"
       },
       "organizationSuffix": "組織 ···{{suffix}}",
-      "personalOrganization": "個人"
+      "personalOrganization": "個人",
+      "signedInAsOther": "目前登入的是 {{value0}}。請重新登入以使用此帳戶",
+      "signedInAsOtherInfo": "需要注意 · 目前登入的是 {{value0}}",
+      "signedInAsOtherShort": "目前登入的是 {{value0}}"
     },
     "codex": {
       "usageSignInLabel": "已登出",
@@ -28655,7 +28694,9 @@
       "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
       "deletedApproveBody": "工作區已刪除，封存指令碼並未執行。核准後，日後移除工作區時即可執行這個指令碼。只有在信任 <repo/> 存放庫時才核准。",
       "inspectionFailed": "無法載入 orca.yaml 以供核准。",
-      "inspectionFailedDescription": "請確認可連線至存放庫所在的主機，且 orca.yaml 有效，再試一次。"
+      "inspectionFailedDescription": "請確認可連線至存放庫所在的主機，且 orca.yaml 有效，再試一次。",
+      "saveFailed": "無法儲存 orca.yaml 的核准狀態。",
+      "saveFailedDescription": "請確認可連線至存放庫所在的主機，再試一次。"
     },
     "archiveWarning": {
       "orManualHowToRun": "也可以從存放庫手動執行封存指令碼。",
@@ -30301,6 +30342,7 @@
         "prompt": "代理程式停在一個需要你回答的提示上。"
       },
       "botProviderErrorNotSaved": "機器人的回合執行失敗，但此次執行未儲存供應商的錯誤。原始聊天中可能有更多詳細資訊。",
+      "providerDetail": "錯誤：{{detail}}",
       "botsOff": "設定中已關閉機器人，因此 Orca 略過了這次執行。",
       "botsOffByTeam": "你的團隊已關閉機器人，因此 Orca 略過了這次執行。",
       "botMissing": "執行這個自動化的機器人已不存在。",
@@ -34827,12 +34869,60 @@
       "usePrevious": "恢復原本的方式",
       "keepNew": "保留新預設方式"
     },
+    "folders": {
+      "none": "無資料夾",
+      "invalid": "bot 資料夾無效",
+      "new": "新增資料夾",
+      "rename": "重新命名資料夾",
+      "icon": "變更圖示",
+      "add": "加入 bots 或群組聊天",
+      "delete": "刪除資料夾",
+      "keep": "要刪除「{{name}}」嗎？bots 和群組聊天會移回最上層，所有對話都會保留。",
+      "moveInto": "將所選項目移至「{{name}}」。",
+      "moveCount": "將所選項目移至新資料夾（{{count}}）。",
+      "explain": "資料夾只會整理這台裝置上的側邊欄。",
+      "name": "資料夾名稱",
+      "conflict": "此名稱已被使用。",
+      "stale": "無法套用變更。請重新開啟資料夾後再試一次。",
+      "moveSelected": "移動（{{count}}）",
+      "create": "建立資料夾",
+      "noColor": "無顏色",
+      "missing": "目標資料夾已不存在。",
+      "useColor": "使用資料夾顏色 {{color}}",
+      "chooseColor": "選擇自訂資料夾顏色",
+      "customColor": "自訂資料夾顏色 {{color}}",
+      "dropReplace": "拖放圖片或按一下即可取代",
+      "dropImage": "拖放圖片或按一下即可選擇",
+      "imageError": "無法載入此圖片。請改用其他檔案。",
+      "formats": "PNG、JPEG 或 WebP，上限 10 MB",
+      "local": "這台電腦",
+      "find": "搜尋 bots 和群組聊天",
+      "noMatches": "沒有符合項目",
+      "noMore": "沒有其他可用的 bots 或群組聊天。",
+      "move": "移至資料夾",
+      "up": "上移",
+      "down": "下移",
+      "one": "1 個需要你",
+      "many": "{{count}} 個需要你",
+      "options": "{{name}} 的選項",
+      "newChat": "新增群組聊天",
+      "createMenu": "新增 bot、群組聊天或資料夾",
+      "saveFailed": "無法在這台裝置上儲存 bot 資料夾。",
+      "incomplete": "無法載入部分待決定的項目。",
+      "openFailed": "無法開啟此待決定項目。",
+      "last": "此資料夾中的最後一個待決定項目",
+      "unavailable": "目前沒有待決定的項目。",
+      "activity": "檢視活動",
+      "loadFailed": "無法載入待決定的項目。"
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
       "defaultStays": "{{name}} 的預設代理程式仍為 {{agent}}。若要變更，請在 Home Chat 中切換。"
     }
   },
   "plugins": {
+    "catalogWindowsGitMissing": "Orca 在 Windows 上找不到 Git。只在 WSL 中安裝 Git 並不足夠。請安裝 Git for Windows，或將 Git 新增至 Windows 的 PATH，然後重新啟動 Orca 並重新整理。",
+    "catalogGitMissing": "Orca 找不到 Git。請在這台電腦上安裝 Git 或將其新增至 PATH，然後重新啟動 Orca 並重新整理。",
     "blockedByTeam": "已被你的團隊封鎖。",
     "requiredFailures": {
       "toast": "無法安裝必要的外掛",
