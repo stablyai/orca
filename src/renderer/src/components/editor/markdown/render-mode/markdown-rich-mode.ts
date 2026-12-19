@@ -12,7 +12,7 @@ import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdo
 import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
 import {
   canRenderMarkdownAtSize,
-  exceedsMarkdownRenderOverrideSizeLimit
+  exceedsMarkdownRenderOverrideLimit
 } from './markdown-rich-size-limit'
 import { translate } from '@/i18n/i18n'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
@@ -175,7 +175,7 @@ export function getMarkdownRichModeEligibilityDecision({
   sizeOverridden: boolean
 }): MarkdownRichModeEligibilityDecision {
   // Past the hard cap neither mode renders rich, so the unsupported-syntax scan is moot.
-  if (exceedsMarkdownRenderOverrideSizeLimit(content)) {
+  if (exceedsMarkdownRenderOverrideLimit(content)) {
     return { exceedsSizeLimit: true, unsupportedReason: null }
   }
   return {

@@ -8,7 +8,7 @@ import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-com
 import { useDocumentImageRuntimeContext } from './use-document-image-runtime-context'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
+import { exceedsMarkdownRichModeRenderLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
 import { prewarmMarkdownPreviewLocalImages } from '../links/markdown-preview-local-images'
 import type { MarkdownPreviewSearchInstance } from '../search/markdown-preview-search'
 import {
@@ -207,7 +207,7 @@ export function useMarkdownPreviewSourceFoundation({
   )
 
   useEffect(() => {
-    if (!prewarmImages || exceedsMarkdownRichModeSizeLimit(renderedContent)) {
+    if (!prewarmImages || exceedsMarkdownRichModeRenderLimit(renderedContent)) {
       return
     }
     const prewarm = prewarmMarkdownPreviewLocalImages(renderedContent, filePath, {
