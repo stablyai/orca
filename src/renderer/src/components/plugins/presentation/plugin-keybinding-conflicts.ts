@@ -5,7 +5,8 @@ import type {
   KeybindingOverrides
 } from '../../../../../shared/keybindings/types'
 
-/** Orca's own shortcuts a plugin binding would replace, by title; inactive actions own no chord. */
+/** Orca's own shortcuts a plugin binding would replace, by title; inactive actions own no chord.
+ *  Includes room-scoped actions because a global plugin chord runs ahead of the room handler. */
 export function shadowedKeybindingTitles(
   binding: string,
   platform: NodeJS.Platform,

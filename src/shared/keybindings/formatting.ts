@@ -110,7 +110,8 @@ export function findKeybindingActionsForBinding(
   binding: string,
   platform: NodeJS.Platform,
   overrides?: KeybindingOverrides,
-  scopes: readonly KeybindingScope[] = ['global', 'tabs'],
+  // Room-scoped actions run behind global plugin chords too, so consent and replacement warnings name them.
+  scopes: readonly KeybindingScope[] = ['global', 'tabs', 'botGroup'],
   ignoredActionIds: readonly KeybindingActionId[] = []
 ): KeybindingActionId[] {
   const identity = getKeybindingConflictIdentity(binding, platform)

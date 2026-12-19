@@ -31,6 +31,32 @@ describe('botGroup.newThread keybinding invariants', () => {
     expect(getEffectiveKeybindingsForAction('botGroup.newThread', 'win32')).toEqual([])
   })
 
+  it('yields the macOS default to an explicit saved override for that chord', () => {
+    expect(
+      getEffectiveKeybindingsForAction('botGroup.newThread', 'darwin', {
+        'tab.newTerminal': ['Mod+Alt+N']
+      })
+    ).toEqual([])
+    expect(
+      getEffectiveKeybindingsForAction('botGroup.newThread', 'darwin', {
+        'chat.find': ['Mod+Alt+N']
+      })
+    ).toEqual([])
+  })
+
+  it('detects a collision with a chat-scoped action such as Find in chat', () => {
+    const chord = ['Mod+Alt+Shift+8']
+    const conflicts = findKeybindingConflicts(
+      'darwin',
+      { 'chat.find': chord, 'botGroup.newThread': chord },
+      { includeMainProcessInterception: true }
+    )
+    expect(conflicts).toHaveLength(1)
+    expect(conflicts[0]?.actionIds).toEqual(
+      expect.arrayContaining(['botGroup.newThread', 'chat.find'])
+    )
+  })
+
   it('matches the macOS default and honors user rebindings and unbinding on every platform', () => {
     expect(
       keybindingMatchesAction(
