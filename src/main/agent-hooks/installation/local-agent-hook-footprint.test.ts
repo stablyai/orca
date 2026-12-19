@@ -405,8 +405,23 @@ describe('readLocalAgentHookFootprint', () => {
     const dir = join(home, 'custom-pi')
     writeFile(join(dir, 'extensions', 'orca-titlebar-spinner.ts'), '')
     const launchSettings = { agentDefaultEnv: { pi: { PI_CODING_AGENT_DIR: dir } } }
-    const options = { homeDir: home, env, launchSettings }
-    expect(await readLocalAgentHookFootprint(options)).toBe('present')
+    expect(await readLocalAgentHookFootprint({ homeDir: home, env, launchSettings })).toBe(
+      'present'
+    )
+
+    const driveRel = collectFootprintCandidates('C:\\home', {}, 'win32', {
+      agentDefaultEnv: { pi: { PI_CODING_AGENT_DIR: '\\agents\\pi' } }
+    })
+    expect(driveRel.hasInvalidOverride).toBe(true)
+    const lowerWin = collectFootprintCandidates('C:\\home', {}, 'win32', {
+      agentDefaultEnv: { pi: { pi_coding_agent_dir: 'C:\\custom' } }
+    })
+    expect(lowerWin.hasInvalidOverride).toBe(false)
+    expect(
+      lowerWin.fileProbes.some(
+        (p) => p.path.includes('C:\\custom') && p.path.endsWith('orca-titlebar-spinner.ts')
+      )
+    ).toBe(true)
   })
 
   it('returns absent for non-Orca scripts outside agent-hooks, partial names, and clean startup files', async () => {
@@ -445,10 +460,25 @@ describe('readLocalAgentHookFootprint', () => {
     const read = () => readLocalAgentHookFootprint({ homeDir: home, env })
     if (process.platform !== 'win32') {
       env.XDG_CONFIG_HOME = join(home, 'config')
-      writeFile(join(home, '.zshrc'), 'export XDG_CONFIG_HOME="$HOME/config"')
-      expect(await read()).toBe('absent')
-      writeFile(join(home, '.zshrc'), 'export XDG_CONFIG_HOME="$HOME/other"')
-      expect(await read()).toBe('unknown')
+      for (const line of [
+        'export XDG_CONFIG_HOME="$HOME/config"',
+        'export XDG_CONFIG_HOME="$HOME/config/"',
+        'export XDG_CONFIG_HOME="$HOME/.config"',
+        '# export XDG_CONFIG_HOME="$HOME/other"'
+      ]) {
+        writeFile(join(home, '.zshrc'), `${line}\n`)
+        expect(await read(), line).toBe('absent')
+      }
+      for (const line of [
+        'export XDG_CONFIG_HOME="$HOME/other"',
+        'export XDG_CONFIG_HOME="~/config"',
+        'export XDG_CONFIG_HOME="$OTHER/config"',
+        'export XDG_CONFIG_HOME="$(pwd)/config"',
+        'export XDG_CONFIG_HOME="relative/config"'
+      ]) {
+        writeFile(join(home, '.zshrc'), `${line}\n`)
+        expect(await read(), line).toBe('unknown')
+      }
     }
 
     const relocated = join(home, 'shell-only-claude')
@@ -496,6 +526,10 @@ describe('readLocalAgentHookFootprint', () => {
       'utf16le'
     ).toString('base64')
 
+    const psStop = (...cmds: string[]) =>
+      JSON.stringify({
+        hooks: { Stop: cmds.map((c) => ({ command: `powershell -EncodedCommand ${c}` })) }
+      })
     const cases: [string, (home: string, env: NodeJS.ProcessEnv) => void][] = [
       ['zero-byte', put('.codex/config.toml', '')],
       ['NUL-filled', put('.claude/settings.json', Buffer.alloc(64))],
@@ -513,38 +547,12 @@ describe('readLocalAgentHookFootprint', () => {
         'non-regular-dir',
         (h) => mkdirSync(join(h, '.gemini', 'settings.json'), { recursive: true })
       ],
-      [
-        'undecodable-encoded-command',
-        put(
-          '.claude/settings.json',
-          '{"hooks":{"Stop":[{"command":"powershell -EncodedCommand !!!bad!!!"}]}}'
-        )
-      ],
+      ['undecodable-encoded-command', put('.claude/settings.json', psStop('!!!bad!!!'))],
       [
         'over-16-encoded-commands',
-        put(
-          '.claude/settings.json',
-          JSON.stringify({
-            hooks: {
-              Stop: [
-                ...Array.from({ length: 16 }, () => ({
-                  command: `powershell -EncodedCommand ${benignPs}`
-                })),
-                { command: `powershell -EncodedCommand ${orcaPs}` }
-              ]
-            }
-          })
-        )
+        put('.claude/settings.json', psStop(...Array<string>(16).fill(benignPs), orcaPs))
       ],
-      [
-        'encoded-payload-over-64KiB',
-        put(
-          '.claude/settings.json',
-          JSON.stringify({
-            hooks: { Stop: [{ command: `powershell -EncodedCommand ${oversizedOrcaPs}` }] }
-          })
-        )
-      ],
+      ['encoded-payload-over-64KiB', put('.claude/settings.json', psStop(oversizedOrcaPs))],
       [
         'dir-over-64-entries',
         (h) => {
@@ -567,6 +575,18 @@ describe('readLocalAgentHookFootprint', () => {
     if (process.platform !== 'win32') {
       cases.push(
         ['relocated-zsh', put('.zshenv', 'ZDOTDIR="$HOME/.config/zsh"')],
+        [
+          'quoted-tilde-zdotdir',
+          (h) => {
+            writeFile(join(h, '.zshenv'), 'ZDOTDIR="~"\n')
+            writeFile(join(h, '~', '.zshrc'), 'export PI_CODING_AGENT_DIR="$HOME/pirelocated"\n')
+            writeFile(join(h, 'pirelocated', 'extensions', 'orca-titlebar-spinner.ts'), '')
+          }
+        ],
+        [
+          'startup-var-line-cap',
+          put('.zshenv', Array.from({ length: 100 }, () => 'ZDOTDIR="$HOME"').join('\n'))
+        ],
         [
           'fish-conf.d-unset-agent-home-var',
           put('.config/fish/conf.d/agents.fish', 'set -gx PI_CODING_AGENT_DIR ~/custom-pi\n')
@@ -662,117 +682,99 @@ describe('readLocalAgentHookFootprint', () => {
       "$scriptPath = Join-Path $env:USERPROFILE '.orca\\agent-hooks\\claude-hook.cmd'; & $scriptPath",
       'utf16le'
     ).toString('base64')
-    const table: [string, (home: string) => void][] = [
+    const stopCmd = (command: string) => JSON.stringify({ hooks: { Stop: [{ command }] } })
+    const claudeCmd = '/bin/sh ~/.orca/agent-hooks/claude-hook.sh'
+    const cursorCmd = '/bin/sh ~/.orca/agent-hooks/cursor-hook.sh'
+    const staticCases: [string, string, string | Buffer][] = [
       [
         'nested hook with wrong value types and duplicate keys',
-        put(
-          '.claude/settings.json',
-          '{"hooks":{"Stop":[{"hooks":[{"command":"echo user","timeout":{},"hooks":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}]}]},"hooks":{}}'
-        )
+        '.claude/settings.json',
+        '{"hooks":{"Stop":[{"hooks":[{"command":"echo user","timeout":{},"hooks":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}]}]},"hooks":{}}'
       ],
       [
         'Windows wrapper script name',
-        put(
-          '.cursor/hooks.json',
-          '{"hooks":{"beforeSubmitPrompt":[{"command":"cursor-before-submit-prompt-hook.cmd"}]}}'
-        )
+        '.cursor/hooks.json',
+        '{"hooks":{"beforeSubmitPrompt":[{"command":"cursor-before-submit-prompt-hook.cmd"}]}}'
       ],
       [
         'case variants and app-data agent-hooks path',
-        put(
-          '.codex/hooks.json',
-          '{"hooks":{"Stop":[{"Command":"/BIN/SH \\"/USERS/U/LIBRARY/APPLICATION SUPPORT/ORCA/AGENT-HOOKS/CODEX-HOOK.SH\\""}]}}'
-        )
+        '.codex/hooks.json',
+        '{"hooks":{"Stop":[{"Command":"/BIN/SH \\"/USERS/U/LIBRARY/APPLICATION SUPPORT/ORCA/AGENT-HOOKS/CODEX-HOOK.SH\\""}]}}'
       ],
       [
         'Windows JSON-escaped orca-dev-wt agent-hooks path',
-        put(
-          '.codex/hooks.json',
-          '{"hooks":{"Stop":[{"command":"C:\\\\Users\\\\u\\\\AppData\\\\Roaming\\\\orca-dev-wt\\\\wt1\\\\agent-hooks\\\\codex-hook.cmd"}]}}'
-        )
+        '.codex/hooks.json',
+        stopCmd('C:\\Users\\u\\AppData\\Roaming\\orca-dev-wt\\wt1\\agent-hooks\\codex-hook.cmd')
       ],
       [
         'Hermes profile config.yaml without plugin dir',
-        put('.hermes/profiles/work/config.yaml', 'plugins:\n  enabled:\n    - orca-status\n')
+        '.hermes/profiles/work/config.yaml',
+        'plugins:\n  enabled:\n    - orca-status\n'
       ],
       [
         'Kiro agent list hook with capitalized trigger',
-        put(
-          '.kiro/agents/custom.json',
-          '{"hooks":[{"trigger":"Stop","action":{"type":"command","command":"/home/u/.orca/agent-hooks/kiro-hook.sh"}}]}'
-        )
+        '.kiro/agents/custom.json',
+        '{"hooks":[{"trigger":"Stop","action":{"type":"command","command":"/home/u/.orca/agent-hooks/kiro-hook.sh"}}]}'
       ],
       [
         'DSH patch truncated after opening marker',
-        put(
-          '.dsh/cordis.patch.yml',
-          '# >>> orca-managed-dsh-hooks (managed by Orca; do not edit) >>>\n'
-        )
+        '.dsh/cordis.patch.yml',
+        '# >>> orca-managed-dsh-hooks (managed by Orca; do not edit) >>>\n'
       ],
       [
         'Grok symlink-cleanup marker alone',
-        put('.grok/hooks/orca-status.json.orca-cleaned-symlink', '{}')
+        '.grok/hooks/orca-status.json.orca-cleaned-symlink',
+        '{}'
       ],
-      [
-        'NUL-filled Amp plugin file',
-        put('.config/amp/plugins/orca-agent-status.ts', Buffer.alloc(32))
-      ],
+      ['NUL-filled Amp plugin file', '.config/amp/plugins/orca-agent-status.ts', Buffer.alloc(32)],
       [
         'encoded PowerShell command',
-        put(
-          '.claude/settings.json',
-          `{"hooks":{"Stop":[{"command":"powershell.exe -NoProfile -EncodedCommand ${encodedPs}"}]}}`
-        )
+        '.claude/settings.json',
+        stopCmd(`powershell.exe -NoProfile -EncodedCommand ${encodedPs}`)
       ],
       [
         'rolling .bak sibling of shared config alone',
-        put(
-          '.claude/settings.json.bak',
-          '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}}'
-        )
+        '.claude/settings.json.bak',
+        stopCmd(claudeCmd)
       ],
       [
         'Windows JSON-escaped relocated profile agent-hooks path',
-        put(
-          '.cursor/hooks.json',
-          '{"hooks":{"Stop":[{"command":"C:\\\\Profiles\\\\qa-profile\\\\agent-hooks\\\\cursor-hook.cmd"}]}}'
-        )
+        '.cursor/hooks.json',
+        stopCmd('C:\\Profiles\\qa-profile\\agent-hooks\\cursor-hook.cmd')
       ],
       [
         'Windows claude-hook-impl.cmd under agent-hooks',
-        put(
-          '.claude/settings.json',
-          '{"hooks":{"Stop":[{"command":"C:\\\\Users\\\\u\\\\.orca\\\\agent-hooks\\\\claude-hook-impl.cmd"}]}}'
-        )
+        '.claude/settings.json',
+        stopCmd('C:\\Users\\u\\.orca\\agent-hooks\\claude-hook-impl.cmd')
       ],
       [
         'Windows antigravity-hook-post.cjs under agent-hooks',
-        put(
-          '.gemini/config/hooks.json',
-          '{"hooks":{"Stop":[{"command":"node C:\\\\Users\\\\u\\\\.orca\\\\agent-hooks\\\\antigravity-hook-post.cjs"}]}}'
-        )
+        '.gemini/config/hooks.json',
+        stopCmd('node C:\\Users\\u\\.orca\\agent-hooks\\antigravity-hook-post.cjs')
       ],
       // Personal folders literally named agent-hooks read present; a rare wrong present is accepted.
       [
         'personal agent-hooks folder path',
-        put(
-          '.claude/settings.json',
-          '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/bin/sh /home/u/src/orca/agent-hooks/notify.sh"}]}]}}'
-        )
+        '.claude/settings.json',
+        '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/bin/sh /home/u/src/orca/agent-hooks/notify.sh"}]}]}}'
       ],
+      [
+        'Orca-named .bak sibling alone',
+        '.codex/orca-agent-status.config.toml.bak',
+        '# BEGIN ORCA AGENT STATUS HOOKS\n'
+      ]
+    ]
+    const table: [string, (home: string) => void][] = [
+      ...staticCases.map(([label, rel, data]): [string, (home: string) => void] => [
+        label,
+        put(rel, data)
+      ]),
       [
         'invalid UTF-8 config does not block later present config',
         (h) => {
           writeFile(join(h, '.claude', 'settings.json'), Buffer.from([0x7b, 0xff, 0xfe]))
-          writeFile(
-            join(h, '.cursor', 'hooks.json'),
-            '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/cursor-hook.sh"}]}}'
-          )
+          writeFile(join(h, '.cursor', 'hooks.json'), stopCmd(cursorCmd))
         }
-      ],
-      [
-        'Orca-named .bak sibling alone',
-        put('.codex/orca-agent-status.config.toml.bak', '# BEGIN ORCA AGENT STATUS HOOKS\n')
       ]
     ]
 
@@ -789,10 +791,7 @@ describe('readLocalAgentHookFootprint', () => {
           (h) => {
             const target = join(h, 'dotfiles', 'actual.json')
             writeFile(target, targetData)
-            writeFile(
-              `${target}.bak`,
-              '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}}\n'
-            )
+            writeFile(`${target}.bak`, `${stopCmd(claudeCmd)}\n`)
             mkdirSync(join(h, '.claude'), { recursive: true })
             symlinkSync(target, join(h, '.claude', 'settings.json'))
           }

@@ -8,7 +8,6 @@ import { hermesProfileRoot } from '../../../shared/agent-launch/startup/hermes-p
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { AMP_PLUGIN_FILE } from '../../amp/agent-status-plugin-source'
 import { readUserClaudeConfigDirAsSet } from '../../claude-accounts/profiles/claude-profile-paths'
-import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { GROK_SYMLINK_CLEANUP_MARKER_SUFFIX } from '../../grok/grok-hook-symlink-cleanup-marker'
 import { HERMES_PLUGIN_NAME } from '../../hermes/hermes-managed-plugin-source'
 import { KIRO_STANDALONE_HOOKS_FILE_NAME } from '../../kiro/standalone-hook-settings'
@@ -17,10 +16,15 @@ import {
   FISH_CONFIG_FILE,
   FISH_SNIPPET_DIR,
   ZSH_AFTER_ENV_FILES,
-  parseAssignedValue,
   ZSH_ENV_FILE
 } from '../../pty/shell-startup/shell-startup-env'
 import { OPENCODE_PLUGIN_ENTRIES } from './local-agent-hook-footprint-markers'
+import {
+  createStartupHomeChecker,
+  validateFootprintAgentDir,
+  validateFootprintOmpConfigDir,
+  type ScannedVarDirs
+} from './local-agent-hook-footprint-startup'
 import { PI_EXTENSION_FILES } from './opencode-pi-plugin-hook-files'
 import {
   resolvePluginHookDirectoriesFromEnv,
@@ -42,7 +46,6 @@ type AgentFootprintSpec = {
 
 const SETTINGS = 'settings.json'
 export const HERMES_PLUGIN_PATH = `plugins/${HERMES_PLUGIN_NAME}`
-const WINDOWS_ABS_RE = /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/])/i
 const GROK_HOOK = 'hooks/orca-status.json'
 const GROK_FILES = [GROK_HOOK, `${GROK_HOOK}${GROK_SYMLINK_CLEANUP_MARKER_SUFFIX}`]
 const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
@@ -121,8 +124,9 @@ const AGENT_HOME_ENV_VARS = [
   ...Object.values(AGENT_SPECS).flatMap(envVarsOf)
 ]
 
-const HOME_VAR_RE = new RegExp(
-  `(?<![A-Za-z0-9_])(?:ZDOTDIR|${AGENT_HOME_ENV_VARS.join('|')})(?![A-Za-z0-9_])`
+const HOME_VAR_GLOBAL_RE = new RegExp(
+  `(?<![A-Za-z0-9_])(?:ZDOTDIR|${AGENT_HOME_ENV_VARS.join('|')})(?![A-Za-z0-9_])`,
+  'g'
 )
 
 export function collectFootprintCandidates(
@@ -142,15 +146,16 @@ export function collectFootprintCandidates(
       (path) => ({ path, presenceOnly })
     )
   let hasInvalidOverride = false
+  const validateAgentDir = (raw: string | undefined, baseHome: string) =>
+    validateFootprintAgentDir(raw, baseHome, isWindows)
   const readOverride = (raw: string | undefined, markInvalid = true): string | undefined => {
     const trimmed = raw?.trim()
     if (!trimmed) {
       return undefined
     }
-    const expanded = raw?.includes('\0') ? '' : expandLeadingHomePath(trimmed, home)
-    const valid = isWindows ? WINDOWS_ABS_RE.test(expanded) : expanded.startsWith('/')
-    if (expanded && valid) {
-      return expanded
+    const valid = validateAgentDir(raw, home)
+    if (valid) {
+      return valid
     }
     hasInvalidOverride ||= markInvalid
     return undefined
@@ -171,11 +176,15 @@ export function collectFootprintCandidates(
       PI_CONFIG_DIR: ompDir || undefined
     },
     { launchSettings },
-    () => {
-      hasInvalidOverride = true
+    {
+      platform,
+      validateAgentDir,
+      validateOmpConfigDir: validateFootprintOmpConfigDir,
+      onInvalid: () => {
+        hasInvalidOverride = true
+      }
     }
   )
-  hasInvalidOverride ||= Boolean(ompDir && /^[\\/]/.test(ompDir))
 
   const xdgEnvs: Record<string, string>[] = xdgHome ? [{}, { XDG_CONFIG_HOME: xdgHome }] : [{}]
   const xdgDirs = (app: string) =>
@@ -198,8 +207,10 @@ export function collectFootprintCandidates(
   const presencePaths = plugins.piAgentDirs.flatMap((entry) =>
     entry.extensionDirs.flatMap((dir) => PI_EXTENSION_FILES.map((file) => join(dir, file)))
   )
-  const configPaths = resolveDir(getEnv('ZCODE_CLI_SETTINGS_FILE'))
+  const zcodeSettingsFiles = resolveDir(getEnv('ZCODE_CLI_SETTINGS_FILE'))
+  const configPaths = [...zcodeSettingsFiles]
   const directoryProbes: DirectoryProbe[] = []
+  const scannedByVar = isWindows ? null : new Map<string, ScannedVarDirs>()
 
   for (const target of AGENT_HOOK_TARGETS) {
     const spec = AGENT_SPECS[target]
@@ -210,14 +221,27 @@ export function collectFootprintCandidates(
       ...(extraDirs[target] ?? [])
     ]
     const allDirs = target === 'hermes' ? [...rawDirs, ...rawDirs.map(hermesProfileRoot)] : rawDirs
+    const scannedDirs = scannedByVar ? new Set<string>() : null
     for (const dir of dedupe(allDirs)) {
       if (target === 'codex' && skipCodexKey && keyOf(dir) === skipCodexKey) {
         continue
       }
+      scannedDirs?.add(keyOf(dir))
       presencePaths.push(...(spec.orcaNamedFiles ?? []).map((rel) => join(dir, rel)))
       configPaths.push(...(spec.configFiles ?? []).map((rel) => join(dir, rel)))
       if (spec.enumerate) {
         directoryProbes.push({ path: join(dir, spec.enumerate), kind: spec.enumerate })
+      }
+    }
+    if (scannedByVar && scannedDirs) {
+      if (target === 'claude') {
+        scannedByVar.set('CLAUDE_CONFIG_DIR', { dirs: scannedDirs })
+      }
+      for (const name of spec.homeEnv ?? []) {
+        scannedByVar.set(name, { dirs: scannedDirs })
+      }
+      for (const name of spec.subdirEnv ?? []) {
+        scannedByVar.set(name, { dirs: scannedDirs, subdir: spec.homeDir ?? '' })
       }
     }
   }
@@ -227,36 +251,40 @@ export function collectFootprintCandidates(
   }
 
   const zshDir = !isWindows && readOverride(getEnv('ZDOTDIR'))
-  hasInvalidOverride ||= Boolean(zshDir && zshDir !== home)
-  const checked = new Map(
-    AGENT_HOME_ENV_VARS.map((name) => {
-      const raw = name === 'CLAUDE_CONFIG_DIR' ? claudeConfigDir : getEnv(name)
-      return [name, raw?.trim() ? expandLeadingHomePath(raw.trim(), home) : undefined]
+  hasInvalidOverride ||= Boolean(zshDir && keyOf(zshDir) !== keyOf(home))
+  let hasUncheckedHome = (_text: string): boolean => false
+  if (scannedByVar) {
+    const scannedPiExtensionDirs = new Set(
+      plugins.piAgentDirs.flatMap((entry) => entry.extensionDirs.map(keyOf))
+    )
+    scannedByVar.set('ZDOTDIR', { dirs: new Set([keyOf(home)]) })
+    scannedByVar.set('XDG_CONFIG_HOME', {
+      dirs: new Set([join(home, '.config'), ...(xdgHome ? [xdgHome] : [])].map(keyOf))
     })
-  )
-  checked.set('ZDOTDIR', home)
-  const hasUncheckedHome = (text: string): boolean => {
-    if (!HOME_VAR_RE.test(text)) {
-      return false
-    }
-    for (const line of text.split('\n')) {
-      const match = HOME_VAR_RE.exec(line)
-      if (!match) {
-        continue
-      }
-      const name = match[0]
-      const expected = checked.get(name)
-      if (!expected || HOME_VAR_RE.test(line.slice(match.index + name.length))) {
-        return true
-      }
-      const actual =
-        parseAssignedValue(line, name, home, 'parameter') ??
-        parseAssignedValue(line, name, home, 'fish-set')
-      if (actual !== expected) {
-        return true
-      }
-    }
-    return false
+    scannedByVar.set('PI_CODING_AGENT_DIR', {
+      dirs: scannedPiExtensionDirs,
+      subdir: 'extensions'
+    })
+    scannedByVar.set('PRIME_AGENT_CODING_AGENT_DIR', {
+      dirs: scannedPiExtensionDirs,
+      subdir: 'extensions'
+    })
+    scannedByVar.set('ZCODE_CLI_SETTINGS_FILE', {
+      dirs: new Set(
+        [
+          join(home, '.zcode/cli', 'config.json'),
+          join(home, '.zcode/cli', 'setting.json'),
+          ...zcodeSettingsFiles
+        ].map(keyOf)
+      )
+    })
+    hasUncheckedHome = createStartupHomeChecker(
+      home,
+      HOME_VAR_GLOBAL_RE,
+      scannedByVar,
+      scannedPiExtensionDirs,
+      keyOf
+    )
   }
   const fishDirs = isWindows ? [] : dedupe(xdgDirs('fish'))
   return {
