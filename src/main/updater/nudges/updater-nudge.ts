@@ -120,6 +120,7 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
   protected applyTeamPolicyUpdateChange(next: TeamUpdatePolicy | undefined): void {
     if (isTeamUpdatesDisabled(next, app.getVersion())) {
       this.clearAutomaticUpdateTimers()
+      this.clearMacDeferredStagingTimer()
       this.cancelInFlightBackgroundUpdateCheck({ includeUserInitiated: true })
       if (
         this.currentStatus.state === 'available' ||

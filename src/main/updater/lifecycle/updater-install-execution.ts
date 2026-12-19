@@ -266,6 +266,14 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
     if (!this.isAwaitingMacStaging()) {
       return
     }
+    // No version means turning updates off already withdrew this Restart.
+    const version = this.getPendingInstallVersion()
+    if (!version || this.holdUpdateForTeamPolicy(version)) {
+      failServeUpdateHandoff('Team policy refused the update.')
+      this.resetQuitForUpdateState()
+      this.sendToMainWindow('updater:quitAndInstallAborted')
+      return
+    }
     this.clearMacDeferredStagingTimer()
     // Commit before fallible cleanup inside Squirrel's event so the watchdog and native quit listener still run.
     this.commitInFlightInstall()
