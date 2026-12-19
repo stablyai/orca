@@ -24,6 +24,7 @@ export const RunCurrentParams = lazyZodSchema(() =>
 
 export const RunListParams = lazyZodSchema(() =>
   z.object({
+    coordinatorHandle: z.string().trim().min(1).optional(),
     limit: z.number().int().min(1).max(ORCHESTRATION_RUN_PAGE_LIMIT).optional(),
     cursor: z.string().min(1).optional()
   })

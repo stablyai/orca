@@ -45,8 +45,12 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'run-list'],
     summary: 'List lightweight orchestration Runs',
-    usage: 'orca orchestration run-list [--limit <n>] [--cursor <cursor>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'cursor']
+    usage:
+      'orca orchestration run-list [--coordinator <terminal-handle>] [--limit <n>] [--cursor <cursor>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'coordinator', 'limit', 'cursor'],
+    notes: [
+      '--coordinator lists only Runs currently bound to that terminal on the selected server. Repeat the filter with --cursor.'
+    ]
   },
   {
     path: ['orchestration', 'run-show'],
