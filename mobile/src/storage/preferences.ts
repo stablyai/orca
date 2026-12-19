@@ -48,20 +48,21 @@ const EMPTY_REMOTE_PUSH_HOST_REGISTRATIONS: RemotePushHostRegistrations = {
   pendingUnregisterHostIds: []
 }
 
-export async function loadRemotePushHostRegistrations(): Promise<RemotePushHostRegistrations> {
-  try {
-    const raw = await AsyncStorage.getItem(REMOTE_PUSH_HOST_REGISTRATIONS_KEY)
-    if (!raw) {
-      return EMPTY_REMOTE_PUSH_HOST_REGISTRATIONS
-    }
-    const parsed = JSON.parse(raw) as Record<string, unknown>
-    return {
-      registeredHostIds: stringArray(parsed.registeredHostIds),
-      pendingUnregisterHostIds: stringArray(parsed.pendingUnregisterHostIds)
-    }
-  } catch {
+// Throws when the records cannot be read, so callers can tell that apart from no registrations.
+export async function readRemotePushHostRegistrations(): Promise<RemotePushHostRegistrations> {
+  const raw = await AsyncStorage.getItem(REMOTE_PUSH_HOST_REGISTRATIONS_KEY)
+  if (!raw) {
     return EMPTY_REMOTE_PUSH_HOST_REGISTRATIONS
   }
+  const parsed = JSON.parse(raw) as Record<string, unknown>
+  return {
+    registeredHostIds: stringArray(parsed.registeredHostIds),
+    pendingUnregisterHostIds: stringArray(parsed.pendingUnregisterHostIds)
+  }
+}
+
+export async function loadRemotePushHostRegistrations(): Promise<RemotePushHostRegistrations> {
+  return readRemotePushHostRegistrations().catch(() => EMPTY_REMOTE_PUSH_HOST_REGISTRATIONS)
 }
 
 export async function saveRemotePushHostRegistrations(

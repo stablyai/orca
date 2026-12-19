@@ -2,6 +2,7 @@ import { Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { canPresentForegroundPush } from './push-receive'
 import { readOrcaPushPayload } from '../payload-identity/push-payload'
+import { loadNotificationDeliveryPreferences } from '../delivery-policy/notification-delivery-preferences'
 
 export async function presentForegroundPush(
   identifier: string,
@@ -52,9 +53,12 @@ export function startAndroidForegroundPushPresentation(): () => void {
       return
     }
 
-    void presentForegroundPush(identifier, content).catch((error: unknown) => {
-      console.warn('[push] Foreground notification presentation failed', error)
-    })
+    // Local-only presents the live stream's copy instead.
+    void loadNotificationDeliveryPreferences()
+      .then(({ localOnly }) => (localOnly ? undefined : presentForegroundPush(identifier, content)))
+      .catch((error: unknown) => {
+        console.warn('[push] Foreground notification presentation failed', error)
+      })
   })
   return () => subscription.remove()
 }

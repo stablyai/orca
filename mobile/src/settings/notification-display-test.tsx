@@ -124,6 +124,17 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
           t('settings.notificationDisplayTest.connectDesktop', 'Connect a desktop and try again.')
         )
       }
+      // Local-only registers no push token, so a gateway test could only fail or wait on one.
+      if ((await loadNotificationDeliveryPreferences()).localOnly) {
+        await localTest(
+          t(
+            'settings.notificationDisplayTest.localOnly',
+            'Local notifications only is on, so alerts come over the live connection instead of push.'
+          ),
+          true
+        )
+        return
+      }
       const fallback = connected.every(({ hostId }) => getHostPushSupported(hostId) === false)
         ? 'unsupported-host'
         : await waitForPushFallback(

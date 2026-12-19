@@ -8,32 +8,36 @@ export type NotificationDeliveryPreferences = {
   onlyWhenAgentNeedsInput: boolean
   sound: boolean
   suppressWhileViewing: boolean
+  // Skip host push registration; alerts arrive only over the live connection to the host.
+  localOnly: boolean
 }
 
 export const DEFAULT_NOTIFICATION_DELIVERY: NotificationDeliveryPreferences = {
   onlyWhenDesktopAway: true,
   onlyWhenAgentNeedsInput: false,
   sound: true,
-  suppressWhileViewing: true
+  suppressWhileViewing: true,
+  localOnly: false
+}
+
+// Throws when saved preferences cannot be read, so consent checks can tell that apart from none saved.
+export async function readNotificationDeliveryPreferences(): Promise<NotificationDeliveryPreferences> {
+  const raw = await AsyncStorage.getItem(KEY)
+  if (!raw) {
+    return { ...DEFAULT_NOTIFICATION_DELIVERY }
+  }
+  const stored = JSON.parse(raw) as Record<string, unknown>
+  const result = { ...DEFAULT_NOTIFICATION_DELIVERY }
+  for (const key of Object.keys(result) as (keyof NotificationDeliveryPreferences)[]) {
+    if (typeof stored?.[key] === 'boolean') {
+      result[key] = stored[key]
+    }
+  }
+  return result
 }
 
 export async function loadNotificationDeliveryPreferences(): Promise<NotificationDeliveryPreferences> {
-  try {
-    const raw = await AsyncStorage.getItem(KEY)
-    if (!raw) {
-      return { ...DEFAULT_NOTIFICATION_DELIVERY }
-    }
-    const stored = JSON.parse(raw) as Record<string, unknown>
-    const result = { ...DEFAULT_NOTIFICATION_DELIVERY }
-    for (const key of Object.keys(result) as (keyof NotificationDeliveryPreferences)[]) {
-      if (typeof stored?.[key] === 'boolean') {
-        result[key] = stored[key]
-      }
-    }
-    return result
-  } catch {
-    return { ...DEFAULT_NOTIFICATION_DELIVERY }
-  }
+  return readNotificationDeliveryPreferences().catch(() => ({ ...DEFAULT_NOTIFICATION_DELIVERY }))
 }
 
 export async function saveNotificationDeliveryPreferences(

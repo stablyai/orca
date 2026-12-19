@@ -1,15 +1,15 @@
-import { ensureDesktopNotificationChannel } from './foreground-delivery/desktop-notification-channel'
 import {
   createHostPushSupportCompletion,
   createHostPushState,
   type HostPushState,
   type HostPushSupportCompletion
 } from './push-registration/host-push-registration-state'
-import { AppState, Platform } from 'react-native'
+import { AppState } from 'react-native'
 import { startMobilePushLeaseRenewal } from './push-registration/mobile-push-lease-renewal'
 import {
   loadNotificationDeliveryPreferences,
   notificationPreferencesFilter,
+  readNotificationDeliveryPreferences,
   saveNotificationDeliveryPreferences,
   type NotificationDeliveryPreferences
 } from './delivery-policy/notification-delivery-preferences'
@@ -22,16 +22,20 @@ import {
 } from './push-registration/mobile-push-registration-operations'
 import {
   loadPushNotificationsEnabled,
-  loadRemotePushHostRegistrations,
+  readRemotePushHostRegistrations,
   savePushNotificationsEnabled,
   saveRemotePushHostRegistrations
 } from '../storage/preferences'
-import {
-  addPushTokenListener,
-  getDevicePushToken,
-  type MobilePushToken
-} from './push-registration/push-token'
+import { addPushTokenListener } from './push-registration/push-token'
+import { currentPushToken, replaceCachedPushToken } from './push-registration/push-token-cache'
 import { clearAppIconBadge } from './push-registration/app-icon-badge'
+import { startIosBadgeResetOnOpen } from './push-registration/ios-badge-reset'
+import {
+  applyRemotePushIntent,
+  loadRemotePushAllowed,
+  loadRemotePushIntent,
+  notifyRemotePushRegistrations
+} from './push-registration/remote-push-consent'
 
 const REQUEST_TIMEOUT_MS = 5_000
 const REMOVAL_TIMEOUT_MS = 2_000
@@ -52,7 +56,6 @@ export function getHostPushSupportCompletion(
   return connection?.client === client ? connection.support : null
 }
 let registrationRecords: RegistrationRecords | null = null
-let tokenPromise: Promise<MobilePushToken | null> | null = null
 // A late registration must not overwrite a newer preference or consent choice.
 let consentGeneration = 0
 
@@ -67,7 +70,8 @@ function hostState(hostId: string): HostPushState {
 
 async function readRecords(): Promise<RegistrationRecords> {
   if (!registrationRecords) {
-    const stored = await loadRemotePushHostRegistrations()
+    // A failed read stays uncached: caching it empty would let the next write erase saved hosts.
+    const stored = await readRemotePushHostRegistrations()
     registrationRecords ??= {
       registered: new Set(stored.registeredHostIds),
       pending: new Set(stored.pendingUnregisterHostIds)
@@ -84,6 +88,7 @@ async function mutateRecords(mutate: (value: RegistrationRecords) => void): Prom
     pendingUnregisterHostIds: [...value.pending]
   })
   clearBadgeWithoutHosts(value)
+  notifyRemotePushRegistrations()
 }
 
 // Hosts set the icon's count through their pushes; with none registered, nothing would lower it.
@@ -91,21 +96,6 @@ function clearBadgeWithoutHosts(records: RegistrationRecords): void {
   if (records.registered.size === 0) {
     clearAppIconBadge()
   }
-}
-
-// A missing token is retried: APNs registration may still be in flight.
-async function currentToken(): Promise<MobilePushToken | null> {
-  await ensureDesktopNotificationChannel()
-  if (!tokenPromise) {
-    const pending: Promise<MobilePushToken | null> = getDevicePushToken().then((token) => {
-      if (!token && tokenPromise === pending) {
-        tokenPromise = null
-      }
-      return token
-    })
-    tokenPromise = pending
-  }
-  return tokenPromise
 }
 
 async function reconcileHost(hostId: string): Promise<void> {
@@ -116,9 +106,11 @@ async function reconcileHost(hostId: string): Promise<void> {
   }
   const generation = consentGeneration
   const isCurrent = () => hostsById.get(hostId) === state && state.connection.client === client
-  const value = await readRecords()
+  // Unreadable records still let the capability probe answer; register and record writes wait for them.
+  const value = await readRecords().catch(() => null)
+  let unregistered = false
   // Unregister intent takes priority even before the capability probe answers.
-  if (value.pending.has(hostId)) {
+  if (value?.pending.has(hostId)) {
     if (state.supported === false || !(await sendUnregister(client, REQUEST_TIMEOUT_MS))) {
       return
     }
@@ -126,10 +118,7 @@ async function reconcileHost(hostId: string): Promise<void> {
       current.pending.delete(hostId)
       current.registered.delete(hostId)
     })
-    // A preference change can invalidate a register without disabling push.
-    if (!(await loadPushNotificationsEnabled())) {
-      return
-    }
+    unregistered = true
   }
   if (state.supported == null) {
     if (!isCurrent()) {
@@ -148,9 +137,12 @@ async function reconcileHost(hostId: string): Promise<void> {
   if (!state.supported || !isCurrent()) {
     return
   }
-  if (!(await loadPushNotificationsEnabled())) {
+  if (!value) {
+    throw new Error('Push registration records are unreadable')
+  }
+  if (!(await loadRemotePushAllowed())) {
     // Saved consent recovers a disable even if its pending-record write failed.
-    if (await sendUnregister(client, REQUEST_TIMEOUT_MS)) {
+    if (!unregistered && (await sendUnregister(client, REQUEST_TIMEOUT_MS))) {
       await mutateRecords((current) => {
         current.pending.delete(hostId)
         current.registered.delete(hostId)
@@ -163,7 +155,7 @@ async function reconcileHost(hostId: string): Promise<void> {
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   const token = await Promise.race([
-    currentToken(),
+    currentPushToken(),
     new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), TOKEN_TIMEOUT_MS)
     })
@@ -237,20 +229,22 @@ export function attachPushRegistration(
   }
 }
 
+// The choice is already saved: a failed record write is retried by reconcile, not reported as unsaved.
+function commitRemotePushIntent(allowed: boolean): Promise<void> {
+  return mutateRecords((current) => applyRemotePushIntent(current, allowed)).catch(() => {
+    console.warn('[push] Failed to update push registration records')
+  })
+}
+
 // Consent completion covers local persistence; host reconciliation runs in the background.
 export async function setRemotePushEnabled(enabled: boolean): Promise<void> {
   consentGeneration++
   await savePushNotificationsEnabled(enabled)
   try {
-    await mutateRecords((current) => {
-      if (!enabled) {
-        for (const hostId of current.registered) {
-          current.pending.add(hostId)
-        }
-        return
-      }
-      current.pending.clear()
-    })
+    const allowed = await loadRemotePushIntent(enabled)
+    if (allowed !== null) {
+      await commitRemotePushIntent(allowed)
+    }
   } finally {
     void reconcileAllHosts()
   }
@@ -260,8 +254,23 @@ export async function setNotificationDeliveryPreferences(
   value: NotificationDeliveryPreferences
 ): Promise<void> {
   consentGeneration++
-  await saveNotificationDeliveryPreferences(value)
-  await reconcileAllHosts()
+  try {
+    const changed = (await readNotificationDeliveryPreferences()).localOnly !== value.localOnly
+    const allowed = !value.localOnly && (await loadPushNotificationsEnabled())
+    // Revoke before saving and restore only after: a failed save must never leave a host registered.
+    if (changed && !allowed) {
+      await mutateRecords((current) => applyRemotePushIntent(current, false))
+    }
+    await saveNotificationDeliveryPreferences(value)
+    // A reconcile that read the old mode during the save must not keep its registration.
+    consentGeneration++
+    // The mode is committed; stale pending entries only cost an extra unregister on reconnect.
+    if (changed && allowed) {
+      await commitRemotePushIntent(true)
+    }
+  } finally {
+    await reconcileAllHosts()
+  }
 }
 
 // Offline hosts retain the registration until unpaired or its mobile-use lease expires.
@@ -294,30 +303,18 @@ export async function unregisterPushForRemovedHost(hostId: string): Promise<() =
 
 // Provider token rollover invalidates delivery, so refresh every connected host immediately.
 export function startPushTokenSync(): () => void {
-  // Opening or returning to the app resets the iOS icon badge so handled or stale counts clear.
-  let stopAppState: (() => void) | undefined
-  if (Platform.OS === 'ios') {
-    if (AppState.currentState === 'active') {
-      clearAppIconBadge()
-    }
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        clearAppIconBadge()
-      }
-    })
-    stopAppState = () => sub.remove()
-  }
+  const stopAppState = startIosBadgeResetOnOpen()
   // Also covers a badge an app version without this clear left behind.
   void readRecords()
     .then(clearBadgeWithoutHosts)
     .catch(() => undefined)
   const stopLease = startMobilePushLeaseRenewal(reconcileAllHosts)
   const stopToken = addPushTokenListener((token) => {
-    tokenPromise = Promise.resolve(token)
+    replaceCachedPushToken(token)
     void reconcileAllHosts()
   })
   return () => {
-    stopAppState?.()
+    stopAppState()
     stopLease()
     stopToken()
   }
