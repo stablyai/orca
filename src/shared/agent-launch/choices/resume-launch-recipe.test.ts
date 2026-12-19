@@ -50,4 +50,60 @@ describe('resolveResumeLaunchRecipe', () => {
       })
     ).toEqual({ agentArgs: '', agentEnv: { HTTP_PROXY: 'current' } })
   })
+
+  it('excludes permission-derived env from a recorded resume replay', () => {
+    const result = resolveResumeLaunchRecipe(
+      { agentArgs: '', agentEnv: { HTTP_PROXY: 'recorded' } },
+      'goose',
+      session,
+      {
+        settings: {
+          agentPermissionDefault: 'full-access',
+          agentDefaultEnv: { goose: { HTTP_PROXY: 'current' } }
+        },
+        platform: 'darwin'
+      }
+    )
+
+    expect(result.agentEnv).toEqual({ HTTP_PROXY: 'recorded' })
+    expect(Object.values(result.agentEnv)).not.toContain('auto')
+  })
+
+  it('keeps configured env on an unrecorded resume with typed permissions', () => {
+    expect(
+      resolveResumeLaunchRecipe(undefined, 'codex', session, {
+        settings: {
+          agentPermissionDefault: 'full-access',
+          agentDefaultEnv: { codex: { HTTP_PROXY: 'proxy-config' } }
+        },
+        platform: 'darwin'
+      })
+    ).toEqual({ agentArgs: '', agentEnv: { HTTP_PROXY: 'proxy-config' } })
+  })
+
+  it('fills recorded gaps with configured env when permissions are typed', () => {
+    expect(
+      resolveResumeLaunchRecipe(
+        { agentArgs: '', agentEnv: { OTHER: 'recorded' } },
+        'codex',
+        session,
+        {
+          settings: {
+            agentPermissionDefault: 'full-access',
+            agentDefaultEnv: { codex: { HTTP_PROXY: 'proxy-config' } }
+          },
+          platform: 'darwin'
+        }
+      )
+    ).toEqual({ agentArgs: '', agentEnv: { OTHER: 'recorded', HTTP_PROXY: 'proxy-config' } })
+  })
+
+  it('keeps the empty env for an unrecorded resume with typed permissions and nothing configured', () => {
+    expect(
+      resolveResumeLaunchRecipe(undefined, 'goose', session, {
+        settings: { agentPermissionDefault: 'full-access' },
+        platform: 'darwin'
+      })
+    ).toEqual({ agentArgs: '', agentEnv: {} })
+  })
 })
