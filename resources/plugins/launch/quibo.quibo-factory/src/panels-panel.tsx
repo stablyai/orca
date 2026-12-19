@@ -28,6 +28,7 @@ const content = atom<PanelContent | null>(null)
 const query = atom('')
 const sort = atom<TableSort | null>(null)
 const row = atom('')
+const notice = atom('')
 let loading = ''
 let loadedAt = 0
 
@@ -59,6 +60,7 @@ function open(name: string): void {
   set(query, '')
   set(sort, null)
   set(row, '')
+  set(notice, '')
   resetActions()
   loadedAt = 0
   void load()
@@ -147,6 +149,47 @@ function Section({ section, label }: { section: PanelSection; label: string }) {
   )
 }
 
+// A panel with a cost has no schedule, so this press is the only thing that spends.
+async function fetchNow(name: string): Promise<void> {
+  set(notice, '')
+  try {
+    const { started } = await plugin.request('panel-fetch', { name })
+    if (!started) {
+      set(notice, 'Two fetches are already running. Try again shortly.')
+      return
+    }
+  } catch {
+    set(notice, 'The plugin worker did not answer')
+    return
+  }
+  await load()
+}
+
+function FetchState({ panel }: { panel: PanelSummary }) {
+  const state = read(content)?.fetch
+  return (
+    <Stack gap="xs">
+      {panel.cost ? (
+        <Row gap="sm" wrap>
+          <Button disabled={state?.running} onPress={() => void fetchNow(panel.name)}>
+            Fetch
+          </Button>
+          <Text muted size="sm">{`Uses ${panel.cost}. Never fetched automatically.`}</Text>
+        </Row>
+      ) : null}
+      {read(notice) ? <Text muted>{read(notice)}</Text> : null}
+      {state?.running ? (
+        <Text muted size="sm">
+          Fetching
+        </Text>
+      ) : state?.at ? (
+        <Text muted size="sm">{`Fetched ${new Date(state.at).toLocaleTimeString()}`}</Text>
+      ) : null}
+      {state?.error ? <Callout tone="warning" title={state.error} /> : null}
+    </Stack>
+  )
+}
+
 function Content({ panel }: { panel: PanelSummary }) {
   const { label } = panel
   const actions = panel.actions ?? []
@@ -205,6 +248,7 @@ export default function Panel() {
             onChange={open}
           />
           {panel.error ? <Callout tone="warning" title={panel.error} /> : null}
+          <FetchState panel={panel} />
           <Content panel={panel} />
         </Stack>
       ) : (

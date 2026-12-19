@@ -1,5 +1,5 @@
 // Hub panels (`bin/panel`): lists them and reads one for the Panels view. Argv and limits live in the runner.
-import { createPanelRunner } from './quibo-core.mjs'
+import { createFetchScheduler, createPanelRunner } from './quibo-core.mjs'
 
 // The host caps a reply at 1 MiB and a tree at 512 KiB, so large output is cut before it is sent.
 const ROW_BUDGET = 200_000
@@ -71,10 +71,25 @@ export function registerPanels(orca, session) {
   const runner = async () => {
     const current = await session()
     return current
-      ? createPanelRunner(current.config, { timeoutsMs: { run: RUN_TIMEOUT_MS } })
+      ? {
+          root: current.config.root,
+          ...createPanelRunner(current.config, { timeoutsMs: { run: RUN_TIMEOUT_MS } })
+        }
       : null
   }
   const running = new Set()
+  const scheduler = createFetchScheduler()
+  // `--meta` runs every script, so the schedule reuses the list the view last asked for.
+  let listed = { root: '', panels: [] }
+  const hubFor = (panels, root) => ({
+    root,
+    fetch: (name, options) => panels.fetch(name, options)
+  })
+  const listPanels = async (panels, root) => {
+    const list = await panels.list()
+    listed = { root, panels: list.panels }
+    return list
+  }
   let writes = Promise.resolve()
   const readAudit = async () => {
     const stored = await orca.storage.get(AUDIT_KEY)
@@ -93,7 +108,7 @@ export function registerPanels(orca, session) {
     if (!panels) {
       return { hub: false, panels: [], problems: [] }
     }
-    const list = await panels.list()
+    const list = await listPanels(panels, panels.root)
     return { hub: true, panels: list.panels, problems: list.problems.map(message) }
   })
   orca.panels.handle('panel-content', async (input) => {
@@ -102,7 +117,21 @@ export function registerPanels(orca, session) {
     if (!panels) {
       return { rows: null, data: null, error: 'No hub is selected' }
     }
-    return readPanel(panels, name)
+    if (listed.root !== panels.root) {
+      await listPanels(panels, panels.root)
+    }
+    // Only a request from the open view schedules anything, so a closed view costs nothing.
+    scheduler.tick(hubFor(panels, panels.root), listed.panels, name)
+    const content = await readPanel(panels, name)
+    return { ...content, fetch: scheduler.status(panels.root, name) }
+  })
+  orca.panels.handle('panel-fetch', async (input) => {
+    const panels = await runner()
+    const name = typeof input?.name === 'string' ? input.name : ''
+    if (!panels) {
+      return { started: false }
+    }
+    return { started: scheduler.request(hubFor(panels, panels.root), name) }
   })
   orca.panels.handle('panel-audit', async () => (await readAudit()).slice(0, AUDIT_SHOWN))
   orca.panels.handle('panel-run', async (input) => {
