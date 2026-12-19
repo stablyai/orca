@@ -139,7 +139,6 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
     expect(await offSvc.read()).toEqual({ status: 'inactive' })
 
     const installedManaged: AgentHookConsentTarget[] = []
-    const installedPlugins: AgentHookConsentTarget[] = []
     const removedManaged: AgentHookConsentTarget[] = []
     const installerEntered = Promise.withResolvers<void>()
     const releaseInstaller = Promise.withResolvers<void>()
@@ -163,15 +162,6 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
             configPath: join(testHome, `.${agent}`, 'hooks.json'),
             managedHooksPresent: true,
             detail: null
-          }))
-        },
-        installPlugins: async (_settings, opts) => {
-          installedPlugins.push(...opts.agents)
-          return opts.agents.map((agent) => ({
-            agent,
-            state: 'installed',
-            managedHooksPresent: true,
-            configPath: ''
           }))
         },
         removeManaged: async (opts) => {
@@ -239,7 +229,6 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
     expect(a3.status).toBe('stale')
     expect(mem.persistedPatches).toEqual([{ agentHookPrompt: 'all' }])
     expect(new Set(installedManaged).size).toBe(installedManaged.length)
-    expect(new Set(installedPlugins).size).toBe(installedPlugins.length)
 
     // External settings mutation rotates the derived revision automatically.
     const beforeExternal = await freshSvc.read()
@@ -345,16 +334,14 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
     expect(neverMem.store.getSettings().agentHookConsent).toEqual({ kimi: 'granted' })
   })
 
-  it('installs granted OpenCode/OpenCode 2 through real plugin writers and rejects plugin Settings removal without changing files or state', async () => {
+  it('records granted plugin decisions without answer-time writes and rejects plugin Settings removal', async () => {
     const mem = createMemoryStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
-    const observedErrors: unknown[] = []
+    const observedRows: unknown[] = []
     const svc = new AgentHookConsentService(mem.store, {
       active: true,
       detectPresence: async () => ({}),
-      onInstallRow: (_row, err) => {
-        if (err) {
-          observedErrors.push(err)
-        }
+      onInstallRow: (row) => {
+        observedRows.push(row)
       }
     })
 
@@ -363,6 +350,7 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
     if (oc1Offer.status !== 'offer') {
       return
     }
+    expect(oc1Offer.configPath).toBe('')
     const oc1Grant = await svc.answer({
       choice: 'install',
       agent: 'opencode',
@@ -370,12 +358,17 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
       context: CARD_CTX
     })
     expect(oc1Grant.status).toBe('answered')
+    if (oc1Grant.status !== 'answered') {
+      return
+    }
+    expect(oc1Grant.rows).toEqual([])
 
     const oc2Offer = await svc.offer('opencode2', CARD_CTX)
     expect(oc2Offer.status).toBe('offer')
     if (oc2Offer.status !== 'offer') {
       return
     }
+    expect(oc2Offer.configPath).toBe('')
     const oc2Grant = await svc.answer({
       choice: 'install',
       agent: 'opencode2',
@@ -386,12 +379,13 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
     if (oc2Grant.status !== 'answered') {
       return
     }
+    expect(oc2Grant.rows).toEqual([])
 
     const oc1Plugin = join(testHome, '.config', 'opencode', 'plugins', 'orca-opencode-status.js')
     const oc2Plugin = join(testHome, '.config', 'opencode', 'plugins', 'orca-opencode2-status.js')
-    expect(existsSync(oc1Plugin)).toBe(true)
-    expect(existsSync(oc2Plugin)).toBe(true)
-    expect(observedErrors).toEqual([])
+    expect(existsSync(oc1Plugin)).toBe(false)
+    expect(existsSync(oc2Plugin)).toBe(false)
+    expect(observedRows).toEqual([])
 
     const removeOc1 = await svc.answer({
       choice: 'settings_remove',
@@ -403,8 +397,8 @@ describe('AgentHookConsentService state machine and plugin isolation', () => {
       status: 'error',
       error: { stage: 'consent_write', code: 'invalid_request' }
     })
-    expect(existsSync(oc1Plugin)).toBe(true)
-    expect(existsSync(oc2Plugin)).toBe(true)
+    expect(existsSync(oc1Plugin)).toBe(false)
+    expect(existsSync(oc2Plugin)).toBe(false)
     expect(mem.store.getSettings().agentHookConsent).toEqual({
       opencode: 'granted',
       opencode2: 'granted'

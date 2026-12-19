@@ -31,24 +31,17 @@ export function writeOpenCodePluginConfig(options: {
   installsTuiPlugin: boolean
   tuiOnlyDirectory: string | undefined
   ownership: 'canonical' | 'overlay'
-  shouldContinue?: () => boolean
-}): boolean {
-  if (options.shouldContinue && !options.shouldContinue()) {
-    return false
-  }
+}): void {
   const pluginsDir = join(options.configDir, 'plugins')
   mkdirSync(pluginsDir, { recursive: true })
   const pluginPath = join(pluginsDir, options.pluginFileName)
   const source = options.getSource()
   if (options.tuiOnlyDirectory) {
     writeOpenCodeTuiPluginDirectory(pluginsDir, options.tuiOnlyDirectory, source, options.ownership)
-    return true
+    return
   }
   if (options.installsTuiPlugin) {
     writeOpenCodeTuiPlugin(pluginsDir, options.pluginFileName, source, options.ownership)
-  }
-  if (options.shouldContinue && !options.shouldContinue()) {
-    return false
   }
   const overlay = options.ownership === 'overlay'
   const sourceBytes = encodePluginSource(source)
@@ -61,5 +54,4 @@ export function writeOpenCodePluginConfig(options: {
       : writeCanonicalOpenCodePluginAtomically
     write(pluginPath, source)
   }
-  return true
 }

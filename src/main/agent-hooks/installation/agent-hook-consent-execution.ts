@@ -1,6 +1,5 @@
 import {
   AGENT_HOOK_CONSENT_TARGETS,
-  PLUGIN_AGENT_HOOK_CONSENT_TARGETS,
   isAgentHookInstallAllowed,
   isAgentHookInstallEnabled,
   isPluginAgentHookConsentTarget,
@@ -31,7 +30,6 @@ import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agen
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { shortenHomePath } from './agent-hook-consent-offer'
-import { installPluginAgentHooks } from './agent-hook-consent-plugins'
 import type { detectLocalTuiAgentCliPresence } from './local-agent-cli-presence'
 import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
 
@@ -39,7 +37,6 @@ export type ConsentExecutionDeps = {
   shouldHydrateShellPath?: boolean
   installManaged?: typeof installManagedAgentHooks
   removeManaged?: typeof removeManagedAgentHooks
-  installPlugins?: typeof installPluginAgentHooks
   detectPresence?: typeof detectLocalTuiAgentCliPresence
   settleClaudeAgentView?: (settings: GlobalSettings) => Promise<void>
   onInstallRow?: (
@@ -204,11 +201,6 @@ export async function executeConsentInstall(
       (t) => isTuiAgentEnabled(t, next.disabledTuiAgents) && !readAgentHookConsent(next, t)
     )
   const managed = all ? pick(AGENT_HOOK_TARGETS) : isAgentHookTarget(req.agent) ? [req.agent] : []
-  const plugins = all
-    ? pick(PLUGIN_AGENT_HOOK_CONSENT_TARGETS)
-    : isPluginAgentHookConsentTarget(req.agent)
-      ? [req.agent]
-      : []
   const observed = req.context.surface !== 'settings'
   const hydrate = deps.shouldHydrateShellPath ?? getAppEnvironment().isPackaged()
   const thrown = new Map<AgentHookConsentTarget, unknown>()
@@ -230,19 +222,6 @@ export async function executeConsentInstall(
       onInstallError
     })
     rows.push(...statuses.map(projectRow))
-  }
-  if (plugins.length > 0) {
-    const pluginRows = await (deps.installPlugins ?? installPluginAgentHooks)(next, {
-      agents: plugins,
-      knownPresentAgents:
-        observed && isPluginAgentHookConsentTarget(req.agent) ? [req.agent] : undefined,
-      shouldHydrateShellPath: hydrate,
-      consentActive: active,
-      shouldContinue,
-      detectPresence: deps.detectPresence,
-      onInstallError
-    })
-    rows.push(...pluginRows)
   }
   for (const row of rows) {
     deps.onInstallRow?.(row, thrown.get(row.agent), req.context)

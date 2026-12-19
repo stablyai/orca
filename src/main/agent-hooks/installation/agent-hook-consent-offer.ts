@@ -3,15 +3,10 @@ import { homedir } from 'node:os'
 import path, { join } from 'node:path'
 import type { AgentHookConsentTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
-  PRIMARY_AGENT_DIR_ENV_BY_KIND,
-  SOURCE_AGENT_DIR_ENV_BY_KIND,
-  type PiAgentKind
-} from '../../../shared/agent-launch/catalog/pi-agent-kind'
-import {
-  resolveTuiAgentLaunchEnv,
-  type AgentLaunchProfileSettings
-} from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
+  isAgentHookTarget,
+  type AgentHookTarget
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { getPluginPath as getAmpPluginPath } from '../../amp/managed-plugin-install-status'
 import { getAntigravityHookConfigPath } from '../../antigravity/hook-command'
@@ -24,7 +19,6 @@ import { getConfigPath as getCursorConfigPath } from '../../cursor/hook-service'
 import { getDevinConfigPath } from '../../devin/hook-settings'
 import { droidFactoryDir } from '../../droid/droid-factory-dir'
 import { getDshConfigPath } from '../../dsh/hook-settings'
-import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { getConfigPath as getGrokConfigPath } from '../../grok/hook-service'
 import { hermesSettingsHome } from '../../hermes/hermes-arguments-profile'
 import { getJcodeConfigPath } from '../../jcode/hook-settings'
@@ -32,10 +26,6 @@ import { getConfigPath as getKimiConfigPath } from '../../kimi/hook-service'
 import { getKiroStandaloneHooksFilePath } from '../../kiro/standalone-hook-settings'
 import { getMuseConfigPath } from '../../muse/hook-settings'
 import { openClaudeHookService } from '../../openclaude/hook-service'
-import { ORCA_OPENCODE2_PLUGIN_FILE } from '../../opencode/status-hooks/hook-service'
-import { ORCA_OPENCODE_PLUGIN_FILE } from '../../opencode/status-hooks/overlay-dir-names'
-import { ORCA_PI_AGENT_STATUS_EXTENSION_FILE } from '../../pi/managed-extensions/agent-status/agent-status-extension-source'
-import { getDefaultPiAgentDir } from '../../pi/managed-extensions/titlebar-extension-service'
 import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
 import { qwenCodeHookService } from '../../qwen-code/hook-service'
 import { getZCodeConfigPath } from '../../zcode/hook-settings'
@@ -92,46 +82,8 @@ export async function resolveHermesDisplayHome(
   return hermesSettingsHome(settings ?? {}, base)
 }
 
-function resolveCanonicalOpenCodeConfigDir(
-  agent: 'opencode' | 'opencode2',
-  settings?: AgentLaunchProfileSettings
-): string {
-  const xdg = settings ? resolveTuiAgentLaunchEnv(agent, settings).XDG_CONFIG_HOME : undefined
-  return resolveOpenCodeConfigDirectory(
-    xdg ? { ...process.env, XDG_CONFIG_HOME: xdg } : process.env
-  )
-}
-
-function resolveCanonicalPiAgentDir(
-  kind: PiAgentKind,
-  settings?: AgentLaunchProfileSettings
-): string {
-  const launch = settings ? resolveTuiAgentLaunchEnv(kind, settings) : {}
-  const homeDir = homedir()
-  const read = (k: string) => {
-    const v = (launch[k] ?? process.env[k])?.trim()
-    return v ? expandLeadingHomePath(v, homeDir) : undefined
-  }
-  const src = read(SOURCE_AGENT_DIR_ENV_BY_KIND[kind])
-  if (src) {
-    return src
-  }
-  const pub = read(PRIMARY_AGENT_DIR_ENV_BY_KIND[kind])
-  if (
-    pub &&
-    (kind === 'prime-agent' ||
-      (pub !== read('ORCA_PI_CODING_AGENT_DIR') && pub !== read('ORCA_OMP_CODING_AGENT_DIR')))
-  ) {
-    return pub
-  }
-  return getDefaultPiAgentDir(
-    kind,
-    kind === 'omp' ? (launch.PI_CONFIG_DIR ?? process.env.PI_CONFIG_DIR) : undefined
-  )
-}
-
 const TARGET_PATHS: Record<
-  AgentHookConsentTarget,
+  AgentHookTarget,
   (s?: AgentLaunchProfileSettings) => string | Promise<string>
 > = {
   claude: () => claudeHookService.getConfigPath(),
@@ -156,29 +108,15 @@ const TARGET_PATHS: Record<
   zcode: () => getZCodeConfigPath(),
   dsh: () => getDshConfigPath(),
   jcode: () => getJcodeConfigPath(),
-  kiro: () => getKiroStandaloneHooksFilePath(),
-  opencode: (s) =>
-    join(resolveCanonicalOpenCodeConfigDir('opencode', s), 'plugins', ORCA_OPENCODE_PLUGIN_FILE),
-  opencode2: (s) =>
-    join(resolveCanonicalOpenCodeConfigDir('opencode2', s), 'plugins', ORCA_OPENCODE2_PLUGIN_FILE),
-  pi: (s) =>
-    join(resolveCanonicalPiAgentDir('pi', s), 'extensions', ORCA_PI_AGENT_STATUS_EXTENSION_FILE),
-  omp: (s) =>
-    join(resolveCanonicalPiAgentDir('omp', s), 'extensions', ORCA_PI_AGENT_STATUS_EXTENSION_FILE),
-  'prime-agent': (s) =>
-    join(
-      resolveCanonicalPiAgentDir('prime-agent', s),
-      'extensions',
-      ORCA_PI_AGENT_STATUS_EXTENSION_FILE
-    )
+  kiro: () => getKiroStandaloneHooksFilePath()
 }
 
 export const resolveAgentHookConsentTargetPath = async (
   agent: AgentHookConsentTarget,
   s?: AgentLaunchProfileSettings
-): Promise<string> => await TARGET_PATHS[agent](s)
+): Promise<string> => (isAgentHookTarget(agent) ? await TARGET_PATHS[agent](s) : '')
 
 export const resolveAgentHookConsentDisplayPath = async (
   agent: AgentHookConsentTarget,
   s?: AgentLaunchProfileSettings
-): Promise<string> => shortenHomePath(await TARGET_PATHS[agent](s))
+): Promise<string> => shortenHomePath(await resolveAgentHookConsentTargetPath(agent, s))

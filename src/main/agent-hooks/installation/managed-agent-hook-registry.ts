@@ -60,7 +60,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
     (options) =>
       claudeHookService.install({
         claudeVersion: options?.cliVersion,
-        shouldContinue: options?.shouldContinue
+        ...(options?.shouldContinue ? { shouldContinue: options.shouldContinue } : {})
       })
   ],
   ['openclaude', () => openClaudeHookService.install()],
