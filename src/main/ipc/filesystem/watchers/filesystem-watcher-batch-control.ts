@@ -1,5 +1,5 @@
 import type { Event as WatcherEvent } from '@parcel/watcher'
-import type { WatchedRoot } from './filesystem-watcher-wsl'
+import type { WatchedRoot } from './filesystem-watched-root'
 import type { WatcherEventBatchState } from './filesystem-watcher-event-batch'
 
 export type DebouncedBatch = {
