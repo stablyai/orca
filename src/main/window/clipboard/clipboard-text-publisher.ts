@@ -67,7 +67,13 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       }
     })
   }
-  function publishText(text: unknown, kind: ClipboardTextWriteKind = 'terminal'): Promise<void> {
+  /** `shouldWrite` runs in the queue right before the write, false dropping it; `afterWrite` right after it. */
+  function publishText(
+    text: unknown,
+    kind: ClipboardTextWriteKind = 'terminal',
+    shouldWrite?: () => boolean | Promise<boolean>,
+    afterWrite?: () => unknown
+  ): Promise<void> {
     if (typeof text !== 'string') {
       return Promise.reject(new Error('Clipboard text must be a string'))
     }
@@ -87,8 +93,12 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     return enqueue(async () => {
       try {
         const safeText = await deps.validate(text)
+        if (shouldWrite && !(await shouldWrite())) {
+          return
+        }
         if (!wayland) {
           await deps.write(safeText, kind)
+          await afterWrite?.()
           return
         }
         const result = await deps.run({
@@ -102,6 +112,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
         }
         // Discard any rejected Chromium source after the helper has established the actual owner.
         deps.clearCache()
+        await afterWrite?.()
       } finally {
         count -= 1
         queuedCodeUnits -= text.length
