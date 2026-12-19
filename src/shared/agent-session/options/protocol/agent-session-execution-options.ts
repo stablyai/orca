@@ -1,4 +1,3 @@
-import { isOpenCodeMode } from '../permissions/agent-session-interaction-mode'
 import { lazyZodSchema } from '../../../schema/lazy-zod-schema'
 import * as z from 'zod'
 
@@ -11,7 +10,7 @@ export const AgentSessionExecutionOptionsSchema = lazyZodSchema(() =>
     fastMode: z.enum(['true', 'false']).optional(),
     serviceTier: z.string().min(1).max(64).optional(),
     interactionMode: z
-      .union([z.enum(['default', 'plan']), z.custom<`opencode:${string}`>(isOpenCodeMode)])
+      .union([z.enum(['default', 'plan']), z.string().min(10).max(512).startsWith('opencode:')])
       .optional()
   })
 )

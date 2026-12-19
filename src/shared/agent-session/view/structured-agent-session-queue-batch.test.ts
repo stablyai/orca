@@ -85,12 +85,13 @@ it('blocks a live batch holding another agent pick, while stronger blockers stil
 })
 
 it('holds a batch when a saved card contains execution options this reader cannot interpret', () => {
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'queued' }]
+  }
   const card = {
-    body: {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'queued' }]
-    } as AgentJournalMessageItem,
+    body,
     holdReason: null,
     queuedAt: null,
     optionsInvalid: true as const
