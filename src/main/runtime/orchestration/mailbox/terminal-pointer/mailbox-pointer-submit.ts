@@ -175,6 +175,13 @@ export function submitOrchestrationMailboxPointer(
           // Unread mail lost its claim to an earlier Enter or a release; read mail still gets its Enter.
           return
         }
+        deps.state.announcements.announce(
+          input.mailboxHandle,
+          input.ptyId,
+          messageIds,
+          terminal.lastAgentStatus !== 'idle',
+          () => deps.redrive(input.mailboxHandle, true)
+        )
         const confirmSubmit = deps.armSubmitCheck(
           terminal.handle,
           input.ptyId,
@@ -192,6 +199,7 @@ export function submitOrchestrationMailboxPointer(
         }
         // Unverifiable Enter stays attempted: neither delivery nor safe resend is proven.
         if (enterSettlement.outcome === 'refused') {
+          deps.state.announcements.forgetAnnouncement(input.mailboxHandle, input.ptyId)
           releaseWithoutRedrive = true
         }
         if (submitted && confirmSubmit) {

@@ -17,6 +17,7 @@ import {
   releaseStaleActiveMailboxWatermark,
   releaseStaleDeferredMailboxFlight,
   releaseUnattemptedMailboxPointerFlight,
+  resumeDeferredMailboxPointerEnter,
   resumePendingOrchestrationMailboxPointer,
   terminalOwnsMailbox,
   type StaleDeferredFlightReleaseContext
@@ -106,6 +107,16 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
       return
     }
+    const announced = this.state.announcements.announcedMessageIds(mailboxHandle, ptyId)
+    if (announced) {
+      // The agent has not checked since the last pointer, and that check returns newer mail too.
+      // Any one still unread keeps the hold: that check will return the rest of the mail too.
+      if (announced.some((id) => db.areUnreadMessages(mailboxHandle, [id]))) {
+        this.parkRedelivery(mailboxHandle, options.reservedTypes)
+        return
+      }
+      this.state.announcements.forgetAnnouncement(mailboxHandle)
+    }
 
     const waiters = this.deps.getMessageWaiters(mailboxHandle)
     if (hasUnfilteredOrchestrationWaiter(waiters)) {
@@ -181,7 +192,13 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     }
   }
 
+  /** Exit path only: observeAgentWorking also retires the PTY, mid-turn, while its hold must stay. */
+  forgetExitedPty(ptyId: string): void {
+    this.state.announcements.forgetPtyAnnouncements(ptyId)
+  }
+
   observeAgentWorking(ptyId: string): void {
+    this.state.announcements.observeAnnouncedWorking(ptyId)
     try {
       // Staged pointer text is already queued in the composer; working is queue-safe.
       if (this.state.hasFlight(ptyId)) {
@@ -196,6 +213,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
   }
 
   observeAgentIdle(ptyId: string): void {
+    this.state.announcements.observeAnnouncedIdle(ptyId)
     this.state.deferFlightIfColdParked(ptyId)
     if (!this.state.isDeferred(ptyId)) {
       return
@@ -263,30 +281,14 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     onResumed: () => void,
     onHeld?: () => void
   ): 'resumed' | 'held' | 'none' {
-    const { ptyId } = terminal
-    if (!this.state.isDeferred(ptyId)) {
-      return 'none'
-    }
-    if (!this.ownsDeferredFlightMailbox(terminal)) {
-      releaseStaleDeferredMailboxFlight(this.staleFlightContext, ptyId)
-      onResumed()
-      return 'none'
-    }
-    if (!isMailboxTerminalTakingInput(terminal) || !this.canResumeDeferredEnter(ptyId)) {
-      if (onHeld) {
-        onHeld()
-      } else {
-        this.deps.armDeliveryRecheck?.(ptyId)
-      }
-      return 'held'
-    }
-    const deferredEnter = this.state.takeResumableDeferredEnter(ptyId, terminal.lastAgentStatus)
-    if (!deferredEnter) {
-      return 'none'
-    }
-    onResumed()
-    deferredEnter({ deferred: true })
-    return 'resumed'
+    return resumeDeferredMailboxPointerEnter({
+      state: this.state,
+      context: this.staleFlightContext,
+      deps: this.deps,
+      terminal,
+      onResumed,
+      onHeld
+    })
   }
 
   private settle(ptyId: string, flight: Flight, excludedMailbox?: string | null): void {

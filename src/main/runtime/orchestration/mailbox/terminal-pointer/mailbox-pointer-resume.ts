@@ -4,7 +4,10 @@ import type {
   OrchestrationMailboxPointerMessage,
   PointerDeliveryDependencies
 } from './mailbox-pointer-delivery-contract'
-import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
+import {
+  isMailboxTerminalTakingInput,
+  type OrchestrationMailboxTerminal
+} from '../routing/mailbox-owner'
 import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
@@ -149,6 +152,50 @@ export function releaseStaleDeferredMailboxFlight(
   if (options.redriveMailbox !== false && released.mailboxHandle) {
     context.redrive(released.mailboxHandle, true)
   }
+}
+
+export function resumeDeferredMailboxPointerEnter(args: {
+  state: OrchestrationMailboxPointerState
+  context: StaleDeferredFlightReleaseContext
+  deps: Pick<
+    PointerDeliveryDependencies<never>,
+    'canResumeDeferredEnter' | 'isPtyAwaitingUserInput' | 'armDeliveryRecheck'
+  >
+  terminal: OrchestrationMailboxTerminal
+  onResumed: () => void
+  onHeld?: () => void
+}): 'resumed' | 'held' | 'none' {
+  const { ptyId } = args.terminal
+  if (!args.state.isDeferred(ptyId)) {
+    return 'none'
+  }
+  const mailboxHandle = args.state.deferredMailboxHandle(ptyId)
+  if (
+    mailboxHandle &&
+    !terminalOwnsMailbox(args.context.deps.mailboxOwner, args.terminal, mailboxHandle)
+  ) {
+    releaseStaleDeferredMailboxFlight(args.context, ptyId)
+    args.onResumed()
+    return 'none'
+  }
+  const canResume = args.deps.canResumeDeferredEnter
+    ? args.deps.canResumeDeferredEnter(ptyId)
+    : !args.deps.isPtyAwaitingUserInput(ptyId)
+  if (!isMailboxTerminalTakingInput(args.terminal) || !canResume) {
+    if (args.onHeld) {
+      args.onHeld()
+    } else {
+      args.deps.armDeliveryRecheck?.(ptyId)
+    }
+    return 'held'
+  }
+  const deferredEnter = args.state.takeResumableDeferredEnter(ptyId, args.terminal.lastAgentStatus)
+  if (!deferredEnter) {
+    return 'none'
+  }
+  args.onResumed()
+  deferredEnter({ deferred: true })
+  return 'resumed'
 }
 
 export function releaseStaleActiveMailboxWatermark(
