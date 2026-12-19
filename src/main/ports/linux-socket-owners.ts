@@ -1,4 +1,5 @@
 import { readdir, readlink } from 'node:fs/promises'
+import { nativeSocketListing, type SocketListing } from './linux-native-socket-listing'
 import { runPortScanCommand } from './port-scan-command-client'
 
 const LISTING_RETRY_SCANS = 9
@@ -27,9 +28,12 @@ export async function resolveLinuxSocketOwners(
     scansUntilListingRetry -= 1
     return walkProcSocketOwners(pids, inodes)
   }
-  // One ls in the port-scan worker replaces ~one readlink promise per fd on Electron main.
-  // The worker lists `<pid> socket:[<inode>]` holders of these inodes, then `seen <n>` well-formed socket rows.
-  const listing = await runPortScanCommand('/bin/ls', [], undefined, [...inodes]).catch(() => null)
+  const wanted = [...inodes]
+  const native = await nativeSocketListing(wanted, inodes)
+  if (native) {
+    return pickLastHolders(native.holders, pids, inodes)
+  }
+  const listing = await runPortScanCommand('/bin/ls', [], undefined, wanted).catch(() => null)
   const parsed = listing ? parseSocketHolderListing(listing.stdout) : null
   if (!parsed || parsed.seen === 0) {
     scansUntilListingRetry = LISTING_RETRY_SCANS
@@ -39,9 +43,7 @@ export async function resolveLinuxSocketOwners(
 }
 
 /** Holder lines and the `seen` total from the worker's listing; null when the total line is missing. */
-export function parseSocketHolderListing(
-  output: string
-): { holders: { pid: number; inode: number }[]; seen: number } | null {
+export function parseSocketHolderListing(output: string): SocketListing | null {
   const holders: { pid: number; inode: number }[] = []
   let seen: number | null = null
   for (const line of output.split('\n')) {

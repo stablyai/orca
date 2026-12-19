@@ -88,6 +88,10 @@ export class WorkerThreadChildProcessHost {
     return this.ensureWorker() && this.workerAnswered
   }
 
+  isWarm(): boolean {
+    return this.host.current !== null && this.workerAnswered
+  }
+
   private ensureWorker(): boolean {
     // A worker that died before answering is not started again; direct spawns report it unavailable.
     if (this.failedToStart) {
@@ -300,6 +304,11 @@ let sharedHost: WorkerThreadChildProcessHost | null = null
 const shared = (): WorkerThreadChildProcessHost =>
   (sharedHost ??= new WorkerThreadChildProcessHost())
 export const workerDisabled = (): boolean => process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1'
+
+/** Check without starting a worker or postponing its retirement. */
+export function hasWarmSpawnWorker(): boolean {
+  return !workerDisabled() && sharedHost?.isWarm() === true
+}
 
 export function spawnProcessOnWorkerThread(
   spec: WorkerThreadChildSpec,
