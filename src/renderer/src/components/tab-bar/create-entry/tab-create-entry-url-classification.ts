@@ -5,6 +5,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { classifySchemeLessLocalDevAddress } from '../../../../../shared/browser/navigation/browser-url'
 import {
   IPV4_PATTERN,
+  isHttpDefaultLocalHostname,
   isPrivateIpv4
 } from '../../../../../shared/browser/navigation/http-default-local-host'
 import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
@@ -148,6 +149,11 @@ function isListedDomain(host: string): boolean {
   return parsed.domain !== null && parsed.isIcann === true
 }
 
+// Why: .localhost and .local are never ICANN-listed, yet the address bar opens them with a path too.
+function needsListedSuffix(host: string, hasPath: boolean, requireListedDomain: boolean): boolean {
+  return requireListedDomain || (hasPath && !isHttpDefaultLocalHostname(host.toLowerCase()))
+}
+
 function splitHostCandidate(
   query: string,
   requireListedDomain = false
@@ -170,7 +176,7 @@ function splitHostCandidate(
     host.toLowerCase() !== 'localhost' &&
     !IPV4_PATTERN.test(host) &&
     (!DOMAIN_PATTERN.test(host) ||
-      ((authorityEnd !== -1 || requireListedDomain) && !isListedDomain(host)))
+      (needsListedSuffix(host, authorityEnd !== -1, requireListedDomain) && !isListedDomain(host)))
   ) {
     return null
   }
@@ -203,7 +209,7 @@ function isAmbiguousHostDomainCandidate(query: string, requireListedDomain = fal
   ) {
     return false
   }
-  return authorityEnd !== -1 || requireListedDomain
+  return needsListedSuffix(host, authorityEnd !== -1, requireListedDomain)
 }
 
 function needsListedDomainLookup(query: string, requireListedDomain = false): boolean {
