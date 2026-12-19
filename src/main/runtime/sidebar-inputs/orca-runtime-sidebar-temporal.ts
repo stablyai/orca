@@ -116,6 +116,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
     // Before any store attaches, so its rows reach the stamps as seeds; titles flow without one.
     this.agentTransitions.isOwnerWorkPane = (paneKey, worktreeId) =>
       isOwnerWorkPane(this, paneKey, worktreeId)
+    this.terminalAgentPhonePush.isHostListPane = this.agentTransitions.isHostListPane
     this.sortStamps.attachAgentTransitions(this.agentTransitions)
     // Only this layer's enabled stamps pay for byte scanning; hookless titles then reach all detector readers.
     this.onClientEvent(

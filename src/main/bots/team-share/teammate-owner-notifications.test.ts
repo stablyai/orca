@@ -25,6 +25,8 @@ import {
   WaitingPanesTracker
 } from '../../runtime/push/needs-you-badge-count'
 import { createStructuredAttentionMobileDelivery } from '../../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
+import { TerminalAgentPhonePush } from '../../runtime/push/notifications/terminal-agent-phone-push'
+import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { MobileNotificationDispatchEvent } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import { STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS } from '../../runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-turn-completion-stream'
 import {
@@ -566,6 +568,113 @@ it('gates alerts on a live teammate terminal worker without hiding its window st
   // Once the teammate's dispatch settles, an owner reusing that terminal gets alerts again.
   db.completeDispatch(teammateDispatchId)
   expect(isOwnerWorkPane(runtime, teammatePane, SHARED_WORKTREE)).toBe(true)
+})
+
+it('suppresses windowless terminal phone pushes for teammate lead-finish-while-working and bells while keeping owner pushes', () => {
+  const teammatePane = makePaneKey('tab-push-mate', '55555555-5555-4555-8555-555555555555')
+  const ownerPane = makePaneKey('tab-push-owner', '66666666-6666-4666-8666-666666666666')
+  recordWorkerDispatch('term-push-mate', teammatePane, 'account:acct-teammate-1')
+  const runtime: WorkPersonSources = {
+    ...sources,
+    getTerminalHandleForPaneKey: (paneKey: string) =>
+      paneKey === teammatePane ? 'term-push-mate' : null
+  }
+  const rowsByPane = new Map<string, AgentStatusIpcPayload[]>()
+  let onMutation:
+    | ((m: { before: AgentStatusIpcPayload | null; after: AgentStatusIpcPayload | null }) => void)
+    | null = null
+  const clientEvents: { emit: ((event: RuntimeClientEvent) => void) | null } = { emit: null }
+  const pushed: MobileNotificationDispatchEvent[] = []
+  const detector = new AgentTransitionDetector({
+    resolveTabWorktreeId: () => undefined,
+    subscribeToPtyExit: () => () => {},
+    now: () => NOW
+  })
+  detector.isOwnerWorkPane = (paneKey, worktreeId) => isOwnerWorkPane(runtime, paneKey, worktreeId)
+  const phonePush = new TerminalAgentPhonePush({
+    hasWindow: () => false,
+    readNotificationSettings: () => getDefaultSettings('/tmp/test').notifications,
+    readWorkspaceLabels: () => ({ worktreeLabel: 'Shared' }),
+    isWorkspaceMuted: () => false,
+    isHostListPane: detector.isHostListPane,
+    readOrchestration: () => undefined,
+    readTerminalTitle: () => null,
+    readHookRow: (paneKey) => detector.latestRow(paneKey),
+    dispatch: (event) => pushed.push(event),
+    onClientEvent: (listener) => {
+      clientEvents.emit = listener
+      return () => {
+        clientEvents.emit = null
+      }
+    },
+    setTimer: (run) => {
+      run()
+      return { cancel: () => {} }
+    },
+    now: () => NOW
+  })
+  detector.subscribeHostLists((change) => phonePush.observe(change))
+  detector.attach({
+    getStatusSnapshot: () => [...rowsByPane.values()].flat(),
+    getStatusSnapshotForPane: (paneKey) => rowsByPane.get(paneKey) ?? [],
+    subscribeStatusRowMutations: (listener) => {
+      onMutation = listener
+      return () => {
+        onMutation = null
+      }
+    }
+  })
+  const emitRow = (row: AgentStatusIpcPayload) => {
+    const before = rowsByPane.get(row.paneKey)?.at(-1) ?? null
+    rowsByPane.set(row.paneKey, [row])
+    onMutation?.({ before, after: row })
+  }
+  const termWorking = (paneKey: string, turnCompletedAt?: number): AgentStatusIpcPayload => ({
+    agentType: 'codex',
+    state: 'working',
+    prompt: '',
+    paneKey,
+    worktreeId: SHARED_WORKTREE,
+    connectionId: null,
+    receivedAt: NOW + (turnCompletedAt ? 10 : 0),
+    stateStartedAt: NOW,
+    ...(turnCompletedAt ? { turnCompletedAt } : {})
+  })
+
+  // Teammate pane: bell + lead finish while background work continues -> zero phone pushes.
+  clientEvents.emit?.({
+    type: 'terminalSideEffects',
+    batch: {
+      ptyId: 'pty-mate',
+      paneKey: teammatePane,
+      worktreeId: SHARED_WORKTREE,
+      connectionId: null,
+      seq: 1,
+      facts: [{ kind: 'bell' }]
+    }
+  })
+  emitRow(termWorking(teammatePane))
+  emitRow(termWorking(teammatePane, NOW + 10))
+  expect(pushed).toEqual([])
+
+  // Owner pane: bell + lead finish while background work continues -> both pushes delivered.
+  clientEvents.emit?.({
+    type: 'terminalSideEffects',
+    batch: {
+      ptyId: 'pty-owner',
+      paneKey: ownerPane,
+      worktreeId: SHARED_WORKTREE,
+      connectionId: null,
+      seq: 2,
+      facts: [{ kind: 'bell' }]
+    }
+  })
+  emitRow(termWorking(ownerPane))
+  emitRow(termWorking(ownerPane, NOW + 10))
+  expect(pushed.map((e) => `${e.paneKey}:${e.source}`)).toEqual([
+    `${ownerPane}:terminal-bell`,
+    `${ownerPane}:agent-task-complete`
+  ])
 })
 
 it('suppresses OwnerNotice for teammate-stamped items and teammate-homed automations while firing for owner, legacy, and Slack guest items', () => {
