@@ -8,6 +8,7 @@ import type {
   SessionOptionsSurface
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { NativeChatComposerPermissionPicker } from './NativeChatPermissionModePicker'
+import { nativeChatPermissionModeDescription } from './native-chat-permission-mode-labels'
 
 afterEach(() => {
   cleanup()
@@ -62,6 +63,12 @@ describe('NativeChatComposerPermissionPicker', () => {
     )
 
     expect(screen.getByRole('button', { name: 'Permissions Full access' })).toBeTruthy()
+  })
+
+  it('describes Command Code Approve for me as policy-limited rather than reviewed', () => {
+    expect(nativeChatPermissionModeDescription('auto', 'command-code')).toBe(
+      'Runs only what its policy already allows; denies the rest'
+    )
   })
 
   it('displays Ask when switching an Accept edits Claude chat to Codex', () => {

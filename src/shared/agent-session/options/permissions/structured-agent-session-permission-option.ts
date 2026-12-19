@@ -39,10 +39,16 @@ const ANTIGRAVITY_DESCRIPTIONS: Partial<Record<AgentChatPermissionMode, string>>
   'accept-edits': 'Approves file edits; asks for the rest'
 }
 
+const COMMAND_CODE_DESCRIPTIONS: Partial<Record<AgentChatPermissionMode, string>> = {
+  ...OTHER_AGENT_DESCRIPTIONS,
+  auto: 'Runs only what its policy already allows; denies the rest'
+}
+
 const AGENT_DESCRIPTIONS = new Map<string, Partial<Record<AgentChatPermissionMode, string>>>([
   ['codex', CODEX_DESCRIPTIONS],
   ['claude', {}],
-  ['antigravity', ANTIGRAVITY_DESCRIPTIONS]
+  ['antigravity', ANTIGRAVITY_DESCRIPTIONS],
+  ['command-code', COMMAND_CODE_DESCRIPTIONS]
 ])
 
 function agentDescriptions(agent: string): Partial<Record<AgentChatPermissionMode, string>> {

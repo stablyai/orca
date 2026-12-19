@@ -1,4 +1,5 @@
-import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
+import { acpEffortOption, acpSelectByCategory } from './acp-select-choices'
+import { AcpSessionModes } from './acp-session-modes'
 import * as menu from './acp-model-menu'
 export type { AcpOptionWrite } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
@@ -18,7 +19,8 @@ import type {
   AvailableCommand,
   InitializeResponse,
   SessionConfigOption,
-  SessionModelState
+  SessionModelState,
+  SessionModeState
 } from '../generated/acp-protocol.generated'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
@@ -34,6 +36,8 @@ export class AcpStructuredOptions {
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
   configOptions: SessionConfigOption[] = []
   private models: SessionModelState | null = null
+  /** ACP session modes, for agents that report modes instead of a mode config option. */
+  readonly sessionModes = new AcpSessionModes()
   hasSteerCommand = false
   steerReceipt?: string
   private commands: AgentSessionSlashCommand[] | undefined
@@ -92,11 +96,13 @@ export class AcpStructuredOptions {
     response: {
       configOptions?: SessionConfigOption[] | null
       models?: SessionModelState | null
+      modes?: SessionModeState | null
     },
     origin: 'new' | 'loaded' = 'loaded'
   ): void {
     this.configOptions = response.configOptions ?? []
     this.models = response.models ?? null
+    this.sessionModes.adopt(response.modes)
     this.resolvesConfig = origin === 'new'
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
@@ -187,7 +193,7 @@ export class AcpStructuredOptions {
   }
 
   adoptCurrentMode(modeId: string): void {
-    this.configOptions = acpWithCurrentMode(this.configOptions, modeId) ?? this.configOptions
+    this.configOptions = this.sessionModes.adoptCurrent(modeId, this.configOptions)
   }
 
   notePick(key: string): void {
@@ -320,13 +326,8 @@ export class AcpStructuredOptions {
   reportedPermissionMode(
     values: Readonly<Partial<Record<string, string>>> | undefined
   ): string | null {
-    if (!values) {
-      return this.applied.get('permissionMode') ?? null
-    }
     const current = this.select(this.permissionCategory())?.currentValue
-    return current
-      ? (Object.entries(values).find(([, value]) => value === current)?.[0] ?? null)
-      : null
+    return this.sessionModes.reported(values, current, this.applied.get('permissionMode') ?? null)
   }
 
   // Match the mode category rather than assuming an agent's config ID.

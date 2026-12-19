@@ -139,6 +139,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://qoder.com.cn/install | bash',
     windowsInstallScript: 'https://qoder.com.cn/install.ps1'
   },
+  {
+    agent: 'command-code',
+    loginCommand: ['command-code', 'login'],
+    installCommand: 'npm install -g command-code'
+  },
   // An `agy` login signs in only chats on agy's own home (`system`); Orca's homes keep their own.
   {
     agent: 'antigravity',
