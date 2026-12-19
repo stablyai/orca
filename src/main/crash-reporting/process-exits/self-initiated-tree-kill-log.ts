@@ -68,7 +68,9 @@ export function recordSelfInitiatedTreeKill({
     coalesceKey: `${scope}\u0000${site}`,
     minIntervalMs: isPidAddressedTreeKill(scope)
       ? SELF_TREE_KILL_LOOKBACK_MS
-      : GROUP_KILL_COALESCE_MS
+      : GROUP_KILL_COALESCE_MS,
+    // Routine POSIX group cleanup runs during normal use and must not wait for trace I/O.
+    flushMode: scope === 'posix-process-group' ? 'async' : 'sync'
   })
 }
 
