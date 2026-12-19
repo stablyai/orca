@@ -40,6 +40,7 @@ import type { PRComment } from '../../../../../shared/github/comments/comment-ty
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { buildMentionOptions } from '../mentions/options'
 import { PRAssigneesPanel } from '@/components/github/PRAssigneesPanel'
@@ -198,9 +199,8 @@ export function ConversationTab({
       toast.success(translate('auto.components.PullRequestPage.9b4190dc98', 'Description updated.'))
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate('auto.components.PullRequestPage.d94810f652', 'Failed to update description.')
+        readIpcErrorDetail(err) ??
+          translate('auto.components.PullRequestPage.d94810f652', 'Failed to update description.')
       )
     } finally {
       setBodySaving(false)
