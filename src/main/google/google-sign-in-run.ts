@@ -110,8 +110,7 @@ function authorizeUrl(
   url.searchParams.set('redirect_uri', args.redirectUri)
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('scope', googleSignInScopes(args.choices).join(' '))
-  // Keeps what the account already allowed, so adding a service asks for the union.
-  url.searchParams.set('include_granted_scopes', 'true')
+  // Why none: installed apps lack incremental auth; startSignIn already unions the scopes (#55041).
   url.searchParams.set('state', args.state)
   url.searchParams.set('code_challenge', args.codeChallenge)
   url.searchParams.set('code_challenge_method', 'S256')
