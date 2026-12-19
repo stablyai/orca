@@ -125,12 +125,37 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
   )
 }
 
+function syncChatCardBorder(card: HTMLDivElement | null): (() => void) | void {
+  if (!card?.computedStyleMap || typeof CSSUnitValue === 'undefined') {
+    return
+  }
+  // Read the snapped width after layout. Rounding through getComputedStyle can bring back the mask.
+  const styles = card.computedStyleMap()
+  const property = '--shell-card-border-width'
+  const observer = new ResizeObserver(() => {
+    const width = styles.get('border-left-width')
+    if (!(width instanceof CSSUnitValue) || width.value === 0) {
+      return
+    }
+    const value = width.value === 1 ? '' : `${width.value}px`
+    if (card.style.getPropertyValue(property) !== value) {
+      card.style.setProperty(property, value)
+    }
+  })
+  observer.observe(card)
+  return () => {
+    observer.disconnect()
+    card.style.removeProperty(property)
+  }
+}
+
 export function AppWorkspaceShell(props: {
   layout: AppChromeLayout
   floatingWorkspace: FloatingWorkspacePanelState
 }): React.JSX.Element {
   const t = useTranslate()
   const { layout, floatingWorkspace } = props
+  const chatActive = useAppStoreKey('activeTabType', (type) => type === 'agent-session')
   const titlebarLeftControls = <TitlebarLeftControls layout={layout} />
   const pageColumnRef = useRef<HTMLDivElement | null>(null)
   useRailPageFocusRecovery(pageColumnRef)
@@ -224,6 +249,7 @@ export function AppWorkspaceShell(props: {
             />
             <div
               className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
+              ref={layout.terminalWorkbenchVisible && chatActive ? syncChatCardBorder : undefined}
               data-workspace-shell-content=""
               data-shell-card-inset-left={insetCardLeft ? '' : undefined}
               data-shell-card-below-header={cardBelowHeader ? '' : undefined}

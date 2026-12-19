@@ -1838,6 +1838,11 @@ body[data-modal-overlay-open]
   border-left: var(--sidebar-seam-border, none);
 }
 
+@property --shell-card-border-width {
+  syntax: '*';
+  inherits: false;
+}
+
 /* App-rail shell (AppWorkspaceShell [data-shell-card]): rail, header row, list, right sidebar and status bar share
    the frame color; the workspace content sits inside it as a rounded card flush at the top edge. */
 .app-shell-frame[data-shell-card] {
@@ -1852,8 +1857,10 @@ body[data-modal-overlay-open]
   border-top: none;
   border-radius: var(--shell-card-radius);
   /* Without a top border, match the inner radii so Chromium skips full-card clip masks. */
-  border-top-left-radius: var(--shell-card-radius) calc(var(--shell-card-radius) - 1px);
-  border-top-right-radius: var(--shell-card-radius) calc(var(--shell-card-radius) - 1px);
+  border-top-left-radius: var(--shell-card-radius)
+    calc(var(--shell-card-radius) - var(--shell-card-border-width, 1px));
+  border-top-right-radius: var(--shell-card-radius)
+    calc(var(--shell-card-radius) - var(--shell-card-border-width, 1px));
   background-color: var(--background);
   background-clip: padding-box;
 }
