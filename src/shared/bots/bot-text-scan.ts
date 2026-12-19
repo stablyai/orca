@@ -194,10 +194,13 @@ function pipesToShell(words: readonly string[], line: string): boolean {
   }
   let fetched = false
   for (let index = 0; index < words.length; index++) {
-    const name = commandName(words[index])
+    const word = words[index]
+    const name = commandName(word)
     if (FETCH_TOOLS.has(name)) {
       fetched = true
-    } else if (fetched && words[index] === '|') {
+    } else if (word === '&&' || word === '||' || word === ';') {
+      fetched = false
+    } else if (fetched && word === '|') {
       let next = index + 1
       while (next < words.length && commandName(words[next]) === 'sudo') {
         next++
