@@ -8,6 +8,8 @@ import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { antigravitySessionSlotsRoot } from '../../antigravity/antigravity-session-store'
 import {
+  cleanProfileSlot,
+  profileSlotRoots,
   deleteAntigravitySessionSlot,
   deleteAntigravitySessionSlotDir,
   stripAntigravitySessionSlot
@@ -72,6 +74,15 @@ export function createOrcaDataChatFileEntries(deps: {
   const agyRoot = antigravitySessionSlotsRoot(stateDirectory)
   const instructionsRoot = join(stateDirectory, 'acp-instructions')
 
+  const cleanProfiles = async (sessionId: string, forget: boolean) => {
+    let stripped = false
+    for (const root of await profileSlotRoots(stateDirectory)) {
+      if (await cleanProfileSlot(join(root, nativeChatScratchFolderName(sessionId)), forget)) {
+        stripped = true
+      }
+    }
+    return stripped
+  }
   return [
     {
       name: 'chat-scratch',
@@ -114,6 +125,36 @@ export function createOrcaDataChatFileEntries(deps: {
             remove: () => deleteAntigravitySessionSlotDir(path)
           }
         })
+    },
+    {
+      name: 'profile-agy-sessions',
+      appliesToStrip: (record) => record.provider === 'antigravity',
+      stripAtRest: (record) => cleanProfiles(record.sessionId, false),
+      removeForChat: async (record) => {
+        if (record.provider === 'antigravity') {
+          await cleanProfiles(record.sessionId, true)
+        }
+      },
+      listCandidates: async () => {
+        const result: ChatFileCleanupCandidate[] = []
+        for (const root of await profileSlotRoots(stateDirectory)) {
+          result.push(
+            ...(await mapDirentsYielding(root, (entry) => {
+              if (!entry.isDirectory() || !isNativeChatScratchFolderName(entry.name)) {
+                return null
+              }
+              const path = join(root, entry.name)
+              return {
+                path,
+                folderName: entry.name,
+                minAgeMs: AGY_UNOWNED_GRACE_MS,
+                remove: () => cleanProfileSlot(path, true)
+              }
+            }))
+          )
+        }
+        return result
+      }
     },
     {
       name: 'acp-instructions',

@@ -100,7 +100,7 @@ export async function hasCommittedAntigravityConversationDb(
     statSafe(fs.lstat(dbPath)),
     statSafe(fs.lstat(`${dbPath}.migrating`))
   ])
-  return Boolean(db?.isFile() && !marker)
+  return Boolean(db?.isFile() && db.nlink === 1 && !marker)
 }
 
 export type SlotFindOpts = AntigravitySlotRootOptions & {
@@ -217,7 +217,9 @@ export async function prepareAntigravitySlotResumeForTerminal(
     ) {
       return false
     }
-    await fs.mkdir(join(canonical, 'conversations'), { recursive: true, mode: 0o700 })
+    if (!profile) {
+      await fs.mkdir(join(canonical, 'conversations'), { recursive: true, mode: 0o700 })
+    }
     const staged = await stageAntigravitySessionMigration(slot, canonical, convId, !profile, plat)
     if (profile) {
       return hasCommittedAntigravityConversationDb(canonical, convId)

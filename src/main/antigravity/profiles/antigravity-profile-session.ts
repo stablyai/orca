@@ -4,8 +4,9 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { scrubAgyOrcaHomeEnvironment } from '../antigravity-agy-orca-home-environment'
 import { antigravityUserHome } from '../antigravity-chat-user-skills'
 import { readAntigravityAppSettings } from '../antigravity-cli-settings'
-import { shareAntigravityInstallationId } from '../antigravity-installation-id'
+import { copyProfileLogin } from './antigravity-slot-credentials'
 import { agySessionModelDiscovery } from '../agy-session-model-discovery'
+import { homedir } from 'node:os'
 import { copyFile, mkdir, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import {
@@ -13,18 +14,14 @@ import {
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
+import { openDirectory } from '../../../shared/open-directory'
+import { privateFile } from './antigravity-history-destination'
 import { ANTIGRAVITY_AGY_CHAT_HOME_FOLDER } from '../antigravity-agy-orca-home'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../antigravity-chat-home'
 import {
   findAntigravitySlotForConversation,
   hasCommittedAntigravityConversationDb
 } from '../antigravity-session-slot-lookup'
-import {
-  ANTIGRAVITY_LOGIN_FILES,
-  ANTIGRAVITY_UNIFIED_SESSION_FILE,
-  writeUnifiedSessionFlag
-} from '../native-credential-slot'
 import { profileCredential } from './antigravity-profile-credential'
 import {
   ANTIGRAVITY_PROFILES_DIR_NAME,
@@ -68,32 +65,15 @@ export async function ensurePrivateSlot(slot: string) {
     await mkdir(path, { recursive: true, mode: 0o700 })
     await profileDirectoryIdentity(path)
   }
-}
-
-export async function copyProfileLogin(profile: string, target: string) {
-  if (target === antigravityProfileAppDataDir(profile)) {
-    throw new Error('Antigravity needs a separate login copy')
-  }
-  const credential = await profileCredential(profile)
-  const active = basename(credential.path)
-  for (const name of ANTIGRAVITY_LOGIN_FILES) {
-    if (name !== active) {
-      await rm(join(target, name), { force: true })
+  const identity = await profileDirectoryIdentity(slot)
+  const dir = join(slot, 'conversations')
+  for await (const { name } of await openDirectory(dir)) {
+    if (name.includes('.db')) {
+      await privateFile(join(dir, name))
     }
   }
-  await writeCredentialFileAtomic(
-    join(target, active),
-    Buffer.from(credential.login.contents),
-    async () => {
-      await credential.assertCurrent()
-      return true
-    },
-    true
-  )
-  if (credential.login.unified) {
-    await writeUnifiedSessionFlag(join(target, ANTIGRAVITY_UNIFIED_SESSION_FILE))
-  }
-  await credential.assertCurrent()
+  await rm(join(slot, 'cache', 'acp-auth-state.json'), { force: true })
+  return identity
 }
 
 export async function profileHistorySource(
@@ -106,9 +86,10 @@ export async function profileHistorySource(
 ) {
   const canonical = antigravityProfileAppDataDir(profile)
   for (const source of [
-    previousSlot,
     canonical,
     antigravityProfileAppDataDir(join(user, '.gemini')),
+    ...(user === homedir() ? [] : [antigravityProfileAppDataDir(join(homedir(), '.gemini'))]),
+    previousSlot,
     join(data, ANTIGRAVITY_AGY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME),
     join(data, ANTIGRAVITY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME)
   ]) {
@@ -142,7 +123,6 @@ export function profileAcpSpec(
   const prepareProbe = async (target: string) => {
     const probeArgs = args(target)
     await copyProfileLogin(profile, target)
-    await shareAntigravityInstallationId(app, target)
     await copyFile(join(app, 'settings.json'), join(target, 'settings.json')).catch(
       (error: unknown) => {
         if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
