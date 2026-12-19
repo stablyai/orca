@@ -108,6 +108,7 @@ export function ProjectSecretBindingDialog({
   const [awsJsonKey, setAwsJsonKey] = useState(() => initialAws?.jsonKey ?? '')
   const [awsRegion, setAwsRegion] = useState('')
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const [errorText, setErrorText] = useState<string | null>(null)
   const primaryInputRef = useRef<HTMLInputElement>(null)
 
@@ -145,7 +146,7 @@ export function ProjectSecretBindingDialog({
   const handleSubmit = (event?: React.FormEvent): void => {
     event?.preventDefault()
     setAttempted(true)
-    if (saving || providerNeedsSetup) {
+    if (saving || savingRef.current || providerNeedsSetup) {
       return
     }
     if (isCreate) {
@@ -171,6 +172,7 @@ export function ProjectSecretBindingDialog({
     }
 
     setNameError(null)
+    savingRef.current = true
     setSaving(true)
     setErrorText(null)
 
@@ -200,15 +202,14 @@ export function ProjectSecretBindingDialog({
                 : {})
             }
 
-    void onSave({ name: normalizedName, binding }).then(
-      () => {
-        setSaving(false)
-      },
-      (error) => {
-        setSaving(false)
+    void onSave({ name: normalizedName, binding })
+      .catch((error) => {
         setErrorText(readIpcErrorDetail(error) ?? String(error))
-      }
-    )
+      })
+      .finally(() => {
+        savingRef.current = false
+        setSaving(false)
+      })
   }
 
   return (
