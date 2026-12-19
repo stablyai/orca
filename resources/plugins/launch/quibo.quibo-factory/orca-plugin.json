@@ -173,6 +173,20 @@
         "description": "24-hour local time such as 08:00.",
         "type": "string",
         "default": ""
+      },
+      {
+        "key": "contextWarnTokens",
+        "title": "Context warning (tokens)",
+        "description": "Context size at which a session's meter turns amber, such as 120000 or 120k. Empty uses 120000.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "contextHandoffTokens",
+        "title": "Context handoff (tokens)",
+        "description": "Context size at which a fresh-agent handoff is recommended. Empty uses 150000.",
+        "type": "string",
+        "default": ""
       }
     ]
   },

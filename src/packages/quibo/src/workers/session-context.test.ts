@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { compactBlockedReason, compactTargetError, readSessionContext } from './session-context'
+import {
+  compactBlockedReason,
+  compactTargetError,
+  contextThresholds,
+  readSessionContext
+} from './session-context'
 
 const jsonl = (...entries: unknown[]) => entries.map((entry) => JSON.stringify(entry)).join('\n')
 const claude = (input: number, extra = {}) => ({
@@ -43,8 +48,14 @@ describe('session context', () => {
       state: 'known',
       tokens: 250_000,
       windowTokens: 400_000,
-      level: 'warn'
+      level: 'alert'
     })
+  })
+
+  it('reads threshold settings and never warns later than the handoff', () => {
+    expect(contextThresholds('', undefined)).toEqual({ warn: 120_000, handoff: 150_000 })
+    expect(contextThresholds('90k', '200,000')).toEqual({ warn: 90_000, handoff: 200_000 })
+    expect(contextThresholds('soon', '100000')).toEqual({ warn: 100_000, handoff: 100_000 })
   })
 
   it('compacts only the conversation the row was showing', () => {
