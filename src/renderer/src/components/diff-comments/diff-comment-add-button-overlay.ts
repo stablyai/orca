@@ -3,6 +3,7 @@ import type { editor as monacoEditor } from 'monaco-editor'
 // (see monaco-nls-import-order.test.ts); the enum module carries no localized labels.
 import { EditorOption } from 'monaco-editor/esm/vs/editor/common/standalone/standaloneEnums.js'
 import type { RefObject } from 'react'
+import { trackDiffCommentCardWidth } from './diff-comment-card-width'
 import { getDiffCommentPopoverTop } from './diff-comment-popover-position'
 import { toDiffCommentLineTarget } from './diff-comment-line-range'
 import {
@@ -142,7 +143,8 @@ export function installDiffCommentAddButtonOverlay({
     }
   })
 
-  const disposables = [onMouseMove, onMouseLeave, onScroll]
+  const stopCardWidthTracking = trackDiffCommentCardWidth(editor)
+  const disposables = [onMouseMove, onMouseLeave, onScroll, { dispose: stopCardWidthTracking }]
 
   return {
     dispose: () => {
