@@ -13,6 +13,7 @@ import { openBotConnectorPage } from '@/components/bots/bot-connector-page'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { trackPullRequestPageOpenedFromStore } from '../checks-panel/pull-request-sidebar-telemetry'
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
 // made while closed or in Settings (open a bot's Connectors) is still new when the panel mounts.
@@ -107,6 +108,12 @@ export function useRightSidebarTabRouting(items: RoutingItems): RightSidebarTabR
     // The user picked another panel: a remembered shared-agent click no longer holds this one.
     if (tab !== effectiveTab) {
       endSharedBotPendingOpen()
+      if (tab === 'checks' || tab === 'pr-checks') {
+        trackPullRequestPageOpenedFromStore({
+          surface: tab === 'pr-checks' ? 'folder_sidebar' : 'sidebar',
+          source: 'activity_bar'
+        })
+      }
     }
     if (activeFolderWorkspaceKey) {
       rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey] = tab

@@ -36,6 +36,7 @@ import {
   type ActivityEventEntry as Ev,
   type ActivityEventIcon as IconKey
 } from './pull-request-review-thread'
+import { usePullRequestActionTracker } from '../pull-request-sidebar-telemetry'
 
 type Filter = 'all' | 'comments' | 'agents'
 type Entry = Ev | { type: 'thread'; key: string; t: number; agent: boolean; group: PRCommentGroup }
@@ -175,6 +176,7 @@ export function PullRequestActivitySection(
   p: PRCommentsListProps & FeedInput & { loadingSkeleton: boolean; commentsRead?: boolean }
 ): React.JSX.Element {
   const t = useTranslate()
+  const trackAction = usePullRequestActionTracker(p.review.provider)
   const { review, pr, details, checks, gitLabPipelineCheck, comments } = p
   const { onAddComment, onResolveSelectedCommentsWithAI: onQueueAi } = p
   const [filter, setFilter] = useState<Filter>('all')
@@ -277,7 +279,12 @@ export function PullRequestActivitySection(
               key={id}
               type="button"
               aria-pressed={filter === id}
-              onClick={() => setFilter(id)}
+              onClick={() => {
+                if (filter !== id) {
+                  trackAction('activity_filter_changed', 'activity', id)
+                }
+                setFilter(id)
+              }}
               className={cn(TAB, filter === id && 'bg-secondary text-foreground')}
             >
               {lbl}

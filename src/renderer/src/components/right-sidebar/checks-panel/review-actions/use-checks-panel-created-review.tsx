@@ -1,5 +1,10 @@
 import { useCallback } from 'react'
+import { useAppStore } from '@/store/index'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
+import {
+  toPullRequestOpenProvider,
+  trackPullRequestPageOpened
+} from '../pull-request-sidebar-telemetry'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
@@ -66,6 +71,15 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
         return
       }
       if (createdReviewIsForeground(activeWorktreeId, panelShowsReview)) {
+        const { rightSidebarOpen, rightSidebarTab } = useAppStore.getState()
+        if (!rightSidebarOpen || rightSidebarTab !== 'checks') {
+          trackPullRequestPageOpened({
+            surface: 'sidebar',
+            source: 'pr_created',
+            has_review: true,
+            provider: toPullRequestOpenProvider(result.provider)
+          })
+        }
         setRightSidebarOpen(true)
         setRightSidebarTab('checks')
       }

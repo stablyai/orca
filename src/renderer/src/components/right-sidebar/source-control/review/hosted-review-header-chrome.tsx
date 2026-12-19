@@ -9,6 +9,10 @@ import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-lin
 import { openPullRequestTab } from '@/lib/source-control/review/pull-request-tab'
 import { useAppStore } from '@/store/index'
 import { useSourceControlScope } from '../panel/worktree-scope'
+import {
+  toPullRequestOpenProvider,
+  trackPullRequestPageOpened
+} from '../../checks-panel/pull-request-sidebar-telemetry'
 
 export function hostedReviewLabel(review: Pick<HostedReviewInfo, 'provider' | 'number'>): string {
   return `${review.provider === 'gitlab' ? 'MR' : 'PR'} #${review.number}`
@@ -83,12 +87,20 @@ export function HostedReviewHeaderLink({
             if (
               targetWorktreeId &&
               openPullRequestTab(targetWorktreeId, {
-                placementWorkspaceId: scope?.placementWorkspaceId ?? targetWorktreeId
+                placementWorkspaceId: scope?.placementWorkspaceId ?? targetWorktreeId,
+                telemetrySource: 'source_control_link',
+                telemetryProvider: review.provider
               })
             ) {
               return
             }
           }
+          trackPullRequestPageOpened({
+            surface: scope ? 'folder_sidebar' : 'sidebar',
+            source: 'source_control_link',
+            has_review: true,
+            provider: toPullRequestOpenProvider(review.provider)
+          })
           // Keep review details in Orca’s Checks tab.
           onOpenHostedReviewInChecks()
         }}

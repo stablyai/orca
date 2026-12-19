@@ -31,6 +31,12 @@ import { getGitHubPRCacheKey } from '../../../../../shared/github/cache/github-c
 import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
+import {
+  resolvePullRequestOpenSnapshot,
+  toPullRequestOpenProvider,
+  trackPullRequestPageOpened,
+  type PullRequestPageOpenSource
+} from '@/components/right-sidebar/checks-panel/pull-request-sidebar-telemetry'
 
 export {
   buildRestoredPullRequestOpenFile,
@@ -47,6 +53,8 @@ export type OpenPullRequestTabOptions = {
   resolveTargetGroupId?: () => string | undefined
   /** The workspace showing the tab, e.g. a folder workspace whose repo card owns this worktree. */
   placementWorkspaceId?: string
+  telemetrySource?: PullRequestPageOpenSource
+  telemetryProvider?: string
 }
 
 type PullRequestTabScopeState = WorktreeOperationRouteState &
@@ -231,6 +239,19 @@ export function openPullRequestTab(
   )
   const id = existing?.entityId ?? pullRequestTabId(worktreeId)
   const label = getPullRequestTabLabel(worktreeId, state)
+  const recordOpened = (): void => {
+    if (!options.telemetrySource) {
+      return
+    }
+    const snapshot = options.telemetryProvider
+      ? { has_review: true, provider: toPullRequestOpenProvider(options.telemetryProvider) }
+      : resolvePullRequestOpenSnapshot(state, worktreeId)
+    trackPullRequestPageOpened({
+      surface: 'editor_tab',
+      source: options.telemetrySource,
+      ...snapshot
+    })
+  }
   if (state.openFiles.some((file) => file.id === id)) {
     const placementHasTab =
       state.unifiedTabsByWorktree?.[placementWorkspaceId]?.some(
@@ -247,6 +268,7 @@ export function openPullRequestTab(
       undefined,
       targetGroupId
     )
+    recordOpened()
     return true
   }
   state.openFile(
@@ -269,5 +291,6 @@ export function openPullRequestTab(
       placementWorkspaceId
     }
   )
+  recordOpened()
   return true
 }

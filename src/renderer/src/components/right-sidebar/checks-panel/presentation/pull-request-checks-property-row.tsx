@@ -27,6 +27,7 @@ import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-detai
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { GHOST_TRIGGER, PropertyRow } from './pull-request-property-grid'
 import { MetaDivider } from './meta-divider'
+import { usePullRequestActionTracker } from '../pull-request-sidebar-telemetry'
 
 const SPIN = 'animate-spin motion-reduce:animate-none'
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
@@ -58,6 +59,7 @@ type Model = Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
 export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
   const { model, coldChecks } = p
   const t = useTranslate()
+  const trackAction = usePullRequestActionTracker(model.activeReview?.provider)
   const listId = useId()
   const [showAll, setShowAll] = useState(false)
   const [rerunning, setRerunning] = useState(false)
@@ -90,6 +92,7 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
     if (!isGH || !model.repo || !model.pr || rerunning) {
       return
     }
+    trackAction('rerun_failed_checks', 'checks_drawer')
     setRerunning(true)
     const { number: prNumber, headSha, prRepo = null } = model.pr
     const okMsg = t('auto.components.PullRequestPage.5963a6a852', 'Check rerun requested')
@@ -195,7 +198,12 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
           className={cn(GHOST_TRIGGER, 'max-w-[calc(100%+0.75rem)]')}
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
-          onClick={() => setChecksExpanded(!open)}
+          onClick={() => {
+            if (!open) {
+              trackAction('checks_list_expanded', 'checks_drawer')
+            }
+            setChecksExpanded(!open)
+          }}
         >
           <span className="truncate">
             {lead ? (
@@ -230,10 +238,19 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
             const RIcon = CHECK_ICON[k] ?? CircleDashed
             const isPipe = row.key === '__pipeline__'
             const expanded = !isPipe && expandedCheckKeys.has(row.key)
-            const onRow = (e: React.MouseEvent) =>
-              isPipe
-                ? row.check.url && openAppHttpLink(row.check.url, { event: e })
-                : toggleCheckExpanded(row)
+            const onRow = (e: React.MouseEvent) => {
+              if (isPipe) {
+                if (row.check.url) {
+                  trackAction('open_external', 'checks_drawer')
+                  openAppHttpLink(row.check.url, { event: e })
+                }
+                return
+              }
+              if (!expanded) {
+                trackAction('check_log_expanded', 'checks_drawer')
+              }
+              toggleCheckExpanded(row)
+            }
             return (
               <div key={row.key} className="min-w-0">
                 <div
@@ -270,7 +287,10 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
                       type="button"
                       aria-label={openLbl}
                       className={EXT_BTN}
-                      onClick={(e) => openAppHttpLink(row.check.url!, { event: e })}
+                      onClick={(e) => {
+                        trackAction('open_external', 'checks_drawer')
+                        openAppHttpLink(row.check.url!, { event: e })
+                      }}
                     >
                       <ExternalLink className="size-3" />
                     </button>
