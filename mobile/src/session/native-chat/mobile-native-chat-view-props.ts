@@ -23,6 +23,7 @@ import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeCha
 import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
 // unreachable: the host is out and nothing can wait for it, so the composer gives way to why.
 export type MobileNativeChatInputLockReason = 'disconnected' | 'unreachable' | 'waiting'
@@ -67,6 +68,10 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     sendSurfaceId: string
     /** The structured session this chat shows, where its cards' answers go; null before it has one. */
     sessionId?: string | null
+    /** Paired host id for multi-host RPC features such as the Swarm Board. */
+    hostId?: string | null
+    /** Explicit RPC client for this session's host when already resolved by the caller. */
+    rpcClient?: RpcClient | null
     /** Cross-agent target staged for the next send, snapshotted when queueing offline. */
     pickedTargetSelection?: StructuredAgentSessionTargetSelection
     getSendCompletionGeneration: () => number

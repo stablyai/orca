@@ -2991,6 +2991,17 @@
         },
         "tokens": "{{value0}} tokens"
       },
+      "swarm": {
+        "members": {
+          "postsCount_one": "{{count}} post",
+          "postsCount_other": "{{count}} posts",
+          "stepsCount_one": "{{count}} step",
+          "stepsCount_other": "{{count}} steps"
+        },
+        "slashBoardDescription": "Open the live Swarm Board",
+        "slashDescription": "Coordinate parallel agents or open the live board",
+        "slashPreviewNote": "(Preview & Quota Heavy)"
+      },
       "taskList": {
         "progress": "{{completed}} of {{total}} tasks completed",
         "progress_one": "{{completed}} of {{count}} task completed",

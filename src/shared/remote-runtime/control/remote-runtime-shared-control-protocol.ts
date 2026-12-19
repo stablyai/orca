@@ -57,6 +57,9 @@ export function getCleanupRequest(
       subscription.requestId
     )
   }
+  if (subscription.method === 'antigravitySwarm.subscribe') {
+    return cleanupBySubscriptionId('antigravitySwarm.unsubscribe', subscription.requestId)
+  }
   if (subscription.method === 'session.tabs.subscribeAll') {
     return {
       method: 'session.tabs.unsubscribeAll',

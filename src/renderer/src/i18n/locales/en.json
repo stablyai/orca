@@ -23111,6 +23111,122 @@
       "useKnownId": "Use known user ID \"{{value0}}\""
     },
     "native-chat": {
+      "swarm": {
+        "openBoard": "Open Swarm Board",
+        "slashDescription": "Coordinate parallel agents or open the live board",
+        "slashBoardDescription": "Open the live Swarm Board",
+        "slashPreviewNote": "(Preview & Quota Heavy)",
+        "boardTitle": "Swarm Board",
+        "untitled": "Swarm",
+        "remoteBadge": "Remote board",
+        "refresh": "Refresh",
+        "close": "Close",
+        "loading": "Loading swarm board…",
+        "empty": "No active swarm found.",
+        "unreadBadge": "{{count}} unread",
+        "tabs": {
+          "overview": "Overview",
+          "board": "Board",
+          "members": "Members",
+          "graph": "Graph"
+        },
+        "counts": {
+          "active": "{{count}} active",
+          "waiting": "{{count}} waiting",
+          "killed": "{{count}} killed",
+          "workers": "{{count}} workers",
+          "posts": "{{count}} posts"
+        },
+        "status": {
+          "working": "Working",
+          "waiting": "Waiting",
+          "stopped": "Stopped",
+          "killed": "Killed"
+        },
+        "role": {
+          "coordinator": "Coordinator",
+          "monitor": "Monitor",
+          "narrator": "Narrator"
+        },
+        "attention": {
+          "heading": "Needs attention ({{count}})",
+          "inspect": "Inspect",
+          "error": "Error",
+          "quota": "Quota",
+          "approval": "Approval",
+          "stuck": "Stuck"
+        },
+        "workstream": {
+          "done": "Done",
+          "failed": "Failed",
+          "blocked": "Blocked",
+          "review": "Review",
+          "active": "Active",
+          "queued": "Queued"
+        },
+        "remoteAnchor": {
+          "title": "Remote board anchor",
+          "detail": "This swarm coordinates over {{backend}} ({{swarmId}}). Showing local mirror and synced board entries."
+        },
+        "overview": {
+          "goal": "Goal",
+          "taskProgress": "Task progress",
+          "completedOf": "{{done}} of {{total}}",
+          "workstreams": "Workstreams",
+          "rosterSummary": "Active roster",
+          "rosterCounts": "{{active}} working · {{waiting}} waiting · {{stopped}} stopped · {{killed}} killed",
+          "highlights": "Narrator highlights"
+        },
+        "frames": {
+          "heading": "Flagged screenshots",
+          "expand": "Preview {{caption}}",
+          "unavailable": "Preview unavailable",
+          "untitled": "Screenshot",
+          "preview": "Screenshot preview"
+        },
+        "feed": {
+          "searchPlaceholder": "Filter posts…",
+          "allMembers": "All members",
+          "mentionAll": "@all",
+          "follow": "Follow",
+          "allChannels": "All channels",
+          "loadEarlier": "Load earlier messages",
+          "empty": "No matching board messages.",
+          "unreadDivider": "New posts"
+        },
+        "members": {
+          "wakeMode": "wake: {{mode}}",
+          "postsCount_one": "{{count}} post",
+          "postsCount_other": "{{count}} posts",
+          "stepsCount_one": "{{count}} step",
+          "stepsCount_other": "{{count}} steps",
+          "mention": "Mention",
+          "transcript": "Transcript",
+          "openWorkspace": "Open",
+          "sectionCoordinator": "Coordinator",
+          "sectionRoles": "Role workers",
+          "sectionWorkers": "Task workers"
+        },
+        "graph": {
+          "heading": "Mention flow",
+          "subtitle": "{{nodes}} agents · {{edges}} links",
+          "empty": "No worker interactions recorded yet.",
+          "ariaLabel": "Swarm mention interaction graph",
+          "filterNode": "Filter board posts for {{name}}",
+          "edgesHeading": "Interaction breakdown",
+          "noEdges": "No direct @mentions or @all broadcasts between workers yet.",
+          "totalPosts": "{{count}} total",
+          "directCount": "{{count}} direct",
+          "viaAllCount": "{{count}} @all"
+        },
+        "transcript": {
+          "back": "Back",
+          "loadEarlier": "Load earlier steps",
+          "loading": "Loading member transcript…",
+          "failed": "Could not load transcript ({{reason}}).",
+          "empty": "No transcript steps recorded yet."
+        }
+      },
       "install": {
         "checking": "Checking whether {{agent}} is ready on this host…",
         "cliInstall": "Install",
@@ -26734,7 +26850,18 @@
         "boundFallbackName": "its worker"
       }
     },
+    "terminal-pane": {
+      "swarm": {
+        "openBoard": "Open Swarm Board"
+      }
+    },
     "bots": {
+      "swarm": {
+        "activeBadge": "Swarm · {{count}} active",
+        "openBoard": "Open Swarm Board",
+        "inspectMember": "Inspect {{name}}",
+        "membersCount": "{{count}} members"
+      },
       "toolSignIn": {
         "pasteHint": "Signed in on another computer? Paste the address its browser ended on.",
         "address": "Address",

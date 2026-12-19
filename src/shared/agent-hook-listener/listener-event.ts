@@ -106,6 +106,18 @@ export type ToolSnapshot = {
   clearLastAssistantMessage?: boolean
 }
 
+/** Tracked Antigravity subagent or Swarm worker derived from child hooks. */
+export type AntigravityTrackedSubagent = {
+  name?: string
+  agentType?: string
+  model?: string
+  activity?: string
+  state: 'working' | 'waiting' | 'idle'
+  startedAt: number
+  /** Open `ask_question` / `ask_permission` calls on this child. */
+  openFeedbackTools?: Set<string>
+}
+
 /** Work agy runs beside the parent turn; see HookListenerState.antigravityChildWorkByPaneKey. */
 export type AntigravityChildWork = {
   subagentParent?: string
@@ -114,6 +126,8 @@ export type AntigravityChildWork = {
   commands?: Set<string>
   /** Subagent conversations whose latest hook was not a fully idle Stop. */
   openSubagents?: Set<string>
+  /** Active/parked subagent & Swarm worker metadata tracked across child hooks. */
+  subagentRoster?: Map<string, AntigravityTrackedSubagent>
   /** When a subagent last sent a fully idle Stop after the parent's latest event; agy may then end with no parent Stop. */
   helpersIdleAt?: number
   /** Parent turn called swarm_wait without error; the Stop it triggers parks the turn rather than finishing it. */

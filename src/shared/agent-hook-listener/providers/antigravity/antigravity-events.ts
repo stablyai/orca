@@ -17,6 +17,11 @@ import {
 import { routeAntigravityConversationHook } from './antigravity-presence-lock'
 import { readAntigravityToolCall } from './antigravity-tool-fields'
 import {
+  applyAntigravityChildConversationHook,
+  normalizeAntigravitySubagentLifecycleEvent
+} from './antigravity-child-hook-routing'
+import { antigravityRosterToSnapshots } from './antigravity-subagent-roster'
+import {
   ANTIGRAVITY_TUI_CONVERSATION_EVENT,
   activeAntigravityFeedbackTool,
   isAntigravityConversationUuid,
@@ -26,7 +31,6 @@ import {
   isAntigravityStopStillBusy,
   isAntigravitySubagentTool,
   isAntigravitySwarmWaitTool,
-  recoverAntigravityChildSubagentParent,
   resolveAntigravityKnownRootId,
   trackAntigravityBackgroundCommand,
   trackAntigravityFeedbackTool
@@ -81,47 +85,14 @@ export function normalizeAntigravityEvent(
   )
   if (role !== 'root') {
     if (role === 'child' && conversationId) {
-      const work = antigravityChildWork(state, paneKey)
-      if (lastStatus?.payload.state !== 'done') {
-        recoverAntigravityChildSubagentParent(work, hookPayload, knownRootId)
-      }
-      const open = (work.openSubagents ??= new Set())
-      const childToolName = readAntigravityToolCall(hookPayload).toolName
-      if (eventName === 'PreInvocation') {
-        work.swarmWaitParkedChildren?.delete(conversationId)
-      } else if (isAntigravitySwarmWaitTool(childToolName)) {
-        if (eventName === 'PreToolUse') {
-          ;(work.swarmWaitParkedChildren ??= new Set()).add(conversationId)
-        } else if (eventName === 'PostToolUse') {
-          if (readFirstString(hookPayload, ['error'])) {
-            work.swarmWaitParkedChildren?.delete(conversationId)
-          } else {
-            ;(work.swarmWaitParkedChildren ??= new Set()).add(conversationId)
-          }
-        }
-      }
-      if (eventName === 'Stop' && !isAntigravityStopStillBusy(hookPayload)) {
-        open.delete(conversationId)
-        const childParkedBySwarmWait =
-          work.swarmWaitParkedChildren?.delete(conversationId) === true &&
-          !isAntigravityStopFailed(hookPayload) &&
-          !isAntigravityStopCanceled(hookPayload)
-        // A parked child or parked coordinator is waiting on the board, not ending the run; opening
-        // helpersIdleAt here would let OSC 7501 done settle the coordinator after the grace.
-        if (
-          !childParkedBySwarmWait &&
-          work.swarmWaitParked !== true &&
-          open.size === 0 &&
-          (work.commands?.size ?? 0) === 0
-        ) {
-          work.helpersIdleAt = Date.now()
-        } else {
-          delete work.helpersIdleAt
-        }
-      } else {
-        open.add(conversationId)
-        delete work.helpersIdleAt
-      }
+      applyAntigravityChildConversationHook(
+        antigravityChildWork(state, paneKey),
+        eventName,
+        conversationId,
+        hookPayload,
+        knownRootId,
+        lastStatus?.payload.state === 'done'
+      )
     }
     return null
   }
@@ -133,6 +104,7 @@ export function normalizeAntigravityEvent(
     delete existingWork.subagentParent
     delete existingWork.subagentParentProvisional
     delete existingWork.openSubagents
+    delete existingWork.subagentRoster
     delete existingWork.swarmWaitParked
     delete existingWork.swarmWaitParkedChildren
     delete existingWork.openFeedbackTools
@@ -181,6 +153,17 @@ export function normalizeAntigravityEvent(
   ) {
     // Ignore bookkeeping PostToolUse after Stop so finished rows do not resurrect.
     return null
+  }
+
+  if (eventName === 'SubagentStart' || eventName === 'SubagentStop') {
+    return normalizeAntigravitySubagentLifecycleEvent(
+      state,
+      antigravityChildWork(state, paneKey),
+      eventName,
+      paneKey,
+      conversationId,
+      hookPayload
+    )
   }
 
   const { toolName, callId: toolCallId, toolInputSource } = readAntigravityToolCall(hookPayload)
@@ -297,6 +280,8 @@ export function normalizeAntigravityEvent(
     agentType: 'antigravity',
     ...(model ? { model } : {}),
     ...snapshot,
+    subagents:
+      stateName === 'done' ? undefined : antigravityRosterToSnapshots(childWork?.subagentRoster),
     ...(heldOpenByCommands ? { workingMode: 'monitoring' as const } : {}),
     mainAgent:
       failed || heldOpenByHelpers || heldOpenByCommands

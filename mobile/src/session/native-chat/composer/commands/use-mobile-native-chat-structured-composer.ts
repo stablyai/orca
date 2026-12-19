@@ -18,10 +18,11 @@ export function useMobileNativeChatStructuredComposer(args: {
   threadGoal: MobileStructuredThreadGoal | null
   mcpPanel: MobileStructuredMcpPanel | null
   accountUsage: MobileStructuredAccountUsage | null
+  openSwarmBoard?: (() => void) | null
   onCommandNotice: (message: string) => void
 }): MobileNativeChatStructuredComposer | null {
   const { structured, acceptsFiles, compactInstructions, files, threadGoal, mcpPanel } = args
-  const { accountUsage, conversationCommands, onCommandNotice } = args
+  const { accountUsage, conversationCommands, openSwarmBoard = null, onCommandNotice } = args
   const { commands, onMenuOpen, setMenuOpen } = args.sessionCommands
   const { files: pendingFiles, attachFiles, attachPastedText, removeFiles } = files
   // Memoize commands separately so attachment changes cannot rebuild the menu catalog.
@@ -52,6 +53,7 @@ export function useMobileNativeChatStructuredComposer(args: {
             threadGoal,
             mcpPanel,
             accountUsage,
+            openSwarmBoard,
             onCommandNotice
           }
         : null,
@@ -59,6 +61,7 @@ export function useMobileNativeChatStructuredComposer(args: {
       threadGoal,
       mcpPanel,
       accountUsage,
+      openSwarmBoard,
       onCommandNotice,
       acceptsFiles,
       attachFiles,

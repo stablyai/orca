@@ -28,6 +28,7 @@ import type { AgentHookServerTmuxStatus } from './server-tmux-status'
 import { AgentHookServerHookRowFiling } from './server-hook-row-filing'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
+import { resolveAntigravitySwarmHookEvent } from './server-antigravity-swarm-enrichment'
 import {
   ServerHookTranscriptPrefetch,
   type PrefetchedHookScope
@@ -144,7 +145,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     isReplay: boolean
   ): NormalizedLocalHook {
     if (source !== 'claude' || typeof body !== 'object' || body === null) {
-      const event = normalizeHookPayload(this.state, source, body, this.env, {
+      const normalized = normalizeHookPayload(this.state, source, body, this.env, {
         isReplay,
         admitOpenCodeTui: (identity) => {
           const disposition = this.getAgentStatusDisposition(identity.paneKey, {
@@ -158,6 +159,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
           return disposition !== 'suppress'
         }
       })
+      const event = resolveAntigravitySwarmHookEvent(this.state, source, normalized, body, isReplay)
       retainOpenCodeWriterTopology(event, source, body)
       if (event?.hookEventName === 'SessionStart' && isOpenCodeSharedServerPost(source, body)) {
         this.kickOpenCodeBinder()

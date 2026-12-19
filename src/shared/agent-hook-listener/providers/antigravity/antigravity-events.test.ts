@@ -725,3 +725,134 @@ it('keeps ask_question/ask_permission waiting across unrelated background tool P
     })
   ).toMatchObject({ state: 'working' })
 })
+
+it('surfaces active Antigravity subagents and approval waits while hiding swarm_wait sleepers and resetting on TuiConversationChanged', () => {
+  const paneKey = 'tab-roster:11111111-1111-4111-8111-111111111111'
+  const rootA = '11111111-1111-4111-8111-111111111111'
+  const rootB = '22222222-2222-4222-8222-222222222222'
+  const state = createHookListenerState()
+
+  const send = (event: string, payload: Record<string, unknown>) =>
+    normalizeHookPayload(
+      state,
+      'antigravity',
+      { paneKey, env: 'production', hook_event_name: event, payload },
+      'production'
+    )
+
+  const admit = (event: string, payload: Record<string, unknown>) => {
+    const res = send(event, payload)
+    if (res) {
+      admitLegacyAgentStatus(
+        state,
+        'main-status-hydration',
+        res,
+        AGENT_STATUS_PERSISTED_HYDRATION_MODE
+      )
+    }
+    return res
+  }
+
+  expect(
+    admit('PreInvocation', {
+      conversationId: rootA,
+      lastUserInput: '/swarm build feature',
+      model: 'gemini-3.5-pro'
+    })?.payload
+  ).toMatchObject({ state: 'working', model: 'gemini-3.5-pro', subagents: undefined })
+
+  // SubagentStart surfaces an active worker immediately.
+  const started = admit('SubagentStart', {
+    conversationId: rootA,
+    agent_id: 'worker-alpha',
+    agent_name: 'core-data',
+    agent_type: 'worker',
+    model: 'gemini-3.5-flash'
+  })
+  expect(started?.payload.subagents).toEqual([
+    expect.objectContaining({
+      id: 'worker-alpha',
+      description: 'core-data',
+      agentType: 'worker',
+      model: 'gemini-3.5-flash',
+      state: 'working'
+    })
+  ])
+
+  // Child tool activity and approval wait update the roster while keeping child hooks silent (null).
+  expect(
+    send('PreToolUse', {
+      conversationId: 'worker-alpha',
+      parentConversationId: rootA,
+      toolCall: { id: 'c1', name: 'ask_permission', args: { Action: 'Run tests' } }
+    })
+  ).toBeNull()
+  expect(
+    send('PreInvocation', {
+      conversationId: 'worker-beta',
+      parentConversationId: rootA,
+      member_name: 'swarm-ui',
+      model: 'gemini-3.5-pro'
+    })
+  ).toBeNull()
+  expect(
+    send('PreToolUse', {
+      conversationId: 'worker-beta',
+      parentConversationId: rootA,
+      toolCall: { id: 'c2', name: 'swarm_wait', args: { since: 1 } }
+    })
+  ).toBeNull()
+  expect(
+    send('Stop', {
+      conversationId: 'worker-beta',
+      parentConversationId: rootA,
+      fullyIdle: true,
+      terminationReason: 'TERMINAL_CUSTOM_HOOK'
+    })
+  ).toBeNull()
+
+  // Coordinator parks on swarm_wait: active waiting worker stays visible, sleeping worker is hidden, park hold preserved.
+  admit('PreToolUse', {
+    conversationId: rootA,
+    toolCall: { name: 'swarm_wait', args: { since: 2 } }
+  })
+  const parked = admit('Stop', {
+    conversationId: rootA,
+    fullyIdle: true,
+    terminationReason: 'TERMINAL_CUSTOM_HOOK'
+  })
+  expect(parked?.payload).toMatchObject({
+    state: 'working',
+    mainAgent: { state: 'done' },
+    subagents: [
+      expect.objectContaining({
+        id: 'worker-alpha',
+        description: 'core-data',
+        state: 'waiting'
+      })
+    ]
+  })
+  expect(parked?.payload.subagents).toHaveLength(1)
+
+  // SubagentStop removes the worker cleanly.
+  const afterStop = admit('SubagentStop', {
+    conversationId: rootA,
+    agent_id: 'worker-alpha'
+  })
+  expect(afterStop?.payload.subagents).toBeUndefined()
+
+  // Switching conversations via TuiConversationChanged resets the roster completely.
+  const gammaStart = admit('SubagentStart', {
+    conversationId: rootA,
+    agent_id: 'worker-gamma',
+    agent_name: 'verifier'
+  })
+  expect(gammaStart?.payload.subagents).toHaveLength(1)
+  expect(state.antigravityChildWorkByPaneKey.get(paneKey)?.subagentRoster?.size).toBe(2)
+  const switched = admit(ANTIGRAVITY_TUI_CONVERSATION_EVENT, {
+    conversation_id: rootB,
+    agent_state: 'idle'
+  })
+  expect(switched?.payload).toMatchObject({ state: 'done', sessionBoundary: true })
+  expect(state.antigravityChildWorkByPaneKey.has(paneKey)).toBe(false)
+})

@@ -305,7 +305,8 @@ export function useNativeChatComposerSubmit(args: {
         args.agent,
         structuredTransport.optionSnapshot,
         structuredTransport.mcpPanel !== undefined,
-        structuredTransport
+        structuredTransport,
+        structuredTransport.swarmBoard !== undefined
       )
     )
   return { send, goalMode, messageDelivery, orcaCommand }
