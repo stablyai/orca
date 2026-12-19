@@ -360,11 +360,12 @@ it('keeps a reselected group when a previous group finishes loading later', asyn
 })
 
 it('keeps a newer room pick when the earlier thread tab arrives', async () => {
-  await openBotGroup(room)
+  const group = { ...room, threads: [{ id: 'delayed', createdAt: 1, members: room.members }] }
+  await openBotGroup(group)
   await main!.settle()
   layoutApplyTestTransport.answerWith('pending')
-  await openBotGroup(room, 'delayed')
-  await openBotGroup(room, room.id)
+  await openBotGroup(group, 'delayed')
+  await openBotGroup(group, group.id)
   layoutApplyTestTransport.answerWith('apply')
   layoutApplyTestTransport.answerPending()
   await main!.settle()

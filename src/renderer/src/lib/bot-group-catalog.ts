@@ -15,7 +15,8 @@ import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owne
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
-import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
+import { watchChatOpenIntent } from './agent-session/open/chat-open-intent'
+import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import {
   isTabOwnedByThisWindow,
@@ -48,11 +49,11 @@ function showRoomTab(workspace: string, tabId: string, executionHostId?: Executi
 }
 
 /** A group switch keeps its active thread. A Chats menu pick names the room, including the original. */
-export async function openBotGroup(group: BotGroup, roomId?: string): Promise<void> {
+export async function openBotGroup(group: BotGroup, roomId?: string): Promise<boolean> {
   cancelPendingBotThreadOpen()
-  cancelPendingChatOpen()
-  const threadId = roomId === group.id ? undefined : roomId
-  await openBotGroupRoom(group, roomId, botGroupRoomLabel(group, threadId))
+  const intent = watchChatOpenIntent()
+  const label = botGroupRoomLabel(group, roomId === group.id ? undefined : roomId)
+  return openBotGroupRoom(group, roomId, label, () => !intent.moved()).finally(intent.stop)
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
@@ -61,13 +62,26 @@ export async function startBotGroupThread(group: BotGroup): Promise<void> {
   const environmentId = runtimeTargetEnvironmentId(botTarget(group))
   const openTab =
     environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
-  const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
-    group,
-    'bots.groups.newThread',
-    openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
-  )
-  await refreshBotHostGroups(group.hostId)
-  await openBotGroupRoom(saved, threadId, botGroupRoomLabel(saved, threadId))
+  cancelPendingBotThreadOpen()
+  const intent = watchChatOpenIntent()
+  try {
+    const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
+      group,
+      'bots.groups.newThread',
+      openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
+    )
+    await refreshBotHostGroups(group.hostId)
+    const label = botGroupRoomLabel(saved, threadId)
+    const current = () => !intent.moved()
+    if (current() && (await openBotGroupRoom(saved, threadId, label, current))) {
+      return
+    }
+    if (!roomTab(useAppStore.getState(), saved, threadId)) {
+      addRoomTab(saved, threadId, label, false)
+    }
+  } finally {
+    intent.stop()
+  }
 }
 
 /** A room whose home can't open; a blocked path has already shown its own notice. */
@@ -85,7 +99,7 @@ export async function openBotGroupRoom(
   group: BotGroup,
   requestedRoomId: string | undefined,
   label: string,
-  current?: () => boolean,
+  current: () => boolean,
   signal?: AbortSignal
 ): Promise<boolean> {
   try {
@@ -96,11 +110,11 @@ export async function openBotGroupRoom(
       signal
     )
   } catch (error) {
-    if (current?.() !== false && !signal?.aborted) {
+    if (current() && !signal?.aborted) {
       throw error
     }
   }
-  if (current?.() === false || signal?.aborted) {
+  if (!current() || signal?.aborted) {
     return false
   }
   // Group homes are not sidebar rows, so there is nothing to reveal.
@@ -133,19 +147,30 @@ export async function openBotGroupRoom(
       : roomTab(state, group, roomId)
   if (existing) {
     showRoomTab(workspace, existing.id, group.hostId)
-    return true
+  } else {
+    addRoomTab(group, roomId, label, true)
   }
-  const drawHere = (tabId?: string): string =>
+  return true
+}
+
+function addRoomTab(group: BotGroup, roomId: string, label: string, activate: boolean): void {
+  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+  const state = useAppStore.getState()
+  const drawHere = (select: boolean, tabId?: string): string =>
     state.createUnifiedTab(workspace, 'room', {
       ...(tabId ? { id: tabId } : {}),
       entityId: roomId,
       executionHostId: group.hostId,
+      activate: select,
       label
     }).id
   const groupId =
     state.activeGroupIdByWorktree[workspace] ?? state.ensureWorktreeRootGroup(workspace)
   if (groupId) {
     const tabId = createBrowserUuid()
+    // Workspace activation ends the lookup intent. Keep the tab's focus request live until its frame arrives.
+    const focus = activate ? watchChatOpenIntent() : null
+    const shouldFocus = () => focus !== null && !focus.moved()
     const sent = openContentTabThroughLayoutOwner(state, {
       worktreeId: workspace,
       entityId: roomId,
@@ -157,15 +182,24 @@ export async function openBotGroupRoom(
         ...newGroupSplitOf(state, workspace, groupId, tabId)
       },
       facts: { label },
-      shown: (shownId) => showRoomTab(workspace, shownId, group.hostId),
-      drawHere: () => drawHere(tabId)
+      shown: (shownId) => {
+        if (shouldFocus()) {
+          showRoomTab(workspace, shownId, group.hostId)
+        }
+      },
+      drawHere: () => drawHere(shouldFocus(), tabId)
     })
+    if (focus) {
+      afterPendingTab(tabId, focus.stop)
+    }
     if (sent) {
-      return true
+      return
     }
   }
-  showRoomTab(workspace, drawHere(), group.hostId)
-  return true
+  const drawn = drawHere(activate)
+  if (activate) {
+    showRoomTab(workspace, drawn, group.hostId)
+  }
 }
 
 /** The room in front, the group's or a thread's, for the sidebar's current row. */
