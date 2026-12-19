@@ -1,3 +1,4 @@
+import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
@@ -14,7 +15,7 @@ import type { SidebarBotsSectionProps } from './SidebarBotsSection'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { watchPendingSidebarRename } from '@/components/sidebar/worktree-list/navigation/watch-pending-sidebar-rename'
 import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
-import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
+import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import {
   botSidebarEntryKey,
   getHostKeyedBotSidebarEntries,
@@ -317,9 +318,7 @@ export function SidebarBotsSectionContent({
             {collapsed || windowScoped ? null : <SharedBotRequestRows />}
             {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
             {collapsed ? null : savedEntries.length > 0 && entries.length === 0 ? (
-              <div className="px-4 text-xs text-muted-foreground">
-                {t('bots.options.noneMatch', 'No bots match these filters.')}
-              </div>
+              <BotSidebarFilterHint focusRef={search.buttonRef} />
             ) : entries.length === 0 && unresolvedClaims.length === 0 ? (
               hasRequests || windowScoped || !knownNoBot ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />

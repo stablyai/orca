@@ -556,7 +556,13 @@
       "scheduling": "Planification",
       "scheduled": "Planifié",
       "opensDetails": "Ouvre les détails",
-      "loadedSkill": "Skill {{value0}} chargée"
+      "loadedSkill": "Skill {{value0}} chargée",
+      "checkingSubagents": "Vérification des sous-agents",
+      "checkedSubagents": "Sous-agents vérifiés",
+      "stoppingSubagent": "Arrêt d’un sous-agent",
+      "stoppedSubagent": "Sous-agent arrêté",
+      "stoppingSubagents": "Arrêt de tous les sous-agents",
+      "stoppedSubagents": "Tous les sous-agents arrêtés"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Réessayer le message complet",

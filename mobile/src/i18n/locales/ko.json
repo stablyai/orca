@@ -892,7 +892,13 @@
       "scheduling": "예약 중",
       "scheduled": "예약됨",
       "opensDetails": "세부 정보 열기",
-      "loadedSkill": "{{value0}} 스킬을 불러왔습니다"
+      "loadedSkill": "{{value0}} 스킬을 불러왔습니다",
+      "checkingSubagents": "하위 에이전트 확인 중",
+      "checkedSubagents": "하위 에이전트 확인함",
+      "stoppingSubagent": "하위 에이전트 중지 중",
+      "stoppedSubagent": "하위 에이전트 중지함",
+      "stoppingSubagents": "모든 하위 에이전트 중지 중",
+      "stoppedSubagents": "모든 하위 에이전트 중지함"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "전체 메시지 다시 불러오기",

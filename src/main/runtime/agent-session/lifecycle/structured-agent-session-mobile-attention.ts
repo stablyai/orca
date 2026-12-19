@@ -65,6 +65,8 @@ export type StructuredAttentionMobileDeliveryDeps = {
   readBotGroupRoom?: (sessionId: string) => BotGroupRoomOfSession | null
   /** O(1) check for whether a workspace is a bot's home, so quiet bot markers never push to phones. */
   isBotHome?: (workspaceId: string) => boolean
+  /** Whether the session's work belongs to this host's owner; absent treats every session as the owner's. */
+  isOwnerSession?: (sessionId: string) => boolean
   /** Whether the session answers a Slack thread; its replies are written in Slack's markup. */
   repliesInSlack?: (sessionId: string) => boolean
   dispatch: (event: MobileNotificationDispatchEvent) => void
@@ -162,6 +164,9 @@ export function createStructuredAttentionMobileDelivery(
         return
       }
       const { scope, sessionId } = edge.type === 'prompt' ? edge.prompt : edge.completion
+      if (deps.isOwnerSession && !deps.isOwnerSession(sessionId)) {
+        return
+      }
       // The host has no window tab id; the phone matches this session-derived key to the chat.
       const paneKey = chatPaneKey(sessionId)
       const readOrchestration = () => deps.readOrchestration(paneKey)

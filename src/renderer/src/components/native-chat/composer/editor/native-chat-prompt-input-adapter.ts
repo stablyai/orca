@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
-import { TextSelection } from '@tiptap/pm/state'
+import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Slice } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
@@ -133,7 +133,7 @@ export function createNativeChatPromptInput({
     }
     return insertion
   }
-  return {
+  const input: NativeChatComposerInput = {
     captureInsertion: () =>
       isNativeChatComposerEditorDisposed(editor) ? undefined : capture(editor.state.selection.from),
     trackTextPosition: (offset, changed) =>
@@ -145,6 +145,11 @@ export function createNativeChatPromptInput({
     insertText: whenLive((text) =>
       pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text)))
     ),
+    clearValueAndResetUndoHistory: whenLive(() => {
+      input.value = ''
+      const { doc, selection, plugins } = editor.state
+      editor.view.updateState(EditorState.create({ doc, selection, plugins }))
+    }),
     get value() {
       return promptText(editor.state.doc)
     },
@@ -279,4 +284,5 @@ export function createNativeChatPromptInput({
       )
     })
   }
+  return input
 }

@@ -548,7 +548,13 @@
       "scheduling": "Wird geplant",
       "scheduled": "Geplant",
       "opensDetails": "Öffnet Details",
-      "loadedSkill": "Skill „{{value0}}“ geladen"
+      "loadedSkill": "Skill „{{value0}}“ geladen",
+      "checkingSubagents": "Prüfe Unteragenten",
+      "checkedSubagents": "Unteragenten geprüft",
+      "stoppingSubagent": "Stoppe einen Unteragenten",
+      "stoppedSubagent": "Einen Unteragenten gestoppt",
+      "stoppingSubagents": "Stoppe alle Unteragenten",
+      "stoppedSubagents": "Alle Unteragenten gestoppt"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Ganze Nachricht erneut laden",
