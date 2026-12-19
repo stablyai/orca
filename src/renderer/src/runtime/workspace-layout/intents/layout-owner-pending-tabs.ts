@@ -3,8 +3,8 @@
 /** The tab main's frame shows (its own id for a repeat open), or null when main refused. */
 type Outcome = string | null
 
-/** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it. */
-/** `wrapsTab`: a placement awaiting another pending tab's outcome; it never draws a tab itself. */
+/** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it;
+ *  `wrapsTab`: a placement awaiting another pending tab's outcome, drawing no tab itself. */
 type PendingAsk =
   | { kind: 'open'; groupId?: string; wrapsTab?: true }
   | { kind: 'close'; cleansFile?: true }

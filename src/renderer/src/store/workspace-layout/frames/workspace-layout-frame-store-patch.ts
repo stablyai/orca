@@ -133,10 +133,12 @@ export function buildLayoutFrameStorePatch(
   keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
   keyed('activeGroupIdByWorktree', (key) => built.activeGroupIdByWorktree[key])
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
-  // A file the window selected on open stays selected until main's frame draws its tab.
+  const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
+  // A file the window selected on open stays selected until main's frame draws its tab, unless main
+  // already replaced that tab.
   const openingFileId = (key: string): string | null => {
     const fileId = state.activeFileIdByWorktree[key]
-    return fileId && isEntityOpenPending(key, fileId) ? fileId : null
+    return fileId && pendingEntities.has(fileId) && isEntityOpenPending(key, fileId) ? fileId : null
   }
   keyed(
     'activeFileIdByWorktree',
@@ -176,7 +178,6 @@ export function buildLayoutFrameStorePatch(
     )
   const shown = editorEntities(state.unifiedTabsByWorktree)
   const stillShown = editorEntities(built.unifiedTabsByWorktree)
-  const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
   const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const keeps = (file: AppState['openFiles'][number]): boolean => {
     const entity = file.id
