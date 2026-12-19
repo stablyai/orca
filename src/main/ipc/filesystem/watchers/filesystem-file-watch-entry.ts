@@ -31,6 +31,7 @@ export type FileWatchEntry = {
   missingTimer?: ReturnType<typeof setTimeout>
   refreshing: Promise<void> | null
   refreshAgain: boolean
+  refreshRebind: boolean
   closed: boolean
 }
 
@@ -91,16 +92,30 @@ function publish(entry: FileWatchEntry, snapshot: FileWatchSnapshot): void {
   }
 }
 
-function refresh(entry: FileWatchEntry): Promise<void> {
+function refresh(entry: FileWatchEntry, rebind = false): Promise<void> {
+  entry.refreshRebind ||= rebind
   if (entry.refreshing) {
     entry.refreshAgain = true
     return entry.refreshing
   }
   entry.refreshing = (async () => {
     do {
-      entry.refreshAgain = false
+      const checkRebind = entry.refreshRebind
+      entry.refreshAgain = entry.refreshRebind = false
       const snapshot = await readSnapshot(entry.realPath)
       if (entry.closed) {
+        return
+      }
+      if (
+        checkRebind &&
+        entry.last &&
+        snapshot &&
+        (snapshot.state === 'missing' ||
+          (entry.last.state === 'bound' && snapshot.identity !== entry.last.identity))
+      ) {
+        void entry.subscription?.unsubscribe().catch(() => undefined)
+        entry.subscription = null
+        void handleWatchEnd(entry, new Error(WATCHER_ROOT_DELETED))
         return
       }
       if (snapshot) {
@@ -176,7 +191,7 @@ function subscribe(entry: FileWatchEntry): Promise<void> {
       // The helper asks for a look while OS events are stalled, and once when they return.
       onOverflow: () => {
         if (current()) {
-          void refresh(entry)
+          void refresh(entry, true)
         }
       },
       onTerminalError: (error) => {
@@ -242,6 +257,7 @@ export function acquireFileWatchEntry(realPath: string): FileWatchEntry {
     subscription: null,
     refreshing: null,
     refreshAgain: false,
+    refreshRebind: false,
     closed: false
   }
   entries.set(realPath, entry)

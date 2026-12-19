@@ -37,7 +37,8 @@ export class SymlinkedTabFolderWatches {
       (key) => this.openPaths.has(key),
       onWatchError,
       (key) => this.stopGrace(key),
-      (payload) => this.handOver?.(payload)
+      (payload) => this.handOver?.(payload),
+      () => this.onLinked()
     )
   }
 
@@ -107,7 +108,6 @@ export class SymlinkedTabFolderWatches {
           // Why: the tab may have closed, or the hook unmounted, while main answered.
           if (link && this.folders.get(key) === folder) {
             this.plan.link(folder, link, heldWatchRoots)
-            this.onLinked()
           }
         })
     }
@@ -117,7 +117,7 @@ export class SymlinkedTabFolderWatches {
   watchesFolder(folderPath: string): boolean {
     for (const folder of this.foldersByPath.get(normalizeRuntimePathForComparison(folderPath)) ??
       []) {
-      if (folder.candidates !== undefined) {
+      if (folder.covered) {
         return true
       }
     }

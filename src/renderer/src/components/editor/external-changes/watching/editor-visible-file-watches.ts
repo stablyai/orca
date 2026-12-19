@@ -31,6 +31,8 @@ type HeldFileWatch = {
   id: string
   target: VisibleFileWatchTarget
   unavailable: boolean
+  snapshotOnly?: boolean
+  resyncOnShow?: boolean
   awaitingBaseline?: Snapshot
 }
 
@@ -76,6 +78,14 @@ export class VisibleFileWatches {
   sync(targets: WatchTargets, openFiles: AppState['openFiles']): void {
     this.desired = targets
     this.latestOpenFiles = openFiles
+    for (const [key, held] of this.held) {
+      if (held.snapshotOnly && !targets.has(key)) {
+        held.resyncOnShow = true
+      }
+    }
+    if (this.stopAwaitingBaselines) {
+      this.checkAwaitingBaselines()
+    }
     this.clearTimer()
     if (targets.size > 0 || this.held.size > 0 || this.reconciled.size > 0) {
       this.flushTimer = setTimeout(() => {
@@ -88,30 +98,31 @@ export class VisibleFileWatches {
   dispose(): void {
     this.clearTimer()
     this.stopAwaitingBaselines?.()
-    this.stopAwaitingBaselines = null
+    this.stopAwaitingBaselines = this.prunedFor = null
     this.desired = new Map()
     this.latestOpenFiles = []
-    this.prunedFor = null
     this.unsubscribe()
-    for (const [key, held] of this.held) {
-      this.release(key, held)
-    }
+    this.held.forEach((held, key) => this.release(key, held))
     this.reconciled.clear()
   }
 
   private clearTimer(): void {
-    if (this.flushTimer !== null) {
-      clearTimeout(this.flushTimer)
-      this.flushTimer = null
-    }
+    clearTimeout(this.flushTimer ?? undefined)
+    this.flushTimer = null
   }
 
   private flush(): void {
     const targets = this.desired
     // Why acquire first: a path moving between two targets keeps main's shared watch armed.
     for (const [key, target] of targets) {
-      if (!this.held.has(key)) {
+      const current = this.held.get(key)
+      if (!current || current.resyncOnShow) {
+        if (current) {
+          this.release(key, current)
+        }
         this.acquire(key, target)
+      } else {
+        current.target = target
       }
     }
     for (const [key, held] of this.held) {
@@ -129,19 +140,10 @@ export class VisibleFileWatches {
       return
     }
     this.prunedFor = this.latestOpenFiles
-    let hasUnwanted = false
-    for (const key of this.reconciled.keys()) {
-      if (!this.desired.has(key)) {
-        hasUnwanted = true
-        break
-      }
-    }
-    if (!hasUnwanted) {
+    if ([...this.reconciled.keys()].every((key) => this.desired.has(key))) {
       return
     }
-    const open = new Set(
-      this.latestOpenFiles.map((file) => documentKey(file.worktreeId, file.filePath))
-    )
+    const open = new Set(this.latestOpenFiles.map((f) => documentKey(f.worktreeId, f.filePath)))
     for (const [key, { document }] of this.reconciled) {
       if (!this.desired.has(key) && !open.has(document)) {
         this.reconciled.delete(key)
@@ -161,6 +163,9 @@ export class VisibleFileWatches {
           }
           if (result.status === 'unavailable') {
             this.markUnavailable(held)
+          } else if (result.status === 'unsupported') {
+            held.snapshotOnly = true
+            held.resyncOnShow = !this.desired.has(key)
           }
           if (result.snapshot) {
             this.settle(key, held, result.snapshot, 'answer')
@@ -177,7 +182,9 @@ export class VisibleFileWatches {
   private release(key: string, held: HeldFileWatch): void {
     this.held.delete(key)
     this.clearAwait(held)
-    void window.api.fs.unwatchFile(held.id).catch(() => undefined)
+    if (!held.snapshotOnly) {
+      void window.api.fs.unwatchFile(held.id).catch(() => undefined)
+    }
     if (held.unavailable) {
       const path = held.target.documentPath
       const pathKey = normalizeRuntimePathForComparison(path)
@@ -223,7 +230,7 @@ export class VisibleFileWatches {
   }
 
   private checkAwaitingBaselines(): void {
-    let ready: [string, HeldFileWatch, Snapshot][] | undefined
+    const ready: [string, HeldFileWatch, Snapshot][] = []
     for (const [key, held] of this.held) {
       const snapshot = held.awaitingBaseline
       const file = snapshot ? this.tabFor(key, held) : undefined
@@ -232,17 +239,15 @@ export class VisibleFileWatches {
         file &&
         (file.lastKnownDiskSignature !== undefined || isTombstoned(file.externalMutation))
       ) {
-        ;(ready ??= []).push([key, held, snapshot])
+        ready.push([key, held, snapshot])
         held.awaitingBaseline = undefined
       }
     }
-    if (!ready) {
+    if (ready.length === 0) {
       return
     }
     this.syncBaselineSubscription()
-    for (const [key, held, snapshot] of ready) {
-      void this.catchUp(key, held, snapshot)
-    }
+    ready.forEach(([key, held, snapshot]) => void this.catchUp(key, held, snapshot))
   }
 
   private record(key: string, held: HeldFileWatch, snapshot: Snapshot, verified: boolean): void {
@@ -291,10 +296,8 @@ export class VisibleFileWatches {
       }
       return
     }
-    const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
-    const disk = await readFileForEchoVerification(target, file, runtimeEnvironmentId).catch(
-      () => null
-    )
+    const runtimeId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
+    const disk = await readFileForEchoVerification(target, file, runtimeId).catch(() => null)
     // Why: a failed read proves no change; a released watch or newer verified snapshot wins.
     if (!disk || this.held.get(key) !== held || this.reconciled.get(key)?.verified) {
       return

@@ -164,7 +164,10 @@ export function selectVisibleFileWatchTargets(
       }
     }
   }
-  if (next.size !== cachedTargets.size || [...next.keys()].some((key) => !cachedTargets.has(key))) {
+  if (
+    next.size !== cachedTargets.size ||
+    [...next].some(([key, target]) => cachedTargets.get(key)?.fileId !== target.fileId)
+  ) {
     cachedTargets = next
   }
   return cachedTargets

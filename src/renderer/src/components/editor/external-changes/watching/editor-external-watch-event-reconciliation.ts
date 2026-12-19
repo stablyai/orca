@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { canAutoSaveOpenFile } from '@/components/editor/autosave/editor-autosave'
 import {
@@ -73,8 +74,16 @@ export function buildEditorExternalWatchEventHandler(
 } {
   const pendingDeletes = new Map<string, PendingDelete>()
   const folderDeleteTimers = new Set<ReturnType<typeof setTimeout>>()
+  const clearPendingDelete = (key: string): void => {
+    clearTimeout(pendingDeletes.get(key)?.timer)
+    pendingDeletes.delete(key)
+  }
   const pendingKey = (target: EditorExternalWatchTarget, absolutePath: string): string =>
-    `${target.worktreeId}::${target.runtimeEnvironmentId ?? 'client'}::${absolutePath}`
+    `${target.worktreeId}::${target.runtimeEnvironmentId ?? 'client'}::${
+      target.documentPath !== undefined
+        ? externalChangePathKeyFor(target.worktreePath)(target.documentPath)
+        : absolutePath
+    }`
 
   const handleFsChanged = (
     payload: FsChangedPayload,
@@ -156,12 +165,7 @@ export function buildEditorExternalWatchEventHandler(
     supersedeOverflowProbesForBatch(batchPaths, openFilesAtStart)
     const createOrUpdatePaths = batchPaths.createOrUpdatePaths
     for (const createdPath of createOrUpdatePaths.keys()) {
-      const key = pendingKey(target, createdPath)
-      const existing = pendingDeletes.get(key)
-      if (existing) {
-        clearTimeout(existing.timer)
-        pendingDeletes.delete(key)
-      }
+      clearPendingDelete(pendingKey(target, createdPath))
     }
 
     const deletedOpenEditorsRaw = batchPaths.deletedOpenEditors
@@ -189,11 +193,7 @@ export function buildEditorExternalWatchEventHandler(
             continue
           }
           const key = pendingKey(target, normalizedDeletePath)
-          const existing = pendingDeletes.get(key)
-          if (existing) {
-            clearTimeout(existing.timer)
-            pendingDeletes.delete(key)
-          }
+          clearPendingDelete(key)
           const timer = setTimeout(() => {
             pendingDeletes.delete(key)
             // Why: the debounce window lets the tab close or leave edit mode, so re-check before writing to avoid tombstoning a stale tab.

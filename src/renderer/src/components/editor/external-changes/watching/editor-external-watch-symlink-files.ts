@@ -18,6 +18,7 @@ type LinkEntry = {
   linkKey: string
   rootPath: string
   targetKey: string | undefined
+  wasWatched?: boolean
 }
 
 /** Open tabs on symlinked files whose target is inside the workspace: reports each change to a target under its links too. */
@@ -148,11 +149,15 @@ export class SymlinkedTabFiles {
   }
 
   private resolve(tabId: string, linkPath: string, rootPath: string): void {
+    const previous = this.links.get(tabId)
+    const wasWatched =
+      previous?.targetKey === undefined ? Boolean(previous?.wasWatched) : this.watchesTab(tabId)
     const entry: LinkEntry = {
       linkPath,
       linkKey: normalizeRuntimePathForComparison(linkPath),
       rootPath,
-      targetKey: undefined
+      targetKey: undefined,
+      wasWatched
     }
     this.links.set(tabId, entry)
     if (this.pendingByRoot.size === 0) {
@@ -173,7 +178,7 @@ export class SymlinkedTabFiles {
         // Why swallow: a tab that can't be resolved keeps today's behavior, reloading only on its own path.
         .catch(() => [])
         .then((resolved) => {
-          let linked = false
+          let changed = false
           for (const [index, [tabId, entry]] of pending.entries()) {
             // Why: the tab may have closed or been resolved again while main answered.
             if (this.links.get(tabId) !== entry) {
@@ -182,12 +187,14 @@ export class SymlinkedTabFiles {
             const target = resolved[index]
             if (target) {
               entry.targetKey = normalizeRuntimePathForComparison(target)
-              linked = true
             } else {
               this.links.delete(tabId)
             }
+            if (entry.wasWatched || this.watchesTab(tabId)) {
+              changed = true
+            }
           }
-          if (linked) {
+          if (changed) {
             this.onResolved()
           }
         })
