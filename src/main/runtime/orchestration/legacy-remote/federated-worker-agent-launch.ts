@@ -145,6 +145,7 @@ export async function launchFederatedWorkerAgent(args: {
           kind: 'worktree',
           action: params.crossStoreParent ? 'created_child' : 'created_top_level',
           id: result.worktree.id,
+          ...(result.worktree.instanceId ? { instanceId: result.worktree.instanceId } : {}),
           name: result.worktree.displayName,
           createdAt: result.worktree.createdAt ?? Date.now(),
           hostScope: repoWorktreeHostScope(repoInfo)

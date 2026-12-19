@@ -27,6 +27,8 @@ export type WorkerEffect = {
   action?: string
   role?: string
   id?: string
+  /** A created worktree's stable instance UUID, distinguishing it from a later recreation at the same path/name. */
+  instanceId?: string
   /** A created worktree's name, so the coordinator can tell the user where the worker runs. */
   name?: string
   /** Epoch ms when a created worktree finished creation, for cleanup ownership checks without a terminal row. */

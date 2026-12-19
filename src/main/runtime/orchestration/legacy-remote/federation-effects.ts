@@ -3,6 +3,8 @@ export type FederationEffect = {
   action?: string
   role?: string
   id?: string
+  /** A created worktree's stable instance UUID. */
+  instanceId?: string
   /** A created worktree's name. */
   name?: string
   /** Epoch ms when a created worktree finished creation, for cleanup ownership checks without a terminal row. */
