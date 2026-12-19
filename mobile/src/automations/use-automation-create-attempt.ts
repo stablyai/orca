@@ -13,6 +13,7 @@ import {
   type AutomationDraft
 } from './automation-draft'
 import type { AutomationTargets } from './automation-target-inventory'
+import { assertAutomationDraftScheduleSpreadSupported } from './automation-schedule-spread-gate'
 
 type SubmittedAutomationCreate = {
   params: ReturnType<typeof automationCreateParams>
@@ -92,13 +93,16 @@ export function useAutomationCreateAttempt(
       if (!prepared || !sameAuthority()) {
         return
       }
+      // A retry resends params built earlier, so the gate runs here as well as in the builder.
+      assertAutomationDraftScheduleSpreadSupported(prepared, capabilities)
       const submitted: SubmittedAutomationCreate = attempt.current ?? {
         params: automationCreateParams(
           prepared,
           targets,
           capabilities.includes(AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)
             ? randomV4Uuid()
-            : undefined
+            : undefined,
+          capabilities
         ),
         draft: { ...draft }
       }

@@ -36,7 +36,8 @@ import {
   automationShowRead,
   automationUpdateWrite
 } from './automation-operations'
-import { automationUpdateParams, type AutomationDraft } from './automation-draft'
+import type { AutomationDraft } from './automation-draft'
+import { saveAutomationEdit } from './automation-save-edit'
 import type { AutomationTargets } from './automation-target-inventory'
 import { useAutomationCatalog, useStartOnAutomation } from './use-automation-catalog'
 import { dropAutomationEditorDraft } from './automation-editor-draft-row'
@@ -220,23 +221,14 @@ export function AutomationManager(props: {
           if (!prepared || !current()) {
             return null
           }
-          const params = automationUpdateParams(editing.automation.id, prepared, original, targets)
-          const result = automationUpdateWrite.interpret(
-            await automationUpdateWrite.request(
-              client,
-              {
-                ...params,
-                expectedOwner: toAutomationOwnerPrecondition(editing.item.selector)
-              },
-              ACTION_OPTIONS
-            )
-          )
-          return {
-            automation: result.automation,
-            item: params.destination
-              ? { automationId: result.automation.id, selector: params.destination.selector }
-              : editing.item
-          }
+          return saveAutomationEdit({
+            client,
+            editing,
+            draft: prepared,
+            original,
+            targets,
+            capabilities: catalog.capabilities
+          })
         }
         await createAttempt.submit(client, draft, targets, catalog.capabilities, current, () =>
           setupConsent.prepare(client, draft, targets, current)

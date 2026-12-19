@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const status = vi.hoisted((): { capabilities: string[]; probes: number } => ({
+const status = vi.hoisted((): { capabilities: string[]; probes: number; runtimeId: string } => ({
   capabilities: [],
-  probes: 0
+  probes: 0,
+  runtimeId: ''
 }))
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', async () => {
   const { createCompatibleRuntimeStatusResponse } =
@@ -11,7 +12,7 @@ vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', async () => {
     getRuntimeEnvironmentStatus: vi.fn(async (environmentId: string) => {
       status.probes += 1
       return {
-        ...createCompatibleRuntimeStatusResponse(environmentId).result,
+        ...createCompatibleRuntimeStatusResponse(status.runtimeId || environmentId).result,
         capabilities: status.capabilities
       }
     })
@@ -24,18 +25,39 @@ import {
   prepareAutomationLaunchSetup,
   resetAutomationCapabilityProbes
 } from './automation-capability-probe'
+import {
+  compatibilityEntry,
+  runtimeCompatibilityChecks
+} from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 
 const runtimeAuthority = { kind: 'runtime', environmentId: 'env-1', pairingRevision: 0 } as const
 
 beforeEach(() => {
   resetAutomationCapabilityProbes()
+  runtimeCompatibilityChecks.clear()
   status.capabilities = []
   status.probes = 0
+  status.runtimeId = ''
 })
 
 afterEach(() => {
   resetAutomationCapabilityProbes()
+  runtimeCompatibilityChecks.clear()
 })
+
+/** Simulates the status publication a replacement host makes in the compatibility cache. */
+function publishStatus(runtimeId: string, capabilities: string[]): void {
+  runtimeCompatibilityChecks.set(
+    'env-1',
+    compatibilityEntry({
+      ...createCompatibleRuntimeStatusResponse(runtimeId).result,
+      capabilities: capabilities as ReturnType<
+        typeof createCompatibleRuntimeStatusResponse
+      >['result']['capabilities']
+    })
+  )
+}
 
 describe('schedule-spread opt-out host capability', () => {
   it('refuses the opt-out on a runtime host without the capability', async () => {
@@ -57,6 +79,25 @@ describe('schedule-spread opt-out host capability', () => {
       prepareAutomationLaunchSetup(runtimeAuthority, { skipScheduleSpread: false })
     ).resolves.toMatchObject({ skipScheduleSpread: false })
     expect(status.probes).toBe(0)
+  })
+
+  it('does not inherit a cached positive after the host is replaced within the TTL', async () => {
+    status.runtimeId = 'host-a'
+    status.capabilities = [AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY]
+    publishStatus('host-a', status.capabilities)
+    await expect(
+      prepareAutomationLaunchSetup(runtimeAuthority, { skipScheduleSpread: true })
+    ).resolves.toMatchObject({ skipScheduleSpread: true })
+    const probesAfterA = status.probes
+
+    // The environment is now served by a different, unsupported host.
+    status.runtimeId = 'host-b'
+    status.capabilities = []
+    publishStatus('host-b', [])
+    await expect(
+      prepareAutomationLaunchSetup(runtimeAuthority, { skipScheduleSpread: true })
+    ).rejects.toBeInstanceOf(AutomationHostScopeUnsupportedError)
+    expect(status.probes).toBeGreaterThan(probesAfterA)
   })
 
   it('always allows the opt-out on this desktop', async () => {

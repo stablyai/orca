@@ -15,6 +15,11 @@ import {
 import { acceptsAutomationDraftSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-input-gate'
 import { isValidAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-parsing'
 import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '../../../src/shared/automations/launch/automation-precheck'
+import {
+  automationDraftEditableFields,
+  type AutomationDraftUpdateFields
+} from './automation-draft-fields'
+import { assertAutomationDraftScheduleSpreadSupported } from './automation-schedule-spread-gate'
 
 export type AutomationDraft = {
   targetEdited?: boolean
@@ -173,36 +178,14 @@ export function validateAutomationDraft(
   return null
 }
 
-type UpdateFields = RpcSendParams<'automation.update'>['updates']
-function editableFields(draft: AutomationDraft): UpdateFields {
-  return {
-    name: draft.name.trim(),
-    prompt: draft.prompt.trim(),
-    // A saved agent this build doesn't know is never written back.
-    ...(isTuiAgent(draft.agentId) ? { agentId: draft.agentId } : {}),
-    rrule: draft.rrule,
-    timezone: draft.timezone,
-    baseBranch: draft.baseBranch || null,
-    setupDecision: draft.setupDecision,
-    ...(draft.setupDecision === 'run' && draft.setupTrustHash
-      ? { setupTrustHash: draft.setupTrustHash }
-      : {}),
-    reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession,
-    extraAgentArgs: draft.extraAgentArgs,
-    precheck: draft.precheckCommand.trim()
-      ? { command: draft.precheckCommand, timeoutSeconds: Number(draft.precheckTimeout) }
-      : null,
-    missedRunGraceMinutes: Number(draft.grace),
-    skipScheduleSpread: draft.skipScheduleSpread
-  }
-}
+type UpdateFields = AutomationDraftUpdateFields
 
 export function automationDraftPatch(
   draft: AutomationDraft,
   original: AutomationDraft
 ): UpdateFields {
-  const fields: Record<string, unknown> = editableFields(draft)
-  const before: Record<string, unknown> = editableFields(original)
+  const fields: Record<string, unknown> = automationDraftEditableFields(draft)
+  const before: Record<string, unknown> = automationDraftEditableFields(original)
   // The host keeps the saved pin unless a write names the decision, so a re-decided save always names it.
   const patch: UpdateFields = automationSetupRedecided(draft, original)
     ? {
@@ -265,15 +248,17 @@ function automationTarget(draft: AutomationDraft, targets: AutomationTargets): A
 export function automationCreateParams(
   draft: AutomationDraft,
   targets: AutomationTargets,
-  creationKey?: string
+  creationKey: string | undefined,
+  capabilities: readonly string[]
 ): RpcSendParams<'automation.create'> {
+  assertAutomationDraftScheduleSpreadSupported(draft, capabilities)
   const target = automationTarget(draft, targets)
   // A new automation's agent picker only offers agents this build knows.
   if (!isTuiAgent(draft.agentId)) {
     throw new AutomationDraftValidationError('project')
   }
   return {
-    ...editableFields(draft),
+    ...automationDraftEditableFields(draft),
     baseBranch: draft.baseBranch || undefined,
     name: draft.name.trim(),
     prompt: draft.prompt.trim(),
@@ -293,8 +278,10 @@ export function automationUpdateParams(
   id: string,
   draft: AutomationDraft,
   original: AutomationDraft,
-  targets: AutomationTargets
+  targets: AutomationTargets,
+  capabilities: readonly string[]
 ): Pick<RpcSendParams<'automation.update'>, 'id' | 'updates' | 'destination'> {
+  assertAutomationDraftScheduleSpreadSupported(draft, capabilities)
   const updates = automationDraftPatch(draft, original)
   if (
     !draft.targetEdited &&

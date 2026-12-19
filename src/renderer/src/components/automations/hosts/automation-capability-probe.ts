@@ -13,6 +13,8 @@ import {
   AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
+import { runtimeCompatibilityChecks } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
@@ -36,11 +38,14 @@ export class AutomationHostScopeUnsupportedError extends Error {
 
 export const AUTHORITY_CAPABILITY_CONFIRMATION_TTL_MS = 60_000
 export const AUTHORITY_CAPABILITY_CONFIRMATION_MAX = 32
-const confirmedAuthorityCapabilities = new Map<
-  string,
-  { capabilities: Set<string>; confirmedAt: number }
->()
-const inFlightCapabilityProbes = new Map<string, Promise<{ capabilities?: string[] }>>()
+type ConfirmedAuthorityCapabilities = {
+  capabilities: Set<string>
+  confirmedAt: number
+  runtimeId?: string
+  runtimeProtocolVersion?: number
+}
+const confirmedAuthorityCapabilities = new Map<string, ConfirmedAuthorityCapabilities>()
+const inFlightCapabilityProbes = new Map<string, Promise<RuntimeStatus>>()
 
 function capabilityProbeKey(authority: AutomationAuthorityRef & { kind: 'runtime' }): string {
   return `${authority.environmentId}:${authority.pairingRevision}`
@@ -48,11 +53,16 @@ function capabilityProbeKey(authority: AutomationAuthorityRef & { kind: 'runtime
 
 function rememberAuthorityCapabilities(
   key: string,
-  capabilities: Set<string>,
+  status: Pick<RuntimeStatus, 'capabilities' | 'runtimeId' | 'runtimeProtocolVersion'>,
   confirmedAt: number
 ): void {
   confirmedAuthorityCapabilities.delete(key)
-  confirmedAuthorityCapabilities.set(key, { capabilities, confirmedAt })
+  confirmedAuthorityCapabilities.set(key, {
+    capabilities: new Set(status.capabilities),
+    confirmedAt,
+    runtimeId: status.runtimeId,
+    runtimeProtocolVersion: status.runtimeProtocolVersion
+  })
   while (confirmedAuthorityCapabilities.size > AUTHORITY_CAPABILITY_CONFIRMATION_MAX) {
     const oldest = confirmedAuthorityCapabilities.keys().next()
     if (oldest.done) {
@@ -87,7 +97,11 @@ export async function assertAuthorityCapability(
     ) {
       confirmedAuthorityCapabilities.delete(key)
     } else if (confirmation?.capabilities.has(capability)) {
-      return
+      // A replacement host behind the same environment must not inherit this positive.
+      if (confirmedHostMatchesObserved(authority, confirmation)) {
+        return
+      }
+      confirmedAuthorityCapabilities.delete(key)
     }
   }
   // Fencing checks never join an in-flight probe: it may predate an in-place runtime replacement.
@@ -95,16 +109,31 @@ export async function assertAuthorityCapability(
     ? await sharedCapabilityProbe(authority, key)
     : await startCapabilityProbe(authority)
   if (useCache && status.capabilities?.length) {
-    rememberAuthorityCapabilities(key, new Set(status.capabilities), Date.now())
+    rememberAuthorityCapabilities(key, status, Date.now())
   }
   if (!status.capabilities?.includes(capability)) {
     throw new AutomationHostScopeUnsupportedError(message)
   }
 }
 
+/** The cached host is still the observed one: same runtime id and protocol as its last status. */
+function confirmedHostMatchesObserved(
+  authority: AutomationAuthorityRef & { kind: 'runtime' },
+  confirmation: ConfirmedAuthorityCapabilities
+): boolean {
+  const observed = runtimeCompatibilityChecks.get(authority.environmentId.trim())?.status
+  return (
+    observed !== undefined &&
+    observed !== null &&
+    confirmation.runtimeId !== undefined &&
+    observed.runtimeId === confirmation.runtimeId &&
+    observed.runtimeProtocolVersion === confirmation.runtimeProtocolVersion
+  )
+}
+
 function startCapabilityProbe(
   authority: AutomationAuthorityRef & { kind: 'runtime' }
-): Promise<{ capabilities?: string[] }> {
+): Promise<RuntimeStatus> {
   automationHostDiagnostics.recordCapabilityProbe({
     authorityKey: automationAuthorityCatalogKey(authority)
   })
@@ -114,7 +143,7 @@ function startCapabilityProbe(
 function sharedCapabilityProbe(
   authority: AutomationAuthorityRef & { kind: 'runtime' },
   key: string
-): Promise<{ capabilities?: string[] }> {
+): Promise<RuntimeStatus> {
   const existing = inFlightCapabilityProbes.get(key)
   if (existing) {
     return existing
