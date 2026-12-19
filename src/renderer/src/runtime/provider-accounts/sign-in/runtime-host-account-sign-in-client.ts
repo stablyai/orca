@@ -102,7 +102,7 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
       attempt.accountId === null
         ? translate(
             'accounts.hostSignIn.errors.systemDefaultUnsupported',
-            'This server runs an older Orca that cannot sign in to System default from here. Update Orca on that server, or run `claude auth login` in a terminal there.'
+            'This server runs an older Orca that cannot sign in to System default from here. Update Orca on that server, or select System default and run `claude auth login` in a terminal on that server.'
           )
         : attempt.accountId
           ? 'This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.'

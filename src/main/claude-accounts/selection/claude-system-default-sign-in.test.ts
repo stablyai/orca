@@ -333,6 +333,7 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
       true,
       'req-1'
     )
+    expect(await service.waitForSignInLink()).toBeNull()
     expect(await service.waitForSignInLink('req-other')).toBeNull()
     loginGate.resolve()
     await pending

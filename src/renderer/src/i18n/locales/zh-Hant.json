@@ -28407,7 +28407,7 @@
         "superseded": "此主機上的帳戶變更中斷了登入。請重新開始。",
         "noPrompt": "伺服器的登入命令在一分鐘內沒有顯示登入連結。請更新伺服器上的 Orca，然後再試一次。",
         "failed": "登入失敗。請再試一次。",
-        "systemDefaultUnsupported": "此伺服器執行的是較舊版本的 Orca，無法從這裡登入系統預設帳戶。請在該伺服器更新 Orca，或在那裡的終端機執行 claude auth login。"
+        "systemDefaultUnsupported": "此伺服器執行的是較舊版本的 Orca，無法從這裡登入系統預設帳戶。請在該伺服器更新 Orca，或先選擇系統預設帳戶後在該伺服器的終端機執行 `claude auth login`。"
       }
     },
     "remoteCodexAddFailed": "無法在 {{value0}} 上新增 Codex 帳戶。",

@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { WSL_CLAUDE_PROFILE_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { buildWslCapturedLoginShellCommand } from '../../../../shared/shell/wsl/wsl-login-shell-command'
 import { getWslHomeAsync, listRunningWslDistrosAsync } from '../../../wsl/discovery/distro-catalog'
 import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
@@ -36,6 +37,7 @@ type WslSetup = (distro: string, guestHome: string, accountId: string) => Promis
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
 export class ClaudeWslProfileRouter {
   private readonly setups = new Map<string, Promise<void>>()
+  private pointerQueue: Promise<unknown> = Promise.resolve()
   constructor(
     private readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
@@ -111,20 +113,22 @@ export class ClaudeWslProfileRouter {
 
   /** Publish the pointer before background setup; remove it when no accounts remain. */
   async publish(distro: string): Promise<void> {
-    const { home, selected, profile } = await this.resolve(distro)
-    if (!this.accountIn(distro)) {
-      await runGuest(distro, {
-        script: 'rm -f -- "$1"',
-        args: [this.pointerIn(home)],
-        loginPath: 'none'
-      })
-      return
-    }
-    await writePointer(distro, this.pointerIn(home), profile?.home ?? '')
-    // Create missing or covered folders so the account can sign in separately.
-    if (selected) {
-      this.setUpInBackground(distro, home, selected.accountId)
-    }
+    await this.serializePointer(async () => {
+      const { home, selected, profile } = await this.resolve(distro)
+      if (!this.accountIn(distro)) {
+        await runGuest(distro, {
+          script: 'rm -f -- "$1"',
+          args: [this.pointerIn(home)],
+          loginPath: 'none'
+        })
+        return
+      }
+      await writePointer(distro, this.pointerIn(home), profile?.home ?? '')
+      // Create missing or covered folders so the account can sign in separately.
+      if (selected) {
+        this.setUpInBackground(distro, home, selected.accountId)
+      }
+    })
   }
 
   private setUpInBackground(distro: string, home: string, accountId: string): void {
@@ -145,11 +149,13 @@ export class ClaudeWslProfileRouter {
       // Starting guest Node for each refresh would delay launches.
       this.setUpInBackground(distro, home, profile.accountId)
     }
-    // Re-read selection after setup so a concurrent switch cannot be overwritten by a stale pointer.
-    if (this.accountIn(distro)) {
-      const current = await this.routed(distro, home, this.selectedProfile(home, distro))
-      await writePointer(distro, this.pointerIn(home), current?.home ?? '')
-    }
+    // Serialize with publish so a concurrent switch or System default sign-in cannot be overwritten.
+    await this.serializePointer(async () => {
+      if (this.accountIn(distro)) {
+        const current = await this.routed(distro, home, this.selectedProfile(home, distro))
+        await writePointer(distro, this.pointerIn(home), current?.home ?? '')
+      }
+    })
     return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
   }
 
@@ -182,9 +188,37 @@ export class ClaudeWslProfileRouter {
     return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
   }
 
-  async systemDefaultHome(distro: string): Promise<string> {
+  async systemDefaultSignInTarget(
+    distro: string
+  ): Promise<{ linuxPath: string; envConfigDir: string | null }> {
     const { home } = await this.resolve(distro)
-    return posix.join(home, '.claude')
+    const fallback = posix.join(home, '.claude')
+    const captured = buildWslCapturedLoginShellCommand('printf "%s" "${CLAUDE_CONFIG_DIR:-}"')
+    const stdout = await runGuest(
+      distro,
+      { script: captured.command, loginPath: 'none' },
+      10_000
+    ).catch(() => null)
+    const raw = stdout !== null ? captured.readStdout(stdout)?.trim() : null
+    if (!raw || raw.includes('\n') || raw.includes('\r')) {
+      return { linuxPath: fallback, envConfigDir: null }
+    }
+    const resolved = raw.startsWith('~/')
+      ? posix.join(home, raw.slice(2))
+      : raw === '~'
+        ? home
+        : raw.startsWith('/')
+          ? posix.normalize(raw)
+          : null
+    return resolved
+      ? { linuxPath: resolved, envConfigDir: raw }
+      : { linuxPath: fallback, envConfigDir: null }
+  }
+
+  private serializePointer<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.pointerQueue.then(fn, fn)
+    this.pointerQueue = next.catch(() => {})
+    return next
   }
 
   async prepareAccount(distro: string, accountId: string): Promise<string> {

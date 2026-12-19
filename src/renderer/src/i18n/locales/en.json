@@ -28519,7 +28519,7 @@
         "superseded": "An account change on this host stopped the sign-in. Start it again.",
         "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Orca on the server, then try again.",
         "failed": "Sign-in failed. Try again.",
-        "systemDefaultUnsupported": "This server runs an older Orca that cannot sign in to System default from here. Update Orca on that server, or run `claude auth login` in a terminal there."
+        "systemDefaultUnsupported": "This server runs an older Orca that cannot sign in to System default from here. Update Orca on that server, or select System default and run `claude auth login` in a terminal on that server."
       }
     },
     "remoteCodexAddFailed": "Could not add a Codex account on {{value0}}.",

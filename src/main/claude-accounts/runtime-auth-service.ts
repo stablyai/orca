@@ -152,12 +152,12 @@ export class ClaudeRuntimeAuthService {
         envConfigDir: this.router.userConfigDirAsSet() ?? null
       }
     }
-    const linuxPath = await wsl.router.systemDefaultHome(wsl.distro)
+    const { linuxPath, envConfigDir } = await wsl.router.systemDefaultSignInTarget(wsl.distro)
     return {
       windowsPath: toWindowsWslPath(linuxPath, wsl.distro),
       linuxPath,
       wslDistro: wsl.distro,
-      envConfigDir: null
+      envConfigDir
     }
   }
 

@@ -17,6 +17,7 @@ import { runClaudeLoginSession } from './sign-in/claude-login-session'
 import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import {
   claudePastedCodeRequest,
+  systemDefaultLinkRequestId,
   type ClaudeAnySignInRequest,
   type ClaudeSystemDefaultLoginRuntime
 } from './sign-in/claude-system-default-login'
@@ -129,11 +130,12 @@ export class ClaudeAccountService {
   reauthenticateAccount = (accountId: string, copyLink = false) =>
     this.signInHidden({ accountId }, copyLink)
 
-  signInSystemDefault = (
-    target: ClaudeAccountSelectionTarget = {},
-    copyLink = false,
-    linkRequestId?: string
-  ) => this.signInHidden({ ...target, systemDefault: true }, copyLink, linkRequestId)
+  signInSystemDefault = (t: ClaudeAccountSelectionTarget = {}, copyLink = false, id?: string) =>
+    this.signInHidden(
+      { ...t, systemDefault: true },
+      copyLink,
+      systemDefaultLinkRequestId(copyLink, id)
+    )
 
   private mutateAccounts(
     operation: () => Promise<ClaudeRateLimitAccountsState>
@@ -157,9 +159,9 @@ export class ClaudeAccountService {
   }
 
   waitForSignInLink = (requestId?: string): Promise<string | null> =>
-    requestId !== undefined && this.pendingSignInLink?.id !== requestId
-      ? Promise.resolve(null)
-      : (this.pendingSignInLink?.promise ?? Promise.resolve(null))
+    this.pendingSignInLink && this.pendingSignInLink.id === requestId
+      ? this.pendingSignInLink.promise
+      : Promise.resolve(null)
 
   cancelPendingLogin = (): boolean => this.cancelPendingClaudeLogin?.() ?? false
 
@@ -309,9 +311,8 @@ export class ClaudeAccountService {
     }
   }
 
-  getRuntimeConfigDir(target?: ClaudeAccountSelectionTarget): string {
-    return this.runtimeAuth.getRuntimeConfigDir(target)
-  }
+  getRuntimeConfigDir = (target?: ClaudeAccountSelectionTarget): string =>
+    this.runtimeAuth.getRuntimeConfigDir(target)
 
   private signInHidden(
     request: ClaudeAnySignInRequest,

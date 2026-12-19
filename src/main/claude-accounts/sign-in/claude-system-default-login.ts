@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type {
   ClaudeRateLimitAccountsState,
   ClaudeSignInRequest
@@ -23,6 +24,13 @@ export type ClaudeSystemDefaultSignInRequest = ClaudeAccountSelectionTarget & {
 }
 
 export type ClaudeAnySignInRequest = ClaudeSignInRequest | ClaudeSystemDefaultSignInRequest
+
+export function systemDefaultLinkRequestId(
+  copyLink: boolean,
+  linkRequestId?: string
+): string | undefined {
+  return copyLink ? (linkRequestId ?? randomUUID()) : undefined
+}
 
 export function claudePastedCodeRequest(accountId?: string | null): ClaudeAnySignInRequest {
   return accountId === null

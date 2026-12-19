@@ -28143,7 +28143,7 @@
         "superseded": "此主机上的账户变更中断了登录。请重新开始",
         "noPrompt": "服务器上的登录命令在一分钟内没有显示登录链接。请更新服务器上的 Orca，然后重试。",
         "failed": "登录失败。请重试",
-        "systemDefaultUnsupported": "此服务器运行的是较旧版本的 Orca，无法从这里登录系统默认账户。请在该服务器更新 Orca，或在当地终端运行 claude auth login。"
+        "systemDefaultUnsupported": "此服务器运行的是较旧版本的 Orca，无法从这里登录系统默认账户。请在该服务器更新 Orca，或先选择系统默认账户后在该服务器的终端运行 `claude auth login`。"
       }
     },
     "remoteCodexAddFailed": "无法在 {{value0}} 上添加 Codex 账户。",

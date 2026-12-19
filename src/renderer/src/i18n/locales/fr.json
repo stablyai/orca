@@ -28683,7 +28683,7 @@
         "superseded": "Un changement de compte sur cet hôte a interrompu la connexion. Relancez-la.",
         "noPrompt": "La commande de connexion du serveur n’a affiché aucun lien de connexion en une minute. Mettez à jour Orca sur le serveur, puis réessayez.",
         "failed": "Échec de la connexion. Réessayez.",
-        "systemDefaultUnsupported": "Ce serveur exécute une ancienne version d’Orca qui ne peut pas se connecter au compte par défaut du système depuis ici. Mettez à jour Orca sur ce serveur ou exécutez claude auth login dans un terminal là-bas."
+        "systemDefaultUnsupported": "Ce serveur exécute une ancienne version d’Orca qui ne peut pas se connecter au compte par défaut du système depuis ici. Mettez à jour Orca sur ce serveur ou sélectionnez le compte par défaut du système et exécutez `claude auth login` dans un terminal sur ce serveur."
       }
     },
     "remoteCodexAddFailed": "Impossible d’ajouter un compte Codex sur {{value0}}.",

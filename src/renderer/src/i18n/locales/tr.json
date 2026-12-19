@@ -28426,7 +28426,7 @@
         "superseded": "Bu sunucudaki bir hesap değişikliği oturum açma işlemini durdurdu. Yeniden başlatın.",
         "noPrompt": "Sunucudaki oturum açma komutu bir dakika içinde oturum açma bağlantısı göstermedi. Sunucudaki Orca'yı güncelleyin, ardından tekrar deneyin.",
         "failed": "Oturum açılamadı. Yeniden deneyin.",
-        "systemDefaultUnsupported": "Bu sunucu, buradan sistem varsayılanında oturum açamayan daha eski bir Orca sürümü çalıştırıyor. O sunucuda Orca’yı güncelleyin veya oradaki bir terminalde claude auth login komutunu çalıştırın."
+        "systemDefaultUnsupported": "Bu sunucu, buradan sistem varsayılanında oturum açamayan daha eski bir Orca sürümü çalıştırıyor. O sunucuda Orca’yı güncelleyin veya sistem varsayılanını seçip o sunucudaki bir terminalde `claude auth login` komutunu çalıştırın."
       }
     },
     "remoteCodexAddFailed": "{{value0}} üzerinde Codex hesabı eklenemedi.",

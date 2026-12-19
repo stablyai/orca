@@ -28160,7 +28160,7 @@
         "superseded": "이 호스트에서 계정이 변경되어 로그인이 중단되었습니다. 다시 시작하세요.",
         "noPrompt": "서버의 로그인 명령이 1분 안에 로그인 링크를 표시하지 않았습니다. 서버의 Orca를 업데이트한 후 다시 시도하세요.",
         "failed": "로그인하지 못했습니다. 다시 시도하세요.",
-        "systemDefaultUnsupported": "이 서버는 구버전 Orca를 실행 중이어서 여기에서 시스템 기본값으로 로그인할 수 없습니다. 해당 서버에서 Orca를 업데이트하거나 터미널에서 claude auth login을 실행하세요."
+        "systemDefaultUnsupported": "이 서버는 구버전 Orca를 실행 중이어서 여기에서 시스템 기본값으로 로그인할 수 없습니다. 해당 서버에서 Orca를 업데이트하거나 시스템 기본값을 선택한 뒤 해당 서버의 터미널에서 `claude auth login`을 실행하세요."
       }
     },
     "remoteCodexAddFailed": "{{value0}}에 Codex 계정을 추가할 수 없습니다.",
