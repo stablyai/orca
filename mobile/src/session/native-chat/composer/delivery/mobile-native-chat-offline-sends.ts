@@ -82,7 +82,8 @@ export function queueMobileNativeChatOfflineSend(
 }
 
 /** Puts a message ahead of everything waiting: a restart's history prompt must reach the new session first. */
-export function holdMobileNativeChatSendFirst(scope: string, text: string): void {
+export function holdMobileNativeChatSendFirst(scope: string, text: string): string {
+  const id = createUuidV4()
   write(scope, (current) => [
     {
       text,
@@ -90,12 +91,13 @@ export function holdMobileNativeChatSendFirst(scope: string, text: string): void
       files: [],
       skills: [],
       skillOrigin: null,
-      id: createUuidV4(),
+      id,
       // Below every finite seq, so saved messages restored later still line up behind it.
       seq: Number.NEGATIVE_INFINITY
     },
     ...current
   ])
+  return id
 }
 
 export function removeMobileNativeChatOfflineSends(scope: string, ids: readonly string[]): void {

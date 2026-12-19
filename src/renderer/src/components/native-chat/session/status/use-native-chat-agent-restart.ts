@@ -12,6 +12,10 @@ const AGENT_RESTART_SETTLE_MS = 60_000
 /** A restart's refusal, or Restart with history finding no history to carry. */
 export type NativeChatAgentRestartFailure = PaneAgentRestartRefusal | 'history_unavailable'
 
+/** Runs first, as part of the restart: answers what to commit if the restart still goes ahead (returning its undo
+ *  for a refused restart), or null to fail it (history unavailable) without starting anything. */
+export type NativeChatAgentRestartPrepare = () => Promise<(() => (() => void) | void) | null>
+
 export type NativeChatAgentRestartPhase =
   | { kind: 'idle' }
   /** `sessionId` is set when a running agent is replaced: done once the chat shows that session. */
@@ -27,9 +31,8 @@ export type NativeChatAgentRestartPhase =
 export type NativeChatAgentRestart = {
   phase: NativeChatAgentRestartPhase
   canResume: boolean
-  /** `prepare` runs first, as part of this restart: it answers what to commit if the restart still goes ahead,
-   *  or null to fail it (history unavailable) without starting anything. */
-  restart: (mode: PaneAgentRestartMode, prepare?: () => Promise<(() => void) | null>) => void
+  /** `prepare` runs first, as part of this restart; see its type. */
+  restart: (mode: PaneAgentRestartMode, prepare?: NativeChatAgentRestartPrepare) => void
 }
 
 /** Resume or start the pane's agent again in place; settles when the chat sees it running. */
@@ -84,7 +87,7 @@ export function useNativeChatAgentRestart(args: {
     [paneKey, agent, sessionId, transcriptPath]
   )
   const restart = useCallback(
-    (mode: PaneAgentRestartMode, prepare?: () => Promise<(() => void) | null>) => {
+    (mode: PaneAgentRestartMode, prepare?: NativeChatAgentRestartPrepare) => {
       // Why: the exit of the agent a resume replaced can move `sessionId` to that stopped one.
       const retried = phase.kind === 'failed' && mode === 'resume' ? phase.sessionId : undefined
       const target = retried ?? sessionId
@@ -97,6 +100,7 @@ export function useNativeChatAgentRestart(args: {
       )
       // A newer restart (or Start fresh while the history loads) takes over; this one then commits nothing.
       const current = (): boolean => operationRef.current === operation
+      let undo: (() => void) | void = undefined
       void (prepare ? prepare().catch(() => null) : Promise.resolve(() => {}))
         .then((commit) => {
           if (!current()) {
@@ -106,7 +110,7 @@ export function useNativeChatAgentRestart(args: {
             setPhase({ kind: 'failed', mode, reason: 'history_unavailable' })
             return null
           }
-          commit()
+          undo = commit()
           return restartPaneAgent({
             paneKey,
             mode,
@@ -118,6 +122,10 @@ export function useNativeChatAgentRestart(args: {
         })
         .then((result) => {
           // Only the newest request may report back.
+          // A refused restart takes back what it queued; the prompt would reach whichever agent comes next.
+          if (result && !result.ok) {
+            undo?.()
+          }
           if (result && !result.ok && current()) {
             setPhase({
               kind: 'failed',

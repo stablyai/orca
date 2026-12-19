@@ -15,7 +15,10 @@ import {
   mobileNativeChatAgentResumeBlocker
 } from './mobile-native-chat-agent-exit-actions'
 import type { MobileChatAgentWatchdog } from '../../../terminal/host-operations/terminal-reply-schema'
-import { holdMobileNativeChatSendFirst } from '../composer/delivery/mobile-native-chat-offline-sends'
+import {
+  holdMobileNativeChatSendFirst,
+  removeMobileNativeChatOfflineSends
+} from '../composer/delivery/mobile-native-chat-offline-sends'
 
 export type MobileNativeChatAgentNoticeAction = {
   label: string
@@ -40,7 +43,8 @@ export function mobileNativeChatAgentNotice(args: {
   /** The host's watchdog verdict; null on older hosts. */
   watchdog?: MobileChatAgentWatchdog | null
   /** Queues the history prompt ahead of the chat's waiting messages, for Restart with history. */
-  holdFirst?: (text: string) => void
+  /** Queues the text ahead of everything waiting; returns its removal. */
+  holdFirst?: (text: string) => () => void
   t: Translate
 }): MobileNativeChatAgentNotice | null {
   const { presence, restart, t } = args
@@ -155,7 +159,10 @@ export function useMobileNativeChatAgentNotice(
             restart: tracked.restart,
             watchdog: tracked.watchdog,
             holdFirst: chatDraftKey
-              ? (text: string) => holdMobileNativeChatSendFirst(chatDraftKey, text)
+              ? (text: string) => {
+                  const id = holdMobileNativeChatSendFirst(chatDraftKey, text)
+                  return () => removeMobileNativeChatOfflineSends(chatDraftKey, [id])
+                }
               : undefined,
             t
           })

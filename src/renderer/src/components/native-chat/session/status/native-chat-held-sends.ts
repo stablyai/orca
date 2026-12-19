@@ -49,6 +49,22 @@ export function prependNativeChatHeldSend(paneKey: string, text: string): void {
   notify()
 }
 
+/** Takes back one held message, as a refused restart does with its history prompt. */
+export function removeNativeChatHeldSend(paneKey: string, text: string): void {
+  const held = heldByPane.get(paneKey) ?? EMPTY
+  const at = held.indexOf(text)
+  if (at === -1) {
+    return
+  }
+  const rest = held.filter((_, index) => index !== at)
+  if (rest.length === 0) {
+    heldByPane.delete(paneKey)
+  } else {
+    heldByPane.set(paneKey, rest)
+  }
+  notify()
+}
+
 export function discardNativeChatHeldSends(paneKey: string): void {
   if (heldByPane.delete(paneKey)) {
     notify()
@@ -103,12 +119,16 @@ export function useDeliverNativeChatHeldSends(
     if (!waitingOnPaste) {
       return undefined
     }
-    return subscribeToNativeChatComposerDraft(paneKey, () => {
+    const recheck = (): void => {
       if (nativeChatPastedTextAdmission(paneKey) !== 'saving') {
         stalled.current = false
         setWaitingOnPaste(false)
       }
-    })
+    }
+    const unsubscribe = subscribeToNativeChatComposerDraft(paneKey, recheck)
+    // The paste may have finished before this subscribed.
+    recheck()
+    return unsubscribe
   }, [paneKey, waitingOnPaste])
   return useCallback((draft: string) => holdNativeChatComposerDraft(paneKey, draft), [paneKey])
 }

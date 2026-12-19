@@ -298,6 +298,9 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
       return { ok: false, reason: 'no_resume' }
     }
     // A window that shows the pane restarts it there, as its Resume button does; the host restarts the rest.
+    if (!stillWanted()) {
+      return { ok: false, reason: 'held_elsewhere' }
+    }
     const viaWindow = await this.restartChatAgentInWindow(pane, record)
     if (viaWindow) {
       return viaWindow.ok ? { ok: true } : { ok: false, reason: viaWindow.reason }

@@ -11,6 +11,7 @@ import type { NativeChatAgentRestart } from './use-native-chat-agent-restart'
 import {
   discardNativeChatHeldSends,
   prependNativeChatHeldSend,
+  removeNativeChatHeldSend,
   useNativeChatHeldSends
 } from './native-chat-held-sends'
 
@@ -34,8 +35,11 @@ function stopHostRestarts(paneKey: string, history?: true): Promise<string | nul
 }
 
 /** Puts the history prompt ahead of the messages waiting now, so it goes first once the new session runs. */
-function holdHistoryPrompt(paneKey: string, prompt: string): () => void {
-  return () => prependNativeChatHeldSend(paneKey, prompt)
+function holdHistoryPrompt(paneKey: string, prompt: string): () => () => void {
+  return () => {
+    prependNativeChatHeldSend(paneKey, prompt)
+    return () => removeNativeChatHeldSend(paneKey, prompt)
+  }
 }
 
 /** What the exit notice can do beyond Resume / Start fresh: stop the host's retries, restart with the old
@@ -58,9 +62,9 @@ export function useNativeChatAgentWatchdogControls(args: {
         ? {
             // The prompt goes ahead of any kept messages, once the new session runs.
             onRestartWithHistory: () => {
-              void stopHostRestarts(paneKey)
+              // After the host's stop, so no automatic resume races the new session.
               restart.restart('fresh', () =>
-                Promise.resolve(
+                stopHostRestarts(paneKey).then(() =>
                   holdHistoryPrompt(paneKey, chatAgentHistoryRestartPrompt(transcriptPath))
                 )
               )

@@ -61,7 +61,7 @@ describe('ChatAgentWatchdog when the user stops retrying', () => {
   it('never dispatches an attempt whose foreground read the cancel landed during', async () => {
     const timers: (() => void)[] = []
     let restarts = 0
-    let releaseRead: ((foreground: 'shell') => void) | null = null
+    let releaseRead = (_foreground: 'shell'): void => {}
     const pane: ChatAgentWatchdogPane = {
       paneKey: 'tab-1:leaf-1',
       ptyId: 'pty-1',
@@ -97,11 +97,11 @@ describe('ChatAgentWatchdog when the user stops retrying', () => {
     ])
     // The tick finds the pending resume and schedules it; the timer then starts the attempt's read.
     const tick = watchdog.tick()
-    releaseRead?.('shell')
+    releaseRead('shell')
     await tick
     timers.splice(0).forEach((run) => run())
     watchdog.cancelRestart(pane.paneKey)
-    releaseRead?.('shell')
+    releaseRead('shell')
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(restarts).toBe(0)
