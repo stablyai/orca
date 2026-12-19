@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { noteGuestFramePointer } from '../../guest-lifecycle/input/browser-guest-frame-pointer'
 
 // Orca owns these frame-input sessions; hide their traffic from the agent's CDP client.
 
@@ -237,6 +238,18 @@ export async function sendFrameSessionInput(
   method: string,
   params: Record<string, unknown>
 ): Promise<unknown> {
+  // The frame's own session bypasses the opener's input events, so credit its activating pointer input here.
+  const pointerType =
+    method === 'Input.dispatchMouseEvent' && typeof params.x === 'number' && params.x >= 0
+      ? params.type === 'mousePressed'
+        ? 'mouseDown'
+        : params.type === 'mouseReleased'
+          ? 'mouseUp'
+          : null
+      : null
+  if (pointerType && typeof params.y === 'number' && params.y >= 0) {
+    noteGuestFramePointer(webContents, pointerType)
+  }
   const sessions = frameSessionsFor(webContents)
   if (!sessions.emulatedSessionIds.has(sessionId)) {
     // Editors need document.hasFocus(); cache successful emulation but keep input best effort.
