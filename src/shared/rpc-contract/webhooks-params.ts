@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import type { AutomationBotResultsTo } from '../automations/automation-definition'
+import type { BotResultsDisplay } from '../automation-bot-target'
 import {
   WEBHOOK_ADAPTERS,
   WEBHOOK_CALL_ID_PATTERN,
@@ -127,7 +127,7 @@ export type WebhookSummary = {
   /** Deleting the webhook deletes its automation too, since nothing else starts it. Older hosts omit it. */
   deletesAutomation?: boolean
   /** The automation's own destination, so the card and row never assume Chat. */
-  resultsTo: AutomationBotResultsTo
+  resultsTo: BotResultsDisplay
   /** The rule’s filters, for the card and row. */
   filters: WebhookFilters
   /** Calls admitted but not yet started, which "stop now" would cancel. */

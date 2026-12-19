@@ -1,3 +1,4 @@
+import { botResultsDisplay } from '../../../../shared/automation-bot-target'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
   WebhookCallShow,
@@ -10,7 +11,8 @@ import {
   WebhookRotate,
   WebhookSample,
   WebhookSecret,
-  WebhooksList
+  WebhooksList,
+  type WebhookSummary
 } from '../../../../shared/rpc-contract/webhooks-params'
 import { deleteAutomationRecordingCancelledWait } from '../../../bots/bot-wait-cancel'
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
@@ -26,6 +28,12 @@ function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
   return service
 }
 
+function webhookForReader(summary: WebhookSummary, pairedDesktop: boolean): WebhookSummary {
+  return pairedDesktop && summary.resultsTo === 'owner'
+    ? { ...summary, resultsTo: botResultsDisplay(summary.resultsTo) }
+    : summary
+}
+
 // No CLI command or agent tool calls reveal, rotate or secret: keys stay out of transcripts. Owner
 // scope can still reach them, as it can everything on this host.
 export const WEBHOOK_METHODS = [
@@ -34,14 +42,19 @@ export const WEBHOOK_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_BOT,
     params: WebhooksList,
-    handler: async ({ botId }, { runtime }) => ({ hooks: await webhooks(runtime).list(botId) })
+    handler: async ({ botId }, { runtime, clientKind }) => ({
+      hooks: (await webhooks(runtime).list(botId)).map((hook) =>
+        webhookForReader(hook, clientKind === 'runtime')
+      )
+    })
   }),
   defineMethod({
     name: 'webhooks.card',
     permission: 'workspace',
     share: 'not-shared',
     params: WebhookCard,
-    handler: async ({ hookId }, { runtime }) => webhooks(runtime).card(hookId)
+    handler: async ({ hookId }, { runtime, clientKind }) =>
+      webhookForReader(await webhooks(runtime).card(hookId), clientKind === 'runtime')
   }),
   defineMethod({
     name: 'webhooks.calls',

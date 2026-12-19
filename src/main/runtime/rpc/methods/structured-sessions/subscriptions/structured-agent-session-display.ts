@@ -1,3 +1,4 @@
+import { pairedAutomationCard } from './paired-automation-card'
 import { isNativeChatLocalResolver } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type {
   AgentJournalRenderItem,
@@ -20,11 +21,11 @@ import {
 import type { RpcContext } from '../../../core'
 import { structuredCallerFor } from '../creation/structured-agent-session-gate'
 
-type ReceiptReader = Pick<RpcContext, 'runtime' | 'caller' | 'clientId' | 'clientKind'>
+type DisplayReader = Pick<RpcContext, 'runtime' | 'caller' | 'clientId' | 'clientKind'>
 
 function resolverDevice(
   resolvedBy: string,
-  ctx: ReceiptReader
+  ctx: DisplayReader
 ): AgentJournalResolution['resolvedByDevice'] {
   const caller = structuredCallerFor(ctx).callerKey
   const local = isNativeChatLocalResolver(resolvedBy)
@@ -36,13 +37,13 @@ function resolverDevice(
 }
 
 /** Project every read afresh so historical receipts follow current pairing names. */
-export function projectReceiptDeviceItem(
+export function projectSessionDisplayItem(
   item: AgentJournalRenderItem,
-  ctx: ReceiptReader
+  ctx: DisplayReader
 ): AgentJournalRenderItem {
   const { body } = item
   if ((body.kind !== 'question' && body.kind !== 'approval') || !body.resolution.resolvedBy) {
-    return item
+    return ctx.clientKind === 'runtime' ? pairedAutomationCard(item) : item
   }
   const resolvedByDevice = resolverDevice(body.resolution.resolvedBy, ctx)
   return { ...item, body: { ...body, resolution: { ...body.resolution, resolvedByDevice } } }
@@ -50,10 +51,10 @@ export function projectReceiptDeviceItem(
 
 function projectItems(
   content: Pick<AgentSessionHistoryPage, 'items' | 'submissions' | 'removedItemIds'>,
-  ctx: ReceiptReader,
+  ctx: DisplayReader,
   budgetBytes: number
 ): AgentJournalRenderItem[] {
-  const items = content.items.map((item) => projectReceiptDeviceItem(item, ctx))
+  const items = content.items.map((item) => projectSessionDisplayItem(item, ctx))
   if (items.every((item, index) => item === content.items[index])) {
     return content.items
   }
@@ -63,36 +64,40 @@ function projectItems(
     submissionBytesByItemId(content.submissions)
   )
   // Display metadata must not consume the envelope reserve or displace existing history.
-  return bytes <= budgetBytes ? items : content.items
+  if (bytes <= budgetBytes) {
+    return items
+  }
+  // Admission already reserved owner labels. Only the optional device names may be discarded.
+  return ctx.clientKind === 'runtime' ? content.items.map(pairedAutomationCard) : content.items
 }
 
 function projectPage(
   page: AgentSessionHistoryPage,
-  ctx: ReceiptReader,
+  ctx: DisplayReader,
   budgetBytes = HISTORY_PAGE_CONTENT_BUDGET_BYTES
 ): AgentSessionHistoryPage {
   return { ...page, items: projectItems(page, ctx, budgetBytes) }
 }
 
-export function projectReceiptDeviceHistory(
+export function projectSessionDisplayHistory(
   result: AgentSessionHistoryResult,
-  ctx: ReceiptReader
+  ctx: DisplayReader
 ): AgentSessionHistoryResult {
   return { ...result, page: projectPage(result.page, ctx) }
 }
 
-export function projectReceiptDeviceAttach(
+export function projectSessionDisplayAttach(
   result: AgentSessionMutationResult<AgentSessionAttachResult>,
-  ctx: ReceiptReader
+  ctx: DisplayReader
 ): AgentSessionMutationResult<AgentSessionAttachResult> {
   return result.ok
     ? { ...result, value: { ...result.value, page: projectPage(result.value.page, ctx) } }
     : result
 }
 
-export function projectReceiptDeviceEvent(
+export function projectSessionDisplayEvent(
   event: AgentSessionSubscribeEvent,
-  ctx: ReceiptReader
+  ctx: DisplayReader
 ): AgentSessionSubscribeEvent {
   const budgetBytes =
     ctx.clientKind === 'mobile'

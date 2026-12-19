@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AutomationBotResultsTo } from '../../../../../shared/automations/automation-definition'
+import type { BotResultsDisplay } from '../../../../../shared/automation-bot-target'
 import type { WebhookCallRow } from '../../../../../shared/rpc-contract/webhooks-params'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotConnectorCaption } from '../bot-connector-people'
@@ -32,7 +32,7 @@ export function WebhookRecentCalls({
   target: RuntimeClientTarget
   hookId: string
   botName: string
-  resultsTo: AutomationBotResultsTo
+  resultsTo: BotResultsDisplay
 }): React.JSX.Element {
   const t = useTranslate()
   const read = useWebhookCalls(target, hookId)

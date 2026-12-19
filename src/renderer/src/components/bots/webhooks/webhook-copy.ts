@@ -2,10 +2,12 @@
 import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { botResultsPlace } from '../../../../../shared/automation-bot-target'
+import {
+  botResultsPlace,
+  type BotResultsDisplay
+} from '../../../../../shared/automation-bot-target'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { WebhookAdapterId } from '../../../../../shared/connector-webhook-contract'
-import type { AutomationBotResultsTo } from '../../../../../shared/automations/automation-definition'
 import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
 import type { WebhookErrorCode } from './webhook-host-client'
 import { readOrcaCloudSignedOut } from '../orca-cloud-signed-out'
@@ -20,7 +22,7 @@ import {
 } from '../../../../../shared/bots/webhook-card-view'
 
 /** "results to Chat": where the automation sends its results, never assumed. */
-export function webhookResultsTo(resultsTo: AutomationBotResultsTo): string {
+export function webhookResultsTo(resultsTo: BotResultsDisplay): string {
   if (resultsTo === 'chat') {
     return translate('bots.webhooks.resultsToChat', 'results to Chat')
   }
