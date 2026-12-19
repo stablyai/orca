@@ -131,3 +131,28 @@ it('keeps the load-time valid repo ids after a later read of the moved-chat reco
 
   expect(store.getLoadValidRepoIds()?.has('repo-1')).toBe(true)
 })
+
+it("keeps the host's own tabs of a removed row's repo while the moved-chat record is unreadable", async () => {
+  const dir = await setUp()
+  // A recorded project read before the record went bad would still be known; this one never was.
+  rememberWslMovedChatRecord([])
+  markWslMovedChatRecordUnreadable()
+  const store = await openTopologyStore(dir, profile(true))
+
+  store.removeProjectForHost({ id: 'repo-1', executionHostId: 'local' })
+
+  expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
+})
+
+it("keeps a row-less moved project's chats from a session write that never named it while the record is unreadable", async () => {
+  const dir = await setUp()
+  rememberWslMovedChatRecord([])
+  markWslMovedChatRecordUnreadable()
+  const store = await openTopologyStore(dir, profile(false))
+  // The renderer listed no moved project, so its hydration dropped the workspace.
+  const written = { ...store.getWorkspaceSession(), unifiedTabs: {} }
+
+  store.setWorkspaceSession(written)
+
+  expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
+})

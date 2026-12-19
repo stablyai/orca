@@ -54,6 +54,11 @@ export function isRecordedWslMovedRepo(repoId: string): boolean {
   return recordedWslMovedProject({ repoId }) !== null
 }
 
+/** Whether a repo's session state must outlive its row: recorded moved, or unprovable either way. */
+export function mayBeWslMovedRepo(repoId: string): boolean {
+  return !canProveRepoIdsNotWslMoved() || isRecordedWslMovedRepo(repoId)
+}
+
 /** A moved folder; its chats stay keyed `folder:<id>` under the same id. */
 export function isRecordedWslMovedFolder(folderWorkspaceId: string): boolean {
   return recordedWslMovedProject({ folderWorkspaceId }) !== null

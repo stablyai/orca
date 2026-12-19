@@ -1,0 +1,63 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
+import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
+import { loadNoWslMoves } from '../../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import { WSL_MOVED_CHAT_RECORD_FILE } from './wsl-moved-chat-record'
+import { loadWslMoveFenceAndMovedChats } from './wsl-moved-chat-record-startup'
+import { canProveRepoIdsNotWslMoved, isRecordedWslMovedRepo } from './wsl-moved-chat-record-lookup'
+import { listAndRecordWslMovedProjects } from './wsl-moved-projects'
+
+const cleanups: (() => void)[] = []
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
+    cleanup()
+  }
+  vi.restoreAllMocks()
+})
+
+function movedProfile(record: string): string {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const dir = mkdtempSync(join(tmpdir(), 'wsl-moved-record-repair-'))
+  cleanups.push(loadNoWslMoves(), () => rmSync(dir, { recursive: true, force: true }))
+  seedWslMoveCutover(dir, wslMoveCutoverFixture('move-1', 'retained'))
+  writeFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), record)
+  return dir
+}
+
+it('rebuilds a damaged record from the journal at startup and keeps the damaged file', async () => {
+  const dir = movedProfile('{"version":1,"proj')
+
+  await loadWslMoveFenceAndMovedChats(dir)
+
+  expect(canProveRepoIdsNotWslMoved()).toBe(true)
+  expect(isRecordedWslMovedRepo('repo-1')).toBe(true)
+  expect(
+    readdirSync(dir).some((name) => name.startsWith(`${WSL_MOVED_CHAT_RECORD_FILE}.damaged-`))
+  ).toBe(true)
+})
+
+it("never rewrites another version's record, and still lists the journal's row-less projects", async () => {
+  const newer = JSON.stringify({ version: 2, projects: [] })
+  const dir = movedProfile(newer)
+
+  await loadWslMoveFenceAndMovedChats(dir)
+  const listed = await listAndRecordWslMovedProjects(dir, () => ({
+    repos: [],
+    folderWorkspaces: []
+  }))
+
+  expect(canProveRepoIdsNotWslMoved()).toBe(false)
+  expect(readFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), 'utf8')).toBe(newer)
+  expect(listed).toEqual([
+    {
+      kind: 'repo',
+      id: 'repo-1',
+      displayName: 'repo-1',
+      path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo-1',
+      distro: 'Ubuntu'
+    }
+  ])
+})

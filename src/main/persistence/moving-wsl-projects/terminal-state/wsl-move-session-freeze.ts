@@ -21,6 +21,7 @@ import {
   isWslMoveWorkspaceSessionFrozen
 } from '../quiescence/wsl-move-scope-guard'
 import { hostOwnedChatTabRows } from '../desktop-state/wsl-move-host-owned-chat-tabs'
+import { canProveRepoIdsNotWslMoved } from '../desktop-state/wsl-moved-chat-record-lookup'
 
 const CHAT_TAB_FIELDS = ['unifiedTabs', 'tabGroups', 'tabGroupLayouts'] as const
 
@@ -91,10 +92,14 @@ export function keepWslMoveFrozenSessionsForStore(
   if (!hasWslMoveFrozenSessions()) {
     return next
   }
+  // Unprovable, the renderer may not list a row-less moved workspace: its absence is no close.
+  const provable = canProveRepoIdsNotWslMoved()
   return keepWslMoveFrozenSessions(
     next,
     prior,
     isWslMoveWorkspaceSessionFrozen,
-    isWslMoveWorkspaceHostOwned
+    (workspaceId) =>
+      isWslMoveWorkspaceHostOwned(workspaceId) &&
+      (provable || Object.hasOwn(next.unifiedTabs ?? {}, workspaceId))
   )
 }
