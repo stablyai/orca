@@ -1,10 +1,6 @@
 // A gateway gives every server it fronts one host, so a URL tool takes the server's own name instead.
-import {
-  botToolNameFromServerInfo,
-  freeBotToolName,
-  isAutoBotToolName,
-  type BotToolServer
-} from '../../../shared/bot-tools'
+import { freeBotToolName, type BotToolServer } from '../../../shared/bot-tools'
+import { botToolNameFromServerInfo, isAutoBotToolName } from '../../../shared/bot-tool-server-name'
 import { resolve } from 'node:path'
 import { onBotToolCredentialEnded } from '../bot-tool-credential-ended'
 import { readBotToolCredentialsReader } from '../bot-tool-credentials-async'

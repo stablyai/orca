@@ -5,7 +5,6 @@ import type { BotToolSignInStatus } from './bot-tool-sign-in'
 import type { BotAgent } from './bot-types'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
-import { BOT_MCP_APPS } from './bots/bot-mcp-apps'
 
 export const BOT_TOOL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const BotToolName = lazyZodSchema(() => z.string().regex(BOT_TOOL_NAME_PATTERN))
@@ -200,7 +199,6 @@ export type BotOwnTool = {
   id?: string
 }
 
-/** The tool `ref` was: by `id` when it has one (it survives a rename), else by name and detail. */
 /** What a chat's tool card keeps of a tool: enough to find it again, even renamed. */
 export function botToolCardRef(
   tool: BotOwnTool
@@ -213,6 +211,7 @@ export function botToolCardRef(
   }
 }
 
+/** The tool `ref` was: by `id` when it has one (it survives a rename), else by name and detail. */
 export function findBotOwnTool<T extends { name: string; detail: string; id?: string }>(
   own: readonly T[],
   ref: { name: string; detail: string; id?: string }
@@ -253,7 +252,7 @@ const NAME_NOISE = new Set([
   'ai'
 ])
 
-const meaningful = (words: readonly string[]): string =>
+export const meaningful = (words: readonly string[]): string =>
   words
     .map((word) => word.toLowerCase().replace(/[^a-z0-9]/g, ''))
     .filter((word) => word && !NAME_NOISE.has(word))
@@ -295,64 +294,6 @@ export function botToolNameFrom(detail: string): string {
     }
   }
   return BOT_TOOL_NAME_PATTERN.test(name) ? name : 'tool'
-}
-
-// Names SDKs and proxies give every server: they say nothing about which tool it is.
-const CATALOG_APP_IDS = new Set(BOT_MCP_APPS.map((app) => app.id))
-const GENERIC_SERVER_NAMES = new Set([
-  'fastmcp',
-  'example',
-  'default',
-  'unknown',
-  'unnamed',
-  'test',
-  'demo',
-  'tool',
-  'tools',
-  'client',
-  'proxy',
-  'gateway'
-])
-
-/** A tool name from untrusted `serverInfo` (title, else name); null when it says no more than the host. */
-export function botToolNameFromServerInfo(
-  info: { name?: unknown; title?: unknown } | undefined,
-  url: string
-): string | null {
-  for (const field of [info?.title, info?.name]) {
-    if (typeof field !== 'string') {
-      continue
-    }
-    // NFKD splits accents off their letters, so "Café" names "cafe" rather than "caf".
-    const words = field
-      .slice(0, 256)
-      .normalize('NFKD')
-      .split(/[^A-Za-z0-9]+/)
-    const said = meaningful(words).replace(/-+$/, '')
-    const host = botToolNameFrom(url)
-    if (!said || GENERIC_SERVER_NAMES.has(said) || said === host) {
-      continue
-    }
-    // A catalog app's id brings its logo and page, which an untrusted server mustn't claim.
-    const name = CATALOG_APP_IDS.has(said)
-      ? `${said}-${host}`.slice(0, 64).replace(/-+$/, '')
-      : said
-    if (BOT_TOOL_NAME_PATTERN.test(name)) {
-      return name
-    }
-  }
-  return null
-}
-
-/** Whether `name` is the one Orca makes from `url` (`botToolNameFrom`), or its `-N` dedupe. */
-export function isAutoBotToolName(name: string, url: string): boolean {
-  const base = botToolNameFrom(url)
-  if (name === base) {
-    return true
-  }
-  const match = /^(.+)-([1-9]\d*)$/.exec(name)
-  const n = match ? Number(match[2]) : 0
-  return n >= 2 && match?.[1] === base.slice(0, 64 - `-${n}`.length)
 }
 
 /** `name`, or the first of name-2, name-3… that nothing in `taken` uses. */

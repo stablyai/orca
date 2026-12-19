@@ -1,7 +1,8 @@
 // Which of a bot's tools Orca signs in to: a new address is sorted by what it answers, and a tool
 // that has Orca's sign-in is found by name for Connect and its status.
 import { hostname } from 'node:os'
-import { isAutoBotToolName, type BotOwnTool, type BotToolServer } from '../../../shared/bot-tools'
+import type { BotOwnTool, BotToolServer } from '../../../shared/bot-tools'
+import { isAutoBotToolName } from '../../../shared/bot-tool-server-name'
 import {
   botToolSignInFailureWords,
   type BotToolSignInFailure,

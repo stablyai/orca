@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { botToolNameFromServerInfo, isAutoBotToolName } from './bot-tools'
+import { botToolNameFromServerInfo, isAutoBotToolName } from './bot-tool-server-name'
 
 const GATEWAY = 'https://gateway.example.com/mcp/abc'
 

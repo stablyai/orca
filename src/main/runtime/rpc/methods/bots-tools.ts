@@ -48,7 +48,7 @@ import {
   cancelHostListHealthChecks,
   joinHostListHealthCheck
 } from '../../../mcp-servers/mcp-host-list-health-checks'
-import { isGeneratedBotToolName, parseBotToolAddSource } from '../../../../shared/bot-tool-paste'
+import { isGeneratedBotToolName, parseBotToolAddSource } from '../../../../shared/bot-tool-add'
 import { readBotToolDetails, resolveBotToolInput } from '../../../bots/bot-tool-details'
 import { claudeConfigDirEnvPatch } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { lazyAgentAccountLaunchContext } from '../../agent-session/launch/structured-agent-account-launch-env'
@@ -249,14 +249,8 @@ export const BOT_TOOLS_METHODS = [
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
       const cli = await botToolsHome(context.runtime, bot)
-      // By id, the tool the client opened, picked in the write that checks its version.
-      const { server, from } = await updateBotTool(
-        cli,
-        params.name,
-        params.version,
-        params.config,
-        params.id
-      )
+      const { name, version, config, id } = params
+      const { server, from } = await updateBotTool(cli, name, version, config, id)
       forgetBotToolSignIns(bot.id, from)
       return { tool: botOwnTool(server, cli.folder) }
     }
