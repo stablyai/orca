@@ -1,18 +1,28 @@
 import { randomUUID } from 'node:crypto'
-import type { EngineContext, EventStore, SqlRow, TicketEvent } from '../contracts'
+import type { EngineContext, EventStore, TicketEvent } from '../contracts'
 
 const POLL_MS = 250
 const BATCH = 500
 
-export function toEvent(row: SqlRow): TicketEvent {
+export type EventRow = {
+  id: string
+  sequence: number
+  ticket_id: string | null
+  author: TicketEvent['author']
+  type: string
+  data: TicketEvent['data']
+  created_at: Date
+}
+
+export function toEvent(row: EventRow): TicketEvent {
   return {
-    id: row.id as string,
-    sequence: row.sequence as number,
-    ticketId: row.ticket_id as string | null,
-    author: row.author as TicketEvent['author'],
-    type: row.type as string,
-    data: row.data as TicketEvent['data'],
-    createdAt: (row.created_at as Date).toISOString()
+    id: row.id,
+    sequence: row.sequence,
+    ticketId: row.ticket_id,
+    author: row.author,
+    type: row.type,
+    data: row.data,
+    createdAt: row.created_at.toISOString()
   }
 }
 
@@ -23,7 +33,7 @@ export function createEventStore(context: EngineContext): EventStore {
   let feed: Feed | null = null
 
   async function read(sequence: number, limit: number): Promise<TicketEvent[]> {
-    const rows = await context.db.query(
+    const rows = await context.db.query<EventRow>(
       'SELECT * FROM events WHERE sequence > $1 ORDER BY sequence LIMIT $2',
       [sequence, limit]
     )
@@ -31,8 +41,10 @@ export function createEventStore(context: EngineContext): EventStore {
   }
 
   async function markStart(target: Feed): Promise<void> {
-    const [row] = await context.db.query('SELECT last_sequence FROM event_counter')
-    target.cursor = row.last_sequence as number
+    const [row] = await context.db.query<{ last_sequence: number }>(
+      'SELECT last_sequence FROM event_counter'
+    )
+    target.cursor = row.last_sequence
   }
 
   // Polling sees only committed events, including ones written by other processes.
@@ -72,7 +84,7 @@ export function createEventStore(context: EngineContext): EventStore {
 
   return {
     async append(tx, event) {
-      const [row] = await tx.query(
+      const [row] = await tx.query<EventRow>(
         `INSERT INTO events (id, ticket_id, author, type, data, created_at)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
         [

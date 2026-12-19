@@ -5,24 +5,21 @@ import {
   type Member,
   type MemberService,
   type Project,
-  type Role,
-  type SqlRow
+  type Role
 } from '../contracts'
 import { forbid, requireManager, requireText } from './access'
 
 const ROLES: readonly Role[] = ['owner', 'admin', 'member', 'viewer', 'cloud-runner']
 
-function toMember(row: SqlRow): Member {
-  return { id: row.id as string, name: row.name as string, role: row.role as Role }
+type MemberRow = { id: string; name: string; role: Role }
+type ProjectRow = { id: string; name: string; repo: string | null; folder: string | null }
+
+function toMember({ id, name, role }: MemberRow): Member {
+  return { id, name, role }
 }
 
-function toProject(row: SqlRow): Project {
-  return {
-    id: row.id as string,
-    name: row.name as string,
-    repo: row.repo as string | null,
-    folder: row.folder as string | null
-  }
+function toProject({ id, name, repo, folder }: ProjectRow): Project {
+  return { id, name, repo, folder }
 }
 
 function checkRole(role: Role): void {
@@ -37,7 +34,9 @@ export function createMemberService(context: EngineContext): MemberService {
       if (actor.role === 'cloud-runner') {
         forbid('A cloud runner only sees its own tickets')
       }
-      const rows = await context.db.query('SELECT * FROM members ORDER BY created_at, id')
+      const rows = await context.db.query<MemberRow>(
+        'SELECT * FROM members ORDER BY created_at, id'
+      )
       return rows.map(toMember)
     },
     async add(actor, name, role) {
@@ -48,7 +47,7 @@ export function createMemberService(context: EngineContext): MemberService {
         forbid('Only an owner can add an owner')
       }
       return context.db.transaction(async (tx) => {
-        const [row] = await tx.query(
+        const [row] = await tx.query<MemberRow>(
           'INSERT INTO members (id, name, role, created_at) VALUES ($1, $2, $3, $4) RETURNING *',
           [randomUUID(), name, role, context.clock.now()]
         )
@@ -67,7 +66,7 @@ export function createMemberService(context: EngineContext): MemberService {
       checkRole(role)
       return context.db.transaction(async (tx) => {
         // Locking every owner stops two demotions from leaving none.
-        const rows = await tx.query(
+        const rows = await tx.query<MemberRow>(
           `SELECT * FROM members WHERE role = 'owner' OR id = $1 ORDER BY id FOR UPDATE`,
           [memberId]
         )
@@ -102,7 +101,7 @@ export function createMemberService(context: EngineContext): MemberService {
         where = `WHERE id IN (SELECT t.project_id FROM tickets t JOIN claims c ON c.ticket_id = t.id
           WHERE c.machine_id = $1 AND c.expires_at > $2)`
       }
-      const rows = await context.db.query(
+      const rows = await context.db.query<ProjectRow>(
         `SELECT * FROM projects ${where} ORDER BY created_at, id`,
         params
       )
@@ -112,7 +111,7 @@ export function createMemberService(context: EngineContext): MemberService {
       requireManager(actor)
       requireText(project.name, 'name')
       return context.db.transaction(async (tx) => {
-        const [row] = await tx.query(
+        const [row] = await tx.query<ProjectRow>(
           `INSERT INTO projects (id, name, repo, folder, created_at)
            VALUES ($1, $2, $3, $4, $5) RETURNING *`,
           [randomUUID(), project.name, project.repo, project.folder, context.clock.now()]

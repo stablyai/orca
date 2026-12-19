@@ -22,7 +22,9 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('ticket store', () => {
   beforeEach(async () => {
     temp = await createTemporaryDatabase()
     await temp.db.migrate()
-    context = { db: temp.db, clock: { now: () => new Date() } } as EngineContext
+    const at = new Date('2026-01-01T00:00:00Z')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ticket store reads only these members
+    context = { db: temp.db, clock: { now: () => at } } as EngineContext
     context.events = createEventStore(context)
     context.members = createMemberService(context)
     context.tickets = createTicketService(context)

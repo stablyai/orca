@@ -6,14 +6,13 @@ import {
   type Id,
   type Message,
   type Queryable,
-  type SqlRow,
   type Ticket,
   type TicketChanges,
   type TicketService,
   type TicketStatus
 } from '../contracts'
 import { forbid, requireCreate, requireRead, requireText, requireWrite } from './access'
-import { toEvent } from './event-store'
+import { toEvent, type EventRow } from './event-store'
 
 const STATUSES: readonly TicketStatus[] = [
   'open',
@@ -26,45 +25,68 @@ const STATUSES: readonly TicketStatus[] = [
   'cancelled'
 ]
 
-const COLUMNS: Record<keyof TicketChanges, string> = {
-  title: 'title',
-  body: 'body',
-  status: 'status',
-  priority: 'priority',
-  workflowName: 'workflow_name',
-  reason: 'reason',
-  projectId: 'project_id'
+const COLUMNS: readonly (readonly [keyof TicketChanges, string])[] = [
+  ['title', 'title'],
+  ['body', 'body'],
+  ['status', 'status'],
+  ['priority', 'priority'],
+  ['workflowName', 'workflow_name'],
+  ['reason', 'reason'],
+  ['projectId', 'project_id']
+]
+
+type TicketRow = {
+  id: string
+  number: number
+  project_id: string
+  title: string
+  body: string
+  status: TicketStatus
+  priority: number
+  version: number
+  workflow_name: string | null
+  reason: string | null
+  created_at: Date
+  updated_at: Date
 }
 
-function toTicket(row: SqlRow): Ticket {
+type MessageRow = {
+  id: string
+  ticket_id: string
+  author_id: string | null
+  body: string
+  created_at: Date
+}
+
+function toTicket(row: TicketRow): Ticket {
   return {
-    id: row.id as string,
-    number: row.number as number,
-    projectId: row.project_id as string,
-    title: row.title as string,
-    body: row.body as string,
-    status: row.status as TicketStatus,
-    priority: row.priority as number,
-    version: row.version as number,
-    workflowName: row.workflow_name as string | null,
-    reason: row.reason as string | null,
-    createdAt: (row.created_at as Date).toISOString(),
-    updatedAt: (row.updated_at as Date).toISOString()
+    id: row.id,
+    number: row.number,
+    projectId: row.project_id,
+    title: row.title,
+    body: row.body,
+    status: row.status,
+    priority: row.priority,
+    version: row.version,
+    workflowName: row.workflow_name,
+    reason: row.reason,
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString()
   }
 }
 
-function toMessage(row: SqlRow): Message {
+function toMessage(row: MessageRow): Message {
   return {
-    id: row.id as string,
-    ticketId: row.ticket_id as string,
-    authorId: row.author_id as string | null,
-    body: row.body as string,
-    createdAt: (row.created_at as Date).toISOString()
+    id: row.id,
+    ticketId: row.ticket_id,
+    authorId: row.author_id,
+    body: row.body,
+    createdAt: row.created_at.toISOString()
   }
 }
 
 async function load(db: Queryable, ticketId: Id): Promise<Ticket> {
-  const [row] = await db.query('SELECT * FROM tickets WHERE id = $1', [ticketId])
+  const [row] = await db.query<TicketRow>('SELECT * FROM tickets WHERE id = $1', [ticketId])
   if (!row) {
     throw new EngineError('not-found', 'No such ticket')
   }
@@ -119,7 +141,7 @@ export function createTicketService(context: EngineContext): TicketService {
            AND expires_at > $${params.push(now())})`
         )
       }
-      const rows = await context.db.query(
+      const rows = await context.db.query<TicketRow>(
         `SELECT * FROM tickets ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY number`,
         params
       )
@@ -133,7 +155,7 @@ export function createTicketService(context: EngineContext): TicketService {
       return context.db.transaction(async (tx) => {
         await checkFields(tx, ticket)
         const at = now()
-        const [row] = await tx.query(
+        const [row] = await tx.query<TicketRow>(
           `INSERT INTO tickets
              (id, project_id, title, body, priority, workflow_name, created_at, updated_at)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING *`,
@@ -158,15 +180,15 @@ export function createTicketService(context: EngineContext): TicketService {
       })
     },
     async update(actor, ticketId, expectedVersion, changes) {
-      const entries = (Object.keys(COLUMNS) as (keyof TicketChanges)[])
-        .filter((key) => changes[key] !== undefined)
-        .map((key) => [key, changes[key]] as const)
+      const entries = COLUMNS.filter(([key]) => changes[key] !== undefined).map(
+        ([key, column]) => ({ key, column, value: changes[key] })
+      )
       if (entries.length === 0) {
         throw new EngineError('invalid', 'Nothing to change')
       }
       if (
         actor.role === 'cloud-runner' &&
-        entries.some(([key]) => key !== 'status' && key !== 'reason')
+        entries.some(({ key }) => key !== 'status' && key !== 'reason')
       ) {
         forbid('A cloud runner can only report status')
       }
@@ -174,8 +196,8 @@ export function createTicketService(context: EngineContext): TicketService {
         await requireWrite(tx, actor, ticketId, now())
         await checkFields(tx, changes)
         const params: unknown[] = [ticketId, expectedVersion, now()]
-        const sets = entries.map(([key, value]) => `${COLUMNS[key]} = $${params.push(value)}`)
-        const [row] = await tx.query(
+        const sets = entries.map(({ column, value }) => `${column} = $${params.push(value)}`)
+        const [row] = await tx.query<TicketRow>(
           `UPDATE tickets SET ${sets.join(', ')}, version = version + 1, updated_at = $3
            WHERE id = $1 AND version = $2 RETURNING *`,
           params
@@ -189,7 +211,10 @@ export function createTicketService(context: EngineContext): TicketService {
           ticketId,
           author: actor,
           type: 'ticket.updated',
-          data: { version: updated.version, changes: Object.fromEntries(entries) }
+          data: {
+            version: updated.version,
+            changes: Object.fromEntries(entries.map(({ key, value }) => [key, value]))
+          }
         })
         return updated
       })
@@ -199,7 +224,7 @@ export function createTicketService(context: EngineContext): TicketService {
       return context.db.transaction(async (tx) => {
         await requireWrite(tx, actor, ticketId, now())
         await load(tx, ticketId)
-        const [row] = await tx.query(
+        const [row] = await tx.query<MessageRow>(
           `INSERT INTO messages (id, ticket_id, author_id, body, created_at)
            VALUES ($1, $2, $3, $4, $5) RETURNING *`,
           [randomUUID(), ticketId, actor.memberId, body, now()]
@@ -216,7 +241,7 @@ export function createTicketService(context: EngineContext): TicketService {
     },
     async comments(actor, ticketId) {
       await readable(actor, ticketId)
-      const rows = await context.db.query(
+      const rows = await context.db.query<MessageRow>(
         'SELECT * FROM messages WHERE ticket_id = $1 ORDER BY created_at, id',
         [ticketId]
       )
@@ -224,7 +249,7 @@ export function createTicketService(context: EngineContext): TicketService {
     },
     async history(actor, ticketId) {
       await readable(actor, ticketId)
-      const rows = await context.db.query(
+      const rows = await context.db.query<EventRow>(
         'SELECT * FROM events WHERE ticket_id = $1 ORDER BY sequence',
         [ticketId]
       )
