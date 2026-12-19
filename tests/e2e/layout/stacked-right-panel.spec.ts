@@ -91,12 +91,18 @@ async function dragStackedWithRoom(
 ): Promise<{ before: number; after: number }> {
   const handle = page.locator('[data-right-sidebar-open] [role="separator"]').first()
   const [now, min, max] = await Promise.all(
-    ['aria-valuenow', 'aria-valuemin', 'aria-valuemax'].map(async (name) =>
-      Number(await handle.getAttribute(name))
-    )
+    ['aria-valuenow', 'aria-valuemin', 'aria-valuemax'].map(async (name) => {
+      const raw = await handle.getAttribute(name)
+      expect(raw, `${name} is missing on the resize handle`).not.toBeNull()
+      return Number(raw)
+    })
   )
-  const direction =
-    now + prefer * magnitude > max || now + prefer * magnitude < min ? -prefer : prefer
+  const fits = (size: number): boolean => size >= min && size <= max
+  const direction = fits(now + prefer * magnitude) ? prefer : (-prefer as 1 | -1)
+  expect(
+    fits(now + direction * magnitude),
+    `no room to drag ${magnitude}px from ${now} (range ${min}-${max})`
+  ).toBe(true)
   const before = (await readRenderedSplit(page)).height
   await dragStackedHandle(page, direction * magnitude)
   await expect.poll(async () => (await readRenderedSplit(page)).height).not.toBe(before)
@@ -134,6 +140,39 @@ test('stacked right panel: a drag cancelled by a placement change leaves no stuc
   const resized = await readPanelState(orcaPage)
   expect(resized.share).not.toBe(before.share)
   await shot(orcaPage, 'flow1-4-drag-works-again')
+})
+
+test('stacked right panel: a drag still moves the panel when it starts at its largest or smallest height', async ({
+  orcaPage
+}) => {
+  await waitForSessionReady(orcaPage)
+  await stackPanel(orcaPage)
+  const handle = orcaPage.locator('[data-right-sidebar-open] [role="separator"]').first()
+  for (const [share, prefer] of [
+    [0.99, 1],
+    [0.01, -1]
+  ] as const) {
+    await orcaPage.evaluate(
+      (value) => window.__store!.getState().setRightSidebarTopShare(value),
+      share
+    )
+    // The share is clamped to the panel's limits, so the handle starts at its largest or smallest value.
+    await expect
+      .poll(async () => {
+        const [now, limit] = await Promise.all(
+          ['aria-valuenow', prefer === 1 ? 'aria-valuemax' : 'aria-valuemin'].map(async (name) =>
+            Number(await handle.getAttribute(name))
+          )
+        )
+        return now === limit
+      })
+      .toBe(true)
+    const savedBefore = (await readPanelState(orcaPage)).share
+    const { before, after } = await dragStackedWithRoom(orcaPage, 60, prefer)
+    expect(after).not.toBe(before)
+    expect((await readPanelState(orcaPage)).share).not.toBe(savedBefore)
+    await shot(orcaPage, `flow1-5-drag-from-${prefer === 1 ? 'max' : 'min'}`)
+  }
 })
 
 test('stacked right panel: collapsed left controls do not overlap the panel header', async ({
@@ -291,8 +330,11 @@ test('stacked right panel: each window keeps its own split and gets it back afte
     await shot(restoredMain, 'flow3-3-main-restored')
     await shot(restoredPop, 'flow3-3-pop-restored')
   } finally {
-    await session.dispose(app)
-    // publishPath: false keeps this repo out of the global cleanup, so remove it and its worktree here.
-    cleanupTestRepository(repoPath)
+    try {
+      await session.dispose(app)
+    } finally {
+      // publishPath: false keeps this repo out of the global cleanup, so remove it and its worktree here.
+      cleanupTestRepository(repoPath)
+    }
   }
 })
