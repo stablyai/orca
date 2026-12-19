@@ -84,7 +84,10 @@ function formatUnavailable(
     return 'This host does not know the workspace or project that search was scoped to.'
   }
   if (reason === 'not-ready') {
-    return 'Session search is not ready on this host yet. Try again once its index has started.'
+    return [
+      'Session search is not ready on this host yet. Try again once its index has started.',
+      'If the index does not start, check the Orca logs on the search host for [session-search].'
+    ].join('\n')
   }
   return [
     'This host runs no session search service.',
