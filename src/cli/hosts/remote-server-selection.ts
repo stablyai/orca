@@ -39,12 +39,52 @@ export function describeRemoteServerSelection(
   return env[ambientPairing]?.trim() ? { label: ambientPairing } : undefined
 }
 
+type FollowUpServerSelection = { text: string; args: string[] }
+
+function followUpServerSelection(
+  flags: ReadonlyMap<string, string | boolean>,
+  env: NodeJS.ProcessEnv
+): FollowUpServerSelection | undefined {
+  const environment = flags.get('environment')
+  // Why: without the local pin, an inherited ORCA_ENVIRONMENT or pairing code would send the follow-up to a paired server.
+  if (isLocalEnvironmentSelector(environment)) {
+    return {
+      text: `--environment ${LOCAL_ENVIRONMENT}`,
+      args: ['--environment', LOCAL_ENVIRONMENT]
+    }
+  }
+  if (typeof environment === 'string') {
+    return {
+      text: `--environment ${quoteCliCommandArgument(environment)}`,
+      args: ['--environment', environment]
+    }
+  }
+  if (flags.has('pairing-code')) {
+    return { text: '--pairing-code <same code>', args: [] }
+  }
+  // Checked before --host: the CLI rewrites an ORCA_ENVIRONMENT selection into --host runtime:<id>.
+  if (env.ORCA_ENVIRONMENT?.trim()) {
+    return undefined
+  }
+  const host = flags.get('host')
+  if (typeof host === 'string' && host.startsWith('runtime:')) {
+    const environmentId = host.slice('runtime:'.length)
+    return {
+      text: `--environment ${quoteCliCommandArgument(environmentId)}`,
+      args: ['--environment', environmentId]
+    }
+  }
+  return undefined
+}
+
 /** The flag a printed follow-up command repeats, so it reaches the host this output came from. */
 export function followUpServerFlag(
   flags: ReadonlyMap<string, string | boolean>
 ): string | undefined {
-  // Why: without the local pin, an inherited ORCA_ENVIRONMENT or pairing code would send the follow-up to a paired server.
-  return isLocalEnvironmentSelector(flags.get('environment'))
-    ? `--environment ${LOCAL_ENVIRONMENT}`
-    : describeRemoteServerSelection(flags)?.flag
+  return followUpServerSelection(flags, process.env)?.text
+}
+
+/** The argv form of {@link followUpServerFlag} for structured follow-up commands. */
+export function followUpServerArgs(flags: ReadonlyMap<string, string | boolean>): string[] {
+  return followUpServerSelection(flags, process.env)?.args ?? []
 }

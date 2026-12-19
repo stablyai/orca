@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RuntimeWorktreeCreateResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { followUpServerArgs, followUpServerFlag } from '../hosts/remote-server-selection'
 import { renderCommand } from '../orchestration/recovery/orchestration-mutation-recovery'
 import {
   recoverableOrchestrationArgs,
@@ -81,15 +82,17 @@ export async function createWorktreeIdempotently(args: {
             }
             if (!capabilities.includes(WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY)) {
               const cli = resolveOrchestrationCliExecutable()
+              const serverFlag = followUpServerFlag(args.flags)
+              const checkCommand = `${cli} worktree ps --json${serverFlag ? ` ${serverFlag}` : ''}`
               throw new RuntimeClientError(
                 'incompatible_runtime',
-                `This Orca host cannot enforce replay-only --retry-request for worktree create. Nothing was created by this attempt, but the earlier create may still have succeeded; inspect \`${cli} worktree ps --json\` before deciding whether to create a new worktree.`,
+                `This Orca host cannot enforce replay-only --retry-request for worktree create. Nothing was created by this attempt, but the earlier create may still have succeeded; inspect \`${checkCommand}\` before deciding whether to create a new worktree.`,
                 {
                   effectsApplied: false,
                   requestSent: false,
                   requires: WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
                   nextSteps: [
-                    `Check whether the earlier worktree was created with \`${cli} worktree ps --json\`.`,
+                    `Check whether the earlier worktree was created with \`${checkCommand}\`.`,
                     'Update Orca on the execution host before relying on --retry-request for worktree create.'
                   ]
                 }
@@ -147,8 +150,7 @@ export function attachWorktreeCreateRecovery(
     ? [executable, ...recoverable, '--retry-request', requestId]
     : undefined
   const hasPairingCode = typeof flags.get('pairing-code') === 'string'
-  const environment = flags.get('environment')
-  const envArgs = typeof environment === 'string' ? ['--environment', environment] : []
+  const envArgs = followUpServerArgs(flags)
   const checkCommand = hasPairingCode
     ? undefined
     : [executable, 'worktree', 'ps', ...envArgs, '--json']
