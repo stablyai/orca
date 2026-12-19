@@ -165,24 +165,25 @@ export async function deleteAntigravitySessionSlot(
   }
 }
 
-export async function visitProfileSlots(data: string, visit: (root: string) => Promise<void>) {
+export async function* profileSlotRoots(data: string, errors: unknown[], stop?: () => boolean) {
   const root = profiles.antigravityProfilesRoot(data)
-  const errors: unknown[] = []
-  if ((await lstatSafe(root))?.isDirectory()) {
-    for await (const entry of await openDirectory(root)) {
-      if (entry.isDirectory() && profiles.isValidAntigravityAccountId(entry.name)) {
-        const slots = antigravitySessionSlotsRoot(join(root, entry.name))
-        try {
-          if ((await lstatSafe(slots))?.isDirectory()) {
-            await visit(slots)
-          }
-        } catch (error) {
-          errors.push(error)
-        }
+  if (!(await lstatSafe(root))?.isDirectory()) {
+    return
+  }
+  for await (const entry of await openDirectory(root)) {
+    if (stop?.()) {
+      return
+    }
+    if (entry.isDirectory() && profiles.isValidAntigravityAccountId(entry.name)) {
+      const slots = antigravitySessionSlotsRoot(join(root, entry.name))
+      const stat = await lstatSafe(slots).catch((error) => {
+        errors.push(error)
+      })
+      if (stat && stat.isDirectory()) {
+        yield slots
       }
     }
   }
-  return errors
 }
 
 export async function cleanProfileSlot(slot: string, forget: boolean) {

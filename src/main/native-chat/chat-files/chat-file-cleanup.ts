@@ -97,10 +97,9 @@ async function buildHeldFolderSet(
 }
 
 export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanup {
-  const entries = deps.entries ?? [
-    ...createOrcaDataChatFileEntries(deps),
-    ...(deps.extraEntries ?? [])
-  ]
+  const createEntries = () =>
+    deps.entries ?? [...createOrcaDataChatFileEntries(deps), ...(deps.extraEntries ?? [])]
+  const entries = createEntries()
   const remove = deps.remove ?? defaultRemove
   const now = deps.now ?? Date.now
   // Rotate starting offset per strip entry and starting stripper across sweeps for fairness.
@@ -153,6 +152,7 @@ export function createChatFileCleanup(deps: ChatFileCleanupDeps): ChatFileCleanu
   const sweep = async (
     isStopped: () => boolean = () => false
   ): Promise<ChatFileCleanupSweepResult> => {
+    const entries = createEntries()
     const result: ChatFileCleanupSweepResult = { removed: 0, stripped: 0, failed: 0 }
     let ops = 0
     let visited = 0
