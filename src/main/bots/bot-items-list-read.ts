@@ -21,6 +21,8 @@ export type BotItemListQuery = {
   activeAtMost?: number
   /** Skip the per-status count scan when the caller already has counts for the same scope. */
   skipCounts?: boolean
+  /** Include the latest status event per item for idle reminders. */
+  withStatusEvents?: boolean
   limit: number
   /** The last row of the previous page. */
   cursor?: { at: number; number: number }

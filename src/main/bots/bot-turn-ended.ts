@@ -156,6 +156,15 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       ),
     bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
     routeIdleItems: (botId, sessionId, candidates) => {
+      if (candidates.length > 0) {
+        const host = getStructuredAgentSessionHost()
+        const work = host?.publishedWork(sessionId)
+        if (
+          work ? work.activeTurn !== null : host?.readStatusSummary(sessionId)?.status === 'working'
+        ) {
+          return undefined
+        }
+      }
       const bot = bots.byId(botId)
       const records = bot ? readAgentSessionRecordStore() : null
       return bot && records

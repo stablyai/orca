@@ -25,7 +25,7 @@ export const NOTHING_LIVE_KEY = '[]'
 const LIVE_WORKER = new Set(['working', 'unverifiable'])
 const OPEN_PR = new Set(['open', 'draft'])
 
-/** `idle`: In progress items nothing runs for, each with its owning chat and newest event; their note is said apart
+/** `idle`: In progress items nothing runs for, each with its owning chat and latest status event; their note is said apart
  *  from the section (`botIdleItemsNote`), so another item's change never repeats it. */
 export type BotActiveWorkSection = {
   text: string
@@ -54,7 +54,7 @@ type ItemRead = Pick<
   | 'links'
   | 'wait'
 > &
-  Partial<Pick<BotItem, 'chat' | 'question'>>
+  Partial<Pick<BotItem, 'chat' | 'question' | 'updatedAt'>>
 
 type BotItemInChat = { number: number; key: string; chatId: string }
 
@@ -62,6 +62,7 @@ type BotItemInChat = { number: number; key: string; chatId: string }
 export type BotNeedsYouItem = BotItemInChat & { line: string }
 
 const IDLE_MEMO_MAX = 500
+const IDLE_GRACE_MS = 3 * 60_000
 
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = { text: string; idleKey?: string; turns?: string; given: () => void }
@@ -172,12 +173,14 @@ export function botActiveWorkSection(
     unread = 0,
     unreadPlanned = 0,
     now = Date.now(),
+    statusEvents,
     staleDays = BOT_ITEM_DEFAULT_STALE_DAYS,
     agent
   }: {
     unread?: number
     unreadPlanned?: number
     now?: number
+    statusEvents?: Readonly<Record<number, string>>
     staleDays?: number | null
     /** The agent of the turn the section is for. */
     agent?: BotAgent
@@ -277,8 +280,16 @@ export function botActiveWorkSection(
     ...(staleAge(item) !== null ? { staleDays: staleAge(item)! } : {})
   })
   const idle: BotItemInChat[] = items.flatMap((item) =>
-    item.chat && nothingRuns(item)
-      ? [{ number: item.number, key: item.lastEventId, chatId: item.chat.id }]
+    item.chat &&
+    nothingRuns(item) &&
+    now - Math.max(item.updatedAt ?? 0, botItemActivityAt(item, now)) >= IDLE_GRACE_MS
+      ? [
+          {
+            number: item.number,
+            key: statusEvents?.[item.number] ?? item.lastEventId,
+            chatId: item.chat.id
+          }
+        ]
       : []
   )
   const idleLookItems: BotIdleItem[] = [

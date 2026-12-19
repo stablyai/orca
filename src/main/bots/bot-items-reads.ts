@@ -1,6 +1,11 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
-import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
+import {
+  botItemEventId,
+  type BotItemActor,
+  type BotItemLinkKind,
+  type BotItemStatus
+} from '../../shared/bots/bot-items'
 import {
   eventRecordOf,
   itemRecordOf,
@@ -120,6 +125,7 @@ export class BotItemsReads extends BotItemsTables {
   list(query: BotItemListQuery): {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
+    statusEvents?: Record<number, string>
   } {
     const chat = !query.chatIds
       ? ''
@@ -172,22 +178,35 @@ export class BotItemsReads extends BotItemsTables {
       ...(literalStatus ? [] : [single ?? JSON.stringify(query.statuses)])
     ]
     const activeAtMostArgs = query.activeAtMost !== undefined ? [query.activeAtMost] : []
+    const statusEvents: Record<number, string> | undefined = query.withStatusEvents ? {} : undefined
+    const columns = statusEvents
+      ? `${this.columns.items}, (SELECT id FROM item_events WHERE item_uid = items.uid AND kind = 'status'
+           ORDER BY created_at DESC, id DESC LIMIT 1) AS status_event_id`
+      : this.columns.items
+    const readItem = (row: Parameters<typeof itemRecordOf>[0]): BotItemRecord => {
+      const item = itemRecordOf(row)
+      if (statusEvents) {
+        // An item created In progress has no status event until it leaves that state.
+        statusEvents[item.number] = botItemEventId(optionalInteger(row, 'status_event_id') ?? 0)
+      }
+      return item
+    }
     if (!query.cursor) {
       const items = this.db
         .prepare(
-          `SELECT ${this.columns.items} FROM ${baseWhere}${activeAtMost}
+          `SELECT ${columns} FROM ${baseWhere}${activeAtMost}
            ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
         )
         .all(...baseArgs, ...activeAtMostArgs, query.limit)
-        .map(itemRecordOf)
-      return { items, counts }
+        .map(readItem)
+      return { items, counts, ...(statusEvents ? { statusEvents } : {}) }
     }
     // Split tied-timestamp and strictly-later rows so SQLite seeks all three index columns (owner, activity, number).
     const sameAt =
       query.activeAtMost === undefined || query.cursor.at <= query.activeAtMost
         ? this.db
             .prepare(
-              `SELECT ${this.columns.items} FROM ${baseWhere} AND ${activity} = ? AND number ${cmp} ?
+              `SELECT ${columns} FROM ${baseWhere} AND ${activity} = ? AND number ${cmp} ?
                ORDER BY number ${dir} LIMIT ?`
             )
             .all(...baseArgs, query.cursor.at, query.cursor.number, query.limit)
@@ -198,12 +217,16 @@ export class BotItemsReads extends BotItemsTables {
       (!asc || query.activeAtMost === undefined || query.cursor.at < query.activeAtMost)
         ? this.db
             .prepare(
-              `SELECT ${this.columns.items} FROM ${baseWhere} AND ${activity} ${cmp} ?${activeAtMost}
+              `SELECT ${columns} FROM ${baseWhere} AND ${activity} ${cmp} ?${activeAtMost}
                ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
             )
             .all(...baseArgs, query.cursor.at, ...activeAtMostArgs, remaining)
         : []
-    return { items: [...sameAt, ...afterAt].map(itemRecordOf), counts }
+    return {
+      items: [...sameAt, ...afterAt].map(readItem),
+      counts,
+      ...(statusEvents ? { statusEvents } : {})
+    }
   }
 
   /** Which of `chatIds` hold an open item of `botId`'s, and when each one's newest closed item closed. */
