@@ -9,6 +9,7 @@ import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile
 import { MobileBotPanel } from '../bots/MobileBotPanel'
 import {
   botItemsPageKey,
+  createBotItemsPageGuard,
   leaveBotItemsPage,
   usePublishBotItemsPage,
   type BotItemsPageHost
@@ -123,8 +124,13 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     getAllClients: rpcClients.getAllClients
   }
   const actionsRef = useRef(latest)
+  const mountedRef = useRef(true)
   useEffect(() => {
+    mountedRef.current = true
     actionsRef.current = latest
+    return () => {
+      mountedRef.current = false
+    }
   })
   // What acts on this session (a chat tab, a draft, a sign-in) leaves a pushed page first; docked, it shows beside.
   const closePanel = useCallback(() => leaveBotItemsPage(actionsRef.current.pageKey), [])
@@ -203,40 +209,33 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
           if (!target.worktreeId || !now.hostId) {
             return
           }
-          if (resolved) {
-            now.openMobileSession({
-              hostId: resolved.hostId,
-              worktreeId: target.worktreeId,
-              ...(target.paneKey ? { paneKey: target.paneKey } : {}),
-              ...(resolved.executionHost && resolved.executionHost !== LOCAL_EXECUTION_HOST_ID
-                ? { executionHost: resolved.executionHost }
-                : {})
-            })
-            return
-          }
-          // A worker on another paired server is reachable only when the bot runs on the paired desktop.
-          const workerHost = parseExecutionHostId(target.hostId)
-          const host =
-            workerHost?.kind === 'runtime' &&
-            (now.executionHost ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
+          const workerHost = resolved ? null : parseExecutionHostId(target.hostId)
+          const executionHost = resolved
+            ? resolved.executionHost
+            : workerHost?.kind === 'runtime' &&
+                (now.executionHost ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
               ? workerHost.id
               : now.executionHost
           now.openMobileSession({
-            hostId: now.hostId,
+            hostId: resolved?.hostId ?? now.hostId,
             worktreeId: target.worktreeId,
             ...(target.paneKey ? { paneKey: target.paneKey } : {}),
-            ...(host && host !== LOCAL_EXECUTION_HOST_ID ? { executionHost: host } : {})
+            ...(executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID ? { executionHost } : {})
           })
         }
         if (resolvedHost && worker.worktreeId) {
           openResolved(worker, resolvedHost)
           return
         }
+        const openPageKey = cur.pageKey
         openBotItemWorker(worker, {
           client: cur.client,
           loaded: [],
           open: openResolved,
-          current: () => true,
+          current: createBotItemsPageGuard(
+            openPageKey,
+            () => mountedRef.current && actionsRef.current.pageKey === openPageKey
+          ),
           showToast: cur.showToast,
           ...(cur.hostId
             ? {

@@ -657,8 +657,11 @@ describe('the editor document, from markdown and back', () => {
     expect(surface('- *a<br />`b`*').editor.querySelector('em')?.innerHTML).toBe(
       'a<br data-source-break=""><code>b</code>'
     )
-    expect(surface('*a\nhttps://x*file').editor.querySelector('a')?.getAttribute('href')).toBe(
-      'https://x*file'
+    expect(surface('*a\nhttps://x*file').editor.querySelector('em a')?.getAttribute('href')).toBe(
+      'https://x'
+    )
+    expect(surface('_a\nhttps://x_file').editor.querySelector('a')?.getAttribute('href')).toBe(
+      'https://x_file'
     )
     expect(surface('[x](\u00a0javascript:)').editor.querySelector('a')).toBeNull()
 

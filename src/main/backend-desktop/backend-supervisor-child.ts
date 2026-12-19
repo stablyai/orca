@@ -76,6 +76,7 @@ export function spawnBackendChild(args: {
               ...desktopAppResourcesPathEnv()
             }
             deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
+            env.BUN_OPTIONS = '--smol'
             return env
           })()
         })

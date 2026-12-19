@@ -103,8 +103,12 @@ export function useMobileAgentMessageNavigation(
         client?.getGeneration?.() === generation &&
         selectedSessionTabIdRef.current === selected &&
         pendingSelectionRef.current === pending
-      const failure = (outcome: StructuredSessionOpenFailure) => {
+      const failure = (
+        outcome: StructuredSessionOpenFailure,
+        resolvedHost?: MobileResolvedSessionHost
+      ) => {
         if (current()) {
+          const redirected = Boolean(resolvedHost)
           showToast(
             {
               message: mobileStructuredSessionOpenMessage(
@@ -112,10 +116,10 @@ export function useMobileAgentMessageNavigation(
                 sender.name ?? '',
                 outcome.surface,
                 outcome.workspaceKind,
-                hostUpdate.message
+                redirected ? undefined : hostUpdate.message
               ),
-              // Only an update reopens it: the shared notice's Update.
-              action: outcome.reason === 'unsupported' ? hostUpdate.action : null
+              // Only offer the origin host's Update action when the failure came from the origin host.
+              action: !redirected && outcome.reason === 'unsupported' ? hostUpdate.action : null
             },
             3000
           )
@@ -155,7 +159,7 @@ export function useMobileAgentMessageNavigation(
           return
         }
         if ('failure' in destination) {
-          failure(destination.failure)
+          failure(destination.failure, destination.resolvedHost)
         } else {
           navigate(destination.worktreeId, destination.paneKey, destination.resolvedHost)
         }

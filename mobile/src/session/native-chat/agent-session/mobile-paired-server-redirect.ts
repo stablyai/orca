@@ -38,7 +38,7 @@ export type MobilePairedRedirectHop =
 
 export type MobileSessionLocateOutcome =
   | { worktreeId: string; paneKey: string; resolvedHost?: MobileResolvedSessionHost }
-  | { failure: StructuredSessionOpenFailure }
+  | { failure: StructuredSessionOpenFailure; resolvedHost?: MobileResolvedSessionHost }
 
 const FINGERPRINT_PROBE_TIMEOUT_MS = 3_000
 const UNKNOWN_FAILURE: StructuredSessionOpenFailure = { reason: 'unknown', beforeEffects: true }
@@ -138,7 +138,7 @@ async function matchRelayedServerByFingerprint(
       continue
     }
     const feed = relayHostsFeed(direct.client)
-    const hosts = feed.getAllSnapshot() ?? (await feed.readAll().catch(() => null))
+    const hosts = await feed.readAll().catch(() => feed.getAllSnapshot())
     const candidates = hosts?.filter(
       (host) =>
         host.relay === 'ready' &&
@@ -234,30 +234,31 @@ export async function openMobileStructuredSessionWithRedirect(args: {
   hostContext?: MobilePairedRedirectContext
 }): Promise<MobileSessionLocateOutcome> {
   const { client, source, current, deadline, hostContext } = args
-  const first = await openMobileStructuredSession({ client, current, source })
+  const withinDeadline = () => current() && Date.now() < deadline
+  const first = await openMobileStructuredSession({ client, current: withinDeadline, source })
   if (first.kind === 'opened') {
     return { worktreeId: first.target.worktreeId, paneKey: chatPaneKey(first.target.sessionId) }
   }
   const hop = selectMobilePairedRedirect(first)
   if (!hop || !hostContext) {
     if (first.kind === 'terminal') {
-      return await openMobileAgentMessageTerminal(client, first.handle, current, deadline)
+      return await openMobileAgentMessageTerminal(client, first.handle, withinDeadline, deadline)
     }
     return first.kind === 'failed' ? { failure: first.failure } : { failure: UNKNOWN_FAILURE }
   }
 
   const target = await resolveMobilePairedRedirectTarget({ client, ...hostContext }, hop, {
-    current,
+    current: withinDeadline,
     deadline
   })
-  if (!current()) {
+  if (!withinDeadline()) {
     return { failure: UNKNOWN_FAILURE }
   }
   if (!target) {
     return first.kind === 'failed' ? { failure: first.failure } : { failure: UNKNOWN_FAILURE }
   }
   if (target.client.getState() !== 'connected') {
-    return { failure: { reason: 'unreachable', beforeEffects: true } }
+    return { failure: { reason: 'unreachable', beforeEffects: true }, resolvedHost: target }
   }
   const resolvedHost: MobileResolvedSessionHost = {
     hostId: target.hostId,
@@ -269,14 +270,18 @@ export async function openMobileStructuredSessionWithRedirect(args: {
     const terminal = await openMobileAgentMessageTerminal(
       target.client,
       hop.handle,
-      current,
+      withinDeadline,
       deadline
     )
-    return 'failure' in terminal ? terminal : { ...terminal, resolvedHost }
+    return 'failure' in terminal ? { ...terminal, resolvedHost } : { ...terminal, resolvedHost }
   }
 
   // Single-hop guard: never follow a second redirect from the target host.
-  const second = await openMobileStructuredSession({ client: target.client, current, source })
+  const second = await openMobileStructuredSession({
+    client: target.client,
+    current: withinDeadline,
+    source
+  })
   if (second.kind === 'opened') {
     return {
       worktreeId: second.target.worktreeId,
@@ -286,15 +291,17 @@ export async function openMobileStructuredSessionWithRedirect(args: {
   }
   if (second.kind === 'terminal') {
     if (second.environmentId) {
-      return { failure: UNKNOWN_FAILURE }
+      return { failure: UNKNOWN_FAILURE, resolvedHost }
     }
     const terminal = await openMobileAgentMessageTerminal(
       target.client,
       second.handle,
-      current,
+      withinDeadline,
       deadline
     )
-    return 'failure' in terminal ? terminal : { ...terminal, resolvedHost }
+    return 'failure' in terminal ? { ...terminal, resolvedHost } : { ...terminal, resolvedHost }
   }
-  return second.kind === 'failed' ? { failure: second.failure } : { failure: UNKNOWN_FAILURE }
+  return second.kind === 'failed'
+    ? { failure: second.failure, resolvedHost }
+    : { failure: UNKNOWN_FAILURE, resolvedHost }
 }

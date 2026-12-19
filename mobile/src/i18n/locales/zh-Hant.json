@@ -934,7 +934,19 @@
       "serverBusyRetryingInAttempts": "伺服器忙碌 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",
       "serverBusyRetryingIn": "伺服器忙碌 · {{duration}} 後重試",
       "serverBusyRetryingAttempts": "伺服器忙碌 · 正在重試（{{attempt}}/{{maxAttempts}}）",
-      "serverBusyRetrying": "伺服器忙碌 · 正在重試"
+      "serverBusyRetrying": "伺服器忙碌 · 正在重試",
+      "connectionProblemRetryingInAttempts": "連線問題 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",
+      "connectionProblemRetryingIn": "連線問題 · {{duration}} 後重試",
+      "connectionProblemRetryingAttempts": "連線問題 · 正在重試（{{attempt}}/{{maxAttempts}}）",
+      "connectionProblemRetrying": "連線問題 · 正在重試",
+      "temporaryErrorRetryingInAttempts": "暫時性錯誤 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",
+      "temporaryErrorRetryingIn": "暫時性錯誤 · {{duration}} 後重試",
+      "temporaryErrorRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）",
+      "temporaryErrorRetrying": "暫時性錯誤 · 正在重試",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "暫時性錯誤 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
+      "temporaryErrorWithHttpStatusRetryingIn": "暫時性錯誤 · {{duration}} 後重試（HTTP {{httpStatus}}）",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
+      "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）"
     },
     "usageLimit": {
       "reached": "{{agent}} 已達用量上限。",
@@ -3107,7 +3119,15 @@
       "filterPausedLabel": "顯示已暫停的機器人",
       "clearSearchAndFilters": "清除搜尋和篩選",
       "newGroupOn": "在哪台電腦建立新群組",
-      "new": "新機器人或群組"
+      "new": "新機器人或群組",
+      "loading": "正在載入機器人…",
+      "unavailable": "無法使用機器人",
+      "checkComputers": "請在「動態」中檢查電腦的連線狀態。",
+      "openFeed": "開啟動態",
+      "pairTitle": "在手機上使用機器人",
+      "firstBody": "選擇範本，或描述你想讓機器人做的事。",
+      "discoveryFailed": "無法載入 {{host}} 上的伺服器。",
+      "readFailed": "無法載入 {{host}} 上的機器人。"
     },
     "computers": {
       "pairComputer": "配對電腦"
@@ -3135,7 +3155,16 @@
     },
     "more": {
       "tasksNeedsComputer": "請先連線電腦，才能查看其任務",
-      "settings": "設定"
+      "settings": "設定",
+      "artifacts": "成品",
+      "artifactsOn": "選擇開啟成品的主機",
+      "alwaysFirst": "固定在最前",
+      "artifactsNeedsComputer": "請先連線支援成品的電腦，才能查看成品",
+      "hostsChanged": "已連線的電腦有變動。請再試一次。",
+      "inMore": "在「更多」中",
+      "reorderExplainer": "拖曳以調整順序。前 3 項會顯示在分頁列中。",
+      "saveFailed": "無法儲存分頁順序，已還原先前的順序。",
+      "resetOrder": "重設"
     }
   },
   "hooks": {
@@ -3187,7 +3216,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · 新增 {{models}}",
       "update": "更新",
-      "commandCopied": "已複製命令",
       "commandNotCopied": "無法複製命令",
       "title": "更新",
       "updateAll": "全部更新",
@@ -3618,8 +3646,8 @@
       "mergedHint": "此 PR 已合併",
       "mergedLabel": "已合併",
       "methodMerge": "建立合併提交",
-      "methodRebase": "變基並合併",
-      "methodSquash": "壓縮並合併",
+      "methodRebase": "Rebase 合併",
+      "methodSquash": "Squash 合併",
       "queueStackMessage": "GitHub 會將此 PR 及其下方的每個 PR 新增至合併佇列。",
       "queueThrough_one": "排入佇列到 #{{number}} 為止 · {{count}} 個 PR",
       "queueThrough_other": "排入佇列到 #{{number}} 為止 · {{count}} 個 PR",
@@ -5209,7 +5237,7 @@
   },
   "sourceControl": {
     "actionSheetRunners": {
-      "noBaseBranch": "沒有可供變基的基底分支"
+      "noBaseBranch": "沒有可供重定基底的基底分支"
     },
     "actions": {
       "checkingReviewStatus": "正在檢查審查狀態。",
@@ -5299,10 +5327,10 @@
     "conflictAbort": {
       "abortMerge": "中止合併",
       "abortOperation": "中止 {{operation}}",
-      "confirmRebaseTitle": "要中止變基嗎？",
+      "confirmRebaseTitle": "要中止重定基底嗎？",
       "confirmMergeTitle": "要中止合併嗎？",
       "confirmMessage": "分支會回到先前的狀態，已完成的衝突解決結果將會遺失。",
-      "abortRebase": "中止變基",
+      "abortRebase": "中止重定基底",
       "aborting": "正在中止…"
     },
     "content": {
@@ -5561,11 +5589,11 @@
       "pushAndSetUpstream": "推送此分支，並視需要設定上游分支",
       "pushMayNeedSync": "推送本機提交；git 可能要求先同步",
       "pushToLinkedReview": "將更新推送到已連結的審查分支",
-      "rebaseChooseRemoteBase": "選擇要作為變基基準的遠端分支",
-      "rebaseDirtyHint": "嘗試變基；git 可能要求先提交或儲藏本機變更",
-      "rebaseFromBase": "以基準分支進行變基",
-      "rebaseFromNamedBase": "以 {{baseRef}} 為基準進行變基",
-      "rebaseWithLatestFrom": "使用 {{baseRef}} 的最新提交，對目前分支進行變基",
+      "rebaseChooseRemoteBase": "選擇要用來重定基底的遠端分支",
+      "rebaseDirtyHint": "嘗試重定基底；git 可能要求先提交或儲藏本機變更",
+      "rebaseFromBase": "以基準分支重定基底",
+      "rebaseFromNamedBase": "以 {{baseRef}} 為基準重定基底",
+      "rebaseWithLatestFrom": "使用 {{baseRef}} 的最新提交，對目前分支重定基底",
       "statusUpToDate": "已是最新",
       "statusSetsUpstream": "設定上游",
       "statusNotPublished": "未發布",
@@ -5752,7 +5780,7 @@
     },
     "changesHeader": {
       "merging": "合併中",
-      "rebasing": "變基中",
+      "rebasing": "重定基底中",
       "cherryPicking": "揀選中",
       "notPublished": "未發布",
       "notPushed": "{{count}} 筆未推送",
@@ -5773,7 +5801,8 @@
       "versusBase": "對比 {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... 差異內容已截斷以供行動版預覽 ..."
+      "truncatedPreview": "... 差異內容已截斷以供行動版預覽 ...",
+      "noFinalNewline": "檔案結尾沒有換行符號"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "無法載入工作記錄",
@@ -5791,11 +5820,11 @@
   "tasks": {
     "hostedMerge": {
       "confirmGitHubMerge": "要合併 PR #{{number}} 嗎？",
-      "confirmGitHubSquash": "要將 PR #{{number}} 的提交壓縮後合併嗎？",
-      "confirmGitHubRebase": "要將 PR #{{number}} 變基後合併嗎？",
+      "confirmGitHubSquash": "要 Squash 合併 PR #{{number}} 嗎？",
+      "confirmGitHubRebase": "要 Rebase 合併 PR #{{number}} 嗎？",
       "confirmGitLabMerge": "要合併合併請求 #{{number}} 嗎？",
-      "confirmGitLabSquash": "要將合併請求 #{{number}} 的提交壓縮後合併嗎？",
-      "confirmGitLabRebase": "要將合併請求 #{{number}} 變基後合併嗎？"
+      "confirmGitLabSquash": "要對合併請求 #{{number}} 執行 Squash 合併嗎？",
+      "confirmGitLabRebase": "要對合併請求 #{{number}} 執行 Rebase 合併嗎？"
     },
     "pagination": {
       "pageUnreachable": "第 {{page}} 頁超出 GitHub 搜尋可傳回的範圍。",
@@ -7334,10 +7363,7 @@
       "itemMissing": "該項目不在這台電腦上。"
     },
     "activity": {
-      "loading": "正在載入活動…",
-      "unavailable": "此主機無法提供活動資訊。",
-      "readFailedTitle": "無法載入活動",
-      "unavailableTitle": "無法取得活動"
+      "loading": "正在載入活動…"
     },
     "settings": {
       "remove": "移除",
@@ -7375,7 +7401,6 @@
       "orcaAccount": "Orca 帳戶",
       "folder": "資料夾",
       "copyPath": "複製路徑",
-      "pathCopied": "已複製路徑",
       "withAccess": "{{service}}：{{people}} 有存取權限",
       "requests_one": "{{count}} 個請求",
       "requests_other": "{{count}} 個請求",
@@ -7993,7 +8018,8 @@
         "planning": "規劃與文件",
         "ops": "維運",
         "personal": "個人助理"
-      }
+      },
+      "exampleReply": "回覆範例"
     },
     "tidyUp": {
       "nowRunning": "已在整理中。",
@@ -8258,10 +8284,11 @@
       },
       "empty": {
         "title": "還沒有項目",
-        "body": "{{bot}} 替你接手的項目會顯示在這裡，讓你知道它正在做什麼，以及哪些事需要你處理。",
         "needsYou": "暫無需要你的項目。",
         "allClear": "暫無需要你的項目",
-        "filtered": "沒有符合的項目。"
+        "filtered": "沒有符合的項目。",
+        "work": "{{bot}} 的任務和問題會顯示在這裡。",
+        "openHome": "開啟主聊天"
       },
       "toast": {
         "markedDone": "已將 {{title}} 標為完成",
@@ -8715,7 +8742,8 @@
       "title": "名稱和圖片",
       "mascot": "吉祥物",
       "choosePhoto": "從「照片」選擇",
-      "slackToo": "也會更改你的機器人在 Slack 中的圖片。"
+      "slackToo": "也會更改你的機器人在 Slack 中的圖片。",
+      "profile": "機器人資料"
     },
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
@@ -9074,13 +9102,11 @@
       "showFewer": "顯示較少",
       "title": "聊天",
       "search": "搜尋聊天和工作者",
-      "noMatch": "沒有符合的聊天或工作者。",
       "empty": "旁支聊天、Slack 和 Linear 討論串以及自動化執行都會顯示在這裡，並附上各自啟動的工作者。",
       "newTag": "新",
       "olderStep": "再顯示 8 個 · 還有 {{count}} 個較早的",
       "older": "顯示 {{count}} 個較早的",
       "terminalRunDesktopOnly": "終端機執行 · 請在電腦上的「自動化」中開啟",
-      "searchFailed": "無法搜尋此機器人的聊天。",
       "searchRetry": "重試",
       "handedOverInline": "已移交",
       "fromClosedChatInline": "來自已關閉的聊天",
@@ -9101,7 +9127,15 @@
       "noMessages": "尚無訊息",
       "kindConnector": "{{source}} 聊天",
       "showMoreWorkers_one": "再顯示 {{count}} 個工作者",
-      "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更完整的名稱來縮小搜尋範圍。"
+      "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更完整的名稱來縮小搜尋範圍。",
+      "noResults": "請嘗試其他聊天或工作者名稱。",
+      "searchFailedTitle": "無法搜尋聊天",
+      "searching": "正在搜尋聊天和工作者…",
+      "loading": "正在載入聊天…",
+      "none": "還沒有聊天",
+      "noneBody": "你與 {{bot}} 的對話會顯示在這裡。",
+      "refreshFailed": "無法更新聊天",
+      "lastRead": "目前顯示上次載入的聊天。"
     },
     "panel": {
       "needYou_other": "{{count}} 個需要你",
@@ -9388,7 +9422,6 @@
         "originAnonymous": "來自共用連結",
         "back": "返回",
         "continue": "繼續",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "連結",
         "paste": "貼上",
         "have": "你已擁有此機器人",
@@ -9396,7 +9429,8 @@
         "open": "開啟",
         "stopped": "此連結已失效",
         "stoppedDetail": "請向分享者索取新連結。",
-        "sharedBot": "分享的機器人"
+        "sharedBot": "分享的機器人",
+        "invalidLink": "請貼上有效的機器人連結。"
       },
       "binaryFile": "不是文字檔案，因此不顯示。",
       "linkCopied": "連結已複製",
@@ -9656,7 +9690,6 @@
         "install": "Orca 尚未安裝到 {{workspace}}。Linear 管理員只需為所有人安裝一次。",
         "copyForAdmin": "複製連結發給管理員",
         "installing": "正在等待安裝…",
-        "copied": "已複製連結。",
         "connectTitle": "連線 Linear",
         "close": "關閉",
         "tryIt": "在任意 Linear 議題上試試",
@@ -9879,7 +9912,11 @@
       "checking": "檢查中…",
       "longerPurposeNeedsNewerOrca": "用途超過 200 個字元。請縮短，或更新以支援更長的內容。",
       "agentAsked": "{{bot}} 要求使用 {{agent}}。",
-      "agentAskedUnavailableOn": "{{bot}} 要求使用 {{agent}}，但 {{computer}} 無法執行它。"
+      "agentAskedUnavailableOn": "{{bot}} 要求使用 {{agent}}，但 {{computer}} 無法執行它。",
+      "unreachable": "無法連線至 {{host}}。",
+      "template": "範本",
+      "removeTemplate": "移除範本",
+      "changeTemplate": "變更「{{name}}」範本"
     },
     "shared": {
       "chatOf": "{{name}} · 由 {{owner}} 分享",
@@ -10214,6 +10251,40 @@
       "unread": "未讀"
     }
   },
+  "artifacts": {
+    "checkFailed": "無法檢查成品分享狀態。請再試一次以檢查這台電腦。",
+    "openError": "無法開啟連結",
+    "back": "返回成品",
+    "phone": "使用手機版面",
+    "desktop": "使用電腦版面",
+    "browser": "在瀏覽器中開啟",
+    "previewError": "無法預覽",
+    "previewHint": "請檢查連線，或在瀏覽器中開啟連結。",
+    "retry": "再試一次",
+    "previewLoading": "正在開啟成品…",
+    "results": "搜尋結果",
+    "today": "今天",
+    "week": "過去 7 天",
+    "older": "更早",
+    "close": "關閉成品",
+    "refresh": "重新整理成品",
+    "search": "搜尋成品",
+    "loading": "正在載入成品…",
+    "signIn": "請在電腦上登入",
+    "error": "無法載入成品",
+    "disabled": "這台電腦已關閉成品分享。",
+    "unconfigured": "這台電腦尚未設定成品功能。",
+    "signInHint": "請在 {{host}} 上登入 Orca，然後再試一次。",
+    "noResults": "已載入的成品中沒有符合項目",
+    "clear": "清除搜尋",
+    "empty": "尚無成品",
+    "emptyHint": "你從 Orca 發佈的 HTML 和 Markdown 檔案會顯示在這裡。",
+    "retryMore": "重試載入更多",
+    "more": "載入更多成品",
+    "expired": "連結已過期",
+    "offline": "電腦已中斷連線",
+    "reconnect": "請重新連線電腦，才能查看其成品。"
+  },
   "homeSessions": {
     "search": "搜尋工作階段",
     "noMatches": "沒有符合「{{query}}」的工作階段",
@@ -10237,5 +10308,17 @@
     "clearFilters": "清除篩選",
     "emptyBody": "建立工作區後會顯示在這裡。",
     "search": "搜尋工作區"
+  },
+  "crashReport": {
+    "sent": "已傳送當機報告。",
+    "uiErrorTitle": "Orca 遇到可復原的介面錯誤",
+    "closedTitle": "Orca 意外關閉",
+    "uiErrorDescription": "傳送保護隱私的診斷報告，協助我們了解發生錯誤的介面。",
+    "closedSummary": "傳送保護隱私的報告，協助我們修正問題。",
+    "uiErrorNotesPlaceholder": "選填：介面發生此錯誤前，正在進行什麼操作？",
+    "closedNotesQuestion": "你當時在做什麼？（選填）",
+    "details": "詳情",
+    "sendReport": "傳送報告",
+    "dontSend": "不要傳送"
   }
 }

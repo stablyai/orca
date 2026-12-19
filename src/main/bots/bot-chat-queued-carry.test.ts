@@ -122,6 +122,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
         )
         return { stopped: true }
       },
+      moveRunChat: async () => {},
       dropUnreadMail: async () => {}
     })
     await current.workingSend()

@@ -30,7 +30,7 @@ import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useRpcClientContext } from '../transport/connection/client-context'
-import { MobileBotChatsTab } from './MobileBotActivityTab'
+import { MobileBotChatsTab, homeChatAction } from './MobileBotChatsTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
@@ -257,6 +257,7 @@ export function MobileBotPanel(props: {
           selected={selected}
           onSelected={setSelected}
           onOpen={walk.open}
+          onOpenHome={homeChatAction(tree, props.treeActions)}
           setSheet={setSheet}
           after={after}
           asks={asks}
@@ -279,17 +280,12 @@ export function MobileBotPanel(props: {
       <MobileBotChatsTab
         bot={bot}
         hostKey={props.hostKey}
-        activity={props.routeBot.activity}
+        client={props.client}
         tree={tree}
         // Its worker opens through the page, whose toast says when it can't be found.
         treeActions={{ ...props.treeActions, openWorker, ...(deleteChat ? { deleteChat } : {}) }}
-        upNextActions={upNext}
-        loading={props.routeBot.activityLoading}
-        error={props.routeBot.activityError ?? null}
-        onRetry={props.routeBot.refresh}
         online={props.online}
         hostName={props.hostName}
-        withoutUpNext
         scrollProps={scrollDivider.scrollProps}
       />
     )
@@ -433,6 +429,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Groups and pages sit at Settings' inset, as they did in the sheet.
   inset: { flex: 1, paddingHorizontal: layout.groupInset },
   scroll: { flex: 1 },
-  scrollContent: { paddingBottom: spacing.lg },
+  scrollContent: { flexGrow: 1, paddingBottom: spacing.lg },
   scrollSelecting: { paddingBottom: 72 }
 }))
