@@ -8,11 +8,12 @@ export function replacementHunk(oldText: string, newText: string, skippedLines =
     if (entries.at(-1) === '') {
       entries.pop()
     }
+    entries[0] = prefix + entries[0]
+    entries[entries.length - 1] += '\n'
     return {
       count: entries.length,
       text:
-        entries.map((line) => `${prefix}${line}\n`).join('') +
-        (text.endsWith('\n') ? '' : '\\ No newline at end of file\n')
+        entries.join(`\n${prefix}`) + (text.endsWith('\n') ? '' : '\\ No newline at end of file\n')
     }
   }
   const oldLines = lines(oldText, '-')
