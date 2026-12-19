@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -10,6 +10,13 @@ import {
 } from '../../../../../shared/orca-profiles/constants'
 import { captureInsertionTarget, insertText } from '../../dictation/dictation-insertion-target'
 import { DICTATION_CONTROL_EVENT } from '../../dictation/dictation-control-events'
+import {
+  createDictationKeptRecording,
+  type DictationKeptRecording
+} from '../../dictation/dictation-kept-recording'
+import type { DictationSession } from '../../dictation/dictation-session-machine'
+import { createDictationTranscriptDelivery } from '../../dictation/dictation-transcript-delivery'
+import { useDictationQueuedSend } from '../../dictation/use-dictation-queued-send'
 import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 
 const initialSettings = useAppStore.getState().settings
@@ -137,6 +144,61 @@ it('refuses late dictation into Other… after unmount', async () => {
   unmount()
   expect(await insertText('late words', target!)).toBe(false)
 })
+
+it.each([
+  { heard: 'neither of them', cleared: false, checked: false, answered: ['neither of them'] },
+  { heard: 'neither of them', cleared: true, checked: false, answered: [] },
+  { heard: 'neither of them', cleared: true, checked: true, answered: [] },
+  { heard: '', cleared: false, checked: false, answered: [] }
+])(
+  'never answers with an option in place of dictated words (heard "$heard", cleared $cleared, checked $checked)',
+  async ({ heard, cleared, checked, answered }) => {
+    const answers: string[] = []
+    const sessionRef: RefObject<DictationSession> = {
+      current: { phase: 'listening', run: 1, sessionId: 'session', heardFinalText: false }
+    }
+    const keptRef: RefObject<DictationKeptRecording | null> = { current: null }
+    let release = async (_run: number, _confirmed: boolean): Promise<void> => {}
+    function Harness(): React.JSX.Element {
+      release = useDictationQueuedSend(sessionRef, keptRef).release
+      return (
+        <BotItemQuickReplyRows
+          question="Merge it now?"
+          quickReplies={[{ label: 'Merge it', recommended: true }]}
+          multi={checked}
+          onPick={(reply) => void answers.push(reply.label)}
+          onOther={(words) => void answers.push(words)}
+          onAnswerInBox={() => {}}
+        />
+      )
+    }
+    render(<Harness />)
+    if (checked) {
+      fireEvent.click(screen.getByRole('button', { name: /Merge it/ }))
+    }
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox')
+    field.focus()
+    const target = captureInsertionTarget()
+    const deliver = createDictationTranscriptDelivery()
+    keptRef.current = createDictationKeptRecording(target, deliver, {})
+
+    fireEvent.keyDown(field, { key: 'Enter' })
+    if (heard) {
+      deliver(heard, target)
+      await act(() => deliver.settled())
+    }
+    if (cleared) {
+      fireEvent.change(field, { target: { value: '' } })
+    }
+    await act(() => release(1, heard !== ''))
+    expect(answers).toEqual(answered)
+
+    sessionRef.current = { phase: 'idle', run: 2, sessionId: null, heardFinalText: false }
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(answers).toEqual(checked ? ['Merge it'] : answered)
+  }
+)
 
 it('keeps mid-string caret across consecutive blurred dictation inserts', async () => {
   enableVoiceDictation()
