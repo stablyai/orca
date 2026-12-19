@@ -44,8 +44,8 @@ describe('CodexRuntimeHomeService', () => {
     setupRuntimeHomeTest()
   })
 
-  afterEach(() => {
-    teardownRuntimeHomeTest()
+  afterEach(async () => {
+    await teardownRuntimeHomeTest()
   })
 
   it('refuses to read runtime auth back into a duplicate account while a home is unreadable', async () => {
