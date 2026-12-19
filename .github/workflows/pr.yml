@@ -1250,16 +1250,19 @@ jobs:
 
       # The CLI emits main entries that electron-vite replaces.
       - name: Build WSL guest and CLI
+        id: windows-cli
+        background: true
         env:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
         run: pnpm run build:wsl-guest && pnpm run build:cli
 
       - wait: windows-rust
 
+      # A background composite can lose its restore to a Windows runner lock on event.json.
       - uses: ./.github/actions/desktop-rust-cache
         continue-on-error: true
-        id: desktop-rust
-        background: true
+
+      - wait: windows-cli
 
       - name: Build app package inputs
         env:
@@ -1273,8 +1276,6 @@ jobs:
         with:
           native-runtime: electron
           node-version: ${{ steps.deps.outputs.node-version }}
-
-      - wait: desktop-rust
 
       - name: Package unpacked app
         env:
