@@ -229,6 +229,10 @@ export class NativeChatComposerVim {
         this.register = { text: doc.slice(from, to) }
       }
       if ('line' in register) {
+        if (!visual && doc.childCount === 1 && line.start === line.end) {
+          select(view, tr.replaceWith(0, doc.content.size, register.line), 1)
+          return true
+        }
         if (visual) {
           tr.delete(from, to).split(from)
         }

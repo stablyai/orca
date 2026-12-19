@@ -295,6 +295,7 @@ export type DraftSubmission = {
   scopeKey: string
   draft: (NativeChatComposerDraft & { owner?: NativeChatComposerDraftOwner }) | undefined
   stopObserving: () => void
+  clearedDraft?: boolean
 }
 export const submissions = new Map<string, Set<DraftSubmission>>()
 

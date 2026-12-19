@@ -23,7 +23,7 @@ import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 import { createPromptTextPositionTracking } from './native-chat-prompt-text-position'
 import type { ComposerVimMode } from './native-chat-composer-vim'
 
-function composer(text: string) {
+function composer(text: string, scopeKey?: string) {
   const editor = new Editor({
     extensions: nativeChatPromptExtensions(),
     content: promptTextContent(text)
@@ -34,7 +34,7 @@ function composer(text: string) {
     editor,
     adopted: { current: undefined },
     textPositions: createPromptTextPositionTracking(),
-    scopeKey: undefined,
+    scopeKey,
     applyPosition: () => {},
     onVimModeChange: (value) => {
       mode = value
@@ -146,6 +146,16 @@ it('keeps rich line copies intact and makes consecutive edits separate undo step
   expect(input.value).toBe('/review one two\nlast')
 })
 
+it.each([
+  ['one', ['d', 'd'], 'one'],
+  ['one', ['y', 'y'], 'one\none'],
+  ['one\n\nlast', ['y', 'y', 'j'], 'one\n\none\nlast']
+])('puts a line into the draft %j after %j', (draft, commands, expected) => {
+  const { input, keys } = composer(draft)
+  keys('Escape', ...commands, 'p')
+  expect(input.value).toBe(expected)
+})
+
 it('yanks and deletes inclusive ranges in either direction without splitting graphemes', () => {
   const { input, keys } = composer('a👩‍💻bc')
   keys('Escape', '$', 'v', 'h', 'h', 'y', '0', 'p')
@@ -243,24 +253,37 @@ it('restores a Normal cursor instead of a Visual range across history', () => {
   expect(input.value).toBe('Xabcdef')
 })
 
-it.each(['consumed', 'new text', 'new image', 'refused'])(
-  'resets Vim only when the entire image-only draft is consumed (%s)',
-  async (outcome) => {
-    const { input, keys, mode } = composer('old')
-    keys('Escape', '0', 'd', 'd')
+it.each([
+  { name: 'accepted', accepted: true },
+  { name: 'refused', accepted: false },
+  { name: 'accepted with new text', accepted: true, newText: true },
+  { name: 'refused with new text', accepted: false, newText: true },
+  { name: 'accepted with a new image', accepted: true, newImage: true },
+  { name: 'refused with original text', accepted: false, text: 'old' }
+])(
+  'settles a pending structured send and preserves unrelated Vim state ($name)',
+  async ({ accepted, newText, newImage, text = '' }) => {
+    const { input, keys, mode } = composer('old', scope)
+    keys('Escape', '0', ...(text ? ['y', 'y'] : ['d', 'd']))
     const image = { id: 'old', path: '/old.png' }
-    openNativeChatEditDraft(scope, { text: input.value, images: [image] })
+    const images = text ? [] : [image]
+    const admission = Promise.withResolvers<boolean>()
+    const started = Promise.withResolvers<void>()
+    openNativeChatEditDraft(scope, { text: input.value, images })
     onTestFinished(clearNativeChatComposerDraftsForTests)
     const hook = renderHook(() => {
       useNativeChatComposerMount(scope, input, () => false, false)
       return useNativeChatStructuredComposerSend({
         agent: 'codex',
         draftScopeKey: scope,
-        imageAttachments: [image],
+        imageAttachments: images,
         structuredTransport: {
           capturePresentation: () => () => true,
           dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
-          send: () => outcome !== 'refused',
+          send: () => {
+            started.resolve()
+            return admission.promise
+          },
           optionsSurface: {
             getSnapshot: () => [],
             setOption: async () => ({ snapshot: [] }),
@@ -276,30 +299,48 @@ it.each(['consumed', 'new text', 'new image', 'refused'])(
         isComposing: () => false,
         classifySend: () => 'chat',
         clearSkillOrigin: noop,
-        setDraft: (text) => updateNativeChatComposerDraft(scope, { text }, 'immediate'),
+        setDraft: (text) => {
+          updateNativeChatComposerDraft(scope, { text }, 'immediate')
+          if (input.value !== text) {
+            input.value = text
+          }
+        },
         setCaret: noop
       })
     })
     onTestFinished(hook.unmount)
-    const pending = hook.result.current('')
-    if (outcome === 'new text') {
+    const pending = hook.result.current(text)
+    await started.promise
+    expect(readNativeChatComposerDraft(scope)).toMatchObject({ text: '', images: [] })
+    expect(mode()).toBe('NORMAL')
+
+    const nextImage = { id: 'new', path: '/new.png' }
+    if (newText) {
       input.value = 'next'
       updateNativeChatComposerDraft(scope, { text: 'next' }, 'immediate')
-    } else if (outcome === 'new image') {
-      updateNativeChatComposerDraft(
-        scope,
-        { images: [image, { id: 'new', path: '/new.png' }] },
-        'immediate'
-      )
+      keys('y', 'y')
     }
-    expect(await pending).toBe(outcome !== 'refused')
-    if (outcome === 'consumed') {
-      expect(readNativeChatComposerDraft(scope).images).toEqual([])
+    if (newImage) {
+      updateNativeChatComposerDraft(scope, { images: [nextImage] }, 'immediate')
+    }
+    admission.resolve(accepted)
+    expect(await pending).toBe(accepted)
+    expect(readNativeChatComposerDraft(scope)).toMatchObject({
+      text: newText ? 'next' : accepted ? '' : text,
+      images: newImage ? [nextImage] : accepted ? [] : images
+    })
+
+    if (accepted && !newText && !newImage) {
       expect(mode()).toBe('INSERT')
       keys('Escape', 'p')
       expect(input.value).toBe('')
     } else {
       expect(mode()).toBe('NORMAL')
+      if (text) {
+        input.value = readNativeChatComposerDraft(scope).text
+      }
+      keys('p')
+      expect(input.value).toBe(newText ? 'next\nnext' : text ? 'old\nold' : 'old')
     }
   }
 )

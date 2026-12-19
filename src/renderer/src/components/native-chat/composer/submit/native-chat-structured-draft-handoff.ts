@@ -1,0 +1,76 @@
+import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
+import type { DraftSubmission } from '../../drafts/native-chat-composer-draft-memory'
+import {
+  subscribeToNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '../../drafts/native-chat-composer-draft-store'
+import { resetNativeChatComposerVim } from '../focus/native-chat-composer-mount'
+
+export function applyNativeChatStructuredDraftHandoff(
+  left: NativeChatComposerDraft,
+  {
+    draftScopeKey,
+    completeAddition,
+    backgroundCommand,
+    isComposing,
+    setDraft,
+    setCaret,
+    clearSkillOrigin
+  }: {
+    draftScopeKey: string
+    completeAddition: boolean
+    backgroundCommand: boolean
+    isComposing: () => boolean
+    setDraft: (text: string) => void
+    setCaret: (position: number) => void
+    clearSkillOrigin: () => void
+  }
+): void {
+  if (completeAddition) {
+    const addition = { ...left, document: left.document }
+    updateNativeChatComposerDraft(draftScopeKey, addition, 'immediate')
+  }
+  if (backgroundCommand) {
+    if (!completeAddition) {
+      const remaining = { text: left.text, document: undefined, images: left.images }
+      updateNativeChatComposerDraft(draftScopeKey, remaining, 'immediate')
+    }
+    return
+  }
+  updateNativeChatComposerDraft(draftScopeKey, { images: left.images }, 'immediate')
+  // A live composition owns the field, which keeps only what it composed once cleared.
+  const composing = isComposing()
+  setDraft(composing ? '' : left.text)
+  setCaret(composing ? 0 : left.text.length)
+  clearSkillOrigin()
+}
+
+export function trackNativeChatStructuredDraftHandoff(
+  draftScopeKey: string,
+  submission: DraftSubmission,
+  consume: () => void
+) {
+  let editedAfterClear = false
+  return {
+    onPending() {
+      consume()
+      if (!submission.clearedDraft) {
+        return
+      }
+      const stopObservingAppend = submission.stopObserving
+      const stopObservingEdits = subscribeToNativeChatComposerDraft(draftScopeKey, () => {
+        editedAfterClear = true
+      })
+      submission.stopObserving = () => {
+        stopObservingAppend()
+        stopObservingEdits()
+      }
+    },
+    accept() {
+      consume()
+      if (submission.draft && submission.clearedDraft && !editedAfterClear) {
+        resetNativeChatComposerVim(draftScopeKey)
+      }
+    }
+  }
+}

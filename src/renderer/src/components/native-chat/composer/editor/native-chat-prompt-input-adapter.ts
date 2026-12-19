@@ -5,7 +5,10 @@ import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Slice } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
-import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
+import {
+  hasPendingNativeChatComposerClear,
+  readNativeChatDraftSnapshot
+} from '../../drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import { attachmentOrder } from './native-chat-prompt-text-position'
@@ -161,7 +164,12 @@ export function createNativeChatPromptInput({
         return
       }
       const { doc } = editor.state
-      if (vim && !value && !readNativeChatDraftSnapshot(scopeKey, value)?.images.length) {
+      if (
+        vim &&
+        !value &&
+        !readNativeChatDraftSnapshot(scopeKey, value)?.images.length &&
+        (scopeKey === undefined || !hasPendingNativeChatComposerClear(scopeKey))
+      ) {
         vim.reset()
       }
       const old = promptText(doc)
