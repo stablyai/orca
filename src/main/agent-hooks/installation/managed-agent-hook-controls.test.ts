@@ -177,6 +177,31 @@ describe('managed-agent-hook-controls consent enforcement', () => {
     expect(readFileSync(cursorConfigPath, 'utf8')).toBe(cursorBefore)
   })
 
+  it('observes a queued disable between synchronous installers on existing profiles', async () => {
+    let live = true
+    const results = await installManagedAgentHooks(
+      { agentCmdOverrides: overrides },
+      {
+        agents: TEST_AGENTS,
+        shouldContinue: (agent) => {
+          if (agent === 'cursor') {
+            queueMicrotask(() =>
+              queueMicrotask(() => {
+                live = false
+              })
+            )
+          }
+          return live
+        }
+      }
+    )
+    expect(results.map((r) => [r.agent, r.state, r.skipReason])).toEqual([
+      ['cursor', 'installed', undefined],
+      ['kimi', 'skipped', 'hooks_disabled']
+    ])
+    expect(existsSync(join(testHome, '.kimi-code'))).toBe(false)
+  })
+
   it('prevents a queued Agent View grant or disable cleanup from writing after a later denial', async () => {
     const calls: boolean[] = []
     const base = { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
