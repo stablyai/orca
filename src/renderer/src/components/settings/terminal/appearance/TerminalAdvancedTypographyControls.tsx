@@ -126,27 +126,32 @@ export function TerminalAdvancedTypographyControls({
           )}
           // Explain whether Auto enables ligatures for the current font.
           description={
-            settings.terminalLigatures === 'on'
+            settings.terminalLigatures === 'from-font'
               ? t(
-                  'auto.components.settings.TerminalAppearanceSection.7234abcd08',
-                  'Always on. Fonts without ligatures simply render as-is.'
+                  'auto.components.settings.TerminalAppearanceSection.ligaturesFromFont',
+                  'From font — uses the font file’s own ligature and calt rules (may prompt for local font access).'
                 )
-              : settings.terminalLigatures === 'off'
+              : settings.terminalLigatures === 'on'
                 ? t(
-                    'auto.components.settings.TerminalAppearanceSection.04569feb07',
-                    'Always off, even for fonts that ship them.'
+                    'auto.components.settings.TerminalAppearanceSection.7234abcd08',
+                    'Always on. Fonts without ligatures simply render as-is.'
                   )
-                : fontFamilyHasKnownLigatures(settings.terminalFontFamily)
+                : settings.terminalLigatures === 'off'
                   ? t(
-                      'auto.components.settings.TerminalAppearanceSection.400e950ca5',
-                      'Auto - enabled for "{{value0}}".',
-                      { value0: settings.terminalFontFamily }
+                      'auto.components.settings.TerminalAppearanceSection.04569feb07',
+                      'Always off, even for fonts that ship them.'
                     )
-                  : t(
-                      'auto.components.settings.TerminalAppearanceSection.4b1f29598e',
-                      'Auto - disabled for "{{value0}}".',
-                      { value0: settings.terminalFontFamily || 'the current font' }
-                    )
+                  : fontFamilyHasKnownLigatures(settings.terminalFontFamily)
+                    ? t(
+                        'auto.components.settings.TerminalAppearanceSection.400e950ca5',
+                        'Auto - enabled for "{{value0}}".',
+                        { value0: settings.terminalFontFamily }
+                      )
+                    : t(
+                        'auto.components.settings.TerminalAppearanceSection.4b1f29598e',
+                        'Auto - disabled for "{{value0}}".',
+                        { value0: settings.terminalFontFamily || 'the current font' }
+                      )
           }
           control={
             <SettingsSegmentedControl
@@ -164,6 +169,13 @@ export function TerminalAdvancedTypographyControls({
                 {
                   value: 'on',
                   label: t('auto.components.settings.TerminalAppearanceSection.84bd22f2cd', 'On')
+                },
+                {
+                  value: 'from-font',
+                  label: t(
+                    'auto.components.settings.TerminalAppearanceSection.ligaturesFromFontShort',
+                    'From font'
+                  )
                 },
                 {
                   value: 'off',

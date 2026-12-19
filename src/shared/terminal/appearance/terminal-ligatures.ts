@@ -1,5 +1,7 @@
 import { splitFontFamilyList } from '../../styles/font-family-list'
 
+export type TerminalLigaturesMode = 'auto' | 'on' | 'off' | 'from-font'
+
 // Auto-enable known ligature fonts; substring matching recognizes variants such as JetBrainsMono NF.
 const LIGATURE_FONT_TOKENS = [
   'fira code',
@@ -39,14 +41,21 @@ export function fontFamilyHasKnownLigatures(fontFamily: string | null | undefine
 
 /** Explicit on/off survives font changes; auto follows font detection. */
 export function resolveTerminalLigaturesEnabled(
-  mode: 'auto' | 'on' | 'off' | null | undefined,
+  mode: TerminalLigaturesMode | null | undefined,
   fontFamily: string | null | undefined
 ): boolean {
-  if (mode === 'on') {
+  if (mode === 'on' || mode === 'from-font') {
     return true
   }
   if (mode === 'off') {
     return false
   }
   return fontFamilyHasKnownLigatures(fontFamily)
+}
+
+/** When true, @xterm/addon-ligatures reads the font file via queryLocalFonts for GSUB/calt rules. */
+export function resolveTerminalLigaturesUseFontGsub(
+  mode: TerminalLigaturesMode | null | undefined
+): boolean {
+  return mode === 'from-font'
 }

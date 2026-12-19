@@ -160,6 +160,7 @@ function openSplitPane(
   const cwd = args.opts?.cwd
   openTerminal(newPane, {
     ligatures: args.managerOptions.terminalLigaturesEnabled?.(),
+    ligaturesUseFontGsub: args.managerOptions.terminalLigaturesUseFontGsub?.(),
     inlineImages: args.managerOptions.terminalInlineImagesEnabled?.()
   })
   applyActivePaneStyles(

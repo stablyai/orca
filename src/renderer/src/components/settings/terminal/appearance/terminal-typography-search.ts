@@ -71,7 +71,7 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.terminal.search.e3dae5017c', 'Font ligatures'),
     description: translate(
       'auto.components.settings.terminal.search.893aa92997',
-      'Combine characters into symbols when supported. Auto recognizes fonts such as Fira Code and JetBrains Mono.'
+      'Combine characters into symbols when supported. Auto recognizes fonts such as Fira Code and JetBrains Mono. From font reads ligature rules from the font file.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
