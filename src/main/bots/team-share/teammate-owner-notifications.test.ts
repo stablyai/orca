@@ -27,7 +27,6 @@ import {
 import { createStructuredAttentionMobileDelivery } from '../../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { TerminalAgentPhonePush } from '../../runtime/push/notifications/terminal-agent-phone-push'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { MobileNotificationDispatchEvent } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
@@ -687,8 +686,7 @@ it('suppresses windowless terminal phone pushes for teammate lead-finish-while-w
   ])
 })
 
-it('wires host-list and phone-push ownership gates on OrcaRuntimeService when sidebar inputs are off', () => {
-  expect(ORCA_SIDEBAR_INPUTS_IS_MAIN).toBe(false)
+it('wires host-list and phone-push ownership gates on OrcaRuntimeService regardless of sidebar-inputs mode', () => {
   const runtime = new OrcaRuntimeService(null)
   runtime.attachWindow(HEADLESS_RUNTIME_WINDOW_ID)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([BOT])
