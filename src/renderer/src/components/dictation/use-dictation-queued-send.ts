@@ -34,11 +34,11 @@ let composerSendQueue: ComposerSendQueue | null = null
 
 /**
  * A composer's Send: while it's being dictated into, it waits for the last words to land and render,
- * then sends them too.
+ * then sends them too. `waited` tells the sender, as the draft may have changed meanwhile.
  */
 export function useSendAfterDictation<Intent>(
   root: RefObject<HTMLElement | null>,
-  sendMessage: (intent?: Intent) => void,
+  sendMessage: (intent?: Intent, waited?: boolean) => void,
   scopeKey?: string
 ): (intent?: Intent) => void {
   const [pending, setPending] = useState<{ intent?: Intent; scopeKey?: string } | null>(null)
@@ -70,7 +70,7 @@ export function useSendAfterDictation<Intent>(
       queueMicrotask(() => {
         if (waiting.current) {
           waiting.current = false
-          sendMessage(pending.intent)
+          sendMessage(pending.intent, true)
         }
       })
     }

@@ -167,12 +167,16 @@ export function BotItemQuickReplyRows({
     onAnswerInBox(answer)
   }
 
-  const sendOther = (): void => {
+  const sendOther = (_: unknown, waited?: boolean): void => {
+    const words = other.trim()
+    if (waited && !words) {
+      // The words it waited for were cleared: checked options alone aren't that answer.
+      return
+    }
     if (multi) {
       submitMulti()
       return
     }
-    const words = other.trim()
     // A controlled field is cleared by its owner once the answer is taken.
     if (words && onOther(words) !== false) {
       clearUncontrolled()

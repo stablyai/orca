@@ -146,12 +146,13 @@ it('refuses late dictation into Other… after unmount', async () => {
 })
 
 it.each([
-  { heard: 'neither of them', cleared: false, answered: ['neither of them'] },
-  { heard: 'neither of them', cleared: true, answered: [] },
-  { heard: '', cleared: false, answered: [] }
+  { heard: 'neither of them', cleared: false, checked: false, answered: ['neither of them'] },
+  { heard: 'neither of them', cleared: true, checked: false, answered: [] },
+  { heard: 'neither of them', cleared: true, checked: true, answered: [] },
+  { heard: '', cleared: false, checked: false, answered: [] }
 ])(
-  'never answers with the suggestion in place of dictated words (heard "$heard", cleared $cleared)',
-  async ({ heard, cleared, answered }) => {
+  'never answers with an option in place of dictated words (heard "$heard", cleared $cleared, checked $checked)',
+  async ({ heard, cleared, checked, answered }) => {
     const answers: string[] = []
     const sessionRef: RefObject<DictationSession> = {
       current: { phase: 'listening', run: 1, sessionId: 'session', heardFinalText: false }
@@ -164,6 +165,7 @@ it.each([
         <BotItemQuickReplyRows
           question="Merge it now?"
           quickReplies={[{ label: 'Merge it', recommended: true }]}
+          multi={checked}
           onPick={(reply) => void answers.push(reply.label)}
           onOther={(words) => void answers.push(words)}
           onAnswerInBox={() => {}}
@@ -171,6 +173,9 @@ it.each([
       )
     }
     render(<Harness />)
+    if (checked) {
+      fireEvent.click(screen.getByRole('button', { name: /Merge it/ }))
+    }
     const field = screen.getByRole<HTMLTextAreaElement>('textbox')
     field.focus()
     const target = captureInsertionTarget()
@@ -191,7 +196,7 @@ it.each([
     sessionRef.current = { phase: 'idle', run: 2, sessionId: null, heardFinalText: false }
     fireEvent.change(field, { target: { value: '' } })
     fireEvent.keyDown(field, { key: 'Enter' })
-    expect(answers).toEqual(answered)
+    expect(answers).toEqual(checked ? ['Merge it'] : answered)
   }
 )
 
