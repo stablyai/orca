@@ -13,6 +13,7 @@ export function getDefaultNativeChatSettings() {
     nativeChatClaudeArtifactTool: false,
     nativeChatInlineVisuals: true,
     nativeChatLinkPreviews: true,
+    nativeChatReasoningExpanded: false,
     nativeChatOpenedPullRequests: true,
     nativeChatScrollToLatestOnSend: true,
     nativeChatTurnDiffSummary: true,
