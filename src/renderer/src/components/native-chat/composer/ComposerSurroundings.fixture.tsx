@@ -28,6 +28,7 @@ type Scene = {
   question?: boolean
   /** Only the composer and the usage-limit card: every other neighbour off. */
   bare?: boolean
+  artwork?: boolean | 'corners'
   usage: UsageLimitFixtureState
   /** False: the chat continued, so no stop is current. */
   stopped?: boolean
@@ -149,12 +150,19 @@ async function showJumpToLatest(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
+const artworkStyle = {
+  '--theme-composer-corner': 'linear-gradient(120deg, var(--muted-foreground), transparent 60%)',
+  '--theme-composer-strip': 'linear-gradient(transparent 80%, var(--border) 80%)',
+  '--theme-composer-sprite': 'radial-gradient(circle, var(--muted-foreground) 12%, transparent 13%)'
+}
+
 function scene(
   width: number,
   {
     open = false,
     question = false,
     bare = false,
+    artwork = false,
     usage,
     stopped = true,
     prompt,
@@ -169,7 +177,11 @@ function scene(
   return defineFixture({
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
-      <div style={{ width }}>
+      <div
+        data-theme-composer-decoration={artwork === true ? 'sprite' : undefined}
+        data-theme-composer-corners={artwork ? '' : undefined}
+        style={{ width, ...(artwork && artworkStyle) }}
+      >
         <UsageLimitFixtureProviders state={usage} active={stopped}>
           {(block) => (
             <NativeChatUsageLimitDock
@@ -238,6 +250,17 @@ export const bare720 = scene(720, { bare: true, usage: limitHit })
 export const bareBack320 = scene(320, { bare: true, usage: back })
 export const bareBack390 = scene(390, { bare: true, usage: back })
 export const bareBack720 = scene(720, { bare: true, usage: back })
+export const artwork320 = scene(320, { bare: true, usage: back, stopped: false, artwork: true })
+export const artwork390 = scene(390, { bare: true, usage: back, stopped: false, artwork: true })
+export const artwork720 = scene(720, { bare: true, usage: back, stopped: false, artwork: true })
+export const corners390 = scene(390, {
+  bare: true,
+  usage: back,
+  stopped: false,
+  artwork: 'corners'
+})
+export const artworkTray390 = scene(390, { usage: back, stopped: false, artwork: true })
+export const artworkLimit390 = scene(390, { bare: true, usage: limitHit, artwork: true })
 export const approval320 = scene(320, { prompt: 'approval', usage: limitHit })
 export const approval390 = scene(390, { prompt: 'approval', usage: limitHit })
 export const approval720 = scene(720, { prompt: 'approval', usage: limitHit })

@@ -54,22 +54,27 @@ export function createPluginThemeRegistry(
     load: async (plugin, contribution) => {
       const { parsePluginAppThemeArtifact } =
         await import('../../../shared/plugins/artifacts/plugin-theme-artifact')
-      const { background, ...theme } = await readTheme(
+      const { background, composerDecoration, ...theme } = await readTheme(
         plugin,
         contribution,
         'theme',
         parsePluginAppThemeArtifact
       )
-      if (!background) {
+      if (!background && !composerDecoration) {
         return theme
       }
-      const { resolvePluginThemeBackground } = await import('./plugin-theme-background-image')
-      const image = await resolvePluginThemeBackground(
-        plugin,
-        plugin.manifest.contributes.themes.indexOf(contribution),
-        background
-      )
-      return image ? { ...theme, background: image } : theme
+      const { resolvePluginThemeBackground, resolvePluginComposerDecoration } =
+        await import('./plugin-theme-background-image')
+      const index = plugin.manifest.contributes.themes.indexOf(contribution)
+      const [image, decoration] = await Promise.all([
+        resolvePluginThemeBackground(plugin, index, background),
+        resolvePluginComposerDecoration(plugin, index, composerDecoration)
+      ])
+      return {
+        ...theme,
+        ...(image ? { background: image } : {}),
+        ...(decoration ? { composerDecoration: decoration } : {})
+      }
     }
   })
 }

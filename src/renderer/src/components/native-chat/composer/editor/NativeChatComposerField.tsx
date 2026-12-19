@@ -1,4 +1,5 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
+import { ComposerCorners, ComposerStrip } from './NativeChatComposerArt'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
@@ -259,7 +260,7 @@ export function NativeChatComposerField({
             )}
             className="mb-1.5"
           />
-          {joinedCard}
+          {joinedCard ?? (docked && notices.length === 0 && <ComposerStrip />)}
           <div
             ref={card}
             data-native-chat-dock-pinned={launch ? undefined : ''}
@@ -279,6 +280,7 @@ export function NativeChatComposerField({
               glowing && 'native-chat-composer-glow'
             )}
           >
+            {docked && <ComposerCorners />}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
             {imageAttachments.length > 0 ? (
               <div

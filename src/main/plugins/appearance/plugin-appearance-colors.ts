@@ -43,6 +43,13 @@ export function preparePluginAppearanceColors(
   if (app.background) {
     throw new PluginHostCallError('invalid_params', 'runtime backgrounds are not supported')
   }
+  // This API persists the original JSON. Older readers reject both modes for one unknown field.
+  if (app.composerDecoration) {
+    throw new PluginHostCallError(
+      'invalid_params',
+      'runtime composer decorations are not supported'
+    )
+  }
   if (terminal.mode !== app.base) {
     throw new PluginHostCallError('invalid_params', 'app and terminal appearance modes differ')
   }
