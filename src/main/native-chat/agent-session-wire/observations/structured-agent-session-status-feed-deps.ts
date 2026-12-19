@@ -40,6 +40,7 @@ export type StructuredAgentSessionStatusFeedDeps = {
   starting?: (sessionId: string) => boolean
   getConversation: (sessionId: string) => AgentSessionConversationView | null
   listConversations?: () => AgentSessionConversationView[]
+  groupDefaultTarget?: (sessionId: string) => AgentSessionConversationView['stagedTargetSelection']
   /** Reading a closed chat reopens it; true keeps its existing row updating but adds no new one. */
   rowRetired?: (sessionId: string) => boolean
   /** Absent means no replaced runtime. */

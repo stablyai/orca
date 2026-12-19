@@ -17,6 +17,7 @@ import {
 } from './structured-agent-session-status-feed-deps'
 import {
   renamedStructuredStatusSummary,
+  statusConversation,
   releasedStructuredStatusSummary,
   retainedStructuredStatusSummaries,
   structuredAgentSessionStatusSummary,
@@ -187,7 +188,7 @@ export class StructuredAgentSessionStatusFeed {
     projection: StructuredAgentSessionJournalProjection,
     options?: { replay?: boolean }
   ): void {
-    const record = this.deps.getConversation(sessionId)
+    const record = statusConversation(this.deps, sessionId)
     this.retireSettledChildrenOnNewTurn(sessionId, session, projection.acceptedSendKey)
     const switchCut = projection.signedOutContinue ?? projection.usageLimitCut
     const switchHold = this.deps.switchHoldsEnd?.(sessionId, switchCut) ?? false

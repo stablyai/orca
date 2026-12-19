@@ -3,15 +3,17 @@ import {
   buildAtRestLaunchPatch,
   buildLaunchOptionsPatch,
   shallowOptionsEqual,
-  type AtRestAgentSessionOptionsReplacement,
-  type LaunchOptionsStageTarget
+  type AtRestAgentSessionOptionsReplacement
 } from '../../../runtime/agent-session/records/agent-session-record-options'
-import type { AgentSessionChangeOrigin } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  readEligibleRecord,
+  stageBotLaunchTargets,
+  type LaunchOptionsContext,
+  type LaunchOptionsInput
+} from './structured-agent-session-launch-targets'
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { resolveSwitchModelDisplayLabel } from '../operations/structured-agent-session-provider-handoff'
-import * as stageOp from '../operations/structured-agent-session-target-selection'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { confirmIdleStructuredAgentSessionOption } from './structured-agent-session-idle-option'
@@ -27,17 +29,6 @@ import {
 const LAUNCH_SEED_KEY_SET: ReadonlySet<string> = new Set(STRUCTURED_LAUNCH_SEED_OPTION_IDS)
 const pendingSync = new Map<string, { syncId: number; input: LaunchOptionsInput }>()
 let nextSyncId = 0
-type LaunchOptionsContext = StructuredAgentSessionMutationContext & {
-  publishRecordNotes: (sessionId: string) => void
-}
-type LaunchOptionsInput = {
-  provider: string
-  options: Readonly<Record<string, string>>
-  previousOptions?: Readonly<Record<string, string>>
-  changedBy?: AgentSessionChangeOrigin
-  stageTargets?: readonly LaunchOptionsStageTarget[]
-}
-
 const warnSync = (
   ctx: LaunchOptionsContext,
   msg: string,
@@ -45,15 +36,6 @@ const warnSync = (
   error: unknown,
   scope = 'bot-launch-sync'
 ) => ctx.deps.logger.warn(msg, { scope, sessionId, error })
-
-const readEligibleRecord = (
-  store: LaunchOptionsContext['deps']['store'],
-  id: string,
-  provider: string
-) =>
-  store.deletedChats.hasSession(id) || store.isSessionUnreadable(id)
-    ? null
-    : ((r) => (r?.provider === provider ? r : null))(store.getRecord(id))
 
 function computeNextLaunchOptions(
   previous: Readonly<Record<string, string>>,
@@ -98,8 +80,11 @@ async function applySingleLaunchOptions(
   if (attempt === 0) {
     // Carry a superseded sync's baseline so unpinned keys are not dropped.
     const older = pendingSync.get(sessionId)?.input
-    if (older) {
+    if (older?.provider === input.provider) {
       const { previousOptions: mine, ...rest } = input
+      if (older.acceptsRecord) {
+        rest.acceptsRecord = older.acceptsRecord
+      }
       input =
         older.previousOptions && mine
           ? { ...rest, previousOptions: { ...older.previousOptions, ...mine } }
@@ -133,7 +118,7 @@ async function applySingleLaunchOptions(
         return false
       }
       const { store, adapter, agents, logger } = context.deps
-      const raw = readEligibleRecord(store, sessionId, input.provider)
+      const raw = readEligibleRecord(store, sessionId, input)
       const atRest = raw?.lease.claimStatus === 'released' && raw.lease.ownerProcess === null
       const record = raw && (atRest || raw.lease.claimStatus === 'live') ? raw : null
       const def = record ? agents.definition(record.provider) : undefined
@@ -231,7 +216,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
   sessionIds: readonly string[],
   input: LaunchOptionsInput
 ): Promise<void> {
-  await stageOp.stageBotLaunchTargets(context, input.stageTargets, input.changedBy)
+  await stageBotLaunchTargets(context, input.stageTargets, input.changedBy)
   const { store, agents } = context.deps
   const def = agents.definition(input.provider)
   if (!def || sessionIds.length === 0) {
@@ -252,7 +237,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       liveIds.push(sessionId)
       continue
     }
-    const record = readEligibleRecord(store, sessionId, input.provider)
+    const record = readEligibleRecord(store, sessionId, input)
     if (!record) {
       continue
     }
