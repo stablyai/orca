@@ -11,6 +11,10 @@ import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/ma
 import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
 import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
 import {
+  hasMarkdownDefinitionLine,
+  type MarkdownDefinitionKind
+} from '../source-scanning/markdown-definition-line-scan'
+import {
   canRenderMarkdownAtSize,
   exceedsMarkdownRenderOverrideSizeLimit
 } from './markdown-rich-size-limit'
@@ -31,7 +35,7 @@ export type MarkdownRichModeUnsupportedReason =
 type UnsupportedMatch = {
   reason: MarkdownRichModeUnsupportedReason
   message: string
-  pattern: RegExp
+  definitionKind?: MarkdownDefinitionKind
 }
 
 export type MarkdownRichModeEligibility = {
@@ -47,6 +51,9 @@ export type MarkdownRichModeEligibilityDecision = {
 
 const KNOWN_MARKDOWN_HTML_TAG_NAMES = new Set(defaultSchema.tagNames ?? [])
 
+// Fall back when placeholder-protected HTML still fails round-trip to avoid silently corrupting source.
+const HTML_OR_JSX_PATTERN = /<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*)?\/?>/
+
 const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
   {
     reason: 'html-or-jsx',
@@ -55,9 +62,7 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
         'auto.components.editor.markdown.rich.mode.57128b73e1',
         'Editable only in code mode because this file contains HTML, JSX, or MDX.'
       )
-    },
-    // Fall back when placeholder-protected HTML still fails round-trip to avoid silently corrupting source.
-    pattern: /<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*)?\/?>/
+    }
   },
   {
     reason: 'footnotes',
@@ -67,7 +72,7 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
         'Editable only in code mode because this file contains footnotes.'
       )
     },
-    pattern: /^ {0,3}\[\^[^\]]+\]:\s+/m
+    definitionKind: 'footnote'
   },
   {
     reason: 'reference-links',
@@ -78,7 +83,7 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
       )
     },
     // Why: `[label]: ` also opens prose, so the rich parser confirms a real definition.
-    pattern: /^ {0,3}\[[^\]]+\]:\s+\S+/m
+    definitionKind: 'reference'
   }
 ]
 
@@ -108,22 +113,21 @@ export function getMarkdownRichModeUnsupportedReason(
   const contentWithoutCode = stripMarkdownCode(body)
 
   // Only documents containing embedded HTML need a preservation proof.
-  const htmlMatcher = UNSUPPORTED_PATTERNS.find((m) => m.reason === 'html-or-jsx')
-  const hasHtml = htmlMatcher && hasHtmlOrJsx(contentWithoutCode, htmlMatcher.pattern)
-  // Why: footnote and reference definitions both need `]:`; this literal scan skips their
-  // indent-tolerant line patterns, which V8 cannot prefilter, on ordinary documents.
+  const hasHtml = hasHtmlOrJsx(contentWithoutCode, HTML_OR_JSX_PATTERN)
+  // Why: every footnote or reference definition holds `]:`, so ordinary documents skip the line scan.
   const mayHaveDefinition = contentWithoutCode.includes(']:')
+  const parserConfirms = body.length <= FULL_ROUND_TRIP_MAX_CODE_UNITS
 
   for (const matcher of UNSUPPORTED_PATTERNS) {
-    if (matcher.reason === 'html-or-jsx') {
+    if (!matcher.definitionKind || !mayHaveDefinition) {
       continue
     }
-    if (!mayHaveDefinition || !matcher.pattern.test(contentWithoutCode)) {
+    if (!hasMarkdownDefinitionLine(contentWithoutCode, matcher.definitionKind, !parserConfirms)) {
       continue
     }
     if (
       matcher.reason === 'reference-links' &&
-      body.length <= FULL_ROUND_TRIP_MAX_CODE_UNITS &&
+      parserConfirms &&
       !hasRichMarkdownReferenceDefinition(body)
     ) {
       continue
@@ -135,10 +139,10 @@ export function getMarkdownRichModeUnsupportedReason(
     return null
   }
   if (body.length > FULL_ROUND_TRIP_MAX_CODE_UNITS) {
-    const output = getLargeMarkdownRoundTripOutput(body, htmlMatcher!.pattern)
+    const output = getLargeMarkdownRoundTripOutput(body, HTML_OR_JSX_PATTERN)
     return output && preservesEmbeddedHtml(contentWithoutCode, stripInlineCodeByLine(output))
       ? null
-      : htmlMatcher!.reason
+      : 'html-or-jsx'
   }
 
   // The proof is all we need on a revisit. Keep the serialized document temporary.
@@ -148,7 +152,7 @@ export function getMarkdownRichModeUnsupportedReason(
     preserved = !!output && preservesEmbeddedHtml(contentWithoutCode, stripInlineCodeByLine(output))
     roundTripCache.set(fm ? ownRetainedString(body) : body, preserved)
   }
-  return preserved ? null : htmlMatcher!.reason
+  return preserved ? null : 'html-or-jsx'
 }
 
 function getLargeMarkdownRoundTripOutput(body: string, htmlPattern: RegExp): string | null {
