@@ -16,6 +16,7 @@ import {
   focusSplitWebRuntimeTerminalPane,
   type WebRuntimeSplitSource
 } from './web-runtime-split-focus'
+import { expectOwnSplitPane } from '../../workspace-layout/intents/layout-owner-pane-intents'
 
 const pendingWebRuntimeSplitMirrorTelemetry = new Map<string, Set<string>>()
 
@@ -51,6 +52,7 @@ export function splitWebRuntimeTerminal(
   const focusRequest = source
     ? beginWebRuntimeSplitFocusRequest(intentOwner, source.worktreeId)
     : null
+  const releaseOwnSplit = source ? expectOwnSplitPane(source.tabId, source.leafId) : null
   void captureRuntimeEnvironmentCall(
     environmentId,
     intentOwner.pairingRevision
@@ -83,7 +85,10 @@ export function splitWebRuntimeTerminal(
       toast.error(message)
       console.warn('[web-runtime-session] failed to split terminal:', message)
     })
-    .finally(() => finishWebRuntimeSplitFocusRequest(focusRequest))
+    .finally(() => {
+      finishWebRuntimeSplitFocusRequest(focusRequest)
+      releaseOwnSplit?.()
+    })
   return true
 }
 
