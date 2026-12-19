@@ -1,0 +1,154 @@
+import { EngineError, type Ticket, type TicketStatus } from '../contracts'
+import { text, type Command } from './command'
+import { connectFromEnvironment } from './engine-connection'
+import { describeEvent, followTicket } from './follow'
+import { findProject, findTicket } from './lookup'
+import { print } from './output'
+
+const STATUSES: Record<TicketStatus, true> = {
+  open: true,
+  waiting: true,
+  'needs-approval': true,
+  'needs-owner': true,
+  running: true,
+  stopping: true,
+  done: true,
+  cancelled: true
+}
+
+function toStatus(value: string): TicketStatus {
+  const isStatus = (word: string): word is TicketStatus => Object.hasOwn(STATUSES, word)
+  if (!isStatus(value)) {
+    throw new EngineError('invalid', `Status is one of ${Object.keys(STATUSES).join(', ')}`)
+  }
+  return value
+}
+
+const line = (ticket: Ticket): void =>
+  print(`#${ticket.number}`, ticket.status, `p${ticket.priority}`, ticket.title)
+
+export const ticketCommands: Command[] = [
+  {
+    usage: 'list',
+    options: { status: { type: 'string' }, project: { type: 'string' } },
+    async run(_args, flags) {
+      const engine = connectFromEnvironment()
+      const project = text(flags, 'project')
+      const status = text(flags, 'status')
+      const tickets = await engine.call('tickets', 'list', {
+        status: status === undefined ? undefined : toStatus(status),
+        projectId: project ? (await findProject(engine, project)).id : undefined
+      })
+      tickets.forEach(line)
+    }
+  },
+  {
+    usage: 'show <ticket>',
+    async run([ref]) {
+      const engine = connectFromEnvironment()
+      const ticket = await findTicket(engine, ref)
+      line(ticket)
+      print('id', ticket.id)
+      if (ticket.reason) {
+        print('reason', ticket.reason)
+      }
+      if (ticket.body) {
+        print(`\n${ticket.body}`)
+      }
+      print('\nComments')
+      for (const comment of await engine.call('tickets', 'comments', ticket.id)) {
+        print(comment.createdAt, comment.body)
+      }
+      print('\nHistory')
+      for (const event of await engine.call('tickets', 'history', ticket.id)) {
+        print(describeEvent(event))
+      }
+    }
+  },
+  {
+    usage: 'create <title>',
+    options: {
+      body: { type: 'string' },
+      project: { type: 'string' },
+      priority: { type: 'string' },
+      workflow: { type: 'string' }
+    },
+    async run([title], flags) {
+      const engine = connectFromEnvironment()
+      const priority = text(flags, 'priority')
+      const project = await findProject(engine, text(flags, 'project'))
+      line(
+        await engine.call('tickets', 'create', {
+          title,
+          projectId: project.id,
+          body: text(flags, 'body'),
+          priority: priority === undefined ? undefined : Number(priority),
+          workflowName: text(flags, 'workflow')
+        })
+      )
+    }
+  },
+  {
+    usage: 'comment <ticket> <text>',
+    async run([ref, body]) {
+      const engine = connectFromEnvironment()
+      await engine.call('tickets', 'comment', (await findTicket(engine, ref)).id, body)
+    }
+  },
+  {
+    usage: 'move <ticket> <status>',
+    options: { reason: { type: 'string' } },
+    async run([ref, status], flags) {
+      const engine = connectFromEnvironment()
+      const ticket = await findTicket(engine, ref)
+      line(
+        await engine.call('tickets', 'update', ticket.id, ticket.version, {
+          status: toStatus(status),
+          reason: text(flags, 'reason')
+        })
+      )
+    }
+  },
+  {
+    usage: 'launch <ticket>',
+    options: { follow: { type: 'boolean' } },
+    async run([ref], flags) {
+      const engine = connectFromEnvironment()
+      const { id } = await findTicket(engine, ref)
+      await engine.call('dispatcher', 'launch', id)
+      if (flags.follow) {
+        return followTicket(engine, id)
+      }
+      line(await engine.call('tickets', 'get', id))
+    }
+  },
+  {
+    usage: 'follow <ticket>',
+    async run([ref]) {
+      const engine = connectFromEnvironment()
+      return followTicket(engine, (await findTicket(engine, ref)).id)
+    }
+  },
+  {
+    usage: 'approve <ticket>',
+    options: { reject: { type: 'boolean' } },
+    async run([ref], flags) {
+      const engine = connectFromEnvironment()
+      if ((await engine.actor()).kind !== 'person') {
+        throw new EngineError(
+          'forbidden',
+          'Approving needs the token of a computer with run agents off'
+        )
+      }
+      const ticket = await findTicket(engine, ref)
+      const approvals = await engine.call('approvals', 'list', ticket.id)
+      const pending = approvals.find((approval) => approval.decision === 'pending')
+      if (!pending) {
+        throw new EngineError('not-found', `#${ticket.number} has nothing to approve`)
+      }
+      const decision = flags.reject ? 'rejected' : 'approved'
+      await engine.call('approvals', 'decide', pending.id, decision)
+      print(`#${ticket.number}`, pending.step, decision)
+    }
+  }
+]
