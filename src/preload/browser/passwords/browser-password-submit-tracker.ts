@@ -3,11 +3,13 @@
  * submitted form goes away (the in-page half of main's login-success decision).
  */
 import type {
+  BrowserPasswordFormSummary,
   BrowserPasswordGuestCapture,
   BrowserPasswordGuestFormGone,
   BrowserPasswordGuestSubmitted,
   BrowserPasswordSubmitSource
 } from '../../../shared/browser/passwords/browser-passwords-types'
+import { isSameForm } from '../../../shared/browser/passwords/browser-password-same-form'
 import { PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS } from './browser-password-guest-channels'
 import type { BrowserPasswordGuestPort } from './browser-password-guest-port'
 import {
@@ -42,6 +44,10 @@ const SUBMIT_WORDS_PATTERN =
   /sign.?in|log.?in|login|continue|next|submit|sign.?up|register|create|save|update|change/i
 // Why: a click on a submit button also fires `submit`, and Enter fires the default button's click.
 const SAME_GESTURE_MS = 1000
+// Why: pages often swap the form for a spinner while they check the password and show it again
+// on a refusal, so it must stay gone this long after the submit. Main gives a next document 2.5 s
+// to show the form again; at half of main's 6 s same-document window the report is still in time.
+const SUBMITTED_FORM_SETTLE_MS = 3000
 
 function submitControlText(control: Element): string {
   const value = control instanceof HTMLInputElement ? control.value : ''
@@ -67,15 +73,49 @@ function hasTypedValue(capture: BrowserPasswordGuestCapture): boolean {
   return capture.username !== null || capture.password !== null || capture.newPassword !== null
 }
 
+/** The submitted form left the page, or none of its fields is rendered any more. */
+function isOffScreen(root: BrowserPasswordFormRoot, fields: readonly HTMLInputElement[]): boolean {
+  const rootGone = root instanceof HTMLFormElement && !root.isConnected
+  // Why not `disabled`: many forms disable their fields while the login request runs.
+  return rootGone || fields.every((field) => !field.isConnected || !isRenderedElement(field))
+}
+
 export function createBrowserPasswordSubmitTracker(
   context: SubmitTrackerContext
 ): BrowserPasswordSubmitTracker {
   let lastGesture: { signature: string; values: string; at: number } | null = null
   let watched: {
     root: BrowserPasswordFormRoot
-    signature: string
+    summary: BrowserPasswordFormSummary
     fields: HTMLInputElement[]
+    submittedAt: number
   } | null = null
+  let settleTimer: ReturnType<typeof setTimeout> | null = null
+  const stopSettling = (): void => {
+    if (settleTimer !== null) {
+      clearTimeout(settleTimer)
+      settleTimer = null
+    }
+  }
+  // Only a visible copy counts: a page that signed in may keep a hidden one.
+  const showsFormAgain = (summary: BrowserPasswordFormSummary): boolean =>
+    context.scanner.scan().some((form) => {
+      const password = form.parsed.password ?? form.parsed.newPassword
+      return password?.visible === true && isSameForm(context.scanner.summaryOf(form), summary)
+    })
+  const reportGoneIfSettled = (): void => {
+    settleTimer = null
+    const form = watched
+    if (!form || !isOffScreen(form.root, form.fields)) {
+      return
+    }
+    watched = null
+    // The page asks for the same login again: the sign-in failed, so main must not offer a save.
+    if (!showsFormAgain(form.summary)) {
+      const payload: BrowserPasswordGuestFormGone = { formSignature: form.summary.formSignature }
+      context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.formGone, payload)
+    }
+  }
 
   const report = (form: ScannedPasswordForm, source: BrowserPasswordSubmitSource): void => {
     context.flushTyped()
@@ -96,12 +136,14 @@ export function createBrowserPasswordSubmitTracker(
     const payload: BrowserPasswordGuestSubmitted = { ...capture, source }
     context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, payload)
     const { parsed } = form
+    stopSettling()
     watched = {
       root: form.root,
-      signature: form.signature,
+      summary: context.scanner.summaryOf(form),
       fields: [parsed.username, parsed.password, parsed.newPassword, parsed.confirmPassword]
         .filter((field) => field !== null)
-        .map((field) => field.element)
+        .map((field) => field.element),
+      submittedAt: Date.now()
     }
   }
 
@@ -139,17 +181,14 @@ export function createBrowserPasswordSubmitTracker(
       if (!watched) {
         return
       }
-      const rootGone = watched.root instanceof HTMLFormElement && !watched.root.isConnected
-      const fieldsGone = watched.fields.every(
-        // Why not `disabled`: many forms disable their fields while the login request runs.
-        (field) => !field.isConnected || !isRenderedElement(field)
-      )
-      if (!rootGone && !fieldsGone) {
+      if (!isOffScreen(watched.root, watched.fields)) {
+        stopSettling()
         return
       }
-      const payload: BrowserPasswordGuestFormGone = { formSignature: watched.signature }
-      watched = null
-      context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.formGone, payload)
+      settleTimer ??= setTimeout(
+        reportGoneIfSettled,
+        watched.submittedAt + SUBMITTED_FORM_SETTLE_MS - Date.now()
+      )
     }
   }
 }
