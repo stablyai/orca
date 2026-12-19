@@ -45,7 +45,7 @@ export function formatToolDuration(
 }
 
 /** Only explicit provider identity or the reserved MCP prefix proves a tool is MCP. */
-export function mcpToolIdentity(
+export function rawMcpToolIdentity(
   name: string,
   identity?: NativeChatMcpIdentity
 ): NativeChatMcpIdentity | null {
@@ -55,6 +55,18 @@ export function mcpToolIdentity(
   if (!server || !tool) {
     return null
   }
+  return { server, tool }
+}
+
+export function mcpToolIdentity(
+  name: string,
+  identity?: NativeChatMcpIdentity
+): NativeChatMcpIdentity | null {
+  const raw = rawMcpToolIdentity(name, identity)
+  if (!raw) {
+    return null
+  }
+  const { server, tool } = raw
   const label = server.replace(/[_-]+/g, ' ')
   return {
     server: label.charAt(0).toUpperCase() + label.slice(1),

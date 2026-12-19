@@ -1,3 +1,5 @@
+import { PluginContextNotice } from '../../PluginChatActivity'
+import { pluginContextNotice } from '../../../../../../shared/agent-session/journal/agent-session-plugin-context'
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
@@ -107,6 +109,17 @@ export function NativeChatNoticeRow({
   if (block.presentation === PULL_REQUEST_EVENT_PRESENTATION) {
     return (
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
+    )
+  }
+  const notice = !block.tone && pluginContextNotice(block.presentation)
+  if (notice) {
+    return (
+      <PluginContextNotice
+        {...notice}
+        text={block.text}
+        messageId={messageId}
+        timestamp={timestamp}
+      />
     )
   }
   const look = nativeChatNoticeLook(block, messageId)

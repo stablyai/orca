@@ -1,3 +1,7 @@
+import {
+  chatActivityForHost,
+  chatServerNames
+} from '../contributions/plugin-chat-activity-projection'
 import { resolvePluginPanelPathIcon } from '../../../shared/plugins/contributions/plugin-panel-path-icon'
 import type { PluginPanelContribution } from '../../../shared/plugins/contributions/plugin-panel-contribution'
 import { PLUGIN_CAPABILITY_DESCRIPTIONS } from '../../../shared/plugins/capabilities/plugin-capabilities'
@@ -116,6 +120,7 @@ export async function buildPluginList(
     pluginConsents: service.options.getPluginConsents(),
     disabledPlugins: service.options.getDisabledPlugins()
   }
+  const serverNames = await chatServerNames(discovered, service)
   const entries = await mapWithConcurrency(
     discovered,
     PLUGIN_LIST_PROJECTION_CONCURRENCY,
@@ -274,6 +279,9 @@ export async function buildPluginList(
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
         hasWorker: Boolean(plugin.manifest.main),
         mcpServers: plugin.manifest.contributes.mcpServers.map(pluginMcpServerListing),
+        ...(plugin.chatActivity && service.isApprovedPlugin(plugin)
+          ? { chatActivity: chatActivityForHost(plugin, serverNames?.get(plugin.pluginKey)) }
+          : {}),
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,
           name: recipe.name,

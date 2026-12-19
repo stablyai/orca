@@ -1,3 +1,5 @@
+import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import { ensureRequiredPluginFailuresWatched } from '../updates/required-plugin-failures'
@@ -148,6 +150,13 @@ export function ensurePluginPanelsLoaded(): void {
   ensureRequiredPluginFailuresWatched()
   if (!changeSubscriptionStarted && window.api?.plugins?.onChanged) {
     changeSubscriptionStarted = true
+    // MCP name assignment can finish after the plugin list is first projected.
+    onMcpServersChanged(() => {
+      const state = usePluginPanelsStore.getState()
+      if (state.fetchStatus === 'loading' || state.plugins.some((plugin) => plugin.chatActivity)) {
+        void state.fetchPlugins()
+      }
+    }, LOCAL_EXECUTION_HOST_ID)
     window.api.plugins.onChanged(() => {
       void usePluginPanelsStore.getState().fetchPlugins()
     })
