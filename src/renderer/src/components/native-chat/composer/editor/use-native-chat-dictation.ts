@@ -34,6 +34,7 @@ export function useNativeChatDictation(
     !transport.sendOut
       ? transport.audioModel
       : undefined
+  const nativeAudioEnabled = Boolean(audioModel)
   const sessionId = transport?.sessionId
   const sendRecording = useLatestHandler(async (audioDataUrl: string) => {
     if (!audioModel || !transport) {
@@ -49,11 +50,11 @@ export function useNativeChatDictation(
     }
   })
   useLayoutEffect(() => {
-    if (root?.current && audioModel && sessionId) {
+    if (root?.current && nativeAudioEnabled && sessionId) {
       return registerNativeAudioTarget(root.current, sendRecording)
     }
     return undefined
-  }, [root, audioModel, sessionId, sendRecording])
+  }, [root, nativeAudioEnabled, sessionId, sendRecording])
   const isDictating =
     dictationPressed ||
     dictationState === 'starting' ||

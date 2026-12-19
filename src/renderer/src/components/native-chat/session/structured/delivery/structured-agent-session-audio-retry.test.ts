@@ -19,7 +19,10 @@ import {
   getStructuredAgentSessionPendingSends,
   attachAudioReaders
 } from './structured-agent-session-pending-sends'
-import { noteStructuredAgentSessionFence } from './structured-agent-session-send-attempt'
+import {
+  noteStructuredAgentSessionFence,
+  resetStructuredAgentSessionFencesForTests
+} from './structured-agent-session-send-attempt'
 
 describe('native recording retry', () => {
   beforeEach(() => {
@@ -110,5 +113,41 @@ describe('native recording retry', () => {
     detach()
     expect(mocks.handBack).not.toHaveBeenCalled()
     expect(phases()).toEqual([])
+  })
+
+  it('sends audio with the live selection checked at attempt time instead of stale captured options', async () => {
+    resetStructuredAgentSessionFencesForTests()
+    const calls = deferredCalls()
+    let liveModel = 'text-only'
+    let admitted = false
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId: SESSION,
+      target,
+      text: '',
+      audioDataUrl: 'data:audio/wav;base64,AAAA',
+      options: { model: 'text-only' },
+      selection: { model: 'text-only' },
+      optionsAgent: 'claude',
+      audioAdmitted: () => admitted,
+      audioSelection: () => ({
+        options: { model: liveModel },
+        selection: { model: liveModel },
+        optionsAgent: 'codex'
+      })
+    })!
+    await flush()
+    expect(mocks.call.mock.calls[0]?.[1]).toBe('agentSession.history')
+    liveModel = 'audio-live'
+    admitted = true
+    calls[0].resolve({ ok: true, page: { fence: 4 } })
+    await flush()
+    const sendCall = mocks.call.mock.calls.find((call) => call[1] === 'agentSession.send')
+    expect(sendCall?.[2]).toMatchObject({
+      options: { model: 'audio-live' },
+      selection: { model: 'audio-live' },
+      optionsAgent: 'codex'
+    })
+    calls[1].resolve(okSubmission(sent.clientMessageId, 'accepted'))
+    await expect(sent.outcome).resolves.toBe('recorded')
   })
 })
