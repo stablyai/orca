@@ -146,7 +146,7 @@ async function readLocationText(
   location: AgentMcpConfigLocation,
   allowHeldRecovery = true
 ): Promise<string | null> {
-  const recoverHeld = allowHeldRecovery && location.scope === 'user'
+  const recoverHeld = allowHeldRecovery && location.scope === 'user' && !location.projectRelative
   try {
     // Orca only publishes writable user configs, never project, managed, or read-only launch probes.
     return location.inlineText ?? (await readAgentConfigText(location.path, { recoverHeld }))
