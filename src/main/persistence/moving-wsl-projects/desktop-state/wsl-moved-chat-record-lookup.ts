@@ -26,7 +26,7 @@ export function markWslMovedChatRecordUnreadable(): void {
 }
 
 /**
- * Whether the record and journal can prove a repo id outside the catalog names no moved project.
+ * Whether the record and journal can prove an id outside the catalog names no moved repo or folder.
  * False before the load or while either is unreadable: load sweeps must spare such ids then.
  */
 export function canProveRepoIdsNotWslMoved(): boolean {
@@ -50,6 +50,22 @@ function recordedWslMovedProject(ref: WslMoveProjectRef): WslMovedProject | null
 /** A moved repo whose local session state no cleanup may treat as a deregistered project's. */
 export function isRecordedWslMovedRepo(repoId: string): boolean {
   return recordedWslMovedProject({ repoId }) !== null
+}
+
+/** A moved folder; its chats stay keyed `folder:<id>` under the same id. */
+export function isRecordedWslMovedFolder(folderWorkspaceId: string): boolean {
+  return recordedWslMovedProject({ folderWorkspaceId }) !== null
+}
+
+/**
+ * Whether removing folder `row` must leave its session state alone: a moved folder's chats outlive
+ * its row and the host owns its live copy, and an unprovable record could hide any local folder.
+ */
+export function keepsWslMovedFolderSessions(row: HostedRow | undefined): boolean {
+  return (
+    !!row &&
+    (isRecordedWslMovedFolder(row.id) || (isLocalWslMoveRow(row) && !canProveRepoIdsNotWslMoved()))
+  )
 }
 
 export function addRecordedWslMovedRepoIds(ids: Set<string>): void {
