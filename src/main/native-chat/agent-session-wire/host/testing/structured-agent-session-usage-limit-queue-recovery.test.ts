@@ -170,6 +170,65 @@ it.each(['codex', 'fable', 'sonnet'] as const)(
   }
 )
 
+it.each([true, false])(
+  'orders manual refill readings for the original account across switches (auto: %s)',
+  async (enabled) => {
+    const home = (id: string) => ({ variable: 'CODEX_HOME', path: `/test/${id}` })
+    let selected = 'a'
+    let limits: ProviderRateLimits | null = null
+    rig = await createQueuedMessageTestRig({
+      now: () => NOW + 50_000,
+      accountKey: () => 'a',
+      acquiredAccountHome: () => home('a'),
+      attach: { accountHome: home('a') },
+      usageLimitAutoContinue: {
+        isEnabled: () => enabled,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        accountWitness: () => selected,
+        accountUsage: async () => ({
+          scope: selected,
+          account: { key: selected, read: () => limits, refresh: () => false }
+        })
+      }
+    })
+    const { host, store } = rig
+    host.deps.launchAccountHome = async () => home(selected)
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await host.setSessionTabVisibility(SESSION, true)
+    const { journal } = await host.conversation(SESSION)
+    await appendFailedTurn(
+      journal,
+      { fence: store.getRecord(SESSION)!.lease.runtimeFence, name: 'limited' },
+      agentSessionFailureFact('usageLimitReached', {
+        usageLimit: {
+          blockers: [{ provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: RESET }]
+        }
+      })
+    )
+    const ready = async (accountId: string, seconds: number, used: number) => {
+      limits = {
+        ...reading(used, NOW + seconds * 1_000),
+        usageMetadata: { readingAccount: { runtime: 'host', wslDistro: null, accountId } }
+      }
+      await host.usageLimitContinue.tick()
+      return (await host.readUsageLimitContinue(SESSION))?.manualReady === true
+    }
+    expect(await ready('a', 10, 0)).toBe(true)
+    expect(await ready('b', 28, 100)).toBe(false)
+    expect.soft(await ready('a', 20, 0)).toBe(true)
+    expect(await ready('a', 25, 100)).toBe(false)
+    selected = 'b'
+    expect(await ready('b', 42, 100)).toBe(false)
+    selected = 'a'
+    expect.soft(await ready('a', 10, 0)).toBe(false)
+    expect(await ready('a', 39, 0)).toBe(true)
+    expect(await journal.reads.pendingSubmissions()).toEqual([])
+  }
+)
+
 async function relaunchedChat(reset: number | null = RESET) {
   let clock = NOW
   let enabled = true
