@@ -136,19 +136,16 @@ export class AgentModelCatalogStore {
   }
 
   /** A known superseded invocation cannot be certified by resolving its old base key again. */
-  observation(fingerprint: string): AgentModelCatalogEntry | null {
-    return this.retiredObservations.has(fingerprint) ? null : this.get(fingerprint)
-  }
+  observation = (fingerprint: string): AgentModelCatalogEntry | null =>
+    this.retiredObservations.has(fingerprint) ? null : this.get(fingerprint)
 
   /** Whether any account's catalog of `agent` is saved here. */
-  hasEntryForAgent(agent: string): boolean {
-    return [...this.entries.values()].some((entry) => entry.agent === agent)
-  }
+  hasEntryForAgent = (agent: string): boolean =>
+    [...this.entries.values()].some((entry) => entry.agent === agent)
 
   /** Live saves must not delay account-level discovery. */
-  isStale(entry: AgentModelCatalogEntry): boolean {
-    return agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now())
-  }
+  isStale = (entry: AgentModelCatalogEntry): boolean =>
+    agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now())
 
   failureDetail = (fingerprint: string): string | null => this.failures.detail(fingerprint)
 
@@ -161,9 +158,10 @@ export class AgentModelCatalogStore {
 
   retirementRevision(agent: string): number {
     const revision = this.retirementRevisions.get(agent) ?? 0
-    this.retirementRevisions.set(agent, revision)
-    return revision
+    return (this.retirementRevisions.set(agent, revision), revision)
   }
+
+  scopeRevision = (fingerprint: string): number => this.inputs.scopeRevision(fingerprint)
 
   private retireListings(agent: string): void {
     this.retirementRevisions.set(agent, this.retirementRevision(agent) + 1)

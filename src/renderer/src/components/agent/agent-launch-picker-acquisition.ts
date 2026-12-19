@@ -1,8 +1,10 @@
 import {
   advanceAgentPickerJobModel,
   agentPickerCatalogJobs,
+  agentPickerCatalogNeedsRead,
   AgentPickerCatalogRetries,
   clearAgentPickerJobDemand,
+  createAgentPickerInFlight,
   demandAgentPickerJobModel,
   projectAgentPickerEntries,
   requeueAgentPickerCatalogs,
@@ -12,6 +14,7 @@ import {
   type AgentPickerSupportRead
 } from './agent-picker-catalog-jobs'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import type {
   AgentPickerAcquisitionObserver as Observer,
   AgentPickerAcquisitionReads as Reads
@@ -26,7 +29,7 @@ class AgentPickerAcquisition {
   entries: AgentPickerEntry[]
   settingsPending = false
   private demand?: AbortController
-  private outstanding = { catalog: 0, refresh: 0, support: 0 }
+  private inFlight = createAgentPickerInFlight()
   private queued: Record<ReadKind, Set<number>>
   private supports = new Map<number, AgentPickerSupportRead>()
   private jobs: AgentPickerCatalogJob[]
@@ -66,21 +69,16 @@ class AgentPickerAcquisition {
         this.jobs = this.jobs.map(resetAgentPickerJob)
       }
       this.demand = new AbortController()
-      this.outstanding = { catalog: 0, refresh: 0, support: this.outstanding.support }
-      this.stopInvalidation = this.reads.subscribeInvalidation?.(() => {
-        this.outstanding = { catalog: 0, refresh: 0, support: this.outstanding.support }
-        this.requeueCatalogs((v) => this.reads.refreshOnInvalidation?.(v) !== false, 'invalidate')
+      this.inFlight = { ...createAgentPickerInFlight(), support: this.inFlight.support }
+      this.stopInvalidation = this.reads.subscribeInvalidation?.((agents) => {
+        const match = (v: AgentPickerEntry) =>
+          this.reads.refreshOnInvalidation?.(v) !== false &&
+          (!agents || agents.has(optionCatalogAgent(v.agent)))
+        this.requeueCatalogs(match, 'invalidate')
         this.publish()
         this.admit('catalog')
       })
-      this.requeueCatalogs(
-        (view) =>
-          view.catalog.origin === 'unknown' ||
-          view.catalogRead === 'failed' ||
-          view.catalogRead === 'unsupported' ||
-          view.catalog.unavailable !== undefined ||
-          view.catalog.listingInProgress === true
-      )
+      this.requeueCatalogs(agentPickerCatalogNeedsRead)
       for (const [i, read] of this.supports) {
         if (read.state === 'settled' || read.state === 'failed') {
           this.supports.set(i, { state: 'queued' })
@@ -152,7 +150,8 @@ class AgentPickerAcquisition {
     matches: (view: AgentPickerEntry) => boolean,
     mode?: 'relist' | 'invalidate'
   ) {
-    this.entries = requeueAgentPickerCatalogs(this.entries, this.jobs, this.queued, matches, mode)
+    const { entries, jobs, queued, inFlight } = this
+    this.entries = requeueAgentPickerCatalogs(entries, jobs, queued, matches, mode, inFlight)
   }
 
   currentEntries() {
@@ -211,7 +210,7 @@ class AgentPickerAcquisition {
   }
 
   private admit(kind: ReadKind) {
-    while (this.observers.size && this.outstanding[kind] < 2 && this.queued[kind].size) {
+    while (this.observers.size && this.inFlight[kind].size < 2 && this.queued[kind].size) {
       const usable = [...this.queued[kind]]
       const priorities = [...this.observers].map((o) => o.selected())
       const index =
@@ -224,15 +223,15 @@ class AgentPickerAcquisition {
         break
       }
       this.queued[kind].delete(index)
-      const outstanding = this.outstanding
-      outstanding[kind]++
       const entry = this.entries[kind !== 'support' ? this.jobs[index].index : index]
+      const job = this.jobs[index]
+      const token = kind === 'support' ? {} : job
+      this.inFlight[kind].add(token)
       if (kind === 'support') {
         this.supports.set(index, { state: 'pending' })
       } else {
         this.physicalCatalogs++
       }
-      const job = this.jobs[index]
       const signal = this.demand!.signal
       const read =
         kind !== 'support'
@@ -264,10 +263,8 @@ class AgentPickerAcquisition {
       void read
         .catch(() => undefined)
         .then(() => {
-          if (kind === 'support') {
-            this.outstanding.support--
-          } else {
-            outstanding[kind]--
+          this.inFlight[kind].delete(token)
+          if (kind !== 'support') {
             this.physicalCatalogs--
           }
           this.publish()
@@ -282,7 +279,7 @@ class AgentPickerAcquisition {
 
   private retire() {
     const idle = !this.observers.size && !this.settingsPending && !this.physicalCatalogs
-    if (idle && !this.outstanding.support && pending.get(this.key) === this) {
+    if (idle && !this.inFlight.support.size && pending.get(this.key) === this) {
       pending.delete(this.key)
     }
   }
@@ -291,7 +288,9 @@ class AgentPickerAcquisition {
     return {
       observers: this.observers.size,
       settings: Number(this.settingsPending),
-      ...this.outstanding
+      catalog: this.inFlight.catalog.size,
+      refresh: this.inFlight.refresh.size,
+      support: this.inFlight.support.size
     }
   }
 }

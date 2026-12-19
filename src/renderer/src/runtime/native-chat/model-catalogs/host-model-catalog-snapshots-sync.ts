@@ -1,5 +1,6 @@
 import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useEffect } from 'react'
+import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -171,6 +172,14 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
     if (accountSettingsChanged(state, previous)) {
       forgetHostModelCatalogSnapshots(LOCAL)
       void preloadLocal(true)
+    } else if (
+      state.settings !== previous.settings &&
+      !structuralValuesEqual(
+        state.settings?.antigravityChatAuth,
+        previous.settings?.antigravityChatAuth
+      )
+    ) {
+      forgetHostModelCatalogSnapshots(LOCAL, ['antigravity'])
     }
   })
   return () => {

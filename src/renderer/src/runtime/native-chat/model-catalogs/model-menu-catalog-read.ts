@@ -1,4 +1,5 @@
 import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
+import { optionCatalogAgent } from '../../../../../shared/agent-session/options/option-catalog-agent'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
 import { modelMenuRequestContext, subscribeModelMenuInvalidation } from './model-menu-invalidation'
@@ -14,6 +15,7 @@ export type ModelMenuReadScope = {
 type Request = {
   live: boolean
   claims: Set<{ signal: AbortSignal }>
+  stop?: () => void
   completion: Promise<AgentSessionModelCatalogResult>
 }
 const pending = new Map<string, Request>()
@@ -33,7 +35,7 @@ export async function readModelMenuCatalog(
     scope.worktree,
     scope.selectedModel,
     scope.relist === true,
-    modelMenuRequestContext(scope.target),
+    modelMenuRequestContext(scope.target, scope.agent),
     waited
   ])
   let request = pending.get(key)
@@ -63,7 +65,8 @@ export async function readModelMenuCatalog(
           )
         })
         .finally(() => {
-          stop()
+          record.stop?.()
+          record.stop = undefined
           if (pending.get(key) === record) {
             pending.delete(key)
           }
@@ -71,12 +74,23 @@ export async function readModelMenuCatalog(
     }
     request = record
     pending.set(key, record)
-    const stop = subscribeModelMenuInvalidation(scope.target, () => {
-      record.live = false
-      if (pending.get(key) === record) {
-        pending.delete(key)
-      }
-    })
+    const canonicalAgent = optionCatalogAgent(scope.agent)
+    record.stop = subscribeModelMenuInvalidation(
+      scope.target,
+      (agents) => {
+        if (agents && !agents.has(canonicalAgent)) {
+          return
+        }
+        record.live = false
+        record.stop?.()
+        record.stop = undefined
+        if (pending.get(key) === record) {
+          pending.delete(key)
+        }
+      },
+      scope.agent,
+      'retire'
+    )
   }
   const current = request
   const claim = { signal }
@@ -85,6 +99,8 @@ export async function readModelMenuCatalog(
     current.claims.delete(claim)
     if (!current.claims.size) {
       current.live = false
+      current.stop?.()
+      current.stop = undefined
       if (pending.get(key) === current) {
         pending.delete(key)
       }

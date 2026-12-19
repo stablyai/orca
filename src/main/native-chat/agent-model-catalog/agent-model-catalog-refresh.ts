@@ -1,6 +1,5 @@
 import { resolveAgentModelCatalogAccount } from './agent-model-catalog-account-resolution'
 import type { AgentModelCatalogAdmission } from './agent-model-catalog-admission'
-import { agentModelCatalogFingerprint } from './agent-model-catalog-fingerprint'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type {
   AgentModelCatalogReadParams,
@@ -12,9 +11,8 @@ import {
   agentModelCatalogListedDefault
 } from './agent-model-catalog-workspace'
 import { resolveAgentModelCatalogScope } from './agent-model-catalog-scope'
-import { scopedAgentModelCatalogLister } from './agent-model-catalog-scoped-lister'
+import { createRefreshListingRegistrar } from './agent-model-catalog-scoped-lister'
 import { seedAccountList } from './agent-model-catalog-account-list'
-import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import {
   agentModelCatalogReleasedOwner,
   bindAgentModelCatalogScope,
@@ -37,6 +35,8 @@ export type AgentModelCatalogLaunch = {
 
 export type AgentModelCatalogRefresh = {
   current: () => boolean
+  /** True only when an external retirement or scope expiry invalidated this refresh. */
+  superseded: () => boolean
   /** Its scope is bound and the listing it found started (or none was due), or it ended. */
   listing: Promise<void>
   /** Its inputs are checked (a due listing reruns the lookup next, or it is bound), or it ended. */
@@ -50,6 +50,8 @@ export type AgentModelCatalogRefresh = {
   want: (model: string | undefined) => void
   /** Lists its catalog again once its scope is resolved (a user's Refresh). */
   relist: () => void
+  /** True once this refresh has applied relistScope for its resolved scope. */
+  relistApplied: () => boolean
 }
 
 type Held = AgentModelCatalogRefresh & { workspaceId?: string; end: () => void }
@@ -97,7 +99,15 @@ export function createAgentModelCatalogRefreshes(context: {
     let demand: ((model: string) => void) | undefined
     let projecting: Promise<void> | undefined
     let relisting = false
+    let relistApplied = false
+    let endedByContext = false
     let resolvedFingerprint: string | undefined
+    let scopeRevisionAtBind: number | undefined
+    const scopeSuperseded = (): boolean =>
+      resolvedFingerprint !== undefined &&
+      scopeRevisionAtBind !== undefined &&
+      deps.store.scopeRevision(resolvedFingerprint) !== scopeRevisionAtBind
+    const active = (): boolean => current() && !scopeSuperseded()
     const run = async (): Promise<void> => {
       const facts = await bounded(resolveAgentModelCatalogAccount(deps, launch, current))
       if (!facts) {
@@ -163,92 +173,61 @@ export function createAgentModelCatalogRefreshes(context: {
         return
       }
       if (relisting) {
+        relistApplied = true
         deps.store.relistScope(fingerprint)
       }
+      scopeRevisionAtBind = deps.store.scopeRevision(fingerprint)
       const probe = deps.probes?.[agent]
-      let completion: Promise<AgentModelCatalogEntry | null> | undefined
+      let registrar: ReturnType<typeof createRefreshListingRegistrar> | undefined
       if (
         !launch.passive &&
         (exact || !agentModelCatalogReleasedOwner(scoped)) &&
         probe &&
         probeHome
       ) {
-        const accountAdmission = admission.forAccount(
-          agentModelCatalogFingerprint({ agent, accountHome: probeHome, wslDistro: null })
-        )
-        const lister = scopedAgentModelCatalogLister({
+        registrar = createRefreshListingRegistrar({
+          agent,
+          fingerprint,
           legacy: launch.legacy,
-          signal: lifetime,
+          lifetime,
           resolved,
           probe,
           probeHome,
-          workspacePath: cwd ?? folder
+          workspacePath: cwd ?? folder,
+          store: deps.store,
+          admission,
+          tasks,
+          holders,
+          targets,
+          active
         })
-        const attach = (holder: AbortSignal) => {
-          if (holder.aborted || !current()) {
-            return
-          }
-          completion = deps.store.refresh(
-            fingerprint,
-            agent,
-            (selected, owner, publish) => {
-              const task = lister(selected, owner, publish)
-              tasks.add(task)
-              void task.finally(() => tasks.delete(task)).catch(() => {})
-              return task
-            },
-            { signal: holder, lifetime, admission: accountAdmission }
-          )
-        }
-        register = (holder) => {
-          if (!current()) {
-            return
-          }
-          if (deps.store.isListing(fingerprint)) {
-            if (holder) {
-              attach(holder)
-            } else {
-              for (const live of holders) {
-                attach(live)
-              }
-            }
-          } else if (
-            deps.store.probeDue(fingerprint) ||
-            [...targets].some((model) => deps.store.efforts.due(fingerprint, model))
-          ) {
-            for (const live of holders) {
-              attach(live)
-            }
-            for (const model of targets) {
-              deps.store.efforts.demand(fingerprint, model)
-            }
-          }
-        }
-        demand = (model) => {
-          if (!deps.store.isListing(fingerprint)) {
-            register?.()
-          } else {
-            deps.store.efforts.demand(fingerprint, model)
-          }
-        }
+        register = registrar.register
+        demand = registrar.demand
         register()
       }
       listing.resolve()
-      if (launch.passive) {
-        await bound.projecting
-      } else {
-        // Readers can leave while current discovery continues.
-        const seeded = Promise.resolve(completion).then((entry) => {
-          if (entry !== null && bound.current()) {
-            seedAccountList(deps, scope, agent)
-          }
-        })
-        await bounded(seeded)
-      }
+      await (launch.passive
+        ? bound.projecting
+        : // Readers can leave while current discovery continues.
+          bounded(
+            Promise.resolve(registrar?.completion()).then((entry) => {
+              if (entry !== null && bound.current()) {
+                seedAccountList(deps, scope, agent)
+              }
+            })
+          ))
     }
-    const end = (): void => ended.abort()
+    const end = (): void => {
+      endedByContext = true
+      ended.abort()
+    }
     const held: Held = {
-      current: () => current() && refreshes.get(key) === held,
+      current: () => active() && refreshes.get(key) === held,
+      superseded: () =>
+        !lifetime.aborted &&
+        (endedByContext ||
+          deps.store.retirementRevision(agent) !== retirement ||
+          scopeSuperseded()),
       hold: (reader) => {
         if (reader.signal.aborted) {
           return
@@ -259,12 +238,15 @@ export function createAgentModelCatalogRefreshes(context: {
             ? undefined
             : setTimeout(() => released.abort(), Math.max(0, reader.deadline - Date.now()))
         const holder = AbortSignal.any([signal, reader.signal, released.signal])
-        const leave = () => {
-          clearTimeout(timer)
-          holders.delete(holder)
-        }
         holders.add(holder)
-        holder.addEventListener('abort', leave, { once: true })
+        holder.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            holders.delete(holder)
+          },
+          { once: true }
+        )
         register?.(holder)
       },
       listing: listing.promise,
@@ -279,11 +261,14 @@ export function createAgentModelCatalogRefreshes(context: {
       },
       relist: () => {
         relisting = true
-        if (resolvedFingerprint !== undefined && current()) {
+        if (resolvedFingerprint !== undefined && active()) {
+          relistApplied = true
           deps.store.relistScope(resolvedFingerprint)
+          scopeRevisionAtBind = deps.store.scopeRevision(resolvedFingerprint)
           register?.()
         }
       },
+      relistApplied: () => relistApplied,
       workspaceId: launch.records.record?.location.workspaceId,
       end
     }

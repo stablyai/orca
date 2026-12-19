@@ -62,7 +62,7 @@ export type AgentPickerAcquisitionReads = {
     selectedModel?: string
   ) => Promise<AgentPickerEntry['catalog'] | undefined>
   refreshOnInvalidation?: (entry: AgentPickerEntry) => boolean
-  subscribeInvalidation?: (listener: () => void) => () => void
+  subscribeInvalidation?: (listener: (agents?: ReadonlySet<string>) => void) => () => void
   canDiscoverEfforts?: boolean
   support: (entry: AgentPickerEntry) => Promise<AgentPickerEntry['structured'] | undefined>
 }

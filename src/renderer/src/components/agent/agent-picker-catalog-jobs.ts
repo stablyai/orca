@@ -33,12 +33,17 @@ export function requeueAgentPickerCatalogs(
   jobs: AgentPickerCatalogJob[],
   queued: { catalog: Set<number>; refresh: Set<number> },
   matches: (view: AgentPickerEntry) => boolean,
-  mode?: 'relist' | 'invalidate'
+  mode?: 'relist' | 'invalidate',
+  inFlight?: { catalog: Set<unknown>; refresh: Set<unknown> }
 ): AgentPickerEntry[] {
   return jobs.reduce((next, job, index) => {
     const view = next[job.index]
     if ((!mode && view.catalogRead === 'pending') || !matches(view)) {
       return next
+    }
+    if (mode && inFlight) {
+      inFlight.catalog.delete(job)
+      inFlight.refresh.delete(job)
     }
     jobs[index] =
       mode === 'invalidate'
@@ -103,6 +108,17 @@ export function advanceAgentPickerJobModel(
   }
   return false
 }
+export const createAgentPickerInFlight = () => ({
+  catalog: new Set<unknown>(),
+  refresh: new Set<unknown>(),
+  support: new Set<unknown>()
+})
+export const agentPickerCatalogNeedsRead = (v: AgentPickerEntry): boolean =>
+  v.catalog.origin === 'unknown' ||
+  v.catalogRead === 'failed' ||
+  v.catalogRead === 'unsupported' ||
+  v.catalog.unavailable !== undefined ||
+  v.catalog.listingInProgress === true
 export function agentPickerCatalogJobs(entries: AgentPickerEntry[]): AgentPickerCatalogJob[] {
   return entries.flatMap((entry, index) =>
     entry.surfaces.length && entry.catalogRead !== 'unsupported' ? [{ index }] : []

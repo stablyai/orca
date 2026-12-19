@@ -282,7 +282,8 @@ export async function mutateHostAgentLaunchSettings(
         inFlightLaunchSettingsReads.delete(key)
       }
     }
-    settingsListeners.forEach((listener) => listener(owner, mutation))
+    // Snapshot before emitting so listeners added during a handler do not receive this event.
+    ;[...settingsListeners].forEach((listener) => listener(owner, mutation))
   }
   return result.settings
 }
