@@ -45,6 +45,7 @@ export function useDocPreviewGuestTools({
     shortcuts: { workspaceId: browserWorkspaceId, chromeShortcutScope, bind: false }
   })
   const toolSwitch = useBrowserPageAnnotateTools({
+    annotationSend: tools.annotationSend,
     grab: tools.grab,
     grabAnnotations: tools.grabAnnotations,
     markup,

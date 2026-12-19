@@ -122,7 +122,10 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.editorGoToSymbolInWorkspace', 'Go to symbol in workspace'),
   'editor.addReviewNote': () => translate('keybindings.title.9cb1023d40', 'Add review note'),
   'sourceControl.sendReviewNotes': () =>
-    translate('keybindings.title.e9da9f872a', 'Send review notes to agent'),
+    translate(
+      'keybindings.title.sourceControlSendReviewNotes',
+      'Send review or browser notes to agent'
+    ),
   'fileExplorer.undo': () => translate('keybindings.title.fileExplorerUndo', 'Undo file operation'),
   'fileExplorer.redo': () => translate('keybindings.title.fileExplorerRedo', 'Redo file operation'),
   'fileExplorer.copyPath': () =>
