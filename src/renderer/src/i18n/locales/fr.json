@@ -11194,7 +11194,6 @@
           "pairingQrError": "Ce code d'appairage n'a pas pu être rendu sous forme de QR code. Copiez-le plutôt dans Orca Mobile.",
           "pairingCodeReady": "Code d'appairage prêt",
           "copyPairingCode": "Copier le code d'appairage",
-          "diagnosticsCopied": "Diagnostics copiés",
           "diagnosticsCopyFailed": "Échec de la copie des diagnostics",
           "5e2c7a1f84": "Gardez la taille du téléphone pour éviter la redistribution du contenu ou restaurez la taille du bureau. Utilisez Restaurer ou Tout restaurer sur la bannière pour redimensionner plus tard.",
           "codeRefreshesAutomatically": "Le code se renouvelle automatiquement. Un code copié fonctionne jusqu’à 10 minutes.",
@@ -18761,7 +18760,6 @@
           "4c8bd11c1a": "Échec de la génération du code d'appairage",
           "4e1eb5d55c": "Échec de la révocation de l'appareil",
           "255372e6e8": "Appareil révoqué",
-          "diagnosticsCopied": "Diagnostics copiés",
           "diagnosticsCopyFailed": "Échec de la copie des diagnostics"
         },
         "MobilePageToolbar": {

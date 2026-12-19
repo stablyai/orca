@@ -11,6 +11,7 @@ import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useNow } from '../../hooks/use-now'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useMobileCopyResult } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { HostUpdateNotice, useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
@@ -62,6 +63,10 @@ export function MobileBotWebhookDetail(props: DetailProps) {
   const now = useNow(30_000)
   const { hook, ready, busy } = props
   const clipboard = useClipboardWriter()
+  const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
+    t('bots.webhooks.copiedUrl', 'URL copied')
+  )
+  const copyKey = hook.hookId + ':' + hook.keyGeneration
   const hostUpdate = useHostUpdateToast()
   const [copying, setCopying] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -78,7 +83,7 @@ export function MobileBotWebhookDetail(props: DetailProps) {
   }, [hook.hookId, hook.keyGeneration])
   const copyUrl = async () => {
     if (!props.client) {
-      return
+      return false
     }
     setCopying(true)
     const scope = keyScope.current
@@ -91,11 +96,11 @@ export function MobileBotWebhookDetail(props: DetailProps) {
       )
       if (copied.kind === 'refused') {
         props.showToast(webhookErrorMessage(copied.code, props.botName, t, hostUpdate.message))
-      } else if (copied.kind === 'copied') {
-        props.showToast(t('bots.webhooks.copiedUrl', 'URL copied'))
       }
+      return copied.kind === 'copied' && scope === keyScope.current
     } catch {
       props.showToast(t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
+      return false
     } finally {
       setCopying(false)
     }
@@ -119,6 +124,7 @@ export function MobileBotWebhookDetail(props: DetailProps) {
           />
         }
       />
+      {copyAnnouncement}
       {props.banner}
       {props.hostNeedsUpdate ? (
         <ListGroup>
@@ -146,10 +152,10 @@ export function MobileBotWebhookDetail(props: DetailProps) {
           subtitleMono
           accessory={
             <MobileBotTextButton
-              label={t('bots.webhooks.copy', 'Copy')}
+              label={copiedKey === copyKey ? copiedLabel : t('bots.webhooks.copy', 'Copy')}
               accessibilityLabel={t('bots.webhooks.copyUrl', 'Copy URL')}
               disabled={!ready || copying}
-              onPress={() => void copyUrl()}
+              onPress={() => void runCopy(copyKey, copyUrl)}
             />
           }
         />
