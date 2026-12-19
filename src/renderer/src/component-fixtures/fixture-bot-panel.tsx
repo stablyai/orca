@@ -1,3 +1,4 @@
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 // The bot right panel as fixtures frame it: a sample bot, its page's store, and the sidebar's real tabs over Activity or Chats.
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
@@ -72,16 +73,18 @@ export function stubBotPanel(
     Reflect.set(window.api, 'runtime', {
       ...runtime,
       call: async (request: Parameters<typeof fallback>[0]) =>
-        request.method === 'bots.activity'
-          ? { ok: true, result: { activity } }
-          : request.method === 'bots.items.owner.list'
-            ? { ok: true, result: { items, counts: {}, seenEventId: 'e0' } }
-            : request.method === 'bots.chatTree'
-              ? { ok: true, result: { chats, workspaceChats: {} } }
-              : // A host without search, so the list searches the chats read here.
-                request.method === 'bots.chats.search'
-                ? { ok: false, error: { code: METHOD_NOT_FOUND, message: METHOD_NOT_FOUND } }
-                : fallback(request)
+        request.method === 'pairedServerAsks.list'
+          ? { ok: true, result: { cards: [] } }
+          : request.method === 'bots.activity'
+            ? { ok: true, result: { activity } }
+            : request.method === 'bots.items.owner.list'
+              ? { ok: true, result: { items, counts: {}, seenEventId: 'e0' } }
+              : request.method === 'bots.chatTree'
+                ? { ok: true, result: { chats, workspaceChats: {} } }
+                : // A host without search, so the list searches the chats read here.
+                  request.method === 'bots.chats.search'
+                  ? { ok: false, error: { code: METHOD_NOT_FOUND, message: METHOD_NOT_FOUND } }
+                  : fallback(request)
     })
     withBotConnectorRuntime(window.api)
   }
@@ -230,7 +233,13 @@ export function BotPanelFrame(): React.JSX.Element {
           <SidebarToggleIcon side="right" size={16} />
         </span>
       </div>
-      {tab === 'bot-chats' ? <BotChatsPanel /> : <BotActivityPanel />}
+      {tab === 'bot-chats' ? (
+        <ConfirmationDialogProvider>
+          <BotChatsPanel />
+        </ConfirmationDialogProvider>
+      ) : (
+        <BotActivityPanel />
+      )}
     </div>
   )
 }

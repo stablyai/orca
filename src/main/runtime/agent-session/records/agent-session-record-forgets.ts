@@ -27,6 +27,7 @@ export async function readDeletedChats(
 export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   /** Deleted chats: their ids are never reused, their conversations never listed or adopted. */
   readonly deletedChats: DeletedChats
+  private readonly strictChatForgets = new Set<string>()
   private readonly loadedLocalFolderWorkspaceIds: Set<string>
 
   constructor(
@@ -171,29 +172,53 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   /** Deletes every session of a chat for good with their tabs and its tombstone, in one commit, or
    *  none: each must be at rest. The caller holds every session's conversation lane; each journal
    *  lane is held here after any conversion. */
-  forgetChat = (forget: AgentSessionChatForget): Promise<boolean> => {
+  forgetChat = (forget: AgentSessionChatForget, check?: () => void): Promise<boolean> => {
     const inJournalLanes = (ids: readonly string[]): Promise<boolean> => {
       const [first, ...rest] = ids
       return first === undefined
-        ? this.commitChatForget(forget)
+        ? this.commitChatForget(forget, check)
         : this.journalDatabase.forgetChat(first, () => inJournalLanes(rest))
     }
     return inJournalLanes(forget.sessionIds)
   }
 
-  private async commitChatForget(forget: AgentSessionChatForget): Promise<boolean> {
-    const forgotten = await this.commitStoreCommand({
-      kind: 'forget-chat',
-      ...forget,
-      legacyTabIds: this.transactions.legacySessionTabIds
-    })
-    if (forgotten) {
-      this.deletedChats.add({
-        chatId: forget.chatId,
-        sessionIds: [...forget.sessionIds],
-        conversations: [...forget.conversations]
-      })
+  private async commitChatForget(
+    forget: AgentSessionChatForget,
+    check?: () => void
+  ): Promise<boolean> {
+    let guarding = false
+    try {
+      const forgotten = await this.commitStoreCommand(
+        { kind: 'forget-chat', ...forget, legacyTabIds: this.transactions.legacySessionTabIds },
+        forget.closedOnly
+          ? () => {
+              check?.()
+              // The last eligibility check and the SQLite result are separated by an await.
+              guarding = true
+              for (const id of forget.sessionIds) {
+                this.strictChatForgets.add(id)
+              }
+            }
+          : check
+      )
+      if (forgotten) {
+        this.deletedChats.add({
+          chatId: forget.chatId,
+          sessionIds: [...forget.sessionIds],
+          conversations: [...forget.conversations]
+        })
+      }
+      return forgotten
+    } finally {
+      if (guarding) {
+        for (const id of forget.sessionIds) {
+          this.strictChatForgets.delete(id)
+        }
+      }
     }
-    return forgotten
+  }
+
+  refusesNewChatBinding(sessionId: string): boolean {
+    return this.strictChatForgets.has(sessionId) || this.deletedChats.hasSession(sessionId)
   }
 }
