@@ -40,9 +40,7 @@ import type {
   AutomationWorkspaceProvenance,
   CliWorkspaceProvenance,
   GitPushTarget,
-  GitStatusMetadataChangedEvent,
-  Worktree,
-  WorktreeHeadIdentity
+  Worktree
 } from '../../../shared/worktree/types'
 import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-worktree-branch-pr'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
@@ -100,7 +98,7 @@ import {
   defaultTabsWithoutCommands
 } from '../../workspace-hooks/created-worktree-setup-trust'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { runWorktreeChangeInvalidators } from './listing/worktree-change-invalidators'
+import { notifyWorktreesChanged } from './worktree-change-notifications'
 import {
   extendOrcaWorktreeSettle,
   runOrcaWorktreeMutation
@@ -160,6 +158,7 @@ import {
   remoteAlreadyMatchesUrl,
   restoreUpstreamAfterMaterialize
 } from '../../git/remotes/worktree-push-target-setup'
+import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 import {
   buildNarrowForkFetchRefspec,
   ensureRemoteTracksBranchNarrowly,
@@ -230,6 +229,10 @@ import {
   readWorktreeMetaForHost,
   worktreeRowTarget
 } from '../../persistence/host-qualified-worktree-meta'
+
+// Removal imports both from here; the notifier lives apart so light callers skip this module.
+export { notifyWorktreesChanged }
+
 // Bound network fetches so Windows credential-manager GUI hangs cannot wedge creation (STA-1292).
 const CREATE_BASE_FALLBACK_FETCH_TIMEOUT_MS = 60_000
 // Deferred materialization also fetches outside the create path and needs the same hang bound.
@@ -801,7 +804,7 @@ export async function materializeWorktreePushTargetRemote(
   )
     .then((prepared) => restoreUpstreamAfterMaterialize(execGit, repoPath, prepared))
     .then((prepared) => {
-      persistMaterializedPushTargetIfCreated(store, worktree, prepared)
+      persistMaterializedPushTargetIfChanged(store, worktree, prepared, target.remoteName)
       return prepared
     })
     .finally(() => {
@@ -847,7 +850,7 @@ async function adoptExistingForkRemoteForBranch(
     // SAFETY: Legacy null keeps this branch's original failure rather than introducing a fallback.
     isPushTargetRemoteCreatedByKnownWorktree(store!, restored, ownerRepoId, worktree?.hostId)
   const adopted = owned ? { ...restored, remoteCreated: true } : restored
-  persistMaterializedPushTargetIfCreated(store, worktree, adopted)
+  persistMaterializedPushTargetIfChanged(store, worktree, adopted, target.remoteName)
   return adopted
 }
 
@@ -875,13 +878,15 @@ function runForkRemoteAdoption<T>(
   return next
 }
 
-// Deferred creation bypasses create-time metadata writes; persist ownership for orphan cleanup and older SSH hosts.
-function persistMaterializedPushTargetIfCreated(
+// Deferred creation bypasses create-time metadata writes; persist ownership or reused remote names for cleanup and status.
+function persistMaterializedPushTargetIfChanged(
   store: WorktreePushTargetStore | null | undefined,
   worktree: HostWorktreeTarget | undefined,
-  target: GitPushTarget
+  target: GitPushTarget,
+  originalRemoteName?: string
 ): void {
-  if (!target.remoteCreated || !worktree || !store?.setWorktreeMeta) {
+  const remoteRenamed = originalRemoteName !== undefined && target.remoteName !== originalRemoteName
+  if ((!target.remoteCreated && !remoteRenamed) || !worktree || !store?.setWorktreeMeta) {
     return
   }
   const repoId = getRepoIdFromWorktreeId(worktree.id)
@@ -965,39 +970,6 @@ export async function configureCreatedWorktreePushTarget(
     branchName,
     target
   )
-}
-
-export function notifyWorktreesChanged(
-  mainWindow: BroadcastableWindow | null,
-  repoId: string
-): void {
-  // Invalidate before notifying so observer list requests see the changed catalog.
-  runWorktreeChangeInvalidators(repoId)
-  broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:changed', { repoId })
-}
-
-export function notifyWorktreeGitStatusMetadataChanged(
-  mainWindow: BroadcastableWindow | null,
-  repoId: string,
-  worktreePaths: readonly string[] | null = null
-): void {
-  // Index churn refreshes Source Control only; it must not mutate structural caches or runtime/mobile graphs.
-  const payload: GitStatusMetadataChangedEvent = worktreePaths
-    ? { repoId, worktreePaths: [...worktreePaths] }
-    : { repoId }
-  broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:gitStatusMetadataChanged', payload)
-}
-
-export function notifyWorktreeHeadIdentitiesChanged(
-  mainWindow: BroadcastableWindow | null,
-  repoId: string,
-  identities: WorktreeHeadIdentity[]
-): void {
-  // Background workspaces lack active status refresh; publish head moves through targeted events.
-  broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:headIdentitiesChanged', {
-    repoId,
-    identities
-  })
 }
 
 // Report fetching/creating separately; checkout carries Git progress and null marks completion.
@@ -1959,7 +1931,9 @@ async function performLocalWorktreeCreate(
     ...(checkoutExistingBranch || args.branchIntent === 'open-existing-v2'
       ? { preserveBranchOnDelete: true }
       : {}),
-    ...(configuredPushTarget ? { pushTarget: configuredPushTarget } : {}),
+    ...(configuredPushTarget
+      ? { pushTarget: pushTargetWithLocalBranch(configuredPushTarget, branchName) }
+      : {}),
     ...resolveWorktreeCreateDisplayNameMeta(
       requestedDisplayName,
       branchName,

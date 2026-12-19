@@ -26,7 +26,10 @@ export function pickPushRemoteUrl(args: {
 }): string {
   const { originUrl, cloneUrl, sshUrl } = args
   // Enterprise SSH-over-443 hosts can use ssh.<enterprise-host>, not just ssh.github.com.
-  if (originUrl && (/^(git@|ssh:)/.test(originUrl) || /:\/\/(?:[^@/]+@)?ssh\./.test(originUrl))) {
+  if (
+    originUrl &&
+    (/^(?:git@|(?:git\+)?ssh:)/.test(originUrl) || /:\/\/(?:[^@/]+@)?ssh\./.test(originUrl))
+  ) {
     return sshUrl
   }
   return cloneUrl

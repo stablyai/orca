@@ -10,6 +10,7 @@ import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
 import { ManagedOrcadEventWindow } from './orcad-managed-event-window'
+import { onForgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
 import type { wakeStoppedManagedOrcad } from './orcad-managed-wake'
 
 export const MAX_FAILED_RUNS_PER_WINDOW = 3
@@ -148,6 +149,8 @@ export class OrcadCrashLoopError extends RemoteRuntimeClientError {
 export function getManagedOrcadCrashLoopBrake(): ManagedOrcadCrashLoopBrake {
   return brake
 }
+
+onForgetManagedOrcadAutomaticFailures((_userDataPath, environmentId) => brake.forget(environmentId))
 
 type ManagedOrcadSlot = OrcadSlotOptions
 

@@ -11,6 +11,7 @@ import {
 } from './structured-agent-session-usage-limit-chain'
 import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
@@ -50,7 +51,13 @@ export function start(
       StructuredAgentSessionClientDelivery,
       'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
     >
-    conversationDelivery: { hasPendingWake(id: string): boolean }
+    conversationDelivery: {
+      hasPendingWake(id: string): boolean
+      pendingGoneRunRepairs?: {
+        bindRecovered(listener: (id: string) => void): void
+        promoteOnReaderSuccess(): void
+      }
+    }
     runtimeState: { hasDeliveryWork(id: string): boolean }
   }
 ): StructuredAgentSessionUsageLimitContinue {
@@ -81,9 +88,15 @@ export function start(
     readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),
     readUsageLimitCandidates: (ids) => readUsageLimitCandidateSessions(db, ids),
     readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),
+    onReadSuccess: () => conversationDelivery.pendingGoneRunRepairs?.promoteOnReaderSuccess(),
     serialize: context.serialize,
     agentHasOpenWork: async (id, fence) => {
-      if (context.sessions.get(id)?.child?.fence !== fence) {
+      const child = context.sessions.get(id)?.child
+      if (
+        !child ||
+        fence > child.fence ||
+        fence < agentSessionRunLaunchFence(context.deps.store.getRecord(id), child.fence)
+      ) {
         return false
       }
       const work = retainedStructuredAgentSessionWork(context, id)
@@ -118,6 +131,7 @@ export function start(
     stopRootCommits: db.onSessionCommit(unopenedRoots.committed),
     now: context.now
   })
+  conversationDelivery.pendingGoneRunRepairs?.bindRecovered((id) => limit?.recovered(id))
   limit.start()
   return limit
 }

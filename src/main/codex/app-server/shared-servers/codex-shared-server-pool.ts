@@ -28,10 +28,11 @@ import {
   codexAccountMatches,
   codexPooledRunOf,
   sameCodexRun,
+  type CodexAccountTarget,
   type CodexPooledRun
 } from './codex-shared-server-kept-runs'
 import { CodexKeptServers } from './codex-shared-server-kept-servers'
-import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
+import { cleanKept, preparePlacedRun, type KeptChat } from './codex-shared-server-kept-cleanup'
 import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
 import { codexSharedServerProblemFacts } from './codex-shared-server-problem-facts'
 import { openCodexSharedServer } from './codex-shared-server-open'
@@ -108,31 +109,27 @@ export class CodexSharedServerPool {
   }
 
   /** Stops an unopened kept chat's threads on its shared server (or confirms the server is gone). */
-  async stopKeptChat(input: {
-    sessionId: string
-    run: CodexPooledRun
-    rootThreadIds: readonly string[]
-  }): Promise<boolean> {
-    const { sessionId, run, rootThreadIds } = input
-    const resolved = await this.kept.serverForDelete(sessionId, run)
-    if (resolved.kind !== 'server') {
-      if (resolved.kind === 'gone') {
-        this.kept.discard(sessionId, run)
-      }
-      return resolved.kind !== 'unreachable'
-    }
-    const { server } = resolved
-    this.cancelIdleStop(server)
-    try {
-      return await stopUnopenedKeptCodexChat(server, {
-        sessionId,
-        workload: run.workload,
-        rootThreadIds,
-        current: () => sameCodexRun(run, codexPooledRunOf(sessionId))
-      })
-    } finally {
-      this.freeUnleased(server)
-    }
+  stopKeptChat(input: KeptChat): Promise<boolean> {
+    return cleanKept(this.cleanupHost, input)
+  }
+
+  canPassivelyRestore(sessionId: string, run: CodexPooledRun): boolean {
+    return sameCodexRun(run, codexPooledRunOf(sessionId)) && !this.kept.partial(sessionId, run)
+  }
+
+  preparePlacedRun(
+    sessionId: string,
+    target: CodexAccountTarget,
+    start: NonNullable<CodexSharedServerOpenOptions['start']>,
+    root: string | null
+  ): Promise<boolean> {
+    return preparePlacedRun(this.cleanupHost, sessionId, target, start, root)
+  }
+
+  private readonly cleanupHost = {
+    kept: this.kept,
+    freeUnleased: (server: CodexSharedServer) => this.freeUnleased(server),
+    cancelIdleStop: (server: CodexSharedServer) => this.cancelIdleStop(server)
   }
 
   private freeUnleased(server: CodexSharedServer | null): void {
@@ -301,7 +298,6 @@ export function sharedCodexServerPool(): CodexSharedServerPool {
 onCodexSharedRelayChats({
   holds: (chatKey, relayId) => pool?.kept.holds(chatKey, relayId) ?? true
 })
-
 export function pruneSharedCodexProofs(sessionIds: readonly string[]): void {
   for (const id of sessionIds) {
     pool?.kept.prune(id)

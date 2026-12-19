@@ -1,6 +1,7 @@
 // Local async JSON state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
 import {
   capForApp,
+  clonePendingStatusCard,
   deleteForApp,
   listForApp,
   pairKey,
@@ -19,7 +20,7 @@ const PRUNE_EVERY_INSERTS = 100
 const MAX_THREADS_PER_APP = 1_000
 const MAX_SEEN_PEOPLE_PER_APP = 2_000
 const MAX_SEEN_MESSAGES = 50_000
-const MAX_PENDING_STATUS_CARDS_PER_APP = 500
+const MAX_PENDING_CARDS_PER_APP = 500
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export class LarkStateStore {
@@ -71,10 +72,7 @@ export class LarkStateStore {
       seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
       seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))
       pendingStatusCards.forEach((c) =>
-        this.pendingStatusCards.set(pairKey(c.appId, c.messageId), {
-          ...c,
-          deliveryIds: [...c.deliveryIds]
-        })
+        this.pendingStatusCards.set(pairKey(c.appId, c.messageId), clonePendingStatusCard(c))
       )
     }
     this.loaded = true
@@ -221,18 +219,18 @@ export class LarkStateStore {
 
   upsertPendingStatusCard(card: LarkPendingStatusCard): void {
     const key = pairKey(card.appId, card.messageId)
-    this.pendingStatusCards.set(key, { ...card, deliveryIds: [...new Set(card.deliveryIds)] })
-    capForApp(
-      this.pendingStatusCards,
-      card.appId,
-      MAX_PENDING_STATUS_CARDS_PER_APP,
-      (e) => e.createdAt
-    )
+    this.pendingStatusCards.set(key, clonePendingStatusCard(card, true))
+    capForApp(this.pendingStatusCards, card.appId, MAX_PENDING_CARDS_PER_APP, (e) => e.createdAt)
     this.schedulePersist()
   }
 
   hasPendingStatusCard(appId: string, messageId: string): boolean {
     return this.pendingStatusCards.has(pairKey(appId, messageId))
+  }
+
+  getPendingStatusCard(appId: string, messageId: string): LarkPendingStatusCard | undefined {
+    const entry = this.pendingStatusCards.get(pairKey(appId, messageId))
+    return entry ? clonePendingStatusCard(entry) : undefined
   }
 
   removePendingStatusCard(appId: string, messageId: string): boolean {
@@ -246,7 +244,7 @@ export class LarkStateStore {
   listPendingStatusCards(appId: string, externalId?: string): LarkPendingStatusCard[] {
     return [...this.pendingStatusCards.values()]
       .filter((e) => e.appId === appId && (externalId === undefined || e.externalId === externalId))
-      .map((e) => ({ ...e, deliveryIds: [...e.deliveryIds] }))
+      .map((e) => clonePendingStatusCard(e))
       .sort((a, b) => a.createdAt - b.createdAt)
   }
 

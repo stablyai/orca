@@ -1,7 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import type { Stats } from 'node:fs'
-import { appendFile, mkdir } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import {
   bufferSliceContains,
@@ -17,7 +15,6 @@ import {
   type LedgerLease,
   type LedgerRange
 } from '../rollouts/codex-session-ledger-cache'
-import type { CodexSessionBackfillSummary } from './codex-session-backfill-types'
 
 const UNICODE_ESCAPE_BYTES = Buffer.from('\\u')
 const FILE_EVENT_ID_BYTES = Buffer.from('fileEventId')
@@ -29,8 +26,6 @@ const EXISTING_BYTES = Buffer.from('existing')
 const COPY_UNSUPPORTED_BYTES = Buffer.from('copy-unsupported')
 const FAILED_BYTES = Buffer.from('failed')
 
-export type CodexSessionBackfillAuditWriter = (record: Record<string, unknown>) => Promise<boolean>
-
 export type CodexSessionBackfillAuditCoverage = {
   fileEventIds: Set<string>
   diagnosticEventIds: Set<string>
@@ -39,48 +34,6 @@ export type CodexSessionBackfillAuditCoverage = {
 
 const HEAL_AUDIT_ACTIONS = new Set(['hardlink', 'copy', 'existing'])
 const DIAGNOSTIC_AUDIT_ACTIONS = new Set(['copy-unsupported', 'failed'])
-
-export function createCodexSessionBackfillAuditWriter(
-  auditLogPath: string
-): CodexSessionBackfillAuditWriter {
-  const append = createCodexSessionAuditAppender(auditLogPath)
-  return (record) => append(serializeCodexSessionAuditRecord(record))
-}
-
-export function serializeCodexSessionAuditRecord(record: Record<string, unknown>): string {
-  // Leading newlines isolate torn tails. Retry the same publication ID.
-  return `\n${JSON.stringify({ at: new Date().toISOString(), ...record, recordId: randomUUID() })}\n`
-}
-
-export function createCodexSessionAuditAppender(auditLogPath: string) {
-  let auditDirectoryReady: Promise<string | undefined> | undefined
-  const appendRecord = async (serializedRecord: string): Promise<void> => {
-    auditDirectoryReady ??= mkdir(dirname(auditLogPath), { recursive: true }).catch(
-      (error: unknown) => {
-        auditDirectoryReady = undefined
-        throw error
-      }
-    )
-    await auditDirectoryReady
-    await appendFile(auditLogPath, serializedRecord, { encoding: 'utf-8' })
-  }
-  return async (serializedRecord: string): Promise<boolean> => {
-    try {
-      await appendRecord(serializedRecord)
-      return true
-    } catch {
-      // This ledger queues healing; retry transient writes so sessions are not omitted.
-    }
-    try {
-      await appendRecord(serializedRecord)
-      return true
-    } catch (error) {
-      // Published files may already be in use, so ledger failures cannot roll them back.
-      console.warn('[codex-session-backfill] Failed to append audit record:', error)
-      return false
-    }
-  }
-}
 
 export async function readCodexSessionBackfillAuditCoverage(
   auditLogPath: string
@@ -223,16 +176,4 @@ export function describeCodexSessionBackfillErrorCode(error: unknown): string {
     : error instanceof Error
       ? error.name
       : typeof error
-}
-
-export async function appendCodexSessionHealAuditRecord(
-  writer: CodexSessionBackfillAuditWriter,
-  summary: CodexSessionBackfillSummary,
-  record: Record<string, unknown>
-): Promise<boolean> {
-  const appended = await writer(record)
-  if (!appended) {
-    summary.failedHealAuditRecords += 1
-  }
-  return appended
 }

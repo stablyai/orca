@@ -3,30 +3,18 @@ import type { JournalConnectorReplyRow } from '../../shared/agent-session/journa
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
   drainLocalReplies,
-  enqueueLocalTurnReply,
-  localOwnedTurnReplyProse,
-  localReplyText,
-  localTurnReplyDeliveryId
+  localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import {
-  deliverLarkAnswer,
-  deliverLarkCard,
-  resolveLarkDeliveryTarget,
-  type ActiveLarkTurnUi
-} from './lark-bridge-delivery'
-import { buildNoteCard, type LarkCard2 } from './lark-cards'
+import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
+import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
+import { runLarkOutboxSend, type LarkSendOutcome } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
-import {
-  settleTurnEndStatusCard,
-  updateOrRecallStatusCard,
-  type ClaimedLarkStatusCard
-} from './lark-status-cards'
-import { recordLarkSentReply } from './lark-topic-history'
-
-export { larkReplyAccount } from './lark-message-text'
+import { deletePendingStatusCard } from './lark-status-card-patch'
+import { deliverDirectLarkTurnEnd, deliverLarkTurnReply } from './lark-status-card-updater'
+import type { ClaimedLarkStatusCard } from './lark-status-cards'
 
 const OUTBOX_PAGE_SIZE = 50
 const OUTBOX_RETRY_BASE_MS = 1_000
@@ -61,6 +49,8 @@ export type LarkReplyDrainerDeps = {
     appId: string
   ) => Promise<void>
   clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
+  onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
+  onQuotaResume?: () => void
   retryBaseMs?: number
 }
 
@@ -79,21 +69,15 @@ export class LarkReplyDrainer {
   }
 
   stop(): void {
-    this.drainTokens.clear()
-    this.again.clear()
-    for (const timer of this.retryTimers.values()) {
-      clearTimeout(timer)
-    }
-    this.retryTimers.clear()
-    this.retryAttempts.clear()
+    this.retryTimers.forEach((timer) => clearTimeout(timer))
+    ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) => m.clear())
   }
 
   clearApp(appId: string): void {
-    this.drainTokens.delete(appId)
-    this.again.delete(appId)
     clearTimeout(this.retryTimers.get(appId))
-    this.retryTimers.delete(appId)
-    this.retryAttempts.delete(appId)
+    ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) =>
+      m.delete(appId)
+    )
   }
 
   async drain(onlyAppId?: string): Promise<void> {
@@ -125,7 +109,7 @@ export class LarkReplyDrainer {
 
   private async drainApp(journal: ConnectorReplyJournal, appId: string): Promise<void> {
     const client = this.deps.getClient(appId)
-    if (!client) {
+    if (!client || this.pauseIfQuota(appId, client)) {
       return
     }
     const account = larkReplyAccount(appId)
@@ -151,19 +135,31 @@ export class LarkReplyDrainer {
         account,
         'lark',
         page,
-        async (first, ids) => {
-          if (this.drainTokens.get(appId) !== token) {
-            return false
-          }
-          await this.sendGroup(client, appId, first, ids)
-          return true
-        },
+        async (first, ids) =>
+          !client.quotaPause?.() &&
+          this.drainTokens.get(appId) === token &&
+          runLarkOutboxSend({
+            appId,
+            send: () => this.sendGroup(client, appId, first, ids),
+            onSendOutcome: this.deps.onSendOutcome,
+            cleanup: async () => {
+              await this.deps
+                .recallStatusCard(client, first.conversation.externalId, ids)
+                .catch(() => {})
+            }
+          }),
         (error) => {
+          if (isLarkQuotaExceededError(error)) {
+            return
+          }
           hadFailure = true
           console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
+        },
+        (_first, ids) => {
+          void this.deps.clearAckReactions?.(appId, ids)?.catch(() => undefined)
         }
       )
-      if (this.drainTokens.get(appId) !== token) {
+      if (this.drainTokens.get(appId) !== token || this.pauseIfQuota(appId, client)) {
         return
       }
       if (page.length < OUTBOX_PAGE_SIZE) {
@@ -178,6 +174,9 @@ export class LarkReplyDrainer {
         console.warn('[lark-bridge] orphan status card sweep failed; will retry', { appId, error })
       }
     }
+    if (this.drainTokens.get(appId) !== token || this.pauseIfQuota(appId, client)) {
+      return
+    }
     if (hadFailure) {
       this.scheduleRetry(appId)
       return
@@ -185,13 +184,23 @@ export class LarkReplyDrainer {
     this.retryAttempts.delete(appId)
   }
 
+  private pauseIfQuota(appId: string, client: LarkRestClient): boolean {
+    const delayMs = client.quotaPause?.()
+    if (!delayMs) {
+      return false
+    }
+    clearTimeout(this.retryTimers.get(appId))
+    this.armTimer(appId, Math.max(1, delayMs), this.deps.onQuotaResume)
+    return true
+  }
+
   private async sendGroup(
     client: LarkRestClient,
     appId: string,
     row: FilledRow,
     deliveryIds: readonly string[]
-  ): Promise<void> {
-    const { outcome, answerDeliveryId, tookMs } = row.fill
+  ): Promise<boolean> {
+    const { answerDeliveryId } = row.fill
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
@@ -201,57 +210,29 @@ export class LarkReplyDrainer {
         : null
     if (markdown === null || !target) {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
-      await this.deps.clearAckReactions?.(appId, deliveryIds)
-      return
+      return false
     }
     const claimed = this.deps.claimStatusCard
       ? await this.deps.claimStatusCard(client, externalId, deliveryIds, answerDeliveryId)
       : (await this.deps.recallStatusCard(client, externalId, deliveryIds), undefined)
     try {
-      const updateStatusCard = claimed
-        ? claimed.alreadyPatched
-          ? async () => {
-              await this.deps.stateStore.flush({ throwOnError: true })
-              return true
-            }
-          : (card: LarkCard2) =>
-              updateOrRecallStatusCard(
-                client,
-                this.deps.stateStore,
-                appId,
-                claimed.messageId,
-                card,
-                {
-                  answerDeliveryId,
-                  releaseClaim: claimed.release
-                }
-              )
-        : undefined
-      const deliverOpts = {
+      await deliverLarkTurnReply({
+        client,
+        stateStore,
+        appId,
+        target,
+        fill: row.fill,
+        markdown,
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
-        uuid: answerDeliveryId,
-        updateStatusCard
-      }
-      if (outcome === 'no_answer') {
-        await deliverLarkCard(client, target, buildNoteCard(markdown), deliverOpts)
-      } else {
-        const footerText =
-          outcome === 'answered' && tookMs !== undefined
-            ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`
-            : target.botName
-        const sentId = await deliverLarkAnswer(client, target, markdown, footerText, {
-          ...deliverOpts,
-          statusCardMessageId: claimed?.messageId
-        })
-        recordLarkSentReply(sentId, markdown)
-      }
-      await this.deps.clearAckReactions?.(appId, deliveryIds)
+        claimed
+      })
+      return true
     } finally {
       claimed?.release()
     }
   }
 
-  /** Owns turn-ended reply delivery: outbox when queued, status card settle if active, else direct. */
+  /** Settles an active status card on turn end, drains the outbox, and falls back through the same reply delivery path when unjournalled. */
   async handleTurnEnded(
     appId: string,
     event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
@@ -261,44 +242,41 @@ export class LarkReplyDrainer {
     const { stateStore, getBotNameForApp, replyInThreadDisabled } = this.deps
     const client = this.deps.getClient(appId)
     const journal = this.deps.replyJournal?.()
-    const markdown = localOwnedTurnReplyProse(event)
-    const queued = markdown
-      ? await enqueueLocalTurnReply(journal, larkReplyAccount(appId), event).catch(() => false)
-      : false
-    if (client && ended) {
-      await settleTurnEndStatusCard({
-        client,
-        stateStore,
-        turn: ended,
-        stateOnly: Boolean(event.stateOnly),
-        // Outbox owns queued non-outbox replies; never also patch/post them via the status card.
-        markdown: queued ? undefined : markdown,
-        nowMs,
-        replyInThreadDisabled,
-        drainOutbox: journal ? () => void this.drain(ended.appId) : undefined
-      })
-    }
-    if (queued && client) {
-      await this.drain(appId)
-    }
-    const settledDirectly =
-      (!event.stateOnly || !journal) && (!queued || !this.retryTimers.has(appId))
-    if (client && ended && settledDirectly) {
-      await this.deps.clearAckReactions?.(appId, ended.deliveryIds)
-    }
-    if (queued || !client || !markdown || ended) {
+    if (!client) {
       return
     }
-    const { externalId } = event.conversation
-    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
-    if (target) {
-      await deliverLarkAnswer(client, target, markdown, target.botName, {
-        replyInThreadDisabled,
-        uuid: localTurnReplyDeliveryId(externalId, event.turnId, event.at, markdown)
-      })
-        .then((sentId) => recordLarkSentReply(sentId, markdown))
-        .catch((err: unknown) => console.warn('[lark-bridge] direct turn-end delivery failed', err))
+    if (event.stateOnly) {
+      if (ended) {
+        if (ended.statusMessageId) {
+          if (journal) {
+            void this.drain(ended.appId)
+          } else {
+            const cardId = ended.statusMessageId
+            ended.statusMessageId = undefined
+            await deletePendingStatusCard(client, stateStore, ended.appId, cardId)
+          }
+        }
+        if (!journal) {
+          void this.deps.clearAckReactions?.(appId, ended.deliveryIds)?.catch(() => undefined)
+        }
+      } else if (journal) {
+        await this.drain(appId)
+      }
+      return
     }
+    await deliverDirectLarkTurnEnd({
+      client,
+      stateStore,
+      getBotNameForApp,
+      replyInThreadDisabled,
+      appId,
+      event,
+      ended,
+      nowMs,
+      onSendOutcome: this.deps.onSendOutcome,
+      clearAckReactions: this.deps.clearAckReactions,
+      drainOutbox: journal ? () => this.drain(appId) : undefined
+    })
   }
 
   private scheduleRetry(appId: string): void {
@@ -307,9 +285,13 @@ export class LarkReplyDrainer {
     }
     const attempt = this.retryAttempts.get(appId) ?? 0
     this.retryAttempts.set(appId, attempt + 1)
-    const delayMs = Math.min(OUTBOX_RETRY_MAX_MS, this.retryBaseMs * 2 ** attempt)
+    this.armTimer(appId, Math.min(OUTBOX_RETRY_MAX_MS, this.retryBaseMs * 2 ** attempt))
+  }
+
+  private armTimer(appId: string, delayMs: number, onFire?: () => void): void {
     const timer = setTimeout(() => {
       this.retryTimers.delete(appId)
+      onFire?.()
       void this.drain(appId)
     }, delayMs)
     timer.unref?.()

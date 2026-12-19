@@ -7,7 +7,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import { opaqueSlackPlaceFromRef, parseSlackPlace } from '../../shared/connectors/slack-place'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
-import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
+import { isBotItemAskChoicePostId } from '../bots/bot-item-question-origin-card'
 import {
   connectorThreadNote,
   type ConnectorMessageTiming
@@ -72,6 +72,7 @@ export type DispatchMachine = Pick<
   | 'shareAccept'
   | 'shareDeclined'
   | 'shareSend'
+  | 'itemAnswer'
 >
 export type RequestDelivery = Extract<ConnectorDelivery, { kind: 'start' | 'send' }>
 export type SendDelivery = Extract<ConnectorDelivery, { kind: 'send' }>
@@ -122,45 +123,35 @@ export function dispatchDelivery(
   if (msLeft(delivery.expiresAt) < CONNECTOR_CLIENT_LIMITS.minDeadlineLeftMs) {
     return refuse(deliveryId, { outcome: 'expired' })
   }
-  if (delivery.kind === 'trigger') {
-    return doneOnly(deliveryId, machine.runTrigger, delivery, 'automation_not_listening')
-  }
-  if (delivery.kind === 'webhook_notice') {
-    return doneOnly(deliveryId, machine.webhookNotice, delivery, 'webhook_not_found')
-  }
   // Sharing off: no share delivery runs (unsupported), so nothing is written; the cloud keeps it.
   const shares: Partial<DispatchMachine> = teamSharingOn() ? machine : {}
   // Done once the bot's share list or the teammate's offer is written, so the share's next
   // delivery (an accept after its resolve) never runs before it.
-  if (delivery.kind === 'share_resolved') {
-    return doneOnly(deliveryId, shares.shareResolved, delivery, UNKNOWN_SHARE_REFUSAL)
-  }
-  if (delivery.kind === 'share_accept') {
-    return doneOnly(deliveryId, shares.shareAccept, delivery, UNKNOWN_SHARE_REFUSAL)
-  }
-  if (delivery.kind === 'share_declined') {
-    return doneOnly(deliveryId, shares.shareDeclined, delivery, UNKNOWN_SHARE_REFUSAL)
-  }
-  if (delivery.kind === 'share_send') {
-    const take = shares.shareSend
-    // Done once the message is in the chat's journal, or refused with why.
-    return take
-      ? { deliveryId, received: false, done: settle(() => take.deliver(delivery)) }
-      : refuse(deliveryId, { outcome: 'unsupported' })
-  }
-  if (delivery.kind === 'pr_event') {
-    const hold = machine.prEvent
-    return hold
-      ? {
-          deliveryId,
-          received: false,
-          done: settle(() => hold(delivery).then(() => ({ outcome: 'accepted' })))
-        }
-      : refuse(deliveryId, { outcome: 'unsupported' })
-  }
-  // Fail closed until host-side item_answer admission is wired; never fall through to chat.
-  if (delivery.kind === 'item_answer') {
-    return refuse(deliveryId, { outcome: 'unsupported' })
+  switch (delivery.kind) {
+    case 'trigger':
+      return doneOnly(deliveryId, machine.runTrigger, delivery, 'automation_not_listening')
+    case 'webhook_notice':
+      return doneOnly(deliveryId, machine.webhookNotice, delivery, 'webhook_not_found')
+    case 'share_resolved':
+      return doneOnly(deliveryId, shares.shareResolved, delivery, UNKNOWN_SHARE_REFUSAL)
+    case 'share_accept':
+      return doneOnly(deliveryId, shares.shareAccept, delivery, UNKNOWN_SHARE_REFUSAL)
+    case 'share_declined':
+      return doneOnly(deliveryId, shares.shareDeclined, delivery, UNKNOWN_SHARE_REFUSAL)
+    case 'share_send':
+      return doneResult(deliveryId, shares.shareSend && (() => shares.shareSend!.deliver(delivery)))
+    case 'pr_event':
+      return doneResult(
+        deliveryId,
+        machine.prEvent && (() => machine.prEvent!(delivery).then(() => ({ outcome: 'accepted' })))
+      )
+    case 'item_answer':
+      return doneResult(deliveryId, machine.itemAnswer && (() => machine.itemAnswer!(delivery)))
+    case 'start':
+    case 'send':
+    case 'answer':
+    case 'cancel':
+      break
   }
   const startTarget = delivery.kind === 'start' ? placeLaunchTarget(delivery.placeId) : null
   if (delivery.kind === 'start' && !startTarget) {
@@ -230,7 +221,7 @@ export function dispatchDelivery(
   switch (delivery.kind) {
     case 'start': {
       const target = startTarget!
-      const isItemAskChoice = parseBotItemAskChoice(delivery.choice) !== null
+      const isItemAskChoice = isBotItemAskChoicePostId(delivery.choice)
       const { agent, prompt, asker, choice } = delivery
       const inTurn = knownRequest || isItemAskChoice ? null : prepareAutomations(delivery)
       const thread = asker ? connectorThreadNote(key.source, asker) : null
@@ -255,7 +246,7 @@ export function dispatchDelivery(
       break
     }
     case 'send': {
-      const isItemAskChoice = parseBotItemAskChoice(delivery.choice) !== null
+      const isItemAskChoice = isBotItemAskChoicePostId(delivery.choice)
       const inTurn = knownRequest || isItemAskChoice ? null : prepareAutomations(delivery)
       const { text, asker, choice } = delivery
       const message = {
@@ -299,20 +290,27 @@ export function dispatchDelivery(
 }
 
 /** A delivery the machine handles as a whole, confirmed only by its done; false is `refusal`. */
-function doneOnly<T>(
+const doneOnly = <T>(
   deliveryId: string,
   handle: ((delivery: T) => Promise<boolean>) | undefined,
   delivery: T,
   refusal: string
-): DispatchedDelivery {
-  if (!handle) {
-    return refuse(deliveryId, { outcome: 'unsupported' })
-  }
-  const done = settle(async () =>
-    (await handle(delivery)) ? { outcome: 'accepted' } : { outcome: 'refused', reason: refusal }
+): DispatchedDelivery =>
+  doneResult(
+    deliveryId,
+    handle &&
+      (async () =>
+        (await handle(delivery))
+          ? { outcome: 'accepted' }
+          : { outcome: 'refused', reason: refusal })
   )
-  return { deliveryId, received: false, done }
-}
+const doneResult = (
+  deliveryId: string,
+  run: (() => Promise<ConnectorDeliveryResult>) | undefined
+): DispatchedDelivery =>
+  run
+    ? { deliveryId, received: false, done: settle(run) }
+    : refuse(deliveryId, { outcome: 'unsupported' })
 export function refuse(deliveryId: string, result: ConnectorDeliveryResult): DispatchedDelivery {
   return { deliveryId, received: false, done: Promise.resolve(result) }
 }

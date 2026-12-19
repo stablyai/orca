@@ -3,18 +3,22 @@ import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function SidebarLoadingStatus({
-  section
+  section,
+  delayMs: initialDelayMs
 }: {
   section: 'activity' | 'workspaces' | 'bots'
+  delayMs?: number
 }): React.JSX.Element {
   const t = useTranslate()
+  // Startup may finish while the same loading status is still mounted.
+  const [delayMs] = useState(initialDelayMs)
   const label =
     section === 'activity'
       ? t('sidebar.loadingActivity', 'Loading activity…')
       : section === 'bots'
         ? t('sidebar.loadingBots', 'Loading bots…')
         : t('sidebar.startupWorktreeRefresh.loading', 'Loading workspaces…')
-  return <DelayedLoadingStatus label={label} className="mx-3 mb-2 empty:mb-0" />
+  return <DelayedLoadingStatus label={label} delayMs={delayMs} className="mx-3 mb-2 empty:mb-0" />
 }
 
 const LoadingRef = createContext<React.RefCallback<HTMLDivElement> | null>(null)

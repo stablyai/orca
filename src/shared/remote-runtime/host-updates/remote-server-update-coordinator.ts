@@ -13,6 +13,11 @@ import {
   type RemoteServerUpdateTransport
 } from './remote-server-update-entry'
 import {
+  inspectManagedRemoteServerUpdate,
+  managedOverSshTransport,
+  runManagedRemoteServerUpdate
+} from './remote-server-managed-update'
+import {
   downloadRemoteServerUpdate,
   installRemoteServerUpdate
 } from './remote-server-update-stages'
@@ -32,7 +37,10 @@ export type {
   RemoteServerUpdateTiming,
   RemoteServerUpdateTransport
 } from './remote-server-update-entry'
-export { DEFAULT_REMOTE_SERVER_UPDATE_TIMING } from './remote-server-update-entry'
+export {
+  DEFAULT_REMOTE_SERVER_UPDATE_TIMING,
+  isRemoteServerBatchUpdatable
+} from './remote-server-update-entry'
 export { checkingRemoteServerUpdateEntry }
 
 export async function inspectRemoteServerUpdate(
@@ -77,12 +85,20 @@ export async function inspectRemoteServerUpdate(
   }
 
   if (!supportsRemoteUpdate || !support?.automatic) {
-    return {
+    const unmanaged: RemoteServerUpdateEntry = {
       ...base,
       ...statusFields,
       phase: versionComparable && !outdated ? 'current' : 'manual',
       targetVersion: versionComparable ? comparedTarget : null
     }
+    // Release-feed options don't apply: the SSH path always deploys this desktop's bundled build.
+    const managed = managedOverSshTransport(base, transport)
+    return (
+      (managed &&
+        unmanaged.phase === 'manual' &&
+        (await inspectManagedRemoteServerUpdate(unmanaged, managed))) ||
+      unmanaged
+    )
   }
 
   if (checkOptions) {
@@ -144,6 +160,10 @@ export async function runRemoteServerUpdate(
   onProgress: (entry: RemoteServerUpdateEntry) => void,
   options: RemoteServerUpdateRunOptions = {}
 ): Promise<RemoteServerUpdateEntry> {
+  const managed = managedOverSshTransport(entry, transport)
+  if (managed) {
+    return runManagedRemoteServerUpdate(entry, managed, onProgress, options)
+  }
   const downloaded = await downloadRemoteServerUpdate(entry, transport, onProgress, options)
   if (downloaded.phase !== 'downloaded') {
     return downloaded

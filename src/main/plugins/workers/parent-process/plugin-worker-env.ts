@@ -1,4 +1,8 @@
-import type { ChildProcess, ForkOptions, SpawnOptions } from 'node:child_process'
+import type { ChildProcess, ForkOptions, Serializable, SpawnOptions } from 'node:child_process'
+import {
+  decodeStructuredValue,
+  encodeStructuredValue
+} from '../../../../shared/runtime/structured-json-codec'
 import {
   getAppEnvironment,
   hasAppEnvironment
@@ -7,10 +11,14 @@ import {
   isBunAotExecutable,
   isBunCompiledExecutable
 } from '../../../../shared/runtime/bun-compiled-executable'
-import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  desktopAppResourcesPathEnv,
+  resolveDesktopBunAotRuntimePath
+} from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
+import { PLUGIN_HOST_STRUCTURED_IPC_ENV } from '../../../../shared/plugins/workers/plugin-host-protocol'
 import {
   PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
   PLUGIN_WORKER_PARENT_WATCHDOG_FD
@@ -142,13 +150,35 @@ export function resolvePluginHostAotLaunch(): {
   if (!program) {
     return null
   }
-  const env = pluginWorkerEnv()
+  const serialization = desktopAotRuntime ? 'json' : 'advanced'
+  const env: Record<string, string> = {
+    ...pluginWorkerEnv(),
+    ...desktopAppResourcesPathEnv(),
+    ...(serialization === 'json' ? { [PLUGIN_HOST_STRUCTURED_IPC_ENV]: '1' } : {})
+  }
   deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
+  env.BUN_OPTIONS = '--smol'
   return {
     program,
     args: buildOrcaInternalChildArgs('plugin-host-entry'),
     env,
-    // Node↔Bun IPC uses JSON serialization; Bun↔Bun keeps advanced serialization.
-    serialization: desktopAotRuntime ? 'json' : 'advanced'
+    // Node↔Bun IPC uses structured JSON serialization; Bun↔Bun keeps advanced serialization.
+    serialization
+  }
+}
+
+export function encodePluginIpcMessage(message: unknown, structuredJson: boolean): Serializable {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: encodeStructuredValue produces JSON-serializable structures; otherwise message is a PluginEnvelope.
+  return (structuredJson ? encodeStructuredValue(message) : message) as Serializable
+}
+
+export function decodePluginIpcMessage(raw: unknown, structuredJson: boolean): unknown {
+  if (!structuredJson) {
+    return raw
+  }
+  try {
+    return decodeStructuredValue(raw)
+  } catch {
+    return null
   }
 }
