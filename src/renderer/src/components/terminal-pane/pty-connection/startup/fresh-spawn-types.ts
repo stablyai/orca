@@ -6,8 +6,12 @@ import type {
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { buildAgentResumeStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 
+import type { StartupInsertReadiness } from './startup-insert-readiness'
+
 export type PendingStartupCommand = {
+  insertReadiness?: StartupInsertReadiness
   command: string
+  appendEnter?: boolean
   resumeSource?: SavedResumeStartupSource
   isCurrent?: () => boolean
   env?: Record<string, string>

@@ -16,6 +16,9 @@ export type PtyPaneStartup = {
   /** Renderer-delivered startup input for callers that need xterm paste
    *  semantics before the submit Enter. */
   delivery?: 'terminal-paste'
+  /** Whether a `terminal-paste` startup submits with Enter after pasting. False leaves
+   *  the text editable at the prompt (Quick Commands with Append Enter off). */
+  appendEnter?: boolean
   startupCommandDelivery?: StartupCommandDelivery
   env?: Record<string, string>
   envToDelete?: string[]

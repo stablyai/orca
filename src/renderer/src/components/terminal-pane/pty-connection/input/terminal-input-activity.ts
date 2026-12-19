@@ -5,6 +5,7 @@ import {
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { useAppStore } from '@/store'
 import { requestTerminalWritePipelineProbe } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
+import { isDispatchingStartupPaste } from '../../input/paste/terminal-pane-paste-dispatch'
 import { subscribeToTerminalUserInput } from '../../input/terminal-user-input-signal'
 
 export function initializeTerminalInputActivityState(session: ConnectPanePtySession): void {
@@ -31,18 +32,24 @@ export function installTerminalInputActivity(session: ConnectPanePtySession): vo
   session.recordTerminalInputForHibernation = (): void => {
     useAppStore.getState().recordTerminalInput(session.cacheKey)
   }
-  // Record real input from xterm’s core signal; onData also carries query replies that falsely prevent hibernation. Fall back only if that signal is absent.
-  session.recordRealUserTerminalInput = (): void => {
-    session.recordTerminalInputForHibernation()
-  }
-  // Why: xterm fires onUserInput before onData, so publishing here made the key wait on every store subscriber before reaching the PTY.
-  session.userInputActivityDisposable = subscribeToTerminalUserInput(session.pane.terminal, () =>
+  session.userInputActivityDisposable = subscribeToTerminalUserInput(session.pane.terminal, () => {
+    if (session.disposed) {
+      return
+    }
+    // Cancel before queued delivery can append to a line the user has started editing.
+    if (
+      session.pendingStartupCommand?.appendEnter === false &&
+      !isDispatchingStartupPaste(session.pane.terminal)
+    ) {
+      session.pendingStartupCommand = null
+    }
+    // Defer store notifications until xterm has forwarded the input via onData.
     queueMicrotask(() => {
       if (!session.disposed) {
-        session.recordRealUserTerminalInput()
+        session.recordTerminalInputForHibernation()
       }
     })
-  )
+  })
   session.recordTerminalInputForHibernationFallback = (): void => {
     if (session.userInputActivityDisposable === null) {
       session.recordTerminalInputForHibernation()
