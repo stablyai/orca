@@ -22,6 +22,12 @@ export type DesktopNotificationSound = {
 }
 
 export type RuntimeDesktopSurface = {
+  confirmBotCreation?(
+    windowId: number,
+    name: string,
+    agent: string,
+    signal: AbortSignal
+  ): Promise<boolean>
   /** Headless hosts retain the formatter's English defaults. */
   translateNotification?(key: string, fallback: string, values?: Record<string, unknown>): string
   /** This machine's own idle state; undefined is unknown. Absent on hosts with no desktop. */
