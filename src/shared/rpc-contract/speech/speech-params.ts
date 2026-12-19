@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
+import { normalizeDictationTerms } from '../../speech/dictation/dictation-dictionary'
 
 export const AUDIO_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
 
@@ -92,6 +93,10 @@ export const DictationSetup = lazyZodSchema(() =>
     modelId: OptionalString,
     dictationMode: z.enum(['toggle', 'hold']).optional(),
     dictationHoldToRecord: z.boolean().optional(),
+    dictationTerms: z
+      .unknown()
+      .transform((value) => normalizeDictationTerms(value) ?? [])
+      .optional(),
     locale: OptionalString
   })
 )
