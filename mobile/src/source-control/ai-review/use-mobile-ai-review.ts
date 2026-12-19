@@ -9,6 +9,7 @@ import { DiffCommentSchema } from '../../../../src/shared/file-review/diff-comme
 import { AiReviewRunStatusSchema } from '../../../../src/shared/ai-review/ai-review-schema'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-message'
+import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import { translate } from '../../i18n/mobile-i18n'
 import {
   aiReviewCancelRun,
@@ -31,13 +32,15 @@ export type MobileAiReviewState = {
 }
 
 function failure(error: unknown): string {
-  return refusedRpcMessageOrFallback(
-    error,
-    translate(
-      'sourceControl.aiReview.failed',
-      'Review with AI is not available. Update Orca on the host this workspace runs on.'
-    )
+  const updateHost = translate(
+    'sourceControl.aiReview.failed',
+    'Review with AI is not available. Update Orca on the host this workspace runs on.'
   )
+  // An older host refuses the unknown method with its own wording; it needs the update instruction.
+  if (error instanceof RpcRefusedError && error.code === 'method_not_found') {
+    return updateHost
+  }
+  return refusedRpcMessageOrFallback(error, updateHost)
 }
 
 async function readFindings(client: RpcClient, worktree: string): Promise<DiffComment[]> {
@@ -111,7 +114,20 @@ export function useMobileAiReview(
       return
     }
     return client.subscribe('review.subscribe', { worktree }, (payload) => {
-      if (!payload || typeof payload !== 'object' || !('run' in payload)) {
+      if (!payload || typeof payload !== 'object') {
+        return
+      }
+      // The stream ended, so nothing will report the run's outcome; stop showing it as live.
+      if ('type' in payload && (payload.type === 'error' || payload.type === 'end')) {
+        setRun((current) =>
+          current?.state === 'running' ? { ...current, state: 'interrupted' } : current
+        )
+        if ('message' in payload && typeof payload.message === 'string' && payload.message) {
+          setError(payload.message)
+        }
+        return
+      }
+      if (!('run' in payload)) {
         return
       }
       const parsed = payload.run === null ? null : AiReviewRunStatusSchema.safeParse(payload.run)
@@ -165,7 +181,8 @@ export function useMobileAiReview(
         .then((reply) => {
           const next = aiReviewStartRun.interpret(reply).run
           if (owns()) {
-            setRun(next)
+            // The acknowledgement is the run's first snapshot; frames already streamed are newer.
+            setRun((current) => (current?.runId === next.runId ? current : next))
           }
         })
         .catch((caught: unknown) => {

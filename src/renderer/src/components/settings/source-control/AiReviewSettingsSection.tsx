@@ -10,7 +10,8 @@ import { Label } from '../../ui/label'
 import { Textarea } from '../../ui/textarea'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
+import { getAiReviewSettingsSearchEntry } from './commit-message-ai-search'
 
 // Literal syntax the user types, not prose to translate.
 const PROMPT_PLACEHOLDERS = ['range', 'files', 'untracked', 'patch']
@@ -161,28 +162,8 @@ function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Elemen
   )
 }
 
-function searchCopy(t: Translate): { title: string; description: string; keywords: string[] } {
-  return {
-    title: t('aiReview.settings.title', 'Review with AI'),
-    description: t(
-      'aiReview.settings.description',
-      'Prompt and custom command reviewers for AI review passes on a workspace’s changes.'
-    ),
-    keywords: [
-      t('aiReview.settings.keywordReview', 'review'),
-      t('aiReview.settings.keywordReviewer', 'reviewer'),
-      t('aiReview.settings.keywordPrompt', 'prompt'),
-      t('aiReview.settings.keywordFindings', 'findings')
-    ]
-  }
-}
-
-export function aiReviewSettingsSection(
-  searchQuery: string,
-  props: Props,
-  t: Translate
-): React.ReactNode {
-  const copy = searchCopy(t)
+export function aiReviewSettingsSection(searchQuery: string, props: Props): React.ReactNode {
+  const copy = getAiReviewSettingsSearchEntry()
   if (!matchesSettingsSearch(searchQuery, copy)) {
     return null
   }

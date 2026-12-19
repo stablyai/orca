@@ -47,7 +47,7 @@ export type AiReviewRunStatus = {
   state: AiReviewRunState
   /** Who asked for the run, e.g. `bot:review`; absent for a person in the app. */
   origin?: string
-  /** Identifies the reviewed diff (the tree oid for a snapshot), so callers can skip unchanged work. */
+  /** Identifies the reviewed diff, so callers can skip unchanged work. */
   diffHash?: string
   startedAt: number
   finishedAt?: number

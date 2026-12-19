@@ -178,10 +178,25 @@ export const getHostedReviewCreationDefaultsSearchEntry = createLocalizedCatalog
   })
 )
 
+export const getAiReviewSettingsSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('aiReview.settings.title', 'Review with AI'),
+  description: translate(
+    'aiReview.settings.description',
+    'Prompt and custom command reviewers for AI review passes on a workspace’s changes.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('aiReview.settings.keywordReview', 'review'),
+    ...translateSearchKeyword('aiReview.settings.keywordReviewer', 'reviewer'),
+    ...translateSearchKeyword('aiReview.settings.keywordPrompt', 'prompt'),
+    ...translateSearchKeyword('aiReview.settings.keywordFindings', 'findings')
+  ]
+}))
+
 export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(
   (): SettingsSearchEntry[] => [
     getShowSourceControlAiActionsSearchEntry(),
     getActionRecipesSearchEntry(),
-    getHostedReviewCreationDefaultsSearchEntry()
+    getHostedReviewCreationDefaultsSearchEntry(),
+    getAiReviewSettingsSearchEntry()
   ]
 )

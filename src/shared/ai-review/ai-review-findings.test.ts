@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DiffComment } from '../file-review/diff-comment-types'
+import { mergeDiffCommentMutation } from '../file-review/diff-comment-mutation'
 import { parseAiReviewOutput } from './ai-review-findings-parser'
 import { applyReviewerFindings, findingToNote } from './ai-review-note-merge'
 import type { AiReviewFinding } from './ai-review-types'
@@ -92,5 +93,20 @@ describe('applyReviewerFindings', () => {
     expect([handedOver?.startLine, handedOver?.lineNumber]).toEqual([9, 12])
     expect(handedOver?.aiReview?.severity).toBe('blocker')
     expect(rerun).toHaveLength(3)
+  })
+})
+
+describe('user edits to a finding', () => {
+  it('survive a rerun of its reviewer and a reviewer write that raced the edit', () => {
+    const claude = note('claude')
+    const edited = { ...claude, body: 'my words', updatedAt: 2 }
+    const rerun = applyReviewerFindings([edited], 'claude', [], 'uncommitted')
+    expect(rerun).toEqual([edited])
+
+    // Codex joined the note from a list read before the user's edit landed.
+    const joined = applyReviewerFindings([claude], 'codex', [note('codex')], 'uncommitted')
+    const [written] = mergeDiffCommentMutation([claude], [edited], joined)
+    expect(written.body).toBe('my words')
+    expect(written.aiReview?.also?.map((entry) => entry.reviewerId)).toEqual(['codex'])
   })
 })

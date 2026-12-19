@@ -165,7 +165,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       }
       const next = current.slice()
       // Why: editing a sent note makes the agent's copy stale, so reset sentAt to re-queue it for the next Send.
-      next[idx] = { ...current[idx], body: trimmed, sentAt: undefined }
+      next[idx] = { ...current[idx], body: trimmed, updatedAt: Date.now(), sentAt: undefined }
       return next
     })
     if (!result) {

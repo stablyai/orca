@@ -53,8 +53,9 @@ export function findingToNote(finding: AiReviewFinding, ctx: AiReviewNoteContext
   }
 }
 
+// A sent note, or one the user edited (`updatedAt`), is no longer the reviewer's to replace.
 function isOpenReviewNote(note: DiffComment): note is ReviewNote {
-  return note.aiReview !== undefined && note.sentAt === undefined
+  return note.aiReview !== undefined && note.sentAt === undefined && note.updatedAt === undefined
 }
 
 export function aiReviewNoteKind(note: ReviewNote): AiReviewNoteKind {
@@ -200,22 +201,50 @@ export function applyReviewerFindings(
 
 export type AiReviewFindingFilter = { runId?: string; origin?: string; reviewerId?: string }
 
-/** True when one finding on the note (its primary or one that joined it) matches every given field. */
-export function aiReviewNoteMatches(tag: AiReviewNoteTag, filter: AiReviewFindingFilter): boolean {
-  const contributions = [
-    { reviewerId: tag.reviewerId, runId: tag.runId, origin: tag.origin },
-    ...(tag.also ?? []).map((entry) => ({
-      reviewerId: entry.reviewerId,
-      runId: entry.runId ?? tag.runId,
-      origin: entry.runId ? entry.origin : tag.origin
-    }))
-  ]
-  return contributions.some(
-    (entry) =>
-      (!filter.runId || entry.runId === filter.runId) &&
-      (!filter.origin || entry.origin === filter.origin) &&
-      (!filter.reviewerId || entry.reviewerId === filter.reviewerId)
+function matchesFilter(
+  entry: { reviewerId: string; runId: string; origin?: string },
+  filter: AiReviewFindingFilter
+): boolean {
+  return (
+    (!filter.runId || entry.runId === filter.runId) &&
+    (!filter.origin || entry.origin === filter.origin) &&
+    (!filter.reviewerId || entry.reviewerId === filter.reviewerId)
   )
+}
+
+/**
+ * The note as the filter's finding: unchanged when its primary finding matches, led by the first joined
+ * finding that matches otherwise, or null when none does, so a caller never reads another run's finding as its own.
+ */
+export function aiReviewNoteForFilter(
+  note: DiffComment,
+  filter: AiReviewFindingFilter
+): DiffComment | null {
+  if (!note.aiReview) {
+    return null
+  }
+  const tag = note.aiReview
+  if (matchesFilter(tag, filter)) {
+    return note
+  }
+  const also = tag.also ?? []
+  const index = also.findIndex((entry) =>
+    matchesFilter(
+      {
+        reviewerId: entry.reviewerId,
+        runId: entry.runId ?? tag.runId,
+        origin: entry.runId ? entry.origin : tag.origin
+      },
+      filter
+    )
+  )
+  if (index === -1) {
+    return null
+  }
+  const reviewNote = note as ReviewNote
+  const primary = { ...alsoEntry(reviewNote), severity: tag.ownSeverity ?? tag.severity }
+  const rest = [primary, ...also.filter((_, i) => i !== index)]
+  return promote(reviewNote, also[index], rest)
 }
 
 export function aiReviewSeverityRank(severity: AiReviewSeverity): number {
