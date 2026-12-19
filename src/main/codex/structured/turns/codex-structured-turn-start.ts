@@ -92,6 +92,7 @@ export async function startCodexTurn(
     ) {
       throw new StructuredAgentSessionInputNotAdmitted(undefined, 'permission')
     }
+    const appContext = input.mcpAppContext?.()
     previousApplied = host.appliedTurnOptions
     previousInput = host.appliedTurnInputOptions
     inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
@@ -161,7 +162,7 @@ export async function startCodexTurn(
           {
             threadId: host.threadId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, body, input.mcpAppContext?.()),
+            input: turnInputFor(host, body, appContext),
             ...permission,
             ...nativeOptions,
             collaborationMode
@@ -252,7 +253,14 @@ export async function dispatchCodexTurn(
   try {
     answer = await startCodexTurn(session, {
       ...input,
-      ...(context ? { mcpAppContext: () => context.text } : {}),
+      ...(context
+        ? {
+            mcpAppContext: () => {
+              context.checkHost()
+              return context.text
+            }
+          }
+        : {}),
       timeoutMs,
       onReply
     })

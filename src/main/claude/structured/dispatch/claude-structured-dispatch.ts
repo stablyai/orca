@@ -211,6 +211,7 @@ export async function dispatchClaudeTurn(
               throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
             }
             checkTarget()
+            appContext?.checkHost()
             pending.replay = arm()
             if (steers) {
               // `now` ends the running step at once; its open turn carries on with this message. It

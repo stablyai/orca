@@ -143,12 +143,6 @@ class McpAppModelContext {
   /** `delivered` clears what was read, not what an app set since. */
   async reserve(sessionId: string, owns: CurrentView): Promise<McpAppModelContextSend | null> {
     const contexts = hostContexts()
-    const currentChat = () => {
-      if (contexts !== hostContexts()) {
-        rejectPartialContext()
-      }
-      return contexts.get(sessionId) === this
-    }
     const read = new Map(this.latest)
     const current = await Promise.all(
       [...read.values()].map(async (entry) => {
@@ -169,7 +163,10 @@ class McpAppModelContext {
     for (const entry of read.values()) {
       entry.owner.pins--
     }
-    if (!currentChat()) {
+    if (contexts !== hostContexts()) {
+      rejectPartialContext()
+    }
+    if (contexts.get(sessionId) !== this) {
       return null
     }
     let failed = false
@@ -196,7 +193,7 @@ class McpAppModelContext {
     if (read.size === 0) {
       return null
     }
-    const canSend = () => currentChat() && !replacingMcpAppEpoch(sessionId)
+    const canSend = () => hostContexts().get(sessionId) === this && !replacingMcpAppEpoch(sessionId)
     return reserveContextEntries(read, this.latest, canSend)
   }
 }
@@ -300,13 +297,10 @@ export function dropMcpAppModelContext(sessionId: string): void {
 export async function reserveMcpAppModelContext(
   sessionId: string | undefined,
   owns: CurrentView = currentView
-): Promise<McpAppModelContextSend | null> {
-  if (sessionId === undefined) {
-    return null
-  }
+): Promise<(McpAppModelContextSend & { checkHost(): void }) | null> {
   const contexts = hostContexts()
-  const context = contexts.get(sessionId)
-  if (!context) {
+  const context = sessionId === undefined ? undefined : contexts.get(sessionId)
+  if (sessionId === undefined || !context) {
     return null
   }
   const send = await context.reserve(sessionId, owns)
@@ -315,6 +309,11 @@ export async function reserveMcpAppModelContext(
   }
   return send
     ? {
+        checkHost() {
+          if (contexts !== hostContexts()) {
+            rejectPartialContext()
+          }
+        },
         get text() {
           return send.text
         },
