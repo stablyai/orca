@@ -10429,5 +10429,17 @@
     "clearFilters": "Borrar filtros",
     "emptyBody": "Crea un espacio de trabajo y aparecerá aquí.",
     "search": "Buscar espacios de trabajo"
+  },
+  "crashReport": {
+    "sent": "Informe de fallo enviado.",
+    "uiErrorTitle": "Orca encontró un error de interfaz recuperable",
+    "closedTitle": "Orca se cerró inesperadamente",
+    "uiErrorDescription": "Envía un informe de diagnóstico que protege tu privacidad para ayudarnos a entender la parte de la interfaz que falló.",
+    "closedSummary": "Envía un informe que respeta tu privacidad para que podamos solucionarlo.",
+    "uiErrorNotesPlaceholder": "Opcional: ¿qué estabas haciendo antes de este error de interfaz?",
+    "closedNotesQuestion": "¿Qué estabas haciendo? (opcional)",
+    "details": "Detalles",
+    "sendReport": "Enviar informe",
+    "dontSend": "No enviar"
   }
 }

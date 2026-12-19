@@ -10216,5 +10216,17 @@
     "clearFilters": "Filtreleri temizle",
     "emptyBody": "Bir çalışma alanı oluşturun, burada görünür.",
     "search": "Çalışma alanlarında ara"
+  },
+  "crashReport": {
+    "sent": "Çökme raporu gönderildi.",
+    "uiErrorTitle": "Orca'da kurtarılabilir bir arayüz hatası oluştu",
+    "closedTitle": "Orca beklenmedik şekilde kapandı",
+    "uiErrorDescription": "Hata veren arayüz bölümünü anlamamıza yardımcı olmak için gizliliğinizi koruyan bir tanılama raporu gönderin.",
+    "closedSummary": "Bunu düzeltebilmemiz için gizliliği koruyan bir rapor gönderin.",
+    "uiErrorNotesPlaceholder": "İsteğe bağlı: bu arayüz hatasından önce ne yapıyordunuz?",
+    "closedNotesQuestion": "Ne yapıyordunuz? (isteğe bağlı)",
+    "details": "Ayrıntılar",
+    "sendReport": "Raporu gönder",
+    "dontSend": "Gönderme"
   }
 }
