@@ -50,7 +50,7 @@ export class CodexJournalItems {
   readonly ordinals = new CodexTurnOrdinals()
   readonly activeItems = new Map<string, CodexActiveJournalItem>()
   readonly streams
-  /** Live keys are thread-local. History, seeded rows and confirmed replays belong to a turn. */
+  /** Each item's row: live by `codexStructuredItemKey`; imported or seeded by `codexTurnItemKey`. */
   readonly identities = new Map<string, AgentJournalItemIdentity>()
   private readonly details = new Map<string, string>()
 
@@ -237,7 +237,7 @@ export class CodexJournalItems {
   ): AgentJournalItemIdentity {
     const turnKey = codexTurnItemKey(threadId, turnId, item.id)
     const key = this.deps.historyImport ? turnKey : codexStructuredItemKey(threadId, item.id)
-    // A seeded or replayed row keeps its id even if a later turn reuses the provider id.
+    // A row history import left running is seeded under its turn; its live end updates it.
     const existing = this.identities.get(turnKey) ?? this.identities.get(key)
     // Providers can reuse a message id in a later turn; that message is a new row.
     if (existing && !(turnId && existing.provider === 'codex' && existing.turnId !== turnId)) {
@@ -250,21 +250,6 @@ export class CodexJournalItems {
       ordinals: this.ordinals,
       historyImport: this.deps.historyImport
     })
-    this.rememberIdentity(key, identity)
-    return identity
-  }
-
-  /** Give the completed id the row so a separate late end of the stream takes the next ordinal. */
-  confirmReplay(original: CodexActiveJournalItem, completedId: string): void {
-    const { threadId, turnId, identity } = original
-    const key = codexStructuredItemKey(threadId, original.item.id)
-    if (this.identities.get(key) === identity) {
-      this.identities.delete(key)
-    }
-    this.rememberIdentity(codexTurnItemKey(threadId, turnId, completedId), identity)
-  }
-
-  private rememberIdentity(key: string, identity: AgentJournalItemIdentity): void {
     this.identities.set(key, identity)
     while (this.identities.size > MAX_CODEX_IDENTITY_ENTRIES) {
       this.identities.delete(this.identities.keys().next().value ?? '')
@@ -274,6 +259,18 @@ export class CodexJournalItems {
       if (typeof oldest === 'string') {
         this.details.delete(oldest)
       }
+    }
+    return identity
+  }
+
+  confirmReplay(original: CodexActiveJournalItem, completedId: string): void {
+    const { threadId, item, identity } = original
+    if (identity.provider === 'codex') {
+      const key = codexStructuredItemKey(threadId, item.id)
+      if (this.identities.get(key) === identity) {
+        this.identities.delete(key)
+      }
+      this.ordinals.confirmReplay(threadId, identity.turnId, item.id, completedId, identity.ordinal)
     }
   }
 

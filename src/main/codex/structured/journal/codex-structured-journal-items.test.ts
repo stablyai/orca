@@ -16,8 +16,9 @@ import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
 import { MAX_CODEX_GENERIC_ROWS_PER_TURN } from './codex-structured-journal-limits'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 import { CodexTurnFailures } from './codex-turn-failures'
+import { MAX_CODEX_TURN_ORDINAL_ENTRIES } from './codex-turn-ordinals'
 
-function openStreamedAnswer(threads = ['t']) {
+function openStreamedAnswer(threads = ['t'], userEcho = true) {
   const rows = new Map<string, string>()
   let retrying = false
   const translator = createCodexJournalTranslator({
@@ -49,7 +50,9 @@ function openStreamedAnswer(threads = ['t']) {
   const original = { ...message, id: 'stream' }
   const final = { ...message, id: 'final' }
   send('turn/started', { turn: { id: turnId } })
-  send('item/completed', { turnId, item: { type: 'userMessage', id: 'user', content: [] } })
+  if (userEcho) {
+    send('item/completed', { turnId, item: { type: 'userMessage', id: 'user', content: [] } })
+  }
   send('item/started', { turnId, item: original })
   send('item/agentMessage/delta', { turnId, itemId: original.id, delta: 'an' })
   send('item/agentMessage/delta', { turnId, itemId: original.id, delta: 'swer' })
@@ -98,6 +101,26 @@ it('keeps the completed answer if the original stream finishes independently aft
     ['codex:t:turn:1', 'answer'],
     ['codex:t:next:1', 'new answer'],
     ['codex:t:turn:2', 'late answer']
+  ])
+})
+
+it('protects a transferred first row after ordinary turn ordinals expire', () => {
+  const { rows, send, turnId, original, final, finish } = openStreamedAnswer(['t'], false)
+  finish('answer')
+  expect([...rows]).toEqual([['codex:t:turn:0', 'answer']])
+  for (let i = 0; i <= MAX_CODEX_TURN_ORDINAL_ENTRIES; i++) {
+    const id = `other-${i}`
+    send('turn/started', { turn: { id } })
+    send('item/completed', { turnId: id, item: { type: 'userMessage', id, content: [] } })
+    send('item/completed', { turnId: id, item: { ...final, id: `answer-${i}`, text: 'other' } })
+    send('turn/completed', { turn: { id, status: 'completed' } })
+  }
+  send('item/completed', { turnId, item: { ...original, text: 'late answer' } })
+  expect(rows.get('codex:t:turn:0')).toBe('answer')
+  send('item/completed', { turnId, item: { ...final, text: 'answer' } })
+  expect([...rows].filter(([key]) => key.startsWith('codex:t:turn:'))).toEqual([
+    ['codex:t:turn:0', 'answer'],
+    ['codex:t:turn:1', 'late answer']
   ])
 })
 

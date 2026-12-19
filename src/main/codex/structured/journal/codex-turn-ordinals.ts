@@ -11,6 +11,11 @@ export const MAX_CODEX_TURN_ORDINAL_BYTES = 512 * 1024
 
 /** Assigns stable message ordinals while retaining a bounded late-frame window. */
 export class CodexTurnOrdinals {
+  // Ordinary turns may age out while both ids of a transferred row can still arrive.
+  private readonly replays = new Map<
+    string,
+    { stream: string; completed: string; ordinal: number; late: number; bytes: number }
+  >()
   private readonly turns = new Map<
     string,
     { assigned: Map<string, number>; next: number; active: boolean }
@@ -99,14 +104,52 @@ export class CodexTurnOrdinals {
   }
 
   hasItems(threadId: string, turnId: string): boolean {
-    return this.turns.has(this.turnKey(threadId, turnId))
+    const key = this.turnKey(threadId, turnId)
+    return this.turns.has(key) || this.replays.has(key)
+  }
+
+  /** Reserve a distinct ordinal for an independent late completion without creating a row. */
+  confirmReplay(
+    threadId: string,
+    turnId: string,
+    streamId: string,
+    completedId: string,
+    ordinal: number
+  ): void {
+    const key = this.turnKey(threadId, turnId)
+    const stream = this.keyPart(streamId)
+    const completed = this.keyPart(completedId)
+    const turn = this.turns.get(key)
+    const late = Math.max(turn?.next ?? 0, ordinal + 1)
+    if (turn) {
+      turn.next = late + 1
+    }
+    const bytes = Buffer.byteLength(key + stream + completed, 'utf8')
+    this.retainedBytes += bytes - (this.replays.get(key)?.bytes ?? 0)
+    this.replays.set(key, { stream, completed, ordinal, late, bytes })
+    if (this.replays.size > MAX_CODEX_TURN_ORDINAL_ENTRIES) {
+      const oldest = this.replays.entries().next().value
+      if (oldest) {
+        this.retainedBytes -= oldest[1].bytes
+        this.replays.delete(oldest[0])
+      }
+    }
+    this.trimBytes(key)
   }
 
   ordinalFor(threadId: string, turnId: string, codexItemId: string): number {
     const turnKey = this.turnKey(threadId, turnId)
+    const itemKey = this.keyPart(codexItemId)
+    const replay = this.replays.get(turnKey)
+    if (replay?.completed === itemKey) {
+      return replay.ordinal
+    }
+    if (replay?.stream === itemKey) {
+      return replay.late
+    }
     let turn = this.turns.get(turnKey)
     if (!turn) {
-      turn = { assigned: new Map(), next: 0, active: true }
+      turn = { assigned: new Map(), next: replay ? replay.late + 1 : 0, active: true }
       this.turns.set(turnKey, turn)
       this.retainedBytes += Buffer.byteLength(turnKey, 'utf8')
     } else {
@@ -117,7 +160,6 @@ export class CodexTurnOrdinals {
       turn.active = true
       this.forgottenTurns.delete(turnKey)
     }
-    const itemKey = this.keyPart(codexItemId)
     const existing = turn.assigned.get(itemKey)
     if (existing !== undefined) {
       return existing
