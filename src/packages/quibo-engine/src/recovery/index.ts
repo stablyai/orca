@@ -14,6 +14,8 @@ const optionsSchema = z.strictObject({
   intervalMs: z.number().int().positive().default(2000)
 })
 
+const dispatcherSchema = z.object({ machineId: z.string().optional() })
+
 type Intent = 'Cancelled' | 'Deleted'
 
 export function createRecovery(context: EngineContext): Recovery & { stop: () => void } {
@@ -27,11 +29,11 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
   }
 
   const engineActor = (): Actor => {
-    const machineId = context.config.options.dispatcher?.machineId
+    const machineId = dispatcherSchema.safeParse(context.config.options.dispatcher).data?.machineId
     return {
       kind: 'engine',
       memberId: null,
-      machineId: typeof machineId === 'string' ? machineId : null,
+      machineId: machineId ?? null,
       role: 'owner'
     }
   }
@@ -97,7 +99,7 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
       return
     }
     await releaseExpired(ticket.id)
-    await move(ticket, 'cancelled', ticket.reason.startsWith('Deleted') ? 'Deleted' : 'Cancelled')
+    await move(ticket, 'cancelled', ticket.reason?.startsWith('Deleted') ? 'Deleted' : 'Cancelled')
   }
 
   const settle = async (ticket: Ticket) => {
