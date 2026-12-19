@@ -1,3 +1,4 @@
+import { cleanNativeChatBody } from '../native-chat-message-text'
 import type {
   AgentJournalRenderItem,
   AgentJournalMessageItem,
@@ -80,7 +81,10 @@ export function providerTimelineLiveText(
   if (same && last.length === snapshot.text.length) {
     return [last.item]
   }
-  const item = { ...committed.placement, body: providerTimelineTextBody(stream, snapshot.text) }
+  const item = {
+    ...committed.placement,
+    body: cleanNativeChatBody(providerTimelineTextBody(stream, snapshot.text))
+  }
   // Compared once here, so each reader's check that it extends what it holds is a reference compare.
   noteReplyTextGrowth(item, same ? last.item : undefined)
   lastLiveRow.set(stream, { placement: committed.placement, length: snapshot.text.length, item })

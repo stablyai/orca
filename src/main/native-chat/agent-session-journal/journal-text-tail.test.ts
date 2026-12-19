@@ -577,3 +577,22 @@ it('skips a redundant close save after a mid-stream on-to-off flip folds the tai
   expect(row.text).toBe(`${base}tailafter`)
   db.close()
 })
+
+it('keeps Markdown and literal brackets intact across split reply colors and the final rewrite', async () => {
+  const db = new Database(':memory:')
+  try {
+    const { commit } = messageFixture(db)
+    const stamp = '[11:36:59 UTC] '
+    const raw = '\x1b[38;5;242m[11:36:59 UTC] \x1b[0m'
+    await commit(message('\x1b[38;5;'))
+    await commit(message(raw.slice(0, -1)))
+    expect(readText(db).client).toEqual([{ type: 'text', text: stamp }])
+    await commit(message(`${raw}Hi!`))
+    expect(readText(db).detail).toEqual([{ type: 'text', text: `${stamp}Hi!` }])
+    const markdown = 'Hi! **中文** [链接](./docs) [0m [38;5;242m\n```js\n"\\x1b[0m"\n```'
+    await commit(message(raw + markdown, 'assistant', 'item'))
+    expect(folded(db)).toBe(stamp + markdown)
+  } finally {
+    db.close()
+  }
+})
