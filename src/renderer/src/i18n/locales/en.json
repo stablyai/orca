@@ -34053,7 +34053,10 @@
         "serverPr": "PR not shown for server work yet",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "watchingPr": "Watching PR #{{number}}"
+        "watchingPr": "Watching PR #{{number}}",
+        "session": "Open session",
+        "sessionName": "Agent session",
+        "sessionUnavailable": "No single open session found on this computer. It may be closed or asleep."
       },
       "menu": {
         "waiting": "Waiting…"

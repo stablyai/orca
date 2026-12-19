@@ -7768,7 +7768,10 @@
         "fileInOtherWorkspace": "{{path}} isn't in this bot's folder. Open it from its workspace's Files.",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "watchingPr": "Watching PR #{{number}}"
+        "watchingPr": "Watching PR #{{number}}",
+        "sessionName": "Agent session",
+        "session": "Open session",
+        "sessionUnavailable": "No single open session found on this computer. It may be closed or asleep."
       },
       "open": {
         "failed": "Couldn’t open this item.",

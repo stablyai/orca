@@ -1,3 +1,4 @@
+import { botItemSessionAddress } from './bot-item-session-ref'
 // An item's links as the rows its Links section draws, in order: workers, PRs and issues, other links,
 // files. A worker's PR is listed once with the PRs, beside any link to the same PR.
 import { shownRowCount, visibleWithOverflow } from '../list-overflow'
@@ -23,6 +24,7 @@ export type BotItemLinkBrand = 'github' | 'linear' | 'slack'
 
 export type BotItemLinkRow =
   | { kind: 'worker'; key: string; link: Extract<BotItemLinkView, { kind: 'dispatch' }> }
+  | { kind: 'session'; key: string; address: string }
   | BotItemGitHubRow
   | { kind: 'server-pr'; key: string }
   | {
@@ -130,6 +132,7 @@ function fileRow(path: string): Extract<BotItemLinkRow, { kind: 'file' }> {
 function group(row: BotItemLinkRow): number {
   switch (row.kind) {
     case 'worker':
+    case 'session':
       return 0
     case 'github':
     case 'server-pr':
@@ -144,9 +147,7 @@ function group(row: BotItemLinkRow): number {
 }
 
 /** One PR however it was linked: by URL, `pr:` ref or a worker's PR. GitHub names are case-blind. */
-function prKey(ref: string): string {
-  return ref.trim().toLowerCase()
-}
+const prKey = (ref: string): string => ref.trim().toLowerCase()
 
 /** Rows a Links list draws at first and adds per Show more: an item holds up to 1,000 links. */
 export const BOT_ITEM_LINK_ROWS = 50
@@ -247,7 +248,10 @@ export function botItemLinkRowsWithRecency(links: readonly BotItemLinkView[]): {
         break
       case 'url': {
         const pr = botItemPrRefOfUrl(link.ref)
-        if (pr) {
+        const address = botItemSessionAddress(link.ref)
+        if (address) {
+          push({ kind: 'session', key: link.ref, address }, index)
+        } else if (pr) {
           addUnread(pr, index)
         } else {
           push(githubRow(link.ref, link.issue) ?? webRow(link.ref), index)

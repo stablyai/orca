@@ -1,3 +1,4 @@
+import { openBotItemSession } from './open-bot-item-session'
 // An item's links as one or two lines of chips under its frozen title, so they stay in view while the
 // owner reads and answers lower down. Each chip opens its link as its row in the full list would; the
 // chips with no room go behind "+N", whose popover lists every link as full rows.
@@ -226,7 +227,18 @@ function Chip({
   visible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const onLinkOpened = useBotItemLinkOpened()
   switch (row.kind) {
+    case 'session':
+      return (
+        <ChipButton
+          icon={<Link2 className="size-3.5 text-muted-foreground" />}
+          label={t('bots.items.link.session', 'Open session')}
+          tip={row.address}
+          disabled={!!bot.shareViewer}
+          onClick={() => void openBotItemSession(bot, row.address, onLinkOpened)}
+        />
+      )
     case 'worker':
       return <WorkerChip bot={bot} chat={chat} link={row.link} />
     case 'github':

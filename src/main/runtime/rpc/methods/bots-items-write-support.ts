@@ -1,3 +1,9 @@
+import {
+  botItemSessionAddress,
+  botItemSessionRef
+} from '../../../../shared/bots/bot-item-session-ref'
+import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 // What every `bots.items.*` write shares: the item a number names, its links as typed refs, and the
 // item it answers with.
 import { botOfAddress, parseBotAddress } from '../../../../shared/bot-roster'
@@ -125,6 +131,17 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   const value = ref.trim()
   const [scheme = '', ...rest] = value.split(':')
   const body = rest.join(':')
+  if (value.startsWith(ORCA_SESSION_ADDRESS_PREFIX)) {
+    const id = parseOrcaSessionAddress(value)
+    if (!id) {
+      throw new BotItemError(
+        'invalid_argument',
+        'Expected orca_session_id:<id> from orca agent list.'
+      )
+    }
+    // Keep the address opaque on disk and on the wire. Linking never probes the session.
+    return { kind: 'url', ref: botItemSessionRef(id) }
+  }
   if ((scheme === 'dispatch' || scheme === 'automation') && body) {
     return { kind: scheme, ref: body }
   }
@@ -144,10 +161,17 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
 }
 
-/** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs
+/** Like `parseItemLink`, but refuses terminal handles. Explicit `file:` refs
  *  (which the CLI sends when a matching bare file exists in the caller's folder) are kept. */
-export function parseWritableItemLink(ref: string, item: number | string): BotItemLinkInput {
+export function parseWritableItemLink(
+  ref: string,
+  item: number | string,
+  ownItem: boolean
+): BotItemLinkInput {
   const parsed = parseItemLink(ref)
+  if (!ownItem && parsed.kind === 'url' && botItemSessionAddress(parsed.ref)) {
+    throw new BotItemError('invalid_argument', 'Only link sessions on your own private items.')
+  }
   const value = ref.trim()
   const [scheme = '', ...rest] = value.split(':')
   const explicitFile = scheme === 'file' && rest.join(':').length > 0

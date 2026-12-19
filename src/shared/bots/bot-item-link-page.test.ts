@@ -1,3 +1,4 @@
+import { isBotItemSessionWord } from './bot-item-session-ref'
 import { describe, expect, it } from 'vitest'
 import type { BotItemLinkView } from './bot-items'
 import { BOT_ITEM_LINK_ROWS, botItemLinkPage, botItemLinkRows } from './bot-item-link-rows'
@@ -226,4 +227,10 @@ it('ranks empty and populated link lists when Array.prototype.toSorted is unavai
       Reflect.deleteProperty(Array.prototype, 'toSorted')
     }
   }
+})
+
+it('recognizes session addresses only in URL activity words', () => {
+  const ref = 'urn:orca:session:550e8400-e29b-41d4-a716-446655440000'
+  expect(isBotItemSessionWord(`url:${ref}`)).toBe(true)
+  expect(isBotItemSessionWord(`file:${ref}`)).toBe(false)
 })

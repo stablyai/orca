@@ -25,6 +25,7 @@ import { MobileBotItemLinksPage } from './MobileBotItemLinksPage'
 
 type LinkTargets = {
   bot: { id: string; name: string }
+  onOpenSession?: (address: string) => void
   onOpenWorker: (worker: BotChatTreeWorker) => void
   /** Opens a file in the bot's folder; refuses one outside it. */
   onOpenFile: (path: string) => void
@@ -33,8 +34,9 @@ type LinkTargets = {
 /** The item page's Links section, and `around` to wrap the page so "All N" can push the full list over it. */
 export function useMobileBotItemLinks({
   links,
+  onNavigate,
   ...targets
-}: LinkTargets & { links: readonly BotItemLinkView[] | undefined }): {
+}: LinkTargets & { onNavigate?: () => void; links: readonly BotItemLinkView[] | undefined }): {
   section: ReactNode
   around: (page: ReactNode) => ReactNode
 } {
@@ -42,10 +44,12 @@ export function useMobileBotItemLinks({
   const clipboard = useClipboardWriter()
   const pager = useOptionPager<'links'>()
   const open = () => {
+    onNavigate?.()
     Keyboard.dismiss()
     pager.open('links')
   }
   const close = () => {
+    onNavigate?.()
     Keyboard.dismiss()
     pager.close()
   }

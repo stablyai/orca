@@ -1,3 +1,4 @@
+import { openBotItemSession } from './open-bot-item-session'
 // An item's links, one row layout for all: workers as the Chats tab draws them, then PRs and issues with
 // live state, other links, files. Every link opens on click or Enter: web links and files both use the
 // link setting's popover or direct open, with files confined to the bot's folder.
@@ -310,6 +311,16 @@ function Row({
   const t = useTranslate()
   const onLinkOpened = useBotItemLinkOpened()
   switch (row.kind) {
+    case 'session':
+      return (
+        <LinkRow
+          icon={<Link2 className="size-3.5 text-muted-foreground" />}
+          title={t('bots.items.link.session', 'Open session')}
+          tip={row.address}
+          disabled={!!bot.shareViewer}
+          onClick={() => void openBotItemSession(bot, row.address, onLinkOpened)}
+        />
+      )
     case 'worker':
       return (
         <BotChatTreeWorkerRow

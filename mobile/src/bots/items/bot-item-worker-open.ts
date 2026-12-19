@@ -62,16 +62,21 @@ export function openBotItemWorker(
     worker
   const { dispatchId } = known
   if (known.worktreeId && (known.paneKey || !dispatchId || !deps.client)) {
-    deps.open(known)
+    if (deps.current()) {
+      deps.open(known)
+    }
     return
   }
   if (!deps.client || !dispatchId) {
     return
   }
   void locateBotItemWorker(deps.client, dispatchId, deps.current).then((found) => {
+    if (!deps.current()) {
+      return
+    }
     if (!('failure' in found)) {
       deps.open({ ...known, ...found })
-    } else if (deps.current()) {
+    } else {
       const { reason, surface, workspaceKind } = found.failure
       deps.showToast(
         mobileStructuredSessionOpenMessage(reason, known.title, surface, workspaceKind)

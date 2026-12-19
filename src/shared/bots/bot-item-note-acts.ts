@@ -1,6 +1,7 @@
 // What one item ended at in a run of the bot's writes, which picks the sentence its note line says.
 import type { BotItemNoteEntry } from './bot-item-note'
 import { botItemQuestionLine } from './bot-item-ask'
+import { isBotItemSessionWord } from './bot-item-session-ref'
 import { botItemLinkName } from './bot-item-link-names'
 import type { BotItemCommentImage, BotItemStatus } from './bot-items'
 import { stripSentImagePromptMarkers } from '../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -97,7 +98,10 @@ export type BotAct =
  *  the run made it. A round trip back to where it started isn't a move; an ask is Needs you with its
  *  question (the write puts the comment just before the move) or a comment after it. Comments, links
  *  and edits show only when the status didn't change. */
-export function botAct(entries: readonly BotItemNoteEntry[]): { added: boolean } & BotAct {
+export function botAct(
+  entries: readonly BotItemNoteEntry[],
+  t?: (key: string, fallback: string) => string
+): { added: boolean } & BotAct {
   const made = entries.find((entry) => entry.event === 'made')
   const moves = entries.flatMap((entry, index) => (entry.event === 'status' ? [index] : []))
   const firstMove = moves.length > 0 ? entries[moves[0]!]! : null
@@ -132,7 +136,7 @@ export function botAct(entries: readonly BotItemNoteEntry[]): { added: boolean }
   if (entries.some((entry) => entry.event === 'commented')) {
     return { added, act: 'comment' }
   }
-  const link = linkedWords(entries)
+  const link = linkedWords(entries, t)
   return link ? { added, act: 'link', link } : { added, act: 'update' }
 }
 
@@ -140,7 +144,10 @@ export function botAct(entries: readonly BotItemNoteEntry[]): { added: boolean }
 type LinkedWords = { count: number; name: string | null; dispatchId?: string }
 
 /** The links a write added: the one link's short name, or how many. */
-function linkedWords(entries: readonly BotItemNoteEntry[]): LinkedWords | null {
+function linkedWords(
+  entries: readonly BotItemNoteEntry[],
+  t?: (key: string, fallback: string) => string
+): LinkedWords | null {
   const names = new Map<string, string | null>()
   for (const entry of entries) {
     if (entry.event !== 'linked') {
@@ -149,7 +156,10 @@ function linkedWords(entries: readonly BotItemNoteEntry[]): LinkedWords | null {
     for (const ref of entry.refs) {
       // An older note has no names: its PRs read #n.
       const name =
-        entry.names?.[ref] ?? botItemLinkName(ref, { homeRepo: null, workerTitle: () => null })
+        t && isBotItemSessionWord(ref)
+          ? t('bots.items.link.sessionName', 'Agent session')
+          : (entry.names?.[ref] ??
+            botItemLinkName(ref, { homeRepo: null, workerTitle: () => null }))
       names.set(ref, name)
     }
   }

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { terminalWorkerTargetOfRef } from '../../shared/bots/bot-item-terminal-ref'
 import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { BOT_ITEM_HANDLERS } from './bot-items'
@@ -51,4 +52,10 @@ describe('bot item link CLI file preservation', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+})
+
+it('never treats a session address as a possible terminal-shaped file', () => {
+  expect(
+    terminalWorkerTargetOfRef('orca_session_id:550e8400-e29b-41d4-a716-446655440000')
+  ).toBeNull()
 })

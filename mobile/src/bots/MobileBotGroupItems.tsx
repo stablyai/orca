@@ -50,6 +50,7 @@ type Page = 'filter' | `item:${string}`
 
 export function MobileBotGroupItems({
   visible,
+  opened = visible,
   onClose,
   client,
   groupId,
@@ -64,6 +65,8 @@ export function MobileBotGroupItems({
   dictation
 }: {
   visible: boolean
+  /** Stays true while a pushed screen hides the sheet, so Back returns to the same page. */
+  opened?: boolean
   onClose: () => void
   client: RpcClient | null
   groupId: string
@@ -85,8 +88,8 @@ export function MobileBotGroupItems({
   const router = useRouteHandoff()
   const pager = useOptionPager<Page>()
   // Each open lands on the list, as the bot panel's does.
-  const { forget } = pager
-  useEffect(() => void (visible && forget()), [visible, forget])
+  const { page, forget } = pager
+  useEffect(() => void (opened && forget()), [opened, forget])
   // A worker lookup that answers after the drawer closed, or its item was left, opens nothing.
   const showing = useRef<{ visible: boolean; item: string | null }>({ visible, item: null })
   const { message, action, showToast } = useTransientToast()
@@ -100,7 +103,7 @@ export function MobileBotGroupItems({
     items: { loadMoreClosed: null, closedEnded: true },
     pager,
     showToast,
-    opened: visible
+    opened
   })
 
   const read = useMobileBotGroupItems({
@@ -224,9 +227,8 @@ export function MobileBotGroupItems({
       fresh &&
       botIds === null &&
       !needsYouOnly &&
-      asks.length === 0 &&
       BOT_ITEM_GROUP_IDS.some((id) => visibleGroups[id].length > 0) &&
-      visibleGroups.needs_you.length + working === 0
+      needsYouShown + working === 0
     const clearGroup = scope === 'group' ? group?.name : undefined
     body = (
       <>
@@ -329,7 +331,6 @@ export function MobileBotGroupItems({
     </View>
   )
 
-  const page = pager.page
   const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
   const itemUid = shownItem?.uid ?? null
   const itemBot = itemUid ? ownerOf.get(itemUid) : undefined
@@ -350,7 +351,7 @@ export function MobileBotGroupItems({
         bot={itemBot}
         showToast={showToast}
         reads={memberItemReads(read.reads, itemBot.id)}
-        online={online}
+        online={online && visible}
         hostName={hostName}
         onBack={pager.close}
         setSheet={setSheet}

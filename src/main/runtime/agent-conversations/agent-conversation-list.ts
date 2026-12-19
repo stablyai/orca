@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type {
   AgentConversationRow,
   AgentListResult
@@ -13,6 +14,7 @@ import type {
 import { structuredAgentSessionIdFromTabId } from '../../../shared/agent-session/view/structured-agent-session-tab-id'
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
@@ -157,4 +159,38 @@ async function agentConversationStatuses(resolved: ResolvedAgentConversation) {
       return worktreeId && ours ? [{ ...status, worktreeId }] : []
     })
   )
+}
+
+/** Only a unique, open pane on the answering host. Never restore a closed tab or wake an agent. */
+export async function openAgentPane(resolved: ResolvedAgentConversation) {
+  if (resolved.kind === 'chat') {
+    const live = resolveLineageRunningSession(resolved.store, resolved.record.sessionId)
+    if (
+      live.kind !== 'here' ||
+      live.record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+      // A goal starts the agent without clearing the mark; a running chat is awake.
+      (live.record.sleptAt !== undefined &&
+        !getStructuredAgentSessionHost()?.agentRunning(live.sessionId)) ||
+      !resolved.store.listVisibleSessionIds?.().includes(live.sessionId)
+    ) {
+      return null
+    }
+    return { worktreeId: live.record.location.workspaceId, paneKey: chatPaneKey(live.sessionId) }
+  }
+  const places = await agentHookServer.terminalAgentPlaces(resolved.orcaSessionId)
+  const place = places?.length === 1 ? places[0] : undefined
+  if (!place?.worktreeId || !parsePaneKey(place.paneKey)) {
+    return null
+  }
+  const local = agentHookServer
+    .getPublicStatusSnapshotForPane(place.paneKey)
+    .find(
+      (row) =>
+        row.orcaSessionId === resolved.orcaSessionId &&
+        row.worktreeId === place.worktreeId &&
+        connectionEvidenceHostId(row.connectionId) === LOCAL_EXECUTION_HOST_ID
+    )
+  return local?.terminalHandle
+    ? { worktreeId: place.worktreeId, paneKey: place.paneKey, terminalHandle: local.terminalHandle }
+    : null
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
 import { hostReadClient } from '../query/host-read-client'
 import { readHostSettingsReply } from '../query/host-settings-query'
 import { terminalHostSettingsRead } from '../terminal/preferences/terminal-host-settings'
@@ -114,7 +114,25 @@ export function useMobileSessionController() {
   const preferences = useMobileSessionPreferenceFocus(keyboardState)
   const tabSwitching = Object.assign(keyboardState, useMobileSessionTabSwitching(keyboardState))
   const openNativeSession = useMobileStructuredSessionOpening(tabSwitching)
-  useNotificationPaneNavigation({ ...tabSwitching, openNativeSession })
+  const { paneRequest, router } = tabSwitching
+  const [failedItem, setFailedItem] = useState<{
+    request: typeof paneRequest
+    message: string
+  } | null>(null)
+  const itemFailure = failedItem?.request === paneRequest ? failedItem.message : null
+  useNotificationPaneNavigation({
+    ...tabSwitching,
+    openNativeSession,
+    onUnavailable: (message) => setFailedItem({ request: paneRequest, message })
+  })
+  const returnToItem = useEffectEvent(() => router.back())
+  useEffect(() => {
+    if (!itemFailure || !routeShown) {
+      return
+    }
+    const timer = setTimeout(() => returnToItem(), 2400)
+    return () => clearTimeout(timer)
+  }, [itemFailure, routeShown, paneRequest])
   useMarkViewedAgentRead(tabSwitching.client, tabSwitching.connState, tabSwitching.activeSessionTab)
   // Read terminal preferences through the shared settings.get cache instead of a standalone RPC.
   const [terminalHostSettings, setTerminalHostSettings] = useState<TerminalHostSettings>()
@@ -192,7 +210,7 @@ export function useMobileSessionController() {
     useMobileSessionBot(panelRouteActions, itemLink.access)
   )
   // The one owner of opening an existing chat, so a fork's source link follows its selection rules.
-  return Object.assign(bot, preferences, { openNativeSession, terminalHostSettings })
+  return Object.assign(bot, preferences, { openNativeSession, terminalHostSettings, itemFailure })
 }
 
 export type MobileSessionController = ReturnType<typeof useMobileSessionController>

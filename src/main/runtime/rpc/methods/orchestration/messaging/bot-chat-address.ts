@@ -144,12 +144,12 @@ async function chatForItem(
 function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, item?: string): Bot {
   const name = parseBotAddress(to)
   if (name === null) {
-    const terminal = flag === '--item' ? terminalWorkerTargetOfRef(to) : null
-    if (terminal !== null) {
+    const target = parseOrcaSessionAddress(to.trim()) ? to.trim() : terminalWorkerTargetOfRef(to)
+    if (flag === '--item' && target !== null) {
       const itemRef = item?.trim() || '<n>'
       throw new OrchestrationError(
         'invalid_argument',
-        `--item names one of a bot's items, so send it with --to bot:<name>. To hand the task to that running agent, run \`${terminalWorkerStartCommand(terminal, itemRef)}\`.`
+        `--item names one of a bot's items, so send it with --to bot:<name>. To hand the task to that running agent, run \`${terminalWorkerStartCommand(target, itemRef)}\`.`
       )
     }
     throw new OrchestrationError(

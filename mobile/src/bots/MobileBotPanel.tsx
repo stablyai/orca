@@ -373,7 +373,7 @@ export function MobileBotPanel(props: {
         bot={bot}
         showToast={showToast}
         reads={props.routeBot.itemReads}
-        online={props.online}
+        online={props.online && props.shown}
         hostName={props.hostName}
         onBack={pager.close}
         setSheet={setSheet}

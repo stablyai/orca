@@ -38,12 +38,15 @@ export async function addItem(
   const { runtime } = context
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
-  const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
-  const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
-  const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.bots.list())
     : writer.bot
+  const ownChat = target.id === writer.bot.id && params.chat === undefined
+  const typed = (params.links ?? []).map((ref) =>
+    parseWritableItemLink(ref, '<n>', !writer.actsForAccounts && ownChat)
+  )
+  const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
+  const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const fields = {
     title: params.title,
     ...(params.description !== undefined ? { description: params.description } : {}),
@@ -53,7 +56,7 @@ export async function addItem(
     ...(startedIn ? { startedIn } : {}),
     ...(actsFor ? { actsFor } : {})
   }
-  if (target.id === writer.bot.id && params.chat === undefined) {
+  if (ownChat) {
     const outcome = await store.add(
       {
         ...fields,

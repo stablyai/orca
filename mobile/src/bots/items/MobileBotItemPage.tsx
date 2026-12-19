@@ -3,6 +3,7 @@
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
 // card in the box's place. Back returns to the list; up and down under the box step through it, "4 of 6".
 import { useRef } from 'react'
+import { useItemSession, type ItemNavigation } from './use-item-session'
 import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
@@ -12,14 +13,9 @@ import {
   BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
 import { botItemAttachmentTarget } from '../../../../src/shared/agent-session/agent-session-attachments'
-import {
-  isBotItemLive,
-  isBotItemSnoozed,
-  type BotItem
-} from '../../../../src/shared/bots/bot-items'
+import { isBotItemLive, isBotItemSnoozed } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { isBotItemReplyingTo } from '../../../../src/shared/bots/bot-item-replying'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListRow'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
@@ -78,15 +74,12 @@ export function MobileBotItemPage({
   reads,
   online,
   hostName,
-  onBack,
   setSheet,
-  onOpenChat,
-  onOpenWorker,
-  onOpenFile,
   onCommentBoxHeight,
   stepper,
-  showToast
-}: {
+  showToast,
+  ...navigation
+}: ItemNavigation & {
   client: RpcClient | null
   /** The paired and execution host the item lives on; two hosts can hold the same bot and item ids. */
   hostKey: string
@@ -105,11 +98,7 @@ export function MobileBotItemPage({
   reads: number
   online: boolean
   hostName: string
-  onBack: () => void
   setSheet: (sheet: BotItemSheet) => void
-  onOpenChat: (item: BotItem, chatId?: string) => void
-  onOpenWorker: (worker: BotChatTreeWorker) => void
-  onOpenFile: (path: string) => void
   /** The docked box's height, so a toast sits just above it. */
   onCommentBoxHeight: (height: number) => void
 }) {
@@ -174,7 +163,14 @@ export function MobileBotItemPage({
     hasDraft: !boxEmpty
   })
   const commentField = useRef<TextInputInstance>(null)
-  const links = useMobileBotItemLinks({ bot, links: view.item?.links, onOpenWorker, onOpenFile })
+  const { onOpenFile, onOpenChat, onBack, ...actions } = useItemSession(
+    online ? client : null,
+    itemKey,
+    navigation,
+    showToast,
+    !!bot.shareViewer
+  )
+  const links = useMobileBotItemLinks({ bot, links: view.item?.links, onOpenFile, ...actions })
   const item = view.item
   const titleScroll = useBotItemPageTitleScroll(jump)
   // The row under the box hides while the keyboard is up; the header then names the place itself.

@@ -152,6 +152,8 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
       const stateWord = botWorkerStateWord(botItemWorkerRow(row.link).state, t)
       return [fallbackTitle, stateWord].filter(Boolean).join('\n')
     }
+    case 'session':
+      return t('bots.items.link.session', 'Open session')
     case 'web':
     case 'file':
       return ''
@@ -164,12 +166,14 @@ export type BotItemLinkPress = { title: string; message?: string; url?: string; 
 export function MobileBotItemLinkRow({
   bot,
   entry,
+  onOpenSession,
   onOpenWorker,
   onOpenFile,
   onLongPress
 }: {
   bot: { id: string; name: string }
   entry: BotItemLinkRow
+  onOpenSession?: (address: string) => void
   onOpenWorker: (worker: BotChatTreeWorker) => void
   /** Opens a file in the bot's folder; refuses one outside it. */
   onOpenFile: (path: string) => void
@@ -178,6 +182,20 @@ export function MobileBotItemLinkRow({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   switch (entry.kind) {
+    case 'session': {
+      const title = t('bots.items.link.session', 'Open session')
+      return (
+        <ListRow
+          emphasis="content"
+          compactText
+          title={title}
+          leading={<Link2 size={ICON} color={colors.textMuted} />}
+          disabled={!onOpenSession}
+          onPress={() => onOpenSession?.(entry.address)}
+          onLongPress={() => onLongPress({ title, message: entry.address, copy: entry.address })}
+        />
+      )
+    }
     case 'worker': {
       const worker = botItemWorkerRow(entry.link)
       return (

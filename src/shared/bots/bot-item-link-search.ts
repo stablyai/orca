@@ -15,6 +15,7 @@ function botItemLinkKind(row: BotItemLinkRow): BotItemLinkKind | null {
       return 'prs'
     case 'file':
       return 'files'
+    case 'session':
     case 'web':
     case 'automation':
       return null
@@ -44,6 +45,8 @@ function searchFields(row: BotItemLinkRow): (string | null | undefined)[] {
       return [row.title, `#${row.number}`, `${row.repo}#${row.number}`, row.state, row.type]
     case 'server-pr':
       return ['pr']
+    case 'session':
+      return [row.address]
     case 'web':
       return [row.title, row.url]
     case 'file':

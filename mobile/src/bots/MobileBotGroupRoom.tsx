@@ -374,7 +374,8 @@ export function MobileBotGroupRoom({
       />
       {itemsOnPhone ? (
         <MobileBotGroupItems
-          visible={itemsOpen}
+          opened={itemsOpen}
+          visible={itemsOpen && visible}
           onClose={() => setItemsOpen(false)}
           client={client}
           groupId={groupId}

@@ -15,6 +15,7 @@ import type {
 } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import {
   agentConversationPlaces,
+  openAgentPane,
   projectAgentConversationList
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
@@ -48,6 +49,24 @@ export const AGENT_CONVERSATION_METHODS = [
     params: AgentShowParams,
     handler: async (params, { runtime }): Promise<AgentShowResult> => {
       const resolved = await resolveAgentConversation(runtime, params.id)
+      if (params.locateOnly) {
+        const pane = await openAgentPane(resolved)
+        const ptyId = pane?.terminalHandle
+          ? runtime.getTerminalPtyIdForHandle(pane.terminalHandle)
+          : null
+        return {
+          orcaSessionId: resolved.orcaSessionId,
+          kind: resolved.kind,
+          places: [],
+          // The workspace hold covers terminals and outlives a chat's wake; a chat has its own mark.
+          openPane:
+            resolved.kind === 'chat'
+              ? pane
+              : pane && ptyId && !runtime.isWorktreeTerminalSleepHeld(pane.worktreeId, 'local')
+                ? { ...pane, ptyId }
+                : null
+        }
+      }
       return {
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,

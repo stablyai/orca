@@ -27,6 +27,7 @@ import {
 export function MobileBotItemLinksPage({
   rows,
   bot,
+  onOpenSession,
   onOpenWorker,
   onOpenFile,
   onLongPress,
@@ -35,6 +36,7 @@ export function MobileBotItemLinksPage({
   /** The item's rows, most important first, as its Links section orders them. */
   rows: readonly BotItemLinkRow[]
   bot: { id: string; name: string }
+  onOpenSession?: (address: string) => void
   onOpenWorker: (worker: BotChatTreeWorker) => void
   onOpenFile: (path: string) => void
   onLongPress: (press: BotItemLinkPress) => void
@@ -129,6 +131,7 @@ export function MobileBotItemLinksPage({
           <MobileBotItemLinkRow
             entry={item}
             bot={bot}
+            onOpenSession={onOpenSession}
             onOpenWorker={onOpenWorker}
             onOpenFile={onOpenFile}
             onLongPress={onLongPress}

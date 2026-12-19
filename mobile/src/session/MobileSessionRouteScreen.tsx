@@ -20,6 +20,13 @@ function MobileSessionRouteContent() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const controller = useMobileSessionController()
+  if (controller.itemFailure) {
+    return (
+      <View style={styles.container}>
+        <MobileStateView title={controller.itemFailure} />
+      </View>
+    )
+  }
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
   if (
     !controller.terminalPreferencesReady ||

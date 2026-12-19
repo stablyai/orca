@@ -1,5 +1,6 @@
 // The item file's transactions and the row-level steps every write shares: appending an event,
 // linking, and checking who may write.
+import { botItemSessionAddress } from '../../shared/bots/bot-item-session-ref'
 import type SyncDatabase from '../sqlite/sync-database'
 import {
   isOpenBotItemStatus,
@@ -9,7 +10,12 @@ import {
 import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
-import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
+import {
+  assertBotItemOpen,
+  assertBotItemLinkRoom,
+  linkWords,
+  type BotItemLinkInput
+} from './bot-items-input'
 import {
   hasKeptWaitingAsks,
   keepWaitingAsksQuietly,
@@ -324,6 +330,12 @@ export function assertBotItemAttach(
   links: readonly BotItemLinkInput[],
   startedBy: (dispatchId: string) => string | null
 ): void {
+  if (
+    (actor.kind !== 'bot' || actor.botId !== item.ownerBotId || item.actsForAccounts) &&
+    links.some((link) => link.kind === 'url' && botItemSessionAddress(link.ref))
+  ) {
+    throw new BotItemError('not_owner', 'Only link sessions on your own private items.')
+  }
   if (actor.kind === 'bot' && actor.botId !== item.ownerBotId) {
     const other = links.find(
       (link) => link.kind === 'dispatch' && startedBy(link.ref) !== actor.botId
@@ -340,17 +352,4 @@ export function assertBotItemAttach(
     return
   }
   assertBotItemOpen(item)
-}
-
-function assertBotItemOpen(item: BotItemRecord, reopenTo?: BotItemStatus): void {
-  if (isOpenBotItemStatus(item.status)) {
-    return
-  }
-  const closed = item.status === 'done' ? 'done' : 'canceled'
-  if (reopenTo !== 'planned' && reopenTo !== 'working') {
-    throw new BotItemError(
-      'item_closed',
-      `Item ${item.number} is ${closed}; reopen it with \`--status planned\` or \`--status in-progress\`, or comment on it.`
-    )
-  }
 }

@@ -2,6 +2,7 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  isOpenBotItemStatus,
   BOT_ITEM_LIMITS,
   type BotItemActor,
   type BotItemCommentImage,
@@ -286,4 +287,17 @@ export function mailsItemChat(item: BotItemRecord, actor: BotItemActor): boolean
 
 export function linkWords(link: BotItemLinkInput): string {
   return `${link.kind}:${link.ref}`
+}
+
+export function assertBotItemOpen(item: BotItemRecord, reopenTo?: BotItemStatus): void {
+  if (isOpenBotItemStatus(item.status)) {
+    return
+  }
+  const closed = item.status === 'done' ? 'done' : 'canceled'
+  if (reopenTo !== 'planned' && reopenTo !== 'working') {
+    throw new BotItemError(
+      'item_closed',
+      `Item ${item.number} is ${closed}; reopen it with \`--status planned\` or \`--status in-progress\`, or comment on it.`
+    )
+  }
 }

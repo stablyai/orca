@@ -194,7 +194,7 @@ function botLines(
   }
   const lines = new Map<string, BotItemNoteLine & { kind: 'line' }>()
   for (const itemEntries of byItem(entries)) {
-    const act = botAct(itemEntries)
+    const act = botAct(itemEntries, t)
     const questions = separateQuestions && separateBotQuestions(itemEntries, act, sentence)
     if (questions && questions.length) {
       questions.forEach((line, index) => lines.set(`ask:${line.items[0]!.uid}:${index}`, line))

@@ -22,6 +22,42 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
+const sessionLocation = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.items.session-location',
+    method: 'agent.show',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'bot-item-session',
+      z.object({
+        openPane: z
+          .object({
+            worktreeId: z.string().min(1),
+            paneKey: z.string().min(1),
+            terminalHandle: z.string().min(1).optional(),
+            ptyId: z.string().min(1).optional()
+          })
+          .nullable()
+      })
+    )
+  })
+)
+
+export async function locateItemSession(client: RpcClient, address: string) {
+  try {
+    const reply = await sessionLocation.request(
+      client,
+      { id: address, locateOnly: true },
+      { timeoutMs: 5000, failWhenDisconnected: true }
+    )
+    const answer = readHostMethodReply(reply, sessionLocation.interpret)
+    return answer.kind === 'answered' ? answer.value.openPane : null
+  } catch {
+    return null
+  }
+}
+
 const itemsList = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.items.owner.list-or-skip',

@@ -13,6 +13,7 @@ import type { WorktreeTerminalMutationKind } from '../../workspaces/lifecycle/wo
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { commitWorkspaceSessionEditOnStore } from './commit-workspace-session-edit'
 import {
+  type ExecutionHostId,
   getWorktreeExecutionHostId,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -23,6 +24,7 @@ import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import { summarizeWorktreePtyStopVerdict } from '../../workspaces/removal/worktree-pty-stop-verdict'
 import { clearClosedWorktreeResumeRecords } from './worktree-sleep-resume-records'
 import {
+  hostSleepKey,
   anySleepKeyNames,
   listSleepWorkspaceId,
   resolveSleepScope
@@ -262,7 +264,10 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
   }
 
   /** Whether the host itself has put (or is putting) this worktree's terminals to sleep. */
-  protected isWorktreeTerminalSleepHeld(worktreeId: string): boolean {
+  isWorktreeTerminalSleepHeld(worktreeId: string, hostId?: ExecutionHostId): boolean {
+    if (hostId !== undefined) {
+      return this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, worktreeId))
+    }
     return anySleepKeyNames(this.terminalSleepStateByHostWorktree.keys(), worktreeId)
   }
 

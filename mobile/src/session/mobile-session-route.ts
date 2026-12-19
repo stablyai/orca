@@ -1,3 +1,4 @@
+import { isLiveItemPane } from './live-item-pane'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import {
   HOST_SESSION_ROUTE,
@@ -46,7 +47,7 @@ export function mobileSessionRouteTarget({
     params: {
       hostId,
       worktreeId,
-      [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1',
+      ...(!isLiveItemPane(paneKey) ? { [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1' } : {}),
       ...(name ? { name } : {}),
       ...(paneKey ? { paneKey, [SESSION_PANE_INTENT_PARAM]: nextPaneIntent() } : {}),
       ...(botItem ? { botItem } : {}),

@@ -18,7 +18,8 @@ export const AgentListParams = lazyZodSchema(() =>
 
 export const AgentShowParams = lazyZodSchema(() =>
   z.object({
-    id: requiredString('Missing agent ID')
+    id: requiredString('Missing agent ID'),
+    locateOnly: z.literal(true).optional()
   })
 )
 

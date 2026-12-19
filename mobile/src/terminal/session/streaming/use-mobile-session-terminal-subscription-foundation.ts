@@ -1,3 +1,5 @@
+import { SESSION_PANE_INTENT_PARAM } from '../../../session/session-pane-intent'
+import { isLiveItemPane } from '../../../session/live-item-pane'
 import { useRef, useCallback, useLayoutEffect, useState } from 'react'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useSessionRouteRequest } from '../../../session/use-session-route-request'
@@ -32,6 +34,8 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   } = scope
   const [terminalResume] = useState(() => new TerminalResumeState())
   const terminalModesRef = useRef<Map<string, MobileDisplayMode>>(new Map())
+  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  const liveItemRoute = isLiveItemPane(paneRequest?.value)
   const openIntentRequest = useSessionRouteRequest(BRIDGE_OPEN_INTENT_ROUTE_PARAM)
   const awaitingInitialRouteOpenRef = useRef<boolean | string>(false)
   const consumedOpenIntentRef = useRef<typeof openIntentRequest>(null)
@@ -123,6 +127,8 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   return {
     terminalResume,
     terminalModesRef,
+    paneRequest,
+    liveItemRoute,
     openIntentRequest,
     awaitingInitialRouteOpenRef,
     getTerminalRef,
