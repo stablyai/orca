@@ -14,6 +14,7 @@ import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import type { NativeChatSideChatForkPoint } from '../../messages/actions/native-chat-side-chat-fork-point'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
+import { useNativeChatShownLiveLine } from './use-native-chat-shown-live-line'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { useBotForChat } from '@/components/bots/bot-workspace'
@@ -45,11 +46,13 @@ export function useNativeChatTranscriptSlots({
   line,
   structureMessages,
   agentName,
+  transcriptKey = '',
   ...input
 }: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'> & {
   /** `messages` as of their last change other than a streaming reply's text, row for row. */
   structureMessages?: readonly NativeChatMessage[]
   agentName?: string
+  transcriptKey?: string
   line: {
     /** The row drawn under the transcript, if any. */
     tailRow: 'awaiting-input' | 'activity' | null
@@ -64,6 +67,7 @@ export function useNativeChatTranscriptSlots({
   slots: NativeChatTranscriptSlot[]
   forkPoint: NativeChatSideChatForkPoint | null
   liveLine: NativeChatLiveLine | null
+  runThinking: boolean
   botChat: boolean
   unfoldedForFind: boolean
 } {
@@ -288,7 +292,7 @@ export function useNativeChatTranscriptSlots({
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys } = useMemo(
+  const { slots, forkPoint, quietTurnKeys, trailingRunLive } = useMemo(
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
@@ -299,5 +303,7 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  return { slots, forkPoint, liveLine, botChat, unfoldedForFind }
+  const shown = useNativeChatShownLiveLine(liveLine, trailingRunLive, messages, transcriptKey)
+  const { runThinking } = shown
+  return { slots, forkPoint, liveLine: shown.line, runThinking, botChat, unfoldedForFind }
 }

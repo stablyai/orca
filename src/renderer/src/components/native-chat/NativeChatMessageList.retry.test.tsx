@@ -161,7 +161,9 @@ describe('NativeChatMessageList provider retry activity line', () => {
         wireActivity(null, BASE_TIME + 12_500)
       )
     )
-    expect(activityElement()?.textContent).toBe('Working…')
+    expect(activityElement()).toBeNull()
+    act(() => void vi.advanceTimersByTime(1_500))
+    expect(activityElement()?.textContent).toBe('Thinking')
     expect(screen.queryByText(/recovered|reconnected/i)).toBeNull()
   })
 

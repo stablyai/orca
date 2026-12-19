@@ -13,6 +13,7 @@ import { structuredSessionForegroundCommands } from '../../../../../../shared/ag
 import { useStructuredAgentTurnTiming } from '../../conversation/turns/use-structured-agent-turn-timing'
 import { agentSessionCurrentContextRows } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { structuredHostClockOffsetMs } from '../../../../../../shared/agent-session/view/live-read/structured-host-clock-offset'
 import { awaitingCurrentRequestsAuthority } from '../../../../../../shared/agent-session/requests/agent-session-current-requests'
 
 const NO_JOURNAL_ITEMS: StructuredAgentSessionState['items'] = []
@@ -23,6 +24,8 @@ const NO_SUBAGENT_ROSTER: StructuredAgentSubagentRoster = new Map()
 export type StructuredAgentSessionHostWork = {
   actionablePromptIds?: readonly string[]
   working?: boolean
+  /** Client minus host clock in whole seconds, for host-stamped live clocks. */
+  hostClockOffsetMs?: number
 }
 
 export function useStructuredAgentSessionTransportState(
@@ -81,12 +84,15 @@ export function useStructuredAgentSessionTransportState(
       structuredSessionForegroundCommands(roster, { items: rows, latestTurn })
     )
   }, [enabled, rows, latestTurn, state.backgroundTasks, turnId])
+  // Rounded, so it changes only when the skew moves a whole second.
+  const hostClockOffsetMs = structuredHostClockOffsetMs(enabled ? state.hostClock : null)
   const hostWork = useMemo<StructuredAgentSessionHostWork>(
     () => ({
       ...(actionablePromptIds ? { actionablePromptIds } : {}),
-      ...(hostWorking !== undefined ? { working: hostWorking } : {})
+      ...(hostWorking !== undefined ? { working: hostWorking } : {}),
+      ...(hostClockOffsetMs !== 0 ? { hostClockOffsetMs } : {})
     }),
-    [actionablePromptIds, hostWorking]
+    [actionablePromptIds, hostWorking, hostClockOffsetMs]
   )
   return {
     journalItems,
