@@ -24,7 +24,7 @@ import {
 } from '../../turn-delivery/send-agent-turn'
 import { startRefusalIsFinal } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { subscribeForRedrive } from './structured-session-journal-redrive'
-import { observeMailSend, waitingMailCard } from './structured-mail-card-reads'
+import * as cardReads from './structured-mail-card-reads'
 import type { JournalPublication } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isAgentSessionContextClear } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
@@ -159,14 +159,14 @@ export function createStructuredMailboxPointerHost(
       return { epoch: '', state: { kind: 'unreadable' }, body: null, withdrawal: 'unknown' }
     },
     observe(sessionId, operationId) {
-      return observeMailSend(sessionId, operationId)
+      return cardReads.observeMailSend(sessionId, operationId)
     },
 
     wakeQueue(sessionId, mailboxHandle) {
       return wakeStructuredMailQueue(getStructuredAgentSessionHost(), sessionId, mailboxHandle)
     },
 
-    waitingCard: waitingMailCard,
+    waitingCard: cardReads.waitingMailCard,
 
     async withdraw(sessionId, operationId) {
       const host = getStructuredAgentSessionHost()
@@ -183,7 +183,7 @@ export function createStructuredMailboxPointerHost(
         const { journal } = await host.conversation(sessionId)
         const card = await journal.queuedMessages.get(operationId)
         if (card && !isUnsettledQueuedMessage(card)) {
-          return await observeMailSend(sessionId, operationId)
+          return await cardReads.observeMailSend(sessionId, operationId)
         }
       } catch {
         return { kind: 'unreadable' }
@@ -211,7 +211,9 @@ export function createStructuredMailboxPointerHost(
         return { kind: 'unreadable' }
       }
       // A no-op may have lost to handoff; only the host's send answer can settle that attempt.
-      return result.value.deleted ? { kind: 'withdrawn' } : observeMailSend(sessionId, operationId)
+      return result.value.deleted
+        ? { kind: 'withdrawn' }
+        : cardReads.observeMailSend(sessionId, operationId)
     },
 
     watchJournal(sessionId, onActivity) {
@@ -245,18 +247,10 @@ export function createStructuredMailboxPointerHost(
       return host ? subscribeForRedrive(host, sessionId, onActivity, relevant) : () => {}
     },
 
-    async idle(sessionId) {
-      // A send would start a turn now: nothing running, and nothing that would hold the card queued.
-      const admit = await readStructuredMailAdmitFacts(sessionId)
-      return (
-        admit?.attached === true &&
-        admit.turnRunning === false &&
-        admit.fenced &&
-        admit.refusal === null &&
-        !admit.behindPrompt &&
-        admit.failedTurn === undefined
-      )
-    },
+    // A send would start a turn now: nothing running, and nothing that would hold the card queued.
+    idle: async (id) => cardReads.admitAllowsTurn(await readStructuredMailAdmitFacts(id), false),
+
+    canJoinTurn: (id) => cardReads.canJoinStructuredTurn(id, readStructuredMailAdmitFacts),
 
     currentFence(sessionId) {
       return (
@@ -268,6 +262,9 @@ export function createStructuredMailboxPointerHost(
       const host = getStructuredAgentSessionHost()
       if (!host) {
         return { kind: 'unattached' }
+      }
+      const refusePassive = (): never => {
+        throw new StructuredMailNoRunningAgentError(true)
       }
       let outcome: StructuredSessionTurnOutcome
       try {
@@ -284,12 +281,13 @@ export function createStructuredMailboxPointerHost(
             delivery: 'queue',
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
-            beforeRun: () => {
-              const running =
-                host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
-              const block = running
-                ? null
-                : mailStartBlock(host, input.sessionId, input.mailboxHandle)
+            beforeRun: async () => {
+              const id = input.sessionId
+              const running = host.agentRunning(id) && !host.reads.agentStarting(id)
+              if (input.passiveOnly && !(await cardReads.canPassiveJoin(host, id, running))) {
+                refusePassive()
+              }
+              const block = running ? null : mailStartBlock(host, id, input.mailboxHandle)
               if (block) {
                 throw new StructuredMailNoRunningAgentError(block === 'launchFolderMissing')
               }
@@ -298,6 +296,9 @@ export function createStructuredMailboxPointerHost(
               }
               owner?.beforeSend(input)
             },
+            ...cardReads.mailAdmitGuard(host, input, refusePassive, () => {
+              throw new StructuredMailObsoleteError()
+            }),
             ...(input.admitted ? { admitted: input.admitted } : {})
           }
         })
@@ -314,7 +315,7 @@ export function createStructuredMailboxPointerHost(
         case 'refused':
           return outcome.refusal.code === AGENT_SESSION_NOT_ATTACHED.code
             ? { kind: 'unattached' }
-            : startRefusalIsFinal(outcome.refusal)
+            : startRefusalIsFinal(outcome.refusal) || input.passiveOnly
               ? { kind: 'refused', final: true }
               : { kind: 'refused' }
         case 'queued':
