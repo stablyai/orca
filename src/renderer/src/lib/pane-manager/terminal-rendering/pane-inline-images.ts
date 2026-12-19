@@ -25,9 +25,20 @@ export function terminalRendersInlineImages(terminal: Terminal): boolean {
 }
 
 export type TerminalInlineImageCell = {
+  hasCanvas: () => boolean
   readCanvas: () => HTMLCanvasElement | null
   retain: () => () => void
   release: () => void
+}
+
+type CapturedImage = {
+  hasImageAt: (x: number, y: number) => boolean
+  readImageAt: (x: number, y: number) => HTMLCanvasElement | undefined
+}
+
+// The pinned addon patch adds this capability; an unpatched addon keeps the conservative fallback.
+type ImageAddonWithCapture = ImageAddon & {
+  captureImageAtBufferCell?: (x: number, y: number) => CapturedImage | undefined
 }
 
 export function captureTerminalInlineImageCell(
@@ -35,21 +46,21 @@ export function captureTerminalInlineImageCell(
   x: number,
   y: number
 ): TerminalInlineImageCell | null {
-  const addon = terminalsRenderingInlineImages.get(terminal)
+  const addon: ImageAddonWithCapture | undefined = terminalsRenderingInlineImages.get(terminal)
   if (!addon) {
     return null
   }
   let buffer: Terminal['buffer']['active']
   let marker: ReturnType<Terminal['registerMarker']> | undefined
+  let capturedImage: CapturedImage | undefined
+  const captureImage = addon.captureImageAtBufferCell
   try {
     buffer = terminal.buffer.active
-    if (
-      x < 0 ||
-      x >= terminal.cols ||
-      y < 0 ||
-      y >= buffer.length ||
-      !addon.getImageAtBufferCell(x, y)
-    ) {
+    if (x < 0 || x >= terminal.cols || y < 0 || y >= buffer.length) {
+      return null
+    }
+    capturedImage = captureImage?.call(addon, x, y)
+    if (captureImage ? !capturedImage : !addon.getImageAtBufferCell(x, y)) {
       return null
     }
     if (buffer.type === 'normal') {
@@ -85,37 +96,47 @@ export function captureTerminalInlineImageCell(
       }
     }
   }
-  // A marker tracks the row, not the tile or raster identity. Fail closed on content changes.
   try {
     if (marker) {
       subscriptions.push(marker.onDispose(dispose))
     }
-    subscriptions.push(terminal.onWriteParsed(dispose))
     subscriptions.push(terminal.onResize(dispose))
     subscriptions.push(terminal.buffer.onBufferChange(dispose))
-    subscriptions.push(addon.onImageAdded(dispose))
+    // Without a raster handle, a tracked row alone cannot prove that the clicked tile survived.
+    if (!capturedImage) {
+      subscriptions.push(terminal.onWriteParsed(dispose))
+      subscriptions.push(addon.onImageAdded(dispose))
+    }
   } catch {
     dispose()
     return null
   }
+  const atCurrentCell = <T>(read: (row: number) => T): T | null => {
+    try {
+      // The alternate buffer has no scrollback or public marker.
+      const row = marker?.line ?? y
+      return !disposed &&
+        !marker?.isDisposed &&
+        row >= 0 &&
+        row < buffer.length &&
+        x < terminal.cols &&
+        terminal.buffer.active === buffer &&
+        terminalsRenderingInlineImages.get(terminal) === addon
+        ? read(row)
+        : null
+    } catch {
+      return null
+    }
+  }
   return {
-    readCanvas: () => {
-      try {
-        // The alternate buffer has no scrollback; parsed output and resize both invalidate it.
-        const row = marker?.line ?? y
-        return !disposed &&
-          !marker?.isDisposed &&
-          row >= 0 &&
-          row < buffer.length &&
-          x < terminal.cols &&
-          terminal.buffer.active === buffer &&
-          terminalsRenderingInlineImages.get(terminal) === addon
-          ? (addon.getImageAtBufferCell(x, row) ?? null)
-          : null
-      } catch {
-        return null
-      }
-    },
+    hasCanvas: () =>
+      atCurrentCell((row) =>
+        capturedImage ? capturedImage.hasImageAt(x, row) : !!addon.getImageAtBufferCell(x, row)
+      ) === true,
+    readCanvas: () =>
+      atCurrentCell((row) =>
+        capturedImage ? capturedImage.readImageAt(x, row) : addon.getImageAtBufferCell(x, row)
+      ) ?? null,
     retain: () => {
       retained += 1
       return releaseLease()

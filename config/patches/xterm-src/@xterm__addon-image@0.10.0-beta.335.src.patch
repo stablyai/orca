@@ -105,17 +105,21 @@ index 559b907416eb38318f439d060d7f89311ed34c7e..73cedbe99f831bffd202697cc8ba80a4
      const cw = this._renderer.dimensions?.css.cell.width || CELL_SIZE_DEFAULT.width;
      const ch = this._renderer.dimensions?.css.cell.height || CELL_SIZE_DEFAULT.height;
 diff --git a/src/ImageAddon.ts b/src/ImageAddon.ts
-index 8fd39543118cd420e36c1614c1af370b6c7bbfbb..fcabb492ab1e21853f7c473f8c4d085e1ab12414 100644
+index 8fd39543118cd420e36c1614c1af370b6c7bbfbb..45f3345bbb546781df97aa73c7373313fe64a6e3 100644
 --- a/src/ImageAddon.ts
 +++ b/src/ImageAddon.ts
-@@ -6,6 +6,7 @@
+@@ -6,9 +6,10 @@
  import type { ITerminalAddon, IDisposable } from '@xterm/xterm';
  import type { ImageAddon as IImageApi } from '@xterm/addon-image';
  import { Emitter, type IEvent } from 'common/Event';
 +import { MicrotaskTimer } from 'common/Async';
  import { IIPHandler } from './IIPHandler';
  import { ImageRenderer } from './ImageRenderer';
- import { ImageStorage, CELL_SIZE_DEFAULT } from './ImageStorage';
+-import { ImageStorage, CELL_SIZE_DEFAULT } from './ImageStorage';
++import { ImageStorage, CELL_SIZE_DEFAULT, type IImageCellCapture } from './ImageStorage';
+ import { KittyGraphicsHandler } from './kitty/KittyGraphicsHandler';
+ import { KittyImageStorage } from './kitty/KittyImageStorage';
+ import { SixelHandler } from './SixelHandler';
 @@ -113,6 +114,7 @@ export class ImageAddon implements ITerminalAddon, IImageApi {
    }
  
@@ -147,6 +151,18 @@ index 8fd39543118cd420e36c1614c1af370b6c7bbfbb..fcabb492ab1e21853f7c473f8c4d085e
      }
    }
  
+@@ -250,6 +259,11 @@ export class ImageAddon implements ITerminalAddon, IImageApi {
+     return this._storage?.getImageAtBufferCell(x, y);
+   }
+ 
++  /** Capture a tile that can be read only while the same raster is still at the supplied cell. */
++  public captureImageAtBufferCell(x: number, y: number): IImageCellCapture | undefined {
++    return this._storage?.captureImageAtBufferCell(x, y);
++  }
++
+   public extractTileAtBufferCell(x: number, y: number): HTMLCanvasElement | undefined {
+     return this._storage?.extractTileAtBufferCell(x, y);
+   }
 diff --git a/src/ImageRenderer.ts b/src/ImageRenderer.ts
 index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dcf8c4a25f 100644
 --- a/src/ImageRenderer.ts
@@ -369,10 +385,22 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dc
  
    public get document(): Document | undefined {
 diff --git a/src/ImageStorage.ts b/src/ImageStorage.ts
-index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..189288f0cab7a50ffc2b255c0c8f4e18d3065147 100644
+index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..07b4e66e172114cf9f710e020939ab813b518a27 100644
 --- a/src/ImageStorage.ts
 +++ b/src/ImageStorage.ts
-@@ -49,6 +49,8 @@ export class ImageStorage implements IDisposable {
+@@ -24,6 +24,11 @@ class ImageTileInfo {
+   }
+ }
+ 
++export interface IImageCellCapture {
++  hasImageAt(x: number, y: number): boolean;
++  readImageAt(x: number, y: number): HTMLCanvasElement | undefined;
++}
++
+ /**
+  * ImageStorage - extension of CoreTerminal:
+  * - hold image data
+@@ -49,6 +54,8 @@ export class ImageStorage implements IDisposable {
    private _viewportMetrics: { cols: number, rows: number };
    public onImageAdded: (() => void) | undefined;
    public onImageDeleted: ((storageId: number) => void) | undefined;
@@ -381,7 +409,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..189288f0cab7a50ffc2b255c0c8f4e18
  
    constructor(
      private _terminal: ITerminalExt,
-@@ -74,12 +76,9 @@ export class ImageStorage implements IDisposable {
+@@ -74,12 +81,9 @@ export class ImageStorage implements IDisposable {
    }
  
    public reset(): void {
@@ -396,7 +424,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..189288f0cab7a50ffc2b255c0c8f4e18
      this._renderer.clearAll();
    }
  
-@@ -121,6 +120,7 @@ export class ImageStorage implements IDisposable {
+@@ -121,6 +125,7 @@ export class ImageStorage implements IDisposable {
        spec.orig.close();
      }
      this.onImageDeleted?.(id);
@@ -404,7 +432,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..189288f0cab7a50ffc2b255c0c8f4e18
    }
  
    /**
-@@ -155,6 +155,36 @@ export class ImageStorage implements IDisposable {
+@@ -155,6 +160,36 @@ export class ImageStorage implements IDisposable {
      }
    }
  
@@ -441,7 +469,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..189288f0cab7a50ffc2b255c0c8f4e18
    /**
     * Method to add an image to the storage.
     * @param img - The image to add (canvas or bitmap).
-@@ -226,7 +256,7 @@ export class ImageStorage implements IDisposable {
+@@ -226,7 +261,7 @@ export class ImageStorage implements IDisposable {
      // deleted images with zero tile count
      const zero = [];
      for (const [id, spec] of this._images.entries()) {
@@ -450,7 +478,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..189288f0cab7a50ffc2b255c0c8f4e18
          spec.marker?.dispose();
          zero.push(id);
        }
-@@ -349,6 +379,7 @@ export class ImageStorage implements IDisposable {
+@@ -349,6 +384,7 @@ export class ImageStorage implements IDisposable {
      for (let row = start; row <= end; ++row) {
        const line = buffer.lines.get(row + buffer.ydisp);
        if (!line) return;
@@ -458,7 +486,69 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..189288f0cab7a50ffc2b255c0c8f4e18
        for (let col = 0; col < cols; ++col) {
          const e = line.getExtended(col)?.payload;
          if (e instanceof ImageTileInfo) {
-@@ -571,7 +602,7 @@ export class ImageStorage implements IDisposable {
+@@ -465,20 +501,50 @@ export class ImageStorage implements IDisposable {
+    * Retrieve original canvas at buffer position.
+    */
+   public getImageAtBufferCell(x: number, y: number): HTMLCanvasElement | undefined {
++    const tile = this._getImageTileAtBufferCell(x, y);
++    return tile && this._toCanvas(this._images.get(tile.imageId)?.orig);
++  }
++
++  /**
++   * Capture a live tile without retaining its raster or exposing storage IDs.
++   * Read at the current cell position; replacement and eviction return undefined.
++   */
++  public captureImageAtBufferCell(x: number, y: number): IImageCellCapture | undefined {
+     const buffer = this._terminal._core.buffer;
+-    const line = buffer.lines.get(y);
+-    if (line) {
+-      const e = line.getExtended(x)?.payload;
+-      if (e instanceof ImageTileInfo && e.imageId && e.imageId !== -1) {
+-        const orig = this._images.get(e.imageId)?.orig;
+-        if (window.ImageBitmap && orig instanceof ImageBitmap) {
+-          const canvas = ImageRenderer.createCanvas(window.document, orig.width, orig.height);
+-          canvas.getContext('2d')?.drawImage(orig, 0, 0, orig.width, orig.height);
+-          return canvas;
+-        }
+-        return orig as HTMLCanvasElement;
++    const tile = this._getImageTileAtBufferCell(x, y);
++    if (!tile || !this._images.get(tile.imageId)?.orig) {
++      return undefined;
++    }
++    const { imageId, tileId } = tile;
++    const currentOriginal = (currentX: number, currentY: number): IImageSpec['orig'] | undefined => {
++      if (this._terminal._core.buffer !== buffer) {
++        return undefined;
+       }
++      const current = this._getImageTileAtBufferCell(currentX, currentY);
++      return current?.imageId === imageId && current.tileId === tileId
++        ? this._images.get(imageId)?.orig
++        : undefined;
++    };
++    return {
++      hasImageAt: (currentX, currentY) => !!currentOriginal(currentX, currentY),
++      readImageAt: (currentX, currentY) => this._toCanvas(currentOriginal(currentX, currentY))
++    };
++  }
++
++  private _getImageTileAtBufferCell(x: number, y: number): ImageTileInfo | undefined {
++    const payload = this._terminal._core.buffer.lines.get(y)?.getExtended(x)?.payload;
++    return payload instanceof ImageTileInfo && payload.imageId && payload.imageId !== -1
++      ? payload
++      : undefined;
++  }
++
++  private _toCanvas(orig: IImageSpec['orig'] | undefined): HTMLCanvasElement | undefined {
++    if (window.ImageBitmap && orig instanceof ImageBitmap) {
++      const canvas = ImageRenderer.createCanvas(window.document, orig.width, orig.height);
++      canvas.getContext('2d')?.drawImage(orig, 0, 0, orig.width, orig.height);
++      return canvas;
+     }
++    return orig as HTMLCanvasElement | undefined;
+   }
+ 
+   /**
+@@ -571,7 +637,7 @@ export class ImageStorage implements IDisposable {
      // deleted images with zero tile count
      const zero = [];
      for (const [id, spec] of this._images.entries()) {

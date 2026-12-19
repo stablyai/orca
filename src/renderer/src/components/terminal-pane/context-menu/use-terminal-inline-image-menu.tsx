@@ -122,7 +122,7 @@ export function useTerminalInlineImageMenu(
         !allowOpen ||
         !selection ||
         !selection.image.isCurrent() ||
-        !selection.image.readCanvas()
+        !selection.image.hasCanvas()
       ) {
         selection?.release()
         return false
