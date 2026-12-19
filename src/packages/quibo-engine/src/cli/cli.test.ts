@@ -43,8 +43,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('ticket CLI', () => {
     expect((await run(...init)).code).toBe(1)
 
     // The dispatcher's host id is only known after it is registered, so it is filled in below.
-    const options = { dispatcher: { intervalMs: 700 } as Record<string, unknown> }
-    engine = createEngine({ ...config, dsn: temp.dsn, options })
+    const dispatcher: { intervalMs: number; machineId?: string } = { intervalMs: 700 }
+    engine = createEngine({ ...config, dsn: temp.dsn, options: { dispatcher } })
     vi.stubEnv('QUIBO_ENGINE_URL', (await engine.api.listen()).url)
     vi.stubEnv('QUIBO_ENGINE_TOKEN', person)
     await run('machine', 'add', 'mini')
@@ -52,7 +52,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('ticket CLI', () => {
     await run('run-agents', 'on', 'mini')
     const agent = (await run('token', 'issue', 'mini')).text
     const connection = connectFromEnvironment()
-    options.dispatcher.machineId = (await connection.call('machines', 'list')).find(
+    dispatcher.machineId = (await connection.call('machines', 'list')).find(
       (machine) => machine.name === 'mini'
     )!.id
 

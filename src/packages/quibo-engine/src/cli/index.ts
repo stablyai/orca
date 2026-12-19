@@ -35,7 +35,7 @@ async function dispatch(argv: string[]): Promise<number> {
     if (positionals.length !== parts.length - words.length) {
       throw new EngineError('invalid', `Usage: ${command.usage}`)
     }
-    return (await command.run(positionals, values as Record<string, string | boolean>)) ?? 0
+    return (await command.run(positionals, values)) ?? 0
   }
   const asked = argv.length === 0 || ['help', '--help', '-h'].includes(argv[0])
   console.log(printable(HELP))

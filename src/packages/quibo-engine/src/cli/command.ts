@@ -1,6 +1,6 @@
-import type { ParseArgsConfig } from 'node:util'
+import type { parseArgs, ParseArgsConfig } from 'node:util'
 
-export type Flags = Record<string, string | boolean | undefined>
+export type Flags = ReturnType<typeof parseArgs>['values']
 
 export type Command = {
   /** The words that select it, then its arguments: 'token issue <machine>'. */

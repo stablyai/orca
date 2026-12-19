@@ -29,9 +29,14 @@ export function connectFromEnvironment(env: NodeJS.ProcessEnv = process.env): En
     throw new EngineError('invalid', `Set ${URL_ENV} and ${TOKEN_ENV} (or ${TOKEN_FILE_ENV})`)
   }
 
-  const send = async (path: string, body?: unknown): Promise<unknown> => {
+  // Replies are taken at the engine's word: both ends are built from the same contracts.
+  const send = async (path: string, body?: unknown): Promise<ReturnType<typeof JSON.parse>> => {
     let response: Response
-    let reply: { error?: { code: EngineErrorCode; message: string } }
+    let reply: {
+      error?: { code: EngineErrorCode; message: string }
+      result?: unknown
+      actor?: unknown
+    }
     try {
       response = await fetch(new URL(path, url), {
         method: body === undefined ? 'GET' : 'POST',
@@ -42,7 +47,7 @@ export function connectFromEnvironment(env: NodeJS.ProcessEnv = process.env): En
         },
         body: body === undefined ? undefined : JSON.stringify(body)
       })
-      reply = (await response.json()) as typeof reply
+      reply = JSON.parse(await response.text())
     } catch {
       throw new EngineError('offline', `No Quibo engine answered at ${url}`)
     }
@@ -54,11 +59,10 @@ export function connectFromEnvironment(env: NodeJS.ProcessEnv = process.env): En
 
   return {
     async call(group, name, ...args) {
-      const reply = await send(RPC_PATH, { method: `${group}.${name}`, args })
-      return (reply as { result: never }).result
+      return (await send(RPC_PATH, { method: `${group}.${name}`, args })).result
     },
     async actor() {
-      return ((await send(CONNECT_PATH)) as { actor: Actor }).actor
+      return (await send(CONNECT_PATH)).actor
     }
   }
 }

@@ -5,6 +5,25 @@ import { describeEvent, followTicket } from './follow'
 import { findProject, findTicket } from './lookup'
 import { print } from './output'
 
+const STATUSES: Record<TicketStatus, true> = {
+  open: true,
+  waiting: true,
+  'needs-approval': true,
+  'needs-owner': true,
+  running: true,
+  stopping: true,
+  done: true,
+  cancelled: true
+}
+
+function toStatus(value: string): TicketStatus {
+  const isStatus = (word: string): word is TicketStatus => Object.hasOwn(STATUSES, word)
+  if (!isStatus(value)) {
+    throw new EngineError('invalid', `Status is one of ${Object.keys(STATUSES).join(', ')}`)
+  }
+  return value
+}
+
 const line = (ticket: Ticket): void =>
   print(`#${ticket.number}`, ticket.status, `p${ticket.priority}`, ticket.title)
 
@@ -15,8 +34,9 @@ export const ticketCommands: Command[] = [
     async run(_args, flags) {
       const engine = connectFromEnvironment()
       const project = text(flags, 'project')
+      const status = text(flags, 'status')
       const tickets = await engine.call('tickets', 'list', {
-        status: text(flags, 'status') as TicketStatus | undefined,
+        status: status === undefined ? undefined : toStatus(status),
         projectId: project ? (await findProject(engine, project)).id : undefined
       })
       tickets.forEach(line)
@@ -83,7 +103,7 @@ export const ticketCommands: Command[] = [
       const ticket = await findTicket(engine, ref)
       line(
         await engine.call('tickets', 'update', ticket.id, ticket.version, {
-          status: status as TicketStatus,
+          status: toStatus(status),
           reason: text(flags, 'reason')
         })
       )
