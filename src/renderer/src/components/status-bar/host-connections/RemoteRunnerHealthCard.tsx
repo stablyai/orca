@@ -1,6 +1,6 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { deriveRunnerHealth } from './runner-health'
 import { useRuntimeHostResources } from './use-runtime-host-resources'
