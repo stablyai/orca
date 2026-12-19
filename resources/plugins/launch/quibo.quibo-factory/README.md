@@ -34,6 +34,10 @@ project selected, send and reply use the `mcp` entry in that project's `workspac
 write to the same database the Inbox reads. The server decides the sender identity, so set it in
 `mcp.env` if it needs one. A failed send keeps the draft and shows the error.
 
+The Kanban reloads every 10 seconds, and within a second when the database sends `NOTIFY tickets`
+(the worker holds one `LISTEN` session, `src/bridge/pg-feed.ts` in `@quibo/core`). Quibo creates no
+triggers, so without a sender on the engine's side only the 10-second poll applies.
+
 **Sample data** (setting `sampleData`, or **Show sample data** on a panel that cannot load) makes Kanban, the
 ticket view and Inbox show invented rows from `worker/sample-data.mjs` without opening any database, and marks
 them as sample data. Send and reply are refused before the MCP hub is read. The Workers panel is unaffected.

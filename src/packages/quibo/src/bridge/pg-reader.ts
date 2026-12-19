@@ -64,8 +64,9 @@ function clampLimit(limit: number): number {
 export type PgReader = Awaited<ReturnType<typeof createPgReader>>
 
 export async function createPgReader(options: PgReaderOptions) {
+  const connection = parseFactoryDsn(await resolveDsn(options.dsn, options.env))
   const pool = new Pool({
-    ...parseFactoryDsn(await resolveDsn(options.dsn, options.env)),
+    ...connection,
     max: MAX_CONNECTIONS,
     connectionTimeoutMillis: QUERY_TIMEOUT_MS,
     query_timeout: QUERY_TIMEOUT_MS,
@@ -93,6 +94,8 @@ export async function createPgReader(options: PgReaderOptions) {
   }
 
   return {
+    /** For a LISTEN session on the same database; holds the password. */
+    connection,
     tickets: (limit = 200) =>
       select(
         TicketRow,
