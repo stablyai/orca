@@ -5,11 +5,16 @@ import {
   GitPullRequestDraft,
   type LucideIcon
 } from 'lucide-react'
-import type { CheckPresentationOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type {
   HostedReviewProvider,
   HostedReviewState
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { Translate } from '@/i18n/use-translate'
+import type { ReviewIconReview } from '@/components/github/review-status-icon'
+import {
+  getReviewIconTone,
+  getReviewStateIcon
+} from '@/components/github/review-state-presentation'
 
 export const STATE_INFO = {
   merged: [GitMerge, 'text-purple-600 dark:text-purple-400'],
@@ -26,24 +31,30 @@ export function getPullRequestStateIcon(
   return [state === 'open' && provider === 'gitlab' ? GitMerge : BaseIcon, tone]
 }
 
-export function resolvePullRequestTabIcon(
-  review:
-    | {
-        state?: HostedReviewState | null
-        provider?: HostedReviewProvider
-        checksStatus?: CheckPresentationOutcome | null
-      }
-    | null
-    | undefined
-): { icon: LucideIcon; iconClassName?: string; statusIndicator: 'pending' | 'failure' | null } {
-  if (!review?.state) {
-    return { icon: GitPullRequest, statusIndicator: null }
+export function getPullRequestStateWord(state: HostedReviewState, t: Translate): string {
+  return state === 'draft'
+    ? t('pullRequestSidebar.statusDraft', 'Draft')
+    : state === 'open'
+      ? t('pullRequestSidebar.readyForReview', 'Ready for review')
+      : state === 'closed'
+        ? t('pullRequestSidebar.statusClosed', 'Closed')
+        : t('pullRequestSidebar.statusMerged', 'Merged')
+}
+
+/** The workspace card's glyph and tone, so a workspace's card and its Pull request tab read the same. */
+export function resolvePullRequestTabIcon(review: ReviewIconReview | null | undefined): {
+  icon: LucideIcon
+  iconClassName?: string
+  state?: HostedReviewState
+} {
+  if (!review) {
+    return { icon: GitPullRequest }
   }
-  const [icon, iconClassName] = getPullRequestStateIcon(review.state, review.provider)
-  const showsDot = review.state === 'open' || review.state === 'draft'
-  const statusIndicator =
-    showsDot && (review.checksStatus === 'pending' || review.checksStatus === 'failure')
-      ? review.checksStatus
-      : null
-  return { icon, iconClassName, statusIndicator }
+  return {
+    icon:
+      getReviewStateIcon(review.state) ??
+      (review.provider === 'gitlab' ? GitMerge : GitPullRequest),
+    iconClassName: getReviewIconTone(review),
+    state: review.state
+  }
 }

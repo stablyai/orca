@@ -9,8 +9,7 @@ import type { ActivityBarItem } from '../activity-bar/activity-bar-buttons'
 import {
   activityItemAriaLabel,
   activityItemSpokenName,
-  activityItemTooltip,
-  type ActivityItemStatus
+  activityItemTooltip
 } from '../activity-bar/activity-bar-item-names'
 import { resolvePluginIconGlyph } from '../../plugins/plugin-icon-glyphs'
 import { translate } from '@/i18n/i18n'
@@ -94,7 +93,7 @@ export function builtInTabNames(
   items: readonly ActivityBarItem[],
   t: Translate = translate
 ): ReadonlySet<string> {
-  return new Set(items.flatMap((item) => finalNameKeys(item, (built) => built.statusIndicator, t)))
+  return new Set(items.flatMap((item) => finalNameKeys(item, t)))
 }
 
 /** The panel's tooltip and accessible name: its title, prefixed with the plugin name unless the
@@ -117,24 +116,19 @@ export function pluginPanelAccessibleTitle(
   return builtInNames.has(nameKey(named)) ? prefixed : named
 }
 
-/** The status a tab is announced with. */
-export type PanelNameStatus = (item: ActivityBarItem) => ActivityItemStatus | null | undefined
-
 /** Normalized strings a tab is announced and shown by: its accessible name, which carries the count
  *  ("Home, 1 needs you") and the status word, and its tooltip. Both are compared, since a tooltip
  *  can match another tab's name while the accessible names differ by the count or status word. */
-function finalNameKeys(item: ActivityBarItem, statusOf: PanelNameStatus, t: Translate): string[] {
-  return [activityItemAriaLabel(item, statusOf(item), t), activityItemTooltip(item)].map(nameKey)
+function finalNameKeys(item: ActivityBarItem, t: Translate): string[] {
+  return [activityItemAriaLabel(item, item.statusIndicator, t), activityItemTooltip(item)].map(
+    nameKey
+  )
 }
 
-function nameCounts(
-  items: readonly ActivityBarItem[],
-  statusOf: PanelNameStatus,
-  t: Translate
-): Map<string, number> {
+function nameCounts(items: readonly ActivityBarItem[], t: Translate): Map<string, number> {
   const counts = new Map<string, number>()
   for (const item of items) {
-    for (const key of new Set(finalNameKeys(item, statusOf, t))) {
+    for (const key of new Set(finalNameKeys(item, t))) {
       counts.set(key, (counts.get(key) ?? 0) + 1)
     }
   }
@@ -144,10 +138,9 @@ function nameCounts(
 function collides(
   item: ActivityBarItem,
   counts: ReadonlyMap<string, number>,
-  statusOf: PanelNameStatus,
   t: Translate
 ): boolean {
-  return finalNameKeys(item, statusOf, t).some((key) => (counts.get(key) ?? 0) > 1)
+  return finalNameKeys(item, t).some((key) => (counts.get(key) ?? 0) > 1)
 }
 
 function withAccessibleTitle(item: ActivityBarItem, accessibleTitle: string): ActivityBarItem {
@@ -160,37 +153,32 @@ function withAccessibleTitle(item: ActivityBarItem, accessibleTitle: string): Ac
  *  already has), its panel path, then a number. Built-in tabs keep their names. */
 export function withDistinctPluginPanelNames(
   items: ActivityBarItem[],
-  statusOf: PanelNameStatus = (item) => item.statusIndicator,
   t: Translate = translate
 ): ActivityBarItem[] {
-  const counts = nameCounts(items, statusOf, t)
-  if (!items.some((item) => item.pluginKey && collides(item, counts, statusOf, t))) {
+  const counts = nameCounts(items, t)
+  if (!items.some((item) => item.pluginKey && collides(item, counts, t))) {
     return items
   }
   const byPlugin = items.map((item) =>
-    item.pluginKey && collides(item, counts, statusOf, t)
+    item.pluginKey && collides(item, counts, t)
       ? withAccessibleTitle(item, `${activityItemSpokenName(item)} (${item.pluginKey})`)
       : item
   )
-  const pluginCounts = nameCounts(byPlugin, statusOf, t)
+  const pluginCounts = nameCounts(byPlugin, t)
   return byPlugin.map((item, index) => {
     const original = items[index]
     // Why every plugin tab, not only renamed ones: a tab whose name was fine can still match a
     // key a renamed tab just took. Built-in tabs are never renamed.
-    if (!original || !item.pluginKey || !collides(item, pluginCounts, statusOf, t)) {
+    if (!original || !item.pluginKey || !collides(item, pluginCounts, t)) {
       return item
     }
     const panelName = `${activityItemSpokenName(original)} (${item.id.replace(/^plugin:/, '')})`
     let renamed = withAccessibleTitle(original, panelName)
     // Another tab can already use the generated panel name as its own title.
-    for (
-      let suffix = 2;
-      finalNameKeys(renamed, statusOf, t).some((key) => pluginCounts.has(key));
-      suffix++
-    ) {
+    for (let suffix = 2; finalNameKeys(renamed, t).some((key) => pluginCounts.has(key)); suffix++) {
       renamed = withAccessibleTitle(original, `${panelName} (${suffix})`)
     }
-    for (const key of finalNameKeys(renamed, statusOf, t)) {
+    for (const key of finalNameKeys(renamed, t)) {
       pluginCounts.set(key, 1)
     }
     return renamed

@@ -49,7 +49,6 @@ function bar({
         topActivityLayout={{ visibleItems, overflowItems, compactIds: new Set() }}
         effectiveTab={effectiveTab}
         onSelectTab={vi.fn()}
-        checksStatus={null}
         closeButton={null}
         activityBarPosition="top"
         onChangeActivityBarPosition={vi.fn()}
