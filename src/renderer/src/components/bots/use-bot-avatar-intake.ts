@@ -37,10 +37,8 @@ export type BotAvatarIntake = {
   take: (image: Blob) => void
   /** Back to the hint; a decode in flight is dropped. */
   dismiss: () => void
-  /** Another way of choosing a picture (Generate) takes the next turn: a decode in flight is dropped,
-   *  and the returned check says whether no picture has been taken since, when its picture arrives.
-   *  Browsing or dismissing leaves the turn alone. */
-  claim: () => () => boolean
+  /** A generated picture was used: a decode in flight is dropped, and Undo is offered as for an upload. */
+  saved: () => void
   /** A picture is dragged over one of its surfaces, or no longer. */
   setDragging: (dragging: boolean) => void
 }
@@ -65,8 +63,6 @@ export function useBotAvatarIntakeState({
   const [taken, setTaken] = useState(0)
   // Bumped by every new action, so a late decode is dropped.
   const run = useRef(0)
-  // Bumped by each picture taken; a claimed turn ends only when one lands.
-  const landed = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // A decode can finish after the carousel moved; the picture lands where it is now.
   const latest = useRef({ onPicture, undoable, onTake, disabled })
@@ -99,10 +95,11 @@ export function useBotAvatarIntakeState({
     setLine(HINT)
   }
 
-  const claim = (): (() => boolean) => {
+  const saved = (): void => {
     dismiss()
-    const id = landed.current
-    return () => landed.current === id
+    if (latest.current.undoable) {
+      setLine({ kind: 'saved' }, SAVED_MS)
+    }
   }
 
   const take = (image: Blob): void => {
@@ -121,7 +118,6 @@ export function useBotAvatarIntakeState({
           return
         }
         setReading(false)
-        landed.current += 1
         setTaken((count) => count + 1)
         latest.current.onPicture(png)
         settle()
@@ -164,7 +160,7 @@ export function useBotAvatarIntakeState({
     []
   )
 
-  return { line, reading, taken, take, dismiss, claim, setDragging }
+  return { line, reading, taken, take, dismiss, saved, setDragging }
 }
 
 /** Takes pasted and dropped pictures into `intake` from the dialog or popover around `rootRef`; whether
