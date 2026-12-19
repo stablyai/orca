@@ -1,6 +1,7 @@
 // Durable host-side drain coordinator for item_slack_intents: per-item serialization, bounded
 // parallelism, startup recovery, unlink retirement, and clean cancellation on profile/account switch.
 import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '../../shared/connector-cloud-features'
+import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import {
   cycleKey,
   reconcileUnlinkedOpenIntents,
@@ -16,6 +17,7 @@ import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 
 export type {
   BotItemSlackDrainDeps,
+  SlackDrainLiveLink,
   SlackDrainUnlinkedBinding
 } from './bot-item-slack-drain-confirm'
 
@@ -47,6 +49,8 @@ export class BotItemSlackDrain {
       retries: new Map(),
       receipts: new Map(),
       noted: new Set(),
+      deferred: new Set(),
+      settleGen: 0,
       confirmTimers: new Map(),
       confirmGen: new Map()
     }
@@ -58,10 +62,28 @@ export class BotItemSlackDrain {
   onHello = () => {
     if (!this.disposed) {
       this.rt.retries.clear()
+      this.rt.deferred.clear()
+      this.rt.settleGen += 1
       this.backoff?.timer.cancel()
       this.backoff = null
       this.nudge()
     }
+  }
+
+  onConversationSettled(externalId?: string): void {
+    if (this.disposed) {
+      return
+    }
+    this.rt.settleGen += 1
+    if (this.rt.deferred.size === 0) {
+      return
+    }
+    if (externalId === undefined) {
+      this.rt.deferred.clear()
+    } else if (!this.rt.deferred.delete(externalId)) {
+      return
+    }
+    this.nudge()
   }
 
   nudge(): void {
@@ -89,11 +111,25 @@ export class BotItemSlackDrain {
         return
       }
       await store.reconcileSlackIntents(this.rt.now())
+      if (this.rt.stale(epoch, signal)) {
+        return
+      }
+      if (!this.isEnabled()) {
+        const hostId = await this.deps.hostId()
+        if (hostId && !this.rt.stale(epoch, signal)) {
+          await store.retireSlackIntents({ hostId, all: true }, 'continue_in_orca', this.rt.now())
+        }
+      } else {
+        await reconcileUnlinkedOpenIntents({ rt: this.rt, store, epoch, signal })
+      }
       if (!this.rt.stale(epoch, signal)) {
-        await reconcileUnlinkedOpenIntents({ rt: this.rt, store, accountId: '', epoch, signal })
         this.nudge()
       }
     })
+
+  private isEnabled(): boolean {
+    return this.deps.enabled ? this.deps.enabled() : BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+  }
 
   onUnlinked = (b: SlackDrainUnlinkedBinding): Promise<void> =>
     b.source !== 'slack'
@@ -116,6 +152,22 @@ export class BotItemSlackDrain {
             this.nudge()
           }
         })
+
+  /** Host opted out: retire all open intents for this host with `continue_in_orca` and flush now. */
+  onDisabled = (): Promise<void> =>
+    this.guarded(async (epoch, signal) => {
+      const [hostId, store] = await Promise.all([this.deps.hostId(), this.deps.existingStore()])
+      if (!hostId || !store || this.rt.stale(epoch, signal)) {
+        return
+      }
+      if (
+        (await store.retireSlackIntents({ hostId, all: true }, 'continue_in_orca', this.rt.now())) >
+          0 &&
+        !this.rt.stale(epoch, signal)
+      ) {
+        this.nudge()
+      }
+    })
 
   private async guarded(fn: (epoch: number, signal: AbortSignal) => Promise<void>): Promise<void> {
     if (this.disposed) {
@@ -149,7 +201,8 @@ export class BotItemSlackDrain {
       this.rt.confirmGen,
       this.rt.retries,
       this.rt.receipts,
-      this.rt.noted
+      this.rt.noted,
+      this.rt.deferred
     ].forEach((c) => c.clear())
     this.rerun = false
   }
@@ -166,6 +219,7 @@ export class BotItemSlackDrain {
     }
     const ctx: DrainPassCtx = { rt: this.rt, store, accountId, epoch, signal }
     const seen = new Set<string>()
+    const openExternalIds = new Set<string>()
     for (let afterUid = '', afterCycle = 0; ;) {
       const page = await store.slackIntentsDirtyPage(accountId, hostId, afterUid, afterCycle, 100)
       if (page.length === 0 || this.rt.stale(epoch, signal)) {
@@ -174,6 +228,9 @@ export class BotItemSlackDrain {
       const byItem = new Map<string, BotItemSlackIntentRecord[]>()
       for (const r of page) {
         seen.add(revKey(r.itemUid, r.cycle, r.revision))
+        if (r.state === 'open') {
+          openExternalIds.add(r.externalId)
+        }
         const list = byItem.get(r.itemUid) ?? []
         list.push(r)
         byItem.set(r.itemUid, list)
@@ -201,6 +258,9 @@ export class BotItemSlackDrain {
                     this.rt.retries.delete(k)
                   }
                 }
+                if (i.state === 'open' && this.rt.deferred.has(i.externalId)) {
+                  break
+                }
                 const retry = this.rt.retries.get(rKey)
                 const blocked = retry && (retry.exhausted || retry.nextAt > this.rt.now())
                 const fn = i.state === 'terminal' ? executeTerminalIntent : executeOpenIntent
@@ -221,6 +281,13 @@ export class BotItemSlackDrain {
     }
     if (this.rt.stale(epoch, signal)) {
       return
+    }
+    if (!this.rerun) {
+      for (const ext of this.rt.deferred) {
+        if (!openExternalIds.has(ext)) {
+          this.rt.deferred.delete(ext)
+        }
+      }
     }
     const now = this.rt.now()
     let next = Infinity

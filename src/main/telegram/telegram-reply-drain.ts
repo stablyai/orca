@@ -56,6 +56,23 @@ export class TelegramAnswerProgress {
   }
 }
 
+function parseTelegramDeliveryMessageId(
+  deliveryId: string,
+  target: TelegramConversationTarget
+): number | undefined {
+  const parts = deliveryId.split(':')
+  if (
+    parts.length !== 4 ||
+    parts[0] !== 'tg' ||
+    parts[1] !== target.telegramBotId ||
+    Number(parts[2]) !== target.chatId
+  ) {
+    return undefined
+  }
+  const msgId = Number(parts[3])
+  return Number.isSafeInteger(msgId) && msgId > 0 ? msgId : undefined
+}
+
 function isPermanentSendFailure(err: unknown): boolean {
   return (
     err instanceof TelegramApiError &&
@@ -112,7 +129,9 @@ export async function handleTelegramTurnEndReply(input: {
       () => false
     )
     if (delivered) {
-      await clearAckForTurnEnd?.(target.telegramBotId, externalId, event.answerDeliveryId)
+      void clearAckForTurnEnd?.(target.telegramBotId, externalId, event.answerDeliveryId)?.catch(
+        () => undefined
+      )
     }
     return delivered
   }
@@ -194,6 +213,10 @@ async function drainAnswer(
           : progress.slot
             ? Math.max(1, Math.round((p.now() - progress.slot.startedAt) / 1000))
             : undefined
+      const replyToMessageId =
+        parseTelegramDeliveryMessageId(fill.answerDeliveryId, target) ??
+        parseTelegramDeliveryMessageId(first.deliveryId, target) ??
+        progress.slot?.meta.replyToMessageId
       await deliverTelegramAnswer({
         client: p.client,
         stateStore: p.stateStore,
@@ -201,7 +224,7 @@ async function drainAnswer(
         target,
         markdown: !fill.prose?.trim() && fill.outcome === 'no_answer' ? `_${sentence}_` : sentence,
         botName,
-        replyToMessageId: progress.slot?.meta.replyToMessageId,
+        replyToMessageId,
         durationSec,
         fromChunk: progress.chunksSent,
         onChunkSent: async () => {

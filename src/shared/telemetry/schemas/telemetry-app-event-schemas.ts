@@ -28,10 +28,17 @@ export const nthRepoAddedSchema = lazyZodSchema(() => z.number().int().nonnegati
 
 export const signingProviderSchema = lazyZodSchema(() => z.enum(['signpath', 'azure', 'unsigned']))
 
+const activityBarPositionSchema = lazyZodSchema(() => z.enum(['top', 'side']))
+
+export const activityBarPositionChangedSchema = lazyZodSchema(() =>
+  z.object({ position: activityBarPositionSchema }).strict()
+)
+
 export const appOpenedSchema = lazyZodSchema(() =>
   z
     .object({
       nth_repo_added: nthRepoAddedSchema,
+      activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
       automatic_account_switching: z.boolean().optional(),

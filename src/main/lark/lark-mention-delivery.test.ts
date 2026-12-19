@@ -55,7 +55,7 @@ describe('Lark native mention delivery', () => {
     }
   })
 
-  it('sends native <at> text and recalls the status card when group replies resolve @-mentions, while plain replies patch Card 2.0', async () => {
+  it('folds the status card and sends native <at> text when group replies resolve @-mentions, while plain replies send Card 2.0', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'lark-mentions-int-'))
     dirs.push(dir)
 
@@ -142,7 +142,7 @@ describe('Lark native mention delivery', () => {
     await service.start()
     await server.waitForClient(APP_SCOUT)
 
-    // 1) Group reply resolving @Pip posts msg_type: 'text' with native <at> and recalls Thinking card.
+    // 1) Group reply resolving @Pip folds the Thinking card and posts msg_type: 'text' with native <at>.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
       message: {
@@ -186,8 +186,11 @@ describe('Lark native mention delivery', () => {
       text: '<at user_id="ou_bot_pip">Pip</at> please verify the fix.'
     })
     expect(
-      server.ops.some((op) => op.kind === 'delete' && op.messageId === statusCard1.messageId)
+      server.ops.some((op) => op.kind === 'patch' && op.messageId === statusCard1.messageId)
     ).toBe(true)
+    expect(
+      server.ops.some((op) => op.kind === 'delete' && op.messageId === statusCard1.messageId)
+    ).toBe(false)
     await vi.waitFor(() =>
       expect(server.deletedReactions).toContainEqual({
         messageId: 'om_handoff_1',
@@ -195,7 +198,7 @@ describe('Lark native mention delivery', () => {
       })
     )
 
-    // 2) Group reply without resolved @-mentions still patches Card JSON 2.0 in place.
+    // 2) Group reply without resolved @-mentions folds the status card and posts Card JSON 2.0.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
       message: {
@@ -232,10 +235,14 @@ describe('Lark native mention delivery', () => {
 
     await vi.waitFor(() => expect(sentKeys).toHaveLength(2))
     expect(
+      server.ops.some((op) => op.kind === 'patch' && op.messageId === statusCard2.messageId)
+    ).toBe(true)
+    expect(
       server.ops.some(
         (op) =>
-          op.kind === 'patch' &&
-          op.messageId === statusCard2.messageId &&
+          op.kind === 'reply' &&
+          op.targetId === 'om_plain_2' &&
+          op.msgType === 'interactive' &&
           op.content?.includes('All checks are green.')
       )
     ).toBe(true)

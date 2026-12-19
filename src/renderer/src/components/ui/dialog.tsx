@@ -82,7 +82,8 @@ const dialogContentVariants = cva('', {
   variants: {
     density: {
       default: '',
-      compact: 'gap-3.5 p-4'
+      compact: 'gap-3.5 p-4',
+      responsive: '[@media(max-height:460px)]:gap-2 [@media(max-height:460px)]:p-3'
     },
     surface: {
       default: '',

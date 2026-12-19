@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
+import { LarkQuotaPausedError } from './lark-http-transport'
 import {
   formatLarkNativeMentions,
   LARK_MENTION_TEXT_MAX_BYTES,
   prepareMentionTextDelivery
 } from './lark-mentions'
-import { LarkChatActorCache } from './lark-mention-delivery'
+import { LarkChatActorCache, tryDeliverLarkGroupMentions } from './lark-mention-delivery'
 import type { LarkChatActor, LarkRestClient } from './lark-rest-client'
+import { LarkStateStore } from './lark-state-store'
 
 const ACTORS: LarkChatActor[] = [
   { openId: 'ou_bot_scout', name: 'Scout', isBot: true, appId: 'cli_a1b2c3d4e5f60001' },
@@ -171,5 +173,91 @@ describe('LarkChatActorCache', () => {
     nowMs += 10_001
     await cache.get(client, 'app_1', 'oc_1')
     expect(listChatMembersWithBots).toHaveBeenCalledTimes(5)
+  })
+
+  it('rethrows quota errors without caching and distinguishes folded vs legacy patched status cards', async () => {
+    const cache = new LarkChatActorCache()
+    const listChatMembersWithBots = vi
+      .fn()
+      .mockRejectedValueOnce(new LarkQuotaPausedError(1_700_000_060_000))
+      .mockResolvedValueOnce({
+        items: [{ openId: 'ou_bot_pip', name: 'Pip', isBot: true }],
+        hasMore: false
+      })
+    const replyMessage = vi.fn().mockResolvedValue({ messageId: 'om_sent_1' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only methods used here.
+    const client = { listChatMembersWithBots, replyMessage } as unknown as LarkRestClient
+
+    await expect(cache.get(client, 'app_1', 'oc_1')).rejects.toBeInstanceOf(LarkQuotaPausedError)
+    expect(await cache.get(client, 'app_1', 'oc_1')).toEqual([
+      { openId: 'ou_bot_pip', name: 'Pip', isBot: true }
+    ])
+
+    const stateStore = new LarkStateStore(':memory:')
+    try {
+      const target = {
+        appId: 'app_1',
+        botName: 'Scout',
+        chatId: 'oc_1',
+        replyToMessageId: 'om_root',
+        isGroup: true
+      }
+      const resolveGroupMentions = vi.fn().mockResolvedValue({
+        text: '<at user_id="ou_bot_pip">Pip</at> hi',
+        hasMentions: true,
+        resolvedTags: ['<at user_id="ou_bot_pip">Pip</at>']
+      })
+
+      // Unconfirmed legacy in-place answer PATCH (!patchFolded) blocks duplicate mention delivery.
+      stateStore.upsertPendingStatusCard({
+        appId: 'app_1',
+        externalId: 'app_1:omt_1',
+        messageId: 'om_card_1',
+        deliveryIds: ['d_1'],
+        createdAt: 1_000,
+        patchedAnswerDeliveryId: 'd_1',
+        patchConfirmed: false
+      })
+      expect(
+        await tryDeliverLarkGroupMentions({
+          client,
+          target,
+          markdown: '@Pip hi',
+          replyInThreadDisabled: new Set(),
+          resolveGroupMentions,
+          uuid: 'd_1',
+          stateStore,
+          externalId: 'app_1:omt_1'
+        })
+      ).toBe(false)
+      expect(replyMessage).not.toHaveBeenCalled()
+
+      // Folded status card (patchFolded: true) still delivers the new mention message.
+      stateStore.upsertPendingStatusCard({
+        appId: 'app_1',
+        externalId: 'app_1:omt_1',
+        messageId: 'om_card_1',
+        deliveryIds: ['d_1'],
+        createdAt: 1_000,
+        patchedAnswerDeliveryId: 'd_1',
+        patchConfirmed: true,
+        patchFolded: true
+      })
+      expect(
+        await tryDeliverLarkGroupMentions({
+          client,
+          target,
+          markdown: '@Pip hi',
+          replyInThreadDisabled: new Set(),
+          resolveGroupMentions,
+          uuid: 'd_1',
+          stateStore,
+          externalId: 'app_1:omt_1'
+        })
+      ).toBe(true)
+      expect(replyMessage).toHaveBeenCalledTimes(1)
+    } finally {
+      stateStore.close()
+    }
   })
 })
