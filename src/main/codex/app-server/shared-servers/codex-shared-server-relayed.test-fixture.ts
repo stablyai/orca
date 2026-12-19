@@ -1,6 +1,5 @@
+import { answer, RequestLine } from './codex-shared-server-relayed-responder.test-fixture'
 import { expect, vi } from 'vitest'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type * as CodexRelay from '../codex-app-server-relay'
 import type { CodexAppServerRelayAs } from '../codex-app-server-relay'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
@@ -40,6 +39,7 @@ type Deferred<T> = ReturnType<typeof Promise.withResolvers<T>>
 
 export type ScriptedRelay = {
   child: RelayedProviderChild
+  chatKey: string
   channel: ReturnType<typeof fakeProviderRelayChannel>
   /** What a reattach after a dropped stream waits on. */
   connect: Deferred<void>
@@ -49,6 +49,8 @@ export type ScriptedRelay = {
   heldWrites: Map<string, Deferred<void>>
   /** Methods the responder was asked, in order. */
   requests: string[]
+  payloads: { method: string; params?: Record<string, unknown> | undefined }[]
+  respond: ((method: string, params: Record<string, unknown>) => unknown) | null
   /** A promise here delays the reply to that request until it settles. */
   replyAfter:
     | ((method: string) => Promise<void | { code: number; message: string }> | undefined)
@@ -57,7 +59,15 @@ export type ScriptedRelay = {
   detachFails: Error | null
 }
 
-const scripted: { relays: ScriptedRelay[]; failOpen: Error | null } = { relays: [], failOpen: null }
+const scripted: { relays: ScriptedRelay[]; failOpen: Error | null; recordPlacement: boolean } = {
+  relays: [],
+  failOpen: null,
+  recordPlacement: false
+}
+
+export function recordScriptedRelayPlacements(): void {
+  scripted.recordPlacement = true
+}
 
 export function scriptedRelays(): ScriptedRelay[] {
   return scripted.relays
@@ -65,49 +75,6 @@ export function scriptedRelays(): ScriptedRelay[] {
 
 export function failNextScriptedOpen(error: Error): void {
   scripted.failOpen = error
-}
-
-const RequestLine = lazyZodSchema(() =>
-  z.object({
-    id: z.number().optional(),
-    method: z.string().optional(),
-    params: z.record(z.string(), z.unknown()).optional()
-  })
-)
-
-/** The results Codex gives the requests a shared server makes, as `fakeCodex` scripts them. */
-function answer(relay: ScriptedRelay, line: string): void {
-  const request = RequestLine.parse(JSON.parse(line))
-  if (request.id === undefined || request.method === undefined) {
-    return
-  }
-  relay.requests.push(request.method)
-  const after = relay.replyAfter?.(request.method)
-  const reply = (result: unknown) => {
-    const send = (error?: void | { code: number; message: string }) =>
-      relay.channel.emit(
-        JSON.stringify({ jsonrpc: '2.0', id: request.id, ...(error ? { error } : { result }) })
-      )
-    if (after) {
-      void after.then(send)
-    } else {
-      send()
-    }
-  }
-  if (request.method === 'thread/start') {
-    const id = `thread-${relay.requests.length}`
-    relay.channel.emit(JSON.stringify({ method: 'thread/started', params: { thread: { id } } }))
-    reply({ thread: { id } })
-  } else if (request.method === 'thread/resume') {
-    reply({ thread: { id: request.params?.threadId } })
-  } else if (
-    request.method === 'thread/backgroundTerminals/list' ||
-    request.method === 'thread/loaded/list'
-  ) {
-    reply({ data: [], nextCursor: null })
-  } else {
-    reply({})
-  }
 }
 
 async function openScripted(
@@ -120,6 +87,9 @@ async function openScripted(
     throw error
   }
   const launch = actual.codexRelayLaunch(relayAs, () => false)
+  const prior =
+    relayAs.attach &&
+    scripted.relays.find((relay) => relay.child.relayId === relayAs.attach?.info.relayId)
   const connect = Promise.withResolvers<void>()
   const durable: ScriptedRelay['durable'] = { hold: null, calls: 0 }
   const heldWrites = new Map<string, Deferred<void>>()
@@ -140,14 +110,16 @@ async function openScripted(
         if (held) {
           await held.promise
         }
-        queueMicrotask(() => answering.relay && answer(answering.relay, line))
+        queueMicrotask(
+          () => answering.relay && answer(answering.relay, line, scripted.recordPlacement)
+        )
       }
       return {}
     }
   })
   const child = new RelayedProviderChild({
     channel: channel.channel,
-    relayId: `relay-${scripted.relays.length + 1}`,
+    relayId: prior?.child.relayId ?? `relay-${scripted.relays.length + 1}`,
     pid: process.pid,
     policy: () => policyFor(launch.markers),
     durable: async (force) => {
@@ -158,24 +130,39 @@ async function openScripted(
   })
   const relay: ScriptedRelay = {
     child,
+    chatKey: relayAs.chatKey,
     channel,
     connect,
     durable,
     heldWrites,
-    requests: [],
-    replyAfter: null,
+    requests: prior?.requests ?? [],
+    payloads: prior?.payloads ?? [],
+    respond: prior?.respond ?? null,
+    replyAfter: prior?.replyAfter ?? null,
     detachFails: null
   }
   answering.relay = relay
   await relay.child.start(0)
   // As the launch's own spawn does: the agent is attached under its chat key, so a hand-off finds it.
   track(relayAs.chatKey, relay.child, launch.markers)
-  scripted.relays.push(relay)
+  if (scripted.recordPlacement) {
+    setProviderRelayRunPlacement(relayAs.chatKey, {
+      kind: 'relayed',
+      relayId: relay.child.relayId,
+      daemon: { instance: INSTANCE, pid: 7, startedAtMs: 1 }
+    })
+  }
+  if (prior) {
+    scripted.relays[scripted.relays.indexOf(prior)] = relay
+  } else {
+    scripted.relays.push(relay)
+  }
+  const reattached = prior !== undefined
   return {
     managed: relayedManagedProcess(relay.child),
     child: relay.child,
-    reattached: false,
-    connectionRelay: actual.codexConnectionRelay({ child: relay.child, reattached: false }, false)
+    reattached,
+    connectionRelay: actual.codexConnectionRelay({ child: relay.child, reattached }, false)
   }
 }
 
@@ -212,6 +199,7 @@ export async function settleTurns(turns = 20): Promise<void> {
 
 export function resetScriptedRelays(): void {
   scripted.relays = []
+  scripted.recordPlacement = false
   scripted.failOpen = null
 }
 

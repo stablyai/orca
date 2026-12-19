@@ -8,3 +8,23 @@ it.each([
 ])('runs Windows package tests when %s changes', (file) => {
   expect(classifyPrJobs([file]).package_windows_tests).toBe(true)
 })
+
+it.each([
+  'src/shared/workspace-layout/persistence/workspace-layout-save.ts',
+  'src/shared/__fixtures__/layout-owner-written-session.json',
+  'src/shared/workspace-session/workspace-session-state-types.ts',
+  'src/shared/workspace-layout/wire-samples/wire-sample-scenario.test-fixture.ts',
+  'src/shared/workspace-layout/commands/workspace-layout-command.test-fixture.ts',
+  'tests/e2e/cross-version-wire/workspace-layout/layout-owner-written-session-release-load.unit.test.ts'
+])('runs cross-version-wire when %s changes', (file) => {
+  expect(classifyPrJobs([file])['cross-version-wire']).toBe(true)
+})
+
+it.each([
+  'src/shared/workspace-layout/workspace-layout-round-trip.test.ts',
+  'src/shared/workspace-layout/persistence/workspace-layout-profile.test-fixture.ts',
+  'src/shared/workspace-session/workspace-session-salvage.test.ts',
+  'src/shared/workspace-layout/wire-samples/wire-samples.test.ts'
+])('skips cross-version-wire for unit-only %s', (file) => {
+  expect(classifyPrJobs([file])['cross-version-wire']).toBe(false)
+})

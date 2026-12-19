@@ -66,6 +66,8 @@ export async function proxyElectronSidecarScreencast(input: {
     fileChoosers: _fileChoosers,
     downloadCopyStreams: _downloadCopyStreams,
     prints: _prints,
+    clipboardWrites,
+    clipboardViewerId: _clipboardViewerId,
     ...rest
   } = params
   const publicSubscriptionId = mintBrowserScreencastSubscriptionId(
@@ -161,7 +163,13 @@ export async function proxyElectronSidecarScreencast(input: {
   handle = await openOrcadSidecarStream(
     metadata,
     'browser.screencast',
-    { ...rest, page: targetPage.sidecarPageId },
+    {
+      ...rest,
+      page: targetPage.sidecarPageId,
+      ...(clipboardWrites === 1 && stream.pairedDeviceId
+        ? { clipboardWrites: 1, clipboardViewerId: stream.pairedDeviceId }
+        : {})
+    },
     {
       onBinary: deliverFrame,
       onEvent: (raw) => {
@@ -230,7 +238,11 @@ export async function proxyElectronSidecarScreencast(input: {
         if (!readySettled) {
           readySettled = true
           rejectReady(error)
-        } else {
+        } else if (!(
+          error instanceof BrowserError &&
+          isRecord(error.data) &&
+          error.data.reason === 'transport'
+        )) {
           emitRewritten({ type: 'error', message: error.message })
         }
       }
@@ -263,8 +275,9 @@ export async function proxyElectronSidecarScreencast(input: {
       readySettled = true
       rejectReady(
         new BrowserError(
-          'browser_screencast_unavailable',
-          'Electron browser sidecar screencast closed before ready.'
+          'browser_unavailable',
+          'Electron browser sidecar screencast closed before ready.',
+          { reason: 'transport' }
         )
       )
     }

@@ -36,7 +36,13 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
     .get(...prefix, sequence, revision, budgetBytes)
   if (stored) {
     try {
-      return { outline: scope.decode<AgentSessionConversationOutline>(stored.outline_json) }
+      const outline = scope.decode<AgentSessionConversationOutline & { cacheVersion?: number }>(
+        stored.outline_json
+      )
+      // Stamped outlines were built with the restart message removed.
+      if (outline.cacheVersion === undefined) {
+        return { outline }
+      }
     } catch {
       // A damaged cache can be reconstructed from the current compact source.
     }

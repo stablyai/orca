@@ -26,6 +26,7 @@ import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivat
 import { writeCodexHookApprovalsBeforeEntries } from '../../trust/hooks/codex-hook-approval-first-write'
 import { removeStaleRuntimeHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import {
+  invalidateCodexRuntimeHookTrustProvenance,
   promoteCodexRuntimeHookApprovalsToSystem,
   snapshotCodexRuntimeHookTrustProvenance
 } from '../../trust/hooks/hook-trust-promotion'
@@ -152,6 +153,7 @@ export function writeCodexHookInstallEffects(
   config.hooks = nextHooks
   writeManagedScript(scriptPath, getManagedScript())
   try {
+    invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath)
     // Config mirroring and approvals need the home before hooks.json creates it.
     mkdirSync(runtimeHomePath, { recursive: true })
     const mirrored = syncSystemConfigIntoManagedCodexHome({

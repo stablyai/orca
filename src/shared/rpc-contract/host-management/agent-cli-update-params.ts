@@ -13,3 +13,29 @@ export const AgentCliUpdateCheckParams = lazyZodSchema(() =>
 export const AgentCliUpdateRunParams = lazyZodSchema(() =>
   z.strictObject({ agent: z.enum(AGENT_CLI_UPDATE_AGENTS) })
 )
+
+const requestId = lazyZodSchema(() => z.string().trim().min(1).max(128))
+export const AgentCliAutoPlanParams = lazyZodSchema(() =>
+  z.strictObject({ agent: z.literal('claude') })
+)
+export const AgentCliAutoRunParams = lazyZodSchema(() =>
+  z.strictObject({
+    agent: z.enum(AGENT_CLI_UPDATE_AGENTS),
+    requestId,
+    retryOfRequestId: requestId.optional(),
+    targetVersion: z
+      .string()
+      .max(64)
+      .regex(/^\d+\.\d+\.\d+$/)
+  })
+)
+export const AgentCliAutoResultParams = lazyZodSchema(() => z.strictObject({ requestId }))
+export type AutoRunRequest = z.infer<typeof AgentCliAutoRunParams>
+
+export const AgentCliConsentGetParams = lazyZodSchema(() => z.strictObject({}))
+export const AgentCliConsentSetParams = lazyZodSchema(() =>
+  z.strictObject({
+    mode: z.enum(['off', 'remind', 'auto']),
+    expectedRevision: z.uuid()
+  })
+)

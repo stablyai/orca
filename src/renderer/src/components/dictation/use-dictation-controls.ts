@@ -8,19 +8,14 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 
 function isPlainEnterKeyEvent(event: KeyboardEvent): boolean {
   return (
-    event.key === 'Enter' &&
-    !event.repeat &&
-    !event.shiftKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey
+    event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey
   )
 }
 
 type DictationControlHandlers = Record<DictationControlAction, () => void> & {
   escCancels: () => boolean
-  /** True when a plain Enter is held until the dictated words land, then pressed. */
-  enterQueues: (event: KeyboardEvent) => boolean
+  /** True when dictation owns this plain Enter. */
+  handleEnter: (event: KeyboardEvent) => boolean
 }
 
 /** Routes the shortcut, the pill's buttons, the composer mic and Esc to the session controller. */
@@ -31,7 +26,7 @@ export function useDictationControls(
 ): void {
   const run = useEffectEvent((action: DictationControlAction) => handlers[action]())
   const escCancels = useEffectEvent(() => handlers.escCancels())
-  const enterQueues = useEffectEvent((event: KeyboardEvent) => handlers.enterQueues(event))
+  const handleEnter = useEffectEvent((event: KeyboardEvent) => handlers.handleEnter(event))
   // A failed recording stays retryable even after voice is turned off in Settings.
   const enabled = voice?.enabled === true || phase !== 'idle'
   const mainShortcut = voice?.enabled === true && voice.dictationMode !== 'hold'
@@ -55,8 +50,8 @@ export function useDictationControls(
   }, [enabled])
 
   // Esc cancels a dictation and goes no further, so it can't also interrupt the agent.
-  // Enter in the pane being dictated into waits for the words instead of sending a half-typed line.
   useEffect(() => {
+    let consumedEnter = false
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (isImeOwnedKeyboardEvent(event)) {
         return
@@ -65,7 +60,14 @@ export function useDictationControls(
         event.preventDefault()
         event.stopImmediatePropagation()
         run('cancel')
-      } else if (isPlainEnterKeyEvent(event) && enterQueues(event)) {
+      } else if (isPlainEnterKeyEvent(event)) {
+        // Holding the finish key through transcription must not submit the resulting draft.
+        if (!event.repeat) {
+          consumedEnter = handleEnter(event)
+        }
+        if (!consumedEnter) {
+          return
+        }
         event.preventDefault()
         event.stopImmediatePropagation()
       }

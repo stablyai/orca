@@ -7,6 +7,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserSessionTabSelectionOptions } from '../../browser/tabs/browser-tab-create-publication'
+import type { BrowserOwnerWindowTarget } from '../../browser/commands/browser-command-contracts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type {
@@ -34,7 +35,6 @@ import { RuntimeEdgeCommandController } from '../../construction/runtime-edge-co
 import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { isSharedBotWorkspace } from '../../browser/client-pages/server-agent-tab-placement'
-import type { AgentWorkspaceSet } from '../../workspaces/process-listing/agent-workspace-set'
 import { getBrowserHostRequestRegistry } from '../../browser-host/leases/browser-host-request-registry'
 
 import { RuntimeBrowserDriverController } from '../../browser/driver/runtime-browser-driver-controller'
@@ -46,15 +46,16 @@ import { RuntimeWorktreeRemovalInFlight } from '../../workspaces/removal/runtime
 import { ServeBrowserTabs } from '../../browser/headless/serve-browser-tabs'
 import { readBrowserTabBar } from '../../browser/tabs/browser-tab-listing'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
+import { peekDesktopBrowserBridgeRegistry } from '../../desktop-browser-bridge/desktop-browser-bridge-registry'
 import {
   ownsBrowserTabBarWorkspace,
   resolveBrowserHostWorkspaceSelector
 } from '../../browser/tabs/browser-host-workspaces'
 import { readSavedBrowserPageAnnotations } from '../../browser/tabs/browser-tab-annotations'
 import type { ServeBrowserPageState } from '../../browser/headless/serve-browser-tab-layout'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { EmulatorBridge } from '../../../emulator/emulator-bridge'
+import { createRuntimeEmulatorCommandHost } from '../../emulator/runtime-emulator-command-host'
 
 export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitOverrideListeners {
   abstract ensureEmulatorBridge(): Promise<EmulatorBridge | null>
@@ -74,7 +75,6 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   declare cleanupSubscription: RuntimeServiceCommandSurface['cleanupSubscription']
 
   protected abstract resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree>
-  abstract readAgentWorkspaceSet(botId: string): Promise<AgentWorkspaceSet | null>
   protected abstract resolveBrowserNetworkExecutionHostForWorktree(worktree?: {
     id: string
     repoId?: string
@@ -98,9 +98,19 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   ): void
   declare protected readonly accounts: RuntimeAccountController
   declare protected readonly getPairedDeviceNameFn: (pairedDeviceId: string) => string | null
-  abstract retireRuntimeOwnedBrowserSessionTab(worktreeId: string, browserPageId: string): boolean
+  abstract retireRuntimeOwnedBrowserSessionTab(
+    worktreeId: string,
+    browserPageId: string,
+    options?: { skipSavedClose?: boolean }
+  ): boolean
   protected abstract resolveEmulatorWorkspaceId(selector: string): Promise<string>
   protected abstract resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
+  ownerWindowKeyForWorkspaceKey(_workspaceKey: string): string | null {
+    return null
+  }
+  ownerWindowKeyForBrowserTarget(_target: BrowserOwnerWindowTarget): string | null {
+    return null
+  }
   abstract requireStore(): RuntimeStore
   abstract getRuntimeId(): string
   abstract hasRawTerminalViewSubscriber(ptyId: string): boolean
@@ -172,18 +182,14 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     session: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     hostId: (worktreeId) => this.getWorkspaceSessionHostIdForWorktree(worktreeId),
     save: (worktreeId, session) => this.setWorkspaceSessionForWorktree(worktreeId, session),
-    // Switch point: a layout-owner build writes served tabs through `layout.apply`.
-    ...(ORCA_LAYOUT_OWNER_IS_MAIN
-      ? {
-          applyLayout: async (command: LayoutCommand, hostId: WorkspaceSessionPartitionId) => {
-            const store = this.requireStore()
-            if (!store.applyLayoutCommand) {
-              throw new Error('layout_store_unavailable')
-            }
-            return store.applyLayoutCommand(command, [hostId])
-          }
-        }
-      : {})
+    // A layout-owner build writes served tabs through `layout.apply`.
+    applyLayout: async (command: LayoutCommand, hostId: WorkspaceSessionPartitionId) => {
+      const store = this.requireStore()
+      if (!store.applyLayoutCommand) {
+        throw new Error('layout_store_unavailable')
+      }
+      return store.applyLayoutCommand(command, [hostId])
+    }
   })
 
   serveBrowserPageNavigated(page: ServeBrowserPageState): void {
@@ -212,18 +218,16 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
         resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector),
       getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this),
       getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this),
-      isSharedBrowserWorkspace: (worktreeId) =>
-        isSharedBotWorkspace(
-          this.store?.getBots?.() ?? [],
-          (botId) => this.readAgentWorkspaceSet(botId),
-          worktreeId
-        ),
+      isSharedBrowserWorkspace: (readWorkspace) => isSharedBotWorkspace(this.store, readWorkspace),
       getPairedDeviceName: (pairedDeviceId) => this.getPairedDeviceNameFn(pairedDeviceId),
       getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
+      getDesktopBrowserBridgeUnroutedReason: () =>
+        peekDesktopBrowserBridgeRegistry(this)?.unroutedReason() ?? null,
       resolveBrowserNetworkExecutionHost: (worktree) =>
         this.resolveBrowserNetworkExecutionHostForWorktree(worktree),
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
       getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+      ownerWindowKeyForBrowserTarget: (target) => this.ownerWindowKeyForBrowserTarget(target),
       getOffscreenBrowserBackend: () => this.offscreenBrowserBackend,
       markHeadlessBrowserSessionTabActive: this.markHeadlessBrowserSessionTabActive.bind(this),
       notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
@@ -249,24 +253,19 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
         this.notifier?.browserRemoteViewersChanged?.(browserPageId, hasRemoteViewers)
     },
     getBrowserCommands: () => this.browserCommands,
-    emulatorHost: {
+    emulatorHost: createRuntimeEmulatorCommandHost({
       getEmulatorBridge: () => this.emulatorBridge,
       ensureEmulatorBridge: () => this.ensureEmulatorBridge(),
       resolveEmulatorWorkspaceId: (selector) => this.resolveEmulatorWorkspaceId(selector),
       resolveEmulatorCleanupWorkspaceId: (selector) =>
         this.resolveEmulatorCleanupWorkspaceId(selector),
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
+      ownerWindowKeyForWorkspace: (worktreeId) => this.ownerWindowKeyForWorkspaceKey(worktreeId),
+      getNotifier: () => this.notifier,
       onConnectionClosed: (key, cleanup, connectionId) =>
         this.registerSubscriptionCleanup(key, cleanup, connectionId),
-      getSettings: () => this.requireStore().getSettings(),
-      updateEmulatorSettings: (updates) => {
-        const store = this.requireStore()
-        if (!store.updateSettings) {
-          throw new Error('This host cannot save emulator preferences.')
-        }
-        store.updateSettings(updates, { notifyListeners: true })
-      }
-    }
+      getStore: () => this.requireStore()
+    })
   })
 
   // Tests and diagnostics replace screencast startup; other edge methods stay pre-bound.
@@ -280,6 +279,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
 
   protected readonly remoteDesktopFloor = new RemoteDesktopTerminalFloor({
     isMobileDriven: (ptyId) => this.getDriver(ptyId).kind === 'mobile',
+    isPhoneFitHeld: (ptyId) => this.terminalFitOverrides.has(ptyId),
     getTerminalSize: (ptyId) => this.getTerminalSize(ptyId) ?? null,
     resolveHostTarget: (ptyId) => this.resolveDesktopRestoreTarget(ptyId),
     hostShowsTerminal: (ptyId) =>

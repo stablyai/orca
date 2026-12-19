@@ -57,7 +57,7 @@ it.each([
   {
     name: 'terminal tab',
     renderButton: (onClose: () => void) => (
-      <SortableTabCloseButton tabTitle="t" isActive={false} onClose={onClose} />
+      <SortableTabCloseButton tabTitle="t" isActive={false} isPinned={false} onClose={onClose} />
     )
   },
   {
@@ -65,6 +65,7 @@ it.each([
     renderButton: (onClose: () => void) => (
       <EditorFileTabCloseButton
         fileIsDirty={false}
+        isPinned={false}
         showsSelectionChrome={false}
         onClose={onClose}
       />

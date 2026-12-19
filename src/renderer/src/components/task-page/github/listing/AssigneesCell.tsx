@@ -231,7 +231,7 @@ export function GHAssigneesCell({
             {t('auto.components.TaskPage.0eacf48491', 'Loading…')}
           </div>
         ) : metadata.error ? (
-          <div className="px-2 py-2 text-xs text-destructive">{metadata.error}</div>
+          <div className="px-2 py-2 text-xs text-destructive wrap-anywhere">{metadata.error}</div>
         ) : metadata.data.length === 0 ? (
           <div className="px-2 py-2 text-xs text-muted-foreground">
             {t('auto.components.TaskPage.edf4bc4135', 'No assignable users.')}

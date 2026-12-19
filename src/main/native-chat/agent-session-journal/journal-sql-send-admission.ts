@@ -193,9 +193,7 @@ export function applyJournalSqlSendAdmission(
       staleMail = queue && next.kind === 'selected' && next.owed === 'stale'
     }
   }
-  if (operation.owesWork) {
-    queue = true
-  }
+  queue ||= operation.owesWork === true
   if (failedTurn && queue) {
     return staleMail
       ? empty({
@@ -212,8 +210,8 @@ export function applyJournalSqlSendAdmission(
     !failedTurn &&
     operation.continuationOfTurnItemId !== undefined &&
     (queue ||
-      readJournalSqlSweepCut(eligibility.context)?.turnItemId !==
-        operation.continuationOfTurnItemId)
+      readJournalSqlSweepCut(eligibility.context, operation.continuationOfTurnItemId)
+        ?.turnItemId !== operation.continuationOfTurnItemId)
   ) {
     return superseded()
   }
@@ -250,6 +248,7 @@ export function applyJournalSqlSendAdmission(
             : {}),
           targetSelection: input.targetSelection,
           deliveryMode: operation.deliveryMode,
+          steerIntoTurnItemId: operation.steerIntoTurnItemId,
           unattended: !operation.fromPerson,
           ...(input.origin === 'client' ? { requireAttachments: true as const } : {})
         }

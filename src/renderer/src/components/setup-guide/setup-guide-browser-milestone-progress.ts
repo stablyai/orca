@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   FEATURE_WALL_SETUP_STEPS,
   type FeatureWallSetupStepId
@@ -11,11 +11,9 @@ export function useSetupGuideBrowserMilestoneProgress(
   rawProgress: FeatureWallSetupProgress,
   preBrowserSetupComplete: boolean
 ): FeatureWallSetupProgress {
-  const setupGuideSidebarDismissed = useAppStore((s) => s.setupGuideSidebarDismissed)
-  const browserMilestoneMigrated = useAppStore((s) => s.setupGuideBrowserMilestoneMigrated)
-  const browserMilestoneLegacyComplete = useAppStore(
-    (s) => s.setupGuideBrowserMilestoneLegacyComplete
-  )
+  const setupGuideSidebarDismissed = useAppStoreKey('setupGuideSidebarDismissed')
+  const browserMilestoneMigrated = useAppStoreKey('setupGuideBrowserMilestoneMigrated')
+  const browserMilestoneLegacyComplete = useAppStoreKey('setupGuideBrowserMilestoneLegacyComplete')
   const markBrowserMilestoneMigrated = appStoreActions.markSetupGuideBrowserMilestoneMigrated
   const pendingLegacyComplete =
     !browserMilestoneMigrated && rawProgress.ready

@@ -11,22 +11,17 @@ import {
   Link2,
   X
 } from 'lucide-react'
-import { useContext, useMemo, useState, type MouseEvent, type ReactNode, type Ref } from 'react'
+import { useContext, useMemo, useState, type ReactNode, type Ref } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { HoverScrollText } from '@/components/hover-scroll-text'
 import { getReviewStateIcon } from '@/components/github/review-state-presentation'
-import {
-  useNativeChatLinkActionRequest,
-  useNativeChatLinkClick
-} from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeek } from '@/components/native-chat/links/previews/NativeChatLinkPeek'
 import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 import { useSectionOnScreen } from '@/components/right-sidebar/source-control/panel/section-viewport-presence'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import {
   getTaskPageGitHubPRIconTone,
@@ -37,15 +32,17 @@ import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import { ActivityRowButton } from '../ActivityRowButton'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { BotChatTreeWorkerRow } from '../BotChatTreeWorkerRow'
-import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import {
   BOT_ITEM_LINK_ROWS,
+  botItemGitHubRef,
   botItemLinkPage,
   botItemWorkerRow,
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
-import { handleBotItemFileLinkClick, type BotItemFileContext } from './bot-item-file-open'
+import type { BotItemFileContext } from './bot-item-file-open'
+import { useBotItemFileContext } from './bot-item-link-context'
+import { useBotItemLinkOpened, useOpenBotItemFile, useOpenWeb } from './bot-item-link-opened'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 import { itemAutomationLabel, useItemAutomation } from './ItemAutomationChip'
 import {
@@ -53,8 +50,6 @@ import {
   GITHUB_RETRY_KEY,
   useGitHubLinkPeekFallback
 } from './bot-item-github-peek-content'
-
-const noFolders: never[] = []
 
 /** One line per link; what a second line would say (domain, folder, repo, state) is on hover. */
 function LinkRow({
@@ -139,38 +134,12 @@ function linearTitles(cache: AppState['linearIssueCache']): ReadonlyMap<string, 
 
 /** A Linear issue's title, when Orca's Linear cache has read it; never a fetch of its own. */
 export function useLinearTitle(identifier: string | null): string | null {
-  return useAppStore((state) =>
-    identifier ? (linearTitles(state.linearIssueCache).get(identifier) ?? null) : null
+  return useAppStoreKey('linearIssueCache', (linearIssueCache) =>
+    identifier ? (linearTitles(linearIssueCache).get(identifier) ?? null) : null
   )
 }
 
-/** The item view's link handler: the workspace card's popover and destinations, from the bot's folder. A
- *  click it leaves alone (a plain click when the setting opens nothing) goes to the system browser, as the
- *  workspace card's link falls through to its anchor. */
-export function useOpenWeb(): (url: string, event: MouseEvent<HTMLElement>) => void {
-  const onLinkClick = useNativeChatLinkClick()
-  return (url, event) => {
-    if (!onLinkClick) {
-      openAppHttpLink(url, { event })
-      return
-    }
-    onLinkClick(event, url)
-    if (!event.defaultPrevented) {
-      openAppHttpLink(url, { event, destination: 'system' })
-    }
-  }
-}
-
-export function useOpenBotItemFile(
-  fileContext: BotItemFileContext | undefined
-): (path: string, event: MouseEvent<HTMLElement>) => void {
-  const linkActionHost = useNativeChatLinkActionRequest()
-  return (path, event) => {
-    if (fileContext) {
-      handleBotItemFileLinkClick(path, fileContext, event, linkActionHost)
-    }
-  }
-}
+export { useOpenBotItemFile, useOpenWeb }
 
 /** Shape and color both say the state, as the task page draws PRs; an issue reads green open, purple done. */
 export function gitHubIcon(row: BotItemGitHubRow): React.JSX.Element {
@@ -229,7 +198,6 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
   const openWeb = useOpenWeb()
   // Under the item page's chips, "+N" rows show the chips' GitHub card instead of the tooltip.
   const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
-  const where = `${row.showRepo ? row.repo : ''}#${row.number}`
   const tip = [
     row.state
       ? getTaskPageGitHubWorkItemStateLabel({ type: row.type, state: row.state }, t)
@@ -256,7 +224,7 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
       title={
         <TitleWithLabel
           title={name}
-          label={row.title ? where : row.showRepo ? row.repo : null}
+          label={row.title ? botItemGitHubRef(row) : row.showRepo ? row.repo : null}
           muted={!row.title}
         />
       }
@@ -340,9 +308,17 @@ function Row({
   fileContext: BotItemFileContext | undefined
 }): React.JSX.Element {
   const t = useTranslate()
+  const onLinkOpened = useBotItemLinkOpened()
   switch (row.kind) {
     case 'worker':
-      return <BotChatTreeWorkerRow bot={bot} worker={botItemWorkerRow(row.link)} chat={chat} />
+      return (
+        <BotChatTreeWorkerRow
+          bot={bot}
+          worker={botItemWorkerRow(row.link)}
+          chat={chat}
+          onAfterOpen={onLinkOpened ?? undefined}
+        />
+      )
     case 'github':
       return <GitHubRow row={row} />
     case 'server-pr':
@@ -427,9 +403,4 @@ export function BotItemLinkRowList({
       ) : null}
     </div>
   )
-}
-
-/** Files open only inside the bot's own folder. */
-export function useBotItemFileContext(bot: Bot): BotItemFileContext | undefined {
-  return useBotGroupFileContexts(noFolders, bot, '').get(bot.id)
 }

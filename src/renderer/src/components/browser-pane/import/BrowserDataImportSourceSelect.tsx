@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import {
   Select,
   SelectContent,
@@ -25,6 +26,7 @@ export function BrowserDataImportSourceSelect({
   onSelectKey
 }: BrowserDataImportSourceSelectProps): React.JSX.Element {
   const t = useTranslate()
+  const fromLabelId = useId()
   if (options.length === 0 || !selectedOption) {
     return (
       <div className="rounded-xl border border-border/80 bg-card/60 px-4 py-5 text-center">
@@ -39,11 +41,15 @@ export function BrowserDataImportSourceSelect({
 
   return (
     <div className="flex items-center gap-2.5">
-      <span className="w-8 shrink-0 text-xs text-muted-foreground">
+      <span id={fromLabelId} className="w-8 shrink-0 text-xs text-muted-foreground">
         {t('browser.import.fromLabel', 'From')}
       </span>
       <Select value={selectedOption.key} onValueChange={onSelectKey} disabled={disabled}>
-        <SelectTrigger size="sm" className="h-9 flex-1 justify-between">
+        <SelectTrigger
+          size="sm"
+          aria-labelledby={fromLabelId}
+          className="h-9 flex-1 justify-between"
+        >
           <SelectValue>
             <span className="flex min-w-0 items-center gap-2">
               <BrowserBrandIcon family={selectedOption.browserFamily} />

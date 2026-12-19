@@ -156,6 +156,9 @@ export async function resolveHandover(
               fence: ctx.fence
             }
     )
+    if (outcome.state !== 'unknown') {
+      ctx.settled?.(clientMessageId)
+    }
   } catch (error) {
     // Persist uncertainty if settlement fails; next-open recovery handles any remaining pending row.
     try {

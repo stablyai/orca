@@ -7,7 +7,10 @@ import {
   clampUsedPercent,
   getDisplayedUsagePercentage
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { formatCreditCount } from '../../../../../shared/agent-usage/display/credit-count-format'
+import {
+  formatCreditCount,
+  roundCreditCount
+} from '../../../../../shared/agent-usage/display/credit-count-format'
 import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -38,13 +41,19 @@ export function getExtraUsageLabel(
   return t('auto.components.status.bar.tooltip.c03c61f53f', 'Balance')
 }
 
-function renderUncappedBalanceLine(balance: ExtraUsageBalance, t: Translate = translate): string {
+export function renderUncappedBalanceLine(
+  balance: ExtraUsageBalance,
+  t: Translate = translate
+): string {
   if (balance.unit === 'credits') {
     if (balance.unlimited) {
       return t('auto.components.status.bar.tooltip.56c0d70577', 'Unlimited')
     }
+    const count = roundCreditCount(balance.balance)
     return t('auto.components.status.bar.tooltip.87b5bda4d3', '{{value0}} credits available', {
-      value0: formatCreditCount(balance.balance)
+      count,
+      defaultValue_one: '{{value0}} credit available',
+      value0: formatCreditCount(count)
     })
   }
   if (balance.balance === null) {

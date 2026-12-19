@@ -16,6 +16,10 @@ export type AcpStructuredChild = Pick<
   | 'acquisitionGeneration'
   | 'spec'
   | 'cwd'
+  | 'visualsScratchFolder'
+  | 'orcaCliCommand'
+  | 'windowsPathext'
+  | 'hasActiveWorkerDispatch'
   | 'permissionModes'
   | 'permission'
   | 'launchArgsGrantFullAccess'
@@ -47,15 +51,40 @@ export type AcpStructuredChild = Pick<
   resumed?: boolean
   /** True once an unpooled child's login was retired (e.g. account switch or direct-login change). */
   loginInvalidated?: boolean
+  /** True once an unpooled child's auth config was retired (`scope === 'auth'`). */
+  authRetired?: boolean
+  /** OpenCode 2.3.1+ background compaction setting applied at spawn (absent for kept reattaches). */
+  backgroundCompactionApplied?: boolean
   closing?: Promise<boolean>
   releaseSpawnWindow?: () => void
   dispose: () => void
+}
+
+export function readWindowsPathext(env: Readonly<Record<string, string>>): string | undefined {
+  return Object.entries(env).find(([key]) => key.toUpperCase() === 'PATHEXT')?.[1]
+}
+
+export function acpSpawnedChildFields(
+  launch: { visualsScratchFolder?: string; backgroundCompactionApplied?: boolean },
+  kept: unknown
+): Pick<AcpStructuredChild, 'visualsScratchFolder' | 'backgroundCompactionApplied'> {
+  return {
+    ...(launch.visualsScratchFolder ? { visualsScratchFolder: launch.visualsScratchFolder } : {}),
+    ...(!kept && launch.backgroundCompactionApplied !== undefined
+      ? { backgroundCompactionApplied: launch.backgroundCompactionApplied }
+      : {})
+  }
 }
 
 export function isAcpReadySession(
   session: AcpStructuredChild | null | undefined
 ): session is AcpStructuredSession & AcpStructuredChild {
   return session != null && session.lane !== null && session.turns !== null
+}
+
+/** A fresh child keeps a session loss its agent can only recover from by resuming the chat. */
+export function acpKeepsSessionAfterLoss(child: AcpStructuredChild, error: Error): boolean {
+  return !child.resumed && child.spec.dialect.sessionLossNeedsResume?.(error) === true
 }
 
 /** A ready child whose agent takes a send now, reading it with the messages already waiting. */

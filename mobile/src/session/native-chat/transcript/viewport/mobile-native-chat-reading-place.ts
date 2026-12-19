@@ -65,12 +65,13 @@ function onScreen(box: Box, view: Box): boolean {
 function unitsOf(
   row: Tagged,
   view: Box,
-  self: MobileNativeChatReadingUnit
+  self: MobileNativeChatReadingUnit,
+  rowBox: Box
 ): MobileNativeChatReadingUnit[] {
   const shown: MobileNativeChatReadingUnit[] = []
   const parts =
     typeof Element !== 'undefined' && row instanceof Element
-      ? mobileNativeChatReadingParts(row).map((node) => ({
+      ? mobileNativeChatReadingParts(row, rowBox).map((node) => ({
           node,
           id:
             mobileNativeChatScrollRootKey(node) !== undefined
@@ -91,20 +92,27 @@ function unitsOf(
   return lines.length > 0 ? lines : [shown[0] ?? self]
 }
 
-function rowIdOf(node: Tagged): string | undefined {
+export function mobileNativeChatDrawnRowId(node: Tagged): string | undefined {
   const id = node.getAttribute('data-testid')
   return id?.startsWith(ROW) ? id.slice(ROW.length) : undefined
 }
 
+export function mobileNativeChatDrawnRowBox(scroller: MobileNativeChatScrollNode): RowBox | null {
+  return scroller.querySelector(`[${ROWS}]`)
+}
+
 // The row box's children plus footer waiting rows after it; ids are read only where needed.
-function drawnRows(scroller: MobileNativeChatScrollNode): Sibling[] {
-  const box = scroller.querySelector(`[${ROWS}]`)
+export function mobileNativeChatDrawnRows(
+  scroller: MobileNativeChatScrollNode,
+  rowBox?: RowBox | null
+): Sibling[] {
+  const box = rowBox ?? mobileNativeChatDrawnRowBox(scroller)
   if (!box) {
     return []
   }
   const rows = Array.from(box.children)
   for (let next = box.nextElementSibling; next; next = next.nextElementSibling) {
-    if (rowIdOf(next) !== undefined) {
+    if (mobileNativeChatDrawnRowId(next) !== undefined) {
       rows.push(next)
     }
   }
@@ -133,7 +141,7 @@ function nearestRow(
   step: 1 | -1
 ): { id: string; node: Tagged } | undefined {
   for (let at = from; at >= 0 && at < rows.length; at += step) {
-    const id = rowIdOf(rows[at]!)
+    const id = mobileNativeChatDrawnRowId(rows[at]!)
     if (id !== undefined) {
       return { id, node: rows[at]! }
     }
@@ -144,73 +152,28 @@ function nearestRow(
 // The nearest row wholly more than `distance` above the view; it ends at or above that line.
 export function mobileNativeChatRowAbove(
   scroller: MobileNativeChatScrollNode,
-  distance: number
+  distance: number,
+  rowBox?: RowBox | null,
+  viewRect?: Box
 ): string | undefined {
-  const rows = drawnRows(scroller)
-  const below = firstRowEndingBelow(rows, scroller.getBoundingClientRect().top - distance)
+  const rows = mobileNativeChatDrawnRows(scroller, rowBox)
+  const viewTop = (viewRect ?? scroller.getBoundingClientRect()).top
+  const below = firstRowEndingBelow(rows, viewTop - distance)
   return nearestRow(rows, below - 1, -1)?.id
-}
-
-// Tops of the requested rows relative to the viewport. Missing keys are not drawn.
-export function mobileNativeChatRowViewportTops(
-  scroller: MobileNativeChatScrollNode,
-  keys: readonly string[]
-): Map<string, number> {
-  const wanted = new Set(keys)
-  const found = new Map<string, number>()
-  if (wanted.size === 0) {
-    return found
-  }
-  const viewTop = scroller.getBoundingClientRect().top
-  const take = (node: Tagged): void => {
-    const id = rowIdOf(node)
-    if (id === undefined || !wanted.has(id) || found.has(id)) {
-      return
-    }
-    found.set(id, node.getBoundingClientRect().top - viewTop)
-  }
-  const box = scroller.querySelector(`[${ROWS}]`)
-  if (!box) {
-    return found
-  }
-  for (const row of drawnRows(scroller)) {
-    take(row)
-  }
-  if (found.size >= wanted.size) {
-    return found
-  }
-  // Row ids sit on the message itself. Scan only the untagged siblings around it (status lines).
-  const scanNested = (node: Tagged): void => {
-    if (typeof node.querySelectorAll !== 'function') {
-      return
-    }
-    for (const child of Array.from(node.querySelectorAll('[data-testid]'))) {
-      take(child)
-    }
-  }
-  for (const child of Array.from(box.children)) {
-    if (rowIdOf(child) === undefined) {
-      scanNested(child)
-    }
-  }
-  for (let next = box.nextElementSibling; next; next = next.nextElementSibling) {
-    if (rowIdOf(next) === undefined) {
-      scanNested(next)
-    }
-  }
-  return found
 }
 
 export function mobileNativeChatRowBelow(
   scroller: MobileNativeChatScrollNode,
-  distance: number
+  distance: number,
+  rowBox?: RowBox | null,
+  viewRect?: Box
 ): string | undefined {
-  const box = scroller.querySelector(`[${ROWS}]`)
+  const box = rowBox ?? mobileNativeChatDrawnRowBox(scroller)
   if (!box) {
     return undefined
   }
   const rows = Array.from(box.children)
-  const targetY = scroller.getBoundingClientRect().bottom + distance
+  const targetY = (viewRect ?? scroller.getBoundingClientRect()).bottom + distance
   let low = 0,
     high = rows.length
   while (low < high) {
@@ -224,19 +187,22 @@ export function mobileNativeChatRowBelow(
   return nearestRow(rows, low, 1)?.id
 }
 
-export const mobileNativeChatRowBoxBounds = (scroller: MobileNativeChatScrollNode): Box | null =>
-  scroller.querySelector(`[${ROWS}]`)?.getBoundingClientRect() ?? null
+export const mobileNativeChatRowBoxBounds = (
+  scroller: MobileNativeChatScrollNode,
+  rowBox?: RowBox | null
+): Box | null => (rowBox ?? mobileNativeChatDrawnRowBox(scroller))?.getBoundingClientRect() ?? null
 
 // Measure each row's vertical span (including gaps) from `fromKey` through the row box bottom before trimming.
 export function measureMobileNativeChatRowHeightsFrom(
   scroller: MobileNativeChatScrollNode,
-  fromKey: string
+  fromKey: string,
+  rowBox?: RowBox | null
 ): Map<string, number> {
   const heights = new Map<string, number>()
-  const box = scroller.querySelector(`[${ROWS}]`)
+  const box = rowBox ?? mobileNativeChatDrawnRowBox(scroller)
   const children = box ? Array.from(box.children) : []
   let start = children.length - 1
-  while (start >= 0 && rowIdOf(children[start]!) !== fromKey) {
+  while (start >= 0 && mobileNativeChatDrawnRowId(children[start]!) !== fromKey) {
     start -= 1
   }
   if (!box || start < 0) {
@@ -247,7 +213,7 @@ export function measureMobileNativeChatRowHeightsFrom(
   let prevId: string | undefined
   let prevTop = 0
   for (let i = start; i < children.length; i += 1) {
-    const id = rowIdOf(children[i]!)
+    const id = mobileNativeChatDrawnRowId(children[i]!)
     if (id !== undefined) {
       const top = children[i]!.getBoundingClientRect().top
       if (prevId !== undefined) {
@@ -267,23 +233,38 @@ export function measureMobileNativeChatRowHeightsFrom(
 
 export function mobileNativeChatReadingPlace(
   scroller: MobileNativeChatScrollNode,
-  { placement }: Keys
+  { placement }: Keys,
+  rowBox?: RowBox | null,
+  viewRect?: Box
 ): MobileNativeChatReadingUnit[] {
-  const view = scroller.getBoundingClientRect()
-  const rows = drawnRows(scroller)
+  const view = viewRect ?? scroller.getBoundingClientRect()
+  const rows = mobileNativeChatDrawnRows(scroller, rowBox)
   const low = firstRowEndingBelow(rows, view.top)
   let end = low
-  while (end < rows.length && rows[end]!.getBoundingClientRect().top < view.bottom) {
+  const visibleBoxes: Box[] = []
+  while (end < rows.length) {
+    const rect = rows[end]!.getBoundingClientRect()
+    if (rect.top >= view.bottom) {
+      break
+    }
+    visibleBoxes.push(rect)
     end += 1
   }
-  const unit = ({ id, node }: { id: string; node: Tagged }): MobileNativeChatReadingUnit => ({
+  const unit = (
+    { id, node }: { id: string; node: Tagged },
+    rect?: Box
+  ): MobileNativeChatReadingUnit => ({
     key: id,
-    top: node.getBoundingClientRect().top - view.top,
+    top: (rect ?? node.getBoundingClientRect()).top - view.top,
     placed: placement(id)
   })
-  const units = rows.slice(low, end).flatMap((node) => {
-    const id = rowIdOf(node)
-    return id === undefined ? [] : unitsOf(node, view, unit({ id, node }))
+  const units = rows.slice(low, end).flatMap((node, idx) => {
+    const id = mobileNativeChatDrawnRowId(node)
+    if (id === undefined) {
+      return []
+    }
+    const rowRect = visibleBoxes[idx]!
+    return unitsOf(node, view, unit({ id, node }, rowRect), rowRect)
   })
   // The nearest rows off screen stand in when the update takes away all that was on it.
   const nearest = [nearestRow(rows, end, 1), nearestRow(rows, low - 1, -1)]
@@ -317,8 +298,8 @@ export function mobileNativeChatReadingDrift(
   roots?: MobileNativeChatScrollRoots
 ): number | undefined {
   const rows = new Map(
-    drawnRows(scroller).flatMap((node) => {
-      const id = rowIdOf(node)
+    mobileNativeChatDrawnRows(scroller).flatMap((node) => {
+      const id = mobileNativeChatDrawnRowId(node)
       return id === undefined ? [] : [[id, node] as const]
     })
   )

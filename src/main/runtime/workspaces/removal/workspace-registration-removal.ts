@@ -10,7 +10,10 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import {
+  hostWorktreeTargetForRepo,
+  readWorktreeMetaForRepo
+} from '../../../persistence/host-qualified-worktree-meta'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -146,6 +149,7 @@ export async function removeOrphanOrFolderWorktree({
   }
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
+    store,
     repo,
     worktreeId: removalTarget.id,
     displayName: existingMeta?.displayName ?? repo.displayName,
@@ -192,7 +196,12 @@ export async function removeOrphanOrFolderWorktree({
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
         force,
-        deleteBranch: existingMeta.preserveBranchOnDelete !== true
+        deleteBranch: existingMeta.preserveBranchOnDelete !== true,
+        onRemainingMembers: (taskFolderMembers) => {
+          store.setWorktreeMeta(hostWorktreeTargetForRepo(removalTarget.id, repo), {
+            taskFolderMembers
+          })
+        }
       })
     }
     await runtime.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId)

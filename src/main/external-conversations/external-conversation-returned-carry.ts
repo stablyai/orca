@@ -25,6 +25,7 @@ import type { ConversationChat } from './external-conversation-chat'
 // A usage limit never returns a message: it cuts the turn, which its auto-continue sends again.
 const AVAILABILITY_FAILURES: ReadonlySet<AgentSessionFailureKind> = new Set([
   'notSignedIn',
+  'antigravityAuthUnreachable',
   'cliMissing',
   'runtimeNotInstalled',
   'agentCommandNotRunnable',

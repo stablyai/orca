@@ -12,7 +12,7 @@ import {
 } from '../../../shared/plugins/images/plugin-image-url'
 import { pluginInstalledHostImages } from '../media/plugin-manifest-images'
 import { markCommandReplacementOwners } from '../commands/plugin-command-replacement-owners'
-import type { PluginService } from '../plugin-service'
+import type { PluginListProjectionContext } from './plugin-list-projection-context'
 import { listPluginVmRecipeCommands } from '../../../shared/plugins/artifacts/plugin-vm-recipe-artifact'
 import { pluginMcpServerListing } from '../../../shared/plugins/contributions/plugin-mcp-server-contribution'
 import {
@@ -108,7 +108,7 @@ export function projectPluginPanelIcon(
 }
 
 export async function buildPluginList(
-  service: PluginService,
+  service: PluginListProjectionContext,
   lock: PluginLockfile,
   discovered: readonly DiscoveredPlugin[] = service.getDiscovered()
 ): Promise<PluginHostListEntry[]> {

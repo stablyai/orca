@@ -110,6 +110,24 @@ it('decodes percent-escapes in a Windows drive-path link like its /C:/ spelling'
   }
 })
 
+it('opens a same-folder file:line link at its line instead of reading it as a URL scheme', () => {
+  expect(resolveMarkdownLinkTarget('notes.md:12', '/repo/docs/README.md', '/repo')).toEqual({
+    kind: 'markdown',
+    absolutePath: '/repo/docs/notes.md',
+    relativePath: 'docs/notes.md',
+    line: 12,
+    column: undefined
+  })
+  expect(resolveMarkdownLinkTarget('Makefile:3:5', '/repo/README.md', '/repo')).toEqual({
+    kind: 'file',
+    uri: 'file:///repo/Makefile',
+    absolutePath: '/repo/Makefile',
+    relativePath: 'Makefile',
+    line: 3,
+    column: 5
+  })
+})
+
 describe('refuses trailing :line links that leave no file name', () => {
   it.each([
     [':30#L5', '/repo/README.md', '/repo'],

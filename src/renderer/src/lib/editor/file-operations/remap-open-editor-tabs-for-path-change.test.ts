@@ -3,6 +3,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
+import { editorNavigationHistory } from '../navigation/navigation-history'
 import { remapOpenEditorTabsForPathChange } from './remap-open-editor-tabs-for-path-change'
 import {
   drawTabsFromMain,
@@ -48,6 +49,42 @@ describe('remapOpenEditorTabsForPathChange', () => {
   })
 
   afterEach(() => main.close())
+
+  it('keeps cursor history on the renamed open file across Back and Forward', async () => {
+    const worktreeId = 'wt-history'
+    const origin = {
+      worktreeId,
+      runtimeEnvironmentId: null,
+      filePath: '/repo/caller.ts',
+      relativePath: 'caller.ts',
+      line: 5,
+      column: 17
+    }
+    const destination = { ...origin, filePath: '/repo/sum.ts', relativePath: 'sum.ts', line: 1 }
+    for (const file of [origin, destination]) {
+      useAppStore
+        .getState()
+        .openFile({ ...file, language: 'typescript', mode: 'edit' }, { preview: false })
+      editorNavigationHistory.record(file)
+    }
+    try {
+      await remap({
+        fromPath: '/repo/caller.ts',
+        toPath: '/repo/invoice.ts',
+        worktreePath: '/repo',
+        worktreeId,
+        owner: localMoveOwner(worktreeId)
+      })
+      expect(editorNavigationHistory.back(worktreeId, destination)).toEqual({
+        ...origin,
+        filePath: '/repo/invoice.ts',
+        relativePath: 'invoice.ts'
+      })
+      expect(editorNavigationHistory.forward(worktreeId)).toEqual(destination)
+    } finally {
+      editorNavigationHistory.clear(worktreeId)
+    }
+  })
 
   it('leaves a staged diff on its index path while the unstaged diff follows the moved file', async () => {
     const state = useAppStore.getState()

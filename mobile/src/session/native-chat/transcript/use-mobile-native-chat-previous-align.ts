@@ -1,8 +1,6 @@
+import { mobileNativeChatRowViewportTops } from './viewport/mobile-native-chat-row-viewport-tops'
 import { useCallback, useEffect, useRef } from 'react'
-import {
-  mobileNativeChatRowViewportTops,
-  type MobileNativeChatScrollNode
-} from './viewport/mobile-native-chat-reading-place'
+import type { MobileNativeChatScrollNode } from './viewport/mobile-native-chat-reading-place'
 import {
   endAnchoredScrollTopForRow,
   previousMessageChained,

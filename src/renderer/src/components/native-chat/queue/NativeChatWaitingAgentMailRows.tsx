@@ -4,6 +4,7 @@ import {
   agentMessageRowFallback,
   agentMessageRowLead
 } from '../messages/rows/agent-message-row-lead'
+import { systemSenderDisplayLabel } from '../messages/agent-senders/native-chat-agent-message-sender-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   agentMessageHeading,
@@ -120,7 +121,10 @@ function heldRowLabel(
     return `${head}, ${notSent}`
   }
   const heading = agentMessageHeading(from, message)
+  const primary = agentMessagePrimarySender(from)
   const name =
-    agentMessageShownName(agentMessagePrimarySender(from)) ?? agentMessageRowFallback(heading, t)
+    (primary ? systemSenderDisplayLabel(primary.party.address, t) : null) ??
+    agentMessageShownName(primary) ??
+    agentMessageRowFallback(heading, t)
   return `${agentMessageRowLead(heading, t)} ${name}, ${notSent}`
 }

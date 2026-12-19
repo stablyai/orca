@@ -122,55 +122,57 @@ describe('R38 Move to a replaced distro’s host re-takes only projects whose fo
     expect(stateOf(orchestrator, 'Ubuntu')?.kind).not.toBe('distro-replaced')
   })
 
-  // An all-or-nothing release can't take part of a move: what it leaves with a folder is named too.
-  it('names a present project its move could not release beside the missing one', async () => {
+  it('re-takes a present project of a move whose sibling is missing, and names the missing one', async () => {
     seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1', 'repo-2']))
-    const { ports, orchestrator } = start({
+    const { orchestrator, planned } = start({
       host: nothingHeld,
       rows: [rowOf('repo-1'), rowOf('repo-2')],
       folders: ['/home/dev/repo-1']
     })
     await moveToHost(orchestrator)
     expect(chain()).toEqual(['m0'])
-    expect(ports.preview).not.toHaveBeenCalled()
+    expect(planned()).toMatchObject({ outcome: 'ready', plan: { repoIds: ['repo-1'] } })
     expect(orchestrator.list()[0]?.newDistroProjects?.projects).toEqual([
-      { kind: 'repo', id: 'repo-1', name: 'repo-1', path: '/home/dev/repo-1', folder: 'present' },
       { kind: 'repo', id: 'repo-2', name: 'repo-2', path: '/home/dev/repo-2', folder: 'missing' }
     ])
   })
 
-  it('names an older present move held behind a newest missing one', async () => {
+  it('re-takes an older present move behind a newest missing one', async () => {
     seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
     seedWslMoveCutover(
       rig.userDataPath,
       movedUnderOldGuid('m1', ['repo-2'], { supersedesMigrationId: 'm0' })
     )
-    const { orchestrator } = start({
+    const { orchestrator, planned } = start({
       host: nothingHeld,
       rows: [rowOf('repo-1'), rowOf('repo-2')],
       folders: ['/home/dev/repo-1']
     })
     await moveToHost(orchestrator)
     expect(chain()).toEqual(['m0', 'm1'])
+    expect(planned()).toMatchObject({ outcome: 'ready', plan: { repoIds: ['repo-1'] } })
     expect(orchestrator.list()[0]?.newDistroProjects?.projects).toEqual([
-      { kind: 'repo', id: 'repo-1', name: 'repo-1', path: '/home/dev/repo-1', folder: 'present' },
       { kind: 'repo', id: 'repo-2', name: 'repo-2', path: '/home/dev/repo-2', folder: 'missing' }
     ])
   })
 
-  it('never names a held project, and names rowless and stranded present ones', async () => {
+  it('re-takes a rowed project beside a rowless sibling, which stays moved and named', async () => {
     seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1', 'repo-2', 'repo-3']))
-    const held = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1 }
-    const { orchestrator } = start({
+    const held = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1, repos: [] }
+    const { orchestrator, planned } = start({
       host: held,
       rows: [rowOf('repo-1'), rowOf('repo-3')],
       folders: ['/home/dev/repo-2', '/home/dev/repo-3']
     })
     await moveToHost(orchestrator)
     expect(chain()).toEqual(['m0'])
+    expect(planned()).toMatchObject({ outcome: 'ready', plan: { repoIds: ['repo-3'] } })
+    // The rowless one stays journaled, so its moved chats keep their record.
+    loadWslMoveFence(rig.userDataPath)
+    expect(wslMoveHostDistro({ repoId: 'repo-2' })).toBe('Ubuntu')
+    expect(wslMoveHostDistro({ repoId: 'repo-3' })).toBeNull()
     expect(orchestrator.list()[0]?.newDistroProjects?.projects).toEqual([
-      { kind: 'repo', id: 'repo-2', name: 'repo-2', path: '/home/dev/repo-2', folder: 'present' },
-      { kind: 'repo', id: 'repo-3', name: 'repo-3', path: '/home/dev/repo-3', folder: 'present' }
+      { kind: 'repo', id: 'repo-2', name: 'repo-2', path: '/home/dev/repo-2', folder: 'present' }
     ])
   })
 })

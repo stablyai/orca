@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
@@ -43,7 +42,7 @@ import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-id
 
 export function registerWorktreeRemovalHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, options, worktreeRemovalsInFlight } = context
 

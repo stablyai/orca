@@ -2,7 +2,6 @@
 @source not '../**/*.test.{ts,tsx}';
 @source not '../**/*.spec.{ts,tsx}';
 @import 'tw-animate-css';
-@import '@xterm/xterm/css/xterm.css';
 @import './terminal.css';
 @import './text-shimmer.css';
 @import '../../../shared/styles/scrollbar-sleek.css';
@@ -269,6 +268,12 @@
   inherits: false;
 }
 
+/* Only the list reads its measured height. Inheriting it restyles every result on resize. */
+@property --cmdk-list-height {
+  syntax: '*';
+  inherits: false;
+}
+
 /* Why: only the drawer that carries it reads the live sidebar width; don't restyle its subtree per drag frame. */
 @property --workspace-sidebar-live-width {
   syntax: '*';
@@ -423,6 +428,12 @@
   --worktree-sidebar-border: #e5e5e5;
   --worktree-sidebar-section-divider: #d4d4d8;
   --worktree-sidebar-ring: #a1a1a1;
+  /* Popped-out sidebar marker rows: foreground mix percentages keeping name >= 4.5:1 and secondary >= 3:1. */
+  --window-marker-name-mix: 58%;
+  --window-marker-secondary-mix: 50%;
+  --window-marker-hover-name-mix: 90%;
+  --window-marker-hover-secondary-mix: 76%;
+  --window-marker-hover-bg-mix: 4.5%;
   --sidebar-seam-border: none;
   --sidebar: #fafafa;
   --sidebar-foreground: #0a0a0a;
@@ -605,6 +616,11 @@
   --worktree-sidebar-border: rgb(255 255 255 / 0.07);
   --worktree-sidebar-section-divider: rgb(255 255 255 / 0.14);
   --worktree-sidebar-ring: #737373;
+  --window-marker-name-mix: 53.5%;
+  --window-marker-secondary-mix: 46.5%;
+  --window-marker-hover-name-mix: 92%;
+  --window-marker-hover-secondary-mix: 78%;
+  --window-marker-hover-bg-mix: 5.5%;
   --sidebar-seam-border: none;
   --sidebar: #171717;
   --sidebar-foreground: #f0f0f0;
@@ -1128,18 +1144,22 @@ body[data-modal-overlay-open]
   --chat-source-background: var(--background);
   --chat-source-foreground: var(--foreground);
   --chat-source-muted-foreground: var(--muted-foreground);
-  --chat-canvas: color-mix(
-    in srgb,
-    var(--chat-source-foreground) var(--chat-canvas-mix),
-    var(--chat-source-background)
+  /* Snap to whole 8-bit channels (ties down) so compositor tiles never split a .5 mix across layers. */
+  --chat-canvas: rgb(
+    from
+      color-mix(
+        in srgb,
+        var(--chat-source-foreground) var(--chat-canvas-mix),
+        var(--chat-source-background)
+      )
+      round(nearest, r - 0.01, 1) round(nearest, g - 0.01, 1) round(nearest, b - 0.01, 1)
   );
   /* Full-bleed strips; clear where the chat root alone paints over a theme image (native-chat-appearance.css). */
   --chat-pane: var(--chat-canvas);
   /* Lifted over the pane so a subagent sheet's edge reads on a near-black canvas. */
-  --chat-sheet: color-mix(
-    in srgb,
-    var(--chat-source-foreground) var(--chat-sheet-mix),
-    var(--chat-canvas)
+  --chat-sheet: rgb(
+    from color-mix(in srgb, var(--chat-source-foreground) var(--chat-sheet-mix), var(--chat-canvas))
+      round(nearest, r - 0.01, 1) round(nearest, g - 0.01, 1) round(nearest, b - 0.01, 1)
   );
   --chat-foreground: color-mix(
     in srgb,
@@ -1319,6 +1339,40 @@ body[data-modal-overlay-open]
   &:active {
     outline: 2px solid var(--ring);
     outline-offset: 0;
+  }
+}
+
+/* Keep real focus on an overlay's auto-focused button while hiding its ring until keyboard navigation or focus change. */
+[data-suppress-initial-focus-ring]
+  :is([data-slot='button'], [data-slot='dialog-close'], [data-slot='sheet-close']):focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+[data-suppress-initial-focus-ring]
+  :is(
+    [data-slot='button'],
+    [data-slot='dialog-close'],
+    [data-slot='sheet-close']
+  ):focus-visible:not(:hover, :active) {
+  outline-style: none;
+}
+
+@media (hover: hover) {
+  [data-suppress-initial-focus-ring]
+    [data-slot='dialog-footer']
+    [data-slot='button']:not(:disabled, [aria-disabled='true']):focus-visible:hover:not(:active) {
+    outline: 1px solid var(--ring);
+    outline-offset: 1px;
+    --tw-ring-shadow: 0 0 #0000;
+  }
+}
+
+[data-suppress-initial-focus-ring]
+  [data-slot='button'][data-variant='outline']:focus-visible:not(:hover, :active) {
+  border-color: var(--border);
+
+  .dark & {
+    border-color: var(--input);
   }
 }
 
@@ -1797,6 +1851,9 @@ body[data-modal-overlay-open]
   border: 1px solid var(--sidebar-border);
   border-top: none;
   border-radius: var(--shell-card-radius);
+  /* Without a top border, match the inner radii so Chromium skips full-card clip masks. */
+  border-top-left-radius: var(--shell-card-radius) calc(var(--shell-card-radius) - 1px);
+  border-top-right-radius: var(--shell-card-radius) calc(var(--shell-card-radius) - 1px);
   background-color: var(--background);
   background-clip: padding-box;
 }
@@ -1804,6 +1861,7 @@ body[data-modal-overlay-open]
 /* Non-workspace pages sit below a 36px .titlebar, so keep the top hairline visible there. */
 [data-shell-card] .titlebar + * > [data-workspace-shell-content] {
   border-top: 1px solid var(--sidebar-border);
+  border-radius: var(--shell-card-radius);
 }
 
 [data-shell-card] [data-workspace-shell-content][data-shell-card-inset-left] {
@@ -2049,8 +2107,8 @@ body[data-modal-overlay-open]
 }
 
 /* Window material and theme backgrounds show through the seams and translucent bodies, so the frame and the
-   canvas panel paint nothing there. The chrome that otherwise borrows the frame's fill paints it itself, and the
-   inset shadow fills the frame's right padding. */
+   terminal workbench card paint nothing there; opaque pages keep their card fill. The chrome that otherwise
+   borrows the frame's fill paints it itself, and the inset shadow fills the frame's right padding. */
 :root:is([data-window-material], [data-theme-background]) .app-shell-frame[data-shell-card] {
   background-color: transparent;
   box-shadow: inset calc(-1 * var(--shell-card-inset)) 0 0 var(--shell-frame);
@@ -2058,11 +2116,17 @@ body[data-modal-overlay-open]
 
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content],
+  [data-workspace-shell-content]:not([data-shell-card-page]),
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content][data-shell-card-below-header]::before {
+  [data-workspace-shell-content][data-shell-card-below-header]:not([data-shell-card-page])::before {
   background-color: transparent;
+}
+
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-settings] {
+  background-color: var(--shell-frame);
 }
 
 :root:is([data-window-material], [data-theme-background])
@@ -2149,6 +2213,11 @@ body[data-modal-overlay-open]
   --tab-dock-fill: var(--tab-active-base);
 }
 
+/* Keep live status updates on a thin layer instead of repainting the bottom workspace tile. */
+.app-layout > [data-orca-status-bar] {
+  will-change: opacity;
+}
+
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */
 :root:not([data-reduce-effects])
   body:is([data-modal-overlay-open], [data-onboarding-overlay-open])
@@ -2193,6 +2262,18 @@ html.native-shell body,
 html.native-shell #root,
 html.native-shell .app-layout {
   height: 100%;
+}
+
+/* On Landing, keep the status bar's stacking order without allocating a separate layer. */
+html.native-shell .app-layout[data-landing] > [data-orca-status-bar] {
+  will-change: auto;
+  isolation: isolate;
+}
+
+/* Sharing the page's tiles relies on a non-scrolling native shell with no positioned ancestors. */
+html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle],
+html.native-shell body > .status-bar-change-notice-card {
+  position: absolute;
 }
 
 /* Tab-group split resize handle — wide hit area, visible center line. */
@@ -2568,6 +2649,10 @@ html.native-shell .app-layout {
   border-bottom: 1px solid var(--border);
   -webkit-app-region: drag;
   user-select: none;
+}
+
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
 }
 
 /* Reserve the same 36px header height for macOS traffic lights and sidebar chrome. */
@@ -3022,10 +3107,14 @@ html.native-shell .app-layout {
   }
 }
 
+.palette-skeleton-bar,
+.palette-skeleton-static {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
 .palette-skeleton-bar {
   position: relative;
   overflow: hidden;
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
 }
 
 .palette-skeleton-bar::after {
@@ -3052,21 +3141,39 @@ html.native-shell .app-layout {
 [data-file-explorer-row][data-selected='true'] {
   /* Why: flat bg-accent ≈ panel background in light mode, so selection mixes
      foreground into accent and adds an inset ring to stay legible in both themes. */
-  background: color-mix(in srgb, var(--foreground) 8%, var(--accent));
-  box-shadow: inset 0 0 0 1px var(--border);
   color: var(--accent-foreground);
 }
 
-[data-file-explorer-row][data-selected='true']:hover {
+[data-file-explorer-row][data-selected='true']::before {
+  background: color-mix(in srgb, var(--foreground) 8%, var(--accent));
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+[data-file-explorer-row][data-flashing='true']::before {
+  background: color-mix(in srgb, var(--status-warning) 20%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 70%, transparent);
+}
+
+[data-file-explorer-row][data-selected='true']:hover::before {
   background: color-mix(in srgb, var(--foreground) 10%, var(--accent));
 }
 
-.dark [data-file-explorer-row][data-selected='true'] {
+.dark [data-file-explorer-row][data-selected='true']::before {
   background: color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
-.dark [data-file-explorer-row][data-selected='true']:hover {
+.dark [data-file-explorer-row][data-selected='true']:hover::before {
   background: color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+[data-file-explorer-row][data-drop-target='true']::before,
+[data-file-explorer-row][data-drop-target='true']:hover::before {
+  background: var(--border);
+}
+
+.dark [data-file-explorer-row][data-drop-target='true']::before,
+.dark [data-file-explorer-row][data-drop-target='true']:hover::before {
+  background: var(--border);
 }
 
 .sidebar {
@@ -3086,6 +3193,68 @@ html.native-shell .app-layout {
 
 .dark .worktree-sidebar-card-hover:hover {
   background: color-mix(in srgb, var(--sidebar-accent) 40%, transparent);
+}
+
+/* Why: the Option delete button sits over the end of the title row; hide what it covers instead of reflowing every row (#54022).
+   v1/v2 hide only the status slot; classic/compact hide the trailing badge, indicators or line chip unless keyboard-focused, and a
+   title that ends the row stops short instead. Same can-hover gate as the button's reveal so they never disagree. */
+@media (hover: hover) {
+  [data-worktree-card-hover-trigger]:hover
+    [data-worktree-card-delete-covers-status]
+    :is(
+      [data-worktree-card-slot='time'],
+      [data-worktree-card-slot='working'],
+      [data-worktree-card-slot='monitoring'],
+      [data-worktree-card-slot='offline']
+    ),
+  [data-worktree-card-hover-trigger]:hover
+    [data-worktree-card-delete-covers-end]
+    > :last-child:not(
+      [data-worktree-title-inline-rename],
+      [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
+      :focus-visible
+    ) {
+    visibility: hidden;
+  }
+
+  [data-worktree-card-hover-trigger]:hover
+    [data-worktree-card-delete-covers-end]
+    > [data-worktree-title-inline-rename]:last-child {
+    margin-right: calc(var(--spacing) * 5.5);
+  }
+}
+
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-status]
+  :is(
+    [data-worktree-card-slot='time'],
+    [data-worktree-card-slot='working'],
+    [data-worktree-card-slot='monitoring'],
+    [data-worktree-card-slot='offline']
+  ),
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-end]
+  > :last-child:not(
+    [data-worktree-title-inline-rename],
+    [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
+    :focus-visible
+  ) {
+  visibility: hidden;
+}
+
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-end]
+  > [data-worktree-title-inline-rename]:last-child {
+  margin-right: calc(var(--spacing) * 5.5);
+}
+
+/* Why: a keyboard-focused trailing chip or indicator keeps the row's end; the button stays out of its way. */
+[data-worktree-card-delete-covers-end]:focus-within:has(
+    > :last-child:not([data-worktree-title-inline-rename]):focus-visible,
+    > [data-worktree-card-delete-covers-trailing] :focus-visible
+  )
+  ~ [data-workspace-delete-quick-action] {
+  visibility: hidden;
 }
 
 /* Why: one multi-selected look for every list on the card surface (workspaces and
@@ -3146,8 +3315,10 @@ html.native-shell .app-layout {
   border-color: transparent;
 }
 
+/* Bot rows and their compact lines opt into this paint only; they keep their own hover. */
 [data-worktree-family-segment='primary'][data-worktree-card-v2],
-[data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'] {
+[data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'],
+[data-worktree-card-surface][data-worktree-card-v2-active-paint][data-worktree-card-active='primary'] {
   border-color: var(--worktree-sidebar-active-border, transparent);
   background: var(
     --worktree-sidebar-active,
@@ -3157,7 +3328,9 @@ html.native-shell .app-layout {
 }
 
 .dark [data-worktree-family-segment='primary'][data-worktree-card-v2],
-.dark [data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'] {
+.dark [data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'],
+.dark
+  [data-worktree-card-surface][data-worktree-card-v2-active-paint][data-worktree-card-active='primary'] {
   border-color: var(--worktree-sidebar-active-border, transparent);
   background: var(
     --worktree-sidebar-active,
@@ -3334,6 +3507,61 @@ html.native-shell .app-layout {
   );
   --muted: color-mix(in oklab, var(--worktree-sidebar-foreground) 5%, var(--worktree-sidebar));
   --border: color-mix(in oklab, var(--worktree-sidebar-foreground) 5%, var(--worktree-sidebar));
+}
+
+/* Popped-out sidebar marker rows (bots, workspaces, projects): contrast-safe greys with 40% greyscale avatar and window icon that brighten on hover. */
+.window-marker-row {
+  --window-marker-name: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-name-mix),
+    var(--worktree-sidebar)
+  );
+  --window-marker-secondary: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-secondary-mix),
+    var(--worktree-sidebar)
+  );
+  color: var(--window-marker-name);
+  --foreground: var(--window-marker-name);
+  --muted-foreground: var(--window-marker-secondary);
+}
+
+.window-marker-row:hover {
+  --window-marker-name: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-hover-name-mix),
+    var(--worktree-sidebar)
+  );
+  --window-marker-secondary: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-hover-secondary-mix),
+    var(--worktree-sidebar)
+  );
+}
+
+.window-marker-row:not([data-worktree-card-selected]):hover {
+  background: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) var(--window-marker-hover-bg-mix),
+    transparent
+  );
+}
+
+.window-marker-row [data-window-marker-avatar] {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.window-marker-row:hover [data-window-marker-avatar] {
+  opacity: 0.75;
+}
+
+.window-marker-row [data-window-marker-badge] {
+  color: var(--window-marker-secondary);
+}
+
+.window-marker-row:hover [data-window-marker-badge] {
+  color: var(--worktree-sidebar-foreground);
 }
 
 .worktree-agent-row-hover:hover {
@@ -3738,10 +3966,10 @@ html.native-shell .app-layout {
   animation: none;
 }
 
-/* The worker chip's running dot grid: an opacity-only wave (compositor), each cell delayed by its diagonal. */
+/* Six steps per half-second fade keep the worker wave on the spinner's 12 Hz clock. */
 @keyframes worker-dock-dot-wave {
   0%,
-  60%,
+  50%,
   100% {
     opacity: 0.3;
   }
@@ -3752,7 +3980,7 @@ html.native-shell .app-layout {
 
 .worker-dock-dot-grid > * {
   opacity: 0.9;
-  animation: worker-dock-dot-wave 2s ease-in-out infinite both;
+  animation: worker-dock-dot-wave 2s steps(6, end) infinite both;
 }
 
 /* Offscreen, the cells drop the wave instead of pausing it, so the reveal re-anchors their phase. */
@@ -4116,6 +4344,17 @@ html.native-shell .app-layout {
   animation: settings-shell-enter 180ms ease-out;
 }
 
+.settings-content-scroll {
+  container: settings-content / inline-size scroll-state;
+}
+
+/* Rasterize the scrolling column without its empty gutters on wide displays. */
+@container settings-content (width > 72rem) and scroll-state(scrollable: y) {
+  .settings-content-scroll > div > [data-settings-section]:only-child {
+    will-change: opacity;
+  }
+}
+
 /* A capped list flush with its card's rounded corner keeps the square thumb out of the curve,
    directly in the card or inside a setting's wrapper row (search can leave that row alone). */
 [data-settings-group-body]
@@ -4160,6 +4399,11 @@ html.native-shell .app-layout {
 .settings-view-shell > :not(aside) button[role='combobox'] {
   min-height: 28px;
   height: 28px;
+}
+
+/* Small segmented controls match the 28px selects and buttons beside them (2px inset + 1px border). */
+.settings-view-shell > :not(aside) [data-slot='segmented-control'][data-size='sm'] > button {
+  min-height: 22px;
 }
 
 .settings-view-shell > :not(aside) [data-settings-row]:not(:has([data-settings-row])) {
@@ -5813,6 +6057,8 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 
 .orca-diff-comment-popover-footer {
   display: flex;
+  /* Why: longer translations don't fit narrow cards; wrap instead of spilling past the left edge. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -5910,11 +6156,11 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   }
 }
 
-/* Agent cursor over a browser page: it never takes input and only moves by transform/opacity. */
+/* Agent cursor over a browser page: above z-10 page surfaces, below z-20 sibling overlays. */
 .browser-agent-cursor-layer {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: 15;
   overflow: hidden;
   pointer-events: none;
   contain: strict;
@@ -5925,6 +6171,9 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   left: 0;
   top: 0;
   transform-origin: 0 0;
+}
+
+.browser-agent-cursor-layer[data-agent-active] > .browser-agent-cursor {
   will-change: transform, opacity;
 }
 
@@ -5948,20 +6197,25 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   opacity: 0;
 }
 
-/* While an agent drives the page, a soft inner glow breathes at its edge. */
-.browser-agent-cursor-layer::before {
+/* While an agent drives the page, a soft inner glow breathes at its edge. Fade and breathe stay separate so deactivation never snaps to zero. */
+.browser-agent-cursor-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+
+.browser-agent-cursor-layer[data-agent-active] > .browser-agent-cursor-glow {
+  opacity: 1;
+}
+
+.browser-agent-cursor-glow::before {
   content: '';
   position: absolute;
   inset: 0;
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--ai-action-accent) 35%, transparent),
     inset 0 0 32px color-mix(in srgb, var(--ai-action-accent) 30%, transparent);
-  opacity: 0;
-  transition: opacity 0.3s ease-out;
-}
-
-.browser-agent-cursor-layer[data-agent-active]::before {
-  opacity: 1;
   animation: browser-agent-glow-breathe 2.4s ease-in-out infinite;
 }
 
@@ -5976,17 +6230,17 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 }
 
 /* The descendant pause above doesn't reach pseudo-elements. */
-[data-animation-offscreen] .browser-agent-cursor-layer::before {
+[data-animation-offscreen] .browser-agent-cursor-glow::before {
   animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .browser-agent-cursor-glyph,
-  .browser-agent-cursor-layer::before {
+  .browser-agent-cursor-glow {
     transition: none;
   }
 
-  .browser-agent-cursor-layer[data-agent-active]::before {
+  .browser-agent-cursor-glow::before {
     animation: none;
   }
 }
@@ -5994,4 +6248,16 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 /* Holding Alt fades the browser annotate palette so the page under it can be picked; its own tooltips go too. */
 :root[data-browser-annotate-see-through] [data-annotate-palette-tooltip] {
   display: none;
+}
+
+[data-bot-folder-drop='inside'] {
+  background: var(--sidebar-accent);
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+[data-bot-folder-drop='before'] {
+  box-shadow: inset 0 2px var(--ring);
+}
+[data-bot-folder-drop='after'] {
+  box-shadow: inset 0 -2px var(--ring);
 }

@@ -8,7 +8,6 @@ import {
   NEW_IPYNB_CONTENT
 } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import {
   clearFileExplorerUndoHistory,
   commitFileExplorerOp,
@@ -79,7 +78,6 @@ function renderInlineInput(): {
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       worktreePath: '/repo',
       expanded: new Set(),
-      rowProjection: createFileExplorerRowProjection([]),
       scrollRef: { current: null },
       refreshDir: async () => {}
     })
@@ -124,8 +122,21 @@ it('keeps a New File whose open tab holds an unsaved draft', async () => {
   expect(files.has('/repo/clean.md')).toBe(false)
 
   await create('file', 'draft.md')
-  const draftTab = useAppStore.getState().openFiles.find((f) => f.filePath === '/repo/draft.md')
-  useAppStore.getState().markFileDirty(draftTab?.id ?? '', true)
+  // Main owns tab layout, so seed the open, unsaved tab its editor would hold.
+  useAppStore.setState((state) => ({
+    openFiles: [
+      ...state.openFiles.filter((f) => f.filePath !== '/repo/draft.md'),
+      {
+        id: `${FLOATING_TERMINAL_WORKTREE_ID}::/repo/draft.md`,
+        filePath: '/repo/draft.md',
+        relativePath: 'draft.md',
+        worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+        language: 'markdown',
+        isDirty: true,
+        mode: 'edit'
+      }
+    ]
+  }))
 
   await expect(undoFileExplorer()).rejects.toThrow(
     "'draft.md' has content added after it was created, so Undo kept it."

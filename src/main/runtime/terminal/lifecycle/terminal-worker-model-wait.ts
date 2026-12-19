@@ -1,4 +1,4 @@
-import { RuntimePtyExitWorkerObservation } from './pty-exit-worker-observation'
+import { RuntimeReplacedPaneStop } from './replaced-pane-stop'
 import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
 import {
   claudeCompactingOnScreen,
@@ -26,7 +26,7 @@ const SCREEN_RECHECK_MS = 20_000
 
 /** A terminal Claude worker whose hooks went quiet in model time: its screen says whether a reply is
  *  still arriving. True keeps the stopwatch running. */
-export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorkerObservation {
+export abstract class RuntimeTerminalWorkerModelWait extends RuntimeReplacedPaneStop {
   private stallScreenBaselines?: Map<string, string>
 
   async observeWorkerModelWait(paneKey: string, wait: TerminalModelWait): Promise<boolean> {

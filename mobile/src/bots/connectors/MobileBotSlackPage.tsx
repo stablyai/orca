@@ -148,7 +148,7 @@ export function MobileBotSlackPage(props: {
           ).then(async (result) => {
             setBusy(false)
             if (!result.ok) {
-              props.showToast(slackErrorMessage(result.error, props.hostName, t), 2400)
+              props.showToast(slackErrorMessage(result, props.hostName, t), 2400)
             }
             await slack.refresh()
             // Left meanwhile: the page the owner moved to stays.

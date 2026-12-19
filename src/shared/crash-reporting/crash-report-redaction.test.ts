@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  containsSecretLike,
   redactSecretLike,
   sanitizeCrashReportBreadcrumbs,
   sanitizeCrashReportString
@@ -25,6 +26,104 @@ it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
 })
 
+it('redacts Bearer tokens across header, quoted, unquoted, assignment-overlap, and multiline forms', () => {
+  const token = 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'
+  expect(containsSecretLike(`Authorization: Bearer ${token}`)).toBe(true)
+  expect(redactSecretLike(`Authorization: Bearer ${token}`)).toBe(
+    'Authorization: [redacted-secret]'
+  )
+  expect(sanitizeCrashReportString(`Authorization: Bearer ${token}`)).toBe(
+    'Authorization: [redacted-secret]'
+  )
+  for (const input of [
+    `access_token: Bearer ${token}`,
+    `access_token: "Bearer ${token}"`,
+    `access_token='Bearer ${token}'`
+  ]) {
+    expect(redactSecretLike(input)).toBe('access_token=[redacted]')
+    expect(sanitizeCrashReportString(input)).toBe('access_token=[redacted]')
+  }
+  const overlapping = 'Authorization: Bearer ANTHROPIC_AUTH_TOKEN=opaqueCredentialValue42'
+  expect(redactSecretLike(overlapping)).not.toContain('opaqueCredentialValue42')
+  expect(sanitizeCrashReportString(overlapping)).not.toContain('opaqueCredentialValue42')
+
+  const multiline = 'access_token: Bearer\nsafe text'
+  expect(redactSecretLike(multiline)).toBe('access_token=[redacted]\nsafe text')
+  expect(sanitizeCrashReportString(multiline)).toBe('access_token=[redacted]\nsafe text')
+})
+
+it('redacts unclosed quoted secret assignments through EOL/EOF while preserving closed-quote boundaries', () => {
+  expect(redactSecretLike('PASSWORD="first second secr')).toBe('PASSWORD=[redacted]')
+  expect(redactSecretLike("PASSWORD='first second secr")).toBe('PASSWORD=[redacted]')
+  expect(redactSecretLike('\\"PASSWORD\\":\\"first second secr')).toBe('\\"PASSWORD=[redacted]')
+  expect(redactSecretLike('\\"PASSWORD\\":\\"first second secr\\')).toBe('\\"PASSWORD=[redacted]')
+  expect(redactSecretLike('PASSWORD="first second secr\nsafe next line')).toBe(
+    'PASSWORD=[redacted]\nsafe next line'
+  )
+  expect(redactSecretLike("PASSWORD='first second secr\r\nsafe next line")).toBe(
+    'PASSWORD=[redacted]\r\nsafe next line'
+  )
+  expect(redactSecretLike('\\"PASSWORD\\":\\"first second secr\nsafe next line')).toBe(
+    '\\"PASSWORD=[redacted]\nsafe next line'
+  )
+  expect(redactSecretLike('password="secret" safe text')).toBe('password=[redacted] safe text')
+  expect(redactSecretLike("password='secret' safe text")).toBe('password=[redacted] safe text')
+  expect(redactSecretLike('\\"password\\":\\"secret\\",\\"other\\":\\"visible\\"')).toBe(
+    '\\"password=[redacted],\\"other\\":\\"visible\\"'
+  )
+  expect(redactSecretLike('password="first" token="second"')).toBe(
+    'password=[redacted] token=[redacted]'
+  )
+  expect(redactSecretLike('PASSWORD="first \\" second secr\\')).toBe('PASSWORD=[redacted]')
+  expect(redactSecretLike('PASSWORD="first \\" second secr\\\nsafe next line')).toBe(
+    'PASSWORD=[redacted]\nsafe next line'
+  )
+  expect(redactSecretLike('PASSWORD="first \\" secret, token="second"')).toBe(
+    'PASSWORD=[redacted], token=[redacted]'
+  )
+  expect(redactSecretLike('password="a, token=b" safe text')).toBe('password=[redacted] safe text')
+})
+
+it.each([
+  {
+    name: 'unquoted //wsl.localhost and //wsl$ roots',
+    input: 'open //wsl.localhost/Ubuntu/home/alice/secret.txt and //wsl$/Debian/home/bob/x now',
+    expected: 'open [redacted-path] and [redacted-path] now'
+  },
+  {
+    name: "Orca's own //wsl/<distro> alias",
+    input: 'remap //wsl/ubuntu/home/alice/repo done',
+    expected: 'remap [redacted-path] done'
+  },
+  {
+    name: 'quoted roots with spaces',
+    input:
+      'read "//wsl.localhost/Ubuntu/My Docs/alice/secret.txt" and \'//wsl/ubuntu/My Docs/b.txt\' done',
+    expected: 'read [redacted-path] and [redacted-path] done'
+  },
+  {
+    name: 'escaped spaces',
+    input: 'read //wsl.localhost/Ubuntu/My\\ Docs/alice/secret.txt done',
+    expected: 'read [redacted-path] done'
+  },
+  {
+    name: 'label:// refusal codes',
+    input: 'folder_workspace_path_missing://wsl.localhost/Ubuntu/home/alice/repo',
+    expected: 'folder_workspace_path_missing:[redacted-path]'
+  },
+  {
+    name: 'lookalike hosts and https URLs',
+    input:
+      'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a, https://example.com//wsl.localhost/x and https://github.com/stablyai/orca',
+    expected:
+      'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a, https://example.com//wsl.localhost/x and https://github.com/stablyai/orca'
+  }
+])('redacts forward-slash WSL paths in crash reports: $name', ({ input, expected }) => {
+  const once = sanitizeCrashReportString(input)
+  expect(once).toBe(expected)
+  expect(sanitizeCrashReportString(once)).toBe(once)
+})
+
 it('caps without splitting an emoji that straddles the limit', () => {
   const sanitized = sanitizeCrashReportString(`${'a'.repeat(239)}\u{1F600}tail`)
 
@@ -42,4 +141,40 @@ it('caps a breadcrumb name and origin without splitting an emoji', () => {
 
   expect(breadcrumb.name).toBe('a'.repeat(79))
   expect(breadcrumb.origin).toBe('b'.repeat(79))
+})
+
+it.each([
+  ['an unquoted uppercase scheme', 'at f (FILE:///Users/alice/secret.log)'],
+  ['an unquoted mixed-case scheme', 'at f (File:///home/alice/secret.log)'],
+  ['a double-quoted uppercase scheme', 'opened "FILE:///Users/alice/My Docs/a.log" ok'],
+  ['a single-quoted file URL', "opened 'file:///Users/alice/My Docs/a.log' ok"],
+  ['a backtick-quoted file URL', 'opened `file:///Users/alice/My Docs/a.log` ok'],
+  ['a two-slash file URL', 'at f (file://Users/alice/secret.log)'],
+  ['a two-slash Windows file URL', 'at f (file://C:/Users/alice/secret.log)'],
+  ['a backslash-separated file URL', 'at f (file://\\Users\\alice\\secret.log)'],
+  ['a localhost authority', 'at f (file://localhost/Users/alice/secret.log)'],
+  ['a host/share authority', 'at f (file://nas.corp.local/finance/alice/pay.xlsx)']
+])('redacts file:// URLs: %s', (_case, value) => {
+  expect(sanitizeCrashReportString(value, 4_000)).not.toContain('alice')
+})
+
+it.each([
+  [
+    'darwin',
+    'at _i (file:///Users/alice/Orca.app/out/renderer/assets/Terminal-CHo8p2a1.js:1:7269)'
+  ],
+  ['linux', 'at _i (file:///home/alice/.local/share/orca/assets/client-CXJwj0PF.js:8:27510)'],
+  ['win32 URL', 'at _i (file:///C:/Users/alice/AppData/orca/assets/Terminal-CHo8p2a1.js:1:7269)'],
+  ['win32 backslash', 'at _i (C:\\Users\\alice\\AppData\\orca\\Terminal-CHo8p2a1.js:1:7269)']
+])('redacts a %s stack frame whole', (_platform, frame) => {
+  expect(sanitizeCrashReportString(frame, 4_000)).toBe('at _i ([redacted-path])')
+})
+
+it('leaves bare file:// in prose alone and does not cross newlines in quoted file URLs', () => {
+  const prose = 'use the file:// scheme for local paths'
+  expect(sanitizeCrashReportString(prose, 4_000)).toBe(prose)
+
+  const multiline = sanitizeCrashReportString('"file:///Users/alice/a.log\nkeep this line"', 4_000)
+  expect(multiline).toContain('keep this line')
+  expect(multiline).not.toContain('alice')
 })

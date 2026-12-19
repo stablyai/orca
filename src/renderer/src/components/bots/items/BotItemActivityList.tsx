@@ -14,7 +14,10 @@ import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '../../../../../shared/bots/bot-item-activity'
+import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
+import { WorkerStateIcon } from '../BotChatTreeWorkerRow'
+import { botItemWorkerState } from '../../../../../shared/bots/bot-item-link-rows'
 import { BotItemWaitCard } from './BotItemWaitCard'
 import { revealBotItemComment } from './bot-item-comment-reveal'
 import {
@@ -120,14 +123,21 @@ function WorkerFinishBody({ entry }: { entry: WorkerEntry }): React.JSX.Element 
   const failed = entry.link.state === 'failed' || entry.link.state === 'stopped'
   const reason = botItemWorkerStopReason(entry.link)
   return (
-    <>
-      {failed
-        ? t('bots.items.activity.workerFailed', 'Worker stopped:')
-        : t('bots.items.activity.workerFinished', 'Worker finished:')}{' '}
-      {title}
-      {reason ? ` - ${reason}` : null}
-      {entry.link.report ? <span className="block">{entry.link.report.subject}</span> : null}
-    </>
+    <div className="flex items-start gap-1.5">
+      <span aria-hidden className="flex h-5 w-3.5 shrink-0 items-center justify-center">
+        <WorkerStateIcon state={botItemWorkerState(entry.link.state)} />
+      </span>
+      <div className="min-w-0 space-y-0.5">
+        <p className="text-pretty">
+          {failed
+            ? t('bots.items.activity.workerFailed', 'Worker stopped:')
+            : t('bots.items.activity.workerFinished', 'Worker finished:')}{' '}
+          {title}
+        </p>
+        {reason ? <p className="text-pretty">{reason}</p> : null}
+        {entry.link.report ? <p>{entry.link.report.subject}</p> : null}
+      </div>
+    </div>
   )
 }
 
@@ -172,7 +182,7 @@ export function BotItemActivityList({
       entry.kind === 'comment'
         ? COMMENT_HEIGHT
         : (entry.kind === 'worker' && entry.phase === 'started') ||
-            (entry.kind === 'event' && entry.event.actor.kind === 'orca')
+            (entry.kind === 'event' && !showsBotItemSenderHeader(entry.event.actor))
           ? LINE_HEIGHT
           : EVENT_HEIGHT,
     // The ask the item opens on and the one being answered hold what the owner picked.
@@ -263,12 +273,7 @@ export function BotItemActivityList({
           <BotItemWaitCard
             bot={bot}
             item={item}
-            // Orca's own move has no face: the card keeps its Waiting glyph.
-            event={
-              waitEntry?.kind === 'event' && waitEntry.event.actor.kind !== 'orca'
-                ? waitEntry.event
-                : undefined
-            }
+            event={waitEntry?.kind === 'event' ? waitEntry.event : undefined}
             text={wait.text}
             at={wait.at}
           />

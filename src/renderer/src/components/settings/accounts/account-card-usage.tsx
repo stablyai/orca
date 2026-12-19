@@ -1,18 +1,45 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
-import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { useAppStore } from '../../../store/index'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
+import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
-  AccountUsageGauge,
+  getProviderDisplayName,
+  getUsageWindowSections,
+  WEEKLY_WINDOW_MINUTES
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
+import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  AccountUsageNotChecked,
   AccountUsageReading,
   AccountUsageUnavailable,
   isClaudeAccountNotChecked
 } from '../../status-bar/accounts/AccountUsageGauge'
 import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
 import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
+import {
+  getUsageHeadlineSection,
+  shortUsageLabel,
+  type UsageSection,
+  usedSections
+} from '../../status-bar/usage/usage-headline-sections'
+import { formatBalanceOnlyLabel } from '../../status-bar/usage/format-compact-extra-usage'
+import { formatSummaryPoolGroupLabel } from '../../status-bar/usage/usage-pool-label'
+import { formatWindowLabel } from '../../status-bar/usage/rate-limit-window-localized-label'
+import { UsageBar } from '../../status-bar/usage/usage-meter'
+import { getUsageHealthTone } from '../../status-bar/usage/usage-health-tone'
+import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percentage-label'
+import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-state'
+import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
+import { UsageUnitLabel } from '../../status-bar/usage/usage-unit-label'
+import { validResetAt } from '../../status-bar/usage/usage-reset-caption'
+import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
+import { useResetCountdownClock } from '../../status-bar/usage/useResetCountdownClock'
 import { AccountRowActionButton } from './provider-account-list'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
@@ -92,19 +119,202 @@ export function canOfferAccountReset({
   )
 }
 
+function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
+  return normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+}
+
+export function AccountUsageDetails({
+  limits
+}: {
+  limits: ProviderRateLimits | null
+}): React.JSX.Element {
+  const display = useUsageDisplay()
+  return (
+    <ProviderPanel
+      p={limits}
+      usagePercentageDisplay={display}
+      headerAction={<UsageUnitLabel display={display} />}
+    />
+  )
+}
+
+export function AccountUsageSummary({
+  limits,
+  refreshing = false
+}: {
+  limits: ProviderRateLimits | null
+  refreshing?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const display = useUsageDisplay()
+  const headline = limits && getUsageHeadlineSection(limits, t)
+  if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
+    if (limits && usedSections(limits, t).length > 0) {
+      return <AccountUsageNotChecked provider={limits.provider} />
+    }
+    if (limits && isClaudeAccountNotChecked(limits)) {
+      return (
+        <AccountUsageUnavailable
+          reason={t(
+            'auto.components.status.bar.tooltip.claude.waiting.label',
+            'Updates when Claude runs'
+          )}
+        />
+      )
+    }
+    const balance = limits && limits.status !== 'error' && formatBalanceOnlyLabel(limits, t)
+    const state = limits && getUsageRosterRowState(limits, false, t)
+    return (
+      <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        {balance ||
+          state?.statusLabel ||
+          t('auto.components.status.bar.UsageRosterPanel.noUsageData', 'No usage data')}
+      </span>
+    )
+  }
+  const windows = accountUsageWindows(limits, headline)
+  const blocked = getBlockedUsageWindows(limits)
+  return (
+    <span
+      className={cn(
+        'inline-grid w-48 max-w-full min-w-0 grid-cols-[minmax(2.75rem,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] gap-x-1.5 gap-y-1 text-xs tabular-nums @max-[340px]/providers:w-full',
+        refreshing && 'motion-safe:animate-pulse'
+      )}
+    >
+      {windows.map((section) =>
+        section.window ? (
+          <AccountLimit
+            key={section.window.windowMinutes}
+            limits={limits}
+            section={section}
+            display={display}
+            blocker={blocked.get(section.window)}
+          />
+        ) : (
+          <span
+            key={section.label}
+            className="col-span-3 flex justify-between text-muted-foreground"
+          >
+            <span>{section.label}</span>
+            <span>—</span>
+          </span>
+        )
+      )}
+    </span>
+  )
+}
+
+function accountUsageWindows(
+  limits: ProviderRateLimits,
+  headline: UsageSection
+): (UsageSection | { label: string; window: null })[] {
+  if (limits.provider === 'antigravity' && limits.buckets?.length) {
+    // Keep each period in place even when agy omits one. Account details show all pools.
+    const periods = [300, WEEKLY_WINDOW_MINUTES]
+    const pools = selectAntigravitySummaryBuckets(limits.buckets)
+      .filter((bucket) => periods.includes(bucket.windowMinutes))
+      .sort((a, b) => b.usedPercent - a.usedPercent)
+    const first = pools[0]
+    if (!first) {
+      return [headline]
+    }
+    const group = formatSummaryPoolGroupLabel(limits, first)
+    return periods.map((minutes) => {
+      const window = pools.find((bucket) => bucket.windowMinutes === minutes)
+      return window
+        ? { window, label: window.name }
+        : { window: null, label: `${group ?? ''} ${formatWindowLabel(minutes)}`.trim() }
+    })
+  }
+  return limits.weekly && limits.session
+    ? [
+        { window: limits.weekly, label: '' },
+        { window: limits.session, label: '' }
+      ]
+    : [headline]
+}
+
+function AccountLimit({
+  limits,
+  section,
+  display,
+  blocker
+}: {
+  limits: ProviderRateLimits
+  section: UsageSection
+  display: ReturnType<typeof useUsageDisplay>
+  blocker: UsageSection['window'] | undefined
+}) {
+  const t = useTranslate()
+  const now = useResetCountdownClock([blocker?.resetsAt], blocker !== undefined)
+  const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
+  const { usedPercent, resetsAt } = section.window
+  const reset = validResetAt(resetsAt)
+  const elapsed = useNowSnapshot(
+    1_000,
+    (now) => reset !== null && reset <= now,
+    reset !== null && usedPercent > 0
+  )
+  const stale =
+    limits.status === 'error' || !Number.isFinite(usedPercent) || (elapsed && usedPercent > 0)
+  const tone = getUsageHealthTone(usedPercent)
+  const period =
+    section.window === limits.weekly
+      ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
+      : shortUsageLabel(limits, section, false, t)
+  return (
+    <span
+      className={cn(
+        'col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left',
+        blocker && 'opacity-50'
+      )}
+      title={blockedReason ?? undefined}
+    >
+      <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{period}</span>
+      {stale ? (
+        <span className="col-span-2 text-right text-status-warning-foreground">
+          {t('resourceManager.stale', 'Stale')}
+        </span>
+      ) : (
+        <>
+          <UsageBar
+            usedPercent={usedPercent}
+            display={display}
+            tone={blocker ? 'plain' : 'health'}
+            className="h-1 w-full motion-reduce:[&>span]:transition-none"
+            trackClassName="bg-foreground/10"
+          />
+          <span
+            className={cn(
+              'text-right font-medium [overflow-wrap:anywhere]',
+              tone === 'healthy' && 'text-foreground',
+              tone === 'warning' && 'text-status-warning-foreground',
+              tone === 'urgent' && 'text-destructive'
+            )}
+          >
+            {formatUsagePercentageLabel(usedPercent, display, t)}
+          </span>
+        </>
+      )}
+    </span>
+  )
+}
+
 export function AccountCardUsage({
   provider,
   reading,
   isRefreshing,
+  paused = false,
   onRefresh,
   refreshDisabled = false,
   unreadAccountId,
   reset,
   t = translate
 }: {
-  provider: 'claude' | 'codex'
+  provider: 'claude' | 'codex' | 'antigravity'
   reading: ProviderRateLimits | null
   isRefreshing: boolean
+  paused?: boolean
   onRefresh?: () => void
   refreshDisabled?: boolean
   /** Local Claude account whose missing reading shows as reading or unavailable. */
@@ -113,10 +323,10 @@ export function AccountCardUsage({
   t?: Translate
 }): React.JSX.Element | null {
   const [now, setNow] = useState(() => Date.now())
-  const accountReadInFlight = useAppStore((s) =>
+  const accountReadInFlight = useAppStoreKey('rateLimits', (rateLimits) =>
     unreadAccountId === undefined || (reading && !isClaudeAccountNotChecked(reading))
       ? false
-      : s.rateLimits.inactiveClaudeAccounts.some(
+      : rateLimits.inactiveClaudeAccounts.some(
           (account) => account.accountId === unreadAccountId && account.isFetching
         )
   )
@@ -141,26 +351,24 @@ export function AccountCardUsage({
   const readInFlight = isRefreshing || accountReadInFlight
   const lapsedWhileReading =
     unreadAccountId !== undefined && readInFlight && isClaudeAccountNotChecked(reading)
-  const gauge =
+  const summary =
     reading && !lapsedWhileReading ? (
-      <AccountUsageGauge
+      <AccountUsageSummary
         limits={reading}
-        isFetching={isRefreshing || reading.status === 'fetching'}
+        refreshing={isRefreshing || reading.status === 'fetching'}
       />
-    ) : unreadAccountId === undefined ? null : readInFlight ? (
+    ) : readInFlight ? (
       <AccountUsageReading />
+    ) : unreadAccountId === undefined ? (
+      <AccountUsageSummary limits={null} />
     ) : (
       <AccountUsageUnavailable />
     )
 
-  if (!showReset && !showRefresh && !gauge) {
-    return null
-  }
-
   const refreshLabel = t(
     'auto.components.status.bar.UsageRosterPanel.refreshProvider',
     'Refresh {{provider}} usage',
-    { provider: provider === 'claude' ? 'Claude' : 'Codex' }
+    { provider: getProviderDisplayName(provider) }
   )
 
   return (
@@ -187,7 +395,13 @@ export function AccountCardUsage({
           }}
         />
       ) : null}
-      {gauge}
+      {paused ? (
+        <span className="flex min-w-0 max-w-full items-center opacity-60 @max-[340px]/providers:w-full">
+          {summary}
+        </span>
+      ) : (
+        summary
+      )}
     </>
   )
 }

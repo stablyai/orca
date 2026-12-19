@@ -180,6 +180,23 @@ describe('reconcileCodexHookEntriesInHome', () => {
     })
   })
 
+  it('rebuilds a NUL-filled hooks.json from its .bak even when Orca hooks are already there', async () => {
+    const home = createHome('nul-filled')
+    const args = { hashes: HASHES, isEnabled: () => true, convertOlderForms: false }
+    writeFileSync(
+      home.hooksJsonPath,
+      JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo user' }] }] } })
+    )
+    await reconcileCodexHookEntriesInHome(home, args)
+    const installed = readFileSync(home.hooksJsonPath, 'utf-8')
+    writeFileSync(`${home.hooksJsonPath}.bak`, installed)
+    writeFileSync(home.hooksJsonPath, Buffer.alloc(512))
+
+    await reconcileCodexHookEntriesInHome(home, args)
+
+    expect(readFileSync(home.hooksJsonPath, 'utf-8')).toBe(installed)
+  })
+
   it('reinstalls after opt-out removal and re-enablement', async () => {
     const home = createHome('opt-out-re-enable')
     await reconcileCodexHookEntriesInHome(home, {

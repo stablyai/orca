@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { findReexportLinksInText } from './barrel-reexport-resolver'
+import { readModuleExports } from './ecmascript-module-exports'
 import {
   clearComposerPsr4Cache,
   findPhpLocalSymbolImport,
@@ -14,6 +14,14 @@ import {
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 import { clearTsconfigPathsCache } from './tsconfig-paths-resolver'
 import { scoreWorkspaceSymbolMatch, searchWorkspaceSymbols } from './workspace-symbol-resolver'
+
+function createInMemoryHost(files: Record<string, string>): DefinitionSearchHost {
+  return {
+    searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+    readFile: async (p) => (files[p] ? { content: files[p] } : null),
+    pathsExist: async (paths) => paths.map((p) => p in files)
+  }
+}
 
 describe('Cmd+Click / F12 on own declaration -> Show Usages', () => {
   beforeEach(() => {
@@ -90,6 +98,127 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     clearTsconfigPathsCache()
   })
 
+  it.each([
+    {
+      name: 'ignores template text that looks like a named re-export',
+      barrel: [
+        'const example = `',
+        "export { pay } from './other.js';",
+        '`;',
+        'export function pay(amount) {}'
+      ].join('\n'),
+      target: 'index.js:4',
+      signature: 'export function pay(amount) {}'
+    },
+    {
+      name: 'prefers a multiline exported binding to a wildcard re-export',
+      barrel: "export const\n  pay = (amount) => amount;\nexport * from './other.js';",
+      target: 'index.js:2',
+      signature: 'pay = (amount) => amount;'
+    },
+    {
+      name: 'prefers a named re-export to a private same-named declaration',
+      barrel: "function pay() {}\nexport { pay } from './other.js';",
+      target: 'other.js:1',
+      signature: 'export function pay(legacy) {}'
+    },
+    {
+      name: 'follows a re-export on a first line too long for the minified-source guard',
+      barrel: `export { pay } from './other.js'; export const banner = '${'x'.repeat(4100)}';`,
+      target: 'other.js:1',
+      signature: 'export function pay(legacy) {}'
+    },
+    {
+      name: 'follows a re-export after a syntax error',
+      barrel: "const broken = {\nexport { pay } from './other.js';",
+      target: 'other.js:1',
+      signature: 'export function pay(legacy) {}'
+    },
+    {
+      name: 'follows a re-export with import attributes',
+      barrel: "export { pay } from './other.js' with { type: 'module' };",
+      target: 'other.js:1',
+      signature: 'export function pay(legacy) {}'
+    },
+    {
+      name: 'follows a star re-export into an export after a syntax error',
+      barrel: "export * from './other.js';",
+      other: 'const broken = {\nexport function pay(legacy) {}',
+      target: 'other.js:2',
+      signature: 'export function pay(legacy) {}'
+    }
+  ])('$name', async ({ barrel, other = 'export function pay(legacy) {}', target, signature }) => {
+    const host = createInMemoryHost({ '/repo/index.js': barrel, '/repo/other.js': other })
+    const request = {
+      worktreePath: '/repo',
+      filePath: '/repo/app.js',
+      relativePath: 'app.js',
+      languageId: 'javascript',
+      sourceText: "import { pay } from './index.js';\npay(1);",
+      lineText: 'pay(1);',
+      lineNumber: 2,
+      column: 2,
+      symbolName: 'pay',
+      disableWorkspaceSearch: true
+    }
+
+    const definitions = await resolveSymbolDefinitions(request, host)
+    const hover = await resolveSymbolHoverPreview(request, host, () => 'javascript')
+    expect({
+      definitions: definitions.map((definition) => `${definition.relativePath}:${definition.line}`),
+      hover: hover?.locationLabel,
+      signature: hover?.signature
+    }).toEqual({ definitions: [target], hover: target, signature })
+  })
+
+  it.each([
+    {
+      name: 'prefers an exported local to a same-named type re-export',
+      barrel: "export const User = 1\nexport type { User } from './other'",
+      other: 'export type User = { id: string }',
+      symbolName: 'User',
+      target: 'index.ts:1:14'
+    },
+    {
+      name: 'follows a star re-export into a declaration exported by a bare export line',
+      barrel: "export * from './other'",
+      other: 'export\nconst pay = 1',
+      symbolName: 'pay',
+      target: 'other.ts:2:7'
+    },
+    {
+      name: 'prefers a local exported by a bare export line to a star re-export',
+      barrel: "export\nfunction pay() {}\nexport * from './other'",
+      other: 'export const pay = 1',
+      symbolName: 'pay',
+      target: 'index.ts:2:10'
+    }
+  ])('$name', async ({ barrel, other, symbolName, target }) => {
+    const host = createInMemoryHost({ '/repo/index.ts': barrel, '/repo/other.ts': other })
+    const lineText = `${symbolName}()`
+
+    const definitions = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/app.ts',
+        relativePath: 'app.ts',
+        languageId: 'typescript',
+        sourceText: `import { ${symbolName} } from './index'\n${lineText}`,
+        lineText,
+        lineNumber: 2,
+        column: 2,
+        symbolName,
+        disableWorkspaceSearch: true
+      },
+      host
+    )
+    expect(
+      definitions.map(
+        (definition) => `${definition.relativePath}:${definition.line}:${definition.column}`
+      )
+    ).toEqual([target])
+  })
+
   it('follows 2-hop export * and aliased named re-exports without workspace ripgrep and terminates on cycles', async () => {
     const files: Record<string, string> = {
       '/repo/src/index.ts': `export * from './sub'\n`,
@@ -107,27 +236,23 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     }
 
     const caller = `import { publicFormat, DefaultWidget } from './index'\npublicFormat('hi')\nDefaultWidget()\n`
-    const hover = await resolveSymbolHoverPreview(
-      {
-        worktreePath: '/repo',
-        filePath: '/repo/src/app.ts',
-        relativePath: 'src/app.ts',
-        languageId: 'typescript',
-        sourceText: caller,
-        lineText: `publicFormat('hi')`,
-        lineNumber: 2,
-        column: 3,
-        symbolName: 'publicFormat'
-      },
-      host,
-      () => 'typescript'
-    )
-    expect(hover).toEqual({
-      signature: 'export function internalFormat(x: string): string { return x }',
-      docComment: 'Formats public payloads.',
-      locationLabel: 'src/sub/impl.ts:2',
-      fenceLanguage: 'typescript'
-    })
+    const publicFormatRequest = {
+      worktreePath: '/repo',
+      filePath: '/repo/src/app.ts',
+      relativePath: 'src/app.ts',
+      languageId: 'typescript',
+      sourceText: caller,
+      lineText: `publicFormat('hi')`,
+      lineNumber: 2,
+      column: 3,
+      symbolName: 'publicFormat'
+    }
+    const aliased = await resolveSymbolDefinitions(publicFormatRequest, host)
+    expect(aliased.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/sub/impl.ts:2'])
+    // Plain hover follows one re-export, so this two-hop chain shows nothing.
+    expect(
+      await resolveSymbolHoverPreview(publicFormatRequest, host, () => 'typescript')
+    ).toBeNull()
 
     const defaultReexport = await resolveSymbolDefinitions(
       {
@@ -293,6 +418,7 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
       '/repo',
       'src/app.php',
       `<?php require_once '/etc/passwd.php';`,
+      '',
       'fn',
       host.readFile
     )
@@ -301,21 +427,87 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
       '/repo',
       'src/app.php',
       `<?php require_once __DIR__ . '/helpers.php';`,
+      '',
       'fn',
       host.readFile
     )
     expect(allowedDir?.candidates).toEqual(['src/helpers.php'])
 
     // PHP 7+ group use (`use App\Services\{InvoiceService, PaymentService as Pay};`) resolves cleanly.
+    const groupUseSource = `<?php\nuse App\\Services\\{InvoiceService, PaymentService as Pay};\n`
     const groupUse = await findPhpLocalSymbolImport(
       '/repo',
       'src/app.php',
-      `<?php\nuse App\\Services\\{InvoiceService, PaymentService as Pay};\n`,
+      groupUseSource,
+      groupUseSource,
       'Pay',
       host.readFile
     )
     expect(groupUse?.importedName).toBe('PaymentService')
     expect(groupUse?.candidates).toContain('src/Services/PaymentService.php')
+  })
+
+  describe('PHP use imports read from the syntax tree', () => {
+    const phpFiles = {
+      '/repo/composer.json': JSON.stringify({ autoload: { 'psr-4': { 'App\\': 'src/' } } }),
+      '/repo/src/V1/Models/User.php': `<?php\nclass User {}\n`,
+      '/repo/src/V2/Models/User.php': `<?php\nclass User {}\n`,
+      '/repo/src/Traits/HasRoles.php': `<?php\ntrait HasRoles {}\n`,
+      '/repo/src/Models/User.php': `<?php\nclass User {}\n`
+    }
+    const resolveIn = (
+      sourceText: string,
+      cursorLineMarker: string,
+      symbolName = 'User',
+      relativePath = 'src/index.php'
+    ) => {
+      const lines = sourceText.split('\n')
+      const lineNumber = lines.findIndex((line) => line.includes(cursorLineMarker))
+      return resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: `/repo/${relativePath}`,
+          relativePath,
+          languageId: 'php',
+          sourceText,
+          lineText: lines[lineNumber],
+          lineNumber: lineNumber + 1,
+          column: lines[lineNumber].lastIndexOf(symbolName) + 1,
+          symbolName
+        },
+        createInMemoryHost(phpFiles)
+      )
+    }
+    const commentedOutV1 = `<?php\n/*\nuse App\\V1\\Models\\User;\n*/\nuse App\\V2\\Models\\User;\n$u = new User();\n`
+
+    it('ignores a use import inside a block comment', async () => {
+      const targets = await resolveIn(commentedOutV1, 'new User')
+      expect(targets.map((t) => t.relativePath)).toEqual(['src/V2/Models/User.php'])
+    })
+
+    it('ignores a commented-out use import when the cursor is on the live use line', async () => {
+      const targets = await resolveIn(commentedOutV1, 'use App\\V2')
+      expect(targets.map((t) => t.relativePath)).toEqual(['src/V2/Models/User.php'])
+    })
+
+    it('resolves a trait imported by a class-body use', async () => {
+      const targets = await resolveIn(
+        `<?php\nclass Account {\n  use App\\Traits\\HasRoles;\n  public $t = HasRoles::class;\n}\n`,
+        'HasRoles::class',
+        'HasRoles'
+      )
+      expect(targets.map((t) => t.relativePath)).toEqual(['src/Traits/HasRoles.php'])
+    })
+
+    it('resolves a use import inside a multi-line Blade @php block', async () => {
+      const targets = await resolveIn(
+        `@php\n    use App\\Models\\User;\n@endphp\n<p>{{ User::count() }}</p>\n`,
+        'User::count',
+        'User',
+        'resources/views/users.blade.php'
+      )
+      expect(targets.map((t) => t.relativePath)).toEqual(['src/Models/User.php'])
+    })
   })
 
   it('resolves Go same-package sibling files via listDir without ripgrep (enabling Go Hover)', async () => {
@@ -418,6 +610,40 @@ describe('Workspace symbol search (ripgrep + tree-sitter AST verification)', () 
       'formatBannerMock@src/banner.test.ts:1'
     ])
   })
+
+  it('keeps a backslash in a POSIX result path while still slashing a Windows one', async () => {
+    const hitFor = (worktreePath: string, filePath: string, relativePath: string) =>
+      searchWorkspaceSymbols(
+        { worktreePath, query: 'formatGuide' },
+        {
+          searchFiles: async () => ({
+            files: [
+              {
+                filePath,
+                relativePath,
+                matches: [
+                  {
+                    line: 1,
+                    column: 17,
+                    matchLength: 11,
+                    lineContent: 'export function formatGuide() {}'
+                  }
+                ]
+              }
+            ],
+            totalMatches: 1,
+            truncated: false
+          }),
+          readFile: async () => ({ content: 'export function formatGuide() {}\n' })
+        }
+      )
+
+    const posixHits = await hitFor('/repo', '/repo/docs\\guide.ts', 'docs\\guide.ts')
+    expect(posixHits.map((h) => h.relativePath)).toEqual(['docs\\guide.ts'])
+
+    const windowsHits = await hitFor('C:\\repo', 'C:\\repo\\src\\guide.ts', 'src\\guide.ts')
+    expect(windowsHits.map((h) => h.relativePath)).toEqual(['src/guide.ts'])
+  })
 })
 
 describe('Code-review edge-case invariants', () => {
@@ -428,15 +654,17 @@ describe('Code-review edge-case invariants', () => {
   })
 
   it('enforces export visibility on wildcard barrels, diamond shorter-hop revisits, block comments, and export * as default', async () => {
+    const linksFor = async (sourceText: string, symbolName: string) =>
+      (await readModuleExports('javascript', sourceText, symbolName)).links
     expect(
-      findReexportLinksInText(
+      await linksFor(
         `/* export { runTask } from './old' */\nexport { runTask } from './cur'`,
         'runTask'
       )
-    ).toEqual([{ specifier: './cur', exportedName: 'runTask', isDefault: false }])
+    ).toEqual([{ specifier: './cur', exportedName: 'runTask' }])
 
-    expect(findReexportLinksInText(`export * as default from './tools'`, 'default')).toEqual([
-      { specifier: './tools', exportedName: 'default', isDefault: false, isNamespace: true }
+    expect(await linksFor(`export * as default from './tools'`, 'default')).toEqual([
+      { specifier: './tools', exportedName: 'default', isNamespace: true }
     ])
 
     // Wildcard export * skips private function runTask in internal.ts and resolves exported runTask in public.ts.
