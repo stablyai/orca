@@ -10,11 +10,12 @@ import { readBotActiveWork } from './bot-active-work-read'
 import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
 import { localBotHomeFilesystem } from './bot-home'
-import { botRecentChatsSection } from './bot-recent-chats'
+import { botRecentChatsSection, type BotRecentChat } from './bot-recent-chats'
 import { botShareAsker } from './team-share/bot-share-chats'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { createBotTurnContext } from './bot-turn-context'
 import { createBotTurnNotes } from './bot-turn-notes'
+import { TAKEN } from './bot-turn-rules.test-fixture'
 
 const BOT = 'bot-1'
 const OWNER_CHAT = '11111111-1111-4111-8111-111111111111'
@@ -224,4 +225,125 @@ it("keeps a recent chat's and an item's `$name` from naming a Codex skill", asyn
   const claude = await turnText(OWNER_CHAT, undefined, { agent: 'claude', recentTitle })
   expect(claude).toContain('"Notes on $sample-orchard"')
   expect(claude).toContain('"Planning $sample-harvest"')
+})
+
+it('does not re-inject unchanged recent chats when active work changes or stays idle', async () => {
+  let recent: BotRecentChat[] = [
+    {
+      id: 'chat-a',
+      title: 'Alpha chat',
+      lastActivityAt: NOW - 60_000,
+      lastSaid: 'Alpha reply',
+      workers: [],
+      self: false
+    },
+    {
+      id: 'chat-b',
+      title: 'Beta chat',
+      lastActivityAt: NOW - 120_000,
+      lastSaid: 'Beta reply',
+      workers: [],
+      self: false
+    }
+  ]
+  const notes = createBotTurnNotes({
+    audience: createBotTurnAudience({
+      getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db,
+      listAutomationRuns: () => [],
+      showAutomation: () => {
+        throw new Error('none')
+      },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+    }),
+    agent: () => undefined,
+    recentChats: async (_botId, _sessionId, sessionAgent, previous) =>
+      botRecentChatsSection('Bot', recent, NOW, sessionAgent, previous),
+    activeWork: (botId, scope, sessionAgent) =>
+      readBotActiveWork(runtime(), botId, scope, sessionAgent),
+    bot: () => ({ shares: [KIM_SHARE] }),
+    routeIdleItems: () => () => null
+  })
+  const context = createBotTurnContext(
+    localBotHomeFilesystem,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    notes.recentChats,
+    notes.turnNote
+  )
+  context.launched(
+    OWNER_CHAT,
+    BOT,
+    directory,
+    { soul: '# Bot\n', memory: '# Memory\n' },
+    true,
+    {
+      block: '',
+      name: 'Bot',
+      delivered: true,
+      rebuilt: false,
+      recorded: null
+    },
+    false
+  )
+  const hi: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'hi' }]
+  }
+
+  // Turn 1: full recent chats + active work.
+  const turn1 = await context.plan(OWNER_CHAT, hi, undefined)
+  expect(turn1?.text).toContain('Alpha chat')
+  expect(turn1?.text).toContain('Beta chat')
+  expect(turn1?.text).toContain('Owner invite delay')
+  turn1?.given(TAKEN)
+
+  // Turn 2 still counts toward the owner reminder without repeating any text.
+  const turn2 = await context.plan(OWNER_CHAT, hi, undefined)
+  expect(turn2?.text).toBe('')
+  turn2?.given(TAKEN)
+
+  // Turn 3: only active work changes -> injects active work without repeating recent chats.
+  items.add(
+    {
+      ownerBotId: BOT,
+      chatId: OWNER_CHAT,
+      source: { kind: 'home', title: null },
+      actsForAccounts: null,
+      title: 'Follow-up release',
+      status: 'working',
+      links: []
+    },
+    { kind: 'bot', botId: BOT, chatId: OWNER_CHAT }
+  )
+  const turn3 = await context.plan(OWNER_CHAT, hi, undefined)
+  expect(turn3?.text).toContain('Follow-up release')
+  expect(turn3?.text).not.toContain('Alpha chat')
+  expect(turn3?.text).not.toContain('Beta chat')
+  turn3?.given(TAKEN)
+
+  // Turn 4: one recent chat updates -> injects only that chat's incremental diff.
+  recent = [{ ...recent[0], lastSaid: 'Alpha updated' }, recent[1]]
+  const turn4 = await context.plan(OWNER_CHAT, hi, undefined)
+  expect(turn4?.text).toContain('Alpha updated')
+  expect(turn4?.text).not.toContain('Beta chat')
+  turn4?.given(TAKEN)
+
+  // Turn 5: all chats leave the list, but the turn is not delivered -> retry still sends the drop.
+  recent = []
+  const undeliveredDrop = await context.plan(OWNER_CHAT, hi, undefined)
+  expect(undeliveredDrop?.text).toContain('Alpha chat')
+  expect(undeliveredDrop?.text).toContain('no longer listed in recent chats')
+
+  const retriedDrop = await context.plan(OWNER_CHAT, hi, undefined)
+  expect(retriedDrop?.text).toContain('Alpha chat')
+  expect(retriedDrop?.text).toContain('no longer listed in recent chats')
+  retriedDrop?.given(TAKEN)
+
+  // Next turn while still empty: no repeated drop.
+  expect((await context.plan(OWNER_CHAT, hi, undefined))?.text).toBe('')
 })

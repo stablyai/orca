@@ -6,7 +6,7 @@ import {
   botTurnFingerprint as fingerprint,
   readBotMemoryTopics
 } from './bot-turn-memory-update'
-import type { BotRecentChatsSection } from './bot-recent-chats'
+import type { BotRecentChatsRead } from './bot-recent-chats'
 import { type BotTurnNote, type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
 import {
   type BotTurnLinkedSkills,
@@ -62,10 +62,7 @@ export function createBotTurnContext(
   > = createBotMemoryRecord(fs),
   linkedSkills: BotTurnLinkedSkills = NO_BOT_TURN_LINKED_SKILLS,
   /** What the bot's other chats did lately, as this turn's message may hear of it. */
-  recentChats: (
-    botId: string,
-    sessionId: string
-  ) => Promise<BotRecentChatsSection | null> = async () => null,
+  recentChats: BotRecentChatsRead = async () => null,
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
   currentBot: (botId: string) => BotRulesOwner | null = () => null,
@@ -178,13 +175,13 @@ export function createBotTurnContext(
       }
       const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
-      const recorded = given.get(sessionId) ?? stored
-      const receiptVersion = record.version(stored.botId)
+      const current = given.get(sessionId) ?? stored
+      const receiptVersion = record.version(current.botId)
       const [entry, files, topics, unanswered] = await Promise.all([
-        relinked(sessionId, stored),
-        readBotHomeFiles(fs, stored.folder),
-        readTopics(stored.folder),
-        unansweredQuestionNote(sessionId, stored.botId, message, undefined, recorded).catch(
+        relinked(sessionId, current),
+        readBotHomeFiles(fs, current.folder),
+        readTopics(current.folder),
+        unansweredQuestionNote(sessionId, current.botId, message, undefined, current).catch(
           () => null
         )
       ])
@@ -234,15 +231,15 @@ export function createBotTurnContext(
       }
       const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
-      const recorded = given.get(sessionId) ?? stored
-      const receiptVersion = record.version(stored.botId)
+      const current = given.get(sessionId) ?? stored
+      const receiptVersion = record.version(current.botId)
       const [entry, files, work, topics, recent, unanswered] = await Promise.all([
-        relinked(sessionId, stored),
-        readBotHomeFiles(fs, stored.folder),
+        relinked(sessionId, current),
+        readBotHomeFiles(fs, current.folder),
         workNote(sessionId, message).catch(() => null),
-        readTopics(stored.folder),
-        recentChats(stored.botId, sessionId).catch(() => null),
-        unansweredQuestionNote(sessionId, stored.botId, message, clientMessageId, recorded).catch(
+        readTopics(current.folder),
+        recentChats(current.botId, sessionId, current.recentChatsSnapshot).catch(() => null),
+        unansweredQuestionNote(sessionId, current.botId, message, clientMessageId, current).catch(
           () => null
         )
       ])
@@ -283,6 +280,7 @@ export function createBotTurnContext(
             ...home.given(),
             ...(rules ? { firstRunRulesGiven: true } : {}),
             ...(recentKey ? { recentChats: recentKey } : {}),
+            ...(recent?.snapshot !== undefined ? { recentChatsSnapshot: recent.snapshot } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {}),
             ...noteKeys
           })
