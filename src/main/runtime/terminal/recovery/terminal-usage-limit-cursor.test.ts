@@ -103,6 +103,26 @@ describe('Cursor terminal usage limits', () => {
     })
   })
 
+  it('does not attach reset timing from an unrelated line after the quota notice', () => {
+    const row = cursorRow({
+      lastAssistantMessage: 'Weekly usage limit reached.\nRetry in 5 minutes.'
+    })
+    expect(detectCursorTerminalUsageLimit(row, NOW)).toEqual({
+      limit: { window: 'weekly' },
+      detail: 'Weekly usage limit reached.'
+    })
+    const screen = projectRows([
+      '  Cursor Agent',
+      '  Error: Weekly usage limit reached.',
+      '  Retry in 5 minutes.',
+      '  → Plan, search, build anything'
+    ])
+    expect(detectCursorTerminalUsageLimit(cursorRow(), NOW, screen)).toEqual({
+      limit: { window: 'weekly' },
+      detail: 'Error: Weekly usage limit reached.'
+    })
+  })
+
   it('reads reset timing from a later source when the first notice names none', () => {
     const row = cursorRow({ lastAssistantMessage: 'Weekly usage limit reached.' })
     const screen = projectRows(['Weekly usage limit reached. It resets in 2 days.'])

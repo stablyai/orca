@@ -63,6 +63,18 @@ function lastNoticeMatch(text: string): RegExpExecArray | null {
   return match
 }
 
+/** The matched notice's own logical line, so a reset phrase on a later line cannot attach to it. */
+function noticeLineDetail(text: string, match: RegExpExecArray): string {
+  const leadingBreak = match[0].startsWith('\r\n') ? 2 : match[0].startsWith('\n') ? 1 : 0
+  const lineStart = match.index + leadingBreak
+  const lineEnd = text.indexOf('\n', lineStart)
+  return text
+    .slice(lineStart, lineEnd === -1 ? text.length : lineEnd)
+    .slice(0, 160)
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export function detectCursorTerminalUsageLimit(
   row: AgentStatusIpcPayload,
   now: number,
@@ -88,10 +100,7 @@ export function detectCursorTerminalUsageLimit(
     if (!match) {
       continue
     }
-    const detail = text
-      .slice(match.index, match.index + 160)
-      .replace(/\s+/g, ' ')
-      .trim()
+    const detail = noticeLineDetail(text, match)
     const matchedWindow = /weekly\s+usage\s+limit\s+reached/i.test(detail)
       ? ('weekly' as const)
       : undefined
