@@ -26,6 +26,8 @@ export type ShellApi = {
   openUrl: (url: string) => Promise<void>
   /** Desktop only: opens a forward's local URL, choosing 127.0.0.1 when another app holds [::1]. */
   openForwardedUrl?: (request: ForwardedUrlOpenRequest) => Promise<ForwardedUrlOpenResult>
+  /** Desktop only: asks before another app opens a terminal link such as `slack://…`. */
+  openExternalAppLink?: (url: string) => Promise<void>
   openFilePath: (
     path: string,
     ownerHostId: ExecutionHostId,

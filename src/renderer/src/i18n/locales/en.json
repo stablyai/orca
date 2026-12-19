@@ -7097,7 +7097,9 @@
             "worktreeMac": "⌘+click to switch workspace",
             "worktreeMacActions": "Click for actions or ⌘+click to switch workspace",
             "worktreeOther": "Ctrl+click to switch workspace",
-            "worktreeOtherActions": "Click for actions or Ctrl+click to switch workspace"
+            "worktreeOtherActions": "Click for actions or Ctrl+click to switch workspace",
+            "externalAppMac": "⌘+click to open in another app",
+            "externalAppOther": "Ctrl+click to open in another app"
           },
           "pasteErrors": {
             "imagePasteFailed": "Image paste failed: {{detail}}",
@@ -22435,7 +22437,8 @@
           "localFileDescription": "A local file wants to open another application.",
           "tabSiteDescription": "A page on {{site}} wants to open another application.",
           "alwaysAllowLocalFiles": "Always allow local files to open {{scheme}} links",
-          "alwaysAllow": "Always allow {{site}} to open {{scheme}} links"
+          "alwaysAllow": "Always allow {{site}} to open {{scheme}} links",
+          "terminalLinkDescription": "A terminal link wants to open another application:\n{{url}}"
         },
         "httpAuth": {
           "title": "Sign in",

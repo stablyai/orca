@@ -7,9 +7,12 @@ import {
 } from './terminal-file-url-target'
 import { toParsedTerminalFileLink } from './terminal-file-link-detection-ranges'
 import type { ParsedTerminalFileLink } from './terminal-links'
+import { NEVER_EXTERNAL_APP_PROTOCOLS } from '../../browser/prompts/browser-external-app'
 
 export type TerminalOscLinkTarget =
   | { kind: 'url'; url: string }
+  /** Another app's link (`slack://…`); main re-checks the scheme and asks first. */
+  | { kind: 'external-app'; url: string }
   | { kind: 'file-url'; target: TerminalFileUrlTarget }
   | { kind: 'path'; link: ParsedTerminalFileLink }
 
@@ -65,7 +68,10 @@ export function classifyTerminalOscLinkTarget(
     return { kind: 'url', url: parsed.toString() }
   }
   if (parsed.protocol !== 'file:') {
-    return null
+    // shortcut: only `scheme://` links, since `mailto:x` parses like `README.md:5`; widen when one is asked for.
+    return rawText.includes('://') && !NEVER_EXTERNAL_APP_PROTOCOLS.has(parsed.protocol)
+      ? { kind: 'external-app', url: parsed.href }
+      : null
   }
   const target = resolveTerminalFileUrlTarget(parsed, {
     allowUncHost: options.allowUncHost,
