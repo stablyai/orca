@@ -91,4 +91,16 @@ describe('WSL command loop: an exit nobody asked for', () => {
     fake.emit('close', 1, null)
     expect(notes()).toBe(1)
   })
+
+  it('witnesses the distro runs from its self-test answer until its exit, not its close', async () => {
+    const marker = wslCommandLoopMarker()
+    const { child, fake, exit } = fakeChild()
+    const loop = startWslCommandLoop(child, marker)
+    expect(loop.witnessesRunning).toBe(false)
+    fake.stdout.write(`${marker} R\n`)
+    await loop.ready
+    expect(loop.witnessesRunning).toBe(true)
+    exit(1)
+    expect(loop.witnessesRunning).toBe(false)
+  })
 })

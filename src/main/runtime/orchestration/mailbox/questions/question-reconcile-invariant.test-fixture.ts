@@ -11,6 +11,7 @@ export type Op =
   | { op: 'workerAsk'; worker: number }
   | { op: 'unbind' }
   | { op: 'status'; to: number }
+  | { op: 'wakingMail'; to: number; highPriority: boolean }
   | { op: 'statusToWorker'; worker: number }
   | { op: 'deliver'; to: number }
   | { op: 'handover'; to: number }
@@ -49,6 +50,7 @@ const WEIGHTED = [
   'ask',
   'ask',
   'status',
+  'wakingMail',
   'statusToWorker',
   'deliver',
   'deliver',
@@ -97,6 +99,8 @@ export function randomOp(random: () => number, depth = 0): Op {
     case 'handover':
     case 'shellCheck':
       return { op: kind, to: kind === 'ask' ? to : who }
+    case 'wakingMail':
+      return { op: kind, to: who, highPriority: random() < 0.5 }
     case 'handoverEnds':
       return { op: kind, to: who, end: pick(HANDOVER_ENDS) }
     case 'crash':
