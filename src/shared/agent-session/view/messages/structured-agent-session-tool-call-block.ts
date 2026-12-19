@@ -1,6 +1,8 @@
 // Share tool-action projection between chat and sidebar so status names exactly the tool block the transcript draws.
 
+import { journalMcpApp, mcpAppLegacyRow } from '../../../native-chat/mcp-apps/native-chat-mcp-app'
 import type {
+  AgentJournalRenderItem,
   AgentJournalDiffItem,
   AgentJournalItemBody,
   AgentJournalToolCallItem
@@ -30,7 +32,8 @@ export function isRunningStructuredAgentSessionToolAction(
 /** Use row itemId when provider call ID is absent so the result cannot pair with another row’s oldest unanswered call. */
 export function structuredAgentSessionToolCallBlock(
   action: StructuredAgentSessionToolAction,
-  itemId: string
+  itemId: string,
+  row?: Pick<AgentJournalRenderItem, 'sequence' | 'revision'>
 ): NativeChatToolCallBlock {
   if (action.kind === 'diff') {
     return {
@@ -40,6 +43,7 @@ export function structuredAgentSessionToolCallBlock(
       callId: itemId
     }
   }
+  const app = journalMcpApp(action)
   return {
     type: 'tool-call',
     name: action.name,
@@ -52,13 +56,14 @@ export function structuredAgentSessionToolCallBlock(
     ...(action.durationMs !== undefined ? { durationMs: action.durationMs } : {}),
     ...(action.webSearchResults !== undefined ? { webSearchResults: action.webSearchResults } : {}),
     ...(action.outputImagePaths !== undefined ? { outputImagePaths: action.outputImagePaths } : {}),
-    ...(action.mcpApp !== undefined ? { mcpApp: nativeChatMcpAppRef(action.mcpApp, itemId) } : {})
+    ...(app ? { mcpApp: nativeChatMcpAppRef(app, itemId, row) } : {})
   }
 }
 
 function nativeChatMcpAppRef(
   { snapshotPath: _snapshot, documentPath: _document, ...app }: AgentJournalMcpApp,
-  itemId: string
+  itemId: string,
+  row?: Pick<AgentJournalRenderItem, 'sequence' | 'revision'>
 ): NativeChatMcpAppRef {
-  return { ...app, itemId }
+  return { ...app, itemId, ...(!app.viewId && row ? { legacyRow: mcpAppLegacyRow(row) } : {}) }
 }

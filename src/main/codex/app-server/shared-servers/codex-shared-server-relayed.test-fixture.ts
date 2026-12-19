@@ -15,7 +15,10 @@ import {
   setProviderRelayRunPlacement
 } from '../../../provider-relay/app-provider-relays'
 import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
-import { providerRelayRoute } from '../../../provider-relay/provider-relay-route'
+import {
+  providerRelayRoute,
+  providerRelayRouteInstalled
+} from '../../../provider-relay/provider-relay-route'
 import type { AgentSessionRunDaemon } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
@@ -185,9 +188,16 @@ export function relayedPool(sweep: (leaseId: string) => Promise<boolean>): Codex
     appVersion: 'test',
     idleStopMs: () => null
   })
-  return withKnownVersion(
-    new CodexSharedServerPool(undefined, async (_pid, leaseId) => sweep(leaseId))
+  const pool = new CodexSharedServerPool(
+    undefined,
+    async (_pid, leaseId) => sweep(leaseId),
+    () => undefined
   )
+  // Windows normally bypasses the daemon and would launch the fixture's Unix executable.
+  if (process.platform === 'win32') {
+    Object.defineProperty(pool, 'relaying', { get: providerRelayRouteInstalled })
+  }
+  return withKnownVersion(pool)
 }
 
 /** Lets queued microtasks and immediates run, a bounded number of turns. */

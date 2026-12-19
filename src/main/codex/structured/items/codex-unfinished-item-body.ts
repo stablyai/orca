@@ -1,3 +1,4 @@
+import { cancelledMcpApp } from '../../../native-chat/mcp-apps/mcp-app-previews'
 import {
   endedRunningAgentJournalToolCall,
   type AgentJournalRunningCallEnd
@@ -56,6 +57,10 @@ export function interruptedCodexItemBody(
     return null
   }
   if (body.kind === 'tool-call') {
+    const preview = active.appPreview?.current()
+    if (preview) {
+      body.mcpAppView = cancelledMcpApp(preview)
+    }
     return end.call
       ? endedRunningAgentJournalToolCall(body, end.call)
       : { ...body, state: 'failed' }

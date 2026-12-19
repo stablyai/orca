@@ -2,15 +2,16 @@
 
 import {
   MCP_APP_PROTOCOL_VERSION,
-  type McpAppCsp,
   type McpAppToolResult
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   answerMcpAppExtraRequest,
   mcpAppExtraCapabilities,
-  type McpAppDisplayMode,
-  type McpAppHostExtras
+  hostAccess,
+  isHttpUrl
 } from './mcp-app-host-extras'
+import type { McpAppHost, McpAppHostOptions, McpAppHostContext } from './mcp-app-host-types'
+import { createPreviewResourceGate } from '../../../../../shared/native-chat/mcp-apps/mcp-app-preview-resources'
 import { jsonFitsBudget } from './mcp-app-json-budget'
 
 // Measured in JSON characters: counting UTF-8 bytes would encode every message once more.
@@ -23,43 +24,7 @@ const TEARDOWN_TIMEOUT_MS = 2_000
 type JsonRpcId = string | number
 type Params = Record<string, unknown>
 
-export type McpAppHostContext = {
-  theme: 'light' | 'dark'
-  styles: { variables: Record<string, string> }
-  displayMode: McpAppDisplayMode
-  availableDisplayModes: McpAppDisplayMode[]
-  /** `maxHeight` while the frame grows to the app's height; `height` when it fills a fixed box. */
-  containerDimensions: { width: number; maxHeight: number } | { width: number; height: number }
-  platform: 'desktop' | 'web'
-  locale: string
-  timeZone: string
-  userAgent: string
-  deviceCapabilities: { touch: boolean; hover: boolean }
-  toolInfo?: { tool: Record<string, unknown> }
-}
-
-export type McpAppHostOptions = {
-  appVersion: string
-  csp: McpAppCsp | undefined
-  post: (message: unknown) => void
-  hostContext: () => McpAppHostContext
-  callTool: (name: string, args: Params, signal?: AbortSignal) => Promise<McpAppToolResult>
-  readResource: (uri: string) => Promise<unknown>
-  openLink: (url: string) => Promise<void>
-  onSizeChanged: (height: number) => void
-  onRequestTeardown: () => void
-  extras?: McpAppHostExtras
-}
-
-export type McpAppHost = {
-  /** One message the app posted; the document link has already confirmed its sender. */
-  receive: (data: unknown) => void
-  setToolCall: (call: { input: unknown; result: McpAppToolResult | null }) => void
-  updateHostContext: () => void
-  /** Asks the app to wrap up (`ui/resource-teardown`), then disposes; bounded by a timeout. */
-  teardown: () => Promise<void>
-  dispose: () => void
-}
+export type { McpAppHost, McpAppHostOptions, McpAppHostContext } from './mcp-app-host-types'
 
 const isRecord = (value: unknown): value is Params =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -74,13 +39,15 @@ function errorMessage(error: unknown): string {
 export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let initialized = false
   let disposed = false
-  let toolCall: { input: unknown; result: McpAppToolResult | null } | null = null
+  let toolCall: { input: unknown; result: McpAppToolResult | null; cancelled?: string } | null =
+    null
+  const resources = createPreviewResourceGate(options.readResource)
   let toolCallSent = false
   const pending = new Set<{ id: JsonRpcId; controller: AbortController }>()
   let sentContext: McpAppHostContext | null = null
   let nextHostRequest = 0
   let appDisplayModes: string[] | undefined
-  const extras = options.extras ?? {}
+  const { extras, serverTools, serverResources, accessError } = hostAccess(options)
   const hostRequests = new Map<string, () => void>()
 
   const post = (message: unknown): void => {
@@ -94,15 +61,19 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     post({ jsonrpc: '2.0', id, error: { code, message } })
 
   const sendToolCall = (): void => {
-    if (!initialized || !toolCall || toolCallSent) {
+    if (!initialized || !toolCall || toolCallSent || (!toolCall.result && !toolCall.cancelled)) {
       return
     }
     toolCallSent = true
-    notify('ui/notifications/tool-input', {
-      arguments: isRecord(toolCall.input) ? toolCall.input : {}
-    })
+    if (toolCall.result && !toolCall.result.isError && !toolCall.cancelled) {
+      notify('ui/notifications/tool-input', {
+        arguments: isRecord(toolCall.input) ? toolCall.input : {}
+      })
+    }
     if (toolCall.result) {
       notify('ui/notifications/tool-result', toolCall.result)
+    } else if (toolCall.cancelled) {
+      notify('ui/notifications/tool-cancelled', { reason: toolCall.cancelled })
     }
   }
 
@@ -125,7 +96,26 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     )
   }
 
-  const handleRequest = (id: JsonRpcId, method: string, params: Params): void => {
+  const handleRequest = (
+    id: JsonRpcId,
+    method: string,
+    params: Params,
+    trackOpen?: (opening: Promise<void>) => void
+  ): void => {
+    if (
+      method === 'ui/message' &&
+      (!toolCall?.result || toolCall.result.isError || toolCall.cancelled)
+    ) {
+      fail(id, -32000, 'App messages require a successful tool result.')
+      return
+    }
+    if (
+      (method === 'tools/call' && !serverTools) ||
+      (method === 'resources/read' && !serverResources)
+    ) {
+      fail(id, -32601, accessError)
+      return
+    }
     switch (method) {
       case 'ui/initialize': {
         const declared = isRecord(params.appCapabilities)
@@ -140,8 +130,8 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           hostInfo: { name: 'orca', version: options.appVersion },
           hostCapabilities: {
             openLinks: {},
-            serverTools: {},
-            serverResources: {},
+            ...(serverTools && { serverTools: {} }),
+            ...(serverResources && { serverResources: {} }),
             logging: {},
             ...mcpAppExtraCapabilities(extras),
             sandbox: options.csp ? { csp: options.csp } : {}
@@ -169,16 +159,21 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           fail(id, -32602, 'resources/read needs a uri.')
           return
         }
-        answer(id, () => options.readResource(uri))
+        answer(id, (signal) => resources.read(uri, signal))
         return
       }
       case 'ui/open-link': {
         const url = params.url
-        if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+        if (!isHttpUrl(url)) {
           fail(id, -32602, 'Only http(s) links can be opened.')
           return
         }
-        answer(id, () => options.openLink(url).then(() => ({})))
+        answer(id, async (signal) => {
+          const opening = options.openLink(url, signal)
+          trackOpen?.(opening)
+          await opening
+          return {}
+        })
         return
       }
       default: {
@@ -187,7 +182,11 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           params,
           extras,
           { current: () => options.hostContext().displayMode, appModes: () => appDisplayModes },
-          { answer: (run) => answer(id, run), fail: (code, message) => fail(id, code, message) }
+          {
+            readResource: resources.read,
+            answer: (run) => answer(id, run),
+            fail: (code, message) => fail(id, code, message)
+          }
         )
         if (!handled) {
           fail(id, -32601, `Method not found: ${method}`)
@@ -221,11 +220,22 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   }
 
   const host: McpAppHost = {
-    receive: (data) => {
+    receive: (data, trackOpen) => {
       if (disposed || !isRecord(data) || data.jsonrpc !== '2.0') {
         return
       }
       const requestId = isId(data.id) && typeof data.method === 'string' ? data.id : undefined
+      // Only teardown replies and cancellation can still affect this closing host.
+      if (
+        hostRequests.size &&
+        typeof data.method === 'string' &&
+        data.method !== 'notifications/cancelled'
+      ) {
+        if (requestId !== undefined) {
+          fail(requestId, -32000, 'The app is closing.')
+        }
+        return
+      }
       const limit =
         data.method === 'ui/download-file' ? MAX_DOWNLOAD_MESSAGE_CHARS : MAX_MESSAGE_CHARS
       let json = ''
@@ -255,25 +265,17 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       const parsed: unknown = JSON.parse(json)
       const params = isRecord(parsed) && isRecord(parsed.params) ? parsed.params : {}
       if (requestId !== undefined) {
-        handleRequest(requestId, data.method, params)
+        handleRequest(requestId, data.method, params, trackOpen)
       } else {
         handleNotification(data.method, params)
       }
     },
     setToolCall: (call) => {
-      // A running call has no result yet; only its completion may replace it.
-      if (!toolCall || !toolCallSent) {
-        if (!toolCall?.result) {
-          toolCall = call
-        }
+      if (!toolCall?.result && !toolCall?.cancelled) {
+        toolCall = call
+        resources.update(call)
         sendToolCall()
-        return
       }
-      if (toolCall.result || !call.result) {
-        return
-      }
-      toolCall = { input: toolCall.input, result: call.result }
-      notify('ui/notifications/tool-result', call.result)
     },
     updateHostContext: () => {
       // Before initialization the app reads the context from the initialize answer.

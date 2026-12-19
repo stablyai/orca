@@ -1,5 +1,6 @@
 // One owner for per-chat files in Orca's own data: strip secrets/rebuildables at rest, remove on forget, sweep orphans.
 
+import { forgetMcpAppProofs } from '../mcp-apps/mcp-app-verified-documents'
 import { lstat, rm } from 'node:fs/promises'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseIsReleased } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
@@ -66,10 +67,10 @@ export async function forgetHostChatFiles(
   host: ChatFileCleanupHost,
   record: ChatFileCleanupRecord
 ): Promise<void> {
+  const id = record.sessionId
+  forgetMcpAppProofs(id)
   const cleanup = hostCleanups.get(host)
-  await (cleanup
-    ? cleanup.chatForgotten(record)
-    : host.deleteSessionCheckpoints?.(record.sessionId))
+  await (cleanup ? cleanup.chatForgotten(record) : host.deleteSessionCheckpoints?.(id))
 }
 
 const MAX_OPERATIONS_PER_RUN = 200

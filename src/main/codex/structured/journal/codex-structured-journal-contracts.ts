@@ -24,6 +24,7 @@ export type CodexActiveJournalItem = {
   turnId: string | null
   identity: AgentJournalItemIdentity
   item: CodexThreadItem
+  appPreview?: ReturnType<CodexMcpAppCapture['trackPreview']>
   /** Preserve helper names in settled collab-call revisions. */
   helperName?: CodexHelperName
   /** Host start time retained for delayed first writes. */

@@ -4,7 +4,7 @@ import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-
 
 type Params = Record<string, unknown>
 
-export type McpAppDisplayMode = 'inline' | 'fullscreen'
+export type McpAppDisplayMode = 'inline' | 'fullscreen' | 'pip'
 
 export type McpAppDownload =
   /** The content as the app sent it: text, or base64 that saving takes as it is. */
@@ -13,19 +13,72 @@ export type McpAppDownload =
 
 export type McpAppHostExtras = {
   /** Sends text as the person's next message; rejects when they decline or the chat refuses it. */
-  sendMessage?: (text: string) => Promise<void>
+  sendMessage?: (text: string, signal: AbortSignal) => Promise<'draft' | void>
   /** Replaces what this app tells the agent on its next turn. */
   updateModelContext?: (context: {
     content?: unknown[]
     structuredContent?: Params
   }) => Promise<void>
-  downloadFile?: (files: McpAppDownload[]) => Promise<void>
+  downloadFile?: (
+    files: McpAppDownload[],
+    readResource: (uri: string) => Promise<unknown>,
+    signal: AbortSignal
+  ) => Promise<void>
   /** Answers with the mode the app now shows in. */
   requestDisplayMode?: (mode: McpAppDisplayMode) => Promise<McpAppDisplayMode>
 }
 
+export function isHttpUrl(value: unknown): value is string {
+  try {
+    return typeof value === 'string' && /^https?:\/\//i.test(value) && !!new URL(value).hostname
+  } catch {
+    return false
+  }
+}
+
+export function hostAccess({
+  readOnly,
+  resourcesOnly,
+  extras = {}
+}: {
+  readOnly?: boolean
+  resourcesOnly?: boolean
+  extras?: McpAppHostExtras
+}) {
+  return {
+    extras: readOnly
+      ? readerExtras(extras)
+      : resourcesOnly
+        ? { ...extras, updateModelContext: undefined }
+        : extras,
+    serverTools: !readOnly && !resourcesOnly,
+    serverResources: !readOnly,
+    accessError: readOnly
+      ? 'Update the Orca host to enable app actions.'
+      : 'App actions require a successful tool result.'
+  }
+}
+
+// A verified older host permits local prompts, never server reads or writes.
+export function readerExtras(extras: McpAppHostExtras = {}): McpAppHostExtras {
+  const { sendMessage, requestDisplayMode, downloadFile } = extras
+  return {
+    sendMessage,
+    requestDisplayMode,
+    downloadFile: downloadFile
+      ? async (files, readResource, signal) => {
+          if (files.some((file) => file.kind === 'link')) {
+            throw new Error('Update the Orca host to download linked resources.')
+          }
+          await downloadFile(files, readResource, signal)
+        }
+      : undefined
+  }
+}
+
 type Reply = {
-  answer: (run: () => Promise<unknown>) => void
+  readResource: (uri: string, signal: AbortSignal) => Promise<unknown>
+  answer: (run: (signal: AbortSignal) => Promise<unknown>) => void
   fail: (code: number, message: string) => void
 }
 
@@ -109,7 +162,11 @@ export function answerMcpAppExtraRequest(
         return true
       }
       const send = extras.sendMessage
-      reply.answer(() => send(text).then(() => ({})))
+      reply.answer((signal) =>
+        send(text, signal).then((outcome) =>
+          outcome === 'draft' ? { _meta: { 'orca.dev/message': 'draft' } } : {}
+        )
+      )
       return true
     }
     case 'ui/update-model-context': {
@@ -143,7 +200,9 @@ export function answerMcpAppExtraRequest(
         return true
       }
       const download = extras.downloadFile
-      reply.answer(() => download(files).then(() => ({})))
+      reply.answer((signal) =>
+        download(files, (uri) => reply.readResource(uri, signal), signal).then(() => ({}))
+      )
       return true
     }
     case 'ui/request-display-mode': {
@@ -153,7 +212,7 @@ export function answerMcpAppExtraRequest(
       // A mode this host lacks, or the app didn't declare, keeps the current one, as the spec answers.
       if (
         !extras.requestDisplayMode ||
-        (mode !== 'inline' && mode !== 'fullscreen') ||
+        (mode !== 'inline' && mode !== 'fullscreen' && mode !== 'pip') ||
         mode === current ||
         (appModes !== undefined && !appModes.includes(mode))
       ) {
