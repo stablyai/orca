@@ -53,6 +53,9 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
     if (this.deferHeadlessServeInstall('install', pendingVersion)) {
       return
     }
+    if (this.blockMacExternalVolumeInstall(pendingVersion)) {
+      return
+    }
     const linuxPackageType = getLinuxPackageType()
     if (linuxPackageType === 'deb' || linuxPackageType === 'rpm') {
       recordUpdaterLifecycle('linux_package_manual_install_required', {

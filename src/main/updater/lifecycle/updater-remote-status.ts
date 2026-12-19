@@ -15,6 +15,7 @@ import {
   getLinuxPackageType,
   type LinuxPackageType
 } from '../linux-package/linux-update-package-type'
+import { isMacCrossVolumeInstall } from '../mac-install/macos-external-volume-install'
 import { UpdaterNudge } from '../nudges/updater-nudge'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
 
@@ -24,8 +25,11 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   }
 
   /** The package marker, or null when this process can't install updates itself
-   * (distro package, unknown marker, or an unsupervised serve). */
+   * (distro package, unknown marker, cross-volume macOS bundle, or an unsupervised serve). */
   protected selfInstallablePackageType(): LinuxPackageType | null {
+    if (isMacCrossVolumeInstall()) {
+      return null
+    }
     const linuxPackageType = getLinuxPackageType()
     return this.updateInstallMode === 'unsupported-headless-serve' ||
       linuxPackageType === 'deb' ||

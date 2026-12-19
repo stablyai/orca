@@ -3,6 +3,8 @@ export const UPDATER_FAILURE_COPY = {
   automaticInstallTerminalBusy:
     'Some terminals would end on restart. Orca will try again on a later update check.',
   macStagingTimeout: 'macOS is still preparing the update. If this persists, quit and reopen Orca.',
+  macExternalVolumeManualUpdate:
+    'Orca cannot safely update in place from a different volume than the macOS update cache. Download the update from the official release page and install it manually, or move Orca to your startup volume.',
   automaticInstallCheckpointFailed:
     'Orca could not save the current window before restarting. Try installing the update again.',
   restartToInstallFailedMac:
