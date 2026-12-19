@@ -43,7 +43,7 @@ export type StructuredAgentSessionMutationContext = {
   sealEventSink: (sessionId: string) => void
   captureChildWorkStops: (sessionId: string, handleIds: readonly string[]) => CapturedChildWorkStops
   /** Includes running child work without records. */
-  childWorkOpen: (sessionId: string) => boolean
+  childWorkOpen: (sessionId: string, filter?: 'non-agent') => boolean
   childWorkIncomplete: (sessionId: string) => boolean
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   /** Open within the caller’s existing serialization. */

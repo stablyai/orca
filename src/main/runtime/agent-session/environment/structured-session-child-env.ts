@@ -26,11 +26,11 @@ import { withSelectedCodexHomeForOtherAgent } from './structured-chat-codex-home
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
 import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inherited-orca-identity-env'
+import {
+  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+  NATIVE_CHAT_SCRATCH_DIR_ENV
+} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { LAYOUT_OWNER_ENV_KEYS } from '../../../../shared/workspace-layout/layout-owner-startup'
-
-/** Substituted by the dark builds (config/dark-build-switches.cjs); undeclared elsewhere. */
-declare const ORCA_LAYOUT_OWNER: 'window' | 'main' | undefined
 
 /** Remove inherited pane identity so hooks and the CLI cannot attribute the chat to the host's launching pane; the seal keeps a worker's own handle. */
 export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
@@ -42,12 +42,7 @@ export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
   'ORCA_AGENT_LAUNCH_TOKEN',
   ORCA_SCRUB_SAFE_PANE_ENV,
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
-  ...AGENT_HOOK_RUNTIME_ENV_KEYS,
-  // Orca's own layout path, as in terminals (build-mode-env.ts).
-  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside dark builds; a bare read throws.
-  ...(typeof ORCA_LAYOUT_OWNER !== 'undefined' && ORCA_LAYOUT_OWNER === 'main'
-    ? LAYOUT_OWNER_ENV_KEYS
-    : [])
+  ...AGENT_HOOK_RUNTIME_ENV_KEYS
 ]
 
 export type SealedStructuredSessionChild = {
@@ -163,9 +158,23 @@ export function sealSharedToolProcessChild(
   env: Readonly<Record<string, string>>,
   envToDelete: readonly string[]
 ): { env: Record<string, string>; envToDelete: string[] } {
-  const sealed: Record<string, string> = { ...env, [ORCA_STRUCTURED_SESSION_ENV]: '1' }
+  const caseInsensitive = process.platform === 'win32'
+  const scratchKeys = new Set([NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV])
+  const sealed: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(env).filter(
+        ([key]) => !scratchKeys.has(caseInsensitive ? key.toUpperCase() : key)
+      )
+    ),
+    [ORCA_STRUCTURED_SESSION_ENV]: '1'
+  }
   applyThisAppCli(sealed)
-  return withoutCallerIdentity(sealed, [...envToDelete, ...STRUCTURED_CHILD_ENV_TO_DELETE])
+  return withoutCallerIdentity(sealed, [
+    ...envToDelete,
+    ...STRUCTURED_CHILD_ENV_TO_DELETE,
+    NATIVE_CHAT_SCRATCH_DIR_ENV,
+    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+  ])
 }
 
 /** Layer session-scoped project env under agent env without resurrecting scrubbed keys. */

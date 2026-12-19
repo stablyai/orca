@@ -73,25 +73,65 @@ function subagentOwnRows(rows: readonly NativeChatSubagentRow[] | undefined): Na
   return (rows ?? NO_SUBAGENT_ROWS).map(({ message }) => message)
 }
 
-export function useNativeChatSubagentScope({
-  view,
-  conversation,
-  subagentRows,
-  roster,
-  journalItems,
-  journalSubmissions,
-  latestTurn,
-  isWorking
-}: {
+type SubagentViewInput = {
   view: NativeChatSubagentView | undefined
   conversation: readonly NativeChatMessage[]
   subagentRows: ReadonlyMap<string, readonly NativeChatSubagentRow[]>
   roster: StructuredAgentSubagentRoster | undefined
   journalItems: readonly AgentJournalRenderItem[] | undefined
-  journalSubmissions: readonly AgentJournalSubmission[] | undefined
-  latestTurn: AgentSessionLatestTurn | null | undefined
   isWorking: boolean
-}) {
+}
+
+/** A chat groups the visible rows into turns. A bot in a room already has its turn. */
+export function useNativeChatSubagentScope(
+  input: SubagentViewInput & {
+    journalSubmissions: readonly AgentJournalSubmission[] | undefined
+    latestTurn: AgentSessionLatestTurn | null | undefined
+  }
+) {
+  const scope = useNativeChatSubagentView(input)
+  const { agentId, messages, savedMessages, subagentStructure } = scope
+  const parent = agentId === null ? input : null
+  // Child edits and PRs count in the conversation's turns, which a subagent's view does not draw.
+  const rowsInOrder = useMemo(
+    () => (agentId === null ? nativeChatSubagentRowsInOrder(subagentStructure) : NO_SUBAGENT_ROWS),
+    [agentId, subagentStructure]
+  )
+  const conversationTurns = useNativeChatTurnMembership(
+    parent ? messages : NO_MESSAGES,
+    parent?.journalItems,
+    parent?.journalSubmissions,
+    parent?.latestTurn
+  )
+  const ownTurns = useMemo<NativeChatTurnRows | null>(
+    () =>
+      agentId === null
+        ? null
+        : {
+            messages,
+            turnKeys: NO_TURN_KEYS,
+            liveTurnKey: undefined,
+            structureMessages: savedMessages
+          },
+    [agentId, messages, savedMessages]
+  )
+  return {
+    ...scope,
+    rowsInOrder,
+    turnRows: ownTurns ?? conversationTurns,
+    /** The conversation's turns; null in a subagent's view. */
+    conversationTurns: parent ? conversationTurns : null
+  }
+}
+
+export function useNativeChatSubagentView({
+  view,
+  conversation,
+  subagentRows,
+  roster,
+  journalItems,
+  isWorking
+}: SubagentViewInput) {
   const agentId = view?.agentId ?? null
   // Entries, heads and child rows in order read no reply text, so they hold while a reply or a
   // child streams; drawn rows still come from the current lists.
@@ -208,27 +248,6 @@ export function useNativeChatSubagentScope({
     () => nativeChatSubagentHeads(savedMessages, subagentStructure, entries, agentId),
     [agentId, entries, savedMessages, subagentStructure]
   )
-  // Child edits and PRs count in the conversation's turns, which a subagent's view does not draw.
-  const rowsInOrder = useMemo(
-    () => (agentId === null ? nativeChatSubagentRowsInOrder(subagentStructure) : NO_SUBAGENT_ROWS),
-    [agentId, subagentStructure]
-  )
-  const conversationTurns = useNativeChatTurnMembership(
-    agentId === null ? messages : NO_MESSAGES,
-    journalItems,
-    journalSubmissions,
-    latestTurn
-  )
-  const ownTurns = useMemo<NativeChatTurnRows>(
-    () => ({
-      messages: ownMessages,
-      turnKeys: NO_TURN_KEYS,
-      liveTurnKey: undefined,
-      structureMessages: savedMessages
-    }),
-    [ownMessages, savedMessages]
-  )
-  const turnRows = agentId === null ? conversationTurns : ownTurns
   const open = view?.open
   const sheetWaiting = view?.sheet?.waiting
   return {
@@ -278,10 +297,8 @@ export function useNativeChatSubagentScope({
     inSheet: view?.sheet !== undefined,
     messages,
     heads,
-    rowsInOrder,
-    turnRows,
-    /** The conversation's turns; null in a subagent's view. */
-    conversationTurns: agentId === null ? turnRows : null,
+    savedMessages,
+    subagentStructure,
     pagesHistory: history === 'page',
     /** Names the transcript region: the conversation, or the subagent it shows. */
     regionLabel:

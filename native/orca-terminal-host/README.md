@@ -7,7 +7,7 @@ Thin native Rust PTY host for Orca. It owns live OS PTY handles, child process I
 `orca-terminal-host` runs in one of two modes over the same `pty-bridge-v1` framed protocol:
 
 1. **Detached server mode (`--listen <endpoint> --token-file <path> [--pid-file <path>] [--idle-timeout-ms <ms>]`)** — default for out-of-process `DaemonServer` instances (`src/main/daemon/daemon-entry.ts`):
-   - Listens on a private `0o600` Unix domain socket (`pty-host-v1.sock`, peer UID verified via `getpeereid` / `SO_PEERCRED`) on macOS/Linux, or an owner-only SID-DACL overlapped Named Pipe (`\\.\pipe\orca-pty-host-v1-<hash>`) on Windows, with constant-time bearer-token authentication loaded from a `0o600` token file.
+   - Listens on a private `0o600` Unix domain socket (`pty-host-v2.sock`, peer UID verified via `getpeereid` / `SO_PEERCRED`) on macOS/Linux, or an owner-only SID-DACL overlapped Named Pipe (`\\.\pipe\orca-pty-host-v2-<hash>`) on Windows, with constant-time bearer-token authentication loaded from a `0o600` token file.
    - Keeps PTY master FDs / ConPTY handles and child `waitpid` / Win32 Job Object ownership alive across JS daemon upgrades.
    - Supports live daemon handover (Protocol v69+): `prepareHandover` freezes streaming at an exact causal barrier and buffers output/exits (up to 4 MiB/PTY, never dropping `exit`/`inputClosed`), the replacement daemon connects with `hello { claimController: true, startBuffered: true }` to atomically evict the old controller, adopts existing PTYs, and calls `resumeStream` to drain buffered events with zero loss.
    - Retires cleanly via `shutdownIfIdle` or its idle reaper (default 15 s after the last PTY exits and all exit events are delivered).

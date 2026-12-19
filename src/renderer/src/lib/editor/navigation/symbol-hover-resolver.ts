@@ -267,6 +267,10 @@ export async function resolveSymbolHoverPreview(
   }
 
   const primary: SymbolDefinitionTarget = targets[0]
+  // A module has no declaration line, so line 1 would render as a fake signature.
+  if (primary.isModule) {
+    return null
+  }
   const isSameFile =
     areSameFilePaths(primary.filePath, request.filePath, request.worktreePath) ||
     areSameFilePaths(primary.relativePath, request.relativePath, request.worktreePath)

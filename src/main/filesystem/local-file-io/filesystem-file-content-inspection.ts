@@ -46,6 +46,14 @@ export async function readLocalFileContent(
       : options.notebookLimit && extension === '.ipynb'
         ? MAX_NOTEBOOK_FILE_BYTES
         : MAX_TEXT_FILE_SIZE
+    // Binaries skip the text limit: bytes custom editors page them under their own cap.
+    if (
+      !mimeType &&
+      stats.size > BINARY_PROBE_BYTES &&
+      isBinaryBuffer(await readLocalFilePrefix(handle, BINARY_PROBE_BYTES))
+    ) {
+      return { content: '', isBinary: true }
+    }
     if (stats.size > sizeLimit) {
       throw fileTooLargeError(stats.size, sizeLimit)
     }
@@ -58,13 +66,6 @@ export async function readLocalFileContent(
         isImage: true,
         mimeType
       }
-    }
-    // Probe large unknown binaries before allocating their whole body.
-    if (
-      stats.size > BINARY_PROBE_BYTES &&
-      isBinaryBuffer(await readLocalFilePrefix(handle, BINARY_PROBE_BYTES))
-    ) {
-      return { content: '', isBinary: true }
     }
     const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)
     if (isBinaryBuffer(buffer)) {

@@ -78,10 +78,7 @@ export async function rerunPRChecks(
         const endpoint = options.failedOnly
           ? `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${runId}/rerun-failed-jobs`
           : `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${runId}/rerun`
-        await ghExecFileAsync(['api', '-X', 'POST', endpoint], {
-          ...ghOptions,
-          env: { ...process.env, GH_PROMPT_DISABLED: '1' }
-        })
+        await ghExecFileAsync(['api', '-X', 'POST', endpoint], ghOptions)
         count += 1
       }
       for (const checkRunId of checkRunIds) {
@@ -92,7 +89,7 @@ export async function rerunPRChecks(
             'POST',
             `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${checkRunId}/rerequest`
           ],
-          { ...ghOptions, env: { ...process.env, GH_PROMPT_DISABLED: '1' } }
+          ghOptions
         )
         count += 1
       }

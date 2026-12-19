@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { Loader2 } from 'lucide-react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import {
@@ -19,10 +19,10 @@ export function WorkspaceSpaceCompactPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const analysis = useAppStore((state) => state.workspaceSpaceAnalysis)
-  const progress = useAppStore((state) => state.workspaceSpaceScanProgress)
-  const scanError = useAppStore((state) => state.workspaceSpaceScanError)
-  const isScanning = useAppStore((state) => state.workspaceSpaceScanning)
+  const analysis = useAppStoreKey('workspaceSpaceAnalysis')
+  const progress = useAppStoreKey('workspaceSpaceScanProgress')
+  const scanError = useAppStoreKey('workspaceSpaceScanError')
+  const isScanning = useAppStoreKey('workspaceSpaceScanning')
   const refreshWorkspaceSpace = appStoreActions.refreshWorkspaceSpace
   const cancelWorkspaceSpaceScan = appStoreActions.cancelWorkspaceSpaceScan
   const progressLabel = getWorkspaceSpaceProgressLabel(progress, t)

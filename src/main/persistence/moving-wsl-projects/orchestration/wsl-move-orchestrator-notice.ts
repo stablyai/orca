@@ -3,6 +3,7 @@
  * it stopped for good and needs them. Kept on the record apart from its state, until dismissed.
  */
 import type {
+  WslMoveNoticeSkipped,
   WslMoveOrchestratorNotice,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger,
@@ -12,6 +13,7 @@ import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orche
 import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import { parkedNeedsAttention } from './wsl-move-orchestrator-park'
+import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 import { WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS } from './wsl-move-orchestrator-failures'
 
 /** `next` with the notice Orca's own move earned; the user's own move tells them in its dialog. */
@@ -23,12 +25,141 @@ export function withWslMoveOwnMoveNotice(
 ): WslMoveOrchestratorRecord {
   if (context.trigger === 'user' || record.userAsked) {
     // The user's own move got through: what Orca's own moves could not do is moot.
-    return outcome.next === 'done' || outcome.next === 'waiting'
-      ? withoutWslMoveNeedsAttention(next)
+    if (outcome.next === 'done' || outcome.next === 'waiting') {
+      return withoutWslMoveNeedsAttention(next)
+    }
+    if (outcome.next === 'idle') {
+      // Their Retry or Check again has no dialog: what stays is told now, whatever was told before.
+      // They just acted, so it may replace an unread needs-attention notice (as done/waiting clear it).
+      const notice = leftBehindNotice(outcome)
+      return notice ? withWslMoveNotice(withoutWslMoveNeedsAttention(next), notice) : next
+    }
+    // A forever-park the user's own move reached: their dialog said why, so it is marked told,
+    // and the stored-park notice never later reads it as Orca's own.
+    const { state } = next
+    return state.kind === 'parked' &&
+      parkedNeedsAttention(state, next.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS)
+      ? { ...next, toldOf: state.reason }
       : next
   }
-  const notice = earnedNotice(record, next, outcome)
-  return notice ? { ...next, notice } : next
+  const earned = earnedNotice(record, next, outcome)
+  const told = withWslMoveNotice(next, earned)
+  // A list that only shrank is not told; the mark follows it, so a repo that comes back is new.
+  // A settled run with no conflicts left clears it, so a conflict that returns later is told.
+  return !earned && outcome.next === 'idle' && outcome.settled
+    ? withSkippedSeen(told, outcome)
+    : told
+}
+
+/** The left-behind notice for an idle outcome's list, or null when it listed nothing. */
+function leftBehindNotice(outcome: {
+  skipped?: WslMoveNoticeSkipped[]
+  skippedMore?: number
+}): WslMoveOrchestratorNotice | null {
+  const { skipped, skippedMore } = outcome
+  return skipped?.length
+    ? { kind: 'left-behind', skipped, ...(skippedMore ? { skippedMore } : {}) }
+    : null
+}
+
+/** Whether a list holds a repo the user was not last shown, or more past the cap than then. */
+function hasNewSkipped(
+  record: WslMoveOrchestratorRecord,
+  { skipped, skippedMore }: { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
+): boolean {
+  const told = record.toldSkipped
+  if (!told) {
+    return Boolean(skipped?.length)
+  }
+  const ids = new Set(told.ids)
+  return (skipped ?? []).some(({ id }) => !ids.has(id)) || (skippedMore ?? 0) > (told.more ?? 0)
+}
+
+/**
+ * `record` showing `notice`; a needs-attention one also records the park it told of. A list is
+ * marked told once its notice is stored to show (a pending one, once its move is confirmed). One
+ * that replaces a listing notice drops the mark: the window may never have shown that list, so a
+ * later run may tell it again rather than never.
+ */
+export function withWslMoveNotice(
+  record: WslMoveOrchestratorRecord,
+  notice: WslMoveOrchestratorNotice | null
+): WslMoveOrchestratorRecord {
+  if (!notice) {
+    return record
+  }
+  if (notice.kind === 'left-behind' && record.notice && record.notice.kind !== 'left-behind') {
+    return withLeftBehindKept(record, record.notice, notice)
+  }
+  const replaced = record.notice?.kind !== 'needs-attention' && record.notice?.skipped?.length
+  const kept = replaced ? withSkippedSeen(record, {}) : record
+  if (notice.kind === 'needs-attention') {
+    return { ...kept, notice, toldOf: notice.reason }
+  }
+  return notice.kind === 'moved' && notice.pending
+    ? { ...kept, notice }
+    : withSkippedSeen({ ...kept, notice }, notice)
+}
+
+/**
+ * A left-behind list never replaces an unread notice. A moved one keeps its news and takes the
+ * newer list; a needs-attention one stays as it is, and the list (not marked told) waits for a
+ * later run.
+ */
+function withLeftBehindKept(
+  record: WslMoveOrchestratorRecord,
+  unread: Exclude<WslMoveOrchestratorNotice, { kind: 'left-behind' }>,
+  list: Extract<WslMoveOrchestratorNotice, { kind: 'left-behind' }>
+): WslMoveOrchestratorRecord {
+  if (unread.kind !== 'moved') {
+    return record
+  }
+  const { skippedMore: _older, ...moved } = unread
+  const notice = {
+    ...moved,
+    skipped: list.skipped,
+    ...(list.skippedMore ? { skippedMore: list.skippedMore } : {})
+  }
+  return notice.pending ? { ...record, notice } : withSkippedSeen({ ...record, notice }, notice)
+}
+
+/** `record` marking a list as what the user was last shown; none listed clears the mark. */
+export function withSkippedSeen(
+  record: WslMoveOrchestratorRecord,
+  { skipped, skippedMore }: { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
+): WslMoveOrchestratorRecord {
+  if (skipped?.length) {
+    // Sorted, so the same list in another order is the same mark (and no new save).
+    const ids = skipped.map(({ id }) => id).sort()
+    return { ...record, toldSkipped: { ids, ...(skippedMore ? { more: skippedMore } : {}) } }
+  }
+  const { toldSkipped: _cleared, ...rest } = record
+  return record.toldSkipped ? rest : record
+}
+
+/**
+ * A park no build leaves that an older build stored, or one parked before builds told of it: the
+ * user hears of it once, from the first step Stage 2 runs for the distro (the caller checks the
+ * policy). Only a park Orca's own attempts could have caused: attempts exhausted, or attempts spent
+ * (the user's Retry resets them, and parks their own move reaches are marked `toldOf`). Once
+ * dismissed, `toldOf` keeps it from coming back.
+ */
+export function withWslMoveStoredParkTold(
+  record: WslMoveOrchestratorRecord
+): WslMoveOrchestratorRecord {
+  const { state } = record
+  if (
+    state.kind !== 'parked' ||
+    record.notice ||
+    record.toldOf === state.reason ||
+    record.userAsked ||
+    (state.reason !== 'attempts-exhausted' && record.attempts === 0) ||
+    wslMoveOrchestratorAnswerOf(record) ||
+    !parkedNeedsAttention(state, record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS)
+  ) {
+    return record
+  }
+  return withWslMoveNotice(record, { kind: 'needs-attention', reason: state.reason })
 }
 
 export function withoutWslMoveNeedsAttention(
@@ -46,11 +177,19 @@ function earnedNotice(
   next: WslMoveOrchestratorRecord,
   outcome: WslMoveOutcome
 ): WslMoveOrchestratorNotice | null {
-  if (outcome.next === 'done') {
-    return { kind: 'moved', migrationId: outcome.migrationId }
+  if (outcome.next === 'done' || outcome.next === 'waiting') {
+    const { migrationId, skipped, skippedMore } = outcome
+    return {
+      kind: 'moved',
+      migrationId,
+      ...(outcome.next === 'waiting' ? { pending: true as const } : {}),
+      ...(skipped ? { skipped } : {}),
+      ...(skippedMore ? { skippedMore } : {})
+    }
   }
-  if (outcome.next === 'waiting') {
-    return { kind: 'moved', migrationId: outcome.migrationId, pending: true }
+  if (outcome.next === 'idle') {
+    // Nothing it could move, only projects that stay: told when a repo is new to the list.
+    return hasNewSkipped(record, outcome) ? leftBehindNotice(outcome) : null
   }
   return wslMoveNeedsAttention(record, next)
 }

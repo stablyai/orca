@@ -252,6 +252,8 @@ export class StructuredAgentSessionLaunchContinuationOnce {
   private readonly ran = Promise.withResolvers<StructuredAgentSessionLaunchContinuation>()
   private readonly reserved = Promise.withResolvers<StructuredAgentSessionResumeCandidate[]>()
   private answered = false
+  /** Paired clients that followed the run to its outcome; each is answered once, apart from the window. */
+  private readonly answeredCallers = new Set<string>()
   private readonly retried = new Set<(settled: StructuredAgentSessionLaunchContinuation) => void>()
   private resolvedEmpty = false
   private retriedOutcome: StructuredAgentSessionLaunchContinuation | undefined
@@ -272,6 +274,11 @@ export class StructuredAgentSessionLaunchContinuationOnce {
     return this.answered ? Promise.resolve([]) : this.reserved.promise
   }
 
+  /** `taken` for a paired client: empty only once that client followed the run, whoever else did. */
+  takenBy(caller: string): Promise<StructuredAgentSessionResumeCandidate[]> {
+    return this.answeredCallers.has(caller) ? Promise.resolve([]) : this.reserved.promise
+  }
+
   /** A restoration retried after a failure settles waiters too late (they went on with nothing);
    *  its own outcome goes to these listeners instead. */
   onRetried(listener: (settled: StructuredAgentSessionLaunchContinuation) => void): void {
@@ -284,6 +291,10 @@ export class StructuredAgentSessionLaunchContinuationOnce {
   /** A client has been given the settled outcome. */
   markAnswered(): void {
     this.answered = true
+  }
+
+  markAnsweredFor(caller: string): void {
+    this.answeredCallers.add(caller)
   }
 
   /** Without a host (none saved, refused, or restoration failed) this start continues nothing and the

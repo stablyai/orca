@@ -31,10 +31,17 @@ describe('readLocalFileContent size limits', () => {
 
   it('refuses a notebook past the notebook limit', async () => {
     const notebook = path.join(dir, 'huge.ipynb')
-    await writeFile(notebook, '')
+    await writeFile(notebook, ' '.repeat(8192))
     await truncate(notebook, MAX_NOTEBOOK_FILE_BYTES + 1)
     await expect(readLocalFileContent(notebook, { notebookLimit: true })).rejects.toThrow(
       /File too large.*128\.0 MB limit/
     )
+  })
+
+  it('classifies a large NUL-prefixed binary instead of refusing it at the text limit', async () => {
+    const binary = path.join(dir, 'deck.pptx')
+    await writeFile(binary, '')
+    await truncate(binary, MAX_TEXT_FILE_SIZE + 1)
+    expect((await readLocalFileContent(binary)).isBinary).toBe(true)
   })
 })

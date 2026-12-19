@@ -1,6 +1,10 @@
 import type { RefObject } from 'react'
 import type { DragEndEvent } from '@dnd-kit/core'
 import { useAppStore } from '../../../store/index'
+import type {
+  TabDragActivationSnapshot,
+  TabSplitDirection
+} from '../../../store/slices/tabs/tabs-slice-contract'
 import { mirrorWebRuntimeTabMove } from '../../../runtime/web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 import { resolveTabInsertion } from './tab-insertion'
 import { resolveSourceGroupRestoreOnDrop } from './tab-drag-preview-target'
@@ -10,11 +14,15 @@ import {
   type TabGroupPanelGeometrySnapshot
 } from './tab-group-panel-split-target'
 import { isPaneDropData, isTabDragData, type TabDragItemData } from './tab-drag-data'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   dropTabThroughLayoutOwner,
-  reorderTabInGroup
+  reorderTabInGroup,
+  type TabDrop
 } from '../../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
+import {
+  holdTabDropThroughLayoutOwner,
+  type HeldTabDragEnd
+} from '../../../runtime/workspace-layout/commands/tab-drag-layout-owner-hold'
 import { moveTabToGroup } from '../../tab-bar/pane-actions/tab-move-to-pane-column'
 import { displayedTabOrder } from '../../bots/bot-home-tab-order'
 import {
@@ -24,27 +32,27 @@ import {
 
 type AppState = ReturnType<typeof useAppStore.getState>
 
-/** Commit splits/reorders/moves through the layout owner or window path, then finish or restore the drag snapshot. */
-export function commitTabDragDrop({
+export type ResolvedTabDragDrop = {
+  activeData: TabDragItemData
+  targetGroupId: string
+  drop: TabDrop
+}
+
+/** Resolve the drag-end event into a concrete split, reorder, or cross-group move; null on no-op. */
+export function resolveTabDragDrop({
   event,
   worktreeId,
-  dragGeometryRef,
-  dropUnifiedTab,
-  finishDrag
+  dragGeometryRef
 }: {
   event: DragEndEvent
   worktreeId: string
   dragGeometryRef: RefObject<TabGroupPanelGeometrySnapshot | null>
-  dropUnifiedTab: AppState['dropUnifiedTab']
-  finishDrag: (restoreSnapshot: boolean, activeData?: TabDragItemData) => void
-}): void {
+}): ResolvedTabDragDrop | null {
   const activeData = event.active.data.current
   const overData = event.over?.data.current
-  let shouldRestorePreDragActivation = true
 
   if (!isTabDragData(activeData) || activeData.worktreeId !== worktreeId) {
-    finishDrag(true)
-    return
+    return null
   }
 
   const state = useAppStore.getState()
@@ -57,67 +65,38 @@ export function commitTabDragDrop({
     geometry: dragGeometryRef.current
   })
   if (paneColumnSplit) {
-    // End the drag now; main’s answer draws the requested pane placement.
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      dropTabThroughLayoutOwner(worktreeId, {
+    const direction: TabSplitDirection = paneColumnSplit.zone
+    return {
+      activeData,
+      targetGroupId: paneColumnSplit.groupId,
+      drop: {
         kind: 'split',
         tabId: activeData.unifiedTabId,
         groupId: paneColumnSplit.groupId,
-        direction: paneColumnSplit.zone
-      })
-    ) {
-      finishDrag(true)
-      return
+        direction
+      }
     }
-    const moved = dropUnifiedTab(activeData.unifiedTabId, {
-      groupId: paneColumnSplit.groupId,
-      splitDirection: paneColumnSplit.zone
-    })
-    if (moved) {
-      shouldRestorePreDragActivation = false
-      mirrorWebRuntimeTabMove({
-        kind: 'split',
-        worktreeId,
-        tabId: activeData.unifiedTabId,
-        targetGroupId: paneColumnSplit.groupId,
-        splitDirection: paneColumnSplit.zone
-      })
-    }
-    finishDrag(
-      shouldRestorePreDragActivation,
-      resolveSourceGroupRestoreOnDrop(
-        activeData,
-        paneColumnSplit.groupId,
-        shouldRestorePreDragActivation
-      )
-    )
-    return
   }
 
   if (!event.over) {
-    finishDrag(true)
-    return
+    return null
   }
 
   if (isTabDragData(overData)) {
     if (activeData.unifiedTabId === overData.unifiedTabId) {
-      finishDrag(true)
-      return
+      return null
     }
 
     const groups = state.groupsByWorktree[worktreeId] ?? []
     const targetGroup = groups.find((group) => group.id === overData.groupId)
     if (!targetGroup) {
-      finishDrag(true)
-      return
+      return null
     }
 
     // Recompute insertion side at drop so the destination matches the drawn bar without stale closure state.
     const insertion = resolveTabInsertion(event, isTabDragData, getDragPointer)
     if (!insertion) {
-      finishDrag(true)
-      return
+      return null
     }
 
     // The bar draws a bot's Home first wherever it is stored, so the drop index follows what is drawn.
@@ -136,78 +115,161 @@ export function commitTabDragDrop({
         overData.unifiedTabId,
         insertion.side
       )
-      if (nextOrder) {
-        if (
-          reorderTabInGroup(worktreeId, {
-            kind: 'reorder',
-            tabId: activeData.unifiedTabId,
-            groupId: overData.groupId,
-            tabOrder: nextOrder
-          })
-        ) {
-          finishDrag(true)
-          return
-        }
+      if (!nextOrder) {
+        return null
       }
-    } else {
-      const moved = moveTabToGroup(
-        {
-          worktreeId,
-          unifiedTabId: activeData.unifiedTabId,
+      return {
+        activeData,
+        targetGroupId: overData.groupId,
+        drop: {
+          kind: 'reorder',
+          tabId: activeData.unifiedTabId,
           groupId: overData.groupId,
-          index: storedIndexForDisplayedDrop(
-            targetGroup.tabOrder,
-            displayedOrder,
-            overData.unifiedTabId,
-            insertion.side
-          )
-        },
-        dropUnifiedTab
-      )
-      if (moved === 'owner') {
-        finishDrag(true)
-        return
-      }
-      if (moved) {
-        shouldRestorePreDragActivation = false
+          tabOrder: nextOrder
+        }
       }
     }
 
+    return {
+      activeData,
+      targetGroupId: overData.groupId,
+      drop: {
+        kind: 'move',
+        tabId: activeData.unifiedTabId,
+        groupId: overData.groupId,
+        index: storedIndexForDisplayedDrop(
+          targetGroup.tabOrder,
+          displayedOrder,
+          overData.unifiedTabId,
+          insertion.side
+        )
+      }
+    }
+  }
+
+  if (isPaneDropData(overData) && activeData.groupId !== overData.groupId) {
+    return {
+      activeData,
+      targetGroupId: overData.groupId,
+      drop: {
+        kind: 'move',
+        tabId: activeData.unifiedTabId,
+        groupId: overData.groupId
+      }
+    }
+  }
+
+  return null
+}
+
+/** Send a main-owned drag drop and hold drag-end state until its frame flushes; null if not held. */
+export function tryHoldMainOwnedTabDragDrop({
+  event,
+  worktreeId,
+  dragGeometryRef,
+  snapshot,
+  onFrame,
+  onSettled
+}: {
+  event: DragEndEvent
+  worktreeId: string
+  dragGeometryRef: RefObject<TabGroupPanelGeometrySnapshot | null>
+  snapshot: TabDragActivationSnapshot | null
+  onFrame: () => void
+  onSettled: HeldTabDragEnd['onSettled']
+}): { resolved: ResolvedTabDragDrop; cancelWait: () => void } | null {
+  const resolved = resolveTabDragDrop({ event, worktreeId, dragGeometryRef })
+  if (!resolved) {
+    return null
+  }
+  const cancelWait = holdTabDropThroughLayoutOwner(worktreeId, resolved.drop, {
+    snapshot,
+    onFrame,
+    onSettled
+  })
+  return cancelWait ? { resolved, cancelWait } : null
+}
+
+/** Commit splits/reorders/moves through the layout owner or window path, then finish or restore the drag snapshot. */
+export function commitTabDragDrop({
+  event,
+  worktreeId,
+  dragGeometryRef,
+  dropUnifiedTab,
+  finishDrag
+}: {
+  event: DragEndEvent
+  worktreeId: string
+  dragGeometryRef: RefObject<TabGroupPanelGeometrySnapshot | null>
+  dropUnifiedTab: AppState['dropUnifiedTab']
+  finishDrag: (restoreSnapshot: boolean, activeData?: TabDragItemData) => void
+}): void {
+  const resolved = resolveTabDragDrop({ event, worktreeId, dragGeometryRef })
+  if (!resolved) {
+    finishDrag(true)
+    return
+  }
+
+  const { activeData, targetGroupId, drop } = resolved
+  let shouldRestorePreDragActivation = true
+
+  if (drop.kind === 'split') {
+    // End the drag now; main’s answer draws the requested pane placement.
+    if (dropTabThroughLayoutOwner(worktreeId, drop)) {
+      finishDrag(true)
+      return
+    }
+    const moved = dropUnifiedTab(drop.tabId, {
+      groupId: drop.groupId,
+      splitDirection: drop.direction
+    })
+    if (moved) {
+      shouldRestorePreDragActivation = false
+      mirrorWebRuntimeTabMove({
+        kind: 'split',
+        worktreeId,
+        tabId: drop.tabId,
+        targetGroupId: drop.groupId,
+        splitDirection: drop.direction
+      })
+    }
     finishDrag(
       shouldRestorePreDragActivation,
-      resolveSourceGroupRestoreOnDrop(activeData, overData.groupId, shouldRestorePreDragActivation)
+      resolveSourceGroupRestoreOnDrop(activeData, targetGroupId, shouldRestorePreDragActivation)
     )
     return
   }
 
-  if (isPaneDropData(overData)) {
-    if (activeData.groupId !== overData.groupId) {
-      const moved = moveTabToGroup(
-        {
-          worktreeId,
-          unifiedTabId: activeData.unifiedTabId,
-          groupId: overData.groupId
-        },
-        dropUnifiedTab
-      )
-      if (moved === 'owner') {
-        finishDrag(true)
-        return
-      }
-      if (moved) {
-        shouldRestorePreDragActivation = false
-      }
+  if (drop.kind === 'reorder') {
+    if (reorderTabInGroup(worktreeId, drop)) {
+      finishDrag(true)
+      return
     }
+    finishDrag(
+      shouldRestorePreDragActivation,
+      resolveSourceGroupRestoreOnDrop(activeData, targetGroupId, shouldRestorePreDragActivation)
+    )
+    return
   }
 
+  const moved = moveTabToGroup(
+    {
+      worktreeId,
+      unifiedTabId: drop.tabId,
+      groupId: drop.groupId,
+      ...(drop.index === undefined ? {} : { index: drop.index })
+    },
+    dropUnifiedTab
+  )
+  if (moved === 'owner') {
+    finishDrag(true)
+    return
+  }
+  if (moved) {
+    shouldRestorePreDragActivation = false
+  }
   finishDrag(
     shouldRestorePreDragActivation,
-    isPaneDropData(overData)
-      ? resolveSourceGroupRestoreOnDrop(
-          activeData,
-          overData.groupId,
-          shouldRestorePreDragActivation
-        )
-      : undefined
+    resolveSourceGroupRestoreOnDrop(activeData, targetGroupId, shouldRestorePreDragActivation)
   )
 }

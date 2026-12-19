@@ -44,6 +44,24 @@ it('is loading until its first read settles, then failed when nothing was read',
   expect(result.current.status).toBe('failed')
 })
 
+it('settles both readers when a shared retry fails, with or without a cached image', async () => {
+  const failures = pendingReads()
+  vi.mocked(readLocalImagePreview).mockResolvedValueOnce({ content: 'AAAA', isBinary: true })
+  const useImage = () => useLocalImageSrcResult('/tmp/shared.png', '/tmp/shared.png')
+  const first = renderHook(useImage)
+  const second = renderHook(useImage)
+  const statuses = () => [first.result.current.status, second.result.current.status]
+  await act(async () => {})
+  expect(statuses()).toEqual(['ready', 'ready'])
+
+  for (const reader of [first, second]) {
+    act(() => reader.result.current.retry())
+    expect(statuses()).toEqual(['loading', 'loading'])
+    await act(async () => failures.shift()!(new Error('unreadable')))
+    expect(statuses()).toEqual(['failed', 'failed'])
+  }
+})
+
 it('stays loading when an invalidation supersedes the read in flight', async () => {
   const finishes = pendingReads()
   const { result } = renderHook(() => useLocalImageSrcResult('/tmp/shot.png', '/tmp/shot.png'))

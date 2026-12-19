@@ -1,6 +1,7 @@
 // The cloud's list of shares, applied to what this computer keeps. A share offered to this account
 // waits for its Accept: until then nothing of it is kept here (no entry, no device keys), so nothing
 // pairs. A share this account declined is kept as declined and never offered again.
+import { isDeepStrictEqual } from 'node:util'
 import { botShareUsable } from '../../../shared/bots/bot-team-shares'
 import type { SharedBotRequestView } from '../../../shared/bots/shared-bot-hosts'
 import type { SharedBotHeldSends } from './shared-bot-held-sends'
@@ -66,21 +67,31 @@ export function applySharedBotMine(
   const gone = store.list().filter((entry) => !listed.has(entry.shareId))
   gone.forEach((entry) => deps.closeLink(entry.shareId))
   const goneUnread = store.unreadShareIds().filter((shareId) => !listed.has(shareId))
-  store.remove(new Set([...gone.map((entry) => entry.shareId), ...goneUnread]))
+  const remove = new Set([...gone.map((entry) => entry.shareId), ...goneUnread])
+  const changed = new Map<string, SharedBotHostEntry>()
+  const order = new Set<string>()
+  // Pure loop: nothing here writes to the store, so the batch commits one snapshot.
   for (const share of shares.filter((candidate) => kept(store, candidate))) {
-    const entry = store.get(share.shareId) ?? newSharedBotHostEntry(share)
+    order.delete(share.shareId)
+    order.add(share.shareId)
+    const existing = changed.get(share.shareId) ?? store.get(share.shareId)
+    const entry = existing ?? newSharedBotHostEntry(share)
     const { hostKey: _hostKey, ...rest } = entry
     const offer = pinnedSharedBotOffer(entry, share)
     const hostKey = sharedBotHostKey({ offer, hostKey: share.hostKey })
-    store.put({
+    const next: SharedBotHostEntry = {
       ...rest,
       botName: share.botName,
       ownerName: share.ownerName,
       ...(hostKey ? { hostKey } : {}),
       ...(offer ? { offer } : {}),
       held: held.settle(entry.held, read)
-    })
+    }
+    if (!existing || !isDeepStrictEqual(existing, next)) {
+      changed.set(share.shareId, next)
+    }
   }
+  store.update({ remove, put: [...changed.values()], order: [...order] })
   return gone
 }
 

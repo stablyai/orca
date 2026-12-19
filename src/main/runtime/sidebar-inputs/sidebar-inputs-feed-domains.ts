@@ -41,6 +41,7 @@ export type SidebarInputsFeedSources = {
     listener: (event: RuntimeClientEvent) => void,
     options: { consumesTerminalSideEffects: false }
   ) => () => void
+  onInstallationIdLoaded?: (installationId: string) => void
 }
 
 /** Every merged producer's snapshot, keyed per entity: a change re-sends only what it touched. */
@@ -79,6 +80,9 @@ export function sidebarInputsFeedDomains(
   const installationLoaded = readStoreInstallationId(null, getCanonicalUserDataPath()).then(
     (id) => {
       installationId = id
+      if (id) {
+        sources.onInstallationIdLoaded?.(id)
+      }
     }
   )
   const requireStore = (): RuntimeStore => {

@@ -5,7 +5,8 @@ import { lstat, open } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import {
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
-  SHARED_TOOL_PROCESS_BOT_FIELD
+  SHARED_TOOL_PROCESS_BOT_FIELD,
+  SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 const MAX_SESSION_FILE_BYTES = 64 * 1024
@@ -58,7 +59,9 @@ function parseOrcaSessionObject(text: string): Record<string, string | null> | n
     const out: Record<string, string | null> = {}
     for (const [k, v] of Object.entries(parsed)) {
       if (
-        (k !== SHARED_TOOL_PROCESS_BOT_FIELD && !k.startsWith('ORCA_')) ||
+        (k !== SHARED_TOOL_PROCESS_BOT_FIELD &&
+          k !== SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD &&
+          !k.startsWith('ORCA_')) ||
         (typeof v !== 'string' && v !== null)
       ) {
         return null

@@ -5,8 +5,10 @@ import type { AntigravityAccountSelectResult } from '../../../../../shared/agent
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antigravity-chat-sign-in'
+import { duringAccountSelection } from '../../../../antigravity/agy-restart-selection'
 import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
 import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   withAntigravityChatBackend,
   type AgyLaunchSettingsRuntime
@@ -72,7 +74,12 @@ export async function applyAntigravityAccountSelection(
     switched.wroteNative = details?.wroteNative === true
   }
   const rateLimits = runtime.getUsageRateLimits?.()
-  const state = await service.selectAccount(accountId, wrote, guard).catch((error: unknown) => {
+  const select = () => service.selectAccount(accountId, wrote, guard)
+  const selection =
+    target.runtime === 'host'
+      ? duringAccountSelection(select, () => switched.wroteNative === true)
+      : select()
+  const state = await selection.catch((error: unknown) => {
     const from = switched.previous
     if (from !== undefined) {
       if (target.runtime === 'host') {
@@ -87,7 +94,8 @@ export async function applyAntigravityAccountSelection(
       }
       void rateLimits
         ?.refreshForAntigravityAccountChange(target, {
-          outgoingAccountId: switched.outgoingAccountId
+          outgoingAccountId: switched.outgoingAccountId,
+          ...(guard ? { skipFetch: true } : {})
         })
         .catch(() => {})
     }
@@ -97,14 +105,26 @@ export async function applyAntigravityAccountSelection(
     switched.wroteNative === true && switched.previousSelected === accountId
   const pendingRepair = target.runtime === 'host' && AGY_HOST_SELECTION.hasPendingRepair(accountId)
   const repairingHost = target.runtime === 'host' && (repairedSameSelection || pendingRepair)
-  if (target.runtime === 'host' && (repairingHost || switched.previous !== undefined)) {
+  const offAccountHost =
+    target.runtime === 'host' &&
+    !guard &&
+    !repairingHost &&
+    switched.previous === undefined &&
+    hasOffAccountHostAgySession(accountId)
+  if (
+    target.runtime === 'host' &&
+    (repairingHost || switched.previous !== undefined || offAccountHost)
+  ) {
     // Retire pooled servers BEFORE notifying selection listeners so idle chats on drained pre-repair
     // servers (including B-labelled ones) release in the single selection sweep without duplicate scans.
     retireAgySharedServers(repairingHost ? 'all' : { exceptAccountKey: accountId })
   }
   const verified =
     target.runtime === 'host'
-      ? AGY_HOST_SELECTION.noteVerifiedLogin(accountId, { repaired: repairedSameSelection })
+      ? AGY_HOST_SELECTION.noteVerifiedLogin(accountId, {
+          repaired: repairedSameSelection,
+          reconcileOffAccount: offAccountHost
+        })
       : { repaired: false }
   const repaired = verified.repaired
   const changed = switched.previous !== undefined || repaired
@@ -117,7 +137,8 @@ export async function applyAntigravityAccountSelection(
           outgoingAccountId:
             switched.previous !== undefined
               ? switched.outgoingAccountId
-              : (verified.pendingFrom ?? null)
+              : (verified.pendingFrom ?? null),
+          ...(guard ? { skipFetch: true } : {})
         })
       : rateLimits?.syncAntigravityAccountsSnapshot(target)
   )?.catch(() => {})
@@ -144,4 +165,22 @@ export async function applyAntigravityAccountSelection(
     ...(runningSessions ? { runningSessions } : {})
   })
   return guard ? state : { ...state, ...(await terminals) }
+}
+
+function hasOffAccountHostAgySession(accountId: string): boolean {
+  if (AGY_HOST_SELECTION.hasOtherAccountRunning(accountId)) {
+    return true
+  }
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return false
+  }
+  return host.loadedSessionIds().some((id) => {
+    const conversation = host.deps.store.getConversation(id)
+    if (conversation?.provider !== 'antigravity' || conversation.location.wslDistro !== null) {
+      return false
+    }
+    const key = host.reads.childAccountKey(id)
+    return key !== undefined && key !== accountId
+  })
 }

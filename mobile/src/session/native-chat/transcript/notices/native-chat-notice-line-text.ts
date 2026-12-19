@@ -16,10 +16,23 @@ import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotContextChange } from '../../../../../../src/shared/bots/bot-context-note'
+import {
+  nativeChatNoticeLook,
+  type NativeChatNoticeLook
+} from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 
 const BOT_CONTEXT_WORDS: Record<BotContextChange, (t: Translate) => string> = {
   soul: (t) => t('chat.botContext.soul', 'Updated soul applied'),
   memory: (t) => t('chat.botContext.memory', 'Memory edited outside this chat')
+}
+
+/** The notice's look; a model-only switch reads as its text line until the phone names models. */
+export function mobileNoticeLook(
+  notice: NativeChatTextBlock,
+  cardId?: string
+): NativeChatNoticeLook {
+  const look = nativeChatNoticeLook(notice, cardId)
+  return look.kind === 'harness-switched' && look.sameAgent ? { kind: 'line', tone: null } : look
 }
 
 /** A system row with no notice block, e.g. a provider fallback row, read as one quiet line. */
@@ -83,6 +96,7 @@ export function noticeLineText(
   const surface =
     failure &&
     [
+      'antigravityAuthUnreachable',
       'savedConversationMissing',
       'autoPermissionUnavailable',
       'claudeBackgroundSessionOwned',
@@ -94,7 +108,8 @@ export function noticeLineText(
       'permissionCheckUnavailable',
       'compactionFailed',
       'compactionUnconfirmed',
-      'sessionRestoredWithHistory'
+      'sessionRestoredWithHistory',
+      'sessionReplacedForMcpServers'
     ].includes(failure.kind)
       ? (['row', 'rejection'] as const).find(
           (candidate) => notice.text === agentSessionFailureSentence(failure, candidate, context)

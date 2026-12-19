@@ -7,6 +7,11 @@ import type {
   AcpConversationBackendReplacementDetail,
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
+import { acpConcreteModelId, acpCurrentModelAndEffort } from '../acp/options/acp-model-menu'
+import { groupedSelectorVariants } from '../acp/options/acp-option-write-resolution'
+import { acpSelectChoices, acpSelectByCategory } from '../acp/options/acp-select-choices'
+import { isAntigravityPlaceholderModel } from '../acp/acp-dialects/antigravity-executor-error'
 import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 
@@ -86,30 +91,82 @@ function authRoute({ antigravityChatAuth }: AcpConversationBackendLaunch) {
     : 'agy-login'
 }
 
-function modelSelectOption(response: Parameters<AcpConversationBackend['record']>[1]) {
-  const option = response.configOptions?.find(({ category }) => category === 'model')
-  return option?.type === 'select' ? option : undefined
-}
+type SessionResponse = Parameters<AcpConversationBackend['record']>[1]
 
-function modelSelectOptionIds(option: ReturnType<typeof modelSelectOption>): string[] {
+function readSessionModels(response: SessionResponse) {
+  const config = response.configOptions ?? []
+  const option = acpSelectByCategory(config, 'model')
+  const models = response.models ?? null
+  const available = models?.availableModels ?? []
   if (!option) {
-    return []
-  }
-  return option.options.flatMap((entry) =>
-    'options' in entry ? entry.options.map(({ value }) => value) : [entry.value]
-  )
-}
-
-function resumeModelInventory(response: Parameters<AcpConversationBackend['record']>[1]) {
-  const { models } = response
-  if (models && models.availableModels.length > 0) {
+    const current = models?.currentModelId
     return {
-      ids: models.availableModels.map(({ modelId }) => modelId),
-      current: models.currentModelId
+      current,
+      concrete: current,
+      count: available.length,
+      has: (id: string) => available.some((row) => row.modelId === id)
     }
   }
-  const option = modelSelectOption(response)
-  return { ids: modelSelectOptionIds(option), current: option?.currentValue }
+
+  const current = option.currentValue
+  const { model, effort } = acpCurrentModelAndEffort(ANTIGRAVITY_ACP_DIALECT, config, models)
+  const resolve = (value: string | undefined, level: string | undefined) =>
+    acpConcreteModelId(value, level, models, ANTIGRAVITY_ACP_DIALECT, config)
+  const concrete = resolve(model, effort)
+  const choices = acpSelectChoices(option)
+  const selectors = new Set(choices.map((choice) => choice.value))
+  const verified = new Set<string>()
+  if (selectors.has(current) && concrete) {
+    verified.add(concrete)
+  }
+
+  // Family and group metadata identify candidates. Only the cursor resolver proves a match.
+  function matchesVariant(id: string) {
+    const parsed = parseAntigravityLevelModelId(id)
+    if (parsed && selectors.has(parsed.family) && resolve(parsed.family, parsed.level) === id) {
+      return true
+    }
+    for (const [selector, variants] of groupedSelectorVariants(selectors, choices, available)) {
+      for (const [level, row] of variants) {
+        if (row.modelId === id && resolve(selector, level) === id) {
+          return true
+        }
+      }
+    }
+    return false
+  }
+  const has = (id: string) => {
+    if (selectors.has(id) || verified.has(id)) {
+      return true
+    }
+    if (!available.some((row) => row.modelId === id) || !matchesVariant(id)) {
+      return false
+    }
+    verified.add(id)
+    return true
+  }
+  return { current, concrete, count: choices.length, has }
+}
+
+// Movement, restore and recording share the start response, never live option updates.
+const sessionModelsByResponse = new WeakMap<
+  SessionResponse,
+  {
+    config: SessionResponse['configOptions']
+    models: SessionResponse['models']
+    value: ReturnType<typeof readSessionModels>
+  }
+>()
+
+function sessionModels(response: SessionResponse) {
+  const cached = sessionModelsByResponse.get(response)
+  const { configOptions: config, models } = response
+  if (cached && cached.config === config && cached.models === models) {
+    return cached.value
+  }
+  const value = readSessionModels(response)
+  sessionModelsByResponse.set(response, { config, models, value })
+  return value
 }
 
 type ReplacementDiagnosis = {
@@ -177,33 +234,42 @@ function replacementDetailBeforeResume(
   return diagnoseReplacementBeforeResume(cursor, launch)?.detail
 }
 
+function validCursorModel(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed && trimmed.length <= 256 && !isAntigravityPlaceholderModel(trimmed)
+    ? trimmed
+    : undefined
+}
+
 export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   record: (launch, response, cursor, reattach) => {
     const recorded = readAgyConversationBackend(cursor)
-    const option = modelSelectOption(response)
-    const startupModel = response.models?.currentModelId || option?.currentValue
+    const startupModel = validCursorModel(sessionModels(response).concrete)
+    const effectiveModel = validCursorModel(reattach?.effectiveModel)
+    const recordedModel = validCursorModel(recorded?.model)
     const model = reattach?.kept
-      ? reattach.effectiveModel && reattach.effectiveModel !== startupModel
-        ? reattach.effectiveModel
-        : (recorded?.model ?? reattach.effectiveModel ?? startupModel)
-      : startupModel || recorded?.model
+      ? effectiveModel && effectiveModel !== startupModel
+        ? effectiveModel
+        : (recordedModel ?? effectiveModel ?? startupModel)
+      : (startupModel ?? recordedModel)
     const mcp = reattach?.kept ? recorded?.mcp : recordedMcpForLaunch(launch, recorded?.mcp)
     return JSON.stringify({
       v: 1,
       auth: recorded?.auth ?? authRoute(launch),
-      ...(model && model.length <= 256 ? { model } : {}),
+      ...(model ? { model } : {}),
       ...(mcp !== undefined ? { mcp } : {})
     })
   },
   withModel: (cursor, model) => {
     const recorded = readAgyConversationBackend(cursor)
-    if (!recorded || !model || model.length > 256 || recorded.model === model) {
+    const valid = validCursorModel(model)
+    if (!recorded || !valid || recorded.model === valid) {
       return undefined
     }
-    return JSON.stringify({ ...recorded, model })
+    return JSON.stringify({ ...recorded, model: valid })
   },
   recordedModel: (cursor, effort) => {
-    const model = readAgyConversationBackend(cursor)?.model
+    const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
     const parsed = model && effort ? parseAntigravityLevelModelId(model) : null
     return parsed ? `${parsed.family}${parsed.separator}${effort}` : model
   },
@@ -212,14 +278,16 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   movedBeforeResume: (cursor, launch) =>
     replacementReasonBeforeResume(cursor, launch) !== undefined,
   movedAfterResume: (cursor, response) => {
-    const model = readAgyConversationBackend(cursor)?.model
-    const { ids, current } = resumeModelInventory(response)
-    return Boolean(
-      ids.length && ((model && !ids.includes(model)) || (current && !ids.includes(current)))
-    )
+    const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
+    const { has, current, count } = sessionModels(response)
+    return Boolean(count && ((model && !has(model)) || (current && !has(current))))
   },
   offeredResumeModel: (cursor, response) => {
-    const model = readAgyConversationBackend(cursor)?.model
-    return model && resumeModelInventory(response).ids.includes(model) ? model : undefined
+    const model = validCursorModel(readAgyConversationBackend(cursor)?.model)
+    if (!model) {
+      return undefined
+    }
+    const { has, current, concrete } = sessionModels(response)
+    return has(model) ? (model === current ? (concrete ?? model) : model) : undefined
   }
 }

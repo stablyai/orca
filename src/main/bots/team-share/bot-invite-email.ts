@@ -1,5 +1,6 @@
 // The invite email for someone a bot was just shared with, sent by Orca Cloud's sign-in service as
 // this host's signed-in account (the bot's owner). Only the email: the share stands either way.
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { randomUUID } from 'node:crypto'
 import * as z from 'zod'
 import { OrcaCloudRequestError } from '../../orca-profiles/cloud-auth/profile-cloud-client'
@@ -20,7 +21,7 @@ export async function postBotInvite(
   apiBaseUrl: string,
   accessToken: string,
   invite: BotInviteEmail,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = mainSessionFetch
 ): Promise<boolean> {
   const response = await fetchImpl(`${apiBaseUrl}/v1/desktop/agent-invites`, {
     method: 'POST',

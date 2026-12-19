@@ -10,6 +10,7 @@ import type { BrowserSessionTabSelectionOptions } from '../tabs/browser-tab-crea
 import type { ServeBrowserTabs } from '../headless/serve-browser-tabs'
 import type { BrowserTabBarEntry } from '../tabs/browser-tab-listing'
 import type { BrowserPageAnnotation } from '../../../../shared/browser/element-grab/browser-grab-types'
+import type { DesktopBrowserBridgeUnroutedReason } from '../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 
 export type BrowserCommandTargetParams = {
   worktree?: string
@@ -19,6 +20,7 @@ export type BrowserCommandTargetParams = {
 
 export type ResolvedBrowserCommandTarget = {
   worktreeId?: string
+  hostId?: ExecutionHostId
   browserPageId?: string
 }
 
@@ -36,6 +38,13 @@ export type ReadBrowserWorkspace = () =>
   | BrowserWorkspace
   | undefined
   | Promise<BrowserWorkspace | undefined>
+
+export type BrowserOwnerWindowTarget = {
+  worktreeId?: string
+  hostId?: ExecutionHostId
+  tabId?: string
+  browserPageId?: string
+}
 
 export type RuntimeBrowserCommandHost = {
   getRuntimeId(): string
@@ -63,8 +72,12 @@ export type RuntimeBrowserCommandHost = {
   /** The name a paired desktop registered with, for errors that must say which one. */
   getPairedDeviceName?(pairedDeviceId: string): string | null
   getRuntimeBrowserPageRegistry(): RuntimeBrowserPageRegistry
+  /** Non-null while a connected, permitted desktop withholds browser control due to This-device routing. */
+  getDesktopBrowserBridgeUnroutedReason?(): DesktopBrowserBridgeUnroutedReason | null
   getAuthoritativeWindowId(): number
   getAvailableAuthoritativeWindowId(): number | null
+  /** The window key that owns this workspace, tab, or browser page; null if unknown or headless. */
+  ownerWindowKeyForBrowserTarget?(target: BrowserOwnerWindowTarget): string | null
   /** Headless offscreen backend, or null where unsupported. */
   getOffscreenBrowserBackend(): BrowserBackend | null
   // Update snapshot focus or paired clients snap back to a terminal.
@@ -94,5 +107,6 @@ export type RuntimeBrowserCommandHost = {
     | 'profileChanged'
     | 'pagesInProfile'
     | 'savedProfileIds'
-  >
+  > &
+    Partial<Pick<ServeBrowserTabs, 'canWriteClientPageTab'>>
 }
