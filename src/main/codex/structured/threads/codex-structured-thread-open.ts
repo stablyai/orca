@@ -72,8 +72,12 @@ function isCodexActiveWriterError(
   return (
     isCodexAppServerRequestError(error) &&
     error.method === 'thread/resume' &&
-    error.code === -32600 &&
-    /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] === threadId
+    ((error.code === -32600 &&
+      /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] === threadId) ||
+      (error.code === -32603 &&
+        /\binvalid thread-store request:\s*thread\s+(\S+)\s+already has a live local writer\b/i.exec(
+          error.message
+        )?.[1] === threadId))
   )
 }
 
