@@ -25,6 +25,7 @@ import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtu
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
+import { SidebarWorkingAgentBadge } from './SidebarWorkingAgentBadge'
 import {
   getProjectGroupHeaderPaddingLeft,
   PINNED_SECTION_HEADER_PADDING_LEFT,
@@ -349,6 +350,9 @@ export function renderWorktreeSectionHeaderRow(
                   <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
                     {label}
                   </div>
+                  {isRepoHeader || folderBackedProjectGroup ? (
+                    <SidebarWorkingAgentBadge projectKey={row.key} hostId={row.hostId} />
+                  ) : null}
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                   <RepoForkIndicator upstream={row.repo?.upstream} />
