@@ -65,6 +65,16 @@ export async function exportMigrationOpenItems(
     order: 'asc',
     limit: 500
   })
+  const totalOpen = listed.counts
+    ? BOT_ITEM_OPEN_STATUSES.reduce((sum, status) => sum + (listed.counts?.[status] ?? 0), 0)
+    : listed.items.length
+  if (totalOpen > listed.items.length) {
+    warnings.push({
+      kind: 'item',
+      name: 'open-items',
+      reason: `omitted ${totalOpen - listed.items.length} open item(s) exceeding the 500-item export limit`
+    })
+  }
   const exported: BotMigrationItem[] = []
   for (const item of listed.items) {
     const bundleId = `i${exported.length + 1}`
@@ -82,11 +92,20 @@ export async function exportMigrationOpenItems(
       } else if (link.kind === 'pr') {
         links.push({ kind: 'pr', ref: link.ref })
       } else if (link.kind === 'url') {
-        if (scanBotText(link.ref).some((flag) => flag.kind === 'secret')) {
+        let hasUrlCreds = false
+        try {
+          const parsed = new URL(link.ref)
+          hasUrlCreds = Boolean(parsed.username || parsed.password)
+        } catch {
+          // Non-URL string; fall through to secret scanner.
+        }
+        if (hasUrlCreds || scanBotText(link.ref).some((flag) => flag.kind === 'secret')) {
           droppedLinks.push({
             kind: 'url',
             ref: '[redacted URL]',
-            reason: 'URL appeared to contain a secret'
+            reason: hasUrlCreds
+              ? 'URL contained embedded username/password credentials'
+              : 'URL appeared to contain a secret'
           })
         } else {
           links.push({ kind: 'url', ref: link.ref })
@@ -117,7 +136,38 @@ export async function exportMigrationOpenItems(
       }
     }
 
-    const events = await itemsStore.events(item.uid, 0, 500)
+    const MAX_ITEM_LINKS = 200
+    const cappedLinks = links.slice(0, MAX_ITEM_LINKS)
+    if (links.length > MAX_ITEM_LINKS) {
+      warnings.push({
+        kind: 'item-link',
+        name: `item #${item.number}`,
+        reason: `omitted ${links.length - MAX_ITEM_LINKS} link(s) exceeding the ${MAX_ITEM_LINKS}-link bundle limit`
+      })
+    }
+    const cappedDroppedLinks = droppedLinks.slice(0, MAX_ITEM_LINKS)
+    if (droppedLinks.length > MAX_ITEM_LINKS) {
+      warnings.push({
+        kind: 'item-link',
+        name: `item #${item.number}`,
+        reason: `omitted ${droppedLinks.length - MAX_ITEM_LINKS} dropped link(s) exceeding the ${MAX_ITEM_LINKS}-link bundle limit`
+      })
+    }
+
+    const events: Awaited<ReturnType<BotMigrationExportItemsStore['events']>> = []
+    let afterId = 0
+    for (let page = 0; page < 10; page += 1) {
+      const batch = await itemsStore.events(item.uid, afterId, 500)
+      events.push(...batch)
+      if (batch.length < 500) {
+        break
+      }
+      const lastId = batch.at(-1)?.id
+      if (lastId === undefined || lastId <= afterId) {
+        break
+      }
+      afterId = lastId
+    }
     const waitEv =
       item.status === 'waiting' && item.waitEvent !== null
         ? events.find((ev) => ev.id === item.waitEvent)
@@ -127,7 +177,7 @@ export async function exportMigrationOpenItems(
         ? redactBotText(waitEv.data.note).text.slice(0, 200)
         : undefined
 
-    const comments: BotMigrationItemComment[] = []
+    const allComments: BotMigrationItemComment[] = []
     for (const ev of events) {
       if (ev.kind !== 'commented') {
         continue
@@ -149,11 +199,19 @@ export async function exportMigrationOpenItems(
           names: [`${redacted.leftOut} redacted secret line${redacted.leftOut === 1 ? '' : 's'}`]
         })
       }
-      comments.push({
+      allComments.push({
         authorKind:
           ev.actor.kind === 'owner' ? 'owner' : ev.actor.kind === 'bot' ? 'bot' : 'system',
         text: redacted.text,
         createdAt: ev.createdAt
+      })
+    }
+    const comments = allComments.slice(-500)
+    if (allComments.length > 500) {
+      warnings.push({
+        kind: 'item-comment',
+        name: `item #${item.number}`,
+        reason: `omitted ${allComments.length - 500} older comment(s) exceeding the 500-comment bundle limit`
       })
     }
 
@@ -181,8 +239,8 @@ export async function exportMigrationOpenItems(
       ...(doneMeansRedacted ? { doneMeans: doneMeansRedacted.text } : {}),
       status: item.status as BotMigrationItem['status'],
       ...(waitNote ? { waitNote } : {}),
-      links,
-      droppedLinks,
+      links: cappedLinks,
+      droppedLinks: cappedDroppedLinks,
       comments
     })
   }

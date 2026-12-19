@@ -75,14 +75,24 @@ export function buildMigrationHandoffSummary(input: MigrationHandoffSummaryInput
 
   if (input.transcript.exchanges.length > 0) {
     const recent = input.transcript.exchanges.slice(-MAX_RECAP_EXCHANGES)
+    const partialNote = input.transcript.truncated
+      ? ' (partial archive — journal read limit reached)'
+      : ''
     lines.push(
-      `Archived ${input.transcript.messageCount} message(s) from the source Home Chat in \`memory/archive/migrated-home-chat.md\`. Most recent exchanges:`,
+      `Archived ${input.transcript.messageCount} message(s) from the source Home Chat in \`memory/archive/migrated-home-chat.md\`${partialNote}. Most recent exchanges:`,
       ''
     )
     for (const entry of recent) {
       const speaker = roleHeading(entry.role, input.botName)
       lines.push(`- **${speaker}:** ${oneLineExcerpt(entry.text)}`)
     }
+  } else if (input.transcript.markdown.trim()) {
+    const partialNote = input.transcript.truncated
+      ? ' (partial archive — journal read limit reached)'
+      : ''
+    lines.push(
+      `Archived ${input.transcript.messageCount} message(s) (tool activity only, no text excerpts) in \`memory/archive/migrated-home-chat.md\`${partialNote}.`
+    )
   } else {
     lines.push('No prior Home Chat messages were available on the source host.')
   }

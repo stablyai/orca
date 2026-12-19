@@ -97,16 +97,18 @@ export function stripOrcaSystemPreambles(text: string): string {
     }
 
     if (mode === 'soul-update') {
-      if (trimmed === '') {
-        // Blank line after the soul body ends the notice if the next non-blank line isn't part of it.
-        continue
+      const isHeader =
+        RULES_UPDATE_HEADER.test(trimmed) ||
+        FIRST_RUN_HEADER.test(trimmed) ||
+        MEMORY_NOTICE_HEADER.test(trimmed) ||
+        SOUL_UPDATE_HEADER.test(trimmed)
+      if (isHeader || trimmed === '---' || (trimmed === '' && lines[i + 1]?.trim() === '')) {
+        mode = 'normal'
+        section = 'none'
+        if (isHeader) {
+          i -= 1
+        }
       }
-      if (trimmed === '(empty)' || trimmed.startsWith('#') || trimmed.startsWith('- ')) {
-        continue
-      }
-      mode = 'normal'
-      section = 'none'
-      i -= 1
       continue
     }
 

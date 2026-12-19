@@ -34,11 +34,17 @@ export function encodeMigrationBundleBytes(bundle: BotMigrationBundleV1, outPath
   return outPath.toLowerCase().endsWith('.gz') ? gzipSync(jsonBytes) : jsonBytes
 }
 
+const MAX_BUNDLE_BYTES = 32 * 1024 * 1024
+
 export function decodeMigrationBundleBytes(bytes: Buffer, label: string): BotMigrationBundleV1 {
   let text: string
   try {
-    const raw = isGzipBytes(bytes) ? gunzipSync(bytes) : bytes
-    text = raw.toString('utf8')
+    if (bytes.length > MAX_BUNDLE_BYTES) {
+      throw new Error('too large')
+    }
+    text = (
+      isGzipBytes(bytes) ? gunzipSync(bytes, { maxOutputLength: MAX_BUNDLE_BYTES }) : bytes
+    ).toString('utf8')
   } catch {
     throw new RuntimeClientError('invalid_argument', `Could not decompress ${label}.`)
   }
@@ -64,10 +70,9 @@ export function formatBotExportSummary(bundle: BotMigrationBundleV1, outPath: st
   const nonPortableAutomations = bundle.automations.length - portableAutomations
   const skills = [
     ...new Set(
-      bundle.files
-        .filter((file) => file.path.startsWith('skills/'))
-        .map((file) => file.path.split('/')[1])
-        .filter((name): name is string => Boolean(name))
+      bundle.files.flatMap((file) =>
+        file.path.startsWith('skills/') && file.path.split('/')[1] ? [file.path.split('/')[1]!] : []
+      )
     )
   ]
   const lines = [
@@ -86,13 +91,12 @@ export function formatBotExportSummary(bundle: BotMigrationBundleV1, outPath: st
     )
   }
   if (bundle.handoff) {
-    const parts: string[] = []
-    if (bundle.handoff.homeChatTranscript) {
-      parts.push(`transcript (${bundle.handoff.messageCount ?? 0} message(s))`)
-    }
-    if (bundle.handoff.summary) {
-      parts.push('migration handoff summary')
-    }
+    const parts = [
+      ...(bundle.handoff.homeChatTranscript
+        ? [`transcript (${bundle.handoff.messageCount ?? 0} message(s))`]
+        : []),
+      ...(bundle.handoff.summary ? ['migration handoff summary'] : [])
+    ]
     if (parts.length > 0) {
       lines.push(`  Handoff: ${parts.join(' + ')}`)
     }

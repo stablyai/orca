@@ -48,11 +48,14 @@ export const BOT_MIGRATION_METHODS = [
       }
       const automations = runtime.listAutomationsForScope({}).automations
       let homeChatItems: readonly AgentJournalRenderItem[] = []
+      let homeChatTruncated = false
       if (bot.chatSessionId) {
         try {
           const host = await requireStructuredHost(runtime)
           const reads = await host.journalReads(bot.chatSessionId)
-          homeChatItems = await readHomeChatJournalItems(reads)
+          const read = await readHomeChatJournalItems(reads)
+          homeChatItems = read.items
+          homeChatTruncated = read.truncated
         } catch {
           homeChatItems = []
         }
@@ -63,6 +66,7 @@ export const BOT_MIGRATION_METHODS = [
         automations,
         itemsStore: runtime.botItems.store(),
         homeChatItems,
+        ...(homeChatTruncated ? { homeChatTruncated: true } : {}),
         activeChats,
         ...(maxFileBytes !== undefined ? { maxFileBytes } : {})
       })
@@ -90,6 +94,7 @@ export const BOT_MIGRATION_METHODS = [
             return { id: automation.id }
           },
           itemsStore: runtime.botItems.store(),
+          homeChatId: (bot) => bot.chatSessionId ?? `bot-home:${bot.id}`,
           hasHandoffBeenPosted: async (bot, message) => {
             if (!bot.chatSessionId) {
               return false

@@ -2,7 +2,7 @@
 // migration-handoff.md, appends a dated pointer line to MEMORY.md, and posts the handoff
 // into the target bot's Home Chat idempotently.
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import {
@@ -60,7 +60,37 @@ export async function writeBotMigrationState(
   await writeFile(path, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
 }
 
-export function migrationMemoryPointerLine(bundle: BotMigrationBundleV1): string | null {
+async function chooseNonCollidingPath(
+  home: string,
+  defaultRelPath: string,
+  preserveExisting: boolean
+): Promise<string> {
+  if (!preserveExisting) {
+    return defaultRelPath
+  }
+  const exists = async (rel: string) =>
+    access(join(home, ...rel.split('/')))
+      .then(() => true)
+      .catch(() => false)
+  if (!(await exists(defaultRelPath))) {
+    return defaultRelPath
+  }
+  const dot = defaultRelPath.lastIndexOf('.')
+  const stem = dot === -1 ? defaultRelPath : defaultRelPath.slice(0, dot)
+  const ext = dot === -1 ? '' : defaultRelPath.slice(dot)
+  for (let n = 2; n <= 99; n += 1) {
+    const candidate = `${stem}-${n}${ext}`
+    if (!(await exists(candidate))) {
+      return candidate
+    }
+  }
+  return `${stem}-${Date.now()}${ext}`
+}
+
+export function migrationMemoryPointerLine(
+  bundle: BotMigrationBundleV1,
+  paths?: { summaryPath?: string; transcriptPath?: string }
+): string | null {
   const hasTranscript = Boolean(bundle.handoff?.homeChatTranscript?.trim())
   const hasSummary = Boolean(bundle.handoff?.summary?.trim())
   if (!hasTranscript && !hasSummary) {
@@ -70,10 +100,12 @@ export function migrationMemoryPointerLine(bundle: BotMigrationBundleV1): string
   const source = bundle.handoff?.sourceHost ?? 'source Orca'
   const parts: string[] = []
   if (hasSummary) {
-    parts.push(`handoff summary in ${BOT_MIGRATION_HANDOFF_PATH}`)
+    parts.push(`handoff summary in ${paths?.summaryPath ?? BOT_MIGRATION_HANDOFF_PATH}`)
   }
   if (hasTranscript) {
-    parts.push(`archived Home Chat transcript in ${BOT_MIGRATION_TRANSCRIPT_PATH}`)
+    parts.push(
+      `archived Home Chat transcript in ${paths?.transcriptPath ?? BOT_MIGRATION_TRANSCRIPT_PATH}`
+    )
   }
   return `- ${date}: Migrated from ${source}; ${parts.join(' and ')}.`
 }
@@ -95,7 +127,10 @@ export function appendMigrationMemoryPointer(
 }
 
 /** Formats the Migration Handoff message delivered into the new bot's Home Chat on the target. */
-export function buildHomeChatHandoffMessage(bundle: BotMigrationBundleV1): string | null {
+export function buildHomeChatHandoffMessage(
+  bundle: BotMigrationBundleV1,
+  paths?: { summaryPath?: string; transcriptPath?: string }
+): string | null {
   const summary = bundle.handoff?.summary?.trim()
   const transcript = bundle.handoff?.homeChatTranscript?.trim()
   if (!summary && !transcript) {
@@ -104,10 +139,10 @@ export function buildHomeChatHandoffMessage(bundle: BotMigrationBundleV1): strin
   const source = bundle.handoff?.sourceHost ?? 'another Orca host'
   const locations: string[] = []
   if (summary) {
-    locations.push(`\`${BOT_MIGRATION_HANDOFF_PATH}\``)
+    locations.push(`\`${paths?.summaryPath ?? BOT_MIGRATION_HANDOFF_PATH}\``)
   }
   if (transcript) {
-    locations.push(`\`${BOT_MIGRATION_TRANSCRIPT_PATH}\``)
+    locations.push(`\`${paths?.transcriptPath ?? BOT_MIGRATION_TRANSCRIPT_PATH}\``)
   }
   const body = summary ?? transcript!
   const clippedBody =
@@ -124,6 +159,26 @@ export function buildHomeChatHandoffMessage(bundle: BotMigrationBundleV1): strin
 
 export function handoffMessageDigest(message: string): string {
   return createHash('sha256').update(message).digest('hex')
+}
+
+/** Applies handoff content when present, or persists migration identity alone when handoff is absent. */
+export async function applyOrRecordBotMigrationHandoff(
+  input: ApplyBotMigrationHandoffInput
+): Promise<BotMigrationImportReport['migrated']['handoff']> {
+  const hasHandoff = Boolean(
+    input.bundle.handoff?.homeChatTranscript?.trim() || input.bundle.handoff?.summary?.trim()
+  )
+  if (hasHandoff) {
+    return applyBotMigrationHandoff(input)
+  }
+  await writeBotMigrationState(input.home, {
+    bundleExportedAt: input.bundle.exportedAt,
+    sourceBotName: input.bundle.bot.name,
+    handoffDigest: null,
+    handoffPosted: false,
+    memoryPointerLine: null
+  })
+  return undefined
 }
 
 export type ApplyBotMigrationHandoffInput = {
@@ -144,24 +199,42 @@ export async function applyBotMigrationHandoff(
   const transcript = bundle.handoff?.homeChatTranscript?.trim() ?? ''
   const summary = bundle.handoff?.summary?.trim() ?? ''
 
+  const isSameBundleReimport =
+    existingState?.bundleExportedAt === bundle.exportedAt &&
+    existingState?.sourceBotName === bundle.bot.name
+  const preserveExisting = !isSameBundleReimport
+
   let transcriptArchived = false
+  let chosenTranscriptRel: string = BOT_MIGRATION_TRANSCRIPT_PATH
   if (transcript) {
-    const transcriptPath = join(home, ...BOT_MIGRATION_TRANSCRIPT_PATH.split('/'))
+    chosenTranscriptRel = await chooseNonCollidingPath(
+      home,
+      BOT_MIGRATION_TRANSCRIPT_PATH,
+      preserveExisting
+    )
+    const transcriptPath = join(home, ...chosenTranscriptRel.split('/'))
     await mkdir(dirname(transcriptPath), { recursive: true })
     await writeFile(transcriptPath, `${transcript}\n`, 'utf8')
     transcriptArchived = true
   }
 
   let summaryWritten = false
+  let chosenSummaryRel: string = BOT_MIGRATION_HANDOFF_PATH
   if (summary) {
-    const summaryPath = join(home, ...BOT_MIGRATION_HANDOFF_PATH.split('/'))
+    chosenSummaryRel = await chooseNonCollidingPath(
+      home,
+      BOT_MIGRATION_HANDOFF_PATH,
+      preserveExisting
+    )
+    const summaryPath = join(home, ...chosenSummaryRel.split('/'))
     await mkdir(dirname(summaryPath), { recursive: true })
     await writeFile(summaryPath, `${summary}\n`, 'utf8')
     summaryWritten = true
   }
 
+  const chosenPaths = { summaryPath: chosenSummaryRel, transcriptPath: chosenTranscriptRel }
   let memoryPointerAppended = false
-  const pointerLine = migrationMemoryPointerLine(bundle)
+  const pointerLine = migrationMemoryPointerLine(bundle, chosenPaths)
   if (pointerLine) {
     const memoryPath = join(home, 'MEMORY.md')
     const currentMemory = await readFile(memoryPath, 'utf8').catch(() => '')
@@ -172,7 +245,7 @@ export async function applyBotMigrationHandoff(
     }
   }
 
-  const handoffMessage = buildHomeChatHandoffMessage(bundle)
+  const handoffMessage = buildHomeChatHandoffMessage(bundle, chosenPaths)
   const digest = handoffMessage ? handoffMessageDigest(handoffMessage) : null
   let postedToHomeChat = false
   let skippedReason: string | undefined

@@ -62,7 +62,18 @@ export const BotMigrationToolSchema = lazyZodSchema(() =>
     z.object({
       kind: z.literal('http'),
       name: z.string().regex(BOT_TOOL_NAME_PATTERN),
-      url: z.string().min(1).max(2048),
+      url: z
+        .string()
+        .min(1)
+        .max(2048)
+        .refine((value) => {
+          try {
+            const parsed = new URL(value)
+            return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+          } catch {
+            return false
+          }
+        }, 'must be a valid http(s) URL'),
       transport: z.literal('http').optional(),
       requiredHeaders: z.array(z.string().regex(BOT_TOOL_HEADER_NAME_PATTERN)).max(64)
     }),

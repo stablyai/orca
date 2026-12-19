@@ -1,6 +1,6 @@
 // File-tree export helpers for Orca-to-Orca bot migration (strictly read-only).
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
-import { isAbsolute, join, relative } from 'node:path'
+import { lstat, open, readdir, realpath } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import {
   BOT_MIGRATION_MAX_FILE_BYTES,
   BOT_MIGRATION_MAX_FILES,
@@ -11,35 +11,21 @@ import {
   type BotMigrationWarning
 } from '../../shared/bots/bot-migration-bundle'
 import { redactBotText } from '../../shared/bots/bot-text-scan'
+import {
+  decodeTextFile,
+  isWithinHome,
+  REFUSED_BINARY_OR_LOG_FILE,
+  REFUSED_FOLDER,
+  REFUSED_SECRET_FILE,
+  targetRelPosix,
+  TEXT_FILE_EXTENSION
+} from './bot-migration-file-safety'
 
-const REFUSED_SECRET_FILE =
-  /^(\.env.*|auth\.json|(openclaw|clawdbot|moltbot)\.json|auth-profiles.*|.*\.(pem|key|p12|keychain|keychain-db|sqlite|db|db-wal|db-shm)|.*(secret|token|credential|password).*)$/i
-
-const REFUSED_BINARY_OR_LOG_FILE =
-  /^.*\.(log|log\.\d+|mp4|mov|avi|mkv|webm|zip|tar|tar\.gz|tgz|7z|dmg|iso|exe|dll|dylib|so|wasm|bin)$/i
-
-const REFUSED_FOLDER =
-  /^(credentials|devices|identity|sessions|vault|mcp-tokens|logs|log|sandboxes|codex-home|\.git|node_modules|cache|\.cache|tmp|temp|dist|build|artifacts|recordings|videos|media|attachments)$/i
+export { isWithinHome }
 
 export type ExportFileBudget = {
   totalBytes: number
   maxFileBytes?: number
-}
-
-export function isWithinHome(root: string, candidate: string): boolean {
-  const rel = relative(root, candidate)
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
-}
-
-function decodeUtf8Text(bytes: Buffer): string | null {
-  if (bytes.includes(0)) {
-    return null
-  }
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    return null
-  }
 }
 
 export function addSecretRequirement(
@@ -67,20 +53,45 @@ export async function readSingleHomeFile(
   if (!info) {
     return null
   }
-  if (info.isSymbolicLink()) {
-    const resolved = await realpath(fullPath).catch(() => null)
-    if (!resolved || !isWithinHome(homeReal, resolved)) {
+  const resolved = await realpath(fullPath).catch(() => null)
+  if (!resolved || !isWithinHome(homeReal, resolved)) {
+    if (info.isSymbolicLink()) {
       warnings.push({
         kind: 'file',
         name: relativePath,
         reason: 'symlink points outside the bot home'
       })
+    }
+    return null
+  }
+  const resolvedRel = targetRelPosix(homeReal, resolved)
+  const resolvedBase = basename(resolved)
+  if (BOT_MIGRATION_ORCA_OWNED_FILES.has(resolvedRel)) {
+    return null
+  }
+  if (info.isSymbolicLink()) {
+    if (REFUSED_SECRET_FILE.test(resolvedBase)) {
+      warnings.push({
+        kind: 'file',
+        name: relativePath,
+        reason: 'symlink target is an excluded credential or database file'
+      })
+      addSecretRequirement(secretsRequired, {
+        scope: 'file',
+        target: relativePath,
+        names: [resolvedBase],
+        note: 'Secret/credential file excluded from bundle; recreate manually on target if needed'
+      })
       return null
     }
-  }
-  const realInfo = await lstat(await realpath(fullPath)).catch(() => null)
-  if (!realInfo || !realInfo.isFile()) {
-    return null
+    if (REFUSED_BINARY_OR_LOG_FILE.test(resolvedBase)) {
+      warnings.push({
+        kind: 'file',
+        name: relativePath,
+        reason: 'symlink target is an excluded binary, archive, or log file'
+      })
+      return null
+    }
   }
   if (files.length >= BOT_MIGRATION_MAX_FILES) {
     warnings.push({
@@ -91,28 +102,53 @@ export async function readSingleHomeFile(
     return null
   }
   const maxFileBytes = budget.maxFileBytes ?? BOT_MIGRATION_MAX_FILE_BYTES
-  if (realInfo.size > maxFileBytes) {
-    warnings.push({
-      kind: 'file',
-      name: relativePath,
-      reason: `file exceeds ${maxFileBytes} bytes (${realInfo.size} bytes)`
-    })
+  const handle = await open(resolved, 'r').catch(() => null)
+  if (!handle) {
     return null
   }
-  if (budget.totalBytes + realInfo.size > BOT_MIGRATION_MAX_TOTAL_BYTES) {
-    warnings.push({
-      kind: 'file',
-      name: relativePath,
-      reason: 'bundle size limit reached'
-    })
-    return null
+  let bytes: Buffer
+  let executable = false
+  try {
+    const fdStat = await handle.stat()
+    if (!fdStat.isFile()) {
+      return null
+    }
+    if (fdStat.size > maxFileBytes) {
+      warnings.push({
+        kind: 'file',
+        name: relativePath,
+        reason: `file exceeds ${maxFileBytes} bytes (${fdStat.size} bytes)`
+      })
+      return null
+    }
+    if (budget.totalBytes + fdStat.size > BOT_MIGRATION_MAX_TOTAL_BYTES) {
+      warnings.push({
+        kind: 'file',
+        name: relativePath,
+        reason: 'bundle size limit reached'
+      })
+      return null
+    }
+    bytes = await handle.readFile()
+    if (
+      bytes.length > maxFileBytes ||
+      budget.totalBytes + bytes.length > BOT_MIGRATION_MAX_TOTAL_BYTES
+    ) {
+      warnings.push({
+        kind: 'file',
+        name: relativePath,
+        reason: 'bundle size limit reached'
+      })
+      return null
+    }
+    executable = process.platform !== 'win32' && (fdStat.mode & 0o111) !== 0
+  } finally {
+    await handle.close()
   }
-  const bytes = await readFile(fullPath)
   budget.totalBytes += bytes.length
-  const executable = process.platform !== 'win32' && (realInfo.mode & 0o111) !== 0
-  const utf8 = decodeUtf8Text(bytes)
-  if (utf8 !== null) {
-    const { text, leftOut } = redactBotText(utf8.replace(/\r\n?/g, '\n'))
+  const decodedText = decodeTextFile(bytes)
+  if (decodedText !== null) {
+    const { text, leftOut } = redactBotText(decodedText.replace(/\r\n?/g, '\n'))
     if (leftOut > 0) {
       addSecretRequirement(secretsRequired, {
         scope: 'file',
@@ -128,6 +164,14 @@ export async function readSingleHomeFile(
       ...(executable ? { executable: true } : {})
     })
     return text
+  }
+  if (TEXT_FILE_EXTENSION.test(relativePath)) {
+    warnings.push({
+      kind: 'file',
+      name: relativePath,
+      reason: 'skipped unreadable non-UTF-8/UTF-16 text file to avoid copying unscanned content'
+    })
+    return null
   }
   files.push({
     path: relativePath,
@@ -201,7 +245,7 @@ export async function walkHomeSubtree(
       }
       const targetStat = await lstat(targetReal).catch(() => null)
       if (targetStat?.isDirectory()) {
-        if (REFUSED_FOLDER.test(entry.name)) {
+        if (REFUSED_FOLDER.test(entry.name) || REFUSED_FOLDER.test(basename(targetReal))) {
           warnings.push({
             kind: 'file',
             name: `${relPath}/`,

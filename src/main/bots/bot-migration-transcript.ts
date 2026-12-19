@@ -33,12 +33,13 @@ export type CleanedHomeChatTranscript = {
   exchanges: TranscriptExchange[]
   rewrittenPathCount: number
   redactedSecretCount: number
+  truncated?: boolean
 }
 
 /** Reads a bot's Home Chat items through Orca's structured session journal API (bounded, read-only). */
 export async function readHomeChatJournalItems(
   journalReads: Pick<JournalSqlReads, 'continuationContext'>
-): Promise<readonly AgentJournalRenderItem[]> {
+): Promise<{ items: readonly AgentJournalRenderItem[]; truncated: boolean }> {
   const context = await journalReads.continuationContext({
     beforeFence: Number.MAX_SAFE_INTEGER,
     excludeSubmission: '',
@@ -46,7 +47,7 @@ export async function readHomeChatJournalItems(
     excludeStatus: true,
     maxScanRows: MAX_TRANSCRIPT_SCAN_ROWS
   })
-  return context.items
+  return { items: context.items, truncated: Boolean(context.truncated) }
 }
 
 function formatOneLineToolSummary(
@@ -92,6 +93,7 @@ export function formatHomeChatTranscript(input: {
   items: readonly AgentJournalRenderItem[]
   pathOptions?: LocalPathRewriteOptions
   exportedAt?: string
+  truncated?: boolean
 }): CleanedHomeChatTranscript {
   const pathOptions = input.pathOptions ?? {}
   const sections: string[] = []
@@ -133,7 +135,8 @@ export function formatHomeChatTranscript(input: {
       }
 
       const rawCombined = textParts.join('\n\n')
-      const withoutPreamble = stripOrcaSystemPreambles(rawCombined)
+      const withoutPreamble =
+        body.role === 'user' ? stripOrcaSystemPreambles(rawCombined) : rawCombined
       const pathClean = rewriteLocalPaths(withoutPreamble, pathOptions)
       rewrittenPathCount += pathClean.replacements
       const secretClean = redactMigrationText(pathClean.text)
@@ -185,6 +188,9 @@ export function formatHomeChatTranscript(input: {
   const headerLines = [
     `# Archived Home Chat Transcript — ${input.botName}`,
     ...(input.exportedAt ? [`_Exported at ${input.exportedAt}_`] : []),
+    ...(input.truncated
+      ? ['_Note: Partial archive — Home Chat journal exceeded the export read limit._']
+      : []),
     ''
   ]
 
@@ -193,6 +199,7 @@ export function formatHomeChatTranscript(input: {
     messageCount,
     exchanges,
     rewrittenPathCount,
-    redactedSecretCount
+    redactedSecretCount,
+    ...(input.truncated ? { truncated: true } : {})
   }
 }

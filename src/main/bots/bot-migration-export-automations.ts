@@ -73,6 +73,9 @@ export function exportMigrationAutomations(
     if (automation.executionTargetType === 'ssh') {
       nonPortableReasons.push('bound to an SSH execution target')
     }
+    if (automation.bot?.runsIn === 'chat' && automation.bot.chat?.sessionId) {
+      nonPortableReasons.push('pinned to a specific source chat')
+    }
 
     const promptRedacted = redactBotText(automation.prompt)
     if (promptRedacted.leftOut > 0) {
@@ -101,6 +104,22 @@ export function exportMigrationAutomations(
       precheck = { ...precheck, command: precheckRedacted.text }
     }
 
+    let safeExtraAgentArgs: string | undefined
+    if (automation.extraAgentArgs) {
+      const argsRedacted = redactBotText(automation.extraAgentArgs)
+      if (argsRedacted.leftOut > 0) {
+        addSecretRequirement(secretsRequired, {
+          scope: 'file',
+          target: `automation:${automation.name}:extraAgentArgs`,
+          names: [
+            `${argsRedacted.leftOut} redacted secret argument${argsRedacted.leftOut === 1 ? '' : 's'}`
+          ],
+          note: 'Secret-looking values were redacted from extraAgentArgs'
+        })
+      }
+      safeExtraAgentArgs = argsRedacted.text
+    }
+
     const portable = nonPortableReasons.length === 0
     automationIdToBundleId.set(automation.id, { bundleId, portable })
     exported.push({
@@ -117,7 +136,7 @@ export function exportMigrationAutomations(
         ? { letBotReact: automation.bot.letBotReact }
         : {}),
       ...(precheck !== undefined ? { precheck } : {}),
-      ...(automation.extraAgentArgs ? { extraAgentArgs: automation.extraAgentArgs } : {}),
+      ...(safeExtraAgentArgs ? { extraAgentArgs: safeExtraAgentArgs } : {}),
       ...(automation.missedRunGraceMinutes !== undefined
         ? { missedRunGraceMinutes: automation.missedRunGraceMinutes }
         : {}),

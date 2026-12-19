@@ -12,7 +12,8 @@ import {
 
 export function resolveTargetResultsTo(
   automation: BotMigrationAutomation,
-  skipped: BotMigrationSkippedEntry[]
+  skipped: BotMigrationSkippedEntry[],
+  canDeliverToOwner = false
 ): { resultsTo: AutomationBotResultsTo; remappedToChat: boolean } {
   if (typeof automation.resultsTo === 'string') {
     if (automation.resultsTo === 'thread') {
@@ -24,6 +25,9 @@ export function resolveTargetResultsTo(
       return { resultsTo: 'chat', remappedToChat: true }
     }
     if (automation.resultsTo === 'owner') {
+      if (canDeliverToOwner) {
+        return { resultsTo: 'owner', remappedToChat: false }
+      }
       skipped.push({
         kind: 'automation',
         name: automation.name,

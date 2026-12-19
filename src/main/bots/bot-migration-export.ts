@@ -61,6 +61,7 @@ export type BotMigrationExportInput = {
   automations: readonly Automation[]
   itemsStore?: BotMigrationExportItemsStore | null
   homeChatItems?: readonly AgentJournalRenderItem[] | null
+  homeChatTruncated?: boolean
   activeChats?: readonly ActiveChatBrief[]
   maxFileBytes?: number
   sourceHost?: string
@@ -174,7 +175,8 @@ export async function exportBotMigrationBundle(
     botName: input.bot.name,
     items: input.homeChatItems ?? [],
     pathOptions,
-    exportedAt
+    exportedAt,
+    ...(input.homeChatTruncated ? { truncated: true } : {})
   })
   const summary = buildMigrationHandoffSummary({
     botName: input.bot.name,
@@ -206,6 +208,29 @@ export async function exportBotMigrationBundle(
   const avatarImageBase64 = await readAvatarImageBase64(input.bot, homeReal)
   const purpose = soulText ? (soulDescription(soulText)?.slice(0, 500) ?? undefined) : undefined
 
+  const boundedSecrets =
+    secretsRequired.length > 200
+      ? [
+          ...secretsRequired.slice(0, 199),
+          {
+            scope: 'file' as const,
+            target: 'overflow',
+            names: [`${secretsRequired.length - 199} more secret requirement(s) omitted`]
+          }
+        ]
+      : secretsRequired
+  const boundedWarnings =
+    warnings.length > 500
+      ? [
+          ...warnings.slice(0, 499),
+          {
+            kind: 'overflow',
+            name: 'export-warnings',
+            reason: `${warnings.length - 499} additional warning(s) omitted`
+          }
+        ]
+      : warnings
+
   return BotMigrationBundleV1Schema.parse({
     schemaVersion: BOT_MIGRATION_SCHEMA_VERSION,
     kind: BOT_MIGRATION_BUNDLE_KIND,
@@ -227,7 +252,7 @@ export async function exportBotMigrationBundle(
     automations,
     openItems,
     handoff,
-    secretsRequired,
-    exportWarnings: warnings
+    secretsRequired: boundedSecrets,
+    exportWarnings: boundedWarnings
   })
 }

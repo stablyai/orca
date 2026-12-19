@@ -10,12 +10,25 @@ import { addSecretRequirement } from './bot-migration-export-files'
 import { botToolCredentialHeaderNames } from './bot-tool-credentials'
 import { readRawBotToolsSnapshot } from './bot-tools-snapshot'
 
+const SECRET_ARG_FLAG =
+  /^(?:--?(?:api[-_]?key|token|access[-_]?token|auth[-_]?token|secret|password|passwd|pwd|bearer|credential|key)|-k)$/i
+
 export async function exportMigrationTools(
   homePath: string,
   secretsRequired: BotMigrationSecretRequirement[],
   warnings: BotMigrationWarning[]
 ): Promise<BotMigrationTool[]> {
-  const servers = (await readRawBotToolsSnapshot(homePath).catch(() => ({ servers: [] }))).servers
+  let servers: Awaited<ReturnType<typeof readRawBotToolsSnapshot>>['servers'] = []
+  try {
+    servers = (await readRawBotToolsSnapshot(homePath)).servers
+  } catch (error) {
+    warnings.push({
+      kind: 'tool',
+      name: 'mcp-tools',
+      reason: `could not read MCP tool configuration: ${error instanceof Error ? error.message : String(error)}`
+    })
+    return []
+  }
   const tools: BotMigrationTool[] = []
   for (const server of servers) {
     if ('url' in server) {
@@ -34,12 +47,21 @@ export async function exportMigrationTools(
           reason: 'stripped URL credentials or query parameters from MCP server URL'
         })
       }
-      addSecretRequirement(secretsRequired, {
-        scope: 'mcp-tool',
-        target: server.name,
-        names: headerNames,
-        note: 'Re-enter HTTP header values or reconnect OAuth on target'
-      })
+      if (headerNames.length > 0) {
+        addSecretRequirement(secretsRequired, {
+          scope: 'mcp-tool',
+          target: server.name,
+          names: headerNames,
+          note: 'Re-enter HTTP header values or reconnect OAuth on target'
+        })
+      } else if (server.credential) {
+        addSecretRequirement(secretsRequired, {
+          scope: 'mcp-tool',
+          target: server.name,
+          names: ['OAuth connection'],
+          note: 'Reconnect OAuth for this MCP server on target'
+        })
+      }
       tools.push({
         kind: 'http',
         name: server.name,
@@ -56,11 +78,20 @@ export async function exportMigrationTools(
         note: 'Re-enter MCP server environment variables on target'
       })
       let redactedArgs = 0
-      const safeArgs = server.args.map((arg) => {
+      const safeArgs: string[] = []
+      let redactNext = false
+      for (const arg of server.args) {
+        if (redactNext && !arg.startsWith('-')) {
+          safeArgs.push('[REDACTED]')
+          redactedArgs += 1
+          redactNext = false
+          continue
+        }
+        redactNext = SECRET_ARG_FLAG.test(arg)
         const { text, leftOut } = redactBotText(arg)
         redactedArgs += leftOut
-        return text
-      })
+        safeArgs.push(text)
+      }
       if (redactedArgs > 0) {
         addSecretRequirement(secretsRequired, {
           scope: 'mcp-tool',

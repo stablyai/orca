@@ -1,5 +1,6 @@
 // Open-item replay helper for Orca-to-Orca bot import.
 import type { Bot, BotAgent } from '../../shared/bot-types'
+import { BOT_ITEM_LIMITS } from '../../shared/bots/bot-items'
 import type {
   BotMigrationAutomation,
   BotMigrationImportReport,
@@ -18,6 +19,7 @@ export async function importMigrationAutomations(input: {
   agent: BotAgent
   automations: readonly BotMigrationAutomation[]
   enableAutomations: boolean
+  canDeliverToOwner?: boolean
   createAutomation: (payload: BotMigrationCreateAutomationInput) => Promise<{ id: string }>
   skipped: BotMigrationSkippedEntry[]
 }): Promise<{
@@ -35,7 +37,11 @@ export async function importMigrationAutomations(input: {
       })
       continue
     }
-    const { resultsTo, remappedToChat } = resolveTargetResultsTo(automation, input.skipped)
+    const { resultsTo, remappedToChat } = resolveTargetResultsTo(
+      automation,
+      input.skipped,
+      input.canDeliverToOwner
+    )
     const enabled = input.enableAutomations ? automation.enabled : false
     const created = await input.createAutomation({
       name: automation.name,
@@ -74,13 +80,13 @@ export async function importMigrationOpenItems(input: {
   bot: Bot
   items: readonly BotMigrationItem[]
   itemsStore: BotMigrationImportItemsStore
-  homeChatId?: (bot: Bot) => string
+  homeChatId?: (bot: Bot) => string | Promise<string>
   bundleAutomationToTargetId: ReadonlyMap<string, string>
   skipped: BotMigrationSkippedEntry[]
 }): Promise<BotMigrationImportReport['migrated']['items']> {
   const { bot, items, itemsStore, bundleAutomationToTargetId, skipped } = input
   const migratedItems: BotMigrationImportReport['migrated']['items'] = []
-  const chatId = input.homeChatId ? input.homeChatId(bot) : `bot-home:${bot.id}`
+  const chatId = input.homeChatId ? await input.homeChatId(bot) : `bot-home:${bot.id}`
   const actor = { kind: 'bot' as const, botId: bot.id, chatId }
 
   for (const item of items) {
@@ -125,15 +131,23 @@ export async function importMigrationOpenItems(input: {
     )
     let replayedComments = 0
     for (const comment of item.comments) {
-      const text =
+      const prefix =
         comment.authorKind === 'owner'
-          ? `[owner] ${comment.text}`
+          ? '[owner] '
           : comment.authorKind === 'system'
-            ? `[system] ${comment.text}`
-            : comment.text
-      if (text.trim()) {
-        await itemsStore.comment(added.uid, text, actor, [], comment.createdAt)
-        replayedComments += 1
+            ? '[system] '
+            : ''
+      const maxBody = Math.max(1, BOT_ITEM_LIMITS.text - prefix.length)
+      const body = comment.text
+      if (!`${prefix}${body}`.trim()) {
+        continue
+      }
+      for (let offset = 0; offset < Math.max(1, body.length); offset += maxBody) {
+        const chunk = `${prefix}${body.slice(offset, offset + maxBody)}`
+        if (chunk.trim()) {
+          await itemsStore.comment(added.uid, chunk, actor, [], comment.createdAt)
+          replayedComments += 1
+        }
       }
     }
     if (item.status === 'waiting') {

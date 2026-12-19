@@ -124,7 +124,9 @@ describe('Orca-to-Orca bot export & import', () => {
     }
     await writeFile(join(skillDir, '.env'), 'SECRET_TOKEN=ghp_neverexportme123456\n')
     await writeFile(join(outsideDir, 'escape.txt'), 'outside content')
-    await symlink(join(outsideDir, 'escape.txt'), join(skillDir, 'escape-link.md'))
+    if (process.platform !== 'win32') {
+      await symlink(join(outsideDir, 'escape.txt'), join(skillDir, 'escape-link.md'))
+    }
 
     // Write MCP tools config (.orca/bot-tools.json) with inline HTTP headers and command env secrets
     const toolsFile = botToolsPath(sourceHome)

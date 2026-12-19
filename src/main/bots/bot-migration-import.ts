@@ -1,6 +1,6 @@
 // Host-side Orca-to-Orca bot import: recreates a bot on the target Orca from a migration bundle,
 // regenerating Orca-owned files, remapping references, and returning a structured import report.
-import { access, chmod, mkdir, writeFile } from 'node:fs/promises'
+import { access, chmod, mkdir, realpath, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { AutomationBotResultsTo } from '../../shared/automation-bot-target'
 import type { BotToolServer } from '../../shared/bot-tools'
@@ -16,8 +16,12 @@ import {
 import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
 import type { BotItemsStore } from './bot-items-store'
+import { isTargetContained } from './bot-migration-file-safety'
 import { buildMigrationDryRunReport } from './bot-migration-dry-run'
-import { applyBotMigrationHandoff, readBotMigrationState } from './bot-migration-handoff-import'
+import {
+  applyOrRecordBotMigrationHandoff,
+  readBotMigrationState
+} from './bot-migration-handoff-import'
 import { importMigrationAutomations, importMigrationOpenItems } from './bot-migration-import-items'
 import { changeBotToolServers } from './bot-tools-file'
 
@@ -69,7 +73,8 @@ export type BotMigrationImportDeps = {
   botsRoot: () => string
   createAutomation: (input: BotMigrationCreateAutomationInput) => Promise<{ id: string }>
   itemsStore?: BotMigrationImportItemsStore | null
-  homeChatId?: (bot: Bot) => string
+  homeChatId?: (bot: Bot) => string | Promise<string>
+  canDeliverToOwner?: boolean
   hasHandoffBeenPosted?: (bot: Bot, message: string) => Promise<boolean>
   postHandoffToHomeChat?: (bot: Bot, message: string) => Promise<void>
 }
@@ -140,6 +145,7 @@ export async function importBotMigrationBundle(
     let memoryFiles = 0
     const skillSet = new Set<string>()
 
+    const homeReal = await realpath(home).catch(() => home)
     for (const file of bundle.files) {
       if (!isAllowedMigrationFilePath(file.path)) {
         skipped.push({
@@ -152,13 +158,23 @@ export async function importBotMigrationBundle(
         continue
       }
       const targetPath = join(home, ...file.path.split('/'))
+      if (!(await isTargetContained(homeReal, targetPath))) {
+        skipped.push({
+          kind: 'file',
+          name: file.path,
+          reason: 'target path resolves through a symlink outside the bot home'
+        })
+        continue
+      }
       // On idempotent re-import, preserve an existing MEMORY.md so target-side notes and the
       // migration pointer line are not overwritten.
       if (reimported && file.path === 'MEMORY.md') {
-        const exists = await access(targetPath)
-          .then(() => true)
-          .catch(() => false)
-        if (exists) {
+        if (
+          await access(targetPath).then(
+            () => true,
+            () => false
+          )
+        ) {
           writtenFiles += 1
           memoryFiles += 1
           continue
@@ -197,22 +213,11 @@ export async function importBotMigrationBundle(
 
     let migratedLookAround: BotMigrationImportReport['migrated']['lookAround']
     if (bundle.bot.lookAround) {
-      if (deps.bots.update) {
-        await deps.bots.update(bot.id, {
-          lookAround: {
-            on: false,
-            every: bundle.bot.lookAround.every,
-            weekdaysOnly: bundle.bot.lookAround.weekdaysOnly,
-            focus: bundle.bot.lookAround.focus
-          }
-        })
-      }
-      migratedLookAround = {
-        imported: true,
-        paused: true,
-        every: bundle.bot.lookAround.every,
-        weekdaysOnly: bundle.bot.lookAround.weekdaysOnly
-      }
+      await deps.bots.update?.(bot.id, {
+        lookAround: { ...bundle.bot.lookAround, on: false }
+      })
+      const { every, weekdaysOnly } = bundle.bot.lookAround
+      migratedLookAround = { imported: true, paused: true, every, weekdaysOnly }
     }
 
     const migratedTools: string[] = []
@@ -228,7 +233,7 @@ export async function importBotMigrationBundle(
       migratedTools.push(...servers.map((server) => server.name))
     }
 
-    const { migratedAutomations, bundleAutomationToTargetId } = reimported
+    const migratedAutomationsResult = reimported
       ? {
           migratedAutomations: [] as BotMigrationImportReport['migrated']['automations'],
           bundleAutomationToTargetId: new Map<string, string>()
@@ -238,9 +243,11 @@ export async function importBotMigrationBundle(
           agent,
           automations: bundle.automations,
           enableAutomations,
+          canDeliverToOwner: deps.canDeliverToOwner,
           createAutomation: deps.createAutomation,
           skipped
         })
+    const { migratedAutomations, bundleAutomationToTargetId } = migratedAutomationsResult
 
     const migratedItems =
       !reimported && deps.itemsStore && bundle.openItems.length > 0
@@ -258,17 +265,14 @@ export async function importBotMigrationBundle(
       await deps.bots.endFirstRun(bot.id)
     }
 
-    const handoffReport =
-      bundle.handoff?.homeChatTranscript?.trim() || bundle.handoff?.summary?.trim()
-        ? await applyBotMigrationHandoff({
-            bot,
-            home,
-            bundle,
-            noHandoff,
-            hasHandoffBeenPosted: deps.hasHandoffBeenPosted,
-            postHandoffToHomeChat: deps.postHandoffToHomeChat
-          })
-        : undefined
+    const handoffReport = await applyOrRecordBotMigrationHandoff({
+      bot,
+      home,
+      bundle,
+      noHandoff,
+      hasHandoffBeenPosted: deps.hasHandoffBeenPosted,
+      postHandoffToHomeChat: deps.postHandoffToHomeChat
+    })
 
     for (const secret of bundle.secretsRequired) {
       if (secret.scope === 'connector') {
