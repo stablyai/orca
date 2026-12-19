@@ -4,6 +4,8 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import { agentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
+import { captureLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { resolveProfileLoadingShell } from '../../startup/shell-environment/hydrate-shell-path'
 import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import type {
@@ -72,8 +74,17 @@ export function claudePastedCodeRequest(accountId?: string | null): ClaudeAnySig
 export type ClaudeSystemDefaultLoginRuntime = ClaudeAccountRuntime &
   Partial<Pick<ClaudeRuntimeAuthService, 'prepareSystemDefaultSignIn'>> & {
     router: Pick<ClaudeRuntimeAuthService['router'], 'userHome'> &
-      Partial<Pick<ClaudeRuntimeAuthService['router'], 'userConfigDirAsSet' | 'waitForShellEnv'>>
+      Partial<Pick<ClaudeRuntimeAuthService['router'], 'userConfigDirAsSet' | 'refreshShellEnv'>>
   }
+
+/** Re-capture the host login shell environment so recent CLAUDE_CONFIG_DIR edits are honored. */
+export async function captureFreshClaudeShellEnv(): Promise<NodeJS.ProcessEnv> {
+  const capture = await captureLoginShellEnvironment({ startedAfter: Date.now() })
+  if (resolveProfileLoadingShell() && capture.status !== 'captured') {
+    throw new Error('Could not read the shell environment for System default sign-in.')
+  }
+  return capture.env
+}
 
 async function resolveHostSystemDefaultSignInConfig(
   runtimeAuth: ClaudeSystemDefaultLoginRuntime
@@ -81,7 +92,7 @@ async function resolveHostSystemDefaultSignInConfig(
   if (runtimeAuth.prepareSystemDefaultSignIn) {
     return runtimeAuth.prepareSystemDefaultSignIn()
   }
-  await runtimeAuth.router.waitForShellEnv?.()
+  await runtimeAuth.router.refreshShellEnv?.(captureFreshClaudeShellEnv)
   return {
     windowsPath: runtimeAuth.router.systemDefaultHome(),
     linuxPath: null,
@@ -115,10 +126,12 @@ export async function runClaudeSystemDefaultSignIn(
   if (systemUsageId) {
     deps.rateLimits.evictInactiveClaudeCache(systemUsageId)
   }
-  try {
-    await deps.runtimeAuth.syncForCurrentSelection(hostTarget)
-  } finally {
-    deps.selection.refreshUsage(undefined, hostTarget)
-  }
+  await deps.runtimeAuth.syncForCurrentSelection(hostTarget).catch((error: unknown) => {
+    console.warn(
+      '[claude-accounts] Signed in to System default, but could not refresh host routing:',
+      error
+    )
+  })
+  deps.selection.refreshUsage(undefined, hostTarget)
   return deps.selection.list()
 }

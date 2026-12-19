@@ -42,6 +42,8 @@ export type AgentModelCatalogFailure = {
 export class AgentModelCatalogFailures {
   private readonly failures = new Map<string, AgentModelCatalogFailure>()
   private readonly consecutiveFailures = new Map<string, { agent: string; count: number }>()
+  private clearSeq = 0
+  private readonly notSignedInClearedAt = new Map<string, number>()
 
   constructor(private readonly now: () => number) {}
 
@@ -114,6 +116,10 @@ export class AgentModelCatalogFailures {
     reason?: AgentSessionUnavailable['reason'],
     account?: AgentSessionAccountKind
   ): void {
+    if (reason === undefined || reason === 'notSignedIn') {
+      this.clearSeq += 1
+      this.notSignedInClearedAt.set(`${agent}:${account ?? ''}`, this.clearSeq)
+    }
     for (const [fingerprint, failure] of this.failures) {
       if (
         failure.agent === agent &&
@@ -125,6 +131,45 @@ export class AgentModelCatalogFailures {
         this.failures.delete(fingerprint)
         this.consecutiveFailures.delete(fingerprint)
       }
+    }
+  }
+
+  /** Ignore stale `notSignedIn` verdicts from probes started before that account's sign-in clear. */
+  guardRefresh<
+    TArgs extends [string, string, { unavailable?: AgentSessionUnavailable }, ...unknown[]],
+    TResult
+  >(
+    agent: string,
+    fingerprint: string,
+    entries: ReadonlyMap<string, unknown>,
+    dueEntries: Set<string>,
+    partialAttempts: Map<string, unknown>,
+    probeFailed: (fingerprint: string, agent: string, error: unknown) => void,
+    writeSuccess: (...args: TArgs) => TResult
+  ): { failed: (error: unknown) => void; writeSuccess: (...args: TArgs) => TResult | null } {
+    const startedSeq = this.clearSeq
+    const isStale = (unavailable: AgentSessionUnavailable | undefined): boolean => {
+      if (unavailable?.reason !== 'notSignedIn') {
+        return false
+      }
+      const agentCleared = this.notSignedInClearedAt.get(`${agent}:`) ?? 0
+      const accountCleared = unavailable.account
+        ? (this.notSignedInClearedAt.get(`${agent}:${unavailable.account}`) ?? 0)
+        : 0
+      return startedSeq < Math.max(agentCleared, accountCleared)
+    }
+    return {
+      failed: (error) => {
+        if (isStale(agentModelCatalogProbeUnavailability(error) ?? undefined)) {
+          return
+        }
+        if (entries.has(fingerprint)) {
+          dueEntries.add(fingerprint)
+        }
+        partialAttempts.delete(fingerprint)
+        probeFailed(fingerprint, agent, error)
+      },
+      writeSuccess: (...args) => (isStale(args[2].unavailable) ? null : writeSuccess(...args))
     }
   }
 

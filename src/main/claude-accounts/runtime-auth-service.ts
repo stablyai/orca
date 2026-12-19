@@ -18,6 +18,7 @@ import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-con
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 import type { ClaudeCommandConfig } from './sign-in/claude-command-process'
+import { captureFreshClaudeShellEnv } from './sign-in/claude-system-default-login'
 
 /** `readPath` exposes a guest configDir to the host through UNC on WSL. */
 export type ClaudeAccountFolder = { configDir: string; readPath: string }
@@ -135,7 +136,7 @@ export class ClaudeRuntimeAuthService {
   }
 
   async prepareSystemDefaultSignIn(): Promise<ClaudeCommandConfig> {
-    await this.router.waitForShellEnv()
+    await this.router.refreshShellEnv(captureFreshClaudeShellEnv)
     return {
       windowsPath: this.router.systemDefaultHome(),
       linuxPath: null,

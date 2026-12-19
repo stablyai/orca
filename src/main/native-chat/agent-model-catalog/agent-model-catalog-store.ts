@@ -55,7 +55,6 @@ export const AGENT_MODEL_CATALOG_MAX_ENTRIES = 256
 import {
   refreshAgentModelCatalogListing,
   retireAgentModelCatalogListing,
-  retireAgentModelCatalogListings,
   type AgentModelCatalogListModels,
   type AgentModelCatalogListingBudget,
   type InFlightListing
@@ -169,7 +168,11 @@ export class AgentModelCatalogStore {
   private retireListings(agent: string): void {
     this.retirementRevisions.set(agent, this.retirementRevision(agent) + 1)
     this.retirements.retire(agent)
-    retireAgentModelCatalogListings(this.refreshes, this.listingWaiters, agent)
+    for (const [fingerprint, flight] of this.refreshes) {
+      if (flight.agent === agent) {
+        retireAgentModelCatalogListing(this.refreshes, this.listingWaiters, fingerprint, flight)
+      }
+    }
   }
 
   expireLaunchScopes(affected: (agent: string) => boolean = () => true): void {
@@ -205,10 +208,8 @@ export class AgentModelCatalogStore {
 
   expireFailure = (fingerprint: string): void => this.failures.expire(fingerprint)
 
-  clearAgentUnavailable: AgentModelCatalogFailures['clearAgentUnavailable'] = (...args) => {
-    this.retireListings(args[0])
+  clearAgentUnavailable: AgentModelCatalogFailures['clearAgentUnavailable'] = (...args) =>
     this.failures.clearAgentUnavailable(...args)
-  }
 
   expireAgent(agent: string): void {
     this.retireListings(agent)
@@ -279,14 +280,7 @@ export class AgentModelCatalogStore {
       budget,
       refreshes: this.refreshes,
       listingWaiters: this.listingWaiters,
-      failed: (error) => {
-        if (this.entries.has(fingerprint)) {
-          this.dueEntries.add(fingerprint)
-        }
-        this.partialAttempts.delete(fingerprint)
-        this.probeFailed(fingerprint, agent, error)
-      },
-      writeSuccess: (...args) => this.writeSuccess(...args)
+      ...this.inputs.guardRefresh(agent, fingerprint, this.probeFailed, this.writeSuccess)
     })
   }
 

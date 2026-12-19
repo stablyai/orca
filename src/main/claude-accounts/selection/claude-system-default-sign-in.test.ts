@@ -7,7 +7,10 @@ import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limi
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { getClaudeSystemDefaultAuthWarning } from '../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { agentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
+import {
+  AgentModelCatalogStore,
+  agentModelCatalogStore
+} from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { ClaudeAccountService } from '../service'
@@ -264,9 +267,7 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
     expect(before.systemDefaultNeedsSignIn).toBe('expired')
     expect(before.systemDefaultEmail).toBe('old@example.test')
 
-    const beforeRev = agentModelCatalogStore.retirementRevision('claude')
     const after = await service.signInSystemDefault()
-    expect(agentModelCatalogStore.retirementRevision('claude')).toBeGreaterThan(beforeRev)
     expect(after.accounts.map((account) => account.id)).toEqual(['saved-1'])
     expect(after.activeAccountId).toBeNull()
     expect(after.systemDefaultNeedsSignIn).toBeUndefined()
@@ -417,5 +418,92 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
     expect(service.cancelPendingLogin('req-second')).toBe(false)
     syncGate.resolve()
     await secondSystem
+  })
+
+  it('ignores stale pre-sign-in System default notSignedIn probes without retiring Antigravity or managed probes', async () => {
+    const store = new AgentModelCatalogStore()
+    const staleGate = Promise.withResolvers<void>()
+    const managedGate = Promise.withResolvers<void>()
+    const staleSystemProbe = store.refresh('fp-claude-sys', 'claude', async () => {
+      await staleGate.promise
+      throw new AgentModelCatalogUnavailableError({ reason: 'notSignedIn', account: 'system' })
+    })
+    const managedProbe = store.refresh('fp-claude-managed', 'claude', async () => {
+      await managedGate.promise
+      return {
+        models: [
+          {
+            id: 'claude-sonnet-4-6',
+            label: 'Sonnet 4.6',
+            isDefault: true,
+            efforts: []
+          }
+        ],
+        defaultModel: 'claude-sonnet-4-6',
+        origin: 'probe'
+      }
+    })
+    const agyProbe = store.refresh('fp-agy', 'antigravity', async () => {
+      // Mid-probe auth observation clears notSignedIn before returning discovered models.
+      store.clearAgentUnavailable('antigravity', 'notSignedIn')
+      return {
+        models: [
+          {
+            id: 'gemini-3-pro',
+            label: 'Gemini 3 Pro',
+            isDefault: true,
+            efforts: []
+          }
+        ],
+        defaultModel: 'gemini-3-pro',
+        origin: 'probe'
+      }
+    })
+
+    store.clearAgentUnavailable('claude', 'notSignedIn', 'system')
+    staleGate.resolve()
+    managedGate.resolve()
+    await staleSystemProbe
+    const managedEntry = await managedProbe
+    const agyEntry = await agyProbe
+
+    expect(store.failures.latestNotSignedInAt('claude', 'system', false)).toBeNull()
+    expect(managedEntry?.models.map((m) => m.id)).toEqual(['claude-sonnet-4-6'])
+    expect(agyEntry?.models.map((m) => m.id)).toEqual(['gemini-3-pro'])
+  })
+
+  it('still reports success and refreshes usage when post-login host pointer sync fails', async () => {
+    const root = makeConfigDir()
+    const systemHome = join(root, '.claude')
+    mkdirSync(systemHome, { recursive: true })
+    let settings: GlobalSettings = {
+      ...getDefaultSettings('/tmp'),
+      activeClaudeManagedAccountId: null
+    }
+    const router = new ClaudeProfileRouter({
+      getSettings: () => settings,
+      dataRoot: root,
+      userHome: root,
+      env: { CLAUDE_CONFIG_DIR: systemHome }
+    })
+    const refreshForClaudeAccountChange = vi.fn(async () => createEmptyRateLimitState())
+    const service = new ClaudeAccountService(
+      { getSettings: () => settings, updateSettings: (p) => (settings = { ...settings, ...p }) },
+      { evictInactiveClaudeCache: vi.fn(), refreshForClaudeAccountChange },
+      {
+        router,
+        syncForCurrentSelection: vi.fn(async () => {
+          throw new Error('EACCES writing pointer')
+        }),
+        publishAll: vi.fn(async () => {}),
+        prepareAccountFolder: vi.fn(async () => ({ configDir: systemHome, readPath: systemHome })),
+        removeAccountFolder: vi.fn(async () => {}),
+        getRuntimeConfigDir: () => systemHome
+      },
+      vi.fn(async () => '')
+    )
+
+    await expect(service.signInSystemDefault()).resolves.toMatchObject({ activeAccountId: null })
+    expect(refreshForClaudeAccountChange).toHaveBeenCalledTimes(1)
   })
 })
