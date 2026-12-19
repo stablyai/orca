@@ -6,6 +6,7 @@ import {
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-action-contract'
+import { LARK_CLI_METHOD_NAMES } from '../../../shared/rpc-contract/connectors/lark-cli-params'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createOrchestrationCompatibilityEnvelope(
@@ -42,7 +43,8 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'automation.update',
   'bots.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
-  ...CONNECTOR_POST_METHOD_NAMES
+  ...CONNECTOR_POST_METHOD_NAMES,
+  ...LARK_CLI_METHOD_NAMES
 ])
 
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)

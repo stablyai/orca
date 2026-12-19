@@ -152,5 +152,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--expect-url <url>     Fail before acting unless the page is at this exact absolute URL',
   profile: '--profile <id>        Browser profile id',
   'show-profile': '--show-profile        Include tab profile in text output',
-  format: '--format <png|jpeg>    Screenshot image format'
+  format: '--format <png|jpeg>    Screenshot image format',
+  'app-id': '--app-id <id>          Feishu / Lark app id when a bot has more than one connected',
+  'in-thread': '--in-thread            Reply inside the message thread instead of the main chat',
+  'msg-type': '--msg-type <card|text> Message format: card (Card JSON 2.0, default) or text'
 }

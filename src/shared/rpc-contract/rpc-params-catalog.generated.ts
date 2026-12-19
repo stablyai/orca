@@ -478,6 +478,12 @@ import {
   ConnectorWakeReplyPlace
 } from './connectors/connector-params'
 import {
+  LarkChatsParams,
+  LarkPostParams,
+  LarkReactParams,
+  LarkReadParams
+} from './connectors/lark-cli-params'
+import {
   AttachParams as AttachParamsOfEmulatorParams,
   AxParams,
   ButtonParams,
@@ -2144,6 +2150,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'jira.status': null,
   'jira.testConnection': SiteSelection,
   'jira.updateIssue': IssueUpdate,
+  'lark.chats': LarkChatsParams,
+  'lark.post': LarkPostParams,
+  'lark.react': LarkReactParams,
+  'lark.read': LarkReadParams,
   'layout.apply': LayoutApplyParams,
   'layout.getRemoteSnapshots': null,
   'layout.reopenHeldPanes': LayoutReopenHeldPanesParams,
