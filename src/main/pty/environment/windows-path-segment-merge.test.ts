@@ -66,3 +66,30 @@ it('preserves drive-relative C:, drive root C:\\, and root-relative \\ distinctl
 
   expect(env.PATH?.split(';')).toEqual(['C:\\', 'C:', '\\'])
 })
+
+it('preserves user-positioned persisted seed dirs while dropping only appended seeds when over budget', () => {
+  const home = homedir()
+  const npmBin = join(home, 'AppData', 'Roaming', 'npm')
+  const pnpmBin = join(home, 'AppData', 'Local', 'pnpm')
+  const system = 'C:\\Windows\\System32'
+  const persisted = [system, npmBin]
+  let len = system.length + 1 + npmBin.length
+  let i = 0
+  while (len < 33_000) {
+    const entry = `C:\\UserTool\\Dir_${String(i++).padStart(4, '0')}_${'x'.repeat(60)}`
+    persisted.push(entry)
+    len += entry.length + 1
+  }
+  const env: NodeJS.ProcessEnv = {
+    SystemRoot: 'C:\\Windows',
+    PATH: [pnpmBin, system].join(';')
+  }
+
+  mergeWindowsPathSegments(env, persisted, 'win32', env)
+
+  expect(env.PATH!.length).toBeLessThanOrEqual(WINDOWS_SAFE_PATH_MAX_CHARS)
+  const segments = env.PATH!.split(';')
+  expect(segments[0]).toBe(system)
+  expect(segments[1]).toBe(npmBin)
+  expect(segments).not.toContain(pnpmBin)
+})
