@@ -10,7 +10,7 @@ import {
 } from './quick-open-identifier-boundaries'
 import {
   finalizeResults,
-  retainTopResult,
+  retainScoredPath,
   type QuickOpenRankedResult,
   type QuickOpenSearchResult
 } from './quick-open-result-heap'
@@ -92,10 +92,7 @@ export function rankQuickOpenFilesWithTotalCount(
     const score = scoreQuickOpenTerms(normalizedQuery, file)
     if (score !== null) {
       matches.push(file)
-      // A full heap keeps only better scores; skip building a candidate it would drop.
-      if (results.length < limit || score <= results[0].score) {
-        retainTopResult(results, { path: file.path, score, inputIndex: file.inputIndex }, limit)
-      }
+      retainScoredPath(results, file.path, score, file.inputIndex, limit)
     }
   }
   lastMatches.set(files, { terms: normalizedQuery, matches })
@@ -125,20 +122,19 @@ export class QuickOpenPathRanker {
   }
 
   consider(path: string): void {
-    const file = prepareQuickOpenFile(path, this.inputIndex++)
     if (this.normalizedQuery === null) {
       return
     }
-    const score = scoreQuickOpenTerms(this.normalizedQuery, file)
+    const inputIndex = this.inputIndex++
+    const score =
+      this.normalizedQuery.length === 0
+        ? 0
+        : scoreQuickOpenTerms(this.normalizedQuery, prepareQuickOpenFile(path, inputIndex))
     if (score === null) {
       return
     }
     this.matchCount++
-    retainTopResult(
-      this.retained,
-      { path: file.path, score, inputIndex: file.inputIndex },
-      this.limit
-    )
+    retainScoredPath(this.retained, path, score, inputIndex, this.limit)
   }
 
   result(): { paths: string[]; totalCount: number } {

@@ -18,11 +18,21 @@ export function limitQuickOpenSearchReplyBySerializedBytes<T extends QuickOpenSe
     return result
   }
 
-  for (let length = result.files.length - 1; length >= 0; length -= 1) {
+  let low = 0
+  let high = result.files.length - 1
+  let best: T | undefined
+  while (low <= high) {
+    const length = Math.floor((low + high) / 2)
     const bounded = { ...result, files: result.files.slice(0, length), truncated: true } as T
     if (Buffer.byteLength(JSON.stringify(bounded), 'utf8') <= maxBytes) {
-      return bounded
+      best = bounded
+      low = length + 1
+    } else {
+      high = length - 1
     }
+  }
+  if (best) {
+    return best
   }
 
   throw new Error('Quick Open search result exceeds the remote transport budget')
