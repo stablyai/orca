@@ -26,14 +26,14 @@ describe('the look prompt on Windows', () => {
     ['win32', true],
     ['linux', false]
   ] as const)(
-    'on %s, tells the run to escalate a sandbox-blocked Orca read: %s',
+    'on %s, tells the run to escalate a sandbox-blocked Quibo read: %s',
     (platform, told) => {
       Object.defineProperty(process, 'platform', { value: platform })
       const prompt = lookAroundPrompt({
         focus: '',
         history: { open: [], started: [], dismissed: [] }
       })
-      expect(prompt.includes('permission denied reading Orca runtime metadata')).toBe(told)
+      expect(prompt.includes('permission denied reading Quibo runtime metadata')).toBe(told)
       expect(prompt.includes('with escalated permissions')).toBe(told)
     }
   )

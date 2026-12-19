@@ -23,8 +23,8 @@ export function changedFileOpenLabel(
 ): string {
   if (target === 'orca-browser') {
     return placement === 'side'
-      ? t('files.changedFile.openInOrcaBrowserToSide', 'Open in Orca Browser to the Side')
-      : t('auto.components.right.sidebar.FileExplorerRow.dd112c81d2', 'Open in Orca Browser')
+      ? t('files.changedFile.openInOrcaBrowserToSide', 'Open in Quibo Browser to the Side')
+      : t('auto.components.right.sidebar.FileExplorerRow.dd112c81d2', 'Open in Quibo Browser')
   }
   if (target === 'markdown-preview') {
     return placement === 'side'

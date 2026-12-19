@@ -283,7 +283,7 @@ describe('LocalConnectorAdmission invariants', () => {
 
       expect(notices).toEqual([
         'ou_member_sam: Scout is paused. Ask the bot’s owner to turn it back on.',
-        'ou_owner_ada: Scout is paused. Turn it back on in Orca.'
+        'ou_owner_ada: Scout is paused. Turn it back on in Quibo.'
       ])
       expect(notes).toEqual([])
     } finally {

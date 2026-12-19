@@ -308,8 +308,8 @@ export function ShareFoot(props: {
             {signIn.view.phase === 'failed'
               ? hostCopyCodeText(signIn.view.errorCode, t, signIn.view.errorParams) ||
                 signIn.view.error ||
-                t('bots.share.signIn', 'Sign in to Orca to share.')
-              : t('bots.share.signIn', 'Sign in to Orca to share.')}
+                t('bots.share.signIn', 'Sign in to Quibo to share.')
+              : t('bots.share.signIn', 'Sign in to Quibo to share.')}
           </Text>
         )}
         {waiting ? null : (

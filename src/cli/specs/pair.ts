@@ -5,7 +5,7 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['pair'],
     summary:
-      'Pair a phone or another Orca with the Orca already running here, without restarting it',
+      'Pair a phone or another Quibo with the Quibo already running here, without restarting it',
     usage:
       'orca pair [--mobile [--relay]] [--address <host>] [--grant-desktop-control] [--rotate] [--json]',
     allowedFlags: [
@@ -17,15 +17,15 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
       'rotate'
     ],
     notes: [
-      'Asks the Orca running for this profile (desktop app, `orca serve`, or its service) for a pairing offer. Nothing restarts and existing clients stay connected.',
-      'Without --mobile it prints an access link for another Orca (Settings → Remote Orca Servers → Add Server). --mobile prints a QR code and link for Orca Mobile.',
-      '--address is the host or IP the client should dial, such as a Tailscale address. Without it Orca picks this machine’s default LAN address.',
-      'The first network pairing makes a loopback-only Orca listen on every interface, as pairing from the desktop app does. An Orca started on a fixed address (`orca serve --bind`, or an SSH-managed server) keeps it; on loopback, phones pair only through --relay or an --address that forwards to it.',
-      'Mobile pairing is LAN-only (same network or tailnet) unless --relay is given; Relay needs this host’s Orca signed in (`orca auth login`).',
-      'An unused offer is reused until --rotate replaces it. After Orca restarts it can’t be printed again, so a new one is made and the earlier link keeps working until --rotate. Clients that already paired keep their access.',
+      'Asks the Quibo running for this profile (desktop app, `orca serve`, or its service) for a pairing offer. Nothing restarts and existing clients stay connected.',
+      'Without --mobile it prints an access link for another Quibo (Settings → Remote Quibo Servers → Add Server). --mobile prints a QR code and link for Quibo Mobile.',
+      '--address is the host or IP the client should dial, such as a Tailscale address. Without it Quibo picks this machine’s default LAN address.',
+      'The first network pairing makes a loopback-only Quibo listen on every interface, as pairing from the desktop app does. A Quibo started on a fixed address (`orca serve --bind`, or an SSH-managed server) keeps it; on loopback, phones pair only through --relay or an --address that forwards to it.',
+      'Mobile pairing is LAN-only (same network or tailnet) unless --relay is given; Relay needs this host’s Quibo signed in (`orca auth login`).',
+      'An unused offer is reused until --rotate replaces it. After Quibo restarts it can’t be printed again, so a new one is made and the earlier link keeps working until --rotate. Clients that already paired keep their access.',
       'Use `orca pair devices` to find the device ID and `orca pair revoke <id>` to remove access.',
-      "--grant-desktop-control lets Orca drive this machine's desktop (orca computer) for the paired Orca. Off, Orca won't do it for the client; anything with a terminal here can. It applies only to an access link, not to a phone.",
-      'Paired clients and phones can’t create offers through Orca, but anything with a terminal here can. Revoking a paired client also revokes links made from terminals it opened.'
+      "--grant-desktop-control lets Quibo drive this machine's desktop (orca computer) for the paired Quibo. Off, Quibo won't do it for the client; anything with a terminal here can. It applies only to an access link, not to a phone.",
+      'Paired clients and phones can’t create offers through Quibo, but anything with a terminal here can. Revoking a paired client also revokes links made from terminals it opened.'
     ],
     examples: [
       'orca pair --mobile',
@@ -36,12 +36,12 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['pair', 'mobile'],
-    summary: 'Open Settings → Mobile in Orca desktop to show a phone pairing QR code on screen',
+    summary: 'Open Settings → Mobile in Quibo desktop to show a phone pairing QR code on screen',
     usage: 'orca pair mobile [target-host] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'target-host'],
     positionalArgs: ['target-host'],
     notes: [
-      'Asks the running Orca desktop app to open Settings → Mobile with the chosen host selected and show the QR code on screen.',
+      'Asks the running Quibo desktop app to open Settings → Mobile with the chosen host selected and show the QR code on screen.',
       'Pass a saved remote server name or ID as [target-host], or omit it to pair this computer.',
       'Never prints or returns pairing codes, tokens, or QR payloads.'
     ],
@@ -49,10 +49,12 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['pair', 'devices'],
-    summary: 'List paired devices and access links on this Orca server',
+    summary: 'List paired devices and access links on this Quibo server',
     usage: 'orca pair devices [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
-    notes: ['Run as the user running Orca on the server. A paired connection cannot manage access.']
+    notes: [
+      'Run as the user running Quibo on the server. A paired connection cannot manage access.'
+    ]
   },
   {
     path: ['pair', 'revoke'],
@@ -62,7 +64,7 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['device-id'],
     destructive: true,
     notes: [
-      'Run as the user running Orca on the server. Use an ID from `orca pair devices`.',
+      'Run as the user running Quibo on the server. Use an ID from `orca pair devices`.',
       'Revocation immediately disconnects the device and revokes any links it created.'
     ]
   }

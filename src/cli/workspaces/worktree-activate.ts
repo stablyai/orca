@@ -19,15 +19,15 @@ function formatWorktreeActivate(
   const name = environment || null
   const computer = remote ? (name ?? 'the paired computer') : 'this computer'
   if (hostWindow === 'none') {
-    return `No Orca window is open on ${computer}; nothing was opened.`
+    return `No Quibo window is open on ${computer}; nothing was opened.`
   }
   if (hostWindow === 'unavailable') {
-    return `Could not reach the Orca window on ${computer}; nothing was opened.`
+    return `Could not reach the Quibo window on ${computer}; nothing was opened.`
   }
   // Requested means the host submitted it to its window, never that the window switched; an
   // older host does not say whether a window got it.
   return hostWindow === 'requested'
-    ? `Asked the Orca window on ${computer} to open ${worktreeId}.`
+    ? `Asked the Quibo window on ${computer} to open ${worktreeId}.`
     : `Asked ${computer} to open ${worktreeId}.`
 }
 

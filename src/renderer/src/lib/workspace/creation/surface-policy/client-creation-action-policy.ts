@@ -57,7 +57,7 @@ function getMobileEmulatorUnavailableMessage(): string {
 function getSharedHostEmulatorUnavailableMessage(): string {
   return translate(
     'auto.lib.clientCreationActionPolicy.sharedHostEmulatorUnavailable',
-    "Mobile Emulator needs a newer Orca on this shared workspace's computer."
+    "Mobile Emulator needs a newer Quibo on this shared workspace's computer."
   )
 }
 

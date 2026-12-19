@@ -136,7 +136,7 @@ export function FloatingWorkspacePane({
           )}
           description={t(
             'auto.components.settings.FloatingWorkspacePane.81afb79785',
-            'New floating terminals start here. Notes stay in Orca’s floating workspace.'
+            'New floating terminals start here. Notes stay in Quibo’s floating workspace.'
           )}
           control={
             <div className="flex w-72 max-w-full gap-2">

@@ -84,12 +84,12 @@ export function buildAwsOidcCliSetupScript(args: {
   })
 
   return [
-    `# 1. Ensure Orca OIDC identity provider exists (safe to re-run)`,
+    `# 1. Ensure Quibo OIDC identity provider exists (safe to re-run)`,
     `aws iam create-open-id-connect-provider \\`,
     `  --url "${ORCA_CLOUD_OIDC_ISSUER}" \\`,
     `  --client-id-list "${ORCA_CLOUD_OIDC_AUDIENCE}" 2>/dev/null || true`,
     ``,
-    `# 2. Create least-privilege IAM role scoped to this Orca project`,
+    `# 2. Create least-privilege IAM role scoped to this Quibo project`,
     `aws iam create-role \\`,
     `  --role-name "${roleName}" \\`,
     `  --assume-role-policy-document '${trustPolicy.replace(/\n\s*/g, ' ')}' \\`,

@@ -75,7 +75,7 @@ export async function createWorktreeIdempotently(args: {
             if (capabilities === null) {
               throw new RuntimeClientError(
                 'invalid_runtime_response',
-                'The Orca host returned an invalid status response.',
+                'The Quibo host returned an invalid status response.',
                 { effectsApplied: false, requestSent: false }
               )
             }
@@ -83,14 +83,14 @@ export async function createWorktreeIdempotently(args: {
               const cli = resolveOrchestrationCliExecutable()
               throw new RuntimeClientError(
                 'incompatible_runtime',
-                `This Orca host cannot enforce replay-only --retry-request for worktree create. Nothing was created by this attempt, but the earlier create may still have succeeded; inspect \`${cli} worktree ps --json\` before deciding whether to create a new worktree.`,
+                `This Quibo host cannot enforce replay-only --retry-request for worktree create. Nothing was created by this attempt, but the earlier create may still have succeeded; inspect \`${cli} worktree ps --json\` before deciding whether to create a new worktree.`,
                 {
                   effectsApplied: false,
                   requestSent: false,
                   requires: WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
                   nextSteps: [
                     `Check whether the earlier worktree was created with \`${cli} worktree ps --json\`.`,
-                    'Update Orca on the execution host before relying on --retry-request for worktree create.'
+                    'Update Quibo on the execution host before relying on --retry-request for worktree create.'
                   ]
                 }
               )
@@ -162,7 +162,7 @@ export function attachWorktreeCreateRecovery(
       : `To join the in-flight create or replay its result without creating a duplicate, rerun the exact same command with --retry-request ${requestId} (if it reports retry_not_replayable, check worktree ps before starting a fresh create).`
   ]
   const baseMessage = error.message
-    .replace(/\s*Restart Orca and try again\./g, '')
+    .replace(/\s*Restart (?:Orca|Quibo) and try again\./g, '')
     .replace(/\s*Retry the command\./g, '')
     .trim()
   const existingData =

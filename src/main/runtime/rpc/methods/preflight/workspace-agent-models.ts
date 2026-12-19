@@ -21,7 +21,7 @@ export function readWorkspaceAgentModels(
       if (host.kind !== 'local' || getPreflightWslTarget(host.context)) {
         throw new OrchestrationError(
           'capability_unsupported',
-          'This workspace runs agents outside the native Orca host. Query an Orca runtime running on its execution host.'
+          'This workspace runs agents outside the native Quibo host. Query a Quibo runtime running on its execution host.'
         )
       }
       // A catalog read with an unresolved folder can return the host account's models.
@@ -31,7 +31,7 @@ export function readWorkspaceAgentModels(
       if (!workspacePath || workspacePath !== path) {
         throw new OrchestrationError(
           'resource_server_mismatch',
-          'Orca could not verify the workspace folder for this model catalog.'
+          'Quibo could not verify the workspace folder for this model catalog.'
         )
       }
       const { agents, settings } = await readInstalledAgentsOnHost(ctx.runtime, host, agent)

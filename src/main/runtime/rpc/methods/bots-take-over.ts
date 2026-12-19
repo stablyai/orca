@@ -27,7 +27,7 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
   handler: async ({ botId, chat, takeOver }, context) => {
     const { runtime } = context
     runtime.bots.assertEnabled()
-    ownerOnly(context, 'Only your owner hands you a workspace, in Orca.')
+    ownerOnly(context, 'Only your owner hands you a workspace, in Quibo.')
     const bot = runtime.bots.list().find((entry) => entry.id === botId)
     if (!bot) {
       throw new InvalidArgumentError('bot_not_found')

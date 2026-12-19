@@ -15,7 +15,7 @@ const DEV_OVERRIDES = {
   ORCA_CLOUD_ALLOW_PLAINTEXT_SESSION: '1'
 }
 
-describe('Orca cloud auth config read from the installed app environment', () => {
+describe('Quibo cloud auth config read from the installed app environment', () => {
   afterEach(() => installFakeAppEnvironment())
 
   it('refuses dev auth, plaintext sessions and HTTP endpoints in a packaged host', () => {
@@ -25,7 +25,7 @@ describe('Orca cloud auth config read from the installed app environment', () =>
     expect(allowsPlaintextOrcaCloudSession(DEV_OVERRIDES)).toBe(false)
     expect(getOrcaCloudAuthConfig(DEV_OVERRIDES)).toEqual({
       configured: false,
-      setupMessage: 'Orca Cloud sign-in is not configured for this build.'
+      setupMessage: 'Quibo Cloud sign-in is not configured for this build.'
     })
     expect(getOrcaPushGatewayUrl({ ORCA_PUSH_GATEWAY_URL: 'http://127.0.0.1:9000' })).toBe(
       'https://push.onorca.dev'

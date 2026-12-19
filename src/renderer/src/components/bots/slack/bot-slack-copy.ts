@@ -49,7 +49,7 @@ export function botSlackErrorMessage(
     case 'unknown_bot':
       return translate(
         'bots.slack.errors.unknownBot',
-        'Orca Cloud has not seen this bot yet. Try again in a minute.'
+        'Quibo Cloud has not seen this bot yet. Try again in a minute.'
       )
     case 'wrong_workspace':
       return translate(
@@ -64,11 +64,11 @@ export function botSlackErrorMessage(
     case 'not_installed':
       return translate('bots.slack.errors.notInstalled', 'Add this bot to Slack first.')
     case 'signed_out':
-      return translate('bots.slack.errors.signedOut', 'Sign in to Orca Cloud to connect Slack.')
+      return translate('bots.slack.errors.signedOut', 'Sign in to Quibo Cloud to connect Slack.')
     case 'cloud_unreachable':
       return translate(
         'bots.slack.errors.unreachable',
-        'Orca Cloud could not be reached. Check your connection and try again.'
+        'Quibo Cloud could not be reached. Check your connection and try again.'
       )
     default: {
       if (reason) {

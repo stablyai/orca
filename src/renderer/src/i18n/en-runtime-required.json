@@ -2,12 +2,12 @@
   "accounts": {
     "antigravity": {
       "switchSessions": {
-        "bodyFreshCount_one": "{{count}} of them starts a new conversation, because Orca doesn't know which one it was in.",
-        "bodyFreshCount_other": "{{count}} of them start new conversations, because Orca doesn't know which ones they were in.",
+        "bodyFreshCount_one": "{{count}} of them starts a new conversation, because Quibo doesn't know which one it was in.",
+        "bodyFreshCount_other": "{{count}} of them start new conversations, because Quibo doesn't know which ones they were in.",
         "body_one": "{{count}} Antigravity session is still running on {{previous}}. Restarting continues the conversation on {{next}}. Busy sessions stop their current work and restart now.",
         "body_other": "{{count}} Antigravity sessions are still running on {{previous}}. Restarting continues each conversation on {{next}}. Busy sessions stop their current work and restart now.",
-        "freshRestarts_one": "{{count}} starts a new conversation, because Orca doesn't know which one it was in.",
-        "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in.",
+        "freshRestarts_one": "{{count}} starts a new conversation, because Quibo doesn't know which one it was in.",
+        "freshRestarts_other": "{{count}} start new conversations, because Quibo doesn't know which ones they were in.",
         "reviewBody_one": "{{count}} Antigravity session wasn't moved to {{next}}.",
         "reviewBody_other": "{{count}} Antigravity sessions weren't moved to {{next}}."
       }
@@ -28,7 +28,7 @@
     },
     "hostSignIn": {
       "errors": {
-        "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Orca on the server, then try again.",
+        "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Quibo on the server, then try again.",
         "ownerSilent": "The device that started this sign-in stopped answering.",
         "superseded": "An account change on this host stopped the sign-in. Start it again."
       }
@@ -81,7 +81,7 @@
       "notFound": "OpenCode could not be found. Install OpenCode or set the OpenCode command in Settings to its full path, or omit the model choice.",
       "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice.",
       "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice.",
-      "versionUnreadable": "Orca could not read the OpenCode version. Run the configured OpenCode command with --version to check its output, or omit the model choice."
+      "versionUnreadable": "Quibo could not read the OpenCode version. Run the configured OpenCode command with --version to check its output, or omit the model choice."
     }
   },
   "agentPicker": {
@@ -100,12 +100,12 @@
       "openCodeWslDatabaseUnsupported": "{{label}} sessions inside WSL can't be searched from Windows yet.",
       "openCodeWslReaderNotPrepared": "The WSL SQLite reader is not prepared. Refresh Vault to retry.",
       "openCodeWslReaderPreparing": "Preparing the WSL SQLite reader. Refresh Vault after setup finishes.",
-      "orcaJournalScanIncomplete": "Orca chat history scan incomplete: {{detail}}",
-      "orcaJournalScannerUnavailable": "Orca chat history was skipped because its scanner could not start.",
+      "orcaJournalScanIncomplete": "Quibo chat history scan incomplete: {{detail}}",
+      "orcaJournalScannerUnavailable": "Quibo chat history was skipped because its scanner could not start.",
       "scanTimedOut": "Session scan timed out after {{seconds}}s — the machine may be busy. Refresh to try again.",
       "scanTimedOutOnSshHost": "Session scan timed out after {{seconds}}s on this SSH host. Refresh to try again.",
       "scannerBusy": "Too many session scans in flight. Wait a moment, then refresh.",
-      "scannerMissing": "The session scanner is missing from this Orca install. Reinstalling Orca restores it.",
+      "scannerMissing": "The session scanner is missing from this Quibo install. Reinstalling Quibo restores it.",
       "scannerPaused": "Session scanning paused after repeated failures. Refresh to try again.",
       "scannerStopped": "The session scanner stopped unexpectedly. Refresh to try again.",
       "scopePathsTruncated": "Only the first {{limit}} project paths were scanned.",
@@ -114,9 +114,9 @@
       "wslDistroNotRunning": "WSL transcript files are unavailable because WSL distro '{{distro}}' is not running. Open a terminal in it to start it.",
       "wslDistroUnverifiable": "WSL transcript files are unavailable because WSL didn't answer whether '{{distro}}' is running. Try again shortly.",
       "wslSessionsFromLastScan": "WSL could not be checked; its sessions are from the last scan.",
-      "wslTranscriptFsCapacity": "WSL transcript discovery is temporarily unavailable because too many filesystem requests are already waiting. Try again shortly or restart Orca if the issue continues.",
-      "wslTranscriptFsProcessFailed": "WSL transcript files are temporarily unavailable because the filesystem helper process failed ({{detail}}). Try again shortly or restart Orca if the issue continues.",
-      "wslTranscriptFsSlow": "WSL transcript files are temporarily unavailable because filesystem access is taking too long. Try again shortly or restart Orca if the issue continues."
+      "wslTranscriptFsCapacity": "WSL transcript discovery is temporarily unavailable because too many filesystem requests are already waiting. Try again shortly or restart Quibo if the issue continues.",
+      "wslTranscriptFsProcessFailed": "WSL transcript files are temporarily unavailable because the filesystem helper process failed ({{detail}}). Try again shortly or restart Quibo if the issue continues.",
+      "wslTranscriptFsSlow": "WSL transcript files are temporarily unavailable because filesystem access is taking too long. Try again shortly or restart Quibo if the issue continues."
     }
   },
   "auto": {
@@ -160,10 +160,10 @@
         "resuming_other": "Resuming {{count}} agents…",
         "stoppedOn_one": "{{count}} agent stopped on {{machine}}.",
         "stoppedOn_other": "{{count}} agents stopped on {{machine}}.",
-        "stoppedRestart_one": "{{count}} agent stopped when Orca closed.",
-        "stoppedRestart_other": "{{count}} agents stopped when Orca closed.",
-        "stoppedUpdate_one": "{{count}} agent stopped when Orca updated.",
-        "stoppedUpdate_other": "{{count}} agents stopped when Orca updated."
+        "stoppedRestart_one": "{{count}} agent stopped when Quibo closed.",
+        "stoppedRestart_other": "{{count}} agents stopped when Quibo closed.",
+        "stoppedUpdate_one": "{{count}} agent stopped when Quibo updated.",
+        "stoppedUpdate_other": "{{count}} agents stopped when Quibo updated."
       },
       "PullRequestPage": {
         "statusChecksFailing_one": "{{count}} check failing",
@@ -395,7 +395,7 @@
         },
         "editor": {
           "save": {
-            "bytesUpdateRequired": "Saving binary files here requires a newer Orca server. Update the Orca server and try again.",
+            "bytesUpdateRequired": "Saving binary files here requires a newer Quibo server. Update the Quibo server and try again.",
             "notUtf8": {
               "refused": "This file isn't UTF-8 text, so it wasn't saved."
             },
@@ -559,7 +559,7 @@
                   "title": "{{provider}} authentication failed"
                 },
                 "auth_required": {
-                  "body": "{{provider}} must be connected in this environment before Orca can create a {{reviewLabel}}.",
+                  "body": "{{provider}} must be connected in this environment before Quibo can create a {{reviewLabel}}.",
                   "title": "Connect {{provider}}"
                 },
                 "base_missing": {
@@ -567,7 +567,7 @@
                   "title": "Base branch not on remote"
                 },
                 "cli": {
-                  "body": "Orca could not run {{provider}} CLI in this environment. Set it up here, then retry.",
+                  "body": "Quibo could not run {{provider}} CLI in this environment. Set it up here, then retry.",
                   "title": "{{provider}} CLI unavailable"
                 },
                 "default_branch": {
@@ -583,7 +583,7 @@
                   "title": "Commit changes first"
                 },
                 "fork": {
-                  "body": "Orca cannot create a {{reviewLabel}} from this fork head here.",
+                  "body": "Quibo cannot create a {{reviewLabel}} from this fork head here.",
                   "title": "Fork head unsupported"
                 },
                 "needs_sync": {
@@ -604,7 +604,7 @@
                 },
                 "skipped": {
                   "archived": {
-                    "body": "This repository is archived, so Orca is not refreshing {{reviewLabel}} status.",
+                    "body": "This repository is archived, so Quibo is not refreshing {{reviewLabel}} status.",
                     "title": "Repository archived"
                   },
                   "bare": {
@@ -612,24 +612,24 @@
                     "title": "Bare repository"
                   },
                   "disconnected": {
-                    "body": "This repository's execution host is disconnected, so Orca cannot refresh {{reviewLabel}} status.",
+                    "body": "This repository's execution host is disconnected, so Quibo cannot refresh {{reviewLabel}} status.",
                     "title": "Host disconnected"
                   },
                   "host_off": {
-                    "body": "Orca refreshes {{reviewLabel}} status through this project’s WSL host, which is off. Reconnect it to refresh.",
+                    "body": "Quibo refreshes {{reviewLabel}} status through this project’s WSL host, which is off. Reconnect it to refresh.",
                     "title": "WSL host is off"
                   },
                   "not_git": {
-                    "body": "Orca could not treat this folder as a Git repository for {{reviewLabel}} status.",
+                    "body": "Quibo could not treat this folder as a Git repository for {{reviewLabel}} status.",
                     "title": "Not a Git repository"
                   },
                   "remote": {
-                    "body": "Orca could not refresh {{reviewLabel}} status for this remote context. Retry after the host is available.",
+                    "body": "Quibo could not refresh {{reviewLabel}} status for this remote context. Retry after the host is available.",
                     "title": "Remote-only context"
                   }
                 },
                 "unsupported": {
-                  "body": "This repository provider does not support creating a {{reviewLabel}} from Orca.",
+                  "body": "This repository provider does not support creating a {{reviewLabel}} from Quibo.",
                   "title": "{{reviewLabelCap}} not supported here"
                 }
               }
@@ -766,8 +766,8 @@
           "capability": {
             "appearanceWrite": "Publish and select desktop application, editor and terminal colors",
             "automationRead": "Read your automations: their names, prompts, agents, projects, workspaces and schedules",
-            "automationWrite": "Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)",
-            "historyRead": "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself",
+            "automationWrite": "Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Quibo asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)",
+            "historyRead": "Read the list of your past agent sessions on this computer, from the history files of the coding agents Quibo supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself",
             "workspaceCreate": "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say"
           }
         },
@@ -854,15 +854,15 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agent status hooks",
-          "a68a642835": "Show when agents are working, waiting or done. Turning this off removes Orca’s hooks."
+          "a68a642835": "Show when agents are working, waiting or done. Turning this off removes Quibo’s hooks."
         },
         "computerUseSummary": {
           "permissionsRequired_one": "{{value0}} permission required before agents can operate app windows.",
           "permissionsRequired_other": "{{value0}} permissions required before agents can operate app windows."
         },
         "restartServer": {
-          "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
-          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
+          "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Quibo’s server.",
+          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Quibo’s server."
         },
         "serverList": {
           "sharedLinks_one": "Shared · {{count}} link",
@@ -871,14 +871,14 @@
           "updatesCount_other": "{{count}} updates"
         },
         "sshHostServer": {
-          "automationsLeftDisabled_one": "This host’s Orca server took over {{count}} automation but couldn’t turn it back on. Turn it on in Automations.",
-          "automationsLeftDisabled_other": "This host’s Orca server took over {{count}} automations but couldn’t turn them back on. Turn them on in Automations.",
-          "linkedProjects": "This host’s Orca server already had {{paths}}, so this desktop now uses the server’s copy. This desktop’s tabs and {{count}} automations there were not moved, and worktrees it created there show as external worktrees.",
-          "linkedProjects_one": "This host’s Orca server already had {{paths}}, so this desktop now uses the server’s copy. This desktop’s tabs and {{count}} automation there were not moved, and worktrees it created there show as external worktrees.",
-          "linkedProjects_other": "This host’s Orca server already had {{paths}}, so this desktop now uses the server’s copy. This desktop’s tabs and {{count}} automations there were not moved, and worktrees it created there show as external worktrees.",
-          "olderTerminals": "{{count}} terminals started by an older version of Orca are still running on this host, and they don’t stop on their own. Close them in that version of Orca or end them on the host, then reconnect.",
-          "olderTerminals_one": "{{count}} terminal started by an older version of Orca is still running on this host, and it doesn’t stop on its own. Close it in that version of Orca or end it on the host, then reconnect.",
-          "olderTerminals_other": "{{count}} terminals started by an older version of Orca are still running on this host, and they don’t stop on their own. Close them in that version of Orca or end them on the host, then reconnect."
+          "automationsLeftDisabled_one": "This host’s Quibo server took over {{count}} automation but couldn’t turn it back on. Turn it on in Automations.",
+          "automationsLeftDisabled_other": "This host’s Quibo server took over {{count}} automations but couldn’t turn them back on. Turn them on in Automations.",
+          "linkedProjects": "This host’s Quibo server already had {{paths}}, so this desktop now uses the server’s copy. This desktop’s tabs and {{count}} automations there were not moved, and worktrees it created there show as external worktrees.",
+          "linkedProjects_one": "This host’s Quibo server already had {{paths}}, so this desktop now uses the server’s copy. This desktop’s tabs and {{count}} automation there were not moved, and worktrees it created there show as external worktrees.",
+          "linkedProjects_other": "This host’s Quibo server already had {{paths}}, so this desktop now uses the server’s copy. This desktop’s tabs and {{count}} automations there were not moved, and worktrees it created there show as external worktrees.",
+          "olderTerminals": "{{count}} terminals started by an older version of Quibo are still running on this host, and they don’t stop on their own. Close them in that version of Quibo or end them on the host, then reconnect.",
+          "olderTerminals_one": "{{count}} terminal started by an older version of Quibo is still running on this host, and it doesn’t stop on its own. Close it in that version of Quibo or end it on the host, then reconnect.",
+          "olderTerminals_other": "{{count}} terminals started by an older version of Quibo are still running on this host, and they don’t stop on their own. Close them in that version of Quibo or end them on the host, then reconnect."
         },
         "task": {
           "tracker": {
@@ -917,9 +917,9 @@
       },
       "sidebar": {
         "AddRemoteHostDialog": {
-          "sshImportSynced": "Added {{value0}} host{{value1}} to Orca.",
-          "sshImportSynced_one": "Added {{count}} host to Orca.",
-          "sshImportSynced_other": "Added {{count}} hosts to Orca."
+          "sshImportSynced": "Added {{value0}} host{{value1}} to Quibo.",
+          "sshImportSynced_one": "Added {{count}} host to Quibo.",
+          "sshImportSynced_other": "Added {{count}} hosts to Quibo."
         },
         "AddRepoNestedImportStep": {
           "foundRepositories_one": "Found {{count}} repository in {{path}}.",
@@ -930,16 +930,16 @@
           "alsoDeletesChildren_other": "Also deletes {{count}} child workspaces.",
           "keepsChildren_one": "Keeps {{count}} child workspace.",
           "keepsChildren_other": "Keeps {{count}} child workspaces.",
-          "removeBatchFolder_one": "Remove <target>{{count}} workspace</target> from Orca. Project folders on disk will not be deleted.",
-          "removeBatchFolder_other": "Remove <target>{{count}} workspaces</target> from Orca. Project folders on disk will not be deleted.",
+          "removeBatchFolder_one": "Remove <target>{{count}} workspace</target> from Quibo. Project folders on disk will not be deleted.",
+          "removeBatchFolder_other": "Remove <target>{{count}} workspaces</target> from Quibo. Project folders on disk will not be deleted.",
           "removeBatchGit_one": "Deletes {{count}} worktree and its branch (kept if unmerged).",
           "removeBatchGit_other": "Deletes {{count}} worktrees and their branches (kept if unmerged).",
-          "removeBatchMixed_one": "Remove <target>{{count}} workspace</target> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeBatchMixed_other": "Remove <target>{{count}} workspaces</target> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Orca. Folders on disk are kept.",
-          "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Orca. Folders on disk are kept.",
-          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
-          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk."
+          "removeBatchMixed_one": "Remove <target>{{count}} workspace</target> from Quibo. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Quibo workspace entry.",
+          "removeBatchMixed_other": "Remove <target>{{count}} workspaces</target> from Quibo. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Quibo workspace entry.",
+          "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Quibo. Folders on disk are kept.",
+          "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Quibo. Folders on disk are kept.",
+          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Quibo. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
+          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Quibo. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "changesLost_one": "{{count}} uncommitted change will be lost",
@@ -949,10 +949,10 @@
           "moreLoadedPaths_other": "and {{count}} more loaded paths"
         },
         "HostRemoveDialog": {
-          "alsoRemoveWorkspaces_one": "Also remove this workspace from Orca",
-          "alsoRemoveWorkspaces_other": "Also remove these {{count}} workspaces from Orca",
-          "hostKeepsWorkspaces_one": "Removes {{host}} and its credentials from this computer. Its {{count}} workspace stays in Orca — remote files are not touched.",
-          "hostKeepsWorkspaces_other": "Removes {{host}} and its credentials from this computer. Its {{count}} workspaces stay in Orca — remote files are not touched."
+          "alsoRemoveWorkspaces_one": "Also remove this workspace from Quibo",
+          "alsoRemoveWorkspaces_other": "Also remove these {{count}} workspaces from Quibo",
+          "hostKeepsWorkspaces_one": "Removes {{host}} and its credentials from this computer. Its {{count}} workspace stays in Quibo — remote files are not touched.",
+          "hostKeepsWorkspaces_other": "Removes {{host}} and its credentials from this computer. Its {{count}} workspaces stay in Quibo — remote files are not touched."
         },
         "HostSectionHeader": {
           "workspaceCount_one": "{{count}} workspace",
@@ -983,8 +983,8 @@
           "removeContainedProjects_other": "Remove {{count}} contained projects"
         },
         "RemoveFolderDialog": {
-          "linkedWorkspaceWarning_one": "{{count}} workspace in this project will also be removed from Orca.",
-          "linkedWorkspaceWarning_other": "{{count}} workspaces in this project will also be removed from Orca.",
+          "linkedWorkspaceWarning_one": "{{count}} workspace in this project will also be removed from Quibo.",
+          "linkedWorkspaceWarning_other": "{{count}} workspaces in this project will also be removed from Quibo.",
           "openTerminalWarning_one": "{{count}} open terminal in this project will be closed.",
           "openTerminalWarning_other": "{{count}} open terminals in this project will be closed."
         },
@@ -1035,8 +1035,8 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "promptBody_one": "Local {{branch}} is <count>{{count}} commit behind</count>. Orca can sync it so AI diffs stay accurate.",
-                  "promptBody_other": "Local {{branch}} is <count>{{count}} commits behind</count>. Orca can sync it so AI diffs stay accurate."
+                  "promptBody_one": "Local {{branch}} is <count>{{count}} commit behind</count>. Quibo can sync it so AI diffs stay accurate.",
+                  "promptBody_other": "Local {{branch}} is <count>{{count}} commits behind</count>. Quibo can sync it so AI diffs stay accurate."
                 }
               }
             }
@@ -1083,8 +1083,8 @@
           "nothing_other": "None of the {{count}} selected skills can be deleted from here."
         },
         "SkillFreshnessNudge": {
-          "title_one": "{{count}} installed Orca skill is out of date",
-          "title_other": "{{count}} installed Orca skills are out of date"
+          "title_one": "{{count}} installed Quibo skill is out of date",
+          "title_other": "{{count}} installed Quibo skills are out of date"
         },
         "SkillFreshnessUpdateDialog": {
           "current_one": "{{count}} skill is up to date",
@@ -1275,8 +1275,8 @@
       "tab": {
         "bar": {
           "nativeChatCliFork": {
-            "queuedPromptsDescription_one": "This chat has {{count}} queued prompt. Terminal sessions can't carry over Orca's prompt queue — it stays in the chat and may still run there.",
-            "queuedPromptsDescription_other": "This chat has {{count}} queued prompts. Terminal sessions can't carry over Orca's prompt queue — they stay in the chat and may still run there."
+            "queuedPromptsDescription_one": "This chat has {{count}} queued prompt. Terminal sessions can't carry over Quibo's prompt queue — it stays in the chat and may still run there.",
+            "queuedPromptsDescription_other": "This chat has {{count}} queued prompts. Terminal sessions can't carry over Quibo's prompt queue — they stay in the chat and may still run there."
           }
         }
       },
@@ -1304,8 +1304,8 @@
       "terminal": {
         "pane": {
           "TerminalErrorToast": {
-            "hostTerminalCap": "The host is already running as many terminals as Orca allows. Close a terminal you no longer need, then try again.",
-            "ptyAllocationLimit": "Your system cannot allocate any more pty devices. Close some terminals you are not using, in Orca or another program, then try again.",
+            "hostTerminalCap": "The host is already running as many terminals as Quibo allows. Close a terminal you no longer need, then try again.",
+            "ptyAllocationLimit": "Your system cannot allocate any more pty devices. Close some terminals you are not using, in Quibo or another program, then try again.",
             "terminalProcessLimit": "Your system cannot start another terminal process. Close unused terminals or quit unused processes, then try again."
           },
           "terminal": {
@@ -1334,9 +1334,9 @@
         "dropPartiallyAttached_other": "{{failureCount}} of {{count}} items could not be attached."
       },
       "useGlobalFileDrop": {
-        "nativeDropTempCopyFailed": "Orca couldn't copy {{count}} dropped files.",
-        "nativeDropTempCopyFailed_one": "Orca couldn't copy {{count}} dropped file.",
-        "nativeDropTempCopyFailed_other": "Orca couldn't copy {{count}} dropped files."
+        "nativeDropTempCopyFailed": "Quibo couldn't copy {{count}} dropped files.",
+        "nativeDropTempCopyFailed_one": "Quibo couldn't copy {{count}} dropped file.",
+        "nativeDropTempCopyFailed_other": "Quibo couldn't copy {{count}} dropped files."
       }
     },
     "lib": {
@@ -1348,44 +1348,44 @@
               "cookiesSkipped_other": "{{value0}} cookies skipped.",
               "otherUndecryptableCookies_one": "{{count}} more cookie could not be decrypted for another reason.",
               "otherUndecryptableCookies_other": "{{count}} more cookies could not be decrypted for another reason.",
-              "partitionSkipped_one": "{{value0}} cookie was not imported because its site-partition could not be read. Sign in to that site again in Orca.",
-              "partitionSkipped_other": "{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Orca.",
+              "partitionSkipped_one": "{{value0}} cookie was not imported because its site-partition could not be read. Sign in to that site again in Quibo.",
+              "partitionSkipped_other": "{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Quibo.",
               "undecryptableKeyringMixed_one": "{{value0}} cookie could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
               "undecryptableKeyringMixed_other": "{{value0}} cookies could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
               "undecryptableKeyring_one": "{{value0}} cookie could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
               "undecryptableKeyring_other": "{{value0}} cookies could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
               "undecryptableUnknown_one": "{{value0}} cookie could not be decrypted and was skipped. Close the source browser completely and try the import again.",
               "undecryptableUnknown_other": "{{value0}} cookies could not be decrypted and were skipped. Close the source browser completely and try the import again.",
-              "undecryptableUnrecognizedReason_one": "{{value0}} cookie could not be decrypted and was skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.",
-              "undecryptableUnrecognizedReason_other": "{{value0}} cookies could not be decrypted and were skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again."
+              "undecryptableUnrecognizedReason_one": "{{value0}} cookie could not be decrypted and was skipped for a reason this version of Quibo does not recognize. Update Quibo to see the details, then try the import again.",
+              "undecryptableUnrecognizedReason_other": "{{value0}} cookies could not be decrypted and were skipped for a reason this version of Quibo does not recognize. Update Quibo to see the details, then try the import again."
             }
           }
         }
       },
       "cli": {
         "detail": {
-          "appImagePayloadStale": "{{commandPath}} does not point to the current Orca AppImage payload.",
+          "appImagePayloadStale": "{{commandPath}} does not point to the current Quibo AppImage payload.",
           "devLauncherOnly": "Development mode uses a generated launcher for validation only.",
           "differentLauncher": "{{path}} points to a different launcher.",
-          "launcherMissing": "The bundled CLI launcher is missing from this Orca build.",
+          "launcherMissing": "The bundled CLI launcher is missing from this Quibo build.",
           "noWslDistro": "No WSL distribution is available.",
-          "notOrcaLauncherScript": "{{path}} exists but is not an Orca launcher script.",
-          "notOrcaSymlink": "{{path}} exists but is not an Orca symlink.",
-          "olderLauncher": "{{path}} contains an older Orca launcher.",
+          "notOrcaLauncherScript": "{{path}} exists but is not a Quibo launcher script.",
+          "notOrcaSymlink": "{{path}} exists but is not a Quibo symlink.",
+          "olderLauncher": "{{path}} contains an older Quibo launcher.",
           "platformUnsupported": "CLI registration is not implemented on this platform.",
-          "readlinkPermissionDenied": "Orca does not have permission to inspect {{path}}. Check the path and its parent directory permissions, then try again.",
+          "readlinkPermissionDenied": "Quibo does not have permission to inspect {{path}}. Check the path and its parent directory permissions, then try again.",
           "registeredAt": "Registered at {{path}}.",
           "registeredInDistroAt": "Registered in {{distro}} at {{path}}.",
           "registrationUnavailable": "CLI registration is unavailable on this build.",
           "unreadableSymlink": "{{path}} cannot be read. Register again to repair it.",
-          "windowsLauncherMissing": "The Windows Orca CLI launcher is missing.",
-          "windowsPathCheckFailed": "The Orca launcher exists, but Orca could not check your Windows user PATH.",
+          "windowsLauncherMissing": "The Windows Quibo CLI launcher is missing.",
+          "windowsPathCheckFailed": "The Quibo launcher exists, but Quibo could not check your Windows user PATH.",
           "windowsPathTimedOut": "Windows PATH command timed out after {{ms}}ms.",
           "wslCommandTimedOut": "WSL command timed out after {{ms}}ms.",
           "wslDistroRemoved": "{{distro}} is no longer an installed WSL distro, so nothing is registered in it.",
           "wslDistroUnreachable": "Could not reach the WSL distro. Try again.",
           "wslHomeUnresolved": "Unable to resolve the WSL home directory.",
-          "wslInteropUnavailable": "WSL Windows interop is unavailable; Orca cannot launch the Windows CLI from WSL.",
+          "wslInteropUnavailable": "WSL Windows interop is unavailable; Quibo cannot launch the Windows CLI from WSL.",
           "wslNotResponding": "WSL ({{distro}}) did not respond in time. It may still be starting; refresh to try again.",
           "wslNotRespondingRetry": "WSL ({{distro}}) did not respond in time. It may still be starting; try again.",
           "wslRegistrationUnavailable": "WSL CLI registration is unavailable.",
@@ -1429,7 +1429,7 @@
           "antigravityServerError": "Antigravity usage is not available right now. The Antigravity API returned a server error.",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
           "antigravityUnsupportedSystemProxy": "Antigravity usage is not available. The OS system proxy uses a protocol (SOCKS4/QUIC) that `agy` does not support. Configure an HTTP, HTTPS, or SOCKS5 proxy under Settings → Advanced → Network.",
-          "antigravityUsageCommandUnsupported": "Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.",
+          "antigravityUsageCommandUnsupported": "Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Quibo stopped asking rather than spend quota on it. Update `agy` and restart Quibo.",
           "chatgptAuthRequired": "ChatGPT authentication required to read rate limits",
           "claudeKeychainUnavailable": "Claude Keychain credentials unavailable",
           "claudeOauthTokenUnavailable": "Claude OAuth access token unavailable",
@@ -1482,7 +1482,7 @@
           "kimiCredentialsUnreadable": "Unable to read Kimi credentials",
           "kimiNotSignedIn": "Not signed in to Kimi Code",
           "kimiQuotaWindowsMissing": "Kimi usage response did not include quota windows",
-          "kimiSessionExpiredLocal": "Kimi session expired — run kimi on the computer running Orca, then retry usage.",
+          "kimiSessionExpiredLocal": "Kimi session expired — run kimi on the computer running Quibo, then retry usage.",
           "kimiSessionExpiredWsl": "Kimi session expired — run kimi inside WSL ({{distro}}), then retry usage.",
           "kimiSessionExpiredWslDefault": "Kimi session expired — run kimi in the default WSL distro, then retry usage.",
           "kimiUsageFailedHttp": "Kimi usage request failed (HTTP {{status}})",
@@ -1553,7 +1553,7 @@
     },
     "web": {
       "preloadApi": {
-        "cliManagedOnServer": "CLI registration is managed on the Orca server, not in the web browser."
+        "cliManagedOnServer": "CLI registration is managed on the Quibo server, not in the web browser."
       }
     }
   },
@@ -1599,7 +1599,7 @@
         "tooLarge": "Extra arguments must be 4 KB or less.",
         "valueNotAllowed": "\"{{option}} {{value}}\" isn't allowed. {{agent}} extra arguments accept only \"{{option}} {{prefix}}<level>\"."
       },
-      "hostUpdateRequired": "Update Orca on this host to use extra arguments."
+      "hostUpdateRequired": "Update Quibo on this host to use extra arguments."
     },
     "runFailures": {
       "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
@@ -1614,45 +1614,45 @@
       "agentNeverStarted": "Automation agent never started after the prompt was submitted.",
       "agentNoCompletion": "Automation agent did not report completion.",
       "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
-      "agentResultNotRecorded": "Orca restarted before this run's result was recorded. Open {{agent}}'s chat to see how it ended.",
+      "agentResultNotRecorded": "Quibo restarted before this run's result was recorded. Open {{agent}}'s chat to see how it ended.",
       "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again.",
-      "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
+      "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Quibo restarted. Open its workspace before running again.",
       "automationChanged": "The automation changed before this run could launch.",
       "botFolderMissing": "The bot's folder is no longer available.",
       "botMissing": "The bot this automation runs as no longer exists.",
-      "botPaused": "{{bot}} is paused, so Orca skipped this run.",
-      "botsOff": "Bots are turned off in Settings, so Orca skipped this run.",
-      "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
+      "botPaused": "{{bot}} is paused, so Quibo skipped this run.",
+      "botsOff": "Bots are turned off in Settings, so Quibo skipped this run.",
+      "botsOffByTeam": "Bots are turned off by your team, so Quibo skipped this run.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "destinationChanged": "The automation destination changed before this run could launch.",
-      "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
+      "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Quibo skipped this one.",
       "hooksReviewBlocked": "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.",
-      "legacyTwinHosts": "This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
+      "legacyTwinHosts": "This automation was saved before Quibo tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
       "managedHostServer": "Needs migration to {{host}}",
-      "missedGraceWindow": "This run was past its missed-run grace window when Orca next checked.",
+      "missedGraceWindow": "This run was past its missed-run grace window when Quibo next checked.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
-      "noDispatchHost": "No Orca window was available to launch the automation.",
+      "noDispatchHost": "No Quibo window was available to launch the automation.",
       "noRunnableHost": "This automation has no host to run on.",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "projectPathChanged": "Project path for the selected automation host has changed.",
       "projectSetupMissing": "Project is not set up on the selected automation host anymore.",
-      "remoteSchedulingUnavailable": "Remote-server automation scheduling is not available from this Orca client yet. Run this automation on the remote server or update Orca when durable remote scheduling is available.",
+      "remoteSchedulingUnavailable": "Remote-server automation scheduling is not available from this Quibo client yet. Run this automation on the remote server or update Quibo when durable remote scheduling is available.",
       "repoDetached": "Repository is no longer attached to the selected automation host.",
       "repoUnavailable": "Repository for the selected automation host is no longer available.",
-      "runCancelled": "Cancelled before Orca saw it finish.",
+      "runCancelled": "Cancelled before Quibo saw it finish.",
       "sessionBusy": "Session busy",
       "targetMissing": "The automation host is no longer registered, so this automation has nowhere to run.",
       "targetReplaced": "The automation host was removed and re-registered, so this automation must be re-adopted before it can run.",
       "targetSetupMismatch": "Automation run target no longer matches the selected project host setup.",
       "targetUnavailable": "Automation run target is no longer available.",
       "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
-      "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
-      "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
-      "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",
-      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
+      "unevaluableSchedule": "Quibo could not evaluate this automation and skipped the occurrence.",
+      "watchTimedOut": "Quibo stopped watching this run after 6h without a completion signal.",
+      "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Quibo cannot tell which one to run it on.",
+      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Quibo.",
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
-      "wslMoveInProgress": "This automation's project is moving to its WSL host, so Orca skipped this run. Runs resume when the move finishes.",
-      "wslMoveOwnedByHost": "This automation's project now runs on its WSL host, which runs this automation there. Orca no longer runs this local copy."
+      "wslMoveInProgress": "This automation's project is moving to its WSL host, so Quibo skipped this run. Runs resume when the move finishes.",
+      "wslMoveOwnedByHost": "This automation's project now runs on its WSL host, which runs this automation there. Quibo no longer runs this local copy."
     }
   },
   "bots": {
@@ -1753,7 +1753,7 @@
       "full": "Remove someone before adding {{person}}.",
       "heading": "Asking for access",
       "notHere": "This request is for a bot on another computer. Open the link on the computer that runs it.",
-      "notOwner": "This request is for another Orca account. Sign in as the bot’s owner to review it.",
+      "notOwner": "This request is for another Quibo account. Sign in as the bot’s owner to review it.",
       "reviewButton": "Review…"
     },
     "apps": {
@@ -1841,7 +1841,7 @@
       "commentImagesTooLarge": "These images add up to {{totalMb}} MB. A comment takes up to {{maxMb}} MB.",
       "commentImagesTooMany": "Comments take up to {{max}} images.",
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
-      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs.",
+      "composioKeyMissingPermission": "This Composio key is missing a permission Quibo needs.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
       "googleAccountsChanged": "Its Google accounts changed since you opened them. Check them and save again.",
       "groupAttachFailed": "Couldn't attach the files. Try sending again in a moment.",
@@ -1863,7 +1863,7 @@
       "groupMessageIdReused": "Message identity was already used.",
       "groupNameTaken": "{{name}} is already in this group. Members need different names so mentions stay unambiguous.",
       "groupNeedsLocalBot": "This group needs at least one bot on this computer.",
-      "groupPeerTooOld": "Update Orca on {{host}} to add its bots to a group.",
+      "groupPeerTooOld": "Update Quibo on {{host}} to add its bots to a group.",
       "groupPostFromHost": "To post in a group with bots on other computers, use {{host}}.",
       "groupRelayedWslHost": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
       "groupRemoteUnreachable": "Couldn't reach {{host}}. {{detail}}",
@@ -1872,20 +1872,20 @@
       "groupReplierNotMember": "Choose a current room member in Room replies.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",
-      "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
+      "itemsReadOnly": "This Quibo is older than the one that last changed your items. Update Quibo to edit them.",
       "lookAsleep": "The last look was missed because this computer was asleep.",
       "lookCouldNotStart": "The last look couldn't start.",
-      "lookInterrupted": "Orca stopped during the last look.",
+      "lookInterrupted": "Quibo stopped during the last look.",
       "lookTimedOut": "The last look was stopped after {{minutes}} min.",
       "lookUnfinished": "The last look didn't finish.",
-      "tidyUpAllSkipped": "Orca skipped every change the last tidy-up asked for, so nothing changed. ({{detail}})",
+      "tidyUpAllSkipped": "Quibo skipped every change the last tidy-up asked for, so nothing changed. ({{detail}})",
       "tidyUpAsleep": "The last tidy-up was missed because this computer was asleep.",
-      "tidyUpBadTopic": "The last tidy-up named a topic file Orca can't write, so nothing changed.",
+      "tidyUpBadTopic": "The last tidy-up named a topic file Quibo can't write, so nothing changed.",
       "tidyUpChanged": "MEMORY.md changed during the last tidy-up, so nothing changed.",
       "tidyUpCouldNotStart": "The last tidy-up couldn't start.",
-      "tidyUpMovedOnly": "The last tidy-up moved status lines to memory/journal/, but Orca could not use the rest of its reply. ({{detail}})",
+      "tidyUpMovedOnly": "The last tidy-up moved status lines to memory/journal/, but Quibo could not use the rest of its reply. ({{detail}})",
       "tidyUpNoDraft": "The last tidy-up didn't reply with a new MEMORY.md.",
-      "tidyUpNoOps": "The last tidy-up's reply wasn't a list of changes Orca could read.",
+      "tidyUpNoOps": "The last tidy-up's reply wasn't a list of changes Quibo could read.",
       "tidyUpNotApplied": "The last tidy-up's changes couldn't be saved, so nothing changed.",
       "tidyUpNotCopied": "The last tidy-up filed a line MEMORY.md doesn't have; new facts go in MEMORY.md, so nothing changed.",
       "tidyUpNotListLines": "The last tidy-up didn't run: MEMORY.md has more than a few lines that aren't list lines, and ops Tidy-up reads only list lines.",
@@ -1902,7 +1902,7 @@
       "toolCodexCheckFailed": "Codex could not check or connect the tools. Check its setup and try again.",
       "toolCodexNoSignInPage": "Codex gave no sign-in page for {{name}}.",
       "toolCodexNoThread": "Codex started no thread to check the tools in.",
-      "toolCredentialsRaced": "The bot’s tool credentials changed in another Orca. Try again.",
+      "toolCredentialsRaced": "The bot’s tool credentials changed in another Quibo. Try again.",
       "toolCredentialsUnreadable": "The bot’s saved tool credentials are unreadable. Re-enter the tool’s values.",
       "toolDestinationChanged": "The credential destination changed. Re-enter saved values or remove their rows.",
       "toolDetailsInvalid": "Tool details are invalid. Check the name, URL or executable and values.",
@@ -1916,11 +1916,11 @@
       "toolSavedValueGone": "That saved value is no longer available. Re-enter it or remove its row.",
       "toolSignInAddressIncomplete": "Paste the whole address the sign-in page ended on.",
       "toolSignInAddressWrong": "That isn't the address this sign-in ends on. Start it again with Connect, sign in, then paste the address your browser shows.",
-      "toolSignInAgentUnsupported": "Orca signs {{name}} in only for Claude Code and Codex. Add it with its sign-in values instead.",
+      "toolSignInAgentUnsupported": "Quibo signs {{name}} in only for Claude Code and Codex. Add it with its sign-in values instead.",
       "toolSignInEnded": "The sign-in had already ended or timed out. Start it again with Connect.",
       "toolSignInFolderFailed": "Couldn't prepare the sign-in folder: {{detail}}",
-      "toolSignInManaged": "Orca signs in to this tool. Sign it in or out instead.",
-      "toolSourceManaged": "Orca manages this tool. Change it where you set it up.",
+      "toolSignInManaged": "Quibo signs in to this tool. Sign it in or out instead.",
+      "toolSourceManaged": "Quibo manages this tool. Change it where you set it up.",
       "toolValueMissing": "Enter a value for each row, or remove the row.",
       "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them."
     },
@@ -2066,7 +2066,7 @@
     },
     "slack": {
       "postAs": {
-        "line": "When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>"
+        "line": "When you reply to a Slack thread from Quibo, it posts as <picker>{{name}}</picker>"
       },
       "setup": {
         "preview": {
@@ -2135,7 +2135,7 @@
         "importFailedTryClosing": "Could not import cookies from {{browser}}. Try closing {{browser}} first.",
         "importFailedWithLog": "Could not import cookies from {{browser}}: {{detail}}. Details were written to {{logPath}}.",
         "invalidBrowserProfile": "Invalid browser profile name.",
-        "macFullDiskAccess": "macOS denied access to {{browser}} cookies. Grant Full Disk Access to Orca in System Settings → Privacy & Security → Full Disk Access, then restart Orca.",
+        "macFullDiskAccess": "macOS denied access to {{browser}} cookies. Grant Full Disk Access to Quibo in System Settings → Privacy & Security → Full Disk Access, then restart Quibo.",
         "noCookies": "No cookies found in {{browser}}.",
         "noCookiesForSites": "No cookies found for {{sites}}.",
         "noRefreshSource": "There is no browser import to refresh for this profile.",
@@ -2144,7 +2144,7 @@
         "pageChanged": "This page closed or changed profile during the import. Try again.",
         "profileNotFound": "Session profile not found.",
         "readFailed": "Could not read {{browser}} cookies.",
-        "safariFullDiskAccess": "macOS denied access to Safari cookies. Grant Full Disk Access to Orca in System Settings → Privacy & Security → Full Disk Access.",
+        "safariFullDiskAccess": "macOS denied access to Safari cookies. Grant Full Disk Access to Quibo in System Settings → Privacy & Security → Full Disk Access.",
         "serverRepaired": "This server was re-paired during the import. Try again.",
         "sshHostDisconnected": "This page is no longer connected through its SSH host. Reconnect and try again."
       },
@@ -2157,8 +2157,8 @@
       "rowSiteCount_one": "{{count}} site",
       "rowSiteCount_other": "{{count}} sites",
       "toast": {
-        "keptChanged_one": "Kept {{count}} site that changed in Orca: {{sites}}",
-        "keptChanged_other": "Kept {{count}} sites that changed in Orca: {{sites}}",
+        "keptChanged_one": "Kept {{count}} site that changed in Quibo: {{sites}}",
+        "keptChanged_other": "Kept {{count}} sites that changed in Quibo: {{sites}}",
         "refreshed_one": "Refreshed {{count}} site from {{source}}",
         "refreshed_other": "Refreshed {{count}} sites from {{source}}"
       }
@@ -2263,15 +2263,15 @@
         "commentBodyRequired": "Comment body is required",
         "discussionIdRequired": "Discussion id is required",
         "issuePermissionDenied": "You don't have permission to edit this issue. Check your GitLab token scopes.",
-        "issueSearchUpdateRequired": "Searching issues requires a newer Orca server. Update the server and try again.",
+        "issueSearchUpdateRequired": "Searching issues requires a newer Quibo server. Update the server and try again.",
         "jobLogFailed": "Failed to load the job log: {{detail}}",
         "jobLogPermissionDenied": "You don't have permission to read this job's log. Check your GitLab token scopes.",
         "jobProjectNotFound": "Could not find this job's GitLab project.",
         "mergeRequestTitleUnreadable": "Could not read the current merge request title",
-        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
+        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Quibo server. Update the server and try again.",
         "projectUnresolved": "Could not resolve GitLab project for this repository",
         "rateLimited": "GitLab rate limit hit. Try again in a few minutes.",
-        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Orca server. Update the server and try again.",
+        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Quibo server. Update the server and try again.",
         "readyTitleConflict": "Cannot update the title while marking a merge request ready",
         "unexpectedResponse": "Unexpected response from GitLab"
       },
@@ -2601,7 +2601,7 @@
       "failureWords": {
         "accountSwitchInProgress": "{{agent}}'s setup is changing on this host. Try again after it finishes.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
-        "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
+        "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Quibo can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandNotSignedIn": "Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.",
         "agentNotSignedIn": "Sign in to {{agent}}.",
         "agentSwitchDropsApprovals": "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
@@ -2636,7 +2636,7 @@
         "autoPermissionUnavailable": "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
         "backgroundTaskNotStopped": "The background task wasn't stopped.",
         "backgroundTasksNotStopped": "The background tasks weren't stopped.",
-        "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
+        "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Quibo's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
         "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
         "cancelUnconfirmed": "Cancellation was not confirmed.",
         "cancelled": "This message was withdrawn before the agent started it.",
@@ -2680,13 +2680,13 @@
         "fullAccessAsRoot": "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
         "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
         "historyTooLarge": "This conversation's history is too large to restore here.",
-        "hostFault": "Orca ran into a problem, so this didn't go through.",
-        "hostFaultTryAgain": "Orca ran into a problem, so this didn't go through. Try again.",
-        "hostRestarted": "Orca restarted before this message was sent.",
-        "hostStopped": "{{agent}} never finished starting, so Orca stopped it.",
+        "hostFault": "Quibo ran into a problem, so this didn't go through.",
+        "hostFaultTryAgain": "Quibo ran into a problem, so this didn't go through. Try again.",
+        "hostRestarted": "Quibo restarted before this message was sent.",
+        "hostStopped": "{{agent}} never finished starting, so Quibo stopped it.",
         "interactiveAgentNotSignedIn": "Sign in to {{agent}} by running `{{loginCommand}}` and using `{{slashCommand}}` on the computer running this chat.",
         "launchFolderMissing": "The folder this chat ran in no longer exists. Restore it to continue this chat.",
-        "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
+        "launchPreparationFailed": "Quibo couldn't prepare {{agent}} to start on the computer running this chat.",
         "managedAccountEnvOverride": "This Claude launch sets its own Anthropic sign-in variables. Remove them to use a managed Claude account.",
         "managedAccountUnsupported": "While a Claude account is added in WSL, Claude chats need a Windows Claude account.",
         "mcpServerFailed": "The {{server}} MCP server failed to connect. Reconnect it or remove it.",
@@ -2719,7 +2719,7 @@
         "queueFull": "Too many messages were waiting for the agent, so this one was not sent.",
         "runCommandAgain": "Run /{{command}} again.",
         "runCommandWhenDone": "Run /{{command}} when it's done.",
-        "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
+        "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Quibo.",
         "savedConversationMissing": "{{agent}} couldn't find this chat's saved conversation.",
         "selectedModel": "the selected model",
         "sendAgainToTryOnceMore": "Send your message again to try once more.",
@@ -2746,7 +2746,7 @@
         "usageLimitWindowSession": "session",
         "usageLimitWindowWeekly": "weekly",
         "usageLimitWindowWeeklyModel": "weekly model",
-        "writeFailed": "Orca couldn't hand this message to the agent, so it was not sent."
+        "writeFailed": "Quibo couldn't hand this message to the agent, so it was not sent."
       },
       "goal": {
         "checks_one": "{{count}} check",
@@ -2758,7 +2758,7 @@
         "settingsRejected": "Codex could not apply the selected model and effort. This goal change was not sent. Check the selection and try again.",
         "settingsUnconfirmed": "Codex did not confirm the selected model and effort. This goal change was not sent. Check the chat and try again.",
         "stopUnconfirmed": "Codex could not confirm Stop. Check the chat before continuing.",
-        "workloadUnconfirmed": "Codex accepted Stop. Orca could not verify that all background work ended. Check for running commands before continuing."
+        "workloadUnconfirmed": "Codex accepted Stop. Quibo could not verify that all background work ended. Check for running commands before continuing."
       },
       "lookAround": {
         "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -2817,20 +2817,20 @@
         "idleCompaction": "Context compacted while idle",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",
         "orcaStopCanContinue": "You can continue in this conversation.",
-        "orcaStopCrash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
-        "orcaStopQuit": "Orca on {{machine}} was closed while this response was in progress.",
+        "orcaStopCrash": "Quibo on {{machine}} stopped unexpectedly while this response was in progress.",
+        "orcaStopQuit": "Quibo on {{machine}} was closed while this response was in progress.",
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
         "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
-        "orcaStopRemote": "Orca on {{machine}} stopped while this response was in progress.",
+        "orcaStopRemote": "Quibo on {{machine}} stopped while this response was in progress.",
         "orcaStopUnnamedServer": "the remote server",
-        "orcaStopUpdate": "Orca on {{machine}} restarted for an update while this response was in progress.",
+        "orcaStopUpdate": "Quibo on {{machine}} restarted for an update while this response was in progress.",
         "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
         "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
         "plan": "Plan",
-        "restartContinueRefused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
-        "restartContinueUnconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
-        "restartContinued": "Orca asked the agent to continue after the restart.",
-        "restartNotConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
+        "restartContinueRefused": "Quibo couldn't continue this chat after the restart. Send a message to continue it.",
+        "restartContinueUnconfirmed": "Quibo asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
+        "restartContinued": "Quibo asked the agent to continue after the restart.",
+        "restartNotConnected": "Quibo couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
         "stoppedBeforeStart": "Stopped manually"
       },
       "openedPullRequests": {
@@ -2875,15 +2875,15 @@
       },
       "slackMirror": {
         "channel": "Also posts to {{channel}} thread",
-        "detailChannel": "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them. Tool calls and workers stay in Orca.",
-        "detailExternal": "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them, including people outside your workspace. Tool calls and workers stay in Orca.",
+        "detailChannel": "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them. Tool calls and workers stay in Quibo.",
+        "detailExternal": "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them, including people outside your workspace. Tool calls and workers stay in Quibo.",
         "detailFallback": "Posts as {{bot}} with your name. Update in Slack to post under your name.",
-        "detailOwnDm": "Your messages and {{bot}}'s replies. Only you see this DM. Tool calls and workers stay in Orca.",
+        "detailOwnDm": "Your messages and {{bot}}'s replies. Only you see this DM. Tool calls and workers stay in Quibo.",
         "detailRemoved": "{{bot}} was removed from the channel.",
         "detailRemovedFrom": "{{bot}} was removed from {{channel}}.",
-        "detailSomeonesDm": "Your messages and {{bot}}'s replies. The person in this DM sees them. Tool calls and workers stay in Orca.",
-        "detailTheirDm": "Your messages and {{bot}}'s replies. {{name}} sees them in their DM. Tool calls and workers stay in Orca.",
-        "detailThread": "Your messages and {{bot}}'s replies. Everyone in the channel can see them. Tool calls and workers stay in Orca.",
+        "detailSomeonesDm": "Your messages and {{bot}}'s replies. The person in this DM sees them. Tool calls and workers stay in Quibo.",
+        "detailTheirDm": "Your messages and {{bot}}'s replies. {{name}} sees them in their DM. Tool calls and workers stay in Quibo.",
+        "detailThread": "Your messages and {{bot}}'s replies. Everyone in the channel can see them. Tool calls and workers stay in Quibo.",
         "detailUnavailable": "This Slack thread was deleted or its channel archived.",
         "failed": "Not posted to Slack",
         "failedEmpty": "Not posted to Slack · nothing to post",
@@ -2892,9 +2892,9 @@
         "headingChannel": "Slack thread in {{channel}}",
         "headingDm": "Slack DM",
         "headingThread": "Slack thread",
-        "off": "Only in Orca",
-        "offNotInChannel": "Only in Orca · not in channel",
-        "offUnavailable": "Only in Orca · thread unavailable",
+        "off": "Only in Quibo",
+        "offNotInChannel": "Only in Quibo · not in channel",
+        "offUnavailable": "Only in Quibo · thread unavailable",
         "ownDm": "Also posts to your DM with {{bot}}",
         "posting": "Posting to Slack…",
         "shortChannel": "{{channel}} thread",
@@ -3070,10 +3070,10 @@
         "attachmentExpired": "This attachment expired.",
         "backgroundTasksRunning": "Background tasks are still running.",
         "cancelNotSaved": "Couldn't cancel this question or approval.",
-        "cannotRunHere": "Orca can't run this agent in a chat here.",
-        "capacity": "Orca on the computer running this chat has hit a request limit. Update Orca there, then try again.",
-        "chatNotFound": "Orca can't find this chat.",
-        "chatSavedByNewerOrca": "This chat was saved by a newer Orca.",
+        "cannotRunHere": "Quibo can't run this agent in a chat here.",
+        "capacity": "Quibo on the computer running this chat has hit a request limit. Update Quibo there, then try again.",
+        "chatNotFound": "Quibo can't find this chat.",
+        "chatSavedByNewerOrca": "This chat was saved by a newer Quibo.",
         "clearAfterAnswer": "Answer the agent's question or approval, then run /clear.",
         "clearAfterRetry": "Retry your earlier message, then run /clear.",
         "clearAfterSending": "Your earlier message is still being sent. Run /clear once it has gone.",
@@ -3088,11 +3088,11 @@
         "freeDiskSpace": "Free up space on that disk, then try again.",
         "goalsDisabled": "Goals are turned off in this agent's config, so the goal wasn't changed.",
         "goalsUnsupported": "This agent doesn't support goals.",
-        "historyUnavailable": "Orca couldn't open this chat's history right now.",
-        "historyUnreadable": "Orca couldn't read this chat's saved history.",
+        "historyUnavailable": "Quibo couldn't open this chat's history right now.",
+        "historyUnreadable": "Quibo couldn't read this chat's saved history.",
         "historyUnusable": "Unable to load this chat.",
-        "hostReconciling": "Orca is still checking on this chat after restarting.",
-        "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat.",
+        "hostReconciling": "Quibo is still checking on this chat after restarting.",
+        "mailOwnerUnconfirmed": "Quibo couldn't confirm this message is still meant for this chat.",
         "messageNotSaved": "Couldn't save your message.",
         "messageTooLarge": "It is over the 256 KB limit for one message.",
         "messagesUnsettled": "A message you sent earlier isn't confirmed yet.",
@@ -3109,7 +3109,7 @@
         "notDoneStopTasks": "The background tasks weren't stopped.",
         "openCurrentConversation": "Open the current conversation to continue.",
         "optionRejected": "The agent didn't accept this setting.",
-        "outcomeUnknown": "Orca couldn't confirm what happened. Check the chat.",
+        "outcomeUnknown": "Quibo couldn't confirm what happened. Check the chat.",
         "ownerUnproven": "The previous agent in this chat may still be running.",
         "pendingWork": "Wait for pending work and messages to finish before using this command.",
         "pickDropsApprovals": "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",
@@ -3120,15 +3120,15 @@
         "quitTerminalAgent": "Quit that agent to continue the chat here.",
         "reattachFile": "Remove it and attach it again.",
         "reattachFiles": "Remove them and attach them again.",
-        "recordFailed": "Orca couldn't save this to the chat's history.",
-        "recordUnreadable": "Orca couldn't read this chat's saved state.",
+        "recordFailed": "Quibo couldn't save this to the chat's history.",
+        "recordUnreadable": "Quibo couldn't read this chat's saved state.",
         "reopenChat": "Reopen the chat to check again.",
         "restartFailed": "The agent couldn't restart.",
         "runClearWhenDone": "Run /clear when it's done.",
         "runCompactWhenDone": "Run /compact when it's done.",
-        "savedByNewerOrca": "Chats were saved by a newer Orca.",
+        "savedByNewerOrca": "Chats were saved by a newer Quibo.",
         "savedInOtherFolder": "This conversation was saved in another folder.",
-        "sendOutcomeLost": "Orca couldn't confirm your message reached the agent. Check the chat, then send it again if needed.",
+        "sendOutcomeLost": "Quibo couldn't confirm your message reached the agent. Check the chat, then send it again if needed.",
         "settleEarlierMessage": "Wait for your earlier message to go through, or retry it.",
         "shortenMessage": "Shorten or split it, then send it again.",
         "shrinkQueue": "Delete a queued message, or wait for one to go through, then try again.",
@@ -3137,10 +3137,10 @@
         "tryAgain": "Try again.",
         "tryAgainComposerSend": "Send it again.",
         "turnActive": "The agent is still responding.",
-        "unreachable": "Orca couldn't reach the agent.",
-        "unsupported": "This needs a newer Orca on the computer running this chat. Update Orca there, then try again.",
-        "updateOrcaToKeepUsing": "Update Orca to keep using them.",
-        "updateOrcaToOpenChat": "Update Orca to open it.",
+        "unreachable": "Quibo couldn't reach the agent.",
+        "unsupported": "This needs a newer Quibo on the computer running this chat. Update Quibo there, then try again.",
+        "updateOrcaToKeepUsing": "Update Quibo to keep using them.",
+        "updateOrcaToOpenChat": "Update Quibo to open it.",
         "waitForBackgroundTasks": "Wait for the background tasks to finish.",
         "waitForCommand": "Wait for the /compact or /clear to finish.",
         "waitForStart": "Wait for the agent to finish starting.",
@@ -3167,8 +3167,8 @@
     "onboarding": {
       "integrations": {
         "capabilities": {
-          "browseIssues": "Browse GitHub issues and pull requests in the Tasks view without leaving Orca",
-          "managePullRequests": "Read, comment on, and merge pull requests without leaving Orca",
+          "browseIssues": "Browse GitHub issues and pull requests in the Tasks view without leaving Quibo",
+          "managePullRequests": "Read, comment on, and merge pull requests without leaving Quibo",
           "reviewStatus": "See issue state, review status, and CI checks on every worktree",
           "startWorkspaceFromIssue": "Start a workspace from any GitHub issue or pull request, prefilled with its title and context"
         }
@@ -3352,7 +3352,7 @@
       "destroyExitedWithoutCode": "Destroy exited with code unknown.",
       "destroyFailed": "Destroy failed.",
       "provisionCancelled": "Provisioning cancelled.",
-      "provisionInterrupted": "Orca stopped while this VM was being created. Destroy it to release any provider resources.",
+      "provisionInterrupted": "Quibo stopped while this VM was being created. Destroy it to release any provider resources.",
       "provisionedRootNotConfigured": "Recipe result requests provisioned-root checkout, but the recipe is not configured for it.",
       "provisionedRootResultRequired": "Provisioned-root recipes must return schemaVersion 2 with checkoutMode \"provisioned-root\".",
       "recipeExited": "Recipe exited with code {{exitCode}}.",
@@ -3360,9 +3360,9 @@
       "recipeNotFound": "Recipe not found: {{recipeId}}",
       "recipeResultMissing": "Recipe produced no JSON result.",
       "recipeResultNotJsonObject": "Recipe stdout must be one JSON object.",
-      "recipeResultPairingCodeInvalid": "Recipe result pairingCode is not a valid Orca pairing code.",
+      "recipeResultPairingCodeInvalid": "Recipe result pairingCode is not a valid Quibo pairing code.",
       "recipeResultProjectRootNotAbsolute": "Recipe result projectRoot must be an absolute runtime path.",
-      "recipeTimedOut": "The recipe {{mode}} step did not finish within {{timeout}}, so Orca stopped it. Check the recipe output, or raise timeoutSeconds in orca.yaml if it needs longer.",
+      "recipeTimedOut": "The recipe {{mode}} step did not finish within {{timeout}}, so Quibo stopped it. Check the recipe output, or raise timeoutSeconds in orca.yaml if it needs longer.",
       "remoteRepoUnsupported": "Ephemeral VM recipes run on the local desktop host in v1.",
       "repoNotFound": "Repo not found: {{repoId}}",
       "resumeExited": "Resume exited with code {{exitCode}}.",
@@ -3395,11 +3395,11 @@
   },
   "hostCopy": {
     "antigravityIdentifyUnreachable": "Could not reach Google to identify the Antigravity account; nothing was saved.",
-    "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
+    "antigravityKeychainDenied": "Quibo was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
     "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
-    "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
+    "claudeUnrenderableContent": "Claude sent content Quibo cannot display yet",
     "commandNotStarted": "The command has not started yet.",
     "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
@@ -3408,29 +3408,29 @@
     "googleClientFileNotClient": "This isn't a Google client file. {{steps}}",
     "googleClientFileNotJson": "This isn't a Google client file (it isn't JSON). {{steps}}",
     "googleClientFileNotOAuth": "This isn't a Google OAuth client file. {{steps}}",
-    "googleClientFileSavedSignIn": "This is a saved Google sign-in, not a client file. Don't share it; Orca signs you in itself. {{steps}}",
+    "googleClientFileSavedSignIn": "This is a saved Google sign-in, not a client file. Don't share it; Quibo signs you in itself. {{steps}}",
     "googleClientFileServiceAccount": "This is a service-account key, which can't sign a person in. Choose a Desktop app client instead. {{steps}}",
     "googleClientFileTooLarge": "This file is too large to be a Google client file. {{steps}}",
     "googleClientFileWebClient": "This is a Web app client. Choose a Desktop app client. {{steps}}",
     "googleReadinessUnreachable": "Couldn't reach Google.",
     "googleSignInCancelled": "The Google sign-in was cancelled.",
-    "googleSignInExpired": "The Google sign-in expired. Start again in Orca.",
-    "googleSignInFailed": "The Google sign-in failed. Start again in Orca.",
-    "googleSignInInvalidClient": "Google rejected this app’s client secret. Download the client file again and import it in Orca.",
-    "googleSignInInvalidGrant": "Google says this sign-in was already used or has expired. Start again in Orca.",
-    "googleSignInNetwork": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
+    "googleSignInExpired": "The Google sign-in expired. Start again in Quibo.",
+    "googleSignInFailed": "The Google sign-in failed. Start again in Quibo.",
+    "googleSignInInvalidClient": "Google rejected this app’s client secret. Download the client file again and import it in Quibo.",
+    "googleSignInInvalidGrant": "Google says this sign-in was already used or has expired. Start again in Quibo.",
+    "googleSignInNetwork": "Quibo couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
     "googleSignInNoAccount": "Google didn’t say which account signed in. Try again.",
     "googleSignInNoRefreshToken": "Google didn’t return a lasting sign-in. Try again.",
     "googleSignInNotStarted": "The Google sign-in did not start.",
-    "googleSignInPortUnavailable": "Orca couldn't open a local port for Google to return to.",
-    "googleSignInRefused": "Google didn’t finish the sign-in. Start again in Orca.",
-    "googleSignInSaveFailed": "Orca couldn’t save the Google account on this computer. Try again.",
-    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "googleSignInPortUnavailable": "Quibo couldn't open a local port for Google to return to.",
+    "googleSignInRefused": "Google didn’t finish the sign-in. Start again in Quibo.",
+    "googleSignInSaveFailed": "Quibo couldn’t save the Google account on this computer. Try again.",
+    "mcpServerRemoved": "Quibo removed this server. Your next message restarts the chat without it.",
     "noMergeInProgress": "There is no merge in progress.",
-    "orcaAccountCertificateFailed": "Orca couldn’t verify the sign-in server’s certificate ({{code}}). Check your network or proxy settings.",
+    "orcaAccountCertificateFailed": "Quibo couldn’t verify the sign-in server’s certificate ({{code}}). Check your network or proxy settings.",
     "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
     "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
-    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.",
+    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Quibo cancelled it.",
     "rebaseStateChanged": "Rebase state changed while checking.",
     "skillSourceAntigravityPlugin": "Antigravity plugin {{plugin}}",
     "skillSourceClaudePlugin": "Claude plugin {{plugin}}",
@@ -3453,9 +3453,9 @@
     "liveTerminals_other": "{{count}} live terminals will reconnect after restart."
   },
   "menu": {
-    "about": "About Orca",
+    "about": "About Quibo",
     "bringAllToFront": "Bring All to Front",
-    "hide": "Hide Orca",
+    "hide": "Hide Quibo",
     "hideOthers": "Hide Others",
     "minimize": "Minimize",
     "quitApp": "Quit {{appName}}",
@@ -3478,8 +3478,8 @@
       "description_other": "You have {{count}} tabs you haven't viewed in over {{hours}} hours. Turn on Memory Saver to free up their memory."
     },
     "orcaChatHistory": {
-      "confirmDescription_one": "Deletes {{count, number}} chat from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
-      "confirmDescription_other": "Deletes {{count, number}} chats from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "confirmDescription_one": "Deletes {{count, number}} chat from workspaces you've already deleted. Quibo will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "confirmDescription_other": "Deletes {{count, number}} chats from workspaces you've already deleted. Quibo will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
       "deleted_one": "Deleted {{count, number}} old chat",
       "deleted_other": "Deleted {{count, number}} old chats",
       "left_one": "{{count, number}} chat wasn't deleted this time.",
@@ -3524,16 +3524,16 @@
     "displayText": {
       "t0b4f7e19": "Unofficial ports of VS Code's default color themes: Dark Modern, Light Modern, Dark+ and Light+.",
       "t0f9f5503": "GitHub's own VS Code themes: Light Default, Dark Default, Dark Dimmed and the high-contrast variants.",
-      "tb0b38488": "GitHub Themes for Orca",
-      "tb8aa98fc": "VS Code Default Themes for Orca",
+      "tb0b38488": "GitHub Themes for Quibo",
+      "tb8aa98fc": "VS Code Default Themes for Quibo",
       "tc86eed7d": "A reviewed starter lifecycle for disposable Multipass workspaces.",
       "tfc425a57": "Multipass VM Recipes"
     }
   },
   "projectViews": {
     "error": {
-      "tooLargeCount_one": "This view has {{count}} item — too large to render in Orca. Narrow the view's filter on GitHub.",
-      "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
+      "tooLargeCount_one": "This view has {{count}} item — too large to render in Quibo. Narrow the view's filter on GitHub.",
+      "tooLargeCount_other": "This view has {{count}} items — too large to render in Quibo. Narrow the view's filter on GitHub."
     }
   },
   "resourceManager": {
@@ -3558,35 +3558,35 @@
   },
   "runtime": {
     "remoteServerPairingErrors": {
-      "alreadyPairedAddAgain": "This server is already paired as \"{{name}}\". To update its connection, add it again under Settings > Remote Orca Servers.",
+      "alreadyPairedAddAgain": "This server is already paired as \"{{name}}\". To update its connection, add it again under Settings > Remote Quibo Servers.",
       "alreadyPairedCloudIdentity": "This server is already paired as \"{{name}}\". The cloud workspace's server reuses that server's identity, so it was not saved.",
       "alreadyPairedCloudWorkspace": "This server is already paired as \"{{name}}\". It belongs to a cloud workspace, which pairs it again when it resumes.",
-      "alreadyPairedManagedDeployment": "This server is already paired as \"{{name}}\". Orca runs this server on an SSH host for you; its pairing cannot be replaced or removed here. To decommission it, run `orca environment stop --environment <name> --yes` or use Settings > Orca on your SSH hosts; for a host that is gone, run `orca environment forget --environment <name> --yes`.",
-      "alreadyPairedSshAccessChangePending": "This server is already paired as \"{{name}}\". This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
-      "alreadyPairedSshAccessLinked": "This server is already paired as \"{{name}}\". Unlink this server's SSH access under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
-      "alreadyPairedUnreadable": "This server is already paired as \"{{name}}\", whose saved settings this version of Orca cannot read.",
-      "alreadyPairedWslHost": "This server is already paired as \"{{name}}\". Orca manages it as a WSL host, so its pairing cannot be replaced here.",
-      "hostSaveFailed": "Orca verified the host but could not save it. Check local settings storage and try again.",
-      "idNeedsNewerOrca": "A server with this id already exists in a format that needs a newer version of Orca.",
+      "alreadyPairedManagedDeployment": "This server is already paired as \"{{name}}\". Quibo runs this server on an SSH host for you; its pairing cannot be replaced or removed here. To decommission it, run `orca environment stop --environment <name> --yes` or use Settings > Quibo on your SSH hosts; for a host that is gone, run `orca environment forget --environment <name> --yes`.",
+      "alreadyPairedSshAccessChangePending": "This server is already paired as \"{{name}}\". This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Quibo Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "alreadyPairedSshAccessLinked": "This server is already paired as \"{{name}}\". Unlink this server's SSH access under Settings > Remote Quibo Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "alreadyPairedUnreadable": "This server is already paired as \"{{name}}\", whose saved settings this version of Quibo cannot read.",
+      "alreadyPairedWslHost": "This server is already paired as \"{{name}}\". Quibo manages it as a WSL host, so its pairing cannot be replaced here.",
+      "hostSaveFailed": "Quibo verified the host but could not save it. Check local settings storage and try again.",
+      "idNeedsNewerOrca": "A server with this id already exists in a format that needs a newer version of Quibo.",
       "invalidPairingCode": "Invalid pairing code. Expected an orca://pair?... URL or bare pairing payload.",
-      "managedDeployment": "Orca runs this server on an SSH host for you; its pairing cannot be replaced or removed here. To decommission it, run `orca environment stop --environment <name> --yes` or use Settings > Orca on your SSH hosts; for a host that is gone, run `orca environment forget --environment <name> --yes`.",
+      "managedDeployment": "Quibo runs this server on an SSH host for you; its pairing cannot be replaced or removed here. To decommission it, run `orca environment stop --environment <name> --yes` or use Settings > Quibo on your SSH hosts; for a host that is gone, run `orca environment forget --environment <name> --yes`.",
       "nameTaken": "A server named \"{{name}}\" already exists.",
       "repairCloudWorkspace": "This server belongs to a cloud workspace, which pairs it again when it resumes.",
-      "repairSaveFailed": "Orca verified the server but could not save the new pairing. Check local settings storage and try again.",
-      "selfPairingCode": "This pairing code is for this Orca itself. Generate the code on the other computer instead.",
-      "sshAccessChangePending": "This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
-      "sshAccessLinked": "Unlink this server's SSH access under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
-      "wslHostDeployment": "Orca runs this server in a WSL distro for you; its pairing cannot be replaced or removed here. Remove the WSL host in Orca, or run `orca environment forget --environment <name> --yes` to remove it without contacting its distro."
+      "repairSaveFailed": "Quibo verified the server but could not save the new pairing. Check local settings storage and try again.",
+      "selfPairingCode": "This pairing code is for this Quibo itself. Generate the code on the other computer instead.",
+      "sshAccessChangePending": "This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Quibo Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "sshAccessLinked": "Unlink this server's SSH access under Settings > Remote Quibo Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "wslHostDeployment": "Quibo runs this server in a WSL distro for you; its pairing cannot be replaced or removed here. Remove the WSL host in Quibo, or run `orca environment forget --environment <name> --yes` to remove it without contacting its distro."
     }
   },
   "runtimeRpc": {
     "startupFailure": {
       "guidance": {
-        "addressInUse": "Another process may be holding the port. Restart Orca to try again.",
-        "invalidPath": "Orca's data folder may be missing, moved, or at a path that is too long. Restore it or use a shorter path, then restart Orca.",
-        "permissionDenied": "Orca couldn't write its runtime file. Check permissions on Orca's data folder, then restart.",
-        "storageUnavailable": "Your disk may be full or read-only. Free up space, then restart Orca.",
-        "unknown": "Restart Orca to try again."
+        "addressInUse": "Another process may be holding the port. Restart Quibo to try again.",
+        "invalidPath": "Quibo's data folder may be missing, moved, or at a path that is too long. Restore it or use a shorter path, then restart Quibo.",
+        "permissionDenied": "Quibo couldn't write its runtime file. Check permissions on Quibo's data folder, then restart.",
+        "storageUnavailable": "Your disk may be full or read-only. Free up space, then restart Quibo.",
+        "unknown": "Restart Quibo to try again."
       }
     }
   },
@@ -3644,7 +3644,7 @@
         "edited": "Edited: {{fact}}",
         "forgot": "Forgot: {{fact}}",
         "forgotMany": "Forgot {{count}} lines",
-        "kept": "Orca · {{chat}} wrote over it",
+        "kept": "Quibo · {{chat}} wrote over it",
         "keptMany": "Kept {{count}} lines other chats wrote over",
         "keptOne": "Kept a line another chat wrote over",
         "owner": "You, in Settings",
@@ -3689,7 +3689,7 @@
     },
     "deleteAccount": {
       "confirmEmailLabel": "Type <email>{{email}}</email> to confirm",
-      "dialogDescription": "This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it.",
+      "dialogDescription": "This permanently deletes your Quibo account (<email>{{email}}</email>) and its cloud data. You can’t undo it.",
       "error": {
         "afterFreezeDetail": "We’ve been notified. Contact <mail>help@stably.ai</mail> if you need help.",
         "alreadyFrozenDetail": "Email <mail>help@stably.ai</mail> for help.",
@@ -3734,16 +3734,16 @@
         "copied_other": "Copied {{count}} servers from {{host}}"
       },
       "found": {
-        "movedMany_one": "Moved {{count}} server to Orca",
-        "movedMany_other": "Moved {{count}} servers to Orca",
+        "movedMany_one": "Moved {{count}} server to Quibo",
+        "movedMany_other": "Moved {{count}} servers to Quibo",
         "summary": "Found {{count}} servers in {{agents}}",
         "summary_one": "Found {{count}} server in {{agents}}",
         "summary_other": "Found {{count}} servers in {{agents}}"
       },
       "move": {
-        "allTitle": "Move {{count}} servers to Orca?",
-        "allTitle_one": "Move {{count}} server to Orca?",
-        "allTitle_other": "Move {{count}} servers to Orca?"
+        "allTitle": "Move {{count}} servers to Quibo?",
+        "allTitle_one": "Move {{count}} server to Quibo?",
+        "allTitle_other": "Move {{count}} servers to Quibo?"
       },
       "signedInToast": "Signed in to {{name}}",
       "toast": {
@@ -3766,20 +3766,20 @@
         "someOff_other": "{{name}} turned off for {{count}} agents",
         "someOn_one": "{{name}} turned on for {{count}} agent",
         "someOn_other": "{{name}} turned on for {{count}} agents",
-        "staleTerminalsAllBusy_one": "{{count}} running session is still working. Restart it when idle to reconnect Orca’s MCP servers.",
-        "staleTerminalsAllBusy_other": "{{count}} running sessions are still working. Restart them when idle to reconnect Orca’s MCP servers.",
+        "staleTerminalsAllBusy_one": "{{count}} running session is still working. Restart it when idle to reconnect Quibo’s MCP servers.",
+        "staleTerminalsAllBusy_other": "{{count}} running sessions are still working. Restart them when idle to reconnect Quibo’s MCP servers.",
         "staleTerminalsOnHost_one": "{{count}} agent terminal on {{host}} uses an older MCP setup",
         "staleTerminalsOnHost_other": "{{count}} agent terminals on {{host}} use an older MCP setup",
         "staleTerminalsRestartIdleBusy_one": "{{restartable}} idle can be resumed here. {{count}} is still working.",
         "staleTerminalsRestartIdleBusy_other": "{{restartable}} idle can be resumed here. {{count}} are still working.",
-        "staleTerminalsRestartManual_one": "Restart it yourself to reconnect Orca’s MCP servers.",
-        "staleTerminalsRestartManual_other": "Restart them yourself to reconnect Orca’s MCP servers.",
+        "staleTerminalsRestartManual_one": "Restart it yourself to reconnect Quibo’s MCP servers.",
+        "staleTerminalsRestartManual_other": "Restart them yourself to reconnect Quibo’s MCP servers.",
         "staleTerminalsRestartSomeAndBusy_one": "{{restartable}} idle can be resumed here, {{busy}} still working, and 1 to restart yourself.",
         "staleTerminalsRestartSomeAndBusy_other": "{{restartable}} idle can be resumed here, {{busy}} still working, and {{count}} to restart yourself.",
         "staleTerminalsRestartSome_one": "{{restartable}} can be resumed here. Restart the other one yourself.",
         "staleTerminalsRestartSome_other": "{{restartable}} can be resumed here. Restart the other {{count}} yourself.",
-        "staleTerminalsRestart_one": "Restart it to reconnect Orca’s MCP servers.",
-        "staleTerminalsRestart_other": "Restart them to reconnect Orca’s MCP servers.",
+        "staleTerminalsRestart_one": "Restart it to reconnect Quibo’s MCP servers.",
+        "staleTerminalsRestart_other": "Restart them to reconnect Quibo’s MCP servers.",
         "staleTerminals_one": "{{count}} agent terminal uses an older MCP setup",
         "staleTerminals_other": "{{count}} agent terminals use an older MCP setup"
       }
@@ -3997,21 +3997,21 @@
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
-        "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
-        "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}"
+        "sshManaged": "{{distro}} already runs the Quibo server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
+        "wsl1": "{{distro}} runs WSL 1, which Quibo no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}"
       },
       "statusDetails": {
-        "guestUnanswered": "The distro is running but didn’t answer Orca’s check.",
-        "installLockWaitGivesUp_one": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minute.",
-        "installLockWaitGivesUp_other": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minutes.",
-        "installLockWaitHolderGone": "The other Orca install in this distro stopped. Orca takes over in a few seconds.",
-        "installLockWait_one": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca takes over in about {{count}} minute.",
-        "installLockWait_other": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca takes over in about {{count}} minutes.",
-        "orcadUnanswered": "Orca’s server in the distro didn’t answer.",
-        "peerCheckFailed": "Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}",
-        "removalUnrecorded": "Orca couldn’t record what this Remove left running: {{detail}}",
-        "restartGaveUp_one": "Could not restart the Orca server in {{distro}} after {{count}} attempt",
-        "restartGaveUp_other": "Could not restart the Orca server in {{distro}} after {{count}} attempts",
+        "guestUnanswered": "The distro is running but didn’t answer Quibo’s check.",
+        "installLockWaitGivesUp_one": "Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo stops waiting in about {{count}} minute.",
+        "installLockWaitGivesUp_other": "Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo stops waiting in about {{count}} minutes.",
+        "installLockWaitHolderGone": "The other Quibo install in this distro stopped. Quibo takes over in a few seconds.",
+        "installLockWait_one": "Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo takes over in about {{count}} minute.",
+        "installLockWait_other": "Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo takes over in about {{count}} minutes.",
+        "orcadUnanswered": "Quibo’s server in the distro didn’t answer.",
+        "peerCheckFailed": "Quibo couldn’t ask the WSL host whether another Quibo on this computer still uses it: {{detail}}",
+        "removalUnrecorded": "Quibo couldn’t record what this Remove left running: {{detail}}",
+        "restartGaveUp_one": "Could not restart the Quibo server in {{distro}} after {{count}} attempt",
+        "restartGaveUp_other": "Could not restart the Quibo server in {{distro}} after {{count}} attempts",
         "runningListUnavailable": "Windows didn’t report whether the distro is running.",
         "runsAsOtherUser": "Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.",
         "serverIdentityReset": "It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.",
@@ -4031,12 +4031,12 @@
         "stackExistingReviewOtherBase": "An open pull request already exists for this branch but does not target the selected parent branch.",
         "stackGithubComOnly": "GitHub stacked pull requests are available only on GitHub.com.",
         "stackGithubOnly": "Stacked pull request creation is available only for GitHub repositories.",
-        "stackHeadAmbiguous": "Orca found multiple open pull requests for the current branch {{head}}.",
-        "stackParentAmbiguous": "Orca found multiple open pull requests for the parent branch {{base}}.",
+        "stackHeadAmbiguous": "Quibo found multiple open pull requests for the current branch {{head}}.",
+        "stackParentAmbiguous": "Quibo found multiple open pull requests for the parent branch {{base}}.",
         "stackParentClosed": "The selected parent belongs to a closed stack.",
         "stackParentMultipleStacks": "The selected parent pull request belongs to multiple stacks.",
         "stackParentNotTop": "Choose the top pull request in the stack as the base branch before adding another layer.",
-        "stackParentUnverified": "Orca could not verify the parent pull request. Retry in a moment.",
+        "stackParentUnverified": "Quibo could not verify the parent pull request. Retry in a moment.",
         "stackParentWithoutReview": "The parent branch {{base}} does not have an open pull request. Create that pull request first.",
         "stackRegistrationFailed": "The pull request was created, but GitHub could not add it to the stack. Retry to finish stack registration.",
         "stackRegistrationUnavailable": "The pull request was created, but GitHub stacks are not available for this repository.",
@@ -4120,7 +4120,7 @@
         "kimiSessionNotFound": "Kimi couldn't find the requested session. Use an existing session or start a new one.",
         "kimiSessionOccupied": "Kimi couldn't use this session because it is active in another client. Stop the session there or exit that client, then try again.",
         "kimiSessionOtherDirectory": "This Kimi session belongs to another directory. Resume it there or use a session created for this workspace.",
-        "kimiUnreadableOutput": "Kimi returned output Orca couldn't read. Try again.",
+        "kimiUnreadableOutput": "Kimi returned output Quibo couldn't read. Try again.",
         "noBranchChanges": "No branch changes to summarize.",
         "noModelForAgent": "No model is available for {{label}}.",
         "noStagedChanges": "No staged changes to summarize.",
@@ -4138,7 +4138,7 @@
         "sourceControlCustomCommandEmpty": "Custom command is empty. Add one in Settings -> Git -> Source Control AI.",
         "stagedChangesReadFailed": "Failed to read staged changes.",
         "timedOut": "Generation timed out after {{seconds}}s.",
-        "windowsBatchUnsafeArguments": "{{label}} runs through a Windows batch script that cannot take the multi-line prompt as an argument. Point Settings at the agent's executable, or use a custom command without {prompt} so Orca sends the prompt on stdin."
+        "windowsBatchUnsafeArguments": "{{label}} runs through a Windows batch script that cannot take the multi-line prompt as an argument. Point Settings at the agent's executable, or use a custom command without {prompt} so Quibo sends the prompt on stdin."
       }
     }
   },
@@ -4173,7 +4173,7 @@
   "tabHoverCard": {
     "namingFailure": {
       "errors": {
-        "agentNotRun": "Orca could not run the chat-name agent.",
+        "agentNotRun": "Quibo could not run the chat-name agent.",
         "antigravityFailed": "Antigravity could not name this chat. Try generating the name again.",
         "chatNameEmptyAfterSanitization": "Generated chat name was empty after sanitization.",
         "grokFailed": "Grok could not name this chat. Try generating the name again.",
@@ -4236,44 +4236,44 @@
   },
   "updates": {
     "failure": {
-      "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
-      "automaticInstallTerminalBusy": "Some terminals would end on restart. Orca will try again on a later update check.",
+      "automaticInstallCheckpointFailed": "Quibo could not save the current window before restarting. Try installing the update again.",
+      "automaticInstallTerminalBusy": "Some terminals would end on restart. Quibo will try again on a later update check.",
       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS, Windows, and Linux.",
-      "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
-      "installerStartFailed": "Could not start the update installer. Orca remains open.",
+      "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Quibo, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Quibo, and install it manually from its release page.",
+      "installerStartFailed": "Could not start the update installer. Quibo remains open.",
       "invalidReleaseTag": "\"{{tag}}\" is not a valid release tag.",
-      "linuxPackageExternallyManaged": "This copy of Orca is managed by your system package manager, so Orca cannot install updates itself. Update Orca through your distribution instead.",
-      "linuxPackageHashMismatch": "The downloaded package no longer matches the verified release, so Orca will not hand it to a package manager. Download the update again, or get it from the official release page.",
-      "linuxPackageInvalidPath": "The downloaded package is not at a usable path, so Orca cannot build a safe install command. Show the package and install it with your package manager.",
-      "linuxPackageManualInstall": "Quit Orca before running the system package install command.",
-      "linuxPackageMarkerUnusable": "Orca could not verify the installed Linux package format, so it will not install this update automatically. Download the update from the official release page and install it manually.",
-      "linuxPackageMetadataUnusable": "The downloaded package metadata could not be verified. Quit Orca before downloading and installing the update from the official release page.",
+      "linuxPackageExternallyManaged": "This copy of Quibo is managed by your system package manager, so Quibo cannot install updates itself. Update Quibo through your distribution instead.",
+      "linuxPackageHashMismatch": "The downloaded package no longer matches the verified release, so Quibo will not hand it to a package manager. Download the update again, or get it from the official release page.",
+      "linuxPackageInvalidPath": "The downloaded package is not at a usable path, so Quibo cannot build a safe install command. Show the package and install it with your package manager.",
+      "linuxPackageManualInstall": "Quit Quibo before running the system package install command.",
+      "linuxPackageMarkerUnusable": "Quibo could not verify the installed Linux package format, so it will not install this update automatically. Download the update from the official release page and install it manually.",
+      "linuxPackageMetadataUnusable": "The downloaded package metadata could not be verified. Quit Quibo before downloading and installing the update from the official release page.",
       "linuxPackageMissing": "The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.",
-      "linuxPackageNoPackageManager": "No supported package manager was found in the system directories, so Orca cannot build a safe install command. Show the package and install it with your package manager.",
-      "linuxPackageNoSudo": "No sudo command was found in the system directories, so Orca cannot build a safe install command. Show the package and install it with your package manager.",
+      "linuxPackageNoPackageManager": "No supported package manager was found in the system directories, so Quibo cannot build a safe install command. Show the package and install it with your package manager.",
+      "linuxPackageNoSudo": "No sudo command was found in the system directories, so Quibo cannot build a safe install command. Show the package and install it with your package manager.",
       "linuxPackageNotRegular": "The downloaded package is no longer a valid file in the update cache. Download the update again, or get it from the official release page.",
-      "linuxPackageReadFailed": "Orca could not read the downloaded package. Download the update again, or get it from the official release page.",
-      "macStagingTimeout": "macOS is still preparing the update. If this persists, quit and reopen Orca.",
-      "profileStateRollbackRequired": "This build predates SQLite profile storage. Quit Orca and run the current CLI’s “{{command}}” for each profile before installing it manually.",
+      "linuxPackageReadFailed": "Quibo could not read the downloaded package. Download the update again, or get it from the official release page.",
+      "macStagingTimeout": "macOS is still preparing the update. If this persists, quit and reopen Quibo.",
+      "profileStateRollbackRequired": "This build predates SQLite profile storage. Quit Quibo and run the current CLI’s “{{command}}” for each profile before installing it manually.",
       "rateLimitedInMinute": "GitHub rate limit reached. Try again in about a minute.",
-      "rateLimitedInMinuteSignedOut": "GitHub rate limit reached. Try again in about a minute, or run `gh auth login` so Orca can use your account's higher limit.",
-      "rateLimitedInMinutesSignedOut_one": "GitHub rate limit reached. Try again in about {{count}} minute, or run `gh auth login` so Orca can use your account's higher limit.",
-      "rateLimitedInMinutesSignedOut_other": "GitHub rate limit reached. Try again in about {{count}} minutes, or run `gh auth login` so Orca can use your account's higher limit.",
+      "rateLimitedInMinuteSignedOut": "GitHub rate limit reached. Try again in about a minute, or run `gh auth login` so Quibo can use your account's higher limit.",
+      "rateLimitedInMinutesSignedOut_one": "GitHub rate limit reached. Try again in about {{count}} minute, or run `gh auth login` so Quibo can use your account's higher limit.",
+      "rateLimitedInMinutesSignedOut_other": "GitHub rate limit reached. Try again in about {{count}} minutes, or run `gh auth login` so Quibo can use your account's higher limit.",
       "rateLimitedInMinutes_one": "GitHub rate limit reached. Try again in about {{count}} minute.",
       "rateLimitedInMinutes_other": "GitHub rate limit reached. Try again in about {{count}} minutes.",
       "rateLimitedSoon": "GitHub rate limit reached. Try again in a few minutes.",
-      "rateLimitedSoonSignedOut": "GitHub rate limit reached. Try again in a few minutes, or run `gh auth login` so Orca can use your account's higher limit.",
+      "rateLimitedSoonSignedOut": "GitHub rate limit reached. Try again in a few minutes, or run `gh auth login` so Quibo can use your account's higher limit.",
       "releaseListFailed": "Could not list {{channel}} builds (HTTP {{status}}).",
       "releaseListUnreadable": "Could not read the {{channel}} release list.",
       "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
       "releaseRepoNotFound": "No releases repository found at {{repo}}.",
-      "restartToInstallFailedMac": "Could not restart to install the update. Quit and reopen Orca, then try again.",
-      "runningInstancesCheckFailed": "Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.",
-      "serveNotSupervised": "This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.",
-      "serveRestartPrepareFailed": "Could not prepare the supervised server restart. Orca remains running.",
+      "restartToInstallFailedMac": "Could not restart to install the update. Quit and reopen Quibo, then try again.",
+      "runningInstancesCheckFailed": "Could not check for other running Quibo instances. Quibo remains open. Try again. If the check keeps failing, close the other Quibo instances and background orca serve servers, then quit Quibo to let the update install on exit. Reopen Quibo afterwards.",
+      "serveNotSupervised": "This orca serve process was not started by an update-capable supervisor. Keep it running and update Quibo through its service manager.",
+      "serveRestartPrepareFailed": "Could not prepare the supervised server restart. Quibo remains running.",
       "serveUpdateIncomplete": "The server update did not complete: {{reason}}",
       "unknownReleaseChannel": "Unknown release channel \"{{channel}}\".",
-      "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
+      "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Quibo's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes."
     }
   },

@@ -12,7 +12,7 @@ export function relayedWslHostMetadata(
   if (relayed?.needsUpdate) {
     return t(
       'hosts.relayedWsl.needsUpdate',
-      'Update Orca on {{distro}} to open its projects here',
+      'Update Quibo on {{distro}} to open its projects here',
       { distro: relayed.distro }
     )
   }
@@ -20,7 +20,7 @@ export function relayedWslHostMetadata(
     return t('hosts.relayedWsl.asleep', 'Asleep on {{machine}}', { machine: relayed.pairedName })
   }
   if (relayed?.stopped) {
-    return t('hosts.relayedWsl.stopped', 'Stopped. Start it in Orca on {{machine}}', {
+    return t('hosts.relayedWsl.stopped', 'Stopped. Start it in Quibo on {{machine}}', {
       machine: relayed.pairedName
     })
   }

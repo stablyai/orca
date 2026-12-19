@@ -49,7 +49,7 @@ export function AppRailIntroCard({
         <div className="px-[18px] pt-4 pb-4">
           <div className="mb-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-unread">
             <Sparkles className="size-3" aria-hidden="true" />
-            {t('appRail.intro.eyebrow', 'New in Orca')}
+            {t('appRail.intro.eyebrow', 'New in Quibo')}
           </div>
           <h2 id={HEADING_ID} className="text-[16px] leading-snug font-semibold tracking-[-0.02em]">
             {t('appRail.intro.title', 'Meet the App rail')}

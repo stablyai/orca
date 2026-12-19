@@ -179,7 +179,7 @@ export function MobileBotGitHubSetup(props: {
                       }),
                       t(
                         'bots.github.connect.readsOnly',
-                        'Orca only reads your GitHub username and id.'
+                        'Quibo only reads your GitHub username and id.'
                       )
                     ])
               }
@@ -239,16 +239,16 @@ export function MobileBotGitHubSetup(props: {
                 state?.ipAllowListBlocked
                   ? t(
                       'bots.github.connect.ipAllowList',
-                      'Your organization\'s IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on "Enable IP allow list configuration for installed GitHub Apps".'
+                      'Your organization\'s IP allow list blocks Quibo. In your GitHub organization settings, under IP allow list, turn on "Enable IP allow list configuration for installed GitHub Apps".'
                     )
                   : trip.status === 'linked' && trip.link?.install === 'requested'
                     ? t(
                         'bots.github.connect.requested',
-                        'An owner of the organization has been asked to approve the Orca app.'
+                        'An owner of the organization has been asked to approve the Quibo app.'
                       )
                     : t(
                         'bots.github.connect.notInstalled',
-                        'The Orca app is not on any of your repositories yet.'
+                        'The Quibo app is not on any of your repositories yet.'
                       )
               }
               subtitleLines={state?.ipAllowListBlocked ? 0 : 2}

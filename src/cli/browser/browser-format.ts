@@ -261,7 +261,7 @@ export function formatBrowserActionEffects(result: unknown): string {
   }
   if (effects.blockedPrint) {
     lines.push(
-      `${effects.blockedPrint.origin} tried to open the system print dialog, which Orca blocked so it wouldn't take over the user's screen. To save the page as a PDF, run \`pdf\`.`
+      `${effects.blockedPrint.origin} tried to open the system print dialog, which Quibo blocked so it wouldn't take over the user's screen. To save the page as a PDF, run \`pdf\`.`
     )
   }
   if (effects.loading) {

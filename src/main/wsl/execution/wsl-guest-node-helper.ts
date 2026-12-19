@@ -63,7 +63,7 @@ export async function runWslGuestNodeHelper(args: {
 }): Promise<string> {
   const helper = await findBundledHelper(args.helperFilename)
   if (!helper) {
-    throw new Error(`The bundled WSL ${args.helperLabel} helper is missing. Reinstall Orca.`)
+    throw new Error(`The bundled WSL ${args.helperLabel} helper is missing. Reinstall Quibo.`)
   }
   const requireRunning = args.requireRunning ?? (async () => {})
   const run = async (spec: WslSpec, timeoutMs?: number) => {

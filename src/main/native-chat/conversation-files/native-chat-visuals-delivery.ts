@@ -102,7 +102,7 @@ export function nativeChatVisualsSection(
   return [
     '## Inline visuals',
     '',
-    `Orca can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`,
+    `Quibo can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`,
     ...(scratchFolder ? [nativeChatVisualsScratchNote(scratchFolder)] : [])
   ].join('\n')
 }

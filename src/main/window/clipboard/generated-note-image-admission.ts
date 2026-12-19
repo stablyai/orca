@@ -48,7 +48,7 @@ export function saveGeneratedNoteImage<T>(
 ): Promise<T> {
   return queueGeneratedNoteImageSave(async () => {
     if (!(png instanceof Uint8Array) || !(await isAdmissibleGeneratedNoteImage(png))) {
-      throw new Error('Notes image is not a PNG Orca can save.')
+      throw new Error('Notes image is not a PNG Quibo can save.')
     }
     return save(Buffer.from(png))
   })

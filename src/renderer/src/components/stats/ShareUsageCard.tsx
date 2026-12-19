@@ -114,7 +114,7 @@ function CardHeader(props: { providerLabel: string; range: string }): React.JSX.
         </div>
         <div style={{ display: 'inline-block', verticalAlign: 'middle', marginLeft: 10 }}>
           <div style={{ fontSize: 14, fontWeight: 600, color: '#fafafa', lineHeight: 1.2 }}>
-            {t('auto.components.stats.ShareUsageCard.0eb31e79ee', 'Orca IDE')}
+            {t('auto.components.stats.ShareUsageCard.0eb31e79ee', 'Quibo IDE')}
           </div>
           <div style={{ fontSize: 10, color: '#555', letterSpacing: 0.3 }}>
             {props.providerLabel} {t('auto.components.stats.ShareUsageCard.da62578d9d', 'Usage')}

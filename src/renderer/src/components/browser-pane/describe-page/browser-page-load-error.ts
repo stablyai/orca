@@ -18,7 +18,7 @@ export function describeBrowserPageAttachFailure(
     reason === 'cookies_incomplete'
       ? translate('auto.App.12e77cf12b', 'Session restore failed')
       : translate('browser.cookieImport.errors.readFailed', 'Could not read {{browser}} cookies.', {
-          browser: 'Orca'
+          browser: 'Quibo'
         })
   if (reason === 'keychain_locked') {
     const unlock = translate(
@@ -32,11 +32,11 @@ export function describeBrowserPageAttachFailure(
       window.api.platform?.get().platform === 'linux'
         ? translate(
             'browser.guestRecovery.keyringUnavailable',
-            'Unlock your keyring and restart Orca with --password-store=gnome-libsecret for GNOME Keyring or --password-store=kwallet6 for KWallet.'
+            'Unlock your keyring and restart Quibo with --password-store=gnome-libsecret for GNOME Keyring or --password-store=kwallet6 for KWallet.'
           )
         : translate(
             'browser.guestRecovery.keychainUnavailable',
-            'Set up and unlock your system keychain, then restart Orca from a signed-in desktop session.'
+            'Set up and unlock your system keychain, then restart Quibo from a signed-in desktop session.'
           )
     return `${message} ${guidance}`
   }

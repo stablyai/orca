@@ -75,7 +75,7 @@ export function NodeDistMirrorSettingField({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.AdvancedNetworkSettingsSection.nodeDistMirrorDescription',
-            'Optional Node mirror for SSH and WSL installs. Orca checks files against the expected release.'
+            'Optional Node mirror for SSH and WSL installs. Quibo checks files against the expected release.'
           )}
         </p>
       )}

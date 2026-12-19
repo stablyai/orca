@@ -86,7 +86,10 @@ export async function createProfileStateStoreForStartup(
       onFailure:
         options.onPersistenceFailure ??
         ((error) =>
-          console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
+          console.error(
+            '[persistence] Saving has stopped. Restart Quibo before continuing.',
+            error
+          ))
     }
   )
   // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones

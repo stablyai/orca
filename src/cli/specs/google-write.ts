@@ -5,7 +5,7 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 const AS_OWNER =
   "Acts as the Google account connected on this computer (your owner's, in a bot), with --account <email> when there are several. A bot needs its owner to turn Google on for it."
 const ASKED_BY =
-  'When someone other than your owner asked, Orca ends the text with "asked by <name> via <you>".'
+  'When someone other than your owner asked, Quibo ends the text with "asked by <name> via <you>".'
 const NOTIFY = 'Guests get Google’s normal emails about it; --no-notify skips them.'
 const ONE_OCCURRENCE =
   'On a repeating event this changes the one occurrence named (refs from `orca calendar list` are occurrences); --series changes all of them.'

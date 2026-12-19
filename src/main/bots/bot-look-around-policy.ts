@@ -210,7 +210,7 @@ export function lookAroundCommandRefusal(
       const selector = SELECTOR_FLAG.exec(part)?.[0]
       if (selector) {
         // Named by the flag alone: no refusal may echo the part, or the word a shell check quotes.
-        return notARead(`"${selector}" makes this more than a read of this Orca`)
+        return notARead(`"${selector}" makes this more than a read of this Quibo`)
       }
       return parts.length > 1 ? `${refusal} Refused part: ${part || '(empty)'}` : refusal
     }

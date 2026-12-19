@@ -334,7 +334,7 @@ describe('Discord setup auto-attach paths', () => {
     expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
   })
 
-  it('keeps the setup dialog and watch alive when opening the invite in Orca browser and attaches on callback', async () => {
+  it('keeps the setup dialog and watch alive when opening the invite in Quibo browser and attaches on callback', async () => {
     const cedar = makeBot('bot-cedar', 'Cedar')
     const workspaceId = folderWorkspaceKey(cedar.folderWorkspaceId)
     publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
@@ -362,7 +362,7 @@ describe('Discord setup auto-attach paths', () => {
     await flush()
 
     const orcaBrowserOption = screen.getByRole('menuitem', {
-      name: /Orca browser on this computer/
+      name: /Quibo browser on this computer/
     })
     fireEvent.click(orcaBrowserOption)
     await flush(12)
@@ -598,7 +598,7 @@ describe('Discord setup auto-attach paths', () => {
     // Open in regular browser -> enters waiting screen.
     fireEvent.click(screen.getByRole('button', { name: 'Add to Discord' }))
     await flush()
-    expect(screen.getByText('Finish adding Orca to your server in Discord…')).toBeTruthy()
+    expect(screen.getByText('Finish adding Quibo to your server in Discord…')).toBeTruthy()
 
     // Approval arrives, but bots.update fails once.
     runtime.setGuilds([makeGuild(GUILD_HARBOR, 'Harbor Ops', 200)])
@@ -609,7 +609,7 @@ describe('Discord setup auto-attach paths', () => {
     await flush()
 
     // Must leave waiting mode and show the newly installed server's Add button for recovery.
-    expect(screen.queryByText('Finish adding Orca to your server in Discord…')).toBeNull()
+    expect(screen.queryByText('Finish adding Quibo to your server in Discord…')).toBeNull()
     expect(screen.getByText('Harbor Ops')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     await flush()

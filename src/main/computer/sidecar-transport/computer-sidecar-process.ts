@@ -53,7 +53,7 @@ const IDLE_SHUTDOWN_MS = 2 * 60_000
 function ignoreStaleChildError(): void {}
 
 export function computerSidecarMissingMessage(entryPath: string): string {
-  return `Computer use isn't available on this host: its Orca install has no computer-use sidecar (${entryPath}). On an Orca server installed before computer use shipped with it, update or reprovision the server.`
+  return `Computer use isn't available on this host: its Quibo install has no computer-use sidecar (${entryPath}). On a Quibo server installed before computer use shipped with it, update or reprovision the server.`
 }
 
 export class ComputerSidecarProcess {

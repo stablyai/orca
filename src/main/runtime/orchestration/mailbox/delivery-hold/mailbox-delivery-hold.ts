@@ -120,13 +120,13 @@ export function describeMailboxDeliveryHold(
   switch (hold.kind) {
     case 'asleep':
       if (hold.waking || hold.resuming) {
-        return `Queued. Orca is ${hold.waking ? 'waking' : 'resuming'} ${hold.agentName}; the message will be delivered when it's back.`
+        return `Queued. Quibo is ${hold.waking ? 'waking' : 'resuming'} ${hold.agentName}; the message will be delivered when it's back.`
       }
       if (hold.liveShell) {
         return `Queued. Re-run ${hold.agentName} in that terminal; the message is waiting.`
       }
       return hold.failed
-        ? `Queued. Orca couldn't resume ${hold.agentName} in ${hold.workspaceName ?? 'its workspace'} because the agent didn't reconnect; open its tab to try again. The message is waiting.`
+        ? `Queued. Quibo couldn't resume ${hold.agentName} in ${hold.workspaceName ?? 'its workspace'} because the agent didn't reconnect; open its tab to try again. The message is waiting.`
         : `Queued. Open ${hold.openTab ? 'its tab' : (hold.workspaceName ?? 'its workspace')} to resume ${hold.agentName}; the message is waiting.`
     case 'stopping':
       return `Queued. The message waits for ${recipient}'s current turn to end (${TERMINAL_TURN_STOP_HOLD_MS / 1000} seconds at most), then is delivered as normal mail.`
@@ -137,23 +137,23 @@ export function describeMailboxDeliveryHold(
     case 'draft':
       return `Queued. ${recipient}'s terminal has typed text that is not sent yet; delivery is held until it is sent or cleared.`
     case 'restoring':
-      return `Queued. ${recipient}'s terminal is still restoring; delivery waits until Orca can read it.`
+      return `Queued. ${recipient}'s terminal is still restoring; delivery waits until Quibo can read it.`
     case 'blocked':
       return `Queued. ${recipient} is blocked (${hold.reason}); delivery is held until that clears.`
     case 'busy-program':
-      return `Queued. ${recipient}'s terminal is running a program Orca does not type into; delivery waits until the agent is back at its prompt.`
+      return `Queued. ${recipient}'s terminal is running a program Quibo does not type into; delivery waits until the agent is back at its prompt.`
     case 'overlay':
       return `Queued. ${recipient}'s screen shows something that refuses typed input; delivery waits until it closes.`
     case 'unsettled':
       return `Queued. ${recipient} has not settled at its prompt (an open request or question, or output still arriving); delivery waits until it does.`
     case 'unverified':
-      return `Queued. Orca can't notify the agent in ${hold.terminal} right now with the evidence it has. The agent in ${hold.terminal} can read it by running \`${receiverCli} orchestration check${orchestrationCheckRunFlag(recipient)} --terminal ${hold.terminal}\` in its own terminal; don't run this yourself or type into its terminal. Orca will notify it once it can verify the agent accepts input; if it needs the message sooner, tell the user.`
+      return `Queued. Quibo can't notify the agent in ${hold.terminal} right now with the evidence it has. The agent in ${hold.terminal} can read it by running \`${receiverCli} orchestration check${orchestrationCheckRunFlag(recipient)} --terminal ${hold.terminal}\` in its own terminal; don't run this yourself or type into its terminal. Quibo will notify it once it can verify the agent accepts input; if it needs the message sooner, tell the user.`
     case 'unreachable':
       return `Queued for ${hold.terminal}, but it can't be read in that terminal: it only reads its Task's mail. Message its coordinator instead.`
     case 'not-read':
       return hold.reads
-        ? `Queued for ${recipient}, but the agent in ${hold.terminal} reads ${mailboxOwnerRole(hold.reads)}, so Orca won't notify it of this message and its own check won't read it. Message ${hold.terminal} directly instead.`
-        : `Queued for ${recipient}, but the agent in ${hold.terminal} can't read this mailbox there, so Orca won't notify it of this message. Tell the user instead.`
+        ? `Queued for ${recipient}, but the agent in ${hold.terminal} reads ${mailboxOwnerRole(hold.reads)}, so Quibo won't notify it of this message and its own check won't read it. Message ${hold.terminal} directly instead.`
+        : `Queued for ${recipient}, but the agent in ${hold.terminal} can't read this mailbox there, so Quibo won't notify it of this message. Tell the user instead.`
     case 'behind-prompt':
       return `Queued behind an open prompt; ${recipient} sees it after the prompt is answered.`
     case 'detached':
@@ -188,8 +188,8 @@ export function describeUnreadableMailboxRefusal(
     return `${hold.terminal} can't read mail sent to this mailbox: it only reads its Task's mail. Message its coordinator instead. No message was sent.`
   }
   return hold.reads
-    ? `${recipient} can't be read by ${hold.terminal}: it reads ${mailboxOwnerRole(hold.reads)}, so Orca won't notify it and its own check won't read it. Message ${hold.terminal} directly instead. No message was sent.`
-    : `${recipient} can't be read in ${hold.terminal}, so Orca won't notify it. Tell the user instead. No message was sent.`
+    ? `${recipient} can't be read by ${hold.terminal}: it reads ${mailboxOwnerRole(hold.reads)}, so Quibo won't notify it and its own check won't read it. Message ${hold.terminal} directly instead. No message was sent.`
+    : `${recipient} can't be read in ${hold.terminal}, so Quibo won't notify it. Tell the user instead. No message was sent.`
 }
 
 const STATIC_IMMEDIATE_HOLD_REASONS = {
@@ -203,7 +203,7 @@ const STATIC_IMMEDIATE_HOLD_REASONS = {
   'busy-program': 'its terminal is running another program',
   overlay: 'its screen shows a dialog or menu refusing input',
   unsettled: 'it has not settled at its prompt',
-  unverified: 'Orca cannot verify that its agent is idle and taking input',
+  unverified: 'Quibo cannot verify that its agent is idle and taking input',
   'behind-prompt': 'it is waiting behind an open prompt',
   detached: 'it is not attached to a live session or terminal',
   'failed-turn': 'its last turn failed or hit a usage limit'
@@ -284,21 +284,21 @@ function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undef
   }
   if (limit.state === 'scheduled') {
     const at = formatUsageLimitResetClock(limit.continueAt ?? limit.resetsAt)
-    return `Queued. ${recipient} stopped at its usage limit; Orca continues it at ${at}, then delivers this.`
+    return `Queued. ${recipient} stopped at its usage limit; Quibo continues it at ${at}, then delivers this.`
   }
   if (limit.state === 'none') {
-    return `Queued. ${recipient} stopped at its usage limit and Orca has no reset time to promise; delivery waits until the chat continues.`
+    return `Queued. ${recipient} stopped at its usage limit and Quibo has no reset time to promise; delivery waits until the chat continues.`
   }
   if (limit.state === 'off' && limit.off === 'asleep') {
-    return `Queued. ${recipient} stopped at its usage limit while its workspace sleeps; Orca can continue it once the workspace wakes, then delivers this.`
+    return `Queued. ${recipient} stopped at its usage limit while its workspace sleeps; Quibo can continue it once the workspace wakes, then delivers this.`
   }
   if (limit.state === 'off' && limit.off !== 'setting') {
-    return `Queued. ${recipient} stopped at its usage limit and Orca has not scheduled a continue for it; delivery waits until the chat continues.`
+    return `Queued. ${recipient} stopped at its usage limit and Quibo has not scheduled a continue for it; delivery waits until the chat continues.`
   }
   const why = {
     off: 'automatic continue is off in Settings',
     cancelled: 'automatic continue was cancelled for this chat',
     failed: 'automatic continue gave up on this chat'
   }[limit.state]
-  return `Queued. ${recipient} stopped at its usage limit and Orca will not continue it on its own (${why}); delivery waits until a person continues the chat.`
+  return `Queued. ${recipient} stopped at its usage limit and Quibo will not continue it on its own (${why}); delivery waits until a person continues the chat.`
 }

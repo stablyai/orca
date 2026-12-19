@@ -69,7 +69,7 @@ it('serves the call when the host is ready again by the re-read', async () => {
 it('refuses as retryable, without parking, when the distro still reads running', async () => {
   const { value, publishStopped } = port('unreachable')
   await expect(ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)).rejects.toThrow(
-    'Could not connect to the remote Orca runtime in Ubuntu yet'
+    'Could not connect to the remote Quibo runtime in Ubuntu yet'
   )
   expect(publishStopped).not.toHaveBeenCalled()
   expect(value.parked.has(ENVIRONMENT_ID)).toBe(false)

@@ -394,7 +394,7 @@ it('names the host terminal cap when a worker start the failed turn made was ref
   // The run's coordinator also got the failed start's own mail.
   expect(notices()).toContainEqual(
     expect.stringContaining(
-      "Helper's turn failed: Orca refused the terminal of a worker it started because this host is at its terminal limit (256 of 256 terminals in use)."
+      "Helper's turn failed: Quibo refused the terminal of a worker it started because this host is at its terminal limit (256 of 256 terminals in use)."
     )
   )
 })
@@ -567,7 +567,7 @@ it("tells a question's asker once, without ending it, when its chat never starte
   })
   expect(told[0]?.body).toContain(r1)
   expect(told[0]?.body).toContain(
-    "If that reason tells you to send it or try again, don't: Orca hands it over on that chat's next turn that starts."
+    "If that reason tells you to send it or try again, don't: Quibo hands it over on that chat's next turn that starts."
   )
   expect(db.getBotRequestOutcome(r1)).toBeNull()
   // Still unread, so the chat's next turn that starts hands it over.
@@ -607,7 +607,7 @@ it('says a never-started send waits as a Retry card when its card took it back',
   expect(db.getBotRequestOutcome(r1)).toBeNull()
 })
 
-it('a hung start Orca stopped after the send was handed over still ends the handoff as it did', async () => {
+it('a hung start Quibo stopped after the send was handed over still ends the handoff as it did', async () => {
   const r1 = request('fix this')
   refuse('m1', r1, HOST_STOPPED, { handedOver: true })
 

@@ -45,7 +45,7 @@ export const DESKTOP_BROWSER_BRIDGE_SETTING_LABEL = 'Browser tab control'
 /** The desktop also withholds the bridge while this host's pages browse from the desktop's own network. */
 export const DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL = 'Settings › Browser › SSH workspaces'
 
-export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE = `No Orca desktop is sharing its browser with this host. On your desktop, open this host's SSH settings and turn on "${DESKTOP_BROWSER_BRIDGE_SETTING_LABEL}", make sure ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} is "SSH host" (and click "Use SSH host" next to this host if listed), and keep the host connected. The desktop needs an Orca version that supports it.`
+export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE = `No Quibo desktop is sharing its browser with this host. On your desktop, open this host's SSH settings and turn on "${DESKTOP_BROWSER_BRIDGE_SETTING_LABEL}", make sure ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} is "SSH host" (and click "Use SSH host" next to this host if listed), and keep the host connected. The desktop needs a Quibo version that supports it.`
 
 export const DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD =
   'desktopBrowserBridge.setUnroutedStatus'

@@ -33,7 +33,7 @@ export function pluginTrustWarnings(trust: PluginTrust, t: Translate = translate
     warnings.push(
       t(
         'auto.components.settings.PluginConsentDialog.fullAccessWarning',
-        'Full access: runs as a normal program and can read your files, use your saved logins and SSH keys, use the network, run other programs and control Orca, including your terminals and agents.'
+        'Full access: runs as a normal program and can read your files, use your saved logins and SSH keys, use the network, run other programs and control Quibo, including your terminals and agents.'
       )
     )
   }
@@ -54,7 +54,7 @@ export function pluginTrustWarnings(trust: PluginTrust, t: Translate = translate
     warnings.push(
       t(
         'auto.components.settings.PluginConsentDialog.uiWarning',
-        "Runs the publisher's code inside Orca to draw its view. Orca shows what it can access and asks before enabling it."
+        "Runs the publisher's code inside Quibo to draw its view. Quibo shows what it can access and asks before enabling it."
       )
     )
   }

@@ -55,7 +55,7 @@ export function showWslRuntimeRetiredNotice(args: {
     // Describes the pin that just happened; the action's own trade-offs show where it is chosen.
     description: translate(
       'wslRuntimeRetired.pinnedBody',
-      "Orca doesn't run projects stored on Windows drives in WSL anymore, so this project's Git, terminals and agents run on Windows. To run agents in {{distro}} too, add the folder to {{distro}} as well.",
+      "Quibo doesn't run projects stored on Windows drives in WSL anymore, so this project's Git, terminals and agents run on Windows. To run agents in {{distro}} too, add the folder to {{distro}} as well.",
       { distro: host.distro }
     ),
     duration: Number.POSITIVE_INFINITY,

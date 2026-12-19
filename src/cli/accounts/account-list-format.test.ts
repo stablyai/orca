@@ -34,7 +34,7 @@ describe('formatAccountsBlock', () => {
         '  system  System default',
         '  id-one  shared@example.test  Acme',
         '  id-two  shared@example.test  Organization ···2222 (active)',
-        '  id-three  shared@example.test (sign in again in Orca Settings > AI Provider Accounts)'
+        '  id-three  shared@example.test (sign in again in Quibo Settings > AI Provider Accounts)'
       ].join('\n')
     )
   })

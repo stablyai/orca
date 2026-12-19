@@ -31,7 +31,7 @@ it('reads the fallback row in the UI language on its provider-frame row', async 
   expect(nativeChatNoticeBlock([block])).toBeUndefined()
   await setRendererUiLanguage('zh-Hant')
   render(<ProviderFrameRow block={block} />)
-  expect(screen.getByText('Claude 傳送了 Orca 目前還無法顯示的內容')).toBeTruthy()
+  expect(screen.getByText('Claude 傳送了 Quibo 目前還無法顯示的內容')).toBeTruthy()
 })
 
 it("keeps any other provider-frame row's words", async () => {

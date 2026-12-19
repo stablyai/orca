@@ -97,11 +97,11 @@ export const AGENT_SESSION_FAILURE_COPY = {
   codexSystemHomeMissing:
     'Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd "$HOME" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.',
   agentCommandNotRunnable:
-    "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
+    "{{agent}}'s Command in Settings → Agents must start with a program Quibo can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
   agentCommandFailed:
     "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
   runtimeNotInstalled:
-    "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
+    "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Quibo.",
   autoPermissionUnavailable:
     "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
   fullAccessAsRoot:
@@ -109,9 +109,9 @@ export const AGENT_SESSION_FAILURE_COPY = {
   botToolsNeedStatusHooks:
     "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
   botToolsGatewayOutdated:
-    "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
+    "{{agent}}'s gateway is still running an older copy of Quibo's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
   launchPreparationFailed:
-    "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
+    "Quibo couldn't prepare {{agent}} to start on the computer running this chat.",
   conversationOpenElsewhere:
     'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
   claudeBackgroundSessionOwned:
@@ -171,10 +171,10 @@ export const AGENT_SESSION_FAILURE_COPY = {
   emptyMessage: 'This message is empty, so it was not sent.',
   commandUnavailable: "This command isn't available in {{agent}} chats, so it was not sent.",
   queueFull: 'Too many messages were waiting for the agent, so this one was not sent.',
-  writeFailed: "Orca couldn't hand this message to the agent, so it was not sent.",
+  writeFailed: "Quibo couldn't hand this message to the agent, so it was not sent.",
   cancelled: 'This message was withdrawn before the agent started it.',
   chatClosed: 'The chat closed before this message was sent.',
-  hostRestarted: 'Orca restarted before this message was sent.',
+  hostRestarted: 'Quibo restarted before this message was sent.',
   notDelivered: 'This message was not delivered.',
   notDeliveredSendAgain: 'This message was not delivered. Send it again to continue.',
   commandRefused: "This command didn't run.",
@@ -199,9 +199,9 @@ export const AGENT_SESSION_FAILURE_COPY = {
   backgroundTaskNotStopped: "The background task wasn't stopped.",
   backgroundTasksNotStopped: "The background tasks weren't stopped.",
   answerUnconfirmed: 'Your answer was recorded but the agent did not confirm it.',
-  hostFault: "Orca ran into a problem, so this didn't go through.",
-  hostFaultTryAgain: "Orca ran into a problem, so this didn't go through. Try again.",
-  hostStopped: '{{agent}} never finished starting, so Orca stopped it.',
+  hostFault: "Quibo ran into a problem, so this didn't go through.",
+  hostFaultTryAgain: "Quibo ran into a problem, so this didn't go through. Try again.",
+  hostStopped: '{{agent}} never finished starting, so Quibo stopped it.',
   providerRateLimited: '{{agent}} is rate-limited and retrying.',
   providerRetrying: '{{agent}} hit a temporary problem and is retrying.',
   providerRetryingQuoted: '{{agent}} is retrying: {{detail}}.',

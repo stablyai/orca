@@ -245,7 +245,7 @@ export function ConnectIntegrationsList({
           )}
           description={t(
             'auto.components.feature.wall.ConnectIntegrationsList.review_step_description',
-            'Connect a review provider so Orca can show PR or MR status, checks, and reviews.'
+            'Connect a review provider so Quibo can show PR or MR status, checks, and reviews.'
           )}
           summary={
             <Trans
@@ -276,11 +276,11 @@ export function ConnectIntegrationsList({
           expanded={taskExpanded}
           title={t(
             'auto.components.feature.wall.ConnectIntegrationsList.task_step_title',
-            'Start agents on your tasks without leaving Orca'
+            'Start agents on your tasks without leaving Quibo'
           )}
           description={t(
             'auto.components.feature.wall.ConnectIntegrationsList.33b650af52',
-            'Connect where your team tracks work. Orca starts workspaces with the issue title, link, and context already attached.'
+            'Connect where your team tracks work. Quibo starts workspaces with the issue title, link, and context already attached.'
           )}
           summary={
             status.trackerProviderName ? (

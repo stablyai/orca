@@ -50,7 +50,7 @@ describe('GrokAccountsSection', () => {
 
     expect(
       await screen.findByText(
-        'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.'
+        'Grok sign-in expired — run grok on the computer running Quibo; sign in if prompted. No chat message is needed.'
       )
     ).toBeTruthy()
     expect(
@@ -77,7 +77,7 @@ describe('GrokAccountsSection', () => {
           weekly: null,
           updatedAt: 1_000,
           error:
-            'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.',
+            'Grok sign-in expired — run grok on the computer running Quibo; sign in if prompted. No chat message is needed.',
           status: 'error',
           usageMetadata: { failureKind: 'delegated-refresh-required', source: 'oauth' }
         }

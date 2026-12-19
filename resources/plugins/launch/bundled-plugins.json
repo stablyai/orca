@@ -9,12 +9,12 @@
     {
       "pluginKey": "stablyai.orca-github-vscode-theme",
       "path": "stablyai.orca-github-vscode-theme",
-      "contentHash": "7e17af8557dd0163ee0bc74aca3a6eb227f00bdd4b2ca04a68d78d891a24afb3"
+      "contentHash": "3c2cc81075f63893e59006443de7088a6c1032a38ca7e16cf21043ad012bc6b8"
     },
     {
       "pluginKey": "stablyai.orca-vscode-default-themes",
       "path": "stablyai.orca-vscode-default-themes",
-      "contentHash": "ce11b29f4c21bedeaa3613e7ce9c4a6863f800e6945754ad1e36d04e24991139"
+      "contentHash": "170885c0386a5477556aed3c4b8bd8bad58e6e83f887cbe2f3ba3d56f7b6868b"
     }
   ]
 }

@@ -56,7 +56,7 @@ export const WSL_MOVE_HANDLER_CHANNELS = [
 type RendererEvent = { sender?: Pick<WebContents, 'id' | 'session'> }
 
 export const WSL_MOVE_USE_HERE_RETIRED_MESSAGE =
-  'Use on this computer again is no longer available. The project stays on its WSL host; remove the host to remove it from Orca.'
+  'Use on this computer again is no longer available. The project stays on its WSL host; remove the host to remove it from Quibo.'
 
 export function registerWslMoveHandlers(
   getUserDataPath: () => string,

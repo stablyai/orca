@@ -122,7 +122,7 @@ const CASES: Case[] = [
   [
     AG,
     'antigravityUsageCommandUnsupported',
-    `${NA} This version of the Antigravity CLI answers \`/usage\` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update \`agy\` and restart Orca.`
+    `${NA} This version of the Antigravity CLI answers \`/usage\` as a prompt instead of a command, so Quibo stopped asking rather than spend quota on it. Update \`agy\` and restart Quibo.`
   ],
   [
     AG,

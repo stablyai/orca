@@ -62,7 +62,7 @@ function replyCaller(): ReplyCaller {
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    'Run this from an agent a Slack, GitHub or Linear message woke; this is not an Orca agent pane or chat.'
+    'Run this from an agent a Slack, GitHub or Linear message woke; this is not a Quibo agent pane or chat.'
   )
 }
 
@@ -157,7 +157,7 @@ async function stageReplyFiles(
     if (!slot.result.upload) {
       throw new RuntimeClientError(
         'cloud_lacks_direct_files',
-        "Orca Cloud didn't say where to send the file; nothing was posted. Update Orca and try again."
+        "Quibo Cloud didn't say where to send the file; nothing was posted. Update Quibo and try again."
       )
     }
     await uploadFile(slot.result.upload.url, file)

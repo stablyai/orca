@@ -81,7 +81,7 @@ function DeleteOrcaChatsSwitch(props: HistorySettingProps): React.JSX.Element {
             <TooltipContent side="bottom" className="max-w-72">
               {t(
                 'components.settings.agents.deleteHistoryWithWorkspace.orcaChatHistoryTooltip',
-                'Total Orca chat history on {{host}}, including current workspaces.',
+                'Total Quibo chat history on {{host}}, including current workspaces.',
                 { host: hostLabel }
               )}
             </TooltipContent>
@@ -90,11 +90,11 @@ function DeleteOrcaChatsSwitch(props: HistorySettingProps): React.JSX.Element {
       }
       confirmTitle={t(
         'components.settings.agents.deleteHistoryWithWorkspace.orcaConfirmTitle',
-        'Delete Orca chats from deleted workspaces?'
+        'Delete Quibo chats from deleted workspaces?'
       )}
       confirmDescription={t(
         'components.settings.agents.deleteHistoryWithWorkspace.orcaConfirmDescription',
-        "Orca will delete its chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered."
+        "Quibo will delete its chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered."
       )}
     />
   )
@@ -163,7 +163,7 @@ function DeleteCliHistorySwitch(props: HistorySettingProps): React.JSX.Element {
       )}
       confirmDescription={t(
         'components.settings.agents.deleteHistoryWithWorkspace.cliConfirmDescription',
-        "Orca will delete Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered."
+        "Quibo will delete Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered."
       )}
     />
   )
@@ -185,7 +185,7 @@ function LegacyCombinedHistorySwitch(props: HistorySettingProps): React.JSX.Elem
         ),
         description: t(
           'components.settings.agents.deleteHistoryWithWorkspace.legacyDescription',
-          'Permanently delete Orca, Claude Code and Codex chats when you delete a workspace.'
+          'Permanently delete Quibo, Claude Code and Codex chats when you delete a workspace.'
         )
       }}
       confirmTitle={t(
@@ -194,7 +194,7 @@ function LegacyCombinedHistorySwitch(props: HistorySettingProps): React.JSX.Elem
       )}
       confirmDescription={t(
         'components.settings.agents.deleteHistoryWithWorkspace.legacyConfirmDescription',
-        "Orca will delete Orca, Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered."
+        "Quibo will delete Quibo, Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered."
       )}
     />
   )
@@ -262,7 +262,7 @@ function HistoryDeletionSwitch({
             setting.state === 'unsupported'
               ? t(
                   'components.settings.agents.deleteHistoryWithWorkspace.unsupported',
-                  'Update Orca on {{host}} to use this setting there.',
+                  'Update Quibo on {{host}} to use this setting there.',
                   { host: hostLabel }
                 )
               : search.description

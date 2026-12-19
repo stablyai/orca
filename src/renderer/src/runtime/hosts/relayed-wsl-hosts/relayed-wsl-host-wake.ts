@@ -29,7 +29,7 @@ export function relayedWslHostWakeFailedMessage(
 ): string {
   return translate(
     'hosts.relayedWsl.wakeFailed',
-    'Couldn’t wake {{distro}} on {{machine}}. Check it in Orca on {{machine}}.',
+    'Couldn’t wake {{distro}} on {{machine}}. Check it in Quibo on {{machine}}.',
     { distro: host.distro, machine: host.pairedName }
   )
 }

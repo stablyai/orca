@@ -161,7 +161,7 @@ export async function openWslHostFileInPlace(source: RuntimeFileReadArgs): Promi
     throw new Error(
       translate(
         'components.native-chat.hostOutage.unverifiable',
-        "Orca couldn't check whether {{distro}} is running",
+        "Quibo couldn't check whether {{distro}} is running",
         { distro: host.distro }
       ),
       { cause: error }

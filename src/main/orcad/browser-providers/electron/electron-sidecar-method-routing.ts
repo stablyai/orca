@@ -45,7 +45,7 @@ export function assertSidecarExpectUrlSupported(
   ) {
     throw new BrowserError(
       BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
-      'The installed Orca app that runs this server’s browser cannot check --expect-url. Update it or drop the flag.'
+      'The installed Quibo app that runs this server’s browser cannot check --expect-url. Update it or drop the flag.'
     )
   }
   // Older sidecars lack held-button preservation / neutral revocation cancel on mouseClick and strip inline x/y on mouseDown/Up.
@@ -55,7 +55,7 @@ export function assertSidecarExpectUrlSupported(
   ) {
     throw new BrowserError(
       'browser_command_unavailable',
-      'The installed Orca app that runs this server’s browser is too old for atomic `orca mouse click`. Update it or use `orca mouse move`, `mouse down`, and `mouse up`.'
+      'The installed Quibo app that runs this server’s browser is too old for atomic `orca mouse click`. Update it or use `orca mouse move`, `mouse down`, and `mouse up`.'
     )
   }
   if (
@@ -65,7 +65,7 @@ export function assertSidecarExpectUrlSupported(
   ) {
     throw new BrowserError(
       'browser_command_unavailable',
-      'The installed Orca app that runs this server’s browser is too old for positioned mouse down/up. Update it or run `orca mouse move` first.'
+      'The installed Quibo app that runs this server’s browser is too old for positioned mouse down/up. Update it or run `orca mouse move` first.'
     )
   }
 }

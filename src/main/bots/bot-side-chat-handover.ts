@@ -249,7 +249,7 @@ export async function handOverBotChatToHome(
             : ''
         const lead = isRep
           ? `Your previous Home Chat (${label}) was replaced. Its active orchestration Runs and chat-bound waits were handed over here.`
-          : `Side chat ${label} was ${reason}. Orca handed its custody over to Home Chat, so worker reports, item mail, and linked waits now route here.`
+          : `Side chat ${label} was ${reason}. Quibo handed its custody over to Home Chat, so worker reports, item mail, and linked waits now route here.`
         const aLine = activeAutos.length
           ? `Active waits/automations routed here: ${activeAutos.map((a) => `"${clipTitle(a.name) ?? a.id}"`).join(', ')}.`
           : ''

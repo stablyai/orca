@@ -16,7 +16,7 @@ export function createDesktopHttpRelayFetch(
 ): (url: string, init: RequestInit, maxBytes?: number) => Promise<Response> {
   return async (url, init, maxBytes) => {
     if (init.body != null && typeof init.body !== 'string') {
-      throw new TypeError('Only text request bodies can be sent through Orca.')
+      throw new TypeError('Only text request bodies can be sent through Quibo.')
     }
     const params: DesktopHttpFetchParams = {
       url,

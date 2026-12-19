@@ -67,7 +67,7 @@ export function getOrcaProfileAuthStatusFromProfile(
         cloud,
         credentialError: translate(
           'orcaProfiles.auth.errors.differentAccount',
-          'The saved sign-in belongs to a different Orca account. Sign in again.'
+          'The saved sign-in belongs to a different Quibo account. Sign in again.'
         )
       },
       signInOrigin

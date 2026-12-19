@@ -132,7 +132,7 @@ export async function removeOrcaCreatedProjectTrustEntries(projectPath: string):
     }))
     configFiles = listed.configFiles ?? []
   } catch (error) {
-    console.warn('[codex-config] Failed to read Orca-created project trust ownership:', error)
+    console.warn('[codex-config] Failed to read Quibo-created project trust ownership:', error)
     return
   }
   // Why: one lock at a time; nesting in ledger order could deadlock against installer order.
@@ -147,7 +147,7 @@ export async function removeOrcaCreatedProjectTrustEntries(projectPath: string):
           ledgerPath
         }))
       } catch (error) {
-        console.warn('[codex-config] Failed to remove an Orca-created project trust entry:', error)
+        console.warn('[codex-config] Failed to remove a Quibo-created project trust entry:', error)
       }
     })
   }
@@ -163,7 +163,7 @@ export function removeOrcaCreatedAntigravityTrustOffMain(workspacePath: string):
     try {
       await request((id) => ({ id, kind: 'removeAntigravityOwned', workspacePath, ledgerPath }))
     } catch (error) {
-      console.warn('[antigravity-trust] Failed to remove an Orca-created trust entry:', error)
+      console.warn('[antigravity-trust] Failed to remove a Quibo-created trust entry:', error)
     }
   })
 }

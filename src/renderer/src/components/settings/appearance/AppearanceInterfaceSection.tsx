@@ -327,7 +327,7 @@ export function AppearanceInterfaceSection({
                 // Explain the non-obvious platform restriction and keep-running consequence.
                 description={t(
                   'auto.components.settings.AppearancePane.b707773a0d',
-                  'Close the window to keep Orca running in the tray. On Linux without a detected tray, Orca minimizes.'
+                  'Close the window to keep Quibo running in the tray. On Linux without a detected tray, Quibo minimizes.'
                 )}
                 checked={settings.minimizeToTrayOnClose === true}
                 onChange={() =>
@@ -348,7 +348,7 @@ export function AppearanceInterfaceSection({
                 // Hiding the status item preserves Dock activation and close-keeps-running behavior.
                 description={t(
                   'settings.appearance.menuBarIcon.description',
-                  'Access Orca and check activity from the macOS menu bar.'
+                  'Access Quibo and check activity from the macOS menu bar.'
                 )}
                 checked={settings.showMenuBarIcon !== false}
                 onChange={() =>

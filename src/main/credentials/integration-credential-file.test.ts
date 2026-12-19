@@ -61,7 +61,7 @@ describe('integration-credential-file async secret sealing', () => {
             throw new Error('secrets_unavailable: encryption is unavailable')
           }
           if (mode === 'disconnected') {
-            throw new Error('Orca disconnected. Try again after it reconnects.')
+            throw new Error('Quibo disconnected. Try again after it reconnects.')
           }
           if (mode === 'abort') {
             const abortError = new Error('Operation cancelled')

@@ -72,7 +72,7 @@ export function getWslHostRowDetail(
 export function getWslHostsTurnedOffLabel(t: Translate = translate): string {
   return t(
     'auto.components.sidebar.wslHostRowStatus.turnedOffInServers',
-    'WSL hosts are turned off in Settings → Remote Orca servers'
+    'WSL hosts are turned off in Settings → Remote Quibo servers'
   )
 }
 
@@ -83,7 +83,7 @@ export function getWslHostsTurnOnLabel(t: Translate = translate): string {
 export function getWslHostRowTurnedOffDetail(t: Translate = translate): string {
   return t(
     'auto.components.sidebar.wslHostRowStatus.turnedOffShortInServers',
-    'Turned off in Settings → Remote Orca servers'
+    'Turned off in Settings → Remote Quibo servers'
   )
 }
 
@@ -105,7 +105,7 @@ export function getWslHostsPausedShortLabel(t: Translate = translate): string {
 export function getWslHostServerFilesMissingLabel(t: Translate = translate): string {
   return t(
     'auto.components.sidebar.wslHostRowStatus.serverFilesMissing',
-    'This build of Orca can’t run WSL hosts (server files missing).'
+    'This build of Quibo can’t run WSL hosts (server files missing).'
   )
 }
 

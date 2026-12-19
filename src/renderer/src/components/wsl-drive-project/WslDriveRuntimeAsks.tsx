@@ -65,7 +65,7 @@ function GlobalDefaultAsk({
           <p className="text-xs leading-snug text-muted-foreground">
             {t(
               'wslDriveRuntimeAsk.global.why',
-              'New projects you add on a Windows drive (like C:\\) run in WSL by default. Orca is ending support for that, so Use Windows makes new Windows-drive projects run on Windows, where agents may need you to sign in again.'
+              'New projects you add on a Windows drive (like C:\\) run in WSL by default. Quibo is ending support for that, so Use Windows makes new Windows-drive projects run on Windows, where agents may need you to sign in again.'
             )}
           </p>
           <p className="text-xs leading-snug text-muted-foreground">

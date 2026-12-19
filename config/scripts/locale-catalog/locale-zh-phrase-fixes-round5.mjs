@@ -1,20 +1,20 @@
 // Chinese phrase fixes from high-visibility UI audit round 5.
 export const ZH_PHRASE_FIXES_ROUND5 = [
-  { pattern: /Orca集成开发环境/g, replacement: 'Orca IDE', whenEnIncludes: 'Orca IDE' },
-  { pattern: /Orca第一/g, replacement: 'Orca 优先', whenEnIncludes: 'Orca first' },
-  { pattern: /Orca移动/g, replacement: 'Orca Mobile', whenEnIncludes: 'Orca Mobile' },
-  { pattern: /Orca标志/g, replacement: 'Orca 标志', whenEnIncludes: 'Orca logo' },
-  { pattern: /喜欢Orca/g, replacement: '喜欢 Orca', whenEnIncludes: 'Enjoying Orca' },
-  { pattern: /认识Orca/g, replacement: '了解 Orca', whenEnIncludes: 'Get to know Orca' },
-  { pattern: /支持Orca/g, replacement: '支持 Orca', whenEnIncludes: 'Support Orca' },
-  { pattern: /展开Orca/g, replacement: '展开 Orca', whenEnIncludes: 'Expand Orca' },
-  { pattern: /来自Orca/g, replacement: '来自 Orca', whenEnIncludes: 'from Orca' },
+  { pattern: /Quibo集成开发环境/g, replacement: 'Quibo IDE', whenEnIncludes: 'Quibo IDE' },
+  { pattern: /Quibo第一/g, replacement: 'Quibo 优先', whenEnIncludes: 'Quibo first' },
+  { pattern: /Quibo移动/g, replacement: 'Quibo Mobile', whenEnIncludes: 'Quibo Mobile' },
+  { pattern: /Quibo标志/g, replacement: 'Quibo 标志', whenEnIncludes: 'Quibo logo' },
+  { pattern: /喜欢Orca/g, replacement: '喜欢 Quibo', whenEnIncludes: 'Enjoying Quibo' },
+  { pattern: /认识Orca/g, replacement: '了解 Quibo', whenEnIncludes: 'Get to know Quibo' },
+  { pattern: /支持Orca/g, replacement: '支持 Quibo', whenEnIncludes: 'Support Quibo' },
+  { pattern: /展开Orca/g, replacement: '展开 Quibo', whenEnIncludes: 'Expand Quibo' },
+  { pattern: /来自Orca/g, replacement: '来自 Quibo', whenEnIncludes: 'from Quibo' },
   {
     pattern: /正在重新启动Orca/g,
-    replacement: '正在重启 Orca',
-    whenEnIncludes: 'Restarting Orca'
+    replacement: '正在重启 Quibo',
+    whenEnIncludes: 'Restarting Quibo'
   },
-  { pattern: /Orca([\u4e00-\u9fff])/g, replacement: 'Orca $1', whenEnIncludes: 'Orca' },
+  { pattern: /Quibo([\u4e00-\u9fff])/g, replacement: 'Quibo $1', whenEnIncludes: 'Quibo' },
   { pattern: /Linear([\u4e00-\u9fff])/g, replacement: 'Linear $1', whenEnIncludes: 'Linear' },
   { pattern: /Codex([\u4e00-\u9fff])/g, replacement: 'Codex $1', whenEnIncludes: 'Codex' },
   { pattern: /Claude([\u4e00-\u9fff])/g, replacement: 'Claude $1', whenEnIncludes: 'Claude' },
@@ -49,8 +49,8 @@ export const ZH_PHRASE_FIXES_ROUND5 = [
     whenEnIncludes: 'actionable issues'
   },
   {
-    pattern: /显示 Orca 移动按钮/g,
-    replacement: '显示 Orca Mobile 按钮',
-    whenEnIncludes: 'Show Orca Mobile Button'
+    pattern: /显示 Quibo 移动按钮/g,
+    replacement: '显示 Quibo Mobile 按钮',
+    whenEnIncludes: 'Show Quibo Mobile Button'
   }
 ]

@@ -58,6 +58,6 @@ export function withRemoteRuntimeConnectionHint(
   }
   const named = message.startsWith(`${REMOTE_RUNTIME_CONNECT_FAILURE_PHRASE} at ${origin}:`)
     ? message
-    : `${message} Orca tried ${origin}.`
+    : `${message} Quibo tried ${origin}.`
   return `${named} ${LOCAL_NETWORK_HINT}`
 }

@@ -21,7 +21,7 @@ export function warnIfDetachedCommitsNotSaved(
       id: `unsaved-detached-commits:${head}`,
       description: translate(
         'workspaceDeletion.detachedCommitsNotSavedDescription',
-        "Orca couldn't keep its unpushed commits on a branch. Recover them with: {{command}}",
+        "Quibo couldn't keep its unpushed commits on a branch. Recover them with: {{command}}",
         { command: `git branch <name> ${head}` }
       ),
       duration: Infinity,

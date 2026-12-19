@@ -64,7 +64,7 @@ export function getAddRepoLocalStartActions(
         ),
         description: t(
           'auto.components.sidebar.add.repo.local.start.actions.serverSshManagedServerGuidance',
-          "Not available through another server. Connect to that host's managed Orca server directly, or open a folder on this server."
+          "Not available through another server. Connect to that host's managed Quibo server directly, or open a folder on this server."
         ),
         disabled: true,
         onClick: onOpenRemoteStep

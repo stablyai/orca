@@ -20,7 +20,7 @@ import { InvalidArgumentError, type RpcContext } from '../core'
 export type SetupKind = 'google' | 'composio'
 
 export const SETUP_HOME_UNKNOWN =
-  'Orca doesn’t know whose chat this setup is in. Start it again from Connectors.'
+  'Quibo doesn’t know whose chat this setup is in. Start it again from Connectors.'
 export const OUTSIDE_AGENT_CHAT = "Run this from the agent's chat."
 export const SETUP_HOME_NOT_YOURS =
   'This agent’s setup is running in someone else’s Home. Start it again once it’s done.'

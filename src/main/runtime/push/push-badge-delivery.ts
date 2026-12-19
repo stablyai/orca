@@ -28,7 +28,7 @@ export async function deliverBadgeBatches(args: {
         notificationSeq: args.nextSeq(),
         source: 'agent-task-complete',
         agentState: null,
-        title: 'Orca',
+        title: 'Quibo',
         body: ''
       }
     })

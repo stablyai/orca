@@ -105,7 +105,7 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
   updateHostToChange: (t, host) =>
     t(
       'components.integrations.linear.updateHostToChange',
-      'Update Orca on {{host}} to change its Linear access from here.',
+      'Update Quibo on {{host}} to change its Linear access from here.',
       { host }
     ),
   hostUnreachable: (t, host) =>
@@ -139,7 +139,7 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
   updateHostToChange: (t, host) =>
     t(
       'components.integrations.jira.updateHostToChange',
-      'Update Orca on {{host}} to change its Jira access from here.',
+      'Update Quibo on {{host}} to change its Jira access from here.',
       { host }
     ),
   hostUnreachable: (t, host) =>

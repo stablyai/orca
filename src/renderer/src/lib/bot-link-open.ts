@@ -253,7 +253,7 @@ export function openBotLinkItem(botId: string, number: number): Promise<void> {
         toast.info(
           translate(
             'bots.deepLink.itemNotOwner',
-            "This work is tracked in its owner's Orca. Only the agent's owner can open it."
+            "This work is tracked in its owner's Quibo. Only the agent's owner can open it."
           )
         )
         return log('missing')

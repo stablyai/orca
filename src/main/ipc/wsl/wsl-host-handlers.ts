@@ -252,7 +252,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
   handle('wslHosts:remove', async (_event, request: { environmentId: string }) => {
     if (args.store.getSettings().activeRuntimeEnvironmentId === request.environmentId) {
       throw new Error(
-        'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before removing it.'
+        'This server is the default host for new projects. Make another host the default in Remote Quibo servers settings before removing it.'
       )
     }
     return wsl.remove(request.environmentId)

@@ -136,7 +136,7 @@ describe('Droid managed hooks', () => {
       text: '{ // audit\n "Stop": [] }',
       state: 'partial',
       detail: (path: string): string | null =>
-        `Managed hook missing for events: Stop; ${path} has comments; Orca cannot edit it`
+        `Managed hook missing for events: Stop; ${path} has comments; Quibo cannot edit it`
     },
     { name: 'malformed', text: '{ "Stop": [', state: 'installed', detail: () => null }
   ])('installs settings.json hooks beside a $name hooks.json', async ({ text, state, detail }) => {
@@ -224,7 +224,7 @@ describe('Droid managed hooks', () => {
 
   // STA-17696: installing and removing Orca hooks must preserve unrelated and composite user commands.
   it.each(['hooks.json', 'hooks/hooks.json'] as const)(
-    'preserves composite and user-maintained commands referencing the Orca hook in %s',
+    'preserves composite and user-maintained commands referencing the Quibo hook in %s',
     async (relativeHooksFile) => {
       const targetHooksPath = join(factoryDir, relativeHooksFile)
       mkdirSync(join(factoryDir, 'hooks'), { recursive: true })
@@ -255,7 +255,7 @@ describe('Droid managed hooks', () => {
     }
   )
 
-  it('recognizes Orca-owned command forms while rejecting composite user commands', () => {
+  it('recognizes Quibo-owned command forms while rejecting composite user commands', () => {
     const matches = createManagedCommandMatcher('droid-hook.sh')
     const posix = '/home/u/.orca/agent-hooks/droid-hook.sh'
     const winCmd = 'C:\\Users\\Zoë & Co\\.orca\\agent-hooks\\droid-hook.cmd'
@@ -346,7 +346,7 @@ describe('Droid managed hooks', () => {
 
     expect(status).toMatchObject({
       state: 'partial',
-      detail: `Managed hook missing for events: Stop; ${hooksPath} has comments; Orca cannot edit it`
+      detail: `Managed hook missing for events: Stop; ${hooksPath} has comments; Quibo cannot edit it`
     })
     expect(readFileSync(hooksPath, 'utf-8')).toBe(userJsonc)
   })
@@ -375,7 +375,7 @@ describe('Droid managed hooks', () => {
     expect(status).toMatchObject({
       state: 'error',
       configPath: hooksPath,
-      detail: `${hooksPath} kept changing while Orca updated it`
+      detail: `${hooksPath} kept changing while Quibo updated it`
     })
     expect(readJson(hooksPath)).toEqual({
       Stop: [{ hooks: [{ type: 'command', command: `user-rev-${revision}` }] }]

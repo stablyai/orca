@@ -66,7 +66,7 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
     return hasAuto
       ? t(
           'components.native-chat.usageLimitActions.statusUnknownAuto',
-          'Reset time unknown. Orca will continue this chat at {{time}}.',
+          'Reset time unknown. Quibo will continue this chat at {{time}}.',
           {
             time: autoTimeFor('components.native-chat.usageLimitActions.statusUnknownAuto')
           }
@@ -105,7 +105,7 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
       if (input.limitedAccount) {
         return t(
           'components.native-chat.usageLimitActions.statusAccountOutOfQuotaAuto',
-          '{{account}} is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.',
+          '{{account}} is out of quota until {{time}}. Quibo will continue this chat at {{autoTime}}.',
           {
             account: input.limitedAccount,
             time: manualTimeFor(
@@ -119,7 +119,7 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
       }
       return t(
         'components.native-chat.usageLimitActions.statusUnnamedAccountOutOfQuotaAuto',
-        'That account is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.',
+        'That account is out of quota until {{time}}. Quibo will continue this chat at {{autoTime}}.',
         {
           time: manualTimeFor(
             'components.native-chat.usageLimitActions.statusUnnamedAccountOutOfQuotaAuto'
@@ -153,14 +153,14 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
   if (hasAuto && sameTime) {
     return t(
       'components.native-chat.usageLimitAutoContinue.scheduled',
-      'Orca will continue this chat at {{time}}.',
+      'Quibo will continue this chat at {{time}}.',
       { time: autoTimeFor('components.native-chat.usageLimitAutoContinue.scheduled') }
     )
   }
   if (hasAuto) {
     return t(
       'components.native-chat.usageLimitActions.statusCanContinueAtAuto',
-      'You can continue at {{time}}. Orca will continue this chat at {{autoTime}}.',
+      'You can continue at {{time}}. Quibo will continue this chat at {{autoTime}}.',
       {
         time: manualTimeFor('components.native-chat.usageLimitActions.statusCanContinueAtAuto'),
         autoTime: autoTimeFor('components.native-chat.usageLimitActions.statusCanContinueAtAuto')
@@ -170,7 +170,7 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
   if (auto?.kind === 'cancelled') {
     return t(
       'components.native-chat.usageLimitActions.statusCanContinueAtNoAuto',
-      "You can continue at {{time}}. Orca won't continue this chat automatically.",
+      "You can continue at {{time}}. Quibo won't continue this chat automatically.",
       {
         time: manualTimeFor('components.native-chat.usageLimitActions.statusCanContinueAtNoAuto')
       }

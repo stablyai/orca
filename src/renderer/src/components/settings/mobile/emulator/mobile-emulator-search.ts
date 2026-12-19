@@ -17,7 +17,7 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.mobile.emulator.search.9595354cff',
-      'Configure mobile emulator support for Orca and coding agents.'
+      'Configure mobile emulator support for Quibo and coding agents.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -82,7 +82,7 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.mobile.emulator.search.2348045036',
-      'Choose which emulator device Orca opens by default.'
+      'Choose which emulator device Quibo opens by default.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -148,7 +148,7 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.mobile.emulator.search.2e0b45b2ba',
-      'Use Orca CLI commands to list, attach, tap, and type into a mobile emulator.'
+      'Use Quibo CLI commands to list, attach, tap, and type into a mobile emulator.'
     ),
     keywords: [
       ...translateSearchKeyword(

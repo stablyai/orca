@@ -205,7 +205,7 @@ export class ConnectorPollClient {
       }
     }
     if (this.stopReason) {
-      console.warn(`[connector] Orca Cloud stopped this connection: ${this.stopReason}`)
+      console.warn(`[connector] Quibo Cloud stopped this connection: ${this.stopReason}`)
     }
   }
 

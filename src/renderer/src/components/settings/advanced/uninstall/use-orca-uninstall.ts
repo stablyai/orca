@@ -44,7 +44,7 @@ export function orcaUninstallRetryKey(step: OrcaUninstallStep, id?: string): str
 }
 
 const failureDetail = (): string =>
-  translate('settings.uninstall.stepFailed', 'Orca could not finish this step.')
+  translate('settings.uninstall.stepFailed', 'Quibo could not finish this step.')
 
 /** Main owns cleanup through Settings unmounts. This view observes progress and submits retries. */
 export function useOrcaUninstall(): OrcaUninstallModel {
@@ -203,7 +203,7 @@ export function useOrcaUninstall(): OrcaUninstallModel {
         })
         .catch((error) => {
           console.error(`[uninstall] finish(${action}) failed:`, error)
-          toast.error(translate('settings.uninstall.finishFailed', 'Orca could not do that.'))
+          toast.error(translate('settings.uninstall.finishFailed', 'Quibo could not do that.'))
         })
     },
     [applyPlan, mountedRef, phase, plan, review]

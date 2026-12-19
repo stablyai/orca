@@ -38,7 +38,7 @@ export function renderGeminiAccountsSection(
         title={t('auto.components.settings.AccountsPane.0c7f915b01', 'Use Gemini CLI credentials')}
         description={t(
           'auto.components.settings.AccountsPane.d676c41fc6',
-          'Orca reads local OAuth credentials issued to Gemini CLI to sign in to Google. CLI updates may break sign-in. Use at your own risk.'
+          'Quibo reads local OAuth credentials issued to Gemini CLI to sign in to Google. CLI updates may break sign-in. Use at your own risk.'
         )}
         keywords={getAccountsGeminiSearchEntries()[0]?.keywords}
         className="flex items-center justify-between gap-4 py-3"
@@ -53,7 +53,7 @@ export function renderGeminiAccountsSection(
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.AccountsPane.c2aee76420',
-              'Orca reads local OAuth credentials issued to Gemini CLI to sign in to Google for {{value0}}. CLI updates may break sign-in. Use at your own risk.',
+              'Quibo reads local OAuth credentials issued to Gemini CLI to sign in to Google for {{value0}}. CLI updates may break sign-in. Use at your own risk.',
               { value0: localAccountRuntimeSentenceLabel }
             )}
           </p>

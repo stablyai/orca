@@ -13,7 +13,7 @@ import { untilAborted } from '../commands/browser-page-admission-cancel'
 import { unresponsiveHostMessage } from './browser-client-page-refusal-copy'
 
 export const BROWSER_HOST_UNAVAILABLE_MESSAGE =
-  'No paired Orca desktop is hosting browser pages for this server. Keep an Orca desktop paired with this server connected, then retry. If it renders remote pages on the server, set Settings › Browser › Remote server workspaces to "This device". Older desktops host only after you open a browser tab in one of this server\'s workspaces.'
+  'No paired Quibo desktop is hosting browser pages for this server. Keep a Quibo desktop paired with this server connected, then retry. If it renders remote pages on the server, set Settings › Browser › Remote server workspaces to "This device". Older desktops host only after you open a browser tab in one of this server\'s workspaces.'
 
 export type PairedPageHostSource = Pick<
   RuntimeBrowserCommandHost,

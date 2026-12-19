@@ -19,7 +19,7 @@ export function getJiraSourceStatusMessage(
       return relayedWslMachine
         ? t(
             'auto.components.new.workspace.SmartWorkspaceNameField.jiraDisconnectedRelayedWsl',
-            'Connect Jira for this project’s WSL host in Orca on {{machine}} to link this issue',
+            'Connect Jira for this project’s WSL host in Quibo on {{machine}} to link this issue',
             { machine: relayedWslMachine }
           )
         : t(

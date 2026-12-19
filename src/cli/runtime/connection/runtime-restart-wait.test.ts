@@ -61,7 +61,7 @@ describe('runtime restart marker', () => {
     })
 
     // Fresh: it waits, but only until the restart turns overdue (15 s), not a full 30 s.
-    expect(runtimeRestartingError(marker, now).message).toMatch(/^Orca is restarting/)
+    expect(runtimeRestartingError(marker, now).message).toMatch(/^Quibo is restarting/)
     while (await wait.shouldRetry()) {
       // keep polling
     }

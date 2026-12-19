@@ -3,13 +3,13 @@ import { joinSentences } from '../../../text/sentence-joining'
 
 /** English pieces; desktop translates each with the same fallback, the phone keeps English. */
 export const NATIVE_CHAT_ORCA_STOP_COPY = {
-  update: 'Orca on {{machine}} restarted for an update while this response was in progress.',
-  quit: 'Orca on {{machine}} was closed while this response was in progress.',
-  crash: 'Orca on {{machine}} stopped unexpectedly while this response was in progress.',
+  update: 'Quibo on {{machine}} restarted for an update while this response was in progress.',
+  quit: 'Quibo on {{machine}} was closed while this response was in progress.',
+  crash: 'Quibo on {{machine}} stopped unexpectedly while this response was in progress.',
   reboot: '{{machine}} restarted while this response was in progress.',
   rebootUnnamed: 'The remote server restarted while this response was in progress.',
   // A remote graceful stop is a server stop or a shared desktop's quit; "stopped" is true of both.
-  remote: 'Orca on {{machine}} stopped while this response was in progress.',
+  remote: 'Quibo on {{machine}} stopped while this response was in progress.',
   canContinue: 'You can continue in this conversation.',
   unnamedServer: 'the remote server'
 } as const

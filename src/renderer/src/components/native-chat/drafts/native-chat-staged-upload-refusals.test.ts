@@ -154,7 +154,7 @@ describe('native chat intake refusals & upload failures', () => {
       onUpdateHost: (env) => updated.push(env)
     })
     expect(rows).toHaveLength(1)
-    expect(rows[0]?.text).toBe("demo-server can't receive files. Update Orca on it.")
+    expect(rows[0]?.text).toBe("demo-server can't receive files. Update Quibo on it.")
     expect(rows[0]?.action?.label).toBe('Update…')
     rows[0]?.action?.onClick()
     expect(updated).toEqual(['env-demo'])

@@ -45,7 +45,7 @@ export function AccountUsageUnavailable({ reason }: { reason?: string }): React.
   return (
     <span
       data-usage-unavailable
-      title={reason ?? t('accounts.usageRead.failed', "Orca couldn't read this account's usage")}
+      title={reason ?? t('accounts.usageRead.failed', "Quibo couldn't read this account's usage")}
       className="flex justify-end text-[11px] text-muted-foreground"
     >
       {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}

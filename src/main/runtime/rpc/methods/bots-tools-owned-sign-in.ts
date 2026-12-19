@@ -30,7 +30,7 @@ import { targetBot } from './bots-tools-target'
 function signInOwner(callerSessionId: string | undefined, context: RpcContext): string {
   context.runtime.bots.assertEnabled()
   if (botOfCaller(context.runtime, callerSessionId, context.pairedDeviceId)) {
-    throw new InvalidArgumentError('A bot can’t sign itself in to apps. Sign in from Orca.')
+    throw new InvalidArgumentError('A bot can’t sign itself in to apps. Sign in from Quibo.')
   }
   if (!context.caller) {
     throw new Error('This client can’t sign in to apps on this computer.')
@@ -59,7 +59,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
       return inHostWords(async () => {
         const key = await ownedSignInKey(folder, params.name, { signal: context.signal })
         if (!key) {
-          throw new InvalidArgumentError('Orca doesn’t sign in to this tool.')
+          throw new InvalidArgumentError('Quibo doesn’t sign in to this tool.')
         }
         return startBotToolSignInAttempt(
           owner,

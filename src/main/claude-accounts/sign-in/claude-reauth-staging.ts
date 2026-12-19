@@ -152,7 +152,7 @@ export async function commitClaudeReauthStagingFolder(
     !stagingState.value ||
     !isPlainRecord(stagingState.value.oauthAccount)
   ) {
-    throw new Error('Claude login completed, but Orca could not read the new account state.')
+    throw new Error('Claude login completed, but Quibo could not read the new account state.')
   }
   const nextOAuth = stagingState.value.oauthAccount
   const realStateFile = await claudeStateFileAsync(realFolder.readPath)

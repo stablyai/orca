@@ -243,7 +243,7 @@ export async function invokeElectronSidecarScreencast(input: {
   if (!canStream) {
     throw new BrowserError(
       'browser_screencast_unavailable',
-      'The installed Orca app that runs this server’s browser does not support screencast.'
+      'The installed Quibo app that runs this server’s browser does not support screencast.'
     )
   }
   if (!isSidecarScreencastStreamOptions(rawStream)) {

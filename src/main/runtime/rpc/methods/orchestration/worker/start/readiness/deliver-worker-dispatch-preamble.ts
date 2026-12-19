@@ -121,9 +121,9 @@ export async function deliverWorkerDispatchPreamble(args: {
                 verdict: 'unobserved',
                 agentStarting: true,
                 reason:
-                  "The worker's agent hasn't finished starting. Orca holds the task and hands it " +
+                  "The worker's agent hasn't finished starting. Quibo holds the task and hands it " +
                   `over once the agent is up. If the start fails, or the agent isn't up within ${agentStartCeilingText()}, ` +
-                  'Orca sends an error report.'
+                  'Quibo sends an error report.'
               }
             : {
                 verdict: 'unobserved',

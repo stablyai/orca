@@ -39,7 +39,7 @@ async function readPages(
       return items
     }
   }
-  throw new Error(`codex ${method} listed more pages than Orca reads`)
+  throw new Error(`codex ${method} listed more pages than Quibo reads`)
 }
 
 /** Every thread the server has loaded; throws when the listing fails. */

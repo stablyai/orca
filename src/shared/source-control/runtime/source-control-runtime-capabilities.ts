@@ -11,7 +11,7 @@ export const GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY =
   'github.exact-work-item-target.v1' as const
 export const HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY = 'hostedReview.exact-base.v1' as const
 export const HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE =
-  'This branch name requires a newer Orca server. Update the server and try again.'
+  'This branch name requires a newer Quibo server. Update the server and try again.'
 // Hosts with this capability let mobile call github.markPRReadyForReview.
 export const MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY =
   'mobile.github.markPRReadyForReview.v1' as const
@@ -19,19 +19,19 @@ export const MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY =
 export const MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY =
   'mobile.github.markPRDraft.v1' as const
 export const GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE =
-  'Marking a pull request ready requires a newer Orca server. Update the server and try again.'
+  'Marking a pull request ready requires a newer Quibo server. Update the server and try again.'
 export const GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY =
   'gitlab.updateMR.readyForReview.v1' as const
 export const GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE =
-  'Marking a merge request ready requires a newer Orca server. Update the server and try again.'
+  'Marking a merge request ready requires a newer Quibo server. Update the server and try again.'
 // Older servers drop `involvement` from gitlab.listMRs and would list everyone's MRs.
 export const GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY = 'gitlab.listMRs.involvement.v1' as const
 export const GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE =
-  'Filtering merge requests by you requires a newer Orca server. Update the server and try again.'
+  'Filtering merge requests by you requires a newer Quibo server. Update the server and try again.'
 // Older servers drop `query` from gitlab.listIssues and would list issues the search does not match.
 export const GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY = 'gitlab.listIssues.query.v1' as const
 export const GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE =
-  'Searching issues requires a newer Orca server. Update the server and try again.'
+  'Searching issues requires a newer Quibo server. Update the server and try again.'
 // Commit-message generation: the host plans Antigravity with the model the user configured.
 // Kept for pre-#50123 clients; v1.4.286 also advertised it while retiring agy -p, so do not gate on it.
 export const ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY =
@@ -40,7 +40,7 @@ export const ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY =
 export const ANTIGRAVITY_HEADLESS_GENERATION_RUNTIME_CAPABILITY =
   'git.antigravity-headless-generation.v1' as const
 export const ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE =
-  'This remote Orca server does not support Antigravity text generation. Update the remote server or choose another Source Control AI agent.'
+  'This remote Quibo server does not support Antigravity text generation. Update the remote server or choose another Source Control AI agent.'
 // Older servers lack bitbucket.connect; clients refuse rather than save the credential on the wrong machine.
 export const BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY = 'bitbucket.credentials.v1' as const
 

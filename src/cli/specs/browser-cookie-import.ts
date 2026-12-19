@@ -10,7 +10,7 @@ export const BROWSER_COOKIE_IMPORT_SPECS: readonly CommandSpec[] = [
   },
   {
     path: ['cookie', 'import'],
-    summary: 'Import site cookies from another browser into an Orca profile',
+    summary: 'Import site cookies from another browser into a Quibo profile',
     usage:
       'orca cookie import --from <family> [--browser-profile <dir>] --domain <site> [--domain <site>...] [--page <id> | --profile <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'from', 'browser-profile', 'domain', 'profile', 'worktree'],
@@ -27,7 +27,7 @@ export const BROWSER_COOKIE_IMPORT_SPECS: readonly CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'profile', 'include-changed', 'worktree'],
     booleanFlags: ['include-changed'],
     notes: [
-      'Sites changed in Orca are kept unless --include-changed is passed. Agent requests wait for the person to approve on the browser page.'
+      'Sites changed in Quibo are kept unless --include-changed is passed. Agent requests wait for the person to approve on the browser page.'
     ]
   }
 ]

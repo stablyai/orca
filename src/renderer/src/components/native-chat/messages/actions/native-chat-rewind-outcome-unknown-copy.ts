@@ -4,6 +4,6 @@ import { translate } from '@/i18n/i18n'
 export function nativeChatRewindOutcomeUnknownCopy(): string {
   return translate(
     'components.native-chat.rewind.outcomeUnknown',
-    "Orca couldn't confirm whether the conversation went back to an earlier message. It checks before your next message is sent."
+    "Quibo couldn't confirm whether the conversation went back to an earlier message. It checks before your next message is sent."
   )
 }

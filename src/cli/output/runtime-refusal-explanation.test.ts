@@ -14,7 +14,7 @@ describe('explainRuntimeRefusal', () => {
     const explained = explainRuntimeRefusal(error, 'term_1')
 
     const message =
-      'Terminal term_1 is in a pinned tab, so Orca did not close it. Unpin the tab in Orca first.'
+      'Terminal term_1 is in a pinned tab, so Quibo did not close it. Unpin the tab in Quibo first.'
     expect(explained).toBeInstanceOf(RuntimeRpcFailureError)
     expect(explained).toMatchObject({
       code: 'terminal_tab_pinned',
@@ -39,7 +39,7 @@ describe('explainRuntimeRefusal', () => {
     expect(explained).toMatchObject({
       code: 'terminal_tab_pinned',
       message:
-        'Terminal term_1 is in a pinned tab, so Orca did not close it. Unpin the tab in Orca first.',
+        'Terminal term_1 is in a pinned tab, so Quibo did not close it. Unpin the tab in Quibo first.',
       data: { tab: 'tab-1' }
     })
   })

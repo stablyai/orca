@@ -64,7 +64,7 @@ describe('the move dialog’s Not moving list', () => {
     fireEvent.click(getByRole('button', { name: 'Repair' }))
     expect(onRepair).not.toHaveBeenCalled()
     expect(getByRole('alert').textContent).toContain(
-      'Git for Windows and Orca on this computer can’t use them'
+      'Git for Windows and Quibo on this computer can’t use them'
     )
     fireEvent.click(getByRole('button', { name: 'Cancel' }))
     expect(buttons(container)).toEqual(['Repair'])
@@ -128,7 +128,7 @@ describe('when Repair can’t fix every record', () => {
       createdBy: 'wsl-git',
       records: [{ path: '/mnt/c/src/locked', reason: 'unreadable' }]
     })
-    expect(message).toContain('/mnt/c/src/locked (Orca can’t access its folder)')
+    expect(message).toContain('/mnt/c/src/locked (Quibo can’t access its folder)')
     expect(message).not.toContain('/mnt/c/src/locked (its folder is gone)')
   })
 

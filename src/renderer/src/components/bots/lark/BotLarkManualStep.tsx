@@ -170,12 +170,12 @@ export function LarkManualStep(
         {isUpdate
           ? t(
               'bots.lark.manual.updateStorageNote',
-              'Stored on {{host}}. Never sent to Orca Cloud.',
+              'Stored on {{host}}. Never sent to Quibo Cloud.',
               { host: p.hostLabel }
             )
           : t(
               'bots.lark.manual.storageNote',
-              'Stored on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.',
+              'Stored on {{host}}. Never sent to Quibo Cloud. After connecting, Quibo shows the remaining console steps.',
               { host: p.hostLabel }
             )}
       </p>

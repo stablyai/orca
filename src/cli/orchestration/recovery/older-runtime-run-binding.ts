@@ -28,7 +28,7 @@ export async function explainOlderRuntimeRunRequired(
   return older
     ? new RuntimeClientError(
         'incompatible_runtime',
-        `This Orca server is an older version and needs a Run first. Run \`${renderCommand([resolveOrchestrationCliExecutable()])} orchestration run-create --objective "<goal>" --json\`, then run this worker-start again.`
+        `This Quibo server is an older version and needs a Run first. Run \`${renderCommand([resolveOrchestrationCliExecutable()])} orchestration run-create --objective "<goal>" --json\`, then run this worker-start again.`
       )
     : error
 }
@@ -56,5 +56,5 @@ export function olderRuntimeUnboundRunNext(runId: string): string {
     runId,
     '--json'
   ])
-  return `This Orca server is an older version and keeps one Run per coordinator; ${runId} is no longer bound to you. Switch back with \`${command}\`.`
+  return `This Quibo server is an older version and keeps one Run per coordinator; ${runId} is no longer bound to you. Switch back with \`${command}\`.`
 }

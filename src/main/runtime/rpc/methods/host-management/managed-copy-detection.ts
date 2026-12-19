@@ -58,7 +58,7 @@ export function provideManagedAgentDetection(): void {
       }
       return found
     } catch (error) {
-      console.warn('[managed-runtime] Orca-installed agents left out of detection:', error)
+      console.warn('[managed-runtime] Quibo-installed agents left out of detection:', error)
       return []
     }
   })

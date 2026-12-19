@@ -206,7 +206,7 @@ function getCopy(kind: NonNullable<PendingConfirm>, t: Translate = translate): D
         kind.relay === 'review'
           ? t(
               'components.shared.useDaemonActions.relayReview',
-              'Check the relay again without restarting your terminals. Orca will ask before stopping any running agents.'
+              'Check the relay again without restarting your terminals. Quibo will ask before stopping any running agents.'
             )
           : t(
               'components.shared.useDaemonActions.relayConfirm',
@@ -230,7 +230,7 @@ function getCopy(kind: NonNullable<PendingConfirm>, t: Translate = translate): D
       ),
       description: t(
         'components.shared.useDaemonActions.adoptedDescription',
-        'Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
+        'Quibo connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
       ),
       confirmLabel: t('auto.components.shared.useDaemonActions.confirmRestart', 'Restart'),
       busyLabel: t('auto.components.shared.useDaemonActions.busyRestarting', 'Restarting…')

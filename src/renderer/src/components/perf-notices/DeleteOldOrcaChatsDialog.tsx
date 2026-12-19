@@ -198,11 +198,11 @@ export default function DeleteOldOrcaChatsDialog(): React.JSX.Element | null {
               i18n={i18n}
               defaults={t(
                 'perfNotices.orcaChatHistory.confirmDescription',
-                "Deletes {{count, number}} chats from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+                "Deletes {{count, number}} chats from workspaces you've already deleted. Quibo will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
                 {
                   count: chats,
                   defaultValue_one:
-                    "Deletes {{count, number}} chat from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay."
+                    "Deletes {{count, number}} chat from workspaces you've already deleted. Quibo will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay."
                 }
               )}
               components={{

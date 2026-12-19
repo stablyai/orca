@@ -60,7 +60,7 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       if (isUnsupportedSetupEditError(error)) {
         throw new RuntimeClientError(
           'incompatible_runtime',
-          'The host running this bot is on an older Orca build that does not support validated bot setup edits yet. Update Orca on that host and try again.'
+          'The host running this bot is on an older Quibo build that does not support validated bot setup edits yet. Update Quibo on that host and try again.'
         )
       }
       throw error

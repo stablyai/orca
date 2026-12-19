@@ -76,7 +76,7 @@ export async function placeCursorOpeningRule(
   }
   const cursorDir = join(cwd, '.cursor')
   const rulesDir = join(cursorDir, 'rules')
-  const bytes = `---\ndescription: Orca's standing instructions for this chat\nalwaysApply: true\n---\n${text}\n`
+  const bytes = `---\ndescription: Quibo's standing instructions for this chat\nalwaysApply: true\n---\n${text}\n`
   const path = join(rulesDir, `orca-standing-instructions-${bytesHash(bytes)}-${randomUUID()}.mdc`)
   const made: string[] = []
   try {

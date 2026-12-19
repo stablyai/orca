@@ -23,7 +23,7 @@ import {
 
 // No Settings path: a card there changes the app's default host, which may not be this server.
 const LINEAR_ACCESS_CHANGE_REFUSAL =
-  "An agent's CLI cannot change this server's Linear access over a pairing. On the server itself, run the Orca CLI's `linear connect --environment local` with the API key on stdin."
+  "An agent's CLI cannot change this server's Linear access over a pairing. On the server itself, run the Quibo CLI's `linear connect --environment local` with the API key on stdin."
 
 export const LINEAR_METHODS = [
   defineMethod({

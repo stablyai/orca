@@ -56,7 +56,7 @@ function getYamlStateCopy(
         ),
         description: t(
           'auto.components.settings.RepositoryHooksSection.aba825233f',
-          'The file contains configuration keys that this version of Orca does not recognize. You may need to update Orca, or check the file for typos.'
+          'The file contains configuration keys that this version of Quibo does not recognize. You may need to update Quibo, or check the file for typos.'
         )
       }
     case 'invalid':
@@ -67,7 +67,7 @@ function getYamlStateCopy(
         ),
         description: t(
           'auto.components.settings.RepositoryHooksSection.0cc712b823',
-          'The core configuration file exists in the repo root, but Orca could not parse the supported hook definitions yet.'
+          'The core configuration file exists in the repo root, but Quibo could not parse the supported hook definitions yet.'
         )
       }
   }
@@ -271,15 +271,15 @@ export function RepositoryHooksYamlStatus({
                   ? presentation.archive
                     ? t(
                         'settings.groupHooks.invalidArchive',
-                        'The file is present, but Orca could not find a valid setup or archive script.'
+                        'The file is present, but Quibo could not find a valid setup or archive script.'
                       )
                     : t(
                         'settings.groupHooks.invalidSetup',
-                        'The file is present, but Orca could not find a valid setup script.'
+                        'The file is present, but Quibo could not find a valid setup script.'
                       )
                   : t(
                       'auto.components.settings.RepositoryHooksSection.af49e2a19e',
-                      'The file is present, but Orca could not find valid `scripts` or `issueCommand` definitions.'
+                      'The file is present, but Quibo could not find valid `scripts` or `issueCommand` definitions.'
                     )}
               </p>
               <ol className="space-y-1.5 pl-4 text-[11.5px]">

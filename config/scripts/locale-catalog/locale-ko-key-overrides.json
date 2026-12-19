@@ -1,6 +1,6 @@
 {
   "auto.App.03a14f6b5b": {
-    "ko": "페이지를 다시 시도하거나 다른 Orca 화면으로 이동하세요."
+    "ko": "페이지를 다시 시도하거나 다른 Quibo 화면으로 이동하세요."
   },
   "auto.App.8d1e160ed1": {
     "ko": "사이드바를 다시 시도하거나 탭을 전환해 이 화면을 다시 불러오세요."
@@ -468,7 +468,7 @@
     "ko": "Enter"
   },
   "auto.components.WorktreeJumpPalette.f7fda8d562": {
-    "ko": "워크트리를 만들거나 Orca에서 탭을 열어 시작하세요."
+    "ko": "워크트리를 만들거나 Quibo에서 탭을 열어 시작하세요."
   },
   "auto.components.WorktreeJumpPalette.paletteHostBadge": {
     "ko": "호스트: {{value0}}"
@@ -507,7 +507,7 @@
     "ko": "워크트리"
   },
   "auto.components.automations.AutomationMissedRunGraceField.3d70c185c8": {
-    "ko": "Orca 또는 실행 호스트를 예약된 시간에 사용할 수 없었다면, 이 기간 안에 다시 사용 가능해졌을 때 Orca가 놓친 실행을 한 번 실행합니다. 더 오래된 놓친 실행은 건너뜁니다."
+    "ko": "Quibo 또는 실행 호스트를 예약된 시간에 사용할 수 없었다면, 이 기간 안에 다시 사용 가능해졌을 때 Quibo가 놓친 실행을 한 번 실행합니다. 더 오래된 놓친 실행은 건너뜁니다."
   },
   "auto.components.automations.AutomationMissedRunGraceField.529dc6c0b7": {
     "ko": "유예 없음"
@@ -855,7 +855,7 @@
     "ko": "/signup"
   },
   "auto.components.feature.wall.ConnectIntegrationsList.33b650af52": {
-    "ko": "팀이 작업을 추적하는 서비스를 연결하세요. Orca는 이슈 제목, 링크, 컨텍스트가 이미 첨부된 워크스페이스를 시작합니다."
+    "ko": "팀이 작업을 추적하는 서비스를 연결하세요. Quibo는 이슈 제목, 링크, 컨텍스트가 이미 첨부된 워크스페이스를 시작합니다."
   },
   "auto.components.feature.wall.ConnectIntegrationsList.code_host_tasks_caption": {
     "ko": "코드 호스트의 이슈도 작업으로 사용할 수 있습니다."
@@ -864,13 +864,13 @@
     "ko": ", 그리고 "
   },
   "auto.components.feature.wall.ConnectIntegrationsList.review_step_description": {
-    "ko": "Orca가 PR 또는 MR 상태, 체크, 리뷰를 표시할 수 있도록 리뷰 공급자를 연결하세요."
+    "ko": "Quibo가 PR 또는 MR 상태, 체크, 리뷰를 표시할 수 있도록 리뷰 공급자를 연결하세요."
   },
   "auto.components.feature.wall.ConnectIntegrationsList.review_step_title": {
     "ko": "에이전트가 작업하는 동안 PR 상태 보기"
   },
   "auto.components.feature.wall.ConnectIntegrationsList.task_step_title": {
-    "ko": "Orca를 떠나지 않고 작업에서 에이전트 시작"
+    "ko": "Quibo를 떠나지 않고 작업에서 에이전트 시작"
   },
   "auto.components.feature.wall.EditorAnimatedVisual.22ae7b4d9d": {
     "ko": "팀을 위한 간단한 메모 - 출시하기 전에 남은 항목을 정리합니다."
@@ -1050,7 +1050,7 @@
     "ko": "GitHub 검색, 예: assignee:@me is:open"
   },
   "auto.components.github.project.ProjectViewWrapper.1850fceac8": {
-    "ko": "{{value0}}/{{value1}}이(가) Orca에 추가되어 있지 않습니다. 작업을 시작하려면 추가하거나 GitHub에서 여세요."
+    "ko": "{{value0}}/{{value1}}이(가) Quibo에 추가되어 있지 않습니다. 작업을 시작하려면 추가하거나 GitHub에서 여세요."
   },
   "auto.components.github.project.ProjectViewWrapper.1aa7c952b9": {
     "ko": "프로젝트 보기"
@@ -1383,7 +1383,7 @@
     "ko": "이 저장소"
   },
   "auto.components.right.sidebar.SourceControlAgentActionDialogForm.23280cbab1": {
-    "ko": "이 템플릿에는 {basePrompt}가 포함되어 있지 않아 에이전트가 Orca 기본 프롬프트를 받지 못합니다."
+    "ko": "이 템플릿에는 {basePrompt}가 포함되어 있지 않아 에이전트가 Quibo 기본 프롬프트를 받지 못합니다."
   },
   "auto.components.right.sidebar.SourceControlAgentActionDialogForm.6cefcdfba1": {
     "ko": "나중에 소스 제어 AI 설정에서 변경할 수 있습니다."
@@ -1560,7 +1560,7 @@
     "ko": "에이전트 권한"
   },
   "auto.components.settings.AgentsPane.agentPermissionsDescription": {
-    "ko": "Orca가 에이전트를 실행할 때 권한 프롬프트를 줄일지, 수동 확인을 유지할지 선택합니다."
+    "ko": "Quibo가 에이전트를 실행할 때 권한 프롬프트를 줄일지, 수동 확인을 유지할지 선택합니다."
   },
   "auto.components.settings.AgentsPane.agentPermissionsInfo": {
     "ko": "에이전트 권한 정보"
@@ -1611,7 +1611,7 @@
     "ko": "이 컴퓨터"
   },
   "auto.components.settings.BrowserPane.c0f85056d9": {
-    "ko": "이 Orca 서버의 브라우저 프로필입니다."
+    "ko": "이 Quibo 서버의 브라우저 프로필입니다."
   },
   "auto.components.settings.BrowserPane.cd47bc9622": {
     "ko": "새 브라우저 탭의 기본 프로필을 선택합니다. 쿠키를 가져오고 탭별로 프로필을 전환하려면 다음을 이용하세요:"
@@ -1695,7 +1695,7 @@
     "ko": "별도로 재정의하지 않은 로컬 Windows 프로젝트의 기본 런타임입니다."
   },
   "auto.components.settings.GeneralSupportSection.6922c1fa2b": {
-    "ko": "GitHub에서 Orca 스타 누르기"
+    "ko": "GitHub에서 Quibo 스타 누르기"
   },
   "auto.components.settings.GeneralSupportSection.964acc6bb4": {
     "ko": "스타"
@@ -1728,7 +1728,7 @@
     "ko": "SSH 저장소는 원격 파일 시스템을 통해 읽힙니다. 스타터 생성은 워크스페이스 루트 구성으로 제한됩니다."
   },
   "auto.components.settings.MobileEmulatorExamples.4daa95f25a": {
-    "ko": "Orca CLI 스킬이 설치된 프로젝트의 Claude Code, Codex 또는 다른 에이전트에 이들 중 하나를 붙여넣으세요."
+    "ko": "Quibo CLI 스킬이 설치된 프로젝트의 Claude Code, Codex 또는 다른 에이전트에 이들 중 하나를 붙여넣으세요."
   },
   "auto.components.settings.MobileEmulatorSettingsPane.a4f1c82d90": {
     "ko": "비활성화됨"
@@ -1851,13 +1851,13 @@
     "ko": "기존 폴더"
   },
   "auto.components.settings.RepositoryPane.hostSetupBlockedVersion": {
-    "ko": "Orca 서버 버전이 호환되지 않습니다."
+    "ko": "Quibo 서버 버전이 호환되지 않습니다."
   },
   "auto.components.settings.RepositoryPane.hostSetupCheckingCapability": {
     "ko": "호스트 기능 확인 중"
   },
   "auto.components.settings.RepositoryPane.hostSetupMissingCapability": {
-    "ko": "프로젝트를 설정하려면 이 호스트의 Orca를 업데이트하세요."
+    "ko": "프로젝트를 설정하려면 이 호스트의 Quibo를 업데이트하세요."
   },
   "auto.components.settings.RepositoryPane.projectRuntime": {
     "ko": "프로젝트 런타임"
@@ -1911,7 +1911,7 @@
     "ko": "명령 또는 키 검색"
   },
   "auto.components.settings.ShortcutTerminalPolicyControl.0f55c6f15c": {
-    "ko": "Orca와 터미널이 같은 단축키를 사용할 때 어느 쪽에서 처리할지 선택하세요."
+    "ko": "Quibo와 터미널이 같은 단축키를 사용할 때 어느 쪽에서 처리할지 선택하세요."
   },
   "auto.components.settings.ShortcutsPane.4b7ae34062": {
     "ko": "파일을 직접 편집하세요."
@@ -2031,7 +2031,7 @@
     "ko": "라이트 모드에서 창 사이의 분할 구분선을 제어합니다."
   },
   "auto.components.settings.TerminalThemeSections.d56af60e6f": {
-    "ko": "Orca가 라이트 모드일 때 사용되는 테마를 선택합니다."
+    "ko": "Quibo가 라이트 모드일 때 사용되는 테마를 선택합니다."
   },
   "auto.components.settings.TerminalThemeSections.d76f60c9cc": {
     "ko": "라이트 모드에서 별도 테마 사용"
@@ -2064,7 +2064,7 @@
     "ko": "추출 중..."
   },
   "auto.components.settings.WarpThemeImportModal.builtin_themes_hint": {
-    "ko": "Warp의 사전 로드 테마는 Warp 앱의 일부라 디스크에서 읽을 수 없습니다. Orca에는 Dracula, Gruvbox, Solarized, Tokyo Night 등 대부분의 테마가 이미 포함되어 있습니다."
+    "ko": "Warp의 사전 로드 테마는 Warp 앱의 일부라 디스크에서 읽을 수 없습니다. Quibo에는 Dracula, Gruvbox, Solarized, Tokyo Night 등 대부분의 테마가 이미 포함되어 있습니다."
   },
   "auto.components.settings.WarpThemeImportModal.choose_file": {
     "ko": "파일 선택"
@@ -2085,7 +2085,7 @@
     "ko": "사용자 지정 및 커뮤니티 테마를 자동으로 가져오려면 Warp 테마 폴더에 YAML 파일로 저장되어 있어야 합니다. Warp의 공개 테마 저장소를 복제했다면 ‘폴더 선택’을 눌러 복제한 폴더에서 테마를 가져오세요."
   },
   "auto.components.settings.WarpThemeImportModal.description": {
-    "ko": "Warp 테마를 Orca 터미널 테마로 가져옵니다."
+    "ko": "Warp 테마를 Quibo 터미널 테마로 가져옵니다."
   },
   "auto.components.settings.WarpThemeImportModal.found_in_source": {
     "ko": " ({{value0}})"
@@ -2124,7 +2124,7 @@
     "ko": "Warp에서 테마 가져오기"
   },
   "auto.components.settings.WarpThemeImportModal.yaml_description": {
-    "ko": "YAML 파일(Warp 형식)을 Orca 터미널 테마로 가져옵니다."
+    "ko": "YAML 파일(Warp 형식)을 Quibo 터미널 테마로 가져옵니다."
   },
   "auto.components.settings.WarpThemeImportModal.yaml_no_themes_found": {
     "ko": "선택한 파일에서 테마를 찾을 수 없습니다."
@@ -2154,7 +2154,7 @@
     "ko": "WSL에 `{{value0}}`을(를) 등록하지 못했습니다."
   },
   "auto.components.settings.WslCliRegistration.7ee4e52b99": {
-    "ko": "Orca는 명령이 WSL 터미널에서 작동하도록 {{value0}}을(를) 등록합니다."
+    "ko": "Quibo는 명령이 WSL 터미널에서 작동하도록 {{value0}}을(를) 등록합니다."
   },
   "auto.components.settings.WslCliRegistration.951536dda5": {
     "ko": "WSL에 `{{value0}}`을(를) 등록했습니다."
@@ -2352,7 +2352,7 @@
     "ko": "템플릿"
   },
   "auto.components.settings.computerUseSummary.checkingDescription": {
-    "ko": "Orca가 컴퓨터 사용 도우미의 macOS 개인정보 보호 권한을 확인하고 있습니다."
+    "ko": "Quibo가 컴퓨터 사용 도우미의 macOS 개인정보 보호 권한을 확인하고 있습니다."
   },
   "auto.components.settings.computerUseSummary.checkingTitle": {
     "ko": "컴퓨터 사용 액세스 확인 중입니다."
@@ -2433,7 +2433,7 @@
     "ko": "트리"
   },
   "auto.components.settings.general.search.36a72f0d9e": {
-    "ko": "GitHub에서 Orca에 스타 주기"
+    "ko": "GitHub에서 Quibo에 스타 주기"
   },
   "auto.components.settings.general.search.3a73054565": {
     "ko": "우회"
@@ -2772,13 +2772,13 @@
     "ko": "TUI"
   },
   "auto.components.settings.shortcuts.search.afda131738": {
-    "ko": "Orca 먼저"
+    "ko": "Quibo 먼저"
   },
   "auto.components.settings.shortcuts.search.ca6a0c2df7": {
     "ko": "단축키"
   },
   "auto.components.settings.shortcuts.search.ebd7d81e1d": {
-    "ko": "Orca와 터미널이 같은 단축키를 사용할 때 어느 쪽에서 처리할지 선택하세요."
+    "ko": "Quibo와 터미널이 같은 단축키를 사용할 때 어느 쪽에서 처리할지 선택하세요."
   },
   "auto.components.settings.shortcuts.search.f1adebbe8c": {
     "ko": "셸"
@@ -2871,7 +2871,7 @@
     "ko": "Mac"
   },
   "auto.components.settings.terminal.search.1dee533bd9": {
-    "ko": "Orca가 라이트 모드일 때 사용되는 테마를 선택합니다."
+    "ko": "Quibo가 라이트 모드일 때 사용되는 테마를 선택합니다."
   },
   "auto.components.settings.terminal.search.20ce287cc6": {
     "ko": "두께"
@@ -3021,13 +3021,13 @@
     "ko": "버퍼"
   },
   "auto.components.settings.terminal.search.warp_import.description": {
-    "ko": "Warp 테마를 Orca 터미널 테마로 가져옵니다."
+    "ko": "Warp 테마를 Quibo 터미널 테마로 가져옵니다."
   },
   "auto.components.settings.terminal.search.warp_import.title": {
     "ko": "Warp에서 테마 가져오기"
   },
   "auto.components.settings.terminal.search.yaml_import.description": {
-    "ko": "테마 YAML 파일을 Orca 터미널 테마로 가져옵니다."
+    "ko": "테마 YAML 파일을 Quibo 터미널 테마로 가져옵니다."
   },
   "auto.components.settings.terminal.search.yaml_import.title": {
     "ko": "YAML에서 가져오기"
@@ -3069,7 +3069,7 @@
     "ko": "PR 및 빌드 상태"
   },
   "auto.components.settings.token.source.control.integration.cards.19fb419c12": {
-    "ko": "Gitea 자격 증명이 구성되어 있지만 인증할 수 없습니다. 토큰, API 기본 URL, 저장소 권한을 확인하고, 환경 변수가 변경되었다면 Orca를 다시 시작하세요."
+    "ko": "Gitea 자격 증명이 구성되어 있지만 인증할 수 없습니다. 토큰, API 기본 URL, 저장소 권한을 확인하고, 환경 변수가 변경되었다면 Quibo를 다시 시작하세요."
   },
   "auto.components.settings.token.source.control.integration.cards.1a9475dace": {
     "ko": "자세히 알아보기"
@@ -3078,7 +3078,7 @@
     "ko": "이 런타임에서는 아직 Bitbucket 상태를 사용할 수 없습니다."
   },
   "auto.components.settings.token.source.control.integration.cards.40f678df73": {
-    "ko": "Azure DevOps 자격 증명이 구성되어 있지만 인증할 수 없습니다. 토큰, API 기본 URL, 저장소 권한을 확인하고, 환경 변수가 변경되었다면 Orca를 다시 시작하세요."
+    "ko": "Azure DevOps 자격 증명이 구성되어 있지만 인증할 수 없습니다. 토큰, API 기본 URL, 저장소 권한을 확인하고, 환경 변수가 변경되었다면 Quibo를 다시 시작하세요."
   },
   "auto.components.settings.token.source.control.integration.cards.52f75876be": {
     "ko": "감지된 저장소의 PR 및 커밋 상태"
@@ -3090,10 +3090,10 @@
     "ko": "환경 변수를 설정하세요."
   },
   "auto.components.settings.token.source.control.integration.cards.6154b02093": {
-    "ko": "Bitbucket 자격 증명이 구성되어 있지만 인증할 수 없습니다. 토큰과 저장소 권한을 확인하고, 환경 변수가 변경되었다면 Orca를 다시 시작하세요."
+    "ko": "Bitbucket 자격 증명이 구성되어 있지만 인증할 수 없습니다. 토큰과 저장소 권한을 확인하고, 환경 변수가 변경되었다면 Quibo를 다시 시작하세요."
   },
   "auto.components.settings.token.source.control.integration.cards.6da9dfa5de": {
-    "ko": "환경 변수를 설정하고, Orca가 원격에서 API URL을 추론할 수 없는 경우에만"
+    "ko": "환경 변수를 설정하고, Quibo가 원격에서 API URL을 추론할 수 없는 경우에만"
   },
   "auto.components.settings.token.source.control.integration.cards.793a06e899": {
     "ko": "다시 확인"
@@ -3105,7 +3105,7 @@
     "ko": "환경 변수를 설정하세요."
   },
   "auto.components.settings.token.source.control.integration.cards.b8a10b07c1": {
-    "ko": ". Orca가 Git 원격에서 API 기본 URL을 추론할 수 없는 경우에만"
+    "ko": ". Quibo가 Git 원격에서 API 기본 URL을 추론할 수 없는 경우에만"
   },
   "auto.components.settings.token.source.control.integration.cards.ea204f5e03": {
     "ko": "{{value0}} · PR 및 빌드 상태"
@@ -3216,7 +3216,7 @@
     "ko": "{{value0}}을(를) 제거할까요?"
   },
   "auto.components.sidebar.HostRemoveDialog.4d5e6f7a8b": {
-    "ko": "이 작업은 이 서버를 제거할 수 있는 Orca 서버 설정을 엽니다."
+    "ko": "이 작업은 이 서버를 제거할 수 있는 Quibo 서버 설정을 엽니다."
   },
   "auto.components.sidebar.HostRemoveDialog.5e6f7a8b9c": {
     "ko": "이 컴퓨터에서 저장된 SSH 호스트와 인증 정보를 제거합니다. 원격 파일은 삭제되지 않습니다."
@@ -3384,7 +3384,7 @@
     "ko": "업데이트 필요"
   },
   "auto.components.sidebar.WorktreeList.b667b59632": {
-    "ko": "일부 프로젝트를 Orca에서 제거하지 못했습니다."
+    "ko": "일부 프로젝트를 Quibo에서 제거하지 못했습니다."
   },
   "auto.components.sidebar.WorktreeList.bfbedc547b": {
     "ko": "워크트리"
@@ -3402,13 +3402,13 @@
     "ko": "인증 필요"
   },
   "auto.components.sidebar.WorktreeOpenInMenu.0bed8727db": {
-    "ko": "이동되었거나 삭제되었을 수 있습니다. 워크스페이스를 새로고침하거나 Orca에서 제거하세요."
+    "ko": "이동되었거나 삭제되었을 수 있습니다. 워크스페이스를 새로고침하거나 Quibo에서 제거하세요."
   },
   "auto.components.sidebar.WorktreeTitleInlineRename.2f42ae024f": {
     "ko": "읽지 않음:"
   },
   "auto.components.sidebar.WorktreeVisibilityDialog.83a5ba8dd1": {
-    "ko": "Orca 외부 워크트리"
+    "ko": "Quibo 외부 워크트리"
   },
   "auto.components.sidebar.add.repo.local.start.actions.runtimeBrowseDescription": {
     "ko": "이 호스트의 기존 Git 저장소 또는 폴더"
@@ -3552,7 +3552,7 @@
     "ko": "추론"
   },
   "auto.components.stats.stats.search.26bb901fcd": {
-    "ko": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량."
+    "ko": "Quibo 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량."
   },
   "auto.components.stats.usage.overview.sections.1dd166c920": {
     "ko": "적음"
@@ -3771,7 +3771,7 @@
     "ko": "일치하는 GitHub 작업 없음"
   },
   "auto.components.taskPageEmptyState.noProjectSourcesDescription": {
-    "ko": "Orca가 어느 호스트/계정에서 작업을 가져올지 알 수 있도록 프로젝트 소스를 하나 이상 선택하세요."
+    "ko": "Quibo가 어느 호스트/계정에서 작업을 가져올지 알 수 있도록 프로젝트 소스를 하나 이상 선택하세요."
   },
   "auto.components.taskPageEmptyState.noProjectSourcesTitle": {
     "ko": "선택한 프로젝트 소스 없음"
@@ -3825,7 +3825,7 @@
     "ko": "SSH를 통해 기존 머신의 파일, 터미널, Git, 워크스페이스를 사용합니다."
   },
   "auto.hooks.useSettingsNavigationMetadata.3d65d3f1b9": {
-    "ko": "Orca 및 코딩 에이전트의 모바일 에뮬레이터 지원을 구성합니다."
+    "ko": "Quibo 및 코딩 에이전트의 모바일 에뮬레이터 지원을 구성합니다."
   },
   "auto.hooks.useSettingsNavigationMetadata.40d80bad8a": {
     "ko": "베타"
@@ -3888,7 +3888,7 @@
     "ko": "리소스 관리자에서 CPU, 메모리, 세션, 데몬 제어 및 디스크 스캔을 확인합니다."
   },
   "settings.appearance.statusBar.sshToggleDescription": {
-    "ko": "SSH 및 원격 Orca 호스트의 연결 상태입니다."
+    "ko": "SSH 및 원격 Quibo 호스트의 연결 상태입니다."
   },
   "auto.components.right.sidebar.AiVaultPanelControls.selectAllAgents": {
     "ko": "모두 선택"
@@ -3909,7 +3909,7 @@
     "ko": "대시보드 닫기"
   },
   "dashboardPopout.recoverableError.title": {
-    "ko": "Orca 대시보드에서 오류가 발생했습니다."
+    "ko": "Quibo 대시보드에서 오류가 발생했습니다."
   },
   "dashboardPopout.recoverableError.description": {
     "ko": "대시보드 렌더링을 완료하지 못했습니다. 다시 시도해 다시 마운트하거나 다시 열어 보세요."
@@ -3966,13 +3966,13 @@
     "ko": "각 단계가 직전 단계에 의존할 때 하위 에이전트를 순서대로 사용합니다."
   },
   "auto.hooks.useSettingsNavigationMetadata.cd50cec5d7": {
-    "ko": "Orca를 통해 여러 코딩 에이전트를 조율합니다."
+    "ko": "Quibo를 통해 여러 코딩 에이전트를 조율합니다."
   },
   "auto.components.settings.OrchestrationPane.52e0634e2c": {
     "ko": "코디네이터에게 워크트리를 인계하거나 에이전트를 순차 또는 병렬로 배정하도록 요청하세요."
   },
   "auto.components.settings.OrchestrationPane.9bedd2a6e5": {
-    "ko": "에이전트가 Orca를 통해 컨텍스트를 인계하고 작업을 조율할 수 있습니다."
+    "ko": "에이전트가 Quibo를 통해 컨텍스트를 인계하고 작업을 조율할 수 있습니다."
   },
   "auto.components.settings.OrchestrationPane.2aacdb0517": {
     "ko": "핸드오프, 워크트리 핸드오버, 하위 에이전트 작업 전반에 걸쳐 코딩 에이전트를 조율합니다."
@@ -3999,7 +3999,7 @@
     "ko": "감지된 {{value1}}개 에이전트 중 {{value0}}개에 스킬이 설치되어 있습니다."
   },
   "auto.components.settings.Settings.475980f53d": {
-    "ko": "Orca를 통해 여러 코딩 에이전트를 조율합니다."
+    "ko": "Quibo를 통해 여러 코딩 에이전트를 조율합니다."
   },
   "sessionHistory.settings.computersConsent": {
     "ko": "각 컴퓨터는 자체 에이전트 채팅을 인덱싱합니다. 인증된 페어링 기기는 결과를 받을 수 있습니다."
@@ -4029,7 +4029,7 @@
     "ko": "커서 모양"
   },
   "auto.components.settings.TerminalAppearanceSection.d455f2ef4f": {
-    "ko": "Orca 터미널 창의 기본 커서 모양입니다."
+    "ko": "Quibo 터미널 창의 기본 커서 모양입니다."
   },
   "auto.components.settings.TerminalAppearanceSection.048aac8a64": {
     "ko": "터미널 타이포그래피"
@@ -4092,7 +4092,7 @@
     "ko": "터미널 커서의 불투명도입니다."
   },
   "auto.components.settings.terminal.search.275a9d6395": {
-    "ko": "Orca 터미널 창의 기본 커서 모양입니다."
+    "ko": "Quibo 터미널 창의 기본 커서 모양입니다."
   },
   "auto.components.settings.terminal.search.98c18f2c77": {
     "ko": "터미널 텍스트 글꼴 두께를 제어합니다."
@@ -4212,7 +4212,7 @@
     "ko": "macOS '개인정보 보호 및 보안'을 열었습니다"
   },
   "auto.components.settings.DeveloperPermissionsPane.6f011b9bf6": {
-    "ko": "터미널 도구는 Orca의 macOS 개인정보 보호 환경 안에서 실행됩니다."
+    "ko": "터미널 도구는 Quibo의 macOS 개인정보 보호 환경 안에서 실행됩니다."
   },
   "auto.components.settings.DeveloperPermissionsPane.fa809e8ada": {
     "ko": "macOS '개인정보 보호 및 보안'을 열었습니다"
@@ -4245,10 +4245,10 @@
     "ko": "작업을 저장하고 터미널 → 세션 관리에서 문제가 있는 터미널을 닫으세요. 새 터미널도 작동하지 않으면 데몬을 다시 시작하세요. 해당 데몬의 터미널이 닫힙니다."
   },
   "auto.components.settings.CliSection.e8012c03a1": {
-    "ko": "에이전트가 Orca 워크스페이스, 터미널 및 진행 명령을 사용할 수 있도록 합니다."
+    "ko": "에이전트가 Quibo 워크스페이스, 터미널 및 진행 명령을 사용할 수 있도록 합니다."
   },
   "auto.components.settings.CliSection.36a6f919ba": {
-    "ko": "에이전트가 Orca를 활용해 워크스페이스, 터미널 및 진행 상황을 관리할 수 있도록 합니다."
+    "ko": "에이전트가 Quibo를 활용해 워크스페이스, 터미널 및 진행 상황을 관리할 수 있도록 합니다."
   },
   "auto.components.settings.CliSection.04873eea3e": {
     "ko": "에이전트 스킬"
@@ -4317,10 +4317,10 @@
     "ko": "{{value0}}개 오프라인"
   },
   "auto.components.settings.GeneralRemoteServerUpdates.title": {
-    "ko": "원격 Orca 서버"
+    "ko": "원격 Quibo 서버"
   },
   "auto.components.settings.GeneralRemoteServerUpdates.description": {
-    "ko": "이 클라이언트에서 페어링된 Orca 서버를 확인하고 업데이트합니다."
+    "ko": "이 클라이언트에서 페어링된 Quibo 서버를 확인하고 업데이트합니다."
   },
   "auto.components.settings.GeneralRemoteServerUpdates.reviewServers": {
     "ko": "서버 업데이트 확인"
@@ -4341,16 +4341,16 @@
     "ko": "이 서버 업데이트"
   },
   "auto.components.settings.RemoteServerUpdateDialog.title": {
-    "ko": "원격 Orca 서버 업데이트"
+    "ko": "원격 Quibo 서버 업데이트"
   },
   "auto.components.settings.RemoteServerUpdateDialog.description": {
-    "ko": "페어링된 서버를 확인하고, 지원되는 설치본을 이 Orca 클라이언트에서 업데이트합니다."
+    "ko": "페어링된 서버를 확인하고, 지원되는 설치본을 이 Quibo 클라이언트에서 업데이트합니다."
   },
   "auto.components.settings.RemoteServerUpdateDialog.restartWarning": {
     "ko": "업데이트하면 이 서버들이 다시 시작됩니다. {{value0}} 및 {{value1}}의 연결이 잠시 끊길 수 있습니다."
   },
   "auto.components.settings.RemoteServerUpdateStatus.serviceManagerHelp": {
-    "ko": "서버 호스트에서 Orca를 업데이트하세요. .deb 또는 .rpm으로 설치했다면 시스템 패키지 관리자를, 그 외에는 Orca를 시작하는 서비스 관리자를 사용하세요."
+    "ko": "서버 호스트에서 Quibo를 업데이트하세요. .deb 또는 .rpm으로 설치했다면 시스템 패키지 관리자를, 그 외에는 Quibo를 시작하는 서비스 관리자를 사용하세요."
   },
   "auto.components.settings.AccountsPane.codexConfigSyncMissingSource": {
     "ko": "{{value0}} 파일이 없어 Codex가 마지막으로 동기화된 설정을 계속 사용합니다. 동기화를 재개하려면 해당 파일을 복원하세요."
@@ -4401,10 +4401,10 @@
     "ko": "월간 사용량"
   },
   "auto.components.settings.GrokAccountsSection.b36fa2c908": {
-    "ko": "로그인되었습니다. Orca가 디스크에 저장된 Grok CLI 세션을 읽어옵니다."
+    "ko": "로그인되었습니다. Quibo가 디스크에 저장된 Grok CLI 세션을 읽어옵니다."
   },
   "auto.components.settings.GrokAccountsSection.f08c41de73": {
-    "ko": "세션이 만료되었습니다. Orca가 실행 중인 컴퓨터에서 grok을 실행하고 시작될 때까지 기다리세요. 로그인 요청이 나오면 완료한 뒤 사용량 새로고침을 클릭하세요. 채팅 메시지는 보내지 않아도 됩니다."
+    "ko": "세션이 만료되었습니다. Quibo가 실행 중인 컴퓨터에서 grok을 실행하고 시작될 때까지 기다리세요. 로그인 요청이 나오면 완료한 뒤 사용량 새로고침을 클릭하세요. 채팅 메시지는 보내지 않아도 됩니다."
   },
   "auto.components.settings.GrokAccountsSection.0bb18642b7": {
     "ko": "사용량"
@@ -4425,7 +4425,7 @@
     "ko": "API 키 받기"
   },
   "auto.components.settings.ZcodePlanAccountsSection.usingCliHelp": {
-    "ko": "Orca는 이 컴퓨터의 ZCode CLI 자격 증명 저장소에서 선택한 Coding Plan을 읽습니다. 대신 여기에서 요금제를 연결하려면 아래에 API 키를 저장하세요."
+    "ko": "Quibo는 이 컴퓨터의 ZCode CLI 자격 증명 저장소에서 선택한 Coding Plan을 읽습니다. 대신 여기에서 요금제를 연결하려면 아래에 API 키를 저장하세요."
   },
   "auto.components.settings.ZcodePlanAccountsSection.notConfigured": {
     "ko": "연결된 GLM Coding Plan 없음"
@@ -4443,7 +4443,7 @@
     "ko": "저장된 키 삭제"
   },
   "auto.components.settings.ZcodePlanAccountsSection.keyHelp": {
-    "ko": "코딩 도구의 플랜 키를 사용하세요. 사이트를 바꾸면 Orca가 키를 전송하는 위치도 바뀝니다."
+    "ko": "코딩 도구의 플랜 키를 사용하세요. 사이트를 바꾸면 Quibo가 키를 전송하는 위치도 바뀝니다."
   },
   "auto.components.settings.ZcodePlanAccountsSection.usageTitle": {
     "ko": "요금제 사용량"
@@ -4452,10 +4452,10 @@
     "ko": "연결된 Coding Plan의 실시간 할당량 구간입니다. 상태 표시줄의 사용량 갱신 주기에 맞춰 새로고침됩니다."
   },
   "auto.components.settings.ZcodePlanAccountsSection.hostOnly": {
-    "ko": "요금제 사이트와 API 키는 Orca를 실행 중인 컴퓨터의 데스크톱 앱에서 변경하세요."
+    "ko": "요금제 사이트와 API 키는 Quibo를 실행 중인 컴퓨터의 데스크톱 앱에서 변경하세요."
   },
   "auto.components.settings.ZcodePlanAccountsSection.detailsUnavailable": {
-    "ko": "요금제 자격 증명 세부 정보는 Orca를 실행 중인 컴퓨터에서만 볼 수 있습니다."
+    "ko": "요금제 자격 증명 세부 정보는 Quibo를 실행 중인 컴퓨터에서만 볼 수 있습니다."
   },
   "auto.components.settings.ZcodePlanAccountsSection.resetIn": {
     "ko": " — {{value0}} 후 초기화"
@@ -4506,7 +4506,7 @@
     "ko": "Z.AI 브라우저 로그인"
   },
   "auto.components.settings.ExperimentalPane.agentHibernation.copy": {
-    "ko": "유휴 백그라운드 에이전트 터미널을 일정 시간 후 중지합니다. 다시 열면 지원되는 세션을 재개합니다. Orca가 시작한 에이전트는 실행 옵션을 유지합니다. 그 외에는 현재 기본값을 사용할 수 있습니다. 실험적 기능입니다."
+    "ko": "유휴 백그라운드 에이전트 터미널을 일정 시간 후 중지합니다. 다시 열면 지원되는 세션을 재개합니다. Quibo가 시작한 에이전트는 실행 옵션을 유지합니다. 그 외에는 현재 기본값을 사용할 수 있습니다. 실험적 기능입니다."
   },
   "auto.components.settings.ExperimentalPane.agentHibernation.description": {
     "ko": "유휴 백그라운드 에이전트 터미널을 일정 시간 후 중지합니다. 다시 열면 지원되는 세션을 재개합니다."
@@ -4593,7 +4593,7 @@
     "ko": "개발 전용"
   },
   "auto.components.settings.CommitMessageAiPane.1ef29f8c29": {
-    "ko": "텍스트 레시피에서 '사용자 지정 명령'을 사용할 때 Orca가 실행할 명령줄입니다."
+    "ko": "텍스트 레시피에서 '사용자 지정 명령'을 사용할 때 Quibo가 실행할 명령줄입니다."
   },
   "auto.components.settings.SourceControlAiActionRecipeDefaults.ee0e5c2a48": {
     "ko": "기본 에이전트 사용"
@@ -4623,7 +4623,7 @@
     "ko": "main보다 뒤처짐"
   },
   "auto.components.settings.source.control.action.recipe.options.branchName": {
-    "ko": "초기 에이전트 작업에서 Orca가 생성한 브랜치의 이름을 바꿉니다."
+    "ko": "초기 에이전트 작업에서 Quibo가 생성한 브랜치의 이름을 바꿉니다."
   },
   "auto.components.settings.source.control.action.recipe.options.supportedAgents": {
     "ko": "이 레시피에 지원되는 에이전트: {{value0}}."
@@ -4701,7 +4701,7 @@
     "ko": "사용 방법"
   },
   "auto.components.settings.OrchestrationSetupCard.e7d2a5146c": {
-    "ko": "에이전트가 Orca를 통해 컨텍스트를 인계하고 작업을 조율할 수 있습니다."
+    "ko": "에이전트가 Quibo를 통해 컨텍스트를 인계하고 작업을 조율할 수 있습니다."
   },
   "auto.components.settings.OrchestrationSkillAgentCoverage.fullCoverage_one": {
     "ko": "감지된 에이전트 1개에 스킬이 설치되어 있습니다."
@@ -4719,10 +4719,10 @@
     "ko": "에이전트 오케스트레이션"
   },
   "auto.components.settings.MobileEmulatorAgentControlRow.d94ca6a623": {
-    "ko": "에이전트가 모바일 에뮬레이터 제어를 포함하여 Orca CLI 명령을 사용할 수 있도록 합니다."
+    "ko": "에이전트가 모바일 에뮬레이터 제어를 포함하여 Quibo CLI 명령을 사용할 수 있도록 합니다."
   },
   "auto.components.settings.MobileEmulatorAgentControlRow.ff4b7e65d6": {
-    "ko": "코딩 에이전트가 Orca CLI 명령을 사용하여 활성 모바일 에뮬레이터를 제어하도록 합니다."
+    "ko": "코딩 에이전트가 Quibo CLI 명령을 사용하여 활성 모바일 에뮬레이터를 제어하도록 합니다."
   },
   "auto.components.settings.MobileEmulatorAgentControlRow.2a674aa810": {
     "ko": "에이전트 모바일 에뮬레이터 제어"
@@ -4734,13 +4734,13 @@
     "ko": "새 모바일 에뮬레이터를 표시하고 에이전트가 활성 에뮬레이터에 연결하도록 허용합니다."
   },
   "auto.components.settings.MobileEmulatorSettingsPane.bc39d0f115": {
-    "ko": "Orca 및 코딩 에이전트에 대한 모바일 에뮬레이터 지원을 구성합니다."
+    "ko": "Quibo 및 코딩 에이전트에 대한 모바일 에뮬레이터 지원을 구성합니다."
   },
   "auto.components.settings.MobileEmulatorSettingsPane.b2fd62ea75": {
     "ko": "새 에뮬레이터 탭 및 에이전트 연결 명령을 위한 기본 장치입니다. 자동 선택은 이미 실행 중인 장치를 선호합니다."
   },
   "auto.components.settings.Settings.01f9d36292": {
-    "ko": "Orca 및 코딩 에이전트에 대한 모바일 에뮬레이터 지원을 구성합니다."
+    "ko": "Quibo 및 코딩 에이전트에 대한 모바일 에뮬레이터 지원을 구성합니다."
   },
   "auto.components.settings.mobile.emulator.search.f8b871d655": {
     "ko": "에이전트 CLI"
@@ -4752,7 +4752,7 @@
     "ko": "에이전트 에뮬레이터"
   },
   "auto.components.settings.mobile.emulator.search.9595354cff": {
-    "ko": "Orca 및 코딩 에이전트에 대한 모바일 에뮬레이터 지원을 구성합니다."
+    "ko": "Quibo 및 코딩 에이전트에 대한 모바일 에뮬레이터 지원을 구성합니다."
   },
   "auto.components.settings.MobileEmulatorSdkStatus.b94ff260e6": {
     "ko": "Android Studio 다운로드"
@@ -4869,13 +4869,13 @@
     "ko": "Shift를 누른 채 클릭하면 웹 브라우저에서 열기"
   },
   "auto.components.settings.BrowserLinkRoutingModifierSetting.titleOrca": {
-    "ko": "Shift를 누른 채 클릭하면 Orca에서 열기"
+    "ko": "Shift를 누른 채 클릭하면 Quibo에서 열기"
   },
   "auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionSystem": {
     "ko": "{{chord}}+클릭하면 링크를 시스템 브라우저에서 엽니다."
   },
   "auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionOrca": {
-    "ko": "{{chord}}+클릭하면 링크를 시스템 브라우저 대신 Orca에서 엽니다."
+    "ko": "{{chord}}+클릭하면 링크를 시스템 브라우저 대신 Quibo에서 엽니다."
   },
   "auto.components.settings.BrowserTerminalLinkActionsSetting.actionsLabelV2": {
     "ko": "동작 메뉴 표시"
@@ -4887,7 +4887,7 @@
     "ko": "공개 목록에 표시되지 않는 링크로 스킬을 공유하세요. 링크가 있는 사람은 누구나 설치할 수 있습니다."
   },
   "auto.components.settings.shareSkills.allowAgentPublishing": {
-    "ko": "에이전트와 Orca CLI의 스킬 링크 게시 허용"
+    "ko": "에이전트와 Quibo CLI의 스킬 링크 게시 허용"
   },
   "auto.components.settings.shareSkills.allowAgentPublishingDescription": {
     "ko": "명령에서 이름을 지정한 스킬을 게시하도록 허용합니다. 폴더에 스크립트, 설정 또는 시크릿이 포함될 수 있어 기본적으로 꺼져 있습니다."
@@ -4980,7 +4980,7 @@
     "ko": "에이전트 작업 완료"
   },
   "auto.components.settings.FloatingWorkspacePane.81afb79785": {
-    "ko": "새 플로팅 터미널이 여기서 시작됩니다. 메모는 Orca의 플로팅 워크스페이스에 유지됩니다."
+    "ko": "새 플로팅 터미널이 여기서 시작됩니다. 메모는 Quibo의 플로팅 워크스페이스에 유지됩니다."
   },
   "auto.components.settings.FloatingWorkspacePane.12aa09f10c": {
     "ko": "터미널 디렉터리"
@@ -5007,7 +5007,7 @@
     "ko": "삭제 명령 없음"
   },
   "auto.components.settings.RuntimeEnvironmentsPane.b2290ed203": {
-    "ko": "Orca가 이 호스트로 포커스를 옮기고 해당 프로젝트를 불러옵니다. 다른 호스트의 기존 터미널과 브라우저 탭은 계속 유지됩니다."
+    "ko": "Quibo가 이 호스트로 포커스를 옮기고 해당 프로젝트를 불러옵니다. 다른 호스트의 기존 터미널과 브라우저 탭은 계속 유지됩니다."
   },
   "auto.components.settings.RuntimeEnvironmentsPane.updateServer": {
     "ko": "업데이트"
@@ -5049,16 +5049,16 @@
     "ko": "계속"
   },
   "auto.components.settings.SshTargetForm.allowRemoteCliControl": {
-    "ko": "이 호스트가 워크스페이스의 Orca 브라우저 탭을 제어하도록 허용"
+    "ko": "이 호스트가 워크스페이스의 Quibo 브라우저 탭을 제어하도록 허용"
   },
   "auto.components.settings.SshTargetForm.allowRemoteCliControlHelp": {
-    "ko": "새 호스트에서는 기본적으로 켜져 있습니다. 이 호스트의 에이전트와 orca 명령은 이 호스트의 워크스페이스에서만, 연결되어 있는 동안에만 이 데스크톱의 Orca 브라우저 탭을 열고 읽고 사용할 수 있습니다. 제어 중인 탭에는 호스트 이름이 표시됩니다. 이 호스트에서 이전 버전의 Orca가 시작한 터미널에서 orca 오케스트레이션 명령을 실행하려면 이 설정도 켜져 있어야 합니다. 파일, 클립보드, 쿠키는 읽을 수 없습니다."
+    "ko": "새 호스트에서는 기본적으로 켜져 있습니다. 이 호스트의 에이전트와 orca 명령은 이 호스트의 워크스페이스에서만, 연결되어 있는 동안에만 이 데스크톱의 Quibo 브라우저 탭을 열고 읽고 사용할 수 있습니다. 제어 중인 탭에는 호스트 이름이 표시됩니다. 이 호스트에서 이전 버전의 Quibo가 시작한 터미널에서 orca 오케스트레이션 명령을 실행하려면 이 설정도 켜져 있어야 합니다. 파일, 클립보드, 쿠키는 읽을 수 없습니다."
   },
   "auto.components.settings.AdvancedNetworkSettingsSection.3e431564b5": {
     "ko": "localhost, 127.0.0.1, *.internal"
   },
   "auto.components.settings.AdvancedNetworkSettingsSection.823e0f15b1": {
-    "ko": "Orca 네트워크 요청 및 로컬 터미널의 자식 프로세스에 사용할 프록시 URL입니다."
+    "ko": "Quibo 네트워크 요청 및 로컬 터미널의 자식 프로세스에 사용할 프록시 URL입니다."
   },
   "auto.components.settings.cli.source.control.integration.cards.d5b3be8ecd": {
     "ko": "다시 확인"
@@ -5079,7 +5079,7 @@
     "ko": "Bitbucket Cloud"
   },
   "auto.components.settings.UnsealedCredentialNotice.body": {
-    "ko": "{{credential}}이(가) 암호화되지 않은 상태로 저장되어 있습니다. 이 시스템에는 Orca가 사용할 수 있는 OS 키링이 없습니다. 디스크나 디스크 백업을 읽을 수 있는 사람은 이 자격 증명도 읽을 수 있습니다. gnome-keyring 또는 kwallet을 설치하고 잠금 해제한 뒤 다시 저장해 암호화하세요."
+    "ko": "{{credential}}이(가) 암호화되지 않은 상태로 저장되어 있습니다. 이 시스템에는 Quibo가 사용할 수 있는 OS 키링이 없습니다. 디스크나 디스크 백업을 읽을 수 있는 사람은 이 자격 증명도 읽을 수 있습니다. gnome-keyring 또는 kwallet을 설치하고 잠금 해제한 뒤 다시 저장해 암호화하세요."
   },
   "auto.components.settings.artifacts.openArtifacts": {
     "ko": "아티팩트 열기"
@@ -5100,7 +5100,7 @@
     "ko": "권한"
   },
   "auto.components.settings.Settings.6855b0f77d": {
-    "ko": "Orca를 병렬 에이전트 작업에 유용하게 만드는 핵심 워크플로를 완료합니다."
+    "ko": "Quibo를 병렬 에이전트 작업에 유용하게 만드는 핵심 워크플로를 완료합니다."
   },
   "sessionHistory.settings.open": {
     "ko": "열기"
@@ -5151,10 +5151,10 @@
     "ko": "휴대폰에서 터미널과 에이전트를 제어하세요."
   },
   "auto.components.settings.MobileRelayBetaNotice.notice": {
-    "ko": "Orca Relay는 베타 버전입니다."
+    "ko": "Quibo Relay는 베타 버전입니다."
   },
   "auto.components.settings.MobilePairingConnectionOptions.relaySignInDetail": {
-    "ko": "이 데스크톱에서 Orca에 로그인하고 휴대폰 연결을 Orca 서버를 통해 전달합니다. LAN 연결에는 계정이 필요하지 않습니다."
+    "ko": "이 데스크톱에서 Quibo에 로그인하고 휴대폰 연결을 Quibo 서버를 통해 전달합니다. LAN 연결에는 계정이 필요하지 않습니다."
   },
   "auto.components.settings.SshPassphraseDialog.ce4fdf7914": {
     "ko": "다음 연결 대상에 사용할 SSH 키의 암호 문구를 입력하세요:"
@@ -5217,7 +5217,7 @@
     "ko": "글꼴 패밀리"
   },
   "auto.components.settings.CliSection.aa6536977e": {
-    "ko": "터미널에서 명령을 사용할 수 있도록 Orca가 {{value0}}을(를) 등록합니다."
+    "ko": "터미널에서 명령을 사용할 수 있도록 Quibo가 {{value0}}을(를) 등록합니다."
   },
   "auto.components.settings.EphemeralVmCleanupStopDialog.title": {
     "ko": "정리를 중지하시겠습니까?"
@@ -5250,7 +5250,7 @@
     "ko": "암호 문구를 입력하세요"
   },
   "auto.components.settings.AutoRenameBranchFromWorkSetting.commandTemplateDescription": {
-    "ko": "<basePrompt>{basePrompt}</basePrompt>로 <promptLink>내장 프롬프트</promptLink>를 포함하세요. 문맥에는 <firstPrompt>{firstPrompt}</firstPrompt>와 <assistantMessage>{assistantMessage}</assistantMessage>를 사용하세요. Orca가 생성한 이름(예: <example>fix-login-flow</example>)에 접두사를 추가합니다."
+    "ko": "<basePrompt>{basePrompt}</basePrompt>로 <promptLink>내장 프롬프트</promptLink>를 포함하세요. 문맥에는 <firstPrompt>{firstPrompt}</firstPrompt>와 <assistantMessage>{assistantMessage}</assistantMessage>를 사용하세요. Quibo가 생성한 이름(예: <example>fix-login-flow</example>)에 접두사를 추가합니다."
   },
   "auto.components.settings.GitPane.refreshLocalBaseDescription": {
     "ko": "워크스페이스 생성 시 원격 기준 브랜치를 새로고침하고 로컬 브랜치(예: <mainBranch>main</mainBranch> 또는 <masterBranch>master</masterBranch>)를 fast-forward 하여 <diffCommand>git diff main...HEAD</diffCommand> 등의 비교를 정확하게 합니다. 커밋하지 않은 변경 사항이나 로컬 전용 커밋이 있는 브랜치는 건너뜁니다."
@@ -5409,7 +5409,7 @@
     "ko": "링크를 무효화했습니다."
   },
   "auto.components.settings.shareSkills.revokeFailed": {
-    "ko": "Orca가 이 링크를 무효화하지 못했습니다."
+    "ko": "Quibo가 이 링크를 무효화하지 못했습니다."
   },
   "auto.components.settings.shareSkills.keywordRevoke": {
     "ko": "무효화"

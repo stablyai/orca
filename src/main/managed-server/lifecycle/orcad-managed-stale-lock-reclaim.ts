@@ -78,7 +78,7 @@ export async function runManagedOrcadStaleLockReclaim(
         return unsupported(
           translateMain(
             'settings.recoverServer.errors.noStaleLockRecovery',
-            'This host’s Orca server has no stale-lock recovery.'
+            'This host’s Quibo server has no stale-lock recovery.'
           )
         )
       }
@@ -135,7 +135,7 @@ async function restartAfterReclaim(
         ? wake.reason
         : translateMain(
             'settings.recoverServer.errors.clearedButDidNotStartOutcome',
-            'The lock was cleared, but this host’s Orca server did not start ({{outcome}}); reconnect to start it.',
+            'The lock was cleared, but this host’s Quibo server did not start ({{outcome}}); reconnect to start it.',
             { outcome: wake.outcome }
           )
     }
@@ -145,7 +145,7 @@ async function restartAfterReclaim(
     // Still return a result so callers can reconnect and clear stale notes.
     return translateMain(
       'settings.recoverServer.errors.clearedButDidNotStartDetail',
-      'The lock was cleared, but this host’s Orca server did not start: {{detail}}',
+      'The lock was cleared, but this host’s Quibo server did not start: {{detail}}',
       { detail: errorMessage(error) }
     )
   }
@@ -162,7 +162,7 @@ async function runOnActiveSlot(
       status: 'unsupported',
       message: translateMain(
         'settings.recoverServer.errors.noActivatedServer',
-        'This host has no activated Orca server.'
+        'This host has no activated Quibo server.'
       )
     }
   }
@@ -200,7 +200,7 @@ async function runOnActiveSlot(
     return unsupported(
       translateMain(
         'settings.recoverServer.errors.predatesRecovery',
-        'This host’s Orca server predates the stale-lock recovery.'
+        'This host’s Quibo server predates the stale-lock recovery.'
       )
     )
   }
@@ -209,7 +209,7 @@ async function runOnActiveSlot(
       status: 'unpinned',
       message: translateMain(
         'settings.recoverServer.errors.serverTooOld',
-        'This host’s Orca server is too old for Orca to clear the lock from here.'
+        'This host’s Quibo server is too old for Quibo to clear the lock from here.'
       )
     }
   }
@@ -220,7 +220,7 @@ async function runOnActiveSlot(
         status: 'no-answer',
         message: translateMain(
           'settings.recoverServer.errors.unreadableAnswer',
-          'This host’s Orca server gave no answer Orca understands to the stale-lock check.'
+          'This host’s Quibo server gave no answer Quibo understands to the stale-lock check.'
         )
       }
 }

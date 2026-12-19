@@ -52,7 +52,7 @@ export function relayedWslHostUnavailable(
       contact.verdict === 'unverifiable' && RELAYED_WSL_MACHINE_CONTACT_PENDING.has(contact.reason)
     const reason = translate(
       'auto.lib.executionHostFacts.relayedWslHostMachineOffline',
-      'Orca on {{machine}} isn’t connected. Reconnect to it, then try again.',
+      'Quibo on {{machine}} isn’t connected. Reconnect to it, then try again.',
       { machine }
     )
     return withheld(reason, 'reconnectServer', pending)
@@ -60,7 +60,7 @@ export function relayedWslHostUnavailable(
   if (view?.needsUpdate) {
     const reason = translate(
       'auto.lib.executionHostFacts.relayedWslHostNeedsUpdate',
-      'Update Orca in this WSL host on {{machine}} to launch agents on it from here.',
+      'Update Quibo in this WSL host on {{machine}} to launch agents on it from here.',
       { machine }
     )
     return withheld(reason, 'updateServer')
@@ -68,7 +68,7 @@ export function relayedWslHostUnavailable(
   if (view?.stopped) {
     const reason = translate(
       'auto.lib.executionHostFacts.relayedWslHostStopped',
-      'This WSL host is stopped. Start it in Orca on {{machine}}, then try again.',
+      'This WSL host is stopped. Start it in Quibo on {{machine}}, then try again.',
       { machine }
     )
     return withheld(reason, 'reconnectServer')
@@ -84,7 +84,7 @@ export function relayedWslHostUnavailable(
   if (view && view.relay !== 'ready') {
     const reason = translate(
       'auto.lib.executionHostFacts.relayedWslHostUnreachable',
-      '{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again.',
+      '{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Quibo on {{machine}}, then try again.',
       { machine }
     )
     return withheld(reason, 'reconnectServer')

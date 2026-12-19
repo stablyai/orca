@@ -1,7 +1,10 @@
 import { translateMain } from '../i18n/main-i18n'
 
 export const hooksStillPresentDetail = (): string =>
-  translateMain('settings.uninstall.detail.hooksStillPresent', 'Orca hooks are still in this file.')
+  translateMain(
+    'settings.uninstall.detail.hooksStillPresent',
+    'Quibo hooks are still in this file.'
+  )
 
 export const otherBuildUsesHooksDetail = (otherBuild: string): string =>
   translateMain(

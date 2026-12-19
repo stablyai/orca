@@ -57,7 +57,7 @@ export function relaunchApp(
   )
   try {
     if (!runWithLaunchPath(() => relaunchWithoutNoNewPrivs(options ?? defaultRelaunchOptions()))) {
-      throw new Error('Orca could not register the relaunch')
+      throw new Error('Quibo could not register the relaunch')
     }
   } catch (error) {
     const cause = error instanceof Error ? error.name : typeof error

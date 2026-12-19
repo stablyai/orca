@@ -40,7 +40,7 @@ export async function runAgentCliUpdater(spec: {
       tail = text.slice(-PROMPT_CARRY_CHARS)
       if (UNANSWERABLE_PROMPT.test(text)) {
         stopFor(
-          "Stopped because the updater asked a question Orca can't answer. Update it the way you installed it, or run the command in a terminal."
+          "Stopped because the updater asked a question Quibo can't answer. Update it the way you installed it, or run the command in a terminal."
         )
       }
     }

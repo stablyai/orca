@@ -34,7 +34,7 @@ const CHECKS: Record<string, string> = {
   P1: 'a process named in the server PID file could not be identified',
   P2: 'another user’s process is named in the server PID file',
   S1: 'the running processes could not all be checked for this server version',
-  S2: 'an Orca server for this version runs as another user (started with sudo or su?)',
+  S2: 'a Quibo server for this version runs as another user (started with sudo or su?)',
   U1: 'the server readiness file belongs to another data folder',
   U2: 'the server readiness file is too large to check'
 }
@@ -77,8 +77,8 @@ export function describeOrcadLaunchCheck(reason: string): string {
   }
   const which = probe[1] === 'F' ? 'an earlier server instance' : 'this server version'
   return probe[2] === 'BUSY'
-    ? `another Orca server still answers on the server data folder (${which})`
-    : `Orca could not prove that no earlier server still owns the server data folder (${which}, probe ${probe[2]})`
+    ? `another Quibo server still answers on the server data folder (${which})`
+    : `Quibo could not prove that no earlier server still owns the server data folder (${which}, probe ${probe[2]})`
 }
 
 /** Self-clearing refusals on one host, since its last settled launch or recovery, before they are surfaced as lasting. */
@@ -195,7 +195,7 @@ export function describeOrcadLaunchBlocked(
     : ''
   const then =
     context === 'recovery'
-      ? 'then connect again; Orca then finishes the interrupted activation.'
+      ? 'then connect again; Quibo then finishes the interrupted activation.'
       : 'then connect again.'
   const advice =
     transient && retried
@@ -205,7 +205,7 @@ export function describeOrcadLaunchBlocked(
   const lead =
     context === 'recovery'
       ? 'The interrupted activation could not be finished: the server did not start because'
-      : 'Orca’s server did not start because'
+      : 'Quibo’s server did not start because'
   return `${lead} ${describeOrcadLaunchCheck(reason)} (launch check ${reason}). Nothing was started or changed. ${advice}`
 }
 

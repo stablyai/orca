@@ -22,7 +22,7 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
     title: translate('auto.components.settings.general.search.0e030ce4e3', 'Workspace directory'),
     description: translate(
       'auto.components.settings.general.search.d0bc793689',
-      'Where Orca creates workspace folders.'
+      'Where Quibo creates workspace folders.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.7baf524b04', 'workspace'),
@@ -40,7 +40,7 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
     ),
     description: translate(
       'auto.components.settings.general.search.externalWorktreesDescription',
-      'Choose whether worktrees created outside Orca appear by default.'
+      'Choose whether worktrees created outside Quibo appear by default.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.general.search.keywords.source', 'source'),
@@ -53,7 +53,7 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
         'auto.components.settings.general.search.externalKeyword',
         'external'
       ),
-      ...translateSearchKeyword('settings.general.search.keywords.nonOrca', 'non-Orca'),
+      ...translateSearchKeyword('settings.general.search.keywords.nonOrca', 'non-Quibo'),
       ...translateSearchKeyword('auto.components.settings.general.search.visibility', 'visibility'),
       ...translateSearchKeyword('auto.components.settings.general.search.sidebar', 'sidebar'),
       ...translateSearchKeyword('auto.components.settings.agents.search.87fffe6c20', 'show'),
@@ -163,10 +163,10 @@ export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
     }),
     description: translate(
       'auto.components.settings.general.search.ca529079bf',
-      'Register or remove the Orca CLI command.'
+      'Register or remove the Quibo CLI command.'
     ),
     keywords: [
-      translate('auto.components.settings.general.search.327e3fa70d', 'Orca CLI'),
+      translate('auto.components.settings.general.search.327e3fa70d', 'Quibo CLI'),
       ...translateSearchKeyword('settings.general.search.keywords.command_line', 'command line'),
       ...translateSearchKeyword('auto.components.settings.general.search.924a660a78', 'cli'),
       ...translateSearchKeyword('auto.components.settings.general.search.fb4f338a3d', 'path'),
@@ -187,10 +187,10 @@ export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
   },
   {
     targetSectionId: GENERAL_SETTING_ANCHORS.cliSkill,
-    title: translate('settings.general.cli.skillTitle', 'Orca skill for agents'),
+    title: translate('settings.general.cli.skillTitle', 'Quibo skill for agents'),
     description: translate(
       'auto.components.settings.general.search.244e3fb4c8',
-      'Install the Orca skill so agents know to use the Orca CLI.'
+      'Install the Quibo skill so agents know to use the Quibo CLI.'
     ),
     keywords: [
       translate('auto.components.settings.general.search.2d9f7b42df', 'Agent skill'),
@@ -274,7 +274,7 @@ export const getGeneralUpdatesTitleSearchEntries = createLocalizedCatalog(() => 
   {
     title: translate('settings.general.about.title', 'Updates'),
     keywords: [
-      ...translateSearchKeyword('settings.general.search.keywords.orcaUpdates', 'Orca Updates'),
+      ...translateSearchKeyword('settings.general.search.keywords.orcaUpdates', 'Quibo Updates'),
       ...translateSearchKeyword('settings.general.search.keywords.about', 'about'),
       ...translateSearchKeyword('settings.general.search.keywords.aboutTitle', 'About'),
       ...translateSearchKeyword('settings.general.search.keywords.update', 'update'),

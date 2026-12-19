@@ -80,7 +80,7 @@ describe('a relayed WSL host that stopped after its machine listed it as ready',
     await vi.waitFor(() =>
       expect(result.current).toMatchObject({
         kind: 'unavailable',
-        reason: expect.stringMatching(/Start it in Orca on hostbox/)
+        reason: expect.stringMatching(/Start it in Quibo on hostbox/)
       })
     )
   })

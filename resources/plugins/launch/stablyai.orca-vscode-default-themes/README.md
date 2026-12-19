@@ -1,4 +1,4 @@
-# VS Code Default Themes for Orca
+# VS Code Default Themes for Quibo
 
 - VS Code Dark+ (dark)
 - VS Code Dark Modern (dark)
@@ -13,5 +13,5 @@ Converted from the VS Code color theme [Default Themes](https://github.com/micro
 [stablyai/orca-plugins](https://github.com/stablyai/orca-plugins). The upstream license notice is kept in [LICENSE](LICENSE).
 
 Visual Studio Code is a trademark of Microsoft Corporation. This port is unofficial and not
-endorsed by Microsoft. VS Code's terminal colors are not part of these themes, so Orca's default
+endorsed by Microsoft. VS Code's terminal colors are not part of these themes, so Quibo's default
 terminal colors apply.

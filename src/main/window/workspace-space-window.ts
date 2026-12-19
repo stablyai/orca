@@ -15,7 +15,7 @@ export function createOrFocusWorkspaceSpaceWindow(
     html: 'space.html',
     partition: 'orca-workspace-space-window',
     restore: 'none',
-    title: () => translateMain('native.dialog.spaceTitle', 'Orca Space Beta'),
+    title: () => translateMain('native.dialog.spaceTitle', 'Quibo Space Beta'),
     size: { width: 1180, height: 820, minWidth: 700, minHeight: 520 },
     nativeSettings,
     getKeybindings,

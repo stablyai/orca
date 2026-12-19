@@ -311,7 +311,7 @@ export class SharedBotHostStore {
     this.kept = anyRemoved ? { ...this.kept, shares: unread } : this.kept
     const puts = (changes.put ?? []).filter((entry) => !this.hasUnread(entry.shareId))
     if (puts.length !== (changes.put?.length ?? 0)) {
-      console.warn('[shared-agents] not keeping a second entry for a share this Orca cannot read')
+      console.warn('[shared-agents] not keeping a second entry for a share this Quibo cannot read')
     }
     puts.forEach((entry) => {
       this.removed.delete(entry.environmentId)
@@ -361,7 +361,7 @@ export class SharedBotHostStore {
   private write(entries: SharedBotHostEntry[]): void {
     // Memory follows only what the file keeps: an unsaved entry would pair with keys nothing keeps.
     if (this.unreadable) {
-      console.warn('[shared-agents] not saving shared agents over a file this Orca cannot read')
+      console.warn('[shared-agents] not saving shared agents over a file this Quibo cannot read')
       return
     }
     this.entries = entries

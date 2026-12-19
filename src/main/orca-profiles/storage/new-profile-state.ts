@@ -27,7 +27,7 @@ export async function initializeNewOrcaProfileState(
   creator?: Pick<GlobalSettings, 'workspaceBoardAvailable'>
 ): Promise<void> {
   if (!isSqliteAvailable()) {
-    throw new Error('Creating profile state requires the bundled Orca runtime.')
+    throw new Error('Creating profile state requires the bundled Quibo runtime.')
   }
   const admission = acquireProfileStateRuntimeAdmission(userDataPath)
   try {

@@ -318,7 +318,7 @@ describe('scoped pending attachment preview routing', () => {
         'Unable to read this attachment on this device. The file may have been removed or changed.',
         t
       )
-    ).toBe("Orca can't read this file. It may have been moved or changed. Attach it again.")
+    ).toBe("Quibo can't read this file. It may have been moved or changed. Attach it again.")
     expect(seenKeys).toEqual([
       'components.native-chat.textAttachmentPreview.stagedExpired',
       'components.native-chat.textAttachmentPreview.stagedChanged',

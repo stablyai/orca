@@ -12,14 +12,14 @@ describe('formatCliUserFacingDetail', () => {
 
     expect(
       formatCliUserFacingDetail(
-        'CLI registration is managed on the Orca server, not in the web browser.'
+        'CLI registration is managed on the Quibo server, not in the web browser.'
       )
-    ).toBe('CLI 註冊由 Orca 伺服器管理，而非在網頁瀏覽器中進行。')
+    ).toBe('CLI 註冊由 Quibo 伺服器管理，而非在網頁瀏覽器中進行。')
     expect(
       formatCliUserFacingDetail(
-        '/usr/local/bin/orca does not point to the current Orca AppImage payload.'
+        '/usr/local/bin/orca does not point to the current Quibo AppImage payload.'
       )
-    ).toBe('/usr/local/bin/orca 未指向目前的 Orca AppImage 內容。')
+    ).toBe('/usr/local/bin/orca 未指向目前的 Quibo AppImage 內容。')
     expect(
       formatCliUserFacingDetail(
         'Ubuntu is no longer an installed WSL distro, so nothing is registered in it.'

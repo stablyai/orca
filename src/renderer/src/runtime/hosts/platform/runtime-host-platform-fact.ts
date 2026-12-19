@@ -12,12 +12,12 @@ import { relayedWslHostPlatformFact } from './relayed-wsl-host-platform-fact'
 const runtimePlatformWithheld = (): string =>
   translate(
     'auto.lib.executionHostFacts.runtimePlatformWithheld',
-    'The Orca server has not reported its operating system yet. Reconnect to it and try again.'
+    'The Quibo server has not reported its operating system yet. Reconnect to it and try again.'
   )
 const runtimePlatformUpdate = (): string =>
   translate(
     'auto.lib.executionHostFacts.runtimePlatformUpdate',
-    'This Orca server does not report its operating system. Update the server to launch agents on it.'
+    'This Quibo server does not report its operating system. Update the server to launch agents on it.'
   )
 
 /** A paired server still being reached may yet report the facts a launch needs. */

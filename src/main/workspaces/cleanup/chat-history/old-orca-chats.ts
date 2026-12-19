@@ -202,7 +202,7 @@ export async function deleteOldOrcaChats(
       }
     })
   } catch (error) {
-    console.warn('[workspace-cleanup] Deleting old Orca chats stopped', error)
+    console.warn('[workspace-cleanup] Deleting old Quibo chats stopped', error)
   }
   reportChatHistoryCleanupRun({
     trigger: 'settings',

@@ -66,7 +66,7 @@ export function parseCookieImportSites(
         : null
     if (!site) {
       const label = String(entry).slice(0, 64)
-      return { ok: false, reason: `"${label}" isn't a site Orca can import.` }
+      return { ok: false, reason: `"${label}" isn't a site Quibo can import.` }
     }
     sites.add(site)
     if (sites.size > max) {

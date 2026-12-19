@@ -19,7 +19,7 @@ export const BOT_TOOLS_HOST_MCP_METHODS = [
     params: BotToolsSetHostMcpServers,
     handler: async (params, context) => {
       if (!context.caller || isAgentRpcCaller(context.caller)) {
-        throw new InvalidArgumentError('Change which servers a bot gets in Orca.')
+        throw new InvalidArgumentError('Change which servers a bot gets in Quibo.')
       }
       let changed = false
       const bot = await context.runtime.bots.update(targetBot(params, context).id, (current) => {

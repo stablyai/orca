@@ -113,12 +113,12 @@ export function callerStopUnsupportedError(
       : `the agent session running it (${caller.address})`
   return new RuntimeClientError(
     'caller_in_target_workspace_unsupported',
-    `orca worktree rm would stop ${what} before it could report anything: it belongs to ${target}, and the Orca that owns that workspace is too old to answer first. Nothing was removed.`,
+    `orca worktree rm would stop ${what} before it could report anything: it belongs to ${target}, and the Quibo that owns that workspace is too old to answer first. Nothing was removed.`,
     {
       ...(caller.kind === 'terminal'
         ? { callerTerminal: caller.handle }
         : { callerSession: caller.address }),
-      nextSteps: ['Update Orca, or run the same command from another workspace.']
+      nextSteps: ['Update Quibo, or run the same command from another workspace.']
     }
   )
 }

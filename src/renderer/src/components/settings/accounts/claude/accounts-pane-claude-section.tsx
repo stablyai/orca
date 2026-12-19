@@ -253,7 +253,7 @@ function ClaudeAccounts({
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'accounts.claude.systemDefaultIsSaved',
-                    'System default is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select System default and run claude /login.',
+                    'System default is signed in as {{value0}}, which is also a saved account. An earlier Quibo version may have copied that login there. If it is not your own login, select System default and run claude /login.',
                     { value0: systemDefaultEmail }
                   )}
                 </p>

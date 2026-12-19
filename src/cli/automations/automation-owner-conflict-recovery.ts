@@ -18,7 +18,7 @@ const RECOVERY: Record<string, readonly string[]> = {
   ],
   [AUTOMATION_OWNER_CONFLICT_CODES.fencingRequired]: [
     'The host accepted the request but did not report which host owns the automation, so the CLI had no owner to send.',
-    'Update Orca on the host, then run the command again.'
+    'Update Quibo on the host, then run the command again.'
   ],
   [AUTOMATION_OWNER_CONFLICT_CODES.invalidDestination]: [
     'The host this command targets is not registered on the authority that stores the automation.',

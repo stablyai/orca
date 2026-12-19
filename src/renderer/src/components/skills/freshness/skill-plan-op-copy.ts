@@ -51,28 +51,28 @@ export function leaveReasonText(
       // Why neutral: an older Orca release with extra files and a hand edit both land here.
       return t(
         'auto.components.skills.skillPlanOpCopy.differsFromOrca',
-        "This copy differs from Orca's"
+        "This copy differs from Quibo's"
       )
     case 'other-build':
       return t(
         'auto.components.skills.skillPlanOpCopy.otherBuild',
-        'Installed by another Orca version'
+        'Installed by another Quibo version'
       )
     case 'other':
       return t('auto.components.skills.skillPlanOpCopy.other', 'A different skill uses this name')
     case 'unwritable':
       return t(
         'auto.components.skills.skillPlanOpCopy.unwritable',
-        "Orca can't write to this folder"
+        "Quibo can't write to this folder"
       )
     case 'unreadable':
-      return t('auto.components.skills.skillPlanOpCopy.unreadable', "Orca can't read every file")
+      return t('auto.components.skills.skillPlanOpCopy.unreadable', "Quibo can't read every file")
     case 'busy':
       return t('auto.components.skills.skillPlanOpCopy.busy', 'Another install is still running')
     case 'shared-not-current':
       return t(
         'auto.components.skills.skillPlanOpCopy.sharedNotCurrent',
-        "The shared copy isn't Orca's"
+        "The shared copy isn't Quibo's"
       )
   }
 }
@@ -102,7 +102,7 @@ export function locationStateText(location: BundledSkillLocation): string {
       location.reason === 'other-build'
         ? translate(
             'auto.components.skills.skillPlanOpCopy.otherBuildKept',
-            'Kept: written by another Orca version'
+            'Kept: written by another Quibo version'
           )
         : translate(
             'auto.components.skills.skillPlanOpCopy.updateSkipped',

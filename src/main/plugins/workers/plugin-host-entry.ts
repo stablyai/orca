@@ -15,7 +15,7 @@ import {
   encodeStructuredValue
 } from '../../../shared/runtime/structured-json-codec'
 
-const PARENT_GONE_ERROR = pluginError('unavailable', 'Orca is no longer running')
+const PARENT_GONE_ERROR = pluginError('unavailable', 'Quibo is no longer running')
 const useStructuredJson = process.env[PLUGIN_HOST_STRUCTURED_IPC_ENV] === '1'
 delete process.env[PLUGIN_HOST_STRUCTURED_IPC_ENV]
 

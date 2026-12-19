@@ -192,7 +192,7 @@ function tellRenameOutcome(
     toast.error(translate('components.tab.bar.chatRename.failed', "Couldn't rename this chat"), {
       description: translate(
         'components.tab.bar.chatRename.hostUnreachable',
-        "Orca couldn't confirm this chat's host can save names. Try again once it's connected."
+        "Quibo couldn't confirm this chat's host can save names. Try again once it's connected."
       )
     })
   } else if (outcome === 'rename-unsupported' && owner) {
@@ -209,7 +209,7 @@ function tellRenameOutcome(
         {
           description: translate(
             'components.tab.bar.chatRename.windowOnlyUnavailable',
-            "Saving chat names isn't available on this host or the Orca versions are incompatible, so other windows and devices keep the old name."
+            "Saving chat names isn't available on this host or the Quibo versions are incompatible, so other windows and devices keep the old name."
           )
         }
       )

@@ -158,7 +158,7 @@ describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
       />
     )
 
-    await waitFor(() => expect(screen.getByText(/Update Orca on this host/i)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/Update Quibo on this host/i)).toBeTruthy())
     expect(screen.getByLabelText<HTMLInputElement>('Gitea server URL').disabled).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true)
   })

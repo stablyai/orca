@@ -50,5 +50,5 @@ it('says why worktree rm kept the workspace when Git could not be checked', asyn
   )
 
   expect(process.exitCode).toBe(1)
-  expect(output).toBe("removed: false\nCouldn't check with Git, so Orca kept the workspace.")
+  expect(output).toBe("removed: false\nCouldn't check with Git, so Quibo kept the workspace.")
 })

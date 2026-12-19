@@ -111,7 +111,7 @@ export function BotAccountGroup({ account }: { account: BotSettingsAccount }): R
   return (
     <BotHostGroup
       icon={UserRound}
-      title={account.email ?? t('settings.bots.group.noAccount', 'Orca account')}
+      title={account.email ?? t('settings.bots.group.noAccount', 'Quibo account')}
       detail={
         !account.email
           ? t('settings.bots.group.notSignedIn', 'Not signed in · {{computers}}', { computers })
@@ -279,8 +279,8 @@ function useServerAccountLine(computer: BotSettingsComputer): string | null {
     return account.email ?? null
   }
   return account.state === 'signed-out'
-    ? t('settings.bots.group.signedOut', 'Signed out of Orca')
-    : t('settings.bots.group.signInChanged', 'Orca sign-in changed')
+    ? t('settings.bots.group.signedOut', 'Signed out of Quibo')
+    : t('settings.bots.group.signInChanged', 'Quibo sign-in changed')
 }
 
 function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {

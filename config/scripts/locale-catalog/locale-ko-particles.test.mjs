@@ -28,11 +28,11 @@ test('Korean repairs keep the comparative 보다 and pair particles with a swapp
 test('Korean repairs keep suffixes, the copula and hedged particles attached to a product name', () => {
   assert.equal(repair('Sign in for Relay', 'Relay용 로그인'), 'Relay용 로그인')
   assert.equal(
-    repair('It is a newer Orca.', '더 최신 버전의 Orca입니다.'),
-    '더 최신 버전의 Orca입니다.'
+    repair('It is a newer Quibo.', '더 최신 버전의 Quibo입니다.'),
+    '더 최신 버전의 Quibo입니다.'
   )
   assert.equal(repair('From GitHub or Linear', 'GitHub나 Linear에서'), 'GitHub나 Linear에서')
   assert.equal(repair('Jira issues', 'Jira이슈'), 'Jira 이슈')
-  assert.equal(repair('Orca usage', 'Orca용도'), 'Orca 용도')
+  assert.equal(repair('Quibo usage', 'Quibo용도'), 'Quibo 용도')
   assert.equal(repair('GitHub will merge', 'GitHub이(가) 병합합니다'), 'GitHub이(가) 병합합니다')
 })

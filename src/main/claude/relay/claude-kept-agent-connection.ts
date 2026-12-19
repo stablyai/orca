@@ -63,7 +63,7 @@ export function noteClaudeAgentReplaced(session: {
     {
       kind: 'status',
       tone: 'neutral',
-      text: 'Orca restarted this chat\u2019s agent to send your message.'
+      text: 'Quibo restarted this chat\u2019s agent to send your message.'
     },
     { turnScope: { kind: 'thread' } }
   )

@@ -2,7 +2,7 @@ import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 
 const ON_THIS_COMPUTER =
-  'Google sign-ins are kept by the Orca running on this computer (your Mac or an `orca serve` server) and never leave it.'
+  'Google sign-ins are kept by the Quibo running on this computer (your Mac or an `orca serve` server) and never leave it.'
 const OWNER_ONLY = "Owner only: refused from a bot's chat."
 
 export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
@@ -51,7 +51,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'account', 'services'],
     notes: [
       ON_THIS_COMPUTER,
-      "Opens your browser when Orca here has one. Otherwise it prints a link: sign in on any device, then paste the address of the page that couldn't load back here. Only a sign-in this computer just started is accepted, for 5 minutes.",
+      "Opens your browser when Quibo here has one. Otherwise it prints a link: sign in on any device, then paste the address of the page that couldn't load back here. Only a sign-in this computer just started is accepted, for 5 minutes.",
       '--services picks what Google is asked for: gmail, calendar, files (Drive, Docs and Sheets). Without it: what the account already has, else all three. Looking people up by name is always included. Adding a service later keeps the ones already allowed.',
       '--account picks the account on Google’s page, e.g. to reconnect it or add a service. Connecting another account adds it.',
       OWNER_ONLY

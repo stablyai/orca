@@ -20,7 +20,7 @@ async function discoverIssues(
 }
 
 // kind 'scope' + the db path keep the journal's indexed sessions from being evicted on a failed read.
-it('reports a journal worker that cannot start under the Orca journal code, scoped to the database', async () => {
+it('reports a journal worker that cannot start under the Quibo journal code, scoped to the database', async () => {
   const issues = await discoverIssues(() => {
     throw new Error('spawn refused')
   })
@@ -34,7 +34,7 @@ it('reports a journal worker that cannot start under the Orca journal code, scop
   expect(issues[0].messageDetail).toBeUndefined()
 })
 
-it('reports a failed journal discover under the Orca journal code with the verbatim detail', async () => {
+it('reports a failed journal discover under the Quibo journal code with the verbatim detail', async () => {
   const issues = await discoverIssues(
     inProcessWorker((request: OrcaJournalSqliteRequest) => ({
       id: request.id,
@@ -49,6 +49,6 @@ it('reports a failed journal discover under the Orca journal code with the verba
     kind: 'scope',
     path: dbPath,
     messageCode: 'orcaJournalScanIncomplete',
-    messageDetail: 'Unexpected Orca journal discover response.'
+    messageDetail: 'Unexpected Quibo journal discover response.'
   })
 })

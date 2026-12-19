@@ -33,9 +33,9 @@ export function ResourcePtyDetails({
   const copySessionId = async (): Promise<void> => {
     try {
       await window.api.ui.writeClipboardText(row.session.id)
-      toast.success(t('resourceManager.pty.idCopied', 'Orca session ID copied'))
+      toast.success(t('resourceManager.pty.idCopied', 'Quibo session ID copied'))
     } catch {
-      toast.error(t('resourceManager.pty.copyFailed', 'Could not copy Orca session ID'))
+      toast.error(t('resourceManager.pty.copyFailed', 'Could not copy Quibo session ID'))
     }
   }
   const unavailable = t('resourceManager.pty.unavailable', 'Unavailable')
@@ -45,7 +45,7 @@ export function ResourcePtyDetails({
       : row.session.agentOwnership === 'absent'
         ? t('resourceManager.pty.ownerAbsent', 'Absent')
         : t('resourceManager.pty.ownerUnknown', 'Unknown')
-  const copyLabel = t('resourceManager.pty.copyId', 'Copy Orca session ID')
+  const copyLabel = t('resourceManager.pty.copyId', 'Copy Quibo session ID')
   const fields: [label: string, value: string, mono: boolean][] = [
     [t('resourceManager.pty.workspace', 'Workspace'), row.workspace || unavailable, false],
     [t('resourceManager.pty.project', 'Project'), row.project || unavailable, false],
@@ -86,7 +86,7 @@ export function ResourcePtyDetails({
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-2xs">
         {fields.map(renderField)}
         <dt className="text-muted-foreground">
-          {t('resourceManager.pty.sessionId', 'Orca session ID')}
+          {t('resourceManager.pty.sessionId', 'Quibo session ID')}
         </dt>
         <dd className="flex min-w-0 items-center gap-1">
           <span className="min-w-0 font-mono break-all select-text">{row.session.id}</span>

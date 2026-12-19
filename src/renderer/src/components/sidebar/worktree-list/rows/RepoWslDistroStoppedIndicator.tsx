@@ -99,7 +99,7 @@ export function RepoWslDistroStoppedIndicator({
               <div className="text-muted-foreground">
                 {t(
                   'auto.components.sidebar.RepoScanUnavailableIndicator.wslHostStoppedHint',
-                  'Orca reconnects to this project’s WSL host once the distro runs. Click the icon to start it.'
+                  'Quibo reconnects to this project’s WSL host once the distro runs. Click the icon to start it.'
                 )}
               </div>
             ) : (
@@ -107,7 +107,7 @@ export function RepoWslDistroStoppedIndicator({
                 <div className="text-muted-foreground">
                   {t(
                     'auto.components.sidebar.RepoScanUnavailableIndicator.wslRetained',
-                    'Showing the worktrees Orca already knew about. They refresh when Orca sees the distro running.'
+                    'Showing the worktrees Quibo already knew about. They refresh when Quibo sees the distro running.'
                   )}
                 </div>
                 <div className="text-muted-foreground">

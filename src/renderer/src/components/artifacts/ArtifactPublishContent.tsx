@@ -63,7 +63,7 @@ export function ArtifactPublishContent({
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
               <p className="text-xs font-medium">
-                {t('auto.components.artifacts.ArtifactPublishButton.accountTitle', 'Orca account')}
+                {t('auto.components.artifacts.ArtifactPublishButton.accountTitle', 'Quibo account')}
               </p>
               <p className="text-[11px] leading-4 text-muted-foreground">
                 {t(

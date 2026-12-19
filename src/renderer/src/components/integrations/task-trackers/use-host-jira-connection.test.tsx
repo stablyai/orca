@@ -168,7 +168,7 @@ it('routes Jira actions with pairing pin, re-reads once on connect, blocks older
 
   const old = await renderCard('host-old')
   expect(old().status.sites).toEqual([site])
-  expect(old().writeBlockedNote).toContain('Update Orca on')
+  expect(old().writeBlockedNote).toContain('Update Quibo on')
   await run(async () => expect((await old().connect(connectArgs)).ok).toBe(false))
   expect(sent('host-old', 'jira.connect')).toBe(0)
 })

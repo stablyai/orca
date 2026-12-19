@@ -26,7 +26,7 @@ function englishHostCopy(catalog: string): unknown {
 
 const zhHant: Record<string, string> = {
   'hostCopy.transcriptUnavailable': '無法取得對話紀錄',
-  'hostCopy.antigravityKeychainDenied': 'Orca 遭拒存取鑰匙圈中 agy 的登入資訊。',
+  'hostCopy.antigravityKeychainDenied': 'Quibo 遭拒存取鑰匙圈中 agy 的登入資訊。',
   'hostCopy.skillSourceClaudePlugin': 'Claude 外掛 {{plugin}}',
   'hostCopy.skillSourceClaudePlugins': 'Claude 外掛',
   'hostCopy.orcaAccountOrgPolicyInvalid': '此裝置的組織原則無效（{{error}}）。',
@@ -93,7 +93,7 @@ describe('host copy readers', () => {
   })
 })
 
-describe('Orca account refusals', () => {
+describe('Quibo account refusals', () => {
   it('translates both refusals by code, carrying the policy error as sent', () => {
     const error = 'Invalid allowedOrgIds value in managed policy.'
     expect(hostCopyCodeText('orcaAccountOrgPolicyInvalid', t, { error })).toBe(
@@ -123,7 +123,7 @@ describe('hostRpcErrorText', () => {
 
   it('translates a host error by its data.hostCopy code', () => {
     const { data } = new HostCopyError('antigravityKeychainDenied')
-    expect(hostRpcErrorText(refused(data), t)).toBe('Orca 遭拒存取鑰匙圈中 agy 的登入資訊。')
+    expect(hostRpcErrorText(refused(data), t)).toBe('Quibo 遭拒存取鑰匙圈中 agy 的登入資訊。')
   })
 
   it("keeps the host's English from an older host, an unknown code or a non-RPC error", () => {

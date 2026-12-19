@@ -41,11 +41,11 @@ export function getProviderAccountScope(
       target.kind === 'environment'
         ? t(
             'auto.components.settings.providerAccountScope.remoteServerCredentialsDefaultHost',
-            'Credentials and account checks for this provider are owned by this remote server. To use another host, change the default host in Settings > Remote Orca Servers.'
+            'Credentials and account checks for this provider are owned by this remote server. To use another host, change the default host in Settings > Remote Quibo Servers.'
           )
         : t(
             'auto.components.settings.providerAccountScope.localCredentialsDefaultHost',
-            'Credentials and account checks for this provider are owned by this desktop client. To use a server, change the default host in Settings > Remote Orca Servers.'
+            'Credentials and account checks for this provider are owned by this desktop client. To use a server, change the default host in Settings > Remote Quibo Servers.'
           )
   }
 }

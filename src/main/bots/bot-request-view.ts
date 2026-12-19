@@ -91,7 +91,7 @@ export function botRequestAskerLabel(asker: BotRequestAsker): string {
   }
   return asker.kind === 'person'
     ? `${asker.name ?? 'someone'} on ${SOURCE_NAMES[asker.source] ?? asker.source}`
-    : 'someone Orca cannot name'
+    : 'someone Quibo cannot name'
 }
 
 const askersOf = (record: BotRequestRecord): string =>

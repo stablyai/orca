@@ -29,7 +29,7 @@ const input = {
   target: 'merged' as const,
   showEmpty: true
 }
-const continues = 'Orca will keep deleting workspaces that match your cleanup rules.'
+const continues = 'Quibo will keep deleting workspaces that match your cleanup rules.'
 const none = { status: 'done', deleted: 0, freedBytes: 0, kept: 0 } as const
 
 it.each<{

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "orca-github-vscode-theme",
   "publisher": "stablyai",
-  "name": "GitHub Themes for Orca",
+  "name": "GitHub Themes for Quibo",
   "version": "1.0.0",
   "execution": "data",
   "description": "GitHub's own VS Code themes: Light Default, Dark Default, Dark Dimmed and the high-contrast variants.",

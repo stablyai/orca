@@ -28,7 +28,7 @@ export async function withTestRelayInvite<T extends { pairingUrl: string; device
   const provider = await host.provider()
   const direct = parsePairingCode(offer.pairingUrl)
   if (!provider || !direct) {
-    return pairingUnavailable('relay_mint_failed', 'Orca Relay is not available on this host.')
+    return pairingUnavailable('relay_mint_failed', 'Quibo Relay is not available on this host.')
   }
   let minted: Awaited<ReturnType<MobileRelayPairingProvider['createPairingRelay']>>
   try {

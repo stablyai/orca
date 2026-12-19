@@ -158,7 +158,7 @@ describe('a terminal on a relayed WSL host its machine stopped idle', () => {
     expect(relist).toHaveBeenCalledOnce()
     expect(outcome).toMatchObject({
       status: 'failed',
-      message: expect.stringMatching(/Orca on hostbox isn’t connected/)
+      message: expect.stringMatching(/Quibo on hostbox isn’t connected/)
     })
   })
 
@@ -215,7 +215,7 @@ describe('a terminal on a relayed WSL host its machine stopped idle', () => {
   it('opens nothing when the wake failed, and says so once', async () => {
     rpc.mockRejectedValue(new Error('unreachable'))
     const outcome = await terminal(true)
-    const failed = 'Couldn’t wake Ubuntu on hostbox. Check it in Orca on hostbox.'
+    const failed = 'Couldn’t wake Ubuntu on hostbox. Check it in Quibo on hostbox.'
     expect(relist).not.toHaveBeenCalled()
     expect(create).not.toHaveBeenCalled()
     expect(outcome).toEqual({ status: 'failed', message: failed })
@@ -230,7 +230,7 @@ describe('a terminal on a relayed WSL host its machine stopped idle', () => {
     expect(create).not.toHaveBeenCalled()
     expect(outcome).toMatchObject({
       status: 'failed',
-      message: expect.stringMatching(/Orca on hostbox isn’t connected/)
+      message: expect.stringMatching(/Quibo on hostbox isn’t connected/)
     })
   })
 
@@ -241,7 +241,7 @@ describe('a terminal on a relayed WSL host its machine stopped idle', () => {
     expect(create).not.toHaveBeenCalled()
     expect(outcome).toMatchObject({
       status: 'failed',
-      message: expect.stringMatching(/Update Orca/)
+      message: expect.stringMatching(/Update Quibo/)
     })
   })
 })

@@ -125,7 +125,7 @@ it('does not send the coordinator to a terminal whose dialog Claude is about to 
   const { database } = await leadPromptAtBudget(COUNTDOWN_DIALOG, COUNTDOWN_DIALOG)
 
   const mail = (await mailAfter(database, 1)).join('\n')
-  expect(mail).toContain('Closed without an answer Orca can name')
+  expect(mail).toContain('Closed without an answer Quibo can name')
   expect(mail).not.toContain("Tell the user to answer it in the worker's terminal.")
 })
 
@@ -133,7 +133,7 @@ it('names a lead prompt whose dialog left before the hold budget from its tool r
   const { database, holds } = await leadPromptAtBudget([])
 
   expect(await mailAfter(database, 1)).toEqual([
-    expect.stringContaining('Closed without an answer Orca can name')
+    expect.stringContaining('Closed without an answer Quibo can name')
   ])
   toolRan(holds, 'toolu_bash_1')
   expect((await mailAfter(database, 2))[1]).toContain("Allowed in the worker's terminal")

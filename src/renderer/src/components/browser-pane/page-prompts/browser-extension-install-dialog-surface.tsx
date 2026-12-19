@@ -229,7 +229,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
           ) : null}
           {unsupported.length > 0 ? (
             <DetailsSection
-              label={t('browserExtensions.install.unsupportedLabel', 'Not in Orca yet')}
+              label={t('browserExtensions.install.unsupportedLabel', 'Not in Quibo yet')}
             >
               {unsupported.map((feature) => (
                 <div key={feature} className="first-letter:uppercase">

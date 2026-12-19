@@ -96,7 +96,7 @@ it('preserves a concurrent save while a Windows publication retry yields', async
       {},
       { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
     )
-  ).rejects.toThrow('changed while Orca was updating it')
+  ).rejects.toThrow('changed while Quibo was updating it')
 
   expect(readFileSync(target, 'utf8')).toBe('{ "user":"newer save" }\n')
 })
@@ -140,7 +140,7 @@ it('uses kernel-atomic create-only publish when expectedRaw is null so racing cr
     expect(fulfilled, `round ${round}`).toHaveLength(1)
     expect(rejected, `round ${round}`).toHaveLength(1)
     if (rejected[0].status === 'rejected') {
-      expect(String(rejected[0].reason)).toContain('changed while Orca was updating it')
+      expect(String(rejected[0].reason)).toContain('changed while Quibo was updating it')
     }
     const winning = results[0].status === 'fulfilled' ? 'A' : 'B'
     expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ writer: winning })
@@ -170,7 +170,7 @@ it('keeps an existing .bak untouched when publish fails on a concurrent edit', a
       {},
       { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
     )
-  ).rejects.toThrow('changed while Orca was updating it')
+  ).rejects.toThrow('changed while Quibo was updating it')
 
   expect(readFileSync(target, 'utf8')).toBe('{ "user":"concurrent" }\n')
   expect(readFileSync(backup, 'utf8')).toBe('{ "known":"good-backup" }\n')
@@ -194,7 +194,7 @@ it('converts concurrent ENOENT deletion during mode lookup into a race error', a
       {},
       { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
     )
-  ).rejects.toThrow('changed while Orca was updating it')
+  ).rejects.toThrow('changed while Quibo was updating it')
 })
 
 it('serializes concurrent existing-file updates so racing writers lose 0 of 20 writes', async () => {
@@ -211,7 +211,7 @@ it('serializes concurrent existing-file updates so racing writers lose 0 of 20 w
     expect(fulfilled, `round ${round}`).toHaveLength(1)
     expect(rejected, `round ${round}`).toHaveLength(1)
     if (rejected[0].status === 'rejected') {
-      expect(String(rejected[0].reason)).toContain('changed while Orca was updating it')
+      expect(String(rejected[0].reason)).toContain('changed while Quibo was updating it')
     }
     const winning = results[0].status === 'fulfilled' ? 'A' : 'B'
     expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ writer: winning })

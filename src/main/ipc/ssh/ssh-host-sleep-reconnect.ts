@@ -29,7 +29,7 @@ export function retrySshConnectionsAfterNetworkReturn(): void {
     })
     .catch((err) => {
       console.warn(
-        `[ssh] Failed to recover a managed Orca tunnel after system resume: ${errorMessage(err)}`
+        `[ssh] Failed to recover a managed Quibo tunnel after system resume: ${errorMessage(err)}`
       )
     })
 }

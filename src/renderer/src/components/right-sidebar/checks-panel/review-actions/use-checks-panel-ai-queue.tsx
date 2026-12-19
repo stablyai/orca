@@ -264,7 +264,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
         (githubResolveTarget || gitlabTarget) && selectedGroups.some(isResolvablePRCommentGroup)
           ? t(
               'auto.components.right.sidebar.ChecksPanel.5c1e8f0a7d',
-              'Review the prompt before starting an agent. After the prompt is delivered, Orca resolves the selected host threads.'
+              'Review the prompt before starting an agent. After the prompt is delivered, Quibo resolves the selected host threads.'
             )
           : t(
               'auto.components.right.sidebar.ChecksPanel.abf59262fb',

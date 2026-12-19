@@ -16,7 +16,7 @@ export function replayOnlyRecipientCheck(params: unknown): RuntimeRequestSelecti
       }
       throw new RuntimeClientError(
         RETRY_NOT_REPLAYABLE_CODE,
-        'The connected Orca cannot replay this request without risking a second copy, so the retry was not sent.',
+        'The connected Quibo cannot replay this request without risking a second copy, so the retry was not sent.',
         { reason: 'recipient_cannot_replay', requestSent: false, effectsApplied: false }
       )
     }

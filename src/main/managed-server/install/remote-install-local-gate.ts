@@ -107,7 +107,7 @@ export function posixLocalTakeoverEligibility(
   const lock = quotePosixShell(lockDir)
   const record = quotePosixShell(`${lockDir}/${owner.fileName}`)
   const unverified = localInstallLockFailure(
-    `Cannot verify the owner of stale Orca install lock ${lockDir}. Confirm the installer has stopped before clearing the lock.`
+    `Cannot verify the owner of stale Quibo install lock ${lockDir}. Confirm the installer has stopped before clearing the lock.`
   )
   // An ownerless legacy lock can still belong to a direct writer.
   return [
@@ -125,7 +125,7 @@ export function posixPublishLocalLock(lockDir: string, owner: InstallLockOwnerFi
   const pending = quotePosixShell(pendingDir)
   const record = quotePosixShell(`${pendingDir}/${owner.fileName}`)
   const fail = localInstallLockFailure(
-    `Could not publish the owner of Orca install lock ${lockDir}.`
+    `Could not publish the owner of Quibo install lock ${lockDir}.`
   )
   return [
     `[ "$local_gate_held" = 1 ] || { ${fail}; };`,

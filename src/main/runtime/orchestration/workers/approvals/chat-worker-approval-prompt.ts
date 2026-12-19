@@ -92,7 +92,7 @@ export async function answerChatWorkerApproval(input: {
     return {
       ok: false,
       code: 'approval_refused',
-      message: `Orca could not read the worker's chat, so ${approvalId} was not answered. Try again.`
+      message: `Quibo could not read the worker's chat, so ${approvalId} was not answered. Try again.`
     }
   }
   const notOpen: ChatWorkerApprovalAnswer = {
@@ -110,7 +110,7 @@ export async function answerChatWorkerApproval(input: {
     return {
       ok: false,
       code: 'approval_requires_person',
-      message: `Only a person can allow ${approvalId} for this session, from Orca or the worker itself. You can allow it once or deny it with a reason, or leave it for the person.`
+      message: `Only a person can allow ${approvalId} for this session, from Quibo or the worker itself. You can allow it once or deny it with a reason, or leave it for the person.`
     }
   }
   if (
@@ -130,7 +130,7 @@ export async function answerChatWorkerApproval(input: {
       code: 'approval_option_missing',
       message:
         decision === 'deny'
-          ? `Approval ${approvalId} offers no way to refuse just this request, so Orca will not pick one. A person must answer it on the worker.`
+          ? `Approval ${approvalId} offers no way to refuse just this request, so Quibo will not pick one. A person must answer it on the worker.`
           : decision === 'allowForSession'
             ? `Approval ${approvalId} offers no way to allow it for this session. A person must answer it on the worker.`
             : `Approval ${approvalId} offers no way to allow just this request. A person must answer it on the worker.`

@@ -120,13 +120,13 @@ export function AzureDevOpsIntegrationCard({
                 </span>{' '}
                 {t(
                   'auto.components.settings.token.source.control.integration.cards.7bd345e3f6',
-                  'only when Orca cannot derive the API base URL from the git remote.'
+                  'only when Quibo cannot derive the API base URL from the git remote.'
                 )}
               </>
             ) : (
               t(
                 'auto.components.settings.token.source.control.integration.cards.40f678df73',
-                'Azure DevOps credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Orca if environment variables changed.'
+                'Azure DevOps credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Quibo if environment variables changed.'
               )
             )}
           </p>
@@ -245,7 +245,7 @@ export function GiteaIntegrationCard({
                   statuses.giteaTokenConfigured && !statuses.giteaBaseUrl
                     ? t(
                         'settings.integrations.gitea.tokenNeedsServerUrlMessage',
-                        '<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Orca only sends your token to your Gitea host.',
+                        '<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Quibo only sends your token to your Gitea host.',
                         GITEA_ENV_NAMES
                       )
                     : t(
@@ -260,7 +260,7 @@ export function GiteaIntegrationCard({
             ) : (
               t(
                 'auto.components.settings.token.source.control.integration.cards.19fb419c12',
-                'Gitea credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Orca if environment variables changed.'
+                'Gitea credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Quibo if environment variables changed.'
               )
             )}
           </p>

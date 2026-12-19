@@ -115,7 +115,7 @@ export default function IMessageSetupDialog({ bot, close }: { bot: Bot; close: (
         )}
         {((view?.step === 'claim' && view.closed) || access?.automation === 'closed') && (
           <p role="status" className="text-sm">
-            {t('bots.imessage.closed', 'Open Messages on this Mac, then return to Orca.')}
+            {t('bots.imessage.closed', 'Open Messages on this Mac, then return to Quibo.')}
           </p>
         )}
         {access && (

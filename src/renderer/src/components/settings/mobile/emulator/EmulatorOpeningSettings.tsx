@@ -69,7 +69,7 @@ export function EmulatorOpeningSettings({ settings, devices, enabled, updateSett
           label={t('emulator.opening.fixed', 'Default device')}
           description={t(
             'emulator.opening.fixedDescription',
-            'Choose a device. If it’s unavailable, Orca asks you to pick another.'
+            'Choose a device. If it’s unavailable, Quibo asks you to pick another.'
           )}
           control={
             <Select

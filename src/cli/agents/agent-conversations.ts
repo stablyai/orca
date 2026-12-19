@@ -85,14 +85,14 @@ async function callAgentMethod<TResult>(client: RuntimeClient, method: string, p
     if (error.code === 'method_not_found') {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'This Orca host has no agent commands yet. Update Orca on that host to use agent commands.'
+        'This Quibo host has no agent commands yet. Update Quibo on that host to use agent commands.'
       )
     }
     // Chat reads answer with bare wire codes; say what they mean.
     if ([error.code, error.message].includes('structured_agent_session_unsupported')) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        "This Orca host can't read that chat from the CLI. Update Orca on that host, or check that it has chats turned on."
+        "This Quibo host can't read that chat from the CLI. Update Quibo on that host, or check that it has chats turned on."
       )
     }
     if (isUnattachedAgentSessionReadRefusal(error)) {
@@ -108,7 +108,7 @@ async function callAgentMethod<TResult>(client: RuntimeClient, method: string, p
 function address(row: { orcaSessionId: string | null }): string {
   return row.orcaSessionId
     ? `${ORCA_SESSION_ADDRESS_PREFIX}${row.orcaSessionId}`
-    : 'none yet (Orca names a terminal agent after its first report)'
+    : 'none yet (Quibo names a terminal agent after its first report)'
 }
 
 function formatAgentRow(row: AgentConversationRow): string {
@@ -157,11 +157,13 @@ function formatTool(tool: AgentReadTool): string {
 function formatAgentRead(result: AgentReadResult): string {
   const lines = result.entries.map((entry) =>
     entry.shortened
-      ? `${formatEntry(entry)}\n[shortened to fit; open it in Orca to see it whole]`
+      ? `${formatEntry(entry)}\n[shortened to fit; open it in Quibo to see it whole]`
       : formatEntry(entry)
   )
   if (result.limited) {
-    lines.push('[Some conversation content was omitted or shortened; open it in Orca to see more.]')
+    lines.push(
+      '[Some conversation content was omitted or shortened; open it in Quibo to see more.]'
+    )
   } else if (lines.length === 0) {
     lines.push('Nothing new.')
   }

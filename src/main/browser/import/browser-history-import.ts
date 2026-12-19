@@ -74,7 +74,7 @@ export async function readBrowserHistory(
         ok: false,
         error: translateMain(
           'browser.import.historyPermissionDenied',
-          'macOS denied access to {{browser}} history. Grant Full Disk Access to Orca in System Settings.',
+          'macOS denied access to {{browser}} history. Grant Full Disk Access to Quibo in System Settings.',
           { browser: browser.label }
         )
       }

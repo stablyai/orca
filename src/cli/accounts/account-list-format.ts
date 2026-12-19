@@ -62,9 +62,9 @@ export function formatAccountsBlock(label: string, block: AccountsBlock): string
         : account.mismatchedLogin.email
       : null
     const signInHint = mismatched
-      ? ` (signed in as ${mismatched} instead; sign in again in Orca Settings > AI Provider Accounts)`
+      ? ` (signed in as ${mismatched} instead; sign in again in Quibo Settings > AI Provider Accounts)`
       : account.needsSignIn
-        ? ' (sign in again in Orca Settings > AI Provider Accounts)'
+        ? ' (sign in again in Quibo Settings > AI Provider Accounts)'
         : ''
     return `  ${account.id}  ${getManagedAccountInlineLabel(account)}${
       organization ? `  ${organization}` : ''

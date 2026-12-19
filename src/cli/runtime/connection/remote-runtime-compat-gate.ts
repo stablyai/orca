@@ -241,7 +241,7 @@ function relayedProbeRefusal<TResult>(
   if (response.ok) {
     return response
   }
-  const message = `${machineName} can’t reach this WSL host right now: it is idle or stopped. A command that names it wakes an idle host; start a stopped one in Orca on ${machineName}.`
+  const message = `${machineName} can’t reach this WSL host right now: it is idle or stopped. A command that names it wakes an idle host; start a stopped one in Quibo on ${machineName}.`
   return { ...response, error: { ...response.error, message } }
 }
 

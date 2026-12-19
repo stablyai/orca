@@ -143,10 +143,10 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
       'Antigravity usage is not available right now. The Antigravity API returned a server error.'
   },
   {
-    test: 'Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.',
+    test: 'Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Quibo stopped asking rather than spend quota on it. Update `agy` and restart Quibo.',
     key: 'auto.lib.rateLimits.errors.antigravityUsageCommandUnsupported',
     fallback:
-      'Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.'
+      'Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Quibo stopped asking rather than spend quota on it. Update `agy` and restart Quibo.'
   },
   {
     test: /^Antigravity usage is not available\. The Antigravity CLI could not be started: (.+)\.$/,

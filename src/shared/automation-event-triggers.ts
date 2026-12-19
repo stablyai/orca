@@ -214,7 +214,7 @@ export type AutomationRunEvent = {
 
 // Said where --results-to thread is refused because the host's Orca Cloud can't bind the thread.
 export const THREAD_REPLIES_UNSUPPORTED =
-  "Orca Cloud doesn't support this yet: results can't go to the event's thread. Send them to the Chat or a channel instead."
+  "Quibo Cloud doesn't support this yet: results can't go to the event's thread. Send them to the Chat or a channel instead."
 
 export const MAX_AUTOMATION_EVENT_TRIGGERS = 20
 // A run remembers this many folded events; a resend older than that is past any source's retries.

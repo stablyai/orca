@@ -109,7 +109,7 @@ const LOCALIZED_STEP_COPY: Partial<Record<string, StepCopyThunk>> = {
     ),
     body: translate(
       'auto.components.contextual.tours.contextual.tour.step.copy.browser.logins.body',
-      'Bring your existing logins into Orca to stay signed in immediately.'
+      'Bring your existing logins into Quibo to stay signed in immediately.'
     )
   }),
   'browser-extensions-intro': () => ({

@@ -125,7 +125,7 @@ const attach: CommandHandler = async ({ flags, client, json, cwd }) => {
   if (!staged.result.upload) {
     throw new RuntimeClientError(
       'cloud_lacks_direct_files',
-      "Orca Cloud didn't say where to send the file; nothing was posted. Update Orca and try again."
+      "Quibo Cloud didn't say where to send the file; nothing was posted. Update Quibo and try again."
     )
   }
   await uploadFile(staged.result.upload.url, file)

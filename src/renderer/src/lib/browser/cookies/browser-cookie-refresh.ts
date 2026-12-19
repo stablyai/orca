@@ -192,7 +192,7 @@ export async function runBrowserCookieRefresh(
                 ok: false as const,
                 reason: translate(
                   'browser.cookieRefresh.errors.serverCantRefresh',
-                  'Update Orca on this server to refresh imported cookies.'
+                  'Update Quibo on this server to refresh imported cookies.'
                 )
               }
             })

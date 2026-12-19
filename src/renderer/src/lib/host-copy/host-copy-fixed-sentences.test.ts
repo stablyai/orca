@@ -11,10 +11,10 @@ describe('fixed journal and command sentences', () => {
   })
 
   it('keeps the English hosts stored and sent before', () => {
-    expect(HOST_COPY.claudeUnrenderableContent).toBe('Claude sent content Orca cannot display yet')
+    expect(HOST_COPY.claudeUnrenderableContent).toBe('Claude sent content Quibo cannot display yet')
     expect(HOST_COPY.commandNotStarted).toBe('The command has not started yet.')
     expect(HOST_COPY.piDialogTooLarge).toBe(
-      'Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.'
+      'Pi requested a dialog that was too large or exceeded the open dialog limit, so Quibo cancelled it.'
     )
   })
 
@@ -24,9 +24,9 @@ describe('fixed journal and command sentences', () => {
     expect(hostCopyStatusRowText(fallbackRow)).toBe(HOST_COPY.claudeUnrenderableContent)
     expect(hostCopyStatusRowText(piWarning)).toBe(HOST_COPY.piDialogTooLarge)
     await setRendererUiLanguage('zh-Hant')
-    expect(hostCopyStatusRowText(fallbackRow)).toBe('Claude 傳送了 Orca 目前還無法顯示的內容')
+    expect(hostCopyStatusRowText(fallbackRow)).toBe('Claude 傳送了 Quibo 目前還無法顯示的內容')
     expect(hostCopyStatusRowText(piWarning)).toBe(
-      'Pi 要求的對話方塊過大，或超過可同時開啟的對話方塊上限，因此 Orca 已將其取消。'
+      'Pi 要求的對話方塊過大，或超過可同時開啟的對話方塊上限，因此 Quibo 已將其取消。'
     )
   })
 

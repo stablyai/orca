@@ -84,7 +84,7 @@ export function formatCookieRefreshOutput(
   }
   if (kept.length > 0) {
     lines.push(
-      `Kept ${kept.length} ${kept.length === 1 ? 'site' : 'sites'} that changed in Orca: ${kept.join(', ')}`
+      `Kept ${kept.length} ${kept.length === 1 ? 'site' : 'sites'} that changed in Quibo: ${kept.join(', ')}`
     )
     lines.push('  (run with --include-changed to refresh them too)')
   }

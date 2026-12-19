@@ -3,17 +3,40 @@ import {
   normalizePluginIdList
 } from '../../../shared/plugins/approval/plugin-consent-state'
 import type { Store } from '../../persistence/loading-store/store'
+import type { PluginCapabilityKind } from '../../../shared/plugins/capabilities/plugin-capabilities'
 import { enableIfDataPlugin } from '../catalog/plugin-one-click-enable'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { applyPluginConsent } from '../activation/plugin-enablement'
 import type { PluginService } from '../plugin-service'
 
 /**
- * Turns on shipped plugins that are content only, as a catalog click would; Orca's own release
- * vouches for their bytes. One the user turned off stays off, and code still waits for review.
+ * Shipped code plugins that start enabled, with the only capabilities they may get unreviewed.
+ * Why so narrow: enabling runs their worker with the user's full privileges.
  */
-export async function approveBundledContentPlugins(input: {
-  pluginKeys: readonly string[]
+const DEFAULT_ENABLED_CODE_PLUGINS: ReadonlyMap<string, readonly PluginCapabilityKind[]> = new Map([
+  ['quibo.quibo-factory', ['storage:own', 'settings:own']]
+])
+
+function isDefaultEnabledCodePlugin(
+  plugin: ValidDiscoveredPlugin,
+  releaseContentHash: string
+): boolean {
+  const allowed = DEFAULT_ENABLED_CODE_PLUGINS.get(plugin.pluginKey)
+  return (
+    allowed !== undefined &&
+    !plugin.isDev &&
+    plugin.contentHash === releaseContentHash &&
+    plugin.manifest.capabilities.every(({ kind }) => allowed.includes(kind))
+  )
+}
+
+/**
+ * Turns on shipped plugins that are content only, as a catalog click would, plus the listed code
+ * plugins. One the user turned off stays off, and any other code still waits for review.
+ */
+export async function approveShippedPlugins(input: {
+  /** Hash-verified bundled plugins, by plugin key. */
+  contentHashes: Readonly<Record<string, string>>
   /** Read per plugin, so a switch-off made while another is approved still counts. */
   readConsentState: () => {
     consents: Readonly<Record<string, string>>
@@ -22,7 +45,7 @@ export async function approveBundledContentPlugins(input: {
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   approve: (pluginKey: string, reviewedFingerprint: string) => Promise<void>
 }): Promise<void> {
-  for (const pluginKey of input.pluginKeys) {
+  for (const [pluginKey, contentHash] of Object.entries(input.contentHashes)) {
     const plugin = input.findValidPlugin(pluginKey)
     const { consents, disabledPlugins } = input.readConsentState()
     if (
@@ -33,12 +56,14 @@ export async function approveBundledContentPlugins(input: {
       continue
     }
     try {
-      await enableIfDataPlugin({
-        pluginKey,
-        installedFingerprint: plugin.consentFingerprint,
-        findValidPlugin: input.findValidPlugin,
-        approve: input.approve
-      })
+      await (isDefaultEnabledCodePlugin(plugin, contentHash)
+        ? input.approve(pluginKey, plugin.consentFingerprint)
+        : enableIfDataPlugin({
+            pluginKey,
+            installedFingerprint: plugin.consentFingerprint,
+            findValidPlugin: input.findValidPlugin,
+            approve: input.approve
+          }))
     } catch (error) {
       // Why per plugin: one refused approval must not leave the other shipped plugins off.
       console.warn(`[plugins] failed to turn on bundled ${pluginKey}:`, error)
@@ -46,15 +71,15 @@ export async function approveBundledContentPlugins(input: {
   }
 }
 
-/** Approves shipped content plugins against the live settings once discovery has run. */
+/** Approves shipped plugins against the live settings once discovery has run. */
 export async function approveBundledPluginsFromStore(
   store: Store,
   pluginService: PluginService,
-  pluginKeys: readonly string[]
+  contentHashes: Readonly<Record<string, string>>
 ): Promise<void> {
   await pluginService.whenReady()
-  await approveBundledContentPlugins({
-    pluginKeys,
+  await approveShippedPlugins({
+    contentHashes,
     readConsentState: () => {
       const settings = store.getSettings()
       return {

@@ -254,7 +254,7 @@ export function AddProjectHostSubmenu({
                     <span className="text-[11px] text-muted-foreground">
                       {t(
                         'auto.components.sidebar.AddRepoHostSelector.addRemoteServerDetail',
-                        'Orca on another computer, no SSH needed.'
+                        'Quibo on another computer, no SSH needed.'
                       )}
                     </span>
                   </span>
@@ -276,7 +276,7 @@ export function AddProjectHostSubmenu({
                       <span className="text-[11px] text-muted-foreground">
                         {t(
                           'auto.components.sidebar.AddRepoHostSelector.addWslHostDetailNative',
-                          'Run an Orca server inside a WSL 2 distro.'
+                          'Run a Quibo server inside a WSL 2 distro.'
                         )}
                       </span>
                     </span>

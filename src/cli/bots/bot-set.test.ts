@@ -151,7 +151,7 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
     hostMode = 'older-host'
     expect(await set('--agent', 'codex')).toMatchObject({
       ok: false,
-      error: { code: 'incompatible_runtime', message: expect.stringContaining('Update Orca') }
+      error: { code: 'incompatible_runtime', message: expect.stringContaining('Update Quibo') }
     })
     expect(seenUpdates.length).toBe(updatesBeforeOlder + 1)
     expect(bot.agent).toBe('claude')

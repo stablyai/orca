@@ -89,7 +89,7 @@ export function beginOrcaCloudPkceFlow(
       const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
       const invalid = {
         kind: 'stray',
-        message: translate('auth.callback.invalidOrcaResponse', 'Invalid Orca sign-in response.')
+        message: translate('auth.callback.invalidOrcaResponse', 'Invalid Quibo sign-in response.')
       } as const
       // Stray loopback probes must not cancel the user’s login.
       if (url.searchParams.get('state') !== state) {
@@ -100,10 +100,10 @@ export function beginOrcaCloudPkceFlow(
         return {
           kind: 'reject',
           message: cancelled
-            ? translate('auth.callback.orcaCancelledMessage', 'Orca sign-in was cancelled.')
+            ? translate('auth.callback.orcaCancelledMessage', 'Quibo sign-in was cancelled.')
             : translate(
                 'auth.callback.orcaFailedTryAgain',
-                'Orca sign-in failed. Return to Orca and try again.'
+                'Quibo sign-in failed. Return to Quibo and try again.'
               ),
           error: new Error(cancelled ? 'orca_cloud_auth_denied' : 'orca_cloud_auth_callback_failed')
         }

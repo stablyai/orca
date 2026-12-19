@@ -22,5 +22,5 @@ export function readableWslDistroCliRefusal(message: string): string {
     return message
   }
   const trailing = lineEnd === -1 ? '' : rest.slice(lineEnd)
-  return `${message.slice(0, start)}Orca couldn't reach ${path}. The WSL distro ${distro} may be stopped, and Orca doesn't start a stopped distro for this. Start ${distro} (for example, open a terminal in it), then try again.${trailing}`
+  return `${message.slice(0, start)}Quibo couldn't reach ${path}. The WSL distro ${distro} may be stopped, and Quibo doesn't start a stopped distro for this. Start ${distro} (for example, open a terminal in it), then try again.${trailing}`
 }

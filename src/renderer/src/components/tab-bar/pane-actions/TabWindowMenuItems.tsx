@@ -39,7 +39,7 @@ function claimFailureMessage(result: ClaimResult, t: Translate): string | null {
     case 'host_outdated':
       return t(
         'tabWindow.hostOutdated',
-        'Update Orca on this workspace’s server to move its tabs between windows.'
+        'Update Quibo on this workspace’s server to move its tabs between windows.'
       )
     case 'group_unsupported':
     case 'workspace_archived':

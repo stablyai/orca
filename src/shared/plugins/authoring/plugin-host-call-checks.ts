@@ -248,7 +248,7 @@ export async function pluginHostCallFindings(
     const spec = getPluginHostMethodSpec(call.name)
     let failure: string | null = null
     if (spec === null) {
-      failure = `${call.file}: calls host method "${call.name}", which Orca's ${thisHostApi} does not have; it is unreleased or misspelled`
+      failure = `${call.file}: calls host method "${call.name}", which Quibo's ${thisHostApi} does not have; it is unreleased or misspelled`
     } else if (spec.proposed) {
       failure = `${call.file}: calls proposed host method "${call.name}"; only development plugins (orca plugin dev) may call it until it is released`
     }
@@ -283,7 +283,7 @@ export async function pluginHostCallFindings(
       !(guardWorks && guarded.has(call.name))
     ) {
       warnings.push(
-        `engines.orca: must be at least >=${needs}, because ${call.file} calls host method "${call.name}", which needs Orca ${needs}; or guard the call with orca.host.has('${call.name}')${guardWorks ? '' : ` and engines.orca >=${PLUGIN_HOST_HAS_SINCE}, where orca.host.has arrived`}`
+        `engines.orca: must be at least >=${needs}, because ${call.file} calls host method "${call.name}", which needs Quibo ${needs}; or guard the call with orca.host.has('${call.name}')${guardWorks ? '' : ` and engines.orca >=${PLUGIN_HOST_HAS_SINCE}, where orca.host.has arrived`}`
       )
     }
   }

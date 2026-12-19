@@ -179,11 +179,11 @@ export function BunAotRuntimeExperimentalSetting({
               {!enabled && activeInSession
                 ? t(
                     'settings.experimental.bunAotRuntime.restartDisableBanner',
-                    'Restart Orca to switch back to Electron. This experimental switch will be hidden after restart.'
+                    'Restart Quibo to switch back to Electron. This experimental switch will be hidden after restart.'
                   )
                 : t(
                     'settings.experimental.bunAotRuntime.restartBanner',
-                    'Restart Orca to apply the runtime change.'
+                    'Restart Quibo to apply the runtime change.'
                   )}
             </p>
             <Button
@@ -252,12 +252,12 @@ export function BunAotRuntimeExperimentalSetting({
               {dialogMode === 'disable'
                 ? t(
                     'settings.experimental.bunAotRuntime.dialog.disableDesc',
-                    'Orca will switch back to the standard Electron helper runtime on restart. This experimental switch is paused for new opt-ins and will be hidden after restart.'
+                    'Quibo will switch back to the standard Electron helper runtime on restart. This experimental switch is paused for new opt-ins and will be hidden after restart.'
                   )
                 : status?.state === 'ready'
                   ? t(
                       'settings.experimental.bunAotRuntime.dialog.readyDesc',
-                      'Restart Orca to launch background helpers with the compiled Bun AOT runtime.'
+                      'Restart Quibo to launch background helpers with the compiled Bun AOT runtime.'
                     )
                   : t(
                       'settings.experimental.bunAotRuntime.dialog.downloadDesc',

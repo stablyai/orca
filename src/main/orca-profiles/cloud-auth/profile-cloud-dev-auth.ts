@@ -59,7 +59,7 @@ export function createDevOrcaCloudSession(
       cloudProfileId,
       userId: cleanEnvString(process.env.ORCA_CLOUD_DEV_USER_ID, 'dev-user'),
       email: cleanEnvString(process.env.ORCA_CLOUD_DEV_EMAIL, 'dev@orca.local'),
-      displayName: cleanEnvString(process.env.ORCA_CLOUD_DEV_DISPLAY_NAME, 'Orca Dev'),
+      displayName: cleanEnvString(process.env.ORCA_CLOUD_DEV_DISPLAY_NAME, 'Quibo Dev'),
       activeOrgId: selectedOrg?.orgId,
       activeOrgName: selectedOrg?.name,
       linkedAt: Date.now()

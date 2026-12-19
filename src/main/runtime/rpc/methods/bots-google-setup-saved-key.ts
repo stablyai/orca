@@ -18,7 +18,7 @@ export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
     params: GoogleSetupImportHostKey,
     handler: async ({ botId, file }, context) => {
       if (isAgentRpcCaller(context.caller)) {
-        throw new InvalidArgumentError('Only your owner imports the key, in Orca.')
+        throw new InvalidArgumentError('Only your owner imports the key, in Quibo.')
       }
       whose({ botId }, context)
       await requireSetupCaller(context, 'google', botId)

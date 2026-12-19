@@ -132,7 +132,7 @@ export function BotTelegramCard({
       >
         {t(
           'bots.telegram.card.credentialsUnreadableDetail',
-          'Couldn’t read the saved Telegram credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved Telegram bots for all agents here.',
+          'Couldn’t read the saved Telegram credentials on {{host}}. They may have been saved by another copy of Quibo. Setting it up again replaces saved Telegram bots for all agents here.',
           { host: hostLabel }
         )}
       </BotConnectorNotice>
@@ -140,7 +140,7 @@ export function BotTelegramCard({
       <BotConnectorNotice>
         {t(
           'bots.telegram.card.hostStartFailedDetail',
-          'Couldn’t start Telegram on {{host}}. Check file permissions or restart Orca.',
+          'Couldn’t start Telegram on {{host}}. Check file permissions or restart Quibo.',
           { host: hostLabel }
         )}
       </BotConnectorNotice>

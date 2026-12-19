@@ -1,5 +1,5 @@
 export const AMP_PLUGIN_FILE = 'orca-agent-status.ts'
-export const AMP_PLUGIN_MARKER = 'Managed by Orca. Do not edit; changes may be overwritten.'
+export const AMP_PLUGIN_MARKER = 'Managed by Quibo. Do not edit; changes may be overwritten.'
 
 export function getAmpPluginSource(): string {
   return [
@@ -48,7 +48,7 @@ export function getAmpPluginSource(): string {
     '}',
     '',
     'function resolveHookCoords(): HookCoords {',
-    '  // Re-read endpoints per event because Amp sessions can outlive an Orca restart.',
+    '  // Re-read endpoints per event because Amp sessions can outlive a Quibo restart.',
     '  const fileEnv = readEndpointFile() ?? {}',
     '  return {',
     '    port: fileEnv.port || process.env.ORCA_AGENT_HOOK_PORT,',
@@ -142,7 +142,7 @@ export function getAmpPluginSource(): string {
     '  }',
     '}',
     'function enqueuePost(hookEventName: string, payload: Record<string, unknown>): void {',
-    '  // Bound queued payloads while a disconnected Orca makes each POST time out.',
+    '  // Bound queued payloads while a disconnected Quibo makes each POST time out.',
     '  if (postQueue.length >= MAX_PENDING_POSTS) {',
     '    postQueue.shift()',
     '  }',

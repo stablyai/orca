@@ -205,7 +205,7 @@ export function AutoRenameBranchFromWorkSetting({
                     i18n={i18n}
                     defaults={t(
                       'auto.components.settings.AutoRenameBranchFromWorkSetting.commandTemplateDescription',
-                      'Include the <promptLink>built-in prompt</promptLink> with <basePrompt>{basePrompt}</basePrompt>. Use <firstPrompt>{firstPrompt}</firstPrompt> and <assistantMessage>{assistantMessage}</assistantMessage> for context. Orca adds your prefix to the generated name (e.g. <example>fix-login-flow</example>).'
+                      'Include the <promptLink>built-in prompt</promptLink> with <basePrompt>{basePrompt}</basePrompt>. Use <firstPrompt>{firstPrompt}</firstPrompt> and <assistantMessage>{assistantMessage}</assistantMessage> for context. Quibo adds your prefix to the generated name (e.g. <example>fix-login-flow</example>).'
                     )}
                     components={{
                       basePrompt: <code className="font-mono" />,

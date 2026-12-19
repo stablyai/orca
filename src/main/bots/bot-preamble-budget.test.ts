@@ -53,7 +53,7 @@ describe('bot preamble size, placement and safety budget', () => {
       expect(full).toContain(`--agent ${agent}`)
 
       // Woken-place identity rule.
-      expect(full).toContain('you speak as yourself, the bot; GitHub and Linear show the Orca app')
+      expect(full).toContain('you speak as yourself, the bot; GitHub and Linear show the Quibo app')
       expect(full).toContain(
         "Never comment, review or post there with `gh`, `orca linear`, `orca slack` or an MCP server: that answers twice, the second time under your owner's name."
       )
@@ -98,8 +98,8 @@ describe('bot preamble size, placement and safety budget', () => {
           `${agent} static block with Slack question cards on (${block.length} chars / ~${Math.round(block.length / 4)} tok)`
         ).toBeLessThanOrEqual(MAX_STATIC_CHARS + WINDOWS_SANDBOX_HEADROOM)
         expect(block).not.toBe(offBlocks.get(agent))
-        expect(block).toContain('Orca posts a question card there itself')
-        expect(block).toContain('other items stay in Orca')
+        expect(block).toContain('Quibo posts a question card there itself')
+        expect(block).toContain('other items stay in Quibo')
       }
     } finally {
       installBotItemSlackQuestionCardsReader(() => BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED)

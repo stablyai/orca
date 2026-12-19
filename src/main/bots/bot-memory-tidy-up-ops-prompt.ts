@@ -45,12 +45,12 @@ export function tidyUpOpsPrompt(input: {
 }): string {
   const { topics, archive } = memoryFilesText(input.files)
   return [
-    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. Orca started this background run. You have no tools in this run: everything you need is below, and Orca applies your reply.`,
+    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. Quibo started this background run. You have no tools in this run: everything you need is below, and Quibo applies your reply.`,
     '',
-    'Your MEMORY.md is below as numbered lines, each starting with its ref, like L12#a3f9. Reply with only one JSON array of operations on those refs. Orca checks each one and skips any that do not fit. Reply [] if nothing should change.',
+    'Your MEMORY.md is below as numbered lines, each starting with its ref, like L12#a3f9. Reply with only one JSON array of operations on those refs. Quibo checks each one and skips any that do not fit. Reply [] if nothing should change.',
     '',
     '- {"op":"merge","lines":["L3#...","L9#..."],"keep":"L9#..."}: lines that say the same thing: the "keep" line stays word for word, the others go to memory/archive.md.',
-    '- {"op":"retire","line":"L7#...","reason":"stale|done|wrong|not-a-lesson"}: no longer true, or never a lesson. Orca keeps it in memory/archive.md.',
+    '- {"op":"retire","line":"L7#...","reason":"stale|done|wrong|not-a-lesson"}: no longer true, or never a lesson. Quibo keeps it in memory/archive.md.',
     '- {"op":"demote","lines":["L20#..."],"topic":"..."} or {"op":"demote","range":["L20#...","L45#..."],"topic":"..."}: details you do not need in every chat move, word for word, to memory/<topic>.md. Topic names are lowercase words joined by "-".',
     '- Leave alone your owner\'s rules, preferences and decisions, lines in their standing words ("always", "never", "from now on"), and lines without a date: only your owner changes those. No op rewrites a line\'s words.',
     '- MEMORY.md keeps what would help in a chat about an unrelated task next month: rules, preferences, decisions, lessons and facts. PR numbers, review rounds, SHAs, worker ids and progress live in Items, `bot work list` and memory/journal/: retire or demote those lines.',

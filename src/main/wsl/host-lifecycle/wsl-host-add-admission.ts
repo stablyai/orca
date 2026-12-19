@@ -32,7 +32,7 @@ export function wslHostAddRefusal(
 export const WSL_HOST_REMOVING_MESSAGE = 'This WSL host is being removed.'
 
 export function wslHostNotConnectedMessage(distro: string): string {
-  return `The WSL host ${distro} isn’t connected. If it’s stopped, click Start; otherwise open one of its projects or connect it in Settings → Remote Orca Servers.`
+  return `The WSL host ${distro} isn’t connected. If it’s stopped, click Start; otherwise open one of its projects or connect it in Settings → Remote Quibo Servers.`
 }
 
 /** Shown on a relayed client once a stop is confirmed: only the desktop starts a distro. */
@@ -66,7 +66,7 @@ export function wslHostUnavailableForPhoneMessage(
 }
 
 export function wslHostRemovalPendingMessage(distro: string): string {
-  return `Orca didn’t finish removing the WSL host ${distro}. Remove it again in Settings → Remote Orca Servers, or connect it to keep it.`
+  return `Quibo didn’t finish removing the WSL host ${distro}. Remove it again in Settings → Remote Quibo Servers, or connect it to keep it.`
 }
 
 /**

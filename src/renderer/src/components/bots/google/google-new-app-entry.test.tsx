@@ -120,7 +120,7 @@ describe('Set up a new Google app on a paired server', () => {
       await act(async () => fireEvent.click(screen.getByRole('button', { name: NEW_APP })))
       expect(start).toHaveBeenCalledTimes(supported ? 1 : 0)
       expect(cancel).toHaveBeenCalledTimes(supported ? 1 : 0)
-      expect(Boolean(screen.queryByText(/^Update Orca on .+ to set up a new Google app\.$/))).toBe(
+      expect(Boolean(screen.queryByText(/^Update Quibo on .+ to set up a new Google app\.$/))).toBe(
         !supported
       )
       cleanup()
@@ -136,7 +136,7 @@ describe('Set up a new Google app on a paired server', () => {
     expect(start).not.toHaveBeenCalled()
     expect(cancel).not.toHaveBeenCalled()
     expect(screen.getByRole('alert').textContent).toBe('Host is offline')
-    expect(screen.queryByText(/^Update Orca on .+ to set up a new Google app\.$/)).toBeNull()
+    expect(screen.queryByText(/^Update Quibo on .+ to set up a new Google app\.$/)).toBeNull()
 
     // Switching targets clears the stale notice from the previous host.
     rerender(<NewApp cancel={cancel} start={start} environmentId="server-2" />)

@@ -37,7 +37,7 @@ export async function runWslMoveNotingPause<D extends Sleeps>(
       throw error
     }
     // The run's own telemetry has the throw; what counts here is that it came after the sleep.
-    console.warn("[wsl-move] Orca's move failed after pausing terminals:", error)
+    console.warn("[wsl-move] Quibo's move failed after pausing terminals:", error)
     return { outcome: 'refused', code: 'wsl_move_pause_failed', detail: THREW, paused: true }
   }
   return paused ? { ...result, paused: true } : result

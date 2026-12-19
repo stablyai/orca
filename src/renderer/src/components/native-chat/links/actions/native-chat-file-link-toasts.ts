@@ -51,7 +51,7 @@ export function showFileOrcaBrowserOpenFailureToast(filePath: string): void {
   toast.error(
     translate(
       'components.native-chat.fileLinks.orcaBrowserFailed',
-      "Couldn't open {{value0}} in the Orca Browser",
+      "Couldn't open {{value0}} in the Quibo Browser",
       { value0: filePath.split(/[\\/]/).pop() || filePath }
     )
   )

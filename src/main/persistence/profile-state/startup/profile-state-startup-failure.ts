@@ -95,7 +95,7 @@ export function formatProfileStateStartupFailure(
         ),
         translate(
           'profileState.startupFailure.repairCommand',
-          'Stop Orca, then run `{{command}}` to repair only the damaged parts and keep everything else. Orca keeps a copy of the damaged file.',
+          'Stop Quibo, then run `{{command}}` to repair only the damaged parts and keep everything else. Quibo keeps a copy of the damaged file.',
           {
             command: `orca profile state rollback --repair --profile-id ${error.profileId}`
           }
@@ -114,7 +114,7 @@ export function formatProfileStateStartupFailure(
     return [
       translate(
         'profileState.startupFailure.sqliteUnreadable',
-        'Orca cannot safely open the active profile because its SQLite state is unreadable.'
+        'Quibo cannot safely open the active profile because its SQLite state is unreadable.'
       ),
       translate('profileState.startupFailure.legacyJsonPath', 'Legacy JSON path: {{path}}', {
         path: error.dataFile
@@ -126,7 +126,7 @@ export function formatProfileStateStartupFailure(
       retainedExports,
       translate(
         'profileState.startupFailure.chooseRecoveryArtifact',
-        'Stop Orca, then run `{{command}}` and choose a known-good recovery artifact.',
+        'Stop Quibo, then run `{{command}}` and choose a known-good recovery artifact.',
         { command: 'orca profile state exports' }
       ),
       translate(
@@ -144,7 +144,7 @@ export function formatProfileStateStartupFailure(
     return [
       translate(
         'profileState.startupFailure.authorityAmbiguous',
-        'Orca cannot safely choose a profile-state authority: {{detail}}',
+        'Quibo cannot safely choose a profile-state authority: {{detail}}',
         { detail: error.message }
       ),
       translate(
@@ -153,7 +153,7 @@ export function formatProfileStateStartupFailure(
       ),
       translate(
         'profileState.startupFailure.authorityCopyFirst',
-        'Stop Orca and copy the profile directory before choosing which state to keep.'
+        'Stop Quibo and copy the profile directory before choosing which state to keep.'
       ),
       translate(
         'profileState.startupFailure.authorityKeepJson',
@@ -193,19 +193,19 @@ export function formatProfileStateStartupFailure(
   if (failureClass === 'newer-schema') {
     return translate(
       'profileState.startupFailure.newerSchema',
-      'This profile was saved by a newer version of Orca. Open it with that version or a newer release. Your profile has not been changed.'
+      'This profile was saved by a newer version of Quibo. Open it with that version or a newer release. Your profile has not been changed.'
     )
   }
   if (failureClass === 'revision-conflict') {
     return translate(
       'profileState.startupFailure.revisionConflict',
-      'The active profile changed while Orca was starting. Close other Orca processes using this profile, then restart Orca.'
+      'The active profile changed while Quibo was starting. Close other Quibo processes using this profile, then restart Quibo.'
     )
   }
   if (failureClass === 'writer-unavailable') {
     return translate(
       'profileState.startupFailure.writerUnavailable',
-      'Orca could not start profile persistence. Restart Orca; if the problem continues, repair or reinstall this build.'
+      'Quibo could not start profile persistence. Restart Quibo; if the problem continues, repair or reinstall this build.'
     )
   }
 
@@ -220,16 +220,16 @@ export function profileStatePublicationFailureText(
   return [
     translate(
       'profileState.startupFailure.publicationUnavailable',
-      'Orca could not safely publish profile state in {{directory}}.',
+      'Quibo could not safely publish profile state in {{directory}}.',
       { directory }
     ),
     translate(
       'profileState.startupFailure.publicationNeedsHardLinks',
-      'This location must support hard links, and Orca needs permission to create them.'
+      'This location must support hard links, and Quibo needs permission to create them.'
     ),
     translate(
       'profileState.startupFailure.publicationMoveData',
-      'Close Orca and orcad before checking folder permissions or moving the complete Orca data directory to a writable local filesystem that supports hard links, such as APFS, NTFS, or ext4.'
+      'Close Quibo and orcad before checking folder permissions or moving the complete Quibo data directory to a writable local filesystem that supports hard links, such as APFS, NTFS, or ext4.'
     ),
     translate(
       'profileState.startupFailure.publicationKeepFiles',
@@ -245,7 +245,7 @@ export function profileStateWalFailureText(
   return [
     translate(
       'profileState.startupFailure.walSharedMemoryUnavailable',
-      'Orca could not use SQLite WAL shared memory in {{directory}}.',
+      'Quibo could not use SQLite WAL shared memory in {{directory}}.',
       { directory }
     ),
     translate(
@@ -258,7 +258,7 @@ export function profileStateWalFailureText(
     ),
     translate(
       'profileState.startupFailure.walDirectorySettings',
-      'Set {{cliSetting}} for the Orca CLI or {{serverSetting}} when starting orcad directly.',
+      'Set {{cliSetting}} for the Quibo CLI or {{serverSetting}} when starting orcad directly.',
       { cliSetting: 'ORCA_USER_DATA_PATH', serverSetting: 'ORCA_USER_DATA' }
     )
   ].join('\n')

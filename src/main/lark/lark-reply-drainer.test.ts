@@ -569,38 +569,44 @@ describe('LarkReplyDrainer', () => {
       'failure',
       'Partial leaked text.',
       'Failed after 7s',
-      'The agent on Orca stopped before it answered. Send again to retry.',
+      'The agent on Quibo stopped before it answered. Send again to retry.',
       false
     ],
     [
       'interruption',
       'Partial leaked text.',
       'Failed after 7s',
-      'The agent on Orca stopped before it answered. Send again to retry.',
+      'The agent on Quibo stopped before it answered. Send again to retry.',
       false
     ],
     [
       'superseded',
       'Partial leaked text.',
       'Failed after 7s',
-      'The agent on Orca stopped before it answered. Send again to retry.',
+      'The agent on Quibo stopped before it answered. Send again to retry.',
       false
     ],
     [
       'unconfirmed',
       'Partial leaked text.',
       'Failed after 7s',
-      'The agent on Orca stopped before it answered. Send again to retry.',
+      'The agent on Quibo stopped before it answered. Send again to retry.',
       false
     ],
-    ['cancellation', 'Partial leaked text.', 'Stopped after 7s', 'Stopped on Orca. · Scout', false],
+    [
+      'cancellation',
+      'Partial leaked text.',
+      'Stopped after 7s',
+      'Stopped on Quibo. · Scout',
+      false
+    ],
     [null, 'Final answer text.', 'Done · 7s', 'Final answer text.', false],
-    ['cancellation', 'Partial leaked text.', 'Stopped after 7s', 'Stopped on Orca. · Scout', true],
+    ['cancellation', 'Partial leaked text.', 'Stopped after 7s', 'Stopped on Quibo. · Scout', true],
     [
       'superseded',
       'Partial leaked text.',
       'Failed after 7s',
-      'The agent on Orca stopped before it answered. Send again to retry.',
+      'The agent on Quibo stopped before it answered. Send again to retry.',
       true
     ]
   ] as const)(

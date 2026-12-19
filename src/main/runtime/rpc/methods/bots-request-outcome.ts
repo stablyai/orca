@@ -19,7 +19,7 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
     }
     // People's paired windows and phones read it as they read that chat; an agent over a device's pairing does not.
     if (context.caller?.kind === 'paired-device' && context.caller.agent) {
-      throw new InvalidArgumentError('Bot requests are read in Orca.')
+      throw new InvalidArgumentError('Bot requests are read in Quibo.')
     }
     const botRequest = db.getBotRequest(messageId)
     if (!botRequest) {

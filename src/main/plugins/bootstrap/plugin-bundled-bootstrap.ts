@@ -57,6 +57,8 @@ const bundledPluginIndexSchema = lazyZodSchema(() =>
 export type PluginBundledBootstrapResult = {
   installed: string[]
   unchanged: string[]
+  /** Release index hash of every installed or unchanged plugin, verified against its bytes. */
+  contentHashes: Record<string, string>
   /** Previously bundled plugins this release stopped shipping, now uninstalled. */
   retired: string[]
   errors: { pluginKey: string; error: string }[]
@@ -145,6 +147,7 @@ export async function bootstrapBundledPlugins(options: {
   const result: PluginBundledBootstrapResult = {
     installed: [],
     unchanged: [],
+    contentHashes: {},
     retired: [],
     errors: []
   }
@@ -161,6 +164,7 @@ export async function bootstrapBundledPlugins(options: {
       (await bundledInstallIsIntact(pluginsDir, entry.pluginKey, entry.contentHash))
     ) {
       result.unchanged.push(entry.pluginKey)
+      result.contentHashes[entry.pluginKey] = entry.contentHash
       continue
     }
     try {
@@ -187,6 +191,7 @@ export async function bootstrapBundledPlugins(options: {
         throw new Error(installed.error)
       }
       result.installed.push(entry.pluginKey)
+      result.contentHashes[entry.pluginKey] = entry.contentHash
     } catch (error) {
       result.errors.push({
         pluginKey: entry.pluginKey,

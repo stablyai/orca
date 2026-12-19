@@ -13,7 +13,7 @@ export function getAgentStatusHooksTitle(t: Translate = translate): string {
 export function getAgentStatusHooksDescription(t: Translate = translate): string {
   return t(
     AGENT_STATUS_HOOKS_DESCRIPTION_KEY,
-    'Show when agents are working, waiting or done. Turning this off removes Orca’s hooks.'
+    'Show when agents are working, waiting or done. Turning this off removes Quibo’s hooks.'
   )
 }
 

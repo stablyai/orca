@@ -72,7 +72,7 @@ it('refuses the user’s New Terminal on a host not connected this session, sayi
   const { created, connect } = service(false)
   created.setVisibleWork(['wsl:ubuntu'])
   await expect(created.ensureForRuntimeCall('wsl:ubuntu')).rejects.toThrow(
-    'The WSL host Ubuntu isn’t connected. Connect it in Settings → Remote Orca Servers.'
+    'The WSL host Ubuntu isn’t connected. Connect it in Settings → Remote Quibo Servers.'
   )
   expect(connect).not.toHaveBeenCalled()
 })

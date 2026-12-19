@@ -24,9 +24,9 @@ export function outcomeSentence(
     case 'stop_covered':
       return `Stopped on ${hostName}.`
     case 'cleared':
-      return 'The chat was cleared in Orca before this was answered. Ask again.'
+      return 'The chat was cleared in Quibo before this was answered. Ask again.'
     case 'not_found':
-      return `Orca on ${hostName} no longer has this request. Ask again.`
+      return `Quibo on ${hostName} no longer has this request. Ask again.`
     case 'unattributed':
       return `Done on ${hostName}, answered together with the earlier messages.`
   }

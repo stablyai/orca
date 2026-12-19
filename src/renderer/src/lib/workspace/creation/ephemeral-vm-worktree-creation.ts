@@ -53,11 +53,11 @@ async function prepareEphemeralVmRecipeRequest(
         sourceRepo && isProjectRemoteIdentityPending(sourceRepo)
           ? translate(
               'auto.lib.ephemeralVmWorktreeCreation.remoteIdentityPending',
-              "Orca is still checking this repository's Git remote. Try again shortly."
+              "Quibo is still checking this repository's Git remote. Try again shortly."
             )
           : translate(
               'auto.lib.ephemeralVmWorktreeCreation.hostLocalProjectUnsupported',
-              'Ephemeral VMs need a project with a network Git remote, such as GitHub. Add one to this repository, then try again after Orca re-checks it, which can take a few minutes.'
+              'Ephemeral VMs need a project with a network Git remote, such as GitHub. Add one to this repository, then try again after Quibo re-checks it, which can take a few minutes.'
             )
     })
     return null

@@ -247,7 +247,7 @@ export class AcpKeptSession {
   earlierPrompt(): Promise<PromptResponse> {
     return (
       this.adopted.at(-1)?.promise ??
-      Promise.reject(new Error('The message did not reach the agent before Orca restarted'))
+      Promise.reject(new Error('The message did not reach the agent before Quibo restarted'))
     )
   }
 

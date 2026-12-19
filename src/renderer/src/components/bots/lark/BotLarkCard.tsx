@@ -195,7 +195,7 @@ export function BotLarkCard(p: {
         title={t('bots.connector.credentialsUnreadable', 'Couldn’t read credentials')}
         detail={t(
           'bots.lark.connection.credentialsUnreadableDetail',
-          'Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.',
+          'Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Quibo. Setting it up again replaces saved {{service}} apps for all agents here.',
           { service, host: hostLabel }
         )}
         action={updateCredsBtn}
@@ -205,7 +205,7 @@ export function BotLarkCard(p: {
         title={t('bots.connector.failedToStart', 'Failed to start')}
         detail={t(
           'bots.lark.connection.hostStartFailedDetail',
-          'Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca.',
+          'Couldn’t start {{service}} on {{host}}. Check file permissions or restart Quibo.',
           { service, host: hostLabel }
         )}
       />
@@ -285,7 +285,7 @@ export function BotLarkCard(p: {
         spaced
         detail={t(
           'bots.lark.manual.pairingPrompt',
-          'Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.',
+          'Send this message in a direct message to {{name}} in {{service}} so Quibo knows you own the app.',
           { name: appName, service }
         )}
         action={

@@ -125,7 +125,7 @@ it.each(['constructor', '__proto__'])(
 
 it.each([
   ['a missing label', 'Missing', 'There is no Gmail label "Missing".'],
-  ['Trash', 'Trash', "Orca doesn't move mail to Trash or Spam; archive it instead."]
+  ['Trash', 'Trash', "Quibo doesn't move mail to Trash or Spam; archive it instead."]
 ])('creates no --add label when --remove names %s', async (_case, remove, error) => {
   const { api, writes } = fakeGmail([])
 

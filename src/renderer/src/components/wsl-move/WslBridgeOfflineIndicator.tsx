@@ -114,7 +114,7 @@ export function WslBridgeOfflineIndicator({
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem variant="destructive" onSelect={onRemove}>
-          {t('wslMove.offline.remove', 'Remove from Orca…')}
+          {t('wslMove.offline.remove', 'Remove from Quibo…')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

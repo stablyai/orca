@@ -43,18 +43,21 @@ export async function isWebHostUnreachableAtStartup(error: unknown): Promise<boo
 
 /** Report unreachable host and reload cleanly when its independently reconnecting transport becomes ready. */
 export function announceWebHostUnreachableAtStartup(signal: AbortSignal): void {
-  toast.error(translate('auto.startup.webHostUnreachable.title', "Couldn't reach your Orca host"), {
-    description: translate(
-      'auto.startup.webHostUnreachable.description',
-      "Nothing was lost. Orca will reload when the host answers, and won't save changes until then."
-    ),
-    duration: Infinity,
-    dismissible: true,
-    action: {
-      label: translate('auto.startup.webHostUnreachable.retry', 'Retry now'),
-      onClick: relaunchFromStartupNotice
+  toast.error(
+    translate('auto.startup.webHostUnreachable.title', "Couldn't reach your Quibo host"),
+    {
+      description: translate(
+        'auto.startup.webHostUnreachable.description',
+        "Nothing was lost. Quibo will reload when the host answers, and won't save changes until then."
+      ),
+      duration: Infinity,
+      dismissible: true,
+      action: {
+        label: translate('auto.startup.webHostUnreachable.retry', 'Retry now'),
+        onClick: relaunchFromStartupNotice
+      }
     }
-  })
+  )
   let reloading = false
   let unsubscribe: (() => void) | undefined
   const reloadOnce = (snapshots: readonly RuntimeHostStatusSnapshot[]): void => {

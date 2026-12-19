@@ -1,49 +1,49 @@
 // One English table for WSL host refusals and status details: main builds the English wire text, the renderer translates by code.
 export const WSL_HOST_ADD_REFUSAL_COPY = {
-  turnedOff: 'WSL hosts are turned off in Settings → Remote Orca servers.',
+  turnedOff: 'WSL hosts are turned off in Settings → Remote Quibo servers.',
   newWorkPaused:
     'Adding WSL hosts and moving projects onto them is paused in this build. Your saved WSL hosts keep working.',
-  serverFilesMissing: 'This build of Orca can’t run WSL hosts (server files missing).',
+  serverFilesMissing: 'This build of Quibo can’t run WSL hosts (server files missing).',
   alreadyAdded: '{{distro}} is already a host.',
   distroStopped: '{{distro}} stopped since the list was read. Choose Start and add to start it.',
   distroUnverifiable:
     'WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.',
-  wsl1: '{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}',
+  wsl1: '{{distro}} runs WSL 1, which Quibo no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}',
   notRegistered:
     '{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.',
   sshManaged:
-    '{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.'
+    '{{distro}} already runs the Quibo server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.'
 } as const
 
 export type WslHostAddRefusalCode = keyof typeof WSL_HOST_ADD_REFUSAL_COPY
 
 export const WSL_HOST_STATUS_DETAIL_COPY = {
   runningListUnavailable: 'Windows didn’t report whether the distro is running.',
-  guestUnanswered: 'The distro is running but didn’t answer Orca’s check.',
-  orcadUnanswered: 'Orca’s server in the distro didn’t answer.',
+  guestUnanswered: 'The distro is running but didn’t answer Quibo’s check.',
+  orcadUnanswered: 'Quibo’s server in the distro didn’t answer.',
   restartGaveUp: {
-    one: 'Could not restart the Orca server in {{distro}} after {{count}} attempt',
-    other: 'Could not restart the Orca server in {{distro}} after {{count}} attempts'
+    one: 'Could not restart the Quibo server in {{distro}} after {{count}} attempt',
+    other: 'Could not restart the Quibo server in {{distro}} after {{count}} attempts'
   },
   serviceUnconfirmed: 'The WSL service did not confirm whether the distro runs.',
   peerCheckFailed:
-    'Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}',
-  removalUnrecorded: 'Orca couldn’t record what this Remove left running: {{detail}}',
+    'Quibo couldn’t ask the WSL host whether another Quibo on this computer still uses it: {{detail}}',
+  removalUnrecorded: 'Quibo couldn’t record what this Remove left running: {{detail}}',
   serverIdentityReset:
     'It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.',
   runsAsOtherUser: 'Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.',
   installLockWait: {
-    one: 'Waiting for another Orca install in this distro to finish. If it doesn’t, Orca takes over in about {{count}} minute.',
+    one: 'Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo takes over in about {{count}} minute.',
     other:
-      'Waiting for another Orca install in this distro to finish. If it doesn’t, Orca takes over in about {{count}} minutes.'
+      'Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo takes over in about {{count}} minutes.'
   },
   installLockWaitGivesUp: {
-    one: 'Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minute.',
+    one: 'Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo stops waiting in about {{count}} minute.',
     other:
-      'Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minutes.'
+      'Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo stops waiting in about {{count}} minutes.'
   },
   installLockWaitHolderGone:
-    'The other Orca install in this distro stopped. Orca takes over in a few seconds.'
+    'The other Quibo install in this distro stopped. Quibo takes over in a few seconds.'
 } as const
 
 export type WslHostStatusDetailCode = keyof typeof WSL_HOST_STATUS_DETAIL_COPY

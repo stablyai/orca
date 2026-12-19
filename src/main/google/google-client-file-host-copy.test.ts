@@ -33,7 +33,7 @@ const REFUSALS: [string, string, string][] = [
   [
     '{"refresh_token":"r"}',
     'googleClientFileSavedSignIn',
-    `This is a saved Google sign-in, not a client file. Don't share it; Orca signs you in itself. ${STEPS}`
+    `This is a saved Google sign-in, not a client file. Don't share it; Quibo signs you in itself. ${STEPS}`
   ],
   [
     '{"web":{}}',

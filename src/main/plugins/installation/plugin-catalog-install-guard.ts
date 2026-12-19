@@ -42,7 +42,7 @@ export function installedCatalogMissingError(
 ): string {
   return registered.some(({ source }) => isSameCatalogSource(source, installed))
     ? registeredTwiceError(pluginKey, installed.url)
-    : `plugin ${pluginKey} updates from a catalog that is not on this Orca host`
+    : `plugin ${pluginKey} updates from a catalog that is not on this Quibo host`
 }
 
 function registeredTwiceError(pluginKey: string, url: string): string {

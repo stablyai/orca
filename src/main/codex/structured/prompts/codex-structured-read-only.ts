@@ -22,7 +22,7 @@ import {
 export { codexReadOnlyThreadConfig } from './codex-read-only-thread-config'
 
 const MCP_NOT_OFF =
-  "Orca couldn't turn off this Codex's MCP servers, so it won't start a read-only run with them."
+  "Quibo couldn't turn off this Codex's MCP servers, so it won't start a read-only run with them."
 /** Layers Codex loads over a thread's own config, so a server they turn on stays on. */
 const LAYERS_OVER_THREAD = new Set([
   'legacyManagedConfigTomlFromFile',

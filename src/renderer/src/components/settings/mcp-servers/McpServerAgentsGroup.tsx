@@ -108,12 +108,12 @@ export function McpServerAgentsGroup({
     const ok = await askFileConsent(
       () =>
         confirm({
-          title: t('settings.mcpServers.fileAgent.title', 'Let Orca edit {{agent}}’s MCP file?', {
+          title: t('settings.mcpServers.fileAgent.title', 'Let Quibo edit {{agent}}’s MCP file?', {
             agent: label
           }),
           description: t(
             'settings.mcpServers.fileAgent.line',
-            'Orca manages its servers in {{agent}}’s settings ({{file}}) and leaves your entries intact.',
+            'Quibo manages its servers in {{agent}}’s settings ({{file}}) and leaves your entries intact.',
             { agent: label, file: AGENT_FILES[agent] }
           ),
           confirmLabel: t('settings.mcpServers.fileAgent.allow', 'Allow'),

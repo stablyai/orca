@@ -65,7 +65,7 @@ export function getClaudeAccountErrorDescription(error: unknown): string {
   if (message === CLAUDE_CLI_NOT_FOUND_MESSAGE) {
     return translate(
       'auto.components.settings.accountsPaneActionErrors.claudeCliNotFound',
-      'Claude Code CLI not found. Install Claude Code and make sure `{{command}}` is on your {{pathVariable}} (restart Orca if you just installed it), then try again.',
+      'Claude Code CLI not found. Install Claude Code and make sure `{{command}}` is on your {{pathVariable}} (restart Quibo if you just installed it), then try again.',
       { command: 'claude', pathVariable: 'PATH' }
     )
   }

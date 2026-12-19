@@ -111,7 +111,7 @@ export class BackendDocumentPeers {
           return this.direct.invoke(binding, method, params, signal)
         }
         if (!isBackendDocumentMethod(method)) {
-          throw new Error('This operation is not available to Orca windows.')
+          throw new Error('This operation is not available to Quibo windows.')
         }
         return this.serve(binding, method, params, signal)
       },

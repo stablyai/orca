@@ -75,7 +75,7 @@ export const pi: TerminalMcpAdapter = {
       launch,
       executable,
       { version: PI_REGISTERS_MCP_SERVERS_VERSION },
-      `Update Pi${launch.wsl ? ' in WSL' : ''} to ${PI_REGISTERS_MCP_SERVERS_VERSION} or later to use Orca’s servers in its terminal`
+      `Update Pi${launch.wsl ? ' in WSL' : ''} to ${PI_REGISTERS_MCP_SERVERS_VERSION} or later to use Quibo’s servers in its terminal`
     )
     if (refused && !refused.delivered && refused.agentWide) {
       return refused

@@ -78,7 +78,7 @@ export function botItemAskStalePostId(deliveryId: string): string {
 }
 
 export function botItemAskStaleText(): string {
-  return "This question already moved on; that choice wasn't recorded. Check the item in Orca."
+  return "This question already moved on; that choice wasn't recorded. Check the item in Quibo."
 }
 
 /** Resolves an authorized presser (bot owner, usable account share, or Slack Who can ask member) to

@@ -3,7 +3,7 @@ import { InvalidArgumentError, type RpcContext } from '../core'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 
-const SHARING_OFF = 'Sharing with teammates is not on for this Orca account.'
+const SHARING_OFF = 'Sharing with teammates is not on for this Quibo account.'
 
 /** Buttons in the owner's Orca; an agent's CLI never presses them. */
 export function ownerOnly(context: RpcContext, refusal: string): void {

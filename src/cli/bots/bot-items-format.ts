@@ -192,7 +192,7 @@ function eventLine(event: BotItemEvent): string | null {
       ? ''
       : event.actor.kind === 'owner'
         ? `${event.actor.person?.name.replace(/\s+/g, ' ').trim() || 'Owner'}: `
-        : 'Orca: '
+        : 'Quibo: '
   const data = event.data
   const words = (() => {
     switch (event.kind) {

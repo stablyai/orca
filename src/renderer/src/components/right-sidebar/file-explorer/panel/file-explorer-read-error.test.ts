@@ -8,7 +8,7 @@ describe('describeFileExplorerReadError', () => {
   it('gives an uninstalled distro its next steps instead of "not running"', () => {
     const text = describeFileExplorerReadError(ipc("WSL distro 'Ubuntu' is not installed."))
     expect(text).toContain('Ubuntu is not installed in WSL.')
-    expect(text).toContain('reinstall or import it, or remove the project from Orca')
+    expect(text).toContain('reinstall or import it, or remove the project from Quibo')
     expect(text).not.toContain('not running')
   })
 
