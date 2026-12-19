@@ -46,7 +46,25 @@ age as specs change. Full CI runs on the existing runner classes are required to
 measure elapsed-time and occupancy improvements, including discovery overhead.
 No retries, assertions, coverage exclusions, runner classes or shard counts changed.
 
-## Current unit refresh: November 2, 2026
+## Current unit refresh, December 19, 2026
+
+The importer averaged five complete first attempts on 32 hosted ARM shards with
+four workers, Node 24.24.0 and Bun 1.4.5. The JSON lists the run IDs and source
+commits. All 160 reports matched their shard assignments. The baseline now has
+7,209 measured paths. The previous 220 entries covered only 218 of the 7,199
+files in run 50455026057.
+
+Replaying each held-out inventory with its own file durations gives these
+projected loads for the busiest shard in worker-seconds. Parallel workers and
+shared imports mean elapsed time can differ.
+
+| Held-out run | Attempt | Bun   | Previous | Refreshed |
+| ------------ | ------- | ----- | -------: | --------: |
+| 50455026057  | 2       | 1.4.5 |      674 |       594 |
+| 50454178435  | 1       | 1.5.0 |      673 |       601 |
+| 50455877440  | 1       | 1.5.0 |      721 |       585 |
+
+## Historical unit refresh, November 2, 2026
 
 The baseline averages each file over five complete, successful twelve-shard full runs on
 `blacksmith-4vcpu-ubuntu-2404` with four workers, Node 24.22.2 and Bun 1.4.4:

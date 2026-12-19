@@ -68,6 +68,7 @@ export function RailBotItemPage({
             router,
             client: target.client,
             hostId: target.pairedHostId,
+            executionHost: target.executionHost,
             worktreeId: botHomeWorktreeId(target.bot),
             ...(target.executionHost === LOCAL_EXECUTION_HOST_ID
               ? {}

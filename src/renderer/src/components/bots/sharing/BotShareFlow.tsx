@@ -273,14 +273,13 @@ function ShareBody({
           compact={Boolean(link) && !done}
         />
         {read.kind === 'loading' ? (
-          <BotShareLinkBlock url={null} copied={false} meta={null} onCopy={() => {}} />
+          <BotShareLinkBlock url={null} copied={false} meta={null} />
         ) : read.kind === 'offline' ? (
           <BotShareOfflineRow error={read.error} onRetry={reread} />
         ) : link ? (
           <BotShareLinkBlock
             url={link.url}
             copied={done && phase.copied}
-            onCopy={() => void copyLinkText(link.url, t('bots.share.linkCopied', 'Link copied'))}
             meta={
               done ? (
                 phase.updated ? (

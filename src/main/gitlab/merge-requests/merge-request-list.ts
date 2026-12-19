@@ -15,6 +15,7 @@ import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
 import { encodedProject } from '../projects/project-path-encoding'
 import { readGlabViewer } from '../requests/gitlab-auth-and-rate-limit'
 import { isTaskRepositoryIneligible } from '../../git/remotes/task-repository-eligibility'
+import { gitLabSearchParam } from '../requests/gitlab-search-param'
 
 const INVOLVEMENT_PARAM: Record<GitLabMRInvolvement, string> = {
   authored: 'author_id',
@@ -158,7 +159,7 @@ export async function listMergeRequests(
     }
   }
   const stateParam = state === 'all' ? '' : `&state=${state}`
-  const searchParam = query?.trim() ? `&search=${encodeURIComponent(query.trim())}` : ''
+  const searchParam = gitLabSearchParam(query, '!')
   const path =
     `projects/${encodedProject(projectRef.path)}/merge_requests?` +
     `page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc&with_merge_status_recheck=false${stateParam}${searchParam}`
