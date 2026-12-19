@@ -53,6 +53,9 @@ export function buildWorkItemListRequest(args: {
   if (query.assignee) {
     searchParts.push(`assignee:${quoteGitHubSearchValue(query.assignee)}`)
   }
+  if (kind === 'issue' && query.issueType) {
+    searchParts.push(`type:${quoteGitHubSearchValue(query.issueType)}`)
+  }
   const authorTerms = query.authors.map((author) => `author:${quoteGitHubSearchValue(author)}`)
   // search/issues ORs repeated author:, but gh pr list's advanced search ANDs them.
   if (kind === 'pr' && authorTerms.length > 1) {

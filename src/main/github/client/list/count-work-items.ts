@@ -24,7 +24,11 @@ import {
 } from '../../api/rate-limit'
 import { sameOwnerRepo } from './../github-exec-scope'
 import { buildWorkItemListRequest, resolvePrWorkItemSource } from './work-item-list-request'
-import { buildSearchQueryString, defaultOpenWorkItemQuery } from './work-item-search-query'
+import {
+  buildSearchQueryString,
+  defaultOpenWorkItemQuery,
+  isIssueOnlyScopeQuery
+} from './work-item-search-query'
 import { searchWorkItemCount, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 function canGroupSearchText(text: string): boolean {
@@ -183,7 +187,11 @@ export async function countWorkItems(
           )
         )
       }
-      if (effectiveQuery.scope !== 'issue' && prOwnerRepo) {
+      if (
+        effectiveQuery.scope !== 'issue' &&
+        !isIssueOnlyScopeQuery(effectiveQuery) &&
+        prOwnerRepo
+      ) {
         counts.push(
           countWorkItemsForQuery(
             repoPath,

@@ -38,6 +38,9 @@ export function patchGitHubTaskQuery(query: string, change: PRFilterChange): str
   if ('assignee' in change) {
     next = withQualifier(next, 'assignee', change.assignee ?? null)
   }
+  if ('issueType' in change) {
+    next = withQualifier(next, 'issueType', change.issueType ?? null)
+  }
   if ('labels' in change) {
     next = withQualifier(next, 'labels', change.labels ?? [])
   }

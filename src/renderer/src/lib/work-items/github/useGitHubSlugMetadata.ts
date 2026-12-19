@@ -12,10 +12,12 @@ import { githubProjectHost } from '../../../../../shared/github/projects/project
 import { useMetadataListRequest, type MetadataListState } from '../metadata/useMetadataListRequest'
 
 const slugLabelStore = createMetadataRequestStore<string[]>()
+const slugIssueTypeStore = createMetadataRequestStore<string[]>()
 const slugAssigneeStore = createMetadataRequestStore<GitHubAssignableUser[]>()
 
 export function clearGitHubSlugMetadataCache(): void {
   clearMetadataRequestStore(slugLabelStore)
+  clearMetadataRequestStore(slugIssueTypeStore)
   clearMetadataRequestStore(slugAssigneeStore)
 }
 
@@ -110,4 +112,39 @@ export function useRepoAssigneesBySlug(
     return users
   }, [base.data, base.resolvedKey, cacheKey, seedKey])
   return { data, loading: base.loading, error: base.error }
+}
+
+export function useRepoIssueTypesBySlug(
+  owner: string | null,
+  repo: string | null,
+  ownerTarget?: RuntimeClientTarget | null,
+  host?: string
+): MetadataListState<string> {
+  const target: RuntimeClientTarget = ownerTarget ?? { kind: 'local' }
+  const authority = useGitHubOperationScope(target)
+  const repositoryKey =
+    owner && repo ? `${githubRepoIdentityKey({ owner, repo, host })}::${authority}` : null
+  const cacheKey =
+    repositoryKey && target.kind === 'environment'
+      ? `runtime:${target.environmentId}:${repositoryKey}`
+      : repositoryKey
+
+  return useMetadataListRequest({
+    cacheKey,
+    store: slugIssueTypeStore,
+    errorFallback: 'Failed to load issue types',
+    load: () =>
+      gitHubSlugApiForTarget(target)
+        .listIssueTypesBySlug({
+          owner: owner ?? '',
+          repo: repo ?? '',
+          host: githubProjectHost(host)
+        })
+        .then((res) => {
+          if (!res.ok) {
+            throw new Error(res.error.message)
+          }
+          return res.types.map((type) => type.name)
+        })
+  })
 }
