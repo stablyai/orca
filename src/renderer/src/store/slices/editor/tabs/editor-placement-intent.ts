@@ -12,8 +12,10 @@ export function editorPlacementIntent(get: () => AppState, workspaceId: string) 
   let settle: ((outcome: string | null) => void) | undefined
   let entityId = ''
   const requestId = createBrowserUuid()
+  // Refused, or drawn then replaced by a later frame before a paired server's reply settled it. A
+  // file-id outcome means no tab slice drew one: the record stands alone, as before.
   const onSettled = (outcome: string | null) => {
-    if (outcome === null && entityId && !editorContentIsReferenced(get(), entityId)) {
+    if (outcome !== entityId && entityId && !editorContentIsReferenced(get(), entityId)) {
       get().closeFile(entityId, { captureRecentlyClosed: false })
     }
   }
