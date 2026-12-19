@@ -24,7 +24,7 @@
 <h3 align="center"><a href="https://orca.dev/download"><ins>Télécharger Orca</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>Découvrir les bots →</ins></a></h3>
 
 <p align="center">
-  <img src="../assets/readme-hero.jpg" alt="Application de bureau Orca exécutant des agents dans des worktrees parallèles, avec l'app companion mobile Orca dans le coin" width="960" />
+  <img src="../assets/readme-hero.jpg" alt="Application de bureau Orca avec des bots et des worktrees parallèles dans la barre latérale, à côté du même chat du bot ouvert dans l'app mobile Orca" width="960" />
 </p>
 
 ## Fonctionnalités

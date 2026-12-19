@@ -24,7 +24,7 @@
 <h3 align="center"><a href="https://orca.dev/download"><ins>Скачать Orca</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>Узнать о ботах →</ins></a></h3>
 
 <p align="center">
-  <img src="../assets/readme-hero.jpg" alt="Настольное приложение Orca с агентами в параллельных рабочих деревьях и мобильным приложением Orca в углу" width="960" />
+  <img src="../assets/readme-hero.jpg" alt="Настольное приложение Orca с ботами и параллельными рабочими деревьями на боковой панели, рядом тот же чат с ботом в мобильном приложении Orca" width="960" />
 </p>
 
 ## Возможности
