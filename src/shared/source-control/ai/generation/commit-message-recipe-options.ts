@@ -1,7 +1,66 @@
 import { generationOptionTokens, type GenerationArgument } from './generation-argument'
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import { stripAntigravityPolicyArgs } from './antigravity-recipe-options'
-import { compactRecipeOptions, findRecipeOption } from './commit-message-generation-options'
+import {
+  MISTRAL_VIBE_VALUE_OPTIONS,
+  compactRecipeOptions,
+  findRecipeOption
+} from './commit-message-generation-options'
+
+const MISTRAL_VIBE_REQUIRED_POLICY_FLAGS = [
+  '--approval-policy',
+  '--agent',
+  '--enabled-tools',
+  '--disabled-tools',
+  '--output',
+  '--prompt-file',
+  '--agent-socket',
+  '--max-turns'
+] as const
+
+const MISTRAL_VIBE_OPTIONAL_POLICY_FLAGS = ['-p', '--prompt', '--resume', '--worktree'] as const
+
+const MISTRAL_VIBE_BOOLEAN_POLICY_FLAGS = [
+  '--auto-approve',
+  '--yolo',
+  '--smart-approve',
+  '--trust',
+  '-c',
+  '--continue',
+  '--setup',
+  '--check-upgrade'
+] as const
+
+function isMistralVibeExecutable(token: string): boolean {
+  const base = (token.split(/[\\/]/).pop() ?? '').toLowerCase()
+  return (
+    base === 'vibe' ||
+    base === 'vibe.exe' ||
+    base === 'vibe.cmd' ||
+    base === 'vibe.bat' ||
+    base === 'vibe.ps1'
+  )
+}
+
+function mistralVibeArgStart(args: readonly string[], binary?: string): number {
+  if (binary === undefined || isMistralVibeExecutable(binary)) {
+    return 0
+  }
+  let fallbackVibeIndex = -1
+  for (let index = 0; index < args.length; index++) {
+    if (!isMistralVibeExecutable(args[index])) {
+      continue
+    }
+    if (fallbackVibeIndex === -1) {
+      fallbackVibeIndex = index
+    }
+    const prev = index > 0 ? args[index - 1] : undefined
+    if (!prev || !prev.startsWith('-') || prev.includes('=') || prev === '--') {
+      return index + 1
+    }
+  }
+  return fallbackVibeIndex !== -1 ? fallbackVibeIndex + 1 : args.length
+}
 
 export function taskPolicyRecipeArgs(
   agent: string,
@@ -18,6 +77,36 @@ export function taskPolicyRecipeArgs(
   }
   if (agent === 'jcode') {
     return compactRecipeOptions(args, ['--tool-profile', '--tools'])
+  }
+  if (agent === 'mistral-vibe') {
+    const vibeArgStart = options.isPrefix ? mistralVibeArgStart(args, options.binary) : 0
+    const launcherArgs = args.slice(0, vibeArgStart)
+    const vibeArgs = args.slice(vibeArgStart)
+    if (vibeArgs.length === 0) {
+      return args
+    }
+    const withoutRequired = compactRecipeOptions(
+      vibeArgs,
+      MISTRAL_VIBE_REQUIRED_POLICY_FLAGS,
+      MISTRAL_VIBE_VALUE_OPTIONS,
+      false,
+      'required'
+    )
+    const withoutOptional = compactRecipeOptions(
+      withoutRequired,
+      MISTRAL_VIBE_OPTIONAL_POLICY_FLAGS,
+      MISTRAL_VIBE_VALUE_OPTIONS,
+      false,
+      true
+    )
+    const filteredVibeArgs = compactRecipeOptions(
+      withoutOptional,
+      MISTRAL_VIBE_BOOLEAN_POLICY_FLAGS,
+      MISTRAL_VIBE_VALUE_OPTIONS,
+      false,
+      false
+    )
+    return [...launcherArgs, ...filteredVibeArgs]
   }
   if (agent === 'codex') {
     const result = compactRecipeOptions(args, ['--sandbox', '-s']).filter(

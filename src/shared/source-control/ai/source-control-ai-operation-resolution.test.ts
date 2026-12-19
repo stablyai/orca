@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { listCommitMessageAgentCapabilities } from './generation/commit-message-agent-spec'
 import { resolveSourceControlAiForOperation } from './source-control-ai-operation-resolution'
 import { getDefaultSourceControlAiSettings } from './settings/source-control-ai-settings'
 import type { CommitMessageAiModelCapability } from './generation/commit-message-ai-types'
-import type { SourceControlAiSettings } from './settings/source-control-ai-settings-types'
+import type {
+  AiTextOperation,
+  SourceControlAiSettings
+} from './settings/source-control-ai-settings-types'
 
 // A ChatGPT-account Codex listing: no gpt-5.5 or gpt-5.4-mini, which the built-in rows still carry.
 const ACCOUNT_LISTING: CommitMessageAiModelCapability[] = [
@@ -66,5 +70,71 @@ describe('resolveSourceControlAiForOperation with an account model listing', () 
         discoveredAtByAgentByHost: { local: { codex: dayAndAMinuteAgo } }
       })
     ).toBe('gpt-6.2-new')
+  })
+})
+
+const ALL_AI_TEXT_OPERATIONS: readonly AiTextOperation[] = [
+  'commitMessage',
+  'pullRequest',
+  'branchName',
+  'conversationName',
+  'dictationCleanup'
+]
+
+describe('resolveSourceControlAiForOperation with Mistral Vibe', () => {
+  it('resolves Mistral Vibe for every AI text operation when explicitly selected or set as default without Claude or Codex', () => {
+    for (const operation of ALL_AI_TEXT_OPERATIONS) {
+      const explicit = resolveSourceControlAiForOperation({
+        settings: {
+          sourceControlAi: {
+            ...getDefaultSourceControlAiSettings(),
+            agentId: 'mistral-vibe'
+          }
+        },
+        operation
+      })
+      expect(explicit, `explicit ${operation}`).toMatchObject({
+        ok: true,
+        value: {
+          params: {
+            agentId: 'mistral-vibe',
+            model: 'default'
+          }
+        }
+      })
+
+      const viaDefault = resolveSourceControlAiForOperation({
+        settings: {
+          defaultTuiAgent: 'mistral-vibe',
+          disabledTuiAgents: ['claude', 'codex'],
+          sourceControlAi: {
+            ...getDefaultSourceControlAiSettings(),
+            agentId: null
+          }
+        },
+        operation
+      })
+      expect(viaDefault, `default ${operation}`).toMatchObject({
+        ok: true,
+        value: {
+          params: {
+            agentId: 'mistral-vibe',
+            model: 'default'
+          }
+        }
+      })
+    }
+  })
+
+  it('lists Mistral Vibe in capabilities for every AI text operation', () => {
+    for (const operation of ALL_AI_TEXT_OPERATIONS) {
+      expect(listCommitMessageAgentCapabilities(operation), operation).toContainEqual({
+        id: 'mistral-vibe',
+        label: 'Mistral Vibe',
+        modelSource: 'static',
+        defaultModelId: 'default',
+        models: [{ id: 'default', label: 'Config default' }]
+      })
+    }
   })
 })

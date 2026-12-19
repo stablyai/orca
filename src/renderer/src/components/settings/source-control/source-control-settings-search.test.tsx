@@ -20,6 +20,8 @@ import {
   getSourceControlGroupOrderSearchEntry
 } from './git-search'
 import { GitProviderApiBudgetPane } from './GitProviderApiBudgetPane'
+import { getSourceControlActionAgentSupportText } from './source-control-action-recipe-options'
+import { AI_TEXT_ACTION_IDS } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 
 vi.mock('../../github/github-rate-limit-display', () => ({
   GitHubRateLimitPanel: () => <div data-testid="github-rate-limit-panel" />
@@ -322,5 +324,11 @@ describe('settings search section gates', () => {
         unmount()
       }
     })
+  })
+
+  it('includes Mistral Vibe in supported-agent recipe text for every AI text action', () => {
+    for (const actionId of AI_TEXT_ACTION_IDS) {
+      expect(getSourceControlActionAgentSupportText(actionId), actionId).toContain('Mistral Vibe')
+    }
   })
 })
