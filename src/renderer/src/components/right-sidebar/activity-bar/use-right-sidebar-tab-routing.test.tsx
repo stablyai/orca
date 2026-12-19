@@ -4,6 +4,7 @@ import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
 import type { ActivityBarItem } from './activity-bar-buttons'
+import type { RightSidebarActivityItems } from './use-right-sidebar-activity-items'
 import { useRightSidebarTabRouting } from './use-right-sidebar-tab-routing'
 
 const initial = useAppStore.getState()
@@ -30,7 +31,9 @@ function mountRouting(visibleItems: ActivityBarItem[]): (items: ActivityBarItem[
         pluginSystemEnabled: false,
         pluginFetchStatus: 'ready',
         installedPluginTabKeys: new Set(),
-        isBotPage: false
+        showsHomeTab: false,
+        isGroupHome: false,
+        groupMembers: []
       }),
     { initialProps: visibleItems }
   )
@@ -71,4 +74,35 @@ it('publishes nothing when mounted during creation, then the shown tab once it e
 
   setCreationShown(false)
   expect(published()).toBe('explorer')
+})
+
+const insights = 'plugin:sample.insights/summary'
+const notes = 'plugin:sample.notes/list'
+
+function groupTabs(key: string, ...plugins: ActivityBarItem['id'][]): RightSidebarActivityItems {
+  return {
+    activeFolderWorkspaceKey: key,
+    visibleItems: [item('bot-activity'), ...plugins.map(item)],
+    pluginSystemEnabled: true,
+    pluginFetchStatus: 'ready',
+    installedPluginTabKeys: new Set(plugins),
+    showsHomeTab: true,
+    isGroupHome: true,
+    groupMembers: []
+  }
+}
+
+it('cleans an uninstalled global route without replacing another group selection', () => {
+  const group = groupTabs('folder:b', insights, notes)
+  const { result, rerender } = renderHook(useRightSidebarTabRouting, { initialProps: group })
+  act(() => result.current.selectActivityTab(insights, false))
+  rerender(groupTabs('folder:a', insights, notes))
+  act(() => result.current.selectActivityTab(notes, false))
+  rerender(group)
+  expect(published()).toBe(insights)
+  expect(useAppStore.getState().rightSidebarTab).toBe(notes)
+
+  rerender(groupTabs('folder:b', insights))
+  expect(useAppStore.getState().rightSidebarTab).toBe('explorer')
+  expect(published()).toBe(insights)
 })
