@@ -18,6 +18,18 @@ export function readCodexThreadId(payload: unknown): string | null {
   return nonEmptyString(record(root.thread)?.id) ?? nonEmptyString(root.threadId)
 }
 
+/** An attached fork must identify a distinct child before its early frames can be routed. */
+export function isCodexAttachedFork(payload: unknown, source: unknown): boolean {
+  const thread = record(record(payload)?.thread)
+  const child = nonEmptyString(thread?.id)
+  return (
+    !!nonEmptyString(source) &&
+    !!child?.trim() &&
+    child !== source &&
+    thread?.attachedToThreadId === source
+  )
+}
+
 export function readCodexTurnId(payload: unknown): string | null {
   const root = record(payload)
   if (!root) {

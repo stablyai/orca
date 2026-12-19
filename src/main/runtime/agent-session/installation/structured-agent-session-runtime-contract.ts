@@ -117,6 +117,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   reportSessionLinkedSkills?: (sessionId: string, linkedSkills: string | null) => void
   /** See `StructuredAgentSessionHostDeps.quietTurnEnd`. */
   quietTurnEnd?: StructuredAgentSessionHostDeps['quietTurnEnd']
+  /** Only enabled bots own chats in their home workspaces. */
+  isBotChatWorkspace?: (workspaceId: string) => boolean
   /** See `StructuredAgentSessionHostDeps.isBotHome`. */
   isBotHome?: StructuredAgentSessionHostDeps['isBotHome']
   /** See `StructuredAgentSessionHostDeps.teammateListsChat`. */
