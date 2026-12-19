@@ -67,7 +67,7 @@ export function registerLazyAgentHookConsentHandlers(
     async (ipc) => {
       try {
         const mod = await (options.loadModule?.() ??
-          // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside electron-vite builds; a bare read throws.
+          // Undeclared outside electron-vite builds; a bare read throws.
           (typeof ORCA_AGENT_HOOK_CONSENT_ACTIVE === 'undefined' || ORCA_AGENT_HOOK_CONSENT_ACTIVE
             ? import('../agent-hook-consent')
             : Promise.reject(new Error('Agent hook consent is inactive'))))
@@ -78,7 +78,7 @@ export function registerLazyAgentHookConsentHandlers(
         )
       } catch (error) {
         try {
-          // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside electron-vite builds; a bare read throws.
+          // Undeclared outside electron-vite builds; a bare read throws.
           const telemetry =
             typeof ORCA_AGENT_HOOK_CONSENT_ACTIVE === 'undefined' || ORCA_AGENT_HOOK_CONSENT_ACTIVE
               ? await import('../../agent-hooks/installation/agent-hook-consent-telemetry')
@@ -101,7 +101,7 @@ export function registerLazyAgentHookConsentHandlers(
 }
 
 export function registerLazyRareIpcHandlers(store: Store): void {
-  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside electron-vite builds; a bare read throws.
+  // Undeclared outside electron-vite builds; a bare read throws.
   if (
     typeof ORCA_AGENT_HOOK_CONSENT_ACTIVE !== 'undefined'
       ? ORCA_AGENT_HOOK_CONSENT_ACTIVE
