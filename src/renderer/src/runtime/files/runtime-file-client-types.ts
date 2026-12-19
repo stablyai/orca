@@ -35,6 +35,8 @@ export type RuntimeFileReadArgs = {
   pageOversizedBinary?: boolean
   /** A user act (open, expand, Retry); may start a stopped WSL distro. Local reads only. */
   wakeWslDistro?: boolean
+  /** Set only by the text editor: decode BOM-marked UTF-16 text instead of treating it as binary. */
+  decodeUtf16Bom?: boolean
   /** The editor's notebook view: a local .ipynb may read past the text limit. Local reads only. */
   notebookLimit?: boolean
 }

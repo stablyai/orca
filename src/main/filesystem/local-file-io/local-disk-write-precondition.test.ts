@@ -1,9 +1,14 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
 import { missingOrIdenticalPrecondition } from '../../../shared/file-write/file-write-disk-precondition'
-import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
+import {
+  checkLocalDiskWritePrecondition,
+  writeLocalTextFileWithDiskPrecondition
+} from './local-disk-write-precondition'
+import { diskSignatureOfUtf8 } from './utf8-disk-signature'
 
 const directories: string[] = []
 
@@ -33,3 +38,78 @@ it.skipIf(process.platform === 'win32')(
     expect((await stat(path)).mode & 0o777).toBe(0o777)
   }
 )
+
+const UTF16_TEXT = 'flask==3.1.0\r\n中文\n'
+
+const utf16Bytes = (text: string): Buffer => Buffer.from(`﻿${text}`, 'utf16le')
+
+async function utf16File(text = UTF16_TEXT): Promise<string> {
+  const path = await scratchFile()
+  await writeFile(path, utf16Bytes(text))
+  return path
+}
+
+it('refuses a lossless save over UTF-16 text instead of reporting a disk change', async () => {
+  const path = await utf16File()
+  const baseline = getDiskBaselineSignature(UTF16_TEXT)
+
+  await expect(
+    checkLocalDiskWritePrecondition(
+      path,
+      { expectedSignature: baseline, requireLosslessUtf8: true },
+      'flask==3.2.0\r\n'
+    )
+  ).resolves.toBe('not-utf8')
+  // Convert is explicit consent to replace the encoding, and the text still matches the baseline.
+  await expect(
+    checkLocalDiskWritePrecondition(
+      path,
+      { expectedSignature: baseline, requireLosslessUtf8: false },
+      'flask==3.2.0\r\n'
+    )
+  ).resolves.toBeNull()
+})
+
+it('accepts the raw-byte baseline a diff tab stamps', async () => {
+  const path = await utf16File()
+  const baseline = await diskSignatureOfUtf8(utf16Bytes(UTF16_TEXT))
+
+  await expect(
+    checkLocalDiskWritePrecondition(
+      path,
+      { expectedSignature: baseline, requireLosslessUtf8: true },
+      'flask==3.2.0\r\n'
+    )
+  ).resolves.toBe('not-utf8')
+})
+
+it('reports a change when the UTF-16 text differs from the baseline', async () => {
+  const path = await utf16File()
+
+  await expect(
+    checkLocalDiskWritePrecondition(
+      path,
+      {
+        // Same length as the file, so only the text signature can tell them apart.
+        expectedSignature: getDiskBaselineSignature('flask==9.9.9\r\n中文\n'),
+        requireLosslessUtf8: false
+      },
+      'flask==3.2.0\r\n'
+    )
+  ).resolves.toBe('changed')
+})
+
+it('refuses a lossless save over UTF-16BE text', async () => {
+  const path = await scratchFile()
+  const bytes = utf16Bytes(UTF16_TEXT)
+  bytes.swap16()
+  await writeFile(path, bytes)
+
+  await expect(
+    checkLocalDiskWritePrecondition(
+      path,
+      { expectedSignature: getDiskBaselineSignature(UTF16_TEXT), requireLosslessUtf8: true },
+      'flask==3.2.0\r\n'
+    )
+  ).resolves.toBe('not-utf8')
+})

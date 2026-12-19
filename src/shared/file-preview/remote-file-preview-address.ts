@@ -31,10 +31,10 @@ function parseLocator(fields: ReadonlyMap<string, unknown>): RemoteFileLocator |
     : null
 }
 
-/** The renderer sends this over IPC; containment stays with the host's `files.*` checks and grants. */
-export function parseRemoteFilePreviewAddress(value: unknown): RemoteFilePreviewAddress | null {
+/** The renderer sends this over IPC; reject malformed data before checking containment and grants. */
+export function requireRemoteFilePreviewAddress(value: unknown): RemoteFilePreviewAddress {
   if (typeof value !== 'object' || value === null) {
-    return null
+    throw new Error('Invalid preview path')
   }
   const fields: ReadonlyMap<string, unknown> = new Map(Object.entries(value))
   const environmentId = fields.get('environmentId')
@@ -50,7 +50,7 @@ export function parseRemoteFilePreviewAddress(value: unknown): RemoteFilePreview
     (expectedEnvironmentPairingRevision !== undefined &&
       !Number.isSafeInteger(expectedEnvironmentPairingRevision))
   ) {
-    return null
+    throw new Error('Invalid preview path')
   }
   return {
     environmentId,

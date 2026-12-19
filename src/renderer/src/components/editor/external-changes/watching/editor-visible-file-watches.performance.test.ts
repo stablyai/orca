@@ -39,7 +39,8 @@ const initial = store()
 const io = countIo()
 const readFile = vi.hoisted(() => vi.fn(async () => ({ content: 'text', isBinary: false })))
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
-  readRuntimeFileContent: readFile
+  readRuntimeFileContent: readFile,
+  readEditorRuntimeFileContent: readFile
 }))
 const [disk, watched] = [new Map<string, FileWatchSnapshot>(), new Map<string, string>()]
 let listener: ((payload: FileChangedPayload) => void) | undefined

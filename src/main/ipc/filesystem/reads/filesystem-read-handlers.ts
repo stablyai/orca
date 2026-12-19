@@ -38,7 +38,7 @@ import {
   assertWslUncPathRunning,
   guardWslUncPathAccess
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { parseRemoteFilePreviewAddress } from '../../../../shared/file-preview/remote-file-preview-address'
+import { requireRemoteFilePreviewAddress } from '../../../../shared/file-preview/remote-file-preview-address'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
   readLocalFileContent,
@@ -118,6 +118,8 @@ export function registerFilesystemReadHandlers(
         wakeWslDistro?: boolean
         /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
         rangePreview?: boolean
+        /** Only the text editor sets this: decode BOM-marked UTF-16, which it refuses to save lossily. */
+        decodeUtf16Bom?: boolean
         notebookLimit?: boolean
       }
     ): Promise<LocalFileContent> => {
@@ -142,6 +144,7 @@ export function registerFilesystemReadHandlers(
             ? readLocalLogSnapshot(filePath)
             : readLocalFileContent(filePath, {
                 imageBySignature: args.access?.kind === 'chat-image',
+                decodeUtf16Bom: args.decodeUtf16Bom === true,
                 // Why: the editor picks its view from the requested name, so a link to a
                 // notebook under another name opens as raw text and keeps the text limit.
                 notebookLimit: args.notebookLimit === true && /\.ipynb$/i.test(args.filePath)
@@ -158,13 +161,9 @@ export function registerFilesystemReadHandlers(
       readPreviewGrantRange(event.sender, String(args?.url), args?.offset, args?.length)
   )
 
-  ipc.handle('fs:grantRuntimeFilePreview', (event, args: unknown) => {
-    const remote = parseRemoteFilePreviewAddress(args)
-    if (!remote) {
-      throw new Error('Invalid preview path')
-    }
-    return grantRemoteFilePreview(event, remote, store)
-  })
+  ipc.handle('fs:grantRuntimeFilePreview', (event, args: unknown) =>
+    grantRemoteFilePreview(event, requireRemoteFilePreviewAddress(args), store)
+  )
 
   ipc.handle(
     'fs:listMarkdownDocuments',
