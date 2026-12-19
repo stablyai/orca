@@ -4,6 +4,7 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
   filterActivityInboxEntries,
   matchesActivityInboxSearch,
+  matchesActivityInboxSourceFilter,
   matchesActivityInboxStatusFilter
 } from './activity-inbox-filters'
 import { keptListedOnOpen, needsActivityInboxAttention } from './activity-inbox-entry-state'
@@ -82,6 +83,30 @@ function makeAgentEntry(
       : null
   }
 }
+
+describe('matchesActivityInboxSourceFilter', () => {
+  it('separates bot rows (items, access requests, bot chats) from regular agent threads', () => {
+    const regularAgent = makeAgentEntry({ state: 'done' })
+    const botChat = makeAgentEntry({ state: 'done', outcome: 'failure', botName: 'QA Bot' })
+    const botItem = makeItemEntry('item:1')
+    const accessRequest = makeAccessEntry()
+
+    expect(matchesActivityInboxSourceFilter(regularAgent, 'all')).toBe(true)
+    expect(matchesActivityInboxSourceFilter(botChat, 'all')).toBe(true)
+    expect(matchesActivityInboxSourceFilter(botItem, 'all')).toBe(true)
+    expect(matchesActivityInboxSourceFilter(accessRequest, 'all')).toBe(true)
+
+    expect(matchesActivityInboxSourceFilter(regularAgent, 'bots')).toBe(false)
+    expect(matchesActivityInboxSourceFilter(botChat, 'bots')).toBe(true)
+    expect(matchesActivityInboxSourceFilter(botItem, 'bots')).toBe(true)
+    expect(matchesActivityInboxSourceFilter(accessRequest, 'bots')).toBe(true)
+
+    expect(matchesActivityInboxSourceFilter(regularAgent, 'agents')).toBe(true)
+    expect(matchesActivityInboxSourceFilter(botChat, 'agents')).toBe(false)
+    expect(matchesActivityInboxSourceFilter(botItem, 'agents')).toBe(false)
+    expect(matchesActivityInboxSourceFilter(accessRequest, 'agents')).toBe(false)
+  })
+})
 
 describe('matchesActivityInboxStatusFilter', () => {
   it('matches all entries for "all"', () => {
@@ -290,6 +315,97 @@ describe('filterActivityInboxEntries', () => {
         searchQuery: ''
       })
     ).toHaveLength(3)
+  })
+
+  it('combines sourceFilter with statusFilter, unreadsOnly, and searchQuery via AND', () => {
+    const regularDoneMatch = {
+      ...makeAgentEntry({ state: 'done', paneTitle: 'Deploy pipeline' }),
+      key: 'agent:regular-done-deploy'
+    }
+    const regularDoneOther = {
+      ...makeAgentEntry({ state: 'done', paneTitle: 'Docs cleanup' }),
+      key: 'agent:regular-done-docs'
+    }
+    const regularReadMatch = {
+      ...makeAgentEntry({ state: 'done', read: true, paneTitle: 'Deploy pipeline' }),
+      key: 'agent:regular-read-deploy'
+    }
+    const regularFailedMatch = {
+      ...makeAgentEntry({ state: 'done', outcome: 'failure', paneTitle: 'Deploy pipeline' }),
+      key: 'agent:regular-failed-deploy'
+    }
+    const botFailedMatch = {
+      ...makeAgentEntry({
+        state: 'done',
+        outcome: 'failure',
+        botName: 'Release Bot',
+        paneTitle: 'Deploy pipeline'
+      }),
+      key: 'agent:bot-failed-deploy'
+    }
+    const botFailedOther = {
+      ...makeAgentEntry({
+        state: 'done',
+        outcome: 'failure',
+        botName: 'Release Bot',
+        paneTitle: 'Nightly backup'
+      }),
+      key: 'agent:bot-failed-backup'
+    }
+    const botWaitingMatch = {
+      ...makeAgentEntry({
+        state: 'waiting',
+        ask: true,
+        todo: true,
+        botName: 'Release Bot',
+        paneTitle: 'Deploy pipeline',
+        responsePreview: 'Awaiting approval for release.'
+      }),
+      key: 'agent:bot-waiting-deploy'
+    }
+    const botItem = makeItemEntry('item:bot-needs-you')
+    const access = makeAccessEntry()
+    const entries = [
+      regularDoneMatch,
+      regularDoneOther,
+      regularReadMatch,
+      regularFailedMatch,
+      botFailedMatch,
+      botFailedOther,
+      botWaitingMatch,
+      botItem,
+      access
+    ]
+
+    expect(
+      filterActivityInboxEntries(entries, {
+        unreadsOnly: false,
+        keptWhileUnreadsOnly: new Set(),
+        sourceFilter: 'bots',
+        statusFilter: 'failed',
+        searchQuery: 'deploy'
+      }).map((entry) => entry.key)
+    ).toEqual(['agent:bot-failed-deploy'])
+
+    expect(
+      filterActivityInboxEntries(entries, {
+        unreadsOnly: true,
+        keptWhileUnreadsOnly: new Set(),
+        sourceFilter: 'agents',
+        statusFilter: 'done',
+        searchQuery: 'deploy'
+      }).map((entry) => entry.key)
+    ).toEqual(['agent:regular-done-deploy'])
+
+    expect(
+      filterActivityInboxEntries(entries, {
+        unreadsOnly: false,
+        keptWhileUnreadsOnly: new Set(),
+        sourceFilter: 'bots',
+        statusFilter: 'attention',
+        searchQuery: 'seeded'
+      }).map((entry) => entry.key)
+    ).toEqual(['item:bot-needs-you', 'access:1'])
   })
 })
 

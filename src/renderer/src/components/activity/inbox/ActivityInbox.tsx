@@ -42,9 +42,9 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
+import { useActivityInboxFilters } from './use-activity-inbox-filters'
 import {
   advanceBotItemCursors,
   buildBotItemEntries,
@@ -59,16 +59,8 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
-import {
-  NO_ACTIVITY_INBOX_RANKS,
-  orderActivityInboxEntries,
-  sameActivityInboxRanks,
-  type ActivityInboxRanks
-} from './activity-inbox-order'
-import { appStoreActions } from '@/store/actions'
 
 const NO_BOTS: readonly Bot[] = []
-const NO_KEYS: ReadonlySet<string> = new Set()
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
@@ -186,62 +178,31 @@ export default function ActivityInbox({
     })
   }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
 
-  const unreadsOnly = readFilter === 'unread'
-  // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
-  const statusFilter = useAppStoreKey('activityInboxStatusFilter')
-  const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
-  const [searchQuery, setSearchQuery] = useState('')
-  // Rows opened while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
-  const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
-  const keepListed = useCallback(
-    (keys: readonly string[]) => {
-      if (!unreadsOnly || keys.length === 0) {
-        return
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const filterTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const restoreFocusIfLost = useCallback(() => {
+    requestAnimationFrame(() => {
+      if (!document.activeElement || document.activeElement === document.body) {
+        ;(filterTriggerRef.current ?? scrollRef.current)?.focus({ preventScroll: true })
       }
-      setKeptWhileUnreadsOnly((previous) => new Set([...previous, ...keys]))
-    },
-    [unreadsOnly]
-  )
-  // Unread above read, each row keeping its group for the visit: reading one never moves it (see the order).
-  // The groups are React state, moved on only once a render commits, so a render React discards changes none.
-  const [committedRanks, setCommittedRanks] = useState<ActivityInboxRanks>(NO_ACTIVITY_INBOX_RANKS)
-  const setUnreadsOnly = useCallback(
-    (on: boolean) => {
-      setKeptWhileUnreadsOnly(NO_KEYS)
-      // Flipping the view regroups, as kept rows reset with it.
-      setCommittedRanks(NO_ACTIVITY_INBOX_RANKS)
-      setReadFilter(on ? 'unread' : 'all')
-    },
-    [setReadFilter]
-  )
-  // On every entry, filtered or not, so a filter or search never drops a row's group.
-  const ordering = useMemo(
-    () => orderActivityInboxEntries(committedRanks, entries),
-    [committedRanks, entries]
-  )
-  useEffect(() => {
-    // Only a change commits: committing equal ranks would render again for nothing.
-    if (!sameActivityInboxRanks(committedRanks, ordering.ranks)) {
-      setCommittedRanks(ordering.ranks)
-    }
-  }, [committedRanks, ordering.ranks])
-  const orderedEntries = ordering.ordered
-  // Unreads is a filter too: clearing leaves nothing hiding rows.
-  const clearFilters = useCallback(() => {
-    setStatusFilter('all')
-    setSearchQuery('')
-    setUnreadsOnly(false)
-  }, [setStatusFilter, setUnreadsOnly])
-  const shownEntries = useMemo(
-    () =>
-      filterActivityInboxEntries(orderedEntries, {
-        unreadsOnly,
-        keptWhileUnreadsOnly,
-        statusFilter,
-        searchQuery
-      }),
-    [orderedEntries, unreadsOnly, keptWhileUnreadsOnly, statusFilter, searchQuery]
-  )
+    })
+  }, [])
+  const {
+    unreadsOnly,
+    setUnreadsOnly,
+    sourceFilter,
+    setSourceFilter,
+    statusFilter,
+    setStatusFilter,
+    searchQuery,
+    setSearchQuery,
+    keptWhileUnreadsOnly,
+    keepListed,
+    clearFilters,
+    shownEntries,
+    filtersApplied
+  } = useActivityInboxFilters(entries, readFilter, setReadFilter, restoreFocusIfLost)
 
   const [selection] = useState(createActivityInboxSelection)
   const pickableEntries = useMemo(
@@ -300,8 +261,6 @@ export default function ActivityInbox({
   const selectedKey =
     opened && opened.kind !== 'agent' ? opened.key : (focusedKey ?? opened?.key ?? null)
 
-  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
-  const scrollRef = useRef<HTMLDivElement | null>(null)
   const attachScrollElement = useCallback((element: HTMLDivElement | null) => {
     scrollRef.current = element
     setScrollElement(element)
@@ -320,7 +279,10 @@ export default function ActivityInbox({
   })
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
-  const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
+  // Under Agents, bot items can never match, so header count and empty state should not wait on bot reads.
+  const itemsPending =
+    sourceFilter !== 'agents' &&
+    sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
   const hasRows = entries.length > 0
   const headerActions = actionsTarget
     ? createPortal(
@@ -380,15 +342,19 @@ export default function ActivityInbox({
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
-  const filtersApplied = statusFilter !== 'all' || searchQuery.trim().length > 0
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
       <ActivityInboxHeaderCount rows={shownEntries} target={countTarget} pending={itemsPending} />
       {sources.bots.map(({ bot }) => (
-        <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
+        <ActivityInboxBotItemsReader
+          key={botRefKey(bot)}
+          bot={bot}
+          onItems={onItems}
+          offerRetry={sourceFilter !== 'agents'}
+        />
       ))}
-      {hasRows || statusFilter !== 'all' ? (
+      {hasRows || sourceFilter !== 'all' || statusFilter !== 'all' ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
@@ -398,8 +364,11 @@ export default function ActivityInbox({
           pickedHasClearable={actions.hasClearable(pickedEntries)}
           unreadsOnly={unreadsOnly}
           onUnreadsOnlyChange={setUnreadsOnly}
+          sourceFilter={sourceFilter}
+          onSourceFilterChange={setSourceFilter}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
+          filterTriggerRef={filterTriggerRef}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           onPickAll={actions.pickAll}
