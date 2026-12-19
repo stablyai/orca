@@ -2,13 +2,14 @@ import { isAgentSessionReplyBoundary } from '../../agent-session/journal/agent-s
 import {
   isBackgroundTaskBlock,
   isSubagentGroupBlock,
+  isTextBlock,
   isToolCallBlock,
   isToolResultBlock,
   type NativeChatBlock,
   type NativeChatMessage
 } from '../native-chat-types'
 import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/harness-injected-user-turns'
-import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
+import { isHiddenDelivery, isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { isTaskListProviderFrame } from '../input/task-lists/native-chat-task-list-frames'
 import { isWordlessProviderFrameMessage } from '../transcript/notices/native-chat-provider-frame-summary'
 import {
@@ -118,6 +119,16 @@ export function foldToolMessages(
   let clonedAssistantIndex = -1
   for (const message of messages) {
     const kind = kinds?.get(message) ?? nativeChatToolFoldKind(message)
+    // A delivery after prose starts new work. A delivery during a call must leave its result attached.
+    if (
+      kind === 'pass' &&
+      mutableAssistantIndex >= 0 &&
+      isHiddenDelivery(message) &&
+      output[mutableAssistantIndex].blocks.every(isTextBlock)
+    ) {
+      output[mutableAssistantIndex] = { ...output[mutableAssistantIndex], beforeDelivery: true }
+      mutableAssistantIndex = -1
+    }
     if (kind === 'orphan') {
       output.push(message)
       mutableAssistantIndex = -1
