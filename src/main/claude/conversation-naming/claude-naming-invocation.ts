@@ -1,5 +1,6 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session/records/agent-session-record-launch-directory'
@@ -65,7 +66,9 @@ export function claudeNamingInvocation(
       const env = claudeChildEnv(resolved, undefined, { runtimeOnPath: false })
       const home = policy
         ? policy.provenance === 'system'
-          ? env.CLAUDE_CONFIG_DIR?.trim() || systemHome || policy.configDir
+          ? readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR')?.trim() ||
+            systemHome ||
+            policy.configDir
           : policy.configDir
         : savedHome
       if (policy) {
