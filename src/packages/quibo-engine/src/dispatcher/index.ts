@@ -1,5 +1,220 @@
-import { notImplemented, type EngineContext, type Dispatcher } from '../contracts'
+import { z } from 'zod'
+import {
+  CLAIM_HEARTBEAT_MS,
+  EngineError,
+  type Actor,
+  type Dispatcher,
+  type EngineContext,
+  type Id,
+  type Machine,
+  type Ticket,
+  type WorkflowStep
+} from '../contracts'
+import { useMachineAllowance as consumeAllowance } from '../approvals'
+import { runClaimedTicket } from './run-claimed-ticket'
+import { setTicketStatus } from './ticket-status'
 
-export function createDispatcher(_context: EngineContext): Dispatcher {
-  return notImplemented<Dispatcher>('dispatcher')
+const optionsSchema = z.strictObject({
+  /** The machine this engine starts agents on; without it nothing runs. */
+  machineId: z.string().optional(),
+  secretNames: z.array(z.string()).optional(),
+  intervalMs: z.number().int().positive().default(2000),
+  maxConcurrent: z.number().int().positive().default(1)
+})
+
+const SINGLE_STEP: WorkflowStep[] = [{ name: 'run', needsApproval: false }]
+const PICKABLE: Ticket['status'][] = ['open', 'waiting', 'needs-approval']
+
+type InFlight = { awaitingApproval: boolean; done: Promise<void> }
+
+export function createDispatcher(context: EngineContext): Dispatcher {
+  const inFlight = new Map<Id, InFlight>()
+  let timer: NodeJS.Timeout | undefined
+  let stopping = false
+  let queue: Promise<unknown> = Promise.resolve()
+
+  const options = () => {
+    const parsed = optionsSchema.safeParse(context.config.options.dispatcher ?? {})
+    if (!parsed.success) {
+      throw new EngineError('invalid', `dispatcher options: ${parsed.error.message}`)
+    }
+    return parsed.data
+  }
+
+  /** Picking and claiming happen one at a time, so a tick and a launch cannot overlap. */
+  const exclusively = <T>(work: () => Promise<T>): Promise<T> => {
+    const result = queue.then(work)
+    queue = result.catch(() => {})
+    return result
+  }
+
+  const engineActor = (host?: Machine): Actor => ({
+    kind: 'engine',
+    memberId: host?.ownerId ?? null,
+    machineId: host?.id ?? null,
+    role: 'owner'
+  })
+
+  /** Heartbeats the host machine, so it does not read as offline. */
+  const findHost = async (): Promise<{ host?: Machine; machines: Machine[] }> => {
+    const { machineId, secretNames } = options()
+    const machines = await context.machines.list(engineActor())
+    const host = machines.find((machine) => machine.id === machineId)
+    const seenAt = host?.lastSeenAt ? Date.parse(host.lastSeenAt) : 0
+    if (!host || context.clock.now().getTime() - seenAt < CLAIM_HEARTBEAT_MS) {
+      return { host, machines }
+    }
+    await context.machines.seen(engineActor(host), host.id, { secretNames })
+    const refreshed = await context.machines.list(engineActor())
+    return { host: refreshed.find((machine) => machine.id === host.id), machines: refreshed }
+  }
+
+  const dispatch = async (ticket: Ticket, host: Machine | undefined, machines: Machine[]) => {
+    const actor = engineActor(host)
+    // A paused run keeps its status; only queued tickets get a new reason.
+    const hold = async (status: 'waiting' | 'needs-owner', reason: string) => {
+      if (ticket.status !== 'needs-approval') {
+        await setTicketStatus(context, actor, ticket.id, status, reason)
+      }
+    }
+    let steps = SINGLE_STEP
+    if (ticket.workflowName) {
+      try {
+        steps = (await context.workflows.get(actor, ticket.workflowName)).steps
+      } catch (error) {
+        if (!(error instanceof EngineError && error.code === 'not-found')) {
+          throw error
+        }
+        await hold('needs-owner', error.message)
+        return
+      }
+    }
+    const verdicts = await Promise.all(
+      machines.map(async (machine) => ({
+        machine,
+        verdict: await context.workflows.eligibility(actor, ticket, machine)
+      }))
+    )
+    const mine = verdicts.find(({ machine }) => machine.id === host?.id)?.verdict
+    if (!host || mine?.kind !== 'eligible') {
+      const elsewhere = verdicts.find(({ verdict }) => verdict.kind === 'eligible')
+      const blocked = verdicts.find(({ verdict }) => verdict.kind === 'needs-owner')?.verdict
+      if (!elsewhere && blocked?.kind === 'needs-owner') {
+        await hold('needs-owner', blocked.reason)
+      } else if (mine && mine.kind !== 'eligible') {
+        await hold('waiting', mine.reason)
+      } else {
+        await hold('waiting', 'This engine has no machine to run agents on')
+      }
+      return
+    }
+    const budget = await context.budget.mayClaim(actor, ticket.id, host.id)
+    if (!budget.allowed) {
+      await hold('waiting', budget.reason)
+      return
+    }
+    const project = (await context.members.projects(actor)).find((p) => p.id === ticket.projectId)
+    if (!project) {
+      await hold('needs-owner', 'The project of this ticket is missing')
+      return
+    }
+    const claim = await context.claims.claim(actor, ticket.id, host.id)
+    if (!claim) {
+      return
+    }
+    await consumeAllowance(context, actor, ticket.id, host.id)
+    const entry: InFlight = { awaitingApproval: false, done: Promise.resolve() }
+    inFlight.set(ticket.id, entry)
+    entry.done = runClaimedTicket(context, {
+      actor,
+      ticket,
+      claim,
+      project,
+      steps,
+      pollMs: options().intervalMs,
+      isStopping: () => stopping,
+      setAwaitingApproval: (waiting) => {
+        entry.awaitingApproval = waiting
+      }
+    })
+      .catch((error: unknown) => console.error('[dispatcher] run could not be closed', error))
+      .finally(() => inFlight.delete(ticket.id))
+  }
+
+  const hasRoom = () =>
+    [...inFlight.values()].filter((run) => !run.awaitingApproval).length < options().maxConcurrent
+
+  const tick = () =>
+    exclusively(async () => {
+      if (stopping) {
+        return
+      }
+      const { host, machines } = await findHost()
+      const tickets = (await context.tickets.list(engineActor(host)))
+        .filter((ticket) => PICKABLE.includes(ticket.status) && !inFlight.has(ticket.id))
+        .sort((a, b) => b.priority - a.priority || a.number - b.number)
+      for (const ticket of tickets) {
+        if (stopping || !hasRoom()) {
+          return
+        }
+        try {
+          await dispatch(ticket, host, machines)
+        } catch (error) {
+          console.error(`[dispatcher] could not dispatch ticket ${ticket.number}`, error)
+        }
+      }
+    })
+
+  const loop = async () => {
+    try {
+      await tick()
+    } catch (error) {
+      console.error('[dispatcher] tick failed', error)
+    }
+    if (!stopping) {
+      timer = setTimeout(() => void loop(), options().intervalMs)
+    }
+  }
+
+  return {
+    async start() {
+      options()
+      stopping = false
+      await loop()
+    },
+
+    async stop() {
+      stopping = true
+      clearTimeout(timer)
+      await queue
+      await Promise.all([...inFlight.values()].map((run) => run.done))
+    },
+
+    async launch(actor, ticketId) {
+      if (actor.role === 'viewer') {
+        throw new EngineError('forbidden', 'A viewer cannot launch tickets')
+      }
+      await exclusively(async () => {
+        if (stopping) {
+          throw new EngineError('invalid', 'The engine is stopping')
+        }
+        let ticket = await context.tickets.get(actor, ticketId)
+        if (inFlight.has(ticketId)) {
+          return
+        }
+        if (['running', 'stopping', 'done', 'cancelled'].includes(ticket.status)) {
+          throw new EngineError('invalid', `A ${ticket.status} ticket cannot be launched`)
+        }
+        if (ticket.status === 'waiting' || ticket.status === 'needs-owner') {
+          ticket = await context.tickets.update(actor, ticketId, ticket.version, {
+            status: 'open',
+            reason: ''
+          })
+        }
+        const { host, machines } = await findHost()
+        // Launch means now, so it does not queue behind the concurrency limit.
+        await dispatch(ticket, host, machines)
+      })
+    }
+  }
 }

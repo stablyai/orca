@@ -1,0 +1,170 @@
+import {
+  CLAIM_HEARTBEAT_MS,
+  EngineError,
+  type Actor,
+  type Claim,
+  type EngineContext,
+  type Project,
+  type RunSession,
+  type Ticket,
+  type WorkflowStep
+} from '../contracts'
+import { setTicketStatus } from './ticket-status'
+
+export type ClaimedRun = {
+  actor: Actor
+  ticket: Ticket
+  claim: Claim
+  project: Project
+  steps: WorkflowStep[]
+  pollMs: number
+  isStopping: () => boolean
+  /** A run waiting on a person does not take up a place in the queue. */
+  setAwaitingApproval: (waiting: boolean) => void
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/** Runs every step under one claim, keeping it alive, and records the result. */
+export async function runClaimedTicket(context: EngineContext, run: ClaimedRun): Promise<void> {
+  const { actor, ticket, claim } = run
+  let claimLost = false
+  let keepClaim = false
+  let session: RunSession | null = null
+
+  const loseClaim = async () => {
+    claimLost = true
+    // Someone else may own the ticket now, so this agent must not carry on.
+    if (session) {
+      await context.runner.stop(session)
+    }
+  }
+  const heartbeat = setInterval(() => {
+    context.claims.heartbeat(actor, claim).catch(async (error: unknown) => {
+      if (error instanceof EngineError && error.code === 'claim-lost') {
+        await loseClaim()
+      }
+    })
+  }, CLAIM_HEARTBEAT_MS)
+
+  const finish = async (status: Ticket['status'], reason: string) => {
+    if (!claimLost && (await context.claims.holds(actor, claim))) {
+      await setTicketStatus(context, actor, ticket.id, status, reason)
+    }
+  }
+
+  try {
+    const startAt = await resumeIndex(context, run)
+    for (const [index, step] of run.steps.entries()) {
+      if (index < startAt) {
+        continue
+      }
+      if (step.needsApproval) {
+        const resuming = index === startAt && ticket.status === 'needs-approval'
+        const verdict = await awaitApproval(context, run, step, resuming, () => claimLost)
+        if (verdict === 'abandoned') {
+          return
+        }
+        if (verdict === 'rejected') {
+          await finish('needs-owner', `The "${step.name}" step was rejected`)
+          return
+        }
+      }
+      await finish('running', '')
+      const current = await context.tickets.get(actor, ticket.id)
+      if (claimLost || current.status !== 'running') {
+        return
+      }
+      session = await context.runner.start({
+        ticket: current,
+        project: run.project,
+        step,
+        claimNumber: claim.claimNumber,
+        holdsClaim: async () => !claimLost && context.claims.holds(actor, claim)
+      })
+      const outcome = await context.runner.outcome(session)
+      await recordCost(context, run, outcome.cost)
+      if (outcome.kind !== 'done') {
+        // An unknown agent may still be alive: keep the claim so nothing starts a second one.
+        keepClaim = outcome.kind === 'unknown'
+        await finish('needs-owner', outcome.reason)
+        return
+      }
+      if (outcome.summary && !claimLost) {
+        await context.tickets.comment(actor, ticket.id, outcome.summary)
+      }
+    }
+    await finish('done', '')
+    if (session && !claimLost) {
+      await context.runner.cleanup(session)
+    }
+  } catch (error) {
+    console.error(`[dispatcher] ticket ${ticket.number} failed`, error)
+    await finish('needs-owner', `The run failed: ${messageOf(error)}`)
+  } finally {
+    clearInterval(heartbeat)
+    if (!claimLost && !keepClaim && (await context.claims.holds(actor, claim))) {
+      await context.claims.release(actor, claim)
+    }
+  }
+}
+
+/** A ticket left waiting for approval picks up at that step, not from the start. */
+async function resumeIndex(context: EngineContext, run: ClaimedRun): Promise<number> {
+  if (run.ticket.status !== 'needs-approval') {
+    return 0
+  }
+  const asked = await context.approvals.list(run.actor, run.ticket.id)
+  const index = run.steps.findLastIndex(
+    (step) => step.needsApproval && asked.some((approval) => approval.step === step.name)
+  )
+  return Math.max(index, 0)
+}
+
+async function awaitApproval(
+  context: EngineContext,
+  run: ClaimedRun,
+  step: WorkflowStep,
+  resuming: boolean,
+  claimLost: () => boolean
+): Promise<'approved' | 'rejected' | 'abandoned'> {
+  const { actor, ticket } = run
+  const latest = async () =>
+    (await context.approvals.list(actor, ticket.id))
+      .filter((approval) => approval.step === step.name)
+      .sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt))[0]
+
+  // An approval from an earlier run never covers this one.
+  let approval = resuming ? await latest() : undefined
+  approval ??= await context.approvals.request(actor, ticket.id, step.name)
+  run.setAwaitingApproval(true)
+  try {
+    while (approval.decision === 'pending') {
+      await setTicketStatus(context, actor, ticket.id, 'needs-approval', '')
+      const { status } = await context.tickets.get(actor, ticket.id)
+      if (run.isStopping() || claimLost() || status === 'stopping' || status === 'cancelled') {
+        return 'abandoned'
+      }
+      await sleep(run.pollMs)
+      approval = (await latest()) ?? approval
+    }
+    return approval.decision
+  } finally {
+    run.setAwaitingApproval(false)
+  }
+}
+
+async function recordCost(context: EngineContext, run: ClaimedRun, amount: number): Promise<void> {
+  try {
+    await context.budget.record(run.actor, {
+      ticketId: run.ticket.id,
+      machineId: run.claim.machineId,
+      amount
+    })
+  } catch (error) {
+    // The ticket's result matters more than its bookkeeping.
+    console.error(`[dispatcher] could not record spend for ticket ${run.ticket.number}`, error)
+  }
+}

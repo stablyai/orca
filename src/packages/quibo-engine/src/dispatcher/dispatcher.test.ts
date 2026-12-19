@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  TEST_DSN_ENV,
+  type Actor,
+  type Approval,
+  type EngineContext,
+  type RunOutcome,
+  type TicketStatus
+} from '../contracts'
+import { createDatabase } from '../db'
+import {
+  createTemporaryDatabase,
+  type TemporaryDatabase
+} from '../db/__fixtures__/temporary-database'
+import { createClaimService } from '../claims'
+import { createMachineService } from '../machines'
+import { createFakeRunner } from '../runner/fake'
+import { createEventStore, createMemberService, createTicketService } from '../tickets'
+import { createWorkflowService } from '../workflows'
+import { createDispatcher } from '.'
+
+const owner: Actor = { kind: 'person', memberId: 'owner', machineId: null, role: 'owner' }
+
+describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
+  let temp: TemporaryDatabase
+  let context: EngineContext
+  let dispatcher: ReturnType<typeof createDispatcher>
+  let started: number
+  let finishRun: (outcome: RunOutcome) => void
+
+  beforeEach(async () => {
+    temp = await createTemporaryDatabase()
+    await temp.db.migrate()
+    await temp.db.query(`INSERT INTO members (id, name, role) VALUES ('owner', 'Owner', 'owner')`)
+    await temp.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at)
+       VALUES ('host', 'owner', 'Host', 'computer', true, now())`
+    )
+    await temp.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
+
+    const config = {
+      dsn: temp.dsn,
+      host: '127.0.0.1',
+      port: 0,
+      runner: 'fake' as const,
+      options: { dispatcher: { machineId: 'host', intervalMs: 20 } }
+    }
+    // Approvals and budget are stubbed: these cases only need them to stay out of the way.
+    const partial = {
+      config,
+      clock: { now: () => new Date() },
+      approvals: { list: async (): Promise<Approval[]> => [] },
+      budget: { mayClaim: async () => ({ allowed: true }), record: async () => {} }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rest is assigned below
+    context = partial as unknown as EngineContext
+    context.db = createDatabase(context)
+    context.events = createEventStore(context)
+    context.members = createMemberService(context)
+    context.tickets = createTicketService(context)
+    context.claims = createClaimService(context)
+    context.machines = createMachineService(context)
+    context.workflows = createWorkflowService(context)
+
+    // The fake runner, with the outcome held open so a case decides when the agent ends.
+    const runner = createFakeRunner(context)
+    started = 0
+    const outcome = new Promise<RunOutcome>((resolve) => {
+      finishRun = resolve
+    })
+    context.runner = {
+      ...runner,
+      start: (request) => {
+        started += 1
+        return runner.start(request)
+      },
+      outcome: () => outcome
+    }
+    dispatcher = createDispatcher(context)
+  })
+
+  afterEach(async () => {
+    finishRun({ kind: 'done', cost: 0, summary: '' })
+    await dispatcher.stop()
+    await context.db.close()
+    await temp.drop()
+  })
+
+  const createTicket = (workflowName?: string) =>
+    context.tickets.create(owner, { projectId: 'p', title: 'T', workflowName })
+
+  const reaches = (ticketId: string, status: TicketStatus) =>
+    expect
+      .poll(async () => (await context.tickets.get(owner, ticketId)).status, { timeout: 5_000 })
+      .toBe(status)
+
+  it('claims nothing while run agents is off, then lets a running agent finish after switch-off', async () => {
+    await context.machines.setRunAgents(owner, 'host', false)
+    const ticket = await createTicket()
+    await dispatcher.start()
+    expect((await context.tickets.get(owner, ticket.id)).status).not.toBe('running')
+    expect(await temp.db.query('SELECT 1 FROM claims')).toHaveLength(0)
+
+    await context.machines.setRunAgents(owner, 'host', true)
+    await dispatcher.launch(owner, ticket.id)
+    await reaches(ticket.id, 'running')
+    await context.machines.setRunAgents(owner, 'host', false)
+    finishRun({ kind: 'done', cost: 0, summary: '' })
+    await reaches(ticket.id, 'done')
+    expect(started).toBe(1)
+  })
+
+  it.each([
+    ['a secret the host lacks', { runner: { kind: 'any' as const }, requiredSecrets: ['TOKEN'] }],
+    [
+      'a pinned machine long offline',
+      { runner: { kind: 'machine' as const, machineId: 'away' }, requiredSecrets: [] }
+    ]
+  ])('sends a ticket with %s to the owner without starting it', async (_case, rules) => {
+    await temp.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at)
+       VALUES ('away', 'owner', 'Away', 'computer', true, now() - interval '1 day')`
+    )
+    await context.workflows.save(owner, {
+      name: 'w',
+      steps: [{ name: 'run', needsApproval: false }],
+      ...rules
+    })
+    const ticket = await createTicket('w')
+    await dispatcher.start()
+    await reaches(ticket.id, 'needs-owner')
+    expect(started).toBe(0)
+  })
+})
