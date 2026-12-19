@@ -137,8 +137,9 @@ async function setFolderWorkspace(
   if (!updated.result.folderWorkspace) {
     throw folderGone(folderId)
   }
-  const muted = await muteAfterSet(client, flags, key)
+  // Before the mute, so a connection lost during it still prints the saved result.
   const shown = await showFolderWorkspace(client, folderId)
+  const muted = await muteAfterSet(client, flags, key)
   return { ...shown, result: { ...shown.result, ...muted } }
 }
 
