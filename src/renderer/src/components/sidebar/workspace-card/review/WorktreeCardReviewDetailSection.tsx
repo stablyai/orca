@@ -8,6 +8,10 @@ import { getProviderName, getReviewLabel } from './worktree-review-presentation'
 import { WorktreeCardReferenceRow } from './WorktreeCardReferenceRow'
 import { WorktreeCardReviewActions } from './WorktreeCardReviewActions'
 import { getWorkspaceAttachmentSourceLabel } from './workspace-attachment-source-label'
+import {
+  WorktreeCardReviewTarget,
+  WorktreeCardBitbucketReviewerDecisions
+} from './WorktreeCardReviewMetadata'
 
 export function WorktreeCardReviewDetailSection({
   review,
@@ -74,6 +78,14 @@ export function WorktreeCardReviewDetailSection({
             />
           }
         />
+        {review.provider === 'bitbucket' ? (
+          <div className="space-y-1 pt-1">
+            {'baseRefName' in review && review.baseRefName ? (
+              <WorktreeCardReviewTarget branch={review.baseRefName} />
+            ) : null}
+            <WorktreeCardBitbucketReviewerDecisions review={review} />
+          </div>
+        ) : null}
       </div>
     </WorktreeCardDetailSection>
   )

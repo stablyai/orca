@@ -40,6 +40,8 @@ export type HostedReviewInfo = {
   updatedAt: string
   mergeable: PRMergeableState
   reviewDecision?: PRReviewDecision | null
+  /** Individual Bitbucket votes, not proof that merge requirements are satisfied. Absent means unavailable. */
+  reviewerVotes?: HostedReviewerVote[]
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
@@ -54,6 +56,12 @@ export type HostedReviewInfo = {
   /** Target branch name for review-created worktree compare-base repair. */
   baseRefName?: string
   conflictSummary?: PRConflictSummary
+}
+
+export type HostedReviewerVote = {
+  id?: string
+  name: string
+  decision: 'approved' | 'changes_requested' | 'pending' | 'unknown'
 }
 
 export type HostedReviewForBranchArgs = {

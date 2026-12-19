@@ -1,4 +1,5 @@
 import { summarizeProviderChecks } from '../../shared/source-control/checks/provider-check-summary'
+import type { HostedReviewerVote } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import type {
   CheckStatus,
   PRMergeableState,
@@ -11,6 +12,20 @@ export type RawBitbucketPullRequest = {
   state?: string | null
   draft?: boolean | null
   updated_on?: string | null
+  participants?:
+    | {
+        role?: string | null
+        approved?: boolean | null
+        state?: string | null
+        user?: {
+          display_name?: string | null
+          nickname?: string | null
+          uuid?: string | null
+          account_id?: string | null
+          username?: string | null
+        } | null
+      }[]
+    | null
   links?: {
     html?: {
       href?: string
@@ -43,6 +58,8 @@ export type BitbucketPullRequestInfo = {
   updatedAt: string
   mergeable: PRMergeableState
   headSha?: string
+  baseRefName?: string
+  reviewerVotes?: HostedReviewerVote[]
 }
 
 export type RawBitbucketBuildStatus = {
@@ -113,6 +130,41 @@ export function mapBitbucketPullRequest(
     return null
   }
   const headSha = raw.source?.commit?.hash?.trim()
+  const baseRefName = raw.destination?.branch?.name?.trim()
+  const reviewerVotes = raw.participants
+    ?.filter(
+      (participant) =>
+        participant.role === 'REVIEWER' ||
+        participant.approved === true ||
+        participant.state === 'approved' ||
+        participant.state === 'changes_requested'
+    )
+    .map((participant): HostedReviewerVote => ({
+      id:
+        participant.user?.uuid?.trim() ||
+        (participant.user?.account_id?.trim()
+          ? `account:${participant.user.account_id.trim()}`
+          : participant.user?.username?.trim()
+            ? `username:${participant.user.username.trim()}`
+            : participant.user?.nickname?.trim()
+              ? `nickname:${participant.user.nickname.trim()}`
+              : undefined),
+      name:
+        participant.user?.display_name?.trim() ||
+        participant.user?.nickname?.trim() ||
+        participant.user?.uuid ||
+        'Reviewer',
+      decision:
+        participant.state === 'changes_requested'
+          ? 'changes_requested'
+          : participant.state === 'approved' || participant.approved === true
+            ? 'approved'
+            : participant.state != null
+              ? 'unknown'
+              : participant.approved === false
+                ? 'pending'
+                : 'unknown'
+    }))
   const state = mapBitbucketPullRequestState(raw.state)
   return {
     number: raw.id,
@@ -123,6 +175,8 @@ export function mapBitbucketPullRequest(
     ...(checksSummary ? { checksSummary } : {}),
     updatedAt: raw.updated_on ?? '',
     mergeable: 'UNKNOWN',
+    ...(baseRefName ? { baseRefName } : {}),
+    ...(reviewerVotes ? { reviewerVotes } : {}),
     ...(headSha ? { headSha } : {})
   }
 }
