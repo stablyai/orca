@@ -22,7 +22,8 @@ type SetupReviewSaveContext = {
 export function approveAutomationSetup(
   repoId: string,
   hostId: ExecutionHostId | undefined,
-  baseBranch: string | null | undefined
+  baseBranch: string | null | undefined,
+  review?: 'automation'
 ): Promise<HookTrustApproval> {
   const createSource = { kind: 'base' as const, baseBranch: baseBranch?.trim() || undefined }
   return ensureHooksApproved(
@@ -34,7 +35,8 @@ export function approveAutomationSetup(
     undefined,
     undefined,
     createSource,
-    'automation'
+    'automation',
+    review
   )
 }
 
@@ -179,7 +181,7 @@ async function reconfirmSkippedSetup(
         hostId,
         'automation'
       )
-    : await approveAutomationSetup(repoId, hostId, baseBranch)
+    : await approveAutomationSetup(repoId, hostId, baseBranch, 'automation')
   return approval.decision === 'run' || approval.skipReason === 'inspection-failed'
     ? approval
     : null

@@ -290,7 +290,8 @@ export async function confirmScriptContent(
   if (pairedHost && (!pairing || !pairing.isCurrent())) {
     return skipHookApproval('inspection-failed')
   }
-  let postDecisionTrust = trustedOrcaHooks
+  // Run once covers only the commands shown in the dialog.
+  let postDecisionTrust = versionOnly || scriptKind !== 'setup' ? trustedOrcaHooks : {}
   const requiresWrite = decision === 'trust' || (versionOnly && Boolean(contentHash))
   if (requiresWrite && (pairedHost || persistence !== undefined)) {
     if (isCancelled() || signal?.aborted) {

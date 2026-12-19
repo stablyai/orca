@@ -119,3 +119,16 @@ it('does not turn revocable desktop approval into a permanent automation pin', a
     vi.unstubAllGlobals()
   }
 })
+
+it('limits Run once to the displayed setup even with older project approvals', async () => {
+  const state = stateWith('git', setupApproved)
+  state.openModal = (_modal, data) => {
+    if (typeof data?.onResolve === 'function') {
+      data.onResolve('run')
+    }
+  }
+  expect(await confirmScriptContent(state, 'r1', 'setup', 'echo fixture')).toEqual({
+    decision: 'run',
+    approvedContentHash: 'd1c14b5d0a82d735762af44c27b4d28cccd066c56c44226696e267023cde858c'
+  })
+})
