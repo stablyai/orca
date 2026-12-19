@@ -2,6 +2,7 @@ import { defineMethod } from '../../../core'
 import { hostQualifiedRepoSelector } from '../../../../workspaces/catalog/runtime-repo-selector'
 import {
   GitHubRepoIssueSource,
+  RepoLabelsParams,
   RepoSelector,
   RepoWithGitHubAccountExpectation
 } from '../../../../../../shared/rpc-contract/github/github-repo-target-params'
@@ -80,14 +81,14 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.listLabels',
     permission: 'workspace',
     share: 'not-shared',
-    params: RepoWithGitHubAccountExpectation,
+    params: RepoLabelsParams,
     handler: async (params, { runtime }) =>
-      params.expectedGhAccount !== undefined
-        ? runtime.listRepoLabels(params.repo, params.ownerRepo, params.expectedGhAccount)
-        : runtime.listRepoLabels(
-            params.repo,
-            ...(params.ownerRepo ? ([params.ownerRepo] as const) : ([] as const))
-          )
+      runtime.listRepoLabels(
+        params.repo,
+        params.ownerRepo,
+        params.expectedGhAccount,
+        params.includeColors
+      )
   }),
   defineMethod({
     name: 'github.listAssignableUsers',

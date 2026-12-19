@@ -80,9 +80,10 @@ export type OwnerNotice = {
   id: string
   title: string
   body: string
-  /** Where a tap on a phone or a click on the desktop banner opens. */
+  /** Where a tap on a phone or a click on the desktop banner opens; with `botId`, that bot's item or home. */
   worktreeId?: string
   paneKey?: string
+  botId?: string
   /** False when the phone already hears it another way, like a failed turn's own push. */
   phone?: false
   /** False when this host's windows already show it, like an access request's toast. */
@@ -305,15 +306,7 @@ export class RuntimeMobileNotificationController {
    * A banner here and a push to phones, under the notifications switch, once per cooldown for each id.
    * Phones get the 'plugin' source, which every gateway takes and which carries no agent state.
    */
-  dispatchOwnerNotice(
-    notice: OwnerNotice,
-    settings:
-      | Pick<
-          NotificationSettings,
-          'enabled' | 'customSoundId' | 'customSoundPath' | 'customSoundVolume'
-        >
-      | undefined
-  ): void {
+  dispatchOwnerNotice(notice: OwnerNotice, settings: NotificationSettings | undefined): void {
     const now = Date.now()
     if (
       settings?.enabled === false ||

@@ -23,7 +23,8 @@ async function serverItemStatus(
     'bots.items.owner.show',
     { item: itemUid },
     {
-      timeoutMs: ITEM_READ_TIMEOUT_MS
+      timeoutMs: ITEM_READ_TIMEOUT_MS,
+      background: true
     }
   )
   if (!response.ok) {

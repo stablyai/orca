@@ -28,7 +28,10 @@ import {
 } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
 import { pruneDeregisteredRepoUiResidue } from './repo-lifecycle-ui-residue'
-import { isRecordedWslMovedRepo } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import {
+  canProveRepoIdsNotWslMoved,
+  isRecordedWslMovedRepo
+} from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { isWslMoveProjectSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
@@ -199,7 +202,9 @@ export class RepoLifecycleOperations {
 
   /** Sweep unregistered local repos at load; unpaired remote absence cannot prove deletion. */
   sweepDeregisteredRepoResidue(): string[] {
-    const state = this[repoLifecycleOperationsContext].runtime.state
+    const { runtime } = this[repoLifecycleOperationsContext]
+    const { state } = runtime
+    runtime.loadProvedReposUnmoved = canProveRepoIdsNotWslMoved()
     const orphanRepoIds = collectDeregisteredRepoIds(state)
     if (orphanRepoIds.size === 0) {
       return []

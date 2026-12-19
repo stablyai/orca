@@ -14,11 +14,13 @@ import {
 } from './electron-notification-chosen-sound'
 import { retainNotificationUntilRelease } from '../ipc/notifications/native-notification-lifecycle'
 import {
+  type OwnerNoticeClickTarget,
   openBotItemNoticeClickRoute,
   openNotificationClickRoute,
   resolveBotItemNoticeClickRoute,
-  resolveChatNoticeClickRoute
+  resolveOwnerNoticeClickTarget
 } from '../ipc/notifications/notification-click-route'
+import { routeBotOpenInMain } from '../window/ownership/bot-open-routing'
 
 function openOnClick(notification: Notification, open: () => void): void {
   const click = (): void => {
@@ -37,14 +39,21 @@ function openOnClick(notification: Notification, open: () => void): void {
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   translateNotification: translateMain,
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),
-  showNotification: ({ title, body, sound, worktreeId, paneKey, executionHost }) => {
+  showNotification: ({ title, body, sound, worktreeId, paneKey, botId, executionHost }) => {
     if (!Notification.isSupported()) {
       return false
     }
-    const chatRoute = executionHost ? null : resolveChatNoticeClickRoute(worktreeId, paneKey)
-    const itemRoute = resolveBotItemNoticeClickRoute(worktreeId, paneKey, executionHost)
-    const open = chatRoute
-      ? () => void openNotificationClickRoute(chatRoute)
+    const clickTarget: OwnerNoticeClickTarget | null = executionHost
+      ? null
+      : resolveOwnerNoticeClickTarget({ worktreeId, paneKey, botId })
+    const itemRoute = clickTarget
+      ? null
+      : resolveBotItemNoticeClickRoute(worktreeId, paneKey, executionHost)
+    const open = clickTarget
+      ? () =>
+          void (clickTarget.kind === 'bot'
+            ? routeBotOpenInMain(clickTarget.request)
+            : openNotificationClickRoute(clickTarget.route))
       : itemRoute
         ? () => openBotItemNoticeClickRoute(itemRoute)
         : null

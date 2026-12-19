@@ -67,15 +67,21 @@ export async function retireAnsweredBotItemAsks(deps: BotItemAskRetirementDeps):
 export function startBotItemAskRetirement(deps: BotItemAskRetirementDeps): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let running = false
+  let rescanPending = false
   let delay = FIRST_CHECK_MS
   let stopped = false
   const schedule = (): void => {
-    if (stopped || timer || running) {
+    if (stopped || timer) {
+      return
+    }
+    if (running) {
+      rescanPending = true
       return
     }
     timer = setTimeout(() => {
       timer = null
       running = true
+      rescanPending = false
       void retireAnsweredBotItemAsks(deps)
         .catch((error: unknown) => {
           console.warn('[bot-items] retiring answered asks failed', error)
@@ -83,8 +89,10 @@ export function startBotItemAskRetirement(deps: BotItemAskRetirementDeps): () =>
         })
         .then((waiting) => {
           running = false
-          if (waiting) {
-            delay = Math.min(delay * 2, CHECK_CAP_MS)
+          const rescan = rescanPending
+          rescanPending = false
+          if (waiting || rescan) {
+            delay = rescan ? FIRST_CHECK_MS : Math.min(delay * 2, CHECK_CAP_MS)
             schedule()
           }
         })

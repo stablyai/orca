@@ -38,6 +38,8 @@ type ServerWatch = {
   fence: string
   watch: MobileDesktopRelayHostWatch | null
   opening: boolean
+  lastSeq: number | null
+  lastEpoch: string | null
 }
 
 const ServerNoticeEvent = lazyZodSchema(() =>
@@ -171,7 +173,7 @@ export class PairedServerOwnerNotices {
         continue
       }
       if (!server) {
-        server = { fence, watch: null, opening: false }
+        server = { fence, watch: null, opening: false, lastSeq: null, lastEpoch: null }
         this.servers.set(environmentId, server)
       }
       if (!server.opening && !server.watch?.current()) {
@@ -203,7 +205,7 @@ export class PairedServerOwnerNotices {
     watchNotices({ environmentId }, identity, {
       onEvent: (event) => {
         if (owned()) {
-          this.receive(executionHost, event)
+          this.receive(environmentId, server, executionHost, event)
         }
       },
       onClose: () => {
@@ -242,9 +244,27 @@ export class PairedServerOwnerNotices {
     this.retry.unref?.()
   }
 
-  private receive(executionHost: ServerHost, event: unknown): void {
-    // Any frame, the stream's ready included, says it is open again.
+  private receive(
+    environmentId: string,
+    server: ServerWatch,
+    executionHost: ServerHost,
+    event: unknown
+  ): void {
     this.failures = 0
+    if (event && typeof event === 'object') {
+      const rec = event as Record<string, unknown>
+      if (rec.type === 'ready' && typeof rec.epoch === 'string') {
+        const { lastSeq, lastEpoch } = server
+        server.lastEpoch = rec.epoch
+        if (lastSeq !== null && lastEpoch !== null) {
+          void this.replayMissed(environmentId, server, executionHost, lastSeq, lastEpoch)
+        }
+        return
+      }
+      if (typeof rec.seq === 'number' && Number.isFinite(rec.seq)) {
+        server.lastSeq = Math.max(server.lastSeq ?? 0, rec.seq)
+      }
+    }
     const notice = readServerOwnerNotice(event, executionHost, this.deps.now?.() ?? Date.now())
     if (!notice) {
       return
@@ -253,7 +273,6 @@ export class PairedServerOwnerNotices {
       this.deps.dismiss(notice.dismiss, executionHost)
       return
     }
-    // A reconnect may hear the same notice again; it is news once.
     const key = `${executionHost}\0${notice.id}`
     if (this.seen.has(key)) {
       return
@@ -263,5 +282,32 @@ export class PairedServerOwnerNotices {
       this.seen.delete(this.seen.values().next().value!)
     }
     this.deps.notify(notice)
+  }
+
+  private async replayMissed(
+    environmentId: string,
+    server: ServerWatch,
+    executionHost: ServerHost,
+    lastSeenSeq: number,
+    epoch: string
+  ): Promise<void> {
+    const reply = await this.deps.hosts
+      .call(
+        { environmentId },
+        'notifications.getMissedSince',
+        { lastSeenSeq, epoch, includeDesktopSuppressed: true },
+        { timeoutMs: 10_000, background: true }
+      )
+      .catch(() => null)
+    if (!reply?.ok || this.stopped || this.servers.get(environmentId) !== server) {
+      return
+    }
+    const res = reply.result as { notifications?: unknown[]; epoch?: string } | null
+    if (typeof res?.epoch === 'string') {
+      server.lastEpoch = res.epoch
+    }
+    for (const missed of res?.notifications ?? []) {
+      this.receive(environmentId, server, executionHost, missed)
+    }
   }
 }

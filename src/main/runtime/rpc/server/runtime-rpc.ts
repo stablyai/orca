@@ -108,6 +108,8 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     }
     this.mobileSocketWiring?.dispose()
     this.mobileSocketWiring = null
+    this.stopOwnerNotices?.()
+    this.stopOwnerNotices = null
     this.detachPairedServerRows?.()
     this.detachPairedServerRows = null
     this.detachRelayHostsChanges?.()

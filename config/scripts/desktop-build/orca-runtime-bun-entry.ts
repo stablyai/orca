@@ -35,6 +35,10 @@ async function bootDesktopBunAotRuntime(): Promise<void> {
       await runCli(remainingArgs)
       return
     }
+    // Bun reads BUN_OPTIONS before JS starts; clear our internal --smol marker on non-CLI internal children only.
+    if (process.env.BUN_OPTIONS === '--smol') {
+      delete process.env.BUN_OPTIONS
+    }
     const { dispatchOrcadInternalMainChild } =
       await import('../orcad-distribution/server-bundle/orcad-internal-child-dispatch')
     await dispatchOrcadInternalMainChild(childName, remainingArgs)

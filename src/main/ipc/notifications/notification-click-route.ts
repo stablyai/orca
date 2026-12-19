@@ -7,6 +7,8 @@ import { parseExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { BotItemNoticeTarget } from '../../../shared/bots/bot-item-notice-target'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
 
 export type NotificationClickRoute = {
   worktreeId: string
@@ -69,6 +71,38 @@ export function openBotItemNoticeClickRoute(target: BotItemNoticeTarget): void {
       }
     }
   )
+}
+
+/** An owner-notice click opens its chat, or its bot's item or home through the bot-open path. */
+export type OwnerNoticeClickTarget =
+  | { kind: 'route'; route: NotificationClickRoute }
+  | { kind: 'bot'; request: BotOpenRequest }
+
+export function resolveOwnerNoticeClickTarget(notice: {
+  worktreeId?: string
+  paneKey?: string
+  botId?: string
+}): OwnerNoticeClickTarget | null {
+  const { worktreeId, paneKey, botId } = notice
+  const chat = resolveChatNoticeClickRoute(worktreeId, paneKey)
+  if (chat) {
+    return { kind: 'route', route: chat }
+  }
+  const itemUid = botItemUidOfPaneKey(paneKey)
+  if (!botId || !worktreeId || (paneKey && !itemUid)) {
+    return null
+  }
+  // Owner notices come from this desktop's own runtime, so the bot is a local one. The bot-open
+  // path opens its home the way the bot's own page does, never as a plain folder with a terminal.
+  return {
+    kind: 'bot',
+    request: {
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      homeWorkspaceKey: worktreeId,
+      botId,
+      target: itemUid ? { kind: 'item', uid: itemUid } : { kind: 'home' }
+    }
+  }
 }
 
 export async function openNotificationClickRoute(
