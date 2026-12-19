@@ -43,6 +43,14 @@ describe('Linear create empty descriptions', () => {
   )
 })
 
+describe('LinearIssueCreate whitespace-only body', () => {
+  it('treats whitespace-only body as omitted while keeping explicit empty', () => {
+    expect(LinearIssueCreate.parse({ title: 'Title', body: '   ' }).body).toBeUndefined()
+    expect(LinearIssueCreate.parse({ title: 'Title', body: ' \n\t' }).body).toBeUndefined()
+    expect(LinearIssueCreate.parse({ title: 'Title', body: '' }).body).toBe('')
+  })
+})
+
 describe('CreateIssue project and assignee IDs', () => {
   const base = { teamId: 'team-1', title: 'Title' }
 

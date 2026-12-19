@@ -32,7 +32,12 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
     },
     cancellation?: AbortSignal
   ): Promise<LinearCreateResult> {
-    if ((params.body?.length ?? 0) > LINEAR_WRITE_BODY_CAP) {
+    // Whitespace-only is omitted (as on desktop); '' alone is an explicit clear. Covers save-issue, which bypasses the create schema.
+    const body =
+      params.body !== undefined && params.body !== '' && params.body.trim() === ''
+        ? undefined
+        : params.body
+    if ((body?.length ?? 0) > LINEAR_WRITE_BODY_CAP) {
       throw linearError('linear_body_too_large', 'Linear issue body is too large.')
     }
     const writeId = params.writeId ?? randomUUID()
@@ -93,7 +98,7 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
           const issue = await createLinearIssueForAgent(
             team.id,
             params.title,
-            params.body,
+            body,
             team.workspaceId,
             {
               id: writeId,
@@ -124,8 +129,8 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
                   team,
                   parent,
                   title: params.title,
-                  bodyRequired: params.body !== undefined,
-                  bodyEmpty: params.body === '',
+                  bodyRequired: body !== undefined,
+                  bodyEmpty: body === '',
                   createFields,
                   templateId: params.templateId,
                   useDefaultTemplate: params.useDefaultTemplate
@@ -142,8 +147,8 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
           team,
           parent,
           title: params.title,
-          bodyRequired: params.body !== undefined,
-          bodyEmpty: params.body === '',
+          bodyRequired: body !== undefined,
+          bodyEmpty: body === '',
           createFields,
           templateId: params.templateId,
           useDefaultTemplate: params.useDefaultTemplate,

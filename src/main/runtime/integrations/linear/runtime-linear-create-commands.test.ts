@@ -249,6 +249,27 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
     )
   })
 
+  it('treats a whitespace-only body as omitted for the mutation', async () => {
+    const commands = createCommands()
+    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+      id: 'team-1',
+      key: 'ENG',
+      name: 'Engineering',
+      workspaceId: 'workspace-1'
+    })
+    createIssueForAgentMock.mockResolvedValue(createdIssue([]))
+
+    await commands.linearIssueCreate({ title: 'Title', teamInput: 'ENG', body: '   ' })
+
+    expect(createIssueForAgentMock).toHaveBeenCalledWith(
+      'team-1',
+      'Title',
+      undefined,
+      'workspace-1',
+      expect.anything()
+    )
+  })
+
   it('pins --body= for an explicit empty body and --body-file - for a supplied body on unconfirmed retry', async () => {
     const commands = createCommands()
     stubCreateResolution(commands)
@@ -279,6 +300,9 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
     const omittedRetry = await capture(undefined)
     expect(omittedRetry).not.toContain('--body')
+
+    const whitespaceRetry = await capture('   ')
+    expect(whitespaceRetry).not.toContain('--body')
   })
 
   it('leaves clearable fields unset on create so template defaults can apply', async () => {

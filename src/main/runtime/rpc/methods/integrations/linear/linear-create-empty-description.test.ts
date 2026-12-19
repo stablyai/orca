@@ -33,6 +33,9 @@ describe('Linear create RPC empty descriptions', () => {
 
     await call('linear.issueCreate', { title: 'Title' })
     expect(linearIssueCreate.mock.calls[1]?.[0]?.body).toBeUndefined()
+
+    await call('linear.issueCreate', { title: 'Title', body: '   ' })
+    expect(linearIssueCreate.mock.calls[2]?.[0]?.body).toBeUndefined()
   })
 
   it('desktop linear.createIssue preserves explicit empty description, trims text, and omits blank descriptions', async () => {
