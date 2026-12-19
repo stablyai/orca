@@ -4,6 +4,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { profileHome } from '../../antigravity/profiles/antigravity-profile-session'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { selectAcpHostAccountHome } from './acp-launch-command'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
@@ -24,7 +25,8 @@ export async function homeBeforeFirstTurn(
   if (
     !backend?.followsSelectionBeforeFirstTurn ||
     record.providerHandleChain.length > 0 ||
-    !backend.pins(record.accountHome)
+    !backend.pins(record.accountHome) ||
+    (agentSpec.agent === 'antigravity' && profileHome(record.accountHome))
   ) {
     return null
   }

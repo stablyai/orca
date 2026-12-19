@@ -64,7 +64,13 @@ async function readBoundedFile(filePath: string): Promise<string | null> {
 export async function readAntigravityCliSettings(
   homePath: string
 ): Promise<AntigravityCliUserSettings | null> {
-  const text = await readBoundedFile(join(homePath, '.gemini', 'antigravity-cli', 'settings.json'))
+  return readAntigravityAppSettings(join(homePath, '.gemini', 'antigravity-cli'))
+}
+
+export async function readAntigravityAppSettings(
+  app: string
+): Promise<AntigravityCliUserSettings | null> {
+  const text = await readBoundedFile(join(app, 'settings.json'))
   if (text === null) {
     return null
   }

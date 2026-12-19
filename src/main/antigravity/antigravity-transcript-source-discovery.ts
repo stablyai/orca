@@ -1,5 +1,6 @@
 // Discovers and validates agy transcript sources (monolithic and chunked) with hard bounds.
 
+import { profileHome } from './profiles/antigravity-profile-session'
 import type { BigIntStats } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -185,6 +186,10 @@ export async function findAntigravityTranscriptSource(
   }
   const userDataPath = getProfileUserDataPath()
   if (record.sessionId) {
+    const profile = profileHome(record.launchedAccount?.accountHome ?? record.accountHome)
+    if (profile) {
+      addLogsDir(antigravitySessionSlotDir(profile, record.sessionId))
+    }
     addLogsDir(antigravitySessionSlotDir(userDataPath, record.sessionId))
   }
   const addHome = (home: StructuredAgentSessionGoneRun['record']['accountHome'] | undefined) => {

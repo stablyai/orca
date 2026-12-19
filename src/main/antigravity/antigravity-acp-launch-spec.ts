@@ -1,6 +1,7 @@
 // Every Antigravity chat runs `agy acp`: on agy's own home and login for a Google account, or on a
 // home Orca owns (`--gemini-dir`) for any other method, and for chats Orca's retired server started.
 
+import { profileAcpSpec, profileHome } from './profiles/antigravity-profile-session'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import {
@@ -276,6 +277,10 @@ const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
 
 /** The Orca-home spec for one home: agy is pointed at it on every launch. */
 function agyOrcaHomeSpec(home: AgentSessionAccountHome): AcpLaunchSpec | null {
+  const profile = profileHome(home)
+  if (profile) {
+    return profileAcpSpec(ANTIGRAVITY_AGY_LAUNCH_SPEC, profile)
+  }
   const folder = antigravityOrcaHomeFolder(home)
   if (!folder) {
     return null
@@ -293,11 +298,22 @@ function agyOrcaHomeSpec(home: AgentSessionAccountHome): AcpLaunchSpec | null {
 
 export const ANTIGRAVITY_LAUNCH_SPEC = {
   ...ANTIGRAVITY_AGY_LAUNCH_SPEC,
-  textTaskHome: (chatHome, folder) =>
-    antigravityChatNamingHome(ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC, chatHome, folder),
+  textTaskHome: (chatHome, folder) => {
+    const profile = profileHome(chatHome)
+    return profile
+      ? {
+          home: chatHome,
+          spec: profileAcpSpec(ANTIGRAVITY_AGY_LAUNCH_SPEC, profile, folder),
+          admits: async () => true
+        }
+      : antigravityChatNamingHome(ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC, chatHome, folder)
+  },
   hostBackend: {
     spec: ANTIGRAVITY_AGY_LAUNCH_SPEC,
-    pins: (home) => isAntigravityHostAccountHome(home) || antigravityOrcaHomeFolder(home) !== null,
+    pins: (home) =>
+      !!profileHome(home) ||
+      isAntigravityHostAccountHome(home) ||
+      antigravityOrcaHomeFolder(home) !== null,
     ownLogin: isAntigravityHostAccountHome,
     followsSelectionBeforeFirstTurn: true,
     specFor: agyOrcaHomeSpec,

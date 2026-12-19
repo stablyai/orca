@@ -1,19 +1,23 @@
 // Connects Antigravity ACP launch and fork/copy hooks to per-chat `--app-data-dir` session slots.
 
+import {
+  checkProfile,
+  ensurePrivateSlot,
+  isProfilePath,
+  profileHome,
+  profileHistorySource
+} from './profiles/antigravity-profile-session'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
-import {
-  isLegacyAgentSessionAccountHome,
-  type AgentSessionAccountHome
-} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { antigravityOrcaHomeFolder } from './antigravity-agy-orca-home'
 import { savedChatAuthOverridesAgyHost, savedChatAuthUsesAgyLogin } from './antigravity-chat-route'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
+import { hasCommittedAntigravityConversationDb } from './antigravity-session-slot-lookup'
 import { stageAntigravitySessionMigration } from './antigravity-session-migration'
 import {
   antigravityCanonicalAppDataDir,
@@ -30,12 +34,50 @@ const sessionSlotArgs = (geminiDir: string, appDataArg: string) => [
   appDataArg
 ]
 
-function resolveAgyStoreContext(
-  accountHome: AgentSessionAccountHome | undefined,
-  env: Readonly<Record<string, string>>,
-  antigravityChatAuth?: AntigravityChatAuthConfig
-) {
+type StoreInput = Parameters<NonNullable<AcpLaunchSpec['prepareSessionStore']>>[0]
+type CopyInput = Parameters<NonNullable<AcpLaunchSpec['prepareCopyStore']>>[0]
+
+async function resolveAgyStoreContext(input: StoreInput | CopyInput) {
+  const { dataDirectory, assertCurrent, accountHome, env, antigravityChatAuth } = input
   const userHome = antigravityUserHome(env)
+  const profile = profileHome(accountHome)
+  if (profile) {
+    const sessionId = 'sessionId' in input ? input.sessionId : input.sourceSessionId
+    const id = 'sessionId' in input ? input.resumeNativeId : input.providerSessionId
+    await checkProfile(profile, dataDirectory, userHome)
+    if (id !== undefined && !isSafeAntigravityConversationId(id)) {
+      throw new Error('Invalid Antigravity conversation ID')
+    }
+    const previous = resolveAntigravitySessionSlot(
+      dataDirectory,
+      sessionId,
+      join(userHome, '.gemini')
+    )
+    const slot = resolveAntigravitySessionSlot(dataDirectory, sessionId, profile)
+    const canonicalAppDataDir = antigravityCanonicalAppDataDir(profile, false)
+    const sourceSlotDir =
+      id && !(await hasCommittedAntigravityConversationDb(slot.slotDir, id))
+        ? await profileHistorySource(
+            profile,
+            dataDirectory,
+            userHome,
+            id,
+            previous.slotDir,
+            assertCurrent
+          )
+        : canonicalAppDataDir
+    return {
+      userHome,
+      env,
+      isOrcaOwnedHome: false,
+      geminiDir: profile,
+      canonicalAppDataDir,
+      isGoogleLogin: true,
+      clearOverrideAuthState: true,
+      sourceSlotDir,
+      moveSource: false
+    }
+  }
   const isOrcaOwnedHome = Boolean(accountHome && antigravityOrcaHomeFolder(accountHome))
   const geminiDir =
     isOrcaOwnedHome && accountHome && isLegacyAgentSessionAccountHome(accountHome)
@@ -56,6 +98,7 @@ function resolveAgyStoreContext(
 export async function prepareAntigravityCopySlot(input: {
   dataDirectory: string
   sourceSessionId: string
+  sourceSlotDir?: string
   targetSessionId?: string
   providerSessionId: string
   geminiDir: string
@@ -81,14 +124,7 @@ export async function prepareAntigravityCopySlot(input: {
   ).slotDir
   const parentHasDb =
     isSafeAntigravityConversationId(input.providerSessionId) &&
-    (await fs
-      .lstat(join(parentSlot, 'conversations', `${input.providerSessionId}.db`))
-      .then((st) => st.isFile())
-      .catch(() => false)) &&
-    !(await fs
-      .lstat(join(parentSlot, 'conversations', `${input.providerSessionId}.db.migrating`))
-      .then(() => true)
-      .catch(() => false))
+    (await hasCommittedAntigravityConversationDb(parentSlot, input.providerSessionId))
   const slotSessionId = input.targetSessionId ?? `copy-${randomUUID()}`
   const { appDataArg, slotDir } = resolveAntigravitySessionSlot(
     input.dataDirectory,
@@ -102,6 +138,12 @@ export async function prepareAntigravityCopySlot(input: {
       .then(() => true)
       .catch(() => false))
   )
+  if (isProfilePath(input.geminiDir)) {
+    if (slotDir === parentSlot) {
+      throw new Error('Antigravity fork requires a separate slot')
+    }
+    await ensurePrivateSlot(slotDir)
+  }
   const existingConvFiles = existedBefore
     ? await fs
         .readdir(join(slotDir, 'conversations'))
@@ -160,7 +202,7 @@ export async function prepareAntigravityCopySlot(input: {
       isGoogleLogin: input.isGoogleLogin,
       clearOverrideAuthState: input.clearOverrideAuthState,
       resumeNativeId: input.providerSessionId,
-      sourceSlotDir: parentHasDb ? parentSlot : canonical,
+      sourceSlotDir: parentHasDb ? parentSlot : (input.sourceSlotDir ?? canonical),
       moveSource: false,
       assertCurrent: input.assertCurrent,
       platform: plat
@@ -197,16 +239,9 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
   AcpLaunchSpec,
   'prepareSessionStore' | 'prepareCopyStore'
 > = {
-  prepareSessionStore: async ({
-    sessionId,
-    dataDirectory,
-    accountHome,
-    env,
-    antigravityChatAuth,
-    resumeNativeId,
-    assertCurrent
-  }) => {
-    const ctx = resolveAgyStoreContext(accountHome, env, antigravityChatAuth)
+  prepareSessionStore: async (input) => {
+    const { sessionId, dataDirectory, resumeNativeId, assertCurrent } = input
+    const ctx = await resolveAgyStoreContext(input)
     const { appDataArg } = resolveAntigravitySessionSlot(dataDirectory, sessionId, ctx.geminiDir)
     const { commitMigration, discardMigration } = await prepareAntigravitySessionStore({
       ...ctx,
@@ -221,9 +256,6 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
       discardMigration
     }
   },
-  prepareCopyStore: ({ accountHome, env, antigravityChatAuth, ...rest }) =>
-    prepareAntigravityCopySlot({
-      ...resolveAgyStoreContext(accountHome, env, antigravityChatAuth),
-      ...rest
-    })
+  prepareCopyStore: async (input) =>
+    prepareAntigravityCopySlot({ ...input, ...(await resolveAgyStoreContext(input)) })
 }
