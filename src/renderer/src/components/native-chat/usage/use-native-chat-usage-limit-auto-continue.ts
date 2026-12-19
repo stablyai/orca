@@ -18,6 +18,7 @@ import {
   nativeChatUsageLimitAutoContinueKind,
   nativeChatUsageLimitAutoContinueUnavailable,
   usageLimitContinueAtForCut,
+  usageLimitManualReadyForCut,
   usageLimitLimitedAccountForCut,
   usageLimitLimitedAccountMethodForCut,
   usageLimitContinueResetForCut,
@@ -39,6 +40,7 @@ export function useNativeChatUsageLimitAutoContinue(
   unavailable: boolean
   /** When the host lets Continue apply: earlier than the cut's reset once the chat moved accounts. */
   continueAt: number | undefined
+  manualReady: boolean
   /** The account the chat moved to, out of quota itself until `continueAt`. */
   limitedAccount: string | undefined
   /** This cut's turn while another saved account may take it over (display only). */
@@ -83,6 +85,9 @@ export function useNativeChatUsageLimitAutoContinue(
           turnItemId,
           resetsAt
         })
+  )
+  const manualReady = useSyncExternalStore(subscribe, () =>
+    usageLimitManualReadyForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, cut)
   )
   const limitedAccount = useSyncExternalStore(subscribe, () =>
     turnItemId === undefined
@@ -217,6 +222,7 @@ export function useNativeChatUsageLimitAutoContinue(
     () => ({
       auto,
       unavailable,
+      manualReady,
       // A move onto an account itself out of quota waits for that account, even past this reset.
       continueAt:
         resetsAt === undefined || continueAt === undefined
@@ -231,6 +237,16 @@ export function useNativeChatUsageLimitAutoContinue(
         limitedAccount,
       switchHold
     }),
-    [auto, unavailable, resetsAt, continueAt, limitedAccount, limitedAccountMethod, t, switchHold]
+    [
+      auto,
+      unavailable,
+      manualReady,
+      resetsAt,
+      continueAt,
+      limitedAccount,
+      limitedAccountMethod,
+      t,
+      switchHold
+    ]
   )
 }

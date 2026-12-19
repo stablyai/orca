@@ -118,7 +118,8 @@ export function NativeChatUsageLimitCard({
     : localSetting
       ? (auto ?? AUTO_CONTINUE_OFF)
       : null
-  const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
+  const phase: UsageLimitPhase =
+    passed || view.usageLimitManualReady ? 'ready' : manualAt === undefined ? 'unknown' : 'waiting'
   const limitedAccount = view.usageLimitLimitedAccount
   // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
   useUsageLimitLocalDay(phase === 'waiting' || (phase === 'unknown' && scheduled !== null))

@@ -7,6 +7,8 @@ export type AgentSessionUsageLimitContinue = {
   /** When Orca continues instead of `resetsAt`: later while the account still shows spent,
    *  earlier once the chat would continue on another account. Absent: `resetsAt`. */
   continueAt?: number
+  /** A matching account refill allows a manual retry without advancing the automatic send. */
+  manualReady?: true
   /** Projected earliest reset among other cooling-down accounts when automatic switching is on;
    *  updates the scheduled auto-continue time without advancing manual Continue. */
   switchResetAt?: number

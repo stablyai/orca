@@ -283,6 +283,8 @@ export class UsageLimitAccountHolds {
   ): cut is NativeChatUsageLimitCut & { resetsAt: number; turnEndedAt: number } =>
     isMoveSchedulable(cut, now, this.movedSince.get(id), (l) => this.verdict(id, l, now))
 
+  accountReading = (id: string) => this.scopes.get(id)?.account?.read()
+
   movedAndDue(id: string, read: HostUsageLimitCut, now: number): boolean {
     const cut = this.withSwitchReset(id, read)
     const hold =
