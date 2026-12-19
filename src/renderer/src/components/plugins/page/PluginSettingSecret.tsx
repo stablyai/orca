@@ -15,7 +15,7 @@ export function PluginSettingSecret({
   configured: boolean
   disabled: boolean
   maxLength?: number
-  onCommit: (value: string | null) => void
+  onCommit: (value: string | null) => void | boolean | Promise<void | boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const input = useRef<HTMLInputElement>(null)
@@ -25,12 +25,23 @@ export function PluginSettingSecret({
       className="flex w-56 items-center gap-1.5"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!input.current?.value || disabled) {
+        const value = input.current?.value
+        if (!value || disabled) {
           return
         }
-        onCommit(input.current.value)
-        input.current.value = ''
-        setHasDraft(false)
+        void (async () => {
+          let saved: void | boolean
+          try {
+            saved = await onCommit(value)
+          } catch {
+            return
+          }
+          if (saved === false || !input.current || input.current.value !== value) {
+            return
+          }
+          input.current.value = ''
+          setHasDraft(false)
+        })()
       }}
     >
       <Input
@@ -55,7 +66,9 @@ export function PluginSettingSecret({
           type="button"
           disabled={disabled}
           aria-label={t('settings.project.secrets.removeSecret', 'Remove secret')}
-          onClick={() => onCommit(null)}
+          onClick={() => {
+            void Promise.resolve(onCommit(null)).catch(() => undefined)
+          }}
         >
           <Trash2 />
         </Button>

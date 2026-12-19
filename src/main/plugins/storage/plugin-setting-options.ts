@@ -16,6 +16,10 @@ import {
   type PluginSettingContribution
 } from '../../../shared/plugins/contributions/plugin-settings-contribution'
 import type { PluginService } from '../plugin-service'
+import {
+  forgetRuntimeSettingDefaults,
+  rememberRuntimeSettingDefaults
+} from './plugin-runtime-setting-defaults'
 
 export function expandPluginSetting(
   field: PluginSettingContribution,
@@ -119,12 +123,18 @@ export async function resolvePluginSettings(
   const plugin = service.findValidPlugin(pluginKey)
   const declared = plugin?.manifest.contributes.settings ?? []
   const fallback = { fields: declared, actions: [] }
-  if (!plugin || currentWorker(service, pluginKey) !== plugin) {
+  if (!plugin) {
+    forgetRuntimeSettingDefaults(pluginKey)
+    return fallback
+  }
+  if (currentWorker(service, pluginKey) !== plugin) {
+    rememberRuntimeSettingDefaults(plugin, declared)
     return fallback
   }
   const worker = await withTimeout(service.eventDelivery.ensureWorker(plugin), FORM_TIMEOUT, null)
   const request = worker?.requestSettings?.bind(worker)
   if (!request || currentWorker(service, pluginKey) !== plugin) {
+    rememberRuntimeSettingDefaults(plugin, declared)
     return fallback
   }
   const grants = service.getGrantedCapabilities(pluginKey)
@@ -137,6 +147,7 @@ export async function resolvePluginSettings(
     await withTimeout(request({ kind: 'form', context }, FORM_TIMEOUT), FORM_TIMEOUT, null)
   )
   if (currentWorker(service, pluginKey) !== plugin) {
+    rememberRuntimeSettingDefaults(plugin, declared)
     return fallback
   }
   const fields = [...declared]
@@ -158,6 +169,7 @@ export async function resolvePluginSettings(
     }
   }
   if (!fields.some((field) => field.dynamicOptions)) {
+    rememberRuntimeSettingDefaults(plugin, fields)
     return { fields, actions }
   }
   const values =
@@ -225,5 +237,11 @@ export async function resolvePluginSettings(
       !onlyKey || onlyKey.split('/')[0] === field.key ? expand(field) : Promise.resolve([field])
     )
   )
-  return currentWorker(service, pluginKey) === plugin ? { fields: rows.flat(), actions } : fallback
+  if (currentWorker(service, pluginKey) === plugin) {
+    const resolved = rows.flat()
+    rememberRuntimeSettingDefaults(plugin, resolved)
+    return { fields: resolved, actions }
+  }
+  rememberRuntimeSettingDefaults(plugin, declared)
+  return fallback
 }

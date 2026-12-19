@@ -9,6 +9,7 @@ import {
   type PluginSettingContribution
 } from '../../../../shared/plugins/contributions/plugin-settings-contribution'
 import { pluginSettingDefaults } from '../../../../shared/plugins/contributions/plugin-settings-values'
+import type { PluginJsonValue } from '../../../../shared/plugins/workers/plugin-host-api'
 import { PluginSecretsStore, pluginSecretsProtection } from '../../storage/plugin-secrets-store'
 import { PluginKvStore } from '../../storage/plugin-storage-store'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
@@ -59,6 +60,8 @@ export function bindPluginHostServices(input: {
   renderer?: PluginHostRendererActions | null
   /** The calling plugin's `contributes.settings`: defaults and value checks. */
   declaredSettings?: readonly PluginSettingContribution[]
+  /** Validated defaults for runtime fields a worker form added (never secrets). */
+  providedSettingDefaults?: Readonly<Record<string, PluginJsonValue>>
   statusBar?: PluginStatusBarState | null
   appearance?: PluginAppearanceService | null
   editorTypography?: PluginEditorTypographySource | null
@@ -133,6 +136,7 @@ export function bindPluginHostServices(input: {
       getAll: (key) => {
         const values = {
           ...pluginSettingDefaults(declared.values()),
+          ...input.providedSettingDefaults,
           ...new PluginKvStore(pluginsDataDir, key, 'settings.json').getAll()
         }
         for (const setting of declared.values()) {

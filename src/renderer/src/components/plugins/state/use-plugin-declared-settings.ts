@@ -10,7 +10,7 @@ export type PluginDeclaredSettingsState = {
   snapshot: PluginDeclaredSettingsSnapshot | null
   errors: Readonly<Record<string, string>>
   refreshing: boolean
-  write: (setting: PluginSettingContribution, value: PluginJsonValue) => void
+  write: (setting: PluginSettingContribution, value: PluginJsonValue) => Promise<boolean>
   action: SettingAction | null
   runAction: (id: string) => void
 }
@@ -22,19 +22,19 @@ export function usePluginDeclaredSettings(pluginKey: string): PluginDeclaredSett
   const [action, setAction] = useState<SettingAction | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const session = useRef({ generation: 0, closed: false })
-  const queue = useRef(Promise.resolve())
+  const queue = useRef<Promise<void>>(Promise.resolve())
 
   const load = useCallback(async (): Promise<void> => {
     const request = ++session.current.generation
     try {
       const next = await window.api?.plugins?.getSettings?.({ pluginKey })
-      if (request === session.current.generation) {
+      if (!session.current.closed && request === session.current.generation) {
         setSnapshot(next ?? null)
       }
     } catch {
       // Keep the last usable form if the host briefly disconnects.
     }
-    if (request === session.current.generation) {
+    if (!session.current.closed && request === session.current.generation) {
       setRefreshing(false)
     }
   }, [pluginKey])
@@ -51,22 +51,24 @@ export function usePluginDeclaredSettings(pluginKey: string): PluginDeclaredSett
 
   // A click can commit the focused field on blur. Run the action after that write,
   // without waiting for (or accepting) a superseded form or options response.
-  function enqueue(run: () => Promise<void>): void {
+  function enqueue<T>(run: () => Promise<T>, fallback: T): Promise<T> {
     const request = ++session.current.generation
-    setRefreshing(true)
-    queue.current = queue.current
-      .then(() => (session.current.closed ? undefined : run()))
-      .then(() => {
-        if (session.current.generation === request) {
-          void load()
-        }
-      })
+    if (!session.current.closed) {
+      setRefreshing(true)
+    }
+    const result = queue.current.then(() => run()).catch(() => fallback)
+    queue.current = result.then(() => {
+      if (!session.current.closed && session.current.generation === request) {
+        void load()
+      }
+    })
+    return result
   }
 
-  function write(setting: PluginSettingContribution, value: PluginJsonValue): void {
+  function write(setting: PluginSettingContribution, value: PluginJsonValue): Promise<boolean> {
     const { key, secret } = setting
-    setAction(null)
-    enqueue(async () => {
+    setAction((current) => (current?.status === 'running' ? current : null))
+    return enqueue(async () => {
       const unavailable = t('components.integrations.statusUnavailable', 'Unavailable')
       let error: string | undefined
       try {
@@ -95,30 +97,37 @@ export function usePluginDeclaredSettings(pluginKey: string): PluginDeclaredSett
                 { name: setting.title }
               )
       }
-      setErrors((previous) => {
-        const next = { ...previous }
-        if (error === undefined) {
-          delete next[key]
-        } else {
-          next[key] = error
-        }
-        return next
-      })
-    })
+      if (!session.current.closed) {
+        setErrors((previous) => {
+          const next = { ...previous }
+          if (error === undefined) {
+            delete next[key]
+          } else {
+            next[key] = error
+          }
+          return next
+        })
+      }
+      return error === undefined
+    }, false)
   }
 
   function runAction(id: string): void {
     const running: SettingAction = { id, status: 'running' }
     setAction(running)
-    enqueue(async () => {
+    void enqueue(async () => {
       let status: SettingAction['status']
       try {
         status = (await window.api.plugins.runSettingAction?.({ pluginKey, id })) ?? 'error'
       } catch {
         status = 'error'
       }
-      setAction((current) => (current === running ? { id, status } : current))
-    })
+      const finished: SettingAction = { id, status }
+      if (!session.current.closed) {
+        setAction((current) => (current === running ? finished : current))
+      }
+      return true
+    }, false)
   }
 
   return { snapshot, errors, refreshing, write, action, runAction }

@@ -192,7 +192,7 @@ function SettingRow({
   error: string | undefined
   disabled: boolean
   configured: boolean
-  onWrite: (value: PluginJsonValue) => void
+  onWrite: (value: PluginJsonValue) => void | Promise<boolean>
 }): React.JSX.Element {
   const id = useId()
   const changed = value !== undefined && value !== (setting.default ?? undefined)
@@ -213,7 +213,9 @@ function SettingRow({
                 title={setting.title}
                 disabled={disabled}
                 changed={changed}
-                onReset={() => onWrite(null)}
+                onReset={() => {
+                  void onWrite(null)
+                }}
               />
             ) : null}
           </div>
