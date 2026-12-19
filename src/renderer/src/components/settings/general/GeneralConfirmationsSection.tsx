@@ -26,6 +26,12 @@ export function GeneralConfirmationsSection({
         updateSettings({ confirmClosePinnedTab: !(settings.confirmClosePinnedTab ?? true) })
     },
     {
+      ...entries.unpinned,
+      checked: settings.confirmCloseUnpinnedTab ?? false,
+      onChange: () =>
+        updateSettings({ confirmCloseUnpinnedTab: !(settings.confirmCloseUnpinnedTab ?? false) })
+    },
+    {
       ...entries.running,
       checked: !settings.skipCloseTerminalWithRunningProcessConfirm,
       onChange: () =>

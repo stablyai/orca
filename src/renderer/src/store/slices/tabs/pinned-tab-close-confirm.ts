@@ -1,21 +1,41 @@
+import { getWorktreeTerminalTabIds } from '@/components/terminal/tab-lifecycle/terminal-close-target'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 
-/** A pending request to confirm closing a pinned tab, or a browser tab holding unsent notes.
+/** A pending request to confirm closing a pinned tab, an unpinned tab when opted in, or a browser tab holding unsent notes.
  *  `onConfirm` runs the original close once the user accepts; the label is shown in the dialog. */
 export type PinnedTabCloseConfirmRequest = {
   tabLabel: string
   /** Set when the prompt warns about unsent browser notes instead of a pin. */
   unsentNotes?: true
+  /** Set when the opt-in unpinned-tab prompt asks, not a pin. */
+  unpinned?: true
   onConfirm: () => void
   onCancel?: () => void
+  /** The terminal tab this prompt closes; the prompt is withdrawn when that tab goes away. */
+  terminalTab?: { worktreeId: string; tabId: string }
+}
+
+/** True when the request's terminal tab has left the store without the user's answer. */
+export function isPinnedTabCloseRequestStale(
+  state: Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByWorktree'>,
+  request: PinnedTabCloseConfirmRequest | null
+): boolean {
+  const target = request?.terminalTab
+  if (!target) {
+    return false
+  }
+  return !getWorktreeTerminalTabIds(state, target.worktreeId).includes(target.tabId)
 }
 
 export type PinnedTabCloseConfirmSlice = {
   pinnedTabCloseConfirm: PinnedTabCloseConfirmRequest | null
   requestPinnedTabCloseConfirm: (request: PinnedTabCloseConfirmRequest) => void
   cancelPinnedTabCloseRequest: (request: PinnedTabCloseConfirmRequest) => void
-  confirmPinnedTabClose: () => void
+  /** Withdraws open and queued prompts whose terminal tab closed without user action. */
+  withdrawStalePinnedTabCloseRequests: () => void
+  /** False when no request is open or the inter-request guard drops the click. */
+  confirmPinnedTabClose: () => boolean
   dismissPinnedTabClose: () => void
 }
 
@@ -63,17 +83,37 @@ export const createPinnedTabCloseConfirmSlice: StateCreator<
       }
     },
 
+    withdrawStalePinnedTabCloseRequests: () => {
+      const state = get()
+      const withdrawn: PinnedTabCloseConfirmRequest[] = []
+      for (let index = queuedRequests.length - 1; index >= 0; index--) {
+        if (isPinnedTabCloseRequestStale(state, queuedRequests[index])) {
+          withdrawn.unshift(...queuedRequests.splice(index, 1))
+        }
+      }
+      const current = state.pinnedTabCloseConfirm
+      if (current && isPinnedTabCloseRequestStale(state, current)) {
+        withdrawn.unshift(current)
+        advanceAfterAction()
+      }
+      // Why: CLI close requests wait for an answer, so a withdrawn prompt still reports a cancel.
+      for (const request of withdrawn) {
+        request.onCancel?.()
+      }
+    },
+
     confirmPinnedTabClose: () => {
       if (Date.now() < nextRequestActionAllowedAt) {
-        return
+        return false
       }
       const request = get().pinnedTabCloseConfirm
       if (!request) {
-        return
+        return false
       }
       // Advance before onConfirm so reentrant closes queue behind next real request, not stale prompt.
       advanceAfterAction()
       request.onConfirm()
+      return true
     },
 
     dismissPinnedTabClose: () => {

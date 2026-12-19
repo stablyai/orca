@@ -64,6 +64,13 @@ import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-as
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
 
+type TabCloseConfirmationSettings = {
+  /** Why: pinned tabs can still be closed via keyboard/native-menu; this gates that behind a confirmation. Defaults on. */
+  confirmClosePinnedTab: boolean
+  /** Why: idle agent terminals/chats show no running work, so a stray close can lose them (#14817). Defaults off. */
+  confirmCloseUnpinnedTab: boolean
+}
+
 type DesktopWindowSettings = {
   /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
   minimizeToTrayOnClose?: boolean
@@ -110,6 +117,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   TerminalColorOverrideGlobalSettings &
   WindowMaterialSettings &
   DesktopWindowSettings &
+  TabCloseConfirmationSettings &
   EditorSaveSettings &
   BotsGlobalSettings &
   BrowserPasswordsGlobalSettings &

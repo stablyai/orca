@@ -19,6 +19,26 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
       )
     ]
   },
+  unpinned: {
+    title: translate(
+      'settings.general.confirmations.unpinned',
+      'Closing an unpinned terminal or chat'
+    ),
+    description: translate(
+      'settings.general.confirmations.unpinnedHelp',
+      'Ask before closing a terminal or chat tab that isn’t pinned, even when it’s idle.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.general.search.keywords.confirmations', 'confirmations'),
+      ...translateSearchKeyword('settings.general.search.keywords.unpinned', 'unpinned'),
+      ...translateSearchKeyword('auto.components.settings.general.search.2a254b725e', 'tab'),
+      ...translateSearchKeyword('auto.components.settings.general.search.terminal', 'terminal'),
+      ...translateSearchKeyword('components.settings.terminal.clipboard.search.chat', 'chat'),
+      ...translateSearchKeyword('auto.components.settings.general.search.9f8558233a', 'confirm'),
+      ...translateSearchKeyword('auto.components.settings.general.search.afa37a34e1', 'close'),
+      ...translateSearchKeyword('settings.general.search.keywords.ask_before', 'ask before')
+    ]
+  },
   running: {
     title: translate(
       'settings.general.confirmations.running',

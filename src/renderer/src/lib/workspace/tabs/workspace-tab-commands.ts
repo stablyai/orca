@@ -6,7 +6,8 @@ import {
 import { useAppStore } from '@/store/index'
 import {
   guardPinnedTabClose,
-  resolvePinnedTabLabel
+  resolvePinnedTabLabel,
+  shouldConfirmUnpinnedTabClose
 } from '@/store/slices/tabs/closing/pinned-tab-close-guard'
 import { createWorkspaceTabCloseCommands } from '@/lib/workspace/tabs/close/workspace-tab-close-commands'
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
@@ -231,8 +232,15 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       command.bulk || command.skipEmptyCheck
         ? undefined
         : captureWorkspaceEmptiedReaction(target.worktreeId)
+    // Terminals ask inside closeTerminalTab, which Cmd+W in a terminal reaches without this command.
+    const asksUnpinned =
+      tab.contentType === 'agent-session' && !tab.isPinned && shouldConfirmUnpinnedTabClose(state)
     const close = () =>
-      commands.closeItem(tab.id, { whenEmptied, skipRunningProcessConfirm: command.bulk })
+      commands.closeItem(tab.id, {
+        whenEmptied,
+        // The unpinned prompt already stands in for the busy-chat prompt.
+        skipRunningProcessConfirm: command.bulk || asksUnpinned
+      })
     if (tab.contentType === 'terminal' || command.bulk) {
       close()
     } else {
@@ -240,7 +248,8 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
         isPinned: tab.isPinned === true,
         tabLabel: resolvePinnedTabLabel(state, target.worktreeId, tab.id),
         onClose: close,
-        unsentNotes
+        unsentNotes,
+        interactiveUnpinned: asksUnpinned
       })
     }
     return true
