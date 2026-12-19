@@ -17,6 +17,7 @@ import {
   type EphemeralVmRecipeLifecycleArgs,
   type EphemeralVmRecipeStartArgs
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
+import { runEphemeralVmRecipeCapacity } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-capacity'
 import { EPHEMERAL_VM_FAILURE_COPY } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { getProvisionedRootResumeIntegrityError } from '../ephemeral-vm/resume-integrity'
 import {
@@ -76,6 +77,15 @@ export class ShellRecipeDriver implements EnvironmentProviderDriver {
   // Recipe-shaped steps keep stdout/stderr and failure copy for runtime records and diagnostics.
   runCreate(args: RecipeStepArgs<EphemeralVmRecipeStartArgs>) {
     return runEphemeralVmRecipeStart({ ...args, recipe: this.recipe, repoPath: this.repoPath })
+  }
+
+  /** The recipe's optional capacity step: the room left for new members, as it prints it. */
+  runCapacity(
+    args: RecipeStepArgs<
+      Pick<EphemeralVmRecipeLifecycleArgs, 'recipe' | 'repoPath' | 'context' | 'signal'>
+    >
+  ) {
+    return runEphemeralVmRecipeCapacity({ ...args, recipe: this.recipe, repoPath: this.repoPath })
   }
 
   runSuspend(args: RecipeStepArgs<EphemeralVmRecipeLifecycleArgs>) {

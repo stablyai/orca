@@ -12,6 +12,7 @@ const TAKER = `terminal:${HANDLE}`
 describe("a terminal taker's pending wake", () => {
   let db: OrchestrationDb
   let takesInput: boolean
+  let shellOpen: boolean
 
   const reads: QuestionPartyReads = {
     liveSession: (root) => root,
@@ -22,12 +23,14 @@ describe("a terminal taker's pending wake", () => {
       handle === HANDLE
         ? { ptyId: 'pty-1', paneKeys: [], asking: false, takesInput, working: false }
         : null,
-    terminalHandingOver: () => false
+    terminalHandingOver: () => false,
+    shellOpen: (handle) => handle === HANDLE && shellOpen
   }
 
   beforeEach(() => {
     db = new OrchestrationDb(':memory:')
     takesInput = true
+    shellOpen = false
   })
   afterEach(() => db.close())
 
@@ -69,6 +72,15 @@ describe("a terminal taker's pending wake", () => {
     const id = takenQuestion()
     db.insertMessage({ from: 'term_worker', to: HANDLE, subject: 'status', body: 'b' })
     takesInput = false
+    expect(await told()).toEqual([id])
+  })
+
+  it('holds the question while a coordinator with no agent keeps its terminal open', async () => {
+    const id = takenQuestion()
+    takesInput = false
+    shellOpen = true
+    expect(await told()).toEqual([])
+    shellOpen = false
     expect(await told()).toEqual([id])
   })
 })

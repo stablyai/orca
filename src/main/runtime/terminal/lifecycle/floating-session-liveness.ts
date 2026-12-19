@@ -1,4 +1,5 @@
 import { reconsiderCreatorRest } from '../../orchestration/workers/turn-stops/worker-presence-report'
+import { decideAttachedRest } from '../../orchestration/workers/attach/attached-rest-report'
 import { OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory } from './pty-controller-inventory-refresh'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { indexFloatingSnapshotPtyBindings } from './floating-snapshot-pty-bindings'
@@ -243,6 +244,11 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
       reconsiderCreatorRest(handle, this.workerTurnStopReportDeps)
     }
     this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType, escalationId)
+  }
+
+  /** A worker that ended no longer holds back the idle turn of an agent attached to it. */
+  decideAttachedRest(dispatchId: string): void {
+    decideAttachedRest(dispatchId, this.workerTurnStopReportDeps)
   }
 
   notifyCommittedEscalation(handle: string, id: string): void {

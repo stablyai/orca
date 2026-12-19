@@ -83,6 +83,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
   const {
     menuAgentSessionId,
     menuAgentIdAvailable,
+    menuChatMovePaneKey,
     chatLeafStillMounted,
     chatPane,
     chatPanePtyId,
@@ -138,6 +139,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     visibleTerminalError,
     menuPaneHasCustomTitle,
     menuAgentIds: { sessionId: menuAgentSessionId, agentIdAvailable: menuAgentIdAvailable },
+    menuChatMovePaneKey,
     chatLeafStillMounted,
     chatPane,
     chatPanePtyId,

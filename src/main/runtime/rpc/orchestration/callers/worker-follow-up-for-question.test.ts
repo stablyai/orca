@@ -344,7 +344,8 @@ describe('orchestration send --for <question>', () => {
       },
       chatHandingOver: () => false,
       terminal: () => null,
-      terminalHandingOver: () => false
+      terminalHandingOver: () => false,
+      shellOpen: () => false
     }
     reconciler = new QuestionReconciler(h.db, {
       reads,

@@ -19,3 +19,12 @@ export function partyReadsRoleMailbox(
   }
   return false
 }
+
+/** Whether mail to `mailbox` is `party`'s: its own address, or the Run or Dispatch mailbox it reads. */
+export function partyReadsMail(
+  db: OrchestrationDb,
+  mailbox: string,
+  party: OrchestrationPartyIdentity
+): boolean {
+  return party.address === mailbox || partyReadsRoleMailbox(db, mailbox, party)
+}

@@ -5,6 +5,7 @@ import {
   type AutomationRunFailureCode
 } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import { FLEET_RUN_FAILURE_COPY } from './automation-run-fleet-error-copy'
 
 // One whole sentence per non-ready setup state; unknown states keep the stored English.
 const SETUP_STATE_COPY: Record<string, (t: Translate) => string> = {
@@ -56,6 +57,7 @@ const COPY: Record<
       ? translate('automations.runFailures.managedHostServer', EN.managedHostServer, { host })
       : null
   },
+  ...FLEET_RUN_FAILURE_COPY,
   missedGraceWindow: () =>
     translate('automations.runFailures.missedGraceWindow', EN.missedGraceWindow),
   targetMissing: () => translate('automations.runFailures.targetMissing', EN.targetMissing),

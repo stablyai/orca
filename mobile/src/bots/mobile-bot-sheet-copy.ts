@@ -54,6 +54,15 @@ const EVENT_LABELS: Partial<Record<string, Partial<Record<string, (t: Translate)
     mentioned: (t) => t('bots.events.linear.mentioned', 'When mentioned in Linear'),
     issue_created: (t) => t('bots.events.linear.issueCreated', 'When a Linear issue is created'),
     issue_moved: (t) => t('bots.events.linear.issueMoved', 'When a Linear issue moves')
+  },
+  fleet: {
+    worker_finished: (t) => t('bots.events.fleet.workerFinished', 'When a fleet worker finishes'),
+    worker_failed: (t) => t('bots.events.fleet.workerFailed', 'When a fleet worker fails'),
+    worker_stuck: (t) => t('bots.events.fleet.workerStuck', 'When a fleet worker gets stuck'),
+    host_offline: (t) => t('bots.events.fleet.hostOffline', 'When a fleet host goes offline'),
+    host_back: (t) => t('bots.events.fleet.hostBack', 'When a fleet host is back online'),
+    pool_full: (t) => t('bots.events.fleet.poolFull', 'When a fleet pool is full'),
+    pipeline_finished: (t) => t('bots.events.fleet.pipelineFinished', 'When a pipeline finishes')
   }
 }
 
@@ -61,7 +70,8 @@ const SOURCE_EVENT_FALLBACKS: Partial<Record<string, (t: Translate) => string>> 
   slack: (t) => t('bots.events.slackFallback', 'On a Slack event'),
   github: (t) => t('bots.events.githubFallback', 'On a GitHub event'),
   linear: (t) => t('bots.events.linearFallback', 'On a Linear event'),
-  webhook: (t) => t('bots.events.webhookFallback', 'When its webhook is called')
+  webhook: (t) => t('bots.events.webhookFallback', 'When its webhook is called'),
+  fleet: (t) => t('bots.events.fleetFallback', 'On a fleet event')
 }
 
 export function botSkillsListedNote(agent: AgentType, botName: string, t: Translate): string {
@@ -83,6 +93,31 @@ export function eventLabel(trigger: { source: string; event?: string }, t: Trans
     (known ?? SOURCE_EVENT_FALLBACKS[trigger.source])?.(t) ??
     t('bots.events.anyFallback', 'On an event')
   )
+}
+
+/** "on build-box-1 · in pool ci-pool": where a fleet rule listens; undefined when anywhere. */
+function fleetEventPlace(trigger: object, t: Translate): string | undefined {
+  const names = (key: 'hosts' | 'pools'): string[] => {
+    const value: unknown = key in trigger ? Reflect.get(trigger, key) : undefined
+    return Array.isArray(value) ? value.filter((name) => typeof name === 'string') : []
+  }
+  const hosts = names('hosts')
+  const pools = names('pools')
+  const parts = [
+    ...(hosts.length
+      ? [t('bots.events.fleet.hosts', 'on {{hosts}}', { hosts: hosts.join(', ') })]
+      : []),
+    ...(pools.length
+      ? [t('bots.events.fleet.pools', 'in pool {{pools}}', { pools: pools.join(', ') })]
+      : [])
+  ]
+  return parts.length ? parts.join(' · ') : undefined
+}
+
+/** One event as its row reads: its label, and for a fleet rule the hosts and pools it listens on. */
+export function eventLine(trigger: { source: string; event?: string }, t: Translate): string {
+  const place = trigger.source === 'fleet' ? fleetEventPlace(trigger, t) : undefined
+  return place ? `${eventLabel(trigger, t)} · ${place}` : eventLabel(trigger, t)
 }
 
 /** When an automation runs, in words, with "Paused" when it is off. */

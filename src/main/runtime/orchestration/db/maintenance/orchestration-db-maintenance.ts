@@ -177,6 +177,12 @@ export class OrchestrationDbMaintenance {
       // Recorded anyway, so a lasting failure is retried hourly, not every minute.
       console.warn('[orchestration] settled Run retention failed', error)
     }
+    try {
+      const sweep = await import('../../worker-accounts/worker-account-grant-sweep')
+      await sweep.sweepWorkerAccountGrants(this.orchestrationDb)
+    } catch (error) {
+      console.warn('[orchestration] worker login sweep failed', error)
+    }
     if (this.stopped.signal.aborted) {
       return false
     }

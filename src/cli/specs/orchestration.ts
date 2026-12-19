@@ -6,6 +6,7 @@ import {
   ORCHESTRATION_STATUS_RULE
 } from '../../shared/orchestration/mailbox/agent-status-rule'
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
+import { ORCHESTRATION_FLEET_COMMAND_SPECS } from './orchestration-fleet-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
 
 const REPLY_FLAGS = ['id', 'body', 'body-file', 'run', 'from', 'on', 'retry-request']
@@ -244,6 +245,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   ...ORCHESTRATION_GATE_COMMAND_SPECS,
+  ...ORCHESTRATION_FLEET_COMMAND_SPECS,
   {
     path: ['orchestration', 'reset'],
     destructive: true,

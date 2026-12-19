@@ -39,6 +39,8 @@ export type OrchestrationEnvironmentSendOptions = {
   signal?: AbortSignal
   /** Only send if this host already has a ready connection; never wake an idle or disconnected server. */
   readyOnly?: boolean
+  /** Connect if needed, but as background work: no foreground status refresh, no WSL start. */
+  background?: boolean
 }
 
 export type OrchestrationEnvironmentTransport = {

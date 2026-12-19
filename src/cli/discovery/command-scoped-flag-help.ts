@@ -1,4 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
+import { MOVE_COMMAND_SCOPED_FLAG_HELP } from './command-scoped-move-flag-help'
 
 // File focus differs from terminal create's shared --focus help.
 const FILE_OPEN_FOCUS_HELP =
@@ -208,6 +209,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'retry-of':
       '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
   },
+  ...MOVE_COMMAND_SCOPED_FLAG_HELP,
   'orchestration run-show': {
     removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
     cursor: '--cursor <cursor>      Cursor printed by the previous page of removed work'

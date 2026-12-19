@@ -1,4 +1,4 @@
-import { MOBILE_TASK_FILE_METHODS } from './server/runtime-rpc-mobile-method-routing'
+import { isMobileTaskFileCall } from './server/mobile-task-file-call'
 import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
@@ -241,7 +241,7 @@ export class RpcDispatcher {
     if (compatibility.handled) {
       return compatibility.result
     }
-    const effectiveParams = compatibility.params ?? params
+    let effectiveParams = compatibility.params ?? params
     // Before this Orca's receipts: the server that owns the worker keeps the receipt, under the caller's scoped key.
     const remote = await this.orchestrationRouting.routeRemoteOwned(
       method,
@@ -254,48 +254,57 @@ export class RpcDispatcher {
       recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
       return result
     }
-    const result = await this.orchestrationRouting.runWithMutationReceipt(
-      request,
-      effectiveParams,
-      context,
-      legacyCoordinator,
-      (callerFingerprint, mutation) => {
-        const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
-        // With main owning the layout, no reply goes out before the writes its call queued commit.
-        // A layout-write method's reply already waits, and names the frame after its writes.
-        const answer = (call: () => unknown): unknown =>
-          method.answersLayoutWrite !== true ? afterRequestWrites(async () => call()) : call()
-        return runWithActiveRpcCaller(
-          context.caller,
-          () =>
-            answer(() =>
-              method.handler(effectiveParams, {
-                ...context,
-                authenticatedCallerFingerprint:
-                  mutation?.identity.callerFingerprint ?? callerFingerprint,
-                recordMutationReceipt: mutation?.recordReceipt,
-                markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
-                markMutationEffectPossible: mutation?.markEffectPossible,
-                checkpointMutationReceipt: mutation?.checkpointReceipt,
-                pendingMutationCheckpoint: mutation?.pendingCheckpoint,
-                orchestrationMutation: mutation?.identity,
-                replayedMutationReceipt: mutation?.replayedReceipt,
-                legacyCoordinatorRunId,
-                legacyCoordinatorAuthority: legacyCoordinator?.authority,
-                revalidateLegacyCoordinator: legacyCoordinator?.revalidate,
-                orchestrationCompatibilityCallerAuthority:
-                  compatibility.orchestrationCompatibilityCallerAuthority,
-                orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
-              })
-            ),
-          request.orchestrationCompatibilityEvidence?.agentSessionId,
-          context.deviceSelf?.clientInstanceId(),
-          context.clientKind === 'mobile' &&
-            context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
-            MOBILE_TASK_FILE_METHODS.has(request.method)
-        )
+    // A start placed by selector runs here with the host placement chose.
+    effectiveParams = remote.params ?? effectiveParams
+    let result: unknown
+    try {
+      result = await this.orchestrationRouting.runWithMutationReceipt(
+        request,
+        effectiveParams,
+        context,
+        legacyCoordinator,
+        (callerFingerprint, mutation) => {
+          const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
+          // With main owning the layout, no reply goes out before the writes its call queued commit.
+          // A layout-write method's reply already waits, and names the frame after its writes.
+          const answer = (call: () => unknown): unknown =>
+            method.answersLayoutWrite !== true ? afterRequestWrites(async () => call()) : call()
+          return runWithActiveRpcCaller(
+            context.caller,
+            () =>
+              answer(() =>
+                method.handler(effectiveParams, {
+                  ...context,
+                  authenticatedCallerFingerprint:
+                    mutation?.identity.callerFingerprint ?? callerFingerprint,
+                  recordMutationReceipt: mutation?.recordReceipt,
+                  markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
+                  markMutationEffectPossible: mutation?.markEffectPossible,
+                  checkpointMutationReceipt: mutation?.checkpointReceipt,
+                  pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+                  orchestrationMutation: mutation?.identity,
+                  replayedMutationReceipt: mutation?.replayedReceipt,
+                  legacyCoordinatorRunId,
+                  legacyCoordinatorAuthority: legacyCoordinator?.authority,
+                  revalidateLegacyCoordinator: legacyCoordinator?.revalidate,
+                  orchestrationCompatibilityCallerAuthority:
+                    compatibility.orchestrationCompatibilityCallerAuthority,
+                  orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+                })
+              ),
+            request.orchestrationCompatibilityEvidence?.agentSessionId,
+            context.deviceSelf?.clientInstanceId(),
+            isMobileTaskFileCall(context, request.method)
+          )
+        }
+      )
+      // A placed start links its recorded needs to the Dispatch and returns with its reasons.
+      if (remote.settled) {
+        result = await remote.settled(result)
       }
-    )
+    } finally {
+      remote.release?.()
+    }
     if (request.method.startsWith('orchestration.')) {
       queueMicrotask(() => {
         void runtime.refreshAgentSenderAssociations?.().catch((error) => {

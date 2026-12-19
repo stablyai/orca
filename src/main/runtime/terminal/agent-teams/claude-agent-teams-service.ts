@@ -6,6 +6,7 @@ import {
 import type { ClaudeAgentTeamsTmuxDispatcher } from './claude-agent-teams-tmux-dispatcher'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { teammateMcpRelayEnv } from '../../../mcp-servers/terminal/agent-teams-teammate-mcp-env'
+import { grantedLeadTeammateEnv } from '../../../../shared/agent-accounts/launch-account-pin'
 import type {
   AgentTeam,
   AgentTeamsLaunchEnv,
@@ -108,7 +109,7 @@ export class ClaudeAgentTeamsService {
         (process.platform === 'win32'
           ? args.baseEnv.ComSpec?.trim() || 'cmd.exe'
           : process.env.SHELL?.trim() || '/bin/sh'),
-      baseEnv: env,
+      baseEnv: { ...env, ...grantedLeadTeammateEnv(args.baseEnv) },
       panes: new Map([[leaderPane, leader]]),
       startingHandles: new Set(),
       paneOrder: [leaderPane],

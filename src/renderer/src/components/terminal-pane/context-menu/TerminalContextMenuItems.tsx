@@ -34,6 +34,7 @@ import { ClearPaneTitleMenuItem } from '../titles/ClearPaneTitleMenuItem'
 import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCommandsSubmenu'
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
+import { ChatMoveToHostMenuItem } from '../../native-chat/pane/move/ChatMoveToHostMenuItem'
 
 // Build menu rows only when Radix mounts the open content, after terminal activation.
 export function TerminalContextMenuItems({
@@ -77,6 +78,7 @@ export function TerminalContextMenuItems({
   onCopyPaneId,
   canCopyAgentSessionId,
   onCopyAgentSessionId,
+  chatMove,
   agentIdCopy
 }: TerminalContextMenuProps): React.JSX.Element {
   const t = useTranslate()
@@ -219,6 +221,12 @@ export function TerminalContextMenuItems({
             <DropdownMenuShortcut>{shortcuts.copySessionId}</DropdownMenuShortcut>
           ) : null}
         </DropdownMenuItem>
+      ) : null}
+      {chatMove ? (
+        <ChatMoveToHostMenuItem
+          source={{ kind: 'terminal', paneKey: chatMove.paneKey, worktreeId: chatMove.worktreeId }}
+          worktreeId={chatMove.worktreeId}
+        />
       ) : null}
       {agentIdCopy ? (
         <CopyOrcaIdMenuItem

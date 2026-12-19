@@ -3,6 +3,8 @@ import { nativeChatAppearanceStyle } from '../../../appearance/native-chat-appea
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
 import { NativeChatWorkerDockFrame } from './NativeChatWorkerDockFrame'
 import type { WorkerDockRowView } from './WorkerDockRow'
+import { WorkerDockStartContext, type WorkerDockStart } from './worker-dock-move'
+import { WorkerDockNewWorkerDialog } from './WorkerDockNewWorker'
 import { useWorkerDockFailureFocusHandoff, WorkerDockFailureStrip } from './WorkerDockFailureStrip'
 import type { WorkerDockFailure } from './use-worker-dock-owner-actions'
 import { useState, type ReactNode } from 'react'
@@ -292,4 +294,98 @@ export const foldedTwoRunning300 = defineFixture({
 export const openRows360 = defineFixture({
   width: 360,
   render: () => <div className="pt-[260px]">{dock(true, rows)}</div>
+})
+// With the worker fleet on: one worker here, one on a paired host, one on a pool pod.
+const placed = [
+  worker(5, 'ORCA-22', 'Fix the login form', 'running', 4, { where: { kind: 'local' } }),
+  worker(6, 'ORCA-23', 'Run the e2e suite', 'idle', 7, {
+    where: { kind: 'host', name: 'build-box' }
+  }),
+  worker(7, 'ORCA-24', 'Profile the build', 'running', 2, {
+    progressNote: 'Timing the renderer bundle',
+    progressUpdatedAt: minutes(1),
+    where: { kind: 'pool', name: 'pool-member-7', pool: 'k8s' }
+  })
+]
+const GIB = 1024
+const starter: WorkerDockStart = {
+  loadPlaces: async () => ({
+    fleet: 'on',
+    pools: ['k8s'],
+    targets: [
+      {
+        id: 'here',
+        name: null,
+        agents: ['claude', 'codex'],
+        load: 1,
+        cap: null,
+        ramLeftMib: 9 * GIB
+      },
+      {
+        id: 'env-build-box',
+        name: 'build-box',
+        worker: true,
+        agents: ['claude', 'codex', 'opencode'],
+        load: 1,
+        cap: 4,
+        ramLeftMib: 22 * GIB
+      },
+      {
+        id: 'env-vm-2',
+        name: 'vm-2',
+        worker: true,
+        agents: ['claude'],
+        load: 2,
+        cap: 2,
+        ramLeftMib: 3 * GIB,
+        blocked: 'full'
+      },
+      { id: 'env-laptop', name: 'old-laptop', worker: true, agents: null, blocked: 'away' },
+      {
+        id: 'env-pod-1',
+        name: 'pool-member-7',
+        worker: true,
+        agents: ['claude'],
+        pool: 'k8s',
+        load: 1
+      }
+    ]
+  }),
+  start: async () => {},
+  remembered: () => null,
+  remember: () => {}
+}
+export const openPlaces360 = defineFixture({
+  width: 360,
+  render: () => (
+    <WorkerDockStartContext.Provider value={starter}>
+      <div className="pt-[230px]">{dock(true, placed)}</div>
+    </WorkerDockStartContext.Provider>
+  )
+})
+export const newWorkerRunsOn = defineFixture({
+  width: 560,
+  render: () => (
+    <WorkerDockStartContext.Provider value={starter}>
+      <div className="h-[420px]" />
+      <WorkerDockNewWorkerDialog onClose={() => {}} />
+    </WorkerDockStartContext.Provider>
+  )
+})
+const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+export const newWorkerRunsOnOpen = defineFixture({
+  width: 560,
+  render: () => (
+    <WorkerDockStartContext.Provider value={starter}>
+      <div className="h-[620px]" />
+      <WorkerDockNewWorkerDialog onClose={() => {}} />
+    </WorkerDockStartContext.Provider>
+  ),
+  interact: async () => {
+    await settle(200)
+    const trigger = document.querySelector<HTMLElement>('[role="dialog"] [role="combobox"]')
+    trigger?.focus()
+    trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    await settle(250)
+  }
 })

@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ArrowRightLeft, Plus } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, SectionHeader } from '../../../../components/list/ListGroup'
+import { ListRow } from '../../../../components/list/ListRow'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { MobileNativeChatStopCircle, STOP_CIRCLE_SIZE } from './MobileNativeChatStopCircle'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
@@ -19,12 +21,13 @@ import type { AgentChildRowModel } from '../../../../../../src/shared/agent-stat
 import {
   liveRailClock,
   liveRailTaskName,
-  liveRailWorkerDetail,
-  liveRailWorkerName
+  liveRailWorkerName,
+  liveRailWorkerPlacedDetail
 } from './mobile-native-chat-live-rail-copy'
 import {
   liveRailPlanDone,
   liveRailWorkerFailed,
+  liveRailWorkerMovable,
   type LiveRailTask,
   type LiveRailWork,
   type LiveRailWorker
@@ -49,7 +52,9 @@ export function MobileNativeChatRunningSheet({
   onStopTask,
   offersStopAll,
   supportsTaskStop,
-  onOpenWorker
+  onOpenWorker,
+  onMoveWorker,
+  onNewWorker
 }: {
   visible: boolean
   onClose: () => void
@@ -67,6 +72,10 @@ export function MobileNativeChatRunningSheet({
   /** Whether the host takes a Stop for one task; a nested row's stored canStop isn't enough. */
   supportsTaskStop: boolean
   onOpenWorker: ((worker: LiveRailWorker) => void) | null
+  /** Moves a running worker to another computer; null when the host offers nowhere to go. */
+  onMoveWorker: ((worker: LiveRailWorker) => void) | null
+  /** Starts a new worker of this chat; null when the chat can't start one from here. */
+  onNewWorker: (() => void) | null
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -105,11 +114,27 @@ export function MobileNativeChatRunningSheet({
       key={worker.id}
       glyph={<MobileAgentIcon agentId={worker.agent ?? 'unknown'} size={18} />}
       title={liveRailWorkerName(worker)}
-      detail={liveRailWorkerDetail(t, worker)}
+      detail={liveRailWorkerPlacedDetail(t, worker)}
       detailTone={worker.question ? 'amber' : settled ? 'red' : null}
       time={worker.startedAt && !settled ? liveRailClock(now - worker.startedAt) : null}
       onPress={onOpenWorker && !worker.question ? () => onOpenWorker(worker) : undefined}
-      button={null}
+      button={
+        onMoveWorker && !settled && liveRailWorkerMovable(worker) ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t(
+              'components.native-chat.workerDock.moveName',
+              'Move {{name}} to another computer',
+              { name: liveRailWorkerName(worker) }
+            )}
+            hitSlop={spacing.sm}
+            style={({ pressed }) => [styles.move, pressed && styles.pressed]}
+            onPress={() => onMoveWorker(worker)}
+          >
+            <ArrowRightLeft size={16} color={colors.textMuted} strokeWidth={2} />
+          </Pressable>
+        ) : null
+      }
     />
   )
   const plan = work.plan
@@ -163,6 +188,17 @@ export function MobileNativeChatRunningSheet({
               {workers.map((worker) => workerRow(worker, false))}
             </ListGroup>
           </>
+        ) : null}
+        {onNewWorker ? (
+          <View style={styles.newWorker}>
+            <ListGroup>
+              <ListRow
+                title={t('components.native-chat.workerDock.newWorker', 'New worker')}
+                leading={<Plus size={16} color={colors.textPrimary} strokeWidth={2} />}
+                onPress={onNewWorker}
+              />
+            </ListGroup>
+          </View>
         ) : null}
         {offersStopAll ? (
           <MobilePendingButton
@@ -280,6 +316,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontVariant: ['tabular-nums']
   },
   button: { width: BUTTON_WIDTH, alignItems: 'center' },
+  move: { padding: spacing.xs },
+  newWorker: { paddingTop: spacing.md },
   plan: { paddingHorizontal: ROW_PAD, paddingVertical: spacing.sm },
   note: {
     color: colors.textMuted,

@@ -28,6 +28,7 @@ import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model
 import {
   WORKTREE_CONTEXT_MENU_SCOPE_ATTR,
   WorktreeContextMenuPortalScope,
+  agentRowPaneKey,
   isFromWorkspaceAgentRow,
   isOwnedWorktreeContextMenuPortal,
   shouldIgnoreNestedWorktreeContextMenuScope,
@@ -64,6 +65,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   } = model
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
+  const [agentPaneKey, setAgentPaneKey] = useState<string | null>(null)
   const [openedWorkspaceClaim, setOpenedWorkspaceClaim] = useState<WorkspaceWindowClaim | null>(
     null
   )
@@ -99,7 +101,9 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       ? [worktree]
       : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
     setDeveloperMenuRevealed(event.altKey)
-    setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
+    const fromAgentRow = fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target)
+    setOpenedFromAgentRow(fromAgentRow)
+    setAgentPaneKey(fromAgentRow ? agentRowPaneKey(event.target) : null)
     setOpenEvent(event.nativeEvent)
     setContextWorktrees(nextWorktrees)
     const bounds = event.currentTarget.getBoundingClientRect()
@@ -205,6 +209,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
           <LazyWorktreeContextMenuPopup
             model={model}
             openedFromAgentRow={openedFromAgentRow}
+            agentPaneKey={agentPaneKey}
             agentRow={matchedRow}
             // Chromium reports Shift+F10 as a mouse context menu with no button.
             openedFromKeyboard={

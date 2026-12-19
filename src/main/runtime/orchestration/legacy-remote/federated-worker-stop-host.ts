@@ -6,6 +6,7 @@ import {
   inspectRemoteAttachment,
   observeRemoteAttachmentLiveness
 } from './federation-attachment-observation'
+import { isStopUnknownProcessGone } from '../db/worker-terminal/worker-terminal-auto-release'
 import { closeStoppedWorkerTerminals } from '../../rpc/methods/orchestration/worker/release/worker-bound-terminal-close'
 
 /** Close the exact attached worker this host runs for its home. */
@@ -39,7 +40,11 @@ export async function stopRemoteAttachment(
     }
     const attachment = db.markRemoteAttachmentStopUnknown(
       params.dispatchId,
-      `The recorded worker process is ${observation.status}; no terminal was closed.`
+      `The recorded worker process is ${observation.status}; no terminal was closed.`,
+      isStopUnknownProcessGone(
+        observation.status,
+        db.getWorkerTerminalResourceByOwner(params.dispatchId)
+      )
     )
     return {
       dispatchId: params.dispatchId,

@@ -59,11 +59,14 @@ describe('send about a worker or question an asleep paired server owns', () => {
       }
     })
     vi.spyOn(runtime, 'readMachineName').mockReturnValue('home')
+    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+      handle === 'term_coord' ? 'tab:leaf' : null
+    )
     runtime.setOrchestrationDb(db)
     const runId = db.createRun({
       objective: 'o',
       coordinatorHandle: 'term_coord',
-      coordinatorPaneKey: null
+      coordinatorPaneKey: 'tab:leaf'
     }).id
     const link = openRemoteRunLink(db, runId, SERVER)
     conversationId = link.conversation_id

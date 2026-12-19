@@ -38,6 +38,7 @@ import { installOrchestrationCacheRevisions } from './cache-revisions/orchestrat
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
+import { remoteOwnedDockNotice } from '../dock/worker-dock-remote-owned'
 import { registerOrchestrationDbClass } from './orchestration-db-class'
 
 class OrchestrationDbCore {
@@ -63,8 +64,8 @@ class OrchestrationDbCore {
   mailReadListener: ((mailboxes: string[]) => void) | undefined
   /** Whether that listener wants reads now; false skips reading which mailboxes they came from. */
   mailReadWanted: () => boolean = () => true
-  /** The runtime's auto-release timer, re-armed whenever a deadline moves. */
-  workerTerminalAutoReleaseListener: (() => void) | undefined
+  /** The runtime's auto-release timer; re-arms on a deadline move or a kept-open limit sweep. */
+  workerTerminalAutoReleaseListener: ((options?: { sweepKeptLimit?: boolean }) => void) | undefined
   /** Told, with its id, of every change to what places or shows a Dispatch (see worker-status-notice),
    *  by any writer; bots' chats trees and Activity re-read on it. */
   workerStatusListener: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
@@ -176,9 +177,8 @@ class OrchestrationDbCore {
           this.noteWorkerChanged(dispatchId)
         }
       },
-      () => {
-        this.armedAutoReleasePaneKeys = null
-      }
+      () => (this.armedAutoReleasePaneKeys = null),
+      remoteOwnedDockNotice(this as unknown as OrchestrationDb)
     )
     hardenOrchestrationDatabaseFiles(dbPath)
     this.db.onActivity(() => this.idleShrink.noteActivity(this.getShrinkableDb))

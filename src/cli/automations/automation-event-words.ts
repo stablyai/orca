@@ -6,6 +6,7 @@ import type {
 } from '../../shared/automation-event-triggers'
 
 import { workflowWaitRecipe } from '../../shared/automation-workflow-wait-recipe'
+import { FLEET_EVENT_WORDS } from '../fleet/fleet-event-trigger-spec'
 
 type ConnectorEventSource = AutomationConnectorEventTrigger['source']
 
@@ -55,7 +56,8 @@ export const EVENT_WORDS: EventWords = {
   },
   webhook: { call: "the automation's webhook URL is called" },
   gmail: { new_email: 'a new email arrives' },
-  calendar: { starting_soon: 'an event on your calendar starts soon' }
+  calendar: { starting_soon: 'an event on your calendar starts soon' },
+  fleet: FLEET_EVENT_WORDS
 }
 
 // What a source never starts on, so the bot can say so when it confirms a trigger.

@@ -94,7 +94,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     assertWslMoveRepoWritable(store, repo)
     const createSettings = store.getSettings()
     const [
-      { resolveManagedWorktreeCreateStartup },
+      { resolveManagedWorktreeCreateStartup, withWorkspaceAgentContext },
       { createdWorkspaceActivationCallbacks },
       { resolveWorktreeCreateRoute }
     ] = await Promise.all([
@@ -105,10 +105,10 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     const startup = await resolveManagedWorktreeCreateStartup(
       args,
       createSettings.disabledTuiAgents,
-      {
+      withWorkspaceAgentContext(args, {
         agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
         draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
-      }
+      })
     )
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.notifyActivateWorktree.bind(this),

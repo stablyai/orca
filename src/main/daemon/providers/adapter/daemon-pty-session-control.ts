@@ -11,6 +11,7 @@ import { DaemonPtySessionInput } from './daemon-pty-session-input'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 import { readDaemonLiveSleepCwd } from './daemon-live-sleep-cwd'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
+import type { PtySignalDelivery } from '../../../providers/pty/provider-contract'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
 import { logSleepFolderRead, readDaemonWslSleepCwdWithFacts } from '../wsl/daemon-wsl-sleep-cwd'
 import * as unlistedSession from '../routing/daemon-unlisted-session'
@@ -296,8 +297,12 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     return coldRestorePayloadFromInfo(restoreInfo)
   }
 
-  async sendSignal(id: string, signal: string): Promise<void> {
-    await this.client.request('signal', { sessionId: id, signal })
+  async sendSignal(id: string, signal: string): Promise<PtySignalDelivery> {
+    const result = await this.client.request<{ applied?: boolean | null } | undefined>('signal', {
+      sessionId: id,
+      signal
+    })
+    return typeof result?.applied === 'boolean' ? result.applied : null
   }
 
   async getCwd(id: string): Promise<string> {

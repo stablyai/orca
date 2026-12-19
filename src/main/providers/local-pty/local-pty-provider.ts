@@ -122,7 +122,7 @@ export class LocalPtyProvider implements IPtyProvider {
     return shutdownLocalPty(id, opts)
   }
 
-  sendSignal(id: string, signal: string): Promise<void> {
+  sendSignal(id: string, signal: string): Promise<boolean> {
     return sendLocalPtySignal(id, signal)
   }
 

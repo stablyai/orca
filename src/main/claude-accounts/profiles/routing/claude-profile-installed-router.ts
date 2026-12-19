@@ -5,6 +5,14 @@ import type { ClaudeProfileRouter } from './claude-profile-router'
 import type { ClaudeWslProfileRouter } from '../wsl/claude-profile-wsl-router'
 import type { ClaudeAccountSelectionTarget } from '../../selection/runtime-selection'
 import type { ClaudeObservedConfigDirs } from './claude-observed-config-dirs'
+import {
+  CLAUDE_LAUNCH_ACCOUNT_PIN_ENV,
+  claudeLaunchAccountPin
+} from '../../../../shared/agent-accounts/launch-account-pin'
+import {
+  CLAUDE_INJECTED_CONFIG_DIR_ENV,
+  CLAUDE_PROFILE_POINTER_ENV
+} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 
 let installed: ClaudeProfileRouter | undefined
 
@@ -41,8 +49,26 @@ export function withClaudeProfileTerminalEnv<Env extends Record<string, string> 
   env: Env,
   target: ClaudeAccountSelectionTarget
 ): Env | Record<string, string> {
+  const pinned = claudeLaunchAccountPin(env)
+  if (pinned) {
+    return withPinnedClaudeConfigDir(env ?? {}, pinned)
+  }
   const profileEnv = installed?.terminalEnv(target)
   return profileEnv ? { ...env, ...profileEnv } : env
+}
+
+/** No pointer: the shell's `claude` then runs on this folder and never re-reads the host's choice. */
+function withPinnedClaudeConfigDir(
+  env: Record<string, string>,
+  configDir: string
+): Record<string, string> {
+  const {
+    [CLAUDE_LAUNCH_ACCOUNT_PIN_ENV]: _pin,
+    [CLAUDE_PROFILE_POINTER_ENV]: _pointer,
+    [CLAUDE_INJECTED_CONFIG_DIR_ENV]: _injected,
+    ...rest
+  } = env
+  return { ...rest, CLAUDE_CONFIG_DIR: configDir }
 }
 
 /** The user's CLAUDE_CONFIG_DIR from the login shell, folders Orca saw Claude use, and account homes. */

@@ -1,0 +1,51 @@
+{{- include "orca-worker-pool.applyDefaults" . }}
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "orca-worker-pool.fullname" . }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+spec:
+  # The pods that run agents; the on-demand manager has its own policy below.
+  podSelector:
+    matchLabels:
+      {{- include "orca-worker-pool.selectorLabels" . | nindent 6 }}
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: NotIn, values: [manager]}
+  # Members dial out; nothing dials in.
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    {{- include "orca-worker-pool.egressRules" . | nindent 4 }}
+{{- end }}
+{{- if and .Values.networkPolicy.enabled (eq .Values.mode "on-demand") }}
+---
+# The manager runs no agents and nothing dials it. It calls the Kubernetes API, whose address a NetworkPolicy
+# cannot name: its egress is limited (the members' rules plus the API) only with networkPolicy.apiServerCIDR.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-manager" (include "orca-worker-pool.fullname" .) | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "orca-worker-pool.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: manager
+  policyTypes:
+    - Ingress
+    {{- if .Values.networkPolicy.apiServerCIDR }}
+    - Egress
+  egress:
+    {{- include "orca-worker-pool.egressRules" . | nindent 4 }}
+    - to:
+        - ipBlock:
+            cidr: {{ .Values.networkPolicy.apiServerCIDR }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.apiServerPort }}
+    {{- end }}
+{{- end }}

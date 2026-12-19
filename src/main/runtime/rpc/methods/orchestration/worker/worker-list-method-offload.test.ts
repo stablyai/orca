@@ -38,7 +38,8 @@ function makeRuntimeStub(): OrcaRuntimeService {
     getOrchestrationFleetAgentStatusSnapshot: () => [],
     sleptAgentHandleForPane: () => undefined,
     getTerminalStatuses: () => [],
-    listAgentTerminals: async () => []
+    listAgentTerminals: async () => [],
+    getFederationLeases: () => ({ getDispatchLease: () => null })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workerList local path only accesses orchestration DB and fleet status helpers on runtime.
   return stub as unknown as OrcaRuntimeService

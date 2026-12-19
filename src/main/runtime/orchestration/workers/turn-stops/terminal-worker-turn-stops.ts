@@ -37,6 +37,7 @@ import {
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
 import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
+import { archiveWorkerTurnAtFence } from './worker-turn-fence-archive'
 export { resolveTerminalWorkerDispatch }
 
 export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
@@ -227,6 +228,15 @@ export class TerminalWorkerTurnStops {
     )
     if (approval && sent) {
       this.deps.markApprovalReported(approval.approvalId)
+    }
+    // A pending prompt is a fence too: the tool call it asks about has not run.
+    if (resolved.target.kind === 'local') {
+      const dispatchId = resolved.target.dispatch.id
+      archiveWorkerTurnAtFence(
+        this.deps.getDb,
+        dispatchId,
+        () => this.stillStopped(stop, moved) !== null
+      )
     }
   }
 

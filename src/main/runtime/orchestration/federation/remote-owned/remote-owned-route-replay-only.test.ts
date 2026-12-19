@@ -40,6 +40,18 @@ vi.mock('./remote-owned-reads', () => ({
   remoteWorkerShow: async () => ({})
 }))
 vi.mock('./remote-owned-calls', () => ({ callRemoteOwnedServer: callRemoteOwnedServerMock }))
+// The coordinator sends, not a worker of the Run.
+vi.mock('../../transfer/worker-transfer-endpoints', () => ({ callerDispatch: () => null }))
+vi.mock('../../../rpc/methods/orchestration/runs/run-scope', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  resolveOrchestrationCaller: () => ({
+    address: 'term_coord',
+    terminalHandle: 'term_coord',
+    paneKey: 'tab:leaf',
+    orcaSessionId: null
+  })
+}))
+vi.mock('../../addressing/role-mailbox-reader', () => ({ partyReadsMail: () => true }))
 
 import { routeRemoteOwnedCall } from './remote-owned-route'
 

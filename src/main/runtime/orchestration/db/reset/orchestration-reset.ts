@@ -64,6 +64,7 @@ export function resetAll(this: OrchestrationDb): void {
     DELETE FROM structured_pointer_operations;
     DELETE FROM worker_dispatches;
     DELETE FROM worker_presence;
+    DELETE FROM federation_dispatch_leases;
     DELETE FROM dispatch_contexts;
     DELETE FROM tasks;
     DELETE FROM messages;
@@ -103,6 +104,7 @@ export function resetTasks(this: OrchestrationDb): ResetRemovedWork | undefined 
     DELETE FROM structured_pointer_operations;
     DELETE FROM worker_dispatches;
     DELETE FROM worker_presence;
+    DELETE FROM federation_dispatch_leases;
     DELETE FROM dispatch_contexts;
     DELETE FROM tasks;
   `,

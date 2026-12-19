@@ -17,7 +17,10 @@ import type { AutomationOnce } from '../automation-once'
 export type BotAutomationRowFacts = Pick<Automation, 'id' | 'name' | 'enabled' | 'nextRunAt'>
 
 type TriggerFacts<T> = T extends unknown
-  ? Pick<T, Extract<keyof T, 'id' | 'source' | 'event' | 'in' | 'subject' | 'names'>>
+  ? Pick<
+      T,
+      Extract<keyof T, 'id' | 'source' | 'event' | 'in' | 'subject' | 'names' | 'hosts' | 'pools'>
+    >
   : never
 
 /**
@@ -80,6 +83,14 @@ function triggerFacts(trigger: AutomationEventTrigger): BotAutomationTrigger {
       return { id: trigger.id, source: trigger.source, event: trigger.event }
     case 'calendar':
       return { id: trigger.id, source: trigger.source, event: trigger.event }
+    case 'fleet':
+      return {
+        id: trigger.id,
+        source: trigger.source,
+        event: trigger.event,
+        ...(trigger.hosts ? { hosts: trigger.hosts } : {}),
+        ...(trigger.pools ? { pools: trigger.pools } : {})
+      }
   }
 }
 

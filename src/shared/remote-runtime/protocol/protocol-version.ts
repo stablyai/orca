@@ -40,6 +40,7 @@ import { SOURCE_CONTROL_RUNTIME_CAPABILITIES } from '../../source-control/runtim
 import { TASK_SOURCE_RUNTIME_CAPABILITIES } from '../../work-items/task-source-runtime-capabilities'
 import { TERMINAL_RUNTIME_CAPABILITIES } from '../../terminal/runtime-policy/terminal-runtime-capabilities'
 import { WORKSPACE_PORTS_RUNTIME_CAPABILITIES } from './workspace-ports-runtime-capabilities'
+import { SPACE_RECLAIM_RUNTIME_CAPABILITIES } from './space-reclaim-runtime-capabilities'
 import {
   REPO_SEARCH_CANONICAL_REFS_RUNTIME_CAPABILITY,
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
@@ -99,6 +100,7 @@ export const RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     PROJECT_GROUP_UPDATE_MANY_RUNTIME_CAPABILITY,
     ...PREFLIGHT_RUNTIME_CAPABILITIES,
     ...WORKSPACE_PORTS_RUNTIME_CAPABILITIES,
+    ...SPACE_RECLAIM_RUNTIME_CAPABILITIES,
     ...SESSION_TABS_RUNTIME_CAPABILITIES,
     ...TERMINAL_RUNTIME_CAPABILITIES,
     ...FILES_RUNTIME_CAPABILITIES,

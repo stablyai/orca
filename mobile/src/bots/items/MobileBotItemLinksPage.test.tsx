@@ -108,6 +108,12 @@ vi.mock('../../components/icons/MobileAgentIcon', () => ({
   MobileAgentIcon: () => null
 }))
 
+// The worker dock's new-worker sheet reaches the settings screen frame.
+vi.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: 'SafeAreaView',
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 })
+}))
+
 vi.mock('lucide-react-native', () => ({
   Check: 'Check',
   ChevronDown: 'ChevronDown',

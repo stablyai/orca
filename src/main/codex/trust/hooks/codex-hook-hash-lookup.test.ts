@@ -11,7 +11,7 @@ import {
   startCodexHookHashLookup
 } from './codex-hook-hash-lookup'
 import { getCodexHookTrustMemoPath, memoizeCodexHookAnswer } from './codex-hook-trust-memo'
-import { fingerprintCodexSync } from './codex-hook-trust-derivation'
+import { fingerprintCodex } from './codex-binary-fingerprint'
 import { buildCodexHookCommand } from '../../hooks/definitions/codex-hook-command-form'
 import { getManagedScriptPath } from '../../hooks/definitions/codex-hook-definition'
 
@@ -79,7 +79,7 @@ it('yields during offline lookup and still returns the persisted answer for zero
   const codexVersion = 'codex-cli offline-fixture'
   const binary = await writeProbe('codex', codexVersion)
   const answer = { kind: 'hashes', codexVersion, hashes } as const
-  memoizeCodexHookAnswer(binary, fingerprintCodexSync(binary)!, command, answer)
+  memoizeCodexHookAnswer(binary, (await fingerprintCodex(binary))!, command, answer)
 
   let completed = false
   const lookup = lookupCodexHookAnswer(binary, command)
@@ -142,12 +142,12 @@ it('uses a newly completed refusal over an older memo snapshot', async () => {
   const shim = await writeProbe('codex', codexVersion)
   const other = await writeProbe('other-codex', codexVersion)
   const refusal = { kind: 'refused', codexVersion, failure: 'fixture refusal' } as const
-  memoizeCodexHookAnswer(shim, fingerprintCodexSync(shim)!, command, {
+  memoizeCodexHookAnswer(shim, (await fingerprintCodex(shim))!, command, {
     kind: 'hashes',
     codexVersion: previousVersion,
     hashes
   })
-  memoizeCodexHookAnswer(other, fingerprintCodexSync(other)!, command, refusal)
+  memoizeCodexHookAnswer(other, (await fingerprintCodex(other))!, command, refusal)
   startCodexHookHashLookup(Promise.resolve(), noMaintenance)
 
   const captured = Promise.withResolvers<void>()

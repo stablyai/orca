@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockFeedLossesContext, workerDockCanStop } from './worker-dock-stop-check'
+import { WorkerDockMoveMenu } from './WorkerDockMoveMenu'
 
 type Press = {
   row: WorkerDockRowView
@@ -80,6 +81,7 @@ export function WorkerDockRowAction({
     // Above the row's stretched open button, so a press here never opens the worker. The row shows
     // it on hover or focus.
     <div className="relative z-10 flex shrink-0 items-center">
+      {canStop && owner ? <WorkerDockMoveMenu row={row} pending={pending} /> : null}
       {canClear || canStop ? (
         <Tooltip>
           <TooltipTrigger asChild>

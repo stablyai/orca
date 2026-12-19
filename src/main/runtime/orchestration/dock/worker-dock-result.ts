@@ -5,6 +5,7 @@ import { WorkerDockResult } from '../../../../shared/orchestration/dock/worker-d
 import { OrchestrationError } from '../orchestration-error'
 import { workerDockSession } from './worker-dock-source'
 import { epoch, launchOptions } from './worker-dock-row-values'
+import { workerTaskTitle } from '../workers/identity/worker-identity'
 
 export function readWorkerDockResult(
   db: OrchestrationDb,
@@ -14,7 +15,7 @@ export function readWorkerDockResult(
   const row = db.db
     .prepare(`SELECT f.dispatch_id, f.report_id, f.settlement, f.changed_at, f.state, w.last_error, d.last_failure,
     NOT EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS owner_actions_available,
-    COALESCE(t.task_title, t.spec) AS title, t.display_name,
+    t.spec, t.task_title, t.display_name,
     COALESCE(w.worktree_id, (SELECT r.worktree_id FROM worker_terminal_resources r WHERE r.owner_dispatch_id = f.dispatch_id LIMIT 1)) AS workspace_id, w.start_options, m.body, m.payload, accepted.payload AS accepted_payload,
     EXISTS(SELECT 1 FROM worker_dock_acknowledgments a WHERE a.source = f.source
       AND a.dispatch_id = f.dispatch_id AND a.settlement = f.settlement) AS acknowledged
@@ -57,7 +58,7 @@ export function readWorkerDockResult(
       launchOptions(row.start_options).name ??
       launchOptions(row.start_options).agent ??
       'Worker',
-    title: row.title,
+    title: workerTaskTitle(row) ?? '',
     outcome,
     body: row.body ?? (stopped ? '' : failureReason),
     report: typeof row.body === 'string',

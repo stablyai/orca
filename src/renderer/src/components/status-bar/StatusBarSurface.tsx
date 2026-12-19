@@ -39,6 +39,21 @@ const PortsStatusSegment = lazyWithPreload(() =>
     default: module.PortsStatusSegment
   }))
 )
+const HostUsageStatusSegment = lazyWithPreload(() =>
+  import('./host-usage/HostUsageStatusSegment').then((module) => ({
+    default: module.HostUsageStatusSegment
+  }))
+)
+const LowDiskStatusSegment = lazyWithPreload(() =>
+  import('./workspace-storage/reclaim/LowDiskStatusSegment').then((module) => ({
+    default: module.LowDiskStatusSegment
+  }))
+)
+const SpaceReclaimDialogHost = lazyWithPreload(() =>
+  import('./workspace-storage/reclaim/SpaceReclaimDialogHost').then((module) => ({
+    default: module.SpaceReclaimDialogHost
+  }))
+)
 const SshStatusSegment = lazyWithPreload(() =>
   import('./host-connections/SshStatusSegment').then((module) => ({
     default: module.SshStatusSegment
@@ -80,6 +95,7 @@ export function StatusBarSurface({
     showFloatingTerminalToggle,
     showFloatingWorkspaceAttentionDot,
     showGitBlame,
+    showHostUsage,
     showPorts,
     showResourceUsage,
     showSsh
@@ -122,6 +138,13 @@ export function StatusBarSurface({
           ) : null}
           {showGitBlame ? <GitBlameStatusSegment /> : null}
           {petEnabled ? <PetStatusSegment.WithFallback fallback={null} /> : null}
+          {!isPairedWebClientWindow() ? (
+            <>
+              <LowDiskStatusSegment.WithFallback fallback={null} />
+              <SpaceReclaimDialogHost.WithFallback fallback={null} />
+            </>
+          ) : null}
+          {showHostUsage ? <HostUsageStatusSegment.WithFallback fallback={null} /> : null}
           {showResourceUsage ? <ResourceUsageStatusSegment.WithFallback fallback={null} /> : null}
           {showPorts ? <PortsStatusSegment.WithFallback fallback={null} /> : null}
           {showSsh ? <RemoteHostStatus /> : null}

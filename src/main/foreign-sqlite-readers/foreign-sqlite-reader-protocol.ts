@@ -159,6 +159,15 @@ type CodexStateDbIndexedThreadsRequest = {
   threadIds: readonly string[]
 }
 
+type CodexThreadProviderAdoptRequest = {
+  id: number
+  kind: 'codexThreadProviderAdopt'
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadId: string
+  rolloutPath: string | null
+}
+
 type BrowserHistoryRequest = {
   id: number
   kind: 'browserHistory'
@@ -183,6 +192,7 @@ export type ForeignSqliteReaderRequest =
   | CodexGoneRunRolloutRequest
   | CodexStateDbBackfillRequest
   | CodexStateDbIndexedThreadsRequest
+  | CodexThreadProviderAdoptRequest
   | BrowserHistoryRequest
   | BrowserSiteCookieSourceRequest
 

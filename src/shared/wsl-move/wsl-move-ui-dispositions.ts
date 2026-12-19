@@ -220,6 +220,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_explorerDisplayRootMigrated',
   '_gitBlameStatusBarDefaultAdded',
   '_grokStatusBarDefaultAdded',
+  '_hostUsageStatusBarDefaultAdded',
   '_hostWorktreeCardPropertyDefaulted',
   '_inlineAgentsDefaultedForAllUsers',
   '_inlineAgentsDefaultedForExperiment',

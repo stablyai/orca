@@ -1,7 +1,7 @@
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
-import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
+import { MOBILE_FLEET_AND_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-fleet-methods'
 import { MOBILE_MCP_SERVER_RPC_METHODS } from './runtime-rpc-mobile-mcp-server-methods'
 import { MOBILE_ORCA_ACCOUNT_RPC_METHODS } from './runtime-rpc-mobile-orca-account-methods'
 import { MOBILE_PROJECT_RPC_METHODS } from './runtime-rpc-mobile-project-methods'
@@ -66,7 +66,7 @@ export const EXECUTION_HOST_METHODS = [
   'agentTeams.tmuxCompat',
   ...MOBILE_BOT_RPC_METHODS,
   ...MOBILE_MCP_SERVER_RPC_METHODS,
-  ...MOBILE_HOST_UPDATE_RPC_METHODS,
+  ...MOBILE_FLEET_AND_HOST_UPDATE_RPC_METHODS,
   // A bot chat's Slack thread switch and its posts' Retry, Dismiss and Delete, on the bot's host.
   'connector.slackMirror.set',
   'connector.slackMirror.post',

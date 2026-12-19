@@ -1,6 +1,7 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import WorktreeCardAgents from './WorktreeCardAgents'
+import { WorkerHostChip } from '@/components/host-run-location/WorkerHostChip'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -50,3 +51,57 @@ export const nestedChatWorker = defineFixture({
     </div>
   )
 })
+
+// Made-up pod host: fixtures never show a real machine's name.
+const podTabs: Tab[] = tabs.map((tab) => ({ ...tab, executionHostId: 'runtime:pod-1' }))
+export const workerHostChip = defineFixture({
+  width: 380,
+  store: {
+    agentActivityDisplayMode: 'compact',
+    runtimeEnvironments: [
+      {
+        id: 'pod-1',
+        name: 'pool-light-7f3c',
+        createdAt: 1,
+        updatedAt: 1,
+        lastUsedAt: null,
+        runtimeId: 'pod-1',
+        preferredEndpointId: 'pod',
+        endpoints: []
+      }
+    ],
+    unifiedTabsByWorktree: { 'fixture-workspace': podTabs },
+    agentStatusByPaneKey: acceptedAgentStatuses(entries.map((entry) => [entry.paneKey, entry]))
+  },
+  render: () => (
+    <div className="flex flex-col gap-0.5 bg-sidebar p-2 text-sidebar-foreground">
+      <div className="flex items-center gap-1 text-[13px]">
+        <span>Verify the worker result</span>
+        <WorkerHostChip worktreeId="fixture-workspace" />
+      </div>
+      <WorktreeCardAgents worktreeId="fixture-workspace" />
+    </div>
+  )
+})
+
+const localTabs: Tab[] = tabs.map((tab) => ({ ...tab, executionHostId: 'local' }))
+function localWorkerHostChip(width: number) {
+  return defineFixture({
+    width,
+    store: {
+      agentActivityDisplayMode: 'compact',
+      unifiedTabsByWorktree: { 'fixture-workspace': localTabs },
+      agentStatusByPaneKey: acceptedAgentStatuses(entries.map((entry) => [entry.paneKey, entry]))
+    },
+    render: () => (
+      <div className="flex min-w-0 flex-col gap-0.5 bg-sidebar p-2 text-sidebar-foreground">
+        <div className="flex min-w-0 items-center gap-1 text-[13px]">
+          <span className="min-w-0 truncate">Verify the worker result</span>
+          <WorkerHostChip worktreeId="fixture-workspace" />
+        </div>
+      </div>
+    )
+  })
+}
+export const localWorkerHostChipWide = localWorkerHostChip(380)
+export const localWorkerHostChipNarrow = localWorkerHostChip(190)

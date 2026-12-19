@@ -19,7 +19,11 @@ const WorktreeEffects = lazyZodSchema(() =>
   })
 )
 const WorktreeEffect = lazyZodSchema(() =>
-  z.object({ kind: z.literal('worktree'), id: z.string().min(1) })
+  z.object({
+    kind: z.literal('worktree'),
+    id: z.string().min(1),
+    branch: z.string().min(1).max(512).optional()
+  })
 )
 
 /** A server's receipt for a worker start: the Dispatch it started, for which Task and Run. */
@@ -89,6 +93,18 @@ export function answeredWorktreeId(answer: unknown): string | null {
     const worktree = WorktreeEffect.safeParse(effect)
     if (worktree.success) {
       return worktree.data.id
+    }
+  }
+  return null
+}
+
+/** The branch of the workspace a server's start created, when its answer names one (newer hosts). */
+export function answeredWorktreeBranch(answer: unknown): string | null {
+  const parsed = WorktreeEffects.safeParse(answer)
+  for (const effect of parsed.success ? parsed.data.effects : []) {
+    const worktree = WorktreeEffect.safeParse(effect)
+    if (worktree.success && worktree.data.branch) {
+      return worktree.data.branch
     }
   }
   return null

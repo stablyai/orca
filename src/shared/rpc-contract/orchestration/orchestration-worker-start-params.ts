@@ -5,6 +5,9 @@ import {
   CrossStoreParentRefSchema,
   WorkspaceBotOwnerSchema
 } from '../workspaces/cross-store-parent-params'
+import { WorkerAccountGrantRef } from '../../orchestration/worker-accounts/worker-account-grant'
+import { WorkerReviewPolicy } from '../../orchestration/worker-accounts/worker-review-policy'
+import { HOST_CAPABILITIES } from '../../orchestration/hosts/host-fleet-role-contract'
 
 export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
   z
@@ -24,6 +27,40 @@ export const WorkerStartParams = lazyZodSchema(() =>
       deps: OptionalString,
       parent: OptionalString,
       on: OptionalString,
+      /** What placement by selector needs: light work may run on the coordinator, heavy never does. */
+      weight: z.enum(['light', 'heavy']).optional(),
+      /** What the work is expected to use (arch §8.9); defaults by weight. */
+      profile: z.enum(['light', 'agent', 'heavy', 'typecheck']).optional(),
+      /** Exact needs overriding the profile's, in MiB. */
+      ramMib: z.number().int().min(64).max(1_048_576).optional(),
+      diskMib: z.number().int().min(0).max(16_777_216).optional(),
+      /** CPUs the work needs; sizes its pod on an on-demand pool. */
+      cpu: z.number().positive().max(256).optional(),
+      /** What the host must offer beyond room, e.g. computer-use. */
+      needs: z.array(z.enum(HOST_CAPABILITIES)).max(8).optional(),
+      /** A spread plan's host for this start: taken when it still fits, else the next best. */
+      prefer: OptionalString,
+      /** Attach to this worker's Dispatch (arch §10): start on its host, on its worktree (a reviewer
+       *  on a snapshot of it), whatever --on would pick. */
+      with: OptionalString,
+      /** What an attached agent may change: peer (default), tester or reviewer. */
+      role: z.enum(['peer', 'tester', 'reviewer']).optional(),
+      /** An attached agent keeps running when the worker it is attached to ends. */
+      keep: z.boolean().optional(),
+      /** Only from the Orca coordinating this Run: a reviewer or tester of a worker on another host,
+       *  started in the review worktree its coordinator shared here (`worktree` names it). */
+      attachedCopy: z
+        .object({
+          role: z.enum(['tester', 'reviewer']),
+          parentDispatchId: z.string().min(1).max(128),
+          commit: z.string().min(1).max(64),
+          path: z.string().min(1).max(4096),
+          repo: z.string().min(1).max(4096),
+          ref: z.string().min(1).max(512)
+        })
+        .optional(),
+      /** How long a start on a full pool waits for room (ms, up to 10 min); refused at once without. */
+      queueMs: z.number().int().min(0).max(600_000).optional(),
       run: OptionalString,
       from: requiredString('Missing --from'),
       worktree: OptionalString,
@@ -38,6 +75,13 @@ export const WorkerStartParams = lazyZodSchema(() =>
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
+      /** `--account <id|selected|spread>`: the saved Claude or Codex account this worker runs on. */
+      account: OptionalString,
+      /** Only from the paired Orca coordinating this Run: the login it put here for this worker. */
+      accountGrant: WorkerAccountGrantRef.optional(),
+      /** Only from the paired Orca coordinating this Run: the review policy for this worker's
+       *  workspace and the review grants it put here (§7.8). */
+      review: WorkerReviewPolicy.optional(),
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
       /** What the creator started this worker for (`bot-item:<uid>`), checked by its owner before the
@@ -54,7 +98,16 @@ export const WorkerStartParams = lazyZodSchema(() =>
       botOwner: WorkspaceBotOwnerSchema.optional(),
       /** Only from the paired Orca coordinating this Run: the start is in a chat lineage there, so it and
        *  the workers it starts start as chats here too. */
-      chatLineage: z.literal(true).optional()
+      chatLineage: z.literal(true).optional(),
+      /** Continue a worker from its archived turn (a move or a resume after its host was lost): the
+       *  archive's Task, Dispatch and the home's move generation for this placement. */
+      resumeFrom: z
+        .object({
+          taskId: z.string().min(1),
+          dispatchId: z.string().min(1),
+          generation: z.number().int().nonnegative()
+        })
+        .optional()
     })
     .superRefine((params, ctx) => {
       if (!params.task && !params.spec) {

@@ -41,10 +41,13 @@ function AutomationRunRow(props: {
       : run.trigger === 'event'
         ? sayAutomationRunEnglish(automationRunEventSourceKey(run))
         : t('automations.mobile.scheduled', 'Scheduled')
+  const ranOn = run.ranOn?.host
+  const lead = props.ownPage ? trigger : `${status} · ${trigger}`
+  const subtitle = ranOn ? `${lead} · ${ranOn}` : lead
   return (
     <ListRow
       title={props.ownPage ? status : run.title}
-      subtitle={props.ownPage ? trigger : `${status} · ${trigger}`}
+      subtitle={subtitle}
       subtitleLines={1}
       value={time}
       navigates

@@ -63,9 +63,9 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
       this.agentProjections.orchestrationReply.invalidate()
       this.noteAgentOrchestrationChanged()
     }
-    db.workerTerminalAutoReleaseListener = () => {
+    db.workerTerminalAutoReleaseListener = (options) => {
       if (this._orchestrationDb === db) {
-        getWorkerTerminalAutoReleaseScheduler(this).rearm()
+        getWorkerTerminalAutoReleaseScheduler(this).rearm(options)
       }
     }
     db.sessionWorkersListener = (sessionId) => {
@@ -90,7 +90,7 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
       // Turning the setting off drops the timer; turning it on finds the deadlines still due.
       this.store.onSettingsChanged((updates) => {
         if ('orchestrationWorkerAutoReleaseEnabled' in updates && this._orchestrationDb) {
-          getWorkerTerminalAutoReleaseScheduler(this).rearm()
+          getWorkerTerminalAutoReleaseScheduler(this).rearm({ sweepKeptLimit: true })
         }
       })
     }

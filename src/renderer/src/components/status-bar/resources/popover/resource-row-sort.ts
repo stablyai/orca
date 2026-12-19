@@ -1,6 +1,5 @@
 import type { ChatAgentMemory } from '../../../../../../shared/diagnostics/process-stats-types'
 import type {
-  Metric,
   UnifiedProjectGroup,
   UnifiedSessionRow,
   UnifiedWorktreeRow
@@ -8,46 +7,12 @@ import type {
 
 import type { Translate } from '@/i18n/use-translate'
 import { resourceProjectGroupLabel } from './resource-project-group-label'
+import {
+  sortResourceRows as sortRows,
+  type ResourceSortOption
+} from '../../../../../../shared/diagnostics/resource-row-order'
 
-export type SortOption = 'memory' | 'cpu' | 'name'
-
-function compareMetricDesc(a: Metric, b: Metric): number {
-  // Keep unsampled rows after measured consumers in descending metric sorts.
-  if (a === null && b === null) {
-    return 0
-  }
-  if (a === null) {
-    return 1
-  }
-  if (b === null) {
-    return -1
-  }
-  return b - a
-}
-
-// Locale order can call distinct ids equal; code units never do.
-function compareCodeUnits(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
-}
-
-function sortRows<T>(
-  list: readonly T[],
-  sort: SortOption,
-  row: (item: T) => { cpu: Metric; memory: Metric; name: string; id: string }
-): T[] {
-  return [...list].sort((left, right) => {
-    const a = row(left)
-    const b = row(right)
-    const byOption =
-      sort === 'memory'
-        ? compareMetricDesc(a.memory, b.memory)
-        : sort === 'cpu'
-          ? compareMetricDesc(a.cpu, b.cpu)
-          : a.name.localeCompare(b.name)
-    // Ties keep a fixed order, whichever source a row came from.
-    return byOption || compareCodeUnits(a.id, b.id)
-  })
-}
+export type SortOption = ResourceSortOption
 
 const chatRow = (chat: ChatAgentMemory) => ({
   cpu: chat.cpu,

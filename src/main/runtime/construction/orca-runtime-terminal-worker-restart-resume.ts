@@ -2,8 +2,12 @@ import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../shared/orchestratio
 import type { OrcaRuntimeService } from '../orca-runtime'
 import {
   TerminalWorkerRestartResume,
-  type TerminalWorkerRestartResumeDeps
+  type TerminalWorkerRestartResumeDeps,
+  type WorkerAccountSwitchChange,
+  type WorkerAccountSwitchOutcome
 } from '../orchestration/workers/restart-resume/terminal-worker-restart-resume'
+import { awaitHomeAnswer } from '../orchestration/workers/restart-resume/restart-home-answer'
+import { workerFleetOn } from '../orchestration/federation/worker-fleet-switch'
 import { TerminalWorkerRestartOffers } from '../orchestration/workers/restart-resume/terminal-worker-restart-offers'
 import { reconsiderRestAfterWait } from '../orchestration/workers/turn-stops/worker-presence-report'
 import {
@@ -23,6 +27,7 @@ type RestartResumeRuntime = Pick<
   | 'waitForTerminal'
   | 'waitForFreshWorkerComposer'
   | 'sendTerminalAgentPrompt'
+  | 'sendTerminal'
   | 'getExistingOrchestrationDb'
   | 'subscribeAgentProviderSessionChangesFn'
   | 'closeTerminal'
@@ -60,6 +65,29 @@ export async function sendRestartContinuePrompt(
   return sent.prompt?.observation !== 'supported' || sent.prompt.stages.includes('turn_started')
 }
 
+const AGENT_STOP_WAIT_MS = 15_000
+
+/** Ends the agent in a worker's terminal (two interrupts end an idle agent CLI): proven only when its
+ *  pane reported a live conversation before and none after, so a resume never shares one with it. */
+async function stopWorkerAgent(runtime: RestartResumeRuntime, handle: string): Promise<boolean> {
+  const paneKey = runtime.getTerminalPaneKey(handle)
+  // Proof needs a pane that reported its live conversation before; without it nothing is proven.
+  if (!paneKey || paneLiveSessions(runtime, paneKey).length === 0) {
+    return false
+  }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await runtime.sendTerminal(handle, { interrupt: true }, { inputKind: 'orchestration' })
+  }
+  const deadline = Date.now() + AGENT_STOP_WAIT_MS
+  while (paneLiveSessions(runtime, paneKey).length > 0) {
+    if (Date.now() > deadline) {
+      return false
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  return true
+}
+
 /** A resumed worker comes back the way a follow-up reopens a closed one, in its own conversation. */
 function createTerminalWorkerRestartResume(
   runtime: RestartResumeRuntime,
@@ -70,18 +98,32 @@ function createTerminalWorkerRestartResume(
     | 'reportContinueWithheld'
     | 'decideHeldRest'
     | 'offersChanged'
-  >
+  >,
+  /** The worker fleet's switch: off, a peer Run's work resumes without waiting for its home. */
+  fleetOn: () => boolean
 ): TerminalWorkerRestartResume {
   const resume = new TerminalWorkerRestartResume({
     ...owners,
+    homeAnswer: (dispatchId) => {
+      if (!fleetOn()) {
+        return null
+      }
+      const db = runtime.getExistingOrchestrationDb()
+      return db ? awaitHomeAnswer({ getOrchestrationDb: () => db }, dispatchId) : null
+    },
     getDb: () => runtime.getExistingOrchestrationDb(),
     closeTerminal: (handle) => runtime.closeTerminal(handle),
     setTimer: unrefTimer,
-    reopen: async (worktreeId, session, mutationId) => {
+    reopen: async (worktreeId, session, mutationId, dispatchId, switchTo) => {
       const { reopenWorkerTerminal } =
         await import('../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement')
-      return reopenWorkerTerminal(runtime, worktreeId, session, mutationId)
+      const { withDispatchAccount } =
+        await import('../orchestration/worker-accounts/worker-account-dispatch-env')
+      const db = runtime.getExistingOrchestrationDb()
+      const resumed = await withDispatchAccount(db, dispatchId, session, switchTo)
+      return reopenWorkerTerminal(runtime, worktreeId, resumed, mutationId)
     },
+    stopAgent: (handle) => stopWorkerAgent(runtime, handle),
     terminalAuthority: (handle) => {
       const authority = runtime.getOrchestrationDispatchAuthority(handle)
       const paneKey = authority?.paneKey ?? runtime.getTerminalPaneKey(handle)
@@ -120,26 +162,36 @@ function createTerminalWorkerRestartResume(
 }
 
 /** Holds the terminal-worker restart resume, built once every terminal and launch method it uses exists. */
+/** `orca serve` on a worker host: resume orchestration workers a restart cut, without an offer. */
+export const RESUME_WORK_ON_RESTART_ENV = 'ORCA_RESUME_WORK_ON_RESTART'
+
 export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRuntimeWithWindowlessTerminalActivity {
   private offersNoticeQueued = false
-  protected readonly terminalWorkerRestartResume = createTerminalWorkerRestartResume(this, {
-    resumeWorkOnRestart: () => this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
-    reportResting: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
-    reportContinueWithheld: (dispatchId, handle, hold) =>
-      this.reportWithheldRestartContinue(dispatchId, handle, hold),
-    decideHeldRest: (dispatchId) =>
-      reconsiderRestAfterWait(`dispatch:${dispatchId}`, this.workerTurnStopReportDeps),
-    // One notice per sweep, however many workers it offered.
-    offersChanged: () => {
-      if (!this.offersNoticeQueued) {
-        this.offersNoticeQueued = true
-        queueMicrotask(() => {
-          this.offersNoticeQueued = false
-          this.notifier?.restartOffersChanged?.()
-        })
+  protected readonly terminalWorkerRestartResume = createTerminalWorkerRestartResume(
+    this,
+    {
+      // A headless worker host has no one to accept an offer: its operator turns resume on by env.
+      resumeWorkOnRestart: () =>
+        this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true ||
+        process.env[RESUME_WORK_ON_RESTART_ENV] === '1',
+      reportResting: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
+      reportContinueWithheld: (dispatchId, handle, hold) =>
+        this.reportWithheldRestartContinue(dispatchId, handle, hold),
+      decideHeldRest: (dispatchId) =>
+        reconsiderRestAfterWait(`dispatch:${dispatchId}`, this.workerTurnStopReportDeps),
+      // One notice per sweep, however many workers it offered.
+      offersChanged: () => {
+        if (!this.offersNoticeQueued) {
+          this.offersNoticeQueued = true
+          queueMicrotask(() => {
+            this.offersNoticeQueued = false
+            this.notifier?.restartOffersChanged?.()
+          })
+        }
       }
-    }
-  })
+    },
+    () => workerFleetOn(() => this.store?.getSettings?.())
+  )
   // A graph sync places a restarted pane's new process: its resumed agent may have reported already.
   protected readonly recheckAfterGraphSync = this.graphSyncCallbacks.push(() =>
     this.terminalWorkerRestartResume.recheckHeldPanes()
@@ -150,4 +202,14 @@ export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRun
     resume: this.terminalWorkerRestartResume,
     failLost: (dispatchId) => this.failLostRestartWorker(dispatchId)
   })
+
+  /** Its coordinator moves this resting worker to another account: it resumes there and goes on once. */
+  resumeWorkerOnSwitchedAccount(
+    dispatchId: string,
+    change: WorkerAccountSwitchChange
+  ): Promise<WorkerAccountSwitchOutcome> {
+    return this.terminalWorkerRestartResume.resumeOnSwitchedAccount(dispatchId, change, () =>
+      this.failLostRestartWorker(dispatchId)
+    )
+  }
 }

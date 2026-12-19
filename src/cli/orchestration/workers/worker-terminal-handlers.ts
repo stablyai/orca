@@ -4,6 +4,10 @@ import { printOrchestrationResult, renderOrchestrationArgv } from '../agent-view
 import { remoteHost, WORKER_LIST_VIEW } from './worker-agent-views'
 import type { WorkerListResult } from './worker-view-results'
 import {
+  formatHostRunLocation,
+  seenFromCaller
+} from '../../../shared/execution-host/host-run-location'
+import {
   formatHelperStops,
   WORKER_RELEASE_VIEW,
   workerStopFailure
@@ -180,6 +184,8 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       cursor,
       limit
     })
+    // --on forwards through this coordinator: that server's "local" rows are not this machine either.
+    const workers = seenFromCaller(result.result.workers, client.isRemote || flags.has('on'))
     if (requiresCurrentListSemantics && !result.result.page) {
       throw new RuntimeClientError(
         'incompatible_runtime',
@@ -188,13 +194,13 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
     }
     if (!flags.has('full')) {
       printOrchestrationResult(
-        { ...result, result: { ...result.result, scope } },
+        { ...result, result: { ...result.result, workers, scope } },
         json,
         WORKER_LIST_VIEW
       )
       return
     }
-    printResult({ ...result, result: { ...result.result, scope } }, json, (value) => {
+    printResult({ ...result, result: { ...result.result, workers, scope } }, json, (value) => {
       const rows =
         value.workers.length === 0
           ? 'No workers found.'
@@ -224,10 +230,13 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                 const autoRelease = projection?.autoReleaseAt
                   ? ` auto-release=${projection.autoReleaseAt}`
                   : ''
+                const runsOn = worker.host
+                  ? ` runs-on=${JSON.stringify(formatHostRunLocation(worker.host))}`
+                  : ''
                 const coordinatedFrom = worker.coordinatedFrom
                   ? ` coordinated from ${worker.coordinatedFrom}`
                   : ''
-                return `${worker.dispatchId} task=${worker.taskId} [${worker.workerState}${details} terminal=${worker.terminalState ?? 'none'}${autoRelease}${next}${coordinatedFrom}`
+                return `${worker.dispatchId} task=${worker.taskId} [${worker.workerState}${details} terminal=${worker.terminalState ?? 'none'}${runsOn}${autoRelease}${next}${coordinatedFrom}`
               })
               .join('\n')
       const counts = Object.entries(value.counts)

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactElement } from 'react'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { DesktopLinkPairingBanner } from '../../components/host-connection/DesktopLinkPairingBanner'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -13,7 +13,8 @@ export function HostListHeader({
   onRepair,
   serverHosts,
   serverRows,
-  hostName
+  hostName,
+  fleetSection
 }: {
   connState: ConnectionState
   /** Chats are hidden until this phone pairs again from the desktop link. */
@@ -23,6 +24,8 @@ export function HostListHeader({
   /** Every server row the desktop listed, before search or filters narrow them. */
   serverRows: readonly Worktree[]
   hostName: string
+  /** The coordinator's Fleet, right above its Bots, which lead the list. */
+  fleetSection?: ReactElement | null
 }) {
   // Why (#52540): under the title, so an empty, searched or filtered list all say it the same way.
   const wslHostGaps = useMemo(
@@ -37,6 +40,7 @@ export function HostListHeader({
       {wslHostGaps.length > 0 ? (
         <DesktopWslHostNoticeLine gaps={wslHostGaps} computerName={hostName} />
       ) : null}
+      {fleetSection}
     </>
   )
 }

@@ -300,6 +300,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showFloatingTerminalToggle,
     showFloatingWorkspaceAttentionDot,
     showGitBlame,
+    showHostUsage: statusBarItems.includes('host-usage'),
     showPorts,
     showResourceUsage,
     showSsh,

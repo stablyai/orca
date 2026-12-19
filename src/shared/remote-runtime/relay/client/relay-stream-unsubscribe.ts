@@ -54,7 +54,8 @@ export function buildStreamUnsubscribe(
   }
   if (
     method === 'orchestration.workerApprovalsSubscribe' ||
-    method === 'orchestration.workerDockSubscribe'
+    method === 'orchestration.workerDockSubscribe' ||
+    method === 'orchestration.fleetSubscribe'
   ) {
     // The host names each stream by the request that opened it; this release ends either kind.
     return requestId

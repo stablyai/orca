@@ -8,6 +8,23 @@ import {
   orcadWsPortOptions
 } from '../serve-startup/orcad-ws-port-policy'
 
+/** Lets workers join through this RPC once it listens. */
+class OrcadRuntimeRpcServer extends OrcaRuntimeRpcServer {
+  constructor(
+    options: ConstructorParameters<typeof OrcaRuntimeRpcServer>[0],
+    private readonly joinUserDataPath: string
+  ) {
+    super(options)
+  }
+
+  override async start(): Promise<void> {
+    await super.start()
+    void import('../../runtime/orchestration/worker-join/worker-join-host-install').then((m) =>
+      m.installWorkerJoinHostFromRpc(this, this.joinUserDataPath)
+    )
+  }
+}
+
 export function createOrcadRuntimeRpcServer(
   runtime: OrcaRuntimeService,
   userDataPath: string,
@@ -16,23 +33,26 @@ export function createOrcadRuntimeRpcServer(
   onRemoteRuntimeClientReady?: () => void
 ): OrcaRuntimeRpcServer {
   clearDesktopRuntimeFallbackPort(userDataPath)
-  return new OrcaRuntimeRpcServer({
-    runtime,
-    userDataPath,
-    enableWebSocket: true,
-    fenceUntilCommitted: orcadCandidateUncommitted(),
-    // Pin operator exposure across restarts; pairing must not silently widen a loopback bind.
-    pinnedBindHost: bindHost,
-    onRemoteRuntimeClientReady: onRemoteRuntimeClientReady && {
-      notify: onRemoteRuntimeClientReady,
-      includeForwardedPairings: Boolean(options.pairingAddress)
+  return new OrcadRuntimeRpcServer(
+    {
+      runtime,
+      userDataPath,
+      enableWebSocket: true,
+      fenceUntilCommitted: orcadCandidateUncommitted(),
+      // Pin operator exposure across restarts; pairing must not silently widen a loopback bind.
+      pinnedBindHost: bindHost,
+      onRemoteRuntimeClientReady: onRemoteRuntimeClientReady && {
+        notify: onRemoteRuntimeClientReady,
+        includeForwardedPairings: Boolean(options.pairingAddress)
+      },
+      serveNetworkSources: {
+        allowPublic: options.allowPublic === true,
+        refusePublic: options.refusePublic === true,
+        pairingAddress: options.pairingAddress ?? null
+      },
+      webClientRoot: resolveOrcadWebClientRoot(options.webClientRoot),
+      ...orcadWsPortOptions(options.port)
     },
-    serveNetworkSources: {
-      allowPublic: options.allowPublic === true,
-      refusePublic: options.refusePublic === true,
-      pairingAddress: options.pairingAddress ?? null
-    },
-    webClientRoot: resolveOrcadWebClientRoot(options.webClientRoot),
-    ...orcadWsPortOptions(options.port)
-  })
+    userDataPath
+  )
 }

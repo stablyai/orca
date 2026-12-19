@@ -1,5 +1,8 @@
 import { isAgentTurnOutcome, type AgentTurnOutcome } from './agent-turn-outcome'
-import type { AgentStatusState } from '../contracts/agent-status-types'
+import type {
+  AgentStatusOrchestrationContext,
+  AgentStatusState
+} from '../contracts/agent-status-types'
 import type { AgentMainAgentStatus } from './main-agent-status'
 
 export type AgentMainAgentVerdictSource = {
@@ -54,6 +57,33 @@ export function agentVerdictDisplayMark(
     case null:
       return null
   }
+}
+
+/** The orchestration facts that decide what a worker's row shows. */
+export type AgentRowWorkerFacts = Pick<
+  AgentStatusOrchestrationContext,
+  'dispatchStatus' | 'attention'
+>
+
+/** A worker whose dispatch still runs follows orchestration: a failed turn it carries on from is not
+ *  its verdict unless orchestration itself reports a failure or interruption. */
+export function workerHidesTurnFault(orchestration: AgentRowWorkerFacts | undefined): boolean {
+  const status = orchestration?.dispatchStatus
+  if (status !== 'pending' && status !== 'dispatched') {
+    return false
+  }
+  return !orchestration?.attention?.categories.some(
+    (category) => category === 'failure' || category === 'interruption'
+  )
+}
+
+/** The row mark: agentVerdictDisplayMark, except a running worker's fault orchestration does not report. */
+export function agentRowVerdictDisplayMark(
+  row: AgentMainAgentVerdictSource,
+  orchestration: AgentRowWorkerFacts | undefined
+): 'failed' | 'interrupted' | 'unconfirmed' | null {
+  const mark = agentVerdictDisplayMark(row)
+  return mark === 'failed' && workerHidesTurnFault(orchestration) ? null : mark
 }
 
 /** Clean-finish gates treat stopped, replaced, failed, cut-off and unconfirmed turns alike. */

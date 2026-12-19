@@ -12,7 +12,13 @@ import {
   WORKER_RESTART_OFFERED_STAGE,
   WORKER_RESTART_RESUMED_STAGE
 } from '../../db/worker-dispatch/worker-restart-resume'
-import { RestartResumeHolds, type HeldWorker } from './restart-resume-holds'
+import type { HeldWorker } from './restart-resume-holds'
+import { AccountSwitchRestartResume } from './account-switch-restart-resume'
+
+export type {
+  WorkerAccountSwitchChange,
+  WorkerAccountSwitchOutcome
+} from './account-switch-restart-resume'
 
 export {
   RESTART_RESUME_REOPEN_WAIT_MS,
@@ -24,7 +30,7 @@ export const IN_PLACE_RESTART_RESUME_WAIT_MS = 120_000
 /** Held reboot workers reopen once restored terminals are placed, or after this when no window places them. */
 export const RESTART_RESUME_STARTUP_WAIT_MS = 120_000
 
-export class TerminalWorkerRestartResume extends RestartResumeHolds {
+export class TerminalWorkerRestartResume extends AccountSwitchRestartResume {
   private startupSettled = false
   private startupDeadline: { cancel: () => void } | null = null
 
@@ -257,7 +263,9 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
           continue
         }
         inPlace.timer.cancel()
-        void this.bind(dispatchId, worker, handle).catch(() => this.giveUp(dispatchId))
+        void this.bindOnceHomeAgrees(dispatchId, worker, handle).catch(() =>
+          this.giveUp(dispatchId)
+        )
       }
     }
   }

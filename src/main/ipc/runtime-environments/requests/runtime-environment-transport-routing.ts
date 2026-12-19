@@ -38,6 +38,7 @@ import {
 } from '../connectivity/runtime-environment-manual-disconnect'
 import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
 
+import { isStatusResourcesRead } from '../../../../shared/rpc-contract/host-management/status-params'
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 const ENVIRONMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -124,7 +125,7 @@ async function callPairedRuntimeEnvironmentInner(
     })
   }
   const rawParams = prepareSharedHostOutboundParams(selector, method, params)
-  if (method === 'status.get' && !options?.observeOnly) {
+  if (method === 'status.get' && !options?.observeOnly && !isStatusResourcesRead(params)) {
     let statusOptions = options
     // Why: the status probe dials on its own, so a no-start caller's WSL host is checked first.
     if (options?.preparation) {

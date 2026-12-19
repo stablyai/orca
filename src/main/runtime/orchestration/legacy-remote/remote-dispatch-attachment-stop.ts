@@ -9,6 +9,7 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import { potentiallyLiveRemoteAttachmentSql } from '../db/federation/remote-attachment-liveness'
 import { REMOTE_DISPATCH_ATTACHMENT_COLUMN_LIST } from '../db/row-column-lists'
 import { refuseStopWhileKeptOpen } from '../db/worker-terminal/worker-terminal-user-keep'
+import { settleStopUnknownWorkerTerminalAutoRelease } from '../db/worker-terminal/worker-terminal-auto-release'
 
 export function beginRemoteAttachmentStop(
   this: OrchestrationDb,
@@ -60,9 +61,10 @@ export function settleRemoteAttachmentStop(
 export function markRemoteAttachmentStopUnknown(
   this: OrchestrationDb,
   dispatchId: string,
-  reason: string
+  reason: string,
+  processGone = false
 ): RemoteDispatchAttachmentRow {
-  this.db
+  const { changes } = this.db
     .prepare(
       `UPDATE remote_dispatch_attachments
        SET state = 'stop_unknown', stage = 'stop_outcome_unknown', last_error = ?,
@@ -70,6 +72,9 @@ export function markRemoteAttachmentStopUnknown(
        WHERE dispatch_id = ? AND state = 'stopping'`
     )
     .run(reason, dispatchId)
+  if (changes > 0) {
+    settleStopUnknownWorkerTerminalAutoRelease(this, dispatchId, processGone)
+  }
   return this.getRemoteDispatchAttachment(dispatchId) as RemoteDispatchAttachmentRow
 }
 

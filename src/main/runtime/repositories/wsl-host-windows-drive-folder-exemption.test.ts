@@ -158,7 +158,7 @@ describe('WSL host Windows-drive guard exemption', () => {
     })
     const settings = new RuntimeRepositorySettingsController({
       getStore: () => store.asStore(),
-      resolveRepo: async () => folder,
+      selectRepos: () => [folder],
       forgetTerminalTopology: () => undefined,
       notifyWorktreesChanged: () => undefined,
       ...noopDeps

@@ -1,0 +1,74 @@
+{{- $name := include "orca-coordinator.name" . }}
+# One address for desktops, phones, the CLI and hosts. Single coordinator: the selector picks its pod.
+# HA: no selector; the leader writes its pod into the one EndpointSlice below.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  {{- if eq .Values.service.type "LoadBalancer" }}
+  externalTrafficPolicy: {{ .Values.service.externalTrafficPolicy }}
+  {{- with .Values.service.loadBalancerSourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- end }}
+  {{- if not .Values.ha.enabled }}
+  selector:
+    {{- include "orca-coordinator.selector" . | nindent 4 }}
+  {{- end }}
+  ports:
+  - name: orca
+    port: {{ .Values.service.port }}
+    targetPort: orca
+    protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-pods
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "orca-coordinator.selector" . | nindent 4 }}
+  ports:
+  - name: orca
+    port: 6768
+    targetPort: orca
+{{- if .Values.ha.enabled }}
+---
+# No endpoints here on purpose: the leader owns that field and an upgrade must never reset it.
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: {{ $name }}-leader
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+    kubernetes.io/service-name: {{ $name }}
+addressType: IPv4
+ports:
+- name: orca
+  port: 6768
+  protocol: TCP
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "orca-coordinator.selector" . | nindent 6 }}
+{{- end }}

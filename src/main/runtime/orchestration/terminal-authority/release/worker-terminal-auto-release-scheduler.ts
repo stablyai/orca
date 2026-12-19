@@ -21,14 +21,21 @@ export function getWorkerTerminalAutoReleaseScheduler(
   return scheduler
 }
 
-/** One timer for the nearest settled-worker deadline, local or one the home keeps for an older host. */
+export type WorkerTerminalAutoReleaseRearm = { sweepKeptLimit?: boolean }
+
+/** One timer for the nearest settled-worker deadline, local or one the home keeps for an older host;
+ *  a rearm asked to also closes kept-open finished workers past the kept-open limit. */
 export class WorkerTerminalAutoReleaseScheduler {
   private timer: ReturnType<typeof setTimeout> | undefined
   private timerDeadlineMs: number | undefined
+  private keptLimitSweepQueued = false
 
   constructor(private readonly runtime: WorkerTerminalReleaseRuntime) {}
 
-  rearm(): void {
+  rearm(options?: WorkerTerminalAutoReleaseRearm): void {
+    if (options?.sweepKeptLimit) {
+      this.queueKeptLimitSweep()
+    }
     const next = this.runtime.getOrchestrationDb().nextWorkerTerminalAutoReleaseAtMs()
     if (this.timer && this.timerDeadlineMs === next) {
       return
@@ -83,6 +90,33 @@ export class WorkerTerminalAutoReleaseScheduler {
     }
     try {
       this.rearm()
+    } catch (error) {
+      warnAutoReleaseFailure(error)
+    }
+  }
+
+  // Deferred, so a settlement whose transaction rearmed has committed before the sweep reads it.
+  private queueKeptLimitSweep(): void {
+    if (this.keptLimitSweepQueued) {
+      return
+    }
+    this.keptLimitSweepQueued = true
+    setTimeout(() => {
+      this.keptLimitSweepQueued = false
+      void this.releaseOverKeptLimit()
+    }, 0).unref?.()
+  }
+
+  private async releaseOverKeptLimit(): Promise<void> {
+    try {
+      const claimed = this.runtime
+        .getExistingOrchestrationDb()
+        ?.claimWorkerTerminalsOverKeptLimit((resource) =>
+          this.runtime.isWorkerAgentInTurn(resource)
+        )
+      if (claimed) {
+        await reconcileRequestedWorkerTerminalReleases(this.runtime)
+      }
     } catch (error) {
       warnAutoReleaseFailure(error)
     }

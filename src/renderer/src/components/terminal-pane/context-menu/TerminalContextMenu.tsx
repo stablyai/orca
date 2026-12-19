@@ -63,6 +63,8 @@ export type TerminalContextMenuProps = {
   onCopyAgentSessionId: () => void
   /** Copies `orca_session_id:<id>` from the pane's host; absent where the menu has no agent. */
   agentIdCopy?: TerminalPaneAgentIdCopy
+  /** The Claude or Codex conversation in this pane, which can move to another host. */
+  chatMove?: { paneKey: string; worktreeId: string }
   onRestoreTerminalFocus: () => void
 }
 

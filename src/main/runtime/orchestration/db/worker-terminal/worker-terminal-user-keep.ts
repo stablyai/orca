@@ -14,7 +14,7 @@ import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/w
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
 import { OrchestrationError } from '../../orchestration-error'
 import { retainTerminalResourceInTransaction } from './worker-terminal-retain'
-import { OWNER_RELEASABLE_SQL } from './worker-terminal-auto-release'
+import { OWNER_RELEASABLE_SQL } from './worker-terminal-close-eligibility'
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
 
 type PaneResource = { id: string; owner_dispatch_id: string; pane_key: string }

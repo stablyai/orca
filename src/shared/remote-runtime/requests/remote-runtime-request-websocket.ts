@@ -11,6 +11,7 @@ import { REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES } from '../remote-runtime-memo
 import { remoteRuntimeUnavailableError } from './remote-runtime-request-frames'
 import { relayOnlyEndpointRefusal } from '../pairing/runtime-relay-endpoint'
 import { readSealedFrame, type RemoteRuntimeSealedFrame } from '../remote-runtime-sealed-frame'
+import { workerTunnelConnectOptions } from './remote-runtime-tunnel-dialer'
 
 export type RemoteRuntimeWebSocket = {
   ws: WebSocket
@@ -117,7 +118,10 @@ function createSocket(
       ws: new WebSocket(
         connection.endpoint,
         remoteRuntimeConnectOptions(
-          { maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES },
+          {
+            maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES,
+            ...workerTunnelConnectOptions(connection.endpoint)
+          },
           connectTimeoutMs
         )
       ),

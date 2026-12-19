@@ -12,6 +12,7 @@ import { readCodexGoneRunRollout } from './readers/codex-gone-run-rollout'
 import { readCodexThreadGoalStatus } from './readers/codex-thread-goal-status'
 import { readCodexStateDbBackfillInWorker } from './readers/codex-state-db-backfill'
 import { readCodexStateDbIndexedThreads } from '../codex/history/index/codex-state-db'
+import { adoptCodexThreadForHome } from './readers/codex-thread-provider-adopt'
 
 /** Structured-clone requests may carry unknown kinds despite the static type. */
 export function handleForeignSqliteReaderRequest(
@@ -69,6 +70,17 @@ export function handleForeignSqliteReaderRequest(
             request.codexHomePath,
             request.sqliteHomeEnv,
             request.threadIds
+          )
+        }
+      case 'codexThreadProviderAdopt':
+        return {
+          id,
+          ok: true,
+          value: adoptCodexThreadForHome(
+            request.codexHomePath,
+            request.threadId,
+            request.sqliteHomeEnv,
+            request.rolloutPath
           )
         }
       case 'browserSiteCookieSource':

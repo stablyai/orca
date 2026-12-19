@@ -1,6 +1,10 @@
 import { createElement, Fragment, useMemo, useState, type ReactNode, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
 import { MobileNativeChatLiveRail } from '../../input/live-rail/MobileNativeChatLiveRail'
+import {
+  useMobileWorkerDockOwner,
+  type MobileWorkerDockOwner
+} from '../../input/tasks/use-mobile-worker-dock-actions'
 import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
 import type { MobileWorkerApproval } from '../../input/prompts/use-mobile-worker-approvals'
 import type { NativeChatTaskList } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
@@ -47,7 +51,8 @@ export function useMobileNativeChatComposerTray({
   taskList,
   backgroundTasks,
   workerDock,
-  workerApprovals
+  workerApprovals,
+  workerDockOwner
 }: {
   queued: MobileNativeChatQueuedMessagesProps & {
     /** One card list per conversation: a pending action in one never disables another's. */
@@ -58,7 +63,16 @@ export function useMobileNativeChatComposerTray({
   workerDock: readonly WorkerDockEntry[]
   /** Open worker approvals, which mark their workers in the strip as waiting on you. */
   workerApprovals: readonly MobileWorkerApproval[]
+  /** The chat and host its Workers sheet moves and starts workers on. */
+  workerDockOwner?: {
+    source: Pick<MobileWorkerDockOwner, 'client' | 'sessionId'> | null
+    onToast: MobileWorkerDockOwner['onToast']
+  }
 }): MobileNativeChatComposerTray {
+  const dockOwner = useMobileWorkerDockOwner(
+    workerDockOwner?.source ?? null,
+    workerDockOwner?.onToast
+  )
   const { composerInputRef, editQueuedMessage } = useMobileNativeChatQueuedEditFocus(queued.onEdit)
   // Held here, not in the list, so a chat switch mid-preview mounts the new list already lit.
   const [headLight] = useState(createMobileQueuedHeadLight)
@@ -91,7 +105,8 @@ export function useMobileNativeChatComposerTray({
           taskList,
           backgroundTasks,
           workerDock,
-          workerApprovals
+          workerApprovals,
+          workerDockOwner: dockOwner
         }),
         createElement(MobileNativeChatQueuedMessages, {
           key: sessionKey,
@@ -139,6 +154,7 @@ export function useMobileNativeChatComposerTray({
       backgroundTasks,
       workerDock,
       workerApprovals,
+      dockOwner,
       cards,
       sendAll,
       composerInputRef,

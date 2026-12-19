@@ -25,7 +25,8 @@ import {
   ORCAD_COMMONJS_MODULE_OPTIONS,
   ORCAD_EXTERNAL_MODULES,
   ORCAD_SERVER_BUILD_TARGET,
-  orcadChildOutputFilename
+  orcadChildOutputFilename,
+  orcadReleaseVersion
 } from './orcad-entry-build.mjs'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
@@ -311,7 +312,7 @@ await Promise.all([
   ),
   buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME))
 ])
-const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+const cliVersion = orcadReleaseVersion(ROOT)
 const cliPackagePath = join(outDir, ORCAD_CLI_PACKAGE_FILENAME)
 mkdirSync(dirname(cliPackagePath), { recursive: true })
 writeFileSync(

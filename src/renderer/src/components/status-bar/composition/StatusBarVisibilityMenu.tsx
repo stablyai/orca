@@ -1,4 +1,4 @@
-import { Activity, Blocks, GitCommitHorizontal, Plug, Server } from 'lucide-react'
+import { Activity, Blocks, Gauge, GitCommitHorizontal, Plug, Server } from 'lucide-react'
 import React from 'react'
 import {
   DropdownMenu,
@@ -247,6 +247,13 @@ export function StatusBarVisibilityMenu({
         >
           <GitCommitHorizontal className="size-3.5" />
           {t('editor.gitBlame.statusBarItem', 'Git Blame')}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={statusBarItems.includes('host-usage')}
+          onCheckedChange={() => toggleStatusBarItem('host-usage')}
+        >
+          <Gauge className="size-3.5" />
+          {t('statusBar.hostUsage.menuItem', 'Host Usage')}
         </DropdownMenuCheckboxItem>
         {showPlugins ? (
           <>

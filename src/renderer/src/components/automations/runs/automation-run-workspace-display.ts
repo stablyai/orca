@@ -10,12 +10,33 @@ export type AutomationRunWorkspaceDisplay = {
   title?: string
 }
 
+/** Where a fleet run ran, for its row and details: the host, and the hosts lost before it. */
+export function automationRunRanOnLabel(
+  ranOn: NonNullable<AutomationRun['ranOn']>,
+  t: Translate = translate
+): string {
+  const lost = ranOn.lostOn ?? []
+  if (lost.includes(ranOn.host)) {
+    return t('auto.components.automations.runsOn.lostOn', 'Fleet worker {{host}} (lost)', {
+      host: ranOn.host
+    })
+  }
+  return lost.length > 0
+    ? t(
+        'auto.components.automations.runsOn.ranOnAfterLost',
+        'Fleet worker {{host}} (after {{lost}} was lost)',
+        { host: ranOn.host, lost: lost.join(', ') }
+      )
+    : t('auto.components.automations.runsOn.ranOn', 'Fleet worker {{host}}', { host: ranOn.host })
+}
+
 export function getAutomationRunWorkspaceDisplay(
   {
     run,
     worktree
   }: {
-    run: Pick<AutomationRun, 'workspaceId' | 'workspaceDisplayName'>
+    run: Pick<AutomationRun, 'workspaceId' | 'workspaceDisplayName'> &
+      Partial<Pick<AutomationRun, 'ranOn'>>
     worktree: Pick<Worktree, 'displayName'> | null
   },
   t: Translate = translate
@@ -26,6 +47,11 @@ export function getAutomationRunWorkspaceDisplay(
       detailLabel: t('auto.components.automations.runWorkspaceDisplay.notLaunched', 'Not launched'),
       muted: true
     }
+  }
+  if (run.ranOn) {
+    // Its workspace is on the fleet worker; the host is what this computer can say about it.
+    const label = automationRunRanOnLabel(run.ranOn, t)
+    return { rowLabel: run.ranOn.host, detailLabel: label, muted: false, title: label }
   }
   if (worktree) {
     return {

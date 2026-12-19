@@ -173,23 +173,16 @@ describe('worker-terminal-listing indexed pushdown, SQL counts, and off-main rea
 
     const hardcodedCounts: Record<WorkerTerminalListState, number> = {
       active: 1,
-      reclaimable: 2,
-      retained: 6,
+      reclaimable: 3,
+      retained: 5,
       release_pending: 2,
       release_unknown: 1,
       released: 1
     }
     const hardcodedIdsByState: Record<WorkerTerminalListState, string[]> = {
       active: [activeFollowUp],
-      reclaimable: [reclaimFailed, reclaimSucceeded],
-      retained: [
-        retainedUser,
-        retainedExternal,
-        retainedOwned,
-        reclaimAbandoned,
-        reclaimStopped,
-        legacyRetained
-      ],
+      reclaimable: [reclaimStopped, reclaimFailed, reclaimSucceeded],
+      retained: [retainedUser, retainedExternal, retainedOwned, reclaimAbandoned, legacyRetained],
       release_pending: [pendingReleasing, pendingRequested],
       release_unknown: [releaseUnknown],
       released: [released]

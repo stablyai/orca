@@ -42,6 +42,7 @@ import {
 } from '../../terminal/wait/launch-composer-watch'
 import { ownsHostReadMarks } from '../../../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
+import type { WorkspaceAgentLaunchContext } from './managed-worktree-create-startup'
 
 type HostWindowOutcome = 'requested' | 'none' | 'unavailable'
 
@@ -212,18 +213,20 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       forceLine?: true
       /** The existing workspace it starts in; absent is a new workspace of `repo`. */
       launchScope?: TerminalWorkspaceLaunchScope
-    }
+    } & WorkspaceAgentLaunchContext
   ): ReturnType<typeof buildWorktreeStartupForAgent> {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    const { launchScope, ...startupInputs } = launchInputs ?? {}
+    const { launchScope, accountEnv, baseRef, ...startupInputs } = launchInputs ?? {}
     return buildWorktreeStartupForAgent({
       repo,
       agent,
       ...(prompt !== undefined ? { prompt } : {}),
       ...(launchPreferences ? { launchPreferences } : {}),
       ...startupInputs,
+      launchEnv: { ...this.accounts.hostLaunchEnvFor(agent), ...accountEnv },
+      baseRef: baseRef ?? repo.worktreeBaseRef,
       settings: this.store.getSettings(),
       getLaunchRuntime: (agent) => this.resolveStartupAgentLaunchRuntime(repo, agent, launchScope),
       toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)

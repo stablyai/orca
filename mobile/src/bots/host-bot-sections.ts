@@ -17,11 +17,7 @@ import type {
   Worktree
 } from '../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
-import {
-  hostBotUnreachableLine,
-  type HostBotListing,
-  type ListedHostBots
-} from './host-bot-listing'
+import type { HostBotListing, ListedHostBots } from './host-bot-listing'
 import {
   drawHostBotEntries,
   type BotHostNames,
@@ -31,6 +27,7 @@ import {
 import { lazyHostBotLineage } from './host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
 import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
+import { cantReachLines } from './host-bot-cant-reach-line'
 
 export type { HostBotListing } from './host-bot-listing'
 export type { HostBotSectionInputs } from './host-bot-entries'
@@ -78,7 +75,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   const endLines: BotsListEndLine[] = []
   /** A host whose bots don't list keeps the homes it marks out of its folders, and says why in one
    *  line. A host too old to mark them can't be told apart from real folders. */
-  const unlisted = (hostId: ExecutionHostId, text: string, always: boolean): void => {
+  const hideHomes = (hostId: ExecutionHostId): boolean => {
     let hid = false
     for (const row of inputs.rows) {
       if (row.botHome === true && hostOf(row) === hostId) {
@@ -86,10 +83,14 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
         hid = true
       }
     }
-    if (hid || always) {
+    return hid
+  }
+  const unlisted = (hostId: ExecutionHostId, text: string, always: boolean): void => {
+    if (hideHomes(hostId) || always) {
       endLines.push({ key: `unlisted:${hostId}`, text })
     }
   }
+  const cantReach = cantReachLines(t)
   const searching = inputs.search.trim().length > 0
   if (botsOff) {
     groupHomes(
@@ -151,7 +152,8 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     }
     if (listing.kind === 'unreachable') {
       // Marked bot homes stay out of Projects during relay unavailability.
-      unlisted(listing.hostId, hostBotUnreachableLine(listing.reason, host, t), true)
+      hideHomes(listing.hostId)
+      cantReach.add(listing)
       continue
     }
     const hostRows = inputs.rows.filter((row) => hostOf(row) === listing.hostId)
@@ -161,6 +163,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     total += drawnHost.total
     groupHomes(listing, hostRows).forEach((identity) => listedIdentities.add(identity))
   }
+  endLines.push(...cantReach.lines())
   if (discoveryFailed) {
     endLines.push({
       key: 'relay-discovery-failed',

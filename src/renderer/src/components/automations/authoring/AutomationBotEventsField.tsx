@@ -8,8 +8,10 @@ import {
   type AutomationEventTrigger
 } from '../../../../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../../../../shared/automation-google-triggers'
+import { isFleetTrigger } from '../../../../../shared/automation-fleet-triggers'
 import { eventLabel } from '../../bots/bot-automation-when'
 import {
+  fleetTriggerPhrases,
   googleTriggerPhrases,
   exceptPhrase,
   peoplePhrase,
@@ -42,6 +44,7 @@ export function eventTriggerLine(trigger: AutomationEventTrigger): string {
           ]
         : []),
     ...(isGoogleTrigger(trigger) ? googleTriggerPhrases(trigger) : []),
+    ...(isFleetTrigger(trigger) ? fleetTriggerPhrases(trigger) : []),
     ...(rule?.onOwnerMessage
       ? [translate('automations.botEvents.onOwnerMessage', 'on your messages')]
       : []),

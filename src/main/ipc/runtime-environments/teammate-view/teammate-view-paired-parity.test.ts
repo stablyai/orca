@@ -142,7 +142,12 @@ it('leaves normal paired-server connect, getStatus, call and subscribe byte-iden
     })
     const normalize = (value: unknown): string =>
       JSON.stringify(value, (key, entry) =>
-        key === 'id' || key === 'uptimeMs' || key === 'lastConnectedAt' || key === 'lastRttMs'
+        key === 'id' ||
+        key === 'uptimeMs' ||
+        key === 'lastConnectedAt' ||
+        key === 'lastRttMs' ||
+        // Live RAM, load and disk of the host, sampled on each read.
+        key === 'hostResources'
           ? '<dynamic>'
           : entry
       )

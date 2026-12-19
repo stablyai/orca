@@ -2,6 +2,7 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import {
   workerDockKindLabel,
+  workerDockPlaceLabel,
   workerDockSpokenTitle,
   workerDockStateLabel
 } from './worker-dock-labels'
@@ -135,23 +136,37 @@ export const WorkerDockRow = memo(function WorkerDockRow({
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
+  // Why the scheduler chose its host, for a worker a selector or spread placed.
+  const placed = row?.placement
+    ? t('components.native-chat.workerDock.placedOn', 'Placed on {{host}}: {{why}}', {
+        host: row.placement.host,
+        why: row.placement.why
+      })
+    : ''
+  const place = row ? workerDockPlaceLabel(t, row.where) : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
     row?.kind === 'worker' ? workerDockAgentLabel(row.agent, t) : '',
     state,
+    place,
     progress,
-    remote
+    remote,
+    placed
   ]
     .filter(Boolean)
     .join(' · ')
   // Line 2 only when it says something the icon and title do not: a state other than plain running,
   // else its note (the label above also says when the note was written).
-  const detail = row && row.state !== 'running' ? state : progressNote
+  // Where it runs follows, so every row says which computer it is on.
+  const detail = [row && row.state !== 'running' ? state : progressNote, place]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <div
       data-worker-dock-row={rowId}
       data-worker-dock-state={row?.state ?? 'loading'}
+      title={placed || undefined}
       data-worker-dock-expanded={expandedDetail ? 'true' : undefined}
       className={cn('min-w-0 rounded-md text-foreground', expandedDetail && 'bg-accent/40')}
     >
