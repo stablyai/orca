@@ -39,7 +39,8 @@ afterEach(() => {
   fsState.resolvePath = null
 })
 
-const mount = (fields: string, mountPoint = '/home/u') => `29 18 0:41 / ${mountPoint} ${fields}`
+const mount = (fields: string, mountPoint = '/srv/account') =>
+  `29 18 0:41 / ${mountPoint} ${fields}`
 
 describe('gVisor gofer 9p data-root locality', () => {
   it('accepts a data root under a gofer 9p mount with shared fd transport', () => {
@@ -48,9 +49,9 @@ describe('gVisor gofer 9p data-root locality', () => {
       mount('rw - ext4 /dev/sda1 rw', '/'),
       mount('rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs')
     ].join('\n')
-    expect(orcadDataRootIsOnLocalDisk('/home/u/.orca/data', 'linux')).toBe(true)
-    expect(isGvisorGofer9pMount('/home/u/.orca/data', fsState.mountInfo)).toBe(true)
-    expect(isGvisorGofer9pMount('/home/u', fsState.mountInfo)).toBe(true)
+    expect(orcadDataRootIsOnLocalDisk('/srv/account/.orca/data', 'linux')).toBe(true)
+    expect(isGvisorGofer9pMount('/srv/account/.orca/data', fsState.mountInfo)).toBe(true)
+    expect(isGvisorGofer9pMount('/srv/account', fsState.mountInfo)).toBe(true)
   })
 
   it.each([
@@ -61,19 +62,21 @@ describe('gVisor gofer 9p data-root locality', () => {
   ])('rejects %s', (_why, line) => {
     fsState.statfsType = 0x01021997
     fsState.mountInfo = line
-    expect(orcadDataRootIsOnLocalDisk('/home/u/.orca/data', 'linux')).toBe(false)
-    expect(isGvisorGofer9pMount('/home/u/.orca/data', line)).toBe(false)
+    expect(orcadDataRootIsOnLocalDisk('/srv/account/.orca/data', 'linux')).toBe(false)
+    expect(isGvisorGofer9pMount('/srv/account/.orca/data', line)).toBe(false)
   })
 
   it('uses the deepest mount that covers the data root', () => {
     const goferHome = mount(
       'rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs'
     )
-    const remoteNested = mount('rw - 9p 10.0.0.1:/export rw,trans=fd', '/home/u/.orca')
-    expect(isGvisorGofer9pMount('/home/u/.orca/data', [goferHome, remoteNested].join('\n'))).toBe(
-      false
+    const remoteNested = mount('rw - 9p 10.0.0.1:/export rw,trans=fd', '/srv/account/.orca')
+    expect(
+      isGvisorGofer9pMount('/srv/account/.orca/data', [goferHome, remoteNested].join('\n'))
+    ).toBe(false)
+    expect(isGvisorGofer9pMount('/srv/account/other', [goferHome, remoteNested].join('\n'))).toBe(
+      true
     )
-    expect(isGvisorGofer9pMount('/home/u/other', [goferHome, remoteNested].join('\n'))).toBe(true)
   })
 
   it('lets a later stacked mount at the same path cover the earlier one', () => {
@@ -81,12 +84,12 @@ describe('gVisor gofer 9p data-root locality', () => {
       'rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs'
     )
     const remoteStacked = mount('rw - 9p 10.0.0.1:/export rw,trans=fd')
-    expect(isGvisorGofer9pMount('/home/u/.orca/data', [goferHome, remoteStacked].join('\n'))).toBe(
-      false
-    )
-    expect(isGvisorGofer9pMount('/home/u/.orca/data', [remoteStacked, goferHome].join('\n'))).toBe(
-      true
-    )
+    expect(
+      isGvisorGofer9pMount('/srv/account/.orca/data', [goferHome, remoteStacked].join('\n'))
+    ).toBe(false)
+    expect(
+      isGvisorGofer9pMount('/srv/account/.orca/data', [remoteStacked, goferHome].join('\n'))
+    ).toBe(true)
   })
 
   it('resolves symlinks before selecting the covering mount', () => {
@@ -98,9 +101,11 @@ describe('gVisor gofer 9p data-root locality', () => {
     fsState.statfsType = 0x01021997
     fsState.mountInfo = mountInfo
     fsState.resolvePath = (path) =>
-      path.startsWith('/home/u/shared/') ? path.replace('/home/u/shared/', '/mnt/share/') : path
+      path.startsWith('/srv/account/shared/')
+        ? path.replace('/srv/account/shared/', '/mnt/share/')
+        : path
     expect(isGvisorGofer9pMount('/mnt/share/data', mountInfo)).toBe(false)
-    expect(orcadDataRootIsOnLocalDisk('/home/u/shared/data', 'linux')).toBe(false)
+    expect(orcadDataRootIsOnLocalDisk('/srv/account/shared/data', 'linux')).toBe(false)
   })
 
   it('fails closed when resolving the data root fails', () => {
@@ -112,14 +117,14 @@ describe('gVisor gofer 9p data-root locality', () => {
     fsState.resolvePath = () => {
       throw new Error('ENOENT')
     }
-    expect(orcadDataRootIsOnLocalDisk('/home/u/.orca/data', 'linux')).toBe(false)
+    expect(orcadDataRootIsOnLocalDisk('/srv/account/.orca/data', 'linux')).toBe(false)
   })
 
   it('decodes escaped mount points', () => {
     const goferHome = mount(
       'rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs',
-      '/home/u\\040work'
+      '/srv/account\\040work'
     )
-    expect(isGvisorGofer9pMount('/home/u work/.orca', goferHome)).toBe(true)
+    expect(isGvisorGofer9pMount('/srv/account work/.orca', goferHome)).toBe(true)
   })
 })
