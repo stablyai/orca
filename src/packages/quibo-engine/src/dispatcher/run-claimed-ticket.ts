@@ -9,7 +9,7 @@ import {
   type Ticket,
   type WorkflowStep
 } from '../contracts'
-import { setTicketStatus, setTicketStatusWhileClaimed } from './ticket-status'
+import { setTicketStatusWhileClaimed } from './ticket-status'
 
 export type ClaimedRun = {
   actor: Actor
@@ -131,7 +131,7 @@ async function awaitApproval(
   resuming: boolean,
   claimLost: () => boolean
 ): Promise<'approved' | 'rejected' | 'abandoned'> {
-  const { actor, ticket } = run
+  const { actor, ticket, claim } = run
   const latest = async () =>
     (await context.approvals.list(actor, ticket.id))
       .filter((approval) => approval.step === step.name)
@@ -143,7 +143,7 @@ async function awaitApproval(
   run.setAwaitingApproval(true)
   try {
     while (approval.decision === 'pending') {
-      await setTicketStatus(context, actor, ticket.id, 'needs-approval', '')
+      await setTicketStatusWhileClaimed(context, actor, claim, 'needs-approval', '')
       const { status } = await context.tickets.get(actor, ticket.id)
       if (run.isStopping() || claimLost() || status === 'stopping' || status === 'cancelled') {
         return 'abandoned'
