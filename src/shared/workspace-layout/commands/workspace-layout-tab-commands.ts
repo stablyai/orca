@@ -271,10 +271,12 @@ export function placeContentTab(
   // A host's open names no group; a window's names one from main's own frame.
   const group =
     workspace.groups.find((entry) => entry.id === placement.groupId) ?? workspace.groups[0]
+  // A pinned preview awaits its promotion (a second round trip after the pin): never replace it.
   const preview = tab.isPreview
     ? workspace.tabs.find(
         (entry) =>
           entry.isPreview &&
+          !entry.isPinned &&
           (!context.visibility || context.visibility.tab(entry)) &&
           group?.tabOrder.includes(entry.id) &&
           canReplacePreviewContentType(tab.kind, entry.kind)
