@@ -1,6 +1,7 @@
 mod process_inspect;
 mod pty_session;
 mod server;
+mod startup_vt_filter;
 #[cfg(unix)]
 mod unix_pty;
 mod windows_conpty;
@@ -23,6 +24,9 @@ pub(crate) const PROTOCOL_VERSION: &str = "pty-bridge-v1";
 const MAX_CONCURRENT_SPAWNS: usize = 8;
 const MAX_QUEUED_SPAWNS: usize = 64;
 const DEFAULT_IDLE_TIMEOUT_MS: u64 = 15_000;
+// A crashed daemon's PTYs are unreachable until crash adoption ships; a respawned daemon reconnects
+// in well under a second (an 8 s cold-start hello at worst), so this leaves an adopter ample time.
+const DEFAULT_CRASH_ORPHAN_TTL_MS: u64 = 60_000;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 
 struct QueuedSpawn {
@@ -81,6 +85,7 @@ enum CommandOp {
         pty_id: u32,
         cols: u16,
         rows: u16,
+        pixels: Option<[u16; 2]>,
     },
     #[serde(rename_all = "camelCase")]
     Pause {
@@ -571,13 +576,20 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                         state.hub.send_reply(epoch, id, Err(err));
                     }
                 }
-                CommandOp::Resize { pty_id, cols, rows } => {
+                CommandOp::Resize {
+                    pty_id,
+                    cols,
+                    rows,
+                    pixels,
+                } => {
                     let session = {
                         let map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
                         map.get(&pty_id).cloned()
                     };
                     let res = match session {
-                        Some(session) => session.resize(cols, rows).map(|()| serde_json::json!({})),
+                        Some(session) => session
+                            .resize(cols, rows, pixels)
+                            .map(|()| serde_json::json!({})),
                         None => Ok(serde_json::json!({})),
                     };
                     state.hub.send_reply(epoch, id, res);
@@ -874,7 +886,28 @@ fn handle_server_connection(
         }
     }
 
-    state.hub.disconnect_epoch(epoch);
+    // Read before the hub lock: hub callers never hold the sessions lock across it.
+    let live_pty_ids = {
+        let map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        map.keys().copied().collect()
+    };
+    state.hub.disconnect_epoch(epoch, live_pty_ids);
+}
+
+/// Disposes a crash orphan through the same path as a controller's dispose.
+fn reap_crash_orphan(state: &HostState, pty_id: u32, ttl: Duration) {
+    if !state.hub.commit_crash_orphan_reap(pty_id, ttl) {
+        return;
+    }
+    let session = {
+        let mut map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        map.remove(&pty_id)
+    };
+    state.hub.clear_pending_for_pty(pty_id);
+    if let Some(session) = session {
+        session.dispose();
+    }
+    state.hub.clear_pending_for_pty(pty_id);
 }
 
 struct ServerCliConfig {
@@ -882,6 +915,7 @@ struct ServerCliConfig {
     token_file: PathBuf,
     pid_file: Option<PathBuf>,
     idle_timeout: Duration,
+    crash_orphan_ttl: Duration,
 }
 
 fn run_server(cfg: ServerCliConfig) {
@@ -927,11 +961,15 @@ fn run_server(cfg: ServerCliConfig) {
     let reaper_flag = Arc::clone(&shutdown_flag);
     let reaper_cvar = Arc::clone(&shutdown_cvar);
     let idle_timeout = cfg.idle_timeout;
+    let crash_orphan_ttl = cfg.crash_orphan_ttl;
     let _ = std::thread::Builder::new()
         .name("pty-host-reaper".to_string())
         .spawn(move || {
             let (lock, cvar) = &*reaper_cvar;
             loop {
+                for pty_id in reaper_state.hub.due_crash_orphans(crash_orphan_ttl) {
+                    reap_crash_orphan(&reaper_state, pty_id, crash_orphan_ttl);
+                }
                 let (sessions_empty, in_flight_empty) = {
                     let map = reaper_state.sessions.lock().unwrap_or_else(|e| e.into_inner());
                     let (plock, _) = &*reaper_state.spawn_pool;
@@ -988,6 +1026,7 @@ fn main() {
     let mut token_file: Option<PathBuf> = None;
     let mut pid_file: Option<PathBuf> = None;
     let mut idle_timeout_ms: u64 = DEFAULT_IDLE_TIMEOUT_MS;
+    let mut crash_orphan_ttl_ms: u64 = DEFAULT_CRASH_ORPHAN_TTL_MS;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -1005,6 +1044,13 @@ fn main() {
                 if let Some(raw) = args.next() {
                     if let Ok(parsed) = raw.parse::<u64>() {
                         idle_timeout_ms = parsed.max(250);
+                    }
+                }
+            }
+            "--crash-orphan-ttl-ms" => {
+                if let Some(raw) = args.next() {
+                    if let Ok(parsed) = raw.parse::<u64>() {
+                        crash_orphan_ttl_ms = parsed;
                     }
                 }
             }
@@ -1041,6 +1087,7 @@ fn main() {
             token_file: token_path,
             pid_file,
             idle_timeout: Duration::from_millis(idle_timeout_ms),
+            crash_orphan_ttl: Duration::from_millis(crash_orphan_ttl_ms),
         });
         return;
     }

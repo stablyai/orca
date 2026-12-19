@@ -1,4 +1,5 @@
 import { win32 as pathWin32 } from 'node:path'
+import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
 
 function readEnv(env: NodeJS.ProcessEnv, names: string[]): string | undefined {
   for (const name of names) {
@@ -106,4 +107,61 @@ export function isGitForWindowsBashPath(shellPath: string): boolean {
 
 export function isWindowsGitBashShellPath(shellPath: string): boolean {
   return isGitForWindowsBashPath(shellPath)
+}
+
+/** Distinguish Git for Windows install roots from Cygwin/MSYS2 using Git-specific launchers. */
+export const GIT_FOR_WINDOWS_ROOT_MARKERS = [
+  ['usr', 'bin', 'bash.exe'],
+  ['cmd', 'git.exe'],
+  ['git-bash.exe']
+] as const
+
+export type BashLauncherLexicalCheck =
+  | { kind: 'known'; isLauncher: boolean }
+  | { kind: 'check-root'; installRoot: string; key: string }
+
+export function classifyGitForWindowsBashLauncher(shellPath: string): BashLauncherLexicalCheck {
+  const normalized = pathWin32.normalize(shellPath)
+  const key = normalized.toLowerCase()
+  if (GIT_FOR_WINDOWS_BASH_LAUNCHER_PATTERN.test(key)) {
+    return { kind: 'known', isLauncher: true }
+  }
+  const binDirectory = pathWin32.dirname(normalized)
+  if (
+    pathWin32.basename(normalized).toLowerCase() !== 'bash.exe' ||
+    pathWin32.basename(binDirectory).toLowerCase() !== 'bin'
+  ) {
+    return { kind: 'known', isLauncher: false }
+  }
+  // `usr\bin\bash.exe` lands here too, and is refused because no install root sits inside `usr`.
+  return { kind: 'check-root', installRoot: pathWin32.dirname(binDirectory), key }
+}
+
+export type GitBashShellRequest =
+  | { kind: 'none' }
+  | { kind: 'default' }
+  | { kind: 'explicit'; candidate: string }
+
+export function classifyWindowsGitBashShellRequest(shell: string): GitBashShellRequest {
+  const trimmed = shell.trim()
+  if (!trimmed) {
+    return { kind: 'none' }
+  }
+  if (isWindowsGitBashShell(trimmed)) {
+    return { kind: 'default' }
+  }
+  // Accept both spellings used by resolveWindowsShellStartupFamily so launch and quoting agree.
+  const shellBasename = pathWin32.basename(trimmed).toLowerCase()
+  if (shellBasename !== 'bash.exe' && shellBasename !== 'bash') {
+    return { kind: 'none' }
+  }
+  if (pathWin32.isAbsolute(trimmed) || trimmed.includes('\\') || trimmed.includes('/')) {
+    const candidate = shellBasename === 'bash' ? `${trimmed}.exe` : trimmed
+    return isGitForWindowsBashPath(candidate) ? { kind: 'explicit', candidate } : { kind: 'none' }
+  }
+  return { kind: 'default' }
+}
+
+export function isPotentialWindowsGitBashShell(shell: string): boolean {
+  return classifyWindowsGitBashShellRequest(shell).kind !== 'none'
 }

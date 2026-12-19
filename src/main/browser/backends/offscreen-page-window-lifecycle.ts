@@ -3,25 +3,32 @@ import { BrowserWindow } from 'electron'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
 import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
+import { browserPageAttachFailureReason } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BrowserError } from '../browser-error'
 import type { BrowserSessionProfile } from '../../../shared/browser/workspaces/browser-workspace-types'
+import { CookieClearInProgress } from '../sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { installBrowserJavaScriptDialogs } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
-import { loadPageWhenReady } from '../extensions/profile-sessions/browser-extension-page-start'
+import { whenBrowserExtensionsStartFor } from '../extensions/profile-sessions/browser-extension-page-start'
 import type { ServeBrowserPageState } from '../../runtime/browser/headless/serve-browser-tab-layout'
 import { followPublicationLeasesWithFrameRate } from './offscreen-page-frame-rate'
 import type { OffscreenFreedPage } from './offscreen-page-idle-freeing'
 import { loadOffscreenPageUrl } from './offscreen-page-load'
 import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from '../../window/electron-emitter-listener-budget'
 
+// Match waitForTabRegistration. Offscreen pages have no interactive restore prompt.
+const OFFSCREEN_REGISTRATION_TIMEOUT_MS = 11_000
 const DEFAULT_VIEWPORT_WIDTH = 1280
 const DEFAULT_VIEWPORT_HEIGHT = 800
 
-export type PendingOffscreenCreate = {
-  partition: string
+type OffscreenCreateIdentity = {
+  profile: BrowserSessionProfile
   worktreeId: string | undefined
   url: string
+}
+
+export type PendingOffscreenCreate = OffscreenCreateIdentity & {
   cancelled: boolean
   cancel: () => void
   promise: Promise<{ browserPageId: string }>
@@ -60,10 +67,13 @@ export function resolveOffscreenCreateProfile(
   // Reuse desktop profile partitions to preserve cookies and storage.
   const profile = profileId
     ? browserSessionRegistry.getProfile(profileId)
-    : browserSessionRegistry.getDefaultProfile()
+    : browserSessionRegistry.getDefaultNewTabProfile()
   // A deleted profile must not fall back to Default's cookie jar, as on desktop.
   if (!profile || (expectedPartition !== undefined && profile.partition !== expectedPartition)) {
-    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+    throw new BrowserError(
+      'invalid_argument',
+      `Browser profile ${profileId ?? 'default'} was not found`
+    )
   }
   return profile
 }
@@ -87,21 +97,86 @@ export function assertOffscreenProfileSwitchValid(args: {
   }
 }
 
-export function needsOffscreenSessionInit(partition: string): boolean {
-  return Boolean(browserSessionRegistry.needsSessionInitialization?.(partition))
+function assertOffscreenSessionReady(partition: string): void {
+  const clearing = browserSessionRegistry.pendingCookieClear(partition)
+  if (clearing) {
+    throw new CookieClearInProgress(clearing)
+  }
+  if (browserSessionRegistry.needsSessionInitialization(partition)) {
+    throw new Error('browser_session_proxy_failed')
+  }
+}
+
+export async function prepareOffscreenProfile<T>(
+  profile: BrowserSessionProfile,
+  cancelled: PromiseWithResolvers<never>,
+  finish: () => T
+): Promise<T> {
+  const deadline = setTimeout(() => {
+    cancelled.reject(new Error('Tab registration timed out'))
+  }, OFFSCREEN_REGISTRATION_TIMEOUT_MS)
+  const wait = (work: Promise<unknown>): Promise<unknown> => Promise.race([work, cancelled.promise])
+  try {
+    while (true) {
+      try {
+        if (browserSessionRegistry.needsSessionInitialization(profile.partition)) {
+          // Join the full cookie restore while retaining the proxy's normal deadline.
+          await wait(
+            browserSessionRegistry.ensureSessionInitialized(profile.partition, {
+              readiness: 'navigation',
+              waitForCookieRestore: true
+            })
+          )
+          assertOffscreenSessionReady(profile.partition)
+        }
+        // A clear can interrupt an idle profile's reattach, so retry both steps after it.
+        await wait(browserSessionRegistry.attachExtensions(profile.id))
+        const starting = whenBrowserExtensionsStartFor(profile.id)
+        if (starting) {
+          await wait(starting)
+        }
+        assertOffscreenSessionReady(profile.partition)
+        break
+      } catch (error) {
+        const reason = browserPageAttachFailureReason(error)
+        if (reason === 'keychain_locked') {
+          throw new BrowserError(
+            'browser_session_cookie_restore_unread',
+            'Cannot read saved cookies. Unlock the host’s keychain and try again.'
+          )
+        }
+        if (reason === 'keychain_unavailable') {
+          throw new BrowserError(
+            'browser_session_cookie_restore_unread',
+            process.platform === 'linux'
+              ? 'Cannot read saved cookies. Set up and unlock GNOME Keyring or KWallet on the host, restart Orca with the matching --password-store setting, then try again.'
+              : 'Cannot read saved cookies. Unlock the host’s login keychain, restart orca serve from a signed-in desktop session, then try again.'
+          )
+        }
+        if (!(error instanceof CookieClearInProgress)) {
+          throw error
+        }
+        await wait(error.cleared)
+      }
+    }
+  } finally {
+    clearTimeout(deadline)
+  }
+  // Do not yield between the final clear check and creating or replacing the guest.
+  return finish()
 }
 
 export function joinPendingOffscreenCreate(
   pendingCreates: Map<string, PendingOffscreenCreate>,
   browserPageId: string,
-  identity: { partition: string; worktreeId: string | undefined; url: string }
+  identity: OffscreenCreateIdentity
 ): Promise<{ browserPageId: string }> | null {
   const pending = pendingCreates.get(browserPageId)
   if (!pending || pending.cancelled) {
     return null
   }
   if (
-    pending.partition === identity.partition &&
+    pending.profile.partition === identity.profile.partition &&
     pending.worktreeId === identity.worktreeId &&
     pending.url === identity.url
   ) {
@@ -114,7 +189,7 @@ export function joinPendingOffscreenCreate(
 export function schedulePendingOffscreenCreate(
   pendingCreates: Map<string, PendingOffscreenCreate>,
   browserPageId: string,
-  identity: { partition: string; worktreeId: string | undefined; url: string },
+  identity: OffscreenCreateIdentity,
   finish: () => { browserPageId: string }
 ): Promise<{ browserPageId: string }> {
   const cancelledDeferred = Promise.withResolvers<never>()
@@ -134,15 +209,13 @@ export function schedulePendingOffscreenCreate(
   }
   entry.promise = (async () => {
     try {
-      const init =
-        browserSessionRegistry.ensureSessionInitialized?.(identity.partition) ?? Promise.resolve()
-      // Avoid unhandled rejection if init fails after this create was already cancelled.
-      void init.catch(() => {})
-      await Promise.race([init, cancelledDeferred.promise])
-      if (entry.cancelled) {
-        throw new Error(`Browser page ${browserPageId} was closed before creation finished`)
-      }
-      return finish()
+      return await prepareOffscreenProfile(identity.profile, cancelledDeferred, () => {
+        if (entry.cancelled || pendingCreates.get(browserPageId) !== entry) {
+          throw new Error(`Browser page ${browserPageId} was closed before creation finished`)
+        }
+        pendingCreates.delete(browserPageId)
+        return finish()
+      })
     } finally {
       if (pendingCreates.get(browserPageId) === entry) {
         pendingCreates.delete(browserPageId)
@@ -222,10 +295,9 @@ export function startOffscreenPageLoad(args: {
   win: BrowserWindow
   requestedUrl: string
   freed: OffscreenFreedPage | undefined
-  extensionsReady: Promise<void> | null
   requestedUrlByWindow: WeakMap<BrowserWindow, string>
 }): void {
-  const { win, requestedUrl, freed, extensionsReady, requestedUrlByWindow } = args
+  const { win, requestedUrl, freed, requestedUrlByWindow } = args
   const url = requestedUrl || 'about:blank'
   // A woken page comes back with its back/forward list; a failed or superseded restore still
   // left that history, so only an empty page needs the saved URL.
@@ -239,10 +311,7 @@ export function startOffscreenPageLoad(args: {
               : loadOffscreenPageUrl(win, url)
           )
       : loadOffscreenPageUrl(win, url)
-  const loaded = extensionsReady
-    ? loadPageWhenReady(win.webContents, extensionsReady, load)
-    : load()
-  void loaded
+  void load()
     .catch((error) => {
       console.warn(
         '[offscreen-browser] page load failed:',
@@ -250,8 +319,7 @@ export function startOffscreenPageLoad(args: {
       )
     })
     .finally(() => {
-      // Only a first load still held for extensions needs the submitted address; once it
-      // settles, keep no bearer token in main for the life of the window.
+      // A profile switch only needs the submitted address until the first load settles.
       requestedUrlByWindow.set(win, redactKagiSessionToken(requestedUrl))
     })
 }

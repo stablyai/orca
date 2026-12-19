@@ -93,6 +93,13 @@ fn main() {
         for name in ["ELECTRON_RUN_AS_NODE", "BUN_BE_BUN", "BUN_OPTIONS"] {
             env::remove_var(name);
         }
+        // The runtime lives in the profile, so it cannot find the app's resources by itself.
+        env::set_var("ORCA_CLI_ELECTRON_EXECUTABLE", &electron_path);
+        env::set_var(
+            "ORCA_CLI_APP_ROOT",
+            resources_directory.join("app.asar.unpacked"),
+        );
+        env::set_var("ORCA_APP_RESOURCES_PATH", resources_directory);
         run_cli_with_prefix(
             &bun_aot_path,
             &[OsString::from("--orca-internal-child")],

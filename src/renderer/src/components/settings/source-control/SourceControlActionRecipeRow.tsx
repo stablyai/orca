@@ -45,6 +45,10 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   /** Anchor a settings deep link can scroll to and highlight. */
   sectionId?: string
   source?: SourceControlAiSettings
+  /** Paired remote host environment ID when editing that host's text action (#72122). */
+  remoteEnvironmentId?: string
+  hostDefaultTuiAgent?: TuiAgent | 'blank' | null
+  hostDisabledTuiAgents?: TuiAgent[]
   /** Lets the text picker save model lists the CLI reports. */
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
   onTextModelChoiceChange?: (
@@ -98,6 +102,9 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   actionId,
   sectionId,
   source,
+  remoteEnvironmentId,
+  hostDefaultTuiAgent,
+  hostDisabledTuiAgents,
   onTextModelChoiceChange,
   writeSourceControlAiSettings,
   setupDiscardSignal,
@@ -150,7 +157,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
             <p className="text-[11px] text-muted-foreground">
               {t(
                 'auto.components.settings.source.control.action.recipe.options.commitMessageSharedModel',
-                'Pull request details, Branch name and Chat name can also use this model when they don’t pick their own; their “Same as default” option shows which model they use.'
+                'Pull request details, Branch name and Chat name inherit this model when set to “Same as default”.'
               )}
             </p>
           ) : null}
@@ -190,6 +197,9 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
               actionId={actionId}
               agent={selectedAgent}
               source={source}
+              remoteEnvironmentId={remoteEnvironmentId}
+              hostDefaultTuiAgent={hostDefaultTuiAgent}
+              hostDisabledTuiAgents={hostDisabledTuiAgents}
               draft={draftValue}
               draftScope={draftScope}
               disabled={isSavingTemplate}

@@ -8,6 +8,8 @@ import { registerPty } from '../../../memory/pty-registry'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { peekCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { publishSpawnAccount } from './spawn-account'
 import {
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
@@ -58,6 +60,15 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     target: state.codexSelectionTarget,
     settings: deps.getSettings?.()
   })
+  publishSpawnAccount(
+    state,
+    input.paneKey,
+    input.resumeArgvDropped,
+    state.isDaemonHostSpawn ? peekCodexPaneAccount(result.id) : null,
+    input.registration.rendererLaunchAuthority?.launchToken ??
+      result.launchNote?.launchToken ??
+      input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN
+  )
   recordTerminalMcpPaneForSpawn({
     ptyId: result.id,
     isReattach: result.isReattach === true,
@@ -172,6 +183,14 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
         ? { launchEnv: input.codexLaunchEnv }
         : {})
   })
+  if (
+    result.isReattach === true &&
+    input.paneKey &&
+    !args.connectionId &&
+    state.codexSelectionTarget.runtime !== 'wsl'
+  ) {
+    runtime?.reconcileHydratedTerminalLimit?.(input.paneKey)
+  }
   return { kind: 'committed', result: input.response }
 }
 

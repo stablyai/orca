@@ -1,7 +1,10 @@
 // #68892: a tab session.tabs lists no row for (a whole-commit diff from Git Graph, say) closes on the
 // server's layout; session.tabs.close answers tab_not_found and the frames would draw it again.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PublishedTab } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type {
+  PublishedBrowserTab,
+  PublishedTab
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { EditorTabView } from '../../../../../shared/editor/views/editor-tab-view-types'
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
 import { serverLayoutApplyFor } from './server-layout-apply'
@@ -49,7 +52,11 @@ const cleanups: (() => void)[] = []
 
 const HELD_FILE = '/home/me/project/a.ts'
 
-function serveLayout(env: string, tabs: PublishedTab[]): void {
+function serveLayout(
+  env: string,
+  tabs: PublishedTab[],
+  browserTabs: PublishedBrowserTab[] = []
+): void {
   cleanups.push(
     provideServerLayoutApplyRoutes(env, (worktreeId) =>
       worktreeId === WS
@@ -63,7 +70,7 @@ function serveLayout(env: string, tabs: PublishedTab[]): void {
               groups: [{ id: 'g-1', tabIds: tabs.map((tab) => tab.id) }],
               tabs,
               editorFiles: [{ filePath: HELD_FILE, relativePath: 'a.ts', language: 'typescript' }],
-              browserTabs: []
+              browserTabs
             })
           }
         : null
@@ -192,5 +199,64 @@ describe.each(WSL_ENVS)('closing a rowless server tab on %s', (env) => {
       )
     )
     expect(closeWebRuntimeSessionTab).toHaveBeenCalledTimes(1)
+  })
+
+  it('routes closeTabs to the server for desktop-only tabs (unset page env or missing local record) but not server-owned tabs', () => {
+    const env = WSL_ENVS[0]!
+    const clientHost = { browserHostClientId: 'host-a', desktopOnly: true as const, savedAt: 1 }
+    const kinds = ['desktop-only', 'server-owned', 'unhydrated'] as const
+    serveLayout(
+      env,
+      kinds.map((k) => ({
+        ...diffTab(`tab-${k}`, undefined),
+        kind: 'browser',
+        entityId: `br-${k}`
+      })),
+      [{ id: 'br-unhydrated', sessionProfileId: null, pageIds: ['p-u'], createdAt: 1, clientHost }]
+    )
+    const base = {
+      worktreeId: WS,
+      url: 'about:blank',
+      title: 'New Tab',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 1
+    }
+    const drawn = {
+      unifiedTabsByWorktree: {
+        [WS]: (['desktop-only', 'server-owned'] as const).map((k, sortOrder) => ({
+          id: `tab-${k}`,
+          entityId: `br-${k}`,
+          worktreeId: WS,
+          groupId: 'g-1',
+          contentType: 'browser' as const,
+          label: 'New Tab',
+          customLabel: null,
+          color: null,
+          sortOrder,
+          createdAt: 1
+        }))
+      },
+      browserTabsByWorktree: {
+        [WS]: [
+          { ...base, id: 'br-desktop-only', clientHost },
+          { ...base, id: 'br-server-owned' }
+        ]
+      },
+      browserPagesByWorkspace: {
+        'br-desktop-only': [{ ...base, id: 'page-d', workspaceId: 'br-desktop-only' }],
+        'br-server-owned': [{ ...base, id: 'page-s', workspaceId: 'br-server-owned' }]
+      }
+    }
+    expect(serverLayoutApplyFor(env, WS, close('tab-desktop-only'), drawn)?.command).toEqual(
+      close('tab-desktop-only')
+    )
+    expect(serverLayoutApplyFor(env, WS, close('tab-unhydrated'), {})?.command).toEqual(
+      close('tab-unhydrated')
+    )
+    expect(serverLayoutApplyFor(env, WS, close('tab-server-owned'), drawn)).toBeNull()
   })
 })

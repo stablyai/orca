@@ -1,10 +1,22 @@
 import { BRIDGE_MEDIA_READ_MAX_BYTES, type BridgeMediaItem } from './bridge-media-verbs'
 import type { NativeVerbs } from './use-native-verbs'
+import { encodeBase64Bytes } from '../../../transport/encryption/base64-byte-codec'
 import { MobileImageBase64Accumulator } from '../../../files/attachments/mobile-image-base64-accumulator'
 
 // Share chunked media reads across picker and clipboard; 18 MiB raw images exceed the 8 MiB reply ceiling and must stay behind handles until read.
 
 function decodeBase64(value: string): Uint8Array {
+  if (
+    value.length % 4 === 0 &&
+    'fromBase64' in Uint8Array &&
+    typeof Uint8Array.fromBase64 === 'function'
+  ) {
+    try {
+      return Uint8Array.fromBase64(value)
+    } catch {
+      // Keep atob's error for malformed bridge replies.
+    }
+  }
   const binary = atob(value)
   const bytes = new Uint8Array(binary.length)
   for (let index = 0; index < binary.length; index += 1) {
@@ -51,11 +63,22 @@ export async function readStagedMediaItem(
   verbs: NativeVerbs,
   item: BridgeMediaItem
 ): Promise<string> {
-  const accumulator = new MobileImageBase64Accumulator()
+  let first: Uint8Array | undefined
+  let accumulator: MobileImageBase64Accumulator | undefined
   for await (const bytes of readStagedMediaBytes(verbs, item)) {
+    if (!first && !accumulator) {
+      // A one-read item encodes directly, skipping the accumulator's copy.
+      first = bytes
+      continue
+    }
+    accumulator ??= new MobileImageBase64Accumulator()
+    if (first) {
+      accumulator.append(first)
+      first = undefined
+    }
     accumulator.append(bytes)
   }
-  return accumulator.finish()
+  return accumulator ? accumulator.finish() : encodeBase64Bytes(first ?? new Uint8Array(0))
 }
 
 // Keep finally cleanup quiet so it cannot replace the original read refusal.

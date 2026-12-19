@@ -1,5 +1,7 @@
 import { openingFence } from './markdown-code-fence'
 import {
+  BLANK_BEFORE_ATTRIBUTE,
+  ITEM_BLOCKS_ATTRIBUTE,
   renderInline,
   SOURCE_BREAK_ATTRIBUTE,
   WRAP_INDENT_ATTRIBUTE
@@ -58,10 +60,15 @@ export function renderListItems(
         const children = item.children.length
           ? renderListItems(scope, item.children, renderBlocks)
           : ''
+        const blockAttrs =
+          (item.blockSource === undefined ? '' : ` ${ITEM_BLOCKS_ATTRIBUTE}=""`) +
+          (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '')
         if (kind === 'task') {
           const checked = item.task === true
+          const numberAttr =
+            item.orderedNumber === null ? '' : ` data-list-number="${item.orderedNumber}"`
           return (
-            `<li data-checked="${String(checked)}"><label contenteditable="false">` +
+            `<li data-checked="${String(checked)}"${numberAttr}${blockAttrs}><label contenteditable="false">` +
             `<input type="checkbox" ${checked ? 'checked ' : ''}${scope.editable ? '' : 'disabled '}/>` +
             `</label><div>${itemContent(item, renderBlocks)}${children}</div></li>`
           )
@@ -70,7 +77,7 @@ export function renderListItems(
           kind === 'ol' && item.orderedNumber !== null
             ? ` value="${item.orderedNumber}" data-list-number="${item.orderedNumber}"`
             : ''
-        return `<li${orderedAttrs}>${itemContent(item, renderBlocks)}${children}</li>`
+        return `<li${orderedAttrs}${blockAttrs}>${itemContent(item, renderBlocks)}${children}</li>`
       })
       .join('')
     html.push(`<${tag}${attrs}>${rendered}</${tag}>`)

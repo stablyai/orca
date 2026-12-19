@@ -207,6 +207,8 @@ export type WorkspaceBotOwner = {
   placement?: 'top-level'
   /** Set when the owning bot is deleted; hides it from live placement while keeping `how: 'created'` for cleanup. */
   released?: true
+  /** Bot chat session that created this workspace, so CLI-created workers without a Dispatch group under it. */
+  originChatSessionId?: string
 }
 
 export type AutomationWorkspaceProvenance = {
@@ -244,6 +246,8 @@ export type GitPushTarget = {
   remoteUrl?: string
   /** True when Orca added this remote while preparing a fork-PR worktree. */
   remoteCreated?: boolean
+  /** Local branch that owns this push target; guards untargeted remote operations after external checkouts. */
+  localBranchName?: string
 }
 
 export type GitHubPrStartPoint = {

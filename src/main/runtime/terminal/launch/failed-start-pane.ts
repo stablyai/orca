@@ -14,6 +14,7 @@ import {
   clearPaneSleeping,
   clearSleepingPanesForLivePty,
   isPaneStartHeld,
+  markPaneExited,
   markPaneSleeping,
   paneStartFailure,
   type PaneFactSources,
@@ -29,6 +30,7 @@ import {
 import { allocateTerminalPaneIdentity } from '../identity/runtime-terminal-pane-identity'
 import { OrcaRuntimeWithCreateTerminal } from './terminal-create'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
+import { isLaunchStarting } from './launch-evidence'
 import { isHoldingForNewerProtocolDaemon } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
 import type { TerminalWorkspaceCreationEvidence } from './terminal-workspace-scope'
@@ -117,8 +119,12 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
             pty.connectionId === null &&
             !isRemoteRuntimePtyId(ptyId) &&
             pty.lastOutputAt == null &&
+            // An in-flight start already bound this pane; a repeat startPane must join it, not restart it.
+            this.paneStartStatuses.peek(paneKey)?.status !== 'starting' &&
             record !== undefined &&
-            isHibernationDoneRecord(record)
+            isHibernationDoneRecord(record) &&
+            // Main's own launch of that agent, not yet printing, is its resume, not the shell it left.
+            !isLaunchStarting(pty, record.agent)
           )
         }
       },
@@ -177,6 +183,13 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     )
   }
 
+  protected override isRestoredPaneExited(
+    paneKey: string,
+    boundPtyId: string | undefined
+  ): boolean {
+    return this.paneStartStatuses.peekBoundTo(paneKey, boundPtyId)?.status === 'exited'
+  }
+
   protected paneStartStatusArgs: PaneStartArgsOf = (opts) => ({
     startStatus: {
       sink: this.paneStartStatuses,
@@ -218,6 +231,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     if (!mainOwnsTabLayout(this.getWorkspaceSessionHostIdsForTab(worktreeId, pane.tabId))) {
       return Promise.reject(new Error('host_not_owned'))
     }
+    const target = { worktreeId, ...pane }
     const draftNotPasted = (draft: { agent: TuiAgent }): void =>
       this.notifier?.startupDraftNotPasted?.({ worktreeId, tabId: pane.tabId, agent: draft.agent })
     const run = (): Promise<RuntimeTerminalCreate> =>
@@ -229,7 +243,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
             this.pasteStartupDraftWhenReady(handle, draft, () => draftNotPasted(draft)),
           draftNotPasted
         },
-        { worktreeId, ...pane },
+        target,
         opts,
         (createOpts) =>
           // Background: the window already shows the tab, so main reveals nothing.
@@ -243,18 +257,13 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           })
       )
     const paneKey = `${pane.tabId}:${pane.leafId}`
-    const { tabCreate } = opts
-    const launchStatus = opts.initialAgentStatus
+    const { tabCreate, initialAgentStatus: launchStatus } = opts
     // One start per pane: a view's attach waits for this one, and a later startPane joins it.
     return (
       this.startPaneWith(
-        { worktreeId, ...pane },
+        target,
         async () => {
-          await writeWindowTab(
-            (command) => this.applyLayoutCommand(command),
-            { worktreeId, ...pane },
-            tabCreate
-          )
+          await writeWindowTab((command) => this.applyLayoutCommand(command), target, tabCreate)
           const created = await run()
           // Shown with the terminal it started, so every view that attaches seeds it, a reload too.
           if (launchStatus && created.ptyId && !created.isReattach) {
@@ -278,19 +287,24 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     start: PaneStartFact | null
   }> {
     const found = await this.settledPaneStart(pane)
+    const paneKey = `${pane.tabId}:${pane.leafId}`
     return {
       ...found,
       resumable: storedPaneResumeRecordIn(
         this.getWorkspaceSessionForWorktree(pane.worktreeId),
         pane
       ),
-      start: this.paneStartStatuses.peek(`${pane.tabId}:${pane.leafId}`)
+      start: this.paneStartStatuses.peekBoundTo(paneKey, found.ptyId ?? undefined)
     }
   }
 
   /** Layout-owner build: whether an attached view's terminal still runs (it may exit while registering). */
   isAttachedTerminalLive(ptyId: string): boolean {
     return this.ptysById.get(ptyId)?.connected === true
+  }
+
+  protected override notePaneExited(paneKey: string, exitCode: number, ptyId: string): void {
+    markPaneExited(this.paneStartStatuses, paneKey, exitCode, ptyId)
   }
 
   protected notePaneSleeping(paneKey: string): void {
