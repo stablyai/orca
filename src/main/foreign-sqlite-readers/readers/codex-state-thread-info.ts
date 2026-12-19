@@ -25,7 +25,11 @@ const readStr = (row: unknown, key: 'name' | 'rollout_path' | 'id'): string | nu
 }
 
 /** Open only in a worker: reads one Codex thread's rollout_path and spawned descendants read-only. */
-export function readCodexStateThreadInfo(dbPath: string, threadId: string): CodexStateThreadInfo {
+export function readCodexStateThreadInfo(
+  dbPath: string,
+  threadId: string,
+  includeChildren = true
+): CodexStateThreadInfo {
   if (!existsSync(dbPath)) {
     return { ok: true, rolloutPath: null, children: [] }
   }
@@ -54,6 +58,11 @@ export function readCodexStateThreadInfo(dbPath: string, threadId: string): Code
         ? db.prepare('SELECT rollout_path FROM threads WHERE id=? LIMIT 1').get(threadId)
         : undefined)
     const rolloutPath = readStr(pathRow, 'rollout_path')
+
+    // Adoption only needs the selected path. Walking spawn edges can scan every thread's source JSON.
+    if (!includeChildren) {
+      return { ok: true, rolloutPath, children: [] }
+    }
 
     const edgeTerms: string[] = []
     if (has('thread_spawn_edges')) {

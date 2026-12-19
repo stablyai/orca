@@ -41,7 +41,7 @@ export function handleForeignSqliteReaderRequest(
         return {
           id,
           ok: true,
-          value: readCodexStateThreadInfo(request.dbPath, request.threadId)
+          value: readCodexStateThreadInfo(request.dbPath, request.threadId, request.includeChildren)
         }
       case 'codexGoneRunRollout':
         return readCodexGoneRunRollout(request).then((value) => ({ id, ok: true, value }))
