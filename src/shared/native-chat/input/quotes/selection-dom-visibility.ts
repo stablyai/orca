@@ -1,3 +1,7 @@
+/** Elements skipped when serializing visible text or checking visible selection boundaries. */
+export const SELECTION_HIDDEN_SELECTOR =
+  '.select-none, .sr-only, [aria-hidden="true"], [hidden], [data-native-chat-secret], button, input, textarea, script, style, svg'
+
 const NON_TEXT_CONTAINERS = new Set([
   'SCRIPT',
   'STYLE',
@@ -145,7 +149,7 @@ export function elementPreservesNewlines(element: Element, caches: StyleCaches):
   return whiteSpace ? /^(pre|break-spaces)/.test(whiteSpace) : element.closest('pre') !== null
 }
 
-function computedStyle(element: Element, caches: StyleCaches): CSSStyleDeclaration | null {
+export function computedStyle(element: Element, caches: StyleCaches): CSSStyleDeclaration | null {
   const cached = caches.style.get(element)
   if (cached !== undefined) {
     return cached
