@@ -22291,6 +22291,7 @@
         },
         "copySuccess": "Artifact link copied",
         "copyFailed": "Could not copy artifact link",
+        "publicationConflict": "This file already has a saved publication. Manage the existing copy before publishing again.",
         "copyLink": "Copy link",
         "openInBrowser": "Open in browser",
         "preview": "Artifact preview",

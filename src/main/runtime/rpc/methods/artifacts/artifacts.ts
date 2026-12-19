@@ -1,6 +1,8 @@
 import { defineMethod } from '../../core'
 import {
   ArtifactsDeleteParams,
+  DocumentWriteRequest,
+  DocumentSourceRequest,
   ListOptions,
   MobileArtifactListParams,
   SourceRequest,
@@ -48,6 +50,20 @@ export const ARTIFACT_METHODS = [
         }
       }
     }
+  }),
+  defineMethod({
+    name: 'artifacts.getPublishedDocumentLink',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DocumentSourceRequest,
+    handler: (params, { runtime }) => runtime.getPublishedDocumentArtifactState(params)
+  }),
+  defineMethod({
+    name: 'artifacts.publishDocument',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DocumentWriteRequest,
+    handler: (params, { runtime, signal }) => runtime.publishArtifact(params, signal)
   }),
   defineMethod({
     name: 'artifacts.list',

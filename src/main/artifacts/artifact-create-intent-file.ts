@@ -16,6 +16,7 @@ export type ArtifactCreateIntent = {
   scope: ArtifactShareScope
   idempotencyKey: string
   body: ArtifactWriteBody
+  requireMatchingBody?: true
 }
 
 const INTENT_KEY_PREFIX_BYTES = 64 * 1024
@@ -83,7 +84,8 @@ export async function readIntent(path: string): Promise<ArtifactCreateIntent> {
     typeof intent.idempotencyKey !== 'string' ||
     !intent.idempotencyKey ||
     !isScope(intent.scope) ||
-    !isWriteBody(intent.body)
+    !isWriteBody(intent.body) ||
+    (intent.requireMatchingBody !== undefined && intent.requireMatchingBody !== true)
   ) {
     throw new Error('Artifact create recovery record has an unsupported format.')
   }
