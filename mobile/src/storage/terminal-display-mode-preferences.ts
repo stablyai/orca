@@ -6,6 +6,7 @@ import {
   parseStoredTerminalDesktopWidthKeys,
   serializeScopedTerminalDisplayModes,
   trimOldestKeys,
+  type DisplayModeWriteDelta,
   type DisplayModeWriteScope
 } from './terminal-display-mode-codec'
 
@@ -184,9 +185,13 @@ export function saveTerminalDisplayModeChoice(
           })
         }
       }
+      const deltas: DisplayModeWriteDelta[] = [...snapshot].map(([writtenKey, writtenMode]) => ({
+        key: writtenKey,
+        mode: writtenMode
+      }))
       await persistMirrored(
         TERMINAL_DISPLAY_MODES_STORAGE_KEY,
-        serializeScopedTerminalDisplayModes(pinnedKeys, [...scopeMap.values()])
+        serializeScopedTerminalDisplayModes(pinnedKeys, [...scopeMap.values()], deltas)
       )
       for (const [writtenKey, writtenMode] of snapshot) {
         if (pendingLocalChoices.get(writtenKey) === writtenMode) {

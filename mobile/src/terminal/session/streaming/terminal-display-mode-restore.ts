@@ -26,18 +26,13 @@ export function restoreSavedTerminalDesktopWidth(args: {
   hostId?: string
   worktreeId?: string
   tabId: string | null
-  displayMode: unknown
+  displayMode?: unknown
   deviceToken?: string | null
   isCurrent: () => boolean
   restoredRef: { current: boolean }
 }): void {
-  if (
-    args.restoredRef.current ||
-    args.displayMode === 'desktop' ||
-    !args.hostId ||
-    !args.worktreeId ||
-    !args.tabId
-  ) {
+  // Re-send an explicit pin once even if the host reports passive desktop mode.
+  if (args.restoredRef.current || !args.hostId || !args.worktreeId || !args.tabId) {
     return
   }
   void ensureTerminalDisplayModesLoaded().then(() => {

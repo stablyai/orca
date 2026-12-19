@@ -3,6 +3,7 @@ import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/p
 const MAX_TERMINAL_DISPLAY_MODE_ENTRIES = 100
 
 export type DisplayModeWriteScope = { hostId: string; worktreeId: string }
+export type DisplayModeWriteDelta = { key: string; mode: 'auto' | 'desktop' }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -76,12 +77,51 @@ function parseTerminalDisplayModeWriteScopes(raw: string | null): {
   return { hasScopes: true, scopes }
 }
 
+function parseTerminalDisplayModeWriteDeltas(raw: string | null): {
+  hasDeltas: boolean
+  deltas: DisplayModeWriteDelta[]
+} {
+  if (raw === null) {
+    return { hasDeltas: false, deltas: [] }
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { hasDeltas: false, deltas: [] }
+  }
+  if (!isRecord(parsed) || !('deltas' in parsed)) {
+    return { hasDeltas: false, deltas: [] }
+  }
+  const deltas: DisplayModeWriteDelta[] = []
+  if (Array.isArray(parsed.deltas)) {
+    for (const item of parsed.deltas) {
+      if (
+        isRecord(item) &&
+        typeof item.key === 'string' &&
+        item.key.length > 0 &&
+        (item.mode === 'auto' || item.mode === 'desktop')
+      ) {
+        deltas.push({ key: item.key, mode: item.mode })
+      }
+    }
+  }
+  return { hasDeltas: true, deltas }
+}
+
 export function serializeScopedTerminalDisplayModes(
   keys: Set<string>,
-  scopes: readonly DisplayModeWriteScope[]
+  scopes: readonly DisplayModeWriteScope[],
+  deltas: readonly DisplayModeWriteDelta[] = []
 ): string {
   const serialize = () =>
-    scopes.length === 0 ? JSON.stringify([...keys]) : JSON.stringify({ scopes, keys: [...keys] })
+    scopes.length === 0 && deltas.length === 0
+      ? JSON.stringify([...keys])
+      : JSON.stringify({
+          ...(scopes.length > 0 ? { scopes } : {}),
+          ...(deltas.length > 0 ? { deltas } : {}),
+          keys: [...keys]
+        })
   let serialized = serialize()
   while (keys.size > 1 && serialized.length > PAGE_STORAGE_MAX_VALUE_CHARS) {
     const oldest = keys.values().next().value
@@ -116,6 +156,22 @@ function mergeTerminalDisplayModesForPrefixes(
   prefixes: readonly string[]
 ): string | null {
   const matches = (key: string) => prefixes.some((prefix) => key.startsWith(prefix))
+  const { hasDeltas, deltas } = parseTerminalDisplayModeWriteDeltas(incomingRaw)
+  if (hasDeltas) {
+    // Apply per-key deltas so a stale page in the same workspace cannot drop sibling pins.
+    const merged = new Set(parseStoredTerminalDesktopWidthKeys(existingRaw))
+    for (const { key, mode } of deltas) {
+      if (!matches(key)) {
+        continue
+      }
+      merged.delete(key)
+      if (mode === 'desktop') {
+        merged.add(key)
+      }
+    }
+    trimOldestKeys(merged)
+    return JSON.stringify([...merged])
+  }
   const merged = new Set<string>()
   for (const key of parseStoredTerminalDesktopWidthKeys(existingRaw)) {
     if (!matches(key)) {

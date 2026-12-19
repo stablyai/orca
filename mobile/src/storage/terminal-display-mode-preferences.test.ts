@@ -76,7 +76,7 @@ describe('terminal display mode preferences', () => {
     expect(stored).toEqual(['h1\0wt1\0tab-a', 'h1\0wt1\0tab-b', 'h1\0wt1\0tab-c'])
   })
 
-  it('re-applies saved Desktop width only when the host is not already in desktop mode and stream is current', async () => {
+  it('re-applies saved Desktop width once per subscription including passive desktop mode', async () => {
     await saveTerminalDisplayModeChoice('h1', 'wt1', 'tab1', 'desktop')
     clearTerminalDisplayModePreferences()
 
@@ -86,18 +86,19 @@ describe('terminal display mode preferences', () => {
       typeof restoreSavedTerminalDesktopWidth
     >[0]['client']
 
-    // Already desktop: no request.
+    // Unsaved tab: no request.
     restoreSavedTerminalDesktopWidth({
       client,
       handle: 'term-1',
       hostId: 'h1',
       worktreeId: 'wt1',
-      tabId: 'tab1',
-      displayMode: 'desktop',
+      tabId: 'tab-unsaved',
+      displayMode: 'auto',
       isCurrent: () => true,
       restoredRef: { current: false }
     })
-    await Promise.resolve()
+    await ensureTerminalDisplayModesLoaded()
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(sendRequest).not.toHaveBeenCalled()
 
     // Unmounted/stale stream: no request.
@@ -111,11 +112,10 @@ describe('terminal display mode preferences', () => {
       isCurrent: () => false,
       restoredRef: { current: false }
     })
-    await ensureTerminalDisplayModesLoaded()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(sendRequest).not.toHaveBeenCalled()
 
-    // Saved desktop + host reports auto + stream current: restores desktop once.
+    // Saved desktop + host reports passive desktop + stream current: re-pins once.
     const restoredRef = { current: false }
     restoreSavedTerminalDesktopWidth({
       client,
@@ -123,7 +123,7 @@ describe('terminal display mode preferences', () => {
       hostId: 'h1',
       worktreeId: 'wt1',
       tabId: 'tab1',
-      displayMode: 'auto',
+      displayMode: 'desktop',
       deviceToken: 'dev-1',
       isCurrent: () => true,
       restoredRef
@@ -136,6 +136,21 @@ describe('terminal display mode preferences', () => {
       mode: 'desktop',
       client: { id: 'dev-1', type: 'mobile' }
     })
+
+    // Second call on the same subscription does not re-send.
+    restoreSavedTerminalDesktopWidth({
+      client,
+      handle: 'term-1',
+      hostId: 'h1',
+      worktreeId: 'wt1',
+      tabId: 'tab1',
+      displayMode: 'auto',
+      deviceToken: 'dev-1',
+      isCurrent: () => true,
+      restoredRef
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(sendRequest).toHaveBeenCalledTimes(1)
   })
 
   it('adopts cross-WebView shell storage refreshes on already-hydrated pages without reverting local toggles', async () => {
@@ -205,7 +220,7 @@ describe('terminal display mode preferences', () => {
     const addPayload = await memory.current!.getItem(TERMINAL_DISPLAY_MODES_STORAGE_KEY)
     expect(
       JSON.parse(mergeTerminalDisplayModesForHostArea(existing, addPayload, 'h1') ?? '[]')
-    ).toEqual(['h1\0wt-b\0tab-b1', 'h2\0wt-x\0tab-x1', 'h1\0wt-a\0tab-a1', 'h1\0wt-a\0tab-a2'])
+    ).toEqual(['h1\0wt-a\0tab-a1', 'h1\0wt-b\0tab-b1', 'h2\0wt-x\0tab-x1', 'h1\0wt-a\0tab-a2'])
 
     // Clearing Auto on wt-a removes only wt-a entries and leaves wt-b and h2 intact.
     clearTerminalDisplayModePreferences()
@@ -231,5 +246,40 @@ describe('terminal display mode preferences', () => {
     expect(
       JSON.parse(mergeTerminalDisplayModesForHostArea(existing, legacyPayload, 'h1') ?? '[]')
     ).toEqual(['h2\0wt-x\0tab-x1', 'h1\0wt-c\0tab-c1'])
+  })
+
+  it('applies per-key deltas so stale sibling pages in the same workspace keep each other pins', () => {
+    const existing = JSON.stringify(['h1\0wt1\0tab-a', 'h1\0wt2\0tab-other'])
+    const staleAdd = JSON.stringify({
+      scopes: [{ hostId: 'h1', worktreeId: 'wt1' }],
+      deltas: [
+        { key: 'h1\0wt1\0tab-b', mode: 'desktop' },
+        { key: 'h1\0wt2\0tab-rogue', mode: 'desktop' },
+        { key: 'h2\0wt9\0tab-rogue', mode: 'desktop' }
+      ],
+      keys: ['h1\0wt1\0tab-b']
+    })
+    expect(
+      JSON.parse(mergeTerminalDisplayModesForWorkspace(existing, staleAdd, 'h1', 'wt1') ?? '[]')
+    ).toEqual(['h1\0wt1\0tab-a', 'h1\0wt2\0tab-other', 'h1\0wt1\0tab-b'])
+    expect(
+      JSON.parse(mergeTerminalDisplayModesForHostArea(existing, staleAdd, 'h1') ?? '[]')
+    ).toEqual(['h1\0wt1\0tab-a', 'h1\0wt2\0tab-other', 'h1\0wt1\0tab-b'])
+
+    const withBoth = JSON.stringify(['h1\0wt1\0tab-a', 'h1\0wt1\0tab-b', 'h1\0wt2\0tab-other'])
+    const staleClear = JSON.stringify({
+      scopes: [{ hostId: 'h1', worktreeId: 'wt1' }],
+      deltas: [
+        { key: 'h1\0wt1\0tab-b', mode: 'auto' },
+        { key: 'h1\0wt2\0tab-other', mode: 'auto' }
+      ],
+      keys: []
+    })
+    expect(
+      JSON.parse(mergeTerminalDisplayModesForWorkspace(withBoth, staleClear, 'h1', 'wt1') ?? '[]')
+    ).toEqual(['h1\0wt1\0tab-a', 'h1\0wt2\0tab-other'])
+    expect(
+      JSON.parse(mergeTerminalDisplayModesForHostArea(withBoth, staleClear, 'h1') ?? '[]')
+    ).toEqual(['h1\0wt1\0tab-a', 'h1\0wt2\0tab-other'])
   })
 })
