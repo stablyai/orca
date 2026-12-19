@@ -424,9 +424,7 @@ export function NativeChatQuestionCard({
                       : CONFIRM_LABEL[confirmLabel]()
                 }
                 answered={confirmLabel !== 'skip' && !outlinedConfirm}
-                enterHint={
-                  currentAnswered && !isSubmitting && !q.multiSelect && !freeTextInput?.multiline
-                }
+                enterHint={currentAnswered && !isSubmitting && !q.multiSelect}
                 disabled={blocked || waitsOnFiles || nothingToSend || confirmBlocked}
                 onConfirm={() => confirm()}
               />
