@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import type { ProjectOnePasswordConnector } from '../../../../../../shared/project/project-types'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
@@ -39,12 +39,17 @@ export function ProjectOnePasswordProviderDialog({
   const [vault, setVault] = useState(initialConfig?.vault ?? '')
   const [account, setAccount] = useState(initialConfig?.account ?? '')
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
   const verifyCommand = account.trim() ? `op whoami --account ${account.trim()}` : 'op whoami'
 
   const handleSubmit = async (event?: React.FormEvent): Promise<void> => {
     event?.preventDefault()
+    if (savingRef.current) {
+      return
+    }
+    savingRef.current = true
     setSaving(true)
     setErrorText(null)
     try {
@@ -54,22 +59,28 @@ export function ProjectOnePasswordProviderDialog({
         ...(account.trim() ? { account: account.trim() } : {}),
         ...(initialConfig?.connectHost ? { connectHost: initialConfig.connectHost } : {})
       })
-      setSaving(false)
     } catch (error) {
-      setSaving(false)
       setErrorText(error instanceof Error ? error.message : String(error))
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
   const handleDisconnect = async (): Promise<void> => {
+    if (savingRef.current) {
+      return
+    }
+    savingRef.current = true
     setSaving(true)
     setErrorText(null)
     try {
       await onDisconnect()
-      setSaving(false)
     } catch (error) {
-      setSaving(false)
       setErrorText(error instanceof Error ? error.message : String(error))
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 

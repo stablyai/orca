@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ProjectAwsSecretsManagerConnector } from '../../../../../../shared/project/project-types'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate } from '@/i18n/use-translate'
@@ -35,6 +35,7 @@ export function ProjectAwsProviderDialog({
   const [region, setRegion] = useState(initialConfig?.region ?? 'us-east-1')
   const [localProfile, setLocalProfile] = useState(initialConfig?.localProfile ?? '')
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const [regionError, setRegionError] = useState<string | null>(null)
   const [errorText, setErrorText] = useState<string | null>(null)
 
@@ -47,10 +48,14 @@ export function ProjectAwsProviderDialog({
 
   const handleSubmit = async (event?: React.FormEvent): Promise<void> => {
     event?.preventDefault()
+    if (savingRef.current) {
+      return
+    }
     if (!trimmedRegion) {
       setRegionError(t('settings.project.connectors.awsRequired', 'Provide an AWS region.'))
       return
     }
+    savingRef.current = true
     setRegionError(null)
     setErrorText(null)
     setSaving(true)
@@ -61,22 +66,28 @@ export function ProjectAwsProviderDialog({
         ...(trimmedProfile ? { localProfile: trimmedProfile } : {}),
         ...(initialConfig?.roleArn ? { roleArn: initialConfig.roleArn } : {})
       })
-      setSaving(false)
     } catch (error) {
-      setSaving(false)
       setErrorText(error instanceof Error ? error.message : String(error))
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
   const handleDisconnect = async (): Promise<void> => {
+    if (savingRef.current) {
+      return
+    }
+    savingRef.current = true
     setSaving(true)
     setErrorText(null)
     try {
       await onDisconnect()
-      setSaving(false)
     } catch (error) {
-      setSaving(false)
       setErrorText(error instanceof Error ? error.message : String(error))
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
