@@ -7,6 +7,7 @@ import type {
 } from '../../../../shared/project/task-folder/task-folder-types'
 import { copyCompanionIncludedFiles } from './task-folder-include-copy'
 import { addTaskFolderGitMember, runTaskFolderGit } from './task-folder-git'
+import { refreshInferredTaskFolderBase } from './task-folder-member-base-refresh'
 import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
@@ -156,6 +157,7 @@ export async function materializePlainFolderTaskFolder(args: {
         memberDefaultBase: companion.defaultBaseBranch,
         memberDefaultRemote: companion.defaultRemote,
         refreshRemoteBase: args.refreshRemoteBase,
+        refreshUnconfiguredBase: refreshInferredTaskFolderBase,
         onWarning: (warning) => warnings.push(warning),
         requestedBaseBranch: baseBranch,
         checkoutPath,

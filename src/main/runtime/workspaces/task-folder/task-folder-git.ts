@@ -229,6 +229,7 @@ export async function addTaskFolderGitMember(
   args: MemberBase & {
     branchName: string
     checkoutPath: string
+    refreshUnconfiguredBase?: (repoPath: string) => Promise<string | undefined>
   }
 ): Promise<void> {
   const branch = assertSafeGitArg(args.branchName, 'branch')
@@ -237,7 +238,18 @@ export async function addTaskFolderGitMember(
       `Branch "${branch}" already exists in "${args.memberDisplayName}". Choose a different branch name.`
     )
   }
-  const base = await resolveTaskFolderMemberBaseRef(args)
+  const selectedBase = await resolveTaskFolderMemberBaseRef(args)
+  // Inference affects only the checkout start point, never the branch's upstream.
+  const unconfigured =
+    !args.memberOverrideBase?.trim() &&
+    !args.requestedBaseBranch?.trim() &&
+    !args.memberDefaultBase?.trim() &&
+    !args.memberDefaultRemote?.trim()
+  const base =
+    selectedBase ??
+    (args.refreshRemoteBase && unconfigured
+      ? await args.refreshUnconfiguredBase?.(args.repoPath)
+      : undefined)
   await runTaskFolderGit(args.repoPath, [
     'worktree',
     'add',
@@ -248,15 +260,15 @@ export async function addTaskFolderGitMember(
     args.checkoutPath,
     ...(base ? [base] : [])
   ])
-  if (base?.startsWith('refs/remotes/')) {
+  if (selectedBase?.startsWith('refs/remotes/')) {
     const wslDistro = parseWslUncPath(args.checkoutPath)?.distro
     const options = wslDistro ? { wslDistro } : {}
-    const remoteTrackingBase = await resolveRemoteTrackingBase(args.repoPath, base, options)
+    const remoteTrackingBase = await resolveRemoteTrackingBase(args.repoPath, selectedBase, options)
     await trackSameNameRemoteBase(
       args.checkoutPath,
       branch,
-      base.slice('refs/remotes/'.length),
-      base,
+      selectedBase.slice('refs/remotes/'.length),
+      selectedBase,
       { ...options, remoteTrackingBase: remoteTrackingBase ?? undefined }
     )
   }
