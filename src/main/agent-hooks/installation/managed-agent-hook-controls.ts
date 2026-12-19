@@ -1,5 +1,6 @@
 import {
   isAgentHookInstallAllowed,
+  isAgentHookInstallEnabled,
   type AgentHookConsentGlobalSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type {
@@ -14,7 +15,6 @@ import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-export { shouldContinueManagedHookStartup } from './managed-agent-hook-startup'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
@@ -72,6 +72,14 @@ export function resolveStartupManagedHookAction(
   return isAgentStatusHooksEnabled(settings) ? 'install' : 'skip'
 }
 
+export function shouldContinueManagedHookStartup(
+  isQuitting: boolean,
+  settings: ManagedHookSettings,
+  agent: AgentHookTarget
+): boolean {
+  return !isQuitting && isAgentHookInstallEnabled(settings, agent)
+}
+
 function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallStatus {
   return {
     agent,
@@ -97,6 +105,10 @@ function skippedStatus(
   }
 }
 
+const DISABLED_DETAIL = 'Agent status hooks were disabled before install completed.'
+const hooksDisabled = (agent: AgentHookTarget) =>
+  skippedStatus(agent, 'hooks_disabled', DISABLED_DETAIL)
+
 function selectedInstallers(options: InstallOptions): readonly ManagedAgentHookInstaller[] {
   if (!options.agents) {
     return MANAGED_AGENT_HOOK_INSTALLERS
@@ -111,6 +123,9 @@ async function runInstaller(
   options: ManagedAgentHookInstallOptions
 ): Promise<AgentHookInstallStatus> {
   const [agent, install] = entry
+  if (options.shouldContinue?.() === false) {
+    return hooksDisabled(agent)
+  }
   try {
     return await install(options)
   } catch (error) {
@@ -131,7 +146,11 @@ async function refreshExistingManagedScripts(
 ): Promise<void> {
   const allowed = options.agents ? new Set(options.agents) : null
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
-    if ((allowed !== null && !allowed.has(agent)) || !isAllowed(agent)) {
+    if (
+      (allowed !== null && !allowed.has(agent)) ||
+      !isAllowed(agent) ||
+      options.shouldContinue?.(agent) === false
+    ) {
       continue
     }
     try {
@@ -151,14 +170,12 @@ export async function installManagedAgentHooks(
   await refreshExistingManagedScripts(options, isAllowed)
   const installers = selectedInstallers(options)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
-  const enabledInstallers = installers.filter(([agent]) => !disabled.has(agent) && isAllowed(agent))
-  const targets = enabledInstallers.flatMap(([agent]) => {
-    const target = getManagedAgentHookTarget(agent)
+  const targets = installers.flatMap(([agent]) => {
+    const target =
+      !disabled.has(agent) && isAllowed(agent) ? getManagedAgentHookTarget(agent) : null
     return target ? [target] : []
   })
-  const knownPresent = options.knownPresentAgents?.length
-    ? new Set(options.knownPresentAgents)
-    : null
+  const known = options.knownPresentAgents?.length ? new Set(options.knownPresentAgents) : null
   let presenceByAgent: Awaited<ReturnType<typeof detectLocalManagedAgentCliPresence>> = {}
   let presenceErrorDetail: string | null = null
   try {
@@ -170,58 +187,40 @@ export async function installManagedAgentHooks(
           })
   } catch (error) {
     presenceErrorDetail = error instanceof Error ? error.message : String(error)
-    if (!knownPresent) {
-      const skipped = installers.map(([agent]) =>
-        disabled.has(agent)
-          ? skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.')
-          : !isAllowed(agent)
-            ? skippedStatus(agent, 'not_consented', AGENT_HOOK_NOT_CONSENTED_DETAIL)
-            : skippedStatus(agent, 'cli_presence_unknown', presenceErrorDetail ?? '')
-      )
-      recordManagedAgentHookOutcomes(skipped)
-      return skipped
-    }
   }
 
   const { shouldContinue } = options
   const results: AgentHookInstallStatus[] = []
   for (const entry of installers) {
     const [agent] = entry
-    if (disabled.has(agent)) {
-      results.push(skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.'))
-      continue
-    }
-    if (!isAllowed(agent)) {
-      results.push(skippedStatus(agent, 'not_consented', AGENT_HOOK_NOT_CONSENTED_DETAIL))
-      continue
-    }
-    if (shouldContinue && !shouldContinue(agent)) {
-      results.push(
-        skippedStatus(
-          agent,
-          'hooks_disabled',
-          'Agent status hooks were disabled before install completed.'
-        )
-      )
-      continue
-    }
     const presence = presenceByAgent[agent]
-    if (presence?.state !== 'found' && !knownPresent?.has(agent)) {
-      results.push(
-        skippedStatus(
-          agent,
-          presence?.state === 'unknown' || presenceErrorDetail !== null
-            ? 'cli_presence_unknown'
-            : 'cli_not_found',
-          presenceErrorDetail ?? 'CLI not found; managed hook install skipped.'
-        )
-      )
+    const skip = disabled.has(agent)
+      ? skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.')
+      : !isAllowed(agent)
+        ? skippedStatus(agent, 'not_consented', AGENT_HOOK_NOT_CONSENTED_DETAIL)
+        : presenceErrorDetail !== null && !known?.has(agent)
+          ? skippedStatus(agent, 'cli_presence_unknown', presenceErrorDetail)
+          : shouldContinue && !shouldContinue(agent)
+            ? hooksDisabled(agent)
+            : presence?.state !== 'found' && !known?.has(agent)
+              ? skippedStatus(
+                  agent,
+                  presence?.state === 'unknown' ? 'cli_presence_unknown' : 'cli_not_found',
+                  'CLI not found; managed hook install skipped.'
+                )
+              : null
+    if (skip) {
+      results.push(skip)
       continue
     }
     const cliVersion =
       agent === 'claude' && presence?.state === 'found' && presence.executablePath
         ? await probeClaudeCliVersion(presence.executablePath)
         : null
+    if (shouldContinue && !shouldContinue(agent)) {
+      results.push(hooksDisabled(agent))
+      continue
+    }
     results.push(
       await runInstaller(entry, options.onInstallError, {
         ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),

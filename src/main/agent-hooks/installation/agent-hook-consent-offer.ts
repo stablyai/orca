@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path, { join } from 'node:path'
 import type { AgentHookConsentTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -31,13 +32,13 @@ import { getConfigPath as getKimiConfigPath } from '../../kimi/hook-service'
 import { getKiroStandaloneHooksFilePath } from '../../kiro/standalone-hook-settings'
 import { getMuseConfigPath } from '../../muse/hook-settings'
 import { openClaudeHookService } from '../../openclaude/hook-service'
+import { ORCA_OPENCODE2_PLUGIN_FILE } from '../../opencode/status-hooks/hook-service'
 import { ORCA_OPENCODE_PLUGIN_FILE } from '../../opencode/status-hooks/overlay-dir-names'
 import { ORCA_PI_AGENT_STATUS_EXTENSION_FILE } from '../../pi/managed-extensions/agent-status/agent-status-extension-source'
 import { getDefaultPiAgentDir } from '../../pi/managed-extensions/titlebar-extension-service'
 import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
 import { qwenCodeHookService } from '../../qwen-code/hook-service'
 import { getZCodeConfigPath } from '../../zcode/hook-settings'
-import { ORCA_OPENCODE2_PLUGIN_FILE } from './opencode-pi-plugin-hook-files'
 
 type PathApi = Pick<typeof path, 'isAbsolute' | 'relative' | 'sep'>
 
@@ -58,37 +59,57 @@ export function shortenHomePath(
     : `~${api.sep}${rel}`
 }
 
-function hermesDisplayHome(settings?: AgentLaunchProfileSettings): string {
-  const explicit = readEnvironmentVariable(process.env, 'HERMES_HOME')?.trim()
-  const appData =
-    !explicit && process.platform === 'win32'
-      ? readEnvironmentVariable(process.env, 'LOCALAPPDATA')?.trim()
-      : ''
-  const base =
-    explicit ||
-    (appData && path.isAbsolute(appData) ? join(appData, 'hermes') : join(homedir(), '.hermes'))
+async function isExistingDirectoryAsync(candidate: string): Promise<boolean> {
+  try {
+    return (await stat(candidate)).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+export async function resolveHermesDisplayHome(
+  settings?: AgentLaunchProfileSettings,
+  input: {
+    env?: NodeJS.ProcessEnv
+    homeDir?: string
+    platform?: NodeJS.Platform
+    directoryExists?: (candidate: string) => Promise<boolean>
+  } = {}
+): Promise<string> {
+  const env = input.env ?? process.env
+  const platform = input.platform ?? process.platform
+  const api = platform === process.platform ? path : platform === 'win32' ? path.win32 : path.posix
+  const explicit = readEnvironmentVariable(env, 'HERMES_HOME', platform)?.trim()
+  let base = explicit || api.join(input.homeDir ?? homedir(), '.hermes')
+  if (!explicit && platform === 'win32') {
+    const raw = readEnvironmentVariable(env, 'LOCALAPPDATA', platform)?.trim()
+    if (raw && raw.length <= 32_768 && !raw.includes('\0') && api.isAbsolute(raw)) {
+      const appData = api.join(api.resolve(raw), 'hermes')
+      const exists = input.directoryExists ?? isExistingDirectoryAsync
+      base = !(await exists(appData)) && (await exists(base)) ? base : appData
+    }
+  }
   return hermesSettingsHome(settings ?? {}, base)
 }
 
-export function resolveCanonicalOpenCodeConfigDir(
+function resolveCanonicalOpenCodeConfigDir(
   agent: 'opencode' | 'opencode2',
-  settings?: AgentLaunchProfileSettings,
-  env: NodeJS.ProcessEnv = process.env,
-  homeDir = homedir()
+  settings?: AgentLaunchProfileSettings
 ): string {
   const xdg = settings ? resolveTuiAgentLaunchEnv(agent, settings).XDG_CONFIG_HOME : undefined
-  return resolveOpenCodeConfigDirectory(xdg ? { ...env, XDG_CONFIG_HOME: xdg } : env, homeDir)
+  return resolveOpenCodeConfigDirectory(
+    xdg ? { ...process.env, XDG_CONFIG_HOME: xdg } : process.env
+  )
 }
 
-export function resolveCanonicalPiAgentDir(
+function resolveCanonicalPiAgentDir(
   kind: PiAgentKind,
-  settings?: AgentLaunchProfileSettings,
-  env: NodeJS.ProcessEnv = process.env,
-  homeDir = homedir()
+  settings?: AgentLaunchProfileSettings
 ): string {
   const launch = settings ? resolveTuiAgentLaunchEnv(kind, settings) : {}
+  const homeDir = homedir()
   const read = (k: string) => {
-    const v = (launch[k] ?? env[k])?.trim()
+    const v = (launch[k] ?? process.env[k])?.trim()
     return v ? expandLeadingHomePath(v, homeDir) : undefined
   }
   const src = read(SOURCE_AGENT_DIR_ENV_BY_KIND[kind])
@@ -105,11 +126,14 @@ export function resolveCanonicalPiAgentDir(
   }
   return getDefaultPiAgentDir(
     kind,
-    kind === 'omp' ? (launch.PI_CONFIG_DIR ?? env.PI_CONFIG_DIR) : undefined
+    kind === 'omp' ? (launch.PI_CONFIG_DIR ?? process.env.PI_CONFIG_DIR) : undefined
   )
 }
 
-const TARGET_PATHS: Record<AgentHookConsentTarget, (s?: AgentLaunchProfileSettings) => string> = {
+const TARGET_PATHS: Record<
+  AgentHookConsentTarget,
+  (s?: AgentLaunchProfileSettings) => string | Promise<string>
+> = {
   claude: () => claudeHookService.getConfigPath(),
   openclaude: () => openClaudeHookService.getConfigPath(),
   codex: () => getRealHomeHooksJsonPath(),
@@ -125,7 +149,7 @@ const TARGET_PATHS: Record<AgentHookConsentTarget, (s?: AgentLaunchProfileSettin
   'command-code': () => getCommandCodeConfigPath(),
   grok: () => getGrokConfigPath(),
   copilot: () => getCopilotConfigPath(),
-  hermes: (s) => join(hermesDisplayHome(s), 'config.yaml'),
+  hermes: async (s) => join(await resolveHermesDisplayHome(s), 'config.yaml'),
   devin: () => getDevinConfigPath(),
   kimi: () => getKimiConfigPath(),
   muse: () => getMuseConfigPath(),
@@ -149,12 +173,12 @@ const TARGET_PATHS: Record<AgentHookConsentTarget, (s?: AgentLaunchProfileSettin
     )
 }
 
-export const resolveAgentHookConsentTargetPath = (
+export const resolveAgentHookConsentTargetPath = async (
   agent: AgentHookConsentTarget,
   s?: AgentLaunchProfileSettings
-) => TARGET_PATHS[agent](s)
+): Promise<string> => await TARGET_PATHS[agent](s)
 
-export const resolveAgentHookConsentDisplayPath = (
+export const resolveAgentHookConsentDisplayPath = async (
   agent: AgentHookConsentTarget,
   s?: AgentLaunchProfileSettings
-) => shortenHomePath(TARGET_PATHS[agent](s))
+): Promise<string> => shortenHomePath(await TARGET_PATHS[agent](s))

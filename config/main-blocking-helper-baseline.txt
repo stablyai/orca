@@ -12,9 +12,13 @@
 1 src/main/acp/shared-server/acp-shared-server-process.ts # one-shot: spawns one shared ACP server per account/launch key via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/acp/text-task/acp-text-task.ts
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
+1 src/main/agent-hooks/installation/agent-hook-consent-plugins.ts # runs only on a user answer (switch on); reuses the existing CLI presence detector the install path already uses
+1 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
 2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
 3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
+2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
+1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 2 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
@@ -182,6 +186,7 @@
 2 src/main/claude-usage/transcript-file-discovery.ts
 11 src/main/claude/agent-view/agent-view-install.ts
 2 src/main/claude/agent-view/agent-view-plugin.ts
+1 src/main/claude/agent-view/agent-view-service.ts
 1 src/main/claude/child-process/claude-agent-sdk-process-spawn.ts
 1 src/main/claude/configuration/claude-folder-trust-file.ts
 1 src/main/claude/conversation-naming/claude-naming-invocation.ts

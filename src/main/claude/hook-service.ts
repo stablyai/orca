@@ -81,6 +81,7 @@ type ClaudeHookInstallOptions = {
 
 type ClaudeHookTargetOptions = ClaudeHookInstallOptions & {
   configDir?: string
+  shouldContinue?: () => boolean
 }
 
 const DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS: ClaudeHookServiceOptions = {
@@ -190,8 +191,8 @@ export class ClaudeHookService {
 
   install(options: ClaudeHookTargetOptions = {}): AgentHookInstallStatus {
     const refused = refuseProfileAtDefaultHome(this.options, options.configDir)
-    if (refused) {
-      return refused
+    if (refused || options.shouldContinue?.() === false) {
+      return refused ?? this.getStatus(options)
     }
     const configPath = getConfigPath(this.options.settings, options.configDir)
     const scriptPath = getManagedScriptPath(this.options.settings)
