@@ -23,7 +23,10 @@ import {
 } from '../../window/visibility/main-window-visibility'
 import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
-import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
+import {
+  createMainWindowBundleRecovery,
+  isCurrentRecoveryMainWindow
+} from './main-window-renderer-recovery-prompt'
 import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
 import {
@@ -114,6 +117,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   if (state.isServeMode) {
     applyServeDesktopWindowActivationPolicy({ warn: console.warn, background: revealInBackground })
   }
+  const bundleRecovery = createMainWindowBundleRecovery()
   const window = createMainWindow(state.nativeSettings, {
     getIsQuitting: () => state.isQuitting,
     onQuitAborted: abortMainProcessQuit,
@@ -138,18 +142,20 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
         isCrashReportReason(details.reason) &&
         getExpectedTeardownScope(webContentsId, false) === 'none'
       ) {
-        void installedBundleRestart.onRendererExit()
+        bundleRecovery.onUnplannedDeath(details, webContentsId, liveness)
       }
     },
     shouldRecoverRenderer: (details, webContentsId) =>
       !installedBundleRestart.isReloadSuppressed() &&
+      isCurrentRecoveryMainWindow(webContentsId) &&
       shouldRecoverRendererAfterProcessGone({
         reason: details.reason,
         expectedTeardown: getExpectedTeardownScope(webContentsId, false)
       }),
+    ...(app.isPackaged ? { canRecoverRenderer: bundleRecovery.canRecoverRenderer } : {}),
     subscribeRendererRecoveryResume: installedBundleRestart.onReloadHoldReleased,
-    onRendererRecoveryExhausted: ({ details, recentRecoveryCount, cause, lowCommit, retry }) => {
-      // Name non-breaker failures separately so diagnostics do not misreport an opened breaker.
+    onRendererRecoveryExhausted: (info) => {
+      const { details, recentRecoveryCount, cause, lowCommit } = info
       recordDurableCrashBreadcrumb(
         cause === 'reload-stalled'
           ? 'renderer_recovery_reload_exhausted'
@@ -165,12 +171,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
           ...lowCommit
         }
       )
-      void showRendererRecoveryPrompt(
-        recentRecoveryCount,
-        cause,
-        retry,
-        lowCommit?.availableCommitMB
-      )
+      void bundleRecovery.showExhaustedPrompt(info)
     },
     deferLoad: true,
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
@@ -195,6 +196,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     // Pair the intent breadcrumb with its path-free outcome.
     onRecoveryReloadOutcome: ({ status, ...outcome }) => {
       recordDurableCrashBreadcrumb(`renderer_recovery_reload_${status}`, outcome)
+      bundleRecovery.onReloadOutcome(rendererWebContentsId, status, outcome.errorCode)
     }
   })
   recordCrashBreadcrumb('main_window_created')
@@ -215,6 +217,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const trayCreateFallback = setTimeout(createTray, TRAY_CREATE_FALLBACK_MS)
   trayCreateFallback.unref?.()
   const rendererWebContentsId = window.webContents.id
+  bundleRecovery.bindWindow(rendererWebContentsId)
   const onFirstWindowLoad = (): void => {
     clearExpectedRendererReload(rendererWebContentsId)
     recordCrashBreadcrumb('main_window_loaded')
@@ -235,6 +238,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
         applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
       }
     }
+    bundleRecovery.dispose(rendererWebContentsId)
     clearExpectedRendererReload(rendererWebContentsId)
     if (!hasFullTrustWindow()) {
       stopSyntheticTitleSpinnerTimer()
@@ -294,7 +298,10 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       })
   })
   logStartupMilestone('load-start')
-  loadMainWindow(window, options.loadObserver)
+  loadMainWindow(
+    window,
+    bundleRecovery.wrapLoadObserver(rendererWebContentsId, options.loadObserver)
+  )
   hostInitialization.resolve()
   return window
 }

@@ -1,19 +1,32 @@
+import type { InstalledBundleRecoveryVerdict } from './installed-bundle-replacement'
+
+export type InstalledBundleTerminalKind = 'incomplete' | 'stale'
+export type InstalledBundleFailureVerdict = 'replaced' | InstalledBundleTerminalKind
+
+const DEFAULT_CHECK_TIMEOUT_MS = 1_000
+
 export type InstalledBundleRestartGateDeps = {
-  isInstalledBundleReplaced: () => Promise<boolean>
+  inspectInstalledBundle: () => Promise<InstalledBundleRecoveryVerdict>
   isQuitting: () => boolean
   /** Registers the relaunch synchronously; throws when it could not be registered. */
   registerRelaunch: () => void
   quitForRelaunch: () => Promise<void>
-  recordRendererExitBreadcrumb: () => void
+  showTerminalPrompt: (kind: InstalledBundleTerminalKind) => Promise<void>
+  recordRendererExitBreadcrumb: (verdict: InstalledBundleFailureVerdict) => void
+  checkTimeoutMs?: number
 }
 
 export type InstalledBundleRestartGate = {
-  onRendererExit: () => Promise<void>
+  onRendererFailure: (isStillValid?: () => boolean) => Promise<boolean>
+  canRecoverRenderer: (isStillValid?: () => boolean) => Promise<boolean>
+  /** Invalidates pending failure verdicts after a successful load, window close, or window replacement. */
+  invalidatePendingChecks: () => void
   requestRestart: () => Promise<void>
-  /** Releases the reload hold and wakes held-back renderer recovery. */
+  /** Releases replaced-bundle reload hold; keeps terminalHold latched. */
   onQuitAborted: () => void
   onReloadHoldReleased: (listener: () => void) => () => void
   isReloadSuppressed: () => boolean
+  getTerminalHold: () => InstalledBundleTerminalKind | null
 }
 
 /**
@@ -24,11 +37,14 @@ export type InstalledBundleRestartGate = {
 export function createInstalledBundleRestartGate(
   deps: InstalledBundleRestartGateDeps
 ): InstalledBundleRestartGate {
-  let checking = false
+  let inFlightCheck: Promise<boolean> | null = null
+  let checkGeneration = 0
   let relaunchRegistered = false
   let quitting = false
-  // Only a confirmed replacement holds back reloads; a slow or negative check must not strand the window.
+  // Only a confirmed replacement or terminal bundle fault holds back reloads.
   let reloadSuppressed = false
+  let terminalHold: InstalledBundleTerminalKind | null = null
+  let terminalPromptShown = false
   const releaseListeners = new Set<() => void>()
 
   const releaseReloadHold = (): void => {
@@ -41,61 +57,170 @@ export function createInstalledBundleRestartGate(
     }
   }
 
-  const requestRestart = async (): Promise<void> => {
-    if (quitting) {
+  const triggerTerminalPrompt = (kind: InstalledBundleTerminalKind): void => {
+    if (terminalPromptShown || deps.isQuitting() || quitting) {
       return
     }
-    quitting = true
-    if (!relaunchRegistered) {
-      try {
-        deps.registerRelaunch()
-      } catch (error) {
-        // Nothing registered and no quit started, so a later attempt may try again.
-        quitting = false
-        throw error
+    terminalPromptShown = true
+    void deps.showTerminalPrompt(kind).catch((error: unknown) => {
+      terminalPromptShown = false
+      console.warn(
+        '[app] Bundle prompt failed:',
+        error instanceof Error ? error.name : typeof error
+      )
+    })
+  }
+
+  const latchTerminal = (kind: InstalledBundleTerminalKind): void => {
+    terminalHold = kind
+    reloadSuppressed = true
+    deps.recordRendererExitBreadcrumb(kind)
+    triggerTerminalPrompt(kind)
+  }
+
+  const inspectBounded = (): Promise<InstalledBundleRecoveryVerdict> =>
+    new Promise((resolve) => {
+      let settled = false
+      const finish = (verdict: InstalledBundleRecoveryVerdict): void => {
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          resolve(verdict)
+        }
       }
-      relaunchRegistered = true
+      const timer = setTimeout(
+        () => finish({ status: 'ok' }),
+        deps.checkTimeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS
+      )
+      timer.unref?.()
+      void deps.inspectInstalledBundle().then(finish, () => finish({ status: 'ok' }))
+    })
+
+  const abortRestartHold = (): void => {
+    quitting = false
+    releaseReloadHold()
+  }
+
+  const onAutoRestartFailed = (error: unknown): void => {
+    abortRestartHold()
+    console.warn(
+      '[app] Replaced-bundle restart failed:',
+      error instanceof Error ? error.name : typeof error
+    )
+  }
+
+  const isGateHeld = (checkSuppressed = false): boolean => {
+    if (terminalHold) {
+      triggerTerminalPrompt(terminalHold)
+      return true
     }
-    // Stays latched until the quit is vetoed: cleanup can resolve long before the quit lands.
-    await deps.quitForRelaunch()
+    return (checkSuppressed && reloadSuppressed) || quitting
+  }
+
+  const applyVerdict = (verdict: InstalledBundleRecoveryVerdict): boolean => {
+    if (verdict.status === 'ok') {
+      return true
+    }
+    if (isGateHeld()) {
+      return false
+    }
+    // Leave ordinary reload recovery in charge during external quit, abortable updater preflight, or prior relaunch.
+    if (deps.isQuitting() || (verdict.status === 'replaced' && relaunchRegistered)) {
+      return true
+    }
+    if (verdict.status !== 'replaced') {
+      latchTerminal(verdict.status)
+      return false
+    }
+    reloadSuppressed = quitting = true
+    deps.recordRendererExitBreadcrumb('replaced')
+    try {
+      deps.registerRelaunch()
+      relaunchRegistered = true
+    } catch (error) {
+      onAutoRestartFailed(error)
+      return true
+    }
+    // Resolve from disk verdict without awaiting cleanup so a quit veto is never dropped.
+    void deps.quitForRelaunch().catch(onAutoRestartFailed)
+    return false
+  }
+
+  const runFailureCheck = (isStillValid?: () => boolean): Promise<boolean> => {
+    if (isStillValid?.() === false) {
+      return Promise.resolve(true)
+    }
+    if (isGateHeld(true)) {
+      return Promise.resolve(false)
+    }
+    if (deps.isQuitting()) {
+      return Promise.resolve(true)
+    }
+    if (inFlightCheck) {
+      return inFlightCheck
+    }
+    const gen = checkGeneration
+    const check = inspectBounded().then((verdict) => {
+      if (inFlightCheck === check) {
+        inFlightCheck = null
+      }
+      return gen !== checkGeneration || isStillValid?.() === false ? true : applyVerdict(verdict)
+    })
+    return (inFlightCheck = check)
+  }
+
+  const requestRestart = async (): Promise<void> => {
+    if (isGateHeld() || deps.isQuitting()) {
+      return
+    }
+    reloadSuppressed = quitting = true
+    const verdict = await inspectBounded()
+    // Require positive replaced revalidation; never relaunch on timeout, ok, stale, or incomplete.
+    if (verdict.status !== 'replaced') {
+      quitting = false
+      latchTerminal('incomplete')
+      return
+    }
+    if (deps.isQuitting()) {
+      return abortRestartHold()
+    }
+    try {
+      if (!relaunchRegistered) {
+        deps.registerRelaunch()
+        relaunchRegistered = true
+      }
+      await deps.quitForRelaunch()
+    } catch (error) {
+      abortRestartHold()
+      throw error
+    }
   }
 
   return {
-    onRendererExit: async () => {
-      // After a vetoed restart the registered relaunch waits for the user's own quit; do not force another.
-      if (checking || reloadSuppressed || relaunchRegistered || deps.isQuitting()) {
-        return
-      }
-      checking = true
-      try {
-        const replaced = await deps.isInstalledBundleReplaced()
-        // A focus-prompt restart may have registered, or been vetoed, while the stat ran.
-        if (!replaced || relaunchRegistered || quitting || deps.isQuitting()) {
-          return
-        }
-        reloadSuppressed = true
-        deps.recordRendererExitBreadcrumb()
-        await requestRestart()
-      } catch (error) {
-        // A restart that failed to start must hand recovery back to the reload path.
-        releaseReloadHold()
-        console.warn(
-          '[app] Failed to restart for replaced bundle after renderer exit:',
-          error instanceof Error ? error.name : typeof error
-        )
-      } finally {
-        checking = false
+    onRendererFailure: runFailureCheck,
+    canRecoverRenderer: runFailureCheck,
+    invalidatePendingChecks: () => {
+      checkGeneration += 1
+      inFlightCheck = null
+      if (terminalHold && !quitting) {
+        terminalPromptShown = false
       }
     },
     requestRestart,
     onQuitAborted: () => {
       quitting = false
+      if (terminalHold) {
+        // Keep terminalHold latched; reset prompt latch to reoffer on demand without a modal loop.
+        terminalPromptShown = false
+        return
+      }
       releaseReloadHold()
     },
     onReloadHoldReleased: (listener) => {
       releaseListeners.add(listener)
       return () => releaseListeners.delete(listener)
     },
-    isReloadSuppressed: () => reloadSuppressed
+    isReloadSuppressed: () => reloadSuppressed,
+    getTerminalHold: () => terminalHold
   }
 }

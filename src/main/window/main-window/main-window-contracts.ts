@@ -35,6 +35,8 @@ export type CreateMainWindowOptions = {
     details: Electron.RenderProcessGoneDetails,
     webContentsId: number
   ) => boolean
+  /** Async gate before issuing a recovery reload or escalation (e.g. installed bundle check). */
+  canRecoverRenderer?: () => Promise<boolean>
   /** Lets an owner that vetoed recovery via shouldRecoverRenderer hand it back later. */
   subscribeRendererRecoveryResume?: (resume: () => void) => () => void
   /** Surface breaker exhaustion or a recovery load that produced no document. */
@@ -46,7 +48,9 @@ export type CreateMainWindowOptions = {
     /** Set with cause 'low-commit': the Windows commit reading that stopped the auto-reload. */
     lowCommit?: LowCommitOomVerdict
     /** Watch manual retries too so a second stall can raise the prompt again. */
-    retry?: () => void
+    retry: () => void
+    /** Releases this prompt slot if presentation was cancelled or dismissed without retrying. */
+    releasePrompt?: () => void
   }) => void
   /** Defer renderer load until IPC handlers are registered, or eager renderer calls race into missing channels. */
   deferLoad?: boolean

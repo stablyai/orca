@@ -17,8 +17,8 @@ import {
   setBeforeRelaunchHook
 } from '../startup/quit/app-relaunch'
 import {
-  isInstalledBundleReplaced,
-  recordLaunchBundleIdentity
+  inspectInstalledBundleForRecovery,
+  isInstalledBundleReplaced
 } from '../startup/quit/installed-bundle-replacement'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
 import { resolveSenderWindow } from '../window/app-window-routing'
@@ -136,7 +136,6 @@ function resolveDevFeatureWallAssetDir(): string {
 
 export function registerAppHandlers(store: Store, options: RegisterAppHandlersOptions): void {
   setBeforeRelaunchHook(options.onBeforeRelaunch)
-  recordLaunchBundleIdentity()
   if (process.env.ORCA_E2E_MENU_BAR === '1' && process.env.ORCA_E2E_USER_DATA_DIR) {
     ipcMain.handle('e2e:menuBar', (event, command: unknown) => {
       if (
@@ -292,6 +291,9 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   ipcMain.handle('app:restart', async (event) => {
     if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
       return
+    }
+    if ((await inspectInstalledBundleForRecovery()).status === 'incomplete') {
+      throw new Error('Installed bundle is incomplete')
     }
     relaunchApp('admin-restart')
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)

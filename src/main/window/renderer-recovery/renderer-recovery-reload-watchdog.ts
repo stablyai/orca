@@ -98,13 +98,45 @@ export function createRendererRecoveryReloadWatchdog(args: {
   // Keep one prompt until answered; native message boxes cannot be dismissed programmatically.
   let prompt: RecoveryPromptSubject | null = null
   let documentLanded = false
+  let cleared = false
+  let retryChecking = false
   let timer: ReturnType<typeof setTimeout> | null = null
 
-  const clearTimer = (): void => {
-    if (timer) {
-      clearTimeout(timer)
-      timer = null
+  const isShutdown = (): boolean =>
+    Boolean(cleared || isWindowClosing() || opts?.getIsQuitting?.()) ||
+    mainWindow.isDestroyed() ||
+    isSystemSessionEnding()
+
+  const gateRecovery = (
+    details: Electron.RenderProcessGoneDetails,
+    expected: RecoveryReload | null,
+    onAllowed: () => void,
+    holdRetry = false
+  ): void => {
+    const finish = (allowed: boolean): void => {
+      if (cleared) {
+        return
+      }
+      if (holdRetry) {
+        retryChecking = false
+        prompt = null
+      }
+      const ok = allowed && !isShutdown() && !documentLanded && latest === expected
+      const idle = !inFlight && !prompt && !retryChecking && !isRecoveryPending()
+      if (ok && idle && opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) !== false) {
+        onAllowed()
+      }
     }
+    if (!opts?.canRecoverRenderer) {
+      return finish(true)
+    }
+    retryChecking ||= holdRetry
+    void opts.canRecoverRenderer().then(finish, () => finish(true))
+  }
+
+  const clearTimer = (): void => {
+    clearTimeout(timer ?? undefined)
+    timer = null
   }
   // Match loadMainWindow's dev/prod branch.
   const timeoutMs = (): number =>
@@ -162,7 +194,8 @@ export function createRendererRecoveryReloadWatchdog(args: {
     if (reload !== latest) {
       return
     }
-    latest = null
+    const afterPrompt = prompt !== null
+    latest = prompt = null
     documentLanded = true
     if (reload === inFlight) {
       inFlight = null
@@ -173,7 +206,7 @@ export function createRendererRecoveryReloadWatchdog(args: {
       attempt: reload.attempt,
       elapsedMs: Math.max(0, Date.now() - reload.issuedAt),
       // Record late recovery even if the prompt has already appeared.
-      ...(prompt ? { afterPrompt: true } : {}),
+      ...(afterPrompt ? { afterPrompt: true } : {}),
       // Replacement timings must be excluded from recovery-load budget analysis.
       ...(reload.superseded ? { superseded: true } : {})
     })
@@ -195,14 +228,18 @@ export function createRendererRecoveryReloadWatchdog(args: {
   }
 
   const retryFrom = (subject: RecoveryPromptSubject): void => {
-    prompt = null
-    // A late recovery makes the prompt's Reload unnecessary.
-    if (documentLanded) {
+    if (retryChecking || isShutdown()) {
       return
     }
-    start(
-      { attempt: 1, details: subject.details, recentRecoveryCount: subject.recentRecoveryCount },
-      'manual-retry'
+    if (documentLanded) {
+      prompt = null
+      return
+    }
+    gateRecovery(
+      subject.details,
+      latest,
+      () => start({ ...subject, attempt: 1 }, 'manual-retry'),
+      true
     )
   }
 
@@ -213,7 +250,7 @@ export function createRendererRecoveryReloadWatchdog(args: {
   ): void => {
     // A new crash invalidates any document that landed while the prompt was open.
     documentLanded = false
-    if (prompt) {
+    if (prompt || retryChecking) {
       return
     }
     prompt = subject
@@ -224,22 +261,18 @@ export function createRendererRecoveryReloadWatchdog(args: {
       cause,
       ...(lowCommit ? { lowCommit } : {}),
       // Watch manual retries too, so another stall can offer recovery again.
-      retry: () => retryFrom(subject)
+      retry: () => retryFrom(subject),
+      releasePrompt: () => {
+        if (prompt === subject && !retryChecking) {
+          prompt = null
+        }
+      }
     })
   }
 
   const fail = (reload: RecoveryReload, errorCode?: string): void => {
-    // Only the live attempt owns a failure verdict.
-    if (inFlight !== reload) {
-      return
-    }
-    // Suppress shutdown verdicts; resume may re-arm the retained attempt.
-    if (
-      isWindowClosing() ||
-      opts?.getIsQuitting?.() ||
-      mainWindow.isDestroyed() ||
-      isSystemSessionEnding()
-    ) {
+    // Only the live attempt owns a failure verdict; suppress shutdown verdicts.
+    if (inFlight !== reload || isShutdown()) {
       return
     }
     inFlight = null
@@ -253,15 +286,17 @@ export function createRendererRecoveryReloadWatchdog(args: {
       ...(errorCode === undefined ? {} : { errorCode })
     })
     // A pending prompt or crash recovery owns the next reload.
-    if (prompt || isRecoveryPending()) {
+    if (prompt || retryChecking || isRecoveryPending()) {
       return
     }
-    // Restart only loads with no document; preserve progress until the user chooses Reload.
-    if (reload.attempt < RENDERER_RECOVERY_LOAD_ATTEMPTS && reload.milestone === 'none') {
-      start({ ...reload, attempt: reload.attempt + 1 }, 'automatic')
-      return
-    }
-    escalate(reload, 'reload-stalled')
+    gateRecovery(reload.details, reload, () => {
+      // Restart only loads with no document; preserve progress until the user chooses Reload.
+      if (reload.attempt < RENDERER_RECOVERY_LOAD_ATTEMPTS && reload.milestone === 'none') {
+        start({ ...reload, attempt: reload.attempt + 1 }, 'automatic')
+      } else {
+        escalate(reload, 'reload-stalled')
+      }
+    })
   }
 
   // Commit and DOM-ready distinguish a blank load from a document still loading.
@@ -305,16 +340,15 @@ export function createRendererRecoveryReloadWatchdog(args: {
     },
     // Restore the budget after sleep without rewriting the diagnostic issue time.
     notifySystemResume: () => {
-      if (!inFlight) {
-        return
+      if (inFlight) {
+        inFlight.capAt = Date.now() + timeoutMs() * RENDERER_RECOVERY_LOAD_CAP_FACTOR
+        armTimer(inFlight)
       }
-      inFlight.capAt = Date.now() + timeoutMs() * RENDERER_RECOVERY_LOAD_CAP_FACTOR
-      armTimer(inFlight)
     },
     clear: () => {
-      inFlight = null
-      latest = null
-      prompt = null
+      cleared = true
+      retryChecking = false
+      inFlight = latest = prompt = null
       clearTimer()
       rendererWebContents.off?.('did-navigate', onDidNavigate)
       rendererWebContents.off?.('dom-ready', onDomReady)

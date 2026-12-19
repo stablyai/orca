@@ -27668,7 +27668,11 @@
     "launchFailedMessage": "Orca 無法啟動繪製其視窗的行程。",
     "launchFailedDetail": "Orca 重試了 {{recoveryCount}} 次，但未成功。",
     "processLimitDetail": "由於你的使用者帳戶已達到行程數上限，系統拒絕建立新行程。這通常由失控的終端機、開發伺服器或代理程式導致。請關閉其中一些，然後點選「重試」。",
-    "launchFailedGenericDetail": "系統拒絕啟動它。請釋放記憶體或關閉其他應用程式，然後點選「重試」。如果問題持續出現，請重新安裝 Orca。"
+    "launchFailedGenericDetail": "系統拒絕啟動它。請釋放記憶體或關閉其他應用程式，然後點選「重試」。如果問題持續出現，請重新安裝 Orca。",
+    "incompleteInstallMessage": "Orca 安裝不完整。",
+    "incompleteInstallDetail": "請等待所有更新完成，然後重新開啟 Orca。如果仍然無法開啟，請重新安裝 Orca。",
+    "windowOpenFailedMessage": "Orca 無法開啟視窗。",
+    "windowOpenFailedDetail": "請重新開啟 Orca。如果持續失敗，請重新安裝 Orca。"
   },
   "notifications": {
     "agentStatus": {
