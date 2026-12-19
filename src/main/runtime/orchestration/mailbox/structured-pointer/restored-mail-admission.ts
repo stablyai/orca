@@ -28,14 +28,10 @@ export function allowBotChatRestartWake(outsideCut: ((sessionId: string) => bool
   botChatOutsideLastRunCut = outsideCut
 }
 
-/** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake
- *  and still exists: a removed workspace's chat can never start again. */
-function releasedOpenAwakeRecord(
-  host: Pick<StructuredAgentSessionHost, 'deps'>,
-  sessionId: string
-) {
+/** A chat its owner has not closed, in a workspace that is awake and still exists. */
+function openAwakeRecord(host: Pick<StructuredAgentSessionHost, 'deps'>, sessionId: string) {
   const rec = host.deps.store.getRecord(sessionId)
-  return rec?.lease.claimStatus === 'released' &&
+  return rec &&
     !host.deps.store.isSessionExplicitlyClosed(sessionId) &&
     !host.deps.usageLimitAutoContinue?.isWorkspaceAsleep(
       rec.location.workspaceId,
@@ -44,6 +40,16 @@ function releasedOpenAwakeRecord(
     !host.deps.isWorkspaceGone?.(rec.location.workspaceId, rec.location.executionHostId)
     ? rec
     : null
+}
+
+/** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake
+ *  and still exists: a removed workspace's chat can never start again. */
+function releasedOpenAwakeRecord(
+  host: Pick<StructuredAgentSessionHost, 'deps'>,
+  sessionId: string
+) {
+  const rec = openAwakeRecord(host, sessionId)
+  return rec?.lease.claimStatus === 'released' ? rec : null
 }
 
 /** Only an open, awake, cleanly idle-evicted worker (`dispatch:`) or coordinator (`run:`) chat may resume at launch. */
@@ -108,14 +114,17 @@ async function botChatMayLiftRestartHold(
 }
 
 /** Open a cold idle-evicted worker or coordinator chat with restored mail, or a bot chat the restart
- *  held, lift its restart hold, and stay in flight through delivery. Other chats get a plain wake. */
+ *  held, lift its restart hold, and stay in flight through delivery. With `attachCold`, a reachable
+ *  chat that still has a conversation record is attached so a later mailbox pass can admit parked
+ *  mail (host `wakeQueue` sets this; launch redrive does not). Other chats get a plain wake. */
 export async function wakeStructuredMailQueue(
   host: Pick<
     StructuredAgentSessionHost,
     'deps' | 'conversation' | 'serialize' | 'wakeQueuedMessages'
   > | null,
   sessionId: string,
-  mailboxHandle?: string
+  mailboxHandle?: string,
+  options?: { attachCold?: boolean }
 ): Promise<void> {
   const evictedIdle =
     host !== null &&
@@ -123,6 +132,29 @@ export async function wakeStructuredMailQueue(
     restoredMailNeedsRunningAgent(mailboxHandle) &&
     canResumeEvictedIdleChat(host, sessionId, mailboxHandle)
   if (!host || !mailboxHandle || (!evictedIdle && !canWakeRestartHeldBotChat(host, sessionId))) {
+    // After the restart-cut allowlist is installed: attach open/awake chats that still have a
+    // conversation record. Before that, launch settlement must stay a plain wake.
+    if (
+      options?.attachCold &&
+      host &&
+      mailboxHandle &&
+      botChatOutsideLastRunCut !== null &&
+      openAwakeRecord(host, sessionId) &&
+      host.deps.store.getConversation(sessionId)
+    ) {
+      try {
+        await host.conversation(sessionId)
+        // Preserve settlement's queue wake: an already-open chat's conversation() is a no-op.
+        host.wakeQueuedMessages(sessionId)
+        return
+      } catch (error) {
+        console.warn('[orchestration] attaching a chat for parked mail failed', {
+          sessionId,
+          mailboxHandle,
+          error
+        })
+      }
+    }
     host?.wakeQueuedMessages(sessionId)
     return
   }
