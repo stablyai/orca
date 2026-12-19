@@ -16,6 +16,10 @@ export type MobileNativeChatMcpAppViewState =
   | { kind: 'ready'; view: McpAppSnapshot }
   | { kind: 'failed'; error: string }
 
+function failedView(error = 'unavailable'): MobileNativeChatMcpAppViewState {
+  return { kind: 'failed', error }
+}
+
 /** Automatic re-asks after a read that got no answer; the reader's tap starts a fresh round. */
 const AUTO_RETRY_DELAYS_MS = [1_500, 5_000] as const
 
@@ -60,7 +64,7 @@ export function useMobileNativeChatMcpAppView(
         reader.schedule(() => void load(retries + 1), delay)
         return
       }
-      setState({ kind: 'failed', error: read.kind === 'refused' ? read.error : 'unavailable' })
+      setState(failedView(read.kind === 'refused' ? read.error : undefined))
     }
     void load(0)
     return () => {
@@ -76,7 +80,7 @@ export function useMobileNativeChatMcpAppView(
 
   if (state.kind === 'ready' && !canRunMcpApp(state.view)) {
     return {
-      state: state.view.preview ? { kind: 'loading' } : { kind: 'failed', error: 'unavailable' },
+      state: state.view.preview ? { kind: 'loading' } : failedView(),
       retry
     }
   }
