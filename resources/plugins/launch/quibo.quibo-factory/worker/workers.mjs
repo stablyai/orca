@@ -1,11 +1,20 @@
 import { createArchitectInbox, findArchitect } from './architect.mjs'
 import { createContextMeter } from './context-meter.mjs'
-import { buildWorkerList, createHerdrAdapter, HerdrError, MAX_WORKERS } from './quibo-herdr.mjs'
+import {
+  buildWorkerList,
+  createContextReader,
+  createHerdrAdapter,
+  createIdleTracker,
+  HerdrError,
+  MAX_WORKERS
+} from './quibo-herdr.mjs'
 
 /** @param {import('orca/worker').OrcaWorker} orca */
 export function registerWorkerHandlers(orca, selectedProject) {
   const architectInbox = createArchitectInbox(orca, selectedProject)
-  const contextMeter = createContextMeter()
+  const read = createContextReader()
+  const contextMeter = createContextMeter(read)
+  const idleTracker = createIdleTracker({ activityAt: read.activityAt })
 
   async function herdr() {
     const session = String((await orca.settings.get('herdrSession')) ?? '').trim()
@@ -22,11 +31,13 @@ export function registerWorkerHandlers(orca, selectedProject) {
       const panes = Object.values(list.groups).flatMap((group) => group.map((row) => row.paneId))
       const context = await contextMeter.rows(agents, new Set([...panes, found?.paneId]))
       const shownArchitect = { ...architect, paneId: found?.paneId ?? null }
-      return { list, max: MAX_WORKERS, architect: shownArchitect, context, error: null }
+      const idle = await idleTracker.idleWorkers(agents)
+      return { list, max: MAX_WORKERS, architect: shownArchitect, context, idle, error: null }
     } catch (error) {
       const message = error instanceof HerdrError ? error.message : 'Cannot read agents from herdr'
       const offline = { agent: null, paneId: null, ...inbox }
-      return { list: null, max: MAX_WORKERS, architect: offline, context: {}, error: message }
+      const empty = { list: null, context: {}, idle: [] }
+      return { ...empty, max: MAX_WORKERS, architect: offline, error: message }
     }
   })
 
@@ -51,6 +62,16 @@ export function registerWorkerHandlers(orca, selectedProject) {
       return await contextMeter.compact(await herdr(), input)
     } catch (error) {
       return { error: error instanceof HerdrError ? error.message : 'Cannot send compact' }
+    }
+  })
+
+  // Only the confirm button reaches this; each target is checked again before it closes.
+  orca.panels.handle('closeIdle', async (targets) => {
+    try {
+      return { ...(await idleTracker.closeIdle(await herdr(), targets)), error: null }
+    } catch (error) {
+      const message = error instanceof HerdrError ? error.message : 'Cannot close idle workers'
+      return { closed: [], skipped: [], error: message }
     }
   })
 }
