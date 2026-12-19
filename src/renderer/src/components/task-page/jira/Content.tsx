@@ -73,15 +73,15 @@ export function TaskPageJiraContent({
     accountBackedTaskSourceHostId,
     setJiraRefreshNonce
   } = model
-  const boardTarget = ipcOrRuntimeTargetForHostId(
+  const jiraTarget = ipcOrRuntimeTargetForHostId(
     jiraTaskSourceContext?.hostId ?? accountBackedTaskSourceHostId
   )
   const boardTargetContextKey = useEnvironmentRuntimeContextKey(
-    boardTarget ? runtimeTargetEnvironmentId(boardTarget) : null
+    jiraTarget ? runtimeTargetEnvironmentId(jiraTarget) : null
   )
   const boardScopeKey = JSON.stringify([
     jiraTaskSourceScopeKey,
-    boardTarget ? boardTargetContextKey : null
+    jiraTarget ? boardTargetContextKey : null
   ])
   return taskSource === 'jira' ? (
     !jiraStatusReady ? (
@@ -214,11 +214,11 @@ export function TaskPageJiraContent({
               statusOrder={displayedJiraStatusOrder}
               selectedIssue={selectedJiraIssue}
               sourceContext={jiraTaskSourceContext}
-              target={boardTarget}
+              target={jiraTarget}
               scopeKey={boardScopeKey}
               columnOrderScopeKey={getJiraBoardColumnOrderScopeKey(
                 jiraTaskSourceContext,
-                boardTarget,
+                jiraTarget,
                 displayedJiraProjectScope
               )}
               onOpenIssue={openJiraDetailPage}
@@ -229,6 +229,7 @@ export function TaskPageJiraContent({
             />
           ) : (
             <TaskPageJiraIssueList
+              target={jiraTarget}
               getIssueWorkspaces={getJiraIssueWorkspaces}
               onOpenWorkspace={(workspace) => {
                 const result = activateAndRevealWorktreeWithOutcome(workspace.id, {
