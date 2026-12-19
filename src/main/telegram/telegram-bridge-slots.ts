@@ -10,6 +10,7 @@ import type { TelegramConversationTarget } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildStopKeyboard, telegramReplyAccount } from './telegram-bridge-delivery'
+import type { TelegramSlotHooks } from './telegram-draft-stop'
 import { handleTelegramTurnEndReply } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
 
@@ -43,6 +44,7 @@ export function createTelegramTurnUi(p: {
     seam: () => ExternalConversationSeam | null
     host: () => ExternalConversationHost
   }
+  slotHooks?: () => TelegramSlotHooks | null
   onGone?: (slot: TelegramTurnSlot) => void | Promise<void>
 }): TelegramTurnUi {
   const { stateStore, now, getClient, statusThrottleMs, liveness, onGone } = p
@@ -63,6 +65,7 @@ export function createTelegramTurnUi(p: {
     activityThrottleMs: statusThrottleMs ?? 3_000,
     statusKey: (botId, ref) => `${botId}:${ref.chatId}:${ref.messageId}`,
     onSlotStart: (slot) => {
+      p.slotHooks?.()?.onSlotStart(slot)
       const { client, target } = slot.meta
       const sendTyping = () =>
         void client
@@ -98,6 +101,7 @@ export function createTelegramTurnUi(p: {
     onSlotStop: (s) => {
       clearTimeout(s.meta.typingTimer)
       s.meta.typingTimer = undefined
+      p.slotHooks?.()?.onSlotStop(s)
     },
     postStatus: async (s) => {
       const { client, target, replyToMessageId } = s.meta
@@ -121,14 +125,10 @@ export function createTelegramTurnUi(p: {
       return ref
     },
     updateStatus: async (s, text) => {
-      if (s.statusRef) {
-        await s.meta.client
-          .editMessageText({
-            ...s.statusRef,
-            text,
-            replyMarkup: buildStopKeyboard(s.stopToken)
-          })
-          .catch(() => undefined)
+      const ref = s.statusRef
+      if (ref) {
+        const replyMarkup = buildStopKeyboard(s.stopToken)
+        await s.meta.client.editMessageText({ ...ref, text, replyMarkup }).catch(() => undefined)
       }
     },
     removeStatus: async (botId, ref, meta) => {

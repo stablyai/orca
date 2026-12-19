@@ -108,8 +108,8 @@ export class TelegramHostService {
           this.retries.delete(cred.telegramBotId)
           if (d.kind === 'message') {
             await this.bridge.dispatchInbound(d, signal)
-          } else if (d.kind === 'callback') {
-            await this.bridge.handleCallback(d)
+          } else if (d.kind === 'callback' || d.kind === 'draft-stop') {
+            await this.bridge.handleInteraction(d)
           } else if (d.kind === 'notice') {
             const client = this.clients.get(cred.telegramBotId)
             if (!(await client?.sendMessage(d).catch(() => null))) {

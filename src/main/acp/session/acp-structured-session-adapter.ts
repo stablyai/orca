@@ -190,9 +190,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     if (input.turnId !== undefined && liveTurnId !== null && input.turnId !== liveTurnId) {
       return { cancelled: false, refusal: { turnNotRunning: true } }
     }
-    // A chat Stop ends subagents too, even when the root turn ended just before it arrived;
-    // a permission card's Cancel stops only its own turn.
-    if (!input.prompt) {
+    // Untargeted chat Stop ends subagents too, even when the root turn ended just before it arrived;
+    // a named turn or permission card's Cancel stops only its own turn.
+    if (!input.prompt && input.turnId === undefined) {
       childStop.closeAcpChildSessions(session)
     }
     if (!stop.acpStopHasWork(session)) {

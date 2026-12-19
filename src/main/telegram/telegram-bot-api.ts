@@ -4,13 +4,20 @@ import {
   type TelegramBotFullInfo,
   type TelegramChatMember,
   type TelegramChatType,
+  type TelegramEditMessageTextParams,
   type TelegramFile,
-  type TelegramInlineKeyboardMarkup,
+  type TelegramGetUpdatesParams,
   type TelegramMessage,
+  type TelegramSendMessageDraftHtmlParams,
+  type TelegramSendMessageDraftParams,
+  type TelegramSendMessageHtmlParams,
+  type TelegramSendMessageParams,
+  type TelegramSetMySettingsParams,
   type TelegramUpdate,
   type TelegramUserProfilePhotos,
   type TelegramWebhookInfo
 } from './telegram-api-types'
+import { buildSendMessageDraftPayload } from './telegram-draft-preview'
 import {
   buildTelegramReplyParameters,
   DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS,
@@ -79,14 +86,7 @@ export class TelegramBotApiClient {
     return this.transport.callJson('getMe', {}, signal)
   }
 
-  setMySettings(params: {
-    canReadAllGroupMessages?: boolean
-    hasTopicsEnabled?: boolean
-    allowsUsersToCreateTopics?: boolean
-    hasTopicSidebar?: boolean
-    signal?: AbortSignal
-    timeoutMs?: number
-  }): Promise<boolean> {
+  setMySettings(params: TelegramSetMySettingsParams): Promise<boolean> {
     return this.transport.callJson(
       'setMySettings',
       stripUndefined({
@@ -112,14 +112,7 @@ export class TelegramBotApiClient {
     )
   }
 
-  getUpdates(params: {
-    offset?: number
-    limit?: number
-    timeout?: number
-    allowedUpdates?: readonly string[]
-    signal?: AbortSignal
-    timeoutMs?: number
-  }): Promise<TelegramUpdate[]> {
+  getUpdates(params: TelegramGetUpdatesParams): Promise<TelegramUpdate[]> {
     const timeoutMs =
       params.timeoutMs ??
       Math.max(DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS, ((params.timeout ?? 0) + 15) * 1000)
@@ -136,17 +129,7 @@ export class TelegramBotApiClient {
     )
   }
 
-  sendMessage(params: {
-    chatId: number | string
-    chatType?: TelegramChatType
-    text: string
-    parseMode?: TelegramParseMode
-    messageThreadId?: number
-    replyToMessageId?: number
-    replyMarkup?: TelegramInlineKeyboardMarkup
-    disableWebPagePreview?: boolean
-    signal?: AbortSignal
-  }): Promise<TelegramMessage> {
+  sendMessage(params: TelegramSendMessageParams): Promise<TelegramMessage> {
     return this.transport.callJson(
       'sendMessage',
       stripUndefined({
@@ -162,31 +145,47 @@ export class TelegramBotApiClient {
     )
   }
 
-  async sendMessageWithHtmlFallback(
-    params: Omit<Parameters<TelegramBotApiClient['sendMessage']>[0], 'parseMode' | 'text'> & {
-      html: string
-      plainFallback: string
-    }
-  ): Promise<TelegramMessage> {
+  private async withHtmlFallback<T>(run: (html: boolean) => Promise<T>): Promise<T> {
     try {
-      return await this.sendMessage({ ...params, text: params.html, parseMode: 'HTML' })
+      return await run(true)
     } catch (error) {
       if (error instanceof TelegramApiError && error.kind === 'entity_parse') {
-        return this.sendMessage({ ...params, text: params.plainFallback })
+        return run(false)
       }
       throw error
     }
   }
 
-  editMessageText(params: {
-    chatId: number | string
-    messageId: number
-    text: string
-    parseMode?: TelegramParseMode
-    replyMarkup?: TelegramInlineKeyboardMarkup
-    disableWebPagePreview?: boolean
-    signal?: AbortSignal
-  }): Promise<TelegramMessage | boolean> {
+  sendMessageWithHtmlFallback(params: TelegramSendMessageHtmlParams): Promise<TelegramMessage> {
+    return this.withHtmlFallback((html) =>
+      this.sendMessage({
+        ...params,
+        text: html ? params.html : params.plainFallback,
+        ...(html ? { parseMode: 'HTML' } : {})
+      })
+    )
+  }
+
+  sendMessageDraft(params: TelegramSendMessageDraftParams): Promise<boolean> {
+    try {
+      const payload = buildSendMessageDraftPayload(params)
+      return this.transport.callJson('sendMessageDraft', payload, params.signal)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+  }
+
+  sendMessageDraftWithHtmlFallback(params: TelegramSendMessageDraftHtmlParams): Promise<boolean> {
+    return this.withHtmlFallback((html) =>
+      this.sendMessageDraft({
+        ...params,
+        text: html ? params.html : params.plainFallback,
+        ...(html ? { parseMode: 'HTML' } : {})
+      })
+    )
+  }
+
+  editMessageText(params: TelegramEditMessageTextParams): Promise<TelegramMessage | boolean> {
     return this.transport.callJson(
       'editMessageText',
       stripUndefined({

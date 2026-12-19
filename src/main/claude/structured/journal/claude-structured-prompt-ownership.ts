@@ -74,20 +74,29 @@ export async function cancelClaudeStructuredTurn(input: {
     return { cancelled: false }
   }
   const requestedTurnId = request.turnId
-  const liveTurnId = await claudeLiveTurnId(session, request)
-  // A conversation Stop also sweeps queued follow-ups and written messages awaiting an echo.
-  if (
-    requestedTurnId === undefined ||
-    (session.translator?.commandTurnId !== requestedTurnId &&
-      (liveTurnId === requestedTurnId ||
-        (liveTurnId === null && session.dispatchWaiters.length > 0)))
-  ) {
+  // Only an untargeted conversation Stop sweeps queued follow-ups and written messages awaiting an echo.
+  if (requestedTurnId === undefined) {
     return cancelClaudeConversation(
       session,
       sessions,
       request,
       timeoutMs,
       input.onDispatchSettledLate
+    )
+  }
+  const liveTurnId = await claudeLiveTurnId(session, request)
+  if (session.translator?.commandTurnId !== requestedTurnId && liveTurnId === requestedTurnId) {
+    return cancelClaudeTurn(
+      session,
+      timeoutMs,
+      async () =>
+        sessions.get(request.sessionId) === session &&
+        session.fence === request.fence &&
+        session.acquisitionGeneration === acquisitionGeneration &&
+        (await claudeLiveTurnId(session, request)) === requestedTurnId,
+      input.onDispatchSettledLate,
+      request.stoppedAt ?? Date.now(),
+      { preserveQueued: true }
     )
   }
   // Prefer the client-visible turn; absent journal rows must not block Stop under backpressure.
@@ -124,7 +133,8 @@ export async function cancelClaudeStructuredTurn(input: {
       return current
     },
     input.onDispatchSettledLate,
-    request.stoppedAt ?? Date.now()
+    request.stoppedAt ?? Date.now(),
+    { preserveQueued: true }
   )
 }
 

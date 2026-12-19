@@ -49,7 +49,8 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'currentWork'
     | 'publishedWork'
     | 'conversation'
-  > & {
+  > &
+  Partial<Pick<StructuredAgentSessionHost, 'observeLiveText'>> & {
     deps: {
       store: {
         getConversation(sessionId: string): { currentFence: number; provider?: string } | null
@@ -250,17 +251,68 @@ export function chatIsIdle(chat: ConversationChat | null, sessionId: string): bo
   return !work || (!work.working && !work.actionablePrompts.length)
 }
 
+// A stalled host reader must reject the Stop so the poller can retry later updates.
+export const STOP_CHAT_WORK_TIMEOUT_MS = 5_000
+
+function awaitStopWork<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const finish = (run: () => void): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      if (timer !== null) {
+        clearTimeout(timer)
+      }
+      signal?.removeEventListener('abort', onAbort)
+      run()
+    }
+    const fail = (error: unknown): void => finish(() => reject(error))
+    const onAbort = (): void =>
+      fail(signal?.reason instanceof Error ? signal.reason : new Error('stop aborted'))
+    timer = setTimeout(
+      () => fail(new Error('stopChat timed out reading current work')),
+      STOP_CHAT_WORK_TIMEOUT_MS
+    )
+    timer.unref?.()
+    if (signal?.aborted) {
+      onAbort()
+      return
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    work.then(
+      (value) => finish(() => resolve(value)),
+      (error) => fail(error)
+    )
+  })
+}
+
 /** The chat's own Stop, which also settles a pending prompt; an idle or uninstalled chat has nothing to stop. */
 export async function stopChat(
   chat: ConversationChat | null,
   link: Pick<ExternalConversationLink, 'sessionId'>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  turn?: { isCurrent: () => boolean; hostTurnId?: string }
 ): Promise<Delivery> {
-  const work = await chat?.currentWork(link.sessionId)
-  if (!chat || !work || (!work.working() && !work.hasActionablePrompt())) {
-    return { outcome: 'accepted' }
+  const work = chat ? await awaitStopWork(chat.currentWork(link.sessionId), signal) : null
+  if (turn && !turn.isCurrent()) {
+    return refused('turn_not_running')
   }
-  const mutation = envelope(chat, link, 'agentSession.cancel', {})
+  if (!chat || !work || (!work.working() && !work.hasActionablePrompt())) {
+    return turn ? refused('turn_not_running') : { outcome: 'accepted' }
+  }
+  const liveTurnId = work.activeTurnId?.() ?? null
+  if (turn?.hostTurnId !== undefined && liveTurnId !== null && liveTurnId !== turn.hostTurnId) {
+    return refused('turn_not_running')
+  }
+  const targetTurnId = turn ? (turn.hostTurnId ?? liveTurnId ?? undefined) : undefined
+  if (turn && targetTurnId === undefined) {
+    return refused('turn_not_running')
+  }
+  const fields = targetTurnId !== undefined ? { turnId: targetTurnId } : {}
+  const mutation = envelope(chat, link, 'agentSession.cancel', fields)
   if (!mutation) {
     return refused('agent_not_reachable')
   }
@@ -268,8 +320,17 @@ export async function stopChat(
     return refused(refusalOf(signal))
   }
   try {
-    const result = await chat.cancel(callerFor(link), { envelope: mutation })
-    return result.ok ? { outcome: 'accepted' } : refused('agent_not_reachable')
+    const result = await chat.cancel(callerFor(link), { envelope: mutation, ...fields })
+    if (!result.ok) {
+      return refused('agent_not_reachable')
+    }
+    if (targetTurnId !== undefined && result.value?.cancelled === false) {
+      const after = await awaitStopWork(chat.currentWork(link.sessionId), signal)
+      return after?.activeTurnId?.() === targetTurnId
+        ? refused('agent_not_reachable')
+        : refused('turn_not_running')
+    }
+    return { outcome: 'accepted' }
   } catch {
     return { outcome: 'unknown', reason: 'writer_failed' }
   }

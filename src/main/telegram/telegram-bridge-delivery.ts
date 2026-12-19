@@ -4,6 +4,7 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { cancelTelegramStop, type TelegramStopResultHandler } from './telegram-stop-turn'
 import type {
   ConnectorPromptCards,
   PromptCardRetirement
@@ -129,10 +130,11 @@ export async function resolveTelegramCallback(params: {
   seam: ExternalConversationSeam | null
   host: () => ExternalConversationHost
   resolveStop: (token: string) => StopTarget | undefined
+  onStopResult?: TelegramStopResultHandler
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
   answering: Set<string>
 }): Promise<void> {
-  const { cb, client, seam, host, resolveStop, prompts, answering } = params
+  const { cb, client, seam, host, resolveStop, onStopResult, prompts, answering } = params
   const answer = (text?: string, showAlert?: boolean) =>
     client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
   const allowed = canActOnLocalConversation(
@@ -142,11 +144,12 @@ export async function resolveTelegramCallback(params: {
     cb.botRef.ownerUserId,
     cb.senderId
   )
+  if (!allowed) {
+    const verb = cb.action === 'stop' ? 'stop' : 'answer'
+    await answer(`Only the owner or invited people can ${verb} this.`, true)
+    return
+  }
   if (cb.action === 'stop') {
-    if (!allowed) {
-      await answer('Only the owner or invited people can stop this.', true)
-      return
-    }
     const target = resolveStop(cb.token)
     if (!target || !seam) {
       await answer('No active turn to stop.')
@@ -154,11 +157,8 @@ export async function resolveTelegramCallback(params: {
     }
     await answer('Stopping…')
     const key = { source: 'telegram' as const, externalId: target.externalId }
-    await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
-    return
-  }
-  if (!allowed) {
-    await answer('Only the owner or invited people can answer this.', true)
+    const res = await cancelTelegramStop(seam, host, key, `tg-stop:${cb.query.id}`, target.turnId)
+    await onStopResult?.(target.externalId, cb.token, res, target.turnId)
     return
   }
   const pending = prompts.find(cb.token)

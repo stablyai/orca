@@ -11,7 +11,7 @@ import {
   displayNameOf,
   getRealReply,
   isBotAddressed,
-  parseTelegramCallbackDecision,
+  routeTelegramInteraction,
   stripMention,
   telegramConversationExternalId,
   telegramGreetingNotice,
@@ -69,16 +69,11 @@ export class TelegramRouter {
     if (!cred.ownerUserId) {
       return this.routeUnclaimed(botRef, bot, update.message)
     }
-    if (update.callback_query) {
-      const role =
-        localSenderRole(
-          bot,
-          'telegram',
-          botRef.telegramBotId,
-          botRef.ownerUserId,
-          String(update.callback_query.from.id)
-        ) ?? 'unauthorized'
-      return parseTelegramCallbackDecision(botRef, bot, update.callback_query, role)
+    const interaction = routeTelegramInteraction(botRef, bot, update, (id) =>
+      localSenderRole(bot, 'telegram', botRef.telegramBotId, botRef.ownerUserId, id)
+    )
+    if (interaction) {
+      return interaction
     }
     return update.channel_post || !update.message
       ? IGNORE

@@ -12,6 +12,7 @@ import * as fakePhotos from './fake-telegram-profile-photo'
 import {
   buildFakeSentMessage,
   handleFakeGetUpdates,
+  handleFakeSendMessageDraft,
   parseMultipartFields
 } from './fake-telegram-updates'
 
@@ -262,6 +263,9 @@ export class FakeTelegramServer {
     if (method === 'sendMessage' || method === 'sendPhoto' || method === 'sendDocument') {
       const message = buildFakeSentMessage(method, bot.info, this.nextMessageId++, body)
       return sendJsonResponse(res, 200, { ok: true, result: message })
+    }
+    if (method === 'sendMessageDraft') {
+      return handleFakeSendMessageDraft(body, res)
     }
     if (method === 'getFile') {
       const fileId = typeof body.file_id === 'string' ? body.file_id : ''

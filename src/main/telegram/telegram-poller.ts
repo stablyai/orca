@@ -2,6 +2,7 @@
 import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
 import {
   redactTelegramTokenFromText,
+  TELEGRAM_POLL_ALLOWED_UPDATES,
   TelegramApiError,
   type TelegramUpdate
 } from './telegram-api-types'
@@ -9,7 +10,7 @@ import { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramStateStore } from './telegram-state-store'
 import { telegramConnectorOn } from './telegram-switch'
 
-export const TELEGRAM_POLL_ALLOWED_UPDATES = ['message', 'callback_query'] as const
+export { TELEGRAM_POLL_ALLOWED_UPDATES }
 
 const MAX_DIAGNOSTIC_HISTORY = 20
 const MAX_HANDLER_ATTEMPTS = 3
@@ -299,9 +300,7 @@ export class TelegramPollerManager {
       ...(error.errorCode !== undefined ? { errorCode: error.errorCode } : {}),
       kind: error.kind
     })
-    if (entry.apiErrors.length > MAX_DIAGNOSTIC_HISTORY) {
-      entry.apiErrors.splice(0, entry.apiErrors.length - MAX_DIAGNOSTIC_HISTORY)
-    }
+    entry.apiErrors.splice(0, Math.max(0, entry.apiErrors.length - MAX_DIAGNOSTIC_HISTORY))
   }
 }
 
