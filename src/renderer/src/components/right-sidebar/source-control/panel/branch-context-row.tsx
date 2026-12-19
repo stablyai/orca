@@ -69,7 +69,7 @@ export function SourceControlBranchContextRow({
   headControl?: React.ReactNode
   branchLineTotal?: GitBranchLineTotal | null
   reviewControl?: React.ReactNode
-  /** A paused rebase, merge, cherry-pick or revert; it replaces the HEAD row and status line. */
+  /** A running rebase or a paused operation; it replaces the HEAD row and status line. */
   operationRow?: React.ReactNode
   onRetry: () => void
 }): React.JSX.Element | null {
@@ -119,7 +119,7 @@ export function SourceControlBranchContextRow({
     />
   ) : null
 
-  // A paused operation owns the header: its row says what HEAD is doing, so the HEAD pill,
+  // The operation owns the header: its row says what HEAD is doing, so the HEAD pill,
   // review action and compare stats wait until it ends.
   if (operationRow) {
     return (

@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import React, { useState } from 'react'
+import React from 'react'
 import { useSequencerRecovery } from '../listing/use-sequencer-recovery'
 import { OperationRow, type OperationRowOperation, type OperationRowPrimary } from './operation-row'
 import {
@@ -30,9 +30,6 @@ export function SourceControlOperationRow({
   // A rebase always detaches HEAD, so its sha moves into the tooltip instead of a pill.
   const detachedNote = identity?.kind === 'detached' ? identity.sourceControlLabel : null
   const headBranch = identity?.kind === 'branch' ? identity.branchName : null
-  // Git detaches HEAD partway through, and the stop read that names the branch waits for the rebase.
-  const [branchAtStart] = useState(headBranch)
-  const rebaseBranch = headBranch ?? branchAtStart
   // The paused run: a string binds the in-place confirm to it (main re-checks before aborting);
   // null means this host couldn't read it, so Abort is off (below); undefined is an older host,
   // which keeps the in-place confirm bound to HEAD and step only.
@@ -67,28 +64,13 @@ export function SourceControlOperationRow({
     operation === 'rebase' ? (model.rebaseStop?.token ?? null) : null,
     runIdentity ?? null
   ])
-  if (model.inFlightRemoteOpKind === 'rebase') {
-    return (
-      <OperationRow
-        operation="rebase"
-        branch={rebaseBranch}
-        notes={[detachedNote]}
-        running
-        primary={null}
-        // Abort would only wait for this run to end, so it is offered once Git stops.
-        abort={null}
-        abortTargetKey={abortTargetKey}
-      />
-    )
-  }
-  if (operation === 'unknown') {
-    return null
-  }
-  if (operation === 'rebase') {
-    return model.baseRebaseState.kind === 'rebase_paused' ? (
+  const running = model.rebaseRun?.running === true
+  const paused = model.baseRebaseState.kind === 'rebase_paused' ? model.baseRebaseState : null
+  if (running || operation === 'rebase') {
+    return running || paused ? (
       <RebaseOperationRow
-        paused={model.baseRebaseState}
-        branch={model.rebaseStop?.branch ?? rebaseBranch}
+        paused={running ? null : paused}
+        branch={model.rebaseStop?.branch ?? headBranch ?? model.rebaseRun?.branch ?? null}
         notes={[detachedNote]}
         ai={ai}
         abortTargetKey={abortTargetKey}
@@ -105,6 +87,9 @@ export function SourceControlOperationRow({
         }}
       />
     ) : null
+  }
+  if (operation === 'unknown') {
+    return null
   }
   if (operation === 'merge') {
     return (

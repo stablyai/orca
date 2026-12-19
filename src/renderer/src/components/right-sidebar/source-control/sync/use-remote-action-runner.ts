@@ -12,6 +12,7 @@ import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlFileListing } from '../listing/use-file-listing'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
+import { beginRebaseRun } from '../panel/worktree-operation-store'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { refreshSourceControlAfterRemoteAction, resolveRemoteActionError } from './remote-refresh'
 import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
@@ -113,6 +114,8 @@ export function useSourceControlRemoteActionRunner({
       }
       const sequence = operationStore.getState().remoteActionSequence + 1
       operationStore.setState({ remoteActionSequence: sequence, remoteActionError: null })
+      const endRebaseRun =
+        kind === 'rebase' && !options?.target ? beginRebaseRun(operationStore, branchName) : null
       const targetIsActiveWorktree = target.worktreeId === activeWorktreeId
       const recoveryEntrySnapshot = captureSourceControlRecoveryEntrySnapshot(
         targetIsActiveWorktree
@@ -256,7 +259,8 @@ export function useSourceControlRemoteActionRunner({
           if (!options?.target) {
             refreshSourceControlAfterRemoteAction({
               worktreeId: target.worktreeId,
-              refreshGitStatus: refreshActiveGitStatusAfterMutation,
+              // Only this read says whether Git finished or stopped, so the rebase shows until then.
+              refreshGitStatus: () => refreshActiveGitStatusAfterMutation().finally(endRebaseRun),
               refreshBranchCompare: refreshBranchCompareRef.current,
               refreshGitHistory: refreshGitHistoryRef.current
             })

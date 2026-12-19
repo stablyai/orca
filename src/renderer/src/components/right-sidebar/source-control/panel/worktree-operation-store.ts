@@ -44,6 +44,12 @@ export type OrcaRebaseMarker = {
   headOid?: string
 }
 
+/**
+ * The rebase Orca last started here. running covers the fetch, the replay and the status read after
+ * them; the branch outlives it while Git is stopped, because HEAD is detached until the rebase ends.
+ */
+export type RebaseRun = { branch: string | null; running: boolean }
+
 /** The stop the panel last read; Continue sends it back so Git only continues what was shown. */
 export type RebaseStopReading = {
   token: RebaseStopToken
@@ -71,6 +77,7 @@ export type WorktreeOperationRecord = {
   isContinuingRebase: boolean
   // null until probed; Git refuses a rebase over tracked changes unless this is on.
   rebaseAutoStash: RebaseAutoStashSetting
+  rebaseRun: RebaseRun | null
   rebaseStop: RebaseStopReading | null
   rebaseStopInspectFailure: RebaseStopInspectFailure | null
   // Orca started this rebase; once done it hides Pull/Sync/Fast-forward, never enables a force path.
@@ -118,6 +125,7 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
     isAbortingOperation: false,
     isContinuingRebase: false,
     rebaseAutoStash: null,
+    rebaseRun: null,
     rebaseStop: null,
     rebaseStopInspectFailure: null,
     orcaRebase: null,
@@ -225,6 +233,18 @@ export function getWorktreeOperationStore(
   )
   entries.set(key, { store, worktreeId, hostId, instanceId })
   return store
+}
+
+/** Marks Orca's rebase as running on this copy; call the returned end once status has been read. */
+export function beginRebaseRun(store: WorktreeOperationStore, branchName: string): () => void {
+  const branch = branchName || null
+  const run = { branch, running: true }
+  store.setState({ rebaseRun: run })
+  return () => {
+    if (store.getState().rebaseRun === run) {
+      store.setState({ rebaseRun: { branch, running: false } })
+    }
+  }
 }
 
 /** Draft writes update the session cache at the boundary so remounts read the latest text. */

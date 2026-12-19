@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store'
 import { getWorktreeOperationStore } from '../panel/worktree-operation-store'
+import { refreshSourceControlAfterRemoteAction } from './remote-refresh'
 import { useSourceControlRemoteActionRunner } from './use-remote-action-runner'
 
 const gitStatus = vi.hoisted(
@@ -53,6 +54,7 @@ function renderRunner(
     pushBranch?: (...args: unknown[]) => Promise<void>
     rebaseFromBase?: () => Promise<unknown>
     handleCommit?: () => Promise<boolean>
+    readStatus?: () => Promise<void>
     remoteStatus?: unknown
   },
   confirm: (options: unknown) => Promise<boolean> = vi.fn(async () => true)
@@ -79,7 +81,7 @@ function renderRunner(
         pullBranch: noop,
         pushBranch: actions.pushBranch ?? noop,
         rebaseFromBase: actions.rebaseFromBase ?? noop,
-        refreshActiveGitStatusAfterMutation: noop,
+        refreshActiveGitStatusAfterMutation: actions.readStatus ?? noop,
         refreshBranchCompareRef: { current: noop },
         refreshGitHistoryRef: { current: noop },
         remoteStatus: actions.remoteStatus,
@@ -114,6 +116,30 @@ it("leaves the active worktree's marker alone when the rebase targets another wo
     target: { target: { kind: 'local' }, worktreeId: 'wt-other', worktreePath: '/repo/wt-other' }
   })
   expect(operationStore.getState().orcaRebase).toEqual(MARKER)
+})
+
+it("shows a rebase on its own host's copy until status is read after it, even when it fails", async () => {
+  const twin = getWorktreeOperationStore('wt-rebase-run', 'runtime:other', 'instance-1')
+  const git = Promise.withResolvers<unknown>()
+  const status = Promise.withResolvers<void>()
+  const { operationStore, runRemoteAction } = renderRunner('wt-rebase-run', {
+    rebaseFromBase: () => git.promise,
+    readStatus: () => status.promise
+  })
+  const action = runRemoteAction('rebase')
+  expect(operationStore.getState().rebaseRun).toEqual({ branch: 'feature', running: true })
+
+  git.reject(new Error('conflict'))
+  await expect(action).resolves.toMatchObject({ status: 'failed' })
+  const read = vi
+    .mocked(refreshSourceControlAfterRemoteAction)
+    .mock.lastCall?.[0].refreshGitStatus()
+  expect(operationStore.getState().rebaseRun).toEqual({ branch: 'feature', running: true })
+
+  status.resolve()
+  await read
+  expect(operationStore.getState().rebaseRun).toEqual({ branch: 'feature', running: false })
+  expect(twin.getState().rebaseRun).toBeNull()
 })
 
 it('Force Push asks first; Cancel leaves the remote and panel alone and keeps the commit', async () => {
