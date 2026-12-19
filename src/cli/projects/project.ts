@@ -15,6 +15,7 @@ import {
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
+import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -22,6 +23,7 @@ import {
   formatProjectHostSetupCreateResult,
   formatProjectHostSetupDeleteResult,
   formatProjectHostSetupList,
+  formatProjectGroupList,
   formatProjectHostSetupResult,
   formatProjectHostSetupUpdateResult,
   formatProjectList
@@ -110,6 +112,10 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   'project list': async ({ client, json }) => {
     const result = await client.call<{ projects: Project[] }>('project.list')
     printResult(result, json, formatProjectList)
+  },
+  'project-group list': async ({ client, json }) => {
+    const result = await client.call<{ groups: ProjectGroup[] }>('projectGroup.list')
+    printResult(result, json, formatProjectGroupList)
   },
   'project setups': async ({ flags, client, json }) => {
     const projectFilter = getOptionalStringFlag(flags, 'project')

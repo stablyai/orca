@@ -276,4 +276,11 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
   dedupeWorktreeCreate<T>(options: WorktreeCreateDedupeOptions, run: () => Promise<T>): Promise<T> {
     return this.worktreeCreateIdempotency.run(options, run)
   }
+
+  dedupeFolderWorkspaceCreate<T>(
+    options: WorktreeCreateDedupeOptions,
+    run: () => Promise<T>
+  ): Promise<T> {
+    return this.worktreeCreateIdempotency.run(options, run)
+  }
 }

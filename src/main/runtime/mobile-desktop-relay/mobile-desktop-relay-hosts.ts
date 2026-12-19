@@ -13,6 +13,7 @@ export type MobileDesktopRelayHost = {
   // Pairing revision and runtime identity; delegated grants from another fence are never reused.
   fence: string
   pairingRevision?: number
+  runtimeId?: string | null
   /** Set when the opening request waited for a recipe VM wake that re-paired the server onto
    *  `pairingRevision`: a retirement for that re-pair does not end the link that asked for it. */
   wokenByOpening?: true

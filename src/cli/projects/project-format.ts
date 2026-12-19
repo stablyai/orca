@@ -6,6 +6,8 @@ import type {
   ProjectHostSetupResult,
   ProjectHostSetupUpdateResult
 } from '../../shared/project/project-types'
+import type { FolderWorkspaceCreateResult } from '../../shared/folder-workspaces/folder-workspace-create'
+import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 
 export function formatProjectList(result: { projects: Project[] }): string {
   if (result.projects.length === 0) {
@@ -19,6 +21,26 @@ export function formatProjectList(result: { projects: Project[] }): string {
       return `${project.id}  ${project.displayName}  ${identity}`
     })
     .join('\n')
+}
+
+export function formatProjectGroupList(result: { groups: ProjectGroup[] }): string {
+  if (result.groups.length === 0) {
+    return 'No project groups found.'
+  }
+  return result.groups
+    .map((group) => `${group.id}  ${group.name}  ${group.parentPath ?? 'no folder'}`)
+    .join('\n')
+}
+
+export function formatFolderWorkspaceCreateResult(result: FolderWorkspaceCreateResult): string {
+  const { folderWorkspace, warning } = result
+  const created = `Created folder workspace ${folderWorkspace.name} (folder:${folderWorkspace.id}) at ${folderWorkspace.folderPath}`
+  return warning ? `${created}\nWarning: ${withoutSetupFlagHint(warning)}` : created
+}
+
+// `folder-workspace create` has no --setup flag, so drop the runtime's worktree-create hint.
+export function withoutSetupFlagHint(warning: string): string {
+  return warning.replace(/(?:;| or) pass --setup run(?: to run it)?/g, '')
 }
 
 export function formatProjectHostSetupList(result: { setups: ProjectHostSetup[] }): string {

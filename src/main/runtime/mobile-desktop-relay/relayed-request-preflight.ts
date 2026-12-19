@@ -12,13 +12,15 @@ import type { PendingRelayedGeneration } from './relay-generation-cancellation'
 import { verifyRelayedGitHubAuthority } from './relay-github-authority'
 import { createRelayedBrowserTab } from './relayed-browser-tab-create'
 import { relayedSourceControlGenerationOperation } from './relayed-phone-frames'
+import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import { FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 
 /** Returns the frame to forward, or null when preflight handled or cancelled the request. */
 export async function runRelayedRequestPreflight(args: {
   hosts: MobileDesktopRelayHosts
   prepareBrowserHost?: (host: MobileDesktopRelayHost) => Promise<string | null>
   link: RelayLink
-  request: { id: string; method: string; binaryChannel?: unknown }
+  request: { id: string; method: string; params?: unknown; binaryChannel?: unknown }
   /** Its client tagged the request a poll (idlePassive). */
   background?: boolean
   outgoing: string
@@ -45,6 +47,9 @@ export async function runRelayedRequestPreflight(args: {
     // no one using it (E9). On a WSL host the lease is idle-passive and never holds it awake.
     if (request.method === 'status.get' && !args.background) {
       await args.prepareBrowserHost?.(host)
+    }
+    if (isReplayOnlyFolderWorkspaceCreate(request)) {
+      await verifyFolderWorkspaceReplayCapability(args.hosts, host, link)
     }
     if (request.method === 'status.get' || request.method.startsWith('updater.')) {
       const gated = await enforceRelayedUpdaterFrame(
@@ -105,6 +110,9 @@ export async function runRelayedRequestPreflight(args: {
           request.id,
           request.method === 'browser.tabCreate' ||
             request.method === 'status.get' ||
+            (isReplayOnlyFolderWorkspaceCreate(request) &&
+              error instanceof RemoteRuntimeClientError &&
+              error.code === 'remote_runtime_unavailable') ||
             relayedSourceControlGenerationOperation(request.method) !== undefined ||
             (error instanceof Error && error.message === GITHUB_EXACT_OPERATION_UNSUPPORTED)
             ? 'remote_runtime_unavailable'
@@ -117,5 +125,55 @@ export async function runRelayedRequestPreflight(args: {
       }
     }
     return null
+  }
+}
+
+function isReplayOnlyFolderWorkspaceCreate(request: { method: string; params?: unknown }): boolean {
+  return (
+    request.method === 'folderWorkspace.create' &&
+    typeof request.params === 'object' &&
+    request.params !== null &&
+    !Array.isArray(request.params) &&
+    'clientMutationReplayOnly' in request.params &&
+    request.params.clientMutationReplayOnly === true
+  )
+}
+
+async function verifyFolderWorkspaceReplayCapability(
+  hosts: MobileDesktopRelayHosts,
+  host: MobileDesktopRelayHost,
+  link: RelayLink
+): Promise<void> {
+  if (host.pairingRevision === undefined || !host.runtimeId) {
+    throw new RemoteRuntimeClientError(
+      'remote_runtime_unavailable',
+      'The WSL host identity could not be confirmed for a replay-only workspace retry.'
+    )
+  }
+  const status = await hosts.call(host, 'status.get', undefined, {
+    expected: { pairingRevision: host.pairingRevision, runtimeId: host.runtimeId },
+    signal: link.abortController.signal,
+    audience: relayedClientAudience(link.phone)
+  })
+  if (!status.ok || status._meta?.runtimeId !== host.runtimeId) {
+    throw new RemoteRuntimeClientError(
+      'remote_runtime_unavailable',
+      'The WSL host changed before the replay-only workspace retry could be sent.'
+    )
+  }
+  const result = status.result
+  const capabilities =
+    typeof result === 'object' &&
+    result !== null &&
+    !Array.isArray(result) &&
+    'capabilities' in result &&
+    Array.isArray(result.capabilities)
+      ? result.capabilities
+      : []
+  if (!capabilities.includes(FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY)) {
+    throw new RemoteRuntimeClientError(
+      'remote_runtime_unavailable',
+      'The WSL host does not support replay-only folder workspace retries; nothing was sent.'
+    )
   }
 }
