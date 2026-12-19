@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: the ACP structured handshake keeps initialize, reopen-or-create, MCP delivery and refusal recovery in one flow so their ordering stays auditable as a single behavior surface. */
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
 import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
@@ -20,7 +19,7 @@ import {
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
 import { acpStartWarningRows } from './acp-start-warning-rows'
-import { openAcpSessionWithMcp } from './acp-session-mcp'
+import { createAcpSessionStarter } from './acp-session-mcp'
 import { acpTurnsDialectDeps } from './acp-turns-dialect-deps'
 import { acpBeforeResumeReplacement } from './acp-session-replacement-log'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
@@ -28,15 +27,12 @@ import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { acpAgentName } from '../acp-structured-agent-definitions'
 import { settleAcpSessionMigration } from '../../launch/acp-session-store-migration'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
-import { startAcpSessionClassified } from '../../launch/acp-auth-error-classifier'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
-import { acpSessionOpenFields } from '../../launch/acp-session-meta'
-import { withAcpSessionOpen } from '../../launch/acp-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
@@ -152,29 +148,19 @@ export async function initializeAcpStructuredSession(
       ? null
       : acpBeforeResumeReplacement(deps.logger, launch, resume, sessionId, now())
   }
-  const startSession = (openCwd: string, reopen: boolean, resumeSessionId?: string) => {
-    const open = () =>
-      openAcpSessionWithMcp(
-        launch,
-        initialized,
-        (mcpServers) =>
-          startAcpSessionClassified(
-            connection,
-            {
-              cwd: openCwd,
-              mcpServers,
-              ...(resumeSessionId ? { sessionId: resumeSessionId } : {}),
-              ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen),
-              ...setup
-            },
-            acceptSession,
-            launch,
-            launchedAtMs
-          ),
-        { sessionId, kept: Boolean(connection.kept), assertStarting, logger: deps.logger }
-      )
-    return connection.kept ? open() : withAcpSessionOpen(launch, openCwd, open)
-  }
+  const startSession = createAcpSessionStarter({
+    connection,
+    acceptSession,
+    launch,
+    initialized,
+    launchedAtMs,
+    sessionId,
+    meta,
+    sessionMetaRefused,
+    setup,
+    assertStarting,
+    logger: deps.logger
+  })
   if (resume && !takeover) {
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
