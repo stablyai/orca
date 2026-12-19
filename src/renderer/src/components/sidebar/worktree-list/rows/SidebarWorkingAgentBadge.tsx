@@ -1,10 +1,11 @@
-import type React from 'react'
+import { useContext, type JSX } from 'react'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   selectSidebarWorkingAgentCounts,
+  SidebarWorkingAgentDefaultHost,
   workingAgentCountFields
 } from './sidebar-working-agent-counts'
 
@@ -14,10 +15,11 @@ export function SidebarWorkingAgentBadge({
 }: {
   projectKey?: string
   hostId?: ExecutionHostId
-}): React.JSX.Element | null {
+}): JSX.Element | null {
   const t = useTranslate()
+  const defaultHostId = useContext(SidebarWorkingAgentDefaultHost)
   const count = useAppStoreFields(workingAgentCountFields, (state) => {
-    const counts = selectSidebarWorkingAgentCounts(state)
+    const counts = selectSidebarWorkingAgentCounts(state, defaultHostId)
     if (projectKey === undefined) {
       return hostId ? (counts.byHost.get(hostId) ?? 0) : 0
     }

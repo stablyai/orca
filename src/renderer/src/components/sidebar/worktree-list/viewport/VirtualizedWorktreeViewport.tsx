@@ -35,6 +35,7 @@ import { useWorktreeDropCommitContext } from '../drag/use-drop-commit-context'
 import { buildWorktreeVirtualRowContext } from './virtual-row-context'
 import { useRepoHeaderProjectActions } from './use-repo-header-project-actions'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
+import { SidebarWorkingAgentDefaultHost } from '../rows/sidebar-working-agent-counts'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 
@@ -332,7 +333,9 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
           headerDrag,
           worktreeDragState: runtime.worktreeDragState
         })}
-        {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
+        <SidebarWorkingAgentDefaultHost value={rowProps.defaultHostId}>
+          {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
+        </SidebarWorkingAgentDefaultHost>
       </div>
       {showScrollToTop && scrollElement.parentElement
         ? createPortal(
