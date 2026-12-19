@@ -111,7 +111,8 @@ export function detectImageFileExtension(buffer: Uint8Array): ImageFileExtension
 }
 
 // Whitespace, XML declarations, comments and a doctype (whose internal subset may hold `>`) before the root.
-const SVG_PROLOG = /^(?:\s|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(?:\[[^\]]*\][^>]*)?>)*/i
+export const SVG_PROLOG =
+  /^(?:\s|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(?:\[[^\]]*\][^>]*)?>)*/i
 
 /** The type a browser draws these bytes as, by their content alone: raster formats Chromium and WebKit decode, or SVG by its root element. */
 export function detectBrowserImageMimeType(buffer: Uint8Array): string | null {

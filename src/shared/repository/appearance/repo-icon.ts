@@ -1,4 +1,6 @@
 import { validateRasterImageDataUri } from '../../file-preview/image-data-uri'
+import { decodeSvgBase64 } from '../../file-preview/svg-document'
+import { isSafeRepoIconSvgMarkup } from './repo-icon-svg'
 
 export type RepoIconImageSource = 'upload' | 'file' | 'favicon' | 'github'
 
@@ -82,6 +84,11 @@ function computeIsSupportedImageSrc(src: string, source: RepoIconImageSource): b
   }
 
   if (source === 'file') {
+    if (/^data:image\/svg\+xml;base64,[A-Za-z0-9+/=\s]+$/i.test(src)) {
+      const markup = decodeSvgBase64(src.slice(src.indexOf(',') + 1))
+      return markup !== null && isSafeRepoIconSvgMarkup(markup)
+    }
+    // WebP stays accepted for file icons stored before scans re-encoded rasters as PNG.
     return (
       /^data:image\/(?:png|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(src) &&
       validateRasterImageDataUri(src) !== null
