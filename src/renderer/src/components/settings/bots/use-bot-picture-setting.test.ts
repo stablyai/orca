@@ -26,6 +26,7 @@ vi.mock('@/components/bots/bot-avatar-image', () => ({
 vi.mock('@/lib/bot-host-refresh', () => ({ beginBotHostUpdate: () => () => {} }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
+import { onceSettled } from './bot-picture-setting-choices'
 import { BOT_PICTURE_SAVE_DELAY_MS, useBotPictureSetting } from './use-bot-picture-setting'
 import {
   beginAutomaticBotPictureUpload,
@@ -164,5 +165,19 @@ describe('useBotPictureSetting', () => {
 
     act(() => result.current.upload('TkVX', 0))
     expect(mocks.readBotAvatarPng).not.toHaveBeenCalled()
+  })
+
+  it('wraps upload onSettled so copying KeptPicture invokes it only once', () => {
+    const onSettled = vi.fn()
+    const settle = onceSettled(onSettled)
+    const copy = { settle }
+
+    settle?.(true)
+    copy.settle?.(true)
+    settle?.(false)
+
+    expect(onSettled).toHaveBeenCalledTimes(1)
+    expect(onSettled).toHaveBeenCalledWith(true)
+    expect(onceSettled(undefined)).toBeUndefined()
   })
 })

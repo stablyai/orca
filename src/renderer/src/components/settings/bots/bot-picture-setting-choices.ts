@@ -26,6 +26,22 @@ export type KeptPicture = {
   onSettled?: (ok: boolean) => void
 }
 
+/** Wraps an upload settlement callback so copying KeptPicture never fires it twice. */
+export function onceSettled(
+  onSettled?: (ok: boolean) => void
+): ((ok: boolean) => void) | undefined {
+  if (!onSettled) {
+    return undefined
+  }
+  let called = false
+  return (ok) => {
+    if (!called) {
+      called = true
+      onSettled(ok)
+    }
+  }
+}
+
 /** A choice compared by value: the mascot's avatar, or which kept picture. */
 export type PictureKey = string
 

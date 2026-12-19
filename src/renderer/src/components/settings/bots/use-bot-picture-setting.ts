@@ -28,6 +28,7 @@ import {
   BOT_PICTURE_SAVE_DELAY_MS,
   choiceKey,
   keptFrom,
+  onceSettled as once,
   PNG_DATA_URL_PREFIX,
   savedChoice,
   type KeptPicture,
@@ -204,7 +205,7 @@ export function useBotPictureSetting(
     beforeUpload.current = { kept: previous, shown: live.shown, png: previousPng }
     const id = live.nextKeptId
     live.nextKeptId += 1
-    setKept({ id, avatar: null, png, after, replaced: live.kept, onSettled })
+    setKept({ id, avatar: null, png, after, replaced: live.kept, onSettled: once(onSettled) })
     show({ kind: 'custom' })
     if (pending) {
       live.waits += 1
