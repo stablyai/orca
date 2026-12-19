@@ -15,7 +15,7 @@ const NATIVE_EXE_SUFFIX = new RegExp(
 const ENCODED_POWERSHELL_NATIVE_GUARD =
   /^("[^"\r\n]*"|[^\s;&|<>\r\n]+)\s+-NoProfile\s+-EncodedCommand\s+([A-Za-z0-9+/=]+)$/
 const SYSTEM32_POWERSHELL_EXE =
-  /^[A-Za-z]:\/(?:[A-Za-z0-9_.~ -]+\/)*System32\/WindowsPowerShell\/v1\.0\/powershell\.exe$/i
+  /^[A-Za-z]:\/(?:[^/\r\n]+\/)*System32\/WindowsPowerShell\/v1\.0\/powershell\.exe$/i
 const POWERSHELL_PREAMBLE =
   WINDOWS_POWERSHELL_HOOK_PROGRESS_PREFIX + WINDOWS_POWERSHELL_HOOK_POLICY_BYPASS
 

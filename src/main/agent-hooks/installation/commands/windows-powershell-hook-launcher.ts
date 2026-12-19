@@ -41,6 +41,8 @@ export function wrapWindowsPowerShellEncodedCommand(
   options: WindowsPowerShellHookOptions = {}
 ): string {
   const exe = getWindowsPowerShellExecutablePath()
+  // Quoting is needed for cmd.exe and Git Bash when SystemRoot has spaces; PowerShell hosts cannot
+  // invoke a leading quoted command path without a call operator, so keep SystemRoot unspaced there.
   const launcher = /\s/.test(exe) ? `"${exe}"` : exe
   return `${launcher} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodeWindowsPowerShellHookCommand(command, options)}`
 }

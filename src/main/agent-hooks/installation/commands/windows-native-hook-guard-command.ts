@@ -4,7 +4,6 @@ import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 import { MANAGED_HOOK_TIMEOUT_SECONDS } from '../configuration/hook-config-schema'
 import type { HookCommandConfig } from '../configuration/hook-config-schema'
 import { WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD } from '../scripts/hook-stdin-contract'
-import { wrapWindowsDirectCmdHookCommand } from './windows-direct-cmd-hook-command'
 import { wrapWindowsPowerShellEncodedCommand } from './windows-powershell-hook-launcher'
 
 // A leading redirection keeps /c from stripping quotes; /v:off keeps `!` literal.
@@ -83,19 +82,14 @@ function unquotePowerShellLiteral(quoted: string): string {
 }
 
 /**
- * A whole command string for hosts that import only `command` and ignore `args`. Safe drive
- * paths stay a bare forward-slash invocation that works in cmd.exe, Git Bash and Windows
- * PowerShell 5.1; the native helper prints the neutral `{}` reply itself and never exits
- * nonzero. Other paths use an encoded PowerShell launcher so spaces and metacharacters need no
- * shell-specific quoting and a missing helper still answers.
+ * A whole command string for hosts that import only `command` and ignore `args`. The encoded
+ * PowerShell launcher runs the same under cmd.exe, Git Bash and Windows PowerShell 5.1, handles
+ * spaces and metacharacters without shell-specific quoting, and answers `{}` when the helper is
+ * missing or cannot start (the native helper itself still answers on success).
  */
 export function buildWindowsNativeHookGuardCommand(exePath: string, agent: string): string | null {
   if (!AGENT_NAME.test(agent)) {
     return null
-  }
-  const direct = wrapWindowsDirectCmdHookCommand(exePath)
-  if (direct) {
-    return `${direct} ${agent}`
   }
   const quotedExe = quotePowerShellLiteral(exePath)
   const quotedAgent = quotePowerShellLiteral(agent)
